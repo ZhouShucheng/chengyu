@@ -28,6 +28,9 @@
 - 下载器与 `IoParseTransport` 单测用本地 `HttpServer`（支持 Range / 重定向 / Set-Cookie），不依赖平台
 - `MediaTaskStore` 单测用假 runner、内存历史与内存任务落盘，覆盖成功 / 失败 / 取消 / 暂停与恢复 / 队列并发 1 / JSON 往返 / 重启后恢复为暂停
 - `DefaultMediaTaskRunner` 单测覆盖选中资源、抽轨跳过、封面、保存失败降级、暂停保留分块、取消清理、>2 项 ZIP 与打包失败回退
+- 设计系统护栏：`test/widgets/design_system_test.dart` 静态扫描 `features` 与
+  `core/widgets`，禁止写死颜色 / 字号 / 间距 / 动效时长，禁止页面自拼 `Scaffold`；
+  同时覆盖插槽注入、文字输入对话框、底部动作表、半选复选框
 - 下载：分块 `.tmp` 断点续传、取消清理下载器临时文件与任务目录、暂停任务取消后清理目录
 - 书签：HTML 嵌套导入、同名合并、重复跳过、导出往返、搜索、移动守卫、回收站恢复 / 过期、显式顺序与自然排序、JSON 往返
 - JSON：格式化 / 压缩 / 键排序 / 行列号 / 未闭合 / 非法转义 / Unicode / 数字校验

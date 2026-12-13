@@ -7,7 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../core/bookmarks/bookmarks.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_slots.dart';
 import '../../core/widgets/pixel_controls.dart';
+import '../../core/widgets/pixel_dialog.dart';
+import '../../core/widgets/pixel_layout.dart';
 import '../../core/widgets/pixel_panel.dart';
 import 'bookmark_store.dart';
 
@@ -86,8 +89,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
     );
     if (url == null) return;
     final added = widget.store.addBookmark(_folderId, title, url);
-    if (added == null) {
-      _toast('链接无效，已跳过');
+    if (added == null && mounted) {
+      showPixelToast(context, '链接无效，已跳过');
     }
   }
 
@@ -98,57 +101,14 @@ class _BookmarksPageState extends State<BookmarksPage> {
     TextInputType? keyboardType,
     String initial = '',
   }) {
-    final controller = TextEditingController(text: initial);
-    return showDialog<String>(
+    return showPixelTextInputDialog(
       context: context,
-      builder: (dialogContext) {
-        final t = dialogContext.tokens;
-        return Dialog(
-          backgroundColor: t.colors.panel,
-          insetPadding: EdgeInsets.all(t.metrics.lg),
-          child: PixelPanel(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: t.type.heading),
-                SizedBox(height: t.metrics.md),
-                Text(label, style: t.type.label),
-                SizedBox(height: t.metrics.xs),
-                PixelTextField(
-                  controller: controller,
-                  hint: hint,
-                  keyboardType: keyboardType,
-                ),
-                SizedBox(height: t.metrics.lg),
-                Row(
-                  children: [
-                    Expanded(
-                      child: PixelButton(
-                        label: '取消',
-                        expanded: true,
-                        onTap: () => Navigator.of(dialogContext).pop(),
-                      ),
-                    ),
-                    SizedBox(width: t.metrics.md),
-                    Expanded(
-                      child: PixelButton(
-                        label: '确定',
-                        primary: true,
-                        expanded: true,
-                        onTap: () =>
-                            Navigator.of(dialogContext)
-                                .pop(controller.text.trim()),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    ).whenComplete(controller.dispose);
+      title: title,
+      label: label,
+      hint: hint,
+      initial: initial,
+      keyboardType: keyboardType,
+    );
   }
 
   Future<void> _rename(BookmarkNode node) async {
@@ -168,8 +128,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
       exclude: node is BookmarkFolder ? node : null,
     );
     if (target == null) return;
-    if (!widget.store.move(node.id, target)) {
-      _toast('不能移动到自身或子文件夹');
+    if (!widget.store.move(node.id, target) && mounted) {
+      showPixelToast(context, '不能移动到自身或子文件夹');
     }
   }
 
@@ -178,11 +138,12 @@ class _BookmarksPageState extends State<BookmarksPage> {
     final target = await _pickFolder(title: '移动 ${_selected.length} 项');
     if (target == null) return;
     final moved = widget.store.moveMany(_selected, target);
+    if (!mounted) return;
     setState(() {
       _selected.clear();
       _managing = false;
     });
-    _toast('已移动 $moved 项');
+    showPixelToast(context, '已移动 $moved 项');
   }
 
   Future<String?> _pickFolder({required String title, BookmarkNode? exclude}) {
@@ -197,53 +158,30 @@ class _BookmarksPageState extends State<BookmarksPage> {
           return true;
         })
         .toList(growable: false);
-    return showDialog<String>(
+    return showPixelDialog<String>(
       context: context,
-      builder: (dialogContext) {
+      title: title,
+      body: (dialogContext) {
         final t = dialogContext.tokens;
-        return Dialog(
-          backgroundColor: t.colors.panel,
-          insetPadding: EdgeInsets.all(t.metrics.lg),
-          child: PixelPanel(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: t.type.heading),
-                SizedBox(height: t.metrics.md),
-                if (options.isEmpty) Text('没有可选的目标文件夹。', style: t.type.caption),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final option in options)
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () =>
-                              Navigator.of(dialogContext).pop(option.id),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: t.metrics.md - 2,
-                            ),
-                            child: Text(option.label, style: t.type.body),
-                          ),
-                        ),
-                    ],
-                  ),
+        if (options.isEmpty) {
+          return Text('没有可选的目标文件夹。', style: t.type.caption);
+        }
+        return ListView(
+          shrinkWrap: true,
+          children: [
+            for (final option in options)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: t.metrics.md - 2),
+                child: PixelListRow(
+                  icon: Icons.folder_outlined,
+                  title: option.label,
+                  onTap: () => Navigator.of(dialogContext).pop(option.id),
                 ),
-                SizedBox(height: t.metrics.md),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: PixelButton(
-                    label: '取消',
-                    onTap: () => Navigator.of(dialogContext).pop(),
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
+          ],
         );
       },
+      actions: const [PixelDialogAction<String>(label: '取消')],
     );
   }
 
@@ -258,106 +196,48 @@ class _BookmarksPageState extends State<BookmarksPage> {
     final ok = await _confirm('删除 ${_selected.length} 项？', '会先移到回收站，可以在回收站恢复。');
     if (!ok) return;
     final removed = widget.store.removeMany(_selected);
+    if (!mounted) return;
     setState(() {
       _selected.clear();
       _managing = false;
     });
-    _toast('已删除 $removed 项');
+    showPixelToast(context, '已删除 $removed 项');
   }
 
   Future<bool> _confirm(String title, String message) async {
-    final result = await showDialog<bool>(
+    final result = await showPixelDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        final t = dialogContext.tokens;
-        return Dialog(
-          backgroundColor: t.colors.panel,
-          insetPadding: EdgeInsets.all(t.metrics.lg),
-          child: PixelPanel(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: t.type.heading),
-                SizedBox(height: t.metrics.sm),
-                Text(message, style: t.type.caption),
-                SizedBox(height: t.metrics.lg),
-                Row(
-                  children: [
-                    Expanded(
-                      child: PixelButton(
-                        label: '取消',
-                        expanded: true,
-                        onTap: () => Navigator.of(dialogContext).pop(false),
-                      ),
-                    ),
-                    SizedBox(width: t.metrics.md),
-                    Expanded(
-                      child: PixelButton(
-                        label: '删除',
-                        primary: true,
-                        expanded: true,
-                        onTap: () => Navigator.of(dialogContext).pop(true),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      title: title,
+      subtitle: message,
+      actions: const [
+        PixelDialogAction<bool>(label: '取消', value: false),
+        PixelDialogAction<bool>(label: '删除', value: true, primary: true),
+      ],
     );
     return result == true;
   }
 
   Future<void> _copyLink(BookmarkLink link) async {
     await Clipboard.setData(ClipboardData(text: link.url));
-    _toast('已复制链接');
+    if (!mounted) return;
+    showPixelToast(context, '已复制链接');
   }
 
   Future<void> _import() async {
-    final source = await showModalBottomSheet<String>(
+    final source = await showPixelActionSheet<String>(
       context: context,
-      backgroundColor: context.tokens.colors.panel,
-      builder: (sheetContext) {
-        final t = sheetContext.tokens;
-        return SafeArea(
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: t.metrics.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final entry in const [
-                  ('paste', '粘贴 HTML', Icons.content_paste),
-                  ('file', '选择 HTML 文件', Icons.file_open_outlined),
-                ])
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => Navigator.of(sheetContext).pop(entry.$1),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: t.metrics.lg,
-                        vertical: t.metrics.md - 2,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            entry.$3,
-                            size: t.metrics.icon,
-                            color: t.colors.label,
-                          ),
-                          SizedBox(width: t.metrics.md),
-                          Text(entry.$2, style: t.type.body),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
+      actions: const [
+        PixelSheetAction(
+          icon: Icons.content_paste,
+          label: '粘贴 HTML',
+          value: 'paste',
+        ),
+        PixelSheetAction(
+          icon: Icons.file_open_outlined,
+          label: '选择 HTML 文件',
+          value: 'file',
+        ),
+      ],
     );
     String? html;
     if (source == 'file') {
@@ -365,6 +245,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
       if (bytes == null) return;
       html = utf8.decode(bytes, allowMalformed: true);
     } else if (source == 'paste') {
+      if (!mounted) return;
       html = await _askMultiline(
         title: '导入书签',
         label: '粘贴浏览器导出的 HTML',
@@ -373,11 +254,13 @@ class _BookmarksPageState extends State<BookmarksPage> {
     }
     if (html == null || html.trim().isEmpty) return;
     final outcome = widget.store.importHtml(html);
+    if (!mounted) return;
     if (outcome == null) {
-      _toast('没有找到书签，请确认是浏览器导出的 HTML');
+      showPixelToast(context, '没有找到书签，请确认是浏览器导出的 HTML');
       return;
     }
-    _toast(
+    showPixelToast(
+      context,
       '导入 ${outcome.added} 条，跳过重复 ${outcome.duplicates} 条'
       '（共 ${outcome.bookmarks} 条书签 / ${outcome.folders} 个文件夹）',
     );
@@ -388,57 +271,15 @@ class _BookmarksPageState extends State<BookmarksPage> {
     required String label,
     required String hint,
   }) {
-    final controller = TextEditingController();
-    return showDialog<String>(
+    return showPixelTextInputDialog(
       context: context,
-      builder: (dialogContext) {
-        final t = dialogContext.tokens;
-        return Dialog(
-          backgroundColor: t.colors.panel,
-          insetPadding: EdgeInsets.all(t.metrics.lg),
-          child: PixelPanel(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: t.type.heading),
-                SizedBox(height: t.metrics.sm),
-                Text(label, style: t.type.label),
-                SizedBox(height: t.metrics.xs),
-                PixelTextField(
-                  controller: controller,
-                  hint: hint,
-                  minLines: 6,
-                  maxLines: 10,
-                ),
-                SizedBox(height: t.metrics.lg),
-                Row(
-                  children: [
-                    Expanded(
-                      child: PixelButton(
-                        label: '取消',
-                        expanded: true,
-                        onTap: () => Navigator.of(dialogContext).pop(),
-                      ),
-                    ),
-                    SizedBox(width: t.metrics.md),
-                    Expanded(
-                      child: PixelButton(
-                        label: '导入',
-                        primary: true,
-                        expanded: true,
-                        onTap: () =>
-                            Navigator.of(dialogContext).pop(controller.text),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    ).whenComplete(controller.dispose);
+      title: title,
+      subtitle: label,
+      hint: hint,
+      minLines: 6,
+      maxLines: 10,
+      confirmLabel: '导入',
+    );
   }
 
   Future<void> _export() async {
@@ -453,25 +294,12 @@ class _BookmarksPageState extends State<BookmarksPage> {
         'bookmarks-${DateTime.now().toIso8601String().substring(0, 10)}.html',
       );
       await _files.deleteFile(temp);
-      _toast('已复制并保存到 $saved');
+      if (!mounted) return;
+      showPixelToast(context, '已复制并保存到 $saved');
     } catch (error) {
-      _toast('已复制到剪贴板；保存失败：$error');
+      if (!mounted) return;
+      showPixelToast(context, '已复制到剪贴板；保存失败：$error');
     }
-  }
-
-  void _toast(String message) {
-    if (!mounted) return;
-    final t = context.tokens;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          style: t.type.body.copyWith(color: t.colors.page),
-        ),
-        backgroundColor: t.colors.accentDark,
-        duration: const Duration(seconds: 3),
-      ),
-    );
   }
 
   void _toggleManage() {
@@ -516,25 +344,38 @@ class _BookmarksPageState extends State<BookmarksPage> {
             t.metrics.lg,
             t.metrics.sm,
           ),
-          child: Row(
-            children: [
-              Text('书签', style: t.type.display),
-              const Spacer(),
-              _icon(t, Icons.search, '搜索', () {
-                setState(() {
-                  _searching = !_searching;
-                  if (!_searching) {
-                    _query = '';
-                    _search.clear();
-                  }
-                });
-              }),
-              SizedBox(width: t.metrics.sm),
-              _icon(t, Icons.create_new_folder_outlined, '新建文件夹', _addFolder),
-              SizedBox(width: t.metrics.sm),
-              _icon(t, Icons.add_link, '添加书签', _addBookmark),
-              SizedBox(width: t.metrics.sm),
-              _icon(t, Icons.more_horiz, '更多', () => _showMore()),
+          child: PixelPageHeader(
+            title: '书签',
+            display: true,
+            actions: [
+              PixelHeaderAction(
+                icon: Icons.search,
+                label: '搜索',
+                onTap: () {
+                  setState(() {
+                    _searching = !_searching;
+                    if (!_searching) {
+                      _query = '';
+                      _search.clear();
+                    }
+                  });
+                },
+              ),
+              PixelHeaderAction(
+                icon: Icons.create_new_folder_outlined,
+                label: '新建文件夹',
+                onTap: _addFolder,
+              ),
+              PixelHeaderAction(
+                icon: Icons.add_link,
+                label: '添加书签',
+                onTap: _addBookmark,
+              ),
+              PixelHeaderAction(
+                icon: Icons.more_horiz,
+                label: '更多',
+                onTap: _showMore,
+              ),
             ],
           ),
         ),
@@ -543,24 +384,11 @@ class _BookmarksPageState extends State<BookmarksPage> {
           child: Column(
             children: [
               if (_searching) ...[
-                PixelWell(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: t.metrics.md - 2,
-                    vertical: t.metrics.xs,
-                  ),
-                  child: TextField(
-                    controller: _search,
-                    autofocus: true,
-                    onChanged: (value) => setState(() => _query = value),
-                    style: t.type.body,
-                    cursorColor: t.colors.accent,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      hintText: '搜索文件夹、书签名或链接',
-                      hintStyle: t.type.caption,
-                    ),
-                  ),
+                PixelTextField(
+                  controller: _search,
+                  autofocus: true,
+                  hint: '搜索文件夹、书签名或链接',
+                  onChanged: (value) => setState(() => _query = value),
                 ),
                 SizedBox(height: t.metrics.sm),
               ],
@@ -637,7 +465,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
                       SizedBox(width: t.metrics.sm),
                       PixelButton(
                         label: '删除',
-                        primary: true,
+                        danger: true,
                         onTap: _selected.isEmpty ? null : _batchDelete,
                       ),
                       const Spacer(),
@@ -658,7 +486,11 @@ class _BookmarksPageState extends State<BookmarksPage> {
     if (_query.trim().isNotEmpty) {
       final results = searchBookmarks(widget.store.root, _query);
       if (results.isEmpty) {
-        return _empty(t, '没有匹配的书签。');
+        return PixelEmptyState(
+          icon: Icons.bookmarks_outlined,
+          message: '没有匹配的书签。',
+          slot: AppSlot.emptyStateActions,
+        );
       }
       return ListView.builder(
         padding: EdgeInsets.fromLTRB(
@@ -673,7 +505,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
           final isFolder = result.isFolder;
           return Padding(
             padding: EdgeInsets.only(bottom: t.metrics.sm),
-            child: _Row(
+            child: _row(
               icon: isFolder ? Icons.folder_outlined : Icons.bookmark_border,
               title: result.node.title,
               subtitle: isFolder
@@ -686,7 +518,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
                   _copyLink(result.node as BookmarkLink);
                 }
               },
-              trailing: _menuButton(result.node, result.parentId),
+              trailing: _menuButton(result.node),
             ),
           );
         },
@@ -695,9 +527,10 @@ class _BookmarksPageState extends State<BookmarksPage> {
 
     final children = widget.store.childrenOf(_folderId);
     if (children.isEmpty) {
-      return _empty(
-        t,
-        _folderId == 'root' ? '还没有书签。点右上角新建文件夹或添加书签。' : '这个文件夹是空的。',
+      return PixelEmptyState(
+        icon: Icons.bookmarks_outlined,
+        message: _folderId == 'root' ? '还没有书签。点右上角新建文件夹或添加书签。' : '这个文件夹是空的。',
+        slot: AppSlot.emptyStateActions,
       );
     }
     if (_managing) {
@@ -713,10 +546,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
           final node = children[index];
           return Padding(
             padding: EdgeInsets.only(bottom: t.metrics.sm),
-            child: _Row(
+            child: _row(
               leading: PixelCheckbox(
                 checked: _selected.contains(node.id),
-                label: '',
                 onChanged: (_) => _toggleSelected(node.id),
               ),
               icon: node is BookmarkFolder
@@ -727,7 +559,6 @@ class _BookmarksPageState extends State<BookmarksPage> {
                   ? '${node.children.length} 项'
                   : (node as BookmarkLink).url,
               onTap: () => _toggleSelected(node.id),
-              trailing: const SizedBox.shrink(),
             ),
           );
         },
@@ -753,7 +584,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
         return Padding(
           key: ValueKey(node.id),
           padding: EdgeInsets.only(bottom: t.metrics.sm),
-          child: _Row(
+          child: _row(
             icon: isFolder ? Icons.folder_outlined : Icons.bookmark_border,
             title: node.title,
             subtitle: isFolder
@@ -766,115 +597,81 @@ class _BookmarksPageState extends State<BookmarksPage> {
                 _copyLink(node as BookmarkLink);
               }
             },
-            trailing: _menuButton(node, _folderId),
+            trailing: _menuButton(node),
           ),
         );
       },
     );
   }
 
-  Widget _empty(ThemeTokens t, String message) => Center(
-    child: Padding(
-      padding: EdgeInsets.all(t.metrics.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.bookmarks_outlined,
-            size: t.metrics.icon + 8,
-            color: t.colors.muted,
-          ),
-          SizedBox(height: t.metrics.md),
-          Text(message, style: t.type.caption, textAlign: TextAlign.center),
-        ],
+  Widget _row({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    Widget? trailing,
+    Widget? leading,
+  }) {
+    final t = context.tokens;
+    return PixelPanel(
+      padding: EdgeInsets.symmetric(
+        horizontal: t.metrics.md,
+        vertical: t.metrics.sm,
       ),
-    ),
-  );
-
-  Widget _icon(ThemeTokens t, IconData icon, String label, VoidCallback onTap) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
+      child: PixelListRow(
+        leading: leading,
+        icon: icon,
+        title: title,
+        subtitle: subtitle,
+        trailing: trailing,
         onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          width: t.metrics.buttonHeight,
-          height: t.metrics.buttonHeight,
-          decoration: BoxDecoration(
-            color: t.colors.sunk,
-            border: Border.all(color: t.colors.frame, width: t.metrics.border),
-          ),
-          child: Icon(icon, size: t.metrics.icon, color: t.colors.accent),
-        ),
       ),
     );
   }
 
-  Widget _menuButton(BookmarkNode node, String parentId) {
-    final t = context.tokens;
-    return GestureDetector(
+  Widget _menuButton(BookmarkNode node) {
+    return PixelIconButton(
+      icon: Icons.more_vert,
+      label: '更多操作',
+      accent: false,
+      flat: true,
       onTap: () => _showActions(node),
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: t.metrics.buttonHeight,
-        height: t.metrics.buttonHeight,
-        alignment: Alignment.center,
-        child: Icon(
-          Icons.more_vert,
-          size: t.metrics.iconSmall + 2,
-          color: t.colors.muted,
-        ),
-      ),
     );
   }
 
   Future<void> _showActions(BookmarkNode node) async {
-    final action = await showModalBottomSheet<String>(
+    final action = await showPixelActionSheet<String>(
       context: context,
-      backgroundColor: context.tokens.colors.panel,
-      builder: (sheetContext) {
-        final t = sheetContext.tokens;
-        final entries = <(String, String, IconData)>[
-          if (node is BookmarkFolder) ('open', '打开', Icons.folder_open),
-          if (node is BookmarkLink) ('copy', '复制链接', Icons.link),
-          ('rename', '重命名', Icons.edit_outlined),
-          ('move', '移动到…', Icons.drive_file_move_outline),
-          ('delete', '删除', Icons.delete_outline),
-        ];
-        return SafeArea(
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: t.metrics.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final entry in entries)
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => Navigator.of(sheetContext).pop(entry.$1),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: t.metrics.lg,
-                        vertical: t.metrics.md - 2,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            entry.$3,
-                            size: t.metrics.icon,
-                            color: t.colors.label,
-                          ),
-                          SizedBox(width: t.metrics.md),
-                          Text(entry.$2, style: t.type.body),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+      actions: [
+        if (node is BookmarkFolder)
+          const PixelSheetAction(
+            icon: Icons.folder_open,
+            label: '打开',
+            value: 'open',
           ),
-        );
-      },
+        if (node is BookmarkLink)
+          const PixelSheetAction(
+            icon: Icons.link,
+            label: '复制链接',
+            value: 'copy',
+          ),
+        const PixelSheetAction(
+          icon: Icons.edit_outlined,
+          label: '重命名',
+          value: 'rename',
+        ),
+        const PixelSheetAction(
+          icon: Icons.drive_file_move_outline,
+          label: '移动到…',
+          value: 'move',
+        ),
+        const PixelSheetAction(
+          icon: Icons.delete_outline,
+          label: '删除',
+          value: 'delete',
+          danger: true,
+        ),
+      ],
     );
     switch (action) {
       case 'open':
@@ -891,49 +688,25 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 
   Future<void> _showMore() async {
-    final action = await showModalBottomSheet<String>(
+    final action = await showPixelActionSheet<String>(
       context: context,
-      backgroundColor: context.tokens.colors.panel,
-      builder: (sheetContext) {
-        final t = sheetContext.tokens;
-        final entries = <(String, String, IconData)>[
-          ('import', '导入 HTML 书签', Icons.file_upload_outlined),
-          ('export', '导出 HTML 书签', Icons.file_download_outlined),
-          ('trash', '回收站', Icons.delete_sweep_outlined),
-        ];
-        return SafeArea(
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: t.metrics.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final entry in entries)
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => Navigator.of(sheetContext).pop(entry.$1),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: t.metrics.lg,
-                        vertical: t.metrics.md - 2,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            entry.$3,
-                            size: t.metrics.icon,
-                            color: t.colors.label,
-                          ),
-                          SizedBox(width: t.metrics.md),
-                          Text(entry.$2, style: t.type.body),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
+      actions: const [
+        PixelSheetAction(
+          icon: Icons.file_upload_outlined,
+          label: '导入 HTML 书签',
+          value: 'import',
+        ),
+        PixelSheetAction(
+          icon: Icons.file_download_outlined,
+          label: '导出 HTML 书签',
+          value: 'export',
+        ),
+        PixelSheetAction(
+          icon: Icons.delete_sweep_outlined,
+          label: '回收站',
+          value: 'trash',
+        ),
+      ],
     );
     if (!mounted) return;
     if (action == 'import') await _import();
@@ -949,72 +722,6 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    required this.trailing,
-    this.leading,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-  final Widget trailing;
-  final Widget? leading;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: PixelPanel(
-        padding: EdgeInsets.symmetric(
-          horizontal: t.metrics.md,
-          vertical: t.metrics.sm,
-        ),
-        child: Row(
-          children: [
-            if (leading != null) ...[
-              SizedBox(width: t.metrics.buttonHeight, child: leading),
-              SizedBox(width: t.metrics.xs),
-            ],
-            Icon(icon, size: t.metrics.icon, color: t.colors.accent),
-            SizedBox(width: t.metrics.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: t.type.body,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (subtitle.isNotEmpty) ...[
-                    SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: t.type.caption.copyWith(color: t.colors.muted),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            trailing,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// 回收站：恢复、永久删除、清空；过期条目在打开时清理。
 class BookmarkTrashPage extends StatelessWidget {
   const BookmarkTrashPage({super.key, required this.store});
@@ -1024,88 +731,44 @@ class BookmarkTrashPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Scaffold(
-      backgroundColor: t.colors.page,
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: store,
-          builder: (context, _) {
-            store.purgeExpiredTrash();
-            return ListView(
-              padding: t.metrics.pagePadding,
-              children: [
-                Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => Navigator.of(context).pop(),
-                      behavior: HitTestBehavior.opaque,
-                      child: Container(
-                        width: t.metrics.buttonHeight,
-                        height: t.metrics.buttonHeight,
-                        decoration: BoxDecoration(
-                          color: t.colors.sunk,
-                          border: Border.all(
-                            color: t.colors.frame,
-                            width: t.metrics.border,
-                          ),
-                        ),
-                        child: Icon(
-                          Icons.arrow_back,
-                          size: t.metrics.icon,
-                          color: t.colors.accent,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: t.metrics.md),
-                    Expanded(child: Text('回收站', style: t.type.heading)),
-                    PixelButton(
-                      label: '清空',
-                      onTap: store.trash.isEmpty ? null : store.emptyTrash,
-                    ),
-                  ],
+    return PixelPage(
+      child: ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          store.purgeExpiredTrash();
+          return PixelPageList(
+            children: [
+              PixelPageHeader(
+                title: '回收站',
+                showBack: true,
+                subtitle: '删除的书签和文件夹会保留 ${store.trashDays} 天，到期自动清理。',
+                trailing: PixelButton(
+                  label: '清空',
+                  onTap: store.trash.isEmpty ? null : store.emptyTrash,
                 ),
-                SizedBox(height: t.metrics.sm),
-                Text(
-                  '删除的书签和文件夹会保留 ${store.trashDays} 天，到期自动清理。',
-                  style: t.type.caption,
-                ),
-                SizedBox(height: t.metrics.lg),
-                if (store.trash.isEmpty)
-                  Text('回收站是空的。', style: t.type.caption)
-                else
-                  for (final entry in store.trash) ...[
-                    PixelPanel(
-                      child: Row(
+              ),
+              SizedBox(height: t.metrics.lg),
+              if (store.trash.isEmpty)
+                PixelEmptyState(
+                  icon: Icons.delete_sweep_outlined,
+                  message: '回收站是空的。',
+                )
+              else
+                for (final entry in store.trash) ...[
+                  PixelPanel(
+                    child: PixelListRow(
+                      icon: entry.node['type'] == 'folder'
+                          ? Icons.folder_outlined
+                          : Icons.bookmark_border,
+                      iconColor: t.colors.label,
+                      title: '${entry.node['title'] ?? '未命名'}',
+                      subtitle: entry.deletedAt
+                          .toLocal()
+                          .toIso8601String()
+                          .replaceFirst('T', ' ')
+                          .substring(0, 16),
+                      trailing: Row(
                         children: [
-                          Icon(
-                            entry.node['type'] == 'folder'
-                                ? Icons.folder_outlined
-                                : Icons.bookmark_border,
-                            size: t.metrics.icon,
-                            color: t.colors.label,
-                          ),
-                          SizedBox(width: t.metrics.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${entry.node['title'] ?? '未命名'}',
-                                  style: t.type.body,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                Text(
-                                  entry.deletedAt
-                                      .toLocal()
-                                      .toIso8601String()
-                                      .replaceFirst('T', ' ')
-                                      .substring(0, 16),
-                                  style: t.type.caption,
-                                ),
-                              ],
-                            ),
-                          ),
                           PixelButton(
                             label: '恢复',
                             onTap: () => store.restoreTrash(entry.id),
@@ -1113,17 +776,18 @@ class BookmarkTrashPage extends StatelessWidget {
                           SizedBox(width: t.metrics.xs),
                           PixelButton(
                             label: '删除',
+                            danger: true,
                             onTap: () => store.removeTrash(entry.id),
                           ),
                         ],
                       ),
                     ),
-                    SizedBox(height: t.metrics.sm),
-                  ],
-              ],
-            );
-          },
-        ),
+                  ),
+                  SizedBox(height: t.metrics.sm),
+                ],
+            ],
+          );
+        },
       ),
     );
   }

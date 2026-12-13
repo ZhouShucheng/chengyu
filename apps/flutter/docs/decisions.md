@@ -151,3 +151,20 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 冲突不自动合并：远端 `rev` 与本地不一致时让用户选「用本机覆盖 / 恢复云端」
 
 **后果**：Web 端账号同步在 Phase 7 接同源 Cookie；iOS 需要 Keychain 实现后才能启用同样的流程。
+
+## ADR-0010 主题按「组件化 + 令牌化 + 插槽」落地
+
+**背景**：主题要能高度自定义，不能靠页面里写样式再逐处替换；旧 CSS 主题包也不允许
+执行任意样式。
+
+**决定**：
+
+- 页面只组合 `lib/core/widgets/` 的组件，视觉结构不下沉到业务代码
+- `ThemeTokens` 五组（colors / type / metrics / patterns / motion）是唯一视觉来源；
+  用 `design_system_test.dart` 静态扫描，禁止写死颜色、字号、间距、动效时长
+- 组件在固定位置留 `AppSlot`，功能模块通过 `AppUiSlots` 追加 widget；插槽只追加
+- 主题包仍只提供 `ThemePalette` JSON，不能注入代码或改布局
+
+**理由**：换肤只替换 token 值；新增功能不改页面核心结构；主题包保持沙箱安全。
+
+**代价**：需要先补齐组件层；新增视觉结构要先进 `core/widgets`，不能就地内联。

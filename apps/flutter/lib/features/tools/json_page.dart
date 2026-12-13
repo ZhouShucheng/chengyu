@@ -8,8 +8,8 @@ import '../../capabilities/files/app_files.dart';
 import '../../core/json/json_tool.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pixel_controls.dart';
+import '../../core/widgets/pixel_layout.dart';
 import '../../core/widgets/pixel_panel.dart';
-import '../../core/widgets/pixel_pattern.dart';
 
 /// JSON 工具：校验、格式化、压缩、键排序，草稿只存本机。
 class JsonPage extends StatefulWidget {
@@ -178,178 +178,108 @@ class _JsonPageState extends State<JsonPage> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Scaffold(
-      backgroundColor: t.colors.page,
-      body: Stack(
+    return PixelPage(
+      child: PixelPageList(
         children: [
-          const Positioned.fill(child: CheckerBackground()),
-          SafeArea(
-            child: ListView(
-              padding: t.metrics.pagePadding,
+          const PixelPageHeader(
+            title: 'JSON 工具',
+            showBack: true,
+            subtitle: '所有内容只在本机处理；草稿自动保存在本机。',
+          ),
+          SizedBox(height: t.metrics.lg),
+          PixelPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _Header(title: 'JSON 工具'),
-                SizedBox(height: t.metrics.sm),
-                Text('所有内容只在本机处理；草稿自动保存在本机。', style: t.type.caption),
-                SizedBox(height: t.metrics.lg),
-                PixelPanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text('输入', style: t.type.heading),
-                          const Spacer(),
-                          PixelChip(label: '${_input.text.length} 字符'),
-                        ],
-                      ),
-                      SizedBox(height: t.metrics.sm),
-                      PixelTextField(
-                        controller: _input,
-                        hint: '粘贴 JSON 文本…',
-                        minLines: 8,
-                        maxLines: 14,
-                        onChanged: (_) {
-                          _saveDraftSoon();
-                          setState(() {});
-                        },
-                      ),
-                      SizedBox(height: t.metrics.md),
-                      Wrap(
-                        spacing: t.metrics.sm,
-                        runSpacing: t.metrics.sm,
-                        children: [
-                          PixelButton(
-                            label: '格式化',
-                            primary: true,
-                            onTap: _format,
-                          ),
-                          PixelButton(label: '压缩', onTap: _minify),
-                          PixelButton(label: '校验', onTap: _validate),
-                          PixelButton(label: '粘贴', onTap: _paste),
-                          PixelButton(label: '文件', onTap: _importFile),
-                          PixelButton(label: '示例', onTap: _sampleInput),
-                          PixelButton(label: '清空', onTap: _clear),
-                        ],
-                      ),
-                      SizedBox(height: t.metrics.md - 2),
-                      PixelCheckbox(
-                        checked: _sortKeys,
-                        label: '格式化时递归按字母排序键',
-                        onChanged: (value) => setState(() => _sortKeys = value),
-                      ),
-                    ],
-                  ),
+                Row(
+                  children: [
+                    Text('输入', style: t.type.heading),
+                    const Spacer(),
+                    PixelChip(label: '${_input.text.length} 字符'),
+                  ],
                 ),
-                if (_error != null || _status != null) ...[
-                  SizedBox(height: t.metrics.md),
-                  PixelPanel(
-                    bracket: _error == null ? null : t.colors.danger,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          _error == null
-                              ? Icons.check_circle_outline
-                              : Icons.error_outline,
-                          size: t.metrics.icon,
-                          color: _error == null
-                              ? t.colors.success
-                              : t.colors.danger,
-                        ),
-                        SizedBox(width: t.metrics.sm),
-                        Expanded(
-                          child: Text(
-                            _error ?? _status!,
-                            style: t.type.body.copyWith(
-                              color: _error == null
-                                  ? t.colors.text
-                                  : t.colors.danger,
-                            ),
-                          ),
-                        ),
-                      ],
+                SizedBox(height: t.metrics.sm),
+                PixelTextField(
+                  controller: _input,
+                  hint: '粘贴 JSON 文本…',
+                  minLines: 8,
+                  maxLines: 14,
+                  onChanged: (_) {
+                    _saveDraftSoon();
+                    setState(() {});
+                  },
+                ),
+                SizedBox(height: t.metrics.md),
+                Wrap(
+                  spacing: t.metrics.sm,
+                  runSpacing: t.metrics.sm,
+                  children: [
+                    PixelButton(label: '格式化', primary: true, onTap: _format),
+                    PixelButton(label: '压缩', onTap: _minify),
+                    PixelButton(label: '校验', onTap: _validate),
+                    PixelButton(label: '粘贴', onTap: _paste),
+                    PixelButton(label: '文件', onTap: _importFile),
+                    PixelButton(label: '示例', onTap: _sampleInput),
+                    PixelButton(label: '清空', onTap: _clear),
+                  ],
+                ),
+                SizedBox(height: t.metrics.md - 2),
+                PixelCheckbox(
+                  checked: _sortKeys,
+                  label: '格式化时递归按字母排序键',
+                  onChanged: (value) => setState(() => _sortKeys = value),
+                ),
+              ],
+            ),
+          ),
+          if (_error != null || _status != null) ...[
+            SizedBox(height: t.metrics.md),
+            PixelMessageCard(
+              kind: _error == null
+                  ? PixelMessageKind.success
+                  : PixelMessageKind.danger,
+              message: _error ?? _status!,
+            ),
+          ],
+          SizedBox(height: t.metrics.lg),
+          PixelPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text('输出', style: t.type.heading),
+                    const Spacer(),
+                    PixelChip(label: _output.text.isEmpty ? '空' : '已生成'),
+                  ],
+                ),
+                SizedBox(height: t.metrics.sm),
+                PixelTextField(
+                  controller: _output,
+                  hint: '结果会显示在这里',
+                  minLines: 8,
+                  maxLines: 14,
+                  readOnly: true,
+                ),
+                SizedBox(height: t.metrics.md),
+                Row(
+                  children: [
+                    PixelButton(
+                      label: '复制',
+                      onTap: _output.text.isEmpty ? null : _copyOutput,
                     ),
-                  ),
-                ],
-                SizedBox(height: t.metrics.lg),
-                PixelPanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text('输出', style: t.type.heading),
-                          const Spacer(),
-                          PixelChip(label: _output.text.isEmpty ? '空' : '已生成'),
-                        ],
-                      ),
-                      SizedBox(height: t.metrics.sm),
-                      PixelTextField(
-                        controller: _output,
-                        hint: '结果会显示在这里',
-                        minLines: 8,
-                        maxLines: 14,
-                        readOnly: true,
-                      ),
-                      SizedBox(height: t.metrics.md),
-                      Row(
-                        children: [
-                          PixelButton(
-                            label: '复制',
-                            onTap: _output.text.isEmpty ? null : _copyOutput,
-                          ),
-                          SizedBox(width: t.metrics.sm),
-                          PixelButton(
-                            label: '移到输入',
-                            onTap: _output.text.isEmpty ? null : _useOutput,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                    SizedBox(width: t.metrics.sm),
+                    PixelButton(
+                      label: '移到输入',
+                      onTap: _output.text.isEmpty ? null : _useOutput,
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Row(
-      children: [
-        GestureDetector(
-          onTap: () => Navigator.of(context).pop(),
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            width: t.metrics.buttonHeight,
-            height: t.metrics.buttonHeight,
-            decoration: BoxDecoration(
-              color: t.colors.sunk,
-              border: Border.all(
-                color: t.colors.frame,
-                width: t.metrics.border,
-              ),
-            ),
-            child: Icon(
-              Icons.arrow_back,
-              size: t.metrics.icon,
-              color: t.colors.accent,
-            ),
-          ),
-        ),
-        SizedBox(width: t.metrics.md),
-        Text(title, style: t.type.heading),
-      ],
     );
   }
 }

@@ -71,6 +71,30 @@ docs/                           文档索引、长期路线图、账号同步
 - 每个服务一个目录：`apps/services/<name>/`；端口从 `apps/services/docs/ports.md` 领取，不重复占用。
 - 平台解析代码放在服务目录下、以平台命名的子目录里（`douyin/`、`kuaishou/`、`bilibili/`）；加平台不改其他平台目录。
 
+## 主题与 UI 组件原则（三端通用）
+
+任何一端要做「高度可定制的主题」，都必须同时满足三条：
+
+```text
+高度可定制的主题 = 彻底的 UI 逻辑分离（组件化）
+              + 强制使用设计变量（令牌化）
+              + 预留扩展点（插槽机制）
+```
+
+- **组件化**：UI 从业务逻辑里剥离，页面只组合组件；组件不读写业务数据。
+- **令牌化**：组件只读设计令牌（颜色 / 字体 / 间距 / 动效），不写死具体值；
+  换肤 = 换一套令牌，而不是去几十个页面改样式。
+- **插槽**：组件留命名扩展点，功能模块只追加 UI，不改组件核心结构。
+
+Flutter 客户端（Android / iOS / Web 共用）的落地方式：`lib/core/theme/` 定义
+`ThemeTokens`，`lib/core/widgets/` 是设计系统组件层，`lib/features/` 只组合组件，
+`AppUiSlots` 提供插槽。规则与检查清单见
+[`apps/flutter/docs/theming.md`](apps/flutter/docs/theming.md) 与
+[`apps/flutter/AGENTS.md`](apps/flutter/AGENTS.md) 第 6 节。
+
+旧 Web 已冻结，但若恢复开发也必须遵守同一原则：样式走 CSS 变量 / 设计令牌，
+页面不写死色值与字号，组件预留插槽（见 `apps/web/AGENTS.md`）。
+
 ## 关键规则
 
 ### Flutter 客户端

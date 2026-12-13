@@ -8,7 +8,8 @@
 ├─────────────────────────────────────────────┤
 │ lib/features 页面与交互（禁止平台判断）      │
 ├─────────────────────────────────────────────┤
-│ lib/core     主题、存储、组件、格式化、错误  │
+│ lib/core     主题、存储、纯函数、格式化、错误│
+│ lib/core/widgets  设计系统组件（只读 token） │
 ├─────────────────────────────────────────────┤
 │ lib/capabilities  平台能力（差异唯一容身处） │
 └─────────────────────────────────────────────┘
@@ -127,9 +128,20 @@ Dart 泵循环（每次解析新建一个 QuickJS runtime）
 - 异步结果规划统一为 `AsyncValue<T>`（`idle / loading / data / error`）；当前 media 页用 `ParsePhase` / store 字段表达
 - 写入磁盘走 `core/storage`，统一原子写（临时文件 + rename）
 
-### 4.1 主题与样式
+### 4.1 主题与 UI 组件
 
-所有样式通过 `ThemeTokens` 取，主题实现集中在 `lib/core/theme/themes/`，见 `theming.md` 第 0 节。页面不直接写颜色 / 字号 / 间距；新增页面先接 `context.tokens`。
+主题能力由三件事共同保证：组件化、令牌化、插槽。
+
+- `lib/core/theme/` 定义 `ThemeTokens`（`colors` / `type` / `metrics` / `patterns` /
+  `motion`），内置色板与 `.tooltheme` 都只是它的值
+- `lib/core/widgets/` 是设计系统组件层：页面骨架、面板、按钮、输入、列表行、对话框、
+  底部动作表、标签栏、插槽。组件只读 token，不读写业务数据
+- `lib/features/` 的页面只组合组件；不写颜色 / 字号 / 间距 / 动效时长，不自己拼
+  `Scaffold`。`test/widgets/design_system_test.dart` 会静态扫描违规
+- `AppUiSlots` / `AppSlot` 提供追加式扩展点：标题栏、结果卡底部、设置页、任务页、
+  空状态。插槽只追加，不替换核心结构；主题包是 JSON，不能注入代码
+
+新增页面、组件、主题的检查清单见 `theming.md` 第 7–8 节。
 
 ## 5. 错误模型
 
@@ -190,7 +202,8 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 书签纯函数在 `lib/core/bookmarks/`：树模型、Netscape HTML 导入导出、搜索、排序与显式顺序、合并去重
 - `BookmarkStore` 负责落盘、回收站与批量操作；页面只读 `orderedChildren`，拖拽排序写回当前排序模式
 - JSON 纯函数在 `lib/core/json/`：自己的扫描器给出行列号，格式化 / 压缩 / 深度排序；草稿由页面防抖写入本机
-- 主题：`ThemePalette`（色板 + 少量密度参数）→ `buildTokens`；页面仍只读 `ThemeTokens`
+- 主题：`ThemePalette`（色板 + 少量密度参数）→ `buildTokens`；页面与组件仍只读
+  `ThemeTokens`；动效节奏在 `AppMotion`，插槽在 `AppUiSlots`
 - `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`），安装后写入 `themes.json`
 - 账号：`AccountStore` 管理登录态与 rev；Token 进保险库；书签整份文档同步，Cookie 同步只对 App 开放
 - 同步请求走 `capabilities/sync` 的 `SyncApi`（Android / iOS 用 `HttpClient` + Bearer；Web 为不支持桩）

@@ -41,9 +41,27 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 - 日志不打印完整分享链接、Cookie、Token
 - 不代理媒体字节，只消费平台 CDN 直链
 
-### 6. 主题沙箱
+### 6. 主题 = 组件化 + 令牌化 + 插槽
 
-主题包只能改 `ThemePalette` 色板与少量密度参数，不执行任意 CSS / JS / Dart，也不能改布局。详见 `docs/theming.md`。
+高度自定义主题的前提，不是「写一套换肤 CSS」，而是把 UI 做成可替换外观的组件：
+
+```text
+高度可定制的主题 = 彻底的 UI 逻辑分离（组件化）
+              + 强制使用设计变量（令牌化）
+              + 预留扩展点（插槽机制）
+```
+
+- **组件化**：页面只组合 `lib/core/widgets/` 里的设计系统组件，不内联布局与样式；
+  业务状态留在 `features`，视觉结构留在 `core/widgets`。换主题时不碰页面逻辑。
+- **令牌化**：`ThemeTokens` 是唯一视觉来源（`colors` / `type` / `metrics` /
+  `patterns` / `motion`）。页面与组件禁止写死颜色、字号、间距、动效时长；
+  `test/widgets/design_system_test.dart` 会静态扫描并失败。
+- **插槽**：组件在固定位置留 `AppSlot`，功能模块通过 `AppUiSlots` 追加 widget；
+  插槽只追加、不替换核心结构。主题包是纯 JSON，不能注入代码。
+
+主题包只能改 `ThemePalette` 色板与少量密度参数，不执行任意 CSS / JS / Dart，
+也不能改布局；动效节奏只能通过 `t.motion` 调整。新增页面、组件、主题前先读
+`docs/theming.md` 第 2–8 节的检查清单。
 
 ### 7. 最低 Android 版本
 
@@ -55,7 +73,8 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 ```text
 lib/
   app/             # 路由、AppShell、四个 tab
-  core/            # 主题（含内置色板）、书签 / JSON 纯函数、存储、组件（禁止 dart:io）
+  core/            # 主题（含内置色板）、书签 / JSON 纯函数、存储（禁止 dart:io）
+  core/widgets/    # 设计系统组件：页面骨架、面板、按钮、列表行、对话框、插槽
   features/        # media / bookmarks / json / settings / themes（禁止平台判断）
   capabilities/    # download / merge / notify / vault / files / parse / probe / sync
 third_party/
@@ -158,7 +177,7 @@ APK 由 CI 构建，**不在手机上跑 Gradle**。
 | 阶段拆解、验收标准、风险、变更控制     | `docs/plan.md`                 |
 | 分层、数据流、异步桥、状态与错误模型   | `docs/architecture.md`         |
 | 平台能力矩阵、降级规则、接口签名       | `docs/capabilities.md`         |
-| 主题 token、主题包格式、旧包迁移       | `docs/theming.md`              |
+| 主题 token、组件层、插槽、主题包格式   | `docs/theming.md`              |
 | 单元 / golden / 集成测试、CI、基线更新 | `docs/testing.md`              |
 | 关键决策记录（为什么这么选）           | `docs/decisions.md`            |
 | Phase 0 兼容性结论、已知约束           | `docs/compatibility.md`        |

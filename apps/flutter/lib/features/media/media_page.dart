@@ -7,10 +7,10 @@ import '../../capabilities/files/app_files.dart';
 import '../../capabilities/notify/notify.dart';
 import '../../capabilities/parse/parse_engine.dart';
 import '../../capabilities/vault/vault.dart';
-import '../../core/media/failure.dart';
 import '../../core/media/plan.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pixel_controls.dart';
+import '../../core/widgets/pixel_layout.dart';
 import '../../core/widgets/pixel_panel.dart';
 import 'media_format.dart';
 import 'media_result_card.dart';
@@ -233,26 +233,24 @@ class _MediaPageState extends State<MediaPage> {
     return ListView(
       padding: t.metrics.pagePadding,
       children: [
-        Row(
-          children: [
-            Text('解析', style: t.type.display),
-            const Spacer(),
-            _HeaderIcon(
+        PixelPageHeader(
+          title: '解析',
+          display: true,
+          subtitle: '先解析作品信息，再选择要下载的视频、图片或音频。',
+          actions: [
+            PixelHeaderAction(
               icon: Icons.downloading,
               label: '下载任务',
-              count: _tasks.unfinishedCount,
+              badge: _tasks.unfinishedCount,
               onTap: _openTasks,
             ),
-            SizedBox(width: t.metrics.sm),
-            _HeaderIcon(
+            PixelHeaderAction(
               icon: Icons.history,
               label: '解析历史',
               onTap: _openHistory,
             ),
           ],
         ),
-        SizedBox(height: t.metrics.sm),
-        Text('先解析作品信息，再选择要下载的视频、图片或音频。', style: t.type.caption),
         SizedBox(height: t.metrics.lg + 2),
         PixelPanel(
           child: Column(
@@ -260,30 +258,15 @@ class _MediaPageState extends State<MediaPage> {
             children: [
               Text('分享链接', style: t.type.label),
               SizedBox(height: t.metrics.sm),
-              PixelWell(
-                padding: EdgeInsets.symmetric(
-                  horizontal: t.metrics.md - 2,
-                  vertical: t.metrics.xs,
-                ),
-                child: TextField(
-                  controller: _input,
-                  focusNode: _inputFocus,
-                  autofocus: false,
-                  minLines: 3,
-                  maxLines: 3,
-                  textAlignVertical: TextAlignVertical.top,
-                  style: t.type.body,
-                  cursorColor: t.colors.accent,
-                  keyboardType: TextInputType.url,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _parse(),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    hintText: 'https://v.douyin.com/…',
-                    hintStyle: t.type.caption,
-                  ),
-                ),
+              PixelTextField(
+                controller: _input,
+                focusNode: _inputFocus,
+                minLines: 3,
+                maxLines: 3,
+                verticalAlignTop: true,
+                keyboardType: TextInputType.url,
+                hint: 'https://v.douyin.com/…',
+                onSubmitted: (_) => _parse(),
               ),
               SizedBox(height: t.metrics.md),
               Row(
@@ -314,7 +297,13 @@ class _MediaPageState extends State<MediaPage> {
         ),
         if (_session.phase == ParsePhase.failed) ...[
           SizedBox(height: t.metrics.lg),
-          _FailureCard(failure: _session.failure, onRetry: _parse),
+          PixelMessageCard(
+            kind: PixelMessageKind.danger,
+            title: '解析失败',
+            message: _session.failure?.message ?? '未知错误',
+            detail: _session.failure?.hint,
+            action: PixelButton(label: '重新解析', onTap: _parse),
+          ),
         ],
         if (_session.plan != null) ...[
           SizedBox(height: t.metrics.lg),
@@ -341,117 +330,6 @@ class _MediaPageState extends State<MediaPage> {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _HeaderIcon extends StatelessWidget {
-  const _HeaderIcon({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.count = 0,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: t.metrics.buttonHeight,
-              height: t.metrics.buttonHeight,
-              decoration: BoxDecoration(
-                color: t.colors.sunk,
-                border: Border.all(
-                  color: t.colors.frame,
-                  width: t.metrics.border,
-                ),
-              ),
-              child: Icon(icon, size: t.metrics.icon, color: t.colors.accent),
-            ),
-            if (count > 0)
-              Positioned(
-                right: -3,
-                top: -3,
-                child: Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: t.metrics.xs,
-                    vertical: t.metrics.xs / 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: t.colors.accent,
-                    border: Border.all(
-                      color: t.colors.page,
-                      width: t.metrics.border / 2,
-                    ),
-                  ),
-                  child: Text(
-                    '$count',
-                    style: t.type.button.copyWith(
-                      fontSize: t.type.micro.fontSize,
-                      color: t.colors.page,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FailureCard extends StatelessWidget {
-  const _FailureCard({required this.failure, required this.onRetry});
-
-  final MediaFailure? failure;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return PixelPanel(
-      bracket: t.colors.danger,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.error_outline,
-                size: t.metrics.icon,
-                color: t.colors.danger,
-              ),
-              SizedBox(width: t.metrics.sm),
-              Text('解析失败', style: t.type.heading),
-            ],
-          ),
-          SizedBox(height: t.metrics.sm),
-          Text(
-            failure?.message ?? '未知错误',
-            style: t.type.body.copyWith(color: t.colors.danger),
-          ),
-          if (failure?.hint != null) ...[
-            SizedBox(height: t.metrics.xs),
-            Text(failure!.hint!, style: t.type.caption),
-          ],
-          SizedBox(height: t.metrics.md),
-          PixelButton(label: '重新解析', onTap: onRetry),
-        ],
-      ),
     );
   }
 }

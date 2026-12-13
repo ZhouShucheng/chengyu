@@ -246,12 +246,16 @@ ThemeTokens buildTokens(ThemePalette palette) {
       fieldHeight: 32,
       iconSmall: 14,
       icon: 18,
+      iconGap: 5,
       progressHeight: 8,
       coverThumb: 88,
       historyThumb: 56,
       tabBarHeight: 60,
       quickButton: 40,
       selectAllButton: 68,
+      panelPadding: const EdgeInsets.all(14),
+      wellPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      actionButtonHeight: 56,
     ),
     patterns: AppPatterns(
       page: AppPattern(
@@ -274,6 +278,15 @@ ThemeTokens buildTokens(ThemePalette palette) {
         dot: palette.fieldDot,
         cell: palette.cell,
       ),
+    ),
+    // 动效与色板解耦：所有主题共用同一套节奏，避免皮肤把交互动效改坏。
+    motion: const AppMotion(
+      fast: Duration(milliseconds: 120),
+      base: Duration(milliseconds: 200),
+      slow: Duration(milliseconds: 320),
+      standard: Curves.easeOutCubic,
+      emphasized: Curves.easeOutBack,
+      toast: Duration(seconds: 3),
     ),
   );
 }

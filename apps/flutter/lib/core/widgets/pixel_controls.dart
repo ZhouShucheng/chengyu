@@ -51,7 +51,7 @@ class PixelSegmented extends StatelessWidget {
                             ? t.colors.text
                             : t.colors.muted,
                       ),
-                      SizedBox(width: t.metrics.xs + 1),
+                      SizedBox(width: t.metrics.iconGap),
                       Text(
                         options[index].label,
                         style: index == selected
@@ -97,7 +97,7 @@ class PixelActionButton extends StatelessWidget {
         onTap: enabled ? onTap : null,
         behavior: HitTestBehavior.opaque,
         child: Container(
-          height: t.metrics.buttonHeight + 20,
+          height: t.metrics.actionButtonHeight,
           decoration: BoxDecoration(
             color: primary ? t.colors.accent : t.colors.panel,
             border: Border.all(
@@ -124,19 +124,32 @@ class PixelCheckbox extends StatelessWidget {
   const PixelCheckbox({
     super.key,
     required this.checked,
-    required this.label,
     required this.onChanged,
+    this.label,
+    this.labelStyle,
+    this.partial = false,
+    this.enabled = true,
+    this.labelMaxLines = 1,
   });
 
   final bool checked;
-  final String label;
+
+  /// 为空时只画方框，用作图片区 / 列表的多选控件。
+  final String? label;
+
+  /// 半选（例如图片只选了一部分）。
+  final bool partial;
+  final TextStyle? labelStyle;
+  final bool enabled;
+  final int labelMaxLines;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final active = checked || partial;
     return GestureDetector(
-      onTap: () => onChanged(!checked),
+      onTap: enabled ? () => onChanged(!checked) : null,
       behavior: HitTestBehavior.opaque,
       child: Row(
         children: [
@@ -144,9 +157,9 @@ class PixelCheckbox extends StatelessWidget {
             width: t.metrics.icon,
             height: t.metrics.icon,
             decoration: BoxDecoration(
-              color: checked ? t.colors.accent : Colors.transparent,
+              color: active ? t.colors.accent : Colors.transparent,
               border: Border.all(
-                color: checked ? t.colors.accent : t.colors.frame,
+                color: active ? t.colors.accent : t.colors.frame,
                 width: t.metrics.border,
               ),
             ),
@@ -156,11 +169,52 @@ class PixelCheckbox extends StatelessWidget {
                     size: t.metrics.iconSmall,
                     color: t.colors.page,
                   )
+                : partial
+                ? Icon(
+                    Icons.remove,
+                    size: t.metrics.iconSmall,
+                    color: t.colors.page,
+                  )
                 : null,
           ),
-          SizedBox(width: t.metrics.md - 2),
-          Expanded(child: Text(label, style: t.type.body)),
+          if (label != null && label!.isNotEmpty) ...[
+            SizedBox(width: t.metrics.md - 2),
+            Expanded(child: Text(label!, style: labelStyle ?? t.type.body)),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+/// 一行可勾选内容：复选框 + 单行说明，整行可点。
+class PixelCheckRow extends StatelessWidget {
+  const PixelCheckRow({
+    super.key,
+    required this.label,
+    required this.checked,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  final String label;
+  final bool checked;
+  final ValueChanged<bool> onChanged;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Opacity(
+      opacity: enabled ? 1 : 0.65,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
+        child: PixelCheckbox(
+          checked: checked,
+          label: label,
+          enabled: enabled,
+          onChanged: onChanged,
+        ),
       ),
     );
   }
@@ -212,6 +266,9 @@ class PixelTextField extends StatelessWidget {
     this.onSubmitted,
     this.onChanged,
     this.readOnly = false,
+    this.autofocus = false,
+    this.verticalAlignTop = false,
+    this.focusNode,
   });
 
   final TextEditingController controller;
@@ -221,6 +278,11 @@ class PixelTextField extends StatelessWidget {
   final int maxLines;
   final TextInputType? keyboardType;
   final bool readOnly;
+  final bool autofocus;
+
+  /// 多行链接 / JSON 输入时让光标从顶部开始。
+  final bool verticalAlignTop;
+  final FocusNode? focusNode;
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
 
@@ -234,11 +296,14 @@ class PixelTextField extends StatelessWidget {
       ),
       child: TextField(
         controller: controller,
+        focusNode: focusNode,
         obscureText: obscure,
         minLines: minLines,
         maxLines: maxLines,
         keyboardType: keyboardType,
         readOnly: readOnly,
+        autofocus: autofocus,
+        textAlignVertical: verticalAlignTop ? TextAlignVertical.top : null,
         textInputAction: maxLines == 1
             ? TextInputAction.done
             : TextInputAction.newline,
@@ -299,50 +364,86 @@ class PixelField extends StatelessWidget {
 }
 
 /// 普通描边按钮。
-class PixelButton extends StatelessWidget {
+class PixelButton extends StatefulWidget {
   const PixelButton({
     super.key,
     required this.label,
     this.primary = false,
+    this.danger = false,
     this.expanded = false,
     this.onTap,
   });
 
   final String label;
   final bool primary;
+
+  /// 危险动作：描边与文字用 `colors.danger`，不填强调色底。
+  final bool danger;
   final bool expanded;
   final VoidCallback? onTap;
 
   @override
+  State<PixelButton> createState() => _PixelButtonState();
+}
+
+class _PixelButtonState extends State<PixelButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value || widget.onTap == null) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final primary = widget.primary;
+    final danger = widget.danger;
+    final background = primary
+        ? (_pressed ? t.colors.accentDark : t.colors.accent)
+        : (_pressed ? t.colors.shade : t.colors.sunk);
     final button = GestureDetector(
-      onTap: onTap,
+      onTap: widget.onTap,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
       behavior: HitTestBehavior.opaque,
-      child: Container(
+      child: AnimatedContainer(
+        duration: t.motion.fast,
+        curve: t.motion.standard,
         height: t.metrics.buttonHeight,
         padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: primary ? t.colors.accent : t.colors.sunk,
+          color: background,
           border: Border.all(
-            color: primary ? t.colors.accent : t.colors.frame,
+            color: primary
+                ? t.colors.accent
+                : danger
+                ? t.colors.danger
+                : t.colors.frame,
             width: t.metrics.border,
           ),
         ),
         child: Text(
-          label,
+          widget.label,
           style: t.type.button.copyWith(
-            color: primary ? t.colors.page : t.colors.label,
+            color: primary
+                ? t.colors.page
+                : danger
+                ? t.colors.danger
+                : t.colors.label,
           ),
         ),
       ),
     );
-    final target = expanded
+    final target = widget.expanded
         ? SizedBox(width: double.infinity, child: button)
         : button;
     // 没有回调即禁用：按钮变暗，也不响应点击。
-    return onTap == null ? Opacity(opacity: 0.45, child: target) : target;
+    return widget.onTap == null
+        ? Opacity(opacity: 0.45, child: target)
+        : target;
   }
 }
 

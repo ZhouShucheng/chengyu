@@ -8,13 +8,15 @@ class PixelPanel extends StatelessWidget {
   const PixelPanel({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(14),
+    this.padding,
     this.bracket,
     this.shadow = true,
   });
 
   final Widget child;
-  final EdgeInsets padding;
+
+  /// 不传时用主题的 `metrics.panelPadding`，页面不要写死内边距。
+  final EdgeInsets? padding;
   final Color? bracket;
   final bool shadow;
 
@@ -46,7 +48,10 @@ class PixelPanel extends StatelessWidget {
           length: t.metrics.bracket,
           thickness: t.metrics.border,
         ),
-        child: Padding(padding: padding, child: child),
+        child: Padding(
+          padding: padding ?? t.metrics.panelPadding,
+          child: child,
+        ),
       ),
     );
   }
@@ -54,14 +59,12 @@ class PixelPanel extends StatelessWidget {
 
 /// 凹陷区域（输入框、分段控件）：更深一档的抖动，没有投影。
 class PixelWell extends StatelessWidget {
-  const PixelWell({
-    super.key,
-    required this.child,
-    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-  });
+  const PixelWell({super.key, required this.child, this.padding});
 
   final Widget child;
-  final EdgeInsets padding;
+
+  /// 不传时用主题的 `metrics.wellPadding`。
+  final EdgeInsets? padding;
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +86,7 @@ class PixelWell extends StatelessWidget {
           dot: pattern.dot,
           cell: pattern.cell,
         ),
-        child: Padding(padding: padding, child: child),
+        child: Padding(padding: padding ?? t.metrics.wellPadding, child: child),
       ),
     );
   }

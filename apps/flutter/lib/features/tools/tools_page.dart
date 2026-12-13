@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pixel_controls.dart';
+import '../../core/widgets/pixel_layout.dart';
 import '../../core/widgets/pixel_panel.dart';
 import 'json_page.dart';
 
@@ -15,9 +16,11 @@ class ToolsPage extends StatelessWidget {
     return ListView(
       padding: t.metrics.pagePadding,
       children: [
-        Text('工具', style: t.type.display),
-        SizedBox(height: t.metrics.sm),
-        Text('离线可用的小工具，数据只在设备上处理。', style: t.type.caption),
+        PixelPageHeader(
+          title: '工具',
+          display: true,
+          subtitle: '离线可用的小工具，数据只在设备上处理。',
+        ),
         SizedBox(height: t.metrics.xl),
         GestureDetector(
           onTap: () => Navigator.of(context)
@@ -30,21 +33,7 @@ class ToolsPage extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: t.metrics.buttonHeight,
-                      height: t.metrics.buttonHeight,
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: t.colors.frame,
-                          width: t.metrics.border,
-                        ),
-                      ),
-                      child: Icon(
-                        Icons.data_object,
-                        size: t.metrics.icon,
-                        color: t.colors.accent,
-                      ),
-                    ),
+                    const PixelIconBox(icon: Icons.data_object),
                     SizedBox(width: t.metrics.md),
                     Expanded(
                       child: Column(
@@ -67,13 +56,13 @@ class ToolsPage extends StatelessWidget {
                   ],
                 ),
                 SizedBox(height: t.metrics.md),
-                const Row(
+                Row(
                   children: [
-                    PixelChip(label: '格式化'),
-                    SizedBox(width: 6),
-                    PixelChip(label: '压缩'),
-                    SizedBox(width: 6),
-                    PixelChip(label: '校验'),
+                    const PixelChip(label: '格式化'),
+                    SizedBox(width: t.metrics.sm),
+                    const PixelChip(label: '压缩'),
+                    SizedBox(width: t.metrics.sm),
+                    const PixelChip(label: '校验'),
                   ],
                 ),
               ],
@@ -86,21 +75,7 @@ class ToolsPage extends StatelessWidget {
             padding: EdgeInsets.all(t.metrics.md + 2),
             child: Row(
               children: [
-                Container(
-                  width: t.metrics.buttonHeight,
-                  height: t.metrics.buttonHeight,
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: t.colors.frame,
-                      width: t.metrics.border,
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.add,
-                    size: t.metrics.icon,
-                    color: t.colors.muted,
-                  ),
-                ),
+                const PixelIconBox(icon: Icons.add, muted: true),
                 SizedBox(width: t.metrics.md),
                 Expanded(
                   child: Column(

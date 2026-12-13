@@ -1,28 +1,189 @@
 # 主题系统
 
-## 0. 代码里的主题层
+## 0. 结论：高度可定制的主题由三件事决定
 
 ```text
-lib/core/theme/app_theme.dart          # AppTheme 接口、ThemeTokens、AppThemeScope
-lib/core/theme/themes/palette_theme.dart # ThemePalette → ThemeTokens
-lib/core/theme/themes/builtins.dart    # 2 套内置色板
-lib/core/theme/themes/registry.dart    # defaultTheme / builtInThemes
+高度可定制主题 = 彻底的 UI 逻辑分离（组件化）
+              + 强制使用设计令牌（令牌化）
+              + 预留扩展点（插槽机制）
+```
+
+这三条不是 Flutter 专属技巧，而是所有设计系统（Material、Ant Design、DSH）能支持
+多主题、多品牌的前提。本项目按同样的原理落地，只是把 CSS 变量换成 `ThemeTokens`，
+把 CSS 注入换成受约束的 Flutter 组件。
+
+### 反面教材
+
+如果页面在业务代码里顺手写样式：
+
+```dart
+// 错误：页面自己拼 Scaffold、自己写颜色和间距
+Scaffold(
+  backgroundColor: const Color(0xFF000000),
+  body: Padding(
+    padding: const EdgeInsets.all(14),
+    child: Text('解析', style: const TextStyle(fontSize: 28)),
+  ),
+)
+```
+
+换主题时就要去几十个页面里逐个找写死的颜色、字号、间距，几乎不可能改全。更糟的是
+布局和业务逻辑耦合，主题包也无法安全地只改外观。
+
+### 正例
+
+- **业务 / 页面只负责组合**：页面写 `PixelPageHeader(title: '解析')`，不关心标题多大、
+  什么颜色、有没有投影。
+- **组件只读 token**：组件内部写 `t.type.display` / `t.colors.text`，不出现具体色值。
+- **主题只提供 token 值**：换肤 = 换一套 `ThemePalette`，所有组件自动跟着变。
+- **扩展点只追加、不替换**：需要在结果卡底部加按钮，用插槽注入，而不是改组件源码。
+
+## 1. 代码分层
+
+```text
+lib/core/theme/app_theme.dart             # ThemeTokens、AppTheme、AppThemeScope
+lib/core/theme/themes/palette_theme.dart  # ThemePalette → ThemeTokens
+lib/core/theme/themes/builtins.dart       # 2 套内置色板
+lib/core/theme/themes/registry.dart       # defaultTheme / builtInThemes
+lib/core/widgets/                         # 设计系统组件层（只读 token）
+  pixel_panel.dart                        # 面板 / 凹陷区 / 虚线框
+  pixel_controls.dart                     # 按钮、复选框、分段、输入框、标签
+  pixel_layout.dart                       # 页面骨架、标题栏、列表行、空状态、提示卡
+  pixel_dialog.dart                       # 对话框、文字输入框、底部动作表
+  pixel_navigation.dart                   # 底部标签栏、悬浮按钮
+  app_slots.dart                          # 插槽注册表与注入点
+lib/features/                             # 页面层：业务逻辑 + 组件组合
+lib/app/app_shell.dart                    # 四个 tab 的外壳
+lib/app/app_extensions.dart               # 内置模块向插槽注册的位置
 lib/features/themes/theme_controller.dart # 当前主题、安装 / 导出 / 删除、持久化
 ```
 
-- 页面与组件**只允许**通过 `final t = context.tokens;` 取样式，不写死颜色、字号、间距、图标尺寸
-- `ThemeTokens` 分四组：`colors`（色板）、`type`（字体与字号）、`metrics`（描边 / 阴影 / 间距 / 控件尺寸）、`patterns`（底纹）
-- 主题切换在根部替换 `AppThemeScope.theme`；`ThemeController` 负责当前 id 与持久化
-- 右下角快捷按钮循环切换主题；设置页可选择、安装、导出、删除
+职责边界：
 
-## 1. 当前实现
+| 层             | 可以做                           | 不可以做                          |
+| -------------- | -------------------------------- | --------------------------------- |
+| `core/theme`   | 定义 token、色板、主题推导       | 依赖页面、业务状态                |
+| `core/widgets` | 布局、样式、交互、动效、插槽渲染 | 读写业务数据、发起网络请求        |
+| `features`     | 业务状态、数据转换、组合组件     | 写死颜色 / 字号 / 间距 / 动效时长 |
+| `app`          | 组装 tab、注入主题与插槽         | 在 tab 内部复制页面结构           |
+| 主题包（JSON） | 提供色板与少量密度参数           | 执行代码、改布局、注入插槽        |
+
+## 2. 令牌化：页面与组件只读 `ThemeTokens`
+
+```dart
+final t = context.tokens;
+Text('解析', style: t.type.display);
+PixelPanel(child: ...);          // 内边距用 t.metrics.panelPadding
+PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
+```
+
+`ThemeTokens` 分五组：
+
+| 组         | 内容                                                                  |
+| ---------- | --------------------------------------------------------------------- |
+| `colors`   | 页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 输入框 / 焦点 |
+| `type`     | 字体族与 display / heading / body / caption / label / button / micro  |
+| `metrics`  | 描边、硬投影、间距阶梯、控件尺寸、面板与输入框内边距、动效外的尺寸    |
+| `patterns` | 页面 / 面板 / 凹陷 / 输入框的底纹                                     |
+| `motion`   | fast / base / slow 时长、standard / emphasized 曲线、toast 停留时长   |
+
+硬规则（`test/widgets/design_system_test.dart` 静态扫描，违反即失败）：
+
+- `lib/features` 与 `lib/core/widgets` 不出现 `Color(0x...)`、`Colors.red` 等具体颜色；
+  唯一例外是 `Colors.transparent`
+- 不出现 `TextStyle(...)` 与字面量 `fontSize: 12`
+- 不出现 `EdgeInsets.all(14)` 这类字面量间距；内边距必须来自 `t.metrics`
+- 组件不写死 `Duration(milliseconds: ...)`，动效用 `t.motion`
+- 页面不自己拼 `Scaffold`，统一用 `PixelPage`
+
+组件内部允许从 token 推导（例如 `t.metrics.md - 2`），但推导规则只存在于
+`core/widgets`，页面不复制这些数字。
+
+## 3. 组件清单（新增 UI 先找这里）
+
+| 组件                                            | 用途                                       |
+| ----------------------------------------------- | ------------------------------------------ |
+| `PixelPage` / `PixelPageList`                   | 背景棋盘、SafeArea、统一页面内边距         |
+| `PixelPageHeader`                               | 标题、说明、返回键、右侧动作、插件插槽     |
+| `PixelHeaderAction` / `PixelIconButton`         | 标题栏方形图标按钮、角标、返回键、行尾更多 |
+| `PixelSectionTitle`                             | 面板小节标题（图标 + 文字）                |
+| `PixelPanel` / `PixelWell` / `DashedBox`        | 卡片、凹陷输入区、虚线占位                 |
+| `PixelDivider`                                  | 细分隔线                                   |
+| `PixelButton` / `PixelActionButton`             | 普通按钮（含危险态）与大方形图标按钮       |
+| `PixelCheckbox` / `PixelSegmented`              | 复选框（含半选）、分段选择                 |
+| `PixelTextField` / `PixelSelect` / `PixelField` | 输入框、下拉入口、只读字段                 |
+| `PixelListRow` / `PixelListTile`                | 列表行骨架与面板内分隔行                   |
+| `PixelThumb`                                    | 网络缩略图（占位 / 失败 / 解码宽度）       |
+| `PixelBadge` / `PixelChip` / `PixelIconBox`     | 小徽标、标签、方形图标框                   |
+| `PixelProgressBar`                              | 下载进度条                                 |
+| `PixelEmptyState`                               | 空状态（图标 + 文案 + 动作 + 插槽）        |
+| `PixelMessageCard`                              | 信息 / 成功 / 失败提示卡                   |
+| `showPixelDialog` / `showPixelTextInputDialog`  | 对话框与文字输入对话框                     |
+| `showPixelActionSheet`                          | 底部动作表                                 |
+| `showPixelToast`                                | 统一样式的轻提示                           |
+| `PixelTabBar` / `PixelFloatingButton`           | 底部标签栏、右下角悬浮按钮                 |
+
+新增页面时先组合这些组件；确实缺少一种视觉结构时，把新结构加进 `core/widgets`，
+而不是在页面里内联一份样式。
+
+## 4. 插槽：只追加，不替换
+
+组件在固定位置留出命名插槽，功能模块通过 `AppUiSlots` 注入 widget：
+
+```dart
+// 注册（app_extensions.dart）
+AppUiSlots buildAppUiSlots() => AppUiSlots([
+  AppSlotContribution(
+    slot: AppSlot.pageHeaderActions,
+    order: 10,
+    builder: (context) => PixelIconButton(
+      icon: Icons.extension,
+      label: '插件动作',
+      onTap: openPlugin,
+    ),
+  ),
+]);
+```
+
+```dart
+// 组件内部（PixelPageHeader）
+context.uiSlots.build(context, AppSlot.pageHeaderActions);
+```
+
+当前插槽：
+
+| 插槽                | 位置                         | 使用者            |
+| ------------------- | ---------------------------- | ----------------- |
+| `pageHeaderActions` | 页面标题右侧，内置动作之后   | `PixelPageHeader` |
+| `resultCardFooter`  | 解析结果卡底部，下载按钮之后 | `MediaResultCard` |
+| `settingsSections`  | 设置页解析面板之后           | `SettingsPage`    |
+| `tasksFooter`       | 下载任务页列表底部           | `TasksPage`       |
+| `emptyStateActions` | 空状态文案下方               | `PixelEmptyState` |
+
+约束：
+
+- 插槽只负责「放在哪」；注入的 widget 同样必须只用 token
+- 插槽不能替换标题、主按钮、列表行等核心结构，只能追加
+- 主题包是纯 JSON，**不能**注入代码；插槽只给内置功能模块与后续插件用
+- 没有注册时插槽返回零高度，页面行为与没有插槽完全一致
+
+## 5. 动效 token
+
+- 时长与曲线只在 `ThemeTokens.motion`：`fast` / `base` / `slow`、`standard` /
+  `emphasized`、`toast`
+- 主题可以调整动效节奏，但不能让组件依赖布局动画；进度条、按钮按压、轻提示已经接入
+- 复杂动画（下载进度、页面切换）仍由组件内部实现，主题只改时长 token
+- 不引入 Lottie / WebGL 等额外运行时；需要时先按依赖策略报批
+
+## 6. 当前主题与 `.tooltheme`
 
 - **2 套内置主题**：像素（深）、像素（浅）；其余色板通过 `.tooltheme` 安装
-- 所有主题共享同一套排版 / 间距规则，只改色板与少量密度参数（`cell` / `border` / `shadow` / `dense`）
+- 所有主题共享同一套排版 / 间距规则，只改色板与少量密度参数（`cell` / `border` /
+  `shadow` / `dense`）
 - 主题不能执行任意 CSS / JS / Dart；页面不解析表达式，只读 token
 - 字体固定使用内置 FusionPixel；字体全局表与引用计数尚未实现
 
-## 2. 色板字段
+### 色板字段
 
 `ThemePalette` 是主题包与内置主题共用的唯一输入：
 
@@ -34,9 +195,10 @@ lib/features/themes/theme_controller.dart # 当前主题、安装 / 导出 / 删
 | 文本 | `text` / `muted` / `label`                                                            |
 | 密度 | `family` / `cell` / `border` / `shadow` / `dense`                                     |
 
-`buildTokens` 由这些字段推导 `AppType`、`AppMetrics` 与 `AppPatterns`；新增内置主题只需增加一个 `ThemePalette` 常量。
+`buildTokens` 由这些字段推导 `AppType`、`AppMetrics`、`AppPatterns` 与 `AppMotion`；
+新增内置主题只需增加一个 `ThemePalette` 常量。
 
-## 3. `.tooltheme` 格式
+### `.tooltheme` 格式
 
 `.tooltheme` 是 zip，只允许 `theme.json`（当前不打包字体与预览图）：
 
@@ -83,14 +245,35 @@ lib/features/themes/theme_controller.dart # 当前主题、安装 / 导出 / 删
 - 压缩包上限 32 MB；只解压 `theme.json`，不接受路径穿越
 - 也可以直接粘贴上面的 JSON 安装
 
-## 4. 安装 / 导出 / 删除
+### 安装 / 导出 / 删除
 
 - 安装：设置页「安装」选择 `.tooltheme`，或「新建」粘贴 JSON
-- 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」，同时复制 JSON 失败时保留提示
+- 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」，同时复制 JSON；
+  保存失败时保留提示
 - 删除：只允许删除自定义主题；删除当前主题会回到像素（深）
 - 状态写在 `<support>/themes.json`：`{ version, current, custom: [palette…] }`
 
-## 5. 旧 CSS 主题包迁移
+## 7. 新增主题时的检查清单
+
+1. 新建 `ThemePalette` 常量（或写 `theme.json`），只填色板与密度参数
+2. 切到该主题，检查四个 tab、对话框、底部动作表、空状态、通知文案
+3. 运行 `flutter test test/widgets/design_system_test.dart`，确认没有写死样式
+4. 真机检查浅色主题下的对比度与禁用态
+5. 补 golden 只在视觉结构变化时做；单纯换色不复制整套基线
+
+## 8. 新增页面 / 组件时的检查清单
+
+1. 页面用 `PixelPage` / `PixelPageList`，不要自己拼 `Scaffold`
+2. 标题用 `PixelPageHeader`，小节标题用 `PixelSectionTitle`
+3. 卡片用 `PixelPanel`，输入框用 `PixelTextField`，按钮用 `PixelButton`
+4. 列表行用 `PixelListRow`（面板内连续行加 `PixelListTile`）
+5. 对话框 / 底部动作表 / 轻提示分别用 `showPixelDialog` / `showPixelActionSheet` /
+   `showPixelToast`
+6. 需要新视觉结构时先扩展 `core/widgets`，再在页面组合
+7. 需要「在固定位置追加功能」时加插槽，不要改页面源码里的固定动作
+8. 跑 `dart format`、`flutter analyze`、`flutter test`、`flutter build web`
+
+## 9. 旧 CSS 主题包迁移
 
 旧 `.tooltheme` 的 `style` 是 CSS 文本，Flutter 无法等价执行。当前策略：
 
@@ -98,8 +281,9 @@ lib/features/themes/theme_controller.dart # 当前主题、安装 / 导出 / 删
 2. CSS `style` 段丢弃，导入结果明确提示「样式已丢弃」
 3. 内置主题由代码提供新版色板，不依赖旧包
 
-## 6. 未做
+## 10. 未做
 
 - 字体全局表与引用计数（主题包携带字体）
 - 预览图、AI 提示词、主题编辑器
+- 插槽的运行时开关（当前由 `app_extensions.dart` 静态注册）
 - 主题包的授权信息与来源记录

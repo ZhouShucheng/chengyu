@@ -3,7 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/parse/self_test.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_slots.dart';
 import '../../core/widgets/pixel_controls.dart';
+import '../../core/widgets/pixel_dialog.dart';
+import '../../core/widgets/pixel_layout.dart';
 import '../../core/widgets/pixel_panel.dart';
 import '../themes/theme_controller.dart';
 import 'account_store.dart';
@@ -91,70 +94,35 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _showThemePicker() async {
-    final selected = await showDialog<String>(
+    final selected = await showPixelDialog<String>(
       context: context,
-      builder: (dialogContext) {
+      title: '选择主题',
+      body: (dialogContext) {
         final t = dialogContext.tokens;
-        return Dialog(
-          backgroundColor: t.colors.panel,
-          insetPadding: EdgeInsets.all(t.metrics.lg),
-          child: PixelPanel(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('选择主题', style: t.type.heading),
-                SizedBox(height: t.metrics.sm),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final theme in widget.theme.themes)
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () =>
-                              Navigator.of(dialogContext).pop(theme.id),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: t.metrics.md - 2,
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  theme.id == widget.theme.currentId
-                                      ? Icons.radio_button_checked
-                                      : Icons.radio_button_unchecked,
-                                  size: t.metrics.icon,
-                                  color: theme.id == widget.theme.currentId
-                                      ? t.colors.accent
-                                      : t.colors.muted,
-                                ),
-                                SizedBox(width: t.metrics.md),
-                                Expanded(
-                                  child: Text(theme.name, style: t.type.body),
-                                ),
-                                if (!widget.theme.isBuiltIn(theme.id))
-                                  Text('自定义', style: t.type.caption),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+        return ListView(
+          shrinkWrap: true,
+          children: [
+            for (final theme in widget.theme.themes)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: t.metrics.md - 2),
+                child: PixelListRow(
+                  icon: theme.id == widget.theme.currentId
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  iconColor: theme.id == widget.theme.currentId
+                      ? t.colors.accent
+                      : t.colors.muted,
+                  title: theme.name,
+                  trailing: widget.theme.isBuiltIn(theme.id)
+                      ? null
+                      : Text('自定义', style: t.type.caption),
+                  onTap: () => Navigator.of(dialogContext).pop(theme.id),
                 ),
-                SizedBox(height: t.metrics.md),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: PixelButton(
-                    label: '取消',
-                    onTap: () => Navigator.of(dialogContext).pop(),
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
+          ],
         );
       },
+      actions: const [PixelDialogAction<String>(label: '取消')],
     );
     if (selected != null) await widget.theme.select(selected);
   }
@@ -176,60 +144,15 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<String?> _askThemeJson() {
-    final controller = TextEditingController();
-    return showDialog<String>(
+    return showPixelTextInputDialog(
       context: context,
-      builder: (dialogContext) {
-        final t = dialogContext.tokens;
-        return Dialog(
-          backgroundColor: t.colors.panel,
-          insetPadding: EdgeInsets.all(t.metrics.lg),
-          child: PixelPanel(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('粘贴主题 JSON', style: t.type.heading),
-                SizedBox(height: t.metrics.sm),
-                Text(
-                  '需要 id、name 与 colors；可以先用「导出」得到一份模板。',
-                  style: t.type.caption,
-                ),
-                SizedBox(height: t.metrics.sm),
-                PixelTextField(
-                  controller: controller,
-                  hint: '{"version":1,"format":"toolbox-theme",…}',
-                  minLines: 5,
-                  maxLines: 9,
-                ),
-                SizedBox(height: t.metrics.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: PixelButton(
-                        label: '取消',
-                        expanded: true,
-                        onTap: () => Navigator.of(dialogContext).pop(),
-                      ),
-                    ),
-                    SizedBox(width: t.metrics.md),
-                    Expanded(
-                      child: PixelButton(
-                        label: '安装',
-                        primary: true,
-                        expanded: true,
-                        onTap: () =>
-                            Navigator.of(dialogContext).pop(controller.text),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    ).whenComplete(controller.dispose);
+      title: '粘贴主题 JSON',
+      subtitle: '需要 id、name 与 colors；可以先用「导出」得到一份模板。',
+      hint: '{"version":1,"format":"toolbox-theme",…}',
+      minLines: 5,
+      maxLines: 9,
+      confirmLabel: '安装',
+    );
   }
 
   Future<void> _exportTheme() async {
@@ -281,15 +204,17 @@ class _SettingsPageState extends State<SettingsPage> {
     return ListView(
       padding: t.metrics.pagePadding,
       children: [
-        Text('设置', style: t.type.display),
-        SizedBox(height: t.metrics.sm),
-        Text('外观、解析、账号与数据同步；所有设置只保存在本机。', style: t.type.caption),
+        PixelPageHeader(
+          title: '设置',
+          display: true,
+          subtitle: '外观、解析、账号与数据同步；所有设置只保存在本机。',
+        ),
         SizedBox(height: t.metrics.xl),
         PixelPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _sectionTitle(context, Icons.palette_outlined, '外观'),
+              const PixelSectionTitle(icon: Icons.palette_outlined, text: '外观'),
               SizedBox(height: t.metrics.md),
               Text('当前主题', style: t.type.label),
               SizedBox(height: t.metrics.sm),
@@ -359,7 +284,10 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _sectionTitle(context, Icons.download_outlined, '下载'),
+                  const PixelSectionTitle(
+                    icon: Icons.download_outlined,
+                    text: '下载',
+                  ),
                   SizedBox(height: t.metrics.md),
                   Text('同时下载任务数', style: t.type.label),
                   SizedBox(height: t.metrics.sm),
@@ -387,12 +315,20 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         SizedBox(height: t.metrics.lg),
         MediaSettingsPanel(store: widget.settings),
+        context.uiSlots.buildColumn(
+          context,
+          AppSlot.settingsSections,
+          spacing: t.metrics.lg,
+        ),
         SizedBox(height: t.metrics.lg),
         PixelPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _sectionTitle(context, Icons.person_outline, '账号与同步'),
+              const PixelSectionTitle(
+                icon: Icons.person_outline,
+                text: '账号与同步',
+              ),
               SizedBox(height: t.metrics.md),
               Text(
                 '注册需要邀请码。登录后用 Bearer 访问云端；本机解析与下载不需要账号。',
@@ -482,7 +418,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ],
                 SizedBox(height: t.metrics.md + 2),
-                Container(height: 1, color: t.colors.shade),
+                const PixelDivider(spacing: false),
                 SizedBox(height: t.metrics.md + 2),
                 PixelCheckbox(
                   checked: widget.account.credentialSync,
@@ -593,7 +529,10 @@ class _SettingsPageState extends State<SettingsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _sectionTitle(context, Icons.health_and_safety_outlined, '诊断'),
+              const PixelSectionTitle(
+                icon: Icons.health_and_safety_outlined,
+                text: '诊断',
+              ),
               SizedBox(height: t.metrics.md),
               Text(
                 '三段自检都在设备本地完成，不访问外网：QuickJS 与 parse bundle、固定样本解析链路、ffmpeg 原生执行。',
@@ -633,17 +572,6 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
-      ],
-    );
-  }
-
-  Widget _sectionTitle(BuildContext context, IconData icon, String text) {
-    final t = context.tokens;
-    return Row(
-      children: [
-        Icon(icon, size: t.metrics.iconSmall + 2, color: t.colors.label),
-        SizedBox(width: t.metrics.sm),
-        Text(text, style: t.type.heading),
       ],
     );
   }

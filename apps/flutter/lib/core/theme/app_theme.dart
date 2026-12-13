@@ -10,12 +10,16 @@ class ThemeTokens {
     required this.type,
     required this.metrics,
     required this.patterns,
+    required this.motion,
   });
 
   final AppColors colors;
   final AppType type;
   final AppMetrics metrics;
   final AppPatterns patterns;
+
+  /// 动效 token：组件只读这里的时长与曲线，不写死毫秒数。
+  final AppMotion motion;
 }
 
 class AppColors {
@@ -98,12 +102,16 @@ class AppMetrics {
     required this.fieldHeight,
     required this.iconSmall,
     required this.icon,
+    required this.iconGap,
     required this.progressHeight,
     required this.coverThumb,
     required this.historyThumb,
     required this.tabBarHeight,
     required this.quickButton,
     required this.selectAllButton,
+    required this.panelPadding,
+    required this.wellPadding,
+    required this.actionButtonHeight,
   });
 
   /// 描边宽度。
@@ -130,6 +138,9 @@ class AppMetrics {
   final double fieldHeight;
   final double iconSmall;
   final double icon;
+
+  /// 图标与紧随其后的文字之间的间距。
+  final double iconGap;
   final double progressHeight;
   final double coverThumb;
   final double historyThumb;
@@ -138,6 +149,13 @@ class AppMetrics {
 
   /// 「全选 / 全不选」固定宽度，切换文案时不跳动。
   final double selectAllButton;
+
+  /// 面板内边距与输入框（凹陷区）内边距。
+  final EdgeInsets panelPadding;
+  final EdgeInsets wellPadding;
+
+  /// 带图标与文字的大方形按钮高度。
+  final double actionButtonHeight;
 
   double get radius => 0;
 }
@@ -148,6 +166,27 @@ class AppPattern {
   final Color base;
   final Color dot;
   final double cell;
+}
+
+/// 动效 token。主题可以调快调慢，但页面与组件不写死 `Duration` / `Curves`。
+class AppMotion {
+  const AppMotion({
+    required this.fast,
+    required this.base,
+    required this.slow,
+    required this.standard,
+    required this.emphasized,
+    required this.toast,
+  });
+
+  final Duration fast;
+  final Duration base;
+  final Duration slow;
+  final Curve standard;
+  final Curve emphasized;
+
+  /// 轻提示停留时长。
+  final Duration toast;
 }
 
 class AppPatterns {
@@ -291,18 +330,30 @@ class _DefaultTheme implements AppTheme {
       fieldHeight: 32,
       iconSmall: 14,
       icon: 18,
+      iconGap: 5,
       progressHeight: 8,
       coverThumb: 88,
       historyThumb: 56,
       tabBarHeight: 60,
       quickButton: 40,
       selectAllButton: 68,
+      panelPadding: EdgeInsets.all(14),
+      wellPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      actionButtonHeight: 56,
     ),
     patterns: AppPatterns(
       page: AppPattern(base: Color(0xFF000000), dot: Color(0xFF0F0F19)),
       panel: AppPattern(base: Color(0xFF14141D), dot: Color(0xFF1A1A26)),
       sunk: AppPattern(base: Color(0xFF0B0B12), dot: Color(0xFF14141F)),
       field: AppPattern(base: Color(0xFF20202E), dot: Color(0xFF272738)),
+    ),
+    motion: AppMotion(
+      fast: Duration(milliseconds: 120),
+      base: Duration(milliseconds: 200),
+      slow: Duration(milliseconds: 320),
+      standard: Curves.easeOutCubic,
+      emphasized: Curves.easeOutBack,
+      toast: Duration(seconds: 3),
     ),
   );
 }

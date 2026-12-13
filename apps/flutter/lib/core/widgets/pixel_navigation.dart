@@ -1,0 +1,145 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../theme/app_theme.dart';
+import 'pixel_pattern.dart';
+
+/// 底部标签项。
+class PixelTabItem {
+  const PixelTabItem({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+}
+
+/// 底部标签栏：背景棋盘、未选 / 选中态都只读 token。
+class PixelTabBar extends StatelessWidget {
+  const PixelTabBar({
+    super.key,
+    required this.items,
+    required this.index,
+    required this.onChanged,
+  });
+
+  final List<PixelTabItem> items;
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final pattern = t.patterns.panel;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: t.colors.frame, width: t.metrics.border),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: t.colors.page.withValues(alpha: 0.55),
+            offset: Offset(0, -t.metrics.border),
+          ),
+        ],
+      ),
+      child: CustomPaint(
+        painter: CheckerPainter(
+          base: pattern.base,
+          dot: pattern.dot,
+          cell: pattern.cell,
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.paddingOf(context).bottom,
+          ),
+          child: SizedBox(
+            height: t.metrics.tabBarHeight,
+            child: Row(
+              children: [
+                for (var i = 0; i < items.length; i += 1)
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => onChanged(i),
+                      behavior: HitTestBehavior.opaque,
+                      child: Center(
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: t.metrics.md,
+                            vertical: t.metrics.xs - 1,
+                          ),
+                          decoration: i == index
+                              ? BoxDecoration(
+                                  border: Border.all(
+                                    color: t.colors.accent,
+                                    width: t.metrics.border - 0.5,
+                                  ),
+                                )
+                              : null,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                items[i].icon,
+                                size: t.metrics.icon + 2,
+                                color: i == index
+                                    ? t.colors.accent
+                                    : t.colors.muted,
+                              ),
+                              SizedBox(height: t.metrics.xs / 2),
+                              Text(
+                                items[i].label,
+                                style: t.type.button.copyWith(
+                                  fontSize: t.type.micro.fontSize,
+                                  color: i == index
+                                      ? t.colors.accent
+                                      : t.colors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 悬浮圆形 / 方形按钮（当前用于快捷切换主题）。
+class PixelFloatingButton extends StatelessWidget {
+  const PixelFloatingButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          width: t.metrics.quickButton,
+          height: t.metrics.quickButton,
+          decoration: BoxDecoration(
+            color: t.colors.accent,
+            border: Border.all(color: t.colors.page, width: t.metrics.border),
+          ),
+          child: Icon(icon, size: t.metrics.icon + 2, color: t.colors.page),
+        ),
+      ),
+    );
+  }
+}

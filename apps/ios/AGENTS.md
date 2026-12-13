@@ -9,3 +9,8 @@
 - 按旧的 SwiftUI + JSC 方案继续开发
 
 iOS 计划见 [`apps/flutter/docs/plan.md`](../flutter/docs/plan.md) Phase 6；能力矩阵见 [`apps/flutter/docs/capabilities.md`](../flutter/docs/capabilities.md)。
+
+主题与 UI 组件同样由 Flutter 统一交付，不在 SwiftUI 里另做一套：UI 必须组件化、
+只读 `ThemeTokens`、在固定位置预留 `AppSlot` 插槽。原则见
+[`../flutter/AGENTS.md`](../flutter/AGENTS.md) 第 6 节与
+[`../flutter/docs/theming.md`](../flutter/docs/theming.md)。

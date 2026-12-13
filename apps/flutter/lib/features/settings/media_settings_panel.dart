@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pixel_controls.dart';
+import '../../core/widgets/pixel_layout.dart';
 import '../../core/widgets/pixel_panel.dart';
 import 'media_settings.dart';
 
@@ -163,7 +164,7 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _title(context, Icons.hd_outlined, '解析'),
+              const PixelSectionTitle(icon: Icons.hd_outlined, text: '解析'),
               SizedBox(height: t.metrics.md),
               Text('画质上限', style: t.type.label),
               SizedBox(height: t.metrics.sm),
@@ -199,7 +200,7 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
                 child: PixelButton(label: '保存模板', onTap: _saveTemplates),
               ),
               SizedBox(height: t.metrics.md + 2),
-              Container(height: 1, color: t.colors.shade),
+              const PixelDivider(spacing: false),
               SizedBox(height: t.metrics.md + 2),
               Text('平台 Cookie', style: t.type.label),
               SizedBox(height: t.metrics.xs),
@@ -249,7 +250,7 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
                 ),
               ],
               SizedBox(height: t.metrics.md + 2),
-              Container(height: 1, color: t.colors.shade),
+              const PixelDivider(spacing: false),
               SizedBox(height: t.metrics.md + 2),
               PixelCheckbox(
                 checked: settings.thirdPartyEnabled,
@@ -319,17 +320,6 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
         Text(label, style: t.type.caption),
         SizedBox(height: t.metrics.xs),
         PixelTextField(controller: controller, hint: '使用默认模板'),
-      ],
-    );
-  }
-
-  Widget _title(BuildContext context, IconData icon, String text) {
-    final t = context.tokens;
-    return Row(
-      children: [
-        Icon(icon, size: t.metrics.iconSmall + 2, color: t.colors.label),
-        SizedBox(width: t.metrics.sm),
-        Text(text, style: t.type.heading),
       ],
     );
   }

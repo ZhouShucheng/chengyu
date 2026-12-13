@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app/app_shell.dart';
 import 'capabilities/files/app_files.dart';
+import 'app/app_extensions.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/app_slots.dart';
 import 'features/themes/theme_controller.dart';
 
 void main() {
@@ -37,7 +39,11 @@ class _ToolboxAppState extends State<ToolboxApp> {
       animation: _theme,
       builder: (context, _) => AppThemeScope(
         theme: _theme.current,
-        child: _App(theme: _theme),
+        // 主题只给 token；功能模块通过插槽追加 UI。
+        child: AppUiScope(
+          slots: buildAppUiSlots(),
+          child: _App(theme: _theme),
+        ),
       ),
     );
   }

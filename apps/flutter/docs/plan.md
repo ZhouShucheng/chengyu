@@ -1,6 +1,6 @@
 # Flutter 重写执行计划
 
-> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地像素深 / 浅 2 套主题、下载并发设置、`.tooltheme` 安装 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。剩余：真机回归、字体全局表、主题预览图、删除账号与级联清理。iOS / Web 分别在 Phase 6 / 7。
+> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地像素深 / 浅 2 套主题、UI 设计系统（组件 + 令牌 + 插槽）、下载并发设置、`.tooltheme` 安装 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。剩余：真机回归、字体全局表、主题预览图、删除账号与级联清理。iOS / Web 分别在 Phase 6 / 7。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标

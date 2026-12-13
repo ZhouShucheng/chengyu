@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../capabilities/probe/probe_types.dart';
 import '../../core/media/plan.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_slots.dart';
 import '../../core/widgets/pixel_controls.dart';
+import '../../core/widgets/pixel_layout.dart';
 import '../../core/widgets/pixel_panel.dart';
 import 'media_format.dart';
 
@@ -81,10 +83,14 @@ class MediaResultCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _CoverThumb(
+              PixelThumb(
                 url: plan.cover,
                 headers: imageHeadersFor(plan),
                 size: t.metrics.coverThumb,
+                cacheWidth:
+                    (t.metrics.coverThumb *
+                            MediaQuery.devicePixelRatioOf(context))
+                        .round(),
               ),
               SizedBox(width: t.metrics.md),
               Expanded(
@@ -95,16 +101,16 @@ class MediaResultCard extends StatelessWidget {
                       spacing: t.metrics.sm,
                       runSpacing: t.metrics.xs,
                       children: [
-                        _Badge(
+                        PixelBadge(
                           label: kindLabel(plan.kind.name),
                           icon: Icons.movie_outlined,
                         ),
-                        _Badge(
+                        PixelBadge(
                           label: platformLabel(plan.platform),
                           icon: Icons.public,
                         ),
                         if (duration.isNotEmpty)
-                          _Badge(label: duration, icon: Icons.schedule),
+                          PixelBadge(label: duration, icon: Icons.schedule),
                       ],
                     ),
                     SizedBox(height: t.metrics.sm),
@@ -138,7 +144,7 @@ class MediaResultCard extends StatelessWidget {
               style: t.type.caption.copyWith(color: t.colors.label),
             ),
           ],
-          _divider(t),
+          const PixelDivider(),
           Row(
             children: [
               Expanded(
@@ -197,21 +203,14 @@ class MediaResultCard extends StatelessWidget {
           ],
           if (images.isNotEmpty) ...[
             SizedBox(height: t.metrics.md),
-            GestureDetector(
-              onTap: selectableImages.isEmpty
-                  ? null
-                  : () => onSelectAllImages(images, !allImagesSelected),
-              behavior: HitTestBehavior.opaque,
-              child: Row(
-                children: [
-                  _CheckBox(
-                    checked: allImagesSelected,
-                    partial: someImagesSelected,
-                  ),
-                  SizedBox(width: t.metrics.md - 2),
-                  Text('图片 ${images.length} 张', style: t.type.heading),
-                ],
-              ),
+            PixelCheckbox(
+              checked: allImagesSelected,
+              partial: someImagesSelected,
+              label: '图片 ${images.length} 张',
+              labelStyle: t.type.heading,
+              onChanged: selectableImages.isEmpty
+                  ? (_) {}
+                  : (value) => onSelectAllImages(images, value),
             ),
             SizedBox(height: t.metrics.md),
             GridView.builder(
@@ -246,51 +245,13 @@ class MediaResultCard extends StatelessWidget {
               onChanged: onCoverChanged,
             ),
           ],
+          context.uiSlots.buildColumn(
+            context,
+            AppSlot.resultCardFooter,
+            spacing: t.metrics.md,
+          ),
         ],
       ),
-    );
-  }
-
-  Widget _divider(ThemeTokens t) => Padding(
-    padding: EdgeInsets.symmetric(vertical: t.metrics.md),
-    child: Container(height: t.metrics.border / 2, color: t.colors.shade),
-  );
-}
-
-class _CoverThumb extends StatelessWidget {
-  const _CoverThumb({
-    required this.url,
-    required this.headers,
-    required this.size,
-  });
-
-  final String? url;
-  final Map<String, String> headers;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final image = url;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: t.colors.sunk,
-        border: Border.all(color: t.colors.frame, width: t.metrics.border),
-      ),
-      child: image == null
-          ? Icon(Icons.image_outlined, color: t.colors.muted)
-          : Image.network(
-              image,
-              headers: headers,
-              fit: BoxFit.cover,
-              cacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
-                  .round(),
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) =>
-                  Icon(Icons.broken_image_outlined, color: t.colors.muted),
-            ),
     );
   }
 }
@@ -306,85 +267,22 @@ class _ImageTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final url = asset.downloadUrl;
-    return GestureDetector(
+    return PixelSelectableTile(
+      selected: selected,
       onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        decoration: BoxDecoration(
-          color: t.colors.sunk,
-          border: Border.all(
-            color: selected ? t.colors.accent : t.colors.frame,
-            width: selected ? t.metrics.border + 1 : t.metrics.border,
-          ),
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (url == null)
-              Icon(Icons.image_not_supported_outlined, color: t.colors.muted)
-            else
-              Image.network(
-                url,
-                headers: asset.headers,
-                fit: BoxFit.cover,
-                // 缩略图按实际显示尺寸解码：多图时不会占满 image cache，
-                // 从任务页 / 历史页返回后不需要重新下载。
-                cacheWidth:
-                    (MediaQuery.sizeOf(context).width /
-                            3 *
-                            MediaQuery.devicePixelRatioOf(context))
-                        .round(),
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) =>
-                    Icon(Icons.broken_image_outlined, color: t.colors.muted),
-              ),
-            if (selected)
-              Positioned(
-                right: t.metrics.xs,
-                bottom: t.metrics.xs,
-                child: Container(
-                  width: t.metrics.lg,
-                  height: t.metrics.lg,
-                  color: t.colors.accent,
-                  child: Icon(
-                    Icons.check,
-                    size: t.metrics.iconSmall,
-                    color: t.colors.page,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CheckBox extends StatelessWidget {
-  const _CheckBox({required this.checked, this.partial = false});
-
-  final bool checked;
-  final bool partial;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final active = checked || partial;
-    return Container(
-      width: t.metrics.icon,
-      height: t.metrics.icon,
-      decoration: BoxDecoration(
-        color: active ? t.colors.accent : Colors.transparent,
-        border: Border.all(
-          color: active ? t.colors.accent : t.colors.frame,
-          width: t.metrics.border,
-        ),
-      ),
-      child: checked
-          ? Icon(Icons.check, size: t.metrics.iconSmall, color: t.colors.page)
-          : partial
-          ? Icon(Icons.remove, size: t.metrics.iconSmall, color: t.colors.page)
-          : null,
+      child: url == null
+          ? Icon(Icons.image_not_supported_outlined, color: t.colors.muted)
+          : PixelImage(
+              url: url,
+              headers: asset.headers,
+              // 缩略图按实际显示尺寸解码：多图时不会占满 image cache，
+              // 从任务页 / 历史页返回后不需要重新下载。
+              cacheWidth:
+                  (MediaQuery.sizeOf(context).width /
+                          3 *
+                          MediaQuery.devicePixelRatioOf(context))
+                      .round(),
+            ),
     );
   }
 }
@@ -404,52 +302,12 @@ class _AssetRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     final enabled = onChanged != null;
-    final line = assetSummary(asset, note: note);
-    return Opacity(
-      opacity: enabled ? 1 : 0.65,
-      child: GestureDetector(
-        onTap: enabled ? () => onChanged!(!selected) : null,
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
-          child: Row(
-            children: [
-              _CheckBox(checked: selected),
-              SizedBox(width: t.metrics.md - 2),
-              Expanded(
-                child: Text(
-                  line,
-                  style: t.type.body,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge({required this.label, required this.icon});
-
-  final String label;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: t.metrics.iconSmall, color: t.colors.muted),
-        SizedBox(width: t.metrics.xs / 2),
-        Text(label, style: t.type.caption),
-      ],
+    return PixelCheckRow(
+      label: assetSummary(asset, note: note),
+      checked: selected,
+      enabled: enabled,
+      onChanged: (value) => onChanged?.call(value),
     );
   }
 }
