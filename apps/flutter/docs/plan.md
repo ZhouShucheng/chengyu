@@ -1,4 +1,4 @@
-# Flutter 重写执行计划
+# Flutter 执行计划
 
 > 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`）、系统层跟随主题（Material 明暗 / 状态栏 / 键盘 / 通知颜色）、下载并发设置、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。剩余：真机回归、字体全局表、主题预览图、删除账号与级联清理。iOS / Web 分别在 Phase 6 / 7。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
@@ -15,18 +15,18 @@
 - 不重写抖音 / 快手 / B 站适配器
 - 不改造 Node 服务的部署形态；接口只做向后兼容的小增补（例如可选的 `coverFileName`）
 - 不做桌面端（只保留能力层结构）
-- 不为了重写而冻结用户明确要求的新功能；新功能只落在 `apps/flutter`，不回填旧 Web / 旧 App
+- 不为了重写而冻结用户明确要求的新功能；新功能只落在 `apps/flutter`，不回填已冻结的旧 Web
 - 不追求「三端能力完全一致」：Web 天然没有后台下载与本地合流
 
 ## 3. 不可协商的约束
 
-| 约束               | 落地方式                                              |
-| ------------------ | ----------------------------------------------------- |
-| 不用 WebView       | 解析走 `flutter_js`；Web 因 CORS 走同源 `/api/direct` |
-| 依赖按体积决策     | ≤2 MB 直接用；>2 MB 先确认；体积以 CI 实测为准        |
-| 平台差异隔离       | 只在 `lib/capabilities/`，`features` 禁止平台判断     |
-| 旧代码不污染新工程 | 独立目录、零 import、旧工程冻结                       |
-| 媒体不中转         | 只消费 CDN 直链                                       |
+| 约束             | 落地方式                                              |
+| ---------------- | ----------------------------------------------------- |
+| 不用 WebView     | 解析走 `flutter_js`；Web 因 CORS 走同源 `/api/direct` |
+| 依赖按体积决策   | ≤2 MB 直接用；>2 MB 先确认；体积以 CI 实测为准        |
+| 平台差异隔离     | 只在 `lib/capabilities/`，`features` 禁止平台判断     |
+| 不引用旧工程代码 | 独立目录、零 import；旧 Android 客户端已移除          |
+| 媒体不中转       | 只消费 CDN 直链                                       |
 
 ## 4. 阶段
 
@@ -38,7 +38,7 @@
 | 0.2 Spike A  | `flutter_js` 执行 parse bundle，跑固定样本                             | 输出与 Node 侧样本逐字段一致                                              |
 | 0.3 Spike A2 | **异步桥 + 真实网络**：JS 里 `host.request()` 打一次真实平台接口       | 拿到真实响应；UI 无长时间卡顿                                             |
 | 0.4 Spike B  | MethodChannel 调 `jniLibs` 里的 ffmpeg 合流一个样本                    | 产物可播放，时长与轨道正确                                                |
-| 0.5 Spike C  | Dart 复刻「设置页 + 工具页」，与旧截图并排                             | 字体、间距、描边、抖动纹理达到可接受水平                                  |
+| 0.5 Spike C  | Dart 复刻「设置页 + 工具页」                                           | 字体、间距、描边、抖动纹理达到可接受水平                                  |
 | 0.6          | 把结论写进 `docs/compatibility.md`                                     | 记录 shim 清单、坑、版本号                                                |
 
 **Gate**：0.2 / 0.3 / 0.4 / 0.5 任一不过就停下来找用户，**不许换回 WebView**。可选调整：追加 `es2020` bundle 变体、把 `state`/`hash` 改为纯 JS 实现、用后台 isolate 跑解析。
@@ -50,7 +50,7 @@
 - 通用组件：按钮、输入框、面板、复选框、分段控件、背景纹理已落地；弹窗 / Toast / 空状态 / 加载态按页面需要补
 - `lib/capabilities/` 接口与 Android 实现已落地（download / merge / files / parse / probe）；iOS / Web 桩实现按 Phase 6 / 7 补
 - 存储层：JSON 文件读写、目录规划、原子写已完成
-- 主题包模型与 `.tooltheme` 安装 / 导出已在 Phase 4 完成
+- 主题包模型与 `.tooltheme` 导入 / 导出已在 Phase 4 完成
 
 **退出标准（调整后）**：四个页面可切换；像素主题 golden 通过；`flutter build web` 在 CI 绿。主题改由 Phase 4 验收（最终保留像素深 / 浅两套）。
 
@@ -100,16 +100,16 @@
 
 **仍未做**：字体全局表与引用计数、主题包预览图、删除账号与后端级联清理、真机回归。
 
-**退出标准（已满足代码层）**：安装 → 覆盖 → 导出 → 删除往返通过；设置与账号流程有固定样本单测。
+**退出标准（已满足代码层）**：导入 → 覆盖 → 导出 → 删除往返通过；设置与账号流程有固定样本单测。
 
 ### Phase 5 · 数据迁移 + Android 验收（1 周）· 发布点
 
-- 迁移输入：旧 Web 的 localStorage（书签 / JSON / 设置）与用户已导出的旧数据文件；旧 App 源码已移除，不再为它新增导出功能
+- 迁移输入：旧 Web 导出的书签 / JSON / 设置文件（只读兼容，不依赖旧运行时代码）
 - parity 清单逐项打勾（见第 8 节）
 - 重出 golden 基线
 - CI 出 `--split-per-abi` APK，固定 `android/app/debug.keystore` 签名以支持覆盖安装，并复制到 `/storage/emulated/0/Download/OpenCode/`
 
-**退出标准**：覆盖安装成功、可迁移的数据不丢、视觉与旧版等价、体积达标。**此后才允许讨论删除旧 Web。**
+**退出标准**：覆盖安装成功、可迁移的数据不丢、视觉与设计系统一致、体积达标；旧 Web 继续冻结。
 
 ### Phase 6 · iOS（2–3 周，需 macOS runner）
 
@@ -140,8 +140,8 @@
 
 ## 6. 变更控制
 
-- **旧工程冻结**：`apps/web` 只接受发版级修复；旧 Android 客户端已移除（`backup/2026-12-11`）；新功能一律落在 `apps/flutter`
-- **单点决策**：Phase 0 未过不进入 Phase 1；Phase 5 未过不删除旧代码
+- **新功能只进 Flutter**：`apps/flutter` 是唯一移动客户端；`apps/web` 冻结，只接受发版级修复
+- **单点决策**：Phase 0 未过不进入 Phase 1；Phase 5 未过不发布
 - **依赖变更**：≤2 MB 直接用并在提交说明写用途；>2 MB 先确认；同步更新 `docs/decisions.md`
 - **计划变更**：只改本文件，并在 `decisions.md` 追加一条 ADR
 
@@ -153,8 +153,8 @@
 | 同步接口（`state` / `hash`）无法桥接 | 解析逻辑要改    | 二者改为纯 JS + 快照注入，不改 bundle 语义     |
 | 异步桥在 JS↔Dart 间卡 UI             | 体验崩          | 请求 id + isolate 兜底，Phase 0 做真实网络压测 |
 | 手机跑 Gradle                        | 构建不可用      | APK 全部交 CI                                  |
-| 包体积 3.7 MB → 17 MB                | 体验退化        | split-per-abi、图标 tree-shaking、字体子集     |
-| 主题 CSS 沙箱降级                    | 功能缩水        | 提前确认；旧包导入给出明确提示                 |
+| APK 包体积约 17 MB                   | 体验退化        | split-per-abi、图标 tree-shaking、字体子集     |
+| 旧主题包无法完整迁移                 | 主题效果缩水    | 只接受色板；导入时给明确提示                   |
 | iOS 不能带 ffmpeg                    | 与 Android 分叉 | `MediaMerger` 从 Phase 2 就是接口              |
 
 ## 8. Parity 验收清单（Phase 5 目标，当前未全部完成）

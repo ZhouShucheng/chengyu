@@ -350,7 +350,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」；保存失败时保留提示
 - 删除：只允许删除自定义主题；删除当前主题会回到当前默认模式解析
 - 状态写在 `<support>/themes.json`：`{ version: 2, mode, selected, quickButton, custom: [palette…] }`，
-  兼容旧版 `current` 字段
+  兼容 v1 状态文件的 `current` 字段
 
 ## 8. 新增主题时的检查清单
 
@@ -375,15 +375,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 8. 需要「在固定位置追加功能」时加插槽，不要改页面源码里的固定动作
 9. 跑 `dart format`、`flutter analyze`、`flutter test`、`flutter build web`
 
-## 10. 旧 CSS 主题包迁移
-
-旧 `.tooltheme` 的 `style` 是 CSS 文本，Flutter 无法等价执行。当前策略：
-
-1. 读取 `tokens` / 色板，能映射的颜色尽量映射
-2. CSS `style` 段丢弃，导入结果明确提示「样式已丢弃」
-3. 内置主题由代码提供新版色板，不依赖旧包
-
-## 11. 未做
+## 10. 未做
 
 - 图标包 `ThemeIcons`：当前仍是 79 处直接 `Icons.x`
 - 动效进主题包：`AppMotion` 固定，`theme.json` 没有 motion 字段

@@ -60,7 +60,7 @@ AbortSignal                              2
 
 ## 关键修正：Web 不做本地解析
 
-浏览器直连 `api.bilibili.com` / 抖音 / 快手会被 CORS 拦掉（平台不返回 `Access-Control-Allow-Origin`）。旧 Web 正是靠同源 `/api/direct` 解决的。
+浏览器直连 `api.bilibili.com` / 抖音 / 快手会被 CORS 拦掉（平台不返回 `Access-Control-Allow-Origin`），因此需要同源 `/api/direct` 代理。
 
 因此：
 
@@ -76,9 +76,9 @@ headless Chromium 在本机跑 Flutter Web 会反复丢 WebGL 上下文（`CONTE
 
 - 软件光栅化，不需要 GPU / 浏览器，390×844、1x
 - 字体用 `FontLoader` 显式加载（像素字体 + MaterialIcons，否则图标渲染成方框）
-- 设置页、工具页与旧版观感一致：抖动底、2px 描边、角落括角、硬投影、点阵字、黄色强调色
+- 像素主题的观感：抖动底、2px 描边、角落括角、硬投影、点阵字、黄色强调色
 
-已知差异：新版正文字号 12px（点阵字体整数倍），旧版 13px，所以整体略小一档；这是有意的取舍。
+正文字号 12px，取点阵字体的整数倍，保证像素字体清晰。
 
 另外，Flutter 不认 woff2，像素字体需转成 ttf（589 KB → 4.0 MB，打进包约 +2 MB）。
 
@@ -116,7 +116,7 @@ Dart 侧泵循环：`executePendingJob()` → 读 `__toolbox.status()` → `take
 4. 官方 Flutter 没有 linux-arm64 安装包；本机是用 git tag + 局部 fetch 装的，升级时重复同一流程。
 5. `flutter_js` 会带入 `http` / `sync_http` / `http_parser`（纯 Dart，体积可忽略），已在依赖白名单里说明。
 6. `flutter_js` 的 `android/build.gradle` 把 Kotlin 固定为 1.8，与 AGP 给库模块的 Java 11 冲突；已在 `android/gradle.properties` 把 JVM target 校验降级为 warning（两者字节码都低于 App 的 17，运行时无影响）。
-7. Android 最低支持 **API 29（Android 10）**，与旧版一致；Android 7–9 不安装。存储只走 MediaStore，因此没有传统外部存储分支。
+7. Android 最低支持 **API 29（Android 10）**；更老的系统不安装。存储只走 MediaStore，因此没有传统外部存储分支。
 
 ## 对当时计划的影响（已落实）
 

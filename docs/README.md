@@ -7,11 +7,11 @@
 - [`apps/flutter/docs/plan.md`](../apps/flutter/docs/plan.md)：阶段、验收、风险
 - [`apps/flutter/docs/architecture.md`](../apps/flutter/docs/architecture.md)：分层、解析桥、状态、存储、任务
 - [`apps/flutter/docs/capabilities.md`](../apps/flutter/docs/capabilities.md)：三端能力矩阵与降级
-- [`apps/flutter/docs/theming.md`](../apps/flutter/docs/theming.md)：主题 token、主题包格式、迁移
+- [`apps/flutter/docs/theming.md`](../apps/flutter/docs/theming.md)：主题 token、主题包格式、系统层映射
 - [`apps/flutter/docs/testing.md`](../apps/flutter/docs/testing.md)：单测、golden、CI、真机验收
 - [`apps/flutter/docs/decisions.md`](../apps/flutter/docs/decisions.md)：关键决策记录
 - [`apps/flutter/docs/compatibility.md`](../apps/flutter/docs/compatibility.md)：Phase 0 兼容性基线
-- [`apps/flutter/docs/reference/`](../apps/flutter/docs/reference/README.md)：旧实现的事实参考（只读，不是规则）
+- [`apps/flutter/docs/theme-rules.md`](../apps/flutter/docs/theme-rules.md)：新增 UI 的主题化强制规则
 - [`apps/flutter/third_party/ffmpeg/README.md`](../apps/flutter/third_party/ffmpeg/README.md)：ffmpeg 构建、体积、运行时
 
 ## 服务与共享包
@@ -27,7 +27,7 @@
 
 ## 服务端专题
 
-- [`accounts-sync.md`](accounts-sync.md)：账号、会话、邀请码、书签与 Cookie 同步（后端已上线；Flutter 客户端待接入）
+- [`accounts-sync.md`](accounts-sync.md)：账号、会话、邀请码、书签与 Cookie 同步（后端已上线，Flutter 已接入）
 - [`roadmap.md`](roadmap.md)：当前架构与长期方向
 
 ## 冻结的旧 Web（只作历史参考）

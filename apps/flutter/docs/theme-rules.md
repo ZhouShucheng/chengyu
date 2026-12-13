@@ -177,4 +177,4 @@ flutter build web
 
 - [`theming.md`](theming.md)：令牌定义、组件清单、插槽、`.tooltheme` 格式、系统层映射
 - [`architecture.md`](architecture.md)：分层与依赖方向
-- [`decisions.md`](decisions.md)：ADR-0008 / ADR-0010 的取舍
+- [`decisions.md`](decisions.md)：ADR-0007 / ADR-0009 的取舍

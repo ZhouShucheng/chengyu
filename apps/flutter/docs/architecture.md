@@ -191,7 +191,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 进度按资源数等分，单资源内按字节；通知按 1% 节流
 - 终态（成功 / 失败 / 取消）写入 `media-history.json`，最多 50 条
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点
-- 单文件上限 512 MB（与旧服务 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
+- 单文件上限 512 MB（与服务端 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 下载先写应用目录；完成后经 `toolbox/files` 通道写入 `MediaStore.Downloads`（`Download/`），再删除副本
 - 保存失败时保留应用目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败
 - 取消任务会删除整个 `downloads/<taskId>/`（`.part` / `.parts` / `.tmp` / 抽轨产物）；已经成功写入系统「下载」的完整文件保留，不删用户可见成果
@@ -223,4 +223,4 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - `packages/contract` 的 JSON Schema 仍是唯一事实来源
 - Dart 侧手写模型 + 一个校验函数（由 schema 派生的固定样本做单测），不引入代码生成
 - `MediaPlan` 字段变化时，服务端、schema、TypeScript 类型、Dart 模型与接口文档一起改
-- 文件名（`assets[].fileName` / `coverFileName` / `archiveBase`）由服务端生成，Dart 侧只兜底旧服务缺失 `coverFileName` 的情况
+- 文件名（`assets[].fileName` / `coverFileName` / `archiveBase`）由服务端生成；Dart 侧只兜底服务端早期版本缺失 `coverFileName` 的情况

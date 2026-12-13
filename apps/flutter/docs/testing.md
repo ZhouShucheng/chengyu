@@ -11,8 +11,6 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-**不再有 Playwright。** Flutter Web 渲染到 canvas，DOM 断言失效；改为 golden + 真机集成。
-
 ## 2. Golden 基线
 
 - 当前：8 张（书签 / 设置 / 工具 / 解析 / 解析结果视频版 / 解析结果图文版 / 下载任务 / 解析历史），在 `test/golden/goldens/`
@@ -67,7 +65,7 @@ Trigger：push 到 `main` / `feat/flutter-rewrite`，以及改了 `apps/flutter`
 - Android 原生库来自 JitPack AAR，CI **不需要 NDK / CMake**
 - iOS 构建需要 macOS runner，等 Phase 6 再加，不跑每次提交
 
-本机不跑 Gradle。APK 从 CI 下载；签名固定为仓库内 `android/app/debug.keystore`，后续版本可直接覆盖安装。第一次从旧的临时签名切换时仍需卸载一次。
+本机不跑 Gradle。APK 从 CI 下载；签名固定为仓库内 `android/app/debug.keystore`，后续版本可直接覆盖安装。
 
 ## 5. 体积检查
 
@@ -88,7 +86,7 @@ Web 超预算仍视为问题：先砍功能，不靠加包解决。
 - 下载时切后台 / 锁屏，通知仍更新；暂停后杀进程，重开能继续
 - 解析设置：画质上限、文件名模板、B 站 Cookie（验证 DASH 合流）、第三方兜底开关
 - 书签：文件导入、搜索、批量移动 / 删除、回收站恢复、拖拽排序
-- 主题：安装 `.tooltheme` → 覆盖 → 导出 → 删除；像素深 / 浅切换
+- 主题：导入 `.tooltheme` → 覆盖 → 导出 → 删除；像素深 / 浅切换
 - 账号：登录、书签同步、冲突方向、Cookie 上传 / 拉取
 
 ## 7. 文档

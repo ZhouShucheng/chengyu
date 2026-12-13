@@ -4,19 +4,22 @@
 
 ---
 
-## ADR-0001 独立新工程，不原地重构，也不立刻删除旧工程
+## ADR-0001 独立 Flutter 工程，不引用旧实现
 
 **背景**
-旧版是线上正在服务的 Web 与已发布的 APK，是唯一可运行的交付物。原地把 Dart 混进同一个 app 目录，会让 pnpm workspace、CI、旧 Vue 构建与新 Flutter 构建互相污染，旧组件也容易被顺手复用。
+旧移动端由 WebView + Vue / Java 构建。把 Dart 混进同一个 app 目录会让 pnpm workspace、CI 与两套构建产物互相污染，旧组件也容易被顺手复用。
 
 **决定**
-新建 `apps/flutter/`，与旧工程零代码引用；旧工程冻结（只允许发版级修复）。Phase 5 验收通过并稳定运行一段时间后，再单独一个提交删除旧实现。
+
+- 客户端独立放在 `apps/flutter/`，与旧 Web 零代码引用
+- 旧 Android 客户端已移除；旧 Web 冻结，只接受发版级修复
+- 新工程只消费两个跨目录输入：`packages/contract` 的 schema、`media-resolver/dist/parse-bundle.js` 构建产物
+- 新功能一律落在 `apps/flutter`
 
 **后果**
 
-- 过渡期仓库里同时存在两套客户端，根 `AGENTS.md` 必须标明哪套是现役
-- 新工程只消费两个跨目录输入：`packages/contract` 的 schema、`media-resolver/dist/parse-bundle.js` 构建产物
-- 回退成本低：`backup/*` 分支 + 旧目录原样保留
+- `apps/flutter` 不 import 旧工程的运行时源码
+- 旧实现只保留在 git 历史与 `backup` 分支，不再维护
 
 ---
 
@@ -29,7 +32,7 @@
 
 - Android：`flutter_js` 内嵌 QuickJS（约 1 MB）
 - iOS：`flutter_js` 走系统 JavaScriptCore（0 增量）
-- Web：平台接口不返回 CORS 头，浏览器直连必然失败；解析走同源 `/api/direct`（与旧 Web 一致），**不加载 bundle**
+- Web：平台接口不返回 CORS 头，浏览器直连必然失败；解析走同源 `/api/direct`，**不加载 bundle**
 
 **后果**
 
@@ -55,29 +58,10 @@
 
 ---
 
-## ADR-0004 主题包从 CSS 沙箱改为 token + 白名单样式属性（后续由 ADR-0008 收窄为色板）
+## ADR-0004 依赖按体积决策，默认不手写平台代码
 
 **背景**
-现有主题系统建立在 CSS 上：38 个变量、49 个类名、`.tooltheme` zip、AI 输出一段 CSS。Flutter 没有 CSS，`TextStyle` / `BoxDecoration` 无法直接执行样式表。
-
-**决定**
-
-- 保留：token 模型、内置主题、`.tooltheme` zip、字体全局表、安装 / 覆盖 / 导出 / 卸载、重名序号
-- 替换：CSS 高级样式 → `style` 段（JSON），按「组件 id + 白名单属性」校验
-- 「问 AI」提示词改为输出 token + style 的 JSON，并保留中文说明
-
-**后果**
-
-- 旧 `.tooltheme` 里 CSS 段无法等价应用：导入时只提取 token，能映射的样式尽量映射，其余丢弃并提示
-- 沙箱从「CSS 文本校验」变成「JSON 结构校验」，规则更简单，但仍拒绝布局属性
-- 这是本次重写中唯一有意降级的功能，需在发布说明里写清楚
-
----
-
-## ADR-0005 依赖按体积决策，默认不手写平台代码
-
-**背景**
-上一版 APK 是 3.7 MB。Flutter 引擎会带来增量，但为了「省依赖」而手写通知、文件选择、权限这类平台代码，维护成本更高、更容易出平台差异 bug。早期把「不用某依赖」写成硬禁令，属于过度收紧。
+Flutter 引擎会带来体积增量，但为了「省依赖」而手写通知、文件选择、权限这类平台代码，维护成本更高、更容易出平台差异 bug。早期把「不用某依赖」写成硬禁令，属于过度收紧。
 
 **决定**
 
@@ -89,13 +73,13 @@
 
 **后果**
 
-- 跨端 HTTP 目前用 `dart:io HttpClient`；Web 解析接入（Phase 7）时再按需引入 `http`（Web 没有 `dart:io`）
+- 跨端 HTTP 用 `http`；`dart:io HttpClient` 只出现在 native 能力层
 - 通知、文件选择这类插件到 Phase 2 / 4 再引入并量体积
 - 每个引入依赖的提交附 APK 前后体积对比
 
 ---
 
-## ADR-0006 侧载包固定使用仓库内调试 key 签名
+## ADR-0005 侧载包固定使用仓库内调试 key 签名
 
 **背景**
 Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/debug.keystore` 每次 runner 重建，导致每个 APK 的签名都不同；手机上只能先卸载旧包，数据也随之丢失。
@@ -107,13 +91,10 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 - 本地与 CI 签名一致，后续 APK 可以直接覆盖安装
 - 这把 key 是公开的调试 key，不能用于应用商店；将来上架需要另建 release key 和签名流程
-- 第一个使用固定 key 的 APK 仍然与历史临时 key 不兼容，需要卸载旧包一次
 
 ---
 
----
-
-## ADR-0007 任务用 JSON 落盘 + 原生前台服务，不引通知插件
+## ADR-0006 任务用 JSON 落盘 + 原生前台服务，不引通知插件
 
 **背景**：Phase 2 需要「离开页面 / 锁屏继续下载、完成后通知、重启恢复」。
 
@@ -126,20 +107,20 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **代价**：iOS / Web 需要各自实现通知；目前走无操作桩。
 
-## ADR-0008 主题包只接受色板 JSON，不执行样式
+## ADR-0007 主题包只接受色板 JSON，不执行样式
 
-**背景**：旧 `.tooltheme` 用 CSS 和 `style` 段；Flutter 没有 CSS，逐条属性执行会重新造一个样式引擎。
+**背景**：主题包不能执行任意样式；Flutter 没有 CSS，逐条属性执行等于重新造一个样式引擎。
 
 **选择**：
 
 - `.tooltheme` zip 里只读 `theme.json`：`ThemePalette` 色板 + `cell` / `border` / `shadow` / `dense`
 - 字体、间距、字号由 `buildTokens` 统一推导，主题不能改布局
 - 内置主题也是 `ThemePalette`，与安装包同一条路径
-- 内置 id 冲突时安装为 `<id>-custom`，避免遮蔽；同 id 自定义主题再次安装为覆盖
+- 内置 id 冲突时导入为 `<id>-custom`，避免遮蔽；同 id 自定义主题再次导入为覆盖
 
 **后果**：主题表达力比 CSS 弱，但不会破坏可读性与布局；字体全局表留到后续。
 
-## ADR-0009 账号 / 同步走条件导入的 `SyncApi`，Token 进保险库
+## ADR-0008 账号 / 同步走条件导入的 `SyncApi`，Token 进保险库
 
 **背景**：Flutter 需要和旧 Web 共用云端账号、书签和平台 Cookie；Web 端不能用 `dart:io`。
 
@@ -152,9 +133,9 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **后果**：Web 端账号同步在 Phase 7 接同源 Cookie；iOS 需要 Keychain 实现后才能启用同样的流程。
 
-## ADR-0010 主题按「组件化 + 令牌化 + 插槽」落地
+## ADR-0009 主题按「组件化 + 令牌化 + 插槽」落地
 
-**背景**：主题要能高度自定义，不能靠页面里写样式再逐处替换；旧 CSS 主题包也不允许
+**背景**：主题要能高度自定义，不能靠页面里写样式再逐处替换；主题包也不允许
 执行任意样式。
 
 **决定**：

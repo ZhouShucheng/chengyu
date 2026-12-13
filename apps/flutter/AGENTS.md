@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工程的运行时或页面。**
+Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工程的运行时或页面。**
 
 ## 当前状态
 
