@@ -4,7 +4,7 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 
 ## 当前状态
 
-- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 / 2 / 3 已完成（Android 优先）；Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK、解析设置（画质 / 模板 / Cookie / 第三方）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、8 套主题、`.tooltheme` 安装 / 导出 / 删除、账号与书签 / Cookie 同步已落地。真机回归、字体全局表、`.tooltheme` 预览图、删除账号与级联清理待做。iOS / Web 在 Phase 6 / 7。
+- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 / 2 / 3 已完成（Android 优先）；Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK、解析设置（画质 / 模板 / Cookie / 第三方）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套主题（含默认日夜）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步已落地。真机回归、字体全局表、`.tooltheme` 预览图、删除账号与级联清理待做。iOS / Web 在 Phase 6 / 7。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 冻结、只做发版级修复；`apps/services` 仍是现役解析后端。
 
 ## 硬约束（不可协商）

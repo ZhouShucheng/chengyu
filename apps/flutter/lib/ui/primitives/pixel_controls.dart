@@ -20,7 +20,9 @@ class PixelSegmented extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Container(
+      clipBehavior: t.metrics.borderRadius == null ? Clip.none : Clip.antiAlias,
       decoration: BoxDecoration(
+        borderRadius: t.metrics.borderRadius,
         border: Border.all(color: t.colors.frame, width: t.metrics.border),
       ),
       child: Row(
@@ -38,9 +40,12 @@ class PixelSegmented extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 child: Container(
                   height: t.metrics.buttonHeight,
-                  color: index == selected
-                      ? t.colors.shade
-                      : Colors.transparent,
+                  decoration: BoxDecoration(
+                    color: index == selected
+                        ? t.colors.shade
+                        : Colors.transparent,
+                    borderRadius: t.metrics.borderRadiusScaled(0.55),
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -98,7 +103,11 @@ class PixelActionButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         child: Container(
           height: t.metrics.actionButtonHeight,
+          clipBehavior: t.metrics.borderRadius == null
+              ? Clip.none
+              : Clip.antiAlias,
           decoration: BoxDecoration(
+            borderRadius: t.metrics.borderRadius,
             color: primary ? t.colors.accent : t.colors.panel,
             border: Border.all(
               color: primary ? t.colors.accent : t.colors.frame,
@@ -157,6 +166,7 @@ class PixelCheckbox extends StatelessWidget {
             width: t.metrics.icon,
             height: t.metrics.icon,
             decoration: BoxDecoration(
+              borderRadius: t.metrics.borderRadiusScaled(0.3),
               color: active ? t.colors.accent : Colors.transparent,
               border: Border.all(
                 color: active ? t.colors.accent : t.colors.frame,
@@ -415,6 +425,7 @@ class _PixelButtonState extends State<PixelButton> {
         padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
         alignment: Alignment.center,
         decoration: BoxDecoration(
+          borderRadius: t.metrics.borderRadius,
           color: background,
           border: Border.all(
             color: primary
@@ -462,6 +473,7 @@ class PixelChip extends StatelessWidget {
         vertical: t.metrics.xs / 2,
       ),
       decoration: BoxDecoration(
+        borderRadius: t.metrics.borderRadiusScaled(0.6),
         border: Border.all(color: t.colors.frame, width: t.metrics.border / 2),
       ),
       child: Text(label, style: t.type.caption.copyWith(color: t.colors.label)),

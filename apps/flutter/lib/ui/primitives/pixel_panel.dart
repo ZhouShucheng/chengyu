@@ -24,11 +24,17 @@ class PixelPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final pattern = t.patterns.panel;
+    final content = Padding(
+      padding: padding ?? t.metrics.panelPadding,
+      child: child,
+    );
     return Container(
+      clipBehavior: t.metrics.borderRadius == null ? Clip.none : Clip.antiAlias,
       decoration: BoxDecoration(
         color: t.colors.panel,
+        borderRadius: t.metrics.borderRadius,
         border: Border.all(color: t.colors.frame, width: t.metrics.border),
-        boxShadow: shadow
+        boxShadow: shadow && !t.metrics.flat
             ? [
                 BoxShadow(
                   color: t.colors.shade,
@@ -37,22 +43,21 @@ class PixelPanel extends StatelessWidget {
               ]
             : null,
       ),
-      child: CustomPaint(
-        painter: CheckerPainter(
-          base: pattern.base,
-          dot: pattern.dot,
-          cell: pattern.cell,
-        ),
-        foregroundPainter: BracketsPainter(
-          color: bracket ?? t.colors.frame,
-          length: t.metrics.bracket,
-          thickness: t.metrics.border,
-        ),
-        child: Padding(
-          padding: padding ?? t.metrics.panelPadding,
-          child: child,
-        ),
-      ),
+      child: t.metrics.flat
+          ? content
+          : CustomPaint(
+              painter: CheckerPainter(
+                base: pattern.base,
+                dot: pattern.dot,
+                cell: pattern.cell,
+              ),
+              foregroundPainter: BracketsPainter(
+                color: bracket ?? t.colors.frame,
+                length: t.metrics.bracket,
+                thickness: t.metrics.border,
+              ),
+              child: content,
+            ),
     );
   }
 }
@@ -70,24 +75,35 @@ class PixelWell extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final pattern = t.patterns.field;
+    final content = Padding(
+      padding: padding ?? t.metrics.wellPadding,
+      child: child,
+    );
     return Container(
+      clipBehavior: t.metrics.borderRadius == null ? Clip.none : Clip.antiAlias,
       decoration: BoxDecoration(
+        color: t.metrics.flat ? t.colors.field : null,
+        borderRadius: t.metrics.borderRadius,
         border: Border.all(color: t.colors.frame, width: t.metrics.border),
-        boxShadow: [
-          BoxShadow(
-            color: t.colors.page.withValues(alpha: 0.4),
-            offset: Offset(t.metrics.shadow / 2, t.metrics.shadow / 2),
-          ),
-        ],
+        boxShadow: t.metrics.flat
+            ? null
+            : [
+                BoxShadow(
+                  color: t.colors.page.withValues(alpha: 0.4),
+                  offset: Offset(t.metrics.shadow / 2, t.metrics.shadow / 2),
+                ),
+              ],
       ),
-      child: CustomPaint(
-        painter: CheckerPainter(
-          base: pattern.base,
-          dot: pattern.dot,
-          cell: pattern.cell,
-        ),
-        child: Padding(padding: padding ?? t.metrics.wellPadding, child: child),
-      ),
+      child: t.metrics.flat
+          ? content
+          : CustomPaint(
+              painter: CheckerPainter(
+                base: pattern.base,
+                dot: pattern.dot,
+                cell: pattern.cell,
+              ),
+              child: content,
+            ),
     );
   }
 }
@@ -101,6 +117,17 @@ class DashedBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    if (t.metrics.flat) {
+      return Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: t.colors.sunk,
+          borderRadius: t.metrics.borderRadius,
+          border: Border.all(color: t.colors.frame, width: t.metrics.border),
+        ),
+        child: child,
+      );
+    }
     final pattern = t.patterns.sunk;
     return CustomPaint(
       painter: _DashedPainter(

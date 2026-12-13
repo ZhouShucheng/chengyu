@@ -39,7 +39,11 @@ class CheckerBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pattern = context.tokens.patterns.page;
+    final t = context.tokens;
+    if (t.metrics.flat) {
+      return ColoredBox(color: t.colors.page);
+    }
+    final pattern = t.patterns.page;
     return RepaintBoundary(
       child: CustomPaint(
         painter: CheckerPainter(

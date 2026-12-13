@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/parse/self_test.dart';
 import '../../ui/ui.dart';
+import '../themes/appearance_panel.dart';
 import '../themes/theme_controller.dart';
 import 'account_store.dart';
 import 'media_settings.dart';
@@ -35,7 +36,6 @@ class _SettingsPageState extends State<SettingsPage> {
   final _invite = TextEditingController();
   bool _testing = false;
   bool _accountSynced = false;
-  String? _themeMessage;
   ParseSelfTestResult? _selfTest;
 
   @override
@@ -88,98 +88,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _password.clear();
   }
 
-  Future<void> _showThemePicker() async {
-    final selected = await showPixelDialog<String>(
-      context: context,
-      title: '选择主题',
-      body: (dialogContext) {
-        final t = dialogContext.tokens;
-        return ListView(
-          shrinkWrap: true,
-          children: [
-            for (final theme in widget.theme.themes)
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: t.metrics.md - 2),
-                child: PixelListRow(
-                  icon: theme.id == widget.theme.currentId
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  iconColor: theme.id == widget.theme.currentId
-                      ? t.colors.accent
-                      : t.colors.muted,
-                  title: theme.name,
-                  trailing: widget.theme.isBuiltIn(theme.id)
-                      ? null
-                      : Text('自定义', style: t.type.caption),
-                  onTap: () => Navigator.of(dialogContext).pop(theme.id),
-                ),
-              ),
-          ],
-        );
-      },
-      actions: const [PixelDialogAction<String>(label: '取消')],
-    );
-    if (selected != null) await widget.theme.select(selected);
-  }
-
-  Future<void> _installTheme() async {
-    final bytes = await _files.pickFile();
-    if (bytes == null) return;
-    final result = await widget.theme.installBytes(bytes);
-    if (!mounted) return;
-    setState(() => _themeMessage = result.message);
-  }
-
-  Future<void> _installThemeJson() async {
-    final raw = await _askThemeJson();
-    if (raw == null || raw.trim().isEmpty) return;
-    final result = await widget.theme.installJson(raw);
-    if (!mounted) return;
-    setState(() => _themeMessage = result.message);
-  }
-
-  Future<String?> _askThemeJson() {
-    return showPixelTextInputDialog(
-      context: context,
-      title: '粘贴主题 JSON',
-      subtitle: '需要 id、name 与 colors；可以先用「导出」得到一份模板。',
-      hint: '{"version":1,"format":"toolbox-theme",…}',
-      minLines: 5,
-      maxLines: 9,
-      confirmLabel: '安装',
-    );
-  }
-
-  Future<void> _exportTheme() async {
-    try {
-      final bytes = await widget.theme.exportBytes();
-      final support = await _files.supportDir();
-      final temp = '$support/export-theme.tooltheme';
-      await _files.writeBytes(temp, bytes);
-      final saved = await _files.saveToDownloads(
-        temp,
-        '${widget.theme.current.name}.tooltheme',
-      );
-      await _files.deleteFile(temp);
-      if (!mounted) return;
-      setState(() => _themeMessage = '已导出到 $saved');
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _themeMessage = '导出失败：$error');
-    }
-  }
-
-  Future<void> _uninstallTheme() async {
-    final id = widget.theme.currentId;
-    if (widget.theme.isBuiltIn(id)) {
-      setState(() => _themeMessage = '内置主题不能删除');
-      return;
-    }
-    await widget.theme.uninstall(id);
-    if (!mounted) return;
-    setState(() => _themeMessage = '已删除自定义主题');
-  }
-
   Future<void> _runSelfTest() async {
     setState(() {
       _testing = true;
@@ -205,71 +113,7 @@ class _SettingsPageState extends State<SettingsPage> {
           subtitle: '外观、解析、账号与数据同步；所有设置只保存在本机。',
         ),
         SizedBox(height: t.metrics.xl),
-        PixelPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const PixelSectionTitle(icon: Icons.palette_outlined, text: '外观'),
-              SizedBox(height: t.metrics.md),
-              Text('当前主题', style: t.type.label),
-              SizedBox(height: t.metrics.sm),
-              PixelSelect(
-                value: widget.theme.current.name,
-                onTap: _showThemePicker,
-              ),
-              SizedBox(height: t.metrics.md - 2),
-              Row(
-                children: [
-                  Expanded(
-                    child: PixelActionButton(
-                      icon: Icons.add,
-                      label: '新建',
-                      primary: true,
-                      onTap: _installThemeJson,
-                    ),
-                  ),
-                  SizedBox(width: t.metrics.sm),
-                  Expanded(
-                    child: PixelActionButton(
-                      icon: Icons.file_upload_outlined,
-                      label: '安装',
-                      onTap: _installTheme,
-                    ),
-                  ),
-                  SizedBox(width: t.metrics.sm),
-                  Expanded(
-                    child: PixelActionButton(
-                      icon: Icons.file_download_outlined,
-                      label: '导出',
-                      onTap: _exportTheme,
-                    ),
-                  ),
-                  SizedBox(width: t.metrics.sm),
-                  Expanded(
-                    child: PixelActionButton(
-                      icon: Icons.delete_outline,
-                      label: '删除',
-                      onTap: _uninstallTheme,
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: t.metrics.md - 2),
-              Text(
-                '内置 2 套主题（像素深 / 浅）；安装的 .tooltheme 只改色板与底纹，不执行任意样式。'
-                '右下角快捷按钮可循环切换主题。',
-                style: t.type.caption,
-              ),
-              if (_themeMessage != null) ...[
-                SizedBox(height: t.metrics.sm),
-                Text(
-                  _themeMessage!,
-                  style: t.type.caption.copyWith(color: t.colors.success),
-                ),
-              ],
-            ],
-          ),
-        ),
+        AppearancePanel(theme: widget.theme, files: _files),
         SizedBox(height: t.metrics.lg),
         ListenableBuilder(
           listenable: widget.settings,

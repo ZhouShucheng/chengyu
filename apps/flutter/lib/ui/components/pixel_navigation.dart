@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/app_theme.dart';
 import '../primitives/pixel_pattern.dart';
+import '../theme/app_theme.dart';
 
 /// 底部标签项。
 class PixelTabItem {
@@ -28,82 +28,93 @@ class PixelTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final pattern = t.patterns.panel;
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: t.colors.frame, width: t.metrics.border),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: t.colors.page.withValues(alpha: 0.55),
-            offset: Offset(0, -t.metrics.border),
-          ),
-        ],
-      ),
-      child: CustomPaint(
-        painter: CheckerPainter(
-          base: pattern.base,
-          dot: pattern.dot,
-          cell: pattern.cell,
-        ),
-        child: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.paddingOf(context).bottom,
-          ),
-          child: SizedBox(
-            height: t.metrics.tabBarHeight,
-            child: Row(
-              children: [
-                for (var i = 0; i < items.length; i += 1)
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => onChanged(i),
-                      behavior: HitTestBehavior.opaque,
-                      child: Center(
-                        child: Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: t.metrics.md,
-                            vertical: t.metrics.xs - 1,
+    final content = Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      child: SizedBox(
+        height: t.metrics.tabBarHeight,
+        child: Row(
+          children: [
+            for (var i = 0; i < items.length; i += 1)
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => onChanged(i),
+                  behavior: HitTestBehavior.opaque,
+                  child: Center(
+                    child: Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: t.metrics.md,
+                        vertical: t.metrics.xs - 1,
+                      ),
+                      decoration: i == index
+                          ? (t.metrics.flat
+                                ? BoxDecoration(
+                                    color: t.colors.shade,
+                                    borderRadius: BorderRadius.circular(
+                                      t.metrics.buttonHeight / 2,
+                                    ),
+                                  )
+                                : BoxDecoration(
+                                    border: Border.all(
+                                      color: t.colors.accent,
+                                      width: t.metrics.border - 0.5,
+                                    ),
+                                  ))
+                          : null,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            items[i].icon,
+                            size: t.metrics.icon + 2,
+                            color: i == index
+                                ? t.colors.accent
+                                : t.colors.muted,
                           ),
-                          decoration: i == index
-                              ? BoxDecoration(
-                                  border: Border.all(
-                                    color: t.colors.accent,
-                                    width: t.metrics.border - 0.5,
-                                  ),
-                                )
-                              : null,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                items[i].icon,
-                                size: t.metrics.icon + 2,
-                                color: i == index
-                                    ? t.colors.accent
-                                    : t.colors.muted,
-                              ),
-                              SizedBox(height: t.metrics.xs / 2),
-                              Text(
-                                items[i].label,
-                                style: t.type.button.copyWith(
-                                  fontSize: t.type.micro.fontSize,
-                                  color: i == index
-                                      ? t.colors.accent
-                                      : t.colors.muted,
-                                ),
-                              ),
-                            ],
+                          SizedBox(height: t.metrics.xs / 2),
+                          Text(
+                            items[i].label,
+                            style: t.type.button.copyWith(
+                              fontSize: t.type.micro.fontSize,
+                              color: i == index
+                                  ? t.colors.accent
+                                  : t.colors.muted,
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
-              ],
-            ),
-          ),
+                ),
+              ),
+          ],
         ),
       ),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: t.metrics.flat ? t.colors.panel : null,
+        border: Border(
+          top: BorderSide(color: t.colors.frame, width: t.metrics.border),
+        ),
+        boxShadow: t.metrics.flat
+            ? null
+            : [
+                BoxShadow(
+                  color: t.colors.page.withValues(alpha: 0.55),
+                  offset: Offset(0, -t.metrics.border),
+                ),
+              ],
+      ),
+      child: t.metrics.flat
+          ? content
+          : CustomPaint(
+              painter: CheckerPainter(
+                base: pattern.base,
+                dot: pattern.dot,
+                cell: pattern.cell,
+              ),
+              child: content,
+            ),
     );
   }
 }
@@ -133,8 +144,12 @@ class PixelFloatingButton extends StatelessWidget {
         child: Container(
           width: t.metrics.quickButton,
           height: t.metrics.quickButton,
+          clipBehavior: t.metrics.flat ? Clip.antiAlias : Clip.none,
           decoration: BoxDecoration(
             color: t.colors.accent,
+            borderRadius: t.metrics.flat
+                ? BorderRadius.circular(t.metrics.quickButton / 2)
+                : null,
             border: Border.all(color: t.colors.page, width: t.metrics.border),
           ),
           child: Icon(icon, size: t.metrics.icon + 2, color: t.colors.page),

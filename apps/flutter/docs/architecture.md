@@ -205,9 +205,12 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 书签纯函数在 `lib/core/bookmarks/`：树模型、Netscape HTML 导入导出、搜索、排序与显式顺序、合并去重
 - `BookmarkStore` 负责落盘、回收站与批量操作；页面只读 `orderedChildren`，拖拽排序写回当前排序模式
 - JSON 纯函数在 `lib/core/json/`：自己的扫描器给出行列号，格式化 / 压缩 / 深度排序；草稿由页面防抖写入本机
-- 主题：`ThemePalette`（色板 + 少量密度参数）→ `buildTokens`；页面与组件仍只读
-  `ThemeTokens`；动效节奏在 `AppMotion`，插槽在 `AppUiSlots`
-- `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`），安装后写入 `themes.json`
+- 主题：`ThemePalette`（色板 + 密度参数 + `mode` 日夜分类）→ `buildTokens`；页面与
+  组件仍只读 `ThemeTokens`；动效节奏在 `AppMotion`，插槽在 `AppUiSlots`
+- `ThemeController`：默认模式（跟随系统 / 日间 / 夜间）解析默认日 / 夜主题；显式选择
+  可覆盖；内置 4 套（浅色 / 深色 / 像素深 / 像素浅）
+- `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`），导入后写入
+  `themes.json`（含 mode / selected / quickButton）
 - 账号：`AccountStore` 管理登录态与 rev；Token 进保险库；书签整份文档同步，Cookie 同步只对 App 开放
 - 同步请求走 `capabilities/sync` 的 `SyncApi`（Android / iOS 用 `HttpClient` + Bearer；Web 为不支持桩）
 

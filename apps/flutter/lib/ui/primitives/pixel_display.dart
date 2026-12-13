@@ -43,6 +43,7 @@ class PixelIconButton extends StatelessWidget {
                   ? null
                   : BoxDecoration(
                       color: t.colors.sunk,
+                      borderRadius: t.metrics.borderRadiusScaled(0.55),
                       border: Border.all(
                         color: t.colors.frame,
                         width: t.metrics.border,
@@ -65,6 +66,9 @@ class PixelIconButton extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: t.colors.accent,
+                    borderRadius: BorderRadius.circular(
+                      t.metrics.borderRadiusScaled(0.35).topLeft.x,
+                    ),
                     border: Border.all(
                       color: t.colors.page,
                       width: t.metrics.border / 2,
@@ -144,8 +148,10 @@ class PixelProgressBar extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) => Container(
         height: t.metrics.progressHeight,
+        clipBehavior: t.metrics.radius > 0 ? Clip.antiAlias : Clip.none,
         decoration: BoxDecoration(
           color: t.colors.sunk,
+          borderRadius: t.metrics.borderRadiusScaled(0.35),
           border: Border.all(
             color: t.colors.frame,
             width: t.metrics.border / 2,
@@ -196,8 +202,10 @@ class PixelThumb extends StatelessWidget {
     return Container(
       width: size,
       height: size,
+      clipBehavior: t.metrics.radius > 0 ? Clip.antiAlias : Clip.none,
       decoration: BoxDecoration(
         color: t.colors.sunk,
+        borderRadius: t.metrics.borderRadiusScaled(0.6),
         border: Border.all(color: t.colors.frame, width: t.metrics.border),
       ),
       child: image == null
@@ -290,6 +298,7 @@ class PixelIconBox extends StatelessWidget {
       width: t.metrics.buttonHeight,
       height: t.metrics.buttonHeight,
       decoration: BoxDecoration(
+        borderRadius: t.metrics.borderRadiusScaled(0.55),
         border: Border.all(color: t.colors.frame, width: t.metrics.border),
       ),
       child: Icon(
@@ -323,8 +332,10 @@ class PixelSelectableTile extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
+        clipBehavior: t.metrics.radius > 0 ? Clip.antiAlias : Clip.none,
         decoration: BoxDecoration(
           color: t.colors.sunk,
+          borderRadius: t.metrics.borderRadius,
           border: Border.all(
             color: selected ? t.colors.accent : t.colors.frame,
             width: selected ? t.metrics.border + 1 : t.metrics.border,
@@ -341,7 +352,10 @@ class PixelSelectableTile extends StatelessWidget {
                 child: Container(
                   width: t.metrics.lg,
                   height: t.metrics.lg,
-                  color: t.colors.accent,
+                  decoration: BoxDecoration(
+                    color: t.colors.accent,
+                    borderRadius: t.metrics.borderRadiusScaled(0.3),
+                  ),
                   child: Icon(
                     Icons.check,
                     size: t.metrics.iconSmall,

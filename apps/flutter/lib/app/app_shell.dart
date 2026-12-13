@@ -122,7 +122,7 @@ class _AppShellState extends State<AppShell> {
               ],
             ),
           ),
-          if (_index != 3)
+          if (_index != 3 && _theme.quickButtonVisible)
             Positioned(
               right: t.metrics.md + 2,
               bottom:

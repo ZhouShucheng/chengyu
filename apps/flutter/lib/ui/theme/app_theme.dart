@@ -1,5 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
+/// 主题是日间还是夜间。`.tooltheme` 的 `mode` 字段只接受「日间」「夜间」。
+enum ThemeKind {
+  day,
+  night;
+
+  String get label => this == ThemeKind.day ? '日间' : '夜间';
+
+  static ThemeKind? parse(Object? raw) {
+    final text = '${raw ?? ''}'.trim();
+    if (text.isEmpty) return null;
+    return switch (text.toLowerCase()) {
+      '日间' || 'day' || 'light' => ThemeKind.day,
+      '夜间' || 'night' || 'dark' => ThemeKind.night,
+      _ => null,
+    };
+  }
+}
+
 /// 一套主题的全部样式 token。
 ///
 /// 页面与组件**只允许**通过 [ThemeTokens] 取样式，不直接写颜色、字号、间距；
@@ -112,6 +130,8 @@ class AppMetrics {
     required this.panelPadding,
     required this.wellPadding,
     required this.actionButtonHeight,
+    required this.radius,
+    required this.flat,
   });
 
   /// 描边宽度。
@@ -157,7 +177,17 @@ class AppMetrics {
   /// 带图标与文字的大方形按钮高度。
   final double actionButtonHeight;
 
-  double get radius => 0;
+  /// 圆角半径。像素主题为 0（直角 + 像素括角）；仿系统主题用正值。
+  final double radius;
+
+  /// 是否扁平主题：关闭棋盘格、括角与硬投影。
+  final bool flat;
+
+  BorderRadius? get borderRadius =>
+      radius > 0 ? BorderRadius.circular(radius) : null;
+
+  BorderRadius borderRadiusScaled(double factor) =>
+      BorderRadius.circular(radius * factor);
 }
 
 class AppPattern {
@@ -207,6 +237,7 @@ class AppPatterns {
 abstract interface class AppTheme {
   String get id;
   String get name;
+  ThemeKind get kind;
   ThemeTokens get tokens;
 }
 
@@ -242,6 +273,9 @@ class _DefaultTheme implements AppTheme {
 
   @override
   String get name => '默认';
+
+  @override
+  ThemeKind get kind => ThemeKind.night;
 
   @override
   ThemeTokens get tokens => const ThemeTokens(
@@ -340,6 +374,8 @@ class _DefaultTheme implements AppTheme {
       panelPadding: EdgeInsets.all(14),
       wellPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       actionButtonHeight: 56,
+      radius: 0,
+      flat: false,
     ),
     patterns: AppPatterns(
       page: AppPattern(base: Color(0xFF000000), dot: Color(0xFF0F0F19)),

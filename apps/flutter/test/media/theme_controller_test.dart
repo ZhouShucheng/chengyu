@@ -1,52 +1,86 @@
 import 'dart:convert';
 
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
 import 'package:toolbox_app/ui/theme/themes/palette_theme.dart';
 import 'package:toolbox_app/features/themes/theme_controller.dart';
 
 void main() {
-  test('默认像素主题，切换后持久化', () async {
+  test('默认跟随系统：日间解析为浅色，夜间解析为深色', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);
     await controller.init();
-    expect(controller.currentId, 'pixel');
-    expect(controller.themes, hasLength(2));
+    expect(controller.themes, hasLength(4));
+    expect(controller.currentId, 'light');
+    expect(controller.current.name, '浅色');
+    expect(controller.themeFor(Brightness.dark).name, '深色');
 
-    await controller.select('pixel-light');
-    expect(controller.current.name, '像素（浅）');
+    controller.dispose();
+  });
+
+  test('默认模式切换与快捷按钮开关会持久化', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.setMode(AppThemeMode.night);
+    await controller.setQuickButtonVisible(false);
+    expect(controller.currentId, 'dark');
 
     final reloaded = ThemeController(files: files);
     await reloaded.init();
-    expect(reloaded.currentId, 'pixel-light');
+    expect(reloaded.mode, AppThemeMode.night);
+    expect(reloaded.quickButtonVisible, isFalse);
+    expect(reloaded.currentId, 'dark');
     controller.dispose();
     reloaded.dispose();
   });
 
-  test('导出 .tooltheme 再安装，内置 id 自动变成自定义', () async {
+  test('显式选择主题后覆盖默认，可回到默认', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);
     await controller.init();
+    await controller.select('pixel-light');
+    expect(controller.current.name, '像素（浅）');
+    expect(controller.selectedName, '像素（浅）');
+
+    final reloaded = ThemeController(files: files);
+    await reloaded.init();
+    expect(reloaded.currentId, 'pixel-light');
+
+    await reloaded.useDefault();
+    expect(reloaded.selectedName, '未启用');
+    expect(reloaded.currentId, 'light');
+    controller.dispose();
+    reloaded.dispose();
+  });
+
+  test('导出 .tooltheme 再导入，内置 id 自动变成自定义', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.select('pixel-light');
     final bytes = await controller.exportBytes();
     expect(bytes, isNotEmpty);
 
     final result = await controller.installBytes(bytes);
     expect(result.success, isTrue);
-    expect(controller.currentId, 'pixel-custom');
+    expect(controller.currentId, 'pixel-light-custom');
     expect(controller.isBuiltIn(controller.currentId), isFalse);
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFFFD23F);
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97706);
 
-    await controller.uninstall('pixel-custom');
-    expect(controller.currentId, 'pixel');
+    await controller.uninstall('pixel-light-custom');
+    expect(controller.currentId, 'light');
     controller.dispose();
   });
 
-  test('直接安装 JSON 主题并校验字段', () async {
+  test('直接导入 JSON 主题并校验字段', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);
     await controller.init();
     final palette = ThemePalette.fromJson(jsonDecode(jsonEncode(_paletteJson)));
     expect(palette, isNotNull);
+    expect(palette!.kind.label, '夜间');
 
     final result = await controller.installJson(jsonEncode(_paletteJson));
     expect(result.success, isTrue);
@@ -55,6 +89,27 @@ void main() {
 
     final bad = await controller.installJson('{"id":"x"}');
     expect(bad.success, isFalse);
+    controller.dispose();
+  });
+
+  test('mode 缺省按日间，非法值拒绝导入', () async {
+    final missing = Map<String, dynamic>.from(_paletteJson)
+      ..remove('mode')
+      ..['id'] = 'no-mode'
+      ..['name'] = '无模式';
+    final palette = ThemePalette.fromJson(jsonDecode(jsonEncode(missing)));
+    expect(palette, isNotNull);
+    expect(palette!.kind.label, '日间');
+
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    final invalid = Map<String, dynamic>.from(_paletteJson)
+      ..['id'] = 'bad-mode'
+      ..['name'] = '坏模式'
+      ..['mode'] = '黄昏';
+    final result = await controller.installJson(jsonEncode(invalid));
+    expect(result.success, isFalse);
     controller.dispose();
   });
 
@@ -73,12 +128,12 @@ void main() {
     second.dispose();
   });
 
-  test('损坏的主题状态回到像素主题', () async {
+  test('损坏的主题状态回到默认日间主题', () async {
     final files = _MemoryFiles();
     files.files['/tmp/themes/themes.json'] = 'not json';
     final controller = ThemeController(files: files);
     await controller.init();
-    expect(controller.currentId, 'pixel');
+    expect(controller.currentId, 'light');
     controller.dispose();
   });
 }
@@ -109,6 +164,7 @@ const _paletteJson = {
   'format': 'toolbox-theme',
   'id': 'test-theme',
   'name': '测试主题',
+  'mode': '夜间',
   'colors': _colors,
 };
 

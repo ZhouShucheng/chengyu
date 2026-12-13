@@ -7,6 +7,25 @@ import 'package:flutter/foundation.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../ui/ui.dart';
 
+/// 默认主题模式：跟随系统 / 固定日间 / 固定夜间。
+enum AppThemeMode {
+  system,
+  day,
+  night;
+
+  String get label => switch (this) {
+    AppThemeMode.system => '跟随系统',
+    AppThemeMode.day => '日间',
+    AppThemeMode.night => '夜间',
+  };
+
+  static AppThemeMode parse(Object? raw) => switch ('${raw ?? ''}'.trim()) {
+    'day' => AppThemeMode.day,
+    'night' => AppThemeMode.night,
+    _ => AppThemeMode.system,
+  };
+}
+
 class ThemeInstallResult {
   const ThemeInstallResult.ok(this.message, [this.theme]) : success = true;
 
@@ -17,7 +36,7 @@ class ThemeInstallResult {
   final AppTheme? theme;
 }
 
-/// 主题列表、当前选择与 `.tooltheme` 安装 / 导出。
+/// 主题列表、默认模式、当前选择与 `.tooltheme` 导入 / 导出。
 ///
 /// 主题包只包含 [ThemePalette] 色板配置（`theme.json`），不执行任意样式。
 class ThemeController extends ChangeNotifier {
@@ -27,20 +46,62 @@ class ThemeController extends ChangeNotifier {
   }
 
   static const maxPackageBytes = 32 * 1024 * 1024;
-  static const pixelThemeId = 'pixel';
+
+  /// 默认日间 / 夜间主题 id。
+  static const defaultDayThemeId = 'light';
+  static const defaultNightThemeId = 'dark';
+
+  /// 旧版本默认主题 id，仅用于迁移判断与兜底。
+  static const legacyPixelThemeId = 'pixel';
 
   final AppFiles files;
   final List<AppTheme> _builtIn;
   final List<AppTheme> _themes = [];
   final List<ThemePalette> _customPalettes = [];
 
-  String _currentId = pixelThemeId;
+  AppThemeMode _mode = AppThemeMode.system;
+  String? _selectedId;
+  bool _quickButtonVisible = true;
   bool _disposed = false;
 
   List<AppTheme> get themes => List.unmodifiable(_themes);
-  String get currentId => _currentId;
-  AppTheme get current => _find(_currentId) ?? _themes.first;
+
+  List<AppTheme> get builtIns => List.unmodifiable(_builtIn);
+
+  List<AppTheme> get customThemes =>
+      _themes.where((theme) => !isBuiltIn(theme.id)).toList(growable: false);
+
+  AppThemeMode get mode => _mode;
+
+  /// 显式选中的主题 id；null 表示跟随「默认主题」模式。
+  String? get selectedId => _selectedId;
+
+  bool get quickButtonVisible => _quickButtonVisible;
+
+  /// 自定义主题行显示的名称；没有显式选择时为「未启用」。
+  String get selectedName =>
+      _selectedId == null ? '未启用' : (_find(_selectedId!)?.name ?? '未启用');
+
   bool isBuiltIn(String id) => _builtIn.any((theme) => theme.id == id);
+
+  /// 当前生效主题：显式选择优先，否则按模式解析默认日 / 夜主题。
+  AppTheme themeFor(Brightness platformBrightness) {
+    final selected = _selectedId == null ? null : _find(_selectedId!);
+    if (selected != null) return selected;
+    final useNight = switch (_mode) {
+      AppThemeMode.system => platformBrightness == Brightness.dark,
+      AppThemeMode.day => false,
+      AppThemeMode.night => true,
+    };
+    return _find(useNight ? defaultNightThemeId : defaultDayThemeId) ??
+        _find(defaultDayThemeId) ??
+        _themes.first;
+  }
+
+  /// 无平台上下文时的解析（默认日间）；主要用于导出与测试。
+  AppTheme get current => themeFor(Brightness.light);
+
+  String get currentId => current.id;
 
   Future<void> init() async {
     try {
@@ -55,21 +116,55 @@ class ThemeController extends ChangeNotifier {
               if (palette != null) _addCustom(palette);
             }
           }
-          final id = decoded['current'];
-          if (id is String && id.isNotEmpty) _currentId = id;
+          _mode = AppThemeMode.parse(decoded['mode']);
+          _quickButtonVisible = decoded['quickButton'] != false;
+          final selected = decoded['selected'];
+          final legacy = decoded['current'];
+          if (selected is String && selected.isNotEmpty) {
+            _selectedId = selected;
+          } else if (legacy is String &&
+              legacy.isNotEmpty &&
+              legacy != legacyPixelThemeId) {
+            _selectedId = legacy;
+          }
         }
       }
     } catch (_) {
       // 主题状态损坏时回到默认主题
     }
     _rebuildThemes();
-    if (_find(_currentId) == null) _currentId = pixelThemeId;
+    if (_selectedId != null && _find(_selectedId!) == null) {
+      _selectedId = null;
+    }
     if (!_disposed) notifyListeners();
   }
 
+  Future<void> setMode(AppThemeMode value) async {
+    if (_mode == value) return;
+    _mode = value;
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> setQuickButtonVisible(bool value) async {
+    if (_quickButtonVisible == value) return;
+    _quickButtonVisible = value;
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 显式选择一个主题（内置或自定义），覆盖默认日夜主题。
   Future<void> select(String id) async {
-    if (_find(id) == null || _currentId == id) return;
-    _currentId = id;
+    if (_find(id) == null || _selectedId == id) return;
+    _selectedId = id;
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 清除显式选择，回到「默认主题」的日夜解析。
+  Future<void> useDefault() async {
+    if (_selectedId == null) return;
+    _selectedId = null;
     notifyListeners();
     await _persist();
   }
@@ -91,7 +186,7 @@ class ThemeController extends ChangeNotifier {
       }
       return _installPalette(palette);
     } catch (error) {
-      return ThemeInstallResult.error('安装失败：$error');
+      return ThemeInstallResult.error('导入失败：$error');
     }
   }
 
@@ -103,7 +198,7 @@ class ThemeController extends ChangeNotifier {
       }
       return _installPalette(palette);
     } catch (error) {
-      return ThemeInstallResult.error('安装失败：$error');
+      return ThemeInstallResult.error('导入失败：$error');
     }
   }
 
@@ -122,11 +217,11 @@ class ThemeController extends ChangeNotifier {
       _customPalettes.add(target);
     }
     _rebuildThemes();
-    _currentId = target.id;
+    _selectedId = target.id;
     notifyListeners();
     unawaited(_persist());
     return ThemeInstallResult.ok(
-      existing == null ? '已安装「${target.name}」' : '已覆盖「${target.name}」',
+      existing == null ? '已导入「${target.name}」' : '已覆盖「${target.name}」',
       current,
     );
   }
@@ -136,16 +231,15 @@ class ThemeController extends ChangeNotifier {
     if (index < 0) return;
     _customPalettes.removeAt(index);
     _rebuildThemes();
-    if (_currentId == id) _currentId = pixelThemeId;
+    if (_selectedId == id) _selectedId = null;
     notifyListeners();
     await _persist();
   }
 
-  /// 导出当前主题为 `.tooltheme`（zip，只含 theme.json）。
-  Future<List<int>> exportBytes() async {
-    final palette = current is PaletteTheme
-        ? (current as PaletteTheme).palette
-        : pixelDarkPalette;
+  /// 导出指定主题（默认当前生效主题）为 `.tooltheme`（zip，只含 theme.json）。
+  Future<List<int>> exportBytes({AppTheme? theme}) async {
+    final target = theme ?? current;
+    final palette = target is PaletteTheme ? target.palette : pixelDarkPalette;
     final payload = utf8.encode(jsonEncode(palette.toJson()));
     final archive = Archive()
       ..addFile(ArchiveFile('theme.json', payload.length, payload));
@@ -194,6 +288,9 @@ class ThemeController extends ChangeNotifier {
     border: palette.border,
     shadow: palette.shadow,
     dense: palette.dense,
+    kind: palette.kind,
+    radius: palette.radius,
+    flat: palette.flat,
   );
 
   void _addCustom(ThemePalette palette) {
@@ -223,8 +320,10 @@ class ThemeController extends ChangeNotifier {
       await files.writeText(
         await _statePath(),
         jsonEncode({
-          'version': 1,
-          'current': _currentId,
+          'version': 2,
+          'mode': _mode.name,
+          'selected': _selectedId,
+          'quickButton': _quickButtonVisible,
           'custom': _customPalettes.map((palette) => palette.toJson()).toList(),
         }),
       );

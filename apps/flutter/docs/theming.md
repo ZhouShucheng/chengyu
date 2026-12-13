@@ -46,7 +46,7 @@ lib/ui/                                   # 所有共享 UI 代码（不含业�
   theme/
     app_theme.dart                        # ThemeTokens、AppTheme、AppThemeScope
     themes/palette_theme.dart             # ThemePalette → ThemeTokens
-    themes/builtins.dart                  # 2 套内置色板
+    themes/builtins.dart                  # 4 套内置色板（浅色 / 深色 / 像素深 / 像素浅）
     themes/registry.dart                  # defaultTheme / builtInThemes
   primitives/                             # 原子组件（不 import components / features）
     pixel_pattern.dart                    # 棋盘底纹与角落括角 painter
@@ -204,9 +204,19 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 
 ## 6. 当前主题与 `.tooltheme`
 
-- **2 套内置主题**：像素（深）、像素（浅）；其余色板通过 `.tooltheme` 安装
+- **4 套内置主题**：浅色、深色、像素（深）、像素（浅）；其余色板通过 `.tooltheme`
+  导入
+- 浅色与深色仿 DeepSeek Android App：白 / 近黑底、蓝色强调、扁平背景、圆角卡片；
+  它们分别是**默认日间 / 夜间主题**
+- 设置 →「外观」：
+  - 默认主题：跟随系统 / 日间 / 夜间
+  - 自定义主题：显示当前显式选择的主题名，未选择时显示「未启用」；「设置」进入
+    主题设置页
+  - 显示全局快捷主题按钮：控制右下角循环切换按钮
+- 主题设置页：当前主题可切换；新建 / 导入 / 导出 / 删除；内置 / 自定义 / 日间 /
+  夜间四个筛选标签
 - 所有主题共享同一套排版 / 间距规则，只改色板与少量密度参数（`cell` / `border` /
-  `shadow` / `dense`）
+  `shadow` / `dense` / `mode` / `radius` / `flat`）
 - 主题不能执行任意 CSS / JS / Dart；页面不解析表达式，只读 token
 - 字体固定使用内置 FusionPixel；字体全局表与引用计数尚未实现
 
@@ -220,7 +230,8 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 | 线性 | `frame` / `shade` / `focus`                                                           |
 | 强调 | `accent` / `accentDark` / `success` / `danger`                                        |
 | 文本 | `text` / `muted` / `label`                                                            |
-| 密度 | `family` / `cell` / `border` / `shadow` / `dense`                                     |
+| 密度 | `family` / `cell` / `border` / `shadow` / `dense` / `radius` / `flat`                 |
+| 分类 | `mode`：只能是「日间」或「夜间」；缺失或空值按「日间」                                |
 
 `buildTokens` 由这些字段推导 `AppType`、`AppMetrics`、`AppPatterns` 与 `AppMotion`；
 新增内置主题只需增加一个 `ThemePalette` 常量。
@@ -240,6 +251,9 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   "border": 2,
   "shadow": 4,
   "dense": false,
+  "mode": "日间",
+  "radius": 0,
+  "flat": false,
   "colors": {
     "page": "#000000",
     "pageDot": "#0F0F19",
@@ -267,6 +281,10 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 
 - 颜色只接受 `#RRGGBB` / `#AARRGGBB`
 - `id` / `name` / `colors` 必填；缺字段整包拒绝
+- `mode` 只接受「日间」或「夜间」；没有该字段或值为空时按「日间」处理，其他值整包
+  拒绝
+- `radius > 0` 且 `flat: true` 时关闭棋盘格、像素括角与硬投影，使用圆角扁平外观
+  （浅色 / 深色主题即如此）；像素主题保持 `radius: 0 / flat: false`
 - 安装时若 id 与内置主题冲突，自动改成 `<id>-custom`，避免遮蔽内置主题
 - 同 id 再次安装视为覆盖
 - 压缩包上限 32 MB；只解压 `theme.json`，不接受路径穿越
@@ -282,7 +300,8 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 
 ## 7. 新增主题时的检查清单
 
-1. 新建 `ThemePalette` 常量（或写 `theme.json`），只填色板与密度参数
+1. 新建 `ThemePalette` 常量（或写 `theme.json`），填色板与密度参数，并标注
+   `mode`（日间 / 夜间）
 2. 切到该主题，检查四个 tab、对话框、底部动作表、空状态、通知文案
 3. 运行 `flutter test test/widgets/design_system_test.dart`，确认没有写死样式
 4. 真机检查浅色主题下的对比度与禁用态

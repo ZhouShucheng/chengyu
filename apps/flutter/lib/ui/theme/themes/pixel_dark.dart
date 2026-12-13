@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app_theme.dart';
 import 'palette_theme.dart';
 
 /// 像素（深）：黑底、8px 棋盘格、2px 描边、硬投影、点阵字。
 const pixelDarkPalette = ThemePalette(
   id: 'pixel',
   name: '像素（深）',
+  kind: ThemeKind.night,
   page: Color(0xFF000000),
   pageDot: Color(0xFF0F0F19),
   panel: Color(0xFF14141D),

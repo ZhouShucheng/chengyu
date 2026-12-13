@@ -17,17 +17,30 @@ class ToolboxApp extends StatefulWidget {
   State<ToolboxApp> createState() => _ToolboxAppState();
 }
 
-class _ToolboxAppState extends State<ToolboxApp> {
+class _ToolboxAppState extends State<ToolboxApp> with WidgetsBindingObserver {
   late final ThemeController _theme;
+  Brightness _platformBrightness =
+      WidgetsBinding.instance.platformDispatcher.platformBrightness;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _theme = ThemeController(files: createAppFiles())..init();
   }
 
   @override
+  void didChangePlatformBrightness() {
+    if (!mounted) return;
+    setState(() {
+      _platformBrightness =
+          WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    });
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _theme.dispose();
     super.dispose();
   }
@@ -37,7 +50,7 @@ class _ToolboxAppState extends State<ToolboxApp> {
     return AnimatedBuilder(
       animation: _theme,
       builder: (context, _) => AppThemeScope(
-        theme: _theme.current,
+        theme: _theme.themeFor(_platformBrightness),
         // 主题只给 token；功能模块通过插槽追加 UI。
         child: AppUiScope(
           slots: buildAppUiSlots(),

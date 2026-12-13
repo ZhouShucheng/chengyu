@@ -33,6 +33,9 @@ class ThemePalette {
     this.border = 2,
     this.shadow = 4,
     this.dense = false,
+    this.kind = ThemeKind.day,
+    this.radius = 0,
+    this.flat = false,
   });
 
   final String id;
@@ -61,6 +64,13 @@ class ThemePalette {
   final double shadow;
   final bool dense;
 
+  /// 日间 / 夜间；缺失或空值由 [fromJson] 默认为日间。
+  final ThemeKind kind;
+
+  /// 圆角与扁平开关（少量密度参数，不能改布局）。
+  final double radius;
+  final bool flat;
+
   Map<String, dynamic> toJson() => {
     'version': 1,
     'format': 'toolbox-theme',
@@ -71,6 +81,9 @@ class ThemePalette {
     'border': border,
     'shadow': shadow,
     'dense': dense,
+    'mode': kind.label,
+    'radius': radius,
+    'flat': flat,
     'colors': {
       'page': _hex(page),
       'pageDot': _hex(pageDot),
@@ -134,11 +147,25 @@ class ThemePalette {
         border: (raw['border'] as num?)?.toDouble() ?? 2,
         shadow: (raw['shadow'] as num?)?.toDouble() ?? 4,
         dense: raw['dense'] == true,
+        kind: _parseKind(raw['mode']),
+        radius: (raw['radius'] as num?)?.toDouble() ?? 0,
+        flat: raw['flat'] == true,
       );
     } catch (_) {
       return null;
     }
   }
+}
+
+ThemeKind _parseKind(Object? raw) {
+  final text = '${raw ?? ''}'.trim();
+  // 没有该字段或没有赋值：默认日间主题。
+  if (text.isEmpty) return ThemeKind.day;
+  final parsed = ThemeKind.parse(text);
+  if (parsed == null) {
+    throw const FormatException('mode 只能是「日间」或「夜间」');
+  }
+  return parsed;
 }
 
 class PaletteTheme implements AppTheme {
@@ -151,6 +178,9 @@ class PaletteTheme implements AppTheme {
 
   @override
   String get name => palette.name;
+
+  @override
+  ThemeKind get kind => palette.kind;
 
   @override
   ThemeTokens get tokens => buildTokens(palette);
@@ -256,6 +286,8 @@ ThemeTokens buildTokens(ThemePalette palette) {
       panelPadding: const EdgeInsets.all(14),
       wellPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       actionButtonHeight: 56,
+      radius: palette.radius,
+      flat: palette.flat,
     ),
     patterns: AppPatterns(
       page: AppPattern(
