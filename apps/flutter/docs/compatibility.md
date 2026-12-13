@@ -2,7 +2,7 @@
 
 记录 Spike 的环境、已验证项和仍然存在的风险。这些是**历史基线**，当前阶段与剩余任务见 `plan.md`；能力是否可用以 `capabilities.md` 为准。
 
-当前：Phase 4 基本完成；Android 自检三段（引擎 / 固定样本 / ffmpeg）已实现；golden 12 张。
+当前：Phase 4 基本完成；Android 自检三段（引擎 / 固定样本 / ffmpeg）已实现；golden 8 张。
 
 ## 环境
 
@@ -103,7 +103,7 @@ Dart 侧泵循环：`executePendingJob()` → 读 `__toolbox.status()` → `take
 | ~~QuickJS 执行 bundle~~ | 已用 `qjs` 验证（CI 每次提交）                    | 完成         |
 | 异步桥真实网络          | 已实现并用固定样本在设备自检；真实平台回归待补    | Phase 2 真机 |
 | ffmpeg 合流 / 抽轨      | 已实现（nativeLibraryDir 执行），设置页自检可验证 | 真机回归     |
-| ~~像素主题渲染~~        | 已由 12 张 golden 覆盖                            | 完成         |
+| ~~像素主题渲染~~        | 已由 8 张 golden 覆盖                             | 完成         |
 
 ## 已知约束
 
