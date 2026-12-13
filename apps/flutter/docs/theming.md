@@ -119,7 +119,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | `metrics`  | 描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度                                                                            |
 | `patterns` | 页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图                                                                                   |
 | `motion`   | fast / base / slow / toast 时长、standard / emphasized 曲线                                                                               |
-| `icons`    | 每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图                                                                                 |
+| `icons`    | 每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG                                                                           |
 
 硬规则（`test/widgets/design_system_test.dart` 静态扫描，违反即失败）：
 
@@ -301,21 +301,23 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - 页面与组件只读 `ThemeTokens.icons`，通过 `PixelIcon` 渲染；不允许直接写 `Icons.x`
 - `theme.json` 的 `icons` 用「默认图标名 → `themeIconCatalog` 中的名字」替换字形，
   例如 `{"check": "done", "folder_outlined": "folder"}`
-- zip 里的 `icons/<默认图标名>.png|webp|jpg` 自动作为位图图标；位图按主题色着色，
-  应使用透明背景的单色图
-- `themeIconCatalog` 是白名单，未收录的名字回退默认字形；不支持 SVG
+- zip 里的 `icons/<默认图标名>.png|webp|jpg|svg` 自动作为图标；默认按主题色着色，
+  `iconTint: false` 可保留原始 artwork 颜色
+- SVG 由 `flutter_svg` 渲染，只接受静态子集：路径 / 基本图形 / 渐变 / `use` 内部引用；
+  拒绝脚本、外部引用、DOCTYPE、滤镜、动画；单文件上限 256 KB
+- `themeIconCatalog` 是 Material 字形白名单，未收录的名字回退默认字形
 
 ### `.tooltheme` 格式
 
 `.tooltheme` 是 zip：必须有 `theme.json`，可选 `fonts/`、`backgrounds/`、
 `icons/` 与预览图。单包上限 32 MB、最多 64 个条目；只接受以下资源类型：
 
-| 资源     | `theme.json` 字段 | 文件位置                      |
-| -------- | ----------------- | ----------------------------- |
-| 字体     | `font`            | `.ttf` / `.otf`               |
-| 页面背景 | `background`      | `.png` / `.webp` / `.jpg`     |
-| 预览图   | `preview`         | `.png` / `.webp` / `.jpg`     |
-| 图标位图 | `iconFiles`       | `icons/<默认图标名>.<扩展名>` |
+| 资源     | `theme.json` 字段 | 文件位置                                    |
+| -------- | ----------------- | ------------------------------------------- |
+| 字体     | `font`            | `.ttf` / `.otf`                             |
+| 页面背景 | `background`      | `.png` / `.webp` / `.jpg`                   |
+| 预览图   | `preview`         | `.png` / `.webp` / `.jpg`                   |
+| 图标资源 | `iconFiles`       | `icons/<默认图标名>.png / webp / jpg / svg` |
 
 ```json
 {
@@ -345,7 +347,8 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
     "emphasized": "easeOutBack"
   },
   "icons": { "check": "done", "folder_outlined": "folder" },
-  "iconFiles": { "check": "icons/check.png" },
+  "iconTint": { "check": true, "logo": false },
+  "iconFiles": { "check": "icons/check.svg" },
   "author": "作者",
   "license": "CC BY 4.0",
   "source": "https://example.com/theme"
@@ -364,11 +367,16 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - `radii` 支持 `panel` / `button` / `field` / `dialog` / `thumb` / `chip` /
   `segment` / `badge`，未写的分类回落到 `radius`
 - `motion` 的时长单位是毫秒；曲线名见 `palette_theme.dart` 的 `_parseCurve`
-- `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标。位图图标会按主题色
-  着色，应使用透明背景的单色图
+- `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标
+- `iconTint` 默认 `true`：按 UI 颜色着色；设为 `false` 时保留 SVG / 位图原始颜色，
+  适合多色 artwork
+- 图标资源支持 PNG / WebP / JPG / SVG；SVG 只接受静态子集，拒绝脚本、外部引用、
+  DOCTYPE / 实体、滤镜与动画，单文件上限 256 KB
 - `font` 存在时建议同时给 `family` 一个唯一名称；字体用 `FontLoader` 在导入 /
   选中时注册。缺字体或注册失败时回退系统字体
 - 预览图显示在切换主题弹窗；背景图铺满页面，有背景图时不再画棋盘格
+- SVG 图标按 `ThemeIcon.tint` 决定是否套用 UI 颜色；不支持滤镜 / 文字 / 动画 /
+  外部图片，遇到不安全内容整包导入失败
 - 资源路径必须是相对路径，不能有 `..`、绝对路径或反斜杠
 - 导入时若 id 与内置主题冲突，自动改成 `<id>-custom`，避免遮蔽内置主题
 - 同 id 再次导入视为覆盖
@@ -393,7 +401,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
    `font` / `background` / `preview` / `icons/`
 3. 切到该主题，检查四个 tab、页面过渡、对话框、底部动作表、空状态、图标与通知颜色
 4. 资源主题检查：字体是否生效、背景图是否铺满、预览图是否出现在切换弹窗、
-   位图图标是否按主题色着色
+   图标（位图 / SVG）是否按预期着色
 5. 运行 `flutter test test/widgets/design_system_test.dart`，确认没有写死样式或图标
 6. 真机检查浅色主题下的对比度、禁用态、系统栏与键盘
 7. 补 golden 只在视觉结构变化时做；单纯换色不复制整套基线
@@ -416,7 +424,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 
 - Android / iOS 启动画面与应用图标只能跟随系统日夜，不跟应用内主题
 - 通知小图标 artwork 固定；主题只能改通知颜色
-- 图标位图只支持 PNG / WebP / JPG，不支持 SVG；位图按单色遮罩着色
+- 图标 SVG 只支持静态子集：不支持滤镜、文字排版、动画、外部引用与脚本；遇到不安全内容整包拒绝
 - 文字行高 / 字重 / 字距仍由 `AppType` 统一推导，不能按文本角色单独覆盖
 - 主题不能做元素级 CSS / 布局微调；这是有意的安全边界
 - 主题编辑器、AI 提示词、主题商店尚未实现

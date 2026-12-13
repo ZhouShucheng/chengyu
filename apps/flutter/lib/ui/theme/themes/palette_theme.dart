@@ -44,6 +44,7 @@ class ThemePalette {
     this.metrics = const {},
     this.motion = const {},
     this.icons = const {},
+    this.iconTint = const {},
     this.author,
     this.license,
     this.source,
@@ -103,6 +104,9 @@ class ThemePalette {
   /// 图标覆盖：默认 Material 图标名 → 目录中的另一个 Material 图标名。
   final Map<String, String> icons;
 
+  /// 图标是否用 UI 颜色着色；false 保留位图 / SVG 原色。`*` 为全局默认。
+  final Map<String, bool> iconTint;
+
   final String? author;
   final String? license;
   final String? source;
@@ -125,6 +129,7 @@ class ThemePalette {
     if (metrics.isNotEmpty) 'metrics': metrics,
     if (motion.isNotEmpty) 'motion': motion,
     if (icons.isNotEmpty) 'icons': icons,
+    if (iconTint.isNotEmpty) 'iconTint': iconTint,
     if (author != null) 'author': author,
     if (license != null) 'license': license,
     if (source != null) 'source': source,
@@ -244,6 +249,15 @@ class ThemePalette {
         });
       }
 
+      final iconTint = <String, bool>{...?base?.iconTint};
+      if (raw['iconTint'] is bool) {
+        iconTint['*'] = raw['iconTint'] as bool;
+      } else if (raw['iconTint'] is Map) {
+        (raw['iconTint'] as Map).forEach((key, value) {
+          if (value is bool) iconTint['$key'] = value;
+        });
+      }
+
       final kind = raw['mode'] == null
           ? (base?.kind ?? ThemeKind.day)
           : _parseKind(raw['mode']);
@@ -289,6 +303,7 @@ class ThemePalette {
         metrics: metrics,
         motion: motion,
         icons: icons,
+        iconTint: iconTint,
         author: meta('author', base?.author),
         license: meta('license', base?.license),
         source: meta('source', base?.source),
@@ -528,7 +543,12 @@ ThemeTokens buildTokens(
       emphasized: curve('emphasized', Curves.easeOutBack),
       toast: duration('toast', 3000),
     ),
-    icons: AppIcons.resolve(palette.icons, resources.iconBytes),
+    icons: AppIcons.resolve(
+      palette.icons,
+      resources.iconBytes,
+      svgBytes: resources.iconSvgBytes,
+      tint: palette.iconTint,
+    ),
   );
 }
 

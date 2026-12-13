@@ -236,6 +236,82 @@ void main() {
     second.dispose();
   });
 
+  test('SVG 图标可以导入、导出并重启恢复', () async {
+    final files = _MemoryFiles();
+    final first = ThemeController(files: files);
+    await first.init();
+    final svg = Uint8List.fromList(
+      utf8.encode(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M4 4h16v16H4z"/></svg>',
+      ),
+    );
+    final result = await first.installBytes(
+      _zip({
+        'theme.json': utf8.encode(
+          jsonEncode({
+            'format': 'toolbox-theme',
+            'id': 'svg-theme',
+            'name': 'SVG 主题',
+            'extends': 'light',
+            'iconFiles': {'check': 'icons/check.svg'},
+            'iconTint': {'check': false},
+          }),
+        ),
+        'icons/check.svg': svg,
+      }),
+    );
+    expect(result.success, isTrue);
+    final theme = first.current as PaletteTheme;
+    expect(theme.tokens.icons.check.svgBytes, svg);
+    expect(theme.tokens.icons.check.tint, isFalse);
+
+    final bytes = await first.exportBytes(theme: theme);
+    final names = ZipDecoder()
+        .decodeBytes(bytes)
+        .files
+        .map((file) => file.name)
+        .toSet();
+    expect(names, contains('icons/check.svg'));
+    first.dispose();
+
+    final second = ThemeController(files: files);
+    await second.init();
+    final restored = second.current as PaletteTheme;
+    expect(restored.tokens.icons.check.svgBytes, svg);
+    second.dispose();
+  });
+
+  test('SVG 图标拒绝脚本、外部引用与 DOCTYPE', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    for (final svg in [
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><use href="https://example.com/x.svg#a"/></svg>',
+      '<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AA"/></svg>',
+    ]) {
+      final result = await controller.installBytes(
+        _zip({
+          'theme.json': utf8.encode(
+            jsonEncode({
+              'format': 'toolbox-theme',
+              'id': 'bad-svg',
+              'name': '坏 SVG',
+              'extends': 'light',
+              'iconFiles': {'check': 'icons/check.svg'},
+            }),
+          ),
+          'icons/check.svg': utf8.encode(svg),
+        }),
+      );
+      expect(result.success, isFalse, reason: svg);
+      expect(result.message, contains('SVG'));
+    }
+    controller.dispose();
+  });
+
   test('导出主题包会带上前提资源文件', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);

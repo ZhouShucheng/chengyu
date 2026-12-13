@@ -4,7 +4,7 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ## 当前状态
 
-- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 / 2 / 3 已完成（Android 优先）；Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK、解析设置（画质 / 模板 / Cookie / 第三方）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套主题（含默认日夜）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步已落地；主题支持色板、尺寸 / 圆角、动效、图标映射与主题包资源（字体 / 背景 / 预览 / 图标位图），系统层（Material 明暗 / 状态栏与导航栏 / 键盘 / 通知颜色）已跟随主题，新增 UI 的主题化强制规则见 `docs/theme-rules.md`。真机回归、删除账号与级联清理待做。iOS / Web 在 Phase 6 / 7。
+- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 / 2 / 3 已完成（Android 优先）；Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK、解析设置（画质 / 模板 / Cookie / 第三方）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套主题（含默认日夜）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步已落地；主题支持色板、尺寸 / 圆角、动效、图标映射与主题包资源（字体 / 背景 / 预览 / 图标位图 / SVG 图标），系统层（Material 明暗 / 状态栏与导航栏 / 键盘 / 通知颜色）已跟随主题，新增 UI 的主题化强制规则见 `docs/theme-rules.md`。真机回归、删除账号与级联清理待做。iOS / Web 在 Phase 6 / 7。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 冻结、只做发版级修复；`apps/services` 仍是现役解析后端。
 
 ## 硬约束（不可协商）
@@ -111,16 +111,17 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 
 ### 已批准（当前会用到的）
 
-| 依赖            | 用途                  | 预估增量                         |
-| --------------- | --------------------- | -------------------------------- |
-| `flutter_js`    | 解析 bundle 运行时    | Android ≈1 MB；iOS 0（系统 JSC） |
-| `material_ui`   | Material 官方包       | 与框架同源，未用图标 tree-shake  |
-| `http`          | 跨端 HTTP             | 纯 Dart，编译后很小              |
-| `crypto`        | md5 / sha256          | 纯 Dart，< 50 KB                 |
-| `archive`       | `.tooltheme` zip 读写 | 纯 Dart，< 150 KB                |
-| `path_provider` | 应用目录              | 插件，< 50 KB                    |
-| `web`           | Web 端 interop 辅助   | 运行时 0                         |
-| `intl`          | 日期时间格式化        | 纯 Dart，编译后 < 100 KB         |
+| 依赖            | 用途                  | 预估增量                          |
+| --------------- | --------------------- | --------------------------------- |
+| `flutter_js`    | 解析 bundle 运行时    | Android ≈1 MB；iOS 0（系统 JSC）  |
+| `material_ui`   | Material 官方包       | 与框架同源，未用图标 tree-shake   |
+| `http`          | 跨端 HTTP             | 纯 Dart，编译后很小               |
+| `crypto`        | md5 / sha256          | 纯 Dart，< 50 KB                  |
+| `archive`       | `.tooltheme` zip 读写 | 纯 Dart，< 150 KB                 |
+| `path_provider` | 应用目录              | 插件，< 50 KB                     |
+| `flutter_svg`   | 主题包 SVG 图标       | 纯 Dart，源码包约 711 KB；CI 实测 |
+| `web`           | Web 端 interop 辅助   | 运行时 0                          |
+| `intl`          | 日期时间格式化        | 纯 Dart，编译后 < 100 KB          |
 
 两点说明：
 

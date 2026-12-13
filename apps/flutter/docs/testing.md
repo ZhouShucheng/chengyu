@@ -11,7 +11,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 122 个测试。
+当前 `flutter test` 共 127 个测试。
 
 ## 2. Golden 基线
 
@@ -33,14 +33,16 @@
   字号 / 间距 / 动效时长 / `Icons.x`，禁止页面自拼 `Scaffold`；同时校验 UI 分层
   依赖方向，功能层只能从 `ui/ui.dart` 导入设计系统；
   同时覆盖插槽注入、文字输入对话框、底部动作表、半选复选框
+- SVG：`test/widgets/pixel_icon_test.dart` 校验安全校验、SVG 渲染与 tint；
+  非法脚本 / 外部引用 / DOCTYPE 整包拒绝
 - 主题系统层：`test/widgets/material_theme_test.dart` 校验 Material 明暗 /
   ColorScheme 映射、`onAccent` 对比度、状态栏 / 导航栏样式与键盘明暗
 - 下载：分块 `.tmp` 断点续传、取消清理下载器临时文件与任务目录、暂停任务取消后清理目录
 - 书签：HTML 嵌套导入、同名合并、重复跳过、导出往返、搜索、移动守卫、回收站恢复 / 过期、显式顺序与自然排序、JSON 往返
 - JSON：格式化 / 压缩 / 键排序 / 行列号 / 未闭合 / 非法转义 / Unicode / 数字校验
 - 主题：切换持久化、导出再导入、内置 id 冲突改为自定义、删除、损坏状态回退；
-  `extends` 局部覆盖、`metrics` / `radii` / `motion` / `icons` 覆盖、主题包资源
-  （图标 / 背景 / 预览）导入、导出与重启恢复
+  `extends` 局部覆盖、`metrics` / `radii` / `motion` / `icons` / `iconTint` 覆盖、
+  主题包资源（图标 / 背景 / 预览 / SVG）导入、导出与重启恢复
 - 账号：登录、书签 push / pull、冲突方向、Cookie 上传 / 拉取 / 清理、退出不删本机数据
 - `media_format` 单测覆盖一行式下载项、图文音频项、封面复用图片尺寸 / 大小、ZIP 阈值
 - `PixelButton` 单测覆盖禁用态（无回调时变暗）

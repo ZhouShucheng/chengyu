@@ -326,6 +326,9 @@ class ThemeController extends ChangeNotifier {
     for (final entry in resources.iconBytes.entries) {
       add(resources.iconFiles[entry.key], entry.value);
     }
+    for (final entry in resources.iconSvgBytes.entries) {
+      add(resources.iconFiles[entry.key], entry.value);
+    }
     return ZipEncoder().encode(archive) ?? const [];
   }
 
@@ -386,8 +389,9 @@ class ThemeController extends ChangeNotifier {
       });
     }
     for (final name in entries.keys) {
-      final match = RegExp(r'^icons/([A-Za-z0-9_\-]+)\.(png|webp|jpg|jpeg)$')
-          .firstMatch(name);
+      final match = RegExp(
+        r'^icons/([A-Za-z0-9_\-]+)\.(png|webp|jpg|jpeg|svg)$',
+      ).firstMatch(name);
       if (match != null) iconFiles[match.group(1)!] = name;
     }
 
@@ -401,9 +405,18 @@ class ThemeController extends ChangeNotifier {
     final backgroundBytes = bytes(backgroundFile) ?? base?.backgroundBytes;
     final previewBytes = bytes(previewFile) ?? base?.previewBytes;
     final iconBytes = <String, Uint8List>{...?base?.iconBytes};
+    final iconSvgBytes = <String, Uint8List>{...?base?.iconSvgBytes};
     for (final entry in iconFiles.entries) {
       final content = bytes(entry.value);
-      if (content != null) iconBytes[entry.key] = content;
+      if (content == null) continue;
+      if (entry.value.toLowerCase().endsWith('.svg')) {
+        if (!isSafeThemeSvg(content)) {
+          throw FormatException('图标 ${entry.value} 不是安全的静态 SVG');
+        }
+        iconSvgBytes[entry.key] = content;
+      } else {
+        iconBytes[entry.key] = content;
+      }
     }
 
     return ThemeResources(
@@ -415,6 +428,7 @@ class ThemeController extends ChangeNotifier {
       previewBytes: previewBytes,
       iconFiles: iconFiles,
       iconBytes: iconBytes,
+      iconSvgBytes: iconSvgBytes,
     );
   }
 
@@ -482,6 +496,7 @@ class ThemeController extends ChangeNotifier {
     metrics: palette.metrics,
     motion: palette.motion,
     icons: palette.icons,
+    iconTint: palette.iconTint,
     author: palette.author,
     license: palette.license,
     source: palette.source,
@@ -538,6 +553,9 @@ class ThemeController extends ChangeNotifier {
     for (final entry in resources.iconBytes.entries) {
       await write(resources.iconFiles[entry.key], entry.value);
     }
+    for (final entry in resources.iconSvgBytes.entries) {
+      await write(resources.iconFiles[entry.key], entry.value);
+    }
   }
 
   Future<ThemeResources> _readResources(
@@ -560,9 +578,16 @@ class ThemeController extends ChangeNotifier {
     }
 
     final icons = <String, Uint8List>{};
+    final svgIcons = <String, Uint8List>{};
     for (final entry in stored.iconFiles.entries) {
       final bytes = await read(entry.value);
-      if (bytes != null) icons[entry.key] = bytes;
+      if (bytes == null) continue;
+      if (entry.value.toLowerCase().endsWith('.svg')) {
+        if (!isSafeThemeSvg(bytes)) continue;
+        svgIcons[entry.key] = bytes;
+      } else {
+        icons[entry.key] = bytes;
+      }
     }
     return ThemeResources(
       fontFile: stored.fontFile,
@@ -573,6 +598,7 @@ class ThemeController extends ChangeNotifier {
       previewBytes: await read(stored.previewFile),
       iconFiles: stored.iconFiles,
       iconBytes: icons,
+      iconSvgBytes: svgIcons,
     );
   }
 

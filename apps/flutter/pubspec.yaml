@@ -38,6 +38,7 @@ dependencies:
   crypto: ^3.0.7
   archive: ^3.6.1
   path_provider: ^2.1.6
+  flutter_svg: ^2.6.0
 
 dev_dependencies:
   flutter_test:

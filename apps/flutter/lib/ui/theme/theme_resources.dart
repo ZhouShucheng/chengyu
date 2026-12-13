@@ -2,8 +2,8 @@ import 'dart:typed_data';
 
 /// 主题包携带的资源；文件名相对主题目录，字节在导入 / 启动时读入。
 ///
-/// 主题包只允许字体、背景、预览图和图标位图；不能执行代码，也不能放任意
-/// 可渲染的 HTML。Web 端没有应用目录时资源只在当前会话有效。
+/// 主题包只允许字体、背景、预览图、图标位图与安全 SVG；不能执行代码，也不能放
+/// 任意可渲染的 HTML。Web 端没有应用目录时资源只在当前会话有效。
 class ThemeResources {
   const ThemeResources({
     this.fontFile,
@@ -14,6 +14,7 @@ class ThemeResources {
     this.previewBytes,
     this.iconFiles = const <String, String>{},
     this.iconBytes = const <String, Uint8List>{},
+    this.iconSvgBytes = const <String, Uint8List>{},
   });
 
   final String? fontFile;
@@ -25,11 +26,15 @@ class ThemeResources {
   final Map<String, String> iconFiles;
   final Map<String, Uint8List> iconBytes;
 
+  /// `icons/<name>.svg` 的字节；与 [iconBytes] 分开，便于选择渲染路径。
+  final Map<String, Uint8List> iconSvgBytes;
+
   bool get isEmpty =>
       fontBytes == null &&
       backgroundBytes == null &&
       previewBytes == null &&
-      iconBytes.isEmpty;
+      iconBytes.isEmpty &&
+      iconSvgBytes.isEmpty;
 
   /// 持久化 / 导出只写文件名；字节从主题目录重新读取。
   Map<String, Object> toJson() {
@@ -74,6 +79,7 @@ class ThemeResources {
     Uint8List? background,
     Uint8List? preview,
     Map<String, Uint8List>? icons,
+    Map<String, Uint8List>? svgIcons,
   }) => ThemeResources(
     fontFile: fontFile,
     fontBytes: font,
@@ -83,6 +89,7 @@ class ThemeResources {
     previewBytes: preview,
     iconFiles: iconFiles,
     iconBytes: icons ?? iconBytes,
+    iconSvgBytes: svgIcons ?? iconSvgBytes,
   );
 
   static String? _safeRelative(String value) {

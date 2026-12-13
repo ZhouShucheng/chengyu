@@ -25,6 +25,7 @@ export 'slots/app_slots.dart';
 export 'theme/app_theme.dart';
 export 'theme/material_theme.dart';
 export 'theme/theme_icons.dart';
+export 'theme/theme_svg.dart';
 export 'theme/theme_resources.dart';
 export 'theme/themes/palette_theme.dart';
 export 'theme/themes/registry.dart';

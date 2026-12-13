@@ -2,19 +2,26 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
-/// 一个可主题化的图标：Material 字形，或主题包里的位图资源。
+/// 一个可主题化的图标：Material 字形，或主题包里的位图 / SVG 资源。
 class ThemeIcon {
-  const ThemeIcon(this.data, {this.bytes});
+  const ThemeIcon(this.data, {this.bytes, this.svgBytes, this.tint = true});
 
-  /// 回退 / 默认字形；有 [bytes] 时仍保留，解码失败可回落。
+  /// 回退 / 默认字形；有 [bytes] / [svgBytes] 时仍保留，解码失败可回落。
   final IconData data;
 
-  /// 主题包 `icons/<name>.png|webp|jpg` 的字节；按单色遮罩着色。
+  /// 主题包 `icons/<name>.png|webp|jpg` 的字节。
   final Uint8List? bytes;
 
-  bool get isImage => bytes != null;
+  /// 主题包 `icons/<name>.svg` 的字节。
+  final Uint8List? svgBytes;
 
-  ThemeIcon withBytes(Uint8List? value) => ThemeIcon(data, bytes: value);
+  /// 是否用当前 UI 颜色着色；false 保留 artwork 原色。
+  final bool tint;
+
+  bool get isImage => bytes != null || svgBytes != null;
+
+  ThemeIcon withBytes(Uint8List? value) =>
+      ThemeIcon(data, bytes: value, svgBytes: svgBytes, tint: tint);
 }
 
 /// 主题作者可以引用的 Material 图标名。
@@ -145,31 +152,41 @@ const Map<String, IconData> themeIconCatalog = {
 /// 当前主题的图标表。默认字形就是现在 UI 使用的 Material 图标；
 /// 主题通过 `icons` 映射或 `icons/<name>.png` 资源替换。
 class AppIcons {
-  const AppIcons._(this._overrides, this._bytes);
+  const AppIcons._(this._overrides, this._bytes, this._svgBytes, this._tint);
 
   static const defaults = AppIcons._(
     <String, IconData>{},
     <String, Uint8List>{},
+    <String, Uint8List>{},
+    <String, bool>{},
   );
 
   final Map<String, IconData> _overrides;
   final Map<String, Uint8List> _bytes;
+  final Map<String, Uint8List> _svgBytes;
+  final Map<String, bool> _tint;
 
-  /// 把主题包里的 `icons` 名字和位图字节合成一套图标。
+  /// 把主题包里的 `icons` 名字、位图 / SVG 字节与着色开关合成一套图标。
   factory AppIcons.resolve(
     Map<String, String> names,
-    Map<String, Uint8List> bytes,
-  ) {
+    Map<String, Uint8List> bytes, {
+    Map<String, Uint8List> svgBytes = const <String, Uint8List>{},
+    Map<String, bool> tint = const <String, bool>{},
+  }) {
     final overrides = <String, IconData>{};
     for (final entry in names.entries) {
       final data = themeIconCatalog[entry.value];
       if (data != null) overrides[entry.key] = data;
     }
-    return AppIcons._(overrides, bytes);
+    return AppIcons._(overrides, bytes, svgBytes, tint);
   }
 
-  ThemeIcon _icon(String name, IconData fallback) =>
-      ThemeIcon(_overrides[name] ?? fallback, bytes: _bytes[name]);
+  ThemeIcon _icon(String name, IconData fallback) => ThemeIcon(
+    _overrides[name] ?? fallback,
+    bytes: _bytes[name],
+    svgBytes: _svgBytes[name],
+    tint: _tint[name] ?? _tint['*'] ?? true,
+  );
 
   ThemeIcon get add => _icon('add', Icons.add);
   ThemeIcon get addLink => _icon('add_link', Icons.add_link);

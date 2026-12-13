@@ -37,27 +37,27 @@
    `systemUiOverlayStyleFor`，通知走 `TaskNotifier` 的 `color` 参数。
 8. **插槽只追加。** 需要「在固定位置加功能」时用 `AppSlot`；不要复制页面源码改结构。
 9. **主题包不执行代码。** `.tooltheme` 可以提供色板、尺寸 / 圆角 / 动效 / 图标映射
-   与字体 / 背景 / 预览图 / 图标位图；不能注入 CSS / JS / Dart、不能改布局、不能加
+   与字体 / 背景 / 预览图 / 图标资源；不能注入 CSS / JS / Dart、不能改布局、不能加
    插槽。需要新能力时扩 token，不是扩执行能力。
 10. **验收必须覆盖多主题。** 至少在浅色、深色、像素（深）三套主题下检查；改了视觉
     结构再补 golden，单纯换色不复制整套基线。
 
 ## 2. 决策树：这个样式该放哪
 
-| 新增的视觉属性             | token / 机制                                     | 能否被 `.tooltheme` 改              |
-| -------------------------- | ------------------------------------------------ | ----------------------------------- |
-| 颜色（任何用途）           | `AppColors` + `ThemePalette` 字段                | 能（补色板字段）                    |
-| 强调色上的文字 / 图标      | `colors.onAccent`（按亮度推导）                  | 间接（随 `accent` 变）              |
-| 字体族 / 整体字号          | `AppType` + `family` / `fontScale` / `font`      | 能；字体文件随主题包                |
-| 文本角色（标题 / 正文…）   | `AppType` 新增字段                               | 否：结构角色由代码统一              |
-| 间距 / 控件高度 / 图标尺寸 | `AppMetrics` + `ThemePalette.metrics`            | 能（键与 `AppMetrics` 同名）        |
-| 圆角 / 描边 / 硬投影       | `AppMetrics` + `radii` / `border` / `shadow`     | 能（圆角可按组件分类）              |
-| 底纹（棋盘格 / 圆角扁平）  | `AppPatterns` + `flat`                           | 能                                  |
-| 页面背景图                 | `patterns.page.image` + `background` 资源        | 能                                  |
-| 动效时长 / 曲线            | `AppMotion` + `ThemePalette.motion`              | 能                                  |
-| 图标                       | `ThemeTokens.icons` / `PixelIcon` / `icons` 映射 | 能（Material 图标或 `icons/` 位图） |
-| 系统栏 / 键盘 / 通知       | `material_theme.dart` / `TaskNotifier`           | 随主题自动；通知图标 artwork 固定   |
-| 布局、位置、层级           | 组件结构                                         | **禁止**由主题改变                  |
+| 新增的视觉属性             | token / 机制                                     | 能否被 `.tooltheme` 改            |
+| -------------------------- | ------------------------------------------------ | --------------------------------- |
+| 颜色（任何用途）           | `AppColors` + `ThemePalette` 字段                | 能（补色板字段）                  |
+| 强调色上的文字 / 图标      | `colors.onAccent`（按亮度推导）                  | 间接（随 `accent` 变）            |
+| 字体族 / 整体字号          | `AppType` + `family` / `fontScale` / `font`      | 能；字体文件随主题包              |
+| 文本角色（标题 / 正文…）   | `AppType` 新增字段                               | 否：结构角色由代码统一            |
+| 间距 / 控件高度 / 图标尺寸 | `AppMetrics` + `ThemePalette.metrics`            | 能（键与 `AppMetrics` 同名）      |
+| 圆角 / 描边 / 硬投影       | `AppMetrics` + `radii` / `border` / `shadow`     | 能（圆角可按组件分类）            |
+| 底纹（棋盘格 / 圆角扁平）  | `AppPatterns` + `flat`                           | 能                                |
+| 页面背景图                 | `patterns.page.image` + `background` 资源        | 能                                |
+| 动效时长 / 曲线            | `AppMotion` + `ThemePalette.motion`              | 能                                |
+| 图标                       | `ThemeTokens.icons` / `PixelIcon` / `icons` 映射 | 能（Material / 位图 / 安全 SVG）  |
+| 系统栏 / 键盘 / 通知       | `material_theme.dart` / `TaskNotifier`           | 随主题自动；通知图标 artwork 固定 |
+| 布局、位置、层级           | 组件结构                                         | **禁止**由主题改变                |
 
 新增一类「上表未出现」的视觉属性时，先扩展本表并决定它属于 token 还是不可主题化，
 再写代码。
@@ -141,16 +141,16 @@ PixelIcon(t.icons.check, size: t.metrics.iconSmall, color: t.colors.onAccent),
 
 以下能力当前**不能**由主题包改变，新增代码不要假装它能：
 
-| 能力                   | 当前状态                                                     |
-| ---------------------- | ------------------------------------------------------------ |
-| 启动画面 / App 图标    | 跟系统日夜，不跟应用内主题                                   |
-| 通知 icon artwork      | 固定单色 drawable；颜色跟随主题                              |
-| 图标位图格式           | 只支持 PNG / WebP / JPG，不支持 SVG；按单色遮罩着色          |
-| 字体行高 / 字重 / 字距 | 由 `AppType` 统一推导，不能按文本角色单独覆盖                |
-| 同名字体族             | 两个主题使用同一 `family` 时只加载第一份；主题应使用唯一名称 |
-| 主题资源持久化         | Web 没有应用目录时只在当前会话有效（Phase 7 处理）           |
-| 元素级 CSS / 样式注入  | 永久禁止                                                     |
-| 布局结构               | 永久禁止由主题改变                                           |
+| 能力                   | 当前状态                                                        |
+| ---------------------- | --------------------------------------------------------------- |
+| 启动画面 / App 图标    | 跟系统日夜，不跟应用内主题                                      |
+| 通知 icon artwork      | 固定单色 drawable；颜色跟随主题                                 |
+| 图标 SVG 格式          | 仅静态子集；不支持滤镜 / 文字 / 动画 / 外部引用；单文件 ≤256 KB |
+| 字体行高 / 字重 / 字距 | 由 `AppType` 统一推导，不能按文本角色单独覆盖                   |
+| 同名字体族             | 两个主题使用同一 `family` 时只加载第一份；主题应使用唯一名称    |
+| 主题资源持久化         | Web 没有应用目录时只在当前会话有效（Phase 7 处理）              |
+| 元素级 CSS / 样式注入  | 永久禁止                                                        |
+| 布局结构               | 永久禁止由主题改变                                              |
 
 这张表是「待办清单」也是「安全边界」。要把某项从「不可」变成「可」，先改 token 模型与
 文档，再改实现；不要绕过 token 直接读取主题包的原始 JSON。
@@ -175,7 +175,7 @@ flutter build web
 - [ ] 系统栏图标、键盘、通知颜色没有「穿帮」
 - [ ] 新 token 能被 `.tooltheme` 覆盖，或已列入第 5 节
 - [ ] 图标走 `t.icons` / `PixelIcon`，没有新增 `Icons.x`
-- [ ] 新资源（字体 / 背景 / 预览 / 图标位图）有导入、导出、重启恢复路径
+- [ ] 新资源（字体 / 背景 / 预览 / 图标位图 / SVG）有导入、导出、重启恢复路径
 - [ ] 动效时长 / 曲线来自 `t.motion`，页面过渡用 `pixelRoute`
 - [ ] 文档的 token 表与实际字段一致
 
