@@ -1,11 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app/app_extensions.dart';
 import 'app/app_shell.dart';
 import 'capabilities/files/app_files.dart';
-import 'app/app_extensions.dart';
-import 'core/theme/app_theme.dart';
-import 'core/widgets/app_slots.dart';
 import 'features/themes/theme_controller.dart';
+import 'ui/ui.dart';
 
 void main() {
   runApp(const ToolboxApp());

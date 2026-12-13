@@ -2,12 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/parse/self_test.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/widgets/app_slots.dart';
-import '../../core/widgets/pixel_controls.dart';
-import '../../core/widgets/pixel_dialog.dart';
-import '../../core/widgets/pixel_layout.dart';
-import '../../core/widgets/pixel_panel.dart';
+import '../../ui/ui.dart';
 import '../themes/theme_controller.dart';
 import 'account_store.dart';
 import 'media_settings.dart';

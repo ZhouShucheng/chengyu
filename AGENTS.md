@@ -86,9 +86,10 @@ docs/                           文档索引、长期路线图、账号同步
   换肤 = 换一套令牌，而不是去几十个页面改样式。
 - **插槽**：组件留命名扩展点，功能模块只追加 UI，不改组件核心结构。
 
-Flutter 客户端（Android / iOS / Web 共用）的落地方式：`lib/core/theme/` 定义
-`ThemeTokens`，`lib/core/widgets/` 是设计系统组件层，`lib/features/` 只组合组件，
-`AppUiSlots` 提供插槽。规则与检查清单见
+Flutter 客户端（Android / iOS / Web 共用）的落地方式：所有共享 UI 代码集中在
+`lib/ui/`——`theme/` 定义 `ThemeTokens`，`primitives/` 放原子组件，`components/`
+放组合组件，`slots/` 放插槽；功能页面留在 `lib/features/<feature>/`，只组合组件。
+统一入口是 `lib/ui/ui.dart`。规则与检查清单见
 [`apps/flutter/docs/theming.md`](apps/flutter/docs/theming.md) 与
 [`apps/flutter/AGENTS.md`](apps/flutter/AGENTS.md) 第 6 节。
 
@@ -106,7 +107,7 @@ Flutter 客户端（Android / iOS / Web 共用）的落地方式：`lib/core/the
 - 新增依赖预估增量 ≤ 2 MB 可直接用；> 2 MB 先说明用途 / 体积 / 替代方案并等用户确认。
 - 数据只存本机文件；日志不打印完整分享链接、Cookie、Token；凭据最终进 Keystore / Keychain。
 - 媒体字节不经过服务器；只消费平台 CDN 直链。
-- 所有 UI 样式走 `ThemeTokens`（`context.tokens`），主题实现集中在 `lib/core/theme/themes/`。
+- 所有 UI 样式走 `ThemeTokens`（`context.tokens`），主题实现集中在 `lib/ui/theme/themes/`。
 - Android `minSdk = 29`；存储只走 MediaStore。
 - release 侧载包固定用仓库内 `android/app/debug.keystore` 签名；APK 由 CI 构建，不在手机上跑 Gradle。
 

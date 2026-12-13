@@ -6,10 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/files/app_files.dart';
 import '../../core/json/json_tool.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/widgets/pixel_controls.dart';
-import '../../core/widgets/pixel_layout.dart';
-import '../../core/widgets/pixel_panel.dart';
+import '../../ui/ui.dart';
 
 /// JSON 工具：校验、格式化、压缩、键排序，草稿只存本机。
 class JsonPage extends StatefulWidget {

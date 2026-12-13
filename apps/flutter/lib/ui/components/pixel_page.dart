@@ -1,0 +1,163 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../primitives/pixel_display.dart';
+import '../primitives/pixel_pattern.dart';
+import '../slots/app_slots.dart';
+import '../theme/app_theme.dart';
+
+/// 页面骨架：主题底色 + 棋盘背景 + SafeArea。
+///
+/// 页面不要自己拼 `Scaffold + Stack + CheckerBackground`，否则换肤时背景、
+/// 状态栏留白会各写一份。需要滚动时直接放 [PixelPageList] 或自建 ListView。
+class PixelPage extends StatelessWidget {
+  const PixelPage({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Scaffold(
+      backgroundColor: t.colors.page,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: CheckerBackground()),
+          SafeArea(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+/// 带统一页面内边距的滚动列表。
+
+/// 带统一页面内边距的滚动列表。
+class PixelPageList extends StatelessWidget {
+  const PixelPageList({
+    super.key,
+    required this.children,
+    this.padding,
+    this.controller,
+  });
+
+  final List<Widget> children;
+  final EdgeInsets? padding;
+  final ScrollController? controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return ListView(
+      padding: padding ?? t.metrics.pagePadding,
+      controller: controller,
+      children: children,
+    );
+  }
+}
+
+/// 标题栏右侧的图标动作。
+
+/// 标题栏右侧的图标动作。
+class PixelHeaderAction {
+  const PixelHeaderAction({
+    required this.icon,
+    required this.label,
+    this.badge = 0,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+
+  /// 大于 0 时在右上角显示计数角标（例如未完成下载数）。
+  final int badge;
+  final VoidCallback? onTap;
+}
+
+/// 方形图标按钮：标题栏动作、返回键共用。
+
+/// 页面标题栏：标题、说明、返回键与右侧动作。
+///
+/// - 根页面：`showBack: false, display: true`
+/// - 二级页面：`showBack: true, display: false`
+/// - 需要额外动作时用 [actions]，需要注入插件按钮时用 [slot]。
+class PixelPageHeader extends StatelessWidget {
+  const PixelPageHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.showBack = false,
+    this.display = false,
+    this.actions = const [],
+    this.trailing,
+    this.slot,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool showBack;
+
+  /// 根页面用大号展示字；二级页面用 `heading`。
+  final bool display;
+  final List<PixelHeaderAction> actions;
+
+  /// 自由尾部 widget，例如文字按钮。
+  final Widget? trailing;
+
+  /// 插件扩展点，排在内置动作之后。
+  final AppSlot? slot;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final titleStyle = display ? t.type.display : t.type.heading;
+    final slotWidgets = slot == null
+        ? const <Widget>[]
+        : context.uiSlots.build(context, slot!);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            if (showBack) ...[
+              PixelIconButton(
+                icon: Icons.arrow_back,
+                label: '返回',
+                onTap: () => Navigator.of(context).maybePop(),
+              ),
+              SizedBox(width: t.metrics.md),
+            ],
+            Expanded(
+              child: Text(
+                title,
+                style: titleStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            for (final widget in slotWidgets) ...[
+              widget,
+              SizedBox(width: t.metrics.sm),
+            ],
+            for (var index = 0; index < actions.length; index += 1) ...[
+              if (index > 0) SizedBox(width: t.metrics.sm),
+              PixelIconButton(
+                icon: actions[index].icon,
+                label: actions[index].label,
+                badge: actions[index].badge,
+                onTap: actions[index].onTap,
+              ),
+            ],
+            if (trailing != null) ...[SizedBox(width: t.metrics.sm), trailing!],
+          ],
+        ),
+        if (subtitle != null) ...[
+          SizedBox(height: t.metrics.sm),
+          Text(subtitle!, style: t.type.caption),
+        ],
+      ],
+    );
+  }
+}
+
+/// 面板小节标题：图标 + 标题。设置页与解析设置面板共用。

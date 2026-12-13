@@ -2,11 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/probe/probe_types.dart';
 import '../../core/media/plan.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/widgets/app_slots.dart';
-import '../../core/widgets/pixel_controls.dart';
-import '../../core/widgets/pixel_layout.dart';
-import '../../core/widgets/pixel_panel.dart';
+import '../../ui/ui.dart';
 import 'media_format.dart';
 
 /// 解析结果卡：作品信息 + 下载项选择。

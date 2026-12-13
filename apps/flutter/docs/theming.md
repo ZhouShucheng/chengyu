@@ -38,35 +38,60 @@ Scaffold(
 - **主题只提供 token 值**：换肤 = 换一套 `ThemePalette`，所有组件自动跟着变。
 - **扩展点只追加、不替换**：需要在结果卡底部加按钮，用插槽注入，而不是改组件源码。
 
-## 1. 代码分层
+## 1. 目录：一个 UI 根，内部分层
 
 ```text
-lib/core/theme/app_theme.dart             # ThemeTokens、AppTheme、AppThemeScope
-lib/core/theme/themes/palette_theme.dart  # ThemePalette → ThemeTokens
-lib/core/theme/themes/builtins.dart       # 2 套内置色板
-lib/core/theme/themes/registry.dart       # defaultTheme / builtInThemes
-lib/core/widgets/                         # 设计系统组件层（只读 token）
-  pixel_panel.dart                        # 面板 / 凹陷区 / 虚线框
-  pixel_controls.dart                     # 按钮、复选框、分段、输入框、标签
-  pixel_layout.dart                       # 页面骨架、标题栏、列表行、空状态、提示卡
-  pixel_dialog.dart                       # 对话框、文字输入框、底部动作表
-  pixel_navigation.dart                   # 底部标签栏、悬浮按钮
-  app_slots.dart                          # 插槽注册表与注入点
-lib/features/                             # 页面层：业务逻辑 + 组件组合
+lib/ui/                                   # 所有共享 UI 代码（不含业务）
+  ui.dart                                 # 统一入口：功能层只 import 这个文件
+  theme/
+    app_theme.dart                        # ThemeTokens、AppTheme、AppThemeScope
+    themes/palette_theme.dart             # ThemePalette → ThemeTokens
+    themes/builtins.dart                  # 2 套内置色板
+    themes/registry.dart                  # defaultTheme / builtInThemes
+  primitives/                             # 原子组件（不 import components / features）
+    pixel_pattern.dart                    # 棋盘底纹与角落括角 painter
+    pixel_panel.dart                      # 面板 / 凹陷区 / 虚线框
+    pixel_controls.dart                   # 按钮、复选框、分段、输入框、标签
+    pixel_display.dart                    # 图标按钮、分隔线、进度条、缩略图、徽标
+  components/                             # 组合组件（不 import features）
+    pixel_page.dart                       # 页面骨架与标题栏
+    pixel_list.dart                       # 列表行与面板内分隔行
+    pixel_states.dart                     # 空状态、提示卡、轻提示
+    pixel_dialog.dart                     # 对话框、文字输入框、底部动作表
+    pixel_navigation.dart                 # 底部标签栏、悬浮按钮
+  slots/
+    app_slots.dart                        # 插槽注册表与注入点
+lib/features/                             # 业务功能：页面 + 功能专用组件 + store
+lib/core/                                 # 领域纯函数：bookmarks / json / media plan
 lib/app/app_shell.dart                    # 四个 tab 的外壳
 lib/app/app_extensions.dart               # 内置模块向插槽注册的位置
 lib/features/themes/theme_controller.dart # 当前主题、安装 / 导出 / 删除、持久化
 ```
 
+为什么这样放（参照 DSH，但不照搬）：
+
+- DSH 把 UI 拆成 `ui-primitives`、`ui-layout`、`ui-theme`、`ui-slots` 和几十个功能包，
+  因为它是插件宿主，每个包要独立发布、独立加载。
+- 我们是单个 Flutter 应用，不需要几十个包；但需要同样的**边界**：原子层、组合层、
+  主题层、插槽层、功能层各归其位，而不是平铺在一个目录里。
+- 因此：共享 UI 全部收在 `lib/ui/`，原子组件在它的 `primitives/` 子目录；功能页面
+  仍留在 `lib/features/<feature>/`，因为它和业务状态强耦合。DSH 的 `ui-session`、
+  `ui-settings` 也是按功能分包的，而不是塞进 `ui-primitives`。
+
 职责边界：
 
-| 层             | 可以做                           | 不可以做                          |
-| -------------- | -------------------------------- | --------------------------------- |
-| `core/theme`   | 定义 token、色板、主题推导       | 依赖页面、业务状态                |
-| `core/widgets` | 布局、样式、交互、动效、插槽渲染 | 读写业务数据、发起网络请求        |
-| `features`     | 业务状态、数据转换、组合组件     | 写死颜色 / 字号 / 间距 / 动效时长 |
-| `app`          | 组装 tab、注入主题与插槽         | 在 tab 内部复制页面结构           |
-| 主题包（JSON） | 提供色板与少量密度参数           | 执行代码、改布局、注入插槽        |
+| 层              | 可以做                             | 不可以做                          |
+| --------------- | ---------------------------------- | --------------------------------- |
+| `ui/theme`      | 定义 token、色板、主题推导         | 依赖组件、页面、业务状态          |
+| `ui/primitives` | 布局、样式、交互、动效             | import `components` / `features`  |
+| `ui/components` | 组合原子组件，提供页面骨架与交互壳 | import `features`、读写业务数据   |
+| `ui/slots`      | 定义插槽与注入点                   | import 任何 UI 组件或业务代码     |
+| `features`      | 业务状态、数据转换、组合组件       | 写死颜色 / 字号 / 间距 / 动效时长 |
+| `app`           | 组装 tab、注入主题与插槽           | 在 tab 内部复制页面结构           |
+| 主题包（JSON）  | 提供色板与少量密度参数             | 执行代码、改布局、注入插槽        |
+
+功能层只从 `lib/ui/ui.dart` 导入设计系统；直接 import `ui/primitives/...` 会在
+`design_system_test.dart` 的护栏里失败。
 
 ## 2. 令牌化：页面与组件只读 `ThemeTokens`
 
@@ -89,15 +114,15 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 
 硬规则（`test/widgets/design_system_test.dart` 静态扫描，违反即失败）：
 
-- `lib/features` 与 `lib/core/widgets` 不出现 `Color(0x...)`、`Colors.red` 等具体颜色；
-  唯一例外是 `Colors.transparent`
+- `lib/features`、`ui/primitives`、`ui/components`、`ui/slots` 不出现 `Color(0x...)`
+  与 `Colors.red` 等具体颜色；唯一例外是 `Colors.transparent`（`ui/theme` 负责定义）
 - 不出现 `TextStyle(...)` 与字面量 `fontSize: 12`
 - 不出现 `EdgeInsets.all(14)` 这类字面量间距；内边距必须来自 `t.metrics`
 - 组件不写死 `Duration(milliseconds: ...)`，动效用 `t.motion`
 - 页面不自己拼 `Scaffold`，统一用 `PixelPage`
 
 组件内部允许从 token 推导（例如 `t.metrics.md - 2`），但推导规则只存在于
-`core/widgets`，页面不复制这些数字。
+`ui/primitives` 与 `ui/components`，页面不复制这些数字。
 
 ## 3. 组件清单（新增 UI 先找这里）
 
@@ -110,10 +135,12 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | `PixelPanel` / `PixelWell` / `DashedBox`        | 卡片、凹陷输入区、虚线占位                 |
 | `PixelDivider`                                  | 细分隔线                                   |
 | `PixelButton` / `PixelActionButton`             | 普通按钮（含危险态）与大方形图标按钮       |
-| `PixelCheckbox` / `PixelSegmented`              | 复选框（含半选）、分段选择                 |
+| `PixelCheckbox` / `PixelCheckRow`               | 复选框（含半选 / 禁用）、可勾选行          |
+| `PixelSegmented`                                | 分段选择                                   |
 | `PixelTextField` / `PixelSelect` / `PixelField` | 输入框、下拉入口、只读字段                 |
 | `PixelListRow` / `PixelListTile`                | 列表行骨架与面板内分隔行                   |
-| `PixelThumb`                                    | 网络缩略图（占位 / 失败 / 解码宽度）       |
+| `PixelThumb` / `PixelImage`                     | 网络缩略图与图片（占位 / 失败 / 解码宽度） |
+| `PixelSelectableTile`                           | 可选中的方形瓦片（图片网格）               |
 | `PixelBadge` / `PixelChip` / `PixelIconBox`     | 小徽标、标签、方形图标框                   |
 | `PixelProgressBar`                              | 下载进度条                                 |
 | `PixelEmptyState`                               | 空状态（图标 + 文案 + 动作 + 插槽）        |
@@ -123,8 +150,8 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | `showPixelToast`                                | 统一样式的轻提示                           |
 | `PixelTabBar` / `PixelFloatingButton`           | 底部标签栏、右下角悬浮按钮                 |
 
-新增页面时先组合这些组件；确实缺少一种视觉结构时，把新结构加进 `core/widgets`，
-而不是在页面里内联一份样式。
+新增页面时先组合这些组件；确实缺少一种视觉结构时，把新结构加进
+`ui/primitives`（无业务语义）或 `ui/components`（组合结构），而不是在页面里内联样式。
 
 ## 4. 插槽：只追加，不替换
 
@@ -269,9 +296,10 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 4. 列表行用 `PixelListRow`（面板内连续行加 `PixelListTile`）
 5. 对话框 / 底部动作表 / 轻提示分别用 `showPixelDialog` / `showPixelActionSheet` /
    `showPixelToast`
-6. 需要新视觉结构时先扩展 `core/widgets`，再在页面组合
-7. 需要「在固定位置追加功能」时加插槽，不要改页面源码里的固定动作
-8. 跑 `dart format`、`flutter analyze`、`flutter test`、`flutter build web`
+6. 功能层统一 `import '../../ui/ui.dart';`，不直接 import 子目录
+7. 需要新视觉结构时先扩展 `ui/primitives` / `ui/components`，再在页面组合
+8. 需要「在固定位置追加功能」时加插槽，不要改页面源码里的固定动作
+9. 跑 `dart format`、`flutter analyze`、`flutter test`、`flutter build web`
 
 ## 9. 旧 CSS 主题包迁移
 

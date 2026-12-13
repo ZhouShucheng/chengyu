@@ -1,9 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_theme.dart';
-import '../../core/widgets/pixel_controls.dart';
-import '../../core/widgets/pixel_layout.dart';
-import '../../core/widgets/pixel_panel.dart';
+import '../../ui/ui.dart';
 import 'media_settings.dart';
 
 /// 解析设置：画质上限、文件名模板、平台 Cookie、第三方兜底。

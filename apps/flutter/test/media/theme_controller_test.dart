@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
-import 'package:toolbox_app/core/theme/themes/palette_theme.dart';
+import 'package:toolbox_app/ui/theme/themes/palette_theme.dart';
 import 'package:toolbox_app/features/themes/theme_controller.dart';
 
 void main() {

@@ -159,7 +159,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **决定**：
 
-- 页面只组合 `lib/core/widgets/` 的组件，视觉结构不下沉到业务代码
+- 页面只组合 `lib/ui/` 的组件，视觉结构不下沉到业务代码
 - `ThemeTokens` 五组（colors / type / metrics / patterns / motion）是唯一视觉来源；
   用 `design_system_test.dart` 静态扫描，禁止写死颜色、字号、间距、动效时长
 - 组件在固定位置留 `AppSlot`，功能模块通过 `AppUiSlots` 追加 widget；插槽只追加
@@ -167,4 +167,4 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **理由**：换肤只替换 token 值；新增功能不改页面核心结构；主题包保持沙箱安全。
 
-**代价**：需要先补齐组件层；新增视觉结构要先进 `core/widgets`，不能就地内联。
+**代价**：需要先补齐组件层；新增视觉结构要先进 `ui/components`，不能就地内联。

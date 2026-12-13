@@ -1,0 +1,132 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../theme/app_theme.dart';
+
+/// 列表行的通用骨架：前导（复选框 / 缩略图）、图标、标题 + 副标题、尾部。
+///
+/// 只负责一行内部的结构；外层卡片、分隔线和内边距由 [PixelListTile] 或页面决定。
+class PixelListRow extends StatelessWidget {
+  const PixelListRow({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.detail,
+    this.icon,
+    this.iconColor,
+    this.leading,
+    this.avatar,
+    this.trailing,
+    this.onTap,
+    this.enabled = true,
+    this.titleMaxLines = 1,
+  });
+
+  final String title;
+  final String? subtitle;
+
+  /// 副标题下方的补充内容（例如历史记录的原始链接）。
+  final Widget? detail;
+  final IconData? icon;
+
+  /// 不传时用强调色；历史记录按成功 / 失败区分。
+  final Color? iconColor;
+
+  /// 最左侧控件（例如多选复选框），按按钮宽度对齐。
+  final Widget? leading;
+
+  /// 比 [icon] 更重的内容（缩略图）。
+  final Widget? avatar;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool enabled;
+  final int titleMaxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (leading != null) ...[
+          SizedBox(width: t.metrics.buttonHeight, child: leading),
+          SizedBox(width: t.metrics.xs),
+        ],
+        if (avatar != null) ...[avatar!, SizedBox(width: t.metrics.md)],
+        if (avatar == null && icon != null) ...[
+          Icon(icon, size: t.metrics.icon, color: iconColor ?? t.colors.accent),
+          SizedBox(width: t.metrics.md),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: t.type.body,
+                maxLines: titleMaxLines,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (subtitle != null && subtitle!.isNotEmpty) ...[
+                SizedBox(height: t.metrics.xs / 2),
+                Text(
+                  subtitle!,
+                  style: t.type.caption.copyWith(color: t.colors.muted),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+              if (detail != null) ...[
+                SizedBox(height: t.metrics.xs / 2),
+                detail!,
+              ],
+            ],
+          ),
+        ),
+        ?trailing,
+      ],
+    );
+    if (onTap == null) {
+      return Opacity(opacity: enabled ? 1 : 0.6, child: row);
+    }
+    return Opacity(
+      opacity: enabled ? 1 : 0.6,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: row,
+      ),
+    );
+  }
+}
+
+/// 面板内连续多行：统一竖向内边距 + 行间分隔线。
+
+/// 面板内连续多行：统一竖向内边距 + 行间分隔线。
+class PixelListTile extends StatelessWidget {
+  const PixelListTile({
+    super.key,
+    required this.child,
+    this.last = false,
+    this.padding,
+  });
+
+  final Widget child;
+  final bool last;
+  final EdgeInsets? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      padding: padding ?? EdgeInsets.symmetric(vertical: t.metrics.md - 2),
+      decoration: last
+          ? null
+          : BoxDecoration(
+              border: Border(bottom: BorderSide(color: t.colors.shade)),
+            ),
+      child: child,
+    );
+  }
+}
+
+/// 网络缩略图：统一占位、失败态与解码尺寸。

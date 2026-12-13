@@ -2,21 +2,23 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/core/theme/app_theme.dart';
-import 'package:toolbox_app/core/theme/themes/registry.dart';
-import 'package:toolbox_app/core/widgets/app_slots.dart';
-import 'package:toolbox_app/core/widgets/pixel_controls.dart';
-import 'package:toolbox_app/core/widgets/pixel_dialog.dart';
-import 'package:toolbox_app/core/widgets/pixel_layout.dart';
+import 'package:toolbox_app/ui/ui.dart';
 
 void main() {
   group('令牌化护栏', () {
-    final roots = [Directory('lib/features'), Directory('lib/core/widgets')];
-    final files = roots
-        .expand((root) => root.listSync(recursive: true))
-        .whereType<File>()
-        .where((file) => file.path.endsWith('.dart'))
-        .toList(growable: false);
+    Iterable<File> dartFiles(String path) =>
+        Directory(path)
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((file) => file.path.endsWith('.dart'));
+
+    // theme 目录负责定义 token，允许出现具体颜色与字号；其余 UI 代码只读 token。
+    final files = [
+      ...dartFiles('lib/features'),
+      ...dartFiles('lib/ui/primitives'),
+      ...dartFiles('lib/ui/components'),
+      ...dartFiles('lib/ui/slots'),
+    ];
 
     test('页面与组件没有写死颜色', () {
       final offenders = <String>[];
@@ -70,9 +72,10 @@ void main() {
 
     test('组件没有写死动效时长', () {
       final offenders = <String>[];
-      final dir = Directory('lib/core/widgets');
-      for (final file in dir.listSync(recursive: true).whereType<File>()) {
-        if (!file.path.endsWith('.dart')) continue;
+      for (final file in [
+        ...dartFiles('lib/ui/primitives'),
+        ...dartFiles('lib/ui/components'),
+      ]) {
         final source = file.readAsStringSync();
         if (RegExp(r'Duration\((milliseconds|seconds):').hasMatch(source)) {
           offenders.add(file.path);
@@ -83,13 +86,63 @@ void main() {
 
     test('页面不自己拼 Scaffold，统一走 PixelPage', () {
       final offenders = <String>[];
-      final dir = Directory('lib/features');
-      for (final file in dir.listSync(recursive: true).whereType<File>()) {
-        if (!file.path.endsWith('.dart')) continue;
+      for (final file in dartFiles('lib/features')) {
         final source = file.readAsStringSync();
         if (source.contains('Scaffold(')) offenders.add(file.path);
       }
       expect(offenders, isEmpty, reason: '页面骨架统一由 PixelPage 提供');
+    });
+
+    test('UI 分层只允许单向依赖', () {
+      const rules = <String, List<String>>{
+        'lib/ui/theme': [
+          'primitives/',
+          'components/',
+          'slots/',
+          'features/',
+          'app/',
+        ],
+        'lib/ui/primitives': ['components/', 'slots/', 'features/', 'app/'],
+        'lib/ui/components': ['features/', 'app/'],
+        'lib/ui/slots': [
+          'primitives/',
+          'components/',
+          'theme/',
+          'features/',
+          'app/',
+        ],
+      };
+      final offenders = <String>[];
+      rules.forEach((dir, forbidden) {
+        for (final file in dartFiles(dir)) {
+          for (final line in file.readAsLinesSync()) {
+            if (!line.startsWith("import '")) continue;
+            for (final bad in forbidden) {
+              if (line.contains(bad)) {
+                offenders.add('${file.path}: $line');
+              }
+            }
+          }
+        }
+      });
+      expect(
+        offenders,
+        isEmpty,
+        reason: '依赖方向必须是 theme ← primitives ← components；插槽只依赖框架',
+      );
+    });
+
+    test('功能层只通过 ui/ui.dart 使用设计系统', () {
+      final offenders = <String>[];
+      for (final file in dartFiles('lib/features')) {
+        for (final line in file.readAsLinesSync()) {
+          if (!line.startsWith("import '")) continue;
+          if (!line.contains('/ui/')) continue;
+          if (line.endsWith("ui/ui.dart';")) continue;
+          offenders.add('${file.path}: $line');
+        }
+      }
+      expect(offenders, isEmpty, reason: '功能层统一从 ui/ui.dart 取组件与 token');
     });
   });
 

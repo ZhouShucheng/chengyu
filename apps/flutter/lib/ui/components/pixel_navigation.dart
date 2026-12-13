@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
-import 'pixel_pattern.dart';
+import '../primitives/pixel_pattern.dart';
 
 /// 底部标签项。
 class PixelTabItem {

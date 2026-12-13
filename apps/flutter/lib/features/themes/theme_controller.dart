@@ -5,10 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../capabilities/files/app_files.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/theme/themes/builtins.dart';
-import '../../core/theme/themes/palette_theme.dart';
-import '../../core/theme/themes/pixel_dark.dart';
+import '../../ui/ui.dart';
 
 class ThemeInstallResult {
   const ThemeInstallResult.ok(this.message, [this.theme]) : success = true;

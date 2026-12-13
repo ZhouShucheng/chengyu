@@ -8,8 +8,8 @@
 ├─────────────────────────────────────────────┤
 │ lib/features 页面与交互（禁止平台判断）      │
 ├─────────────────────────────────────────────┤
-│ lib/core     主题、存储、纯函数、格式化、错误│
-│ lib/core/widgets  设计系统组件（只读 token） │
+│ lib/core     领域纯函数、存储（书签 / JSON） │
+│ lib/ui       主题、原子 / 组合组件、插槽     │
 ├─────────────────────────────────────────────┤
 │ lib/capabilities  平台能力（差异唯一容身处） │
 └─────────────────────────────────────────────┘
@@ -132,10 +132,13 @@ Dart 泵循环（每次解析新建一个 QuickJS runtime）
 
 主题能力由三件事共同保证：组件化、令牌化、插槽。
 
-- `lib/core/theme/` 定义 `ThemeTokens`（`colors` / `type` / `metrics` / `patterns` /
+- `lib/ui/theme/` 定义 `ThemeTokens`（`colors` / `type` / `metrics` / `patterns` /
   `motion`），内置色板与 `.tooltheme` 都只是它的值
-- `lib/core/widgets/` 是设计系统组件层：页面骨架、面板、按钮、输入、列表行、对话框、
-  底部动作表、标签栏、插槽。组件只读 token，不读写业务数据
+- `lib/ui/primitives/` 是原子组件：面板、按钮、输入、复选框、缩略图、进度条、图标按钮
+- `lib/ui/components/` 是组合组件：页面骨架、页头、列表行、空状态、提示卡、对话框、
+  底部动作表、标签栏
+- `lib/ui/slots/` 定义 `AppSlot` / `AppUiSlots`；`lib/ui/ui.dart` 是功能层的唯一入口
+- 组件只读 token，不读写业务数据
 - `lib/features/` 的页面只组合组件；不写颜色 / 字号 / 间距 / 动效时长，不自己拼
   `Scaffold`。`test/widgets/design_system_test.dart` 会静态扫描违规
 - `AppUiSlots` / `AppSlot` 提供追加式扩展点：标题栏、结果卡底部、设置页、任务页、

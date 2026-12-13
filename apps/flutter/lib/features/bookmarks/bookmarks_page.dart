@@ -6,12 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/files/app_files.dart';
 import '../../core/bookmarks/bookmarks.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/widgets/app_slots.dart';
-import '../../core/widgets/pixel_controls.dart';
-import '../../core/widgets/pixel_dialog.dart';
-import '../../core/widgets/pixel_layout.dart';
-import '../../core/widgets/pixel_panel.dart';
+import '../../ui/ui.dart';
 import 'bookmark_store.dart';
 
 /// 书签页：文件夹导航、搜索、排序、批量管理与回收站。

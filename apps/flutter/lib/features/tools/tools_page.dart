@@ -1,9 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_theme.dart';
-import '../../core/widgets/pixel_controls.dart';
-import '../../core/widgets/pixel_layout.dart';
-import '../../core/widgets/pixel_panel.dart';
+import '../../ui/ui.dart';
 import 'json_page.dart';
 
 /// 工具页：当前是视觉样张，工具入口在后续阶段接入。

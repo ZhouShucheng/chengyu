@@ -1,0 +1,27 @@
+/// 设计系统统一入口。
+///
+/// 页面与功能模块优先只 import 这个文件：
+/// `import '../../ui/ui.dart';`
+///
+/// 分层见 docs/theming.md：
+/// - `theme/` 令牌与色板
+/// - `primitives/` 原子组件（不 import components / features）
+/// - `components/` 组合组件（不 import features）
+/// - `slots/` 插槽注册表
+library;
+
+export 'components/pixel_dialog.dart';
+export 'components/pixel_list.dart';
+export 'components/pixel_navigation.dart';
+export 'components/pixel_page.dart';
+export 'components/pixel_states.dart';
+export 'primitives/pixel_controls.dart';
+export 'primitives/pixel_display.dart';
+export 'primitives/pixel_panel.dart';
+export 'primitives/pixel_pattern.dart';
+export 'slots/app_slots.dart';
+export 'theme/app_theme.dart';
+export 'theme/themes/builtins.dart';
+export 'theme/themes/palette_theme.dart';
+export 'theme/themes/pixel_dark.dart';
+export 'theme/themes/registry.dart';

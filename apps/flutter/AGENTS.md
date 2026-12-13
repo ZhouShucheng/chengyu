@@ -51,8 +51,9 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
               + 预留扩展点（插槽机制）
 ```
 
-- **组件化**：页面只组合 `lib/core/widgets/` 里的设计系统组件，不内联布局与样式；
-  业务状态留在 `features`，视觉结构留在 `core/widgets`。换主题时不碰页面逻辑。
+- **组件化**：页面只组合 `lib/ui/` 里的设计系统组件，不内联布局与样式；
+  业务状态留在 `features`，视觉结构留在 `ui/primitives` 与 `ui/components`。
+  换主题时不碰页面逻辑。
 - **令牌化**：`ThemeTokens` 是唯一视觉来源（`colors` / `type` / `metrics` /
   `patterns` / `motion`）。页面与组件禁止写死颜色、字号、间距、动效时长；
   `test/widgets/design_system_test.dart` 会静态扫描并失败。
@@ -73,8 +74,13 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 ```text
 lib/
   app/             # 路由、AppShell、四个 tab
-  core/            # 主题（含内置色板）、书签 / JSON 纯函数、存储（禁止 dart:io）
-  core/widgets/    # 设计系统组件：页面骨架、面板、按钮、列表行、对话框、插槽
+  core/            # 领域纯函数：书签 / JSON / MediaPlan（禁止 dart:io）
+  ui/              # 所有共享 UI 代码（不含业务）
+    ui.dart        # 设计系统统一入口
+    theme/         # ThemeTokens、色板、主题推导
+    primitives/    # 原子组件：按钮、输入、面板、缩略图、进度条
+    components/    # 组合组件：页面骨架、列表行、对话框、标签栏
+    slots/         # AppSlot / AppUiSlots
   features/        # media / bookmarks / json / settings / themes（禁止平台判断）
   capabilities/    # download / merge / notify / vault / files / parse / probe / sync
 third_party/

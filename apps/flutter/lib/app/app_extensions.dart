@@ -1,4 +1,4 @@
-import '../core/widgets/app_slots.dart';
+import '../ui/ui.dart';
 
 /// 内置功能模块向 UI 插槽注册的贡献点。
 ///

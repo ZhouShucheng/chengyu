@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/core/theme/app_theme.dart';
-import 'package:toolbox_app/core/theme/themes/registry.dart';
-import 'package:toolbox_app/core/widgets/pixel_controls.dart';
+import 'package:toolbox_app/ui/ui.dart';
 
 void main() {
   Future<void> pumpButton(WidgetTester tester, VoidCallback? onTap) async {

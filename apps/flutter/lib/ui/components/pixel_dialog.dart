@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
-import 'pixel_controls.dart';
-import 'pixel_panel.dart';
+import '../primitives/pixel_controls.dart';
+import '../primitives/pixel_panel.dart';
 
 /// 对话框动作。`value` 为 null 表示「取消 / 关闭」。
 class PixelDialogAction<T> {
