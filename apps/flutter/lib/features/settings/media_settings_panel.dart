@@ -164,8 +164,10 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
               PixelSectionTitle(icon: t.icons.hd, text: '解析'),
               SizedBox(height: t.metrics.md),
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(child: Text('画质上限', style: t.type.label)),
+                  Text('画质上限', style: t.type.label),
+                  SizedBox(width: t.metrics.xs),
                   PixelHelp(message: '平台没有对应档位时会自动降到可用档。'),
                 ],
               ),
@@ -203,14 +205,17 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
               const PixelDivider(spacing: false),
               SizedBox(height: t.metrics.md + 2),
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(child: Text('平台 Cookie', style: t.type.label)),
-                  if (widget.store.vaultSupported)
+                  Text('平台 Cookie', style: t.type.label),
+                  if (widget.store.vaultSupported) ...[
+                    SizedBox(width: t.metrics.xs),
                     PixelHelp(
                       message:
                           '平台凭据（可选）：抖音 / 快手用于实况动图，'
                           'B 站用于 1080p 及以上画质；Android Keystore 加密保存，不进日志。',
                     ),
+                  ],
                 ],
               ),
               if (!widget.store.vaultSupported) ...[
@@ -260,16 +265,17 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
               const PixelDivider(spacing: false),
               SizedBox(height: t.metrics.md + 2),
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: PixelCheckbox(
-                      checked: settings.thirdPartyEnabled,
-                      label: '启用第三方解析兜底',
-                      onChanged: widget.store.vaultSupported
-                          ? _saveThirdParty
-                          : (_) {},
-                    ),
+                  PixelCheckbox(
+                    checked: settings.thirdPartyEnabled,
+                    label: '启用第三方解析兜底',
+                    expandLabel: false,
+                    onChanged: widget.store.vaultSupported
+                        ? _saveThirdParty
+                        : (_) {},
                   ),
+                  SizedBox(width: t.metrics.xs),
                   PixelHelp(
                     message:
                         '启用后，本地解析失败时原始分享链接会发送到你配置的第三方服务；'

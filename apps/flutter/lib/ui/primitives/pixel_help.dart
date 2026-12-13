@@ -34,7 +34,7 @@ class PixelHelp extends StatelessWidget {
         verticalOffset: t.metrics.sm,
         showDuration: t.motion.toast,
         child: SizedBox(
-          width: t.metrics.buttonHeight,
+          width: t.metrics.icon + t.metrics.sm * 2,
           height: t.metrics.buttonHeight,
           child: Center(
             child: PixelIcon(

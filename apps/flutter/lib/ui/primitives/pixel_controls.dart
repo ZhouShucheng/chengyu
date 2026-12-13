@@ -146,6 +146,7 @@ class PixelCheckbox extends StatelessWidget {
     this.partial = false,
     this.enabled = true,
     this.labelMaxLines = 1,
+    this.expandLabel = true,
   });
 
   final bool checked;
@@ -158,6 +159,9 @@ class PixelCheckbox extends StatelessWidget {
   final TextStyle? labelStyle;
   final bool enabled;
   final int labelMaxLines;
+
+  /// 默认让标签占满剩余宽度；标题后要跟「?」等尾部控件时设为 false。
+  final bool expandLabel;
   final ValueChanged<bool> onChanged;
 
   @override
@@ -168,6 +172,7 @@ class PixelCheckbox extends StatelessWidget {
       onTap: enabled ? () => onChanged(!checked) : null,
       behavior: HitTestBehavior.opaque,
       child: Row(
+        mainAxisSize: expandLabel ? MainAxisSize.max : MainAxisSize.min,
         children: [
           Container(
             width: t.metrics.icon,
@@ -196,7 +201,10 @@ class PixelCheckbox extends StatelessWidget {
           ),
           if (label != null && label!.isNotEmpty) ...[
             SizedBox(width: t.metrics.md - 2),
-            Expanded(child: Text(label!, style: labelStyle ?? t.type.body)),
+            if (expandLabel)
+              Expanded(child: Text(label!, style: labelStyle ?? t.type.body))
+            else
+              Text(label!, style: labelStyle ?? t.type.body),
           ],
         ],
       ),
