@@ -282,10 +282,30 @@ class ThemeController extends ChangeNotifier {
     final baseMessage = existing
         ? '已覆盖「${target.name}」'
         : '已导入「${target.name}」';
+    final withResources = '$baseMessage${_resourceSummary(resources)}';
     final message = warnings.isEmpty
-        ? baseMessage
-        : '$baseMessage（${warnings.join('、')}）';
+        ? withResources
+        : '$withResources（${warnings.join('、')}）';
     return ThemeInstallResult.ok(message, current, warnings);
+  }
+
+  /// 导入结果里显示识别到的资源，便于确认 SVG / 位图是否真的读进来了。
+  String _resourceSummary(ThemeResources resources) {
+    final parts = <String>[];
+    if (resources.backgroundSvgBytes != null) {
+      parts.add('背景 SVG');
+    } else if (resources.backgroundBytes != null) {
+      parts.add('背景图');
+    }
+    if (resources.previewSvgBytes != null) {
+      parts.add('预览 SVG');
+    } else if (resources.previewBytes != null) {
+      parts.add('预览图');
+    }
+    final icons = resources.iconSvgBytes.length + resources.iconBytes.length;
+    if (icons > 0) parts.add('图标 $icons');
+    if (resources.fontBytes != null) parts.add('字体');
+    return parts.isEmpty ? '' : '（${parts.join(' · ')}）';
   }
 
   Future<void> uninstall(String id) async {
