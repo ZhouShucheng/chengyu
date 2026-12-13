@@ -80,6 +80,14 @@ class AppColors {
   final Color field;
   final Color fieldDot;
   final Color focus;
+
+  /// 强调色上的前景色（主按钮文字、勾选图标、Material `onPrimary`）。
+  ///
+  /// 不放进 [ThemePalette]：主题作者只提供 `accent`，前景由亮度自动推导，
+  /// 保证浅黄 / 深蓝强调色都能得到可读的对比度。
+  Color get onAccent => accent.computeLuminance() > 0.5
+      ? const Color(0xFF000000)
+      : const Color(0xFFFFFFFF);
 }
 
 class AppType {

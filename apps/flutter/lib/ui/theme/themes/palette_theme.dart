@@ -63,6 +63,8 @@ class ThemePalette {
   final double cell;
   final double border;
   final double shadow;
+
+  /// 紧凑字号：与 [fontScale] 相乘，只缩小字号，不改间距与控件尺寸。
   final bool dense;
 
   /// 字号缩放（密度参数）：非像素字体通常需要稍微放大。

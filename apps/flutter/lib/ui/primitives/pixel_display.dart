@@ -76,7 +76,7 @@ class PixelIconButton extends StatelessWidget {
                   ),
                   child: Text(
                     '$badge',
-                    style: t.type.micro.copyWith(color: t.colors.page),
+                    style: t.type.micro.copyWith(color: t.colors.onAccent),
                   ),
                 ),
               ),
@@ -359,7 +359,7 @@ class PixelSelectableTile extends StatelessWidget {
                   child: Icon(
                     Icons.check,
                     size: t.metrics.iconSmall,
-                    color: t.colors.page,
+                    color: t.colors.onAccent,
                   ),
                 ),
               ),

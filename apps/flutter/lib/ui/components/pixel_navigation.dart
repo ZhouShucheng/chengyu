@@ -152,7 +152,7 @@ class PixelFloatingButton extends StatelessWidget {
                 : null,
             border: Border.all(color: t.colors.page, width: t.metrics.border),
           ),
-          child: Icon(icon, size: t.metrics.icon + 2, color: t.colors.page),
+          child: Icon(icon, size: t.metrics.icon + 2, color: t.colors.onAccent),
         ),
       ),
     );

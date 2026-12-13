@@ -52,18 +52,21 @@ object DownloadNotifications {
         title: String,
         text: String,
         progress: Double,
-        ongoing: Boolean
+        ongoing: Boolean,
+        color: Int? = null
     ): Notification {
         ensureChannel(context)
         val percent = (progress.coerceIn(0.0, 1.0) * 100).toInt()
         val builder = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.ic_stat_download)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(contentIntent(context))
             .setOnlyAlertOnce(true)
             .setOngoing(ongoing)
             .setShowWhen(false)
+        // 主题强调色；系统会用它给通知着色。
+        if (color != null) builder.setColor(color)
         if (ongoing) {
             builder.setProgress(100, percent, false)
         } else {
@@ -87,7 +90,12 @@ class DownloadService : Service() {
                     intent.getStringExtra(EXTRA_TITLE) ?: "下载",
                     intent.getStringExtra(EXTRA_TEXT) ?: "正在下载",
                     intent.getDoubleExtra(EXTRA_PROGRESS, 0.0),
-                    true
+                    true,
+                    if (intent.hasExtra(EXTRA_COLOR)) {
+                        intent.getIntExtra(EXTRA_COLOR, 0)
+                    } else {
+                        null
+                    }
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(
@@ -116,13 +124,21 @@ class DownloadService : Service() {
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_TEXT = "text"
         private const val EXTRA_PROGRESS = "progress"
+        private const val EXTRA_COLOR = "color"
 
-        fun start(context: Context, title: String, text: String, progress: Double) {
+        fun start(
+            context: Context,
+            title: String,
+            text: String,
+            progress: Double,
+            color: Int? = null
+        ) {
             val intent = Intent(context, DownloadService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_TEXT, text)
                 putExtra(EXTRA_PROGRESS, progress)
+                if (color != null) putExtra(EXTRA_COLOR, color)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -140,21 +156,33 @@ class DownloadService : Service() {
 
 /** 更新 / 结束通知；服务已停止时也能安全调用。 */
 object DownloadNotifierBridge {
-    fun update(context: Context, title: String, text: String, progress: Double) {
+    fun update(
+        context: Context,
+        title: String,
+        text: String,
+        progress: Double,
+        color: Int? = null
+    ) {
         DownloadNotifications.ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.notify(
             DownloadNotifications.NOTIFICATION_ID,
-            DownloadNotifications.build(context, title, text, progress, true)
+            DownloadNotifications.build(context, title, text, progress, true, color)
         )
     }
 
-    fun finish(context: Context, title: String, text: String, ok: Boolean) {
+    fun finish(
+        context: Context,
+        title: String,
+        text: String,
+        ok: Boolean,
+        color: Int? = null
+    ) {
         DownloadNotifications.ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.notify(
             DownloadNotifications.NOTIFICATION_ID,
-            DownloadNotifications.build(context, title, text, 1.0, false)
+            DownloadNotifications.build(context, title, text, 1.0, false, color)
         )
         // 保留完成通知，只把前台服务与进程保活解除。
         DownloadService.stop(context)

@@ -144,7 +144,9 @@ Dart 泵循环（每次解析新建一个 QuickJS runtime）
 - `AppUiSlots` / `AppSlot` 提供追加式扩展点：标题栏、结果卡底部、设置页、任务页、
   空状态。插槽只追加，不替换核心结构；主题包是 JSON，不能注入代码
 
-新增页面、组件、主题的检查清单见 `theming.md` 第 7–8 节。
+新增页面、组件、主题的检查清单见 `theming.md` 第 8–9 节，强制规则见
+`theme-rules.md`。系统层（Material / 系统栏 / 键盘 / 通知）由
+`lib/ui/theme/material_theme.dart` 与 `TaskNotifier` 映射主题。
 
 ## 5. 错误模型
 
@@ -173,7 +175,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   account.json             # 服务地址、邮箱、rev、同步时间（不含 Token / Cookie）
   bookmarks.json           # 书签树 { version: 1, sort, root }
   bookmarks-trash.json     # 回收站快照与删除时间
-  themes.json              # 当前主题 id 与已安装的自定义色板
+  themes.json              # 模式 / 显式主题 / 快捷按钮开关 / 已安装的自定义色板
   json-draft.json          # JSON 工具草稿
   downloads/<taskId>/      # 下载产物与 .part / .part.json 检查点，按任务隔离
 ```
@@ -197,7 +199,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 多图结果在图块上按显示尺寸解码（`cacheWidth`），图片不会占满 image cache；任务进度也不再触发解析页整页重建
 - 抽轨 / 合流通过 `nativeLibraryDir/libffmpeg.so` 执行；失败时保留独立流并记警告
 - ffmpeg 构建保留默认组件（编解码 / 滤镜 / 解析器 / 容器），只关网络与采集层
-- 通知：`toolbox/notify` → Android `DownloadService` 前台服务；进度按 2% 节流，完成 / 暂停 / 失败都有通知
+- 通知：`toolbox/notify` → Android `DownloadService` 前台服务；进度按 2% 节流，完成 / 暂停 / 失败都有通知；单色小图标，颜色取主题强调色
 - 任务落盘：`tasks.json` 只保存进行中 / 暂停任务；启动时把进行中的任务转成暂停，清理不属于任何任务的临时目录
 
 ## 8. 书签 / JSON / 主题 / 账号
@@ -207,6 +209,8 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - JSON 纯函数在 `lib/core/json/`：自己的扫描器给出行列号，格式化 / 压缩 / 深度排序；草稿由页面防抖写入本机
 - 主题：`ThemePalette`（色板 + 密度参数 + `mode` 日夜分类）→ `buildTokens`；页面与
   组件仍只读 `ThemeTokens`；动效节奏在 `AppMotion`，插槽在 `AppUiSlots`
+- 系统层：`buildMaterialTheme` 映射 Material 明暗与 ColorScheme，`systemUiOverlayStyleFor`
+  映射状态栏 / 导航栏，键盘明暗取 `ThemeKind`；强制规则见 `theme-rules.md`
 - `ThemeController`：默认模式（跟随系统 / 日间 / 夜间）解析默认日 / 夜主题；显式选择
   可覆盖；内置 4 套（浅色 / 深色 / 像素深 / 像素浅）
 - `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`），导入后写入

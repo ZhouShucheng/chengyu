@@ -97,7 +97,7 @@ class PixelActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final foreground = primary ? t.colors.page : t.colors.label;
+    final foreground = primary ? t.colors.onAccent : t.colors.label;
     return Opacity(
       opacity: enabled ? 1 : 0.6,
       child: GestureDetector(
@@ -179,13 +179,13 @@ class PixelCheckbox extends StatelessWidget {
                 ? Icon(
                     Icons.check,
                     size: t.metrics.iconSmall,
-                    color: t.colors.page,
+                    color: t.colors.onAccent,
                   )
                 : partial
                 ? Icon(
                     Icons.remove,
                     size: t.metrics.iconSmall,
-                    color: t.colors.page,
+                    color: t.colors.onAccent,
                   )
                 : null,
           ),
@@ -313,6 +313,10 @@ class PixelTextField extends StatelessWidget {
         minLines: minLines,
         maxLines: maxLines,
         keyboardType: keyboardType,
+        // 键盘明暗跟随主题，避免深色主题弹出浅色键盘。
+        keyboardAppearance: AppThemeScope.of(context).kind == ThemeKind.night
+            ? Brightness.dark
+            : Brightness.light,
         readOnly: readOnly,
         autofocus: autofocus,
         textAlignVertical: verticalAlignTop ? TextAlignVertical.top : null,
@@ -442,7 +446,7 @@ class _PixelButtonState extends State<PixelButton> {
           widget.label,
           style: t.type.button.copyWith(
             color: primary
-                ? t.colors.page
+                ? t.colors.onAccent
                 : danger
                 ? t.colors.danger
                 : t.colors.label,

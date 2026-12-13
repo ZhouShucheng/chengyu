@@ -111,21 +111,24 @@ class MainActivity : FlutterActivity() {
                     val title = call.argument<String>("title") ?: "下载"
                     val text = call.argument<String>("text") ?: "正在下载"
                     val progress = call.argument<Double>("progress") ?: 0.0
-                    DownloadService.start(this, title, text, progress)
+                    val color = call.argument<Int>("color")
+                    DownloadService.start(this, title, text, progress, color)
                     result.success(null)
                 }
                 "update" -> {
                     val title = call.argument<String>("title") ?: "下载"
                     val text = call.argument<String>("text") ?: "正在下载"
                     val progress = call.argument<Double>("progress") ?: 0.0
-                    DownloadNotifierBridge.update(this, title, text, progress)
+                    val color = call.argument<Int>("color")
+                    DownloadNotifierBridge.update(this, title, text, progress, color)
                     result.success(null)
                 }
                 "finish" -> {
                     val title = call.argument<String>("title") ?: "下载"
                     val text = call.argument<String>("text") ?: "已完成"
                     val ok = call.argument<Boolean>("ok") ?: true
-                    DownloadNotifierBridge.finish(this, title, text, ok)
+                    val color = call.argument<Int>("color")
+                    DownloadNotifierBridge.finish(this, title, text, ok, color)
                     result.success(null)
                 }
                 "stop" -> {

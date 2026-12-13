@@ -253,6 +253,9 @@ class MediaTaskStore extends ChangeNotifier {
 
   /// 同时执行的下载任务数；由设置页调整，范围 1–4。
   int concurrency;
+
+  /// 通知着色（ARGB）：由页面从主题强调色写入，下载过程中切换主题时生效。
+  int? notificationColor;
   int _seq = 0;
   int _running = 0;
   bool _pumping = false;
@@ -481,6 +484,7 @@ class MediaTaskStore extends ChangeNotifier {
         title: title,
         text: text,
         ok: task?.phase == TaskPhase.done,
+        color: notificationColor,
       );
       return;
     }
@@ -506,10 +510,20 @@ class MediaTaskStore extends ChangeNotifier {
         await notifier.requestPermission();
       }
       _notifying = true;
-      await notifier.start(title: title, text: text, progress: progress);
+      await notifier.start(
+        title: title,
+        text: text,
+        progress: progress,
+        color: notificationColor,
+      );
       return;
     }
-    await notifier.update(title: title, text: text, progress: progress);
+    await notifier.update(
+      title: title,
+      text: text,
+      progress: progress,
+      color: notificationColor,
+    );
   }
 
   MediaTask? _nextQueued() {

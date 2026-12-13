@@ -6,10 +6,13 @@ abstract interface class TaskNotifier {
   Future<void> requestPermission();
 
   /// 开始一个前台任务通知。
+  ///
+  /// [color] 是 ARGB 颜色（通常取主题强调色），Android 用它给通知着色。
   Future<void> start({
     required String title,
     required String text,
     required double progress,
+    int? color,
   });
 
   /// 更新进行中的通知。
@@ -17,6 +20,7 @@ abstract interface class TaskNotifier {
     required String title,
     required String text,
     required double progress,
+    int? color,
   });
 
   /// 任务结束：通知改为可点击、可清除。
@@ -24,6 +28,7 @@ abstract interface class TaskNotifier {
     required String title,
     required String text,
     required bool ok,
+    int? color,
   });
 
   /// 取消通知并停止前台服务。
@@ -45,6 +50,7 @@ class NoopTaskNotifier implements TaskNotifier {
     required String title,
     required String text,
     required double progress,
+    int? color,
   }) async {}
 
   @override
@@ -52,6 +58,7 @@ class NoopTaskNotifier implements TaskNotifier {
     required String title,
     required String text,
     required double progress,
+    int? color,
   }) async {}
 
   @override
@@ -59,6 +66,7 @@ class NoopTaskNotifier implements TaskNotifier {
     required String title,
     required String text,
     required bool ok,
+    int? color,
   }) async {}
 
   @override

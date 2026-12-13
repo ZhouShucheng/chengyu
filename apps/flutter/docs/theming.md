@@ -12,6 +12,9 @@
 多主题、多品牌的前提。本项目按同样的原理落地，只是把 CSS 变量换成 `ThemeTokens`，
 把 CSS 注入换成受约束的 Flutter 组件。
 
+> 新增或修改 UI 样式前，先读 [`theme-rules.md`](theme-rules.md)：那里是强制规则、
+> 决策树和自检清单；本文记录当前设计系统的结构、token 与主题包格式。
+
 ### 反面教材
 
 如果页面在业务代码里顺手写样式：
@@ -109,13 +112,13 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 
 `ThemeTokens` 分五组：
 
-| 组         | 内容                                                                  |
-| ---------- | --------------------------------------------------------------------- |
-| `colors`   | 页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 输入框 / 焦点 |
-| `type`     | 字体族与 display / heading / body / caption / label / button / micro  |
-| `metrics`  | 描边、硬投影、间距阶梯、控件尺寸、面板与输入框内边距、动效外的尺寸    |
-| `patterns` | 页面 / 面板 / 凹陷 / 输入框的底纹                                     |
-| `motion`   | fast / base / slow 时长、standard / emphasized 曲线、toast 停留时长   |
+| 组         | 内容                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| `colors`   | 页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 输入框 / 焦点；`onAccent` 由强调色亮度自动推导 |
+| `type`     | 字体族与 display / heading / body / caption / label / button / micro                                   |
+| `metrics`  | 描边、硬投影、间距阶梯、控件尺寸、面板与输入框内边距、动效外的尺寸                                     |
+| `patterns` | 页面 / 面板 / 凹陷 / 输入框的底纹                                                                      |
+| `motion`   | fast / base / slow 时长、standard / emphasized 曲线、toast 停留时长                                    |
 
 硬规则（`test/widgets/design_system_test.dart` 静态扫描，违反即失败）：
 
@@ -125,6 +128,8 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 - 不出现 `EdgeInsets.all(14)` 这类字面量间距；内边距必须来自 `t.metrics`
 - 组件不写死 `Duration(milliseconds: ...)`，动效用 `t.motion`
 - 页面不自己拼 `Scaffold`，统一用 `PixelPage`
+- 新视觉属性不能只写在组件里：必须进 token，或写进 `theme-rules.md` 的
+  「明确不可主题化」清单
 
 组件内部允许从 token 推导（例如 `t.metrics.md - 2`），但推导规则只存在于
 `ui/primitives` 与 `ui/components`，页面不复制这些数字。
@@ -207,23 +212,45 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 - 复杂动画（下载进度、页面切换）仍由组件内部实现，主题只改时长 token
 - 不引入 Lottie / WebGL 等额外运行时；需要时先按依赖策略报批
 
-## 6. 当前主题与 `.tooltheme`
+## 6. 系统层跟随主题
+
+自绘组件之外，系统与 Material 默认样式也必须跟随主题，否则浅色主题会出现暗色
+文本选择菜单、深色键盘等问题。
+
+| 位置              | 入口                                                                                           | 行为                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Material 默认组件 | `lib/ui/theme/material_theme.dart` 的 `buildMaterialTheme`                                     | 按 `ThemeKind` 选 `ColorScheme.light` / `dark`，映射 primary / surface / error / 文本选择 / 滚动条 / 分隔线；`onPrimary` 用 `onAccent` |
+| 状态栏 / 导航栏   | `systemUiOverlayStyleFor` + `MaterialApp.builder` 里的 `AnnotatedRegion<SystemUiOverlayStyle>` | 状态栏透明，图标明暗随主题；导航栏底色取 `colors.page`                                                                                 |
+| 键盘              | `PixelTextField.keyboardAppearance`                                                            | 夜间主题用 `Brightness.dark`，日间用 `Brightness.light`                                                                                |
+| 通知              | `TaskNotifier.start/update/finish({int? color})` + `DownloadService`                           | 通知小图标固定单色 `ic_stat_download`，颜色取主题强调色                                                                                |
+
+- `main()` 只调用一次 `SystemChrome.setEnabledSystemUIMode(edgeToEdge)`；主题切换时
+  由 `AnnotatedRegion` 重设图标明暗，不需要重启
+- Android 启动画面仍然只能跟随系统日夜，不跟应用内主题；这是系统限制
+- 新增系统层样式时按 `theme-rules.md` 第 1 节第 7 条处理：先映射主题，再写原生代码
+
+## 7. 当前主题与 `.tooltheme`
 
 - **4 套内置主题**：浅色、深色、像素（深）、像素（浅）；其余色板通过 `.tooltheme`
   导入
 - 浅色与深色仿 DeepSeek Android App：白 / 近黑底、蓝色强调、扁平背景、圆角卡片；
   它们分别是**默认日间 / 夜间主题**
 - 设置 →「外观」：
-  - 默认主题：跟随系统 / 日间 / 夜间
-  - 自定义主题：显示当前显式选择的主题名，未选择时显示「未启用」；「设置」进入
-    主题设置页
+  - 默认主题：跟随系统 / 日间 / 夜间；选中默认模式表示「没有显式主题覆盖」
+  - 自定义主题：显示当前显式选择的主题名，未选择时显示「未启用」；点它打开
+    切换主题弹窗，「设置」进入主题设置页
+  - 默认模式与自定义主题互相独立：显式选主题时默认模式取消高亮但不禁用；
+    点任一默认模式会清除显式选择
   - 显示全局快捷主题按钮：控制右下角循环切换按钮
-- 主题设置页：当前主题可切换；新建 / 导入 / 导出 / 删除；内置 / 自定义 / 日间 /
-  夜间四个筛选标签
+- 主题设置页：只保留当前主题、新建 / 导入 / 导出 / 删除
+- 切换主题弹窗：一行「内置 / 自定义 / 日间 / 夜间」筛选 + 主题列表，外观页与
+  主题设置页共用
 - 所有主题共享同一套排版 / 间距规则，只改色板与少量密度参数（`cell` / `border` /
-  `shadow` / `dense` / `fontScale` / `mode` / `radius` / `flat`）
+  `shadow` / `dense` / `mode` / `radius` / `flat` / `fontScale`）；`dense` 与
+  `fontScale` 只缩放字号，间距与控件尺寸当前不可覆盖
 - 主题不能执行任意 CSS / JS / Dart；页面不解析表达式，只读 token
-- 字体固定使用内置 FusionPixel；字体全局表与引用计数尚未实现
+- `family` 可指定字体族：像素主题用内置 `FusionPixel`；浅色 / 深色用 `sans-serif`
+  跟随系统无衬线字体。主题包不携带字体文件，系统没有的字体名会回退
 
 ### 换肤入口
 
@@ -319,13 +346,13 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 
 ### 安装 / 导出 / 删除
 
-- 安装：设置页「安装」选择 `.tooltheme`，或「新建」粘贴 JSON
-- 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」，同时复制 JSON；
-  保存失败时保留提示
-- 删除：只允许删除自定义主题；删除当前主题会回到像素（深）
-- 状态写在 `<support>/themes.json`：`{ version, current, custom: [palette…] }`
+- 导入：设置页「导入」选择 `.tooltheme`，或「新建」粘贴 JSON
+- 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」；保存失败时保留提示
+- 删除：只允许删除自定义主题；删除当前主题会回到当前默认模式解析
+- 状态写在 `<support>/themes.json`：`{ version: 2, mode, selected, quickButton, custom: [palette…] }`，
+  兼容旧版 `current` 字段
 
-## 7. 新增主题时的检查清单
+## 8. 新增主题时的检查清单
 
 1. 新建 `ThemePalette` 常量（或写 `theme.json`），填色板与密度参数，并标注
    `mode`（日间 / 夜间）
@@ -334,8 +361,9 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 4. 真机检查浅色主题下的对比度与禁用态
 5. 补 golden 只在视觉结构变化时做；单纯换色不复制整套基线
 
-## 8. 新增页面 / 组件时的检查清单
+## 9. 新增页面 / 组件时的检查清单
 
+0. 先读 [`theme-rules.md`](theme-rules.md)，按其中的决策树选 token
 1. 页面用 `PixelPage` / `PixelPageList`，不要自己拼 `Scaffold`
 2. 标题用 `PixelPageHeader`，小节标题用 `PixelSectionTitle`
 3. 卡片用 `PixelPanel`，输入框用 `PixelTextField`，按钮用 `PixelButton`
@@ -347,7 +375,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 8. 需要「在固定位置追加功能」时加插槽，不要改页面源码里的固定动作
 9. 跑 `dart format`、`flutter analyze`、`flutter test`、`flutter build web`
 
-## 9. 旧 CSS 主题包迁移
+## 10. 旧 CSS 主题包迁移
 
 旧 `.tooltheme` 的 `style` 是 CSS 文本，Flutter 无法等价执行。当前策略：
 
@@ -355,8 +383,12 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 2. CSS `style` 段丢弃，导入结果明确提示「样式已丢弃」
 3. 内置主题由代码提供新版色板，不依赖旧包
 
-## 10. 未做
+## 11. 未做
 
+- 图标包 `ThemeIcons`：当前仍是 79 处直接 `Icons.x`
+- 动效进主题包：`AppMotion` 固定，`theme.json` 没有 motion 字段
+- 间距 / 控件尺寸逐个 token 化：当前只有 `dense` 整体缩放
+- 部分 token 继承（`extends`）：`.tooltheme` 仍需完整色板
 - 字体全局表与引用计数（主题包携带字体）
 - 预览图、AI 提示词、主题编辑器
 - 插槽的运行时开关（当前由 `app_extensions.dart` 静态注册）

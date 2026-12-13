@@ -10,6 +10,9 @@ class IoTaskNotifier implements TaskNotifier {
 
   static const _channel = MethodChannel('toolbox/notify');
 
+  /// 原生侧按 Java `Int` 读取；ARGB 可能超过 0x7FFFFFFF，这里转成有符号 32 位。
+  static int? _signed(int? color) => color?.toSigned(32);
+
   @override
   Future<void> requestPermission() async {
     try {
@@ -24,12 +27,14 @@ class IoTaskNotifier implements TaskNotifier {
     required String title,
     required String text,
     required double progress,
+    int? color,
   }) async {
     try {
       await _channel.invokeMethod<void>('start', {
         'title': title,
         'text': text,
         'progress': progress,
+        'color': _signed(color),
       });
     } catch (_) {
       // 通知失败不影响下载
@@ -41,12 +46,14 @@ class IoTaskNotifier implements TaskNotifier {
     required String title,
     required String text,
     required double progress,
+    int? color,
   }) async {
     try {
       await _channel.invokeMethod<void>('update', {
         'title': title,
         'text': text,
         'progress': progress,
+        'color': _signed(color),
       });
     } catch (_) {
       // 通知失败不影响下载
@@ -58,12 +65,14 @@ class IoTaskNotifier implements TaskNotifier {
     required String title,
     required String text,
     required bool ok,
+    int? color,
   }) async {
     try {
       await _channel.invokeMethod<void>('finish', {
         'title': title,
         'text': text,
         'ok': ok,
+        'color': _signed(color),
       });
     } catch (_) {
       // 通知失败不影响下载

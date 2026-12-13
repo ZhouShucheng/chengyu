@@ -90,8 +90,10 @@ Flutter 客户端（Android / iOS / Web 共用）的落地方式：所有共享 
 `lib/ui/`——`theme/` 定义 `ThemeTokens`，`primitives/` 放原子组件，`components/`
 放组合组件，`slots/` 放插槽；功能页面留在 `lib/features/<feature>/`，只组合组件。
 统一入口是 `lib/ui/ui.dart`。规则与检查清单见
-[`apps/flutter/docs/theming.md`](apps/flutter/docs/theming.md) 与
-[`apps/flutter/AGENTS.md`](apps/flutter/AGENTS.md) 第 6 节。
+[`apps/flutter/docs/theming.md`](apps/flutter/docs/theming.md)、
+[`apps/flutter/docs/theme-rules.md`](apps/flutter/docs/theme-rules.md) 与
+[`apps/flutter/AGENTS.md`](apps/flutter/AGENTS.md) 第 6 节。新增任何 UI 样式前必须先读
+`theme-rules.md`：新视觉值必须 token 化并可被主题覆盖。
 
 旧 Web 已冻结，但若恢复开发也必须遵守同一原则：样式走 CSS 变量 / 设计令牌，
 页面不写死色值与字号，组件预留插槽（见 `apps/web/AGENTS.md`）。

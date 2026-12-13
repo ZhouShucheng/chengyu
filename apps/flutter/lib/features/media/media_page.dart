@@ -227,6 +227,7 @@ class _MediaPageState extends State<MediaPage> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    _tasks.notificationColor = t.colors.accent.toARGB32();
     return ListView(
       padding: t.metrics.pagePadding,
       children: [

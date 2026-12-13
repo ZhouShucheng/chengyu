@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app_extensions.dart';
@@ -7,6 +10,9 @@ import 'features/themes/theme_controller.dart';
 import 'ui/ui.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  // 边到边：状态栏 / 导航栏透明，图标明暗由各主题的 AnnotatedRegion 决定。
+  unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   runApp(const ToolboxApp());
 }
 
@@ -68,21 +74,16 @@ class _App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
+    final active = AppThemeScope.of(context);
     return MaterialApp(
       title: '工具箱',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        fontFamily: t.type.family,
-        scaffoldBackgroundColor: t.colors.page,
-        colorScheme: ColorScheme.dark(
-          primary: t.colors.accent,
-          onPrimary: t.colors.page,
-          surface: t.colors.panel,
-          onSurface: t.colors.text,
-        ),
-        splashFactory: NoSplash.splashFactory,
+      // Material 自带组件（文本选择 / 滚动条 / 键盘 / SnackBar）跟随主题明暗。
+      theme: buildMaterialTheme(active),
+      // 状态栏 / 导航栏图标明暗跟随主题，切换时立即生效。
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: systemUiOverlayStyleFor(active),
+        child: child ?? const SizedBox.shrink(),
       ),
       home: AppShell(theme: theme),
     );

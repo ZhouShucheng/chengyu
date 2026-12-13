@@ -128,7 +128,10 @@ void showPixelToast(BuildContext context, String message) {
   final t = context.tokens;
   ScaffoldMessenger.maybeOf(context)?.showSnackBar(
     SnackBar(
-      content: Text(message, style: t.type.body.copyWith(color: t.colors.page)),
+      content: Text(
+        message,
+        style: t.type.body.copyWith(color: t.colors.onAccent),
+      ),
       backgroundColor: t.colors.accentDark,
       duration: t.motion.toast,
     ),

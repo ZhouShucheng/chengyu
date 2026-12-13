@@ -4,7 +4,7 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
 
 ## 当前状态
 
-- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 / 2 / 3 已完成（Android 优先）；Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK、解析设置（画质 / 模板 / Cookie / 第三方）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套主题（含默认日夜）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步已落地。真机回归、字体全局表、`.tooltheme` 预览图、删除账号与级联清理待做。iOS / Web 在 Phase 6 / 7。
+- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 / 2 / 3 已完成（Android 优先）；Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK、解析设置（画质 / 模板 / Cookie / 第三方）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套主题（含默认日夜）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步已落地；系统层（Material 明暗 / 状态栏与导航栏 / 键盘 / 通知颜色）已跟随主题，新增 UI 的主题化强制规则见 `docs/theme-rules.md`。真机回归、字体全局表、`.tooltheme` 预览图、删除账号与级联清理待做。iOS / Web 在 Phase 6 / 7。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 冻结、只做发版级修复；`apps/services` 仍是现役解析后端。
 
 ## 硬约束（不可协商）
@@ -61,8 +61,15 @@ Flutter 重写版客户端，Android 优先，随后 iOS 与 Web。**不承载�
   插槽只追加、不替换核心结构。主题包是纯 JSON，不能注入代码。
 
 主题包只能改 `ThemePalette` 色板与少量密度参数，不执行任意 CSS / JS / Dart，
-也不能改布局；动效节奏只能通过 `t.motion` 调整。新增页面、组件、主题前先读
-`docs/theming.md` 第 2–8 节的检查清单。
+也不能改布局；动效节奏只能通过 `t.motion` 调整。
+
+**新增或修改任何 UI 样式前，先读 [`docs/theme-rules.md`](docs/theme-rules.md)。**
+该文件是强制规则：新视觉值必须进 `ThemeTokens` 且能被主题覆盖；不能覆盖的必须写进
+「不可主题化」清单。不允许先写死样式再补主题。
+
+系统层同样跟随主题：Material 默认组件走 `buildMaterialTheme`，状态栏 / 导航栏走
+`systemUiOverlayStyleFor`，键盘明暗走 `ThemeKind`，通知颜色走 `TaskNotifier` 的
+`color` 参数。
 
 ### 7. 最低 Android 版本
 
@@ -184,6 +191,7 @@ APK 由 CI 构建，**不在手机上跑 Gradle**。
 | 分层、数据流、异步桥、状态与错误模型   | `docs/architecture.md`         |
 | 平台能力矩阵、降级规则、接口签名       | `docs/capabilities.md`         |
 | 主题 token、组件层、插槽、主题包格式   | `docs/theming.md`              |
+| 新增 UI 样式的主题化强制规则           | `docs/theme-rules.md`          |
 | 单元 / golden / 集成测试、CI、基线更新 | `docs/testing.md`              |
 | 关键决策记录（为什么这么选）           | `docs/decisions.md`            |
 | Phase 0 兼容性结论、已知约束           | `docs/compatibility.md`        |
