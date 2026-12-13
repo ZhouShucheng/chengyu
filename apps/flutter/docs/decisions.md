@@ -150,3 +150,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 **理由**：换肤只替换 token 值；新增功能不改页面核心结构；主题包保持沙箱安全。
 
 **代价**：需要先补齐组件层；新增视觉结构要先进 `ui/components`，不能就地内联。
+
+## ADR-0010 主题色是运行时用户覆盖，不写入主题包
+
+**背景**：用户希望像其他软件一样自定义强调色；主题包是纯数据、可分享，把用户颜色写回包会覆盖作者设计，也会在换设备后分不清颜色来源。
+
+**决定**：
+
+- `ThemeController` 按主题 id 保存 `enabled` + `color`，存在本机 `themes.json`（v4 `accents`）
+- `PaletteTheme.accentOverride` 只影响 `buildTokens`，`palette` 保持作者原值；导出仍是原色
+- 只覆盖强调色体系：`accent` / 派生 `accentDark` / `selection` / `onAccent`；`focus` 只在原本跟随强调色时跟随
+- 取色器手写 HSV + 十六进制，不新增依赖；主题包格式不增加字段
+
+**后果**：用户配置不随主题包分享、不跟账号同步；主题包保持 v1 兼容；切换主题时各自记住颜色。

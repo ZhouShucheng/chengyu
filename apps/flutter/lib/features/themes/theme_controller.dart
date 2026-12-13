@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/files/app_files.dart';
 import '../../ui/ui.dart';
@@ -52,6 +53,16 @@ class _ThemePackage {
   final ThemeResources resources;
 }
 
+/// 单个主题的主题色覆盖状态：只影响强调色体系，不影响主题包本身。
+class ThemeAccentState {
+  const ThemeAccentState({required this.enabled, this.color});
+
+  final bool enabled;
+
+  /// 用户选的颜色；null 表示「跟随主题原色」。
+  final Color? color;
+}
+
 /// 主题列表、默认模式、当前选择与 `.tooltheme` 导入 / 导出。
 ///
 /// 主题包只包含 [ThemePalette] 与 [ThemeResources]：色板、尺寸、圆角、动效、
@@ -77,6 +88,9 @@ class ThemeController extends ChangeNotifier {
   final List<ThemePalette> _customPalettes = [];
   final Map<String, ThemeResources> _resources = {};
   final Set<String> _loadedFonts = {};
+
+  /// 主题 id → 用户主题色覆盖；没有条目表示关闭。
+  final Map<String, ThemeAccentState> _accents = {};
 
   AppThemeMode _mode = AppThemeMode.system;
   String? _selectedId;
@@ -144,6 +158,19 @@ class ThemeController extends ChangeNotifier {
           }
           _mode = AppThemeMode.parse(decoded['mode']);
           _quickButtonVisible = decoded['quickButton'] != false;
+          final accents = decoded['accents'];
+          if (accents is Map) {
+            accents.forEach((key, value) {
+              if (value is! Map) return;
+              final id = '$key'.trim();
+              if (id.isEmpty) return;
+              final enabled = value['enabled'] == true;
+              final raw = value['color'];
+              final color = raw is String ? parseHexColor(raw) : null;
+              if (!enabled && color == null) return;
+              _accents[id] = ThemeAccentState(enabled: enabled, color: color);
+            });
+          }
           final selected = decoded['selected'];
           final legacy = decoded['current'];
           if (selected is String && selected.isNotEmpty) {
@@ -183,6 +210,46 @@ class ThemeController extends ChangeNotifier {
   Future<void> setQuickButtonVisible(bool value) async {
     if (_quickButtonVisible == value) return;
     _quickButtonVisible = value;
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 某个主题的主题色状态；没有配置时返回关闭。
+  ThemeAccentState accentStateFor(String id) =>
+      _accents[id] ?? const ThemeAccentState(enabled: false);
+
+  /// 当前实际生效的覆盖色；null 表示使用主题原色。
+  Color? accentOverrideFor(String id) {
+    final state = _accents[id];
+    if (state == null || !state.enabled) return null;
+    return state.color;
+  }
+
+  Future<void> setAccentEnabled(String id, bool enabled) async {
+    final current = accentStateFor(id);
+    if (current.enabled == enabled) return;
+    _accents[id] = ThemeAccentState(enabled: enabled, color: current.color);
+    _rebuildThemes();
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 选颜色即视为启用；颜色只存在本机，不写回主题包。
+  Future<void> setAccentColor(String id, Color color) async {
+    final current = accentStateFor(id);
+    if (current.enabled && current.color?.toARGB32() == color.toARGB32()) {
+      return;
+    }
+    _accents[id] = ThemeAccentState(enabled: true, color: color);
+    _rebuildThemes();
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 回到主题原色：删除覆盖状态并关闭开关。
+  Future<void> resetAccent(String id) async {
+    if (_accents.remove(id) == null) return;
+    _rebuildThemes();
     notifyListeners();
     await _persist();
   }
@@ -313,6 +380,7 @@ class ThemeController extends ChangeNotifier {
     if (index < 0) return;
     _customPalettes.removeAt(index);
     _resources.remove(id);
+    _accents.remove(id);
     try {
       await files.deleteDir('${await _themesRoot()}/${_safeId(id)}');
     } catch (_) {
@@ -714,15 +782,29 @@ class ThemeController extends ChangeNotifier {
   void _rebuildThemes() {
     _themes
       ..clear()
-      ..addAll(_builtIn)
+      ..addAll(_builtIn.map(_withAccent))
       ..addAll(
         _customPalettes.map(
-          (palette) => PaletteTheme(
-            palette,
-            resources: _resources[palette.id] ?? const ThemeResources(),
+          (palette) => _withAccent(
+            PaletteTheme(
+              palette,
+              resources: _resources[palette.id] ?? const ThemeResources(),
+            ),
           ),
         ),
       );
+  }
+
+  /// 把本机主题色套到主题上；palette 本身保持不变，导出仍是作者原色。
+  AppTheme _withAccent(AppTheme theme) {
+    if (theme is! PaletteTheme) return theme;
+    final override = accentOverrideFor(theme.id);
+    if (override == null) return theme;
+    return PaletteTheme(
+      theme.palette,
+      resources: theme.resources,
+      accentOverride: override,
+    );
   }
 
   AppTheme? _find(String id) {
@@ -740,10 +822,19 @@ class ThemeController extends ChangeNotifier {
       await files.writeText(
         await _statePath(),
         jsonEncode({
-          'version': 3,
+          'version': 4,
           'mode': _mode.name,
           'selected': _selectedId,
           'quickButton': _quickButtonVisible,
+          'accents': {
+            for (final entry in _accents.entries)
+              if (entry.value.enabled || entry.value.color != null)
+                entry.key: {
+                  'enabled': entry.value.enabled,
+                  if (entry.value.color != null)
+                    'color': colorHex(entry.value.color!),
+                },
+          },
           'custom': [
             for (final palette in _customPalettes)
               {

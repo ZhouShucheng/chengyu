@@ -140,6 +140,51 @@ void main() {
     expect(modeSegmented().selected, AppThemeMode.day.index);
     theme.dispose();
   });
+  testWidgets('主题色默认关闭，开启后可选择预设并恢复默认', (tester) async {
+    final controller = await pumpPage(tester);
+
+    expect(find.text('主题色'), findsOneWidget);
+    final toggle = find.text('启用自定义主题色');
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('预设'), findsNothing);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(controller.accentStateFor('light').enabled, isTrue);
+    expect(find.text('预设'), findsOneWidget);
+    expect(find.text('默认'), findsOneWidget);
+    expect(find.text('珊瑚'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('珊瑚'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('珊瑚'));
+    await tester.pumpAndSettle();
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+
+    await tester.ensureVisible(find.text('恢复默认'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('恢复默认'));
+    await tester.pumpAndSettle();
+    expect(controller.accentStateFor('light').enabled, isFalse);
+    expect(find.text('预设'), findsNothing);
+
+    controller.dispose();
+  });
+
+  testWidgets('切换主题后显示各自的主题色状态', (tester) async {
+    final controller = await pumpPage(tester);
+    await controller.setAccentColor('light', const Color(0xFFD97757));
+    await controller.select('dark');
+    await tester.pumpAndSettle();
+
+    expect(find.text('作用于「深色」'), findsOneWidget);
+    expect(find.text('预设'), findsNothing);
+    expect(controller.accentStateFor('light').enabled, isTrue);
+    expect(controller.accentStateFor('dark').enabled, isFalse);
+
+    controller.dispose();
+  });
 }
 
 class _MemoryFiles implements AppFiles {

@@ -485,6 +485,108 @@ void main() {
     );
     controller.dispose();
   });
+  test('主题色按主题独立保存并在重启后恢复', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.setAccentColor('light', const Color(0xFFD97757));
+
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+    expect(
+      controller.current.tokens.colors.accentDark.toARGB32(),
+      isNot(0xFFD97757),
+    );
+    // 夜间主题不受影响。
+    expect(
+      controller.themeFor(Brightness.dark).tokens.colors.accent.toARGB32(),
+      0xFF5B7BFF,
+    );
+
+    final reloaded = ThemeController(files: files);
+    await reloaded.init();
+    expect(
+      reloaded.themeFor(Brightness.light).tokens.colors.accent.toARGB32(),
+      0xFFD97757,
+    );
+    expect(reloaded.accentStateFor('light').enabled, isTrue);
+    expect(reloaded.accentStateFor('dark').enabled, isFalse);
+
+    controller.dispose();
+    reloaded.dispose();
+  });
+
+  test('关闭主题色回到原色，但仍记住已选颜色', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.setAccentColor('light', const Color(0xFFD97757));
+    await controller.setAccentEnabled('light', false);
+
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
+    expect(controller.accentStateFor('light').color?.toARGB32(), 0xFFD97757);
+
+    await controller.setAccentEnabled('light', true);
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+    controller.dispose();
+  });
+
+  test('恢复默认会清除主题色状态', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.setAccentColor('light', const Color(0xFFD97757));
+    await controller.resetAccent('light');
+
+    expect(controller.accentStateFor('light').enabled, isFalse);
+    expect(controller.accentStateFor('light').color, isNull);
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
+    controller.dispose();
+  });
+
+  test('导出主题包保持作者原色，不写本地主题色', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.setAccentColor('light', const Color(0xFFD97757));
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+
+    final archive = ZipDecoder().decodeBytes(await controller.exportBytes());
+    final themeFile = archive.files.firstWhere(
+      (file) => file.name == 'theme.json',
+    );
+    final json = jsonDecode(utf8.decode(themeFile.content as List<int>)) as Map;
+    expect(json['colors']['accent'], '#4D6BFE');
+    controller.dispose();
+  });
+
+  test('删除自定义主题时清理主题色状态', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.installJson(jsonEncode(_paletteJson));
+    await controller.setAccentColor('test-theme', const Color(0xFFD97757));
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+
+    await controller.uninstall('test-theme');
+    expect(controller.accentStateFor('test-theme').enabled, isFalse);
+    expect(controller.accentStateFor('test-theme').color, isNull);
+    controller.dispose();
+  });
+
+  test('焦点框只在原本跟随强调色时才被主题色覆盖', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+
+    await controller.setAccentColor('light', const Color(0xFFD97757));
+    expect(controller.current.tokens.colors.focus.toARGB32(), 0xFFD97757);
+
+    await controller.select('pixel');
+    await controller.setAccentColor('pixel', const Color(0xFFD97757));
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+    expect(controller.current.tokens.colors.focus.toARGB32(), 0xFF38E8FF);
+    controller.dispose();
+  });
 }
 
 List<int> _zip(Map<String, List<int>> files) {

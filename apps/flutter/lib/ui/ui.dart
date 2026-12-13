@@ -11,12 +11,14 @@
 library;
 
 export 'components/pixel_dialog.dart';
+export 'components/pixel_color_picker.dart';
 export 'components/pixel_list.dart';
 export 'components/pixel_navigation.dart';
 export 'components/pixel_page.dart';
 export 'components/pixel_route.dart';
 export 'components/pixel_states.dart';
 export 'primitives/pixel_controls.dart';
+export 'primitives/pixel_color_option.dart';
 export 'primitives/pixel_display.dart';
 export 'primitives/pixel_help.dart';
 export 'primitives/pixel_icon.dart';
@@ -25,6 +27,7 @@ export 'primitives/pixel_pattern.dart';
 export 'primitives/pixel_starfield.dart';
 export 'slots/app_slots.dart';
 export 'theme/app_theme.dart';
+export 'theme/accent_presets.dart';
 export 'theme/material_theme.dart';
 export 'theme/theme_icons.dart';
 export 'theme/theme_svg.dart';

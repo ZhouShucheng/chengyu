@@ -48,6 +48,7 @@ lib/ui/                                   # 所有共享 UI 代码（不含业�
   ui.dart                                 # 统一入口：功能层只 import 这个文件
   theme/
     app_theme.dart                        # ThemeTokens、AppTheme、AppThemeScope
+    accent_presets.dart                   # 主题色预设 / 十六进制 / 对比度工具
     themes/palette_theme.dart             # ThemePalette → ThemeTokens
     themes/registry.dart                  # defaultTheme / builtInThemes
     themes/light/theme.dart               # 浅色（色板 + 主题类）
@@ -58,9 +59,11 @@ lib/ui/                                   # 所有共享 UI 代码（不含业�
     pixel_pattern.dart                    # 棋盘底纹与角落括角 painter
     pixel_panel.dart                      # 面板 / 凹陷区 / 虚线框
     pixel_controls.dart                   # 按钮、复选框、分段、输入框、标签
+    pixel_color_option.dart               # 主题色色块
     pixel_display.dart                    # 图标按钮、分隔线、进度条、缩略图、徽标
   components/                             # 组合组件（不 import features）
     pixel_page.dart                       # 页面骨架与标题栏
+    pixel_color_picker.dart               # HSV 取色器（色相条 + 饱和度 / 明度）
     pixel_list.dart                       # 列表行与面板内分隔行
     pixel_states.dart                     # 空状态、提示卡、轻提示
     pixel_dialog.dart                     # 对话框、文字输入框、底部动作表
@@ -284,7 +287,7 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   - 默认模式与自定义主题互相独立：显式选主题时默认模式取消高亮但不禁用；
     点任一默认模式会清除显式选择
   - 显示全局快捷主题按钮：控制右下角循环切换按钮
-- 主题设置页：只保留当前主题、新建 / 导入 / 导出 / 删除
+- 主题设置页：当前主题、新建 / 导入 / 导出 / 删除，以及每个主题独立的「主题色」覆盖
 - 切换主题弹窗：一行「内置 / 自定义 / 日间 / 夜间」筛选 + 主题列表，外观页与
   主题设置页共用
 - 所有主题共享同一套组件结构与交互，换肤可改色板、`metrics` / `radii` / `motion` /
@@ -295,21 +298,39 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 
 ### 换肤入口
 
-和 DSH 的 `ctx.theme.overrideTokens(source, tokens)` 对应，本项目有四个入口：
+和 DSH 的 `ctx.theme.overrideTokens(source, tokens)` 对应，本项目有以下入口：
 
-| 入口       | 位置                                                | 作用                                              |
-| ---------- | --------------------------------------------------- | ------------------------------------------------- |
-| 令牌层     | `ThemePalette` → `buildTokens`                      | 主题作者只需提供色板 / 密度参数，组件不改         |
-| 运行时导入 | `ThemeController.installJson` / `installBytes`      | 导入 `.tooltheme`（JSON 或 zip），立即生效        |
-| 切换       | `ThemeController.select` / `setMode` / `useDefault` | 显式选主题、跟随系统 / 日间 / 夜间、回到默认      |
-| 全局应用   | `AppThemeScope`                                     | 把当前主题挂到 widget 树，页面读 `context.tokens` |
-| 追加 UI    | `AppUiSlots` / `AppSlot`                            | 功能模块追加组件，不改主题与核心结构              |
+| 入口       | 位置                                                                  | 作用                                              |
+| ---------- | --------------------------------------------------------------------- | ------------------------------------------------- |
+| 令牌层     | `ThemePalette` → `buildTokens`                                        | 主题作者只需提供色板 / 密度参数，组件不改         |
+| 运行时导入 | `ThemeController.installJson` / `installBytes`                        | 导入 `.tooltheme`（JSON 或 zip），立即生效        |
+| 切换       | `ThemeController.select` / `setMode` / `useDefault`                   | 显式选主题、跟随系统 / 日间 / 夜间、回到默认      |
+| 主题色覆盖 | `ThemeController.setAccentColor` / `setAccentEnabled` / `resetAccent` | 按主题 id 覆盖强调色，只存本机                    |
+| 全局应用   | `AppThemeScope`                                                       | 把当前主题挂到 widget 树，页面读 `context.tokens` |
+| 追加 UI    | `AppUiSlots` / `AppSlot`                                              | 功能模块追加组件，不改主题与核心结构              |
 
 UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.json`。
 
-当前 **没有**提供「只覆盖部分 token」的增量入口：`.tooltheme` 需要完整色板。如果
-要做到 DSH 那样只覆盖强调色并继承其余值，需要增加 `extends: "<内置主题 id>"` + 局部
-`colors` 的合并逻辑，暂未实现。
+`.tooltheme` 仍需要完整色板；运行时的「主题色」只覆盖强调色一行，属于用户本地状态，
+不改变主题包格式。要做到 DSH 那样让主题包声明局部色板，仍需要 `extends` + 局部
+`colors` 的合并逻辑。
+
+### 用户主题色覆盖
+
+主题设置页允许给当前主题单独覆盖强调色，属于**用户本地状态**，不是 `.tooltheme` 字段：
+
+- 状态按主题 id 存在 `<support>/themes.json` 的 `accents`；没有条目 = 关闭
+- 开关关闭时使用主题包自带的 `accent`；打开后先保持原色，选预设或自定义色才变化
+- 只覆盖强调色体系：
+  - `accent` 用用户颜色
+  - `accentDark` 按 HSL 明度自动推导
+  - `selection` / `onAccent` 跟随强调色
+  - `focus` 只在主题原本就用强调色做焦点框时跟随；像素主题那种独立青色焦点框保持原样
+  - `success` / `danger` 不跟随
+- 内置主题和导入的主题都支持；日间 / 夜间各自保存，切换主题读取各自状态
+- 取色器是 `PixelColorPicker`：色相条 + 饱和度 / 明度面板 + 十六进制，不新增依赖
+- 导出主题包时仍使用作者原色，本地覆盖不会写进 `theme.json`
+- 对比度低于 2.5 时只提示，不阻止保存
 
 ### 色板与参数
 
@@ -444,7 +465,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - 导入：设置页「导入」选择 `.tooltheme`，或「新建」粘贴 JSON
 - 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」；保存失败时保留提示
 - 删除：只允许删除自定义主题；删除当前主题会回到当前默认模式解析
-- 状态写在 `<support>/themes.json`：`{ version: 3, mode, selected, quickButton, custom: [{ palette, resources }…] }`；
+- 状态写在 `<support>/themes.json`：`{ version: 4, mode, selected, quickButton, accents: { <主题 id>: { enabled, color } }, custom: [{ palette, resources }…] }`；
   兼容 v2 的纯 palette 条目与 v1 的 `current` 字段
 
 ## 8. 新增主题时的检查清单

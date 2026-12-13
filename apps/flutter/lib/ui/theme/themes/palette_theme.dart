@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../accent_presets.dart';
 import '../app_theme.dart';
 import '../theme_icons.dart';
 import '../theme_resources.dart';
@@ -349,12 +350,20 @@ ThemeKind _parseKind(Object? raw) {
 }
 
 class PaletteTheme implements AppTheme {
-  const PaletteTheme(this.palette, {this.resources = const ThemeResources()});
+  const PaletteTheme(
+    this.palette, {
+    this.resources = const ThemeResources(),
+    this.accentOverride,
+  });
 
   final ThemePalette palette;
 
   /// 主题包携带的字体 / 背景 / 预览 / 图标字节。
   final ThemeResources resources;
+
+  /// 用户在本机覆盖的主题色；null 表示使用 [palette] 自带的强调色。
+  /// 只影响 token，不写回 [palette]，导出主题包时仍是作者原色。
+  final Color? accentOverride;
 
   @override
   String get id => palette.id;
@@ -366,7 +375,11 @@ class PaletteTheme implements AppTheme {
   ThemeKind get kind => palette.kind;
 
   @override
-  ThemeTokens get tokens => buildTokens(palette, resources: resources);
+  ThemeTokens get tokens => buildTokens(
+    palette,
+    resources: resources,
+    accentOverride: accentOverride,
+  );
 }
 
 String _hex(Color color) {
@@ -386,11 +399,25 @@ Color? _parseColor(String value) {
 ThemeTokens buildTokens(
   ThemePalette palette, {
   ThemeResources resources = const ThemeResources(),
+  Color? accentOverride,
 }) {
   final scale = (palette.dense ? 0.92 : 1.0) * palette.fontScale;
   final family = palette.family;
   final border = palette.border;
   final shadow = palette.shadow;
+
+  final accent = accentOverride ?? palette.accent;
+  final accentDark = accentOverride == null
+      ? palette.accentDark
+      : deriveAccentDark(accent);
+  // 主题原本就用强调色做焦点框时，主题色也一起接管；像像素主题那种
+  // 独立的青色焦点框保持原样，避免把双色主题改成单色。
+  final focus = accentOverride == null || !_focusTracksAccent(palette)
+      ? palette.focus
+      : accent;
+  final selection = accentOverride == null
+      ? (palette.extraColors['selection'] ?? accent.withValues(alpha: 0.28))
+      : accent.withValues(alpha: 0.28);
 
   double metric(String key, double fallback) {
     final value = palette.metrics[key];
@@ -460,8 +487,8 @@ ThemeTokens buildTokens(
       sunkDot: palette.sunkDot,
       frame: palette.frame,
       shade: palette.shade,
-      accent: palette.accent,
-      accentDark: palette.accentDark,
+      accent: accent,
+      accentDark: accentDark,
       success: palette.success,
       danger: palette.danger,
       text: palette.text,
@@ -469,12 +496,10 @@ ThemeTokens buildTokens(
       label: palette.label,
       field: palette.field,
       fieldDot: palette.fieldDot,
-      focus: palette.focus,
+      focus: focus,
       disabled: palette.extraColors['disabled'] ?? palette.muted,
       overlay: palette.extraColors['overlay'] ?? const Color(0x8A000000),
-      selection:
-          palette.extraColors['selection'] ??
-          palette.accent.withValues(alpha: 0.28),
+      selection: selection,
       scrollbar: palette.extraColors['scrollbar'] ?? palette.muted,
       divider: palette.extraColors['divider'] ?? palette.shade,
     ),
@@ -575,6 +600,16 @@ ThemeTokens buildTokens(
       tint: palette.iconTint,
     ),
   );
+}
+
+/// 主题原本的焦点框是否跟随强调色。
+bool _focusTracksAccent(ThemePalette palette) {
+  final accent = HSLColor.fromColor(palette.accent);
+  final focus = HSLColor.fromColor(palette.focus);
+  if (accent.saturation < 0.12 || focus.saturation < 0.12) return false;
+  final raw = (accent.hue - focus.hue).abs() % 360;
+  final distance = raw > 180 ? 360 - raw : raw;
+  return distance <= 30 && (accent.saturation - focus.saturation).abs() < 0.35;
 }
 
 AppBackdropMotion? _backdropMotion(ThemePalette palette) {
