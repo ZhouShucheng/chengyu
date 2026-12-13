@@ -72,11 +72,11 @@ class _ThemePickerBodyState extends State<_ThemePickerBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PixelSegmented(
-          options: const [
-            (icon: Icons.inventory_2_outlined, label: '内置'),
-            (icon: Icons.extension_outlined, label: '自定义'),
-            (icon: Icons.light_mode_outlined, label: '日间'),
-            (icon: Icons.dark_mode_outlined, label: '夜间'),
+          options: [
+            (icon: t.icons.inventory, label: '内置'),
+            (icon: t.icons.extension, label: '自定义'),
+            (icon: t.icons.lightMode, label: '日间'),
+            (icon: t.icons.darkMode, label: '夜间'),
           ],
           selected: _filter.index,
           onChanged: (index) =>
@@ -108,19 +108,61 @@ class _ThemePickerBodyState extends State<_ThemePickerBody> {
                       PixelListTile(
                         last: index == visible.length - 1,
                         padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
-                        child: PixelListRow(
-                          icon: visible[index].id == activeId
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_unchecked,
-                          iconColor: visible[index].id == activeId
-                              ? t.colors.accent
-                              : t.colors.muted,
-                          title: visible[index].name,
-                          subtitle:
-                              '${visible[index].kind.label} · '
-                              '${widget.theme.isBuiltIn(visible[index].id) ? '内置' : '自定义'}',
-                          onTap: () =>
-                              Navigator.of(context).pop(visible[index].id),
+                        child: Builder(
+                          builder: (rowContext) {
+                            final theme = visible[index];
+                            final active = theme.id == activeId;
+                            final preview = theme is PaletteTheme
+                                ? theme.resources.previewBytes
+                                : null;
+                            return PixelListRow(
+                              leading: preview == null
+                                  ? null
+                                  : PixelIcon(
+                                      active
+                                          ? t.icons.radioOn
+                                          : t.icons.radioOff,
+                                      size: t.metrics.iconSmall,
+                                      color: active
+                                          ? t.colors.accent
+                                          : t.colors.muted,
+                                    ),
+                              avatar: preview == null
+                                  ? null
+                                  : ClipRRect(
+                                      borderRadius:
+                                          t.metrics.thumbRadius ??
+                                          BorderRadius.zero,
+                                      child: Image.memory(
+                                        preview,
+                                        width: t.metrics.historyThumb,
+                                        height: t.metrics.historyThumb,
+                                        fit: BoxFit.cover,
+                                        gaplessPlayback: true,
+                                        errorBuilder: (_, _, _) =>
+                                            const SizedBox.shrink(),
+                                      ),
+                                    ),
+                              icon: preview != null
+                                  ? null
+                                  : (active
+                                        ? t.icons.radioOn
+                                        : t.icons.radioOff),
+                              iconColor: active
+                                  ? t.colors.accent
+                                  : t.colors.muted,
+                              title: theme.name,
+                              subtitle: [
+                                theme.kind.label,
+                                widget.theme.isBuiltIn(theme.id) ? '内置' : '自定义',
+                                if (theme is PaletteTheme &&
+                                    theme.palette.author != null)
+                                  theme.palette.author!,
+                              ].join(' · '),
+                              onTap: () =>
+                                  Navigator.of(rowContext).pop(theme.id),
+                            );
+                          },
                         ),
                       ),
                   ],

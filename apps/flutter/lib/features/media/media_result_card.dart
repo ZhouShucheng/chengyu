@@ -99,14 +99,14 @@ class MediaResultCard extends StatelessWidget {
                       children: [
                         PixelBadge(
                           label: kindLabel(plan.kind.name),
-                          icon: Icons.movie_outlined,
+                          icon: t.icons.movie,
                         ),
                         PixelBadge(
                           label: platformLabel(plan.platform),
-                          icon: Icons.public,
+                          icon: t.icons.public,
                         ),
                         if (duration.isNotEmpty)
-                          PixelBadge(label: duration, icon: Icons.schedule),
+                          PixelBadge(label: duration, icon: t.icons.schedule),
                       ],
                     ),
                     SizedBox(height: t.metrics.sm),
@@ -267,7 +267,7 @@ class _ImageTile extends StatelessWidget {
       selected: selected,
       onTap: onTap,
       child: url == null
-          ? Icon(Icons.image_not_supported_outlined, color: t.colors.muted)
+          ? PixelIcon(t.icons.imageBroken, color: t.colors.muted)
           : PixelImage(
               url: url,
               headers: asset.headers,

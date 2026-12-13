@@ -20,8 +20,9 @@ class ToolsPage extends StatelessWidget {
         ),
         SizedBox(height: t.metrics.xl),
         GestureDetector(
-          onTap: () => Navigator.of(context)
-              .push(MaterialPageRoute<void>(builder: (_) => const JsonPage())),
+          onTap: () =>
+              Navigator.of(context)
+                  .push(pixelRoute<void>(context, (_) => const JsonPage())),
           behavior: HitTestBehavior.opaque,
           child: PixelPanel(
             child: Column(
@@ -30,7 +31,7 @@ class ToolsPage extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const PixelIconBox(icon: Icons.data_object),
+                    PixelIconBox(icon: t.icons.dataObject),
                     SizedBox(width: t.metrics.md),
                     Expanded(
                       child: Column(
@@ -45,8 +46,8 @@ class ToolsPage extends StatelessWidget {
                         ],
                       ),
                     ),
-                    Icon(
-                      Icons.chevron_right,
+                    PixelIcon(
+                      t.icons.chevronRight,
                       size: t.metrics.icon,
                       color: t.colors.muted,
                     ),
@@ -72,7 +73,7 @@ class ToolsPage extends StatelessWidget {
             padding: EdgeInsets.all(t.metrics.md + 2),
             child: Row(
               children: [
-                const PixelIconBox(icon: Icons.add, muted: true),
+                PixelIconBox(icon: t.icons.add, muted: true),
                 SizedBox(width: t.metrics.md),
                 Expanded(
                   child: Column(

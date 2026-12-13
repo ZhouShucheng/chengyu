@@ -4,6 +4,7 @@ import '../primitives/pixel_display.dart';
 import '../primitives/pixel_pattern.dart';
 import '../slots/app_slots.dart';
 import '../theme/app_theme.dart';
+import '../theme/theme_icons.dart';
 
 /// 页面骨架：主题底色 + 棋盘背景 + SafeArea。
 ///
@@ -66,7 +67,7 @@ class PixelHeaderAction {
     this.onTap,
   });
 
-  final IconData icon;
+  final ThemeIcon icon;
   final String label;
 
   /// 大于 0 时在右上角显示计数角标（例如未完成下载数）。
@@ -121,7 +122,7 @@ class PixelPageHeader extends StatelessWidget {
           children: [
             if (showBack) ...[
               PixelIconButton(
-                icon: Icons.arrow_back,
+                icon: t.icons.arrowBack,
                 label: '返回',
                 onTap: () => Navigator.of(context).maybePop(),
               ),

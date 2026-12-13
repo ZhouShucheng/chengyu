@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../../capabilities/files/app_files.dart';
 import '../../ui/ui.dart';
@@ -27,18 +28,34 @@ enum AppThemeMode {
 }
 
 class ThemeInstallResult {
-  const ThemeInstallResult.ok(this.message, [this.theme]) : success = true;
+  const ThemeInstallResult.ok(
+    this.message, [
+    this.theme,
+    this.warnings = const [],
+  ]) : success = true;
 
-  const ThemeInstallResult.error(this.message) : success = false, theme = null;
+  const ThemeInstallResult.error(this.message)
+    : success = false,
+      theme = null,
+      warnings = const [];
 
   final bool success;
   final String message;
   final AppTheme? theme;
+  final List<String> warnings;
+}
+
+class _ThemePackage {
+  const _ThemePackage(this.palette, this.resources);
+
+  final ThemePalette palette;
+  final ThemeResources resources;
 }
 
 /// 主题列表、默认模式、当前选择与 `.tooltheme` 导入 / 导出。
 ///
-/// 主题包只包含 [ThemePalette] 色板配置（`theme.json`），不执行任意样式。
+/// 主题包只包含 [ThemePalette] 与 [ThemeResources]：色板、尺寸、圆角、动效、
+/// 图标映射，以及可选的字体 / 背景 / 预览图 / 图标位图；不执行任意样式。
 class ThemeController extends ChangeNotifier {
   ThemeController({required this.files, List<AppTheme>? themes})
     : _builtIn = themes == null ? builtInThemes : List.unmodifiable(themes) {
@@ -58,6 +75,8 @@ class ThemeController extends ChangeNotifier {
   final List<AppTheme> _builtIn;
   final List<AppTheme> _themes = [];
   final List<ThemePalette> _customPalettes = [];
+  final Map<String, ThemeResources> _resources = {};
+  final Set<String> _loadedFonts = {};
 
   AppThemeMode _mode = AppThemeMode.system;
   String? _selectedId;
@@ -112,8 +131,15 @@ class ThemeController extends ChangeNotifier {
           final custom = decoded['custom'];
           if (custom is List) {
             for (final item in custom) {
-              final palette = ThemePalette.fromJson(item);
-              if (palette != null) _addCustom(palette);
+              if (item is! Map) continue;
+              final paletteRaw = item['palette'] is Map
+                  ? item['palette']
+                  : item;
+              final palette = _paletteFromJson(paletteRaw);
+              if (palette == null) continue;
+              _addCustom(palette);
+              final stored = ThemeResources.fromJson(item['resources'] ?? item);
+              _resources[palette.id] = await _readResources(palette.id, stored);
             }
           }
           _mode = AppThemeMode.parse(decoded['mode']);
@@ -133,6 +159,12 @@ class ThemeController extends ChangeNotifier {
       // 主题状态损坏时回到默认主题
     }
     _rebuildThemes();
+    for (final palette in _customPalettes) {
+      await _loadFont(
+        palette,
+        _resources[palette.id] ?? const ThemeResources(),
+      );
+    }
     if (_selectedId != null && _find(_selectedId!) == null) {
       _selectedId = null;
     }
@@ -159,6 +191,10 @@ class ThemeController extends ChangeNotifier {
   Future<void> select(String id) async {
     if (_find(id) == null || _selectedId == id) return;
     _selectedId = id;
+    final theme = _find(id);
+    if (theme is PaletteTheme) {
+      await _loadFont(theme.palette, theme.resources);
+    }
     notifyListeners();
     await _persist();
   }
@@ -176,17 +212,27 @@ class ThemeController extends ChangeNotifier {
       return const ThemeInstallResult.error('主题包超过 32 MB');
     }
     try {
-      ThemePalette? palette;
+      final _ThemePackage? package;
       if (bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4b) {
-        palette = _readZip(bytes);
+        package = _readZip(bytes);
       } else {
         final text = utf8.decode(bytes, allowMalformed: true);
-        palette = ThemePalette.fromJson(jsonDecode(text));
+        final raw = jsonDecode(text);
+        final palette = _paletteFromJson(raw);
+        if (palette == null) {
+          return const ThemeInstallResult.error(
+            '主题格式不正确：需要 theme.json 或合法 JSON',
+          );
+        }
+        package = _ThemePackage(
+          palette,
+          _baseResources(raw) ?? const ThemeResources(),
+        );
       }
-      if (palette == null) {
+      if (package == null) {
         return const ThemeInstallResult.error('主题格式不正确：需要 theme.json 或合法 JSON');
       }
-      return _installPalette(palette);
+      return await _installPalette(package.palette, package.resources);
     } catch (error) {
       return ThemeInstallResult.error('导入失败：$error');
     }
@@ -194,74 +240,211 @@ class ThemeController extends ChangeNotifier {
 
   Future<ThemeInstallResult> installJson(String raw) async {
     try {
-      final palette = ThemePalette.fromJson(jsonDecode(raw.trim()));
+      final decoded = jsonDecode(raw.trim());
+      final palette = _paletteFromJson(decoded);
       if (palette == null) {
         return const ThemeInstallResult.error('主题 JSON 缺少 id / name / colors');
       }
-      return _installPalette(palette);
+      return await _installPalette(
+        palette,
+        _baseResources(decoded) ?? const ThemeResources(),
+      );
     } catch (error) {
       return ThemeInstallResult.error('导入失败：$error');
     }
   }
 
-  ThemeInstallResult _installPalette(ThemePalette palette) {
-    final existing = _customPalettes
-        .where((item) => item.id == palette.id)
-        .firstOrNull;
-    var target = palette;
-    if (existing == null && isBuiltIn(palette.id)) {
-      target = _copyWithId(palette, '${palette.id}-custom');
-    }
-    if (existing != null) {
-      final index = _customPalettes.indexWhere((item) => item.id == palette.id);
+  Future<ThemeInstallResult> _installPalette(
+    ThemePalette palette,
+    ThemeResources resources,
+  ) async {
+    final targetId = isBuiltIn(palette.id)
+        ? '${palette.id}-custom'
+        : palette.id;
+    final target = targetId == palette.id
+        ? palette
+        : _copyWithId(palette, targetId);
+    final index = _customPalettes.indexWhere((item) => item.id == targetId);
+    final existing = index >= 0;
+    if (existing) {
       _customPalettes[index] = target;
     } else {
       _customPalettes.add(target);
     }
+    await _writeResources(target.id, resources);
+    _resources[target.id] = resources;
+    await _loadFont(target, resources);
     _rebuildThemes();
     _selectedId = target.id;
     notifyListeners();
     unawaited(_persist());
-    return ThemeInstallResult.ok(
-      existing == null ? '已导入「${target.name}」' : '已覆盖「${target.name}」',
-      current,
-    );
+    final warnings = _contrastWarnings(target);
+    final baseMessage = existing
+        ? '已覆盖「${target.name}」'
+        : '已导入「${target.name}」';
+    final message = warnings.isEmpty
+        ? baseMessage
+        : '$baseMessage（${warnings.join('、')}）';
+    return ThemeInstallResult.ok(message, current, warnings);
   }
 
   Future<void> uninstall(String id) async {
     final index = _customPalettes.indexWhere((palette) => palette.id == id);
     if (index < 0) return;
     _customPalettes.removeAt(index);
+    _resources.remove(id);
+    try {
+      await files.deleteDir('${await _themesRoot()}/${_safeId(id)}');
+    } catch (_) {
+      // 资源目录清理失败不影响删除主题
+    }
     _rebuildThemes();
     if (_selectedId == id) _selectedId = null;
     notifyListeners();
     await _persist();
   }
 
-  /// 导出指定主题（默认当前生效主题）为 `.tooltheme`（zip，只含 theme.json）。
+  /// 导出指定主题（默认当前生效主题）为 `.tooltheme`（zip，含资源）。
   Future<List<int>> exportBytes({AppTheme? theme}) async {
     final target = theme ?? current;
     final palette = target is PaletteTheme ? target.palette : pixelDarkPalette;
-    final payload = utf8.encode(jsonEncode(palette.toJson()));
+    final resources = target is PaletteTheme
+        ? target.resources
+        : const ThemeResources();
+    final json = palette.toJson()..addAll(resources.toJson());
+    final payload = utf8.encode(jsonEncode(json));
     final archive = Archive()
       ..addFile(ArchiveFile('theme.json', payload.length, payload));
+    void add(String? name, Uint8List? bytes) {
+      if (name == null || bytes == null || bytes.isEmpty) return;
+      archive.addFile(ArchiveFile(name, bytes.length, bytes));
+    }
+
+    add(resources.fontFile, resources.fontBytes);
+    add(resources.backgroundFile, resources.backgroundBytes);
+    add(resources.previewFile, resources.previewBytes);
+    for (final entry in resources.iconBytes.entries) {
+      add(resources.iconFiles[entry.key], entry.value);
+    }
     return ZipEncoder().encode(archive) ?? const [];
   }
 
-  ThemePalette? _readZip(List<int> bytes) {
+  _ThemePackage? _readZip(List<int> bytes) {
     final archive = ZipDecoder().decodeBytes(bytes, verify: true);
-    if (archive.length > 32) return null;
+    if (archive.length > 64) return null;
+    Map? theme;
+    final entries = <String, List<int>>{};
     for (final file in archive) {
       if (!file.isFile) continue;
-      if (file.name != 'theme.json') continue;
+      final name = file.name;
       final content = file.content;
-      if (content is! List<int> || content.length > 2 * 1024 * 1024) {
-        return null;
+      if (content is! List<int>) continue;
+      if (name == 'theme.json') {
+        if (content.length > 2 * 1024 * 1024) return null;
+        final decoded = jsonDecode(utf8.decode(content));
+        if (decoded is Map) theme = decoded;
+      } else if (_safePath(name) != null) {
+        entries[name] = content;
       }
-      final decoded = jsonDecode(utf8.decode(content));
-      return ThemePalette.fromJson(decoded);
+    }
+    if (theme == null) return null;
+    final palette = _paletteFromJson(theme);
+    if (palette == null) return null;
+    return _ThemePackage(
+      palette,
+      _resourcesFromEntries(theme, entries, _baseResources(theme)),
+    );
+  }
+
+  ThemeResources _resourcesFromEntries(
+    Map theme,
+    Map<String, List<int>> entries,
+    ThemeResources? base,
+  ) {
+    String? fileName(Object? value) {
+      if (value is! String) return null;
+      return _safePath(value.trim());
+    }
+
+    final fontFile = fileName(theme['font']) ?? base?.fontFile;
+    final backgroundFile =
+        fileName(theme['background']) ?? base?.backgroundFile;
+    final previewFile =
+        fileName(theme['preview']) ??
+        base?.previewFile ??
+        (entries.containsKey('preview.png')
+            ? 'preview.png'
+            : entries.containsKey('preview.webp')
+            ? 'preview.webp'
+            : null);
+
+    final iconFiles = <String, String>{...?base?.iconFiles};
+    if (theme['iconFiles'] is Map) {
+      (theme['iconFiles'] as Map).forEach((key, value) {
+        final path = fileName(value);
+        if (path != null) iconFiles['$key'] = path;
+      });
+    }
+    for (final name in entries.keys) {
+      final match = RegExp(r'^icons/([A-Za-z0-9_\-]+)\.(png|webp|jpg|jpeg)$')
+          .firstMatch(name);
+      if (match != null) iconFiles[match.group(1)!] = name;
+    }
+
+    Uint8List? bytes(String? name) {
+      if (name == null) return null;
+      final content = entries[name];
+      return content == null ? null : Uint8List.fromList(content);
+    }
+
+    final fontBytes = bytes(fontFile) ?? base?.fontBytes;
+    final backgroundBytes = bytes(backgroundFile) ?? base?.backgroundBytes;
+    final previewBytes = bytes(previewFile) ?? base?.previewBytes;
+    final iconBytes = <String, Uint8List>{...?base?.iconBytes};
+    for (final entry in iconFiles.entries) {
+      final content = bytes(entry.value);
+      if (content != null) iconBytes[entry.key] = content;
+    }
+
+    return ThemeResources(
+      fontFile: fontFile,
+      fontBytes: fontBytes,
+      backgroundFile: backgroundFile,
+      backgroundBytes: backgroundBytes,
+      previewFile: previewFile,
+      previewBytes: previewBytes,
+      iconFiles: iconFiles,
+      iconBytes: iconBytes,
+    );
+  }
+
+  ThemePalette? _paletteFromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final baseId = '${raw['extends'] ?? ''}'.trim();
+    ThemePalette? base;
+    if (baseId.isNotEmpty) {
+      base = _paletteById(baseId);
+      if (base == null) {
+        throw FormatException('extends 指向不存在的主题「$baseId」');
+      }
+    }
+    return ThemePalette.fromJson(raw, base: base);
+  }
+
+  ThemePalette? _paletteById(String id) {
+    for (final theme in [..._builtIn, ..._customPalettes]) {
+      if (theme is PaletteTheme && theme.palette.id == id) {
+        return theme.palette;
+      }
     }
     return null;
+  }
+
+  ThemeResources? _baseResources(Object? raw) {
+    if (raw is! Map) return null;
+    final baseId = '${raw['extends'] ?? ''}'.trim();
+    if (baseId.isEmpty) return null;
+    return _resources[baseId];
   }
 
   ThemePalette _copyWithId(ThemePalette palette, String id) => ThemePalette(
@@ -294,7 +477,117 @@ class ThemeController extends ChangeNotifier {
     kind: palette.kind,
     radius: palette.radius,
     flat: palette.flat,
+    extraColors: palette.extraColors,
+    radii: palette.radii,
+    metrics: palette.metrics,
+    motion: palette.motion,
+    icons: palette.icons,
+    author: palette.author,
+    license: palette.license,
+    source: palette.source,
   );
+
+  /// 对比度只做提示，不阻止导入；用户仍可以选择低对比主题。
+  List<String> _contrastWarnings(ThemePalette palette) {
+    final tokens = buildTokens(palette);
+    double ratio(Color a, Color b) {
+      final la = a.computeLuminance();
+      final lb = b.computeLuminance();
+      final hi = la > lb ? la : lb;
+      final lo = la > lb ? lb : la;
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    final checks = <String, (Color, Color)>{
+      '正文 / 页面': (tokens.colors.text, tokens.colors.page),
+      '次要文字 / 页面': (tokens.colors.muted, tokens.colors.page),
+      '强调色前景': (tokens.colors.onAccent, tokens.colors.accent),
+    };
+    return [
+      for (final entry in checks.entries)
+        if (ratio(entry.value.$1, entry.value.$2) < 2.5) entry.key,
+    ];
+  }
+
+  Future<String> _themesRoot() async => '${await files.supportDir()}/themes';
+
+  String _safeId(String id) => id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+
+  String? _safePath(String value) {
+    if (value.isEmpty || value.startsWith('/') || value.contains('\\')) {
+      return null;
+    }
+    final segments = value.split('/');
+    if (segments.any((segment) => segment.isEmpty || segment == '..')) {
+      return null;
+    }
+    return value;
+  }
+
+  Future<void> _writeResources(String id, ThemeResources resources) async {
+    if (resources.isEmpty) return;
+    final root = '${await _themesRoot()}/${_safeId(id)}';
+    Future<void> write(String? name, Uint8List? bytes) async {
+      if (name == null || bytes == null) return;
+      await files.writeBytes('$root/$name', bytes);
+    }
+
+    await write(resources.fontFile, resources.fontBytes);
+    await write(resources.backgroundFile, resources.backgroundBytes);
+    await write(resources.previewFile, resources.previewBytes);
+    for (final entry in resources.iconBytes.entries) {
+      await write(resources.iconFiles[entry.key], entry.value);
+    }
+  }
+
+  Future<ThemeResources> _readResources(
+    String id,
+    ThemeResources stored,
+  ) async {
+    final binary = files is BinaryAppFiles ? files as BinaryAppFiles : null;
+    if (binary == null) return stored;
+    if (stored.fontFile == null &&
+        stored.backgroundFile == null &&
+        stored.previewFile == null &&
+        stored.iconFiles.isEmpty) {
+      return stored;
+    }
+    final root = '${await _themesRoot()}/${_safeId(id)}';
+    Future<Uint8List?> read(String? name) async {
+      if (name == null) return null;
+      final bytes = await binary.readBytes('$root/$name');
+      return bytes == null ? null : Uint8List.fromList(bytes);
+    }
+
+    final icons = <String, Uint8List>{};
+    for (final entry in stored.iconFiles.entries) {
+      final bytes = await read(entry.value);
+      if (bytes != null) icons[entry.key] = bytes;
+    }
+    return ThemeResources(
+      fontFile: stored.fontFile,
+      fontBytes: await read(stored.fontFile),
+      backgroundFile: stored.backgroundFile,
+      backgroundBytes: await read(stored.backgroundFile),
+      previewFile: stored.previewFile,
+      previewBytes: await read(stored.previewFile),
+      iconFiles: stored.iconFiles,
+      iconBytes: icons,
+    );
+  }
+
+  Future<void> _loadFont(ThemePalette palette, ThemeResources resources) async {
+    final bytes = resources.fontBytes;
+    if (bytes == null || bytes.isEmpty) return;
+    if (!_loadedFonts.add(palette.family)) return;
+    try {
+      final loader = FontLoader(palette.family)
+        ..addFont(Future.value(ByteData.sublistView(bytes)));
+      await loader.load();
+    } catch (_) {
+      _loadedFonts.remove(palette.family);
+    }
+  }
 
   void _addCustom(ThemePalette palette) {
     _customPalettes.removeWhere((item) => item.id == palette.id);
@@ -305,7 +598,14 @@ class ThemeController extends ChangeNotifier {
     _themes
       ..clear()
       ..addAll(_builtIn)
-      ..addAll(_customPalettes.map(PaletteTheme.new));
+      ..addAll(
+        _customPalettes.map(
+          (palette) => PaletteTheme(
+            palette,
+            resources: _resources[palette.id] ?? const ThemeResources(),
+          ),
+        ),
+      );
   }
 
   AppTheme? _find(String id) {
@@ -323,11 +623,18 @@ class ThemeController extends ChangeNotifier {
       await files.writeText(
         await _statePath(),
         jsonEncode({
-          'version': 2,
+          'version': 3,
           'mode': _mode.name,
           'selected': _selectedId,
           'quickButton': _quickButtonVisible,
-          'custom': _customPalettes.map((palette) => palette.toJson()).toList(),
+          'custom': [
+            for (final palette in _customPalettes)
+              {
+                'palette': palette.toJson(),
+                'resources': (_resources[palette.id] ?? const ThemeResources())
+                    .toJson(),
+              },
+          ],
         }),
       );
     } catch (_) {

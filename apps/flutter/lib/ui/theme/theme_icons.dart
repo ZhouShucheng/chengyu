@@ -1,0 +1,255 @@
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
+
+/// 一个可主题化的图标：Material 字形，或主题包里的位图资源。
+class ThemeIcon {
+  const ThemeIcon(this.data, {this.bytes});
+
+  /// 回退 / 默认字形；有 [bytes] 时仍保留，解码失败可回落。
+  final IconData data;
+
+  /// 主题包 `icons/<name>.png|webp|jpg` 的字节；按单色遮罩着色。
+  final Uint8List? bytes;
+
+  bool get isImage => bytes != null;
+
+  ThemeIcon withBytes(Uint8List? value) => ThemeIcon(data, bytes: value);
+}
+
+/// 主题作者可以引用的 Material 图标名。
+///
+/// 键是 `icons` 里的名字（写作 `"check": "done"`），值是 Material 字形。
+/// 这里只收录内置 UI 会用到的图标与常见替代品，避免把整套 Material 图标
+/// 都拉进包；未收录的名字会回退到默认字形。
+const Map<String, IconData> themeIconCatalog = {
+  // 当前 UI 使用
+  'add': Icons.add,
+  'add_link': Icons.add_link,
+  'arrow_back': Icons.arrow_back,
+  'auto_awesome': Icons.auto_awesome,
+  'bookmark_border': Icons.bookmark_border,
+  'bookmarks_outlined': Icons.bookmarks_outlined,
+  'brightness_auto_outlined': Icons.brightness_auto_outlined,
+  'broken_image_outlined': Icons.broken_image_outlined,
+  'check': Icons.check,
+  'check_circle_outline': Icons.check_circle_outline,
+  'chevron_right': Icons.chevron_right,
+  'content_paste': Icons.content_paste,
+  'create_new_folder_outlined': Icons.create_new_folder_outlined,
+  'dark_mode_outlined': Icons.dark_mode_outlined,
+  'data_object': Icons.data_object,
+  'delete_outline': Icons.delete_outline,
+  'delete_sweep_outlined': Icons.delete_sweep_outlined,
+  'download_outlined': Icons.download_outlined,
+  'downloading': Icons.downloading,
+  'drive_file_move_outline': Icons.drive_file_move_outline,
+  'edit_outlined': Icons.edit_outlined,
+  'error_outline': Icons.error_outline,
+  'expand_more': Icons.expand_more,
+  'extension_outlined': Icons.extension_outlined,
+  'file_download_outlined': Icons.file_download_outlined,
+  'file_open_outlined': Icons.file_open_outlined,
+  'file_upload_outlined': Icons.file_upload_outlined,
+  'folder_open': Icons.folder_open,
+  'folder_outlined': Icons.folder_outlined,
+  'handyman_outlined': Icons.handyman_outlined,
+  'hd_outlined': Icons.hd_outlined,
+  'health_and_safety_outlined': Icons.health_and_safety_outlined,
+  'high_quality_outlined': Icons.high_quality_outlined,
+  'history': Icons.history,
+  'history_toggle_off': Icons.history_toggle_off,
+  'image_not_supported_outlined': Icons.image_not_supported_outlined,
+  'image_outlined': Icons.image_outlined,
+  'info_outline': Icons.info_outline,
+  'inbox_outlined': Icons.inbox_outlined,
+  'inventory_2_outlined': Icons.inventory_2_outlined,
+  'light_mode_outlined': Icons.light_mode_outlined,
+  'link': Icons.link,
+  'looks_3_outlined': Icons.looks_3_outlined,
+  'looks_4_outlined': Icons.looks_4_outlined,
+  'looks_one_outlined': Icons.looks_one_outlined,
+  'looks_two_outlined': Icons.looks_two_outlined,
+  'more_horiz': Icons.more_horiz,
+  'more_vert': Icons.more_vert,
+  'movie_outlined': Icons.movie_outlined,
+  'palette_outlined': Icons.palette_outlined,
+  'person_outline': Icons.person_outline,
+  'public': Icons.public,
+  'radio_button_checked': Icons.radio_button_checked,
+  'radio_button_unchecked': Icons.radio_button_unchecked,
+  'remove': Icons.remove,
+  'schedule': Icons.schedule,
+  'sd_outlined': Icons.sd_outlined,
+  'search': Icons.search,
+  'sort_by_alpha': Icons.sort_by_alpha,
+  'tune': Icons.tune,
+
+  // 常见替代
+  'account_circle': Icons.account_circle,
+  'arrow_forward': Icons.arrow_forward,
+  'backup': Icons.backup,
+  'bookmark': Icons.bookmark,
+  'bookmarks': Icons.bookmarks,
+  'build': Icons.build,
+  'cancel': Icons.cancel,
+  'check_box': Icons.check_box,
+  'check_box_outline_blank': Icons.check_box_outline_blank,
+  'chevron_left': Icons.chevron_left,
+  'close': Icons.close,
+  'cloud': Icons.cloud,
+  'cloud_download': Icons.cloud_download,
+  'cloud_upload': Icons.cloud_upload,
+  'code': Icons.code,
+  'content_cut': Icons.content_cut,
+  'delete': Icons.delete,
+  'done': Icons.done,
+  'download': Icons.download,
+  'download_done': Icons.download_done,
+  'edit': Icons.edit,
+  'expand_less': Icons.expand_less,
+  'favorite_border': Icons.favorite_border,
+  'file_copy': Icons.file_copy,
+  'folder': Icons.folder,
+  'grid_view': Icons.grid_view,
+  'home': Icons.home,
+  'indeterminate_check_box': Icons.indeterminate_check_box,
+  'info': Icons.info,
+  'language': Icons.language,
+  'list': Icons.list,
+  'lock': Icons.lock,
+  'menu': Icons.menu,
+  'nights_stay': Icons.nights_stay,
+  'palette': Icons.palette,
+  'pause': Icons.pause,
+  'person': Icons.person,
+  'play_arrow': Icons.play_arrow,
+  'refresh': Icons.refresh,
+  'save': Icons.save,
+  'security': Icons.security,
+  'select_all': Icons.select_all,
+  'settings': Icons.settings,
+  'shield': Icons.shield,
+  'star_border': Icons.star_border,
+  'stop': Icons.stop,
+  'terminal': Icons.terminal,
+  'update': Icons.update,
+  'upload': Icons.upload,
+  'visibility': Icons.visibility,
+  'visibility_off': Icons.visibility_off,
+  'warning': Icons.warning,
+  'wb_sunny': Icons.wb_sunny,
+  'widgets': Icons.widgets,
+};
+
+/// 当前主题的图标表。默认字形就是现在 UI 使用的 Material 图标；
+/// 主题通过 `icons` 映射或 `icons/<name>.png` 资源替换。
+class AppIcons {
+  const AppIcons._(this._overrides, this._bytes);
+
+  static const defaults = AppIcons._(
+    <String, IconData>{},
+    <String, Uint8List>{},
+  );
+
+  final Map<String, IconData> _overrides;
+  final Map<String, Uint8List> _bytes;
+
+  /// 把主题包里的 `icons` 名字和位图字节合成一套图标。
+  factory AppIcons.resolve(
+    Map<String, String> names,
+    Map<String, Uint8List> bytes,
+  ) {
+    final overrides = <String, IconData>{};
+    for (final entry in names.entries) {
+      final data = themeIconCatalog[entry.value];
+      if (data != null) overrides[entry.key] = data;
+    }
+    return AppIcons._(overrides, bytes);
+  }
+
+  ThemeIcon _icon(String name, IconData fallback) =>
+      ThemeIcon(_overrides[name] ?? fallback, bytes: _bytes[name]);
+
+  ThemeIcon get add => _icon('add', Icons.add);
+  ThemeIcon get addLink => _icon('add_link', Icons.add_link);
+  ThemeIcon get arrowBack => _icon('arrow_back', Icons.arrow_back);
+  ThemeIcon get autoAwesome => _icon('auto_awesome', Icons.auto_awesome);
+  ThemeIcon get bookmark => _icon('bookmark_border', Icons.bookmark_border);
+  ThemeIcon get bookmarks =>
+      _icon('bookmarks_outlined', Icons.bookmarks_outlined);
+  ThemeIcon get brightnessAuto =>
+      _icon('brightness_auto_outlined', Icons.brightness_auto_outlined);
+  ThemeIcon get brokenImage =>
+      _icon('broken_image_outlined', Icons.broken_image_outlined);
+  ThemeIcon get check => _icon('check', Icons.check);
+  ThemeIcon get checkCircle =>
+      _icon('check_circle_outline', Icons.check_circle_outline);
+  ThemeIcon get chevronRight => _icon('chevron_right', Icons.chevron_right);
+  ThemeIcon get close => _icon('close', Icons.close);
+  ThemeIcon get contentPaste => _icon('content_paste', Icons.content_paste);
+  ThemeIcon get createFolder =>
+      _icon('create_new_folder_outlined', Icons.create_new_folder_outlined);
+  ThemeIcon get darkMode =>
+      _icon('dark_mode_outlined', Icons.dark_mode_outlined);
+  ThemeIcon get dataObject => _icon('data_object', Icons.data_object);
+  ThemeIcon get delete => _icon('delete_outline', Icons.delete_outline);
+  ThemeIcon get deleteSweep =>
+      _icon('delete_sweep_outlined', Icons.delete_sweep_outlined);
+  ThemeIcon get download => _icon('download_outlined', Icons.download_outlined);
+  ThemeIcon get downloading => _icon('downloading', Icons.downloading);
+  ThemeIcon get move =>
+      _icon('drive_file_move_outline', Icons.drive_file_move_outline);
+  ThemeIcon get edit => _icon('edit_outlined', Icons.edit_outlined);
+  ThemeIcon get error => _icon('error_outline', Icons.error_outline);
+  ThemeIcon get expandMore => _icon('expand_more', Icons.expand_more);
+  ThemeIcon get extension =>
+      _icon('extension_outlined', Icons.extension_outlined);
+  ThemeIcon get fileDownload =>
+      _icon('file_download_outlined', Icons.file_download_outlined);
+  ThemeIcon get fileOpen =>
+      _icon('file_open_outlined', Icons.file_open_outlined);
+  ThemeIcon get fileUpload =>
+      _icon('file_upload_outlined', Icons.file_upload_outlined);
+  ThemeIcon get folder => _icon('folder_outlined', Icons.folder_outlined);
+  ThemeIcon get folderOpen => _icon('folder_open', Icons.folder_open);
+  ThemeIcon get handyman => _icon('handyman_outlined', Icons.handyman_outlined);
+  ThemeIcon get hd => _icon('hd_outlined', Icons.hd_outlined);
+  ThemeIcon get health =>
+      _icon('health_and_safety_outlined', Icons.health_and_safety_outlined);
+  ThemeIcon get highQuality =>
+      _icon('high_quality_outlined', Icons.high_quality_outlined);
+  ThemeIcon get history => _icon('history', Icons.history);
+  ThemeIcon get historyOld =>
+      _icon('history_toggle_off', Icons.history_toggle_off);
+  ThemeIcon get image => _icon('image_outlined', Icons.image_outlined);
+  ThemeIcon get imageBroken =>
+      _icon('image_not_supported_outlined', Icons.image_not_supported_outlined);
+  ThemeIcon get info => _icon('info_outline', Icons.info_outline);
+  ThemeIcon get inbox => _icon('inbox_outlined', Icons.inbox_outlined);
+  ThemeIcon get inventory =>
+      _icon('inventory_2_outlined', Icons.inventory_2_outlined);
+  ThemeIcon get lightMode =>
+      _icon('light_mode_outlined', Icons.light_mode_outlined);
+  ThemeIcon get link => _icon('link', Icons.link);
+  ThemeIcon get looks1 => _icon('looks_one_outlined', Icons.looks_one_outlined);
+  ThemeIcon get looks2 => _icon('looks_two_outlined', Icons.looks_two_outlined);
+  ThemeIcon get looks3 => _icon('looks_3_outlined', Icons.looks_3_outlined);
+  ThemeIcon get looks4 => _icon('looks_4_outlined', Icons.looks_4_outlined);
+  ThemeIcon get more => _icon('more_vert', Icons.more_vert);
+  ThemeIcon get moreHorizontal => _icon('more_horiz', Icons.more_horiz);
+  ThemeIcon get movie => _icon('movie_outlined', Icons.movie_outlined);
+  ThemeIcon get palette => _icon('palette_outlined', Icons.palette_outlined);
+  ThemeIcon get person => _icon('person_outline', Icons.person_outline);
+  ThemeIcon get public => _icon('public', Icons.public);
+  ThemeIcon get radioOn =>
+      _icon('radio_button_checked', Icons.radio_button_checked);
+  ThemeIcon get radioOff =>
+      _icon('radio_button_unchecked', Icons.radio_button_unchecked);
+  ThemeIcon get remove => _icon('remove', Icons.remove);
+  ThemeIcon get schedule => _icon('schedule', Icons.schedule);
+  ThemeIcon get sd => _icon('sd_outlined', Icons.sd_outlined);
+  ThemeIcon get search => _icon('search', Icons.search);
+  ThemeIcon get sort => _icon('sort_by_alpha', Icons.sort_by_alpha);
+  ThemeIcon get tune => _icon('tune', Icons.tune);
+}

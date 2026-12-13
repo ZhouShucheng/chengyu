@@ -29,10 +29,10 @@ class PixelPanel extends StatelessWidget {
       child: child,
     );
     return Container(
-      clipBehavior: t.metrics.borderRadius == null ? Clip.none : Clip.antiAlias,
+      clipBehavior: t.metrics.panelRadius == null ? Clip.none : Clip.antiAlias,
       decoration: BoxDecoration(
         color: t.colors.panel,
-        borderRadius: t.metrics.borderRadius,
+        borderRadius: t.metrics.panelRadius,
         border: Border.all(color: t.colors.frame, width: t.metrics.border),
         boxShadow: shadow && !t.metrics.flat
             ? [
@@ -80,10 +80,10 @@ class PixelWell extends StatelessWidget {
       child: child,
     );
     return Container(
-      clipBehavior: t.metrics.borderRadius == null ? Clip.none : Clip.antiAlias,
+      clipBehavior: t.metrics.fieldRadius == null ? Clip.none : Clip.antiAlias,
       decoration: BoxDecoration(
         color: t.metrics.flat ? t.colors.field : null,
-        borderRadius: t.metrics.borderRadius,
+        borderRadius: t.metrics.fieldRadius,
         border: Border.all(color: t.colors.frame, width: t.metrics.border),
         boxShadow: t.metrics.flat
             ? null
@@ -122,7 +122,7 @@ class DashedBox extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: t.colors.sunk,
-          borderRadius: t.metrics.borderRadius,
+          borderRadius: t.metrics.panelRadius,
           border: Border.all(color: t.colors.frame, width: t.metrics.border),
         ),
         child: child,

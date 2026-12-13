@@ -1,13 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../primitives/pixel_icon.dart';
 import '../primitives/pixel_pattern.dart';
 import '../theme/app_theme.dart';
+import '../theme/theme_icons.dart';
 
 /// 底部标签项。
 class PixelTabItem {
   const PixelTabItem({required this.icon, required this.label});
 
-  final IconData icon;
+  final ThemeIcon icon;
   final String label;
 }
 
@@ -49,9 +51,11 @@ class PixelTabBar extends StatelessWidget {
                           ? (t.metrics.flat
                                 ? BoxDecoration(
                                     color: t.colors.shade,
-                                    borderRadius: BorderRadius.circular(
-                                      t.metrics.buttonHeight / 2,
-                                    ),
+                                    borderRadius:
+                                        t.metrics.buttonRadius ??
+                                        BorderRadius.circular(
+                                          t.metrics.buttonHeight / 2,
+                                        ),
                                   )
                                 : BoxDecoration(
                                     border: Border.all(
@@ -63,7 +67,7 @@ class PixelTabBar extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
+                          PixelIcon(
                             items[i].icon,
                             size: t.metrics.icon + 2,
                             color: i == index
@@ -128,7 +132,7 @@ class PixelFloatingButton extends StatelessWidget {
     required this.onTap,
   });
 
-  final IconData icon;
+  final ThemeIcon icon;
   final String label;
   final VoidCallback onTap;
 
@@ -152,7 +156,11 @@ class PixelFloatingButton extends StatelessWidget {
                 : null,
             border: Border.all(color: t.colors.page, width: t.metrics.border),
           ),
-          child: Icon(icon, size: t.metrics.icon + 2, color: t.colors.onAccent),
+          child: PixelIcon(
+            icon,
+            size: t.metrics.icon + 2,
+            color: t.colors.onAccent,
+          ),
         ),
       ),
     );

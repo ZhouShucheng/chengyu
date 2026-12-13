@@ -38,7 +38,7 @@ Scaffold(
 - **业务 / 页面只负责组合**：页面写 `PixelPageHeader(title: '解析')`，不关心标题多大、
   什么颜色、有没有投影。
 - **组件只读 token**：组件内部写 `t.type.display` / `t.colors.text`，不出现具体色值。
-- **主题只提供 token 值**：换肤 = 换一套 `ThemePalette`，所有组件自动跟着变。
+- **主题只提供 token 值与受控资源**：换肤 = 换一套 `ThemePalette`，所有组件自动跟着变。
 - **扩展点只追加、不替换**：需要在结果卡底部加按钮，用插槽注入，而不是改组件源码。
 
 ## 1. 目录：一个 UI 根，内部分层
@@ -71,7 +71,7 @@ lib/features/                             # 业务功能：页面 + 功能专用
 lib/core/                                 # 领域纯函数：bookmarks / json / media plan
 lib/app/app_shell.dart                    # 四个 tab 的外壳
 lib/app/app_extensions.dart               # 内置模块向插槽注册的位置
-lib/features/themes/theme_controller.dart # 当前主题、安装 / 导出 / 删除、持久化
+lib/features/themes/theme_controller.dart # 当前主题、导入 / 导出 / 删除、持久化
 ```
 
 为什么这样放（参照 DSH，但不照搬）：
@@ -88,15 +88,15 @@ lib/features/themes/theme_controller.dart # 当前主题、安装 / 导出 / 删
 
 职责边界：
 
-| 层              | 可以做                             | 不可以做                          |
-| --------------- | ---------------------------------- | --------------------------------- |
-| `ui/theme`      | 定义 token、色板、主题推导         | 依赖组件、页面、业务状态          |
-| `ui/primitives` | 布局、样式、交互、动效             | import `components` / `features`  |
-| `ui/components` | 组合原子组件，提供页面骨架与交互壳 | import `features`、读写业务数据   |
-| `ui/slots`      | 定义插槽与注入点                   | import 任何 UI 组件或业务代码     |
-| `features`      | 业务状态、数据转换、组合组件       | 写死颜色 / 字号 / 间距 / 动效时长 |
-| `app`           | 组装 tab、注入主题与插槽           | 在 tab 内部复制页面结构           |
-| 主题包（JSON）  | 提供色板与少量密度参数             | 执行代码、改布局、注入插槽        |
+| 层              | 可以做                                         | 不可以做                          |
+| --------------- | ---------------------------------------------- | --------------------------------- |
+| `ui/theme`      | 定义 token、色板、主题推导                     | 依赖组件、页面、业务状态          |
+| `ui/primitives` | 布局、样式、交互、动效                         | import `components` / `features`  |
+| `ui/components` | 组合原子组件，提供页面骨架与交互壳             | import `features`、读写业务数据   |
+| `ui/slots`      | 定义插槽与注入点                               | import 任何 UI 组件或业务代码     |
+| `features`      | 业务状态、数据转换、组合组件                   | 写死颜色 / 字号 / 间距 / 动效时长 |
+| `app`           | 组装 tab、注入主题与插槽                       | 在 tab 内部复制页面结构           |
+| 主题包（JSON）  | 提供色板 / 尺寸 / 圆角 / 动效 / 图标与受控资源 | 执行代码、改布局、注入插槽        |
 
 功能层只从 `lib/ui/ui.dart` 导入设计系统；直接 import `ui/primitives/...` 会在
 `design_system_test.dart` 的护栏里失败。
@@ -110,15 +110,16 @@ PixelPanel(child: ...);          // 内边距用 t.metrics.panelPadding
 PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 ```
 
-`ThemeTokens` 分五组：
+`ThemeTokens` 分六组：
 
-| 组         | 内容                                                                                                   |
-| ---------- | ------------------------------------------------------------------------------------------------------ |
-| `colors`   | 页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 输入框 / 焦点；`onAccent` 由强调色亮度自动推导 |
-| `type`     | 字体族与 display / heading / body / caption / label / button / micro                                   |
-| `metrics`  | 描边、硬投影、间距阶梯、控件尺寸、面板与输入框内边距、动效外的尺寸                                     |
-| `patterns` | 页面 / 面板 / 凹陷 / 输入框的底纹                                                                      |
-| `motion`   | fast / base / slow 时长、standard / emphasized 曲线、toast 停留时长                                    |
+| 组         | 内容                                                                                                                                      |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `colors`   | 页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 输入框 / 焦点 / 禁用 / 遮罩 / 选择 / 滚动条 / 分隔线；`onAccent` 由强调色亮度推导 |
+| `type`     | 字体族与 display / heading / body / caption / label / button / micro                                                                      |
+| `metrics`  | 描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度                                                                            |
+| `patterns` | 页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图                                                                                   |
+| `motion`   | fast / base / slow / toast 时长、standard / emphasized 曲线                                                                               |
+| `icons`    | 每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图                                                                                 |
 
 硬规则（`test/widgets/design_system_test.dart` 静态扫描，违反即失败）：
 
@@ -127,6 +128,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 - 不出现 `TextStyle(...)` 与字面量 `fontSize: 12`
 - 不出现 `EdgeInsets.all(14)` 这类字面量间距；内边距必须来自 `t.metrics`
 - 组件不写死 `Duration(milliseconds: ...)`，动效用 `t.motion`
+- 不直接写 `Icons.x`；用 `t.icons.x` / `PixelIcon`，主题才能替换图标
 - 页面不自己拼 `Scaffold`，统一用 `PixelPage`
 - 新视觉属性不能只写在组件里：必须进 token，或写进 `theme-rules.md` 的
   「明确不可主题化」清单
@@ -201,15 +203,18 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 
 - 插槽只负责「放在哪」；注入的 widget 同样必须只用 token
 - 插槽不能替换标题、主按钮、列表行等核心结构，只能追加
-- 主题包是纯 JSON，**不能**注入代码；插槽只给内置功能模块与后续插件用
+- 主题包不能注入代码；插槽只给内置功能模块与后续插件用
 - 没有注册时插槽返回零高度，页面行为与没有插槽完全一致
 
 ## 5. 动效 token
 
 - 时长与曲线只在 `ThemeTokens.motion`：`fast` / `base` / `slow`、`standard` /
   `emphasized`、`toast`
-- 主题可以调整动效节奏，但不能让组件依赖布局动画；进度条、按钮按压、轻提示已经接入
-- 复杂动画（下载进度、页面切换）仍由组件内部实现，主题只改时长 token
+- 主题包用 `motion` 覆盖：`fast` / `base` / `slow` / `toast` 是毫秒数，
+  `standard` / `emphasized` 是曲线名（`linear` / `easeOutCubic` / `easeOutBack` 等）
+- 已接入：页面路由（`pixelRoute`）、对话框淡入缩放、底部动作表滑入、按钮按压、
+  进度条、轻提示停留
+- 主题只能改节奏，不能让组件依赖布局动画；不能执行 Ticker / 自定义绘制代码
 - 不引入 Lottie / WebGL 等额外运行时；需要时先按依赖策略报批
 
 ## 6. 系统层跟随主题
@@ -245,9 +250,8 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 - 主题设置页：只保留当前主题、新建 / 导入 / 导出 / 删除
 - 切换主题弹窗：一行「内置 / 自定义 / 日间 / 夜间」筛选 + 主题列表，外观页与
   主题设置页共用
-- 所有主题共享同一套排版 / 间距规则，只改色板与少量密度参数（`cell` / `border` /
-  `shadow` / `dense` / `mode` / `radius` / `flat` / `fontScale`）；`dense` 与
-  `fontScale` 只缩放字号，间距与控件尺寸当前不可覆盖
+- 所有主题共享同一套组件结构与交互，换肤可改色板、`metrics` / `radii` / `motion` /
+  `icons`、字体与资源；布局结构本身不可由主题改变
 - 主题不能执行任意 CSS / JS / Dart；页面不解析表达式，只读 token
 - `family` 可指定字体族：像素主题用内置 `FusionPixel`；浅色 / 深色用 `sans-serif`
   跟随系统无衬线字体。主题包不携带字体文件，系统没有的字体名会回退
@@ -259,7 +263,7 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 | 入口       | 位置                                                | 作用                                              |
 | ---------- | --------------------------------------------------- | ------------------------------------------------- |
 | 令牌层     | `ThemePalette` → `buildTokens`                      | 主题作者只需提供色板 / 密度参数，组件不改         |
-| 运行时安装 | `ThemeController.installJson` / `installBytes`      | 导入 `.tooltheme`（JSON 或 zip），立即生效        |
+| 运行时导入 | `ThemeController.installJson` / `installBytes`      | 导入 `.tooltheme`（JSON 或 zip），立即生效        |
 | 切换       | `ThemeController.select` / `setMode` / `useDefault` | 显式选主题、跟随系统 / 日间 / 夜间、回到默认      |
 | 全局应用   | `AppThemeScope`                                     | 把当前主题挂到 widget 树，页面读 `context.tokens` |
 | 追加 UI    | `AppUiSlots` / `AppSlot`                            | 功能模块追加组件，不改主题与核心结构              |
@@ -270,25 +274,48 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 要做到 DSH 那样只覆盖强调色并继承其余值，需要增加 `extends: "<内置主题 id>"` + 局部
 `colors` 的合并逻辑，暂未实现。
 
-### 色板字段
+### 色板与参数
 
 `ThemePalette` 是主题包与内置主题共用的唯一输入：
 
-| 分组 | 字段                                                                                  |
-| ---- | ------------------------------------------------------------------------------------- |
-| 页面 | `page` / `pageDot` / `panel` / `panelDot` / `sunk` / `sunkDot` / `field` / `fieldDot` |
-| 线性 | `frame` / `shade` / `focus`                                                           |
-| 强调 | `accent` / `accentDark` / `success` / `danger`                                        |
-| 文本 | `text` / `muted` / `label`                                                            |
-| 密度 | `family` / `cell` / `border` / `shadow` / `dense` / `fontScale` / `radius` / `flat`   |
-| 分类 | `mode`：只能是「日间」或「夜间」；缺失或空值按「日间」                                |
+| 分组     | 字段                                                                                      |
+| -------- | ----------------------------------------------------------------------------------------- |
+| 页面     | `page` / `pageDot` / `panel` / `panelDot` / `sunk` / `sunkDot` / `field` / `fieldDot`     |
+| 线性     | `frame` / `shade` / `focus`                                                               |
+| 强调     | `accent` / `accentDark` / `success` / `danger`                                            |
+| 文本     | `text` / `muted` / `label`                                                                |
+| 额外颜色 | `disabled` / `overlay` / `selection` / `scrollbar` / `divider`（可选，缺失时推导）        |
+| 密度     | `family` / `cell` / `border` / `shadow` / `dense` / `fontScale` / `radius` / `flat`       |
+| 分类圆角 | `radii`：`panel` / `button` / `field` / `dialog` / `thumb` / `chip` / `segment` / `badge` |
+| 尺寸覆盖 | `metrics`：标量字段用数字，`pagePadding` / `wellPadding` 用四元数组                       |
+| 动效     | `motion`：`fast` / `base` / `slow` / `toast` + 曲线名                                     |
+| 图标     | `icons`：默认图标名 → `themeIconCatalog` 中的 Material 图标名                             |
+| 元数据   | `author` / `license` / `source`                                                           |
+| 继承     | `extends`：基础主题 id；缺失字段全部继承                                                  |
 
-`buildTokens` 由这些字段推导 `AppType`、`AppMetrics`、`AppPatterns` 与 `AppMotion`；
-新增内置主题只需增加一个 `ThemePalette` 常量。
+`buildTokens` 由这些字段推导 `AppType`、`AppMetrics`、`AppPatterns`、`AppMotion`
+与 `AppIcons`。尺寸、圆角、动效、图标都有默认值，旧主题包不写这些字段仍可导入。
+
+### 图标目录
+
+- 页面与组件只读 `ThemeTokens.icons`，通过 `PixelIcon` 渲染；不允许直接写 `Icons.x`
+- `theme.json` 的 `icons` 用「默认图标名 → `themeIconCatalog` 中的名字」替换字形，
+  例如 `{"check": "done", "folder_outlined": "folder"}`
+- zip 里的 `icons/<默认图标名>.png|webp|jpg` 自动作为位图图标；位图按主题色着色，
+  应使用透明背景的单色图
+- `themeIconCatalog` 是白名单，未收录的名字回退默认字形；不支持 SVG
 
 ### `.tooltheme` 格式
 
-`.tooltheme` 是 zip，只允许 `theme.json`（当前不打包字体与预览图）：
+`.tooltheme` 是 zip：必须有 `theme.json`，可选 `fonts/`、`backgrounds/`、
+`icons/` 与预览图。单包上限 32 MB、最多 64 个条目；只接受以下资源类型：
+
+| 资源     | `theme.json` 字段 | 文件位置                      |
+| -------- | ----------------- | ----------------------------- |
+| 字体     | `font`            | `.ttf` / `.otf`               |
+| 页面背景 | `background`      | `.png` / `.webp` / `.jpg`     |
+| 预览图   | `preview`         | `.png` / `.webp` / `.jpg`     |
+| 图标位图 | `iconFiles`       | `icons/<默认图标名>.<扩展名>` |
 
 ```json
 {
@@ -296,70 +323,80 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
   "format": "toolbox-theme",
   "id": "my-theme",
   "name": "我的主题",
-  "family": "FusionPixel",
-  "cell": 8,
-  "border": 2,
-  "shadow": 4,
-  "dense": false,
-  "fontScale": 1,
+  "extends": "light",
+  "family": "MyFont",
+  "font": "fonts/my.ttf",
+  "background": "backgrounds/page.webp",
+  "preview": "preview.png",
   "mode": "日间",
-  "radius": 0,
-  "flat": false,
-  "colors": {
-    "page": "#000000",
-    "pageDot": "#0F0F19",
-    "panel": "#14141D",
-    "panelDot": "#1A1A26",
-    "sunk": "#0B0B12",
-    "sunkDot": "#14141F",
-    "frame": "#6A6A99",
-    "shade": "#26263C",
-    "accent": "#FFD23F",
-    "accentDark": "#F4C437",
-    "success": "#5CFF8F",
-    "danger": "#FF5A5F",
-    "text": "#DCDCF0",
-    "muted": "#8E8EA8",
-    "label": "#B4B4CC",
-    "field": "#20202E",
-    "fieldDot": "#272738",
-    "focus": "#38E8FF"
-  }
+  "colors": { "accent": "#FF0000", "disabled": "#8A8F99" },
+  "metrics": {
+    "buttonHeight": 44,
+    "pagePadding": [16, 24, 20, 120],
+    "panelPadding": 14
+  },
+  "radii": { "panel": 6, "button": 14, "chip": 2 },
+  "motion": {
+    "fast": 90,
+    "base": 200,
+    "slow": 320,
+    "toast": 3000,
+    "standard": "easeOutCubic",
+    "emphasized": "easeOutBack"
+  },
+  "icons": { "check": "done", "folder_outlined": "folder" },
+  "iconFiles": { "check": "icons/check.png" },
+  "author": "作者",
+  "license": "CC BY 4.0",
+  "source": "https://example.com/theme"
 }
 ```
 
 规则：
 
 - 颜色只接受 `#RRGGBB` / `#AARRGGBB`
-- `id` / `name` / `colors` 必填；缺字段整包拒绝
+- `extends` 存在时，`colors` 可只写要覆盖的键；其余颜色、尺寸、圆角、动效、图标与
+  资源继承基础主题。没有 `extends` 时 18 个基础颜色必填
 - `mode` 只接受「日间」或「夜间」；没有该字段或值为空时按「日间」处理，其他值整包
   拒绝
-- `radius > 0` 且 `flat: true` 时关闭棋盘格、像素括角与硬投影，使用圆角扁平外观
-  （浅色 / 深色主题即如此）；像素主题保持 `radius: 0 / flat: false`
-- `family` 是字体族：像素主题用内置 `FusionPixel`；浅色 / 深色用 `sans-serif`
-  跟随系统无衬线字体，并通过 `fontScale: 1.15` 放大字号，接近 DeepSeek Android
-- `fontScale` 只影响字号比例，不改变布局
-- 安装时若 id 与内置主题冲突，自动改成 `<id>-custom`，避免遮蔽内置主题
-- 同 id 再次安装视为覆盖
-- 压缩包上限 32 MB；只解压 `theme.json`，不接受路径穿越
-- 也可以直接粘贴上面的 JSON 安装
+- `metrics` 的键与 `AppMetrics` 同名；`pagePadding` / `wellPadding` 用
+  `[left, top, right, bottom]` 四元数组，其他键用数字
+- `radii` 支持 `panel` / `button` / `field` / `dialog` / `thumb` / `chip` /
+  `segment` / `badge`，未写的分类回落到 `radius`
+- `motion` 的时长单位是毫秒；曲线名见 `palette_theme.dart` 的 `_parseCurve`
+- `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标。位图图标会按主题色
+  着色，应使用透明背景的单色图
+- `font` 存在时建议同时给 `family` 一个唯一名称；字体用 `FontLoader` 在导入 /
+  选中时注册。缺字体或注册失败时回退系统字体
+- 预览图显示在切换主题弹窗；背景图铺满页面，有背景图时不再画棋盘格
+- 资源路径必须是相对路径，不能有 `..`、绝对路径或反斜杠
+- 导入时若 id 与内置主题冲突，自动改成 `<id>-custom`，避免遮蔽内置主题
+- 同 id 再次导入视为覆盖
+- 导入时会做基本对比度检查（正文 / 页面、次要文字 / 页面、强调色前景），低于 2.5
+  只提示，不阻止导入
+- 也可以直接粘贴 JSON 导入；JSON 不能携带资源文件
+- 导出会重新打包当前主题的 `theme.json` 与资源文件
 
-### 安装 / 导出 / 删除
+### 导入 / 导出 / 删除
 
 - 导入：设置页「导入」选择 `.tooltheme`，或「新建」粘贴 JSON
 - 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」；保存失败时保留提示
 - 删除：只允许删除自定义主题；删除当前主题会回到当前默认模式解析
-- 状态写在 `<support>/themes.json`：`{ version: 2, mode, selected, quickButton, custom: [palette…] }`，
-  兼容 v1 状态文件的 `current` 字段
+- 状态写在 `<support>/themes.json`：`{ version: 3, mode, selected, quickButton, custom: [{ palette, resources }…] }`；
+  兼容 v2 的纯 palette 条目与 v1 的 `current` 字段
 
 ## 8. 新增主题时的检查清单
 
-1. 新建 `ThemePalette` 常量（或写 `theme.json`），填色板与密度参数，并标注
-   `mode`（日间 / 夜间）
-2. 切到该主题，检查四个 tab、对话框、底部动作表、空状态、通知文案
-3. 运行 `flutter test test/widgets/design_system_test.dart`，确认没有写死样式
-4. 真机检查浅色主题下的对比度与禁用态
-5. 补 golden 只在视觉结构变化时做；单纯换色不复制整套基线
+1. 新建 `ThemePalette` 常量（或写 `theme.json`），至少填 18 个基础颜色并标注
+   `mode`（日间 / 夜间）；只想改几项时用 `extends` 继承内置主题
+2. 按需覆盖 `metrics` / `radii` / `motion` / `icons`；需要资源时在 zip 里放
+   `font` / `background` / `preview` / `icons/`
+3. 切到该主题，检查四个 tab、页面过渡、对话框、底部动作表、空状态、图标与通知颜色
+4. 资源主题检查：字体是否生效、背景图是否铺满、预览图是否出现在切换弹窗、
+   位图图标是否按主题色着色
+5. 运行 `flutter test test/widgets/design_system_test.dart`，确认没有写死样式或图标
+6. 真机检查浅色主题下的对比度、禁用态、系统栏与键盘
+7. 补 golden 只在视觉结构变化时做；单纯换色不复制整套基线
 
 ## 9. 新增页面 / 组件时的检查清单
 
@@ -375,13 +412,14 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 8. 需要「在固定位置追加功能」时加插槽，不要改页面源码里的固定动作
 9. 跑 `dart format`、`flutter analyze`、`flutter test`、`flutter build web`
 
-## 10. 未做
+## 10. 未做 / 边界
 
-- 图标包 `ThemeIcons`：当前仍是 79 处直接 `Icons.x`
-- 动效进主题包：`AppMotion` 固定，`theme.json` 没有 motion 字段
-- 间距 / 控件尺寸逐个 token 化：当前只有 `dense` 整体缩放
-- 部分 token 继承（`extends`）：`.tooltheme` 仍需完整色板
-- 字体全局表与引用计数（主题包携带字体）
-- 预览图、AI 提示词、主题编辑器
+- Android / iOS 启动画面与应用图标只能跟随系统日夜，不跟应用内主题
+- 通知小图标 artwork 固定；主题只能改通知颜色
+- 图标位图只支持 PNG / WebP / JPG，不支持 SVG；位图按单色遮罩着色
+- 文字行高 / 字重 / 字距仍由 `AppType` 统一推导，不能按文本角色单独覆盖
+- 主题不能做元素级 CSS / 布局微调；这是有意的安全边界
+- 主题编辑器、AI 提示词、主题商店尚未实现
+- Web 没有应用目录时，主题资源只在当前会话有效；持久化在 Phase 7 处理
+- 同一 `family` 的两个自定义字体只加载第一份；主题包应使用唯一字体族名
 - 插槽的运行时开关（当前由 `app_extensions.dart` 静态注册）
-- 主题包的授权信息与来源记录

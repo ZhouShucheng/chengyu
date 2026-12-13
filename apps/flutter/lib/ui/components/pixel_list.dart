@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../primitives/pixel_icon.dart';
 import '../theme/app_theme.dart';
+import '../theme/theme_icons.dart';
 
 /// 列表行的通用骨架：前导（复选框 / 缩略图）、图标、标题 + 副标题、尾部。
 ///
@@ -26,7 +28,7 @@ class PixelListRow extends StatelessWidget {
 
   /// 副标题下方的补充内容（例如历史记录的原始链接）。
   final Widget? detail;
-  final IconData? icon;
+  final ThemeIcon? icon;
 
   /// 不传时用强调色；历史记录按成功 / 失败区分。
   final Color? iconColor;
@@ -53,7 +55,11 @@ class PixelListRow extends StatelessWidget {
         ],
         if (avatar != null) ...[avatar!, SizedBox(width: t.metrics.md)],
         if (avatar == null && icon != null) ...[
-          Icon(icon, size: t.metrics.icon, color: iconColor ?? t.colors.accent),
+          PixelIcon(
+            icon!,
+            size: t.metrics.icon,
+            color: iconColor ?? t.colors.accent,
+          ),
           SizedBox(width: t.metrics.md),
         ],
         Expanded(
@@ -86,10 +92,13 @@ class PixelListRow extends StatelessWidget {
       ],
     );
     if (onTap == null) {
-      return Opacity(opacity: enabled ? 1 : 0.6, child: row);
+      return Opacity(
+        opacity: enabled ? 1 : t.metrics.disabledOpacity,
+        child: row,
+      );
     }
     return Opacity(
-      opacity: enabled ? 1 : 0.6,
+      opacity: enabled ? 1 : t.metrics.disabledOpacity,
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
@@ -122,7 +131,7 @@ class PixelListTile extends StatelessWidget {
       decoration: last
           ? null
           : BoxDecoration(
-              border: Border(bottom: BorderSide(color: t.colors.shade)),
+              border: Border(bottom: BorderSide(color: t.colors.divider)),
             ),
       child: child,
     );

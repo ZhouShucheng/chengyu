@@ -47,7 +47,7 @@ class _ParseHistoryPageState extends State<ParseHistoryPage> {
               ),
               SizedBox(height: t.metrics.lg + 2),
               if (entries.isEmpty)
-                PixelEmptyState(icon: Icons.history, message: '还没有解析记录。')
+                PixelEmptyState(icon: t.icons.history, message: '还没有解析记录。')
               else
                 PixelPanel(
                   child: Column(

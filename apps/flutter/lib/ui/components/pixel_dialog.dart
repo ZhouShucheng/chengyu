@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import '../primitives/pixel_controls.dart';
+import '../primitives/pixel_icon.dart';
 import '../primitives/pixel_panel.dart';
+import '../theme/theme_icons.dart';
 
 /// 对话框动作。`value` 为 null 表示「取消 / 关闭」。
 class PixelDialogAction<T> {
@@ -36,33 +38,56 @@ Future<T?> showPixelDialog<T>({
   WidgetBuilder? body,
   List<PixelDialogAction<T>> actions = const [],
 }) {
-  return showDialog<T>(
+  final t = context.tokens;
+  return showGeneralDialog<T>(
     context: context,
-    builder: (dialogContext) {
-      final t = dialogContext.tokens;
+    barrierDismissible: true,
+    barrierLabel: title,
+    barrierColor: t.colors.overlay,
+    transitionDuration: t.motion.fast,
+    pageBuilder: (dialogContext, _, _) {
+      final tokens = dialogContext.tokens;
       return Dialog(
-        backgroundColor: t.colors.panel,
-        insetPadding: EdgeInsets.all(t.metrics.lg),
+        backgroundColor: tokens.colors.panel,
+        insetPadding: EdgeInsets.all(tokens.metrics.lg),
+        shape: RoundedRectangleBorder(
+          borderRadius: tokens.metrics.dialogRadius ?? BorderRadius.zero,
+        ),
         child: PixelPanel(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: t.type.heading),
+              Text(title, style: tokens.type.heading),
               if (subtitle != null) ...[
-                SizedBox(height: t.metrics.sm),
-                Text(subtitle, style: t.type.caption),
+                SizedBox(height: tokens.metrics.sm),
+                Text(subtitle, style: tokens.type.caption),
               ],
               if (body != null) ...[
-                SizedBox(height: t.metrics.md),
+                SizedBox(height: tokens.metrics.md),
                 Flexible(child: Builder(builder: body)),
               ],
               if (actions.isNotEmpty) ...[
-                SizedBox(height: t.metrics.md),
+                SizedBox(height: tokens.metrics.md),
                 _DialogActions<T>(actions: actions),
               ],
             ],
           ),
+        ),
+      );
+    },
+    transitionBuilder: (dialogContext, animation, _, child) {
+      final tokens = dialogContext.tokens;
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: tokens.motion.standard,
+        reverseCurve: tokens.motion.standard.flipped,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.98, end: 1).animate(curved),
+          child: child,
         ),
       );
     },
@@ -238,7 +263,7 @@ class PixelSheetAction<T> {
     this.danger = false,
   });
 
-  final IconData icon;
+  final ThemeIcon icon;
   final String label;
   final T value;
   final bool danger;
@@ -250,61 +275,90 @@ Future<T?> showPixelActionSheet<T>({
   required List<PixelSheetAction<T>> actions,
   String? title,
 }) {
-  return showModalBottomSheet<T>(
+  final base = context.tokens;
+  return showGeneralDialog<T>(
     context: context,
-    backgroundColor: context.tokens.colors.panel,
-    builder: (sheetContext) {
+    barrierDismissible: true,
+    barrierLabel: title ?? '关闭',
+    barrierColor: base.colors.overlay,
+    transitionDuration: base.motion.base,
+    pageBuilder: (sheetContext, _, _) {
       final t = sheetContext.tokens;
-      return SafeArea(
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: t.metrics.md),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (title != null)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    t.metrics.lg,
-                    t.metrics.xs,
-                    t.metrics.lg,
-                    t.metrics.sm,
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(title, style: t.type.label),
-                  ),
-                ),
-              for (final action in actions)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => Navigator.of(sheetContext).pop(action.value),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: t.metrics.lg,
-                      vertical: t.metrics.md - 2,
+      return Align(
+        alignment: Alignment.bottomCenter,
+        child: Material(
+          color: t.colors.panel,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: t.metrics.md),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (title != null)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        t.metrics.lg,
+                        t.metrics.xs,
+                        t.metrics.lg,
+                        t.metrics.sm,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(title, style: t.type.label),
+                      ),
                     ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          action.icon,
-                          size: t.metrics.icon,
-                          color: action.danger
-                              ? t.colors.danger
-                              : t.colors.label,
+                  for (final action in actions)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => Navigator.of(sheetContext).pop(action.value),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: t.metrics.lg,
+                          vertical: t.metrics.md - 2,
                         ),
-                        SizedBox(width: t.metrics.md),
-                        Text(
-                          action.label,
-                          style: action.danger
-                              ? t.type.body.copyWith(color: t.colors.danger)
-                              : t.type.body,
+                        child: Row(
+                          children: [
+                            PixelIcon(
+                              action.icon,
+                              size: t.metrics.icon,
+                              color: action.danger
+                                  ? t.colors.danger
+                                  : t.colors.label,
+                            ),
+                            SizedBox(width: t.metrics.md),
+                            Text(
+                              action.label,
+                              style: action.danger
+                                  ? t.type.body.copyWith(color: t.colors.danger)
+                                  : t.type.body,
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
+        ),
+      );
+    },
+    transitionBuilder: (sheetContext, animation, _, child) {
+      final t = sheetContext.tokens;
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: t.motion.standard,
+        reverseCurve: t.motion.standard.flipped,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 1),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
         ),
       );
     },

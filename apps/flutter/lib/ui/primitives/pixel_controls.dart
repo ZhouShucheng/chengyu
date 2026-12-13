@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'pixel_icon.dart';
+
 import '../theme/app_theme.dart';
+import '../theme/theme_icons.dart';
 import 'pixel_panel.dart';
 
 /// 分段控件：带图标的选项，选中项底色更亮。
@@ -12,7 +15,7 @@ class PixelSegmented extends StatelessWidget {
     required this.onChanged,
   });
 
-  final List<({IconData icon, String label})> options;
+  final List<({ThemeIcon icon, String label})> options;
 
   /// 选中项下标；传 -1 表示没有任何选中（例如被显式主题覆盖时）。
   final int selected;
@@ -46,12 +49,12 @@ class PixelSegmented extends StatelessWidget {
                     color: index == selected
                         ? t.colors.shade
                         : Colors.transparent,
-                    borderRadius: t.metrics.borderRadiusScaled(0.55),
+                    borderRadius: t.metrics.segmentRadius,
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
+                      PixelIcon(
                         options[index].icon,
                         size: t.metrics.iconSmall,
                         color: index == selected
@@ -88,7 +91,7 @@ class PixelActionButton extends StatelessWidget {
     this.onTap,
   });
 
-  final IconData icon;
+  final ThemeIcon icon;
   final String label;
   final bool primary;
   final bool enabled;
@@ -97,9 +100,11 @@ class PixelActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final foreground = primary ? t.colors.onAccent : t.colors.label;
+    final foreground = enabled
+        ? (primary ? t.colors.onAccent : t.colors.label)
+        : t.colors.disabled;
     return Opacity(
-      opacity: enabled ? 1 : 0.6,
+      opacity: enabled ? 1 : t.metrics.disabledOpacity,
       child: GestureDetector(
         onTap: enabled ? onTap : null,
         behavior: HitTestBehavior.opaque,
@@ -119,7 +124,7 @@ class PixelActionButton extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: t.metrics.icon, color: foreground),
+              PixelIcon(icon, size: t.metrics.icon, color: foreground),
               SizedBox(height: t.metrics.xs),
               Text(label, style: t.type.button.copyWith(color: foreground)),
             ],
@@ -176,14 +181,14 @@ class PixelCheckbox extends StatelessWidget {
               ),
             ),
             child: checked
-                ? Icon(
-                    Icons.check,
+                ? PixelIcon(
+                    t.icons.check,
                     size: t.metrics.iconSmall,
                     color: t.colors.onAccent,
                   )
                 : partial
-                ? Icon(
-                    Icons.remove,
+                ? PixelIcon(
+                    t.icons.remove,
                     size: t.metrics.iconSmall,
                     color: t.colors.onAccent,
                   )
@@ -218,7 +223,7 @@ class PixelCheckRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Opacity(
-      opacity: enabled ? 1 : 0.65,
+      opacity: enabled ? 1 : t.metrics.disabledOpacity,
       child: Padding(
         padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
         child: PixelCheckbox(
@@ -253,8 +258,8 @@ class PixelSelect extends StatelessWidget {
         child: Row(
           children: [
             Expanded(child: Text(value, style: t.type.body)),
-            Icon(
-              Icons.expand_more,
+            PixelIcon(
+              t.icons.expandMore,
               size: t.metrics.icon,
               color: t.colors.muted,
             ),
@@ -431,7 +436,7 @@ class _PixelButtonState extends State<PixelButton> {
         padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          borderRadius: t.metrics.borderRadius,
+          borderRadius: t.metrics.buttonRadius,
           color: background,
           border: Border.all(
             color: primary
@@ -445,7 +450,9 @@ class _PixelButtonState extends State<PixelButton> {
         child: Text(
           widget.label,
           style: t.type.button.copyWith(
-            color: primary
+            color: widget.onTap == null
+                ? t.colors.disabled
+                : primary
                 ? t.colors.onAccent
                 : danger
                 ? t.colors.danger
@@ -459,7 +466,7 @@ class _PixelButtonState extends State<PixelButton> {
         : button;
     // 没有回调即禁用：按钮变暗，也不响应点击。
     return widget.onTap == null
-        ? Opacity(opacity: 0.45, child: target)
+        ? Opacity(opacity: t.metrics.disabledOpacity, child: target)
         : target;
   }
 }
@@ -479,7 +486,7 @@ class PixelChip extends StatelessWidget {
         vertical: t.metrics.xs / 2,
       ),
       decoration: BoxDecoration(
-        borderRadius: t.metrics.borderRadiusScaled(0.6),
+        borderRadius: t.metrics.chipRadius,
         border: Border.all(color: t.colors.frame, width: t.metrics.border / 2),
       ),
       child: Text(label, style: t.type.caption.copyWith(color: t.colors.label)),

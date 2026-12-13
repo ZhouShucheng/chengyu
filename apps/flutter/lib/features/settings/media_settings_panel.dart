@@ -161,16 +161,16 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const PixelSectionTitle(icon: Icons.hd_outlined, text: '解析'),
+              PixelSectionTitle(icon: t.icons.hd, text: '解析'),
               SizedBox(height: t.metrics.md),
               Text('画质上限', style: t.type.label),
               SizedBox(height: t.metrics.sm),
               PixelSegmented(
-                options: const [
-                  (icon: Icons.auto_awesome, label: '不限'),
-                  (icon: Icons.high_quality_outlined, label: '1080'),
-                  (icon: Icons.hd_outlined, label: '720'),
-                  (icon: Icons.sd_outlined, label: '480'),
+                options: [
+                  (icon: t.icons.autoAwesome, label: '不限'),
+                  (icon: t.icons.highQuality, label: '1080'),
+                  (icon: t.icons.hd, label: '720'),
+                  (icon: t.icons.sd, label: '480'),
                 ],
                 selected: _quality,
                 onChanged: _saveQuality,

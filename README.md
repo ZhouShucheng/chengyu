@@ -14,7 +14,7 @@ Flutter Phase 2 / 3 已完成，Phase 4 基本完成：
 - 解析设置：画质上限、文件名模板、平台 Cookie（Keystore）、第三方兜底
 - 书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具
 - 浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步
-- 待做：真机回归、字体全局表、主题预览图、iOS、Web PWA
+- 待做：真机回归、iOS、Web PWA
 
 APK 由 CI 构建，复制到 `/storage/emulated/0/Download/OpenCode/my-toolbox-flutter-arm64.apk`。
 

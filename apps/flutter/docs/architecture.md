@@ -133,7 +133,8 @@ Dart 泵循环（每次解析新建一个 QuickJS runtime）
 主题能力由三件事共同保证：组件化、令牌化、插槽。
 
 - `lib/ui/theme/` 定义 `ThemeTokens`（`colors` / `type` / `metrics` / `patterns` /
-  `motion`），内置色板与 `.tooltheme` 都只是它的值
+  `motion` / `icons`），内置主题与 `.tooltheme` 都只是它的值；主题包资源
+  （字体 / 背景 / 预览图 / 图标位图）由 `ThemeResources` 承载
 - `lib/ui/primitives/` 是原子组件：面板、按钮、输入、复选框、缩略图、进度条、图标按钮
 - `lib/ui/components/` 是组合组件：页面骨架、页头、列表行、空状态、提示卡、对话框、
   底部动作表、标签栏
@@ -175,7 +176,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   account.json             # 服务地址、邮箱、rev、同步时间（不含 Token / Cookie）
   bookmarks.json           # 书签树 { version: 1, sort, root }
   bookmarks-trash.json     # 回收站快照与删除时间
-  themes.json              # 模式 / 显式主题 / 快捷按钮开关 / 已安装的自定义色板
+  themes.json              # 模式 / 显式主题 / 快捷按钮开关 / 已导入的自定义色板
   json-draft.json          # JSON 工具草稿
   downloads/<taskId>/      # 下载产物与 .part / .part.json 检查点，按任务隔离
 ```
@@ -207,8 +208,9 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 书签纯函数在 `lib/core/bookmarks/`：树模型、Netscape HTML 导入导出、搜索、排序与显式顺序、合并去重
 - `BookmarkStore` 负责落盘、回收站与批量操作；页面只读 `orderedChildren`，拖拽排序写回当前排序模式
 - JSON 纯函数在 `lib/core/json/`：自己的扫描器给出行列号，格式化 / 压缩 / 深度排序；草稿由页面防抖写入本机
-- 主题：`ThemePalette`（色板 + 密度参数 + `mode` 日夜分类）→ `buildTokens`；页面与
-  组件仍只读 `ThemeTokens`；动效节奏在 `AppMotion`，插槽在 `AppUiSlots`
+- 主题：`ThemePalette`（色板 + 尺寸 / 圆角 / 动效 / 图标映射 + `mode` 日夜分类）→
+  `buildTokens`；页面与组件仍只读 `ThemeTokens`；主题包资源在 `ThemeResources`，
+  插槽在 `AppUiSlots`
 - 系统层：`buildMaterialTheme` 映射 Material 明暗与 ColorScheme，`systemUiOverlayStyleFor`
   映射状态栏 / 导航栏，键盘明暗取 `ThemeKind`；强制规则见 `theme-rules.md`
 - `ThemeController`：默认模式（跟随系统 / 日间 / 夜间）解析默认日 / 夜主题；显式选择

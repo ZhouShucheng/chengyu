@@ -84,6 +84,24 @@ void main() {
       expect(offenders, isEmpty, reason: '动效必须来自 ThemeTokens.motion');
     });
 
+    test('页面与组件没有直接写死 Icons 常量', () {
+      final offenders = <String>[];
+      for (final file in files) {
+        for (final line in file.readAsLinesSync()) {
+          final text = line.trim();
+          if (text.startsWith('//')) continue;
+          if (RegExp(r'\bIcons\.').hasMatch(text)) {
+            offenders.add('${file.path}: $text');
+          }
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason: '图标必须来自 ThemeTokens.icons，见 docs/theme-rules.md',
+      );
+    });
+
     test('页面不自己拼 Scaffold，统一走 PixelPage', () {
       final offenders = <String>[];
       for (final file in dartFiles('lib/features')) {
@@ -163,8 +181,10 @@ void main() {
       final slots = AppUiSlots([
         AppSlotContribution(
           slot: AppSlot.pageHeaderActions,
-          builder: (_) =>
-              const PixelIconButton(icon: Icons.extension, label: '插件动作'),
+          builder: (context) => PixelIconButton(
+            icon: context.tokens.icons.extension,
+            label: '插件动作',
+          ),
         ),
       ]);
       await pump(
@@ -172,14 +192,19 @@ void main() {
         PixelPageHeader(
           title: '解析',
           display: true,
-          actions: const [PixelHeaderAction(icon: Icons.history, label: '历史')],
+          actions: [
+            PixelHeaderAction(
+              icon: defaultTheme.tokens.icons.history,
+              label: '历史',
+            ),
+          ],
           slot: AppSlot.pageHeaderActions,
         ),
         slots: slots,
       );
 
       expect(find.byIcon(Icons.history), findsOneWidget);
-      expect(find.byIcon(Icons.extension), findsOneWidget);
+      expect(find.byIcon(Icons.extension_outlined), findsOneWidget);
     });
 
     testWidgets('空状态可以追加插件动作', (tester) async {
@@ -242,9 +267,9 @@ void main() {
             onTap: () async {
               picked = await showPixelActionSheet<String>(
                 context: context,
-                actions: const [
+                actions: [
                   PixelSheetAction(
-                    icon: Icons.delete_outline,
+                    icon: defaultTheme.tokens.icons.delete,
                     label: '删除',
                     value: 'delete',
                   ),

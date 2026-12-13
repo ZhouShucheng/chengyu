@@ -119,8 +119,15 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
           PixelSelect(value: active.name, onTap: _pickTheme),
           SizedBox(height: t.metrics.xs),
           Text(
-            '${active.kind.label} · ${widget.theme.isBuiltIn(active.id) ? '内置' : '自定义'}'
-            '${widget.theme.selectedId == null ? ' · 跟随默认主题' : ''}',
+            [
+              active.kind.label,
+              widget.theme.isBuiltIn(active.id) ? '内置' : '自定义',
+              if (widget.theme.selectedId == null) '跟随默认主题',
+              if (active is PaletteTheme && active.palette.author != null)
+                active.palette.author!,
+              if (active is PaletteTheme && active.palette.license != null)
+                active.palette.license!,
+            ].join(' · '),
             style: t.type.caption,
           ),
           SizedBox(height: t.metrics.md),
@@ -128,7 +135,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
             children: [
               Expanded(
                 child: PixelActionButton(
-                  icon: Icons.add,
+                  icon: t.icons.add,
                   label: '新建',
                   primary: true,
                   onTap: _createTheme,
@@ -137,7 +144,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
               SizedBox(width: t.metrics.sm),
               Expanded(
                 child: PixelActionButton(
-                  icon: Icons.file_upload_outlined,
+                  icon: t.icons.fileUpload,
                   label: '导入',
                   onTap: _importTheme,
                 ),
@@ -145,7 +152,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
               SizedBox(width: t.metrics.sm),
               Expanded(
                 child: PixelActionButton(
-                  icon: Icons.file_download_outlined,
+                  icon: t.icons.fileDownload,
                   label: '导出',
                   onTap: () => _exportTheme(active),
                 ),
@@ -153,7 +160,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
               SizedBox(width: t.metrics.sm),
               Expanded(
                 child: PixelActionButton(
-                  icon: Icons.delete_outline,
+                  icon: t.icons.delete,
                   label: '删除',
                   onTap: () => _deleteTheme(active),
                 ),

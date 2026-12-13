@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
+import '../theme_icons.dart';
+import '../theme_resources.dart';
 
-/// 一套主题的色板配置；内置主题和安装的 `.tooltheme` 共用这一层。
+/// 一套主题的色板与可调参数；内置主题和安装的 `.tooltheme` 共用这一层。
 ///
-/// 主题只能改这里的色板与少量密度参数，不能执行任意样式：
-/// 字号、间距、描边都由代码推导，页面永远只读 [ThemeTokens]。
+/// 主题只能改这里的值，不能执行任意样式。颜色 / 字体 / 间距 / 圆角 / 动效 /
+/// 图标都可以被主题覆盖；布局结构仍由组件决定。
 class ThemePalette {
   const ThemePalette({
     required this.id,
@@ -37,6 +39,14 @@ class ThemePalette {
     this.kind = ThemeKind.day,
     this.radius = 0,
     this.flat = false,
+    this.extraColors = const {},
+    this.radii = const {},
+    this.metrics = const {},
+    this.motion = const {},
+    this.icons = const {},
+    this.author,
+    this.license,
+    this.source,
   });
 
   final String id;
@@ -77,6 +87,26 @@ class ThemePalette {
   final double radius;
   final bool flat;
 
+  /// 额外颜色：`disabled` / `overlay` / `selection` / `scrollbar` / `divider`。
+  final Map<String, Color> extraColors;
+
+  /// 分类圆角：`panel` / `button` / `field` / `dialog` / `thumb` / `chip` /
+  /// `segment` / `badge`；未覆盖时回落到 [radius]。
+  final Map<String, double> radii;
+
+  /// 尺寸覆盖：标量用 `num`，四边距用 `[left, top, right, bottom]`。
+  final Map<String, Object> metrics;
+
+  /// 动效：`fast` / `base` / `slow` / `toast`（毫秒）与曲线名。
+  final Map<String, Object> motion;
+
+  /// 图标覆盖：默认 Material 图标名 → 目录中的另一个 Material 图标名。
+  final Map<String, String> icons;
+
+  final String? author;
+  final String? license;
+  final String? source;
+
   Map<String, dynamic> toJson() => {
     'version': 1,
     'format': 'toolbox-theme',
@@ -91,6 +121,13 @@ class ThemePalette {
     'mode': kind.label,
     'radius': radius,
     'flat': flat,
+    if (radii.isNotEmpty) 'radii': radii,
+    if (metrics.isNotEmpty) 'metrics': metrics,
+    if (motion.isNotEmpty) 'motion': motion,
+    if (icons.isNotEmpty) 'icons': icons,
+    if (author != null) 'author': author,
+    if (license != null) 'license': license,
+    if (source != null) 'source': source,
     'colors': {
       'page': _hex(page),
       'pageDot': _hex(pageDot),
@@ -110,54 +147,151 @@ class ThemePalette {
       'field': _hex(field),
       'fieldDot': _hex(fieldDot),
       'focus': _hex(focus),
+      for (final entry in extraColors.entries) entry.key: _hex(entry.value),
     },
   };
 
-  static ThemePalette? fromJson(Object? raw) {
+  /// [base] 非空时表示 `extends`：缺失的字段全部继承基础主题。
+  static ThemePalette? fromJson(Object? raw, {ThemePalette? base}) {
     if (raw is! Map) return null;
     if (raw['format'] != null && raw['format'] != 'toolbox-theme') return null;
     final colors = raw['colors'];
-    if (colors is! Map) return null;
-    Color color(String key) {
-      final value = colors[key];
-      if (value is! String) throw FormatException('缺少颜色 $key');
-      return _parseColor(value)!;
+    if (colors != null && colors is! Map) return null;
+
+    Color color(String key, Color? fallback) {
+      final value = colors is Map ? colors[key] : null;
+      if (value is String) {
+        final parsed = _parseColor(value);
+        if (parsed != null) return parsed;
+        throw FormatException('颜色 $key 格式不正确');
+      }
+      if (fallback != null) return fallback;
+      throw FormatException('缺少颜色 $key');
     }
 
     try {
       final id = '${raw['id'] ?? ''}'.trim();
       final name = '${raw['name'] ?? ''}'.trim();
       if (id.isEmpty || name.isEmpty) return null;
+      final font = '${raw['font'] ?? ''}'.trim();
+      final familyText =
+          '${raw['family'] ?? base?.family ?? (font.isNotEmpty ? id : 'FusionPixel')}'
+              .trim();
+      final family = familyText.isEmpty ? 'FusionPixel' : familyText;
+
+      double scalar(String key, double fallback) {
+        final value = raw[key];
+        return value is num ? value.toDouble() : fallback;
+      }
+
+      bool flag(String key, bool fallback) =>
+          raw[key] is bool ? raw[key] as bool : fallback;
+
+      final extraColors = <String, Color>{...?base?.extraColors};
+      for (final key in const [
+        'disabled',
+        'overlay',
+        'selection',
+        'scrollbar',
+        'divider',
+      ]) {
+        final value = colors is Map ? colors[key] : null;
+        if (value is String) {
+          final parsed = _parseColor(value);
+          if (parsed != null) extraColors[key] = parsed;
+        }
+      }
+
+      final radii = <String, double>{...?base?.radii};
+      if (raw['radii'] is Map) {
+        (raw['radii'] as Map).forEach((key, value) {
+          if (value is num) radii['$key'] = value.toDouble();
+        });
+      }
+
+      final metrics = <String, Object>{...?base?.metrics};
+      if (raw['metrics'] is Map) {
+        (raw['metrics'] as Map).forEach((key, value) {
+          if (value is num) {
+            metrics['$key'] = value.toDouble();
+          } else if (value is List &&
+              value.isNotEmpty &&
+              value.every((item) => item is num)) {
+            metrics['$key'] = value
+                .map((item) => (item as num).toDouble())
+                .toList(growable: false);
+          }
+        });
+      }
+
+      final motion = <String, Object>{...?base?.motion};
+      if (raw['motion'] is Map) {
+        (raw['motion'] as Map).forEach((key, value) {
+          if (value is num) {
+            motion['$key'] = value;
+          } else if (value is String && value.trim().isNotEmpty) {
+            motion['$key'] = value.trim();
+          }
+        });
+      }
+
+      final icons = <String, String>{...?base?.icons};
+      if (raw['icons'] is Map) {
+        (raw['icons'] as Map).forEach((key, value) {
+          if (value is String && value.trim().isNotEmpty) {
+            icons['$key'] = value.trim();
+          }
+        });
+      }
+
+      final kind = raw['mode'] == null
+          ? (base?.kind ?? ThemeKind.day)
+          : _parseKind(raw['mode']);
+
+      String? meta(String key, String? fallback) {
+        final value = raw[key];
+        if (value is String && value.trim().isNotEmpty) return value.trim();
+        return fallback;
+      }
+
       return ThemePalette(
         id: id,
         name: name,
-        page: color('page'),
-        pageDot: color('pageDot'),
-        panel: color('panel'),
-        panelDot: color('panelDot'),
-        sunk: color('sunk'),
-        sunkDot: color('sunkDot'),
-        frame: color('frame'),
-        shade: color('shade'),
-        accent: color('accent'),
-        accentDark: color('accentDark'),
-        success: color('success'),
-        danger: color('danger'),
-        text: color('text'),
-        muted: color('muted'),
-        label: color('label'),
-        field: color('field'),
-        fieldDot: color('fieldDot'),
-        focus: color('focus'),
-        family: '${raw['family'] ?? 'FusionPixel'}',
-        cell: (raw['cell'] as num?)?.toDouble() ?? 8,
-        border: (raw['border'] as num?)?.toDouble() ?? 2,
-        shadow: (raw['shadow'] as num?)?.toDouble() ?? 4,
-        dense: raw['dense'] == true,
-        fontScale: (raw['fontScale'] as num?)?.toDouble() ?? 1,
-        kind: _parseKind(raw['mode']),
-        radius: (raw['radius'] as num?)?.toDouble() ?? 0,
-        flat: raw['flat'] == true,
+        page: color('page', base?.page),
+        pageDot: color('pageDot', base?.pageDot),
+        panel: color('panel', base?.panel),
+        panelDot: color('panelDot', base?.panelDot),
+        sunk: color('sunk', base?.sunk),
+        sunkDot: color('sunkDot', base?.sunkDot),
+        frame: color('frame', base?.frame),
+        shade: color('shade', base?.shade),
+        accent: color('accent', base?.accent),
+        accentDark: color('accentDark', base?.accentDark),
+        success: color('success', base?.success),
+        danger: color('danger', base?.danger),
+        text: color('text', base?.text),
+        muted: color('muted', base?.muted),
+        label: color('label', base?.label),
+        field: color('field', base?.field),
+        fieldDot: color('fieldDot', base?.fieldDot),
+        focus: color('focus', base?.focus),
+        family: family,
+        cell: scalar('cell', base?.cell ?? 8),
+        border: scalar('border', base?.border ?? 2),
+        shadow: scalar('shadow', base?.shadow ?? 4),
+        dense: flag('dense', base?.dense ?? false),
+        fontScale: scalar('fontScale', base?.fontScale ?? 1),
+        kind: kind,
+        radius: scalar('radius', base?.radius ?? 0),
+        flat: flag('flat', base?.flat ?? false),
+        extraColors: extraColors,
+        radii: radii,
+        metrics: metrics,
+        motion: motion,
+        icons: icons,
+        author: meta('author', base?.author),
+        license: meta('license', base?.license),
+        source: meta('source', base?.source),
       );
     } catch (_) {
       return null;
@@ -177,9 +311,12 @@ ThemeKind _parseKind(Object? raw) {
 }
 
 class PaletteTheme implements AppTheme {
-  const PaletteTheme(this.palette);
+  const PaletteTheme(this.palette, {this.resources = const ThemeResources()});
 
   final ThemePalette palette;
+
+  /// 主题包携带的字体 / 背景 / 预览 / 图标字节。
+  final ThemeResources resources;
 
   @override
   String get id => palette.id;
@@ -191,7 +328,7 @@ class PaletteTheme implements AppTheme {
   ThemeKind get kind => palette.kind;
 
   @override
-  ThemeTokens get tokens => buildTokens(palette);
+  ThemeTokens get tokens => buildTokens(palette, resources: resources);
 }
 
 String _hex(Color color) {
@@ -206,12 +343,49 @@ Color? _parseColor(String value) {
   return null;
 }
 
-/// 由色板推导完整 token；所有主题共享同一套排版 / 间距规则。
-ThemeTokens buildTokens(ThemePalette palette) {
+/// 由色板推导完整 token；所有主题共享同一套排版 / 间距规则，
+/// 但尺寸、圆角、动效、图标都可以被 `metrics` / `radii` / `motion` / `icons` 覆盖。
+ThemeTokens buildTokens(
+  ThemePalette palette, {
+  ThemeResources resources = const ThemeResources(),
+}) {
   final scale = (palette.dense ? 0.92 : 1.0) * palette.fontScale;
   final family = palette.family;
   final border = palette.border;
   final shadow = palette.shadow;
+
+  double metric(String key, double fallback) {
+    final value = palette.metrics[key];
+    return value is num ? value.toDouble() : fallback;
+  }
+
+  EdgeInsets edgeInsets(String key, EdgeInsets fallback) {
+    final value = palette.metrics[key];
+    if (value is num) return EdgeInsets.all(value.toDouble());
+    if (value is List<double> && value.length == 4) {
+      return EdgeInsets.fromLTRB(value[0], value[1], value[2], value[3]);
+    }
+    if (value is List && value.length == 4 && value.every((e) => e is num)) {
+      return EdgeInsets.fromLTRB(
+        (value[0] as num).toDouble(),
+        (value[1] as num).toDouble(),
+        (value[2] as num).toDouble(),
+        (value[3] as num).toDouble(),
+      );
+    }
+    return fallback;
+  }
+
+  double radiusOf(String key) => palette.radii[key] ?? palette.radius;
+  double radiusOr(String key, double fallback) =>
+      palette.radii[key] ?? fallback;
+
+  Duration duration(String key, int fallback) => Duration(
+    milliseconds: (palette.motion[key] as num?)?.toInt() ?? fallback,
+  );
+
+  Curve curve(String key, Curve fallback) =>
+      _parseCurve('${palette.motion[key] ?? ''}') ?? fallback;
 
   TextStyle style(
     double size,
@@ -226,6 +400,16 @@ ThemeTokens buildTokens(ThemePalette palette) {
     letterSpacing: letterSpacing == 0 ? null : letterSpacing,
     fontWeight: weight,
     color: color,
+  );
+
+  final pagePadding = edgeInsets(
+    'pagePadding',
+    const EdgeInsets.fromLTRB(16, 24, 20, 120),
+  );
+  final panelPadding = edgeInsets('panelPadding', const EdgeInsets.all(14));
+  final wellPadding = edgeInsets(
+    'wellPadding',
+    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
   );
 
   return ThemeTokens(
@@ -248,6 +432,13 @@ ThemeTokens buildTokens(ThemePalette palette) {
       field: palette.field,
       fieldDot: palette.fieldDot,
       focus: palette.focus,
+      disabled: palette.extraColors['disabled'] ?? palette.muted,
+      overlay: palette.extraColors['overlay'] ?? const Color(0x8A000000),
+      selection:
+          palette.extraColors['selection'] ??
+          palette.accent.withValues(alpha: 0.28),
+      scrollbar: palette.extraColors['scrollbar'] ?? palette.muted,
+      divider: palette.extraColors['divider'] ?? palette.shade,
     ),
     type: AppType(
       family: family,
@@ -272,29 +463,38 @@ ThemeTokens buildTokens(ThemePalette palette) {
     metrics: AppMetrics(
       border: border,
       shadow: shadow,
-      bracket: 10,
+      bracket: metric('bracket', 10),
       cell: palette.cell,
-      xs: 4,
-      sm: 6,
-      md: 10,
-      lg: 16,
-      xl: 22,
-      pagePadding: const EdgeInsets.fromLTRB(16, 24, 20, 120),
-      buttonHeight: 36,
-      fieldHeight: 32,
-      iconSmall: 14,
-      icon: 18,
-      iconGap: 5,
-      progressHeight: 8,
-      coverThumb: 88,
-      historyThumb: 56,
-      tabBarHeight: 60,
-      quickButton: 40,
-      selectAllButton: 68,
-      panelPadding: const EdgeInsets.all(14),
-      wellPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      actionButtonHeight: 56,
+      xs: metric('xs', 4),
+      sm: metric('sm', 6),
+      md: metric('md', 10),
+      lg: metric('lg', 16),
+      xl: metric('xl', 22),
+      pagePadding: pagePadding,
+      buttonHeight: metric('buttonHeight', 36),
+      fieldHeight: metric('fieldHeight', 32),
+      iconSmall: metric('iconSmall', 14),
+      icon: metric('icon', 18),
+      iconGap: metric('iconGap', 5),
+      progressHeight: metric('progressHeight', 8),
+      coverThumb: metric('coverThumb', 88),
+      historyThumb: metric('historyThumb', 56),
+      tabBarHeight: metric('tabBarHeight', 60),
+      quickButton: metric('quickButton', 40),
+      selectAllButton: metric('selectAllButton', 68),
+      panelPadding: panelPadding,
+      wellPadding: wellPadding,
+      actionButtonHeight: metric('actionButtonHeight', 56),
       radius: palette.radius,
+      radiusPanel: radiusOf('panel'),
+      radiusButton: radiusOf('button'),
+      radiusField: radiusOf('field'),
+      radiusDialog: radiusOf('dialog'),
+      radiusThumb: radiusOf('thumb'),
+      radiusChip: radiusOf('chip'),
+      radiusSegment: radiusOr('segment', palette.radius * 0.55),
+      radiusBadge: radiusOr('badge', palette.radius * 0.3),
+      disabledOpacity: metric('disabledOpacity', 0.6),
       flat: palette.flat,
     ),
     patterns: AppPatterns(
@@ -302,6 +502,7 @@ ThemeTokens buildTokens(ThemePalette palette) {
         base: palette.page,
         dot: palette.pageDot,
         cell: palette.cell,
+        image: resources.backgroundBytes,
       ),
       panel: AppPattern(
         base: palette.panel,
@@ -319,14 +520,29 @@ ThemeTokens buildTokens(ThemePalette palette) {
         cell: palette.cell,
       ),
     ),
-    // 动效与色板解耦：所有主题共用同一套节奏，避免皮肤把交互动效改坏。
-    motion: const AppMotion(
-      fast: Duration(milliseconds: 120),
-      base: Duration(milliseconds: 200),
-      slow: Duration(milliseconds: 320),
-      standard: Curves.easeOutCubic,
-      emphasized: Curves.easeOutBack,
-      toast: Duration(seconds: 3),
+    motion: AppMotion(
+      fast: duration('fast', 120),
+      base: duration('base', 200),
+      slow: duration('slow', 320),
+      standard: curve('standard', Curves.easeOutCubic),
+      emphasized: curve('emphasized', Curves.easeOutBack),
+      toast: duration('toast', 3000),
     ),
+    icons: AppIcons.resolve(palette.icons, resources.iconBytes),
   );
 }
+
+Curve? _parseCurve(String name) => switch (name) {
+  'linear' => Curves.linear,
+  'ease' => Curves.ease,
+  'easeIn' => Curves.easeIn,
+  'easeOut' => Curves.easeOut,
+  'easeInOut' => Curves.easeInOut,
+  'easeInCubic' => Curves.easeInCubic,
+  'easeOutCubic' => Curves.easeOutCubic,
+  'easeInOutCubic' => Curves.easeInOutCubic,
+  'easeOutBack' => Curves.easeOutBack,
+  'easeOutQuint' => Curves.easeOutQuint,
+  'fastOutSlowIn' => Curves.fastOutSlowIn,
+  _ => null,
+};

@@ -12,7 +12,7 @@
 
 ## 当前状态
 
-- Flutter 已完成 Phase 0 / 2 / 3，Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置（画质 / 模板 / Cookie / 第三方）、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色 / 深色为默认日夜主题）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、固定签名 APK 已落地；真机回归、字体全局表、删除账号与级联清理待做。
+- Flutter 已完成 Phase 0 / 2 / 3，Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置（画质 / 模板 / Cookie / 第三方）、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色 / 深色为默认日夜主题）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、固定签名 APK 已落地；主题支持尺寸 / 圆角 / 动效 / 图标与主题包资源，真机回归、删除账号与级联清理待做。
 - `apps/web` 仍在线（<https://my-toolbox-dm8.pages.dev>），但已冻结；Web 只做直链，不提供完整下载。
 - `apps/services/media-resolver` 同时服务：Flutter Android / iOS 的本地 parse bundle（构建产物）、旧 Web 的同源 `/api/*` 代理；Flutter Web 的 `/api/direct` 在 Phase 7 接入。
 - 账号与同步后端已上线；Flutter 客户端已接入登录、书签同步与 Cookie 同步，旧 Web 的书签同步仍可用。
@@ -82,12 +82,12 @@ docs/                           文档索引、长期路线图、账号同步
 ```
 
 - **组件化**：UI 从业务逻辑里剥离，页面只组合组件；组件不读写业务数据。
-- **令牌化**：组件只读设计令牌（颜色 / 字体 / 间距 / 动效），不写死具体值；
-  换肤 = 换一套令牌，而不是去几十个页面改样式。
+- **令牌化**：组件只读设计令牌（颜色 / 字体 / 间距 / 圆角 / 动效 / 图标），
+  不写死具体值；换肤 = 换一套令牌，而不是去几十个页面改样式。
 - **插槽**：组件留命名扩展点，功能模块只追加 UI，不改组件核心结构。
 
 Flutter 客户端（Android / iOS / Web 共用）的落地方式：所有共享 UI 代码集中在
-`lib/ui/`——`theme/` 定义 `ThemeTokens`，`primitives/` 放原子组件，`components/`
+`lib/ui/`——`theme/` 定义 `ThemeTokens` 与主题资源，`primitives/` 放原子组件，`components/`
 放组合组件，`slots/` 放插槽；功能页面留在 `lib/features/<feature>/`，只组合组件。
 统一入口是 `lib/ui/ui.dart`。规则与检查清单见
 [`apps/flutter/docs/theming.md`](apps/flutter/docs/theming.md)、

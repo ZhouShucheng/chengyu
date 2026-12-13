@@ -1,4 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
+
+import 'theme_icons.dart';
 
 /// 主题是日间还是夜间。`.tooltheme` 的 `mode` 字段只接受「日间」「夜间」。
 enum ThemeKind {
@@ -29,6 +33,7 @@ class ThemeTokens {
     required this.metrics,
     required this.patterns,
     required this.motion,
+    required this.icons,
   });
 
   final AppColors colors;
@@ -38,6 +43,9 @@ class ThemeTokens {
 
   /// 动效 token：组件只读这里的时长与曲线，不写死毫秒数。
   final AppMotion motion;
+
+  /// 图标 token：主题可以换 Material 图标，也可以换主题包里的位图。
+  final AppIcons icons;
 }
 
 class AppColors {
@@ -60,6 +68,11 @@ class AppColors {
     required this.field,
     required this.fieldDot,
     required this.focus,
+    required this.disabled,
+    required this.overlay,
+    required this.selection,
+    required this.scrollbar,
+    required this.divider,
   });
 
   final Color page;
@@ -80,6 +93,21 @@ class AppColors {
   final Color field;
   final Color fieldDot;
   final Color focus;
+
+  /// 禁用态前景 / 图标。
+  final Color disabled;
+
+  /// 模态遮罩（对话框、底部动作表）。
+  final Color overlay;
+
+  /// 文本选择背景。
+  final Color selection;
+
+  /// 滚动条滑块。
+  final Color scrollbar;
+
+  /// 分隔线。
+  final Color divider;
 
   /// 强调色上的前景色（主按钮文字、勾选图标、Material `onPrimary`）。
   ///
@@ -139,6 +167,15 @@ class AppMetrics {
     required this.wellPadding,
     required this.actionButtonHeight,
     required this.radius,
+    required this.radiusPanel,
+    required this.radiusButton,
+    required this.radiusField,
+    required this.radiusDialog,
+    required this.radiusThumb,
+    required this.radiusChip,
+    required this.radiusSegment,
+    required this.radiusBadge,
+    required this.disabledOpacity,
     required this.flat,
   });
 
@@ -185,25 +222,57 @@ class AppMetrics {
   /// 带图标与文字的大方形按钮高度。
   final double actionButtonHeight;
 
-  /// 圆角半径。像素主题为 0（直角 + 像素括角）；仿系统主题用正值。
+  /// 全局圆角半径（面板 / 按钮 / 输入框的默认值）。
   final double radius;
+
+  /// 分类圆角；主题可以用 `radii` 单独覆盖。
+  final double radiusPanel;
+  final double radiusButton;
+  final double radiusField;
+  final double radiusDialog;
+  final double radiusThumb;
+  final double radiusChip;
+  final double radiusSegment;
+  final double radiusBadge;
+
+  /// 禁用态整体透明度。
+  final double disabledOpacity;
 
   /// 是否扁平主题：关闭棋盘格、括角与硬投影。
   final bool flat;
 
-  BorderRadius? get borderRadius =>
-      radius > 0 ? BorderRadius.circular(radius) : null;
+  BorderRadius? get borderRadius => _radius(radiusPanel);
+
+  BorderRadius? get panelRadius => _radius(radiusPanel);
+  BorderRadius? get buttonRadius => _radius(radiusButton);
+  BorderRadius? get fieldRadius => _radius(radiusField);
+  BorderRadius? get dialogRadius => _radius(radiusDialog);
+  BorderRadius? get thumbRadius => _radius(radiusThumb);
+  BorderRadius? get chipRadius => _radius(radiusChip);
+  BorderRadius? get segmentRadius => _radius(radiusSegment);
+  BorderRadius? get badgeRadius => _radius(radiusBadge);
 
   BorderRadius borderRadiusScaled(double factor) =>
       BorderRadius.circular(radius * factor);
+
+  static BorderRadius? _radius(double value) =>
+      value > 0 ? BorderRadius.circular(value) : null;
 }
 
 class AppPattern {
-  const AppPattern({required this.base, required this.dot, this.cell = 8});
+  const AppPattern({
+    required this.base,
+    required this.dot,
+    this.cell = 8,
+    this.image,
+  });
 
   final Color base;
   final Color dot;
   final double cell;
+
+  /// 主题包背景图；有值时整屏改用图片而不是棋盘格。
+  final Uint8List? image;
 }
 
 /// 动效 token。主题可以调快调慢，但页面与组件不写死 `Duration` / `Curves`。
@@ -306,6 +375,11 @@ class _DefaultTheme implements AppTheme {
       field: Color(0xFF20202E),
       fieldDot: Color(0xFF272738),
       focus: Color(0xFF38E8FF),
+      disabled: Color(0xFF8E8EA8),
+      overlay: Color(0x8A000000),
+      selection: Color(0x4738E8FF),
+      scrollbar: Color(0xFF8E8EA8),
+      divider: Color(0xFF26263C),
     ),
     type: AppType(
       family: 'FusionPixel',
@@ -383,6 +457,15 @@ class _DefaultTheme implements AppTheme {
       wellPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       actionButtonHeight: 56,
       radius: 0,
+      radiusPanel: 0,
+      radiusButton: 0,
+      radiusField: 0,
+      radiusDialog: 0,
+      radiusThumb: 0,
+      radiusChip: 0,
+      radiusSegment: 0,
+      radiusBadge: 0,
+      disabledOpacity: 0.6,
       flat: false,
     ),
     patterns: AppPatterns(
@@ -399,5 +482,6 @@ class _DefaultTheme implements AppTheme {
       emphasized: Curves.easeOutBack,
       toast: Duration(seconds: 3),
     ),
+    icons: AppIcons.defaults,
   );
 }

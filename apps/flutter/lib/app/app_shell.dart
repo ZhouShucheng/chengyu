@@ -79,16 +79,15 @@ class _AppShellState extends State<AppShell> {
     super.dispose();
   }
 
-  static const _tabs = [
-    PixelTabItem(icon: Icons.link, label: '解析'),
-    PixelTabItem(icon: Icons.bookmark_border, label: '书签'),
-    PixelTabItem(icon: Icons.handyman_outlined, label: '工具'),
-    PixelTabItem(icon: Icons.tune, label: '设置'),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final tabs = [
+      PixelTabItem(icon: t.icons.link, label: '解析'),
+      PixelTabItem(icon: t.icons.bookmark, label: '书签'),
+      PixelTabItem(icon: t.icons.handyman, label: '工具'),
+      PixelTabItem(icon: t.icons.tune, label: '设置'),
+    ];
     return Scaffold(
       backgroundColor: t.colors.page,
       body: Stack(
@@ -115,7 +114,7 @@ class _AppShellState extends State<AppShell> {
                   ),
                 ),
                 PixelTabBar(
-                  items: _tabs,
+                  items: tabs,
                   index: _index,
                   onChanged: (value) => setState(() => _index = value),
                 ),
@@ -152,7 +151,7 @@ class _QuickThemeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PixelFloatingButton(
-      icon: Icons.palette_outlined,
+      icon: context.tokens.icons.palette,
       label: '切换主题，当前 ${theme.current.name}',
       onTap: _cycle,
     );

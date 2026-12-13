@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -136,6 +139,140 @@ void main() {
     expect(controller.currentId, 'light');
     controller.dispose();
   });
+
+  test('extends 只覆盖部分字段，其余继承基础主题', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    final result = await controller.installJson(
+      jsonEncode({
+        'format': 'toolbox-theme',
+        'id': 'child',
+        'name': '子主题',
+        'extends': 'light',
+        'colors': {'accent': '#FF0000'},
+      }),
+    );
+    expect(result.success, isTrue);
+    final tokens = controller.themeFor(Brightness.light).tokens;
+    expect(tokens.colors.accent.toARGB32(), 0xFFFF0000);
+    expect(tokens.colors.page.toARGB32(), 0xFFFFFFFF);
+    controller.dispose();
+  });
+
+  test('metrics / radii / motion / icons 可以被主题覆盖', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    final result = await controller.installJson(
+      jsonEncode({
+        'format': 'toolbox-theme',
+        'id': 'tweak',
+        'name': '微调',
+        'extends': 'dark',
+        'metrics': {
+          'buttonHeight': 44,
+          'pagePadding': [10, 12, 14, 16],
+        },
+        'radii': {'panel': 6, 'chip': 2},
+        'motion': {'fast': 90, 'standard': 'linear'},
+        'icons': {'check': 'done'},
+        'colors': {'disabled': '#112233'},
+      }),
+    );
+    expect(result.success, isTrue);
+    final tokens = controller.themeFor(Brightness.dark).tokens;
+    expect(tokens.metrics.buttonHeight, 44);
+    expect(
+      tokens.metrics.pagePadding,
+      const EdgeInsets.fromLTRB(10, 12, 14, 16),
+    );
+    expect(tokens.metrics.radiusPanel, 6);
+    expect(tokens.metrics.radiusChip, 2);
+    expect(tokens.motion.fast, const Duration(milliseconds: 90));
+    expect(tokens.motion.standard, Curves.linear);
+    expect(tokens.icons.check.data, Icons.done);
+    expect(tokens.colors.disabled.toARGB32(), 0xFF112233);
+    controller.dispose();
+  });
+
+  test('主题包资源（图标 / 背景 / 预览）导入后可读并可重启恢复', () async {
+    final files = _MemoryFiles();
+    final first = ThemeController(files: files);
+    await first.init();
+    final iconBytes = Uint8List.fromList([1, 2, 3, 4]);
+    final previewBytes = Uint8List.fromList([9, 8, 7]);
+    final bgBytes = Uint8List.fromList([5, 6]);
+    final zip = _zip({
+      'theme.json': utf8.encode(
+        jsonEncode({
+          'format': 'toolbox-theme',
+          'id': 'resource-theme',
+          'name': '资源主题',
+          'extends': 'light',
+          'preview': 'preview.png',
+          'background': 'backgrounds/bg.png',
+          'iconFiles': {'check': 'icons/check.png'},
+        }),
+      ),
+      'preview.png': previewBytes,
+      'backgrounds/bg.png': bgBytes,
+      'icons/check.png': iconBytes,
+    });
+    final result = await first.installBytes(zip);
+    expect(result.success, isTrue);
+    final theme = first.current as PaletteTheme;
+    expect(theme.resources.previewBytes, previewBytes);
+    expect(theme.resources.backgroundBytes, bgBytes);
+    expect(theme.tokens.icons.check.bytes, iconBytes);
+    expect(theme.tokens.patterns.page.image, bgBytes);
+    first.dispose();
+
+    final second = ThemeController(files: files);
+    await second.init();
+    final restored = second.current as PaletteTheme;
+    expect(restored.resources.previewBytes, previewBytes);
+    expect(restored.tokens.icons.check.bytes, iconBytes);
+    second.dispose();
+  });
+
+  test('导出主题包会带上前提资源文件', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.installBytes(
+      _zip({
+        'theme.json': utf8.encode(
+          jsonEncode({
+            'format': 'toolbox-theme',
+            'id': 'export-theme',
+            'name': '导出资源',
+            'extends': 'light',
+            'preview': 'preview.png',
+            'iconFiles': {'check': 'icons/check.png'},
+          }),
+        ),
+        'preview.png': Uint8List.fromList([1]),
+        'icons/check.png': Uint8List.fromList([2]),
+      }),
+    );
+    final bytes = await controller.exportBytes();
+    final archive = ZipDecoder().decodeBytes(bytes);
+    final names = archive.files.map((file) => file.name).toSet();
+    expect(
+      names,
+      containsAll(['theme.json', 'preview.png', 'icons/check.png']),
+    );
+    controller.dispose();
+  });
+}
+
+List<int> _zip(Map<String, List<int>> files) {
+  final archive = Archive();
+  for (final entry in files.entries) {
+    archive.addFile(ArchiveFile(entry.key, entry.value.length, entry.value));
+  }
+  return ZipEncoder().encode(archive) ?? const [];
 }
 
 const _colors = {
@@ -168,8 +305,9 @@ const _paletteJson = {
   'colors': _colors,
 };
 
-class _MemoryFiles implements AppFiles {
+class _MemoryFiles implements AppFiles, BinaryAppFiles {
   final Map<String, String> files = {};
+  final Map<String, List<int>> byteFiles = {};
 
   @override
   Future<String> supportDir() async => '/tmp/themes';
@@ -188,7 +326,13 @@ class _MemoryFiles implements AppFiles {
   @override
   Future<void> writeBytes(String path, List<int> bytes) async {
     files[path] = utf8.decode(bytes, allowMalformed: true);
+    byteFiles[path] = bytes;
   }
+
+  @override
+  Future<List<int>?> readBytes(String path) async =>
+      byteFiles[path] ??
+      (files[path] == null ? null : utf8.encode(files[path]!));
 
   @override
   Future<List<int>?> pickFile() async => null;

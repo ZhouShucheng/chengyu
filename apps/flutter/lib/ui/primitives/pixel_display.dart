@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'pixel_icon.dart';
+
 import '../theme/app_theme.dart';
+import '../theme/theme_icons.dart';
 
 /// 方形图标按钮：标题栏动作、返回键共用。
 class PixelIconButton extends StatelessWidget {
@@ -14,7 +17,7 @@ class PixelIconButton extends StatelessWidget {
     this.flat = false,
   });
 
-  final IconData icon;
+  final ThemeIcon icon;
   final String label;
   final int badge;
   final VoidCallback? onTap;
@@ -43,13 +46,13 @@ class PixelIconButton extends StatelessWidget {
                   ? null
                   : BoxDecoration(
                       color: t.colors.sunk,
-                      borderRadius: t.metrics.borderRadiusScaled(0.55),
+                      borderRadius: t.metrics.buttonRadius,
                       border: Border.all(
                         color: t.colors.frame,
                         width: t.metrics.border,
                       ),
                     ),
-              child: Icon(
+              child: PixelIcon(
                 icon,
                 size: flat ? t.metrics.iconSmall + 2 : t.metrics.icon,
                 color: accent ? t.colors.accent : t.colors.muted,
@@ -66,9 +69,7 @@ class PixelIconButton extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: t.colors.accent,
-                    borderRadius: BorderRadius.circular(
-                      t.metrics.borderRadiusScaled(0.35).topLeft.x,
-                    ),
+                    borderRadius: t.metrics.badgeRadius,
                     border: Border.all(
                       color: t.colors.page,
                       width: t.metrics.border / 2,
@@ -97,7 +98,7 @@ class PixelIconButton extends StatelessWidget {
 class PixelSectionTitle extends StatelessWidget {
   const PixelSectionTitle({super.key, required this.icon, required this.text});
 
-  final IconData icon;
+  final ThemeIcon icon;
   final String text;
 
   @override
@@ -105,7 +106,7 @@ class PixelSectionTitle extends StatelessWidget {
     final t = context.tokens;
     return Row(
       children: [
-        Icon(icon, size: t.metrics.iconSmall + 2, color: t.colors.label),
+        PixelIcon(icon, size: t.metrics.iconSmall + 2, color: t.colors.label),
         SizedBox(width: t.metrics.sm),
         Expanded(child: Text(text, style: t.type.heading)),
       ],
@@ -124,7 +125,10 @@ class PixelDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final line = Container(height: t.metrics.border / 2, color: t.colors.shade);
+    final line = Container(
+      height: t.metrics.border / 2,
+      color: t.colors.divider,
+    );
     if (!spacing) return line;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: t.metrics.md),
@@ -148,7 +152,7 @@ class PixelProgressBar extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) => Container(
         height: t.metrics.progressHeight,
-        clipBehavior: t.metrics.radius > 0 ? Clip.antiAlias : Clip.none,
+        clipBehavior: t.metrics.radiusThumb > 0 ? Clip.antiAlias : Clip.none,
         decoration: BoxDecoration(
           color: t.colors.sunk,
           borderRadius: t.metrics.borderRadiusScaled(0.35),
@@ -184,16 +188,16 @@ class PixelThumb extends StatelessWidget {
     required this.size,
     this.headers = const {},
     this.cacheWidth,
-    this.placeholder = Icons.image_outlined,
-    this.broken = Icons.broken_image_outlined,
+    this.placeholder,
+    this.broken,
   });
 
   final String? url;
   final double size;
   final Map<String, String> headers;
   final int? cacheWidth;
-  final IconData placeholder;
-  final IconData broken;
+  final ThemeIcon? placeholder;
+  final ThemeIcon? broken;
 
   @override
   Widget build(BuildContext context) {
@@ -202,14 +206,14 @@ class PixelThumb extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      clipBehavior: t.metrics.radius > 0 ? Clip.antiAlias : Clip.none,
+      clipBehavior: t.metrics.radiusThumb > 0 ? Clip.antiAlias : Clip.none,
       decoration: BoxDecoration(
         color: t.colors.sunk,
-        borderRadius: t.metrics.borderRadiusScaled(0.6),
+        borderRadius: t.metrics.thumbRadius,
         border: Border.all(color: t.colors.frame, width: t.metrics.border),
       ),
       child: image == null
-          ? Icon(placeholder, color: t.colors.muted)
+          ? PixelIcon(placeholder ?? t.icons.image, color: t.colors.muted)
           : PixelImage(
               url: image,
               headers: headers,
@@ -230,16 +234,16 @@ class PixelImage extends StatelessWidget {
     this.headers = const {},
     this.cacheWidth,
     this.fit = BoxFit.cover,
-    this.placeholderIcon = Icons.image_outlined,
-    this.brokenIcon = Icons.broken_image_outlined,
+    this.placeholderIcon,
+    this.brokenIcon,
   });
 
   final String url;
   final Map<String, String> headers;
   final int? cacheWidth;
   final BoxFit fit;
-  final IconData placeholderIcon;
-  final IconData brokenIcon;
+  final ThemeIcon? placeholderIcon;
+  final ThemeIcon? brokenIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -252,9 +256,15 @@ class PixelImage extends StatelessWidget {
       gaplessPlayback: true,
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;
-        return Center(child: Icon(placeholderIcon, color: t.colors.muted));
+        return Center(
+          child: PixelIcon(
+            placeholderIcon ?? t.icons.image,
+            color: t.colors.muted,
+          ),
+        );
       },
-      errorBuilder: (_, _, _) => Icon(brokenIcon, color: t.colors.muted),
+      errorBuilder: (_, _, _) =>
+          PixelIcon(brokenIcon ?? t.icons.brokenImage, color: t.colors.muted),
     );
   }
 }
@@ -265,7 +275,7 @@ class PixelImage extends StatelessWidget {
 class PixelBadge extends StatelessWidget {
   const PixelBadge({super.key, required this.icon, required this.label});
 
-  final IconData icon;
+  final ThemeIcon icon;
   final String label;
 
   @override
@@ -274,7 +284,7 @@ class PixelBadge extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: t.metrics.iconSmall, color: t.colors.muted),
+        PixelIcon(icon, size: t.metrics.iconSmall, color: t.colors.muted),
         SizedBox(width: t.metrics.xs / 2),
         Text(label, style: t.type.caption),
       ],
@@ -288,7 +298,7 @@ class PixelBadge extends StatelessWidget {
 class PixelIconBox extends StatelessWidget {
   const PixelIconBox({super.key, required this.icon, this.muted = false});
 
-  final IconData icon;
+  final ThemeIcon icon;
   final bool muted;
 
   @override
@@ -298,10 +308,10 @@ class PixelIconBox extends StatelessWidget {
       width: t.metrics.buttonHeight,
       height: t.metrics.buttonHeight,
       decoration: BoxDecoration(
-        borderRadius: t.metrics.borderRadiusScaled(0.55),
+        borderRadius: t.metrics.buttonRadius,
         border: Border.all(color: t.colors.frame, width: t.metrics.border),
       ),
-      child: Icon(
+      child: PixelIcon(
         icon,
         size: t.metrics.icon,
         color: muted ? t.colors.muted : t.colors.accent,
@@ -335,7 +345,7 @@ class PixelSelectableTile extends StatelessWidget {
         clipBehavior: t.metrics.radius > 0 ? Clip.antiAlias : Clip.none,
         decoration: BoxDecoration(
           color: t.colors.sunk,
-          borderRadius: t.metrics.borderRadius,
+          borderRadius: t.metrics.thumbRadius,
           border: Border.all(
             color: selected ? t.colors.accent : t.colors.frame,
             width: selected ? t.metrics.border + 1 : t.metrics.border,
@@ -354,10 +364,10 @@ class PixelSelectableTile extends StatelessWidget {
                   height: t.metrics.lg,
                   decoration: BoxDecoration(
                     color: t.colors.accent,
-                    borderRadius: t.metrics.borderRadiusScaled(0.3),
+                    borderRadius: t.metrics.badgeRadius,
                   ),
-                  child: Icon(
-                    Icons.check,
+                  child: PixelIcon(
+                    t.icons.check,
                     size: t.metrics.iconSmall,
                     color: t.colors.onAccent,
                   ),

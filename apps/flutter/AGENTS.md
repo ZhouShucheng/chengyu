@@ -4,7 +4,7 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ## 当前状态
 
-- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 / 2 / 3 已完成（Android 优先）；Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK、解析设置（画质 / 模板 / Cookie / 第三方）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套主题（含默认日夜）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步已落地；系统层（Material 明暗 / 状态栏与导航栏 / 键盘 / 通知颜色）已跟随主题，新增 UI 的主题化强制规则见 `docs/theme-rules.md`。真机回归、字体全局表、`.tooltheme` 预览图、删除账号与级联清理待做。iOS / Web 在 Phase 6 / 7。
+- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 / 2 / 3 已完成（Android 优先）；Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK、解析设置（画质 / 模板 / Cookie / 第三方）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套主题（含默认日夜）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步已落地；主题支持色板、尺寸 / 圆角、动效、图标映射与主题包资源（字体 / 背景 / 预览 / 图标位图），系统层（Material 明暗 / 状态栏与导航栏 / 键盘 / 通知颜色）已跟随主题，新增 UI 的主题化强制规则见 `docs/theme-rules.md`。真机回归、删除账号与级联清理待做。iOS / Web 在 Phase 6 / 7。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 冻结、只做发版级修复；`apps/services` 仍是现役解析后端。
 
 ## 硬约束（不可协商）
@@ -55,13 +55,14 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
   业务状态留在 `features`，视觉结构留在 `ui/primitives` 与 `ui/components`。
   换主题时不碰页面逻辑。
 - **令牌化**：`ThemeTokens` 是唯一视觉来源（`colors` / `type` / `metrics` /
-  `patterns` / `motion`）。页面与组件禁止写死颜色、字号、间距、动效时长；
-  `test/widgets/design_system_test.dart` 会静态扫描并失败。
+  `patterns` / `motion` / `icons`）。页面与组件禁止写死颜色、字号、间距、动效时长、
+  `Icons.x`；`test/widgets/design_system_test.dart` 会静态扫描并失败。
 - **插槽**：组件在固定位置留 `AppSlot`，功能模块通过 `AppUiSlots` 追加 widget；
-  插槽只追加、不替换核心结构。主题包是纯 JSON，不能注入代码。
+  插槽只追加、不替换核心结构。主题包是 JSON + 受控资源，不能注入代码。
 
-主题包只能改 `ThemePalette` 色板与少量密度参数，不执行任意 CSS / JS / Dart，
-也不能改布局；动效节奏只能通过 `t.motion` 调整。
+主题包可以覆盖 `ThemePalette` 的色板、`metrics` / `radii` / `motion` / `icons`，
+并携带受控资源（字体 / 页面背景 / 预览图 / 图标位图）；不执行任意 CSS / JS / Dart，
+也不能改布局。图标统一走 `ThemeTokens.icons` + `PixelIcon`。
 
 **新增或修改任何 UI 样式前，先读 [`docs/theme-rules.md`](docs/theme-rules.md)。**
 该文件是强制规则：新视觉值必须进 `ThemeTokens` 且能被主题覆盖；不能覆盖的必须写进

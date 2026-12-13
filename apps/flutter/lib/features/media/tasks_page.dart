@@ -33,7 +33,7 @@ class TasksPage extends StatelessWidget {
               ),
               SizedBox(height: t.metrics.lg + 2),
               if (live.isEmpty && store.entries.isEmpty)
-                PixelEmptyState(icon: Icons.downloading, message: '还没有下载任务。')
+                PixelEmptyState(icon: t.icons.downloading, message: '还没有下载任务。')
               else ...[
                 if (live.isNotEmpty) ...[
                   Text('进行中', style: t.type.heading),
@@ -195,7 +195,7 @@ class _HistoryRow extends StatelessWidget {
     final t = context.tokens;
     final ok = entry.state == TaskPhase.done;
     return PixelListRow(
-      icon: ok ? Icons.check_circle_outline : Icons.error_outline,
+      icon: ok ? t.icons.checkCircle : t.icons.error,
       iconColor: ok ? t.colors.success : t.colors.danger,
       title: entry.title.isEmpty ? '未命名' : entry.title,
       titleMaxLines: 2,

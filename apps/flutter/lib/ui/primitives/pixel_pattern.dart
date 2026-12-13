@@ -40,6 +40,17 @@ class CheckerBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final image = t.patterns.page.image;
+    if (image != null) {
+      return Image.memory(
+        image,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => ColoredBox(color: t.colors.page),
+      );
+    }
     if (t.metrics.flat) {
       return ColoredBox(color: t.colors.page);
     }

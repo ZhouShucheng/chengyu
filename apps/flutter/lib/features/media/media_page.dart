@@ -208,15 +208,15 @@ class _MediaPageState extends State<MediaPage> {
   }
 
   void _openTasks() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => TasksPage(store: _tasks)));
+    Navigator.of(context)
+        .push(pixelRoute<void>(context, (_) => TasksPage(store: _tasks)));
   }
 
   Future<void> _openHistory() async {
     final input = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
-        builder: (_) => ParseHistoryPage(store: _parseHistory),
+      pixelRoute<String>(
+        context,
+        (_) => ParseHistoryPage(store: _parseHistory),
       ),
     );
     if (input == null || !mounted) return;
@@ -237,13 +237,13 @@ class _MediaPageState extends State<MediaPage> {
           subtitle: '先解析作品信息，再选择要下载的视频、图片或音频。',
           actions: [
             PixelHeaderAction(
-              icon: Icons.downloading,
+              icon: t.icons.downloading,
               label: '下载任务',
               badge: _tasks.unfinishedCount,
               onTap: _openTasks,
             ),
             PixelHeaderAction(
-              icon: Icons.history,
+              icon: t.icons.history,
               label: '解析历史',
               onTap: _openHistory,
             ),

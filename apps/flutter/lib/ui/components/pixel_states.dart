@@ -1,21 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../primitives/pixel_icon.dart';
 import '../primitives/pixel_panel.dart';
 import '../slots/app_slots.dart';
 import '../theme/app_theme.dart';
+import '../theme/theme_icons.dart';
 
 /// 空状态：图标 + 文案 + 可选动作 / 插件插槽。
 class PixelEmptyState extends StatelessWidget {
   const PixelEmptyState({
     super.key,
     required this.message,
-    this.icon = Icons.inbox_outlined,
+    this.icon,
     this.action,
     this.slot,
   });
 
   final String message;
-  final IconData icon;
+  final ThemeIcon? icon;
   final Widget? action;
   final AppSlot? slot;
 
@@ -28,7 +30,11 @@ class PixelEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: t.metrics.icon + 8, color: t.colors.muted),
+            PixelIcon(
+              icon ?? t.icons.inbox,
+              size: t.metrics.icon + 8,
+              color: t.colors.muted,
+            ),
             SizedBox(height: t.metrics.md),
             Text(message, style: t.type.caption, textAlign: TextAlign.center),
             if (action != null) ...[SizedBox(height: t.metrics.md), action!],
@@ -77,16 +83,16 @@ class PixelMessageCard extends StatelessWidget {
       PixelMessageKind.danger => t.colors.danger,
     };
     final icon = switch (kind) {
-      PixelMessageKind.info => Icons.info_outline,
-      PixelMessageKind.success => Icons.check_circle_outline,
-      PixelMessageKind.danger => Icons.error_outline,
+      PixelMessageKind.info => t.icons.info,
+      PixelMessageKind.success => t.icons.checkCircle,
+      PixelMessageKind.danger => t.icons.error,
     };
     return PixelPanel(
       bracket: kind == PixelMessageKind.danger ? t.colors.danger : null,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: t.metrics.icon, color: color),
+          PixelIcon(icon, size: t.metrics.icon, color: color),
           SizedBox(width: t.metrics.sm),
           Expanded(
             child: Column(

@@ -33,17 +33,17 @@ ThemeData buildMaterialTheme(AppTheme theme) {
     iconTheme: IconThemeData(color: t.colors.text, size: t.metrics.icon),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: t.colors.accent,
-      selectionColor: t.colors.accent.withValues(alpha: 0.28),
+      selectionColor: t.colors.selection,
       selectionHandleColor: t.colors.accent,
     ),
     scrollbarTheme: ScrollbarThemeData(
-      thumbColor: WidgetStatePropertyAll(t.colors.muted),
+      thumbColor: WidgetStatePropertyAll(t.colors.scrollbar),
       trackColor: WidgetStatePropertyAll(t.colors.sunk),
       thickness: WidgetStatePropertyAll(t.metrics.border * 2),
       radius: Radius.circular(t.metrics.radius / 2),
     ),
     dividerTheme: DividerThemeData(
-      color: t.colors.frame,
+      color: t.colors.divider,
       thickness: t.metrics.border,
       space: t.metrics.border,
     ),

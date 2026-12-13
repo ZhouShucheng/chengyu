@@ -15,8 +15,9 @@ class AppearancePanel extends StatelessWidget {
 
   Future<void> _openThemeSettings(BuildContext context) async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ThemeSettingsPage(theme: theme, files: files),
+      pixelRoute<void>(
+        context,
+        (_) => ThemeSettingsPage(theme: theme, files: files),
       ),
     );
   }
@@ -41,15 +42,15 @@ class AppearancePanel extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const PixelSectionTitle(icon: Icons.palette_outlined, text: '外观'),
+              PixelSectionTitle(icon: t.icons.palette, text: '外观'),
               SizedBox(height: t.metrics.md),
               Text('默认主题', style: t.type.label),
               SizedBox(height: t.metrics.sm),
               PixelSegmented(
-                options: const [
-                  (icon: Icons.brightness_auto_outlined, label: '跟随系统'),
-                  (icon: Icons.light_mode_outlined, label: '日间'),
-                  (icon: Icons.dark_mode_outlined, label: '夜间'),
+                options: [
+                  (icon: t.icons.brightnessAuto, label: '跟随系统'),
+                  (icon: t.icons.lightMode, label: '日间'),
+                  (icon: t.icons.darkMode, label: '夜间'),
                 ],
                 // 显式选择主题时默认模式不再高亮，但仍可点击切回。
                 selected: theme.selectedId == null ? theme.mode.index : -1,

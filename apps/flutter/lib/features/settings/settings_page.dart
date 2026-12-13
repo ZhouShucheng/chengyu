@@ -123,19 +123,16 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const PixelSectionTitle(
-                    icon: Icons.download_outlined,
-                    text: '下载',
-                  ),
+                  PixelSectionTitle(icon: t.icons.download, text: '下载'),
                   SizedBox(height: t.metrics.md),
                   Text('同时下载任务数', style: t.type.label),
                   SizedBox(height: t.metrics.sm),
                   PixelSegmented(
-                    options: const [
-                      (icon: Icons.looks_one_outlined, label: '1'),
-                      (icon: Icons.looks_two_outlined, label: '2'),
-                      (icon: Icons.looks_3_outlined, label: '3'),
-                      (icon: Icons.looks_4_outlined, label: '4'),
+                    options: [
+                      (icon: t.icons.looks1, label: '1'),
+                      (icon: t.icons.looks2, label: '2'),
+                      (icon: t.icons.looks3, label: '3'),
+                      (icon: t.icons.looks4, label: '4'),
                     ],
                     selected: concurrency - 1,
                     onChanged: (index) =>
@@ -164,10 +161,7 @@ class _SettingsPageState extends State<SettingsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const PixelSectionTitle(
-                icon: Icons.person_outline,
-                text: '账号与同步',
-              ),
+              PixelSectionTitle(icon: t.icons.person, text: '账号与同步'),
               SizedBox(height: t.metrics.md),
               Text(
                 '注册需要邀请码。登录后用 Bearer 访问云端；本机解析与下载不需要账号。',
@@ -368,10 +362,7 @@ class _SettingsPageState extends State<SettingsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const PixelSectionTitle(
-                icon: Icons.health_and_safety_outlined,
-                text: '诊断',
-              ),
+              PixelSectionTitle(icon: t.icons.health, text: '诊断'),
               SizedBox(height: t.metrics.md),
               Text(
                 '三段自检都在设备本地完成，不访问外网：QuickJS 与 parse bundle、固定样本解析链路、ffmpeg 原生执行。',

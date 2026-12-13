@@ -7,11 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app_files_types.dart';
+import 'binary_files.dart';
 
 /// 原生保存通道：Android 写 MediaStore.Downloads；iOS / 桌面暂未实现。
 const MethodChannel _channel = MethodChannel('toolbox/files');
 
-class IoAppFiles implements AppFiles {
+class IoAppFiles implements AppFiles, BinaryAppFiles {
   String? _support;
 
   @override
@@ -137,6 +138,17 @@ class IoAppFiles implements AppFiles {
     final temp = File('$path.tmp');
     await temp.writeAsBytes(bytes, flush: true);
     await temp.rename(path);
+  }
+
+  @override
+  Future<List<int>?> readBytes(String path) async {
+    try {
+      final file = File(path);
+      if (!await file.exists()) return null;
+      return await file.readAsBytes();
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

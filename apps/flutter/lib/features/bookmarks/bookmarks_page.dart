@@ -168,7 +168,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
               Padding(
                 padding: EdgeInsets.symmetric(vertical: t.metrics.md - 2),
                 child: PixelListRow(
-                  icon: Icons.folder_outlined,
+                  icon: context.tokens.icons.folder,
                   title: option.label,
                   onTap: () => Navigator.of(dialogContext).pop(option.id),
                 ),
@@ -176,7 +176,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
           ],
         );
       },
-      actions: const [PixelDialogAction<String>(label: '取消')],
+      actions: [PixelDialogAction<String>(label: '取消')],
     );
   }
 
@@ -204,7 +204,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
       context: context,
       title: title,
       subtitle: message,
-      actions: const [
+      actions: [
         PixelDialogAction<bool>(label: '取消', value: false),
         PixelDialogAction<bool>(label: '删除', value: true, primary: true),
       ],
@@ -221,14 +221,14 @@ class _BookmarksPageState extends State<BookmarksPage> {
   Future<void> _import() async {
     final source = await showPixelActionSheet<String>(
       context: context,
-      actions: const [
+      actions: [
         PixelSheetAction(
-          icon: Icons.content_paste,
+          icon: context.tokens.icons.contentPaste,
           label: '粘贴 HTML',
           value: 'paste',
         ),
         PixelSheetAction(
-          icon: Icons.file_open_outlined,
+          icon: context.tokens.icons.fileOpen,
           label: '选择 HTML 文件',
           value: 'file',
         ),
@@ -344,7 +344,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
             display: true,
             actions: [
               PixelHeaderAction(
-                icon: Icons.search,
+                icon: context.tokens.icons.search,
                 label: '搜索',
                 onTap: () {
                   setState(() {
@@ -357,17 +357,17 @@ class _BookmarksPageState extends State<BookmarksPage> {
                 },
               ),
               PixelHeaderAction(
-                icon: Icons.create_new_folder_outlined,
+                icon: context.tokens.icons.createFolder,
                 label: '新建文件夹',
                 onTap: _addFolder,
               ),
               PixelHeaderAction(
-                icon: Icons.add_link,
+                icon: context.tokens.icons.addLink,
                 label: '添加书签',
                 onTap: _addBookmark,
               ),
               PixelHeaderAction(
-                icon: Icons.more_horiz,
+                icon: context.tokens.icons.moreHorizontal,
                 label: '更多',
                 onTap: _showMore,
               ),
@@ -389,10 +389,10 @@ class _BookmarksPageState extends State<BookmarksPage> {
               ],
               if (!_searching && _query.isEmpty) ...[
                 PixelSegmented(
-                  options: const [
-                    (icon: Icons.schedule, label: '最新'),
-                    (icon: Icons.history_toggle_off, label: '最早'),
-                    (icon: Icons.sort_by_alpha, label: '名称'),
+                  options: [
+                    (icon: context.tokens.icons.schedule, label: '最新'),
+                    (icon: context.tokens.icons.historyOld, label: '最早'),
+                    (icon: context.tokens.icons.sort, label: '名称'),
                   ],
                   selected: BookmarkSortMode.values.indexOf(
                     widget.store.sortMode,
@@ -482,7 +482,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
       final results = searchBookmarks(widget.store.root, _query);
       if (results.isEmpty) {
         return PixelEmptyState(
-          icon: Icons.bookmarks_outlined,
+          icon: context.tokens.icons.bookmarks,
           message: '没有匹配的书签。',
           slot: AppSlot.emptyStateActions,
         );
@@ -501,7 +501,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
           return Padding(
             padding: EdgeInsets.only(bottom: t.metrics.sm),
             child: _row(
-              icon: isFolder ? Icons.folder_outlined : Icons.bookmark_border,
+              icon: isFolder
+                  ? context.tokens.icons.folder
+                  : context.tokens.icons.bookmark,
               title: result.node.title,
               subtitle: isFolder
                   ? result.path.join(' / ')
@@ -523,7 +525,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
     final children = widget.store.childrenOf(_folderId);
     if (children.isEmpty) {
       return PixelEmptyState(
-        icon: Icons.bookmarks_outlined,
+        icon: context.tokens.icons.bookmarks,
         message: _folderId == 'root' ? '还没有书签。点右上角新建文件夹或添加书签。' : '这个文件夹是空的。',
         slot: AppSlot.emptyStateActions,
       );
@@ -547,8 +549,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
                 onChanged: (_) => _toggleSelected(node.id),
               ),
               icon: node is BookmarkFolder
-                  ? Icons.folder_outlined
-                  : Icons.bookmark_border,
+                  ? context.tokens.icons.folder
+                  : context.tokens.icons.bookmark,
               title: node.title,
               subtitle: node is BookmarkFolder
                   ? '${node.children.length} 项'
@@ -580,7 +582,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
           key: ValueKey(node.id),
           padding: EdgeInsets.only(bottom: t.metrics.sm),
           child: _row(
-            icon: isFolder ? Icons.folder_outlined : Icons.bookmark_border,
+            icon: isFolder
+                ? context.tokens.icons.folder
+                : context.tokens.icons.bookmark,
             title: node.title,
             subtitle: isFolder
                 ? '${node.children.length} 项'
@@ -600,7 +604,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 
   Widget _row({
-    required IconData icon,
+    required ThemeIcon icon,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
@@ -626,7 +630,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
 
   Widget _menuButton(BookmarkNode node) {
     return PixelIconButton(
-      icon: Icons.more_vert,
+      icon: context.tokens.icons.more,
       label: '更多操作',
       accent: false,
       flat: true,
@@ -639,29 +643,29 @@ class _BookmarksPageState extends State<BookmarksPage> {
       context: context,
       actions: [
         if (node is BookmarkFolder)
-          const PixelSheetAction(
-            icon: Icons.folder_open,
+          PixelSheetAction(
+            icon: context.tokens.icons.folderOpen,
             label: '打开',
             value: 'open',
           ),
         if (node is BookmarkLink)
-          const PixelSheetAction(
-            icon: Icons.link,
+          PixelSheetAction(
+            icon: context.tokens.icons.link,
             label: '复制链接',
             value: 'copy',
           ),
-        const PixelSheetAction(
-          icon: Icons.edit_outlined,
+        PixelSheetAction(
+          icon: context.tokens.icons.edit,
           label: '重命名',
           value: 'rename',
         ),
-        const PixelSheetAction(
-          icon: Icons.drive_file_move_outline,
+        PixelSheetAction(
+          icon: context.tokens.icons.move,
           label: '移动到…',
           value: 'move',
         ),
-        const PixelSheetAction(
-          icon: Icons.delete_outline,
+        PixelSheetAction(
+          icon: context.tokens.icons.delete,
           label: '删除',
           value: 'delete',
           danger: true,
@@ -685,19 +689,19 @@ class _BookmarksPageState extends State<BookmarksPage> {
   Future<void> _showMore() async {
     final action = await showPixelActionSheet<String>(
       context: context,
-      actions: const [
+      actions: [
         PixelSheetAction(
-          icon: Icons.file_upload_outlined,
+          icon: context.tokens.icons.fileUpload,
           label: '导入 HTML 书签',
           value: 'import',
         ),
         PixelSheetAction(
-          icon: Icons.file_download_outlined,
+          icon: context.tokens.icons.fileDownload,
           label: '导出 HTML 书签',
           value: 'export',
         ),
         PixelSheetAction(
-          icon: Icons.delete_sweep_outlined,
+          icon: context.tokens.icons.deleteSweep,
           label: '回收站',
           value: 'trash',
         ),
@@ -709,8 +713,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
     if (action == 'trash') {
       if (!mounted) return;
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => BookmarkTrashPage(store: widget.store),
+        pixelRoute<void>(
+          context,
+          (_) => BookmarkTrashPage(store: widget.store),
         ),
       );
     }
@@ -745,7 +750,7 @@ class BookmarkTrashPage extends StatelessWidget {
               SizedBox(height: t.metrics.lg),
               if (store.trash.isEmpty)
                 PixelEmptyState(
-                  icon: Icons.delete_sweep_outlined,
+                  icon: context.tokens.icons.deleteSweep,
                   message: '回收站是空的。',
                 )
               else
@@ -753,8 +758,8 @@ class BookmarkTrashPage extends StatelessWidget {
                   PixelPanel(
                     child: PixelListRow(
                       icon: entry.node['type'] == 'folder'
-                          ? Icons.folder_outlined
-                          : Icons.bookmark_border,
+                          ? context.tokens.icons.folder
+                          : context.tokens.icons.bookmark,
                       iconColor: t.colors.label,
                       title: '${entry.node['title'] ?? '未命名'}',
                       subtitle: entry.deletedAt

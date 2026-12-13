@@ -107,18 +107,19 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **代价**：iOS / Web 需要各自实现通知；目前走无操作桩。
 
-## ADR-0007 主题包只接受色板 JSON，不执行样式
+## ADR-0007 主题包只接受受控 token 与资源，不执行样式
 
 **背景**：主题包不能执行任意样式；Flutter 没有 CSS，逐条属性执行等于重新造一个样式引擎。
 
 **选择**：
 
-- `.tooltheme` zip 里只读 `theme.json`：`ThemePalette` 色板 + `cell` / `border` / `shadow` / `dense`
-- 字体、间距、字号由 `buildTokens` 统一推导，主题不能改布局
-- 内置主题也是 `ThemePalette`，与安装包同一条路径
+- `.tooltheme` zip 读取 `theme.json`：`ThemePalette` 色板 + `metrics` / `radii` /
+  `motion` / `icons`，以及受控资源（字体 / 背景 / 预览图 / 图标位图）
+- 布局结构仍由组件决定；主题只改 token 与资源，不能注入代码
+- 内置主题也是 `ThemePalette`，与导入包同一条路径
 - 内置 id 冲突时导入为 `<id>-custom`，避免遮蔽；同 id 自定义主题再次导入为覆盖
 
-**后果**：主题表达力比 CSS 弱，但不会破坏可读性与布局；字体全局表留到后续。
+**后果**：主题表达力比 CSS 弱，但不会破坏可读性与布局；字体、背景、预览图与图标位图作为受控资源随主题包分发。
 
 ## ADR-0008 账号 / 同步走条件导入的 `SyncApi`，Token 进保险库
 
@@ -141,10 +142,10 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 **决定**：
 
 - 页面只组合 `lib/ui/` 的组件，视觉结构不下沉到业务代码
-- `ThemeTokens` 五组（colors / type / metrics / patterns / motion）是唯一视觉来源；
+- `ThemeTokens` 六组（colors / type / metrics / patterns / motion / icons）是唯一视觉来源；
   用 `design_system_test.dart` 静态扫描，禁止写死颜色、字号、间距、动效时长
 - 组件在固定位置留 `AppSlot`，功能模块通过 `AppUiSlots` 追加 widget；插槽只追加
-- 主题包仍只提供 `ThemePalette` JSON，不能注入代码或改布局
+- 主题包提供 `ThemePalette` 与受控资源，不能注入代码或改布局
 
 **理由**：换肤只替换 token 值；新增功能不改页面核心结构；主题包保持沙箱安全。
 
