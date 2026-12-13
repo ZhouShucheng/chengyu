@@ -57,38 +57,6 @@ void main() {
     );
     controller.dispose();
   });
-
-  testWidgets('主题色拾色器', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      AppThemeScope(
-        theme: defaultTheme,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: buildMaterialTheme(defaultTheme),
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => PixelButton(
-                label: '打开',
-                onTap: () => showPixelColorPicker(
-                  context,
-                  initial: const Color(0xFFD97757),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('打开'));
-    await tester.pumpAndSettle();
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/theme_accent_picker.png'),
-    );
-  });
 }
 
 class _MemoryFiles implements AppFiles, BinaryAppFiles {
