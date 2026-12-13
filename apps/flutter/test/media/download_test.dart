@@ -116,6 +116,42 @@ void main() {
     expect(firstChunk, isEmpty, reason: 'part 0 已完成，不应再请求');
   });
 
+  test('分块暂停后从 .tmp 末尾继续', () async {
+    final target = '${temp.path}/chunk-resume.mp4';
+    const parts = 4;
+    const offset = 40 * 1024;
+    final partSize = (payload.length / parts).ceil();
+    final dir = Directory('$target.parts')..createSync(recursive: true);
+    File('${dir.path}/meta.json')
+        .writeAsStringSync('{"total":${payload.length},"parts":$parts}');
+    File('${dir.path}/part-0.bin.tmp')
+        .writeAsBytesSync(payload.sublist(0, offset));
+
+    await const IoDownloader().download(
+      DownloadRequest(
+        url: 'http://127.0.0.1:${server.port}/video',
+        targetPath: target,
+        expectedSize: payload.length,
+        connections: 4,
+        chunkMinBytes: 64 * 1024,
+      ),
+    );
+
+    expect(await File(target).readAsBytes(), payload);
+    final partRequests = ranges.where((value) => value != 'bytes=0-0');
+    expect(
+      partRequests.any((value) => value.startsWith('bytes=$offset-')),
+      isTrue,
+      reason: '应从 .tmp 已写入的偏移继续，而不是重下整个分块',
+    );
+    expect(
+      partRequests.any((value) => value.startsWith('bytes=0-')),
+      isFalse,
+      reason: 'part 0 已写了一半，不应从 0 重下',
+    );
+    expect(partSize, greaterThan(offset));
+  });
+
   test('取消后保留断点', () async {
     final target = '${temp.path}/cancel.mp4';
     final cancel = CancelToken();

@@ -13,7 +13,7 @@ Flutter Phase 2 / 3 已完成，Phase 4 基本完成：
 - 解析宿主与异步桥、错误模型、`MediaPlan`、分块下载器、解析信息与选择下载、任务队列（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK
 - 解析设置：画质上限、文件名模板、平台 Cookie（Keystore）、第三方兜底
 - 书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具
-- 8 套主题、`.tooltheme` 安装 / 导出 / 删除、账号与书签 / Cookie 同步
+- 像素深 / 浅 2 套内置主题、`.tooltheme` 安装 / 导出 / 删除、账号与书签 / Cookie 同步
 - 待做：真机回归、字体全局表、主题预览图、iOS、Web PWA
 
 APK 由 CI 构建，复制到 `/storage/emulated/0/Download/OpenCode/my-toolbox-flutter-arm64.apk`。

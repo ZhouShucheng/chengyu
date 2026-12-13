@@ -18,7 +18,7 @@ void main() {
     await Future.wait([pixel.load(), icons.load()]);
   });
 
-  testWidgets('8 套主题都能渲染四个 tab', (tester) async {
+  testWidgets('内置主题都能渲染四个 tab', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

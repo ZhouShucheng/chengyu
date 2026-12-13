@@ -5,7 +5,7 @@
 ```text
 lib/core/theme/app_theme.dart          # AppTheme 接口、ThemeTokens、AppThemeScope
 lib/core/theme/themes/palette_theme.dart # ThemePalette → ThemeTokens
-lib/core/theme/themes/builtins.dart    # 8 套内置色板
+lib/core/theme/themes/builtins.dart    # 2 套内置色板
 lib/core/theme/themes/registry.dart    # defaultTheme / builtInThemes
 lib/features/themes/theme_controller.dart # 当前主题、安装 / 导出 / 删除、持久化
 ```
@@ -17,7 +17,7 @@ lib/features/themes/theme_controller.dart # 当前主题、安装 / 导出 / 删
 
 ## 1. 当前实现
 
-- **8 套内置主题**：像素（深）、像素（浅）、终端、午夜、纸张、樱花、高对比、森林
+- **2 套内置主题**：像素（深）、像素（浅）；其余色板通过 `.tooltheme` 安装
 - 所有主题共享同一套排版 / 间距规则，只改色板与少量密度参数（`cell` / `border` / `shadow` / `dense`）
 - 主题不能执行任意 CSS / JS / Dart；页面不解析表达式，只读 token
 - 字体固定使用内置 FusionPixel；字体全局表与引用计数尚未实现
@@ -96,7 +96,7 @@ lib/features/themes/theme_controller.dart # 当前主题、安装 / 导出 / 删
 
 1. 读取 `tokens` / 色板，能映射的颜色尽量映射
 2. CSS `style` 段丢弃，导入结果明确提示「样式已丢弃」
-3. 8 套内置主题由代码提供新版色板，不依赖旧包
+3. 内置主题由代码提供新版色板，不依赖旧包
 
 ## 6. 未做
 

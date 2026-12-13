@@ -58,13 +58,17 @@ void main() {
     store.dispose();
   });
 
-  test('队列并发固定为 1，按提交顺序执行', () async {
+  test('并发设为 1 时按提交顺序串行执行', () async {
     final order = <String>[];
     final runner = _FakeRunner((task, cancel, update) async {
       order.add(task.displayTitle);
       await Future<void>.delayed(const Duration(milliseconds: 20));
     });
-    final store = MediaTaskStore(runner: runner, history: _MemorySink());
+    final store = MediaTaskStore(
+      runner: runner,
+      history: _MemorySink(),
+      concurrency: 1,
+    );
     await store.init();
 
     final first = store.submit(_plan('one'), {0});
@@ -75,6 +79,23 @@ void main() {
     expect(order, ['one', 'two']);
     expect(first.phase, TaskPhase.done);
     expect(second.phase, TaskPhase.done);
+    store.dispose();
+  });
+
+  test('并发生效：默认 2 个任务同时下载', () async {
+    final runner = _FakeRunner((task, cancel, update) async {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    });
+    final store = MediaTaskStore(runner: runner, history: _MemorySink());
+    await store.init();
+
+    final first = store.submit(_plan('one'), {0});
+    final second = store.submit(_plan('two'), {0});
+    final third = store.submit(_plan('three'), {0});
+    await _wait(() => first.finished && second.finished && third.finished);
+
+    expect(runner.maxActive, 2);
+    expect(store.tasks.every((task) => task.phase == TaskPhase.done), isTrue);
     store.dispose();
   });
 

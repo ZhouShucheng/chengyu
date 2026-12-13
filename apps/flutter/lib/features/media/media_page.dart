@@ -72,7 +72,9 @@ class _MediaPageState extends State<MediaPage> {
       sink: JsonMediaTaskSink(_files),
       files: _files,
       notifier: createTaskNotifier(),
+      concurrency: _settings.settings.downloadConcurrency,
     )..init();
+    _settings.addListener(_onSettingsChanged);
     _session = ParseSession(engine: _engine, history: _parseHistory)
       ..addListener(_onSessionChanged);
     _tasks.addListener(_onStoreChanged);
@@ -92,6 +94,7 @@ class _MediaPageState extends State<MediaPage> {
       ..removeListener(_onStoreChanged)
       ..dispose();
     _parseHistory.dispose();
+    _settings.removeListener(_onSettingsChanged);
     if (_ownsSettings) _settings.dispose();
     _input.dispose();
     _inputFocus.dispose();
@@ -110,6 +113,10 @@ class _MediaPageState extends State<MediaPage> {
       _submitted = false;
     }
     setState(() {});
+  }
+
+  void _onSettingsChanged() {
+    _tasks.setConcurrency(_settings.settings.downloadConcurrency);
   }
 
   void _onStoreChanged() {

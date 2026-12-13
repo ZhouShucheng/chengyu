@@ -565,6 +565,19 @@ class _BookmarksPageState extends State<BookmarksPage> {
                 SizedBox(height: t.metrics.sm),
               ],
               if (!_searching && _query.isEmpty) ...[
+                PixelSegmented(
+                  options: const [
+                    (icon: Icons.schedule, label: '最新'),
+                    (icon: Icons.history_toggle_off, label: '最早'),
+                    (icon: Icons.sort_by_alpha, label: '名称'),
+                  ],
+                  selected: BookmarkSortMode.values.indexOf(
+                    widget.store.sortMode,
+                  ),
+                  onChanged: (index) =>
+                      widget.store.setSortMode(BookmarkSortMode.values[index]),
+                ),
+                SizedBox(height: t.metrics.sm),
                 Row(
                   children: [
                     Expanded(
@@ -602,19 +615,6 @@ class _BookmarksPageState extends State<BookmarksPage> {
                       onTap: _toggleManage,
                     ),
                   ],
-                ),
-                SizedBox(height: t.metrics.sm),
-                PixelSegmented(
-                  options: const [
-                    (icon: Icons.schedule, label: '最新'),
-                    (icon: Icons.history_toggle_off, label: '最早'),
-                    (icon: Icons.sort_by_alpha, label: '名称'),
-                  ],
-                  selected: BookmarkSortMode.values.indexOf(
-                    widget.store.sortMode,
-                  ),
-                  onChanged: (index) =>
-                      widget.store.setSortMode(BookmarkSortMode.values[index]),
                 ),
                 SizedBox(height: t.metrics.sm),
                 if (_managing)

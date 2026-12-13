@@ -155,8 +155,17 @@ class IoDownloader implements Downloader {
       final file = File('${dir.path}/part-$i.bin');
       final start = i * partSize;
       final end = math.min(total - 1, start + partSize - 1);
-      if (await file.exists() && await file.length() == end - start + 1) {
-        received[i] = end - start + 1;
+      final expected = end - start + 1;
+      if (await file.exists() && await file.length() == expected) {
+        received[i] = expected;
+        continue;
+      }
+      // 上次暂停时写了一半的分块：保留 .tmp，恢复时从它的末尾继续。
+      final tmp = File('${file.path}.tmp');
+      if (await tmp.exists()) {
+        final length = await tmp.length();
+        received[i] = length <= expected ? length : 0;
+        if (length > expected) await tmp.delete();
       }
     }
     _report(onProgress, received, total);
@@ -167,15 +176,38 @@ class IoDownloader implements Downloader {
       final end = math.min(total - 1, start + partSize - 1);
       final expected = end - start + 1;
       final file = File('${dir.path}/part-$index.bin');
+      final tmp = File('${file.path}.tmp');
       if (received[index] == expected) return;
 
-      final tmp = File('${file.path}.tmp');
       Object? lastError;
       for (var attempt = 0; attempt <= 2; attempt += 1) {
         try {
+          cancel?.throwIfCanceled();
+          if (await file.exists() && await file.length() == expected) {
+            received[index] = expected;
+            _report(onProgress, received, total);
+            return;
+          }
+
+          var offset = 0;
+          if (await tmp.exists()) offset = await tmp.length();
+          if (offset > expected) {
+            await tmp.delete();
+            offset = 0;
+          }
+          if (offset == expected) {
+            await tmp.rename(file.path);
+            received[index] = expected;
+            _report(onProgress, received, total);
+            return;
+          }
+
           final request2 = await client.getUrl(Uri.parse(url));
           request.headers.forEach(request2.headers.set);
-          request2.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-$end');
+          request2.headers.set(
+            HttpHeaders.rangeHeader,
+            'bytes=${start + offset}-$end',
+          );
           final response = await request2.close().timeout(
             const Duration(seconds: 30),
           );
@@ -183,8 +215,10 @@ class IoDownloader implements Downloader {
             await response.drain();
             throw const DownloadFailure('DOWNLOAD_FAILED', '分块请求失败：服务器未返回 206');
           }
-          final sink = tmp.openWrite();
-          var written = 0;
+          final sink = tmp.openWrite(
+            mode: offset > 0 ? FileMode.append : FileMode.write,
+          );
+          var written = offset;
           try {
             await for (final chunk in response) {
               cancel?.throwIfCanceled();

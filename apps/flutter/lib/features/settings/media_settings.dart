@@ -21,6 +21,7 @@ class MediaSettings {
     this.thirdPartyUrl = '',
     this.thirdPartyKey = '',
     this.cookies = const {},
+    this.downloadConcurrency = 2,
   });
 
   /// 主视频短边上限；null 表示取平台最高档。
@@ -32,6 +33,9 @@ class MediaSettings {
   final String thirdPartyUrl;
   final String thirdPartyKey;
   final Map<String, String> cookies;
+
+  /// 同时执行的下载任务数（1–4）；默认 2。
+  final int downloadConcurrency;
 
   bool get hasCustomTemplates =>
       videoTemplate.trim().isNotEmpty ||
@@ -47,6 +51,7 @@ class MediaSettings {
     String? thirdPartyUrl,
     String? thirdPartyKey,
     Map<String, String>? cookies,
+    int? downloadConcurrency,
   }) {
     return MediaSettings(
       maxHeight: identical(maxHeight, _unset)
@@ -59,6 +64,7 @@ class MediaSettings {
       thirdPartyUrl: thirdPartyUrl ?? this.thirdPartyUrl,
       thirdPartyKey: thirdPartyKey ?? this.thirdPartyKey,
       cookies: cookies ?? this.cookies,
+      downloadConcurrency: downloadConcurrency ?? this.downloadConcurrency,
     );
   }
 
@@ -70,6 +76,7 @@ class MediaSettings {
     if (liveTemplate.trim().isNotEmpty) 'liveTemplate': liveTemplate,
     'thirdPartyEnabled': thirdPartyEnabled,
     if (thirdPartyUrl.isNotEmpty) 'thirdPartyUrl': thirdPartyUrl,
+    'downloadConcurrency': downloadConcurrency,
   };
 
   factory MediaSettings.fromJson(Map<String, dynamic> json) {
@@ -80,6 +87,8 @@ class MediaSettings {
       liveTemplate: '${json['liveTemplate'] ?? ''}',
       thirdPartyEnabled: json['thirdPartyEnabled'] == true,
       thirdPartyUrl: '${json['thirdPartyUrl'] ?? ''}',
+      downloadConcurrency: ((json['downloadConcurrency'] as num?)?.toInt() ?? 2)
+          .clamp(1, 4),
     );
   }
 
@@ -206,6 +215,14 @@ class MediaSettingsStore extends ChangeNotifier {
       imagesTemplate: images,
       liveTemplate: live,
     );
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  Future<void> setDownloadConcurrency(int value) async {
+    final next = value.clamp(1, 4);
+    if (next == _settings.downloadConcurrency) return;
+    _settings = _settings.copyWith(downloadConcurrency: next);
     notifyListeners();
     await sink.save(_settings);
   }

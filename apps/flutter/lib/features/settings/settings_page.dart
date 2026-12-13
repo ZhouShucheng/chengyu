@@ -336,7 +336,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               SizedBox(height: t.metrics.md - 2),
               Text(
-                '内置 8 套主题；安装的 .tooltheme 只改色板与底纹，不执行任意样式。'
+                '内置 2 套主题（像素深 / 浅）；安装的 .tooltheme 只改色板与底纹，不执行任意样式。'
                 '右下角快捷按钮可循环切换主题。',
                 style: t.type.caption,
               ),
@@ -349,6 +349,41 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ],
           ),
+        ),
+        SizedBox(height: t.metrics.lg),
+        ListenableBuilder(
+          listenable: widget.settings,
+          builder: (context, _) {
+            final concurrency = widget.settings.settings.downloadConcurrency;
+            return PixelPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sectionTitle(context, Icons.download_outlined, '下载'),
+                  SizedBox(height: t.metrics.md),
+                  Text('同时下载任务数', style: t.type.label),
+                  SizedBox(height: t.metrics.sm),
+                  PixelSegmented(
+                    options: const [
+                      (icon: Icons.looks_one_outlined, label: '1'),
+                      (icon: Icons.looks_two_outlined, label: '2'),
+                      (icon: Icons.looks_3_outlined, label: '3'),
+                      (icon: Icons.looks_4_outlined, label: '4'),
+                    ],
+                    selected: concurrency - 1,
+                    onChanged: (index) =>
+                        widget.settings.setDownloadConcurrency(index + 1),
+                  ),
+                  SizedBox(height: t.metrics.xs),
+                  Text(
+                    '建议 2；可调范围 1–4。下载按网络并发，ffmpeg 合流 / 抽轨仍串行，'
+                    '避免多个任务同时抢 CPU。',
+                    style: t.type.caption,
+                  ),
+                ],
+              ),
+            );
+          },
         ),
         SizedBox(height: t.metrics.lg),
         MediaSettingsPanel(store: widget.settings),

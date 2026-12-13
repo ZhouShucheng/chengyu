@@ -62,7 +62,7 @@
 
 **决定**
 
-- 保留：token 模型、8 套内置主题、`.tooltheme` zip、字体全局表、安装 / 覆盖 / 导出 / 卸载、重名序号
+- 保留：token 模型、内置主题、`.tooltheme` zip、字体全局表、安装 / 覆盖 / 导出 / 卸载、重名序号
 - 替换：CSS 高级样式 → `style` 段（JSON），按「组件 id + 白名单属性」校验
 - 「问 AI」提示词改为输出 token + style 的 JSON，并保留中文说明
 
@@ -134,7 +134,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 - `.tooltheme` zip 里只读 `theme.json`：`ThemePalette` 色板 + `cell` / `border` / `shadow` / `dense`
 - 字体、间距、字号由 `buildTokens` 统一推导，主题不能改布局
-- 8 套内置主题也是 `ThemePalette`，与安装包同一条路径
+- 内置主题也是 `ThemePalette`，与安装包同一条路径
 - 内置 id 冲突时安装为 `<id>-custom`，避免遮蔽；同 id 自定义主题再次安装为覆盖
 
 **后果**：主题表达力比 CSS 弱，但不会破坏可读性与布局；字体全局表留到后续。

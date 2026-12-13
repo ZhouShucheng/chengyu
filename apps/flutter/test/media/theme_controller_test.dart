@@ -11,7 +11,7 @@ void main() {
     final controller = ThemeController(files: files);
     await controller.init();
     expect(controller.currentId, 'pixel');
-    expect(controller.themes, hasLength(8));
+    expect(controller.themes, hasLength(2));
 
     await controller.select('pixel-light');
     expect(controller.current.name, '像素（浅）');

@@ -24,6 +24,15 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
   @override
   bool get supportsAudioExtraction => _merger.supported;
 
+  /// ffmpeg 合流 / 抽轨串行执行：下载可以并发，CPU 密集步骤不并发抢资源。
+  static Future<void> _mergeTail = Future<void>.value();
+
+  static Future<T> _serialized<T>(Future<T> Function() action) {
+    final result = _mergeTail.then((_) => action());
+    _mergeTail = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
   static const _connections = 4;
   static const _chunkMinBytes = 4 * 1024 * 1024;
   static const _maxFileBytes = 512 * 1024 * 1024;
@@ -183,7 +192,9 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         final output =
             '$dir/extract-${audio.index}.${_extensionOf(audio.fileName)}';
         try {
-          await _merger.extractAudio(video: source.path, output: output);
+          await _serialized(
+            () => _merger.extractAudio(video: source.path, output: output),
+          );
           outputs.add(
             _Output(
               index: audio.index,
@@ -212,10 +223,12 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
             cancel.throwIfCanceled();
             final output = '$dir/merge-${video.index}.mp4';
             try {
-              await _merger.merge(
-                video: temp.path,
-                audio: audioTemp.path,
-                output: output,
+              await _serialized(
+                () => _merger.merge(
+                  video: temp.path,
+                  audio: audioTemp.path,
+                  output: output,
+                ),
               );
               outputs.add(
                 _Output(

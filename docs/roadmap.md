@@ -34,12 +34,12 @@
 
 ### Flutter
 
-- Phase 0 / 2 / 3 已完成，Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置、书签 / 回收站 / JSON、8 套主题、`.tooltheme`、账号与书签 / Cookie 同步、固定签名 APK。
+- Phase 0 / 2 / 3 已完成，Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置、书签 / 回收站 / JSON、像素深 / 浅 2 套主题、`.tooltheme`、账号与书签 / Cookie 同步、固定签名 APK。
 - 详见 `apps/flutter/docs/plan.md`。
 
 ## 3. 剩余方向
 
-1. **Flutter 真机回归**：三个平台、通知 / 前台服务、任务恢复、B 站 DASH、书签导入导出、8 套主题、账号同步。
+1. **Flutter 真机回归**：三个平台、通知 / 前台服务、任务恢复、B 站 DASH、书签导入导出、2 套主题、账号同步。
 2. **Flutter Phase 4 收尾**：字体全局表、主题预览图、删除账号与级联清理。
 3. **Flutter Phase 5**：旧数据迁移、parity、覆盖安装验收、发布。
 4. **Flutter Phase 6 / 7**：iOS（JSC + AVFoundation）、Web（同源 `/api/direct`、PWA）。

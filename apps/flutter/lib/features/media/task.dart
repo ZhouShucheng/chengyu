@@ -238,6 +238,7 @@ class MediaTaskStore extends ChangeNotifier {
     this.sink,
     this.files,
     this.notifier = const NoopTaskNotifier(),
+    this.concurrency = 2,
   });
 
   static const historyLimit = 50;
@@ -250,11 +251,16 @@ class MediaTaskStore extends ChangeNotifier {
   final List<MediaTask> tasks = [];
   final List<MediaHistoryEntry> entries = [];
 
-  final Map<String, int> _notifiedPercent = {};
+  /// 同时执行的下载任务数；由设置页调整，范围 1–4。
+  int concurrency;
   int _seq = 0;
-  bool _busy = false;
+  int _running = 0;
+  bool _pumping = false;
   bool _disposed = false;
   bool _permissionRequested = false;
+  bool _notifying = false;
+  int _lastNotifiedPercent = -1;
+  String _notificationTitle = '下载';
   Timer? _persistTimer;
 
   int get unfinishedCount =>
@@ -308,6 +314,7 @@ class MediaTaskStore extends ChangeNotifier {
       task.phase = TaskPhase.paused;
       _persistSoon();
       _notify();
+      unawaited(_syncNotification(force: true, task: task));
       return;
     }
     task.cancel.pause();
@@ -332,9 +339,7 @@ class MediaTaskStore extends ChangeNotifier {
       _record(task);
       _persistSoon();
       _notify();
-      unawaited(
-        notifier.finish(title: task.displayTitle, text: '已取消', ok: false),
-      );
+      unawaited(_syncNotification(force: true, task: task));
       return;
     }
     task.cancel.cancel();
@@ -362,117 +367,131 @@ class MediaTaskStore extends ChangeNotifier {
     return null;
   }
 
+  /// 调整同时下载的任务数；立即尝试启动排队任务。
+  void setConcurrency(int value) {
+    final next = value.clamp(1, 4);
+    if (next == concurrency) return;
+    concurrency = next;
+    _notify();
+    unawaited(_pump());
+  }
+
   Future<void> _pump() async {
-    if (_busy) return;
-    _busy = true;
+    if (_pumping || _disposed) return;
+    _pumping = true;
     try {
-      while (!_disposed) {
+      while (!_disposed && _running < concurrency) {
         final task = _nextQueued();
         if (task == null) break;
         task.phase = TaskPhase.downloading;
+        _running += 1;
         _notify();
         _persistSoon();
-        unawaited(_startNotification(task));
-        try {
-          await runner.run(
-            task,
-            cancel: task.cancel,
-            onUpdate: () {
-              _notify();
-              _notifyProgress(task);
-            },
-          );
-          task.phase = task.cancel.isCanceled
-              ? TaskPhase.canceled
-              : TaskPhase.done;
-        } on MediaFailure catch (failure) {
-          if (failure.code == 'CANCELED') {
-            task.phase = TaskPhase.canceled;
-          } else {
-            task.phase = TaskPhase.failed;
-            task.errorCode = failure.code;
-            task.errorMessage = failure.message;
-            task.errorHint = failure.hint ?? hintFor(failure.code);
-          }
-        } on CanceledException catch (error) {
-          task.phase = error.paused ? TaskPhase.paused : TaskPhase.canceled;
-        } catch (error) {
-          task.phase = TaskPhase.failed;
-          task.errorCode = 'INTERNAL';
-          task.errorMessage = '$error';
-          task.errorHint = hintFor('INTERNAL');
-        }
-        if (task.phase == TaskPhase.done) task.progress = 1;
-        if (task.phase != TaskPhase.paused) {
-          task.finishedAt = DateTime.now();
-          _record(task);
-        }
-        _persistSoon();
-        await _finishNotification(task);
-        _notify();
+        unawaited(_runTask(task));
       }
     } finally {
-      _busy = false;
+      _pumping = false;
     }
   }
 
-  Future<void> _startNotification(MediaTask task) async {
-    if (!_permissionRequested) {
-      _permissionRequested = true;
-      await notifier.requestPermission();
+  Future<void> _runTask(MediaTask task) async {
+    unawaited(_syncNotification(force: true));
+    try {
+      try {
+        await runner.run(
+          task,
+          cancel: task.cancel,
+          onUpdate: () {
+            _notify();
+            unawaited(_syncNotification());
+          },
+        );
+        task.phase = task.cancel.isCanceled
+            ? TaskPhase.canceled
+            : TaskPhase.done;
+      } on MediaFailure catch (failure) {
+        if (failure.code == 'CANCELED') {
+          task.phase = TaskPhase.canceled;
+        } else {
+          task.phase = TaskPhase.failed;
+          task.errorCode = failure.code;
+          task.errorMessage = failure.message;
+          task.errorHint = failure.hint ?? hintFor(failure.code);
+        }
+      } on CanceledException catch (error) {
+        task.phase = error.paused ? TaskPhase.paused : TaskPhase.canceled;
+      } catch (error) {
+        task.phase = TaskPhase.failed;
+        task.errorCode = 'INTERNAL';
+        task.errorMessage = '$error';
+        task.errorHint = hintFor('INTERNAL');
+      }
+      if (task.phase == TaskPhase.done) task.progress = 1;
+      if (task.phase != TaskPhase.paused) {
+        task.finishedAt = DateTime.now();
+        _record(task);
+      }
+    } finally {
+      _running -= 1;
+      if (!_disposed) {
+        _persistSoon();
+        _notify();
+        unawaited(_syncNotification(force: true, task: task));
+        unawaited(_pump());
+      }
     }
-    await notifier.start(
-      title: task.displayTitle,
-      text: '正在下载 0%',
-      progress: 0,
-    );
   }
 
-  void _notifyProgress(MediaTask task) {
-    final percent = (task.progress * 100).floor().clamp(0, 100);
-    final last = _notifiedPercent[task.id] ?? -1;
-    if (percent == last) return;
-    // 通知更新按 2% 步进，避免高频跨平台调用。
-    if (percent != 100 && percent - last < 2) return;
-    _notifiedPercent[task.id] = percent;
-    unawaited(
-      notifier.update(
-        title: task.displayTitle,
-        text: '正在下载 $percent%',
-        progress: task.progress.clamp(0, 1),
-      ),
-    );
-  }
-
-  Future<void> _finishNotification(MediaTask task) async {
-    _notifiedPercent.remove(task.id);
-    if (task.phase == TaskPhase.paused) {
-      await notifier.update(
-        title: task.displayTitle,
-        text: '已暂停 ${(task.progress * 100).floor()}%',
-        progress: task.progress.clamp(0, 1),
-      );
+  /// 一条聚合通知：单任务显示标题与百分比，多任务显示数量和平均进度。
+  Future<void> _syncNotification({bool force = false, MediaTask? task}) async {
+    if (_disposed) return;
+    final active = tasks.where((item) => item.active).toList(growable: false);
+    if (active.isEmpty) {
+      if (!_notifying) return;
+      _notifying = false;
+      _lastNotifiedPercent = -1;
+      final title = task?.displayTitle ?? _notificationTitle;
+      final text = switch (task?.phase) {
+        TaskPhase.done =>
+          '已完成 · ${task!.files.length} 个文件 · ${formatTaskBytes(task.bytes)}',
+        TaskPhase.paused => '已暂停',
+        TaskPhase.canceled => '已取消',
+        TaskPhase.failed => '失败：${task?.errorMessage ?? '未知错误'}',
+        _ => '已结束',
+      };
       await notifier.finish(
-        title: task.displayTitle,
-        text: '已暂停 ${(task.progress * 100).floor()}%',
-        ok: false,
+        title: title,
+        text: text,
+        ok: task?.phase == TaskPhase.done,
       );
       return;
     }
-    if (task.phase == TaskPhase.done) {
-      await notifier.finish(
-        title: task.displayTitle,
-        text: '已完成 · ${task.files.length} 个文件 · ${formatTaskBytes(task.bytes)}',
-        ok: true,
-      );
+
+    final total = active.fold<double>(0, (sum, item) => sum + item.progress);
+    final progress = (total / active.length).clamp(0.0, 1.0);
+    final percent = (progress * 100).floor().clamp(0, 100);
+    if (!force && percent == _lastNotifiedPercent) return;
+    if (!force && percent != 100 && percent - _lastNotifiedPercent < 2) return;
+    _lastNotifiedPercent = percent;
+
+    final title = active.length == 1
+        ? active.first.displayTitle
+        : '正在下载 ${active.length} 个任务';
+    final text = active.length == 1
+        ? '正在下载 $percent%'
+        : '${active.length} 个任务 · $percent%';
+    _notificationTitle = title;
+
+    if (!_notifying) {
+      if (!_permissionRequested) {
+        _permissionRequested = true;
+        await notifier.requestPermission();
+      }
+      _notifying = true;
+      await notifier.start(title: title, text: text, progress: progress);
       return;
     }
-    final text = switch (task.phase) {
-      TaskPhase.canceled => '已取消',
-      TaskPhase.failed => '失败：${task.errorMessage ?? '未知错误'}',
-      _ => '已结束',
-    };
-    await notifier.finish(title: task.displayTitle, text: text, ok: false);
+    await notifier.update(title: title, text: text, progress: progress);
   }
 
   MediaTask? _nextQueued() {

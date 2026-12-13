@@ -168,7 +168,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 
 ## 7. 任务与下载
 
-- `MediaTaskStore`：全局并发 1，新任务进队列，按提交顺序执行
+- `MediaTaskStore`：默认同时 2 个任务（设置页可调 1–4），新任务按提交顺序启动；ffmpeg 合流 / 抽轨在任务间串行
 - 任务只下载用户选中的资源；解析在 `ParseSession` 里先完成
 - 暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复时换新的 token 并从已完成资源之后继续
 - 进度按资源数等分，单资源内按字节；通知按 1% 节流
