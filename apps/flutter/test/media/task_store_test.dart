@@ -145,6 +145,30 @@ void main() {
     store.dispose();
   });
 
+  test('取消暂停任务会删除任务目录', () async {
+    final files = _MemoryFiles();
+    final persisted = MediaTask.fromJson({
+      ..._taskJson('暂停样本'),
+      'phase': 'paused',
+    });
+    final store = MediaTaskStore(
+      runner: _FakeRunner((task, cancel, update) async {}),
+      history: _MemorySink(),
+      sink: _MemoryTaskSink([persisted]),
+      files: files,
+    );
+    await store.init();
+    store.cancel(persisted.id);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(
+      files.deletedDirs,
+      contains('/tmp/toolbox-test/downloads/${persisted.id}'),
+    );
+    expect(persisted.phase, TaskPhase.canceled);
+    store.dispose();
+  });
+
   test('重启后恢复未结束任务为暂停状态', () async {
     final persisted = MediaTask.fromJson({
       ..._taskJson('恢复样本'),
@@ -313,6 +337,7 @@ class _MemorySink implements MediaHistorySink {
 
 class _MemoryFiles implements AppFiles {
   final Map<String, String> files = {};
+  final List<String> deletedDirs = [];
 
   @override
   Future<String> supportDir() async => '/tmp/toolbox-test';
@@ -348,7 +373,7 @@ class _MemoryFiles implements AppFiles {
   Future<List<String>> listSubdirs(String path) async => const [];
 
   @override
-  Future<void> deleteDir(String path) async {}
+  Future<void> deleteDir(String path) async => deletedDirs.add(path);
 
   @override
   Future<void> createZip(String zipPath, Map<String, String> entries) async =>

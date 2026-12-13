@@ -329,8 +329,9 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
           if (task.files.contains(temp.path)) continue;
           await _files.deleteFile(temp.path);
         }
-        // 所有产物都已移出任务目录时清掉空目录；保存失败的副本仍保留。
-        if (!task.files.any((path) => path.startsWith('$dir/'))) {
+        // 取消任务时整个任务目录都算垃圾；正常结束则只在没有残留副本时清理。
+        if (cancel.isCanceled ||
+            !task.files.any((path) => path.startsWith('$dir/'))) {
           await _files.deleteDir(dir);
         }
       }

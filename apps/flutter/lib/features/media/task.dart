@@ -338,6 +338,7 @@ class MediaTaskStore extends ChangeNotifier {
       task.finishedAt = DateTime.now();
       _record(task);
       _persistSoon();
+      unawaited(_discardTaskFiles(task));
       _notify();
       unawaited(_syncNotification(force: true, task: task));
       return;
@@ -433,12 +434,29 @@ class MediaTaskStore extends ChangeNotifier {
       }
     } finally {
       _running -= 1;
+      if (task.phase == TaskPhase.canceled) {
+        // runner 已经清过自己的临时文件；这里再兜底删除整个任务目录，
+        // 防止取消时留下半截 .part / .tmp / 抽轨产物。
+        await _discardTaskFiles(task);
+      }
       if (!_disposed) {
         _persistSoon();
         _notify();
         unawaited(_syncNotification(force: true, task: task));
         unawaited(_pump());
       }
+    }
+  }
+
+  /// 取消任务时删除它在应用目录里的全部临时文件。
+  Future<void> _discardTaskFiles(MediaTask task) async {
+    final appFiles = files;
+    if (appFiles == null) return;
+    try {
+      final root = await appFiles.downloadsDir();
+      await appFiles.deleteDir('$root/${task.id}');
+    } catch (_) {
+      // 清理失败时下次启动的孤目录清理会再处理
     }
   }
 

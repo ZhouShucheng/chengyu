@@ -177,6 +177,8 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 单文件上限 512 MB（与旧服务 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 下载先写应用目录；完成后经 `toolbox/files` 通道写入 `MediaStore.Downloads`（`Download/`），再删除副本
 - 保存失败时保留应用目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败
+- 取消任务会删除整个 `downloads/<taskId>/`（`.part` / `.parts` / `.tmp` / 抽轨产物）；已经成功写入系统「下载」的完整文件保留，不删用户可见成果
+- 暂停不删除任务目录，下次继续从 `.part` / `.tmp` 断点恢复；取消暂停任务同样立即清理目录
 - 多图结果在图块上按显示尺寸解码（`cacheWidth`），图片不会占满 image cache；任务进度也不再触发解析页整页重建
 - 抽轨 / 合流通过 `nativeLibraryDir/libffmpeg.so` 执行；失败时保留独立流并记警告
 - ffmpeg 构建保留默认组件（编解码 / 滤镜 / 解析器 / 容器），只关网络与采集层

@@ -178,11 +178,12 @@ void main() {
     expect(downloader.cleanups, 0);
   });
 
-  test('取消时清理未完成的分块', () async {
+  test('取消时清理未完成的分块与任务目录', () async {
     final downloader = _FakeDownloader()..cancelOnCall = true;
+    final files = _FakeFiles();
     final runner = DefaultMediaTaskRunner(
       downloader: downloader,
-      files: _FakeFiles(),
+      files: files,
       merger: _FakeMerger(),
     );
     final task = _task(selected: {0});
@@ -198,6 +199,7 @@ void main() {
       ),
     );
     expect(downloader.cleanups, 1);
+    expect(files.deletedDirs, contains('/base/${task.id}'));
   });
 
   test('超过 2 个下载项时打包成一个 ZIP', () async {
