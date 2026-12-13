@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
@@ -40,6 +41,19 @@ class CheckerBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final svg = t.patterns.page.svg;
+    if (svg != null) {
+      // 整屏矢量背景：解析结果由 flutter_svg 内部缓存，外层再隔离重绘。
+      return RepaintBoundary(
+        child: SvgPicture.memory(
+          svg,
+          fit: BoxFit.cover,
+          alignment: Alignment.center,
+          excludeFromSemantics: true,
+          errorBuilder: (_, _, _) => ColoredBox(color: t.colors.page),
+        ),
+      );
+    }
     final image = t.patterns.page.image;
     if (image != null) {
       return Image.memory(

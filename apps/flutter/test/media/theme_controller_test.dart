@@ -312,6 +312,93 @@ void main() {
     controller.dispose();
   });
 
+  test('SVG 背景与预览图可以导入、导出并重启恢复', () async {
+    final files = _MemoryFiles();
+    final first = ThemeController(files: files);
+    await first.init();
+    final background = Uint8List.fromList(
+      utf8.encode(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 16">'
+        '<defs><linearGradient id="g"><stop offset="0" stop-color="#0f0"/>'
+        '</linearGradient></defs><rect width="8" height="16" fill="url(#g)"/>'
+        '</svg>',
+      ),
+    );
+    final preview = Uint8List.fromList(
+      utf8.encode(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 12">'
+        '<circle cx="4.5" cy="6" r="4"/></svg>',
+      ),
+    );
+    final result = await first.installBytes(
+      _zip({
+        'theme.json': utf8.encode(
+          jsonEncode({
+            'format': 'toolbox-theme',
+            'id': 'svg-art',
+            'name': 'SVG 背景',
+            'extends': 'dark',
+            'background': 'backgrounds/aurora.svg',
+            'preview': 'preview.svg',
+          }),
+        ),
+        'backgrounds/aurora.svg': background,
+        'preview.svg': preview,
+      }),
+    );
+    expect(result.success, isTrue, reason: result.message);
+    final theme = first.current as PaletteTheme;
+    expect(theme.tokens.patterns.page.svg, background);
+    expect(theme.resources.previewSvgBytes, preview);
+
+    final bytes = await first.exportBytes(theme: theme);
+    final names = ZipDecoder()
+        .decodeBytes(bytes)
+        .files
+        .map((file) => file.name)
+        .toSet();
+    expect(names, containsAll(['backgrounds/aurora.svg', 'preview.svg']));
+    first.dispose();
+
+    final second = ThemeController(files: files);
+    await second.init();
+    final restored = second.current as PaletteTheme;
+    expect(restored.tokens.patterns.page.svg, background);
+    expect(restored.resources.previewSvgBytes, preview);
+    second.dispose();
+  });
+
+  test('不安全的 SVG 背景与预览图整包拒绝', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    for (final entry in const {
+      'backgrounds/bad.svg': 'background',
+      'preview.svg': 'preview',
+    }.entries) {
+      final result = await controller.installBytes(
+        _zip({
+          'theme.json': utf8.encode(
+            jsonEncode({
+              'format': 'toolbox-theme',
+              'id': 'bad-art',
+              'name': '坏背景',
+              'extends': 'dark',
+              entry.value: entry.key,
+            }),
+          ),
+          entry.key: utf8.encode(
+            '<svg xmlns="http://www.w3.org/2000/svg">'
+            '<image href="https://example.com/a.png"/></svg>',
+          ),
+        }),
+      );
+      expect(result.success, isFalse, reason: entry.key);
+      expect(result.message, contains('SVG'));
+    }
+    controller.dispose();
+  });
+
   test('导出主题包会带上前提资源文件', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);

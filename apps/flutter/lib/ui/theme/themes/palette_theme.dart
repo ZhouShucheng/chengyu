@@ -518,6 +518,7 @@ ThemeTokens buildTokens(
         dot: palette.pageDot,
         cell: palette.cell,
         image: resources.backgroundBytes,
+        svg: resources.backgroundSvgBytes,
       ),
       panel: AppPattern(
         base: palette.panel,

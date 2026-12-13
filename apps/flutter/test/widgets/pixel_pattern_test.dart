@@ -1,0 +1,89 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:toolbox_app/ui/ui.dart';
+
+final _svg = Uint8List.fromList(
+  utf8.encode(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 16">'
+    '<rect width="8" height="16" fill="#102030"/></svg>',
+  ),
+);
+
+const _colors = {
+  'page': '#000000',
+  'pageDot': '#111111',
+  'panel': '#161616',
+  'panelDot': '#1C1C1C',
+  'sunk': '#0A0A0A',
+  'sunkDot': '#121212',
+  'frame': '#2A2A2A',
+  'shade': '#000000',
+  'accent': '#00E5FF',
+  'accentDark': '#0088AA',
+  'success': '#39FF88',
+  'danger': '#FF3D8B',
+  'text': '#FFFFFF',
+  'muted': '#AAAAAA',
+  'label': '#CCCCCC',
+  'field': '#101010',
+  'fieldDot': '#181818',
+  'focus': '#FF4FD8',
+};
+
+void main() {
+  testWidgets('SVG 背景用 SvgPicture 铺满页面', (tester) async {
+    final palette = ThemePalette.fromJson({
+      'id': 'svg-background',
+      'name': 'SVG 背景',
+      'colors': _colors,
+    });
+    expect(palette, isNotNull);
+    final theme = PaletteTheme(
+      palette!,
+      resources: ThemeResources(backgroundSvgBytes: _svg),
+    );
+
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: theme,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Stack(fit: StackFit.expand, children: [CheckerBackground()]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final picture = tester.widget<SvgPicture>(find.byType(SvgPicture));
+    expect(picture.fit, BoxFit.cover);
+    expect(find.byType(CustomPaint), findsWidgets);
+  });
+
+  testWidgets('没有 SVG 背景时不会渲染 SvgPicture', (tester) async {
+    final palette = ThemePalette.fromJson({
+      'id': 'plain',
+      'name': '纯色',
+      'colors': _colors,
+    });
+    final theme = PaletteTheme(palette!);
+
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: theme,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Stack(fit: StackFit.expand, children: [CheckerBackground()]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SvgPicture), findsNothing);
+  });
+}

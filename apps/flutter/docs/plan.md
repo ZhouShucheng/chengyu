@@ -1,6 +1,6 @@
 # Flutter 执行计划
 
-> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`）、主题四层能力（系统层 / 资源层 / 动效层 / 细粒度层：Material 明暗与系统栏、字体 / 背景 / 预览 / 图标位图 / SVG 图标、motion、metrics / radii / icons / extends）、下载并发设置、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。剩余：真机回归、删除账号与级联清理。iOS / Web 分别在 Phase 6 / 7。
+> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`）、主题四层能力（系统层 / 资源层 / 动效层 / 细粒度层：Material 明暗与系统栏、字体 / 背景 / 预览 / 图标（位图与 SVG）、motion、metrics / radii / icons / extends）、下载并发设置、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。剩余：真机回归、删除账号与级联清理。iOS / Web 分别在 Phase 6 / 7。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标
@@ -94,7 +94,7 @@
 - 设置页全量：外观与主题列表、画质、文件名模板、平台 Cookie、第三方兜底、账号与同步、诊断自检
 - 4 套内置主题：浅色 / 深色 / 像素（深）/ 像素（浅）；浅色、深色分别是默认日间 / 夜间主题；右下角快捷按钮循环切换
 - 系统层：Material `ColorScheme` 明暗、状态栏 / 导航栏、键盘明暗、通知颜色跟随主题；新增 UI 的主题化强制规则在 `docs/theme-rules.md`
-- 资源层：主题包可带字体 / 页面背景 / 预览图 / 图标位图 / 安全 SVG；图标通过 `ThemeIcons` 全量 token 化
+- 资源层：主题包可带字体 / 页面背景 / 预览图 / 图标（位图或安全 SVG）；图标通过 `ThemeIcons` 全量 token 化
 - 动效层：`AppMotion` 可被 `theme.json` 的 `motion` 覆盖；页面路由 / 对话框 / 动作表 / 按钮 / 进度条 / toast 统一读 token
 - 细粒度层：`metrics` / `radii` / `icons` 覆盖、`extends` 局部继承、额外颜色角色、对比度提示
 - `.tooltheme` 导入（文件或 JSON）/ 覆盖 / 导出为 zip / 删除；只接受 token 与受控资源，不执行任意样式

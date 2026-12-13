@@ -322,7 +322,9 @@ class ThemeController extends ChangeNotifier {
 
     add(resources.fontFile, resources.fontBytes);
     add(resources.backgroundFile, resources.backgroundBytes);
+    add(resources.backgroundFile, resources.backgroundSvgBytes);
     add(resources.previewFile, resources.previewBytes);
+    add(resources.previewFile, resources.previewSvgBytes);
     for (final entry in resources.iconBytes.entries) {
       add(resources.iconFiles[entry.key], entry.value);
     }
@@ -370,12 +372,14 @@ class ThemeController extends ChangeNotifier {
     }
 
     final fontFile = fileName(theme['font']) ?? base?.fontFile;
-    final backgroundFile =
-        fileName(theme['background']) ?? base?.backgroundFile;
+    final explicitBackground = fileName(theme['background']);
+    final backgroundFile = explicitBackground ?? base?.backgroundFile;
     final previewFile =
         fileName(theme['preview']) ??
         base?.previewFile ??
-        (entries.containsKey('preview.png')
+        (entries.containsKey('preview.svg')
+            ? 'preview.svg'
+            : entries.containsKey('preview.png')
             ? 'preview.png'
             : entries.containsKey('preview.webp')
             ? 'preview.webp'
@@ -401,9 +405,42 @@ class ThemeController extends ChangeNotifier {
       return content == null ? null : Uint8List.fromList(content);
     }
 
+    Uint8List? artBytes(String? name, {required bool svg}) {
+      final content = bytes(name);
+      if (content == null) return null;
+      if (svg &&
+          !isSafeThemeSvg(
+            content,
+            maxBytes: maxThemeSvgArtBytes,
+            maxElements: maxThemeSvgArtElements,
+          )) {
+        throw FormatException('${name!} 不是安全的静态 SVG');
+      }
+      return content;
+    }
+
     final fontBytes = bytes(fontFile) ?? base?.fontBytes;
-    final backgroundBytes = bytes(backgroundFile) ?? base?.backgroundBytes;
-    final previewBytes = bytes(previewFile) ?? base?.previewBytes;
+    final backgroundIsSvg = (backgroundFile ?? '').toLowerCase().endsWith(
+      '.svg',
+    );
+    final previewIsSvg = (previewFile ?? '').toLowerCase().endsWith('.svg');
+    final explicitPreview = fileName(theme['preview']);
+    final backgroundBytes = backgroundIsSvg
+        ? null
+        : bytes(backgroundFile) ?? base?.backgroundBytes;
+    final backgroundSvgBytes = backgroundIsSvg
+        ? artBytes(backgroundFile, svg: true) ?? base?.backgroundSvgBytes
+        : explicitBackground != null
+        ? null
+        : base?.backgroundSvgBytes;
+    final previewBytes = previewIsSvg
+        ? null
+        : bytes(previewFile) ?? base?.previewBytes;
+    final previewSvgBytes = previewIsSvg
+        ? artBytes(previewFile, svg: true) ?? base?.previewSvgBytes
+        : explicitPreview != null
+        ? null
+        : base?.previewSvgBytes;
     final iconBytes = <String, Uint8List>{...?base?.iconBytes};
     final iconSvgBytes = <String, Uint8List>{...?base?.iconSvgBytes};
     for (final entry in iconFiles.entries) {
@@ -424,8 +461,10 @@ class ThemeController extends ChangeNotifier {
       fontBytes: fontBytes,
       backgroundFile: backgroundFile,
       backgroundBytes: backgroundBytes,
+      backgroundSvgBytes: backgroundSvgBytes,
       previewFile: previewFile,
       previewBytes: previewBytes,
+      previewSvgBytes: previewSvgBytes,
       iconFiles: iconFiles,
       iconBytes: iconBytes,
       iconSvgBytes: iconSvgBytes,
@@ -549,7 +588,9 @@ class ThemeController extends ChangeNotifier {
 
     await write(resources.fontFile, resources.fontBytes);
     await write(resources.backgroundFile, resources.backgroundBytes);
+    await write(resources.backgroundFile, resources.backgroundSvgBytes);
     await write(resources.previewFile, resources.previewBytes);
+    await write(resources.previewFile, resources.previewSvgBytes);
     for (final entry in resources.iconBytes.entries) {
       await write(resources.iconFiles[entry.key], entry.value);
     }
@@ -577,6 +618,27 @@ class ThemeController extends ChangeNotifier {
       return bytes == null ? null : Uint8List.fromList(bytes);
     }
 
+    Future<Uint8List?> artBytes(String? name, {required bool svg}) async {
+      final bytes = await read(name);
+      if (bytes == null) return null;
+      if (svg &&
+          !isSafeThemeSvg(
+            bytes,
+            maxBytes: maxThemeSvgArtBytes,
+            maxElements: maxThemeSvgArtElements,
+          )) {
+        return null;
+      }
+      return bytes;
+    }
+
+    final backgroundIsSvg = (stored.backgroundFile ?? '')
+        .toLowerCase()
+        .endsWith('.svg');
+    final previewIsSvg = (stored.previewFile ?? '').toLowerCase().endsWith(
+      '.svg',
+    );
+
     final icons = <String, Uint8List>{};
     final svgIcons = <String, Uint8List>{};
     for (final entry in stored.iconFiles.entries) {
@@ -593,9 +655,17 @@ class ThemeController extends ChangeNotifier {
       fontFile: stored.fontFile,
       fontBytes: await read(stored.fontFile),
       backgroundFile: stored.backgroundFile,
-      backgroundBytes: await read(stored.backgroundFile),
+      backgroundBytes: backgroundIsSvg
+          ? null
+          : await read(stored.backgroundFile),
+      backgroundSvgBytes: backgroundIsSvg
+          ? await artBytes(stored.backgroundFile, svg: true)
+          : null,
       previewFile: stored.previewFile,
-      previewBytes: await read(stored.previewFile),
+      previewBytes: previewIsSvg ? null : await read(stored.previewFile),
+      previewSvgBytes: previewIsSvg
+          ? await artBytes(stored.previewFile, svg: true)
+          : null,
       iconFiles: stored.iconFiles,
       iconBytes: icons,
       iconSvgBytes: svgIcons,

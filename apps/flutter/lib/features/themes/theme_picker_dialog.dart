@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
@@ -112,9 +113,13 @@ class _ThemePickerBodyState extends State<_ThemePickerBody> {
                           builder: (rowContext) {
                             final theme = visible[index];
                             final active = theme.id == activeId;
-                            final preview = theme is PaletteTheme
+                            final previewBytes = theme is PaletteTheme
                                 ? theme.resources.previewBytes
                                 : null;
+                            final previewSvg = theme is PaletteTheme
+                                ? theme.resources.previewSvgBytes
+                                : null;
+                            final preview = previewBytes ?? previewSvg;
                             return PixelListRow(
                               leading: preview == null
                                   ? null
@@ -133,15 +138,25 @@ class _ThemePickerBodyState extends State<_ThemePickerBody> {
                                       borderRadius:
                                           t.metrics.thumbRadius ??
                                           BorderRadius.zero,
-                                      child: Image.memory(
-                                        preview,
-                                        width: t.metrics.historyThumb,
-                                        height: t.metrics.historyThumb,
-                                        fit: BoxFit.cover,
-                                        gaplessPlayback: true,
-                                        errorBuilder: (_, _, _) =>
-                                            const SizedBox.shrink(),
-                                      ),
+                                      child: previewSvg != null
+                                          ? SvgPicture.memory(
+                                              previewSvg,
+                                              width: t.metrics.historyThumb,
+                                              height: t.metrics.historyThumb,
+                                              fit: BoxFit.cover,
+                                              excludeFromSemantics: true,
+                                              errorBuilder: (_, _, _) =>
+                                                  const SizedBox.shrink(),
+                                            )
+                                          : Image.memory(
+                                              previewBytes!,
+                                              width: t.metrics.historyThumb,
+                                              height: t.metrics.historyThumb,
+                                              fit: BoxFit.cover,
+                                              gaplessPlayback: true,
+                                              errorBuilder: (_, _, _) =>
+                                                  const SizedBox.shrink(),
+                                            ),
                                     ),
                               icon: preview != null
                                   ? null

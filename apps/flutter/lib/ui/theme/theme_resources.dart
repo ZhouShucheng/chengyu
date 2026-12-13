@@ -10,8 +10,10 @@ class ThemeResources {
     this.fontBytes,
     this.backgroundFile,
     this.backgroundBytes,
+    this.backgroundSvgBytes,
     this.previewFile,
     this.previewBytes,
+    this.previewSvgBytes,
     this.iconFiles = const <String, String>{},
     this.iconBytes = const <String, Uint8List>{},
     this.iconSvgBytes = const <String, Uint8List>{},
@@ -21,8 +23,14 @@ class ThemeResources {
   final Uint8List? fontBytes;
   final String? backgroundFile;
   final Uint8List? backgroundBytes;
+
+  /// `backgrounds/*.svg` 的字节；与位图分开，便于选择渲染路径。
+  final Uint8List? backgroundSvgBytes;
   final String? previewFile;
   final Uint8List? previewBytes;
+
+  /// `preview.svg` 的字节；与位图分开，便于选择渲染路径。
+  final Uint8List? previewSvgBytes;
   final Map<String, String> iconFiles;
   final Map<String, Uint8List> iconBytes;
 
@@ -32,7 +40,9 @@ class ThemeResources {
   bool get isEmpty =>
       fontBytes == null &&
       backgroundBytes == null &&
+      backgroundSvgBytes == null &&
       previewBytes == null &&
+      previewSvgBytes == null &&
       iconBytes.isEmpty &&
       iconSvgBytes.isEmpty;
 
@@ -77,7 +87,9 @@ class ThemeResources {
   ThemeResources withBytes({
     Uint8List? font,
     Uint8List? background,
+    Uint8List? backgroundSvg,
     Uint8List? preview,
+    Uint8List? previewSvg,
     Map<String, Uint8List>? icons,
     Map<String, Uint8List>? svgIcons,
   }) => ThemeResources(
@@ -85,8 +97,10 @@ class ThemeResources {
     fontBytes: font,
     backgroundFile: backgroundFile,
     backgroundBytes: background,
+    backgroundSvgBytes: backgroundSvg ?? backgroundSvgBytes,
     previewFile: previewFile,
     previewBytes: preview,
+    previewSvgBytes: previewSvg ?? previewSvgBytes,
     iconFiles: iconFiles,
     iconBytes: icons ?? iconBytes,
     iconSvgBytes: svgIcons ?? iconSvgBytes,

@@ -265,14 +265,18 @@ class AppPattern {
     required this.dot,
     this.cell = 8,
     this.image,
+    this.svg,
   });
 
   final Color base;
   final Color dot;
   final double cell;
 
-  /// 主题包背景图；有值时整屏改用图片而不是棋盘格。
+  /// 主题包位图背景；有值时整屏改用图片而不是棋盘格。
   final Uint8List? image;
+
+  /// 主题包 SVG 背景；优先于 [image]，整屏矢量渲染。
+  final Uint8List? svg;
 }
 
 /// 动效 token。主题可以调快调慢，但页面与组件不写死 `Duration` / `Curves`。
