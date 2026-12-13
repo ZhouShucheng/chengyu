@@ -2,9 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:toolbox_app/app/app_shell.dart';
-import 'package:toolbox_app/ui/theme/app_theme.dart';
-import 'package:toolbox_app/ui/theme/themes/builtins.dart';
-import 'package:toolbox_app/ui/theme/themes/pixel_dark.dart';
+import 'package:toolbox_app/ui/ui.dart';
 
 void main() {
   setUpAll(() async {

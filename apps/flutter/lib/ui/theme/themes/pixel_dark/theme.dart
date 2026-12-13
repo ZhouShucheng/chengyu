@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../app_theme.dart';
-import 'palette_theme.dart';
+import '../../app_theme.dart';
+import '../palette_theme.dart';
 
 /// 像素（深）：黑底、8px 棋盘格、2px 描边、硬投影、点阵字。
 const pixelDarkPalette = ThemePalette(

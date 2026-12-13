@@ -21,7 +21,5 @@ export 'primitives/pixel_panel.dart';
 export 'primitives/pixel_pattern.dart';
 export 'slots/app_slots.dart';
 export 'theme/app_theme.dart';
-export 'theme/themes/builtins.dart';
 export 'theme/themes/palette_theme.dart';
-export 'theme/themes/pixel_dark.dart';
 export 'theme/themes/registry.dart';

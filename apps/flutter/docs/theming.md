@@ -46,8 +46,11 @@ lib/ui/                                   # 所有共享 UI 代码（不含业�
   theme/
     app_theme.dart                        # ThemeTokens、AppTheme、AppThemeScope
     themes/palette_theme.dart             # ThemePalette → ThemeTokens
-    themes/builtins.dart                  # 4 套内置色板（浅色 / 深色 / 像素深 / 像素浅）
     themes/registry.dart                  # defaultTheme / builtInThemes
+    themes/light/theme.dart               # 浅色（色板 + 主题类）
+    themes/dark/theme.dart                # 深色
+    themes/pixel_dark/theme.dart          # 像素（深）
+    themes/pixel_light/theme.dart         # 像素（浅）
   primitives/                             # 原子组件（不 import components / features）
     pixel_pattern.dart                    # 棋盘底纹与角落括角 painter
     pixel_panel.dart                      # 面板 / 凹陷区 / 虚线框
@@ -77,6 +80,8 @@ lib/features/themes/theme_controller.dart # 当前主题、安装 / 导出 / 删
 - 因此：共享 UI 全部收在 `lib/ui/`，原子组件在它的 `primitives/` 子目录；功能页面
   仍留在 `lib/features/<feature>/`，因为它和业务状态强耦合。DSH 的 `ui-session`、
   `ui-settings` 也是按功能分包的，而不是塞进 `ui-primitives`。
+- 内置主题按「一个主题一个文件夹」放在 `ui/theme/themes/<id>/`，`registry.dart` 只负责
+  汇总；新增内置主题 = 新建一个文件夹 + 在 registry 注册一行，不改其他主题。
 
 职责边界：
 
@@ -219,6 +224,24 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   `shadow` / `dense` / `fontScale` / `mode` / `radius` / `flat`）
 - 主题不能执行任意 CSS / JS / Dart；页面不解析表达式，只读 token
 - 字体固定使用内置 FusionPixel；字体全局表与引用计数尚未实现
+
+### 换肤入口
+
+和 DSH 的 `ctx.theme.overrideTokens(source, tokens)` 对应，本项目有四个入口：
+
+| 入口       | 位置                                                | 作用                                              |
+| ---------- | --------------------------------------------------- | ------------------------------------------------- |
+| 令牌层     | `ThemePalette` → `buildTokens`                      | 主题作者只需提供色板 / 密度参数，组件不改         |
+| 运行时安装 | `ThemeController.installJson` / `installBytes`      | 导入 `.tooltheme`（JSON 或 zip），立即生效        |
+| 切换       | `ThemeController.select` / `setMode` / `useDefault` | 显式选主题、跟随系统 / 日间 / 夜间、回到默认      |
+| 全局应用   | `AppThemeScope`                                     | 把当前主题挂到 widget 树，页面读 `context.tokens` |
+| 追加 UI    | `AppUiSlots` / `AppSlot`                            | 功能模块追加组件，不改主题与核心结构              |
+
+UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.json`。
+
+当前 **没有**提供「只覆盖部分 token」的增量入口：`.tooltheme` 需要完整色板。如果
+要做到 DSH 那样只覆盖强调色并继承其余值，需要增加 `extends: "<内置主题 id>"` + 局部
+`colors` 的合并逻辑，暂未实现。
 
 ### 色板字段
 
