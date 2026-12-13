@@ -107,11 +107,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return ListView(
       padding: t.metrics.pagePadding,
       children: [
-        PixelPageHeader(
-          title: '设置',
-          display: true,
-          subtitle: '外观、解析、账号与数据同步；所有设置只保存在本机。',
-        ),
+        PixelPageHeader(title: '设置', display: true),
         SizedBox(height: t.metrics.xl),
         AppearancePanel(theme: widget.theme, files: _files),
         SizedBox(height: t.metrics.lg),
@@ -125,7 +121,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   PixelSectionTitle(icon: t.icons.download, text: '下载'),
                   SizedBox(height: t.metrics.md),
-                  Text('同时下载任务数', style: t.type.label),
+                  Text('同时下载任务数，建议 2', style: t.type.label),
                   SizedBox(height: t.metrics.sm),
                   PixelSegmented(
                     options: [
@@ -137,12 +133,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     selected: concurrency - 1,
                     onChanged: (index) =>
                         widget.settings.setDownloadConcurrency(index + 1),
-                  ),
-                  SizedBox(height: t.metrics.xs),
-                  Text(
-                    '建议 2；可调范围 1–4。下载按网络并发，ffmpeg 合流 / 抽轨仍串行，'
-                    '避免多个任务同时抢 CPU。',
-                    style: t.type.caption,
                   ),
                 ],
               ),
@@ -162,11 +152,6 @@ class _SettingsPageState extends State<SettingsPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               PixelSectionTitle(icon: t.icons.person, text: '账号与同步'),
-              SizedBox(height: t.metrics.md),
-              Text(
-                '注册需要邀请码。登录后用 Bearer 访问云端；本机解析与下载不需要账号。',
-                style: t.type.caption,
-              ),
               SizedBox(height: t.metrics.md),
               Text('服务地址', style: t.type.label),
               SizedBox(height: t.metrics.xs),

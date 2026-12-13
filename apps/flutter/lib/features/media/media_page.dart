@@ -234,7 +234,7 @@ class _MediaPageState extends State<MediaPage> {
         PixelPageHeader(
           title: '解析',
           display: true,
-          subtitle: '先解析作品信息，再选择要下载的视频、图片或音频。',
+          subtitle: '粘贴抖音、快手或B站分享链接，解析后要下载的视频、图片或音频',
           actions: [
             PixelHeaderAction(
               icon: t.icons.downloading,
@@ -288,8 +288,6 @@ class _MediaPageState extends State<MediaPage> {
                     PixelButton(label: '粘贴', onTap: _paste),
                 ],
               ),
-              SizedBox(height: t.metrics.sm),
-              Text('链接只用于本次解析；解析历史保存在本机，可随时清空。', style: t.type.caption),
             ],
           ),
         ),

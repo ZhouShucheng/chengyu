@@ -18,6 +18,7 @@ export 'components/pixel_route.dart';
 export 'components/pixel_states.dart';
 export 'primitives/pixel_controls.dart';
 export 'primitives/pixel_display.dart';
+export 'primitives/pixel_help.dart';
 export 'primitives/pixel_icon.dart';
 export 'primitives/pixel_panel.dart';
 export 'primitives/pixel_pattern.dart';

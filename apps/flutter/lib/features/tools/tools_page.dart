@@ -13,11 +13,7 @@ class ToolsPage extends StatelessWidget {
     return ListView(
       padding: t.metrics.pagePadding,
       children: [
-        PixelPageHeader(
-          title: '工具',
-          display: true,
-          subtitle: '离线可用的小工具，数据只在设备上处理。',
-        ),
+        PixelPageHeader(title: '工具', display: true),
         SizedBox(height: t.metrics.xl),
         GestureDetector(
           onTap: () =>

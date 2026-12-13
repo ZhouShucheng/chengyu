@@ -66,6 +66,7 @@ const Map<String, IconData> themeIconCatalog = {
   'high_quality_outlined': Icons.high_quality_outlined,
   'history': Icons.history,
   'history_toggle_off': Icons.history_toggle_off,
+  'help_outline': Icons.help_outline,
   'image_not_supported_outlined': Icons.image_not_supported_outlined,
   'image_outlined': Icons.image_outlined,
   'info_outline': Icons.info_outline,
@@ -236,6 +237,7 @@ class AppIcons {
       _icon('health_and_safety_outlined', Icons.health_and_safety_outlined);
   ThemeIcon get highQuality =>
       _icon('high_quality_outlined', Icons.high_quality_outlined);
+  ThemeIcon get help => _icon('help_outline', Icons.help_outline);
   ThemeIcon get history => _icon('history', Icons.history);
   ThemeIcon get historyOld =>
       _icon('history_toggle_off', Icons.history_toggle_off);

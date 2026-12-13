@@ -163,7 +163,12 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
             children: [
               PixelSectionTitle(icon: t.icons.hd, text: '解析'),
               SizedBox(height: t.metrics.md),
-              Text('画质上限', style: t.type.label),
+              Row(
+                children: [
+                  Expanded(child: Text('画质上限', style: t.type.label)),
+                  PixelHelp(message: '平台没有对应档位时会自动降到可用档。'),
+                ],
+              ),
               SizedBox(height: t.metrics.sm),
               PixelSegmented(
                 options: [
@@ -175,8 +180,6 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
                 selected: _quality,
                 onChanged: _saveQuality,
               ),
-              SizedBox(height: t.metrics.xs),
-              Text('按画面短边筛选；平台没有对应档位时会自动降到可用档。', style: t.type.caption),
               SizedBox(height: t.metrics.md),
               Text('文件名模板', style: t.type.label),
               SizedBox(height: t.metrics.sm),
@@ -199,14 +202,21 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
               SizedBox(height: t.metrics.md + 2),
               const PixelDivider(spacing: false),
               SizedBox(height: t.metrics.md + 2),
-              Text('平台 Cookie', style: t.type.label),
-              SizedBox(height: t.metrics.xs),
-              Text(
-                widget.store.vaultSupported
-                    ? '只用于读取公开作品；Android Keystore 加密保存，不进日志。'
-                    : '当前平台不支持安全存储，Cookie 输入会保持禁用。',
-                style: t.type.caption,
+              Row(
+                children: [
+                  Expanded(child: Text('平台 Cookie', style: t.type.label)),
+                  if (widget.store.vaultSupported)
+                    PixelHelp(
+                      message:
+                          '平台凭据（可选）：抖音 / 快手用于实况动图，'
+                          'B 站用于 1080p 及以上画质；Android Keystore 加密保存，不进日志。',
+                    ),
+                ],
               ),
+              if (!widget.store.vaultSupported) ...[
+                SizedBox(height: t.metrics.xs),
+                Text('当前平台不支持安全存储，Cookie 输入会保持禁用。', style: t.type.caption),
+              ],
               for (final platform in _platforms) ...[
                 SizedBox(height: t.metrics.md - 2),
                 Row(
@@ -249,18 +259,23 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
               SizedBox(height: t.metrics.md + 2),
               const PixelDivider(spacing: false),
               SizedBox(height: t.metrics.md + 2),
-              PixelCheckbox(
-                checked: settings.thirdPartyEnabled,
-                label: '启用第三方解析兜底',
-                onChanged: widget.store.vaultSupported
-                    ? _saveThirdParty
-                    : (_) {},
-              ),
-              SizedBox(height: t.metrics.xs),
-              Text(
-                '默认关闭。启用后，本地解析失败时原始分享链接会发送到你配置的第三方服务；'
-                '只作为最后兜底，不自动过验证码。',
-                style: t.type.caption,
+              Row(
+                children: [
+                  Expanded(
+                    child: PixelCheckbox(
+                      checked: settings.thirdPartyEnabled,
+                      label: '启用第三方解析兜底',
+                      onChanged: widget.store.vaultSupported
+                          ? _saveThirdParty
+                          : (_) {},
+                    ),
+                  ),
+                  PixelHelp(
+                    message:
+                        '启用后，本地解析失败时原始分享链接会发送到你配置的第三方服务；'
+                        '只作为最后兜底，不自动过验证码。',
+                  ),
+                ],
               ),
               SizedBox(height: t.metrics.sm),
               Text('接口地址', style: t.type.label),

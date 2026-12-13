@@ -72,6 +72,10 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 `systemUiOverlayStyleFor`，键盘明暗走 `ThemeKind`，通知颜色走 `TaskNotifier` 的
 `color` 参数。
 
+界面文案遵循 [`docs/ui-copy.md`](docs/ui-copy.md)：只展示功能 / 用法 / 状态 / 风险，
+不展示实现原理（存储、加密、并发、协议、ffmpeg 等）；新增解释性提示前先询问用户。
+可用 `PixelHelp` 在控件旁原位展开「?」帮助，不要用页面中心弹窗。
+
 ### 7. 最低 Android 版本
 
 `minSdk = 29`（Android 10）。存储只走 MediaStore，不需要 `WRITE_EXTERNAL_STORAGE`；通知渠道（26+）天然存在。
@@ -194,6 +198,7 @@ APK 由 CI 构建，**不在手机上跑 Gradle**。
 | 平台能力矩阵、降级规则、接口签名       | `docs/capabilities.md`         |
 | 主题 token、组件层、插槽、主题包格式   | `docs/theming.md`              |
 | 新增 UI 样式的主题化强制规则           | `docs/theme-rules.md`          |
+| 页面文案、提示、帮助与副标题规范       | `docs/ui-copy.md`              |
 | 单元 / golden / 集成测试、CI、基线更新 | `docs/testing.md`              |
 | 关键决策记录（为什么这么选）           | `docs/decisions.md`            |
 | Phase 0 兼容性结论、已知约束           | `docs/compatibility.md`        |
