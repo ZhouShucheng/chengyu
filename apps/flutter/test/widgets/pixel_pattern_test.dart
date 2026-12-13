@@ -100,6 +100,36 @@ void main() {
     );
   });
 
+  testWidgets('星点动效会持续请求新帧', (tester) async {
+    final palette = ThemePalette.fromJson({
+      'id': 'starfield-ticking',
+      'name': '动态星空',
+      'colors': _colors,
+      'backgroundMotion': {
+        'stars': 24,
+        'colors': ['#FFFFFF'],
+      },
+    });
+    final theme = PaletteTheme(palette!);
+
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: theme,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Stack(fit: StackFit.expand, children: [CheckerBackground()]),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+
+    // 结束测试前移除动画组件，避免遗留 Ticker。
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('关闭系统动画时星点保持静态并可稳定结束', (tester) async {
     final palette = ThemePalette.fromJson({
       'id': 'starfield-still',

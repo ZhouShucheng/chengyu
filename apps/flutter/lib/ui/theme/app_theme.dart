@@ -319,6 +319,41 @@ class AppBackdropMotion {
 
   /// 由主题 id 生成的稳定种子，保证同一主题的星点位置不跳。
   final int seed;
+
+  /// 主题 token 每次构建都会生成新实例；按值比较，避免无意义的动效重置。
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! AppBackdropMotion ||
+        other.stars != stars ||
+        other.twinkle != twinkle ||
+        other.speed != speed ||
+        other.drift != drift ||
+        other.minSize != minSize ||
+        other.maxSize != maxSize ||
+        other.glow != glow ||
+        other.seed != seed ||
+        other.colors.length != colors.length) {
+      return false;
+    }
+    for (var i = 0; i < colors.length; i += 1) {
+      if (other.colors[i] != colors[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    stars,
+    twinkle,
+    speed,
+    drift,
+    minSize,
+    maxSize,
+    glow,
+    seed,
+    Object.hashAll(colors),
+  );
 }
 
 /// 动效 token。主题可以调快调慢，但页面与组件不写死 `Duration` / `Curves`。

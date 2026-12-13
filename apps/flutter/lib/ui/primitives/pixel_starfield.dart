@@ -35,7 +35,7 @@ class _PixelStarfieldState extends State<PixelStarfield>
     _ticker = createTicker((elapsed) {
       _time.value =
           _base + elapsed.inMicroseconds / Duration.microsecondsPerSecond;
-    });
+    })..start();
   }
 
   @override
@@ -52,9 +52,8 @@ class _PixelStarfieldState extends State<PixelStarfield>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (reduce == _reduceMotion) return;
-    _reduceMotion = reduce;
+    _reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    // 首次依赖变化也必须走一次，否则 Ticker 永远不会启动。
     _syncTicker();
   }
 
