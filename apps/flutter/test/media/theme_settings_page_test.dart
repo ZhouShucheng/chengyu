@@ -1,13 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
+import 'package:toolbox_app/features/themes/appearance_panel.dart';
 import 'package:toolbox_app/features/themes/theme_controller.dart';
 import 'package:toolbox_app/features/themes/theme_settings_page.dart';
 import 'package:toolbox_app/ui/ui.dart';
 
 void main() {
-  Future<ThemeController> build(WidgetTester tester) async {
-    final controller = ThemeController(files: _MemoryFiles());
+  Future<ThemeController> pumpPage(WidgetTester tester, {Widget? child}) async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
     await controller.init();
     await tester.pumpWidget(
       AppThemeScope(
@@ -19,7 +21,7 @@ void main() {
             scaffoldBackgroundColor: defaultTheme.tokens.colors.page,
             splashFactory: NoSplash.splashFactory,
           ),
-          home: ThemeSettingsPage(theme: controller, files: _MemoryFiles()),
+          home: child ?? ThemeSettingsPage(theme: controller, files: files),
         ),
       ),
     );
@@ -30,50 +32,113 @@ void main() {
   Finder inList(String name) =>
       find.descendant(of: find.byType(PixelListRow), matching: find.text(name));
 
-  testWidgets('主题设置页默认展示内置主题', (tester) async {
-    final controller = await build(tester);
+  testWidgets('主题设置页只保留当前主题与操作', (tester) async {
+    final controller = await pumpPage(tester);
 
     expect(find.text('主题设置'), findsOneWidget);
-    expect(find.text('内置'), findsOneWidget);
-    expect(find.text('自定义'), findsOneWidget);
-    expect(find.text('日间'), findsWidgets);
-    expect(find.text('夜间'), findsWidgets);
+    expect(find.text('新建'), findsOneWidget);
+    expect(find.text('导入'), findsOneWidget);
+    expect(find.text('导出'), findsOneWidget);
+    expect(find.text('删除'), findsOneWidget);
+    // 筛选标签在切换弹窗里，不在设置页。
+    expect(find.text('内置'), findsNothing);
+    expect(inList('浅色'), findsNothing);
+    controller.dispose();
+  });
+
+  testWidgets('切换主题弹窗按内置 / 日间 / 夜间筛选并选中', (tester) async {
+    final controller = await pumpPage(tester);
+
+    await tester.tap(find.byType(PixelSelect));
+    await tester.pumpAndSettle();
+    expect(find.text('切换主题'), findsOneWidget);
     expect(inList('浅色'), findsOneWidget);
     expect(inList('深色'), findsOneWidget);
     expect(inList('像素（深）'), findsOneWidget);
     expect(inList('像素（浅）'), findsOneWidget);
-    controller.dispose();
-  });
 
-  testWidgets('日间 / 夜间 / 自定义筛选', (tester) async {
-    final controller = await build(tester);
-
-    await tester.tap(find.text('日间').first);
+    await tester.tap(find.text('日间'));
     await tester.pumpAndSettle();
     expect(inList('浅色'), findsOneWidget);
     expect(inList('像素（浅）'), findsOneWidget);
     expect(inList('深色'), findsNothing);
 
-    await tester.tap(find.text('夜间').first);
+    await tester.tap(find.text('夜间'));
     await tester.pumpAndSettle();
     expect(inList('深色'), findsOneWidget);
-    expect(inList('像素（深）'), findsOneWidget);
     expect(inList('浅色'), findsNothing);
-
-    await tester.tap(find.text('自定义').first);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('还没有自定义主题'), findsOneWidget);
-    controller.dispose();
-  });
-
-  testWidgets('点击主题行切换当前主题', (tester) async {
-    final controller = await build(tester);
-    expect(controller.currentId, 'light');
 
     await tester.tap(inList('深色'));
     await tester.pumpAndSettle();
-    expect(controller.currentId, 'dark');
+    expect(find.text('切换主题'), findsNothing);
+    expect(controller.selectedId, 'dark');
     controller.dispose();
+  });
+
+  testWidgets('跟随默认会清除显式选择', (tester) async {
+    final controller = await pumpPage(tester);
+    await controller.select('pixel-light');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(PixelSelect));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('跟随默认'));
+    await tester.pumpAndSettle();
+
+    expect(controller.selectedId, isNull);
+    expect(controller.currentId, 'light');
+    controller.dispose();
+  });
+
+  testWidgets('外观页：选择主题后默认模式取消高亮，仍可点击切回', (tester) async {
+    final controller = await pumpPage(
+      tester,
+      child: AppearancePanel(
+        theme: ThemeController(files: _MemoryFiles()),
+        files: _MemoryFiles(),
+      ),
+    );
+    // 上面创建的临时 controller 不是被面板使用的实例，重新建一份更可靠。
+    controller.dispose();
+
+    final files = _MemoryFiles();
+    final theme = ThemeController(files: files);
+    await theme.init();
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: defaultTheme,
+        child: MaterialApp(
+          theme: ThemeData(
+            useMaterial3: true,
+            fontFamily: defaultTheme.tokens.type.family,
+            scaffoldBackgroundColor: defaultTheme.tokens.colors.page,
+            splashFactory: NoSplash.splashFactory,
+          ),
+          home: AppearancePanel(theme: theme, files: files),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    PixelSegmented modeSegmented() =>
+        tester.widget<PixelSegmented>(find.byType(PixelSegmented).first);
+    expect(modeSegmented().selected, AppThemeMode.system.index);
+
+    // 点击「未启用」打开切换弹窗并选择深色。
+    await tester.tap(find.byType(PixelSelect));
+    await tester.pumpAndSettle();
+    await tester.tap(inList('深色'));
+    await tester.pumpAndSettle();
+
+    expect(theme.selectedId, 'dark');
+    expect(modeSegmented().selected, -1);
+
+    // 点「日间」应清除显式选择并重新高亮。
+    await tester.tap(find.text('日间'));
+    await tester.pumpAndSettle();
+    expect(theme.selectedId, isNull);
+    expect(modeSegmented().selected, AppThemeMode.day.index);
+    theme.dispose();
   });
 }
 

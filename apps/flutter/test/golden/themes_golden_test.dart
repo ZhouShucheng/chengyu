@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:toolbox_app/app/app_shell.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
 import 'package:toolbox_app/features/themes/theme_controller.dart';
+import 'package:toolbox_app/features/themes/theme_picker_dialog.dart';
 import 'package:toolbox_app/features/themes/theme_settings_page.dart';
 import 'package:toolbox_app/ui/ui.dart';
 
@@ -17,7 +20,15 @@ void main() {
       );
     final icons = FontLoader('MaterialIcons')
       ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
-    await Future.wait([pixel.load(), icons.load()]);
+    // 浅色 / 深色使用系统无衬线字体；golden 环境加载一份本机 CJK 字体代替。
+    final sansFile = File('/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc');
+    final sans = FontLoader('sans-serif');
+    if (sansFile.existsSync()) {
+      sans.addFont(
+        sansFile.readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+      );
+    }
+    await Future.wait([pixel.load(), icons.load(), sans.load()]);
   });
 
   Future<void> render(WidgetTester tester, AppTheme theme, String name) async {
@@ -57,6 +68,47 @@ void main() {
 
   testWidgets('深色主题', (tester) async {
     await render(tester, const PaletteTheme(deepseekDarkPalette), 'theme_dark');
+  });
+
+  testWidgets('切换主题弹窗（浅色）', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final controller = ThemeController(files: _MemoryFiles());
+    await controller.init();
+    const theme = PaletteTheme(deepseekLightPalette);
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: theme,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            fontFamily: theme.tokens.type.family,
+            scaffoldBackgroundColor: theme.tokens.colors.page,
+            splashFactory: NoSplash.splashFactory,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: PixelButton(
+                  label: '切换主题',
+                  onTap: () => showThemePicker(context, controller),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('切换主题'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/theme_picker.png'),
+    );
+    controller.dispose();
   });
 
   testWidgets('主题设置页（浅色）', (tester) async {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../ui/ui.dart';
 import 'theme_controller.dart';
+import 'theme_picker_dialog.dart';
 import 'theme_settings_page.dart';
 
 /// 设置页「外观」面板：默认主题、自定义主题入口、全局快捷按钮开关。
@@ -18,6 +19,16 @@ class AppearancePanel extends StatelessWidget {
         builder: (_) => ThemeSettingsPage(theme: theme, files: files),
       ),
     );
+  }
+
+  Future<void> _openThemePicker(BuildContext context) async {
+    final picked = await showThemePicker(context, theme);
+    if (picked == null) return;
+    if (picked == '__default__') {
+      await theme.useDefault();
+    } else {
+      await theme.select(picked);
+    }
   }
 
   @override
@@ -40,7 +51,8 @@ class AppearancePanel extends StatelessWidget {
                   (icon: Icons.light_mode_outlined, label: '日间'),
                   (icon: Icons.dark_mode_outlined, label: '夜间'),
                 ],
-                selected: theme.mode.index,
+                // 显式选择主题时默认模式不再高亮，但仍可点击切回。
+                selected: theme.selectedId == null ? theme.mode.index : -1,
                 onChanged: (index) => theme.setMode(AppThemeMode.values[index]),
               ),
               SizedBox(height: t.metrics.md),
@@ -52,13 +64,9 @@ class AppearancePanel extends StatelessWidget {
                       children: [
                         Text('自定义主题', style: t.type.label),
                         SizedBox(height: t.metrics.xs),
-                        Text(
-                          theme.selectedName,
-                          style: t.type.body.copyWith(
-                            color: theme.selectedId == null
-                                ? t.colors.muted
-                                : t.colors.text,
-                          ),
+                        PixelSelect(
+                          value: theme.selectedName,
+                          onTap: () => _openThemePicker(context),
                         ),
                       ],
                     ),

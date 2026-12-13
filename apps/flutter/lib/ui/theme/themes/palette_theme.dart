@@ -33,6 +33,7 @@ class ThemePalette {
     this.border = 2,
     this.shadow = 4,
     this.dense = false,
+    this.fontScale = 1,
     this.kind = ThemeKind.day,
     this.radius = 0,
     this.flat = false,
@@ -64,6 +65,9 @@ class ThemePalette {
   final double shadow;
   final bool dense;
 
+  /// 字号缩放（密度参数）：非像素字体通常需要稍微放大。
+  final double fontScale;
+
   /// 日间 / 夜间；缺失或空值由 [fromJson] 默认为日间。
   final ThemeKind kind;
 
@@ -81,6 +85,7 @@ class ThemePalette {
     'border': border,
     'shadow': shadow,
     'dense': dense,
+    'fontScale': fontScale,
     'mode': kind.label,
     'radius': radius,
     'flat': flat,
@@ -147,6 +152,7 @@ class ThemePalette {
         border: (raw['border'] as num?)?.toDouble() ?? 2,
         shadow: (raw['shadow'] as num?)?.toDouble() ?? 4,
         dense: raw['dense'] == true,
+        fontScale: (raw['fontScale'] as num?)?.toDouble() ?? 1,
         kind: _parseKind(raw['mode']),
         radius: (raw['radius'] as num?)?.toDouble() ?? 0,
         flat: raw['flat'] == true,
@@ -200,7 +206,7 @@ Color? _parseColor(String value) {
 
 /// 由色板推导完整 token；所有主题共享同一套排版 / 间距规则。
 ThemeTokens buildTokens(ThemePalette palette) {
-  final scale = palette.dense ? 0.92 : 1.0;
+  final scale = (palette.dense ? 0.92 : 1.0) * palette.fontScale;
   final family = palette.family;
   final border = palette.border;
   final shadow = palette.shadow;

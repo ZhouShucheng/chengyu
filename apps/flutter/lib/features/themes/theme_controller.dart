@@ -140,8 +140,10 @@ class ThemeController extends ChangeNotifier {
   }
 
   Future<void> setMode(AppThemeMode value) async {
-    if (_mode == value) return;
+    // 选择默认模式即取消显式主题选择，让「默认主题」重新生效。
+    if (_mode == value && _selectedId == null) return;
     _mode = value;
+    _selectedId = null;
     notifyListeners();
     await _persist();
   }
@@ -288,6 +290,7 @@ class ThemeController extends ChangeNotifier {
     border: palette.border,
     shadow: palette.shadow,
     dense: palette.dense,
+    fontScale: palette.fontScale,
     kind: palette.kind,
     radius: palette.radius,
     flat: palette.flat,

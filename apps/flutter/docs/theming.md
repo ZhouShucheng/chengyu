@@ -216,7 +216,7 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 - 主题设置页：当前主题可切换；新建 / 导入 / 导出 / 删除；内置 / 自定义 / 日间 /
   夜间四个筛选标签
 - 所有主题共享同一套排版 / 间距规则，只改色板与少量密度参数（`cell` / `border` /
-  `shadow` / `dense` / `mode` / `radius` / `flat`）
+  `shadow` / `dense` / `fontScale` / `mode` / `radius` / `flat`）
 - 主题不能执行任意 CSS / JS / Dart；页面不解析表达式，只读 token
 - 字体固定使用内置 FusionPixel；字体全局表与引用计数尚未实现
 
@@ -230,7 +230,7 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 | 线性 | `frame` / `shade` / `focus`                                                           |
 | 强调 | `accent` / `accentDark` / `success` / `danger`                                        |
 | 文本 | `text` / `muted` / `label`                                                            |
-| 密度 | `family` / `cell` / `border` / `shadow` / `dense` / `radius` / `flat`                 |
+| 密度 | `family` / `cell` / `border` / `shadow` / `dense` / `fontScale` / `radius` / `flat`   |
 | 分类 | `mode`：只能是「日间」或「夜间」；缺失或空值按「日间」                                |
 
 `buildTokens` 由这些字段推导 `AppType`、`AppMetrics`、`AppPatterns` 与 `AppMotion`；
@@ -251,6 +251,7 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   "border": 2,
   "shadow": 4,
   "dense": false,
+  "fontScale": 1,
   "mode": "日间",
   "radius": 0,
   "flat": false,
@@ -285,6 +286,9 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   拒绝
 - `radius > 0` 且 `flat: true` 时关闭棋盘格、像素括角与硬投影，使用圆角扁平外观
   （浅色 / 深色主题即如此）；像素主题保持 `radius: 0 / flat: false`
+- `family` 是字体族：像素主题用内置 `FusionPixel`；浅色 / 深色用 `sans-serif`
+  跟随系统无衬线字体，并通过 `fontScale: 1.15` 放大字号，接近 DeepSeek Android
+- `fontScale` 只影响字号比例，不改变布局
 - 安装时若 id 与内置主题冲突，自动改成 `<id>-custom`，避免遮蔽内置主题
 - 同 id 再次安装视为覆盖
 - 压缩包上限 32 MB；只解压 `theme.json`，不接受路径穿越

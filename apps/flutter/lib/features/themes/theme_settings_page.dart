@@ -3,8 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../ui/ui.dart';
 import 'theme_controller.dart';
+import 'theme_picker_dialog.dart';
 
-/// 主题设置页：当前主题、新建 / 导入 / 导出 / 删除，以及内置 / 自定义 / 日间 / 夜间筛选。
+/// 主题设置页：当前主题、新建 / 导入 / 导出 / 删除。
+///
+/// 切换主题使用 [showThemePicker] 弹窗（含内置 / 自定义 / 日间 / 夜间筛选）。
 class ThemeSettingsPage extends StatefulWidget {
   const ThemeSettingsPage({
     super.key,
@@ -19,11 +22,7 @@ class ThemeSettingsPage extends StatefulWidget {
   State<ThemeSettingsPage> createState() => _ThemeSettingsPageState();
 }
 
-enum _ThemeFilter { builtIn, custom, day, night }
-
 class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
-  _ThemeFilter _filter = _ThemeFilter.builtIn;
-
   @override
   void initState() {
     super.initState();
@@ -45,59 +44,8 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     showPixelToast(context, message);
   }
 
-  List<AppTheme> _visibleThemes() {
-    final all = widget.theme.themes;
-    return switch (_filter) {
-      _ThemeFilter.builtIn =>
-        all.where((theme) => widget.theme.isBuiltIn(theme.id)).toList(),
-      _ThemeFilter.custom =>
-        all.where((theme) => !widget.theme.isBuiltIn(theme.id)).toList(),
-      _ThemeFilter.day =>
-        all.where((theme) => theme.kind == ThemeKind.day).toList(),
-      _ThemeFilter.night =>
-        all.where((theme) => theme.kind == ThemeKind.night).toList(),
-    };
-  }
-
-  Future<void> _pickTheme(AppTheme active) async {
-    final picked = await showPixelDialog<String>(
-      context: context,
-      title: '切换主题',
-      body: (dialogContext) {
-        final t = dialogContext.tokens;
-        return ListView(
-          shrinkWrap: true,
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(vertical: t.metrics.md - 2),
-              child: PixelListRow(
-                icon: Icons.restart_alt,
-                iconColor: t.colors.muted,
-                title: '跟随默认主题',
-                subtitle: widget.theme.mode.label,
-                onTap: () => Navigator.of(dialogContext).pop('__default__'),
-              ),
-            ),
-            for (final theme in widget.theme.themes)
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: t.metrics.md - 2),
-                child: PixelListRow(
-                  icon: theme.id == active.id
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  iconColor: theme.id == active.id
-                      ? t.colors.accent
-                      : t.colors.muted,
-                  title: theme.name,
-                  subtitle: theme.kind.label,
-                  onTap: () => Navigator.of(dialogContext).pop(theme.id),
-                ),
-              ),
-          ],
-        );
-      },
-      actions: const [PixelDialogAction<String>(label: '取消')],
-    );
+  Future<void> _pickTheme() async {
+    final picked = await showThemePicker(context, widget.theme);
     if (picked == null) return;
     if (picked == '__default__') {
       await widget.theme.useDefault();
@@ -159,17 +107,22 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     final t = context.tokens;
     final brightness = MediaQuery.platformBrightnessOf(context);
     final active = widget.theme.themeFor(brightness);
-    final visible = _visibleThemes();
     return PixelPage(
       child: PixelPageList(
         children: [
           const PixelPageHeader(
             title: '主题设置',
             showBack: true,
-            subtitle: '当前主题可切换；内置与自定义主题按日间 / 夜间分类。',
+            subtitle: '当前主题可切换；主题按内置 / 自定义与日间 / 夜间分类。',
           ),
           SizedBox(height: t.metrics.lg),
-          PixelSelect(value: active.name, onTap: () => _pickTheme(active)),
+          PixelSelect(value: active.name, onTap: _pickTheme),
+          SizedBox(height: t.metrics.xs),
+          Text(
+            '${active.kind.label} · ${widget.theme.isBuiltIn(active.id) ? '内置' : '自定义'}'
+            '${widget.theme.selectedId == null ? ' · 跟随默认主题' : ''}',
+            style: t.type.caption,
+          ),
           SizedBox(height: t.metrics.md),
           Row(
             children: [
@@ -207,58 +160,6 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
               ),
             ],
           ),
-          SizedBox(height: t.metrics.md),
-          PixelSegmented(
-            options: const [
-              (icon: Icons.inventory_2_outlined, label: '内置'),
-              (icon: Icons.extension_outlined, label: '自定义'),
-              (icon: Icons.light_mode_outlined, label: '日间'),
-              (icon: Icons.dark_mode_outlined, label: '夜间'),
-            ],
-            selected: _filter.index,
-            onChanged: (index) =>
-                setState(() => _filter = _ThemeFilter.values[index]),
-          ),
-          SizedBox(height: t.metrics.md),
-          if (visible.isEmpty)
-            PixelEmptyState(
-              icon: Icons.palette_outlined,
-              message: _filter == _ThemeFilter.custom
-                  ? '还没有自定义主题，点「导入」添加。'
-                  : '这个分类下还没有主题。',
-            )
-          else
-            PixelPanel(
-              child: Column(
-                children: [
-                  for (var index = 0; index < visible.length; index += 1)
-                    PixelListTile(
-                      last: index == visible.length - 1,
-                      child: PixelListRow(
-                        icon: visible[index].id == active.id
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
-                        iconColor: visible[index].id == active.id
-                            ? t.colors.accent
-                            : t.colors.muted,
-                        title: visible[index].name,
-                        subtitle:
-                            '${visible[index].kind.label} · '
-                            '${widget.theme.isBuiltIn(visible[index].id) ? '内置' : '自定义'}',
-                        trailing: visible[index].id == active.id
-                            ? Text(
-                                '已启用',
-                                style: t.type.caption.copyWith(
-                                  color: t.colors.success,
-                                ),
-                              )
-                            : null,
-                        onTap: () => widget.theme.select(visible[index].id),
-                      ),
-                    ),
-                ],
-              ),
-            ),
         ],
       ),
     );

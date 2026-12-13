@@ -13,6 +13,8 @@ class PixelSegmented extends StatelessWidget {
   });
 
   final List<({IconData icon, String label})> options;
+
+  /// 选中项下标；传 -1 表示没有任何选中（例如被显式主题覆盖时）。
   final int selected;
   final ValueChanged<int> onChanged;
 
