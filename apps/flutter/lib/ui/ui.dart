@@ -21,6 +21,7 @@ export 'primitives/pixel_display.dart';
 export 'primitives/pixel_icon.dart';
 export 'primitives/pixel_panel.dart';
 export 'primitives/pixel_pattern.dart';
+export 'primitives/pixel_starfield.dart';
 export 'slots/app_slots.dart';
 export 'theme/app_theme.dart';
 export 'theme/material_theme.dart';

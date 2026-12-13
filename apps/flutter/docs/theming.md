@@ -110,16 +110,17 @@ PixelPanel(child: ...);          // 内边距用 t.metrics.panelPadding
 PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 ```
 
-`ThemeTokens` 分六组：
+`ThemeTokens` 分七组：
 
-| 组         | 内容                                                                                                                                      |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `colors`   | 页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 输入框 / 焦点 / 禁用 / 遮罩 / 选择 / 滚动条 / 分隔线；`onAccent` 由强调色亮度推导 |
-| `type`     | 字体族与 display / heading / body / caption / label / button / micro                                                                      |
-| `metrics`  | 描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度                                                                            |
-| `patterns` | 页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）                                                                     |
-| `motion`   | fast / base / slow / toast 时长、standard / emphasized 曲线                                                                               |
-| `icons`    | 每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG                                                                           |
+| 组                 | 内容                                                                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `colors`           | 页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 输入框 / 焦点 / 禁用 / 遮罩 / 选择 / 滚动条 / 分隔线；`onAccent` 由强调色亮度推导 |
+| `type`             | 字体族与 display / heading / body / caption / label / button / micro                                                                      |
+| `metrics`          | 描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度                                                                            |
+| `patterns`         | 页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）                                                                     |
+| `motion`           | fast / base / slow / toast 时长、standard / emphasized 曲线                                                                               |
+| `backgroundMotion` | 背景星点动效：数量、闪烁、速度、漂移、颜色、光晕；不配置则背景静止                                                                        |
+| `icons`            | 每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG                                                                           |
 
 硬规则（`test/widgets/design_system_test.dart` 静态扫描，违反即失败）：
 
@@ -217,6 +218,40 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 - 主题只能改节奏，不能让组件依赖布局动画；不能执行 Ticker / 自定义绘制代码
 - 不引入 Lottie / WebGL 等额外运行时；需要时先按依赖策略报批
 
+### 背景星点动效
+
+主题可以在 `theme.json` 里配置 `backgroundMotion`，在背景图 / 棋盘格之上叠加一层
+会闪烁、缓慢上漂的星点。它由 Flutter 的 `PixelStarfield` 绘制，不执行 SVG / GIF 动画：
+
+```json
+"backgroundMotion": {
+  "stars": 140,
+  "twinkle": 0.65,
+  "speed": 0.8,
+  "drift": 0.05,
+  "minSize": 0.8,
+  "maxSize": 2.4,
+  "colors": ["#FFFFFF", "#5CF8FF", "#FF4FD8", "#FFE66D"],
+  "glow": 0.45
+}
+```
+
+| 字段                  | 含义                                  | 默认          |
+| --------------------- | ------------------------------------- | ------------- |
+| `stars`               | 星点数量，限制在 1–400                | `120`         |
+| `twinkle`             | 闪烁幅度，0 不闪，1 从全暗到全亮      | `0.6`         |
+| `speed`               | 闪烁与漂移速度倍率，限制在 0.1–4      | `1`           |
+| `drift`               | 每个周期向上漂移的屏幕高度比例，0–0.5 | `0.06`        |
+| `minSize` / `maxSize` | 星点逻辑像素尺寸                      | `0.8` / `2.4` |
+| `colors`              | 星点颜色列表，`#RRGGBB` / `#AARRGGBB` | `#FFFFFF`     |
+| `glow`                | 光晕强度，0 关闭，1 最亮              | `0.35`        |
+
+- 不配置 `backgroundMotion` 或 `stars` 小于 1 时，背景完全静止
+- 系统开启「关闭动画」时保留静态星点，不启动 `AnimationController`
+- 星点位置由主题 id 生成的稳定种子决定；同一主题重启后位置不跳
+- 星点层在 `RepaintBoundary` 内，只重绘自己，不影响页面内容
+- 这是引擎侧动效，不是 SVG SMIL / GIF / 视频；主题仍然不执行代码
+
 ## 6. 系统层跟随主题
 
 自绘组件之外，系统与 Material 默认样式也必须跟随主题，否则浅色主题会出现暗色
@@ -289,12 +324,13 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 | 分类圆角 | `radii`：`panel` / `button` / `field` / `dialog` / `thumb` / `chip` / `segment` / `badge` |
 | 尺寸覆盖 | `metrics`：标量字段用数字，`pagePadding` / `wellPadding` 用四元数组                       |
 | 动效     | `motion`：`fast` / `base` / `slow` / `toast` + 曲线名                                     |
+| 背景动效 | `backgroundMotion`：星点数量 / 闪烁 / 速度 / 漂移 / 颜色 / 光晕                           |
 | 图标     | `icons`：默认图标名 → `themeIconCatalog` 中的 Material 图标名                             |
 | 元数据   | `author` / `license` / `source`                                                           |
 | 继承     | `extends`：基础主题 id；缺失字段全部继承                                                  |
 
-`buildTokens` 由这些字段推导 `AppType`、`AppMetrics`、`AppPatterns`、`AppMotion`
-与 `AppIcons`。尺寸、圆角、动效、图标都有默认值，旧主题包不写这些字段仍可导入。
+`buildTokens` 由这些字段推导 `AppType`、`AppMetrics`、`AppPatterns`、`AppMotion`、
+`AppBackdropMotion` 与 `AppIcons`。尺寸、圆角、动效、图标都有默认值，旧主题包不写这些字段仍可导入。
 
 ### 图标目录
 
@@ -316,8 +352,8 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 | 资源     | `theme.json` 字段 | 文件位置                                    |
 | -------- | ----------------- | ------------------------------------------- |
 | 字体     | `font`            | `.ttf` / `.otf`                             |
-| 页面背景 | `background`      | `.png` / `.webp` / `.jpg`                   |
-| 预览图   | `preview`         | `.png` / `.webp` / `.jpg`                   |
+| 页面背景 | `background`      | `.png` / `.webp` / `.jpg` / `.svg`          |
+| 预览图   | `preview`         | `.png` / `.webp` / `.jpg` / `.svg`          |
 | 图标资源 | `iconFiles`       | `icons/<默认图标名>.png / webp / jpg / svg` |
 
 ```json
@@ -347,6 +383,14 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
     "standard": "easeOutCubic",
     "emphasized": "easeOutBack"
   },
+  "backgroundMotion": {
+    "stars": 140,
+    "twinkle": 0.65,
+    "speed": 0.8,
+    "drift": 0.05,
+    "colors": ["#FFFFFF", "#5CF8FF", "#FF4FD8", "#FFE66D"],
+    "glow": 0.45
+  },
   "icons": { "check": "done", "folder_outlined": "folder" },
   "iconTint": { "check": true, "logo": false },
   "iconFiles": { "check": "icons/check.svg" },
@@ -368,6 +412,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - `radii` 支持 `panel` / `button` / `field` / `dialog` / `thumb` / `chip` /
   `segment` / `badge`，未写的分类回落到 `radius`
 - `motion` 的时长单位是毫秒；曲线名见 `palette_theme.dart` 的 `_parseCurve`
+- `backgroundMotion` 只在需要星点动效时写；字段与默认值见第 5 节
 - `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标
 - `iconTint` 默认 `true`：按 UI 颜色着色；设为 `false` 时保留 SVG / 位图原始颜色，
   适合多色 artwork
@@ -434,6 +479,8 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - SVG 只支持静态子集：不支持滤镜、文字排版、动画、外部引用与脚本；图标上限
   256 KB，背景 / 预览上限 1 MB；遇到不安全内容整包拒绝
 - 超大背景 SVG 仍会带来解码与光栅化开销；若出现卡顿，优先换回位图或减少元素
+- 背景星点动效由 Flutter 绘制，不是 SVG / GIF 动画；`backgroundMotion` 只控制参数，
+  不能注入绘制代码
 - 文字行高 / 字重 / 字距仍由 `AppType` 统一推导，不能按文本角色单独覆盖
 - 主题不能做元素级 CSS / 布局微调；这是有意的安全边界
 - 主题编辑器、AI 提示词、主题商店尚未实现

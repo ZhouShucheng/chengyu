@@ -2,6 +2,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import 'pixel_starfield.dart';
 
 /// 棋盘格抖动。底纹参数来自当前主题的 [AppPattern]。
 class CheckerPainter extends CustomPainter {
@@ -40,6 +41,20 @@ class CheckerBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final base = _buildBase(context);
+    final motion = t.backgroundMotion;
+    if (motion == null) return base;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        base,
+        PixelStarfield(key: ValueKey<int>(motion.seed), motion: motion),
+      ],
+    );
+  }
+
+  Widget _buildBase(BuildContext context) {
     final t = context.tokens;
     final svg = t.patterns.page.svg;
     if (svg != null) {

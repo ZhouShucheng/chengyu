@@ -64,6 +64,42 @@ void main() {
     expect(find.byType(CustomPaint), findsWidgets);
   });
 
+  testWidgets('backgroundMotion 叠加星点动效层', (tester) async {
+    final palette = ThemePalette.fromJson({
+      'id': 'starfield',
+      'name': '星空',
+      'colors': _colors,
+      'backgroundMotion': {
+        'stars': 24,
+        'twinkle': 0.6,
+        'speed': 0.5,
+        'drift': 0.05,
+        'colors': ['#FFFFFF', '#5CF8FF', '#FF4FD8'],
+      },
+    });
+    expect(palette, isNotNull);
+    final theme = PaletteTheme(palette!);
+
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: theme,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Stack(fit: StackFit.expand, children: [CheckerBackground()]),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(find.byType(PixelStarfield), findsOneWidget);
+    expect(
+      tester.widget<PixelStarfield>(find.byType(PixelStarfield)).motion.stars,
+      24,
+    );
+  });
+
   testWidgets('没有 SVG 背景时不会渲染 SvgPicture', (tester) async {
     final palette = ThemePalette.fromJson({
       'id': 'plain',
@@ -85,5 +121,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SvgPicture), findsNothing);
+    expect(find.byType(PixelStarfield), findsNothing);
   });
 }

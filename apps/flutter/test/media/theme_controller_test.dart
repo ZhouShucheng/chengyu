@@ -196,6 +196,63 @@ void main() {
     controller.dispose();
   });
 
+  test('backgroundMotion 生成星点 token', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    final result = await controller.installJson(
+      jsonEncode({
+        'format': 'toolbox-theme',
+        'id': 'starfield',
+        'name': '星空',
+        'extends': 'dark',
+        'backgroundMotion': {
+          'stars': 80,
+          'twinkle': 0.7,
+          'speed': 0.8,
+          'drift': 0.04,
+          'minSize': 0.7,
+          'maxSize': 2,
+          'colors': ['#FFFFFF', '#5CF8FF', '#FF4FD8'],
+          'glow': 0.4,
+        },
+      }),
+    );
+    expect(result.success, isTrue);
+    final motion = controller.themeFor(Brightness.dark).tokens.backgroundMotion;
+    expect(motion, isNotNull);
+    expect(motion!.stars, 80);
+    expect(motion.twinkle, 0.7);
+    expect(motion.speed, 0.8);
+    expect(motion.drift, 0.04);
+    expect(motion.minSize, 0.7);
+    expect(motion.maxSize, 2);
+    expect(motion.colors.length, 3);
+    expect(motion.colors[1].toARGB32(), 0xFF5CF8FF);
+    expect(motion.glow, 0.4);
+    expect(motion.seed, isNot(0));
+    controller.dispose();
+  });
+
+  test('没有 backgroundMotion 时星点动效关闭', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.installJson(
+      jsonEncode({
+        'format': 'toolbox-theme',
+        'id': 'static',
+        'name': '静态',
+        'extends': 'dark',
+      }),
+    );
+    expect(
+      controller.themeFor(Brightness.dark).tokens.backgroundMotion,
+      isNull,
+    );
+    controller.dispose();
+  });
+
   test('主题包资源（图标 / 背景 / 预览）导入后可读并可重启恢复', () async {
     final files = _MemoryFiles();
     final first = ThemeController(files: files);

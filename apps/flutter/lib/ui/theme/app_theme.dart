@@ -34,6 +34,7 @@ class ThemeTokens {
     required this.patterns,
     required this.motion,
     required this.icons,
+    this.backgroundMotion,
   });
 
   final AppColors colors;
@@ -46,6 +47,9 @@ class ThemeTokens {
 
   /// 图标 token：主题可以换 Material 图标，也可以换主题包里的位图。
   final AppIcons icons;
+
+  /// 背景星点动效；为 null 时背景完全静止。
+  final AppBackdropMotion? backgroundMotion;
 }
 
 class AppColors {
@@ -277,6 +281,47 @@ class AppPattern {
 
   /// 主题包 SVG 背景；优先于 [image]，整屏矢量渲染。
   final Uint8List? svg;
+}
+
+/// 背景星点动效 token：数量、闪烁、漂移、颜色全部来自主题。
+///
+/// 只在主题显式配置 `backgroundMotion` 时启用；不配置则保持静态背景。
+class AppBackdropMotion {
+  const AppBackdropMotion({
+    required this.stars,
+    required this.twinkle,
+    required this.speed,
+    required this.drift,
+    required this.minSize,
+    required this.maxSize,
+    required this.colors,
+    required this.glow,
+    required this.seed,
+  });
+
+  final int stars;
+
+  /// 闪烁幅度：0 不闪，1 从全暗到全亮。
+  final double twinkle;
+
+  /// 闪烁与漂移速度倍率。
+  final double speed;
+
+  /// 每个动画周期向上漂移的屏幕高度比例。
+  final double drift;
+
+  final double minSize;
+  final double maxSize;
+  final List<Color> colors;
+
+  /// 光晕强度：0 关闭，1 最亮。
+  final double glow;
+
+  /// 由主题 id 生成的稳定种子，保证同一主题的星点位置不跳。
+  final int seed;
+
+  Duration get cycle =>
+      Duration(milliseconds: (14000 / (speed <= 0 ? 1 : speed)).round());
 }
 
 /// 动效 token。主题可以调快调慢，但页面与组件不写死 `Duration` / `Curves`。

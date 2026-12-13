@@ -43,6 +43,7 @@ class ThemePalette {
     this.radii = const {},
     this.metrics = const {},
     this.motion = const {},
+    this.backgroundMotion = const {},
     this.icons = const {},
     this.iconTint = const {},
     this.author,
@@ -104,6 +105,10 @@ class ThemePalette {
   /// 图标覆盖：默认 Material 图标名 → 目录中的另一个 Material 图标名。
   final Map<String, String> icons;
 
+  /// 背景星点动效：stars / twinkle / speed / drift / minSize / maxSize /
+  /// colors / glow。为空表示静态背景。
+  final Map<String, Object> backgroundMotion;
+
   /// 图标是否用 UI 颜色着色；false 保留位图 / SVG 原色。`*` 为全局默认。
   final Map<String, bool> iconTint;
 
@@ -128,6 +133,7 @@ class ThemePalette {
     if (radii.isNotEmpty) 'radii': radii,
     if (metrics.isNotEmpty) 'metrics': metrics,
     if (motion.isNotEmpty) 'motion': motion,
+    if (backgroundMotion.isNotEmpty) 'backgroundMotion': backgroundMotion,
     if (icons.isNotEmpty) 'icons': icons,
     if (iconTint.isNotEmpty) 'iconTint': iconTint,
     if (author != null) 'author': author,
@@ -249,6 +255,22 @@ class ThemePalette {
         });
       }
 
+      final backgroundMotion = <String, Object>{...?base?.backgroundMotion};
+      if (raw['backgroundMotion'] is Map) {
+        (raw['backgroundMotion'] as Map).forEach((key, value) {
+          if (value is num) {
+            backgroundMotion['$key'] = value.toDouble();
+          } else if (value is String && value.trim().isNotEmpty) {
+            backgroundMotion['$key'] = value.trim();
+          } else if (value is List) {
+            backgroundMotion['$key'] = [
+              for (final item in value)
+                if (item is num) item.toDouble() else if (item is String) item,
+            ];
+          }
+        });
+      }
+
       final iconTint = <String, bool>{...?base?.iconTint};
       if (raw['iconTint'] is bool) {
         iconTint['*'] = raw['iconTint'] as bool;
@@ -302,6 +324,7 @@ class ThemePalette {
         radii: radii,
         metrics: metrics,
         motion: motion,
+        backgroundMotion: backgroundMotion,
         icons: icons,
         iconTint: iconTint,
         author: meta('author', base?.author),
@@ -536,6 +559,7 @@ ThemeTokens buildTokens(
         cell: palette.cell,
       ),
     ),
+    backgroundMotion: _backdropMotion(palette),
     motion: AppMotion(
       fast: duration('fast', 120),
       base: duration('base', 200),
@@ -550,6 +574,49 @@ ThemeTokens buildTokens(
       svgBytes: resources.iconSvgBytes,
       tint: palette.iconTint,
     ),
+  );
+}
+
+AppBackdropMotion? _backdropMotion(ThemePalette palette) {
+  final raw = palette.backgroundMotion;
+  if (raw.isEmpty) return null;
+  double number(String key, double fallback) {
+    final value = raw[key];
+    return value is num ? value.toDouble() : fallback;
+  }
+
+  int seed() {
+    var hash = 0x811c9dc5;
+    for (final unit in palette.id.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0x7fffffff;
+    }
+    return hash == 0 ? 1 : hash;
+  }
+
+  final stars = number('stars', 120).round().clamp(1, 400);
+  final colors = <Color>[];
+  final rawColors = raw['colors'];
+  if (rawColors is List) {
+    for (final item in rawColors) {
+      if (item is! String) continue;
+      final parsed = _parseColor(item);
+      if (parsed != null) colors.add(parsed);
+    }
+  }
+  if (colors.isEmpty) colors.add(const Color(0xFFFFFFFF));
+  final minSize = number('minSize', 0.8);
+  final maxSize = number('maxSize', 2.4);
+  return AppBackdropMotion(
+    stars: stars,
+    twinkle: number('twinkle', 0.6).clamp(0.0, 1.0),
+    speed: number('speed', 1).clamp(0.1, 4.0),
+    drift: number('drift', 0.06).clamp(0.0, 0.5),
+    minSize: minSize <= 0 ? 0.6 : minSize,
+    maxSize: maxSize < minSize ? minSize : maxSize,
+    colors: List.unmodifiable(colors),
+    glow: number('glow', 0.35).clamp(0.0, 1.0),
+    seed: seed(),
   );
 }
 

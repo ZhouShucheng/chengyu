@@ -44,20 +44,21 @@
 
 ## 2. 决策树：这个样式该放哪
 
-| 新增的视觉属性             | token / 机制                                     | 能否被 `.tooltheme` 改            |
-| -------------------------- | ------------------------------------------------ | --------------------------------- |
-| 颜色（任何用途）           | `AppColors` + `ThemePalette` 字段                | 能（补色板字段）                  |
-| 强调色上的文字 / 图标      | `colors.onAccent`（按亮度推导）                  | 间接（随 `accent` 变）            |
-| 字体族 / 整体字号          | `AppType` + `family` / `fontScale` / `font`      | 能；字体文件随主题包              |
-| 文本角色（标题 / 正文…）   | `AppType` 新增字段                               | 否：结构角色由代码统一            |
-| 间距 / 控件高度 / 图标尺寸 | `AppMetrics` + `ThemePalette.metrics`            | 能（键与 `AppMetrics` 同名）      |
-| 圆角 / 描边 / 硬投影       | `AppMetrics` + `radii` / `border` / `shadow`     | 能（圆角可按组件分类）            |
-| 底纹（棋盘格 / 圆角扁平）  | `AppPatterns` + `flat`                           | 能                                |
-| 页面背景图                 | `patterns.page.image / svg` + `background` 资源  | 能（位图或安全 SVG）              |
-| 动效时长 / 曲线            | `AppMotion` + `ThemePalette.motion`              | 能                                |
-| 图标                       | `ThemeTokens.icons` / `PixelIcon` / `icons` 映射 | 能（Material / 位图 / 安全 SVG）  |
-| 系统栏 / 键盘 / 通知       | `material_theme.dart` / `TaskNotifier`           | 随主题自动；通知图标 artwork 固定 |
-| 布局、位置、层级           | 组件结构                                         | **禁止**由主题改变                |
+| 新增的视觉属性             | token / 机制                                      | 能否被 `.tooltheme` 改            |
+| -------------------------- | ------------------------------------------------- | --------------------------------- |
+| 颜色（任何用途）           | `AppColors` + `ThemePalette` 字段                 | 能（补色板字段）                  |
+| 强调色上的文字 / 图标      | `colors.onAccent`（按亮度推导）                   | 间接（随 `accent` 变）            |
+| 字体族 / 整体字号          | `AppType` + `family` / `fontScale` / `font`       | 能；字体文件随主题包              |
+| 文本角色（标题 / 正文…）   | `AppType` 新增字段                                | 否：结构角色由代码统一            |
+| 间距 / 控件高度 / 图标尺寸 | `AppMetrics` + `ThemePalette.metrics`             | 能（键与 `AppMetrics` 同名）      |
+| 圆角 / 描边 / 硬投影       | `AppMetrics` + `radii` / `border` / `shadow`      | 能（圆角可按组件分类）            |
+| 底纹（棋盘格 / 圆角扁平）  | `AppPatterns` + `flat`                            | 能                                |
+| 页面背景图                 | `patterns.page.image / svg` + `background` 资源   | 能（位图或安全 SVG）              |
+| 动效时长 / 曲线            | `AppMotion` + `ThemePalette.motion`               | 能                                |
+| 背景星点动效               | `ThemeTokens.backgroundMotion` + `PixelStarfield` | 能（数量 / 闪烁 / 漂移 / 颜色）   |
+| 图标                       | `ThemeTokens.icons` / `PixelIcon` / `icons` 映射  | 能（Material / 位图 / 安全 SVG）  |
+| 系统栏 / 键盘 / 通知       | `material_theme.dart` / `TaskNotifier`            | 随主题自动；通知图标 artwork 固定 |
+| 布局、位置、层级           | 组件结构                                          | **禁止**由主题改变                |
 
 新增一类「上表未出现」的视觉属性时，先扩展本表并决定它属于 token 还是不可主题化，
 再写代码。
@@ -176,6 +177,7 @@ flutter build web
 - [ ] 新 token 能被 `.tooltheme` 覆盖，或已列入第 5 节
 - [ ] 图标走 `t.icons` / `PixelIcon`，没有新增 `Icons.x`
 - [ ] 新资源（字体 / 背景 / 预览 / 图标，含 SVG）有导入、导出、重启恢复路径
+- [ ] 背景动效只读 `t.backgroundMotion`；关闭系统动画时保持静态
 - [ ] 动效时长 / 曲线来自 `t.motion`，页面过渡用 `pixelRoute`
 - [ ] 文档的 token 表与实际字段一致
 
