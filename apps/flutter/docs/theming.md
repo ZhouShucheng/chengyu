@@ -250,6 +250,8 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 - 系统开启「关闭动画」时保留静态星点，不启动 `AnimationController`
 - 星点位置由主题 id 生成的稳定种子决定；同一主题重启后位置不跳
 - 星点层在 `RepaintBoundary` 内，只重绘自己，不影响页面内容
+- 动画使用单调递增的 `Ticker`，不做周期回零；循环边界不会跳帧或停住
+- 小星点关闭抗锯齿、默认不画光晕，避免糊成一团；需要霓虹感再调大 `glow`
 - 这是引擎侧动效，不是 SVG SMIL / GIF / 视频；主题仍然不执行代码
 
 ## 6. 系统层跟随主题

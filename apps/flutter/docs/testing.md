@@ -11,7 +11,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 134 个测试。
+当前 `flutter test` 共 135 个测试。
 
 ## 2. Golden 基线
 
@@ -34,7 +34,7 @@
   依赖方向，功能层只能从 `ui/ui.dart` 导入设计系统；
   同时覆盖插槽注入、文字输入对话框、底部动作表、半选复选框
 - SVG：`test/widgets/pixel_icon_test.dart` 校验安全校验、SVG 渲染与 tint；
-  `test/widgets/pixel_pattern_test.dart` 校验 SVG 背景铺满页面与星点动效层；
+  `test/widgets/pixel_pattern_test.dart` 校验 SVG 背景铺满页面、星点动效层与关闭动画时的静态回退；
   非法脚本 / 外部引用 / DOCTYPE 整包拒绝
 - 主题系统层：`test/widgets/material_theme_test.dart` 校验 Material 明暗 /
   ColorScheme 映射、`onAccent` 对比度、状态栏 / 导航栏样式与键盘明暗

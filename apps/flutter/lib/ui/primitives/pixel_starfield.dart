@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
@@ -19,18 +20,22 @@ class PixelStarfield extends StatefulWidget {
 
 class _PixelStarfieldState extends State<PixelStarfield>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+  late final Ticker _ticker;
+
+  /// 单调递增的秒数：不做周期性回零，闪烁与漂移在循环边界不会跳。
+  final ValueNotifier<double> _time = ValueNotifier<double>(0);
   late List<_Star> _stars;
   bool _reduceMotion = false;
+  double _base = 0;
 
   @override
   void initState() {
     super.initState();
     _stars = _seedStars(widget.motion);
-    _controller = AnimationController(
-      vsync: this,
-      duration: widget.motion.cycle,
-    )..repeat();
+    _ticker = createTicker((elapsed) {
+      _time.value =
+          _base + elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    });
   }
 
   @override
@@ -38,8 +43,10 @@ class _PixelStarfieldState extends State<PixelStarfield>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.motion == widget.motion) return;
     _stars = _seedStars(widget.motion);
-    _controller.duration = widget.motion.cycle;
-    if (!_reduceMotion) _controller.repeat();
+    if (_ticker.isActive) _ticker.stop();
+    _base = 0;
+    _time.value = 0;
+    _syncTicker();
   }
 
   @override
@@ -48,16 +55,24 @@ class _PixelStarfieldState extends State<PixelStarfield>
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     if (reduce == _reduceMotion) return;
     _reduceMotion = reduce;
-    if (reduce) {
-      _controller.stop();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
+    _syncTicker();
+  }
+
+  void _syncTicker() {
+    if (_reduceMotion) {
+      if (_ticker.isActive) {
+        _base = _time.value;
+        _ticker.stop();
+      }
+      return;
     }
+    if (!_ticker.isActive) _ticker.start();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _ticker.dispose();
+    _time.dispose();
     super.dispose();
   }
 
@@ -70,7 +85,7 @@ class _PixelStarfieldState extends State<PixelStarfield>
           painter: _StarfieldPainter(
             stars: _stars,
             motion: widget.motion,
-            animation: _controller,
+            time: _time,
             reduceMotion: _reduceMotion,
           ),
         ),
@@ -114,7 +129,7 @@ List<_Star> _seedStars(AppBackdropMotion motion) {
       x: next(),
       y: next(),
       size: motion.minSize + next() * (motion.maxSize - motion.minSize),
-      alpha: 0.35 + next() * 0.6,
+      alpha: 0.45 + next() * 0.55,
       phase: next(),
       twinkleRate: 0.5 + next() * 1.8,
       driftRate: 0.4 + next() * 1.4,
@@ -127,26 +142,25 @@ class _StarfieldPainter extends CustomPainter {
   _StarfieldPainter({
     required this.stars,
     required this.motion,
-    required this.animation,
+    required this.time,
     required this.reduceMotion,
-  }) : super(repaint: animation);
+  }) : super(repaint: time);
 
   final List<_Star> stars;
   final AppBackdropMotion motion;
-  final Animation<double> animation;
+  final ValueNotifier<double> time;
   final bool reduceMotion;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final progress = animation.value;
+    final progress = reduceMotion ? 0.0 : time.value * motion.speed;
     final core = Paint();
     final halo = Paint();
 
     for (final star in stars) {
-      final drift = reduceMotion
-          ? 0.0
-          : progress * motion.drift * star.driftRate;
+      // 12 秒作为漂移的基准周期；ticker 单调递增，没有全局回零。
+      final drift = progress * motion.drift * star.driftRate / 12;
       var y = star.y - drift;
       y -= y.floorToDouble();
       final x = star.x * size.width;
@@ -158,7 +172,7 @@ class _StarfieldPainter extends CustomPainter {
             0.5 +
             0.5 *
                 math.sin(
-                  (star.phase + progress * star.twinkleRate) * 2 * math.pi,
+                  (star.phase + progress * star.twinkleRate / 4) * 2 * math.pi,
                 );
         alpha *= 1 - motion.twinkle + motion.twinkle * wave;
       }
@@ -169,6 +183,8 @@ class _StarfieldPainter extends CustomPainter {
         halo.color = color.withValues(alpha: alpha * motion.glow * 0.16);
         canvas.drawCircle(Offset(x, dy), star.size * 3.4, halo);
       }
+      // 小星点关闭抗锯齿，避免糊成一团；大星点保留圆润边缘。
+      core.isAntiAlias = star.size >= 1.2;
       core.color = color.withValues(alpha: alpha.clamp(0.0, 1.0));
       canvas.drawCircle(Offset(x, dy), star.size, core);
     }

@@ -100,6 +100,38 @@ void main() {
     );
   });
 
+  testWidgets('关闭系统动画时星点保持静态并可稳定结束', (tester) async {
+    final palette = ThemePalette.fromJson({
+      'id': 'starfield-still',
+      'name': '静态星空',
+      'colors': _colors,
+      'backgroundMotion': {
+        'stars': 24,
+        'colors': ['#FFFFFF'],
+      },
+    });
+    final theme = PaletteTheme(palette!);
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: AppThemeScope(
+          theme: theme,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: Stack(
+                fit: StackFit.expand,
+                children: [CheckerBackground()],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(PixelStarfield), findsOneWidget);
+  });
+
   testWidgets('没有 SVG 背景时不会渲染 SvgPicture', (tester) async {
     final palette = ThemePalette.fromJson({
       'id': 'plain',

@@ -319,9 +319,6 @@ class AppBackdropMotion {
 
   /// 由主题 id 生成的稳定种子，保证同一主题的星点位置不跳。
   final int seed;
-
-  Duration get cycle =>
-      Duration(milliseconds: (14000 / (speed <= 0 ? 1 : speed)).round());
 }
 
 /// 动效 token。主题可以调快调慢，但页面与组件不写死 `Duration` / `Curves`。
