@@ -123,7 +123,7 @@ void main() {
     expect(find.byType(AccountPage), findsOneWidget);
     expect(find.text('账号名'), findsOneWidget);
     expect(find.text('绑定邮箱'), findsOneWidget);
-    expect(find.text('user@example.com'), findsOneWidget);
+    expect(find.text('u**r@example.com'), findsOneWidget);
 
     e.account.dispose();
     e.settings.dispose();
@@ -279,7 +279,7 @@ void main() {
     e.theme.dispose();
   });
 
-  testWidgets('账号信息标题用 L3，值靠左且箭头同列', (tester) async {
+  testWidgets('账号信息标题用 L3、遮罩完整且箭头同列', (tester) async {
     final e = await env(signedIn: true);
     await pumpSettings(tester, e);
 
@@ -297,6 +297,10 @@ void main() {
         labelStyle.fontWeight,
       );
     }
+
+    final email = tester.widget<Text>(find.text('u**r@example.com'));
+    expect(email.maxLines, isNull);
+    expect(email.overflow, isNot(TextOverflow.ellipsis));
 
     final chevrons = find.byWidgetPredicate(
       (widget) =>

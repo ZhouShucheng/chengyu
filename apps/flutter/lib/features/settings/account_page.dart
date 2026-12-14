@@ -169,7 +169,12 @@ class AccountPage extends StatelessWidget {
     if (at <= 0) return value;
     final local = value.substring(0, at);
     final domain = value.substring(at);
-    if (local.length <= 8) return value;
+    if (local.length <= 8) {
+      if (local.length < 3) return '${'*' * local.length}$domain';
+      return '${local[0]}'
+          '${'*' * (local.length - 2)}'
+          '${local[local.length - 1]}$domain';
+    }
     return '${local.substring(0, 4)}'
         '${'*' * (local.length - 8)}'
         '${local.substring(local.length - 4)}$domain';
@@ -177,9 +182,12 @@ class AccountPage extends StatelessWidget {
 
   static String _maskPhone(String value) {
     final digits = value.replaceAll(RegExp(r'\s'), '');
-    if (digits.length <= 5) return digits;
-    return '${digits.substring(0, 3)}'
-        '${'*' * (digits.length - 5)}'
-        '${digits.substring(digits.length - 2)}';
+    if (digits.length <= 2) return '*' * digits.length;
+    final head = digits.length >= 6 ? 3 : 1;
+    final tail = digits.length >= 6 ? 2 : 1;
+    if (digits.length <= head + tail) return '*' * digits.length;
+    return '${digits.substring(0, head)}'
+        '${'*' * (digits.length - head - tail)}'
+        '${digits.substring(digits.length - tail)}';
   }
 }
