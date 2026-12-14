@@ -30,13 +30,24 @@ class _BookmarksPageState extends State<BookmarksPage> {
   final Set<String> _selected = {};
 
   /// 已从数据里删除、正在播放退场动画的条目：id → 删除前的位置与快照。
-  final Map<String, ({int index, BookmarkNode node})> _leaving = {};
+  final Map<String, ({int index, BookmarkNode node, String? path})> _leaving =
+      {};
+
+  /// 新出现、正在播放入场动画的条目。
+  final Set<String> _entering = {};
+
+  /// 当前文件夹上次见到的 id 集合；用来判断哪些条目是“新加入”的。
+  Set<String>? _knownIds;
 
   @override
   void initState() {
     super.initState();
     _files = widget.files ?? createAppFiles();
     widget.store.addListener(_onStoreChanged);
+    _knownIds = widget.store
+        .childrenOf(_folderId)
+        .map((node) => node.id)
+        .toSet();
   }
 
   @override
@@ -50,11 +61,24 @@ class _BookmarksPageState extends State<BookmarksPage> {
     if (!mounted) return;
     if (findFolder(widget.store.root, _folderId) == null) {
       _folderId = 'root';
+      _knownIds = null;
+      _leaving.clear();
     }
     final ids = widget.store
         .childrenOf(_folderId)
         .map((node) => node.id)
         .toSet();
+    final known = _knownIds;
+    if (known == null) {
+      _knownIds = ids;
+    } else {
+      final added = ids.difference(known);
+      if (added.isNotEmpty && _query.trim().isEmpty) {
+        _entering.addAll(added);
+      }
+      _entering.removeWhere((id) => !ids.contains(id));
+      _knownIds = ids;
+    }
     _selected.removeWhere((id) => !ids.contains(id));
     setState(() {});
   }
@@ -68,6 +92,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
       _selected.clear();
       _managing = false;
       _leaving.clear();
+      _entering.clear();
+      _knownIds = widget.store.childrenOf(id).map((node) => node.id).toSet();
     });
   }
 
@@ -206,17 +232,34 @@ class _BookmarksPageState extends State<BookmarksPage> {
   /// 立即从数据里删除，同时把删除前的行留作“退场快照”，
   /// 让列表按当前主题的 itemRemoved 配方播完再真正消失。
   int _removeNodes(Set<String> ids) {
-    final children = widget.store.childrenOf(_folderId);
-    final indexOf = <String, int>{
-      for (var i = 0; i < children.length; i += 1) children[i].id: i,
-    };
-    final ghosts = <String, ({int index, BookmarkNode node})>{};
-    for (final id in ids) {
-      final index = indexOf[id];
-      if (index != null) ghosts[id] = (index: index, node: children[index]);
+    final query = _query.trim();
+    final ghosts = <String, ({int index, BookmarkNode node, String? path})>{};
+    if (query.isNotEmpty) {
+      final results = searchBookmarks(widget.store.root, query);
+      for (var i = 0; i < results.length; i += 1) {
+        final result = results[i];
+        if (ids.contains(result.node.id)) {
+          ghosts[result.node.id] = (
+            index: i,
+            node: result.node,
+            path: result.path.join(' / '),
+          );
+        }
+      }
+    } else {
+      final children = widget.store.childrenOf(_folderId);
+      for (var i = 0; i < children.length; i += 1) {
+        final node = children[i];
+        if (ids.contains(node.id)) {
+          ghosts[node.id] = (index: i, node: node, path: null);
+        }
+      }
     }
     if (ghosts.isNotEmpty) {
-      setState(() => _leaving.addAll(ghosts));
+      setState(() {
+        _leaving.addAll(ghosts);
+        _entering.removeAll(ghosts.keys);
+      });
     }
     return widget.store.removeMany(ids);
   }
@@ -226,7 +269,12 @@ class _BookmarksPageState extends State<BookmarksPage> {
     setState(() => _leaving.remove(id));
   }
 
-  List<({BookmarkNode node, bool leaving})> _displayWithLeaving(
+  void _onEnterDone(String id) {
+    if (!mounted || !_entering.contains(id)) return;
+    setState(() => _entering.remove(id));
+  }
+
+  List<({BookmarkNode node, bool leaving, String? path})> _displayWithLeaving(
     List<BookmarkNode> children,
   ) {
     final existing = {for (final node in children) node.id};
@@ -235,24 +283,65 @@ class _BookmarksPageState extends State<BookmarksPage> {
             .where((entry) => !existing.contains(entry.key))
             .toList()
           ..sort((a, b) => a.value.index.compareTo(b.value.index));
-    final result = <({BookmarkNode node, bool leaving})>[
-      for (final node in children) (node: node, leaving: false),
+    final result = <({BookmarkNode node, bool leaving, String? path})>[
+      for (final node in children) (node: node, leaving: false, path: null),
     ];
     for (final ghost in ghosts) {
       final at = ghost.value.index.clamp(0, result.length);
-      result.insert(at, (node: ghost.value.node, leaving: true));
+      result.insert(at, (
+        node: ghost.value.node,
+        leaving: true,
+        path: ghost.value.path,
+      ));
     }
     return result;
   }
 
-  Widget _withExitAnimation(String id, bool leaving, Widget row) {
-    if (!leaving) return row;
-    return PixelMotionExit(
-      key: ValueKey('exit-$id'),
-      event: MotionEvent.itemRemoved,
-      onDone: () => _onExitDone(id),
-      child: row,
-    );
+  List<({BookmarkNode node, bool leaving, String? path})> _displaySearch(
+    List<BookmarkSearchResult> results,
+  ) {
+    final existing = {for (final result in results) result.node.id};
+    final ghosts =
+        _leaving.entries
+            .where((entry) => !existing.contains(entry.key))
+            .toList()
+          ..sort((a, b) => a.value.index.compareTo(b.value.index));
+    final list = <({BookmarkNode node, bool leaving, String? path})>[
+      for (final result in results)
+        (node: result.node, leaving: false, path: result.path.join(' / ')),
+    ];
+    for (final ghost in ghosts) {
+      final at = ghost.value.index.clamp(0, list.length);
+      list.insert(at, (
+        node: ghost.value.node,
+        leaving: true,
+        path: ghost.value.path ?? '',
+      ));
+    }
+    return list;
+  }
+
+  Widget _withAnimations(String id, bool leaving, Widget row) {
+    var current = row;
+    if (_entering.contains(id)) {
+      current = MotionReplay(
+        key: ValueKey('enter-$id'),
+        playOnMount: true,
+        event: MotionEvent.itemAdded,
+        trigger: id,
+        onCompleted: () => _onEnterDone(id),
+        child: current,
+      );
+    }
+    if (leaving) {
+      current = PixelMotionExit(
+        key: ValueKey('exit-$id'),
+        event: MotionEvent.itemRemoved,
+        onDone: () => _onExitDone(id),
+        child: current,
+      );
+    }
+    return current;
   }
 
   Future<bool> _confirm(String title, String message) async {
@@ -405,6 +494,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
                 onTap: () {
                   setState(() {
                     _searching = !_searching;
+                    _leaving.clear();
                     if (!_searching) {
                       _query = '';
                       _search.clear();
@@ -439,7 +529,10 @@ class _BookmarksPageState extends State<BookmarksPage> {
                   controller: _search,
                   autofocus: true,
                   hint: '搜索文件夹、书签名或链接',
-                  onChanged: (value) => setState(() => _query = value),
+                  onChanged: (value) => setState(() {
+                    _query = value;
+                    _leaving.clear();
+                  }),
                 ),
                 SizedBox(height: t.metrics.sm),
               ],
@@ -528,7 +621,14 @@ class _BookmarksPageState extends State<BookmarksPage> {
             ],
           ),
         ),
-        Expanded(child: _content(t)),
+        Expanded(
+          child: MotionReplay(
+            event: MotionEvent.contentSwap,
+            trigger:
+                '$_folderId|${_query.trim()}|$_managing|${widget.store.sortMode.name}',
+            child: _content(t),
+          ),
+        ),
       ],
     );
   }
@@ -536,7 +636,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
   Widget _content(ThemeTokens t) {
     if (_query.trim().isNotEmpty) {
       final results = searchBookmarks(widget.store.root, _query);
-      if (results.isEmpty) {
+      final displaySearch = _displaySearch(results);
+      if (displaySearch.isEmpty) {
         return PixelEmptyState(
           icon: context.tokens.icons.bookmarks,
           message: '没有匹配的书签。',
@@ -550,29 +651,31 @@ class _BookmarksPageState extends State<BookmarksPage> {
           t.metrics.lg,
           t.metrics.lg,
         ),
-        itemCount: results.length,
+        itemCount: displaySearch.length,
         itemBuilder: (context, index) {
-          final result = results[index];
-          final isFolder = result.isFolder;
+          final item = displaySearch[index];
+          final node = item.node;
+          final isFolder = node is BookmarkFolder;
+          final row = _row(
+            icon: isFolder
+                ? context.tokens.icons.folder
+                : context.tokens.icons.bookmark,
+            title: node.title,
+            subtitle: isFolder ? (item.path ?? '') : (node as BookmarkLink).url,
+            onTap: () {
+              if (item.leaving) return;
+              if (isFolder) {
+                _openFolder(node.id);
+              } else {
+                _copyLink(node as BookmarkLink);
+              }
+            },
+            trailing: _menuButton(node),
+          );
           return Padding(
+            key: ValueKey(node.id),
             padding: EdgeInsets.only(bottom: t.metrics.sm),
-            child: _row(
-              icon: isFolder
-                  ? context.tokens.icons.folder
-                  : context.tokens.icons.bookmark,
-              title: result.node.title,
-              subtitle: isFolder
-                  ? result.path.join(' / ')
-                  : (result.node as BookmarkLink).url,
-              onTap: () {
-                if (isFolder) {
-                  _openFolder(result.node.id);
-                } else {
-                  _copyLink(result.node as BookmarkLink);
-                }
-              },
-              trailing: _menuButton(result.node),
-            ),
+            child: _withAnimations(node.id, item.leaving, row),
           );
         },
       );
@@ -614,8 +717,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
             onTap: () => _toggleSelected(node.id),
           );
           return Padding(
+            key: ValueKey(node.id),
             padding: EdgeInsets.only(bottom: t.metrics.sm),
-            child: _withExitAnimation(node.id, entry.leaving, row),
+            child: _withAnimations(node.id, entry.leaving, row),
           );
         },
       );
@@ -659,7 +763,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
         return Padding(
           key: ValueKey(node.id),
           padding: EdgeInsets.only(bottom: t.metrics.sm),
-          child: _withExitAnimation(node.id, entry.leaving, row),
+          child: _withAnimations(node.id, entry.leaving, row),
         );
       },
     );
@@ -785,10 +889,65 @@ class _BookmarksPageState extends State<BookmarksPage> {
 }
 
 /// 回收站：恢复、永久删除、清空；过期条目在打开时清理。
-class BookmarkTrashPage extends StatelessWidget {
+class BookmarkTrashPage extends StatefulWidget {
   const BookmarkTrashPage({super.key, required this.store});
 
   final BookmarkStore store;
+
+  @override
+  State<BookmarkTrashPage> createState() => _BookmarkTrashPageState();
+}
+
+class _BookmarkTrashPageState extends State<BookmarkTrashPage> {
+  int _nextGhostId = 0;
+  final List<({int id, int index, BookmarkTrashEntry entry})> _leaving = [];
+
+  BookmarkStore get store => widget.store;
+
+  void _removeEntry(BookmarkTrashEntry entry) {
+    final index = store.trash.indexWhere((item) => item.id == entry.id);
+    if (index >= 0) {
+      setState(() {
+        _leaving.add((id: _nextGhostId++, index: index, entry: entry));
+      });
+    }
+    store.removeTrash(entry.id);
+  }
+
+  void _emptyTrash() {
+    final entries = store.trash;
+    final ghosts = <({int id, int index, BookmarkTrashEntry entry})>[
+      for (var index = 0; index < entries.length; index += 1)
+        (id: _nextGhostId++, index: index, entry: entries[index]),
+    ];
+    setState(() {
+      _leaving
+        ..clear()
+        ..addAll(ghosts);
+    });
+    store.emptyTrash();
+  }
+
+  void _onGhostDone(int id) {
+    if (!mounted) return;
+    setState(() => _leaving.removeWhere((ghost) => ghost.id == id));
+  }
+
+  List<({BookmarkTrashEntry entry, int? ghostId})> _display() {
+    final entries = store.trash;
+    final existing = {for (final entry in entries) entry.id};
+    final ghosts =
+        _leaving.where((ghost) => !existing.contains(ghost.entry.id)).toList()
+          ..sort((a, b) => a.index.compareTo(b.index));
+    final result = <({BookmarkTrashEntry entry, int? ghostId})>[
+      for (final entry in entries) (entry: entry, ghostId: null),
+    ];
+    for (final ghost in ghosts) {
+      final at = ghost.index.clamp(0, result.length);
+      result.insert(at, (entry: ghost.entry, ghostId: ghost.id));
+    }
+    return result;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -798,6 +957,7 @@ class BookmarkTrashPage extends StatelessWidget {
         listenable: store,
         builder: (context, _) {
           store.purgeExpiredTrash();
+          final display = _display();
           return PixelPageList(
             children: [
               PixelPageHeader(
@@ -806,51 +966,80 @@ class BookmarkTrashPage extends StatelessWidget {
                 subtitle: '删除的书签和文件夹会保留 ${store.trashDays} 天，到期自动清理。',
                 trailing: PixelButton(
                   label: '清空',
-                  onTap: store.trash.isEmpty ? null : store.emptyTrash,
+                  onTap: display.isEmpty ? null : _emptyTrash,
                 ),
               ),
               SizedBox(height: t.metrics.lg),
-              if (store.trash.isEmpty)
-                PixelEmptyState(
-                  icon: context.tokens.icons.deleteSweep,
-                  message: '回收站是空的。',
-                )
-              else
-                for (final entry in store.trash) ...[
-                  PixelPanel(
-                    child: PixelListRow(
-                      icon: entry.node['type'] == 'folder'
-                          ? context.tokens.icons.folder
-                          : context.tokens.icons.bookmark,
-                      iconColor: t.colors.icon,
-                      title: '${entry.node['title'] ?? '未命名'}',
-                      subtitle: entry.deletedAt
-                          .toLocal()
-                          .toIso8601String()
-                          .replaceFirst('T', ' ')
-                          .substring(0, 16),
-                      trailing: Row(
+              MotionReplay(
+                event: MotionEvent.contentSwap,
+                trigger: display.isEmpty,
+                child: display.isEmpty
+                    ? PixelEmptyState(
+                        icon: context.tokens.icons.deleteSweep,
+                        message: '回收站是空的。',
+                      )
+                    : Column(
                         children: [
-                          PixelButton(
-                            label: '恢复',
-                            onTap: () => store.restoreTrash(entry.id),
-                          ),
-                          SizedBox(width: t.metrics.xs),
-                          PixelButton(
-                            label: '删除',
-                            danger: true,
-                            onTap: () => store.removeTrash(entry.id),
-                          ),
+                          for (
+                            var index = 0;
+                            index < display.length;
+                            index += 1
+                          )
+                            ..._entryWidgets(t, display[index]),
                         ],
                       ),
-                    ),
-                  ),
-                  SizedBox(height: t.metrics.sm),
-                ],
+              ),
             ],
           );
         },
       ),
     );
+  }
+
+  List<Widget> _entryWidgets(
+    ThemeTokens t,
+    ({BookmarkTrashEntry entry, int? ghostId}) item,
+  ) {
+    final entry = item.entry;
+    final ghostId = item.ghostId;
+    final row = PixelPanel(
+      child: PixelListRow(
+        icon: entry.node['type'] == 'folder'
+            ? t.icons.folder
+            : t.icons.bookmark,
+        iconColor: t.colors.icon,
+        title: '${entry.node['title'] ?? '未命名'}',
+        subtitle: entry.deletedAt
+            .toLocal()
+            .toIso8601String()
+            .replaceFirst('T', ' ')
+            .substring(0, 16),
+        trailing: Row(
+          children: [
+            PixelButton(
+              label: '恢复',
+              onTap: ghostId != null
+                  ? null
+                  : () => store.restoreTrash(entry.id),
+            ),
+            SizedBox(width: t.metrics.xs),
+            PixelButton(
+              label: '删除',
+              danger: true,
+              onTap: ghostId != null ? null : () => _removeEntry(entry),
+            ),
+          ],
+        ),
+      ),
+    );
+    final widget = ghostId == null
+        ? row
+        : PixelMotionExit(
+            key: ValueKey('trash-exit-$ghostId'),
+            event: MotionEvent.itemRemoved,
+            onDone: () => _onGhostDone(ghostId),
+            child: row,
+          );
+    return [widget, SizedBox(height: t.metrics.sm)];
   }
 }

@@ -294,91 +294,107 @@ Future<T?> showPixelActionSheet<T>({
   String? title,
 }) {
   final base = context.tokens;
-  return showGeneralDialog<T>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: title ?? '关闭',
-    barrierColor: base.colors.overlay,
-    transitionDuration: base.motion.base,
-    pageBuilder: (sheetContext, _, _) {
-      final t = sheetContext.tokens;
-      return Align(
-        alignment: Alignment.bottomCenter,
-        child: Material(
-          color: t.colors.panel,
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: t.metrics.md),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (title != null)
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        t.metrics.lg,
-                        t.metrics.xs,
-                        t.metrics.lg,
-                        t.metrics.sm,
-                      ),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(title, style: t.type.label),
-                      ),
-                    ),
-                  for (final action in actions)
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => Navigator.of(sheetContext).pop(action.value),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: t.metrics.lg,
-                          vertical: t.metrics.md - 2,
+  final open = base.motion.recipeFor(MotionEvent.sheetOpen);
+  final close = base.motion.recipeFor(MotionEvent.sheetClose);
+  return Navigator.of(context, rootNavigator: true).push<T>(
+    _PixelSheetRoute<T>(
+      barrierDismissible: true,
+      barrierLabel: title ?? '关闭',
+      barrierColor: base.colors.overlay,
+      transitionDuration: motionDurationFor(context, open),
+      reverseDuration: motionDurationFor(context, close),
+      pageBuilder: (sheetContext, _, _) {
+        final t = sheetContext.tokens;
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: Material(
+            color: t.colors.panel,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: t.metrics.md),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (title != null)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          t.metrics.lg,
+                          t.metrics.xs,
+                          t.metrics.lg,
+                          t.metrics.sm,
                         ),
-                        child: Row(
-                          children: [
-                            PixelIcon(
-                              action.icon,
-                              size: t.metrics.icon,
-                              color: action.danger
-                                  ? t.colors.danger
-                                  : t.colors.icon,
-                            ),
-                            SizedBox(width: t.metrics.md),
-                            Text(
-                              action.label,
-                              style: action.danger
-                                  ? t.type.body.copyWith(color: t.colors.danger)
-                                  : t.type.body,
-                            ),
-                          ],
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(title, style: t.type.label),
                         ),
                       ),
-                    ),
-                ],
+                    for (final action in actions)
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () =>
+                            Navigator.of(sheetContext).pop(action.value),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: t.metrics.lg,
+                            vertical: t.metrics.md - 2,
+                          ),
+                          child: Row(
+                            children: [
+                              PixelIcon(
+                                action.icon,
+                                size: t.metrics.icon,
+                                color: action.danger
+                                    ? t.colors.danger
+                                    : t.colors.icon,
+                              ),
+                              SizedBox(width: t.metrics.md),
+                              Text(
+                                action.label,
+                                style: action.danger
+                                    ? t.type.body.copyWith(
+                                        color: t.colors.danger,
+                                      )
+                                    : t.type.body,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      );
-    },
-    transitionBuilder: (sheetContext, animation, _, child) {
-      final t = sheetContext.tokens;
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: t.motion.standard,
-        reverseCurve: t.motion.standard.flipped,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 1),
-            end: Offset.zero,
-          ).animate(curved),
+        );
+      },
+      transitionBuilder: (sheetContext, animation, _, child) {
+        return buildMotionTransition(
+          sheetContext,
+          enterEvent: MotionEvent.sheetOpen,
+          exitEvent: MotionEvent.sheetClose,
+          animation: animation,
           child: child,
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
+}
+
+/// 支持分别设置进入 / 退出时长的底部动作表路由。
+class _PixelSheetRoute<T> extends RawDialogRoute<T> {
+  _PixelSheetRoute({
+    required super.pageBuilder,
+    required super.barrierDismissible,
+    required super.barrierLabel,
+    required super.barrierColor,
+    required super.transitionDuration,
+    required this.reverseDuration,
+    super.transitionBuilder,
+  });
+
+  final Duration reverseDuration;
+
+  @override
+  Duration get reverseTransitionDuration => reverseDuration;
 }

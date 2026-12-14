@@ -5,10 +5,55 @@ import 'media_format.dart';
 import 'task.dart';
 
 /// 下载任务页：正在下载 / 已暂停 / 已完成。
-class TasksPage extends StatelessWidget {
+class TasksPage extends StatefulWidget {
   const TasksPage({super.key, required this.store});
 
   final MediaTaskStore store;
+
+  @override
+  State<TasksPage> createState() => _TasksPageState();
+}
+
+class _TasksPageState extends State<TasksPage> {
+  int _nextGhostId = 0;
+  final List<({int id, int index, MediaHistoryEntry entry})> _leaving = [];
+
+  MediaTaskStore get store => widget.store;
+
+  void _clearHistory() {
+    final entries = store.entries;
+    final ghosts = <({int id, int index, MediaHistoryEntry entry})>[
+      for (var index = 0; index < entries.length; index += 1)
+        (id: _nextGhostId++, index: index, entry: entries[index]),
+    ];
+    setState(() {
+      _leaving
+        ..clear()
+        ..addAll(ghosts);
+    });
+    store.clearHistory();
+  }
+
+  void _onGhostDone(int id) {
+    if (!mounted) return;
+    setState(() => _leaving.removeWhere((ghost) => ghost.id == id));
+  }
+
+  List<({MediaHistoryEntry entry, int? ghostId})> _displayEntries() {
+    final entries = store.entries;
+    final existing = {for (final entry in entries) entry};
+    final ghosts =
+        _leaving.where((ghost) => !existing.contains(ghost.entry)).toList()
+          ..sort((a, b) => a.index.compareTo(b.index));
+    final result = <({MediaHistoryEntry entry, int? ghostId})>[
+      for (final entry in entries) (entry: entry, ghostId: null),
+    ];
+    for (final ghost in ghosts) {
+      final at = ghost.index.clamp(0, result.length);
+      result.insert(at, (entry: ghost.entry, ghostId: ghost.id));
+    }
+    return result;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +65,7 @@ class TasksPage extends StatelessWidget {
           final live = store.tasks
               .where((task) => task.active || task.paused)
               .toList(growable: false);
+          final entries = _displayEntries();
           return PixelPageList(
             children: [
               PixelPageHeader(
@@ -32,62 +78,90 @@ class TasksPage extends StatelessWidget {
                 ),
               ),
               SizedBox(height: t.metrics.lg + 2),
-              if (live.isEmpty && store.entries.isEmpty)
-                PixelEmptyState(icon: t.icons.downloading, message: '还没有下载任务。')
-              else ...[
-                if (live.isNotEmpty) ...[
-                  Text('进行中', style: t.type.heading),
-                  SizedBox(height: t.metrics.md),
-                  for (final task in live) ...[
-                    _TaskCard(
-                      task: task,
-                      onPause: task.phase == TaskPhase.paused
-                          ? null
-                          : () => store.pause(task.id),
-                      onResume: task.phase == TaskPhase.paused
-                          ? () => store.resume(task.id)
-                          : null,
-                      onCancel: () => store.cancel(task.id),
-                    ),
-                    SizedBox(height: t.metrics.md + 2),
-                  ],
-                ],
-                if (store.entries.isNotEmpty) ...[
-                  SizedBox(height: t.metrics.sm),
-                  Row(
-                    children: [
-                      Text('已结束', style: t.type.heading),
-                      const Spacer(),
-                      PixelButton(label: '清空历史', onTap: store.clearHistory),
-                    ],
-                  ),
-                  SizedBox(height: t.metrics.md),
-                  PixelPanel(
-                    child: Column(
-                      children: [
-                        for (
-                          var index = 0;
-                          index < store.entries.length;
-                          index += 1
-                        )
-                          PixelListTile(
-                            last: index == store.entries.length - 1,
-                            child: _HistoryRow(entry: store.entries[index]),
+              MotionReplay(
+                event: MotionEvent.contentSwap,
+                trigger: live.isEmpty && entries.isEmpty,
+                child: live.isEmpty && entries.isEmpty
+                    ? PixelEmptyState(
+                        icon: t.icons.downloading,
+                        message: '还没有下载任务。',
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (live.isNotEmpty) ...[
+                            Text('进行中', style: t.type.heading),
+                            SizedBox(height: t.metrics.md),
+                            for (final task in live) ...[
+                              _TaskCard(
+                                task: task,
+                                onPause: task.phase == TaskPhase.paused
+                                    ? null
+                                    : () => store.pause(task.id),
+                                onResume: task.phase == TaskPhase.paused
+                                    ? () => store.resume(task.id)
+                                    : null,
+                                onCancel: () => store.cancel(task.id),
+                              ),
+                              SizedBox(height: t.metrics.md + 2),
+                            ],
+                          ],
+                          if (entries.isNotEmpty) ...[
+                            SizedBox(height: t.metrics.sm),
+                            Row(
+                              children: [
+                                Text('已结束', style: t.type.heading),
+                                const Spacer(),
+                                PixelButton(
+                                  label: '清空历史',
+                                  onTap: _clearHistory,
+                                ),
+                              ],
+                            ),
+                            SizedBox(height: t.metrics.md),
+                            PixelPanel(
+                              child: Column(
+                                children: [
+                                  for (
+                                    var index = 0;
+                                    index < entries.length;
+                                    index += 1
+                                  )
+                                    PixelListTile(
+                                      last: index == entries.length - 1,
+                                      child: _entryRow(
+                                        entries[index],
+                                        index == entries.length - 1,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          context.uiSlots.buildColumn(
+                            context,
+                            AppSlot.tasksFooter,
+                            spacing: t.metrics.lg,
                           ),
-                      ],
-                    ),
-                  ),
-                ],
-                context.uiSlots.buildColumn(
-                  context,
-                  AppSlot.tasksFooter,
-                  spacing: t.metrics.lg,
-                ),
-              ],
+                        ],
+                      ),
+              ),
             ],
           );
         },
       ),
+    );
+  }
+
+  Widget _entryRow(({MediaHistoryEntry entry, int? ghostId}) item, bool last) {
+    final row = _HistoryRow(entry: item.entry);
+    final ghostId = item.ghostId;
+    if (ghostId == null) return row;
+    return PixelMotionExit(
+      key: ValueKey('tasks-history-exit-$ghostId'),
+      event: MotionEvent.itemRemoved,
+      onDone: () => _onGhostDone(ghostId),
+      child: row,
     );
   }
 }

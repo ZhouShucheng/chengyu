@@ -293,3 +293,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - Golden 统一包在 `MotionScope(reduceMotion: true)` 下只拍静态帧，动画正确性由配方单测、运行时单测与预览页人工检查覆盖
 
 **后果**：主题包能换动画效果与节奏，但不能注入新效果或关掉语义反馈；想支持「撕开」「粉碎」这类全新效果，需要先发版在效果库实现一次，再让主题按事件选用。
+
+## ADR-0019 动画第二批次：全事件接入与新效果库
+
+**背景**：ADR-0018 的首批只接入了页面 / 弹窗 / 浮层 / 书签主列表删除，其余事件只能预览；同时需要验证「主题自定义完全不同的删除动画」（如撕开、粉碎）能否落地。
+
+**决定**：
+
+- 事件词表扩到 16 个并全部接入：新增 `sheetOpen` / `sheetClose`（动作表，默认 `dy = 1` 从底部滑入）；接入 `tabSwitch`（AppShell）、`themeSwitch`（AppShell 检测主题 id 变化）、`toastShow`（Overlay 轻提示，替换 Material SnackBar）、`itemAdded` / `itemRemoved`（书签主列表 / 搜索 / 回收站、解析历史、下载历史）、`contentSwap`（书签视图切换、解析历史与下载任务空状态）、`submitSuccess` / `submitFail`（JSON 结果卡片与账号表单错误）
+- 效果库新增 `split`（撕开：沿过中心直线裁剪成两半并分开旋转）、`shatter`（粉碎：`RepaintBoundary.toImage` 抓图后按网格切片飞散，抓图失败退回淡出）、`dissolve`（溶解：按固定格子噪声逐格消失）、`shake`（横向衰减抖动）；`submitFail` 默认效果改为 `shake`
+- 每个新效果声明三档预设、参数白名单与越界夹取；`shatter` 降级到 `dissolve`，再降级到 `sizeFade`
+- 删除类操作统一为「数据立即删除 + 删除前快照播完退场」；新增 `MotionReplay` 承接原地重播型事件（Tab / 主题切换、内容替换、提交反馈、列表加入）
+- 轻提示不再使用 `SnackBar`，改为 Overlay + 配方；停留时长仍读 `motion.toast`
+- 预览页自动列出 16 个事件与全部效果，不再标记未接入
+
+**后果**：主题包现在可以对 16 个事件选择 9 种效果并调参（包括撕开、粉碎、溶解、抖动）；新增效果类型仍需发版；`shatter` 有抓图开销，低端机手动设置里可开启「减少动画」或由主题改用 `dissolve` / `split`。

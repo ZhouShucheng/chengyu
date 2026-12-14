@@ -125,12 +125,19 @@ class _AccountAuthFormState extends State<_AccountAuthForm> {
               ],
               if (message != null) ...[
                 SizedBox(height: t.metrics.sm),
-                Text(
-                  message,
-                  style: t.type.caption.copyWith(
-                    color: account.conflict != null
-                        ? t.colors.accent
-                        : t.colors.label,
+                MotionReplay(
+                  playOnMount: true,
+                  event: account.conflict == null
+                      ? MotionEvent.submitFail
+                      : MotionEvent.contentSwap,
+                  trigger: message,
+                  child: Text(
+                    message,
+                    style: t.type.caption.copyWith(
+                      color: account.conflict != null
+                          ? t.colors.accent
+                          : t.colors.label,
+                    ),
                   ),
                 ),
               ],

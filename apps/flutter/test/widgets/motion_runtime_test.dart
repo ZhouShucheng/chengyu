@@ -113,6 +113,148 @@ void main() {
     expect(find.byType(Opacity), findsNothing);
   });
 
+  testWidgets('MotionReplay 在触发值变化时重播，空闲时不包效果', (tester) async {
+    final trigger = ValueNotifier<int>(0);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: const DeepseekLightTheme(),
+          child: MaterialApp(
+            home: Scaffold(
+              body: ValueListenableBuilder<int>(
+                valueListenable: trigger,
+                builder: (context, value, _) => MotionReplay(
+                  event: MotionEvent.tabSwitch,
+                  trigger: value,
+                  child: const Text('页面'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('页面'), findsOneWidget);
+    trigger.value = 1;
+    await tester.pumpAndSettle();
+    expect(find.text('页面'), findsOneWidget);
+    trigger.dispose();
+  });
+
+  testWidgets('抽屉式动作表转场读取 sheetOpen / sheetClose 配方', (tester) async {
+    final palette = ThemePalette.fromJson({
+      'id': 'sheet',
+      'name': '动作表',
+      'format': 'toolbox-theme',
+      'motionEffects': {
+        'sheetOpen': {'duration': 360},
+        'sheetClose': {'duration': 80},
+      },
+    }, base: const DeepseekLightTheme().palette)!;
+    final observer = _RouteObserver();
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: PaletteTheme(palette),
+        child: MaterialApp(
+          navigatorObservers: [observer],
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => PixelButton(
+                label: '更多',
+                onTap: () => showPixelActionSheet<String>(
+                  context: context,
+                  actions: [
+                    PixelSheetAction(
+                      icon: context.tokens.icons.check,
+                      label: '确定',
+                      value: 'ok',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('更多'));
+    await tester.pump();
+    final route = observer.pushed as TransitionRoute<String>;
+    expect(route.transitionDuration, const Duration(milliseconds: 360));
+    expect(route.reverseTransitionDuration, const Duration(milliseconds: 80));
+    await tester.pumpAndSettle();
+    expect(find.text('确定'), findsOneWidget);
+  });
+
+  testWidgets('新效果渲染不抛异常：撕开 / 粉碎 / 溶解 / 抖动', (tester) async {
+    for (final effect in [
+      MotionEffectKind.split,
+      MotionEffectKind.shatter,
+      MotionEffectKind.dissolve,
+      MotionEffectKind.shake,
+    ]) {
+      final recipe = MotionRecipe(
+        event: MotionEvent.itemRemoved,
+        effect: effect,
+        preset: MotionPreset.standard,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.linear,
+        params: motionPresetParams(effect, MotionPreset.standard),
+      );
+      await tester.pumpWidget(
+        AppThemeScope(
+          theme: const DeepseekLightTheme(),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: buildMotionEffect(
+                  recipe,
+                  0.5,
+                  const SizedBox(width: 120, height: 48, child: Text('块')),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('轻提示按 toastShow 配方出现并在停留后自动消失', (tester) async {
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: const DeepseekLightTheme(),
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => PixelButton(
+                label: '提示',
+                onTap: () => showPixelToast(context, '已保存'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('提示'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('已保存'), findsOneWidget);
+    final opacity = tester.widget<Opacity>(
+      find.ancestor(of: find.text('已保存'), matching: find.byType(Opacity)).first,
+    );
+    expect(opacity.opacity, inExclusiveRange(0, 1));
+
+    await tester.pumpAndSettle();
+    expect(find.text('已保存'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 3000));
+    await tester.pumpAndSettle();
+    expect(find.text('已保存'), findsNothing);
+  });
+
   test('倍速换算：半速时长翻倍，减少动画为 0', () {
     const base = Duration(milliseconds: 200);
     expect(scaleMotionDuration(base, reduceMotion: false), base);
@@ -125,4 +267,14 @@ void main() {
       Duration.zero,
     );
   });
+}
+
+class _RouteObserver extends NavigatorObserver {
+  Route<dynamic>? pushed;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushed = route;
+    super.didPush(route, previousRoute);
+  }
 }

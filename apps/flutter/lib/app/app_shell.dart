@@ -82,12 +82,21 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final themeId = AppThemeScope.of(context).id;
     final tabs = [
       PixelTabItem(icon: t.icons.link, label: '解析'),
       PixelTabItem(icon: t.icons.bookmark, label: '书签'),
       PixelTabItem(icon: t.icons.handyman, label: '工具'),
       PixelTabItem(icon: t.icons.tune, label: '设置'),
     ];
+    return MotionReplay(
+      event: MotionEvent.themeSwitch,
+      trigger: themeId,
+      child: _shell(context, t, tabs),
+    );
+  }
+
+  Widget _shell(BuildContext context, ThemeTokens t, List<PixelTabItem> tabs) {
     return Scaffold(
       backgroundColor: t.colors.page,
       body: Stack(
@@ -98,20 +107,24 @@ class _AppShellState extends State<AppShell> {
             child: Column(
               children: [
                 Expanded(
-                  child: IndexedStack(
-                    index: _index,
-                    children: [
-                      MediaPage(settings: _settings),
-                      BookmarksPage(store: _bookmarks, files: _files),
-                      const ToolsPage(),
-                      SettingsPage(
-                        settings: _settings,
-                        theme: _theme,
-                        account: _account,
-                        files: _files,
-                        active: _index == 3,
-                      ),
-                    ],
+                  child: MotionReplay(
+                    event: MotionEvent.tabSwitch,
+                    trigger: _index,
+                    child: IndexedStack(
+                      index: _index,
+                      children: [
+                        MediaPage(settings: _settings),
+                        BookmarksPage(store: _bookmarks, files: _files),
+                        const ToolsPage(),
+                        SettingsPage(
+                          settings: _settings,
+                          theme: _theme,
+                          account: _account,
+                          files: _files,
+                          active: _index == 3,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 PixelTabBar(

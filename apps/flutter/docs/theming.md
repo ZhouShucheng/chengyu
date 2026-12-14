@@ -239,10 +239,12 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   [`motion.md`](motion.md)。主题包用 `motionEffects` 覆盖，主题不能注入新效果代码，
   也不能把语义事件设为 `none`
 - 运行时在 `lib/ui/motion/`：`MotionScope`（减少动画 / 预览倍速）、`MotionEffect`
-  与 `buildMotionEffect`、`PixelMotionExit`、`buildMotionTransition`
-- 已接入：页面路由（`pixelRoute`）、对话框（`showPixelDialog`）、浮层
-  （`showPixelPopover`）、书签列表删除（`PixelMotionExit`）、底部动作表滑入、
-  按钮按压、进度条、轻提示停留
+  与 `buildMotionEffect`、`MotionReplay`（原地重播）、`PixelMotionExit`（列表项退场）、
+  `buildMotionTransition`
+- 已接入全部 16 个事件：页面路由（`pixelRoute`）、对话框（`showPixelDialog`）、浮层
+  （`showPixelPopover`）、动作表（`showPixelActionSheet`）、Tab 与主题切换、
+  `showPixelToast`、列表增删 / 回收站 / 历史清空、内容替换、JSON 与表单提交反馈；
+  按钮按压、进度条仍用基础 `motion` 时长
 - `MotionScope.reduceMotion` 为 true（用户设置或系统关闭动画）时所有配方时长归零
 - 主题只能改节奏与已有效果，不能让组件依赖布局动画；不能执行 Ticker / 自定义绘制代码
 - 不引入 Lottie / WebGL 等额外运行时；需要时先按依赖策略报批
@@ -459,7 +461,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
   },
   "motionEffects": {
     "pageEnter": { "preset": "strong", "steps": 8 },
-    "itemRemoved": { "effect": "sizeFade", "preset": "soft" }
+    "itemRemoved": { "effect": "shatter", "preset": "standard" }
   },
   "backgroundMotion": {
     "stars": 140,

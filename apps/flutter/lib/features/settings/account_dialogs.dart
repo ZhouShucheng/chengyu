@@ -144,9 +144,14 @@ class _AccountFieldFormState extends State<_AccountFieldForm> {
           ],
           if (_error != null) ...[
             SizedBox(height: t.metrics.sm),
-            Text(
-              _error!,
-              style: t.type.caption.copyWith(color: t.colors.danger),
+            MotionReplay(
+              playOnMount: true,
+              event: MotionEvent.submitFail,
+              trigger: _error,
+              child: Text(
+                _error!,
+                style: t.type.caption.copyWith(color: t.colors.danger),
+              ),
             ),
           ],
           SizedBox(height: t.metrics.md),
@@ -265,9 +270,14 @@ class _AccountPasswordFormState extends State<_AccountPasswordForm> {
           PixelTextField(controller: _confirm, hint: '再次输入新密码', obscure: true),
           if (_error != null) ...[
             SizedBox(height: t.metrics.sm),
-            Text(
-              _error!,
-              style: t.type.caption.copyWith(color: t.colors.danger),
+            MotionReplay(
+              playOnMount: true,
+              event: MotionEvent.submitFail,
+              trigger: _error,
+              child: Text(
+                _error!,
+                style: t.type.caption.copyWith(color: t.colors.danger),
+              ),
             ),
           ],
           SizedBox(height: t.metrics.md),
