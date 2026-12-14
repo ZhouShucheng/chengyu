@@ -70,7 +70,7 @@ void main() {
       deepseekLightPalette.danger.toARGB32(),
     );
     expect(tokens.type.label.color?.toARGB32(), 0xFF1B5E20);
-    expect(tokens.type.body.color?.toARGB32(), tokens.colors.label.toARGB32());
+    expect(tokens.type.body.color?.toARGB32(), tokens.colors.text.toARGB32());
     expect(
       tokens.type.caption.color?.toARGB32(),
       tokens.colors.muted.toARGB32(),

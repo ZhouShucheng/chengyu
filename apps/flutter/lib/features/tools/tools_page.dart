@@ -45,7 +45,7 @@ class ToolsPage extends StatelessWidget {
                     PixelIcon(
                       t.icons.chevronRight,
                       size: t.metrics.icon,
-                      color: t.colors.muted,
+                      color: t.colors.label,
                     ),
                   ],
                 ),

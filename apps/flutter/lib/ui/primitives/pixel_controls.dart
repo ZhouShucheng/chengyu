@@ -59,14 +59,14 @@ class PixelSegmented extends StatelessWidget {
                         size: t.metrics.iconSmall,
                         color: index == selected
                             ? t.colors.text
-                            : t.colors.muted,
+                            : t.colors.label,
                       ),
                       SizedBox(width: t.metrics.iconGap),
                       Text(
                         options[index].label,
                         style: index == selected
                             ? t.type.body.copyWith(color: t.colors.text)
-                            : t.type.body.copyWith(color: t.colors.muted),
+                            : t.type.body.copyWith(color: t.colors.label),
                       ),
                     ],
                   ),
@@ -269,7 +269,7 @@ class PixelSelect extends StatelessWidget {
             PixelIcon(
               t.icons.expandMore,
               size: t.metrics.icon,
-              color: t.colors.muted,
+              color: t.colors.label,
             ),
           ],
         ),

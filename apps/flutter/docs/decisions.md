@@ -186,10 +186,11 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **决定**：
 
-- 五级：`display` 28 / 700 / `text`、`heading` 16 / 700 / `text`、`label` 13 / 700 / `text`、`body` 12 / 400 / `label`、`caption` 11 / 400 / `muted`
-- `button` 是 L4 变体；`micro` 是 L5 紧凑变体，不新增级别
+- 五级：`display` 28 / 700 / `text`、`heading` 16 / 700 / `text`、`label` 13 / 600 / `text`、`body` 12 / 400 / `text`、`caption` 11 / 400 / `muted`
+- `button` 是 L4 变体，用 `text`；`micro` 是 L5 紧凑变体，用 `label`，都不新增级别
+- 默认图标、次级控件用 `colors.label`，不再用淡灰 `colors.muted`
 - 主题只能整体 `fontScale` / `dense`，不能单独改某一级的字号或字重
 - 设置项复选框用 L3；内容选择与列表标题用 L4；帮助浮层保持 L5 字号，但颜色提升到 `label`
-- 新增 `typography_test` 锁住字号顺序与颜色角色
+- 新增 `typography_test` 锁住字号顺序、字重与颜色角色
 
-**后果**：正文从 `text` 改为 `label`（中高对比），层次更清楚但正文略浅；所有 golden 需要重出；像素字体 L3 的 700 字重可能由框架合成。
+**后果**：L3 字重落在 L2（700）与正文（400）之间；正文、图标与 micro 保持常规对比度，高频内容不发灰；所有 golden 需要重出。

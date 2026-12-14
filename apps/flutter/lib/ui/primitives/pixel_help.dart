@@ -40,7 +40,7 @@ class PixelHelp extends StatelessWidget {
             child: PixelIcon(
               t.icons.help,
               size: t.metrics.iconSmall + 2,
-              color: t.colors.muted,
+              color: t.colors.label,
             ),
           ),
         ),

@@ -72,7 +72,7 @@ class PixelTabBar extends StatelessWidget {
                             size: t.metrics.icon + 2,
                             color: i == index
                                 ? t.colors.accent
-                                : t.colors.muted,
+                                : t.colors.label,
                           ),
                           SizedBox(height: t.metrics.xs / 2),
                           Text(
@@ -81,7 +81,7 @@ class PixelTabBar extends StatelessWidget {
                               fontSize: t.type.micro.fontSize,
                               color: i == index
                                   ? t.colors.accent
-                                  : t.colors.muted,
+                                  : t.colors.label,
                             ),
                           ),
                         ],

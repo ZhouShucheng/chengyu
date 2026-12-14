@@ -55,7 +55,7 @@ class PixelIconButton extends StatelessWidget {
               child: PixelIcon(
                 icon,
                 size: flat ? t.metrics.iconSmall + 2 : t.metrics.icon,
-                color: accent ? t.colors.accent : t.colors.muted,
+                color: accent ? t.colors.accent : t.colors.label,
               ),
             ),
             if (badge > 0)
@@ -213,7 +213,7 @@ class PixelThumb extends StatelessWidget {
         border: Border.all(color: t.colors.frame, width: t.metrics.border),
       ),
       child: image == null
-          ? PixelIcon(placeholder ?? t.icons.image, color: t.colors.muted)
+          ? PixelIcon(placeholder ?? t.icons.image, color: t.colors.label)
           : PixelImage(
               url: image,
               headers: headers,
@@ -259,12 +259,12 @@ class PixelImage extends StatelessWidget {
         return Center(
           child: PixelIcon(
             placeholderIcon ?? t.icons.image,
-            color: t.colors.muted,
+            color: t.colors.label,
           ),
         );
       },
       errorBuilder: (_, _, _) =>
-          PixelIcon(brokenIcon ?? t.icons.brokenImage, color: t.colors.muted),
+          PixelIcon(brokenIcon ?? t.icons.brokenImage, color: t.colors.label),
     );
   }
 }
@@ -284,9 +284,9 @@ class PixelBadge extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        PixelIcon(icon, size: t.metrics.iconSmall, color: t.colors.muted),
+        PixelIcon(icon, size: t.metrics.iconSmall, color: t.colors.label),
         SizedBox(width: t.metrics.xs / 2),
-        Text(label, style: t.type.caption),
+        Text(label, style: t.type.micro),
       ],
     );
   }
@@ -314,7 +314,7 @@ class PixelIconBox extends StatelessWidget {
       child: PixelIcon(
         icon,
         size: t.metrics.icon,
-        color: muted ? t.colors.muted : t.colors.accent,
+        color: muted ? t.colors.label : t.colors.accent,
       ),
     );
   }

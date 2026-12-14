@@ -28,7 +28,7 @@ void main() {
       expect(sizes[2], greaterThan(sizes[3]));
       expect(sizes[3], greaterThan(sizes[4]));
 
-      expect(type.label.fontWeight, FontWeight.w700);
+      expect(type.label.fontWeight, FontWeight.w600);
       expect(type.body.fontWeight, FontWeight.w400);
       expect(type.button.fontSize, type.body.fontSize);
       expect(type.micro.fontSize!, lessThan(type.caption.fontSize!));
@@ -41,10 +41,10 @@ void main() {
     expect(tokens.type.display.color, tokens.colors.text);
     expect(tokens.type.heading.color, tokens.colors.text);
     expect(tokens.type.label.color, tokens.colors.text);
-    expect(tokens.type.body.color, tokens.colors.label);
+    expect(tokens.type.body.color, tokens.colors.text);
     expect(tokens.type.caption.color, tokens.colors.muted);
-    expect(tokens.type.button.color, tokens.colors.label);
-    expect(tokens.type.micro.color, tokens.colors.muted);
+    expect(tokens.type.button.color, tokens.colors.text);
+    expect(tokens.type.micro.color, tokens.colors.label);
   });
 
   test('对比度按 text > label > muted 递减', () {
@@ -65,7 +65,7 @@ void main() {
     );
 
     expect(tokens.type.label.color, tokens.colors.text);
-    expect(tokens.type.body.color, tokens.colors.label);
+    expect(tokens.type.body.color, tokens.colors.text);
     expect(tokens.type.caption.color, tokens.colors.muted);
     expect(tokens.colors.text, const Color(0xFF1B5E20));
     expect(tokens.colors.label, isNot(tokens.colors.text));
