@@ -76,12 +76,20 @@ class PixelPanel extends StatelessWidget {
 
 /// 凹陷区域（输入框、分段控件）：更深一档的抖动，没有投影。
 class PixelWell extends StatelessWidget {
-  const PixelWell({super.key, required this.child, this.padding});
+  const PixelWell({
+    super.key,
+    required this.child,
+    this.padding,
+    this.accent = false,
+  });
 
   final Widget child;
 
   /// 不传时用主题的 `metrics.wellPadding`。
   final EdgeInsets? padding;
+
+  /// 强调当前字段（例如已启用的自定义主题选择器）。
+  final bool accent;
 
   @override
   Widget build(BuildContext context) {
@@ -96,7 +104,10 @@ class PixelWell extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.metrics.flat ? t.colors.field : null,
         borderRadius: t.metrics.fieldRadius,
-        border: Border.all(color: t.colors.frame, width: t.metrics.border),
+        border: Border.all(
+          color: accent ? t.colors.accent : t.colors.frame,
+          width: t.metrics.border,
+        ),
         boxShadow: t.metrics.flat
             ? null
             : [

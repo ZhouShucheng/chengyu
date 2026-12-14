@@ -24,6 +24,33 @@ class PixelSegmented extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final outerRadius = t.metrics.borderRadius ?? BorderRadius.zero;
+    final innerRadius = t.metrics.segmentRadius ?? BorderRadius.zero;
+    // 外层边框会把内容内缩 border 宽度；端头格子要用内圈圆角才能贴合外框。
+    final outerCorner = Radius.circular(
+      (outerRadius.topLeft.x - t.metrics.border).clamp(0.0, double.infinity),
+    );
+    BorderRadius cellRadius(int index) {
+      if (options.length == 1) return BorderRadius.all(outerCorner);
+      if (index == 0) {
+        return BorderRadius.only(
+          topLeft: outerCorner,
+          bottomLeft: outerCorner,
+          topRight: innerRadius.topRight,
+          bottomRight: innerRadius.bottomRight,
+        );
+      }
+      if (index == options.length - 1) {
+        return BorderRadius.only(
+          topRight: outerCorner,
+          bottomRight: outerCorner,
+          topLeft: innerRadius.topLeft,
+          bottomLeft: innerRadius.bottomLeft,
+        );
+      }
+      return innerRadius;
+    }
+
     return Container(
       clipBehavior: t.metrics.borderRadius == null ? Clip.none : Clip.antiAlias,
       decoration: BoxDecoration(
@@ -50,11 +77,11 @@ class PixelSegmented extends StatelessWidget {
                     color: index == selected
                         ? t.colors.shade
                         : Colors.transparent,
-                    borderRadius: t.metrics.segmentRadius,
+                    borderRadius: cellRadius(index),
                   ),
                   foregroundDecoration: index == selected
                       ? BoxDecoration(
-                          borderRadius: t.metrics.segmentRadius,
+                          borderRadius: cellRadius(index),
                           border: Border.all(
                             color: t.colors.accent,
                             width: t.metrics.border,
@@ -260,10 +287,18 @@ class PixelCheckRow extends StatelessWidget {
 
 /// 下拉入口：只展示当前值，点击交给后续页面。
 class PixelSelect extends StatelessWidget {
-  const PixelSelect({super.key, required this.value, this.onTap});
+  const PixelSelect({
+    super.key,
+    required this.value,
+    this.onTap,
+    this.accent = false,
+  });
 
   final String value;
   final VoidCallback? onTap;
+
+  /// 当前有显式选择（例如已启用的自定义主题）时用强调色描边与箭头。
+  final bool accent;
 
   @override
   Widget build(BuildContext context) {
@@ -272,6 +307,7 @@ class PixelSelect extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: PixelWell(
+        accent: accent,
         padding: EdgeInsets.symmetric(
           horizontal: t.metrics.md,
           vertical: t.metrics.sm + 2,
@@ -282,7 +318,7 @@ class PixelSelect extends StatelessWidget {
             PixelIcon(
               t.icons.expandMore,
               size: t.metrics.icon,
-              color: t.colors.icon,
+              color: accent ? t.colors.accent : t.colors.icon,
             ),
           ],
         ),

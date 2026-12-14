@@ -71,6 +71,7 @@ class AppearancePanel extends StatelessWidget {
                         SizedBox(height: t.metrics.xs),
                         PixelSelect(
                           value: theme.selectedName,
+                          accent: theme.selectedId != null,
                           onTap: () => _openThemePicker(context),
                         ),
                       ],

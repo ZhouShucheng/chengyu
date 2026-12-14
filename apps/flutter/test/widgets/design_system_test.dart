@@ -177,6 +177,15 @@ void main() {
       );
     }
 
+    Future<void> pumpTheme(WidgetTester tester, AppTheme theme, Widget child) {
+      return tester.pumpWidget(
+        AppThemeScope(
+          theme: theme,
+          child: MaterialApp(home: Scaffold(body: child)),
+        ),
+      );
+    }
+
     testWidgets('标题栏渲染内置动作与插件插槽', (tester) async {
       final slots = AppUiSlots([
         AppSlotContribution(
@@ -367,6 +376,61 @@ void main() {
 
       final icon = tester.widget<PixelIcon>(find.byType(PixelIcon));
       expect(icon.color, defaultTheme.tokens.colors.accent);
+    });
+
+    testWidgets('分段控件端头圆角贴合外框', (tester) async {
+      const theme = DeepseekLightTheme();
+      final t = theme.tokens;
+      final outer = t.metrics.borderRadius!.topLeft.x - t.metrics.border;
+      final inner = t.metrics.segmentRadius!.topRight.x;
+
+      Future<void> render(int selected) => pumpTheme(
+        tester,
+        theme,
+        PixelSegmented(
+          options: [
+            (icon: t.icons.lightMode, label: '日间'),
+            (icon: t.icons.brightnessAuto, label: '系统'),
+            (icon: t.icons.darkMode, label: '夜间'),
+          ],
+          selected: selected,
+          onChanged: (_) {},
+        ),
+      );
+
+      await render(0);
+      final first = tester.widget<Container>(
+        find.byKey(const ValueKey('segment-0')),
+      );
+      final firstBg = first.decoration! as BoxDecoration;
+      final firstFg = first.foregroundDecoration! as BoxDecoration;
+      final firstBgRadius = firstBg.borderRadius! as BorderRadius;
+      final firstFgRadius = firstFg.borderRadius! as BorderRadius;
+      expect(firstBgRadius.topLeft.x, closeTo(outer, 0.001));
+      expect(firstBgRadius.topRight.x, closeTo(inner, 0.001));
+      expect(firstFgRadius.topLeft.x, closeTo(outer, 0.001));
+
+      await render(2);
+      final last = tester.widget<Container>(
+        find.byKey(const ValueKey('segment-2')),
+      );
+      final lastBg = last.decoration! as BoxDecoration;
+      final lastFg = last.foregroundDecoration! as BoxDecoration;
+      final lastBgRadius = lastBg.borderRadius! as BorderRadius;
+      final lastFgRadius = lastFg.borderRadius! as BorderRadius;
+      expect(lastBgRadius.topRight.x, closeTo(outer, 0.001));
+      expect(lastBgRadius.topLeft.x, closeTo(inner, 0.001));
+      expect(lastFgRadius.topRight.x, closeTo(outer, 0.001));
+    });
+
+    testWidgets('自定义主题下拉框激活时用强调色', (tester) async {
+      await pump(tester, PixelSelect(value: '深色', accent: true, onTap: () {}));
+      final activeIcon = tester.widget<PixelIcon>(find.byType(PixelIcon));
+      expect(activeIcon.color, defaultTheme.tokens.colors.accent);
+
+      await pump(tester, PixelSelect(value: '未启用', onTap: () {}));
+      final idleIcon = tester.widget<PixelIcon>(find.byType(PixelIcon));
+      expect(idleIcon.color, defaultTheme.tokens.colors.icon);
     });
   });
 }

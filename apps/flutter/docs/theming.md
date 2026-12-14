@@ -174,9 +174,10 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 
 强调色出现的位置由组件语义变体表达：`PixelButton(primary: true)`、
 `PixelCheckbox(checked: true)`、`PixelSegmented` 选中项、`PixelPanel(tone: ...)`、
-`PixelSectionTitle(accent: true)`。页面只传“主操作 / 选中 / 进行中 / 成功 / 失败”，
-不直接写 `colors.accent`，也不维护“页面位置 → 颜色”的运行时表。需要新位置时，
-先给组件加语义变体；主题包只换值，不决定位置。
+`PixelSectionTitle(accent: true)`、`PixelSelect(accent: true)`。页面只传
+“主操作 / 选中 / 进行中 / 成功 / 失败 / 显式选择主题”，不直接写 `colors.accent`，
+也不维护“页面位置 → 颜色”的运行时表。需要新位置时，先给组件加语义变体；
+主题包只换值，不决定位置。
 
 新增页面时先组合这些组件；确实缺少一种视觉结构时，把新结构加进
 `ui/primitives`（无业务语义）或 `ui/components`（组合结构），而不是在页面里内联样式。
