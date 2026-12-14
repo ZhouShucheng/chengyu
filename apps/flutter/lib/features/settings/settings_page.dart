@@ -20,12 +20,16 @@ class SettingsPage extends StatefulWidget {
     required this.theme,
     required this.account,
     this.files,
+    this.active = true,
   });
 
   final MediaSettingsStore settings;
   final ThemeController theme;
   final AccountStore account;
   final AppFiles? files;
+
+  /// 设置页是否是当前底部标签；切回来时把强调图标重置到第一行。
+  final bool active;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -35,11 +39,30 @@ class _SettingsPageState extends State<SettingsPage> {
   late final AppFiles _files;
   bool _testing = false;
   ParseSelfTestResult? _selfTest;
+  int _accented = 0;
 
   @override
   void initState() {
     super.initState();
     _files = widget.files ?? createAppFiles();
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.active && widget.active) _accented = 0;
+  }
+
+  /// 手指 / 鼠标落在某个小节上时，把图标强调色切到这一行。
+  Widget _touchSection(int index, Widget child) {
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) {
+        if (_accented == index) return;
+        setState(() => _accented = index);
+      },
+      child: child,
+    );
   }
 
   Future<void> _openAccount() async {
@@ -94,61 +117,87 @@ class _SettingsPageState extends State<SettingsPage> {
       children: [
         PixelPageHeader(title: '设置', display: true),
         SizedBox(height: t.metrics.xl),
-        PixelPanel(
-          padding: EdgeInsets.zero,
-          child: PixelNavRow(
-            icon: t.icons.person,
-            title: '账号',
-            onTap: _openAccount,
+        _touchSection(
+          0,
+          PixelPanel(
+            padding: EdgeInsets.zero,
+            child: PixelNavRow(
+              icon: t.icons.person,
+              title: '账号',
+              accent: _accented == 0,
+              onTap: _openAccount,
+            ),
           ),
         ),
         SizedBox(height: t.metrics.lg),
-        AppearancePanel(theme: widget.theme, files: _files),
-        SizedBox(height: t.metrics.lg),
-        ListenableBuilder(
-          listenable: widget.settings,
-          builder: (context, _) {
-            final concurrency = widget.settings.settings.downloadConcurrency;
-            return PixelPanel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  PixelSectionTitle(icon: t.icons.download, text: '下载'),
-                  SizedBox(height: t.metrics.md),
-                  Text('同时下载任务数，建议 2', style: t.type.label),
-                  SizedBox(height: t.metrics.sm),
-                  PixelSegmented(
-                    options: [
-                      (icon: t.icons.looks1, label: '1'),
-                      (icon: t.icons.looks2, label: '2'),
-                      (icon: t.icons.looks3, label: '3'),
-                      (icon: t.icons.looks4, label: '4'),
-                    ],
-                    selected: concurrency - 1,
-                    onChanged: (index) =>
-                        widget.settings.setDownloadConcurrency(index + 1),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-        SizedBox(height: t.metrics.lg),
-        PixelPanel(
-          padding: EdgeInsets.zero,
-          child: PixelNavRow(
-            icon: t.icons.hd,
-            title: '解析',
-            onTap: _openMediaSettings,
+        _touchSection(
+          1,
+          AppearancePanel(
+            theme: widget.theme,
+            files: _files,
+            accent: _accented == 1,
           ),
         ),
         SizedBox(height: t.metrics.lg),
-        PixelPanel(
-          padding: EdgeInsets.zero,
-          child: PixelNavRow(
-            icon: t.icons.backup,
-            title: '同步与备份',
-            onTap: _openSyncBackup,
+        _touchSection(
+          2,
+          ListenableBuilder(
+            listenable: widget.settings,
+            builder: (context, _) {
+              final concurrency = widget.settings.settings.downloadConcurrency;
+              return PixelPanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    PixelSectionTitle(
+                      icon: t.icons.download,
+                      text: '下载',
+                      accent: _accented == 2,
+                    ),
+                    SizedBox(height: t.metrics.md),
+                    Text('同时下载任务数，建议 2', style: t.type.label),
+                    SizedBox(height: t.metrics.sm),
+                    PixelSegmented(
+                      options: [
+                        (icon: t.icons.looks1, label: '1'),
+                        (icon: t.icons.looks2, label: '2'),
+                        (icon: t.icons.looks3, label: '3'),
+                        (icon: t.icons.looks4, label: '4'),
+                      ],
+                      selected: concurrency - 1,
+                      onChanged: (index) =>
+                          widget.settings.setDownloadConcurrency(index + 1),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        SizedBox(height: t.metrics.lg),
+        _touchSection(
+          3,
+          PixelPanel(
+            padding: EdgeInsets.zero,
+            child: PixelNavRow(
+              icon: t.icons.hd,
+              title: '解析',
+              accent: _accented == 3,
+              onTap: _openMediaSettings,
+            ),
+          ),
+        ),
+        SizedBox(height: t.metrics.lg),
+        _touchSection(
+          4,
+          PixelPanel(
+            padding: EdgeInsets.zero,
+            child: PixelNavRow(
+              icon: t.icons.backup,
+              title: '同步与备份',
+              accent: _accented == 4,
+              onTap: _openSyncBackup,
+            ),
           ),
         ),
         context.uiSlots.buildColumn(
@@ -157,48 +206,55 @@ class _SettingsPageState extends State<SettingsPage> {
           spacing: t.metrics.lg,
         ),
         SizedBox(height: t.metrics.lg),
-        PixelPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PixelSectionTitle(icon: t.icons.health, text: '诊断'),
-              SizedBox(height: t.metrics.md),
-              Text(
-                '三段自检都在设备本地完成，不访问外网：QuickJS 与 parse bundle、固定样本解析链路、ffmpeg 原生执行。',
-                style: t.type.caption,
-              ),
-              SizedBox(height: t.metrics.md + 2),
-              PixelButton(
-                label: _testing ? '自检中…' : '运行解析自检',
-                primary: true,
-                onTap: _testing ? null : _runSelfTest,
-              ),
-              if (_selfTest != null) ...[
+        _touchSection(
+          5,
+          PixelPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PixelSectionTitle(
+                  icon: t.icons.health,
+                  text: '诊断',
+                  accent: _accented == 5,
+                ),
                 SizedBox(height: t.metrics.md),
                 Text(
-                  '结果：${_selfTest!.headline}',
-                  style: t.type.body.copyWith(
-                    color: _selfTest!.ok ? t.colors.success : t.colors.danger,
-                  ),
+                  '三段自检都在设备本地完成，不访问外网：QuickJS 与 parse bundle、固定样本解析链路、ffmpeg 原生执行。',
+                  style: t.type.caption,
                 ),
-                for (final stage in _selfTest!.stages) ...[
-                  SizedBox(height: t.metrics.md - 2),
+                SizedBox(height: t.metrics.md + 2),
+                PixelButton(
+                  label: _testing ? '自检中…' : '运行解析自检',
+                  primary: true,
+                  onTap: _testing ? null : _runSelfTest,
+                ),
+                if (_selfTest != null) ...[
+                  SizedBox(height: t.metrics.md),
                   Text(
-                    '${stage.ok ? '✓' : '✗'} ${stage.title}',
-                    style: t.type.caption.copyWith(
-                      color: stage.ok ? t.colors.success : t.colors.danger,
+                    '结果：${_selfTest!.headline}',
+                    style: t.type.body.copyWith(
+                      color: _selfTest!.ok ? t.colors.success : t.colors.danger,
                     ),
                   ),
-                  for (final line in stage.lines)
-                    Text('  $line', style: t.type.caption),
-                  if (stage.error != null)
+                  for (final stage in _selfTest!.stages) ...[
+                    SizedBox(height: t.metrics.md - 2),
                     Text(
-                      '  ${stage.error}',
-                      style: t.type.caption.copyWith(color: t.colors.danger),
+                      '${stage.ok ? '✓' : '✗'} ${stage.title}',
+                      style: t.type.caption.copyWith(
+                        color: stage.ok ? t.colors.success : t.colors.danger,
+                      ),
                     ),
+                    for (final line in stage.lines)
+                      Text('  $line', style: t.type.caption),
+                    if (stage.error != null)
+                      Text(
+                        '  ${stage.error}',
+                        style: t.type.caption.copyWith(color: t.colors.danger),
+                      ),
+                  ],
                 ],
               ],
-            ],
+            ),
           ),
         ),
       ],

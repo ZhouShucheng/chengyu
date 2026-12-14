@@ -3,73 +3,85 @@ import 'package:material_ui/material_ui.dart';
 import '../../ui/ui.dart';
 import 'account_store.dart';
 
-/// 修改账号名、绑定邮箱与绑定电话；改邮箱时需要当前密码。
-Future<bool> showAccountProfileDialog(
+/// 账号资料中可单独修改的字段。
+enum AccountField { name, email, phone }
+
+/// 单独修改账号名、绑定邮箱或绑定电话；改邮箱需要当前密码。
+Future<bool> showAccountFieldDialog(
   BuildContext context,
   AccountStore account,
+  AccountField field,
 ) async {
   final result = await showPixelDialog<bool>(
     context: context,
-    title: '修改账号资料',
-    body: (_) => _AccountProfileForm(account: account),
+    title: switch (field) {
+      AccountField.name => '修改账号名',
+      AccountField.email => '修改绑定邮箱',
+      AccountField.phone => '修改绑定电话',
+    },
+    body: (_) => _AccountFieldForm(account: account, field: field),
   );
   return result == true;
 }
 
-class _AccountProfileForm extends StatefulWidget {
-  const _AccountProfileForm({required this.account});
+class _AccountFieldForm extends StatefulWidget {
+  const _AccountFieldForm({required this.account, required this.field});
 
   final AccountStore account;
+  final AccountField field;
 
   @override
-  State<_AccountProfileForm> createState() => _AccountProfileFormState();
+  State<_AccountFieldForm> createState() => _AccountFieldFormState();
 }
 
-class _AccountProfileFormState extends State<_AccountProfileForm> {
-  late final _name = TextEditingController(text: widget.account.name ?? '');
-  late final _email = TextEditingController(text: widget.account.email ?? '');
-  late final _phone = TextEditingController(text: widget.account.phone ?? '');
+class _AccountFieldFormState extends State<_AccountFieldForm> {
+  late final _value = TextEditingController(
+    text: switch (widget.field) {
+      AccountField.name => widget.account.name ?? '',
+      AccountField.email => widget.account.email ?? '',
+      AccountField.phone => widget.account.phone ?? '',
+    },
+  );
   final _password = TextEditingController();
   bool _saving = false;
   String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    _email.addListener(_onEmailChanged);
-  }
-
-  @override
   void dispose() {
-    _email.removeListener(_onEmailChanged);
-    _name.dispose();
-    _email.dispose();
-    _phone.dispose();
+    _value.dispose();
     _password.dispose();
     super.dispose();
   }
 
-  void _onEmailChanged() => setState(() {});
-
-  bool get _emailChanged =>
-      _email.text.trim().toLowerCase() !=
-      (widget.account.email ?? '').trim().toLowerCase();
-
   Future<void> _save() async {
     if (_saving) return;
-    if (_emailChanged && _password.text.isEmpty) {
-      setState(() => _error = '修改邮箱需要输入当前密码');
-      return;
+    if (widget.field == AccountField.email) {
+      if (_value.text.trim().isEmpty) {
+        setState(() => _error = '请输入邮箱');
+        return;
+      }
+      if (_password.text.isEmpty) {
+        setState(() => _error = '修改邮箱需要输入当前密码');
+        return;
+      }
     }
     setState(() {
       _saving = true;
       _error = null;
     });
     final ok = await widget.account.updateProfile(
-      name: _name.text,
-      email: _email.text,
-      phone: _phone.text,
-      currentPassword: _emailChanged ? _password.text : null,
+      name: widget.field == AccountField.name
+          ? _value.text
+          : widget.account.name ?? '',
+      email: widget.field == AccountField.email
+          ? _value.text
+          : widget.account.email ?? '',
+      phone: widget.field == AccountField.phone
+          ? _value.text
+          : widget.account.phone ?? '',
+      currentPassword: widget.field == AccountField.email
+          ? _password.text
+          : null,
     );
     if (!mounted) return;
     if (ok) {
@@ -85,32 +97,35 @@ class _AccountProfileFormState extends State<_AccountProfileForm> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final label = switch (widget.field) {
+      AccountField.name => '账号名',
+      AccountField.email => '绑定邮箱',
+      AccountField.phone => '绑定电话',
+    };
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('账号名', style: t.type.label),
-          SizedBox(height: t.metrics.xs),
-          PixelTextField(controller: _name, hint: '显示名称'),
-          SizedBox(height: t.metrics.sm),
-          Text('绑定邮箱', style: t.type.label),
+          Text(label, style: t.type.label),
           SizedBox(height: t.metrics.xs),
           PixelTextField(
-            controller: _email,
-            hint: 'you@example.com',
-            keyboardType: TextInputType.emailAddress,
+            controller: _value,
+            hint: switch (widget.field) {
+              AccountField.name => '显示名称',
+              AccountField.email => 'you@example.com',
+              AccountField.phone => '+86 138 0000 0000',
+            },
+            keyboardType: switch (widget.field) {
+              AccountField.name => null,
+              AccountField.email => TextInputType.emailAddress,
+              AccountField.phone => TextInputType.phone,
+            },
           ),
-          SizedBox(height: t.metrics.sm),
-          Text('绑定电话', style: t.type.label),
-          SizedBox(height: t.metrics.xs),
-          PixelTextField(
-            controller: _phone,
-            hint: '+86 138 0000 0000',
-            keyboardType: TextInputType.phone,
-          ),
-          SizedBox(height: t.metrics.xs),
-          Text('电话只作为联系资料保存，不会发送验证码。', style: t.type.caption),
-          if (_emailChanged) ...[
+          if (widget.field == AccountField.phone) ...[
+            SizedBox(height: t.metrics.xs),
+            Text('电话只作为联系资料保存，不会发送验证码。', style: t.type.caption),
+          ],
+          if (widget.field == AccountField.email) ...[
             SizedBox(height: t.metrics.sm),
             Text('当前密码', style: t.type.label),
             SizedBox(height: t.metrics.xs),

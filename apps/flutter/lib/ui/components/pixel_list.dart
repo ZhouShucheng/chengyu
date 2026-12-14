@@ -116,6 +116,7 @@ class PixelNavRow extends StatelessWidget {
     super.key,
     required this.title,
     this.icon,
+    this.accent = false,
     this.onTap,
     this.padding,
   });
@@ -124,6 +125,9 @@ class PixelNavRow extends StatelessWidget {
 
   /// 与 `PixelSectionTitle` 一致的小节图标。
   final ThemeIcon? icon;
+
+  /// 当前行图标是否使用强调色。
+  final bool accent;
   final VoidCallback? onTap;
 
   /// 不传时用 `metrics.md` 的横纵内边距。
@@ -145,11 +149,78 @@ class PixelNavRow extends StatelessWidget {
             PixelIcon(
               icon!,
               size: t.metrics.iconSmall + 2,
-              color: t.colors.icon,
+              color: accent ? t.colors.accent : t.colors.icon,
             ),
             SizedBox(width: t.metrics.sm),
           ],
           Expanded(child: Text(title, style: t.type.heading)),
+          PixelIcon(
+            t.icons.chevronRight,
+            size: t.metrics.icon,
+            color: t.colors.icon,
+          ),
+        ],
+      ),
+    );
+    if (onTap == null) return content;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: content,
+      ),
+    );
+  }
+}
+
+/// 信息行：左侧图标 + 标签，右侧值 + 箭头，整行可点进入修改。
+///
+/// 账号名、绑定邮箱、绑定电话共用；值通常由页面遮罩后再传入。
+class PixelInfoRow extends StatelessWidget {
+  const PixelInfoRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.onTap,
+    this.padding,
+  });
+
+  final ThemeIcon icon;
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  /// 不传时用 `metrics.md` 的横纵内边距；整行都可点。
+  final EdgeInsets? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final content = Padding(
+      padding:
+          padding ??
+          EdgeInsets.symmetric(
+            horizontal: t.metrics.md,
+            vertical: t.metrics.md,
+          ),
+      child: Row(
+        children: [
+          PixelIcon(icon, size: t.metrics.icon + 4, color: t.colors.icon),
+          SizedBox(width: t.metrics.md),
+          Expanded(child: Text(label, style: t.type.heading)),
+          SizedBox(width: t.metrics.sm),
+          Flexible(
+            child: Text(
+              value,
+              style: t.type.body.copyWith(color: t.colors.muted),
+              textAlign: TextAlign.right,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          SizedBox(width: t.metrics.xs),
           PixelIcon(
             t.icons.chevronRight,
             size: t.metrics.icon,

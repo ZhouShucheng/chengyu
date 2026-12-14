@@ -126,11 +126,13 @@ const Map<String, IconData> themeIconCatalog = {
   'language': Icons.language,
   'list': Icons.list,
   'lock': Icons.lock,
+  'mail_outline': Icons.mail_outline,
   'menu': Icons.menu,
   'nights_stay': Icons.nights_stay,
   'palette': Icons.palette,
   'pause': Icons.pause,
   'person': Icons.person,
+  'phone_outlined': Icons.phone_outlined,
   'play_arrow': Icons.play_arrow,
   'refresh': Icons.refresh,
   'save': Icons.save,
@@ -256,11 +258,13 @@ class AppIcons {
   ThemeIcon get looks2 => _icon('looks_two_outlined', Icons.looks_two_outlined);
   ThemeIcon get looks3 => _icon('looks_3_outlined', Icons.looks_3_outlined);
   ThemeIcon get looks4 => _icon('looks_4_outlined', Icons.looks_4_outlined);
+  ThemeIcon get mail => _icon('mail_outline', Icons.mail_outline);
   ThemeIcon get more => _icon('more_vert', Icons.more_vert);
   ThemeIcon get moreHorizontal => _icon('more_horiz', Icons.more_horiz);
   ThemeIcon get movie => _icon('movie_outlined', Icons.movie_outlined);
   ThemeIcon get palette => _icon('palette_outlined', Icons.palette_outlined);
   ThemeIcon get person => _icon('person_outline', Icons.person_outline);
+  ThemeIcon get phone => _icon('phone_outlined', Icons.phone_outlined);
   ThemeIcon get public => _icon('public', Icons.public);
   ThemeIcon get radioOn =>
       _icon('radio_button_checked', Icons.radio_button_checked);

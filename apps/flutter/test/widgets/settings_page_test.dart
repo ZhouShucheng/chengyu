@@ -121,8 +121,9 @@ void main() {
 
     expect(e.account.signedIn, isTrue);
     expect(find.byType(AccountPage), findsOneWidget);
-    expect(find.text('账号信息'), findsOneWidget);
-    expect(find.text('user@example.com'), findsWidgets);
+    expect(find.text('账号名'), findsOneWidget);
+    expect(find.text('绑定邮箱'), findsOneWidget);
+    expect(find.text('user@example.com'), findsOneWidget);
 
     e.account.dispose();
     e.settings.dispose();
@@ -136,7 +137,7 @@ void main() {
     await tester.tap(find.text('账号'));
     await tester.pumpAndSettle();
     expect(find.byType(AccountPage), findsOneWidget);
-    expect(find.text('账号信息'), findsOneWidget);
+    expect(find.text('账号名'), findsOneWidget);
     expect(find.text('绑定邮箱'), findsOneWidget);
     expect(find.text('绑定电话'), findsOneWidget);
     expect(find.text('修改密码'), findsOneWidget);
@@ -153,23 +154,31 @@ void main() {
     e.theme.dispose();
   });
 
-  testWidgets('账号子页可以修改账号名与电话', (tester) async {
+  testWidgets('账号项可以逐项修改账号名与电话', (tester) async {
     final e = await env(signedIn: true);
     await pumpSettings(tester, e);
 
     await tester.tap(find.text('账号'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PixelButton, '修改资料'));
-    await tester.pumpAndSettle();
 
+    await tester.tap(find.text('账号名'));
+    await tester.pumpAndSettle();
+    expect(find.text('修改账号名'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(0), '工具用户');
-    await tester.enterText(find.byType(TextField).at(2), '+86 138 0000 0000');
+    await tester.tap(find.widgetWithText(PixelButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(e.account.name, '工具用户');
+
+    await tester.tap(find.text('绑定电话'));
+    await tester.pumpAndSettle();
+    expect(find.text('修改绑定电话'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), '+86 138 0000 0000');
     await tester.tap(find.widgetWithText(PixelButton, '保存'));
     await tester.pumpAndSettle();
 
-    expect(e.account.name, '工具用户');
     expect(e.account.phone, '+86 138 0000 0000');
-    expect(find.text('修改账号资料'), findsNothing);
+    expect(find.text('+86*********00'), findsOneWidget);
+    expect(find.text('修改绑定电话'), findsNothing);
 
     e.account.dispose();
     e.settings.dispose();
@@ -182,11 +191,9 @@ void main() {
 
     await tester.tap(find.text('账号'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PixelButton, '修改资料'));
+    await tester.tap(find.text('绑定邮箱'));
     await tester.pumpAndSettle();
-
-    await tester.enterText(find.byType(TextField).at(1), 'other@example.com');
-    await tester.pumpAndSettle();
+    expect(find.text('修改绑定邮箱'), findsOneWidget);
     expect(find.text('当前密码'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(PixelButton, '保存'));
@@ -208,6 +215,101 @@ void main() {
     expect(find.byType(SyncBackupPage), findsOneWidget);
     expect(find.text('书签同步'), findsOneWidget);
     expect(find.text('平台 Cookie 同步'), findsOneWidget);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('设置页图标强调色跟随触控行', (tester) async {
+    final e = await env();
+    await pumpSettings(tester, e);
+
+    PixelNavRow accountRow() =>
+        tester.widget(find.widgetWithText(PixelNavRow, '账号'));
+    PixelSectionTitle appearanceTitle() =>
+        tester.widget(find.widgetWithText(PixelSectionTitle, '外观'));
+
+    expect(accountRow().accent, isTrue);
+    expect(appearanceTitle().accent, isFalse);
+
+    await tester.tap(find.text('外观'));
+    await tester.pumpAndSettle();
+    expect(accountRow().accent, isFalse);
+    expect(appearanceTitle().accent, isTrue);
+
+    await tester.tap(find.text('下载'));
+    await tester.pumpAndSettle();
+    expect(appearanceTitle().accent, isFalse);
+    expect(
+      tester
+          .widget<PixelSectionTitle>(
+            find.widgetWithText(PixelSectionTitle, '下载'),
+          )
+          .accent,
+      isTrue,
+    );
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('切回设置页时强调色重置到第一行', (tester) async {
+    final e = await env();
+    final active = ValueNotifier(true);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: defaultTheme,
+        child: MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder<bool>(
+              valueListenable: active,
+              builder: (context, value, _) => SettingsPage(
+                settings: e.settings,
+                theme: e.theme,
+                account: e.account,
+                files: e.files,
+                active: value,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('外观'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<PixelSectionTitle>(
+            find.widgetWithText(PixelSectionTitle, '外观'),
+          )
+          .accent,
+      isTrue,
+    );
+
+    active.value = false;
+    await tester.pumpAndSettle();
+    active.value = true;
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<PixelNavRow>(find.widgetWithText(PixelNavRow, '账号')).accent,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<PixelSectionTitle>(
+            find.widgetWithText(PixelSectionTitle, '外观'),
+          )
+          .accent,
+      isFalse,
+    );
 
     e.account.dispose();
     e.settings.dispose();

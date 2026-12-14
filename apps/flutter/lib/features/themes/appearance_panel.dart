@@ -8,10 +8,18 @@ import 'theme_settings_page.dart';
 
 /// 设置页「外观」面板：默认主题、自定义主题入口、全局快捷按钮开关。
 class AppearancePanel extends StatelessWidget {
-  const AppearancePanel({super.key, required this.theme, required this.files});
+  const AppearancePanel({
+    super.key,
+    required this.theme,
+    required this.files,
+    this.accent = true,
+  });
 
   final ThemeController theme;
   final AppFiles files;
+
+  /// 设置页当前高亮的小节图标；其他入口默认保持强调色。
+  final bool accent;
 
   Future<void> _openThemeSettings(BuildContext context) async {
     await Navigator.of(context).push(
@@ -45,7 +53,7 @@ class AppearancePanel extends StatelessWidget {
               PixelSectionTitle(
                 icon: t.icons.palette,
                 text: '外观',
-                accent: true,
+                accent: accent,
               ),
               SizedBox(height: t.metrics.md),
               Text('默认主题', style: t.type.label),

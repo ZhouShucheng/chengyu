@@ -109,6 +109,7 @@ class _AppShellState extends State<AppShell> {
                         theme: _theme,
                         account: _account,
                         files: _files,
+                        active: _index == 3,
                       ),
                     ],
                   ),

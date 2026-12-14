@@ -11,9 +11,15 @@ class AccountPage extends StatelessWidget {
 
   final AccountStore account;
 
-  Future<void> _editProfile(BuildContext context) async {
-    final saved = await showAccountProfileDialog(context, account);
-    if (saved && context.mounted) showPixelToast(context, '账号资料已保存');
+  Future<void> _editField(BuildContext context, AccountField field) async {
+    final saved = await showAccountFieldDialog(context, account, field);
+    if (!saved || !context.mounted) return;
+    final message = switch (field) {
+      AccountField.name => '账号名已保存',
+      AccountField.email => '绑定邮箱已保存',
+      AccountField.phone => '绑定电话已保存',
+    };
+    showPixelToast(context, message);
   }
 
   Future<void> _changePassword(BuildContext context) async {
@@ -44,34 +50,34 @@ class AccountPage extends StatelessWidget {
         builder: (context, _) {
           final signedIn = account.signedIn;
           final name = account.name?.trim() ?? '';
+          final email = account.email?.trim() ?? '';
           final phone = account.phone?.trim() ?? '';
           return PixelPageList(
             children: [
               const PixelPageHeader(title: '账号', showBack: true),
               SizedBox(height: t.metrics.xl),
               PixelPanel(
+                padding: EdgeInsets.zero,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    PixelSectionTitle(icon: t.icons.person, text: '账号信息'),
-                    SizedBox(height: t.metrics.md),
-                    PixelField(
+                    _infoTile(
+                      icon: t.icons.person,
                       label: '账号名',
                       value: name.isEmpty ? '未设置' : name,
+                      onTap: () => _editField(context, AccountField.name),
                     ),
-                    SizedBox(height: t.metrics.sm),
-                    PixelField(label: '绑定邮箱', value: account.email ?? '未绑定'),
-                    SizedBox(height: t.metrics.sm),
-                    PixelField(
+                    _infoTile(
+                      icon: t.icons.mail,
+                      label: '绑定邮箱',
+                      value: email.isEmpty ? '去绑定' : _maskEmail(email),
+                      onTap: () => _editField(context, AccountField.email),
+                    ),
+                    _infoTile(
+                      icon: t.icons.phone,
                       label: '绑定电话',
-                      value: phone.isEmpty ? '未绑定' : phone,
-                    ),
-                    SizedBox(height: t.metrics.md),
-                    PixelButton(
-                      label: '修改资料',
-                      primary: true,
-                      expanded: true,
-                      onTap: signedIn ? () => _editProfile(context) : null,
+                      value: phone.isEmpty ? '去绑定' : _maskPhone(phone),
+                      onTap: () => _editField(context, AccountField.phone),
+                      last: true,
                     ),
                   ],
                 ),
@@ -127,5 +133,38 @@ class AccountPage extends StatelessWidget {
         },
       ),
     );
+  }
+
+  Widget _infoTile({
+    required ThemeIcon icon,
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+    bool last = false,
+  }) {
+    return PixelListTile(
+      last: last,
+      padding: EdgeInsets.zero,
+      child: PixelInfoRow(icon: icon, label: label, value: value, onTap: onTap),
+    );
+  }
+
+  static String _maskEmail(String value) {
+    final at = value.indexOf('@');
+    if (at <= 0) return value;
+    final local = value.substring(0, at);
+    final domain = value.substring(at);
+    if (local.length <= 8) return value;
+    return '${local.substring(0, 4)}'
+        '${'*' * (local.length - 8)}'
+        '${local.substring(local.length - 4)}$domain';
+  }
+
+  static String _maskPhone(String value) {
+    final digits = value.replaceAll(RegExp(r'\s'), '');
+    if (digits.length <= 5) return digits;
+    return '${digits.substring(0, 3)}'
+        '${'*' * (digits.length - 5)}'
+        '${digits.substring(digits.length - 2)}';
   }
 }
