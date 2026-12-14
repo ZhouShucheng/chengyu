@@ -30,7 +30,7 @@ ThemeData buildMaterialTheme(AppTheme theme) {
       outline: t.colors.frame,
       surfaceTint: Colors.transparent,
     ),
-    iconTheme: IconThemeData(color: t.colors.text, size: t.metrics.icon),
+    iconTheme: IconThemeData(color: t.colors.icon, size: t.metrics.icon),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: t.colors.accent,
       selectionColor: t.colors.selection,

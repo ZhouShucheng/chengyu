@@ -33,7 +33,7 @@ class PixelEmptyState extends StatelessWidget {
             PixelIcon(
               icon ?? t.icons.inbox,
               size: t.metrics.icon + 8,
-              color: t.colors.label,
+              color: t.colors.icon,
             ),
             SizedBox(height: t.metrics.md),
             Text(message, style: t.type.caption, textAlign: TextAlign.center),

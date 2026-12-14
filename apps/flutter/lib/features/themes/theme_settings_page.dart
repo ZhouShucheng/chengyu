@@ -184,30 +184,55 @@ class _ThemeColorPanel extends StatelessWidget {
   final ThemeController theme;
   final PaletteTheme active;
 
+  static String _roleLabel(TextColorRole role) => switch (role) {
+    TextColorRole.display => '页面标题',
+    TextColorRole.heading => '区块标题',
+    TextColorRole.label => '控件标题',
+    TextColorRole.body => '正文',
+    TextColorRole.caption => '注释',
+    TextColorRole.icon => '图标',
+    TextColorRole.micro => 'micro',
+  };
+
+  static double _minContrast(TextColorRole role) => switch (role) {
+    TextColorRole.display ||
+    TextColorRole.heading ||
+    TextColorRole.label ||
+    TextColorRole.body => 4.5,
+    TextColorRole.caption || TextColorRole.icon || TextColorRole.micro => 3.0,
+  };
+
+  Color _roleColor(TextColorRole role) {
+    final type = active.tokens.type;
+    return switch (role) {
+      TextColorRole.display => type.display.color ?? active.palette.text,
+      TextColorRole.heading => type.heading.color ?? active.palette.text,
+      TextColorRole.label => type.label.color ?? active.palette.text,
+      TextColorRole.body => type.body.color ?? active.palette.text,
+      TextColorRole.caption => type.caption.color ?? active.palette.muted,
+      TextColorRole.icon => active.tokens.colors.icon,
+      TextColorRole.micro => type.micro.color ?? active.palette.label,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final accentState = theme.accentStateFor(active.id);
-    final accentColor = accentState.color ?? active.palette.accent;
-    final accentDefault =
-        accentColor.toARGB32() == active.palette.accent.toARGB32();
-    final accentLow = contrastRatio(accentColor, t.colors.page) < 2.5;
-
-    final textState = theme.textStateFor(active.id);
-    final textColor = textState.color ?? active.palette.text;
-    final textDefault = textColor.toARGB32() == active.palette.text.toARGB32();
-    final textBackgrounds = [
+    final id = active.id;
+    final accentState = theme.accentStateFor(id);
+    final textState = theme.textStateFor(id);
+    final roleOverrides = theme.textRoleOverridesFor(id);
+    final backgrounds = [
       t.colors.page,
       t.colors.panel,
       t.colors.sunk,
       t.colors.field,
     ];
-    final textLow = contrastAgainst(textColor, textBackgrounds) < 4.5;
     final textPresets = [
       ColorPreset('高对比', highContrastText(active.palette.page)),
       ColorPreset(
         '柔和',
-        softTextColor(active.palette.text, active.palette.page),
+        softTextColor(active.tokens.colors.text, active.palette.page),
       ),
     ];
 
@@ -219,41 +244,71 @@ class _ThemeColorPanel extends StatelessWidget {
           SizedBox(height: t.metrics.xs),
           Text('作用于「${active.name}」', style: t.type.caption),
           SizedBox(height: t.metrics.md),
-          _ColorSubsection(
-            title: '强调色',
-            toggleLabel: '启用自定义强调色',
-            state: accentState,
-            defaultColor: active.palette.accent,
-            current: accentColor,
-            isDefault: accentDefault,
-            presets: accentPresets,
-            lowContrast: accentLow,
-            warning: '与页面背景对比度偏低',
-            onEnabled: (value) => theme.setAccentEnabled(active.id, value),
-            onColor: (color) => theme.setAccentColor(active.id, color),
-            onReset: () => theme.resetAccent(active.id),
+          PixelCheckbox(
+            checked: accentState.enabled,
+            label: '强调色',
+            labelStyle: t.type.label,
+            onChanged: (value) => theme.setAccentEnabled(id, value),
           ),
-          SizedBox(height: t.metrics.lg),
-          _ColorSubsection(
-            title: '字体色',
-            toggleLabel: '启用自定义字体色',
-            state: textState,
-            defaultColor: active.palette.text,
-            current: textColor,
-            isDefault: textDefault,
-            presets: textPresets,
-            lowContrast: textLow,
-            warning: '与背景对比度偏低',
-            autoFix: textLow
-                ? () => theme.setTextColor(
-                    active.id,
-                    autoReadableText(textColor, textBackgrounds),
-                  )
-                : null,
-            onEnabled: (value) => theme.setTextEnabled(active.id, value),
-            onColor: (color) => theme.setTextColor(active.id, color),
-            onReset: () => theme.resetText(active.id),
+          if (accentState.enabled) ...[
+            SizedBox(height: t.metrics.sm),
+            _ColorRow(
+              label: '颜色',
+              color: accentState.color ?? active.palette.accent,
+              custom: accentState.color != null,
+              follow: '跟随主题',
+              title: '强调色',
+              resetLabel: '恢复默认',
+              presets: accentPresets,
+              backgrounds: backgrounds,
+              minContrast: 2.5,
+              onPreview: (color) => theme.previewAccentColor(id, color),
+              onReset: () => theme.previewResetAccent(id),
+              onCommit: theme.commitColorPreview,
+            ),
+          ],
+          SizedBox(height: t.metrics.md),
+          PixelCheckbox(
+            checked: textState.enabled,
+            label: '字体色',
+            labelStyle: t.type.label,
+            onChanged: (value) => theme.setTextEnabled(id, value),
           ),
+          if (textState.enabled) ...[
+            SizedBox(height: t.metrics.sm),
+            _ColorRow(
+              label: '整体',
+              color: active.tokens.colors.text,
+              custom: textState.color != null,
+              follow: '跟随主题',
+              title: '字体色 · 整体',
+              resetLabel: '恢复默认',
+              presets: textPresets,
+              backgrounds: backgrounds,
+              minContrast: 4.5,
+              onPreview: (color) => theme.previewTextColor(id, color),
+              onReset: () => theme.previewResetText(id),
+              onCommit: theme.commitColorPreview,
+            ),
+            for (final role in TextColorRole.values) ...[
+              SizedBox(height: t.metrics.xs),
+              _ColorRow(
+                label: _roleLabel(role),
+                color: _roleColor(role),
+                custom: roleOverrides.containsKey(role),
+                follow: '跟随整体',
+                title: _roleLabel(role),
+                resetLabel: '跟随整体',
+                presets: const [],
+                backgrounds: backgrounds,
+                minContrast: _minContrast(role),
+                onPreview: (color) =>
+                    theme.previewTextRoleColor(id, role, color),
+                onReset: () => theme.previewResetTextRole(id, role),
+                onCommit: theme.commitColorPreview,
+              ),
+            ],
+          ],
           SizedBox(height: t.metrics.lg),
           const _ColorPreview(),
         ],
@@ -262,132 +317,100 @@ class _ThemeColorPanel extends StatelessWidget {
   }
 }
 
-/// 一个颜色子项：开关 + 预设 + 当前色 + 选择 / 恢复。
-class _ColorSubsection extends StatelessWidget {
-  const _ColorSubsection({
+/// 一行颜色：色块 + 当前值 + 选择。取色浮层贴着「选择」按钮弹出。
+class _ColorRow extends StatefulWidget {
+  const _ColorRow({
+    required this.label,
+    required this.color,
+    required this.custom,
+    required this.follow,
     required this.title,
-    required this.toggleLabel,
-    required this.state,
-    required this.defaultColor,
-    required this.current,
-    required this.isDefault,
+    required this.resetLabel,
     required this.presets,
-    required this.lowContrast,
-    required this.warning,
-    required this.onEnabled,
-    required this.onColor,
+    required this.backgrounds,
+    required this.minContrast,
+    required this.onPreview,
     required this.onReset,
-    this.autoFix,
+    required this.onCommit,
   });
 
+  final String label;
+  final Color color;
+  final bool custom;
+  final String follow;
   final String title;
-  final String toggleLabel;
-  final ThemeColorState state;
-  final Color defaultColor;
-  final Color current;
-  final bool isDefault;
+  final String resetLabel;
   final List<ColorPreset> presets;
-  final bool lowContrast;
-  final String warning;
-  final ValueChanged<bool> onEnabled;
-  final ValueChanged<Color> onColor;
+  final Iterable<Color> backgrounds;
+  final double minContrast;
+  final ValueChanged<Color> onPreview;
   final VoidCallback onReset;
-  final VoidCallback? autoFix;
+  final Future<void> Function() onCommit;
 
-  Future<void> _pick(BuildContext context) async {
-    final picked = await showPixelColorPicker(context, initial: current);
-    if (picked == null) return;
-    onColor(picked);
+  @override
+  State<_ColorRow> createState() => _ColorRowState();
+}
+
+class _ColorRowState extends State<_ColorRow> {
+  final GlobalKey _anchorKey = GlobalKey();
+
+  Future<void> _pick() async {
+    try {
+      await showPixelColorPopover(
+        context: context,
+        anchorKey: _anchorKey,
+        title: widget.title,
+        initial: widget.color,
+        onChanged: widget.onPreview,
+        presets: widget.presets,
+        onReset: widget.onReset,
+        resetLabel: widget.resetLabel,
+        backgrounds: widget.backgrounds,
+        minContrast: widget.minContrast,
+      );
+    } finally {
+      await widget.onCommit();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        Text(title, style: t.type.label.copyWith(color: t.colors.text)),
-        SizedBox(height: t.metrics.xs),
-        PixelCheckbox(
-          checked: state.enabled,
-          label: toggleLabel,
-          labelStyle: t.type.label,
-          onChanged: onEnabled,
+        SizedBox(
+          width: t.metrics.colorLabelWidth,
+          child: Text(widget.label, style: t.type.label),
         ),
-        if (state.enabled) ...[
-          SizedBox(height: t.metrics.md),
-          Text('预设', style: t.type.label),
-          SizedBox(height: t.metrics.sm),
-          Wrap(
-            spacing: t.metrics.sm,
-            runSpacing: t.metrics.sm,
-            children: [
-              PixelColorOption(
-                color: defaultColor,
-                label: '默认',
-                selected: isDefault,
-                onTap: () => onColor(defaultColor),
-              ),
-              for (final preset in presets)
-                PixelColorOption(
-                  color: preset.color,
-                  label: preset.label,
-                  selected:
-                      !isDefault &&
-                      current.toARGB32() == preset.color.toARGB32(),
-                  onTap: () => onColor(preset.color),
-                ),
-            ],
+        Container(
+          width: t.metrics.icon,
+          height: t.metrics.icon,
+          decoration: BoxDecoration(
+            color: widget.color,
+            shape: BoxShape.circle,
+            border: Border.all(color: t.colors.frame, width: t.metrics.border),
           ),
-          SizedBox(height: t.metrics.md),
-          Row(
-            children: [
-              Container(
-                width: t.metrics.icon,
-                height: t.metrics.icon,
-                decoration: BoxDecoration(
-                  color: current,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: t.colors.frame,
-                    width: t.metrics.border,
-                  ),
-                ),
-              ),
-              SizedBox(width: t.metrics.sm),
-              Expanded(child: Text(colorHex(current), style: t.type.body)),
-              SizedBox(width: t.metrics.sm),
-              PixelButton(label: '选择…', onTap: () => _pick(context)),
-            ],
+        ),
+        SizedBox(width: t.metrics.sm),
+        Expanded(
+          child: Text(
+            widget.custom ? colorHex(widget.color) : widget.follow,
+            style: widget.custom
+                ? t.type.body
+                : t.type.body.copyWith(color: t.colors.label),
           ),
-          if (lowContrast) ...[
-            SizedBox(height: t.metrics.xs),
-            Wrap(
-              spacing: t.metrics.sm,
-              runSpacing: t.metrics.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  warning,
-                  style: t.type.caption.copyWith(color: t.colors.danger),
-                ),
-                if (autoFix != null)
-                  PixelButton(label: '自动调整到可读', primary: true, onTap: autoFix),
-              ],
-            ),
-          ],
-          SizedBox(height: t.metrics.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [PixelButton(label: '恢复默认', onTap: onReset)],
-          ),
-        ],
+        ),
+        SizedBox(width: t.metrics.sm),
+        KeyedSubtree(
+          key: _anchorKey,
+          child: PixelButton(label: '选择', onTap: _pick),
+        ),
       ],
     );
   }
 }
 
-/// 共享预览：强调色与字体的实际组合。
+/// 预览：所有文字级别、图标与 micro 的实际组合。
 class _ColorPreview extends StatelessWidget {
   const _ColorPreview();
 
@@ -408,12 +431,26 @@ class _ColorPreview extends StatelessWidget {
                 child: PixelButton(label: '主按钮', primary: true, onTap: () {}),
               ),
               SizedBox(height: t.metrics.sm),
+              Text('页面标题', style: t.type.display),
+              Text('区块标题', style: t.type.heading),
+              Text('控件标题', style: t.type.label),
               Text('正文示例', style: t.type.body),
+              Text('注释示例', style: t.type.caption),
               SizedBox(height: t.metrics.xs),
-              Text('次要文字示例', style: t.type.caption),
+              Row(
+                children: [
+                  PixelIcon(
+                    t.icons.bookmark,
+                    size: t.metrics.iconSmall,
+                    color: t.colors.icon,
+                  ),
+                  SizedBox(width: t.metrics.xs / 2),
+                  Text('micro', style: t.type.micro),
+                ],
+              ),
               SizedBox(height: t.metrics.xs),
               Text(
-                '禁用文字示例',
+                '禁用文字',
                 style: t.type.body.copyWith(color: t.colors.disabled),
               ),
             ],

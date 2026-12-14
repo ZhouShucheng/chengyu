@@ -130,7 +130,7 @@ class _ThemePickerBodyState extends State<_ThemePickerBody> {
                                       size: t.metrics.iconSmall,
                                       color: active
                                           ? t.colors.accent
-                                          : t.colors.muted,
+                                          : t.colors.icon,
                                     ),
                               avatar: preview == null
                                   ? null
@@ -165,7 +165,7 @@ class _ThemePickerBodyState extends State<_ThemePickerBody> {
                                         : t.icons.radioOff),
                               iconColor: active
                                   ? t.colors.accent
-                                  : t.colors.muted,
+                                  : t.colors.icon,
                               title: theme.name,
                               subtitle: [
                                 theme.kind.label,

@@ -49,6 +49,7 @@ lib/ui/                                   # 所有共享 UI 代码（不含业�
   theme/
     app_theme.dart                        # ThemeTokens、AppTheme、AppThemeScope
     color_overrides.dart                  # 主题色预设 / 派生 / 对比度工具
+    theme_color_role.dart                 # 用户可单独覆盖的颜色角色
     themes/palette_theme.dart             # ThemePalette → ThemeTokens
     themes/registry.dart                  # defaultTheme / builtInThemes
     themes/light/theme.dart               # 浅色（色板 + 主题类）
@@ -115,15 +116,15 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 
 `ThemeTokens` 分七组：
 
-| 组                 | 内容                                                                                                                                      |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `colors`           | 页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 输入框 / 焦点 / 禁用 / 遮罩 / 选择 / 滚动条 / 分隔线；`onAccent` 由强调色亮度推导 |
-| `type`             | 字体族与 display / heading / label / body / caption / button / micro                                                                      |
-| `metrics`          | 描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度                                                                            |
-| `patterns`         | 页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）                                                                     |
-| `motion`           | fast / base / slow / toast 时长、standard / emphasized 曲线                                                                               |
-| `backgroundMotion` | 背景星点动效：数量、闪烁、速度、漂移、颜色、光晕；不配置则背景静止                                                                        |
-| `icons`            | 每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG                                                                           |
+| 组                 | 内容                                                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `colors`           | 页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 图标 / 输入框 / 焦点 / 禁用 / 遮罩 / 选择 / 滚动条 / 分隔线；`onAccent` 由强调色亮度推导 |
+| `type`             | 字体族与 display / heading / label / body / caption / button / micro                                                                             |
+| `metrics`          | 描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度、浮层宽度 / 最大高度                                                              |
+| `patterns`         | 页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）                                                                            |
+| `motion`           | fast / base / slow / toast 时长、standard / emphasized 曲线                                                                                      |
+| `backgroundMotion` | 背景星点动效：数量、闪烁、速度、漂移、颜色、光晕；不配置则背景静止                                                                               |
+| `icons`            | 每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG                                                                                  |
 
 > `type` 是固定的五级文字模型：`display` / `heading` / `label` / `body` / `caption`，
 > `button` / `micro` 是 L4 / L5 的变体；主题只能整体 `fontScale` / `dense`，不能单独改某一级。
@@ -166,6 +167,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | `PixelEmptyState`                               | 空状态（图标 + 文案 + 动作 + 插槽）        |
 | `PixelMessageCard`                              | 信息 / 成功 / 失败提示卡                   |
 | `showPixelDialog` / `showPixelTextInputDialog`  | 对话框与文字输入对话框                     |
+| `showPixelPopover` / `showPixelColorPopover`    | 贴着控件弹出的浮层与取色器，不遮挡当前页   |
 | `showPixelActionSheet`                          | 底部动作表                                 |
 | `showPixelToast`                                | 统一样式的轻提示                           |
 | `PixelTabBar` / `PixelFloatingButton`           | 底部标签栏、右下角悬浮按钮                 |
@@ -304,25 +306,26 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 
 和 DSH 的 `ctx.theme.overrideTokens(source, tokens)` 对应，本项目有以下入口：
 
-| 入口       | 位置                                                 | 作用                                              |
-| ---------- | ---------------------------------------------------- | ------------------------------------------------- |
-| 令牌层     | `ThemePalette` → `buildTokens`                       | 主题作者只需提供色板 / 密度参数，组件不改         |
-| 运行时导入 | `ThemeController.installJson` / `installBytes`       | 导入 `.tooltheme`（JSON 或 zip），立即生效        |
-| 切换       | `ThemeController.select` / `setMode` / `useDefault`  | 显式选主题、跟随系统 / 日间 / 夜间、回到默认      |
-| 主题色覆盖 | `ThemeController.setAccentColor` / `setTextColor` 等 | 按主题 id 覆盖强调色 / 字体色，只存本机           |
-| 全局应用   | `AppThemeScope`                                      | 把当前主题挂到 widget 树，页面读 `context.tokens` |
-| 追加 UI    | `AppUiSlots` / `AppSlot`                             | 功能模块追加组件，不改主题与核心结构              |
+| 入口       | 位置                                                                   | 作用                                                           |
+| ---------- | ---------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 令牌层     | `ThemePalette` → `buildTokens`                                         | 主题作者只需提供色板 / 密度参数，组件不改                      |
+| 运行时导入 | `ThemeController.installJson` / `installBytes`                         | 导入 `.tooltheme`（JSON 或 zip），立即生效                     |
+| 切换       | `ThemeController.select` / `setMode` / `useDefault`                    | 显式选主题、跟随系统 / 日间 / 夜间、回到默认                   |
+| 主题色覆盖 | `ThemeController.setAccentColor` / `setTextColor` / `setTextRoleColor` | 按主题 id 覆盖强调色、整体字体色、分级字体色与图标色，只存本机 |
+| 全局应用   | `AppThemeScope`                                                        | 把当前主题挂到 widget 树，页面读 `context.tokens`              |
+| 追加 UI    | `AppUiSlots` / `AppSlot`                                               | 功能模块追加组件，不改主题与核心结构                           |
 
 UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.json`。
 
-`.tooltheme` 仍需要完整色板；运行时的「主题色」只覆盖强调色与字体色，属于用户本地状态，
+`.tooltheme` 仍需要完整色板；运行时的「主题色」只覆盖强调色、字体色与图标色，属于用户本地状态，
 不改变主题包格式。要做到 DSH 那样让主题包声明局部色板，仍需要 `extends` + 局部
 `colors` 的合并逻辑。
 
 ### 用户主题色覆盖
 
 主题设置页允许给当前主题单独覆盖「强调色」和「字体色」，属于**用户本地状态**，不是
-`.tooltheme` 字段。两个子项独立开关、默认关闭、按主题 id 保存。
+`.tooltheme` 字段。两个子项独立开关、默认关闭、按主题 id 保存。字体色下面还有
+「整体」基准色与页面标题 / 区块标题 / 控件标题 / 正文 / 注释 / 图标 / micro 七个分级行。
 
 **强调色**
 
@@ -337,17 +340,24 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 
 - `text` 用用户颜色；`label` / `muted` / `disabled` 按比例向页面底色靠拢派生
   （约 18% / 42% / 64%），保留「正文 → 标签 → 次要文字」层级
-- 单色图标跟随 `text` / `muted` / `label`
-- 对比度检查覆盖 `page` / `panel` / `sunk` / `field`；低于 4.5 时提示，并提供
+- 单色图标跟随派生 `label`，也可以单独覆盖 `colors.icon`；主题包可选 `colors.icon`，
+  缺失时由 `label` 派生，选中 / 强调色底 / 危险 / 禁用图标仍用语义色
+- 「整体」改色只影响没有单独设置的级别；分级色单独设置后显示十六进制，未设置显示
+  「跟随整体」；总开关关闭时分级色暂不生效但保留
+- 对比度检查覆盖 `page` / `panel` / `sunk` / `field`；正文级低于 4.5、注释 / 图标 /
+  micro 低于 3.0 时提示，并提供
   「自动调整到可读」（推向黑 / 白直到达标）
 - `onAccent` 仍由强调色推导；`success` / `danger` / `focus` 不变
 
 **共同规则**
 
 - 内置主题和导入的主题都支持；日间 / 夜间各自保存，切换主题读取各自状态
-- 取色器是 `PixelColorPicker`：色相条 + 饱和度 / 明度面板 + 十六进制，不新增依赖
-- 导出主题包时仍使用作者原色，本地覆盖不会写进 `theme.json`
-- 状态按主题 id 存在 `<support>/themes.json` 的 `overrides`；v4 的 `accents` 会自动迁移
+- 取色器用 `showPixelColorPopover`：贴着「选择」按钮弹出，遮罩透明，当前页完整可见；
+  拖动即实时预览，只在关闭时写一次状态。色相条 + 饱和度 / 明度面板 + 十六进制由
+  `PixelColorPicker` 提供，不新增依赖
+- 导出主题包时仍使用作者原色，本地覆盖不会写进 `theme.json`，也不跟账号同步
+- 状态按主题 id 存在 `<support>/themes.json` 的 `overrides`；v5 的单一 `text` 迁移为
+  「整体」色，v4 的 `accents` 也会自动迁移
 
 ### 色板与参数
 
@@ -358,7 +368,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 | 页面     | `page` / `pageDot` / `panel` / `panelDot` / `sunk` / `sunkDot` / `field` / `fieldDot`     |
 | 线性     | `frame` / `shade` / `focus`                                                               |
 | 强调     | `accent` / `accentDark` / `success` / `danger`                                            |
-| 文本     | `text` / `muted` / `label`                                                                |
+| 文本     | `text` / `muted` / `label` / `icon`（`icon` 可选，缺失时由 `label` 派生）                 |
 | 额外颜色 | `disabled` / `overlay` / `selection` / `scrollbar` / `divider`（可选，缺失时推导）        |
 | 密度     | `family` / `cell` / `border` / `shadow` / `dense` / `fontScale` / `radius` / `flat`       |
 | 分类圆角 | `radii`：`panel` / `button` / `field` / `dialog` / `thumb` / `chip` / `segment` / `badge` |
@@ -408,11 +418,14 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
   "background": "backgrounds/page.webp",
   "preview": "preview.png",
   "mode": "日间",
-  "colors": { "accent": "#FF0000", "disabled": "#8A8F99" },
+  "colors": { "accent": "#FF0000", "icon": "#8A8F99", "disabled": "#8A8F99" },
   "metrics": {
     "buttonHeight": 44,
     "pagePadding": [16, 24, 20, 120],
-    "panelPadding": 14
+    "panelPadding": 14,
+    "popoverWidth": 280,
+    "popoverMaxHeight": 440,
+    "colorLabelWidth": 84
   },
   "radii": { "panel": 6, "button": 14, "chip": 2 },
   "motion": {
@@ -444,11 +457,12 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 
 - 颜色只接受 `#RRGGBB` / `#AARRGGBB`
 - `extends` 存在时，`colors` 可只写要覆盖的键；其余颜色、尺寸、圆角、动效、图标与
-  资源继承基础主题。没有 `extends` 时 18 个基础颜色必填
+  资源继承基础主题。没有 `extends` 时 18 个基础颜色必填；`icon` 可选，缺失时由 `label` 派生
 - `mode` 只接受「日间」或「夜间」；没有该字段或值为空时按「日间」处理，其他值整包
   拒绝
 - `metrics` 的键与 `AppMetrics` 同名；`pagePadding` / `wellPadding` 用
-  `[left, top, right, bottom]` 四元数组，其他键用数字
+  `[left, top, right, bottom]` 四元数组，其他键用数字；`popoverWidth` /
+  `popoverMaxHeight` / `colorLabelWidth` 也在这里覆盖
 - `radii` 支持 `panel` / `button` / `field` / `dialog` / `thumb` / `chip` /
   `segment` / `badge`，未写的分类回落到 `radius`
 - `motion` 的时长单位是毫秒；曲线名见 `palette_theme.dart` 的 `_parseCurve`
@@ -482,8 +496,8 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - 导入：设置页「导入」选择 `.tooltheme`，或「新建」粘贴 JSON
 - 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」；保存失败时保留提示
 - 删除：只允许删除自定义主题；删除当前主题会回到当前默认模式解析
-- 状态写在 `<support>/themes.json`：`{ version: 5, mode, selected, quickButton, overrides: { <主题 id>: { accent: { enabled, color }, text: { enabled, color } } }, custom: [{ palette, resources }…] }`；
-  兼容 v4 的 `accents`、v2 的纯 palette 条目与 v1 的 `current` 字段
+- 状态写在 `<support>/themes.json`：`{ version: 6, mode, selected, quickButton, overrides: { <主题 id>: { accent: { enabled, color }, text: { enabled, color }, roles: { <角色>: #RRGGBB } } }, custom: [{ palette, resources }…] }`；
+  兼容 v5 的 `text`、v4 的 `accents`、v2 的纯 palette 条目与 v1 的 `current` 字段
 
 ## 8. 新增主题时的检查清单
 
@@ -506,7 +520,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 3. 卡片用 `PixelPanel`，输入框用 `PixelTextField`，按钮用 `PixelButton`
 4. 列表行用 `PixelListRow`（面板内连续行加 `PixelListTile`）
 5. 对话框 / 底部动作表 / 轻提示分别用 `showPixelDialog` / `showPixelActionSheet` /
-   `showPixelToast`
+   `showPixelToast`；贴着控件弹出的小面板用 `showPixelPopover`，不要另写居中对话框
 6. 功能层统一 `import '../../ui/ui.dart';`，不直接 import 子目录
 7. 需要新视觉结构时先扩展 `ui/primitives` / `ui/components`，再在页面组合
 8. 需要「在固定位置追加功能」时加插槽，不要改页面源码里的固定动作

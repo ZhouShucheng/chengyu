@@ -76,7 +76,7 @@ class PixelListRow extends StatelessWidget {
                 SizedBox(height: t.metrics.xs / 2),
                 Text(
                   subtitle!,
-                  style: t.type.caption.copyWith(color: t.colors.muted),
+                  style: t.type.caption,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

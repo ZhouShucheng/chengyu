@@ -140,11 +140,11 @@ void main() {
     expect(modeSegmented().selected, AppThemeMode.day.index);
     theme.dispose();
   });
-  testWidgets('主题色默认关闭，开启后可选择预设并恢复默认', (tester) async {
+  testWidgets('主题色默认关闭，开启后可在浮层里选预设并恢复默认', (tester) async {
     final controller = await pumpPage(tester);
 
     expect(find.text('主题色'), findsOneWidget);
-    final toggle = find.text('启用自定义强调色');
+    final toggle = find.text('强调色');
     await tester.ensureVisible(toggle);
     await tester.pumpAndSettle();
     expect(find.text('预设'), findsNothing);
@@ -152,18 +152,17 @@ void main() {
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(controller.accentStateFor('light').enabled, isTrue);
+    expect(find.text('预设'), findsNothing);
+
+    await tester.tap(find.widgetWithText(PixelButton, '选择').first);
+    await tester.pumpAndSettle();
     expect(find.text('预设'), findsOneWidget);
-    expect(find.text('默认'), findsOneWidget);
     expect(find.text('珊瑚'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('珊瑚'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('珊瑚'));
     await tester.pumpAndSettle();
     expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
 
-    await tester.ensureVisible(find.text('恢复默认'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('恢复默认'));
     await tester.pumpAndSettle();
     expect(controller.accentStateFor('light').enabled, isFalse);
@@ -172,27 +171,27 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('字体色默认关闭，开启后可选择高对比并恢复默认', (tester) async {
+  testWidgets('字体色默认关闭，开启后可在浮层里选高对比并恢复默认', (tester) async {
     final controller = await pumpPage(tester);
 
     expect(find.text('字体色'), findsOneWidget);
-    final toggle = find.text('启用自定义字体色');
+    final toggle = find.text('字体色');
     await tester.ensureVisible(toggle);
     await tester.pumpAndSettle();
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(controller.textStateFor('light').enabled, isTrue);
+    expect(find.text('高对比'), findsNothing);
+
+    await tester.tap(find.widgetWithText(PixelButton, '选择').first);
+    await tester.pumpAndSettle();
     expect(find.text('高对比'), findsOneWidget);
     expect(find.text('柔和'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('高对比'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('高对比'));
     await tester.pumpAndSettle();
     expect(controller.current.tokens.colors.text.toARGB32(), 0xFF000000);
 
-    await tester.ensureVisible(find.text('恢复默认'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('恢复默认'));
     await tester.pumpAndSettle();
     expect(controller.textStateFor('light').enabled, isFalse);
@@ -200,7 +199,7 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('字体色低对比度时可以自动调整到可读', (tester) async {
+  testWidgets('字体色低对比度时在浮层里自动调整到可读', (tester) async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);
     await controller.init();
@@ -224,7 +223,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.widgetWithText(PixelButton, '选择').first);
+    await tester.pumpAndSettle();
     expect(find.text('与背景对比度偏低'), findsOneWidget);
+
     await tester.ensureVisible(find.text('自动调整到可读'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('自动调整到可读'));
@@ -237,6 +239,37 @@ void main() {
     expect(controller.current.tokens.colors.text.toARGB32(), isNot(0xFFFFFFFF));
     expect(find.text('与背景对比度偏低'), findsNothing);
 
+    controller.dispose();
+  });
+
+  testWidgets('分级颜色只改对应级别', (tester) async {
+    final controller = await pumpPage(tester);
+    await tester.ensureVisible(find.text('字体色'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('字体色'));
+    await tester.pumpAndSettle();
+
+    final label = find.text('区块标题').first;
+    await tester.ensureVisible(label);
+    await tester.pumpAndSettle();
+    final row = find.ancestor(of: label, matching: find.byType(Row)).first;
+    await tester.tap(
+      find.descendant(
+        of: row,
+        matching: find.widgetWithText(PixelButton, '选择'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '#B71C1C');
+    await tester.pump();
+
+    final tokens = controller.themeFor(Brightness.light).tokens;
+    expect(tokens.type.heading.color?.toARGB32(), 0xFFB71C1C);
+    expect(tokens.type.body.color?.toARGB32(), 0xFF1B1C1E);
+
+    await tester.tap(find.byKey(const ValueKey('color-popover-close')));
+    await tester.pumpAndSettle();
     controller.dispose();
   });
 

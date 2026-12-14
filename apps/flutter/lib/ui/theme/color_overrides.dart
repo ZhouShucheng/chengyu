@@ -78,9 +78,13 @@ Color ensureContrast(Color color, Color background, double minRatio) {
   return result;
 }
 
-/// 字体色自动调整：在所有背景上至少保持 4.5:1。
-Color autoReadableText(Color color, Iterable<Color> backgrounds) {
-  if (backgrounds.isEmpty || contrastAgainst(color, backgrounds) >= 4.5) {
+/// 把颜色朝黑或白推到在所有背景上达到 [minRatio]。
+Color autoReadableColor(
+  Color color,
+  Iterable<Color> backgrounds, {
+  double minRatio = 4.5,
+}) {
+  if (backgrounds.isEmpty || contrastAgainst(color, backgrounds) >= minRatio) {
     return color;
   }
   final hsl = HSLColor.fromColor(color);
@@ -93,10 +97,14 @@ Color autoReadableText(Color color, Iterable<Color> backgrounds) {
   var result = color;
   for (var i = 0; i < 24; i += 1) {
     result = Color.lerp(result, target, 0.15)!;
-    if (contrastAgainst(result, backgrounds) >= 4.5) break;
+    if (contrastAgainst(result, backgrounds) >= minRatio) break;
   }
   return result;
 }
+
+/// 字体色自动调整：在所有背景上至少保持 4.5:1。
+Color autoReadableText(Color color, Iterable<Color> backgrounds) =>
+    autoReadableColor(color, backgrounds, minRatio: 4.5);
 
 /// 「高对比」预设：亮底用黑、暗底用白。
 Color highContrastText(Color background) => background.computeLuminance() > 0.5

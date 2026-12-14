@@ -68,10 +68,21 @@ class ThemeOverrides {
   const ThemeOverrides({
     this.accent = const ThemeColorState(enabled: false),
     this.text = const ThemeColorState(enabled: false),
+    this.roles = const {},
   });
 
   final ThemeColorState accent;
   final ThemeColorState text;
+
+  /// 单独覆盖的颜色角色；未设置的角色跟随整体或主题原色。
+  final Map<TextColorRole, Color> roles;
+
+  bool get isEmpty =>
+      !accent.enabled &&
+      accent.color == null &&
+      !text.enabled &&
+      text.color == null &&
+      roles.isEmpty;
 }
 
 /// 主题列表、默认模式、当前选择与 `.tooltheme` 导入 / 导出。
@@ -186,11 +197,32 @@ class ThemeController extends ChangeNotifier {
               final id = '$key'.trim();
               if (id.isEmpty) return;
               final accent = parseState(value['accent']);
-              final text = parseState(value['text']);
-              if (accent == null && text == null) return;
+              var text = parseState(value['text']);
+              final roles = <TextColorRole, Color>{};
+              final rawRoles = value['roles'];
+              if (rawRoles is Map) {
+                rawRoles.forEach((roleKey, roleValue) {
+                  TextColorRole? role;
+                  for (final item in TextColorRole.values) {
+                    if (item.name == '$roleKey') {
+                      role = item;
+                      break;
+                    }
+                  }
+                  if (role == null || roleValue is! String) return;
+                  final color = parseHexColor(roleValue);
+                  if (color != null) roles[role] = color;
+                });
+              }
+              // 旧数据只有 text 时 roles 为空；只有分级颜色时自动打开字体色。
+              text ??= roles.isEmpty
+                  ? null
+                  : const ThemeColorState(enabled: true);
+              if (accent == null && text == null && roles.isEmpty) return;
               _overrides[id] = ThemeOverrides(
                 accent: accent ?? const ThemeColorState(enabled: false),
                 text: text ?? const ThemeColorState(enabled: false),
+                roles: roles,
               );
             });
           } else {
@@ -258,6 +290,16 @@ class ThemeController extends ChangeNotifier {
   ThemeColorState textStateFor(String id) =>
       (_overrides[id] ?? _emptyOverrides).text;
 
+  /// 某个主题单独覆盖的颜色角色；总开关关闭时仍保留这些值。
+  Map<TextColorRole, Color> textRoleOverridesFor(String id) =>
+      Map.unmodifiable((_overrides[id] ?? _emptyOverrides).roles);
+
+  /// 当前实际生效的分级颜色；总开关关闭或该角色未设置时返回 null。
+  Color? textRoleOverrideFor(String id, TextColorRole role) {
+    if (!textStateFor(id).enabled) return null;
+    return (_overrides[id] ?? _emptyOverrides).roles[role];
+  }
+
   /// 当前实际生效的覆盖色；null 表示使用主题原色。
   Color? accentOverrideFor(String id) {
     final state = accentStateFor(id);
@@ -272,7 +314,7 @@ class ThemeController extends ChangeNotifier {
   Future<void> setAccentEnabled(String id, bool enabled) async {
     final current = accentStateFor(id);
     if (current.enabled == enabled) return;
-    await _setOverride(
+    await _applyOverride(
       id,
       accent: ThemeColorState(enabled: enabled, color: current.color),
     );
@@ -284,7 +326,7 @@ class ThemeController extends ChangeNotifier {
     if (current.enabled && current.color?.toARGB32() == color.toARGB32()) {
       return;
     }
-    await _setOverride(
+    await _applyOverride(
       id,
       accent: ThemeColorState(enabled: true, color: color),
     );
@@ -292,49 +334,142 @@ class ThemeController extends ChangeNotifier {
 
   /// 回到主题原色：删除强调色覆盖并关闭开关。
   Future<void> resetAccent(String id) =>
-      _setOverride(id, accent: const ThemeColorState(enabled: false));
+      _applyOverride(id, accent: const ThemeColorState(enabled: false));
 
   Future<void> setTextEnabled(String id, bool enabled) async {
     final current = textStateFor(id);
     if (current.enabled == enabled) return;
-    await _setOverride(
+    await _applyOverride(
       id,
       text: ThemeColorState(enabled: enabled, color: current.color),
     );
   }
 
-  /// 字体色只覆盖主文字色；label / muted / disabled 由 token 层派生。
+  /// 整体字体色；label / muted / disabled 由 token 层派生。
   Future<void> setTextColor(String id, Color color) async {
     final current = textStateFor(id);
     if (current.enabled && current.color?.toARGB32() == color.toARGB32()) {
       return;
     }
-    await _setOverride(id, text: ThemeColorState(enabled: true, color: color));
+    await _applyOverride(
+      id,
+      text: ThemeColorState(enabled: true, color: color),
+    );
   }
 
-  Future<void> resetText(String id) =>
-      _setOverride(id, text: const ThemeColorState(enabled: false));
+  /// 恢复全部字体色：整体色、分级颜色与总开关一起清除。
+  Future<void> resetText(String id) => _applyOverride(
+    id,
+    text: const ThemeColorState(enabled: false),
+    textRoles: const {},
+  );
 
-  Future<void> _setOverride(
+  /// 单独覆盖某一级；选色即打开「字体色」总开关。
+  Future<void> setTextRoleColor(
+    String id,
+    TextColorRole role,
+    Color color,
+  ) async {
+    final current = _overrides[id] ?? _emptyOverrides;
+    if (current.text.enabled &&
+        current.roles[role]?.toARGB32() == color.toARGB32()) {
+      return;
+    }
+    await _applyOverride(
+      id,
+      text: current.text.enabled
+          ? current.text
+          : ThemeColorState(enabled: true, color: current.text.color),
+      textRoles: {...current.roles, role: color},
+    );
+  }
+
+  /// 让某一级回到「跟随整体」，保留其他分级与整体色。
+  Future<void> resetTextRole(String id, TextColorRole role) async {
+    final current = _overrides[id] ?? _emptyOverrides;
+    if (!current.roles.containsKey(role)) return;
+    final roles = Map<TextColorRole, Color>.from(current.roles)..remove(role);
+    await _applyOverride(id, textRoles: roles);
+  }
+
+  // 取色浮层实时预览：先只改内存并通知，关闭时由 commitColorPreview 一次性落盘。
+
+  void previewAccentColor(String id, Color color) => unawaited(
+    _applyOverride(
+      id,
+      accent: ThemeColorState(enabled: true, color: color),
+      persist: false,
+    ),
+  );
+
+  void previewTextColor(String id, Color color) => unawaited(
+    _applyOverride(
+      id,
+      text: ThemeColorState(enabled: true, color: color),
+      persist: false,
+    ),
+  );
+
+  void previewTextRoleColor(String id, TextColorRole role, Color color) {
+    final current = _overrides[id] ?? _emptyOverrides;
+    unawaited(
+      _applyOverride(
+        id,
+        text: current.text.enabled
+            ? current.text
+            : ThemeColorState(enabled: true, color: current.text.color),
+        textRoles: {...current.roles, role: color},
+        persist: false,
+      ),
+    );
+  }
+
+  void previewResetAccent(String id) => unawaited(
+    _applyOverride(
+      id,
+      accent: const ThemeColorState(enabled: false),
+      persist: false,
+    ),
+  );
+
+  void previewResetText(String id) => unawaited(
+    _applyOverride(
+      id,
+      text: const ThemeColorState(enabled: false),
+      textRoles: const {},
+      persist: false,
+    ),
+  );
+
+  void previewResetTextRole(String id, TextColorRole role) {
+    final current = _overrides[id] ?? _emptyOverrides;
+    final roles = Map<TextColorRole, Color>.from(current.roles)..remove(role);
+    unawaited(_applyOverride(id, textRoles: roles, persist: false));
+  }
+
+  Future<void> commitColorPreview() => _persist();
+
+  Future<void> _applyOverride(
     String id, {
     ThemeColorState? accent,
     ThemeColorState? text,
+    Map<TextColorRole, Color>? textRoles,
+    bool persist = true,
   }) async {
     final current = _overrides[id] ?? _emptyOverrides;
     final next = ThemeOverrides(
       accent: accent ?? current.accent,
       text: text ?? current.text,
+      roles: textRoles ?? current.roles,
     );
-    final hasAccent = next.accent.enabled || next.accent.color != null;
-    final hasText = next.text.enabled || next.text.color != null;
-    if (!hasAccent && !hasText) {
+    if (next.isEmpty) {
       if (_overrides.remove(id) == null) return;
     } else {
       _overrides[id] = next;
     }
     _rebuildThemes();
     notifyListeners();
-    await _persist();
+    if (persist) await _persist();
   }
 
   /// 显式选择一个主题（内置或自定义），覆盖默认日夜主题。
@@ -689,6 +824,7 @@ class ThemeController extends ChangeNotifier {
     text: palette.text,
     muted: palette.muted,
     label: palette.label,
+    icon: palette.icon,
     field: palette.field,
     fieldDot: palette.fieldDot,
     focus: palette.focus,
@@ -883,12 +1019,16 @@ class ThemeController extends ChangeNotifier {
     if (theme is! PaletteTheme) return theme;
     final accent = accentOverrideFor(theme.id);
     final text = textOverrideFor(theme.id);
-    if (accent == null && text == null) return theme;
+    final roles = textStateFor(theme.id).enabled
+        ? textRoleOverridesFor(theme.id)
+        : const <TextColorRole, Color>{};
+    if (accent == null && text == null && roles.isEmpty) return theme;
     return PaletteTheme(
       theme.palette,
       resources: theme.resources,
       accentOverride: accent,
       textOverride: text,
+      textRoleOverrides: roles,
     );
   }
 
@@ -907,16 +1047,13 @@ class ThemeController extends ChangeNotifier {
       await files.writeText(
         await _statePath(),
         jsonEncode({
-          'version': 5,
+          'version': 6,
           'mode': _mode.name,
           'selected': _selectedId,
           'quickButton': _quickButtonVisible,
           'overrides': {
             for (final entry in _overrides.entries)
-              if (entry.value.accent.enabled ||
-                  entry.value.accent.color != null ||
-                  entry.value.text.enabled ||
-                  entry.value.text.color != null)
+              if (!entry.value.isEmpty)
                 entry.key: {
                   if (entry.value.accent.enabled ||
                       entry.value.accent.color != null)
@@ -931,6 +1068,11 @@ class ThemeController extends ChangeNotifier {
                       'enabled': entry.value.text.enabled,
                       if (entry.value.text.color != null)
                         'color': colorHex(entry.value.text.color!),
+                    },
+                  if (entry.value.roles.isNotEmpty)
+                    'roles': {
+                      for (final role in entry.value.roles.entries)
+                        role.key.name: colorHex(role.value),
                     },
                 },
           },

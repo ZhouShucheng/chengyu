@@ -2,32 +2,197 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../primitives/pixel_color_option.dart';
 import '../primitives/pixel_controls.dart';
+import '../primitives/pixel_icon.dart';
+import '../primitives/pixel_panel.dart';
 import '../theme/color_overrides.dart';
 import '../theme/app_theme.dart';
-import 'pixel_dialog.dart';
+import 'pixel_popover.dart';
 
-/// 主题色取色器：色相条 + 饱和度 / 明度面板 + 十六进制输入。
+/// 贴着「选择」按钮弹出的取色器。
 ///
-/// 渐变色属于「内容色」，不随主题令牌变化；容器、文字、间距仍只读 [AppTheme]。
-Future<Color?> showPixelColorPicker(
-  BuildContext context, {
+/// 拖动即通过 [onChanged] 实时预览；关闭后由调用方一次性落盘。
+/// 浮层本身不遮挡当前页，方便一边调一边看效果。
+Future<void> showPixelColorPopover({
+  required BuildContext context,
+  required GlobalKey anchorKey,
+  required String title,
   required Color initial,
-}) {
+  required ValueChanged<Color> onChanged,
+  List<ColorPreset> presets = const [],
+  VoidCallback? onReset,
+  String resetLabel = '恢复默认',
+  Iterable<Color> backgrounds = const [],
+  double minContrast = 4.5,
+}) async {
   final value = ValueNotifier<Color>(initial);
-  return showPixelDialog<Color>(
-    context: context,
-    title: '选择主题色',
-    body: (_) => PixelColorPicker(value: value),
-    actions: [
-      const PixelDialogAction<Color>(label: '取消'),
-      PixelDialogAction<Color>(
-        label: '确定',
-        primary: true,
-        resolve: () => value.value,
+  void notify() => onChanged(value.value);
+  value.addListener(notify);
+  try {
+    await showPixelPopover<void>(
+      context: context,
+      anchorKey: anchorKey,
+      barrierLabel: title,
+      builder: (popoverContext) => _ColorPopover(
+        title: title,
+        value: value,
+        presets: presets,
+        onReset: onReset,
+        resetLabel: resetLabel,
+        backgrounds: backgrounds,
+        minContrast: minContrast,
       ),
-    ],
-  ).whenComplete(value.dispose);
+    );
+  } finally {
+    value.removeListener(notify);
+    value.dispose();
+  }
+}
+
+class _ColorPopover extends StatelessWidget {
+  const _ColorPopover({
+    required this.title,
+    required this.value,
+    required this.presets,
+    required this.onReset,
+    required this.resetLabel,
+    required this.backgrounds,
+    required this.minContrast,
+  });
+
+  final String title;
+  final ValueNotifier<Color> value;
+  final List<ColorPreset> presets;
+  final VoidCallback? onReset;
+  final String resetLabel;
+  final Iterable<Color> backgrounds;
+  final double minContrast;
+
+  void _close(BuildContext context) => Navigator.of(context).pop();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return PixelPanel(
+      key: const ValueKey('color-popover'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(title, style: t.type.label)),
+              Semantics(
+                button: true,
+                label: '关闭',
+                child: GestureDetector(
+                  key: const ValueKey('color-popover-close'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _close(context),
+                  child: Padding(
+                    padding: EdgeInsets.all(t.metrics.xs),
+                    child: PixelIcon(
+                      t.icons.close,
+                      size: t.metrics.iconSmall,
+                      color: t.colors.icon,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: t.metrics.sm),
+          Flexible(
+            child: SingleChildScrollView(
+              child: ValueListenableBuilder<Color>(
+                valueListenable: value,
+                builder: (context, color, _) {
+                  final low = contrastAgainst(color, backgrounds) < minContrast;
+                  final fixed = low
+                      ? autoReadableColor(
+                          color,
+                          backgrounds,
+                          minRatio: minContrast,
+                        )
+                      : null;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (presets.isNotEmpty) ...[
+                        Text('预设', style: t.type.label),
+                        SizedBox(height: t.metrics.sm),
+                        Wrap(
+                          spacing: t.metrics.sm,
+                          runSpacing: t.metrics.sm,
+                          children: [
+                            for (final preset in presets)
+                              PixelColorOption(
+                                color: preset.color,
+                                label: preset.label,
+                                selected:
+                                    color.toARGB32() == preset.color.toARGB32(),
+                                onTap: () => value.value = preset.color,
+                              ),
+                          ],
+                        ),
+                        SizedBox(height: t.metrics.md),
+                      ],
+                      PixelColorPicker(value: value),
+                      if (low) ...[
+                        SizedBox(height: t.metrics.sm),
+                        Text(
+                          '与背景对比度偏低',
+                          style: t.type.caption.copyWith(
+                            color: t.colors.danger,
+                          ),
+                        ),
+                        if (fixed != null) ...[
+                          SizedBox(height: t.metrics.xs),
+                          PixelButton(
+                            label: '自动调整到可读',
+                            primary: true,
+                            expanded: true,
+                            onTap: () => value.value = fixed,
+                          ),
+                        ],
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+          SizedBox(height: t.metrics.sm),
+          Row(
+            children: [
+              if (onReset != null) ...[
+                Expanded(
+                  child: PixelButton(
+                    label: resetLabel,
+                    onTap: () {
+                      onReset!.call();
+                      _close(context);
+                    },
+                  ),
+                ),
+                SizedBox(width: t.metrics.sm),
+              ],
+              Expanded(
+                child: PixelButton(
+                  label: '完成',
+                  primary: true,
+                  expanded: true,
+                  onTap: () => _close(context),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class PixelColorPicker extends StatefulWidget {
@@ -48,12 +213,24 @@ class _PixelColorPickerState extends State<PixelColorPicker> {
     super.initState();
     _hsv = HSVColor.fromColor(widget.value.value);
     _hex = TextEditingController(text: colorHex(_hsv.toColor()));
+    widget.value.addListener(_syncExternal);
   }
 
   @override
   void dispose() {
+    widget.value.removeListener(_syncExternal);
     _hex.dispose();
     super.dispose();
+  }
+
+  /// 预设 / 自动调整等外部改色也要同步面板和十六进制输入。
+  void _syncExternal() {
+    final color = widget.value.value;
+    if (!mounted || color.toARGB32() == _hsv.toColor().toARGB32()) return;
+    setState(() {
+      _hsv = HSVColor.fromColor(color);
+      _hex.text = colorHex(color);
+    });
   }
 
   void _emit(HSVColor hsv, {bool syncHex = true}) {

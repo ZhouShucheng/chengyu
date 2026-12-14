@@ -59,7 +59,7 @@ class PixelSegmented extends StatelessWidget {
                         size: t.metrics.iconSmall,
                         color: index == selected
                             ? t.colors.text
-                            : t.colors.label,
+                            : t.colors.icon,
                       ),
                       SizedBox(width: t.metrics.iconGap),
                       Text(
@@ -103,6 +103,9 @@ class PixelActionButton extends StatelessWidget {
     final foreground = enabled
         ? (primary ? t.colors.onAccent : t.colors.label)
         : t.colors.disabled;
+    final iconForeground = enabled
+        ? (primary ? t.colors.onAccent : t.colors.icon)
+        : t.colors.disabled;
     return Opacity(
       opacity: enabled ? 1 : t.metrics.disabledOpacity,
       child: GestureDetector(
@@ -124,7 +127,7 @@ class PixelActionButton extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              PixelIcon(icon, size: t.metrics.icon, color: foreground),
+              PixelIcon(icon, size: t.metrics.icon, color: iconForeground),
               SizedBox(height: t.metrics.xs),
               Text(label, style: t.type.button.copyWith(color: foreground)),
             ],
@@ -269,7 +272,7 @@ class PixelSelect extends StatelessWidget {
             PixelIcon(
               t.icons.expandMore,
               size: t.metrics.icon,
-              color: t.colors.label,
+              color: t.colors.icon,
             ),
           ],
         ),
@@ -381,7 +384,9 @@ class PixelField extends StatelessWidget {
               child: Text(
                 obscure ? '••••••••' : value,
                 style: t.type.body.copyWith(
-                  color: value.isEmpty ? t.colors.muted : t.colors.text,
+                  color: value.isEmpty
+                      ? t.colors.muted
+                      : t.type.body.color ?? t.colors.text,
                 ),
               ),
             ),

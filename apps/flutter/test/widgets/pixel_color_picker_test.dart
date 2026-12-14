@@ -23,6 +23,17 @@ void main() {
     expect(value.value.toARGB32(), 0xFFD97757);
   });
 
+  testWidgets('外部改色会同步到取色器', (tester) async {
+    final value = ValueNotifier<Color>(const Color(0xFF4D6BFE));
+    addTearDown(value.dispose);
+    await pump(tester, PixelColorPicker(value: value));
+
+    value.value = const Color(0xFFD97757);
+    await tester.pump();
+
+    expect(find.text('#D97757'), findsOneWidget);
+  });
+
   testWidgets('拖动饱和度 / 明度面板会改变颜色', (tester) async {
     final value = ValueNotifier<Color>(const Color(0xFF4D6BFE));
     addTearDown(value.dispose);
@@ -38,32 +49,62 @@ void main() {
     expect(value.value.toARGB32(), isNot(0xFF4D6BFE));
   });
 
-  testWidgets('取色器对话框确定后带回颜色', (tester) async {
-    Color? result;
+  testWidgets('取色浮层贴着按钮弹出，实时回传颜色且当前页仍可见', (tester) async {
+    Color? changed;
+    final anchor = GlobalKey();
     await pump(
       tester,
-      Builder(
-        builder: (context) => PixelButton(
-          label: '打开',
-          onTap: () async {
-            result = await showPixelColorPicker(
-              context,
-              initial: const Color(0xFF4D6BFE),
-            );
-          },
-        ),
+      Column(
+        children: [
+          const Text('页面标题'),
+          KeyedSubtree(
+            key: anchor,
+            child: Builder(
+              builder: (context) => PixelButton(
+                label: '打开',
+                onTap: () async {
+                  await showPixelColorPopover(
+                    context: context,
+                    anchorKey: anchor,
+                    title: '强调色',
+                    initial: const Color(0xFF4D6BFE),
+                    onChanged: (color) => changed = color,
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
       ),
     );
 
+    final anchorRect = tester.getRect(find.byKey(anchor));
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
-    expect(find.text('选择主题色'), findsOneWidget);
+
+    expect(find.text('强调色'), findsOneWidget);
+    expect(find.text('页面标题'), findsOneWidget);
+
+    final popoverRect = tester.getRect(
+      find.byKey(const ValueKey('color-popover')),
+    );
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(popoverRect.width, lessThan(screen.width));
+    expect(popoverRect.height, lessThan(screen.height));
+    expect(popoverRect.left, lessThanOrEqualTo(anchorRect.right));
+    expect(popoverRect.right, greaterThanOrEqualTo(anchorRect.left));
+    expect(
+      popoverRect.top >= anchorRect.bottom ||
+          popoverRect.bottom <= anchorRect.top,
+      isTrue,
+    );
 
     await tester.enterText(find.byType(TextField), '#D97757');
-    await tester.tap(find.text('确定'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    expect(changed?.toARGB32(), 0xFFD97757);
 
-    expect(result?.toARGB32(), 0xFFD97757);
-    expect(find.text('选择主题色'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('color-popover-close')));
+    await tester.pumpAndSettle();
+    expect(find.text('强调色'), findsNothing);
   });
 }

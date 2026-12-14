@@ -6,7 +6,9 @@ import 'package:archive/archive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
+import 'package:toolbox_app/ui/theme/theme_color_role.dart';
 import 'package:toolbox_app/ui/theme/themes/palette_theme.dart';
+import 'package:toolbox_app/ui/theme/themes/registry.dart';
 import 'package:toolbox_app/features/themes/theme_controller.dart';
 
 void main() {
@@ -653,7 +655,7 @@ void main() {
     controller.dispose();
   });
 
-  test('v4 accents 会迁移到 v5 overrides', () async {
+  test('v4 accents 会迁移到 v6 overrides', () async {
     final files = _MemoryFiles();
     files.files['/tmp/themes/themes.json'] = jsonEncode({
       'version': 4,
@@ -670,7 +672,7 @@ void main() {
 
     await controller.setQuickButtonVisible(false);
     final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 5);
+    expect(raw['version'], 6);
     expect(raw['overrides']['light']['accent']['color'], '#D97757');
     expect(raw['overrides']['light']['text'], isNull);
     controller.dispose();
@@ -702,6 +704,146 @@ void main() {
     await controller.uninstall('test-theme');
     expect(controller.textStateFor('test-theme').enabled, isFalse);
     expect(controller.textStateFor('test-theme').color, isNull);
+    controller.dispose();
+  });
+
+  test('分级颜色按角色独立覆盖并在重启后恢复', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.setAccentColor('light', const Color(0xFFD97757));
+    await controller.setTextColor('light', const Color(0xFF1B5E20));
+    await controller.setTextRoleColor(
+      'light',
+      TextColorRole.heading,
+      const Color(0xFFB71C1C),
+    );
+    await controller.setTextRoleColor(
+      'light',
+      TextColorRole.icon,
+      const Color(0xFF1565C0),
+    );
+    await controller.setTextRoleColor(
+      'light',
+      TextColorRole.micro,
+      const Color(0xFF6A1B9A),
+    );
+
+    final tokens = controller.themeFor(Brightness.light).tokens;
+    expect(tokens.type.heading.color?.toARGB32(), 0xFFB71C1C);
+    expect(tokens.type.body.color?.toARGB32(), 0xFF1B5E20);
+    expect(tokens.type.caption.color, isNot(const Color(0xFFB71C1C)));
+    expect(tokens.colors.icon.toARGB32(), 0xFF1565C0);
+    expect(tokens.type.micro.color?.toARGB32(), 0xFF6A1B9A);
+    // 深色主题不受影响。
+    expect(
+      controller.themeFor(Brightness.dark).tokens.colors.icon.toARGB32(),
+      isNot(0xFF1565C0),
+    );
+
+    final reloaded = ThemeController(files: files);
+    await reloaded.init();
+    final restored = reloaded.themeFor(Brightness.light).tokens;
+    expect(restored.type.heading.color?.toARGB32(), 0xFFB71C1C);
+    expect(restored.colors.icon.toARGB32(), 0xFF1565C0);
+    expect(restored.type.micro.color?.toARGB32(), 0xFF6A1B9A);
+    expect(reloaded.textRoleOverridesFor('light').length, 3);
+
+    final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
+    expect(raw['version'], 6);
+    expect((raw['overrides']['light']['roles'] as Map)['heading'], '#B71C1C');
+
+    controller.dispose();
+    reloaded.dispose();
+  });
+
+  test('字体色总开关关闭时分级颜色失效但保留，单级恢复不影响其他级', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.setTextRoleColor(
+      'light',
+      TextColorRole.heading,
+      const Color(0xFFB71C1C),
+    );
+    await controller.setTextRoleColor(
+      'light',
+      TextColorRole.body,
+      const Color(0xFF1B5E20),
+    );
+
+    await controller.setTextEnabled('light', false);
+    expect(
+      controller.themeFor(Brightness.light).tokens.type.heading.color,
+      deepseekLightPalette.text,
+    );
+    expect(controller.textRoleOverridesFor('light').length, 2);
+
+    await controller.setTextEnabled('light', true);
+    expect(
+      controller.themeFor(Brightness.light).tokens.type.heading.color,
+      const Color(0xFFB71C1C),
+    );
+
+    await controller.resetTextRole('light', TextColorRole.heading);
+    expect(controller.textRoleOverridesFor('light').length, 1);
+    expect(
+      controller.themeFor(Brightness.light).tokens.type.heading.color,
+      deepseekLightPalette.text,
+    );
+    expect(
+      controller.themeFor(Brightness.light).tokens.type.body.color,
+      const Color(0xFF1B5E20),
+    );
+
+    await controller.resetText('light');
+    expect(controller.textRoleOverridesFor('light'), isEmpty);
+    expect(controller.textStateFor('light').enabled, isFalse);
+    controller.dispose();
+  });
+
+  test('实时预览只在 commit 后落盘', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    final path = '/tmp/themes/themes.json';
+
+    controller.previewTextRoleColor(
+      'light',
+      TextColorRole.display,
+      const Color(0xFF9C27B0),
+    );
+    expect(files.files[path], isNull);
+    expect(
+      controller.themeFor(Brightness.light).tokens.type.display.color,
+      const Color(0xFF9C27B0),
+    );
+
+    await controller.commitColorPreview();
+    expect(files.files[path], isNotNull);
+    final raw = jsonDecode(files.files[path]!) as Map;
+    expect((raw['overrides']['light']['roles'] as Map)['display'], '#9C27B0');
+    controller.dispose();
+  });
+
+  test('主题包可选 colors.icon 可导入导出', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    final palette = Map<String, dynamic>.from(_paletteJson)
+      ..['id'] = 'icon-theme'
+      ..['name'] = '图标色主题'
+      ..['colors'] = {...(_paletteJson['colors'] as Map), 'icon': '#123456'};
+    final result = await controller.installJson(jsonEncode(palette));
+    expect(result.success, isTrue);
+    expect(controller.current.tokens.colors.icon.toARGB32(), 0xFF123456);
+
+    final archive = ZipDecoder().decodeBytes(await controller.exportBytes());
+    final themeFile = archive.files.firstWhere(
+      (file) => file.name == 'theme.json',
+    );
+    final json = jsonDecode(utf8.decode(themeFile.content as List<int>)) as Map;
+    expect(json['colors']['icon'], '#123456');
     controller.dispose();
   });
 }

@@ -44,23 +44,24 @@
 
 ## 2. 决策树：这个样式该放哪
 
-| 新增的视觉属性                | token / 机制                                                                | 能否被 `.tooltheme` 改                         |
-| ----------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------- |
-| 颜色（任何用途）              | `AppColors` + `ThemePalette` 字段                                           | 能（补色板字段）                               |
-| 强调色上的文字 / 图标         | `colors.onAccent`（按亮度推导）                                             | 间接（随 `accent` 变）                         |
-| 用户主题色（强调色 / 字体色） | `ThemeController` 本地状态 + `PaletteTheme.accentOverride` / `textOverride` | 用户只能覆盖强调色与主文字色，不能改其他 token |
-| 字体族 / 整体字号             | `AppType` + `family` / `fontScale` / `font`                                 | 能；字体文件随主题包                           |
-| 文本角色（标题 / 正文…）      | `AppType` 五级：`display` / `heading` / `label` / `body` / `caption`        | 否：结构角色由代码统一                         |
-| 文字层级变体                  | `button` / `micro` 是 L4 / L5 变体，不新增级别                              | 只能整体 `fontScale` / `dense`                 |
-| 间距 / 控件高度 / 图标尺寸    | `AppMetrics` + `ThemePalette.metrics`                                       | 能（键与 `AppMetrics` 同名）                   |
-| 圆角 / 描边 / 硬投影          | `AppMetrics` + `radii` / `border` / `shadow`                                | 能（圆角可按组件分类）                         |
-| 底纹（棋盘格 / 圆角扁平）     | `AppPatterns` + `flat`                                                      | 能                                             |
-| 页面背景图                    | `patterns.page.image / svg` + `background` 资源                             | 能（位图或安全 SVG）                           |
-| 动效时长 / 曲线               | `AppMotion` + `ThemePalette.motion`                                         | 能                                             |
-| 背景星点动效                  | `ThemeTokens.backgroundMotion` + `PixelStarfield`                           | 能（数量 / 闪烁 / 漂移 / 颜色）                |
-| 图标                          | `ThemeTokens.icons` / `PixelIcon` / `icons` 映射                            | 能（Material / 位图 / 安全 SVG）               |
-| 系统栏 / 键盘 / 通知          | `material_theme.dart` / `TaskNotifier`                                      | 随主题自动；通知图标 artwork 固定              |
-| 布局、位置、层级              | 组件结构                                                                    | **禁止**由主题改变                             |
+| 新增的视觉属性                         | token / 机制                                                                                      | 能否被 `.tooltheme` 改                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| 颜色（任何用途）                       | `AppColors` + `ThemePalette` 字段                                                                 | 能（补色板字段）                                                       |
+| 强调色上的文字 / 图标                  | `colors.onAccent`（按亮度推导）                                                                   | 间接（随 `accent` 变）                                                 |
+| 用户主题色（强调色 / 字体色 / 图标色） | `ThemeController` 本地状态 + `PaletteTheme.accentOverride` / `textOverride` / `textRoleOverrides` | 用户按主题 id 覆盖强调色、整体色、七个分级色与图标色，不能改其他 token |
+| 字体族 / 整体字号                      | `AppType` + `family` / `fontScale` / `font`                                                       | 能；字体文件随主题包                                                   |
+| 文本角色（标题 / 正文…）               | `AppType` 五级：`display` / `heading` / `label` / `body` / `caption`                              | 否：结构角色由代码统一                                                 |
+| 文字层级变体                           | `button` / `micro` 是 L4 / L5 变体，不新增级别                                                    | 只能整体 `fontScale` / `dense`                                         |
+| 间距 / 控件高度 / 图标尺寸             | `AppMetrics` + `ThemePalette.metrics`                                                             | 能（键与 `AppMetrics` 同名）                                           |
+| 圆角 / 描边 / 硬投影                   | `AppMetrics` + `radii` / `border` / `shadow`                                                      | 能（圆角可按组件分类）                                                 |
+| 底纹（棋盘格 / 圆角扁平）              | `AppPatterns` + `flat`                                                                            | 能                                                                     |
+| 页面背景图                             | `patterns.page.image / svg` + `background` 资源                                                   | 能（位图或安全 SVG）                                                   |
+| 动效时长 / 曲线                        | `AppMotion` + `ThemePalette.motion`                                                               | 能                                                                     |
+| 背景星点动效                           | `ThemeTokens.backgroundMotion` + `PixelStarfield`                                                 | 能（数量 / 闪烁 / 漂移 / 颜色）                                        |
+| 图标                                   | `ThemeTokens.icons` / `PixelIcon` / `icons` 映射                                                  | 能（Material / 位图 / 安全 SVG）                                       |
+| 图标着色                               | `colors.icon`（缺省由 `label` 派生）/ `ThemePalette.icon`                                         | 能；用户还可单独覆盖                                                   |
+| 系统栏 / 键盘 / 通知                   | `material_theme.dart` / `TaskNotifier`                                                            | 随主题自动；通知图标 artwork 固定                                      |
+| 布局、位置、层级                       | 组件结构                                                                                          | **禁止**由主题改变                                                     |
 
 新增一类「上表未出现」的视觉属性时，先扩展本表并决定它属于 token 还是不可主题化，
 再写代码。文字级别的具体选取规则见 [`typography.md`](typography.md)。
@@ -181,7 +182,8 @@ flutter build web
 - [ ] 图标走 `t.icons` / `PixelIcon`，没有新增 `Icons.x`
 - [ ] 新资源（字体 / 背景 / 预览 / 图标，含 SVG）有导入、导出、重启恢复路径
 - [ ] 文字使用五级之一；没有 `copyWith(fontSize:)`、`TextStyle(...)` 或临时字重
-- [ ] 用户主题色只覆盖强调色 / 字体色体系；字体色的 label / muted / disabled 必须派生；导出主题包仍保持作者原色
+- [ ] 用户主题色只覆盖强调色 / 字体色体系；整体色的 label / muted / disabled 必须派生；分级颜色与图标色独立；导出主题包仍保持作者原色
+- [ ] 取色这类小面板用 `showPixelPopover` 贴在触发控件旁，不写居中对话框、不遮挡当前页
 - [ ] 背景动效只读 `t.backgroundMotion`；关闭系统动画时保持静态
 - [ ] 动效时长 / 曲线来自 `t.motion`，页面过渡用 `pixelRoute`
 - [ ] 文档的 token 表与实际字段一致

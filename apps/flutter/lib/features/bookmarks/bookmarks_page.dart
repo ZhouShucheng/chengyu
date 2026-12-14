@@ -760,7 +760,7 @@ class BookmarkTrashPage extends StatelessWidget {
                       icon: entry.node['type'] == 'folder'
                           ? context.tokens.icons.folder
                           : context.tokens.icons.bookmark,
-                      iconColor: t.colors.label,
+                      iconColor: t.colors.icon,
                       title: '${entry.node['title'] ?? '未命名'}',
                       subtitle: entry.deletedAt
                           .toLocal()

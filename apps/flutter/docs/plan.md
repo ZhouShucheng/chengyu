@@ -1,6 +1,6 @@
 # Flutter 执行计划
 
-> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`；文字五级层级见 `typography.md`）、主题四层能力（系统层 / 资源层 / 动效层 / 细粒度层：Material 明暗与系统栏、字体 / 背景 / 预览 / 图标（位图与 SVG）、motion、backgroundMotion、metrics / radii / icons / extends）、每主题独立的主题色覆盖（强调色 / 字体色，默认关闭、HSV 取色 + 预设、字体色自动派生与对比度保护、导出保持作者原色）、下载并发设置、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。剩余：真机回归、删除账号与级联清理。iOS / Web 分别在 Phase 6 / 7。
+> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`；文字五级层级见 `typography.md`）、主题四层能力（系统层 / 资源层 / 动效层 / 细粒度层：Material 明暗与系统栏、字体 / 背景 / 预览 / 图标（位图与 SVG）、motion、backgroundMotion、metrics / radii / icons / extends）、每主题独立的主题色覆盖（强调色、整体字体色与七个分级字体色 / 图标色，默认关闭、HSV 取色 + 预设、自动派生与对比度保护、导出保持作者原色）、下载并发设置、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。剩余：真机回归、删除账号与级联清理。iOS / Web 分别在 Phase 6 / 7。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标
@@ -97,7 +97,7 @@
 - 资源层：主题包可带字体 / 页面背景 / 预览图 / 图标（位图或安全 SVG）；图标通过 `ThemeIcons` 全量 token 化
 - 动效层：`motion` 控制页面 / 对话框 / 提示节奏，`backgroundMotion` 控制背景星点闪烁与漂移
 - 文字层级：`AppType` 固定五级（display / heading / label / body / caption）+ button / micro 变体；设置项用 L3、正文 / 值 / 列表标题用 L4、注释用 L5，规则见 `typography.md`
-- 主题色：每个主题独立的强调色 / 字体色覆盖（默认关闭、HSV 取色 + 预设、字体色派生 label / muted / disabled 并带对比度保护、导出保持作者原色），状态只存本机
+- 主题色：每个主题独立的强调色 / 字体色覆盖（默认关闭、HSV 取色 + 预设、整体色派生 label / muted / disabled 并带对比度保护；页面标题 / 区块标题 / 控件标题 / 正文 / 注释 / 图标 / micro 七级可分别覆盖；取色器贴按钮弹出并实时预览；导出保持作者原色），状态只存本机
 - 动效层：`AppMotion` 可被 `theme.json` 的 `motion` 覆盖；页面路由 / 对话框 / 动作表 / 按钮 / 进度条 / toast 统一读 token
 - 细粒度层：`metrics` / `radii` / `icons` 覆盖、`extends` 局部继承、额外颜色角色、对比度提示
 - `.tooltheme` 导入（文件或 JSON）/ 覆盖 / 导出为 zip / 删除；只接受 token 与受控资源，不执行任意样式

@@ -267,7 +267,7 @@ class _ImageTile extends StatelessWidget {
       selected: selected,
       onTap: onTap,
       child: url == null
-          ? PixelIcon(t.icons.imageBroken, color: t.colors.label)
+          ? PixelIcon(t.icons.imageBroken, color: t.colors.icon)
           : PixelImage(
               url: url,
               headers: asset.headers,

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:toolbox_app/ui/theme/color_overrides.dart';
+import 'package:toolbox_app/ui/theme/theme_color_role.dart';
 import 'package:toolbox_app/ui/theme/themes/palette_theme.dart';
 import 'package:toolbox_app/ui/theme/themes/registry.dart';
 
@@ -90,5 +91,71 @@ void main() {
       contrastRatio(tokens.colors.text, tokens.colors.page),
       greaterThan(1),
     );
+  });
+
+  test('分级颜色只覆盖对应角色，icon 与 micro 独立', () {
+    final tokens = buildTokens(
+      deepseekLightPalette,
+      textOverride: const Color(0xFF1B5E20),
+      textRoleOverrides: const {
+        TextColorRole.heading: Color(0xFFB71C1C),
+        TextColorRole.icon: Color(0xFF1565C0),
+        TextColorRole.micro: Color(0xFF6A1B9A),
+      },
+    );
+
+    expect(tokens.type.heading.color?.toARGB32(), 0xFFB71C1C);
+    expect(tokens.type.display.color?.toARGB32(), 0xFF1B5E20);
+    expect(tokens.type.body.color?.toARGB32(), 0xFF1B5E20);
+    expect(tokens.type.button.color?.toARGB32(), 0xFF1B5E20);
+    expect(tokens.colors.icon.toARGB32(), 0xFF1565C0);
+    expect(tokens.type.micro.color?.toARGB32(), 0xFF6A1B9A);
+    expect(
+      tokens.type.caption.color?.toARGB32(),
+      tokens.colors.muted.toARGB32(),
+    );
+  });
+
+  test('主题包 icon 色优先于 label 派生', () {
+    final base = deepseekLightPalette;
+    final palette = ThemePalette(
+      id: 'icon-test',
+      name: '图标色',
+      page: base.page,
+      pageDot: base.pageDot,
+      panel: base.panel,
+      panelDot: base.panelDot,
+      sunk: base.sunk,
+      sunkDot: base.sunkDot,
+      frame: base.frame,
+      shade: base.shade,
+      accent: base.accent,
+      accentDark: base.accentDark,
+      success: base.success,
+      danger: base.danger,
+      text: base.text,
+      muted: base.muted,
+      label: base.label,
+      icon: const Color(0xFF123456),
+      field: base.field,
+      fieldDot: base.fieldDot,
+      focus: base.focus,
+    );
+    final tokens = buildTokens(palette);
+    expect(tokens.colors.icon.toARGB32(), 0xFF123456);
+
+    final overridden = buildTokens(
+      palette,
+      textRoleOverrides: const {TextColorRole.icon: Color(0xFFFF0000)},
+    );
+    expect(overridden.colors.icon.toARGB32(), 0xFFFF0000);
+  });
+
+  test('autoReadableColor 支持自定义阈值', () {
+    const background = Color(0xFFFFFFFF);
+    final result = autoReadableColor(const Color(0xFFFFFFFF), const [
+      background,
+    ], minRatio: 3.0);
+    expect(contrastRatio(result, background), greaterThanOrEqualTo(2.9));
   });
 }

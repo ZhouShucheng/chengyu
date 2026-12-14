@@ -98,7 +98,7 @@ class _HistoryEntryRow extends StatelessWidget {
       ].join(' · '),
       detail: Text(
         entry.input,
-        style: t.type.caption.copyWith(color: t.colors.muted),
+        style: t.type.caption,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),

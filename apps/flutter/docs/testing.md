@@ -7,19 +7,19 @@
 | 纯逻辑单测  | `dart test`                              | 书签树、回收站、JSON、格式化、文件名模板、错误映射、任务队列 / 历史 |
 | 桥协议      | Node 模拟泵循环 + 设备自检               | 队列 / settle / 计划映射、状态快照                                  |
 | Widget 测试 | `flutter test`                           | 交互、表单、降级分支                                                |
-| Golden      | `flutter test --update-goldens`          | 当前 9 张；新页面 / 主题按需增加                                    |
+| Golden      | `flutter test --update-goldens`          | 当前 10 张；新页面 / 主题按需增加                                   |
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 172 个测试。
+当前 `flutter test` 共 182 个测试。
 
 ## 2. Golden 基线
 
-- 当前：9 张（书签 / 设置 / 工具 / 解析 / 解析结果视频版 / 解析结果图文版 / 下载任务 / 解析历史 / 主题色面板），在 `test/golden/goldens/`
+- 当前：10 张（书签 / 设置 / 工具 / 解析 / 解析结果视频版 / 解析结果图文版 / 下载任务 / 解析历史 / 主题色面板 / 主题色浮层），在 `test/golden/goldens/`
 - 4 套内置主题已落地；golden 只跑像素（深）页面；浅色 / 深色依赖系统字体，用真机检查，不做 golden
 - 字体必须用 `FontLoader` 显式加载，否则图标和点阵字都会退化成方框
 - 本机没有 GPU，浏览器截图不可用（WebGL 上下文会丢），一律走 golden
-- 渲染条件固定：`390×844`，`devicePixelRatio: 1`，固定字体加载完成后再截（与当前测试一致）
+- 页面 golden 固定 `390×844`；主题色面板用 `390×2400` 展示全部分级行；`devicePixelRatio: 1`，固定字体加载完成后再截
 - 对比阈值：像素差异 ≤ 0.1% 视为抗锯齿噪声
 - 更新流程：`flutter test --update-goldens` → **人工看图** → 提交
 
@@ -46,10 +46,11 @@
 - 主题：切换持久化、导出再导入、内置 id 冲突改为自定义、删除、损坏状态回退；
   `extends` 局部覆盖、`metrics` / `radii` / `motion` / `backgroundMotion` / `icons` / `iconTint` 覆盖、
   主题包资源（图标 / 背景 / 预览，位图与 SVG）导入、导出与重启恢复；
-  每主题独立的主题色开关 / 强调色 / 字体色 / 重启恢复 / 删除清理，v4 `accents` 迁移到 v5 `overrides`，导出主题包仍保持作者原色
+  每主题独立的主题色开关 / 强调色 / 整体字体色 / 七级分级色 / 图标色 / 重启恢复 / 删除清理，v5 `text` 迁移到 v6 整体色、v4 `accents` 迁移到 `overrides`，实时预览只落盘一次，导出主题包仍保持作者原色
 - 文字层级：`test/widgets/typography_test.dart` 锁住五级字号顺序、L3 / L4 字重、
   L1–L3 `text` / L4 `label` / L5 `muted`、对比度递减与 `fontScale` 整体缩放
 - 主题色派生：`test/media/theme_color_test.dart` 校验字体色向页面靠拢、label / muted / disabled 层级、对比度保护、自动调整与高对比 / 柔和预设
+- 分级颜色：`test/media/theme_controller_test.dart` 校验七级独立覆盖、总开关、单级恢复、v6 持久化、预览只落盘一次、可选 `colors.icon`；`test/widgets/pixel_color_picker_test.dart` 校验浮层贴锚点、页面仍可见与实时回传
 - 主题色 UI：`test/widgets/pixel_color_picker_test.dart` 校验十六进制、拖动取色与对话框返回值；
   `test/media/theme_settings_page_test.dart` 校验默认关闭、预设选择、字体色自动调整、恢复默认与按主题切换
 - 账号：登录、书签 push / pull、冲突方向、Cookie 上传 / 拉取 / 清理、退出不删本机数据

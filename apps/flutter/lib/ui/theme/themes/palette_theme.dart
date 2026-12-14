@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../color_overrides.dart';
 import '../app_theme.dart';
+import '../theme_color_role.dart';
 import '../theme_icons.dart';
 import '../theme_resources.dart';
 
@@ -28,6 +29,7 @@ class ThemePalette {
     required this.text,
     required this.muted,
     required this.label,
+    this.icon,
     required this.field,
     required this.fieldDot,
     required this.focus,
@@ -69,6 +71,10 @@ class ThemePalette {
   final Color text;
   final Color muted;
   final Color label;
+
+  /// 图标色；缺失时由 `label` 派生，用户也可以在本机单独覆盖。
+  final Color? icon;
+
   final Color field;
   final Color fieldDot;
   final Color focus;
@@ -156,6 +162,7 @@ class ThemePalette {
       'text': _hex(text),
       'muted': _hex(muted),
       'label': _hex(label),
+      if (icon != null) 'icon': _hex(icon!),
       'field': _hex(field),
       'fieldDot': _hex(fieldDot),
       'focus': _hex(focus),
@@ -179,6 +186,16 @@ class ThemePalette {
       }
       if (fallback != null) return fallback;
       throw FormatException('缺少颜色 $key');
+    }
+
+    Color? optionalColor(String key, Color? fallback) {
+      final value = colors is Map ? colors[key] : null;
+      if (value is String) {
+        final parsed = _parseColor(value);
+        if (parsed != null) return parsed;
+        throw FormatException('颜色 $key 格式不正确');
+      }
+      return fallback;
     }
 
     try {
@@ -309,6 +326,7 @@ class ThemePalette {
         text: color('text', base?.text),
         muted: color('muted', base?.muted),
         label: color('label', base?.label),
+        icon: optionalColor('icon', base?.icon),
         field: color('field', base?.field),
         fieldDot: color('fieldDot', base?.fieldDot),
         focus: color('focus', base?.focus),
@@ -355,6 +373,7 @@ class PaletteTheme implements AppTheme {
     this.resources = const ThemeResources(),
     this.accentOverride,
     this.textOverride,
+    this.textRoleOverrides = const {},
   });
 
   final ThemePalette palette;
@@ -368,6 +387,9 @@ class PaletteTheme implements AppTheme {
 
   /// 用户在本机覆盖的字体色；其余文字角色按比例向页面底色派生。
   final Color? textOverride;
+
+  /// 用户在本机单独覆盖的颜色角色；空表示全部跟随整体 / 主题原色。
+  final Map<TextColorRole, Color> textRoleOverrides;
 
   @override
   String get id => palette.id;
@@ -384,6 +406,7 @@ class PaletteTheme implements AppTheme {
     resources: resources,
     accentOverride: accentOverride,
     textOverride: textOverride,
+    textRoleOverrides: textRoleOverrides,
   );
 }
 
@@ -406,6 +429,7 @@ ThemeTokens buildTokens(
   ThemeResources resources = const ThemeResources(),
   Color? accentOverride,
   Color? textOverride,
+  Map<TextColorRole, Color> textRoleOverrides = const {},
 }) {
   final scale = (palette.dense ? 0.92 : 1.0) * palette.fontScale;
   final family = palette.family;
@@ -451,6 +475,16 @@ ThemeTokens buildTokens(
           mix: 0.64,
           minContrast: 0,
         );
+
+  Color roleColor(TextColorRole role, Color fallback) =>
+      textRoleOverrides[role] ?? fallback;
+  final displayColor = roleColor(TextColorRole.display, text);
+  final headingColor = roleColor(TextColorRole.heading, text);
+  final labelTextColor = roleColor(TextColorRole.label, text);
+  final bodyColor = roleColor(TextColorRole.body, text);
+  final captionColor = roleColor(TextColorRole.caption, muted);
+  final iconColor = roleColor(TextColorRole.icon, palette.icon ?? label);
+  final microColor = roleColor(TextColorRole.micro, label);
 
   double metric(String key, double fallback) {
     final value = palette.metrics[key];
@@ -527,6 +561,7 @@ ThemeTokens buildTokens(
       text: text,
       muted: muted,
       label: label,
+      icon: iconColor,
       field: palette.field,
       fieldDot: palette.fieldDot,
       focus: focus,
@@ -538,19 +573,29 @@ ThemeTokens buildTokens(
     ),
     type: AppType(
       family: family,
-      display: style(28, text, letterSpacing: 3, weight: FontWeight.w700),
-      heading: style(16, text, letterSpacing: 1.2, weight: FontWeight.w700),
+      display: style(
+        28,
+        displayColor,
+        letterSpacing: 3,
+        weight: FontWeight.w700,
+      ),
+      heading: style(
+        16,
+        headingColor,
+        letterSpacing: 1.2,
+        weight: FontWeight.w700,
+      ),
       label: style(
         13,
-        text,
+        labelTextColor,
         height: 1.35,
         letterSpacing: 0.3,
         weight: FontWeight.w500,
       ),
-      body: style(12, text, height: 1.5),
-      caption: style(11, muted, height: 1.6),
-      button: style(12, text, height: 1.4),
-      micro: style(10, label),
+      body: style(12, bodyColor, height: 1.5),
+      caption: style(11, captionColor, height: 1.6),
+      button: style(12, bodyColor, height: 1.4),
+      micro: style(10, microColor),
     ),
     metrics: AppMetrics(
       border: border,
@@ -574,6 +619,9 @@ ThemeTokens buildTokens(
       tabBarHeight: metric('tabBarHeight', 60),
       quickButton: metric('quickButton', 40),
       selectAllButton: metric('selectAllButton', 68),
+      popoverWidth: metric('popoverWidth', 280),
+      popoverMaxHeight: metric('popoverMaxHeight', 440),
+      colorLabelWidth: metric('colorLabelWidth', 84),
       panelPadding: panelPadding,
       wellPadding: wellPadding,
       actionButtonHeight: metric('actionButtonHeight', 56),

@@ -69,6 +69,7 @@ class AppColors {
     required this.text,
     required this.muted,
     required this.label,
+    required this.icon,
     required this.field,
     required this.fieldDot,
     required this.focus,
@@ -94,6 +95,10 @@ class AppColors {
   final Color text;
   final Color muted;
   final Color label;
+
+  /// 默认 / 次级图标的颜色；选中、强调色底、危险、禁用仍用语义色。
+  final Color icon;
+
   final Color field;
   final Color fieldDot;
   final Color focus;
@@ -167,6 +172,9 @@ class AppMetrics {
     required this.tabBarHeight,
     required this.quickButton,
     required this.selectAllButton,
+    required this.popoverWidth,
+    required this.popoverMaxHeight,
+    required this.colorLabelWidth,
     required this.panelPadding,
     required this.wellPadding,
     required this.actionButtonHeight,
@@ -218,6 +226,13 @@ class AppMetrics {
 
   /// 「全选 / 全不选」固定宽度，切换文案时不跳动。
   final double selectAllButton;
+
+  /// 锚定浮层（取色器等）的宽度与最大高度；主题可通过 metrics 覆盖。
+  final double popoverWidth;
+  final double popoverMaxHeight;
+
+  /// 主题色分级行的标签列宽度。
+  final double colorLabelWidth;
 
   /// 面板内边距与输入框（凹陷区）内边距。
   final EdgeInsets panelPadding;
@@ -453,6 +468,7 @@ class _DefaultTheme implements AppTheme {
       text: Color(0xFFDCDCF0),
       muted: Color(0xFF8E8EA8),
       label: Color(0xFFB4B4CC),
+      icon: Color(0xFFB4B4CC),
       field: Color(0xFF20202E),
       fieldDot: Color(0xFF272738),
       focus: Color(0xFF38E8FF),
@@ -534,6 +550,9 @@ class _DefaultTheme implements AppTheme {
       tabBarHeight: 60,
       quickButton: 40,
       selectAllButton: 68,
+      popoverWidth: 280,
+      popoverMaxHeight: 440,
+      colorLabelWidth: 84,
       panelPadding: EdgeInsets.all(14),
       wellPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       actionButtonHeight: 56,

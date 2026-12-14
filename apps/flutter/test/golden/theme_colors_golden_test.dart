@@ -19,7 +19,7 @@ void main() {
   });
 
   Future<ThemeController> render(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(390, 1250);
+    tester.view.physicalSize = const Size(390, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -29,6 +29,21 @@ void main() {
     await controller.select('pixel');
     await controller.setAccentColor('pixel', const Color(0xFFD97757));
     await controller.setTextColor('pixel', const Color(0xFFD7E9FF));
+    await controller.setTextRoleColor(
+      'pixel',
+      TextColorRole.heading,
+      const Color(0xFFFFB74D),
+    );
+    await controller.setTextRoleColor(
+      'pixel',
+      TextColorRole.icon,
+      const Color(0xFF64B5F6),
+    );
+    await controller.setTextRoleColor(
+      'pixel',
+      TextColorRole.micro,
+      const Color(0xFFCE93D8),
+    );
 
     await tester.pumpWidget(
       ListenableBuilder(
@@ -55,6 +70,17 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/theme_colors_pixel.png'),
+    );
+    controller.dispose();
+  });
+
+  testWidgets('主题色浮层贴着选择按钮弹出', (tester) async {
+    final controller = await render(tester);
+    await tester.tap(find.widgetWithText(PixelButton, '选择').first);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/theme_color_popover.png'),
     );
     controller.dispose();
   });

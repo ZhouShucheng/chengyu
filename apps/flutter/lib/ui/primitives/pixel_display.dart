@@ -55,7 +55,7 @@ class PixelIconButton extends StatelessWidget {
               child: PixelIcon(
                 icon,
                 size: flat ? t.metrics.iconSmall + 2 : t.metrics.icon,
-                color: accent ? t.colors.accent : t.colors.label,
+                color: accent ? t.colors.accent : t.colors.icon,
               ),
             ),
             if (badge > 0)
@@ -106,7 +106,7 @@ class PixelSectionTitle extends StatelessWidget {
     final t = context.tokens;
     return Row(
       children: [
-        PixelIcon(icon, size: t.metrics.iconSmall + 2, color: t.colors.label),
+        PixelIcon(icon, size: t.metrics.iconSmall + 2, color: t.colors.icon),
         SizedBox(width: t.metrics.sm),
         Expanded(child: Text(text, style: t.type.heading)),
       ],
@@ -213,7 +213,7 @@ class PixelThumb extends StatelessWidget {
         border: Border.all(color: t.colors.frame, width: t.metrics.border),
       ),
       child: image == null
-          ? PixelIcon(placeholder ?? t.icons.image, color: t.colors.label)
+          ? PixelIcon(placeholder ?? t.icons.image, color: t.colors.icon)
           : PixelImage(
               url: image,
               headers: headers,
@@ -259,12 +259,12 @@ class PixelImage extends StatelessWidget {
         return Center(
           child: PixelIcon(
             placeholderIcon ?? t.icons.image,
-            color: t.colors.label,
+            color: t.colors.icon,
           ),
         );
       },
       errorBuilder: (_, _, _) =>
-          PixelIcon(brokenIcon ?? t.icons.brokenImage, color: t.colors.label),
+          PixelIcon(brokenIcon ?? t.icons.brokenImage, color: t.colors.icon),
     );
   }
 }
@@ -284,7 +284,7 @@ class PixelBadge extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        PixelIcon(icon, size: t.metrics.iconSmall, color: t.colors.label),
+        PixelIcon(icon, size: t.metrics.iconSmall, color: t.colors.icon),
         SizedBox(width: t.metrics.xs / 2),
         Text(label, style: t.type.micro),
       ],
@@ -314,7 +314,7 @@ class PixelIconBox extends StatelessWidget {
       child: PixelIcon(
         icon,
         size: t.metrics.icon,
-        color: muted ? t.colors.label : t.colors.accent,
+        color: muted ? t.colors.icon : t.colors.accent,
       ),
     );
   }

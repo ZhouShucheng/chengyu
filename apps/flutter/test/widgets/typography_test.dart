@@ -35,16 +35,18 @@ void main() {
     });
   }
 
-  test('L1–L3 用 text，L4 用 label，L5 用 muted', () {
-    final tokens = buildTokens(deepseekLightPalette);
-
-    expect(tokens.type.display.color, tokens.colors.text);
-    expect(tokens.type.heading.color, tokens.colors.text);
-    expect(tokens.type.label.color, tokens.colors.text);
-    expect(tokens.type.body.color, tokens.colors.text);
-    expect(tokens.type.caption.color, tokens.colors.muted);
-    expect(tokens.type.button.color, tokens.colors.text);
-    expect(tokens.type.micro.color, tokens.colors.label);
+  test('L1–L4 用 text，L5 用 muted；图标与 micro 用 label 色', () {
+    for (final palette in palettes) {
+      final tokens = buildTokens(palette);
+      expect(tokens.type.display.color, tokens.colors.text);
+      expect(tokens.type.heading.color, tokens.colors.text);
+      expect(tokens.type.label.color, tokens.colors.text);
+      expect(tokens.type.body.color, tokens.colors.text);
+      expect(tokens.type.caption.color, tokens.colors.muted);
+      expect(tokens.type.button.color, tokens.colors.text);
+      expect(tokens.type.micro.color, tokens.colors.label);
+      expect(tokens.colors.icon, tokens.colors.label);
+    }
   });
 
   test('对比度按 text > label > muted 递减', () {

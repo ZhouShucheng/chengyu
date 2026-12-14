@@ -324,7 +324,7 @@ Future<T?> showPixelActionSheet<T>({
                               size: t.metrics.icon,
                               color: action.danger
                                   ? t.colors.danger
-                                  : t.colors.label,
+                                  : t.colors.icon,
                             ),
                             SizedBox(width: t.metrics.md),
                             Text(

@@ -70,9 +70,7 @@ class PixelTabBar extends StatelessWidget {
                           PixelIcon(
                             items[i].icon,
                             size: t.metrics.icon + 2,
-                            color: i == index
-                                ? t.colors.accent
-                                : t.colors.label,
+                            color: i == index ? t.colors.accent : t.colors.icon,
                           ),
                           SizedBox(height: t.metrics.xs / 2),
                           Text(
