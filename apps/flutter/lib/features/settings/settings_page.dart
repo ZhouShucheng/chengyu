@@ -112,6 +112,14 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    // 设置页标题与图标比下面的配置内容再向左半个中文字宽。
+    final titleShift = (t.type.heading.fontSize ?? 0) / 2;
+    final navPadding = EdgeInsets.only(
+      left: t.metrics.panelPadding.left - titleShift,
+      right: t.metrics.panelPadding.right,
+      top: t.metrics.panelPadding.top,
+      bottom: t.metrics.panelPadding.bottom,
+    );
     return ListView(
       padding: t.metrics.pagePadding,
       children: [
@@ -125,7 +133,7 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: t.icons.person,
               title: '账号',
               accent: _accented == 0,
-              padding: t.metrics.panelPadding,
+              padding: navPadding,
               onTap: _openAccount,
             ),
           ),
@@ -137,6 +145,7 @@ class _SettingsPageState extends State<SettingsPage> {
             theme: widget.theme,
             files: _files,
             accent: _accented == 1,
+            titleShift: titleShift,
           ),
         ),
         SizedBox(height: t.metrics.lg),
@@ -150,10 +159,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    PixelSectionTitle(
-                      icon: t.icons.download,
-                      text: '下载',
-                      accent: _accented == 2,
+                    Transform.translate(
+                      offset: Offset(-titleShift, 0),
+                      child: PixelSectionTitle(
+                        icon: t.icons.download,
+                        text: '下载',
+                        accent: _accented == 2,
+                      ),
                     ),
                     SizedBox(height: t.metrics.md),
                     Text('同时下载任务数，建议 2', style: t.type.label),
@@ -184,7 +196,7 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: t.icons.hd,
               title: '解析',
               accent: _accented == 3,
-              padding: t.metrics.panelPadding,
+              padding: navPadding,
               onTap: _openMediaSettings,
             ),
           ),
@@ -198,7 +210,7 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: t.icons.backup,
               title: '同步与备份',
               accent: _accented == 4,
-              padding: t.metrics.panelPadding,
+              padding: navPadding,
               onTap: _openSyncBackup,
             ),
           ),
@@ -215,10 +227,13 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                PixelSectionTitle(
-                  icon: t.icons.health,
-                  text: '诊断',
-                  accent: _accented == 5,
+                Transform.translate(
+                  offset: Offset(-titleShift, 0),
+                  child: PixelSectionTitle(
+                    icon: t.icons.health,
+                    text: '诊断',
+                    accent: _accented == 5,
+                  ),
                 ),
                 SizedBox(height: t.metrics.md),
                 Text(

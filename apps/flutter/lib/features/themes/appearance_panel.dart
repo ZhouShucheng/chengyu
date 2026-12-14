@@ -13,6 +13,7 @@ class AppearancePanel extends StatelessWidget {
     required this.theme,
     required this.files,
     this.accent = true,
+    this.titleShift = 0,
   });
 
   final ThemeController theme;
@@ -20,6 +21,9 @@ class AppearancePanel extends StatelessWidget {
 
   /// 设置页当前高亮的小节图标；其他入口默认保持强调色。
   final bool accent;
+
+  /// 标题与图标相对配置内容整体左移的像素；设置页用于让标题更靠左。
+  final double titleShift;
 
   Future<void> _openThemeSettings(BuildContext context) async {
     await Navigator.of(context).push(
@@ -50,10 +54,13 @@ class AppearancePanel extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              PixelSectionTitle(
-                icon: t.icons.palette,
-                text: '外观',
-                accent: accent,
+              Transform.translate(
+                offset: Offset(-titleShift, 0),
+                child: PixelSectionTitle(
+                  icon: t.icons.palette,
+                  text: '外观',
+                  accent: accent,
+                ),
               ),
               SizedBox(height: t.metrics.md),
               Text('默认主题', style: t.type.label),

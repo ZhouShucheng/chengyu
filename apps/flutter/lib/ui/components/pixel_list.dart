@@ -198,6 +198,9 @@ class PixelInfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final labelStyle = t.type.label;
+    // 值与标签之间空出 3 个中文字符的宽度；中文字宽通常等于字号。
+    final valueGap = (labelStyle.fontSize ?? 0) * 3;
     final content = Padding(
       padding:
           padding ??
@@ -209,8 +212,8 @@ class PixelInfoRow extends StatelessWidget {
         children: [
           PixelIcon(icon, size: t.metrics.icon + 4, color: t.colors.icon),
           SizedBox(width: t.metrics.md),
-          Text(label, style: t.type.label),
-          SizedBox(width: t.metrics.sm),
+          Text(label, style: labelStyle),
+          SizedBox(width: valueGap),
           Expanded(
             child: Text(
               value,
