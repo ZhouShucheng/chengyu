@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'motion_recipe.dart';
 import 'theme_icons.dart';
 
 /// 主题是日间还是夜间。`.tooltheme` 的 `mode` 字段只接受「日间」「夜间」。
@@ -371,7 +372,8 @@ class AppBackdropMotion {
   );
 }
 
-/// 动效 token。主题可以调快调慢，但页面与组件不写死 `Duration` / `Curves`。
+/// 动效 token。主题可以调快调慢，也可以为每个事件提供配方；
+/// 页面与组件不写死 `Duration` / `Curves`，也不直接拼过渡动画。
 class AppMotion {
   const AppMotion({
     required this.fast,
@@ -380,6 +382,7 @@ class AppMotion {
     required this.standard,
     required this.emphasized,
     required this.toast,
+    this.recipes = const <MotionEvent, MotionRecipe>{},
   });
 
   final Duration fast;
@@ -390,6 +393,14 @@ class AppMotion {
 
   /// 轻提示停留时长。
   final Duration toast;
+
+  /// 事件 → 配方表；缺失的事件用默认配方。
+  final Map<MotionEvent, MotionRecipe> recipes;
+
+  /// 取某个事件的配方；主题没写时返回默认配方。
+  MotionRecipe recipeFor(MotionEvent event) =>
+      recipes[event] ??
+      defaultMotionRecipe(event, fast: fast, base: base, standard: standard);
 }
 
 class AppPatterns {

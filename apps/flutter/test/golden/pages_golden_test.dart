@@ -34,17 +34,20 @@ void main() {
 
     final tokens = defaultTheme.tokens;
     await tester.pumpWidget(
-      AppThemeScope(
-        theme: defaultTheme,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            useMaterial3: true,
-            fontFamily: tokens.type.family,
-            scaffoldBackgroundColor: tokens.colors.page,
-            splashFactory: NoSplash.splashFactory,
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+              useMaterial3: true,
+              fontFamily: tokens.type.family,
+              scaffoldBackgroundColor: tokens.colors.page,
+              splashFactory: NoSplash.splashFactory,
+            ),
+            home: page,
           ),
-          home: page,
         ),
       ),
     );
@@ -58,17 +61,20 @@ void main() {
 
     final tokens = defaultTheme.tokens;
     await tester.pumpWidget(
-      AppThemeScope(
-        theme: defaultTheme,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            useMaterial3: true,
-            fontFamily: tokens.type.family,
-            scaffoldBackgroundColor: tokens.colors.page,
-            splashFactory: NoSplash.splashFactory,
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+              useMaterial3: true,
+              fontFamily: tokens.type.family,
+              scaffoldBackgroundColor: tokens.colors.page,
+              splashFactory: NoSplash.splashFactory,
+            ),
+            home: AppShell(initialIndex: tab),
           ),
-          home: AppShell(initialIndex: tab),
         ),
       ),
     );

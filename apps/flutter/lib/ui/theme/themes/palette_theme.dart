@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../color_overrides.dart';
 import '../app_theme.dart';
+import '../motion_recipe.dart';
 import '../theme_color_role.dart';
 import '../theme_icons.dart';
 import '../theme_resources.dart';
@@ -46,6 +47,7 @@ class ThemePalette {
     this.radii = const {},
     this.metrics = const {},
     this.motion = const {},
+    this.motionEffects = const {},
     this.backgroundMotion = const {},
     this.icons = const {},
     this.iconTint = const {},
@@ -109,6 +111,10 @@ class ThemePalette {
   /// 动效：`fast` / `base` / `slow` / `toast`（毫秒）与曲线名。
   final Map<String, Object> motion;
 
+  /// 事件动画配方：事件名 → `{effect, preset, duration, curve, steps, params}`。
+  /// 未写的事件继承基础主题或默认配方；语义事件不能设为 `none`。
+  final Map<String, Object> motionEffects;
+
   /// 图标覆盖：默认 Material 图标名 → 目录中的另一个 Material 图标名。
   final Map<String, String> icons;
 
@@ -140,6 +146,7 @@ class ThemePalette {
     if (radii.isNotEmpty) 'radii': radii,
     if (metrics.isNotEmpty) 'metrics': metrics,
     if (motion.isNotEmpty) 'motion': motion,
+    if (motionEffects.isNotEmpty) 'motionEffects': motionEffects,
     if (backgroundMotion.isNotEmpty) 'backgroundMotion': backgroundMotion,
     if (icons.isNotEmpty) 'icons': icons,
     if (iconTint.isNotEmpty) 'iconTint': iconTint,
@@ -264,6 +271,33 @@ class ThemePalette {
         });
       }
 
+      // 动画配方按事件逐个覆盖：子主题写了的事件替换，没写的继承基础主题。
+      final motionEffects = <String, Object>{...?base?.motionEffects};
+      if (raw['motionEffects'] is Map) {
+        (raw['motionEffects'] as Map).forEach((key, value) {
+          final name = '$key'.trim();
+          if (name.isEmpty || value is! Map) return;
+          final entry = <String, Object>{};
+          value.forEach((entryKey, entryValue) {
+            final field = '$entryKey'.trim();
+            if (entryValue is num && entryValue.isFinite) {
+              entry[field] = entryValue;
+            } else if (entryValue is String && entryValue.trim().isNotEmpty) {
+              entry[field] = entryValue.trim();
+            } else if (field == 'params' && entryValue is Map) {
+              final params = <String, double>{};
+              entryValue.forEach((paramKey, paramValue) {
+                if (paramValue is num && paramValue.isFinite) {
+                  params['$paramKey'] = paramValue.toDouble();
+                }
+              });
+              entry['params'] = params;
+            }
+          });
+          motionEffects[name] = entry;
+        });
+      }
+
       final icons = <String, String>{...?base?.icons};
       if (raw['icons'] is Map) {
         (raw['icons'] as Map).forEach((key, value) {
@@ -343,6 +377,7 @@ class ThemePalette {
         radii: radii,
         metrics: metrics,
         motion: motion,
+        motionEffects: motionEffects,
         backgroundMotion: backgroundMotion,
         icons: icons,
         iconTint: iconTint,
@@ -544,6 +579,20 @@ ThemeTokens buildTokens(
     const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
   );
 
+  final fastDuration = duration('fast', 120);
+  final baseDuration = duration('base', 200);
+  final standardCurve = curve('standard', Curves.easeOutCubic);
+  final recipes = <MotionEvent, MotionRecipe>{
+    for (final event in MotionEvent.values)
+      event: resolveMotionRecipe(
+        event,
+        palette.motionEffects[event.key],
+        fast: fastDuration,
+        base: baseDuration,
+        standard: standardCurve,
+      ),
+  };
+
   return ThemeTokens(
     colors: AppColors(
       page: palette.page,
@@ -663,12 +712,13 @@ ThemeTokens buildTokens(
     ),
     backgroundMotion: _backdropMotion(palette),
     motion: AppMotion(
-      fast: duration('fast', 120),
-      base: duration('base', 200),
+      fast: fastDuration,
+      base: baseDuration,
       slow: duration('slow', 320),
-      standard: curve('standard', Curves.easeOutCubic),
+      standard: standardCurve,
       emphasized: curve('emphasized', Curves.easeOutBack),
       toast: duration('toast', 3000),
+      recipes: Map.unmodifiable(recipes),
     ),
     icons: AppIcons.resolve(
       palette.icons,
@@ -732,17 +782,4 @@ AppBackdropMotion? _backdropMotion(ThemePalette palette) {
   );
 }
 
-Curve? _parseCurve(String name) => switch (name) {
-  'linear' => Curves.linear,
-  'ease' => Curves.ease,
-  'easeIn' => Curves.easeIn,
-  'easeOut' => Curves.easeOut,
-  'easeInOut' => Curves.easeInOut,
-  'easeInCubic' => Curves.easeInCubic,
-  'easeOutCubic' => Curves.easeOutCubic,
-  'easeInOutCubic' => Curves.easeInOutCubic,
-  'easeOutBack' => Curves.easeOutBack,
-  'easeOutQuint' => Curves.easeOutQuint,
-  'fastOutSlowIn' => Curves.fastOutSlowIn,
-  _ => null,
-};
+Curve? _parseCurve(String name) => parseMotionCurve(name);

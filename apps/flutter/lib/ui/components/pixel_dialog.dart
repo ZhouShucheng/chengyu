@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion/motion_transition.dart';
 import '../theme/app_theme.dart';
+import '../theme/motion_recipe.dart';
 import '../primitives/pixel_controls.dart';
 import '../primitives/pixel_icon.dart';
 import '../primitives/pixel_panel.dart';
@@ -39,59 +41,75 @@ Future<T?> showPixelDialog<T>({
   List<PixelDialogAction<T>> actions = const [],
 }) {
   final t = context.tokens;
-  return showGeneralDialog<T>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: title,
-    barrierColor: t.colors.overlay,
-    transitionDuration: t.motion.fast,
-    pageBuilder: (dialogContext, _, _) {
-      final tokens = dialogContext.tokens;
-      return Dialog(
-        backgroundColor: tokens.colors.panel,
-        insetPadding: EdgeInsets.all(tokens.metrics.lg),
-        shape: RoundedRectangleBorder(
-          borderRadius: tokens.metrics.dialogRadius ?? BorderRadius.zero,
-        ),
-        child: PixelPanel(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: tokens.type.heading),
-              if (subtitle != null) ...[
-                SizedBox(height: tokens.metrics.sm),
-                Text(subtitle, style: tokens.type.caption),
-              ],
-              if (body != null) ...[
-                SizedBox(height: tokens.metrics.md),
-                Flexible(child: Builder(builder: body)),
-              ],
-              if (actions.isNotEmpty) ...[
-                SizedBox(height: tokens.metrics.md),
-                _DialogActions<T>(actions: actions),
-              ],
-            ],
+  final open = t.motion.recipeFor(MotionEvent.dialogOpen);
+  final close = t.motion.recipeFor(MotionEvent.dialogClose);
+  return Navigator.of(context, rootNavigator: true).push<T>(
+    _PixelDialogRoute<T>(
+      barrierDismissible: true,
+      barrierLabel: title,
+      barrierColor: t.colors.overlay,
+      transitionDuration: motionDurationFor(context, open),
+      reverseDuration: motionDurationFor(context, close),
+      pageBuilder: (dialogContext, _, _) {
+        final tokens = dialogContext.tokens;
+        return Dialog(
+          backgroundColor: tokens.colors.panel,
+          insetPadding: EdgeInsets.all(tokens.metrics.lg),
+          shape: RoundedRectangleBorder(
+            borderRadius: tokens.metrics.dialogRadius ?? BorderRadius.zero,
           ),
-        ),
-      );
-    },
-    transitionBuilder: (dialogContext, animation, _, child) {
-      final tokens = dialogContext.tokens;
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: tokens.motion.standard,
-        reverseCurve: tokens.motion.standard.flipped,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.98, end: 1).animate(curved),
+          child: PixelPanel(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: tokens.type.heading),
+                if (subtitle != null) ...[
+                  SizedBox(height: tokens.metrics.sm),
+                  Text(subtitle, style: tokens.type.caption),
+                ],
+                if (body != null) ...[
+                  SizedBox(height: tokens.metrics.md),
+                  Flexible(child: Builder(builder: body)),
+                ],
+                if (actions.isNotEmpty) ...[
+                  SizedBox(height: tokens.metrics.md),
+                  _DialogActions<T>(actions: actions),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (dialogContext, animation, _, child) {
+        return buildMotionTransition(
+          dialogContext,
+          enterEvent: MotionEvent.dialogOpen,
+          exitEvent: MotionEvent.dialogClose,
+          animation: animation,
           child: child,
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
+}
+
+/// 支持分别设置进入 / 退出时长的对话框路由。
+class _PixelDialogRoute<T> extends RawDialogRoute<T> {
+  _PixelDialogRoute({
+    required super.pageBuilder,
+    required super.barrierDismissible,
+    required super.barrierLabel,
+    required super.barrierColor,
+    required super.transitionDuration,
+    required this.reverseDuration,
+    super.transitionBuilder,
+  });
+
+  final Duration reverseDuration;
+
+  @override
+  Duration get reverseTransitionDuration => reverseDuration;
 }
 
 class _DialogActions<T> extends StatelessWidget {

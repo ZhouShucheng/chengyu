@@ -272,3 +272,24 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - `PixelNavRow` 增加 `accent`，`PixelSectionTitle` 复用现有 `accent`，`AppearancePanel` 增加 `accent` 参数。
 - 同一时间只强调一个小节图标；主题设置页、解析子页等独立页面仍按各自的主面板规则静态强调。
 - 页面仍然不写 `colors.accent`，只传语义布尔值。
+
+**后果**：设置页默认强调「账号」，触控哪一小节就强调哪一小节的图标，切回设置 tab 时回到「账号」。
+
+## ADR-0018 UI 动画走可插拔配方，主题不能注入动画代码
+
+**背景**：希望 UI 动画也像颜色 / 尺寸 / 图标一样由主题包高度自定义，做到「换包即换动画」（例如一套主题删除时撕开、另一套粉碎）；但主题包不能执行任意代码，Flutter 也不允许运行时注入 UI 代码。
+
+**决定**：
+
+- 动画分三层：逻辑层只发事件 / 调用统一组件；`lib/ui/motion/` 是唯一持有动画的地方；主题包通过 `motionEffects` 把事件映射到配方
+- 固定 14 个事件词表（`MotionEvent`，App 定义，主题只能映射已有事件）；已接入 `pageEnter` / `pageExit` / `dialogOpen` / `dialogClose` / `popoverOpen` / `popoverClose` / `itemRemoved`
+- 全局一套效果词表（`fade` / `slideFade` / `scaleFade` / `sizeFade` / `none`），每个效果声明三档预设（soft / default / strong）、可覆盖参数白名单与降级目标；`steps` 把进度量化到 N 帧
+- 语义事件（列表增删、页面、弹窗 / 浮层、内容替换、提交结果）写 `none` 直接拒绝；只有 `toastShow` / `tabSwitch` / `themeSwitch` 允许关掉
+- 手势跟随型与数据驱动型动画是固定实现，只暴露参数，不进入配方词表；新增效果类型必须发版
+- `motionEffects` 放进 `ThemePalette` 成为 `AppMotion.recipes`；`theme.json` 版本号不升，缺段即默认，`extends` 按事件整条替换
+- `MotionScope` 统一「减少动画」（用户设置优先于系统 `disableAnimations`）与预览倍速；为 true 时全部配方时长归零
+- 设置 → UI 动画（在「外观」标题上方）提供「减少动画」与「动画预览」入口；预览页可试播 14 个事件、慢速 0.5×，并显示解析后的效果 / 预设 / 时长 / 帧数
+- 内置像素深 / 浅主题在 `pageEnter` / `itemRemoved` / `toastShow` 上使用 8 帧步进，浅色 / 深色保持平滑
+- Golden 统一包在 `MotionScope(reduceMotion: true)` 下只拍静态帧，动画正确性由配方单测、运行时单测与预览页人工检查覆盖
+
+**后果**：主题包能换动画效果与节奏，但不能注入新效果或关掉语义反馈；想支持「撕开」「粉碎」这类全新效果，需要先发版在效果库实现一次，再让主题按事件选用。

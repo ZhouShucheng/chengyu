@@ -80,11 +80,19 @@ class _App extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       // Material 自带组件（文本选择 / 滚动条 / 键盘 / SnackBar）跟随主题明暗。
       theme: buildMaterialTheme(active),
-      // 状态栏 / 导航栏图标明暗跟随主题，切换时立即生效。
-      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: systemUiOverlayStyleFor(active),
-        child: child ?? const SizedBox.shrink(),
-      ),
+      // 状态栏 / 导航栏图标明暗跟随主题；「减少动画」默认跟随系统，手动设置优先。
+      builder: (context, child) {
+        final systemReduce =
+            MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+        final reduce = theme.reduceMotionOverride ?? systemReduce;
+        return MotionScope(
+          reduceMotion: reduce,
+          child: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: systemUiOverlayStyleFor(active),
+            child: child ?? const SizedBox.shrink(),
+          ),
+        );
+      },
       home: AppShell(theme: theme),
     );
   }

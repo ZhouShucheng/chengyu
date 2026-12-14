@@ -11,7 +11,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 202 个测试。
+当前 `flutter test` 共 216 个测试。
 
 ## 2. Golden 基线
 
@@ -19,7 +19,7 @@
 - 4 套内置主题已落地；golden 只跑像素（深）页面；浅色 / 深色依赖系统字体，用真机检查，不做 golden
 - 字体必须用 `FontLoader` 显式加载，否则图标和点阵字都会退化成方框
 - 本机没有 GPU，浏览器截图不可用（WebGL 上下文会丢），一律走 golden
-- 页面 golden 固定 `390×844`；主题色面板用 `390×2400` 展示全部分级行；`devicePixelRatio: 1`，固定字体加载完成后再截
+- 页面 golden 固定 `390×844`；主题色面板用 `390×2400` 展示全部分级行；`devicePixelRatio: 1`，固定字体加载完成后再截；统一包在 `MotionScope(reduceMotion: true)` 下只拍静态帧，不锁动画中间帧
 - 对比阈值：像素差异 ≤ 0.1% 视为抗锯齿噪声
 - 更新流程：`flutter test --update-goldens` → **人工看图** → 提交
 
@@ -29,14 +29,14 @@
 - `MediaTaskStore` 单测用假 runner、内存历史与内存任务落盘，覆盖成功 / 失败 / 取消 / 暂停与恢复 / 队列并发 1 / JSON 往返 / 重启后恢复为暂停
 - `DefaultMediaTaskRunner` 单测覆盖选中资源、抽轨跳过、封面、保存失败降级、暂停保留分块、取消清理、>2 项 ZIP 与打包失败回退
 - 设计系统护栏：`test/widgets/design_system_test.dart` 静态扫描 `features` 与
-  `ui/primitives`、`ui/components`、`ui/slots`（`ui/theme` 除外），禁止写死颜色 /
+  `ui/motion`、`ui/primitives`、`ui/components`、`ui/slots`（`ui/theme` 除外），禁止写死颜色 /
   字号 / 间距 / 动效时长 / `Icons.x`，禁止页面自拼 `Scaffold`；同时校验 UI 分层
   依赖方向，功能层只能从 `ui/ui.dart` 导入设计系统；
   同时覆盖插槽注入、文字输入对话框、底部动作表、半选复选框
 - 文案：`test/widgets/pixel_help_test.dart` 校验原位帮助不是弹窗；
   `test/widgets/media_settings_copy_test.dart` 校验解析设置只在帮助里保留用法提示；
   `test/media/account_format_test.dart` 校验大陆手机号规范化、11 位校验与邮箱 / 电话遮罩；
-  `test/widgets/settings_page_test.dart` 校验账号入口（未登录弹窗 / 登录后子页 / 逐项资料修改 / 改密入口 / 退出）、同步与备份子页、设置页图标强调色跟随触控行、导航行左对齐、账号信息 L3 标题与箭头同列、解析子页跳转
+  `test/widgets/settings_page_test.dart` 校验账号入口（未登录弹窗 / 登录后子页 / 逐项资料修改 / 改密入口 / 退出）、同步与备份子页、设置页图标强调色跟随触控行、导航行左对齐、账号信息 L3 标题与箭头同列、UI 动画小节位置与减少动画开关、动画预览试播、解析子页跳转
 - SVG：`test/widgets/pixel_icon_test.dart` 校验安全校验、SVG 渲染与 tint；
   `test/widgets/pixel_pattern_test.dart` 校验 SVG 背景铺满页面、星点动效层、持续请求新帧与关闭动画时的静态回退；
   非法脚本 / 外部引用 / DOCTYPE 整包拒绝
@@ -46,9 +46,11 @@
 - 书签：HTML 嵌套导入、同名合并、重复跳过、导出往返、搜索、移动守卫、回收站恢复 / 过期、显式顺序与自然排序、JSON 往返
 - JSON：格式化 / 压缩 / 键排序 / 行列号 / 未闭合 / 非法转义 / Unicode / 数字校验
 - 主题：切换持久化、导出再导入、内置 id 冲突改为自定义、删除、损坏状态回退；
-  `extends` 局部覆盖、`metrics` / `radii` / `motion` / `backgroundMotion` / `icons` / `iconTint` 覆盖、
+  `extends` 局部覆盖、`metrics` / `radii` / `motion` / `motionEffects` / `backgroundMotion` / `icons` / `iconTint` 覆盖、
   主题包资源（图标 / 背景 / 预览，位图与 SVG）导入、导出与重启恢复；
-  每主题独立的主题色开关 / 强调色 / 整体字体色 / 七级分级色 / 图标色 / 重启恢复 / 删除清理，v5 `text` 迁移到 v6 整体色、v4 `accents` 迁移到 `overrides`，实时预览只落盘一次，导出主题包仍保持作者原色
+  每主题独立的主题色开关 / 强调色 / 整体字体色 / 七级分级色 / 图标色 / 重启恢复 / 删除清理，v5 `text` 迁移到 v6 整体色、v4 `accents` 迁移到 `overrides`，实时预览只落盘一次，导出主题包仍保持作者原色；
+  `themes.json` v7 增加 `reduceMotion`（null 跟随系统）
+- UI 动画：`test/media/motion_recipe_test.dart` 校验 14 个事件默认配方、配方字段解析、语义事件 `none` 拒绝、装饰事件 `none` 允许、参数白名单、步进量化、`extends` 按事件合并、像素主题 8 帧与降级目标；`test/widgets/motion_runtime_test.dart` 校验 `pixelRoute` 读取进出配方与时长、减少动画归零、`PixelMotionExit` 退场与立即完成、倍速换算
 - 文字层级：`test/widgets/typography_test.dart` 锁住五级字号顺序、L3 / L4 字重、
   L1–L3 `text` / L4 `label` / L5 `muted`、对比度递减与 `fontScale` 整体缩放
 - 主题色派生：`test/media/theme_color_test.dart` 校验字体色向页面靠拢、label / muted / disabled 层级、对比度保护、自动调整与高对比 / 柔和预设

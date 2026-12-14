@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion/motion_transition.dart';
 import '../theme/app_theme.dart';
+import '../theme/motion_recipe.dart';
 
 /// 贴着某个控件弹出的浮层。
 ///
@@ -17,36 +19,52 @@ Future<T?> showPixelPopover<T>({
     return Future<T?>.value(null);
   }
   final anchor = render.localToGlobal(Offset.zero) & render.size;
-  return showGeneralDialog<T>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: barrierLabel ?? '关闭浮层',
-    barrierColor: Colors.transparent,
-    transitionDuration: context.tokens.motion.fast,
-    pageBuilder: (routeContext, _, _) => _PopoverHost(
-      anchor: anchor,
-      maxWidth: routeContext.tokens.metrics.popoverWidth,
-      maxHeight: routeContext.tokens.metrics.popoverMaxHeight,
-      gap: routeContext.tokens.metrics.sm,
-      margin: routeContext.tokens.metrics.lg,
-      builder: builder,
-    ),
-    transitionBuilder: (routeContext, animation, _, child) {
-      final t = routeContext.tokens;
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: t.motion.standard,
-        reverseCurve: t.motion.standard.flipped,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.97, end: 1).animate(curved),
+  final open = context.tokens.motion.recipeFor(MotionEvent.popoverOpen);
+  final close = context.tokens.motion.recipeFor(MotionEvent.popoverClose);
+  return Navigator.of(context, rootNavigator: true).push<T>(
+    _PixelPopoverRoute<T>(
+      barrierDismissible: true,
+      barrierLabel: barrierLabel ?? '关闭浮层',
+      barrierColor: Colors.transparent,
+      transitionDuration: motionDurationFor(context, open),
+      reverseDuration: motionDurationFor(context, close),
+      pageBuilder: (routeContext, _, _) => _PopoverHost(
+        anchor: anchor,
+        maxWidth: routeContext.tokens.metrics.popoverWidth,
+        maxHeight: routeContext.tokens.metrics.popoverMaxHeight,
+        gap: routeContext.tokens.metrics.sm,
+        margin: routeContext.tokens.metrics.lg,
+        builder: builder,
+      ),
+      transitionBuilder: (routeContext, animation, _, child) {
+        return buildMotionTransition(
+          routeContext,
+          enterEvent: MotionEvent.popoverOpen,
+          exitEvent: MotionEvent.popoverClose,
+          animation: animation,
           child: child,
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
+}
+
+/// 支持分别设置进入 / 退出时长的浮层路由。
+class _PixelPopoverRoute<T> extends RawDialogRoute<T> {
+  _PixelPopoverRoute({
+    required super.pageBuilder,
+    required super.barrierDismissible,
+    required super.barrierLabel,
+    required super.barrierColor,
+    required super.transitionDuration,
+    required this.reverseDuration,
+    super.transitionBuilder,
+  });
+
+  final Duration reverseDuration;
+
+  @override
+  Duration get reverseTransitionDuration => reverseDuration;
 }
 
 class _PopoverHost extends StatelessWidget {

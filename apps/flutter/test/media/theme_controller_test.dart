@@ -41,6 +41,33 @@ void main() {
     reloaded.dispose();
   });
 
+  test('减少动画设置持久化，可恢复跟随系统', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    expect(controller.reduceMotionOverride, isNull);
+
+    await controller.setReduceMotion(true);
+    expect(controller.reduceMotionOverride, isTrue);
+    final raw = jsonDecode(
+      files.files['/tmp/themes/themes.json']!,
+    ) as Map<String, dynamic>;
+    expect(raw['reduceMotion'], isTrue);
+
+    final reloaded = ThemeController(files: files);
+    await reloaded.init();
+    expect(reloaded.reduceMotionOverride, isTrue);
+
+    await reloaded.setReduceMotion(null);
+    expect(reloaded.reduceMotionOverride, isNull);
+    final cleared = ThemeController(files: files);
+    await cleared.init();
+    expect(cleared.reduceMotionOverride, isNull);
+    controller.dispose();
+    reloaded.dispose();
+    cleared.dispose();
+  });
+
   test('显式选择主题后覆盖默认，可回到默认', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);
@@ -672,7 +699,7 @@ void main() {
 
     await controller.setQuickButtonVisible(false);
     final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 6);
+    expect(raw['version'], 7);
     expect(raw['overrides']['light']['accent']['color'], '#D97757');
     expect(raw['overrides']['light']['text'], isNull);
     controller.dispose();
@@ -750,7 +777,7 @@ void main() {
     expect(reloaded.textRoleOverridesFor('light').length, 3);
 
     final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 6);
+    expect(raw['version'], 7);
     expect((raw['overrides']['light']['roles'] as Map)['heading'], '#B71C1C');
 
     controller.dispose();

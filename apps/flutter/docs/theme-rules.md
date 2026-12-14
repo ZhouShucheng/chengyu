@@ -44,25 +44,27 @@
 
 ## 2. 决策树：这个样式该放哪
 
-| 新增的视觉属性                         | token / 机制                                                                                                            | 能否被 `.tooltheme` 改                                                 |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| 颜色（任何用途）                       | `AppColors` + `ThemePalette` 字段                                                                                       | 能（补色板字段）                                                       |
-| 强调色上的文字 / 图标                  | `colors.onAccent`（按亮度推导）                                                                                         | 间接（随 `accent` 变）                                                 |
-| 用户主题色（强调色 / 字体色 / 图标色） | `ThemeController` 本地状态 + `PaletteTheme.accentOverride` / `textOverride` / `textRoleOverrides`                       | 用户按主题 id 覆盖强调色、整体色、七个分级色与图标色，不能改其他 token |
-| 强调色出现位置（操作 / 选中 / 状态）   | 组件语义变体：`primary` / `checked` / `selected` / `PixelPanelTone` / `PixelSectionTitle.accent` / `PixelSelect.accent` | 否：位置由产品代码决定；主题只换值                                     |
-| 字体族 / 整体字号                      | `AppType` + `family` / `fontScale` / `font`                                                                             | 能；字体文件随主题包                                                   |
-| 文本角色（标题 / 正文…）               | `AppType` 五级：`display` / `heading` / `label` / `body` / `caption`                                                    | 否：结构角色由代码统一                                                 |
-| 文字层级变体                           | `button` / `micro` 是 L4 / L5 变体，不新增级别                                                                          | 只能整体 `fontScale` / `dense`                                         |
-| 间距 / 控件高度 / 图标尺寸             | `AppMetrics` + `ThemePalette.metrics`                                                                                   | 能（键与 `AppMetrics` 同名）                                           |
-| 圆角 / 描边 / 硬投影                   | `AppMetrics` + `radii` / `border` / `shadow`                                                                            | 能（圆角可按组件分类）                                                 |
-| 底纹（棋盘格 / 圆角扁平）              | `AppPatterns` + `flat`                                                                                                  | 能                                                                     |
-| 页面背景图                             | `patterns.page.image / svg` + `background` 资源                                                                         | 能（位图或安全 SVG）                                                   |
-| 动效时长 / 曲线                        | `AppMotion` + `ThemePalette.motion`                                                                                     | 能                                                                     |
-| 背景星点动效                           | `ThemeTokens.backgroundMotion` + `PixelStarfield`                                                                       | 能（数量 / 闪烁 / 漂移 / 颜色）                                        |
-| 图标                                   | `ThemeTokens.icons` / `PixelIcon` / `icons` 映射                                                                        | 能（Material / 位图 / 安全 SVG）                                       |
-| 图标着色                               | `colors.icon`（缺省由 `label` 派生）/ `ThemePalette.icon`                                                               | 能；用户还可单独覆盖                                                   |
-| 系统栏 / 键盘 / 通知                   | `material_theme.dart` / `TaskNotifier`                                                                                  | 随主题自动；通知图标 artwork 固定                                      |
-| 布局、位置、层级                       | 组件结构                                                                                                                | **禁止**由主题改变                                                     |
+| 新增的视觉属性                            | token / 机制                                                                                                            | 能否被 `.tooltheme` 改                                                 |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| 颜色（任何用途）                          | `AppColors` + `ThemePalette` 字段                                                                                       | 能（补色板字段）                                                       |
+| 强调色上的文字 / 图标                     | `colors.onAccent`（按亮度推导）                                                                                         | 间接（随 `accent` 变）                                                 |
+| 用户主题色（强调色 / 字体色 / 图标色）    | `ThemeController` 本地状态 + `PaletteTheme.accentOverride` / `textOverride` / `textRoleOverrides`                       | 用户按主题 id 覆盖强调色、整体色、七个分级色与图标色，不能改其他 token |
+| 强调色出现位置（操作 / 选中 / 状态）      | 组件语义变体：`primary` / `checked` / `selected` / `PixelPanelTone` / `PixelSectionTitle.accent` / `PixelSelect.accent` | 否：位置由产品代码决定；主题只换值                                     |
+| 字体族 / 整体字号                         | `AppType` + `family` / `fontScale` / `font`                                                                             | 能；字体文件随主题包                                                   |
+| 文本角色（标题 / 正文…）                  | `AppType` 五级：`display` / `heading` / `label` / `body` / `caption`                                                    | 否：结构角色由代码统一                                                 |
+| 文字层级变体                              | `button` / `micro` 是 L4 / L5 变体，不新增级别                                                                          | 只能整体 `fontScale` / `dense`                                         |
+| 间距 / 控件高度 / 图标尺寸                | `AppMetrics` + `ThemePalette.metrics`                                                                                   | 能（键与 `AppMetrics` 同名）                                           |
+| 圆角 / 描边 / 硬投影                      | `AppMetrics` + `radii` / `border` / `shadow`                                                                            | 能（圆角可按组件分类）                                                 |
+| 底纹（棋盘格 / 圆角扁平）                 | `AppPatterns` + `flat`                                                                                                  | 能                                                                     |
+| 页面背景图                                | `patterns.page.image / svg` + `background` 资源                                                                         | 能（位图或安全 SVG）                                                   |
+| 动效时长 / 曲线                           | `AppMotion` + `ThemePalette.motion`                                                                                     | 能                                                                     |
+| 事件动画配方（效果 / 预设 / 步进 / 参数） | `AppMotion.recipes` + `ThemePalette.motionEffects`（事件 → `MotionRecipe`，见 `motion.md`）                             | 能（已有事件选效果、调参数；不能注入新效果）                           |
+| 减少动画                                  | `MotionScope` + `ThemeController.reduceMotionOverride` / 系统 `disableAnimations`                                       | 用户在设置 → UI 动画手动设置；主题不能绕过                             |
+| 背景星点动效                              | `ThemeTokens.backgroundMotion` + `PixelStarfield`                                                                       | 能（数量 / 闪烁 / 漂移 / 颜色）                                        |
+| 图标                                      | `ThemeTokens.icons` / `PixelIcon` / `icons` 映射                                                                        | 能（Material / 位图 / 安全 SVG）                                       |
+| 图标着色                                  | `colors.icon`（缺省由 `label` 派生）/ `ThemePalette.icon`                                                               | 能；用户还可单独覆盖                                                   |
+| 系统栏 / 键盘 / 通知                      | `material_theme.dart` / `TaskNotifier`                                                                                  | 随主题自动；通知图标 artwork 固定                                      |
+| 布局、位置、层级                          | 组件结构                                                                                                                | **禁止**由主题改变                                                     |
 
 新增一类「上表未出现」的视觉属性时，先扩展本表并决定它属于 token 还是不可主题化，
 再写代码。文字级别的具体选取规则见 [`typography.md`](typography.md)。
@@ -146,17 +148,20 @@ PixelIcon(t.icons.check, size: t.metrics.iconSmall, color: t.colors.onAccent),
 
 以下能力当前**不能**由主题包改变，新增代码不要假装它能：
 
-| 能力                   | 当前状态                                                                         |
-| ---------------------- | -------------------------------------------------------------------------------- |
-| 启动画面 / App 图标    | 跟系统日夜，不跟应用内主题                                                       |
-| 通知 icon artwork      | 固定单色 drawable；颜色跟随主题                                                  |
-| SVG 格式               | 仅静态子集；不支持滤镜 / 文字 / 动画 / 外部引用；图标 ≤256 KB，背景 / 预览 ≤1 MB |
-| 字体行高 / 字重 / 字距 | 由 `AppType` 统一推导，不能按文本角色单独覆盖                                    |
-| 同名字体族             | 两个主题使用同一 `family` 时只加载第一份；主题应使用唯一名称                     |
-| 主题资源持久化         | Web 没有应用目录时只在当前会话有效（Phase 7 处理）                               |
-| 取色器 HSV 渐变色      | 内容色，不是界面样式；`PixelColorPicker` 固定绘制，不随主题改                    |
-| 元素级 CSS / 样式注入  | 永久禁止                                                                         |
-| 布局结构               | 永久禁止由主题改变                                                               |
+| 能力                        | 当前状态                                                                         |
+| --------------------------- | -------------------------------------------------------------------------------- |
+| 启动画面 / App 图标         | 跟系统日夜，不跟应用内主题                                                       |
+| 通知 icon artwork           | 固定单色 drawable；颜色跟随主题                                                  |
+| SVG 格式                    | 仅静态子集；不支持滤镜 / 文字 / 动画 / 外部引用；图标 ≤256 KB，背景 / 预览 ≤1 MB |
+| 字体行高 / 字重 / 字距      | 由 `AppType` 统一推导，不能按文本角色单独覆盖                                    |
+| 同名字体族                  | 两个主题使用同一 `family` 时只加载第一份；主题应使用唯一名称                     |
+| 主题资源持久化              | Web 没有应用目录时只在当前会话有效（Phase 7 处理）                               |
+| 取色器 HSV 渐变色           | 内容色，不是界面样式；`PixelColorPicker` 固定绘制，不随主题改                    |
+| 元素级 CSS / 样式注入       | 永久禁止                                                                         |
+| 布局结构                    | 永久禁止由主题改变                                                               |
+| 新增动画效果类型            | 只能在 `lib/ui/motion/` 发版实现后进入词表（如撕开、粉碎）；主题只能选用与调参   |
+| 语义事件关闭动画            | `itemRemoved` / 页面 / 弹窗 / 浮层开关 / 内容替换 / 提交结果写 `none` 被拒绝     |
+| 手势跟随 / 数据驱动动画结构 | 侧滑返回、拖拽排序、下拉关闭、进度插值、数字滚动结构固定，只暴露参数             |
 
 这张表是「待办清单」也是「安全边界」。要把某项从「不可」变成「可」，先改 token 模型与
 文档，再改实现；不要绕过 token 直接读取主题包的原始 JSON。
@@ -187,11 +192,13 @@ flutter build web
 - [ ] 新增强调色位置时，用组件语义变体表达；没有在页面里直接写 `colors.accent`，也没有维护“页面位置 → 颜色”的表
 - [ ] 取色这类小面板用 `showPixelPopover` 贴在触发控件旁，不写居中对话框、不遮挡当前页
 - [ ] 背景动效只读 `t.backgroundMotion`；关闭系统动画时保持静态
-- [ ] 动效时长 / 曲线来自 `t.motion`，页面过渡用 `pixelRoute`
+- [ ] 动效时长 / 曲线来自 `t.motion`，页面过渡用 `pixelRoute`；删除项用 `PixelMotionExit`，
+      不自己写 `AnimatedContainer` 以外的过渡代码；减少动画经 `MotionScope` 自动归零
 - [ ] 文档的 token 表与实际字段一致
 
 ## 7. 相关文档
 
 - [`theming.md`](theming.md)：令牌定义、组件清单、插槽、`.tooltheme` 格式、系统层映射
+- [`motion.md`](motion.md)：动画分层、事件与效果词表、配方格式、减少动画与预览
 - [`architecture.md`](architecture.md)：分层与依赖方向
 - [`decisions.md`](decisions.md)：ADR-0007 / ADR-0009 的取舍

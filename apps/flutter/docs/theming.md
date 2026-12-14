@@ -122,7 +122,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | `type`             | 字体族与 display / heading / label / body / caption / button / micro                                                                             |
 | `metrics`          | 描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度、浮层宽度 / 最大高度                                                              |
 | `patterns`         | 页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）                                                                            |
-| `motion`           | fast / base / slow / toast 时长、standard / emphasized 曲线                                                                                      |
+| `motion`           | fast / base / slow / toast 时长、standard / emphasized 曲线；`recipes` 为 14 个事件的动画配方（见 [`motion.md`](motion.md)）                     |
 | `backgroundMotion` | 背景星点动效：数量、闪烁、速度、漂移、颜色、光晕；不配置则背景静止                                                                               |
 | `icons`            | 每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG                                                                                  |
 
@@ -132,11 +132,12 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 
 硬规则（`test/widgets/design_system_test.dart` 静态扫描，违反即失败）：
 
-- `lib/features`、`ui/primitives`、`ui/components`、`ui/slots` 不出现 `Color(0x...)`
+- `lib/features`、`ui/motion`、`ui/primitives`、`ui/components`、`ui/slots` 不出现 `Color(0x...)`
   与 `Colors.red` 等具体颜色；唯一例外是 `Colors.transparent`（`ui/theme` 负责定义）
 - 不出现 `TextStyle(...)` 与字面量 `fontSize: 12`
 - 不出现 `EdgeInsets.all(14)` 这类字面量间距；内边距必须来自 `t.metrics`
-- 组件不写死 `Duration(milliseconds: ...)`，动效用 `t.motion`
+- 组件不写死 `Duration(milliseconds: ...)`，动效用 `t.motion`；页面 / 弹窗 / 浮层过渡走
+  配方，列表项删除用 `PixelMotionExit`，见 [`motion.md`](motion.md)
 - 不直接写 `Icons.x`；用 `t.icons.x` / `PixelIcon`，主题才能替换图标
 - 页面不自己拼 `Scaffold`，统一用 `PixelPage`
 - 新视觉属性不能只写在组件里：必须进 token，或写进 `theme-rules.md` 的
@@ -229,13 +230,21 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 
 ## 5. 动效 token
 
-- 时长与曲线只在 `ThemeTokens.motion`：`fast` / `base` / `slow`、`standard` /
+- 时长与曲线在 `ThemeTokens.motion`：`fast` / `base` / `slow`、`standard` /
   `emphasized`、`toast`
 - 主题包用 `motion` 覆盖：`fast` / `base` / `slow` / `toast` 是毫秒数，
   `standard` / `emphasized` 是曲线名（`linear` / `easeOutCubic` / `easeOutBack` 等）
-- 已接入：页面路由（`pixelRoute`）、对话框淡入缩放、底部动作表滑入、按钮按压、
-  进度条、轻提示停留
-- 主题只能改节奏，不能让组件依赖布局动画；不能执行 Ticker / 自定义绘制代码
+- 事件动画配方在 `ThemeTokens.motion.recipes`（`MotionEvent` → `MotionRecipe`）：
+  效果、预设、时长、曲线、步进帧数与白名单参数；事件词表、效果词表与格式见
+  [`motion.md`](motion.md)。主题包用 `motionEffects` 覆盖，主题不能注入新效果代码，
+  也不能把语义事件设为 `none`
+- 运行时在 `lib/ui/motion/`：`MotionScope`（减少动画 / 预览倍速）、`MotionEffect`
+  与 `buildMotionEffect`、`PixelMotionExit`、`buildMotionTransition`
+- 已接入：页面路由（`pixelRoute`）、对话框（`showPixelDialog`）、浮层
+  （`showPixelPopover`）、书签列表删除（`PixelMotionExit`）、底部动作表滑入、
+  按钮按压、进度条、轻提示停留
+- `MotionScope.reduceMotion` 为 true（用户设置或系统关闭动画）时所有配方时长归零
+- 主题只能改节奏与已有效果，不能让组件依赖布局动画；不能执行 Ticker / 自定义绘制代码
 - 不引入 Lottie / WebGL 等额外运行时；需要时先按依赖策略报批
 
 ### 背景星点动效
@@ -385,6 +394,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 | 分类圆角 | `radii`：`panel` / `button` / `field` / `dialog` / `thumb` / `chip` / `segment` / `badge` |
 | 尺寸覆盖 | `metrics`：标量字段用数字，`pagePadding` / `wellPadding` 用四元数组                       |
 | 动效     | `motion`：`fast` / `base` / `slow` / `toast` + 曲线名                                     |
+| 动效配方 | `motionEffects`：事件名 → `effect` / `preset` / `duration` / `curve` / `steps` / `params` |
 | 背景动效 | `backgroundMotion`：星点数量 / 闪烁 / 速度 / 漂移 / 颜色 / 光晕                           |
 | 图标     | `icons`：默认图标名 → `themeIconCatalog` 中的 Material 图标名                             |
 | 元数据   | `author` / `license` / `source`                                                           |
@@ -447,6 +457,10 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
     "standard": "easeOutCubic",
     "emphasized": "easeOutBack"
   },
+  "motionEffects": {
+    "pageEnter": { "preset": "strong", "steps": 8 },
+    "itemRemoved": { "effect": "sizeFade", "preset": "soft" }
+  },
   "backgroundMotion": {
     "stars": 140,
     "twinkle": 0.65,
@@ -476,7 +490,9 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
   `popoverMaxHeight` / `colorLabelWidth` 也在这里覆盖
 - `radii` 支持 `panel` / `button` / `field` / `dialog` / `thumb` / `chip` /
   `segment` / `badge`，未写的分类回落到 `radius`
-- `motion` 的时长单位是毫秒；曲线名见 `palette_theme.dart` 的 `_parseCurve`
+- `motion` 的时长单位是毫秒；曲线名见 `motion_recipe.dart` 的 `parseMotionCurve`
+- `motionEffects` 是可选段，按事件配置动画配方（效果、预设、时长、曲线、步进、白名单参数）；
+  `extends` 按事件整条替换；语义事件写 `none` 会被拒绝回落到默认；详见 [`motion.md`](motion.md)
 - `backgroundMotion` 只在需要星点动效时写；字段与默认值见第 5 节
 - `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标
 - `iconTint` 默认 `true`：按 UI 颜色着色；设为 `false` 时保留 SVG / 位图原始颜色，
@@ -507,16 +523,17 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - 导入：设置页「导入」选择 `.tooltheme`，或「新建」粘贴 JSON
 - 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」；保存失败时保留提示
 - 删除：只允许删除自定义主题；删除当前主题会回到当前默认模式解析
-- 状态写在 `<support>/themes.json`：`{ version: 6, mode, selected, quickButton, overrides: { <主题 id>: { accent: { enabled, color }, text: { enabled, color }, roles: { <角色>: #RRGGBB } } }, custom: [{ palette, resources }…] }`；
-  兼容 v5 的 `text`、v4 的 `accents`、v2 的纯 palette 条目与 v1 的 `current` 字段
+- 状态写在 `<support>/themes.json`：`{ version: 7, mode, selected, quickButton, reduceMotion, overrides: { <主题 id>: { accent: { enabled, color }, text: { enabled, color }, roles: { <角色>: #RRGGBB } } }, custom: [{ palette, resources }…] }`；
+  `reduceMotion` 为 null 表示跟随系统；兼容 v6（无该字段视为跟随系统）、v5 的 `text`、v4 的 `accents`、v2 的纯 palette 条目与 v1 的 `current` 字段
 
 ## 8. 新增主题时的检查清单
 
 1. 新建 `ThemePalette` 常量（或写 `theme.json`），至少填 18 个基础颜色并标注
    `mode`（日间 / 夜间）；只想改几项时用 `extends` 继承内置主题
-2. 按需覆盖 `metrics` / `radii` / `motion` / `icons`；需要资源时在 zip 里放
+2. 按需覆盖 `metrics` / `radii` / `motion` / `motionEffects` / `icons`；需要资源时在 zip 里放
    `font` / `background` / `preview` / `icons/`
-3. 切到该主题，检查四个 tab、页面过渡、对话框、底部动作表、空状态、图标与通知颜色
+3. 切到该主题，检查四个 tab、页面过渡、对话框、底部动作表、空状态、图标与通知颜色；
+   到设置 → UI 动画 →「动画预览」试播事件配方，并确认「减少动画」生效
 4. 资源主题检查：字体是否生效、背景图是否铺满、预览图是否出现在切换弹窗、
    图标（位图 / SVG）是否按预期着色
 5. 运行 `flutter test test/widgets/design_system_test.dart`，确认没有写死样式或图标

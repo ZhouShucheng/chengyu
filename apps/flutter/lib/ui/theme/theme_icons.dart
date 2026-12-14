@@ -33,6 +33,7 @@ const Map<String, IconData> themeIconCatalog = {
   // 当前 UI 使用
   'add': Icons.add,
   'add_link': Icons.add_link,
+  'animation': Icons.animation,
   'arrow_back': Icons.arrow_back,
   'auto_awesome': Icons.auto_awesome,
   'bookmark_border': Icons.bookmark_border,
@@ -193,6 +194,7 @@ class AppIcons {
 
   ThemeIcon get add => _icon('add', Icons.add);
   ThemeIcon get addLink => _icon('add_link', Icons.add_link);
+  ThemeIcon get animation => _icon('animation', Icons.animation);
   ThemeIcon get arrowBack => _icon('arrow_back', Icons.arrow_back);
   ThemeIcon get autoAwesome => _icon('auto_awesome', Icons.auto_awesome);
   ThemeIcon get backup => _icon('backup', Icons.backup);
@@ -265,6 +267,7 @@ class AppIcons {
   ThemeIcon get palette => _icon('palette_outlined', Icons.palette_outlined);
   ThemeIcon get person => _icon('person_outline', Icons.person_outline);
   ThemeIcon get phone => _icon('phone_outlined', Icons.phone_outlined);
+  ThemeIcon get play => _icon('play_arrow', Icons.play_arrow);
   ThemeIcon get public => _icon('public', Icons.public);
   ThemeIcon get radioOn =>
       _icon('radio_button_checked', Icons.radio_button_checked);

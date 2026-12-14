@@ -1,30 +1,36 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion/motion_scope.dart';
+import '../motion/motion_transition.dart';
 import '../theme/app_theme.dart';
+import '../theme/motion_recipe.dart';
 
-/// 统一页面过渡：时长与曲线来自主题的 `motion`，页面不写死动画参数。
+/// 统一页面过渡：效果、时长与曲线来自当前主题的 `pageEnter` / `pageExit` 配方。
+/// 页面不写死动画参数；进入与退出可以分别由主题定义。
 Route<T> pixelRoute<T>(BuildContext context, WidgetBuilder builder) {
   final t = context.tokens;
+  final enter = t.motion.recipeFor(MotionEvent.pageEnter);
+  final exit = t.motion.recipeFor(MotionEvent.pageExit);
+  final settings = readMotionSettings(context);
   return PageRouteBuilder<T>(
-    transitionDuration: t.motion.base,
-    reverseTransitionDuration: t.motion.fast,
+    transitionDuration: scaleMotionDuration(
+      enter.duration,
+      reduceMotion: settings.reduceMotion,
+      rate: settings.rate,
+    ),
+    reverseTransitionDuration: scaleMotionDuration(
+      exit.duration,
+      reduceMotion: settings.reduceMotion,
+      rate: settings.rate,
+    ),
     pageBuilder: (routeContext, _, _) => builder(routeContext),
     transitionsBuilder: (routeContext, animation, _, child) {
-      final tokens = routeContext.tokens;
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: tokens.motion.standard,
-        reverseCurve: tokens.motion.standard.flipped,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.02),
-            end: Offset.zero,
-          ).animate(curved),
-          child: child,
-        ),
+      return buildMotionTransition(
+        routeContext,
+        enterEvent: MotionEvent.pageEnter,
+        exitEvent: MotionEvent.pageExit,
+        animation: animation,
+        child: child,
       );
     },
   );

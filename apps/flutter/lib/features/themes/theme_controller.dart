@@ -117,6 +117,9 @@ class ThemeController extends ChangeNotifier {
   AppThemeMode _mode = AppThemeMode.system;
   String? _selectedId;
   bool _quickButtonVisible = true;
+
+  /// 「减少动画」的显式设置；null 表示跟随系统。
+  bool? _reduceMotionOverride;
   bool _disposed = false;
 
   List<AppTheme> get themes => List.unmodifiable(_themes);
@@ -132,6 +135,9 @@ class ThemeController extends ChangeNotifier {
   String? get selectedId => _selectedId;
 
   bool get quickButtonVisible => _quickButtonVisible;
+
+  /// 「减少动画」的显式设置；null 表示跟随系统设置。
+  bool? get reduceMotionOverride => _reduceMotionOverride;
 
   /// 自定义主题行显示的名称；没有显式选择时为「未启用」。
   String get selectedName =>
@@ -180,6 +186,9 @@ class ThemeController extends ChangeNotifier {
           }
           _mode = AppThemeMode.parse(decoded['mode']);
           _quickButtonVisible = decoded['quickButton'] != false;
+          _reduceMotionOverride = decoded['reduceMotion'] is bool
+              ? decoded['reduceMotion'] as bool
+              : null;
           ThemeColorState? parseState(Object? raw) {
             if (raw is! Map) return null;
             final enabled = raw['enabled'] == true;
@@ -277,6 +286,14 @@ class ThemeController extends ChangeNotifier {
   Future<void> setQuickButtonVisible(bool value) async {
     if (_quickButtonVisible == value) return;
     _quickButtonVisible = value;
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 设置「减少动画」；传 null 恢复跟随系统。
+  Future<void> setReduceMotion(bool? value) async {
+    if (_reduceMotionOverride == value) return;
+    _reduceMotionOverride = value;
     notifyListeners();
     await _persist();
   }
@@ -841,6 +858,7 @@ class ThemeController extends ChangeNotifier {
     radii: palette.radii,
     metrics: palette.metrics,
     motion: palette.motion,
+    motionEffects: palette.motionEffects,
     backgroundMotion: palette.backgroundMotion,
     icons: palette.icons,
     iconTint: palette.iconTint,
@@ -1047,10 +1065,11 @@ class ThemeController extends ChangeNotifier {
       await files.writeText(
         await _statePath(),
         jsonEncode({
-          'version': 6,
+          'version': 7,
           'mode': _mode.name,
           'selected': _selectedId,
           'quickButton': _quickButtonVisible,
+          'reduceMotion': _reduceMotionOverride,
           'overrides': {
             for (final entry in _overrides.entries)
               if (!entry.value.isEmpty)

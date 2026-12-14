@@ -29,6 +29,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
   bool _managing = false;
   final Set<String> _selected = {};
 
+  /// 已从数据里删除、正在播放退场动画的条目：id → 删除前的位置与快照。
+  final Map<String, ({int index, BookmarkNode node})> _leaving = {};
+
   @override
   void initState() {
     super.initState();
@@ -64,6 +67,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
       _search.clear();
       _selected.clear();
       _managing = false;
+      _leaving.clear();
     });
   }
 
@@ -182,21 +186,73 @@ class _BookmarksPageState extends State<BookmarksPage> {
 
   Future<void> _delete(BookmarkNode node) async {
     final ok = await _confirm('删除「${node.title}」？', '会先移到回收站，可以在回收站恢复。');
-    if (!ok) return;
-    widget.store.remove(node.id);
+    if (!ok || !mounted) return;
+    _removeNodes({node.id});
   }
 
   Future<void> _batchDelete() async {
     if (_selected.isEmpty) return;
     final ok = await _confirm('删除 ${_selected.length} 项？', '会先移到回收站，可以在回收站恢复。');
-    if (!ok) return;
-    final removed = widget.store.removeMany(_selected);
+    if (!ok || !mounted) return;
+    final removed = _removeNodes({..._selected});
     if (!mounted) return;
     setState(() {
       _selected.clear();
       _managing = false;
     });
     showPixelToast(context, '已删除 $removed 项');
+  }
+
+  /// 立即从数据里删除，同时把删除前的行留作“退场快照”，
+  /// 让列表按当前主题的 itemRemoved 配方播完再真正消失。
+  int _removeNodes(Set<String> ids) {
+    final children = widget.store.childrenOf(_folderId);
+    final indexOf = <String, int>{
+      for (var i = 0; i < children.length; i += 1) children[i].id: i,
+    };
+    final ghosts = <String, ({int index, BookmarkNode node})>{};
+    for (final id in ids) {
+      final index = indexOf[id];
+      if (index != null) ghosts[id] = (index: index, node: children[index]);
+    }
+    if (ghosts.isNotEmpty) {
+      setState(() => _leaving.addAll(ghosts));
+    }
+    return widget.store.removeMany(ids);
+  }
+
+  void _onExitDone(String id) {
+    if (!mounted || !_leaving.containsKey(id)) return;
+    setState(() => _leaving.remove(id));
+  }
+
+  List<({BookmarkNode node, bool leaving})> _displayWithLeaving(
+    List<BookmarkNode> children,
+  ) {
+    final existing = {for (final node in children) node.id};
+    final ghosts =
+        _leaving.entries
+            .where((entry) => !existing.contains(entry.key))
+            .toList()
+          ..sort((a, b) => a.value.index.compareTo(b.value.index));
+    final result = <({BookmarkNode node, bool leaving})>[
+      for (final node in children) (node: node, leaving: false),
+    ];
+    for (final ghost in ghosts) {
+      final at = ghost.value.index.clamp(0, result.length);
+      result.insert(at, (node: ghost.value.node, leaving: true));
+    }
+    return result;
+  }
+
+  Widget _withExitAnimation(String id, bool leaving, Widget row) {
+    if (!leaving) return row;
+    return PixelMotionExit(
+      key: ValueKey('exit-$id'),
+      event: MotionEvent.itemRemoved,
+      onDone: () => _onExitDone(id),
+      child: row,
+    );
   }
 
   Future<bool> _confirm(String title, String message) async {
@@ -523,7 +579,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
     }
 
     final children = widget.store.childrenOf(_folderId);
-    if (children.isEmpty) {
+    final display = _displayWithLeaving(children);
+    if (display.isEmpty) {
       return PixelEmptyState(
         icon: context.tokens.icons.bookmarks,
         message: _folderId == 'root' ? '还没有书签。点右上角新建文件夹或添加书签。' : '这个文件夹是空的。',
@@ -538,25 +595,27 @@ class _BookmarksPageState extends State<BookmarksPage> {
           t.metrics.lg,
           t.metrics.lg,
         ),
-        itemCount: children.length,
+        itemCount: display.length,
         itemBuilder: (context, index) {
-          final node = children[index];
+          final entry = display[index];
+          final node = entry.node;
+          final row = _row(
+            leading: PixelCheckbox(
+              checked: _selected.contains(node.id),
+              onChanged: (_) => _toggleSelected(node.id),
+            ),
+            icon: node is BookmarkFolder
+                ? context.tokens.icons.folder
+                : context.tokens.icons.bookmark,
+            title: node.title,
+            subtitle: node is BookmarkFolder
+                ? '${node.children.length} 项'
+                : (node as BookmarkLink).url,
+            onTap: () => _toggleSelected(node.id),
+          );
           return Padding(
             padding: EdgeInsets.only(bottom: t.metrics.sm),
-            child: _row(
-              leading: PixelCheckbox(
-                checked: _selected.contains(node.id),
-                onChanged: (_) => _toggleSelected(node.id),
-              ),
-              icon: node is BookmarkFolder
-                  ? context.tokens.icons.folder
-                  : context.tokens.icons.bookmark,
-              title: node.title,
-              subtitle: node is BookmarkFolder
-                  ? '${node.children.length} 项'
-                  : (node as BookmarkLink).url,
-              onTap: () => _toggleSelected(node.id),
-            ),
+            child: _withExitAnimation(node.id, entry.leaving, row),
           );
         },
       );
@@ -568,36 +627,39 @@ class _BookmarksPageState extends State<BookmarksPage> {
         t.metrics.lg,
         t.metrics.lg,
       ),
-      itemCount: children.length,
+      itemCount: display.length,
       onReorderItem: (oldIndex, newIndex) {
+        if (_leaving.isNotEmpty) return;
         final ids = children.map((node) => node.id).toList(growable: true);
         final moved = ids.removeAt(oldIndex);
         ids.insert(newIndex, moved);
         widget.store.setOrder(_folderId, ids);
       },
       itemBuilder: (context, index) {
-        final node = children[index];
+        final entry = display[index];
+        final node = entry.node;
         final isFolder = node is BookmarkFolder;
+        final row = _row(
+          icon: isFolder
+              ? context.tokens.icons.folder
+              : context.tokens.icons.bookmark,
+          title: node.title,
+          subtitle: isFolder
+              ? '${node.children.length} 项'
+              : (node as BookmarkLink).url,
+          onTap: () {
+            if (isFolder) {
+              _openFolder(node.id);
+            } else {
+              _copyLink(node as BookmarkLink);
+            }
+          },
+          trailing: _menuButton(node),
+        );
         return Padding(
           key: ValueKey(node.id),
           padding: EdgeInsets.only(bottom: t.metrics.sm),
-          child: _row(
-            icon: isFolder
-                ? context.tokens.icons.folder
-                : context.tokens.icons.bookmark,
-            title: node.title,
-            subtitle: isFolder
-                ? '${node.children.length} 项'
-                : (node as BookmarkLink).url,
-            onTap: () {
-              if (isFolder) {
-                _openFolder(node.id);
-              } else {
-                _copyLink(node as BookmarkLink);
-              }
-            },
-            trailing: _menuButton(node),
-          ),
+          child: _withExitAnimation(node.id, entry.leaving, row),
         );
       },
     );

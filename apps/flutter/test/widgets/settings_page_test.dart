@@ -13,6 +13,7 @@ import 'package:toolbox_app/features/settings/media_settings.dart';
 import 'package:toolbox_app/features/settings/media_settings_page.dart';
 import 'package:toolbox_app/features/settings/settings_page.dart';
 import 'package:toolbox_app/features/settings/sync_backup_page.dart';
+import 'package:toolbox_app/features/themes/motion_preview_page.dart';
 import 'package:toolbox_app/features/themes/theme_controller.dart';
 import 'package:toolbox_app/ui/ui.dart';
 
@@ -266,6 +267,7 @@ void main() {
     final appearance = tester.getRect(iconWith(Icons.palette_outlined));
     for (final icon in [
       Icons.person_outline,
+      Icons.animation,
       Icons.download_outlined,
       Icons.hd_outlined,
       Icons.backup,
@@ -312,6 +314,54 @@ void main() {
         tester.getRect(chevrons.at(index)).right,
     ];
     expect(rights.toSet(), hasLength(1));
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('UI 动画小节在外观标题上面，可切换减少动画并恢复跟随系统', (tester) async {
+    final e = await env();
+    await pumpSettings(tester, e);
+
+    final motionTitle = tester.getRect(
+      find.widgetWithText(PixelSectionTitle, 'UI 动画'),
+    );
+    final appearanceTitle = tester.getRect(
+      find.widgetWithText(PixelSectionTitle, '外观'),
+    );
+    expect(motionTitle.top, lessThan(appearanceTitle.top));
+    expect(find.text('跟随系统设置'), findsOneWidget);
+
+    await tester.tap(find.text('减少动画'));
+    await tester.pumpAndSettle();
+    expect(e.theme.reduceMotionOverride, isTrue);
+    expect(find.text('已手动设置'), findsOneWidget);
+    expect(find.widgetWithText(PixelButton, '跟随系统'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(PixelButton, '跟随系统'));
+    await tester.pumpAndSettle();
+    expect(e.theme.reduceMotionOverride, isNull);
+    expect(find.text('跟随系统设置'), findsOneWidget);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('UI 动画小节可以打开动画预览并试播事件', (tester) async {
+    final e = await env();
+    await pumpSettings(tester, e);
+
+    await tester.tap(find.widgetWithText(PixelButton, '动画预览'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MotionPreviewPage), findsOneWidget);
+    expect(find.text('示例条目'), findsOneWidget);
+    expect(find.textContaining('pageEnter · slideFade'), findsOneWidget);
+
+    await tester.tap(find.text('弹窗打开'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('dialogOpen · scaleFade'), findsOneWidget);
 
     e.account.dispose();
     e.settings.dispose();

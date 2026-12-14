@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app_theme.dart';
 import '../palette_theme.dart';
+import '../pixel_motion.dart';
 
 /// 像素（深）：黑底、8px 棋盘格、2px 描边、硬投影、点阵字。
 const pixelDarkPalette = ThemePalette(
@@ -26,6 +27,7 @@ const pixelDarkPalette = ThemePalette(
   field: Color(0xFF20202E),
   fieldDot: Color(0xFF272738),
   focus: Color(0xFF38E8FF),
+  motionEffects: pixelStepMotionEffects,
 );
 
 class PixelDarkTheme extends PaletteTheme {

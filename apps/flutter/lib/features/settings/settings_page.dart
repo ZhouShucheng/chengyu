@@ -4,6 +4,7 @@ import '../../capabilities/files/app_files.dart';
 import '../../capabilities/parse/self_test.dart';
 import '../../ui/ui.dart';
 import '../themes/appearance_panel.dart';
+import '../themes/motion_preview_page.dart';
 import '../themes/theme_controller.dart';
 import 'account_auth_dialog.dart';
 import 'account_page.dart';
@@ -85,6 +86,11 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Future<void> _openMotionPreview() {
+    return Navigator.of(context)
+        .push(pixelRoute<void>(context, (_) => const MotionPreviewPage()));
+  }
+
   Future<void> _openSyncBackup() async {
     if (!widget.account.signedIn) {
       final signedIn = await showAccountAuthDialog(context, widget.account);
@@ -141,16 +147,65 @@ class _SettingsPageState extends State<SettingsPage> {
         SizedBox(height: t.metrics.lg),
         _touchSection(
           1,
-          AppearancePanel(
-            theme: widget.theme,
-            files: _files,
-            accent: _accented == 1,
-            titleShift: titleShift,
+          ListenableBuilder(
+            listenable: widget.theme,
+            builder: (context, _) {
+              final systemReduce =
+                  MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+              final override = widget.theme.reduceMotionOverride;
+              final reduce = override ?? systemReduce;
+              return PixelPanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Transform.translate(
+                      offset: Offset(-titleShift, 0),
+                      child: PixelSectionTitle(
+                        icon: t.icons.animation,
+                        text: 'UI 动画',
+                        accent: _accented == 1,
+                      ),
+                    ),
+                    SizedBox(height: t.metrics.md),
+                    PixelCheckbox(
+                      checked: reduce,
+                      label: '减少动画',
+                      labelStyle: t.type.label,
+                      onChanged: (value) => widget.theme.setReduceMotion(value),
+                    ),
+                    SizedBox(height: t.metrics.xs),
+                    Text(
+                      override == null ? '跟随系统设置' : '已手动设置',
+                      style: t.type.caption,
+                    ),
+                    if (override != null) ...[
+                      SizedBox(height: t.metrics.sm),
+                      PixelButton(
+                        label: '跟随系统',
+                        onTap: () => widget.theme.setReduceMotion(null),
+                      ),
+                    ],
+                    SizedBox(height: t.metrics.md),
+                    PixelButton(label: '动画预览', onTap: _openMotionPreview),
+                  ],
+                ),
+              );
+            },
           ),
         ),
         SizedBox(height: t.metrics.lg),
         _touchSection(
           2,
+          AppearancePanel(
+            theme: widget.theme,
+            files: _files,
+            accent: _accented == 2,
+            titleShift: titleShift,
+          ),
+        ),
+        SizedBox(height: t.metrics.lg),
+        _touchSection(
+          3,
           ListenableBuilder(
             listenable: widget.settings,
             builder: (context, _) {
@@ -164,7 +219,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: PixelSectionTitle(
                         icon: t.icons.download,
                         text: '下载',
-                        accent: _accented == 2,
+                        accent: _accented == 3,
                       ),
                     ),
                     SizedBox(height: t.metrics.md),
@@ -189,13 +244,13 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         SizedBox(height: t.metrics.lg),
         _touchSection(
-          3,
+          4,
           PixelPanel(
             padding: EdgeInsets.zero,
             child: PixelNavRow(
               icon: t.icons.hd,
               title: '解析',
-              accent: _accented == 3,
+              accent: _accented == 4,
               padding: navPadding,
               onTap: _openMediaSettings,
             ),
@@ -203,13 +258,13 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         SizedBox(height: t.metrics.lg),
         _touchSection(
-          4,
+          5,
           PixelPanel(
             padding: EdgeInsets.zero,
             child: PixelNavRow(
               icon: t.icons.backup,
               title: '同步与备份',
-              accent: _accented == 4,
+              accent: _accented == 5,
               padding: navPadding,
               onTap: _openSyncBackup,
             ),
@@ -222,7 +277,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         SizedBox(height: t.metrics.lg),
         _touchSection(
-          5,
+          6,
           PixelPanel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,7 +287,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: PixelSectionTitle(
                     icon: t.icons.health,
                     text: '诊断',
-                    accent: _accented == 5,
+                    accent: _accented == 6,
                   ),
                 ),
                 SizedBox(height: t.metrics.md),

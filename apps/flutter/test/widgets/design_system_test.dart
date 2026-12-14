@@ -15,6 +15,7 @@ void main() {
     // theme 目录负责定义 token，允许出现具体颜色与字号；其余 UI 代码只读 token。
     final files = [
       ...dartFiles('lib/features'),
+      ...dartFiles('lib/ui/motion'),
       ...dartFiles('lib/ui/primitives'),
       ...dartFiles('lib/ui/components'),
       ...dartFiles('lib/ui/slots'),
@@ -73,6 +74,7 @@ void main() {
     test('组件没有写死动效时长', () {
       final offenders = <String>[];
       for (final file in [
+        ...dartFiles('lib/ui/motion'),
         ...dartFiles('lib/ui/primitives'),
         ...dartFiles('lib/ui/components'),
       ]) {
@@ -114,6 +116,13 @@ void main() {
     test('UI 分层只允许单向依赖', () {
       const rules = <String, List<String>>{
         'lib/ui/theme': [
+          'primitives/',
+          'components/',
+          'slots/',
+          'features/',
+          'app/',
+        ],
+        'lib/ui/motion': [
           'primitives/',
           'components/',
           'slots/',
