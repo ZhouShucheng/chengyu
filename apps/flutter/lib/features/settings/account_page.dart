@@ -61,18 +61,21 @@ class AccountPage extends StatelessWidget {
                 child: Column(
                   children: [
                     _infoTile(
+                      context,
                       icon: t.icons.person,
                       label: '账号名',
                       value: name.isEmpty ? '未设置' : name,
                       onTap: () => _editField(context, AccountField.name),
                     ),
                     _infoTile(
+                      context,
                       icon: t.icons.mail,
                       label: '绑定邮箱',
                       value: email.isEmpty ? '去绑定' : _maskEmail(email),
                       onTap: () => _editField(context, AccountField.email),
                     ),
                     _infoTile(
+                      context,
                       icon: t.icons.phone,
                       label: '绑定电话',
                       value: phone.isEmpty ? '去绑定' : _maskPhone(phone),
@@ -88,7 +91,11 @@ class AccountPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      PixelSectionTitle(icon: t.icons.shield, text: '登录与安全'),
+                      PixelSectionTitle(
+                        icon: t.icons.shield,
+                        text: '登录与安全',
+                        compact: true,
+                      ),
                       SizedBox(height: t.metrics.md),
                       Row(
                         children: [
@@ -135,17 +142,25 @@ class AccountPage extends StatelessWidget {
     );
   }
 
-  Widget _infoTile({
+  Widget _infoTile(
+    BuildContext context, {
     required ThemeIcon icon,
     required String label,
     required String value,
     required VoidCallback onTap,
     bool last = false,
   }) {
+    final t = context.tokens;
     return PixelListTile(
       last: last,
       padding: EdgeInsets.zero,
-      child: PixelInfoRow(icon: icon, label: label, value: value, onTap: onTap),
+      child: PixelInfoRow(
+        icon: icon,
+        label: label,
+        value: value,
+        onTap: onTap,
+        padding: t.metrics.panelPadding,
+      ),
     );
   }
 

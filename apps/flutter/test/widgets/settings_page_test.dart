@@ -255,6 +255,65 @@ void main() {
     e.theme.dispose();
   });
 
+  testWidgets('设置页导航行与外观标题左对齐', (tester) async {
+    final e = await env();
+    await pumpSettings(tester, e);
+
+    Finder iconWith(IconData data) => find.byWidgetPredicate(
+      (widget) => widget is PixelIcon && widget.icon.data == data,
+    );
+
+    final appearance = tester.getRect(iconWith(Icons.palette_outlined));
+    for (final icon in [
+      Icons.person_outline,
+      Icons.download_outlined,
+      Icons.hd_outlined,
+      Icons.backup,
+      Icons.health_and_safety_outlined,
+    ]) {
+      expect(tester.getRect(iconWith(icon)).left, appearance.left);
+    }
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('账号信息标题用 L3，值靠左且箭头同列', (tester) async {
+    final e = await env(signedIn: true);
+    await pumpSettings(tester, e);
+
+    await tester.tap(find.text('账号'));
+    await tester.pumpAndSettle();
+
+    final labelStyle = defaultTheme.tokens.type.label;
+    for (final label in ['账号名', '绑定邮箱', '绑定电话', '登录与安全']) {
+      expect(
+        tester.widget<Text>(find.text(label)).style?.fontSize,
+        labelStyle.fontSize,
+      );
+      expect(
+        tester.widget<Text>(find.text(label)).style?.fontWeight,
+        labelStyle.fontWeight,
+      );
+    }
+
+    final chevrons = find.byWidgetPredicate(
+      (widget) =>
+          widget is PixelIcon && widget.icon.data == Icons.chevron_right,
+    );
+    expect(chevrons, findsNWidgets(3));
+    final rights = [
+      for (var index = 0; index < 3; index += 1)
+        tester.getRect(chevrons.at(index)).right,
+    ];
+    expect(rights.toSet(), hasLength(1));
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
   testWidgets('切回设置页时强调色重置到第一行', (tester) async {
     final e = await env();
     final active = ValueNotifier(true);

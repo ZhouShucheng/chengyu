@@ -147,31 +147,31 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 
 ## 3. 组件清单（新增 UI 先找这里）
 
-| 组件                                            | 用途                                                    |
-| ----------------------------------------------- | ------------------------------------------------------- |
-| `PixelPage` / `PixelPageList`                   | 背景棋盘、SafeArea、统一页面内边距                      |
-| `PixelPageHeader`                               | 标题、说明、返回键、右侧动作、插件插槽                  |
-| `PixelHeaderAction` / `PixelIconButton`         | 标题栏方形图标按钮、角标、返回键、行尾更多              |
-| `PixelSectionTitle`                             | 面板小节标题（图标 + 文字，可强调图标）                 |
-| `PixelPanel` / `PixelWell` / `DashedBox`        | 卡片（可带状态色描边 / 括角）、凹陷区、虚线占位         |
-| `PixelDivider`                                  | 细分隔线                                                |
-| `PixelButton` / `PixelActionButton`             | 普通按钮（含危险态）与大方形图标按钮                    |
-| `PixelCheckbox` / `PixelCheckRow`               | 复选框（含半选 / 禁用）、可勾选行                       |
-| `PixelSegmented`                                | 分段选择（选中项强调描边）                              |
-| `PixelTextField` / `PixelSelect` / `PixelField` | 输入框、下拉入口、只读字段                              |
-| `PixelListRow` / `PixelListTile`                | 列表行骨架与面板内分隔行                                |
-| `PixelNavRow`                                   | 设置 / 工具页的标题导航行（可强调图标 + 标题 + 右箭头） |
-| `PixelThumb` / `PixelImage`                     | 网络缩略图与图片（占位 / 失败 / 解码宽度）              |
-| `PixelSelectableTile`                           | 可选中的方形瓦片（图片网格）                            |
-| `PixelBadge` / `PixelChip` / `PixelIconBox`     | 小徽标、标签、方形图标框                                |
-| `PixelProgressBar`                              | 下载进度条                                              |
-| `PixelEmptyState`                               | 空状态（图标 + 文案 + 动作 + 插槽）                     |
-| `PixelMessageCard`                              | 信息 / 成功 / 失败提示卡                                |
-| `showPixelDialog` / `showPixelTextInputDialog`  | 对话框与文字输入对话框                                  |
-| `showPixelPopover` / `showPixelColorPopover`    | 贴着控件弹出的浮层与取色器，不遮挡当前页                |
-| `showPixelActionSheet`                          | 底部动作表                                              |
-| `showPixelToast`                                | 统一样式的轻提示                                        |
-| `PixelTabBar` / `PixelFloatingButton`           | 底部标签栏、右下角悬浮按钮                              |
+| 组件                                            | 用途                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------ |
+| `PixelPage` / `PixelPageList`                   | 背景棋盘、SafeArea、统一页面内边距                           |
+| `PixelPageHeader`                               | 标题、说明、返回键、右侧动作、插件插槽                       |
+| `PixelHeaderAction` / `PixelIconButton`         | 标题栏方形图标按钮、角标、返回键、行尾更多                   |
+| `PixelSectionTitle`                             | 面板小节标题（图标 + 文字，可强调图标；二级页可 L3 compact） |
+| `PixelPanel` / `PixelWell` / `DashedBox`        | 卡片（可带状态色描边 / 括角）、凹陷区、虚线占位              |
+| `PixelDivider`                                  | 细分隔线                                                     |
+| `PixelButton` / `PixelActionButton`             | 普通按钮（含危险态）与大方形图标按钮                         |
+| `PixelCheckbox` / `PixelCheckRow`               | 复选框（含半选 / 禁用）、可勾选行                            |
+| `PixelSegmented`                                | 分段选择（选中项强调描边）                                   |
+| `PixelTextField` / `PixelSelect` / `PixelField` | 输入框、下拉入口、只读字段                                   |
+| `PixelListRow` / `PixelListTile`                | 列表行骨架与面板内分隔行                                     |
+| `PixelNavRow`                                   | 设置 / 工具页的标题导航行（可强调图标 + 标题 + 右箭头）      |
+| `PixelThumb` / `PixelImage`                     | 网络缩略图与图片（占位 / 失败 / 解码宽度）                   |
+| `PixelSelectableTile`                           | 可选中的方形瓦片（图片网格）                                 |
+| `PixelBadge` / `PixelChip` / `PixelIconBox`     | 小徽标、标签、方形图标框                                     |
+| `PixelProgressBar`                              | 下载进度条                                                   |
+| `PixelEmptyState`                               | 空状态（图标 + 文案 + 动作 + 插槽）                          |
+| `PixelMessageCard`                              | 信息 / 成功 / 失败提示卡                                     |
+| `showPixelDialog` / `showPixelTextInputDialog`  | 对话框与文字输入对话框                                       |
+| `showPixelPopover` / `showPixelColorPopover`    | 贴着控件弹出的浮层与取色器，不遮挡当前页                     |
+| `showPixelActionSheet`                          | 底部动作表                                                   |
+| `showPixelToast`                                | 统一样式的轻提示                                             |
+| `PixelTabBar` / `PixelFloatingButton`           | 底部标签栏、右下角悬浮按钮                                   |
 
 强调色出现的位置由组件语义变体表达：`PixelButton(primary: true)`、
 `PixelCheckbox(checked: true)`、`PixelSegmented` 选中项、`PixelPanel(tone: ...)`、

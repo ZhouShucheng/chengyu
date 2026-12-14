@@ -209,14 +209,13 @@ class PixelInfoRow extends StatelessWidget {
         children: [
           PixelIcon(icon, size: t.metrics.icon + 4, color: t.colors.icon),
           SizedBox(width: t.metrics.md),
-          Expanded(child: Text(label, style: t.type.heading)),
+          Text(label, style: t.type.label),
           SizedBox(width: t.metrics.sm),
-          Flexible(
+          Expanded(
             child: Text(
               value,
               style: t.type.body.copyWith(color: t.colors.muted),
-              textAlign: TextAlign.right,
-              maxLines: 2,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),

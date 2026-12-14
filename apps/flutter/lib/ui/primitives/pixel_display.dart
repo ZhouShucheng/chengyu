@@ -101,6 +101,7 @@ class PixelSectionTitle extends StatelessWidget {
     required this.icon,
     required this.text,
     this.accent = false,
+    this.compact = false,
   });
 
   final ThemeIcon icon;
@@ -108,6 +109,9 @@ class PixelSectionTitle extends StatelessWidget {
 
   /// 主面板 / 当前页面主题的小节图标用强调色；默认保持中性图标色。
   final bool accent;
+
+  /// 二级页面的小节标题用 L3 标题字；设置页等根页面保持 L2。
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +124,9 @@ class PixelSectionTitle extends StatelessWidget {
           color: accent ? t.colors.accent : t.colors.icon,
         ),
         SizedBox(width: t.metrics.sm),
-        Expanded(child: Text(text, style: t.type.heading)),
+        Expanded(
+          child: Text(text, style: compact ? t.type.label : t.type.heading),
+        ),
       ],
     );
   }
