@@ -1,0 +1,314 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:toolbox_app/capabilities/files/app_files.dart';
+import 'package:toolbox_app/capabilities/sync/sync.dart';
+import 'package:toolbox_app/capabilities/vault/vault.dart';
+import 'package:toolbox_app/core/bookmarks/bookmarks.dart';
+import 'package:toolbox_app/features/bookmarks/bookmark_store.dart';
+import 'package:toolbox_app/features/settings/account_page.dart';
+import 'package:toolbox_app/features/settings/account_store.dart';
+import 'package:toolbox_app/features/settings/media_settings.dart';
+import 'package:toolbox_app/features/settings/media_settings_page.dart';
+import 'package:toolbox_app/features/settings/settings_page.dart';
+import 'package:toolbox_app/features/themes/theme_controller.dart';
+import 'package:toolbox_app/ui/ui.dart';
+
+void main() {
+  Future<
+    ({
+      ThemeController theme,
+      MediaSettingsStore settings,
+      AccountStore account,
+      AppFiles files,
+    })
+  >
+  env({bool signedIn = false}) async {
+    final files = _MemoryFiles();
+    final theme = ThemeController(files: files);
+    await theme.init();
+    final vault = _FakeVault();
+    final settings = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(files),
+      vault: vault,
+    );
+    await settings.init();
+    final bookmarks = BookmarkStore(
+      sink: _MemoryBookmarkSink(),
+      trashSink: _MemoryTrashSink(),
+    );
+    await bookmarks.init();
+    final account = AccountStore(
+      files: files,
+      vault: vault,
+      api: _FakeSync(),
+      bookmarks: bookmarks,
+      settings: settings,
+    );
+    await account.init();
+    await account.setBaseUrl('https://cloud.example.com');
+    if (signedIn) {
+      await account.login('user@example.com', 'password');
+    }
+    return (theme: theme, settings: settings, account: account, files: files);
+  }
+
+  Future<void> pumpSettings(
+    WidgetTester tester,
+    ({
+      ThemeController theme,
+      MediaSettingsStore settings,
+      AccountStore account,
+      AppFiles files,
+    })
+    e,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: defaultTheme,
+        child: MaterialApp(
+          home: Scaffold(
+            body: SettingsPage(
+              settings: e.settings,
+              theme: e.theme,
+              account: e.account,
+              files: e.files,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('未登录点账号弹出登录 / 注册窗口', (tester) async {
+    final e = await env();
+    await pumpSettings(tester, e);
+
+    await tester.tap(find.text('账号'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('登录 / 注册'), findsOneWidget);
+    expect(find.text('服务地址'), findsOneWidget);
+    expect(find.text('邀请码'), findsNothing);
+
+    await tester.tap(find.text('注册'));
+    await tester.pumpAndSettle();
+    expect(find.text('邀请码'), findsOneWidget);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('登录成功后直接进入账号子页', (tester) async {
+    final e = await env();
+    await pumpSettings(tester, e);
+
+    await tester.tap(find.text('账号'));
+    await tester.pumpAndSettle();
+    expect(find.text('登录 / 注册'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).at(1), 'user@example.com');
+    await tester.enterText(find.byType(TextField).at(2), 'password');
+    await tester.tap(find.widgetWithText(PixelButton, '登录'));
+    await tester.pumpAndSettle();
+
+    expect(e.account.signedIn, isTrue);
+    expect(find.byType(AccountPage), findsOneWidget);
+    expect(find.text('账号信息'), findsOneWidget);
+    expect(find.text('user@example.com'), findsWidgets);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('已登录点账号直接进入账号子页并可退出', (tester) async {
+    final e = await env(signedIn: true);
+    await pumpSettings(tester, e);
+
+    await tester.tap(find.text('账号'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountPage), findsOneWidget);
+    expect(find.text('书签同步'), findsOneWidget);
+    expect(find.text('平台 Cookie 同步'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(PixelButton, '退出登录'));
+    await tester.pumpAndSettle();
+
+    expect(e.account.signedIn, isFalse);
+    expect(find.byType(AccountPage), findsNothing);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('点解析进入解析子页', (tester) async {
+    final e = await env();
+    await pumpSettings(tester, e);
+
+    await tester.tap(find.text('解析'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MediaSettingsPage), findsOneWidget);
+    expect(find.text('画质上限'), findsOneWidget);
+    expect(find.text('文件名模板'), findsOneWidget);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+}
+
+class _FakeSync implements SyncApi {
+  @override
+  Future<SyncSession> login({
+    required String baseUrl,
+    required String email,
+    required String password,
+  }) async => SyncSession(
+    user: SyncUser(id: 'u1', email: email, scope: 'app'),
+    token: 'token-app',
+  );
+
+  @override
+  Future<SyncSession> register({
+    required String baseUrl,
+    required String email,
+    required String password,
+    required String inviteCode,
+  }) => login(baseUrl: baseUrl, email: email, password: password);
+
+  @override
+  Future<void> logout({required String baseUrl, required String token}) async {}
+
+  @override
+  Future<SyncEnvelope> fetchBookmarks({
+    required String baseUrl,
+    required String token,
+  }) async => const SyncEnvelope(rev: 0, updatedAt: 0, data: null);
+
+  @override
+  Future<SyncWriteResult> saveBookmarks({
+    required String baseUrl,
+    required String token,
+    required int baseRev,
+    required Object data,
+  }) async => const SyncWriteResult(rev: 1, updatedAt: 1);
+
+  @override
+  Future<SyncEnvelope> fetchCredentials({
+    required String baseUrl,
+    required String token,
+  }) async => const SyncEnvelope(rev: 0, updatedAt: 0, data: null);
+
+  @override
+  Future<SyncWriteResult> saveCredentials({
+    required String baseUrl,
+    required String token,
+    required int baseRev,
+    required Map<String, String> data,
+  }) async => const SyncWriteResult(rev: 1, updatedAt: 1);
+
+  @override
+  Future<void> clearCredentials({
+    required String baseUrl,
+    required String token,
+  }) async {}
+}
+
+class _FakeVault implements CredentialVault {
+  final Map<String, String> values = {};
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<Map<String, String>> loadAll() async => Map.of(values);
+
+  @override
+  Future<void> save(String platform, String value) async {
+    values[platform] = value;
+  }
+
+  @override
+  Future<void> remove(String platform) async {
+    values.remove(platform);
+  }
+}
+
+class _MemoryFiles implements AppFiles {
+  final Map<String, String> files = {};
+
+  @override
+  Future<String> supportDir() async => '/tmp/settings-page';
+
+  @override
+  Future<String> downloadsDir() async => '/tmp/settings-page/downloads';
+
+  @override
+  Future<String?> readText(String path) async => files[path];
+
+  @override
+  Future<void> writeText(String path, String content) async {
+    files[path] = content;
+  }
+
+  @override
+  Future<void> writeBytes(String path, List<int> bytes) async {
+    files[path] = base64Encode(bytes);
+  }
+
+  @override
+  Future<List<int>?> pickFile() async => null;
+
+  @override
+  Future<String> saveToDownloads(String sourcePath, String fileName) async =>
+      sourcePath;
+
+  @override
+  Future<void> deleteFile(String path) async {}
+
+  @override
+  Future<int?> fileSize(String path) async => null;
+
+  @override
+  Future<List<String>> listSubdirs(String path) async => const [];
+
+  @override
+  Future<void> deleteDir(String path) async {}
+
+  @override
+  Future<void> createZip(String zipPath, Map<String, String> entries) async {}
+}
+
+class _MemoryBookmarkSink implements BookmarkSink {
+  BookmarkFolder? root;
+  BookmarkSortMode sort = BookmarkSortMode.newest;
+
+  @override
+  Future<({BookmarkFolder root, BookmarkSortMode sort})?> load() async {
+    final root = this.root;
+    return root == null ? null : (root: root, sort: sort);
+  }
+
+  @override
+  Future<void> save(BookmarkFolder root, BookmarkSortMode sort) async {
+    this.root = root;
+    this.sort = sort;
+  }
+}
+
+class _MemoryTrashSink implements BookmarkTrashSink {
+  @override
+  Future<List<BookmarkTrashEntry>> load() async => const [];
+
+  @override
+  Future<void> save(List<BookmarkTrashEntry> entries) async {}
+}

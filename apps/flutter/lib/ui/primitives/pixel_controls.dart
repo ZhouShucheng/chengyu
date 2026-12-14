@@ -434,6 +434,8 @@ class PixelField extends StatelessWidget {
                       ? t.colors.muted
                       : t.type.body.color ?? t.colors.text,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ),

@@ -160,6 +160,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | `PixelSegmented`                                | 分段选择（选中项强调描边）                      |
 | `PixelTextField` / `PixelSelect` / `PixelField` | 输入框、下拉入口、只读字段                      |
 | `PixelListRow` / `PixelListTile`                | 列表行骨架与面板内分隔行                        |
+| `PixelNavRow`                                   | 设置 / 工具页的标题导航行（标题 + 右箭头）      |
 | `PixelThumb` / `PixelImage`                     | 网络缩略图与图片（占位 / 失败 / 解码宽度）      |
 | `PixelSelectableTile`                           | 可选中的方形瓦片（图片网格）                    |
 | `PixelBadge` / `PixelChip` / `PixelIconBox`     | 小徽标、标签、方形图标框                        |
@@ -212,7 +213,7 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 | ------------------- | ---------------------------- | ----------------- |
 | `pageHeaderActions` | 页面标题右侧，内置动作之后   | `PixelPageHeader` |
 | `resultCardFooter`  | 解析结果卡底部，下载按钮之后 | `MediaResultCard` |
-| `settingsSections`  | 设置页解析面板之后           | `SettingsPage`    |
+| `settingsSections`  | 设置页解析入口之后           | `SettingsPage`    |
 | `tasksFooter`       | 下载任务页列表底部           | `TasksPage`       |
 | `emptyStateActions` | 空状态文案下方               | `PixelEmptyState` |
 

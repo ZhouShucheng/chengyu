@@ -108,7 +108,50 @@ class PixelListRow extends StatelessWidget {
   }
 }
 
-/// 面板内连续多行：统一竖向内边距 + 行间分隔线。
+/// 设置 / 工具页的导航行：只显示标题与右侧箭头。
+///
+/// 行本身带内边距，外层 [PixelPanel] 传 `EdgeInsets.zero` 即可让整行可点。
+class PixelNavRow extends StatelessWidget {
+  const PixelNavRow({super.key, required this.title, this.onTap, this.padding});
+
+  final String title;
+  final VoidCallback? onTap;
+
+  /// 不传时用 `metrics.md` 的横纵内边距。
+  final EdgeInsets? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final content = Padding(
+      padding:
+          padding ??
+          EdgeInsets.symmetric(
+            horizontal: t.metrics.md,
+            vertical: t.metrics.md,
+          ),
+      child: Row(
+        children: [
+          Expanded(child: Text(title, style: t.type.heading)),
+          PixelIcon(
+            t.icons.chevronRight,
+            size: t.metrics.icon,
+            color: t.colors.icon,
+          ),
+        ],
+      ),
+    );
+    if (onTap == null) return content;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: content,
+      ),
+    );
+  }
+}
 
 /// 面板内连续多行：统一竖向内边距 + 行间分隔线。
 class PixelListTile extends StatelessWidget {

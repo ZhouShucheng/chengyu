@@ -5,11 +5,13 @@ import '../../capabilities/parse/self_test.dart';
 import '../../ui/ui.dart';
 import '../themes/appearance_panel.dart';
 import '../themes/theme_controller.dart';
+import 'account_auth_dialog.dart';
+import 'account_page.dart';
 import 'account_store.dart';
 import 'media_settings.dart';
-import 'media_settings_panel.dart';
+import 'media_settings_page.dart';
 
-/// 设置页：外观、解析、账号与诊断。样式全部来自主题 token。
+/// 设置页：账号、外观、下载、解析与诊断入口。样式全部来自主题 token。
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
@@ -30,62 +32,33 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   late final AppFiles _files;
-  final _baseUrl = TextEditingController();
-  final _email = TextEditingController();
-  final _password = TextEditingController();
-  final _invite = TextEditingController();
   bool _testing = false;
-  bool _accountSynced = false;
   ParseSelfTestResult? _selfTest;
 
   @override
   void initState() {
     super.initState();
     _files = widget.files ?? createAppFiles();
-    widget.account.addListener(_syncAccountFields);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _syncAccountFields();
-    });
   }
 
-  @override
-  void dispose() {
-    widget.account.removeListener(_syncAccountFields);
-    _baseUrl.dispose();
-    _email.dispose();
-    _password.dispose();
-    _invite.dispose();
-    super.dispose();
-  }
-
-  void _syncAccountFields() {
-    if (!mounted) return;
-    if (!_accountSynced) {
-      _accountSynced = true;
-      _baseUrl.text = widget.account.baseUrl;
-      _email.text = widget.account.email ?? '';
+  Future<void> _openAccount() async {
+    if (!widget.account.signedIn) {
+      final signedIn = await showAccountAuthDialog(context, widget.account);
+      if (!signedIn || !mounted) return;
     }
-    setState(() {});
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      pixelRoute<void>(context, (_) => AccountPage(account: widget.account)),
+    );
   }
 
-  Future<void> _saveBaseUrl() async {
-    await widget.account.setBaseUrl(_baseUrl.text);
-  }
-
-  Future<void> _login() async {
-    await widget.account.login(_email.text, _password.text);
-    _password.clear();
-  }
-
-  Future<void> _register() async {
-    await widget.account.register(_email.text, _password.text, _invite.text);
-    _password.clear();
-    _invite.clear();
-  }
-
-  Future<void> _logout() async {
-    await widget.account.logout();
-    _password.clear();
+  Future<void> _openMediaSettings() {
+    return Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => MediaSettingsPage(store: widget.settings),
+      ),
+    );
   }
 
   Future<void> _runSelfTest() async {
@@ -109,6 +82,11 @@ class _SettingsPageState extends State<SettingsPage> {
       children: [
         PixelPageHeader(title: '设置', display: true),
         SizedBox(height: t.metrics.xl),
+        PixelPanel(
+          padding: EdgeInsets.zero,
+          child: PixelNavRow(title: '账号', onTap: _openAccount),
+        ),
+        SizedBox(height: t.metrics.lg),
         AppearancePanel(theme: widget.theme, files: _files),
         SizedBox(height: t.metrics.lg),
         ListenableBuilder(
@@ -140,208 +118,14 @@ class _SettingsPageState extends State<SettingsPage> {
           },
         ),
         SizedBox(height: t.metrics.lg),
-        MediaSettingsPanel(store: widget.settings),
+        PixelPanel(
+          padding: EdgeInsets.zero,
+          child: PixelNavRow(title: '解析', onTap: _openMediaSettings),
+        ),
         context.uiSlots.buildColumn(
           context,
           AppSlot.settingsSections,
           spacing: t.metrics.lg,
-        ),
-        SizedBox(height: t.metrics.lg),
-        PixelPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PixelSectionTitle(icon: t.icons.person, text: '账号与同步'),
-              SizedBox(height: t.metrics.md),
-              Text('服务地址', style: t.type.label),
-              SizedBox(height: t.metrics.xs),
-              PixelTextField(
-                controller: _baseUrl,
-                hint: 'https://your-resolver.example.com',
-                keyboardType: TextInputType.url,
-                onSubmitted: (_) => _saveBaseUrl(),
-              ),
-              SizedBox(height: t.metrics.xs),
-              Row(
-                children: [
-                  PixelButton(label: '保存地址', onTap: _saveBaseUrl),
-                  const Spacer(),
-                  Text(
-                    widget.account.signedIn ? '已登录' : '未登录',
-                    style: t.type.caption.copyWith(
-                      color: widget.account.signedIn
-                          ? t.colors.success
-                          : t.colors.muted,
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: t.metrics.md),
-              if (widget.account.signedIn) ...[
-                Text(widget.account.email ?? '已登录', style: t.type.body),
-                SizedBox(height: t.metrics.xs),
-                Text(
-                  '书签 rev ${widget.account.rev}'
-                  '${widget.account.lastSyncAt == null ? '' : ' · 最近同步 ${widget.account.lastSyncAt!.toLocal().toIso8601String().replaceFirst('T', ' ').substring(0, 16)}'}',
-                  style: t.type.caption,
-                ),
-                SizedBox(height: t.metrics.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: PixelButton(
-                        label: widget.account.busy ? '同步中…' : '立即同步书签',
-                        primary: true,
-                        expanded: true,
-                        onTap: widget.account.busy
-                            ? null
-                            : widget.account.syncNow,
-                      ),
-                    ),
-                    SizedBox(width: t.metrics.md),
-                    Expanded(
-                      child: PixelButton(
-                        label: '退出登录',
-                        expanded: true,
-                        onTap: widget.account.busy ? null : _logout,
-                      ),
-                    ),
-                  ],
-                ),
-                if (widget.account.conflict != null) ...[
-                  SizedBox(height: t.metrics.md),
-                  Text(
-                    '另一台设备有更新，请选择保留方向：',
-                    style: t.type.caption.copyWith(color: t.colors.accent),
-                  ),
-                  SizedBox(height: t.metrics.xs),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: PixelButton(
-                          label: '用本机覆盖',
-                          expanded: true,
-                          onTap: widget.account.useLocal,
-                        ),
-                      ),
-                      SizedBox(width: t.metrics.sm),
-                      Expanded(
-                        child: PixelButton(
-                          label: '恢复云端',
-                          expanded: true,
-                          onTap: widget.account.useRemote,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                SizedBox(height: t.metrics.md + 2),
-                const PixelDivider(spacing: false),
-                SizedBox(height: t.metrics.md + 2),
-                PixelCheckbox(
-                  checked: widget.account.credentialSync,
-                  label: '允许把平台 Cookie 同步到云端',
-                  labelStyle: t.type.label,
-                  onChanged: widget.account.supported
-                      ? widget.account.setCredentialSync
-                      : (_) {},
-                ),
-                SizedBox(height: t.metrics.xs),
-                Text(
-                  widget.account.supported
-                      ? '默认关闭；服务端 AES-256-GCM 加密存储。上传后原始 Cookie 会离开设备。'
-                      : '当前平台不支持安全存储，Cookie 同步不可用。',
-                  style: t.type.caption,
-                ),
-                SizedBox(height: t.metrics.sm),
-                Row(
-                  children: [
-                    Expanded(
-                      child: PixelButton(
-                        label: '上传本机 Cookie',
-                        expanded: true,
-                        onTap: widget.account.supported && !widget.account.busy
-                            ? widget.account.uploadCredentials
-                            : null,
-                      ),
-                    ),
-                    SizedBox(width: t.metrics.sm),
-                    Expanded(
-                      child: PixelButton(
-                        label: '拉取云端',
-                        expanded: true,
-                        onTap: widget.account.supported && !widget.account.busy
-                            ? widget.account.pullCredentials
-                            : null,
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: t.metrics.sm),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: PixelButton(
-                    label: '删除云端 Cookie 副本',
-                    onTap: widget.account.supported && !widget.account.busy
-                        ? widget.account.clearCloudCredentials
-                        : null,
-                  ),
-                ),
-              ] else ...[
-                Text('邮箱', style: t.type.label),
-                SizedBox(height: t.metrics.xs),
-                PixelTextField(
-                  controller: _email,
-                  hint: 'you@example.com',
-                  keyboardType: TextInputType.emailAddress,
-                ),
-                SizedBox(height: t.metrics.sm),
-                Text('密码', style: t.type.label),
-                SizedBox(height: t.metrics.xs),
-                PixelTextField(
-                  controller: _password,
-                  hint: '至少 8 位',
-                  obscure: true,
-                ),
-                SizedBox(height: t.metrics.sm),
-                Text('邀请码（仅注册）', style: t.type.label),
-                SizedBox(height: t.metrics.xs),
-                PixelTextField(controller: _invite, hint: '注册邀请码'),
-                SizedBox(height: t.metrics.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: PixelButton(
-                        label: widget.account.busy ? '登录中…' : '登录',
-                        primary: true,
-                        expanded: true,
-                        onTap: widget.account.busy ? null : _login,
-                      ),
-                    ),
-                    SizedBox(width: t.metrics.md),
-                    Expanded(
-                      child: PixelButton(
-                        label: '注册',
-                        expanded: true,
-                        onTap: widget.account.busy ? null : _register,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (widget.account.message != null) ...[
-                SizedBox(height: t.metrics.md),
-                Text(
-                  widget.account.message!,
-                  style: t.type.caption.copyWith(
-                    color: widget.account.conflict != null
-                        ? t.colors.accent
-                        : t.colors.label,
-                  ),
-                ),
-              ],
-            ],
-          ),
         ),
         SizedBox(height: t.metrics.lg),
         PixelPanel(
