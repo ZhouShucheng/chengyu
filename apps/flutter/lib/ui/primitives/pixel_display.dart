@@ -96,17 +96,29 @@ class PixelIconButton extends StatelessWidget {
 
 /// 面板小节标题：图标 + 标题。设置页与解析设置面板共用。
 class PixelSectionTitle extends StatelessWidget {
-  const PixelSectionTitle({super.key, required this.icon, required this.text});
+  const PixelSectionTitle({
+    super.key,
+    required this.icon,
+    required this.text,
+    this.accent = false,
+  });
 
   final ThemeIcon icon;
   final String text;
+
+  /// 主面板 / 当前页面主题的小节图标用强调色；默认保持中性图标色。
+  final bool accent;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Row(
       children: [
-        PixelIcon(icon, size: t.metrics.iconSmall + 2, color: t.colors.icon),
+        PixelIcon(
+          icon,
+          size: t.metrics.iconSmall + 2,
+          color: accent ? t.colors.accent : t.colors.icon,
+        ),
         SizedBox(width: t.metrics.sm),
         Expanded(child: Text(text, style: t.type.heading)),
       ],

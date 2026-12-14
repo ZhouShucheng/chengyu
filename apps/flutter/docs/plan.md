@@ -97,7 +97,7 @@
 - 资源层：主题包可带字体 / 页面背景 / 预览图 / 图标（位图或安全 SVG）；图标通过 `ThemeIcons` 全量 token 化
 - 动效层：`motion` 控制页面 / 对话框 / 提示节奏，`backgroundMotion` 控制背景星点闪烁与漂移
 - 文字层级：`AppType` 固定五级（display / heading / label / body / caption）+ button / micro 变体；设置项用 L3、正文 / 值 / 列表标题用 L4、注释用 L5，规则见 `typography.md`
-- 主题色：每个主题独立的强调色 / 字体色覆盖（默认关闭、HSV 取色 + 预设、整体色派生 label / muted / disabled 并带对比度保护；页面标题 / 区块标题 / 控件标题 / 正文 / 注释 / 图标 / micro 七级可分别覆盖；取色器贴按钮弹出并实时预览；导出保持作者原色），状态只存本机
+- 主题色：每个主题独立的强调色 / 字体色覆盖（默认关闭、HSV 取色 + 预设、整体色派生 label / muted / disabled 并带对比度保护；页面标题 / 区块标题 / 控件标题 / 正文 / 注释 / 图标 / micro 七级可分别覆盖；取色器贴按钮弹出并实时预览；强调色位置用组件变体表达，任务卡按状态描边、分段选中项带强调描边、主面板标题图标可强调；导出保持作者原色），状态只存本机
 - 动效层：`AppMotion` 可被 `theme.json` 的 `motion` 覆盖；页面路由 / 对话框 / 动作表 / 按钮 / 进度条 / toast 统一读 token
 - 细粒度层：`metrics` / `radii` / `icons` 覆盖、`extends` 局部继承、额外颜色角色、对比度提示
 - `.tooltheme` 导入（文件或 JSON）/ 覆盖 / 导出为 zip / 删除；只接受 token 与受控资源，不执行任意样式

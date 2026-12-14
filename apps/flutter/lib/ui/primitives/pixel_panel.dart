@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/app_theme.dart';
 import 'pixel_pattern.dart';
 
+/// 面板状态色：只改描边 / 括角，不改底纹、文字与布局。
+enum PixelPanelTone { neutral, accent, success, danger }
+
 /// 像素面板：描边 + 抖动底 + 角落括角 + 硬投影，全部来自主题 token。
 class PixelPanel extends StatelessWidget {
   const PixelPanel({
@@ -10,6 +13,7 @@ class PixelPanel extends StatelessWidget {
     required this.child,
     this.padding,
     this.bracket,
+    this.tone = PixelPanelTone.neutral,
     this.shadow = true,
   });
 
@@ -18,12 +22,20 @@ class PixelPanel extends StatelessWidget {
   /// 不传时用主题的 `metrics.panelPadding`，页面不要写死内边距。
   final EdgeInsets? padding;
   final Color? bracket;
+  final PixelPanelTone tone;
   final bool shadow;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final pattern = t.patterns.panel;
+    final toneColor = switch (tone) {
+      PixelPanelTone.neutral => null,
+      PixelPanelTone.accent => t.colors.accent,
+      PixelPanelTone.success => t.colors.success,
+      PixelPanelTone.danger => t.colors.danger,
+    };
+    final frame = toneColor ?? t.colors.frame;
     final content = Padding(
       padding: padding ?? t.metrics.panelPadding,
       child: child,
@@ -33,7 +45,7 @@ class PixelPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.colors.panel,
         borderRadius: t.metrics.panelRadius,
-        border: Border.all(color: t.colors.frame, width: t.metrics.border),
+        border: Border.all(color: frame, width: t.metrics.border),
         boxShadow: shadow && !t.metrics.flat
             ? [
                 BoxShadow(
@@ -52,7 +64,7 @@ class PixelPanel extends StatelessWidget {
                 cell: pattern.cell,
               ),
               foregroundPainter: BracketsPainter(
-                color: bracket ?? t.colors.frame,
+                color: bracket ?? frame,
                 length: t.metrics.bracket,
                 thickness: t.metrics.border,
               ),

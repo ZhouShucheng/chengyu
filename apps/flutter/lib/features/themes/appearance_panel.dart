@@ -42,7 +42,11 @@ class AppearancePanel extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              PixelSectionTitle(icon: t.icons.palette, text: '外观'),
+              PixelSectionTitle(
+                icon: t.icons.palette,
+                text: '外观',
+                accent: true,
+              ),
               SizedBox(height: t.metrics.md),
               Text('默认主题', style: t.type.label),
               SizedBox(height: t.metrics.sm),

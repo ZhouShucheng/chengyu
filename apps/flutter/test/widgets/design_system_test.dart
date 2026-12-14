@@ -309,5 +309,64 @@ void main() {
       await pump(tester, const PixelProgressBar(value: -1));
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('面板状态色只改描边与括角', (tester) async {
+      await pump(
+        tester,
+        const PixelPanel(tone: PixelPanelTone.accent, child: Text('内容')),
+      );
+
+      final container = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byType(PixelPanel),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final decoration = container.decoration! as BoxDecoration;
+      final border = decoration.border! as Border;
+      expect(border.top.color, defaultTheme.tokens.colors.accent);
+    });
+
+    testWidgets('分段控件选中项带强调色描边', (tester) async {
+      await pump(
+        tester,
+        PixelSegmented(
+          options: [
+            (icon: defaultTheme.tokens.icons.lightMode, label: '日间'),
+            (icon: defaultTheme.tokens.icons.darkMode, label: '夜间'),
+          ],
+          selected: 1,
+          onChanged: (_) {},
+        ),
+      );
+
+      final selected = tester.widget<Container>(
+        find.byKey(const ValueKey('segment-1')),
+      );
+      final decoration = selected.foregroundDecoration! as BoxDecoration;
+      final border = decoration.border! as Border;
+      expect(border.top.color, defaultTheme.tokens.colors.accent);
+
+      final unselected = tester.widget<Container>(
+        find.byKey(const ValueKey('segment-0')),
+      );
+      expect(unselected.foregroundDecoration, isNull);
+    });
+
+    testWidgets('主面板小节标题可以用强调色图标', (tester) async {
+      await pump(
+        tester,
+        PixelSectionTitle(
+          icon: defaultTheme.tokens.icons.palette,
+          text: '主题色',
+          accent: true,
+        ),
+      );
+
+      final icon = tester.widget<PixelIcon>(find.byType(PixelIcon));
+      expect(icon.color, defaultTheme.tokens.colors.accent);
+    });
   });
 }

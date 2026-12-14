@@ -44,6 +44,7 @@ class PixelSegmented extends StatelessWidget {
                 onTap: () => onChanged(index),
                 behavior: HitTestBehavior.opaque,
                 child: Container(
+                  key: ValueKey('segment-$index'),
                   height: t.metrics.buttonHeight,
                   decoration: BoxDecoration(
                     color: index == selected
@@ -51,6 +52,15 @@ class PixelSegmented extends StatelessWidget {
                         : Colors.transparent,
                     borderRadius: t.metrics.segmentRadius,
                   ),
+                  foregroundDecoration: index == selected
+                      ? BoxDecoration(
+                          borderRadius: t.metrics.segmentRadius,
+                          border: Border.all(
+                            color: t.colors.accent,
+                            width: t.metrics.border,
+                          ),
+                        )
+                      : null,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [

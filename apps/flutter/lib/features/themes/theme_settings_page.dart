@@ -240,7 +240,7 @@ class _ThemeColorPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PixelSectionTitle(icon: t.icons.palette, text: '主题色'),
+          PixelSectionTitle(icon: t.icons.palette, text: '主题色', accent: true),
           SizedBox(height: t.metrics.xs),
           Text('作用于「${active.name}」', style: t.type.caption),
           SizedBox(height: t.metrics.md),

@@ -114,7 +114,14 @@ class _TaskCard extends StatelessWidget {
       TaskPhase.paused => t.colors.accent,
       _ => t.colors.label,
     };
+    final tone = switch (task.phase) {
+      TaskPhase.done => PixelPanelTone.success,
+      TaskPhase.failed => PixelPanelTone.danger,
+      TaskPhase.downloading || TaskPhase.paused => PixelPanelTone.accent,
+      _ => PixelPanelTone.neutral,
+    };
     return PixelPanel(
+      tone: tone,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

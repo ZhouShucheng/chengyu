@@ -49,6 +49,7 @@
 | 颜色（任何用途）                       | `AppColors` + `ThemePalette` 字段                                                                 | 能（补色板字段）                                                       |
 | 强调色上的文字 / 图标                  | `colors.onAccent`（按亮度推导）                                                                   | 间接（随 `accent` 变）                                                 |
 | 用户主题色（强调色 / 字体色 / 图标色） | `ThemeController` 本地状态 + `PaletteTheme.accentOverride` / `textOverride` / `textRoleOverrides` | 用户按主题 id 覆盖强调色、整体色、七个分级色与图标色，不能改其他 token |
+| 强调色出现位置（操作 / 选中 / 状态）   | 组件语义变体：`primary` / `checked` / `selected` / `PixelPanelTone` / `PixelSectionTitle.accent`  | 否：位置由产品代码决定；主题只换值                                     |
 | 字体族 / 整体字号                      | `AppType` + `family` / `fontScale` / `font`                                                       | 能；字体文件随主题包                                                   |
 | 文本角色（标题 / 正文…）               | `AppType` 五级：`display` / `heading` / `label` / `body` / `caption`                              | 否：结构角色由代码统一                                                 |
 | 文字层级变体                           | `button` / `micro` 是 L4 / L5 变体，不新增级别                                                    | 只能整体 `fontScale` / `dense`                                         |
@@ -183,6 +184,7 @@ flutter build web
 - [ ] 新资源（字体 / 背景 / 预览 / 图标，含 SVG）有导入、导出、重启恢复路径
 - [ ] 文字使用五级之一；没有 `copyWith(fontSize:)`、`TextStyle(...)` 或临时字重
 - [ ] 用户主题色只覆盖强调色 / 字体色体系；整体色的 label / muted / disabled 必须派生；分级颜色与图标色独立；导出主题包仍保持作者原色
+- [ ] 新增强调色位置时，用组件语义变体表达；没有在页面里直接写 `colors.accent`，也没有维护“页面位置 → 颜色”的表
 - [ ] 取色这类小面板用 `showPixelPopover` 贴在触发控件旁，不写居中对话框、不遮挡当前页
 - [ ] 背景动效只读 `t.backgroundMotion`；关闭系统动画时保持静态
 - [ ] 动效时长 / 曲线来自 `t.motion`，页面过渡用 `pixelRoute`

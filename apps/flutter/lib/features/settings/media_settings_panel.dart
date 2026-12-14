@@ -161,7 +161,7 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              PixelSectionTitle(icon: t.icons.hd, text: '解析'),
+              PixelSectionTitle(icon: t.icons.hd, text: '解析', accent: true),
               SizedBox(height: t.metrics.md),
               Row(
                 mainAxisSize: MainAxisSize.min,
