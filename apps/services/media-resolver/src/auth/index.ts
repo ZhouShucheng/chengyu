@@ -11,8 +11,10 @@ declare module 'fastify' {
 }
 
 export type { AuthUser }
+export type { UserIdentity } from './session.ts'
 export { createSession, deleteSession, findSession } from './session.ts'
-export { loginUser, registerUser } from './users.ts'
+export { loginUser, registerUser, updateProfile, changePassword } from './users.ts'
+export type { ProfileInput } from './users.ts'
 
 export function bearerOf(header: string | undefined): string {
   if (!header?.startsWith('Bearer ')) return ''

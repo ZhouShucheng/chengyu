@@ -52,6 +52,51 @@ class HttpSyncApi implements SyncApi {
   }
 
   @override
+  Future<SyncUser> updateProfile({
+    required String baseUrl,
+    required String token,
+    required String name,
+    required String email,
+    required String phone,
+    String? currentPassword,
+  }) async {
+    final payload = await _send(
+      baseUrl,
+      '/api/auth/profile',
+      method: 'PUT',
+      token: token,
+      body: {
+        'name': name,
+        'email': email,
+        'phone': phone,
+        if (currentPassword != null && currentPassword.isNotEmpty)
+          'currentPassword': currentPassword,
+      },
+    );
+    final user = payload['user'];
+    if (user is! Map) {
+      throw const SyncFailure(code: 'BAD_RESPONSE', message: '账号响应缺少用户信息');
+    }
+    return _user(user);
+  }
+
+  @override
+  Future<void> changePassword({
+    required String baseUrl,
+    required String token,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _send(
+      baseUrl,
+      '/api/auth/password',
+      method: 'POST',
+      token: token,
+      body: {'currentPassword': currentPassword, 'newPassword': newPassword},
+    );
+  }
+
+  @override
   Future<SyncEnvelope> fetchBookmarks({
     required String baseUrl,
     required String token,
@@ -136,15 +181,19 @@ class HttpSyncApi implements SyncApi {
       throw const SyncFailure(code: 'BAD_RESPONSE', message: '账号响应缺少用户信息');
     }
     return SyncSession(
-      user: SyncUser(
-        id: '${user['id']}',
-        email: '${user['email']}',
-        scope: user['scope'] as String?,
-      ),
+      user: _user(user),
       token: payload['token'] as String?,
       expiresAt: (payload['expiresAt'] as num?)?.toInt(),
     );
   }
+
+  SyncUser _user(Map<dynamic, dynamic> user) => SyncUser(
+    id: '${user['id']}',
+    email: '${user['email']}',
+    name: user['name'] == null ? null : '${user['name']}',
+    phone: user['phone'] == null ? null : '${user['phone']}',
+    scope: user['scope'] as String?,
+  );
 
   Future<Map<String, dynamic>> _send(
     String baseUrl,

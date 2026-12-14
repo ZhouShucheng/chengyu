@@ -20,6 +20,7 @@ export type {
   AuthUser,
   DirectRequest,
   HealthInfo,
+  ProfileInput,
   ResolveRequest,
   ResolverApi,
   ResolverApiOptions,

@@ -7,6 +7,7 @@ import { allowedOrigins, config } from './config.ts'
 import {
   authenticateRequest,
   bearerOf,
+  changePassword,
   clearedSessionCookie,
   cookieValue,
   createSession,
@@ -14,7 +15,9 @@ import {
   loginUser,
   registerUser,
   requireUser,
-  sessionCookie
+  sessionCookie,
+  updateProfile,
+  type UserIdentity
 } from './auth/index.ts'
 import { clientIp } from './client-ip.ts'
 import { decryptJson, encryptJson } from './sync/crypto.ts'
@@ -213,6 +216,12 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     }
   }
 
+  async function requireSessionUser(request: Parameters<typeof authenticateRequest>[0]) {
+    const user = await authenticateRequest(request)
+    if (!user) throw new AppError('UNAUTHORIZED', '请先登录', 401)
+    return user
+  }
+
   function limitLoginAttempts(key: string) {
     if (config.loginRateLimitPerMinute <= 0) return
     const limit = rateLimit(key, config.loginRateLimitPerMinute)
@@ -222,7 +231,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
   }
 
   async function startSession(
-    user: { id: string; email: string },
+    user: UserIdentity,
     userAgent: string | undefined,
     reply: FastifyReply,
     scope: 'web' | 'app'
@@ -305,6 +314,62 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     if (!user) throw new AppError('UNAUTHORIZED', '请先登录', 401)
     return { user }
   })
+
+  app.put<{
+    Body: {
+      name: string
+      email: string
+      phone: string
+      currentPassword?: string
+    }
+  }>(
+    '/api/auth/profile',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['name', 'email', 'phone'],
+          additionalProperties: false,
+          properties: {
+            name: { type: 'string', maxLength: 40 },
+            email: { type: 'string', minLength: 1, maxLength: 254 },
+            phone: { type: 'string', maxLength: 32 },
+            currentPassword: { type: 'string', maxLength: 200 }
+          }
+        }
+      }
+    },
+    async (request) => {
+      assertAuthEnabled()
+      const user = await requireSessionUser(request)
+      const updated = await updateProfile(user.id, request.body)
+      return { user: { ...updated, scope: user.scope } }
+    }
+  )
+
+  app.post<{ Body: { currentPassword: string; newPassword: string } }>(
+    '/api/auth/password',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['currentPassword', 'newPassword'],
+          additionalProperties: false,
+          properties: {
+            currentPassword: { type: 'string', minLength: 1, maxLength: 200 },
+            newPassword: { type: 'string', minLength: 8, maxLength: 200 }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      assertAuthEnabled()
+      const user = await requireSessionUser(request)
+      limitLoginAttempts(`password:${clientIp(request.headers, request.ip)}`)
+      await changePassword(user.id, request.body.currentPassword, request.body.newPassword)
+      return reply.code(204).send()
+    }
+  )
 
   function syncConflict(reply: FastifyReply, rev: number) {
     return reply.code(409).send({

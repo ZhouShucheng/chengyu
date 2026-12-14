@@ -1,6 +1,6 @@
 # 账号与数据同步
 
-- 状态：后端已上线（云端 `AUTH_ENABLED=1`，Turso Singapore）。旧 Web 已接入登录与书签同步；Flutter 客户端已接入登录、书签同步与 Cookie 同步（Android）。
+- 状态：后端已上线（云端 `AUTH_ENABLED=1`，Turso Singapore）。旧 Web 已接入登录与书签同步；Flutter 客户端已接入登录、账号资料、修改密码、书签同步与 Cookie 同步（Android）。
 - 目标：小规模多用户注册登录；旧 Web 与 Flutter 客户端共用账号；同步**书签**和**平台 Cookie**；继续跑在免费额度上。
 - 相关：[roadmap.md](roadmap.md)、[deploy.md](../apps/services/media-resolver/docs/deploy.md)、[media-core](../packages/media-core/README.md)
 
@@ -42,6 +42,8 @@ Flutter Android / iOS                         └─ adapters 抖音 / 快手 / 
 - 邀请码从环境变量读取（`INVITE_CODES=a,b,c`），使用后写库标记，不能复用。
 - 密码规则：至少 8 位；用 Node 内置 `crypto.scrypt`（N=2^15, r=8, p=1）哈希，存储 `scrypt$N$r$p$<salt>$<key>`，不引原生依赖。
 - 邮箱不验证，仅做格式检查与唯一性约束。
+- `PUT /api/auth/profile` 修改账号名、邮箱与电话；改邮箱需要当前密码，且新邮箱不能已被占用。
+- `POST /api/auth/password` 修改密码，需要当前密码；新密码同样按 8–200 位校验。
 
 ### 会话
 
@@ -71,6 +73,8 @@ users(
   id TEXT PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
+  name TEXT,                    -- 账号名，可空
+  phone TEXT,                   -- 绑定电话，可空，不做短信验证
   created_at INTEGER NOT NULL,
   disabled INTEGER NOT NULL DEFAULT 0
 )
@@ -136,15 +140,17 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 
 ## 6. 接口清单
 
-| 接口                                                   | 方法               | 鉴权                     | 客户端              |
-| ------------------------------------------------------ | ------------------ | ------------------------ | ------------------- |
-| `/api/auth/register`                                   | POST               | 邀请码                   | Web / Flutter       |
-| `/api/auth/login`                                      | POST               | 无                       | Web / Flutter       |
-| `/api/auth/logout`                                     | POST               | 会话                     | Web / Flutter       |
-| `/api/auth/me`                                         | GET                | 会话                     | Web / Flutter       |
-| `/api/sync/bookmarks`                                  | GET / PUT          | 会话                     | Web（Flutter 计划） |
-| `/api/sync/credentials`                                | GET / PUT / DELETE | 会话                     | 仅 Flutter App      |
-| `/api/direct` `/api/plan` `/api/resolve` `/api/jobs/*` | 现有               | 会话（云端）或本地 Token | Web / Flutter       |
+| 接口                                                   | 方法               | 鉴权                     | 客户端         |
+| ------------------------------------------------------ | ------------------ | ------------------------ | -------------- |
+| `/api/auth/register`                                   | POST               | 邀请码                   | Web / Flutter  |
+| `/api/auth/login`                                      | POST               | 无                       | Web / Flutter  |
+| `/api/auth/logout`                                     | POST               | 会话                     | Web / Flutter  |
+| `/api/auth/me`                                         | GET                | 会话                     | Web / Flutter  |
+| `/api/auth/profile`                                    | PUT                | 会话；改邮箱需当前密码   | Flutter        |
+| `/api/auth/password`                                   | POST               | 会话；需当前密码         | Flutter        |
+| `/api/sync/bookmarks`                                  | GET / PUT          | 会话                     | Web / Flutter  |
+| `/api/sync/credentials`                                | GET / PUT / DELETE | 会话                     | 仅 Flutter App |
+| `/api/direct` `/api/plan` `/api/resolve` `/api/jobs/*` | 现有               | 会话（云端）或本地 Token | Web / Flutter  |
 
 错误码沿用现有 `AppError`，新增：
 
@@ -173,6 +179,8 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 - 登录接口单独限流（默认每 IP 每分钟 10 次），避免爆破。
 - 代理后限流不能再用 TCP 对端地址：优先 `CF-Connecting-IP`（由 Worker 写入），其次 `X-Forwarded-For`，两者都缺失才回落到连接地址。
 - Cookie 会话的写接口校验 `Origin` 是否为 Web 域名，配合 `SameSite=Lax` 防 CSRF；Bearer 请求不需要。
+- 修改绑定邮箱和修改密码都要求当前密码；邮箱仍只做格式与唯一性检查，不做验证邮件。
+- 绑定电话只作为联系资料保存，不发送短信验证码，也不能用于登录或找回密码。
 - Cookie 同步必须显式开启，删除云端副本的入口要明显。
 - 删除账号时要级联删除 `sessions`、`user_data`。
 - 备份先用 Turso 自带能力；需要定时导出时再加到 Cloudflare R2。
@@ -181,9 +189,10 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 
 **账号**
 
-- `src/db.ts` 启动时幂等建表；`src/auth/` 负责 scrypt 密码、会话 Cookie / Bearer、邀请码和登录限流。
+- `src/db.ts` 启动时幂等建表，并为旧库补齐 `users.name` / `users.phone`；`src/auth/` 负责 scrypt 密码、会话 Cookie / Bearer、邀请码、登录限流、账号资料和修改密码。
 - Web 用 `toolbox_sid` Cookie，登录请求经 Pages Worker 同源转发，`Set-Cookie` 原样透传。
-- Flutter App 登录带 `client: "app"`；拿到 Bearer 后存本机安全存储（实现见 Phase 4）。
+- Flutter App 登录带 `client: "app"`；拿到 Bearer 后存本机安全存储。
+- Flutter 设置页「账号」子页展示账号名、绑定邮箱、绑定电话，可修改资料、修改密码、切换登录和退出登录；设置页「同步与备份」子页承载书签同步与平台 Cookie 同步。
 
 **Web 书签同步**（`apps/web/src/stores/bookmark-sync.ts`）
 
@@ -191,12 +200,12 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 - 本机每次成功写入 localStorage 后 1.5 秒防抖 PUT；服务端返回 409 就拉取云端版本，弹窗让用户选择，取消可「暂不同步」。
 - 版本号、开关和最近同步时间存在 `json-toolbox:bookmark-sync`；退出账号不会删除云端副本。
 
-**Flutter 书签同步**（计划 Phase 4）
+**Flutter 书签同步**（已接入）
 
 - 与 Web 使用同一份 `{ version: 1, root }` 文档和 `rev` 乐观锁；本机写入 1.5 秒防抖上传，冲突由用户选择覆盖方向。
 - 同步范围是整份书签树，包含文件夹、顺序和添加时间。
 
-**Flutter Cookie 同步**（计划 Phase 4）
+**Flutter Cookie 同步**（已接入）
 
 - 只对 App scope 开放，服务端 AES-256-GCM 加密后落库；Web 调 `/api/sync/credentials` 返回 403。
 - 默认关闭；开启前必须让用户确认 Cookie 会离开设备。
@@ -221,7 +230,7 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 **明确不做**
 
 - 不拆 API Gateway、不拆 BFF、不做微服务。
-- 不做邮箱验证、找回密码、第三方登录。
+- 不做邮箱验证、短信验证、找回密码、第三方登录；电话只作为联系资料保存。
 - 不做 CRDT、不做字段级同步。
 - 不做端到端加密（留到以后）。
 - 不把媒体字节或任务数据同步到云端。

@@ -5,12 +5,14 @@ import { database } from '../db.ts'
 export interface AuthUser {
   id: string
   email: string
+  name: string | null
+  phone: string | null
   /** web = 浏览器 Cookie 会话；app = 原生客户端 Bearer，可访问 Cookie 同步 */
   scope: 'web' | 'app'
 }
 
 /** 注册 / 登录返回的身份，不含会话 scope。 */
-export type UserIdentity = Pick<AuthUser, 'id' | 'email'>
+export type UserIdentity = Pick<AuthUser, 'id' | 'email' | 'name' | 'phone'>
 
 export interface CreatedSession {
   token: string
@@ -50,7 +52,8 @@ export async function findSession(token: string): Promise<AuthUser | null> {
   const db = await database()
   const result = await db.execute({
     sql: `SELECT s.id AS sid, s.expires_at AS expiresAt, s.scope AS scope,
-                 u.id AS userId, u.email AS email, u.disabled AS disabled
+                 u.id AS userId, u.email AS email, u.name AS name, u.phone AS phone,
+                 u.disabled AS disabled
           FROM sessions s JOIN users u ON u.id = s.user_id
           WHERE s.token_hash = ?`,
     args: [hashToken(token)]
@@ -64,6 +67,8 @@ export async function findSession(token: string): Promise<AuthUser | null> {
   return {
     id: String(row.userId),
     email: String(row.email),
+    name: row.name == null ? null : String(row.name),
+    phone: row.phone == null ? null : String(row.phone),
     scope: row.scope === 'app' ? 'app' : 'web'
   }
 }

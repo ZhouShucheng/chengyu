@@ -79,6 +79,29 @@ void main() {
     expect(env.vault.values.containsKey(AccountStore.tokenKey), isFalse);
     expect(env.bookmarks.root.children, hasLength(1));
   });
+
+  test('账号资料与密码修改更新本地状态', () async {
+    final env = await _env();
+    await env.account.login('a@example.com', 'password');
+
+    expect(
+      await env.account.updateProfile(
+        name: '工具用户',
+        email: 'a@example.com',
+        phone: '+86 138 0000 0000',
+      ),
+      isTrue,
+    );
+    expect(env.account.name, '工具用户');
+    expect(env.account.phone, '+86 138 0000 0000');
+    expect(env.account.message, '账号资料已保存');
+
+    expect(
+      await env.account.changePassword('password', 'new-password-456'),
+      isTrue,
+    );
+    expect(env.account.message, '密码已修改');
+  });
 }
 
 Map<String, dynamic> _documentWith(String folder) => {
@@ -174,6 +197,30 @@ class _FakeSync implements SyncApi {
 
   @override
   Future<void> logout({required String baseUrl, required String token}) async {}
+
+  @override
+  Future<SyncUser> updateProfile({
+    required String baseUrl,
+    required String token,
+    required String name,
+    required String email,
+    required String phone,
+    String? currentPassword,
+  }) async => SyncUser(
+    id: 'u1',
+    email: email,
+    name: name.isEmpty ? null : name,
+    phone: phone.isEmpty ? null : phone,
+    scope: 'app',
+  );
+
+  @override
+  Future<void> changePassword({
+    required String baseUrl,
+    required String token,
+    required String currentPassword,
+    required String newPassword,
+  }) async {}
 
   @override
   Future<SyncEnvelope> fetchBookmarks({

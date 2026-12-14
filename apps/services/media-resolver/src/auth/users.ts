@@ -6,6 +6,7 @@ import type { UserIdentity } from './session.ts'
 import { hashPassword, verifyPassword } from './password.ts'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PHONE_RE = /^(?=.*[0-9])[0-9+\-() ]{6,32}$/
 const DUMMY_HASH =
   'scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
 
@@ -62,7 +63,7 @@ export async function registerUser(input: {
       args: [userId, Date.now(), inviteCode]
     })
     await tx.commit()
-    return { id: userId, email }
+    return { id: userId, email, name: null, phone: null }
   } catch (error) {
     await tx.rollback().catch(() => undefined)
     throw error
@@ -76,7 +77,7 @@ export async function loginUser(
   const email = normalizeEmail(emailInput)
   const db = await database()
   const result = await db.execute({
-    sql: 'SELECT id, email, password_hash, disabled FROM users WHERE email = ?',
+    sql: 'SELECT id, email, name, phone, password_hash, disabled FROM users WHERE email = ?',
     args: [email]
   })
   const row = result.rows[0]
@@ -87,5 +88,93 @@ export async function loginUser(
   }
   const ok = await verifyPassword(password, String(row.password_hash))
   if (!ok) return null
-  return { id: String(row.id), email: String(row.email) }
+  return {
+    id: String(row.id),
+    email: String(row.email),
+    name: row.name == null ? null : String(row.name),
+    phone: row.phone == null ? null : String(row.phone)
+  }
+}
+
+export interface ProfileInput {
+  name: string
+  email: string
+  phone: string
+  currentPassword?: string
+}
+
+export async function updateProfile(userId: string, input: ProfileInput): Promise<UserIdentity> {
+  const name = input.name.trim()
+  if (name.length > 40) {
+    throw new AppError('BAD_REQUEST', '账号名最多 40 个字符', 400)
+  }
+  const phone = input.phone.trim()
+  if (phone && !PHONE_RE.test(phone)) {
+    throw new AppError('BAD_REQUEST', '电话格式不合法', 400)
+  }
+  const email = normalizeEmail(input.email)
+  if (!EMAIL_RE.test(email) || email.length > 254) {
+    throw new AppError('BAD_REQUEST', '邮箱格式不合法', 400)
+  }
+
+  const db = await database()
+  const current = await db.execute({
+    sql: 'SELECT email, password_hash FROM users WHERE id = ?',
+    args: [userId]
+  })
+  const row = current.rows[0]
+  if (!row) {
+    throw new AppError('UNAUTHORIZED', '账号不存在', 401)
+  }
+
+  if (email !== String(row.email)) {
+    if (!input.currentPassword) {
+      throw new AppError('BAD_REQUEST', '修改邮箱需要输入当前密码', 400)
+    }
+    const ok = await verifyPassword(input.currentPassword, String(row.password_hash))
+    if (!ok) {
+      throw new AppError('UNAUTHORIZED', '当前密码不正确', 401)
+    }
+    const existing = await db.execute({
+      sql: 'SELECT id FROM users WHERE email = ? AND id <> ?',
+      args: [email, userId]
+    })
+    if (existing.rows[0]) {
+      throw new AppError('EMAIL_TAKEN', '邮箱已注册', 409)
+    }
+  }
+
+  await db.execute({
+    sql: 'UPDATE users SET name = ?, email = ?, phone = ? WHERE id = ?',
+    args: [name || null, email, phone || null, userId]
+  })
+  return { id: userId, email, name: name || null, phone: phone || null }
+}
+
+export async function changePassword(
+  userId: string,
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  if (newPassword.length < 8 || newPassword.length > 200) {
+    throw new AppError('BAD_REQUEST', '密码长度需要 8–200 位', 400)
+  }
+  const db = await database()
+  const result = await db.execute({
+    sql: 'SELECT password_hash FROM users WHERE id = ?',
+    args: [userId]
+  })
+  const row = result.rows[0]
+  if (!row) {
+    throw new AppError('UNAUTHORIZED', '账号不存在', 401)
+  }
+  const ok = await verifyPassword(currentPassword, String(row.password_hash))
+  if (!ok) {
+    throw new AppError('UNAUTHORIZED', '当前密码不正确', 401)
+  }
+  const passwordHash = await hashPassword(newPassword)
+  await db.execute({
+    sql: 'UPDATE users SET password_hash = ? WHERE id = ?',
+    args: [passwordHash, userId]
+  })
 }

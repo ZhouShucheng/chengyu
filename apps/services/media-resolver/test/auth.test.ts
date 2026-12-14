@@ -8,7 +8,7 @@ const dataDir = await mkdtemp(join(tmpdir(), 'media-auth-'))
 process.env.DATA_DIR = dataDir
 process.env.AUTH_ENABLED = '1'
 process.env.TURSO_DATABASE_URL = `file:${join(dataDir, 'auth.db')}`
-process.env.INVITE_CODES = 'invite-one,invite-two'
+process.env.INVITE_CODES = 'invite-one,invite-two,invite-three'
 process.env.RESOLVER_TOKEN = 'machine-token'
 process.env.COOKIE_SECURE = '0'
 process.env.LOGIN_RATE_LIMIT_PER_MINUTE = '0'
@@ -36,7 +36,11 @@ async function register(
   inviteCode = 'invite-one'
 ): Promise<{
   statusCode: number
-  json: { user?: { email?: string }; token?: string; error?: { code?: string } }
+  json: {
+    user?: { email?: string; name?: string | null; phone?: string | null }
+    token?: string
+    error?: { code?: string }
+  }
   cookie: string
 }> {
   const response = await app.inject({
@@ -119,6 +123,115 @@ test('/api/auth/me 需要会话，Cookie 可以复用', async () => {
   })
   assert.equal(authed.statusCode, 200)
   assert.equal(authed.json().user.email, 'first@example.com')
+})
+
+test('账号资料可保存，修改邮箱需要当前密码，改密后旧密码失效', async () => {
+  const registration = await register('profile@example.com', 'invite-three')
+  assert.equal(registration.statusCode, 200)
+  const token = registration.json.token
+  assert.ok(token)
+  const headers = { authorization: `Bearer ${token}` }
+
+  const updated = await app.inject({
+    method: 'PUT',
+    url: '/api/auth/profile',
+    headers,
+    payload: {
+      name: '工具用户',
+      email: 'profile@example.com',
+      phone: '+86 138 0000 0000'
+    }
+  })
+  assert.equal(updated.statusCode, 200)
+  assert.equal(updated.json().user.name, '工具用户')
+  assert.equal(updated.json().user.phone, '+86 138 0000 0000')
+
+  const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers })
+  assert.equal(me.json().user.name, '工具用户')
+  assert.equal(me.json().user.phone, '+86 138 0000 0000')
+
+  const missingPassword = await app.inject({
+    method: 'PUT',
+    url: '/api/auth/profile',
+    headers,
+    payload: { name: '工具用户', email: 'profile-new@example.com', phone: '' }
+  })
+  assert.equal(missingPassword.statusCode, 400)
+
+  const wrongPassword = await app.inject({
+    method: 'PUT',
+    url: '/api/auth/profile',
+    headers,
+    payload: {
+      name: '工具用户',
+      email: 'profile-new@example.com',
+      phone: '',
+      currentPassword: 'wrong-password'
+    }
+  })
+  assert.equal(wrongPassword.statusCode, 401)
+
+  const taken = await app.inject({
+    method: 'PUT',
+    url: '/api/auth/profile',
+    headers,
+    payload: {
+      name: '工具用户',
+      email: 'first@example.com',
+      phone: '',
+      currentPassword: 'password123'
+    }
+  })
+  assert.equal(taken.statusCode, 409)
+  assert.equal(taken.json().error?.code, 'EMAIL_TAKEN')
+
+  const changedEmail = await app.inject({
+    method: 'PUT',
+    url: '/api/auth/profile',
+    headers,
+    payload: {
+      name: '工具用户',
+      email: 'profile-new@example.com',
+      phone: '',
+      currentPassword: 'password123'
+    }
+  })
+  assert.equal(changedEmail.statusCode, 200)
+  assert.equal(changedEmail.json().user.email, 'profile-new@example.com')
+
+  const oldLogin = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: 'profile@example.com', password: 'password123' }
+  })
+  assert.equal(oldLogin.statusCode, 401)
+  const newLogin = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: 'profile-new@example.com', password: 'password123' }
+  })
+  assert.equal(newLogin.statusCode, 200)
+
+  const changedPassword = await app.inject({
+    method: 'POST',
+    url: '/api/auth/password',
+    headers,
+    payload: { currentPassword: 'password123', newPassword: 'new-password-456' }
+  })
+  assert.equal(changedPassword.statusCode, 204)
+
+  const oldPassword = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: 'profile-new@example.com', password: 'password123' }
+  })
+  assert.equal(oldPassword.statusCode, 401)
+  const newPassword = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: 'profile-new@example.com', password: 'new-password-456' }
+  })
+  assert.equal(newPassword.statusCode, 200)
 })
 
 test('/api/config 公开，业务接口需要登录或机器 Token', async () => {

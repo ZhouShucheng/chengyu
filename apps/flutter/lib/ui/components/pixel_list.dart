@@ -108,13 +108,22 @@ class PixelListRow extends StatelessWidget {
   }
 }
 
-/// 设置 / 工具页的导航行：只显示标题与右侧箭头。
+/// 设置 / 工具页的导航行：图标 + 标题 + 右侧箭头。
 ///
 /// 行本身带内边距，外层 [PixelPanel] 传 `EdgeInsets.zero` 即可让整行可点。
 class PixelNavRow extends StatelessWidget {
-  const PixelNavRow({super.key, required this.title, this.onTap, this.padding});
+  const PixelNavRow({
+    super.key,
+    required this.title,
+    this.icon,
+    this.onTap,
+    this.padding,
+  });
 
   final String title;
+
+  /// 与 `PixelSectionTitle` 一致的小节图标。
+  final ThemeIcon? icon;
   final VoidCallback? onTap;
 
   /// 不传时用 `metrics.md` 的横纵内边距。
@@ -132,6 +141,14 @@ class PixelNavRow extends StatelessWidget {
           ),
       child: Row(
         children: [
+          if (icon != null) ...[
+            PixelIcon(
+              icon!,
+              size: t.metrics.iconSmall + 2,
+              color: t.colors.icon,
+            ),
+            SizedBox(width: t.metrics.sm),
+          ],
           Expanded(child: Text(title, style: t.type.heading)),
           PixelIcon(
             t.icons.chevronRight,

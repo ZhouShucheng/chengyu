@@ -31,6 +31,8 @@ const SCHEMA = [
     id TEXT PRIMARY KEY,
     email TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
+    name TEXT,
+    phone TEXT,
     created_at INTEGER NOT NULL,
     disabled INTEGER NOT NULL DEFAULT 0
   )`,
@@ -65,6 +67,11 @@ const SCHEMA = [
 export async function migrate(): Promise<void> {
   const db = await database()
   for (const statement of SCHEMA) await db.execute(statement)
+  // 旧库补账号资料列；SQLite 不支持 ADD COLUMN IF NOT EXISTS。
+  const columns = await db.execute('PRAGMA table_info(users)')
+  const existing = new Set(columns.rows.map((row) => String(row.name)))
+  if (!existing.has('name')) await db.execute('ALTER TABLE users ADD COLUMN name TEXT')
+  if (!existing.has('phone')) await db.execute('ALTER TABLE users ADD COLUMN phone TEXT')
   for (const code of config.inviteCodes) {
     await db.execute({
       sql: 'INSERT OR IGNORE INTO invites (code, used_by, used_at) VALUES (?, NULL, NULL)',

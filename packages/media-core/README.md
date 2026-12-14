@@ -6,8 +6,8 @@
 
 - `MediaPlan` / `MediaPlanAsset` / `PlanRequest` 等契约类型
 - `ResolverClient` / `HttpResolver`：调用 `POST /api/plan`
-- `ResolverApi` / `HttpResolverApi`：health、config、凭据、第三方、direct、plan、resolve、任务、事件流、文件 URL，以及账号（register / login / logout / me）与同步（书签、平台 Cookie）的统一客户端
-- `AuthUser` / `AuthSession` / `SyncEnvelope` / `SyncWriteResult`：账号与同步的返回类型；同步请求带 `rev` 做乐观锁
+- `ResolverApi` / `HttpResolverApi`：health、config、凭据、第三方、direct、plan、resolve、任务、事件流、文件 URL，以及账号（register / login / logout / me / updateProfile / changePassword）与同步（书签、平台 Cookie）的统一客户端
+- `AuthUser` / `AuthSession` / `SyncEnvelope` / `SyncWriteResult`：账号与同步的返回类型；`AuthUser` 带账号名与绑定电话，同步请求带 `rev` 做乐观锁
 - `watchJob` / `parseJobStreamLine`：NDJSON 任务事件流
 - `ResolverError`：统一错误码、`action`、`retryable`、`hint`
 - `media.ts`：任务 / 直链类型、错误文案、字节 / 时长格式化、平台识别和 URL 工具；旧 Web 通过 `utils/media.ts` 重导出，Flutter 在 Dart 侧重写同语义工具

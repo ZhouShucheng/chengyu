@@ -3,26 +3,31 @@ import 'package:material_ui/material_ui.dart';
 import '../../ui/ui.dart';
 import 'account_store.dart';
 
-/// 未登录时弹出的登录 / 注册窗口。
+/// 未登录时弹出的登录 / 注册窗口；[switchAccount] 用于账号页切换登录。
 ///
 /// 返回 `true` 表示登录或注册成功；关闭窗口返回 `null`。
 Future<bool> showAccountAuthDialog(
   BuildContext context,
-  AccountStore account,
-) async {
+  AccountStore account, {
+  bool switchAccount = false,
+}) async {
   final result = await showPixelDialog<bool>(
     context: context,
-    title: '登录 / 注册',
-    subtitle: '登录后可同步书签与平台 Cookie。',
-    body: (_) => _AccountAuthForm(account: account),
+    title: switchAccount ? '切换登录' : '登录 / 注册',
+    subtitle: switchAccount
+        ? '登录另一个账号；本机数据保留，云端数据按账号分开。'
+        : '登录后可同步书签与平台 Cookie。',
+    body: (_) =>
+        _AccountAuthForm(account: account, switchAccount: switchAccount),
   );
   return result == true;
 }
 
 class _AccountAuthForm extends StatefulWidget {
-  const _AccountAuthForm({required this.account});
+  const _AccountAuthForm({required this.account, required this.switchAccount});
 
   final AccountStore account;
+  final bool switchAccount;
 
   @override
   State<_AccountAuthForm> createState() => _AccountAuthFormState();
@@ -30,7 +35,9 @@ class _AccountAuthForm extends StatefulWidget {
 
 class _AccountAuthFormState extends State<_AccountAuthForm> {
   late final _baseUrl = TextEditingController(text: widget.account.baseUrl);
-  late final _email = TextEditingController(text: widget.account.email ?? '');
+  late final _email = TextEditingController(
+    text: widget.switchAccount ? '' : (widget.account.email ?? ''),
+  );
   final _password = TextEditingController();
   final _invite = TextEditingController();
   bool _register = false;
@@ -54,6 +61,8 @@ class _AccountAuthFormState extends State<_AccountAuthForm> {
             _password.text,
             _invite.text,
           )
+        : widget.switchAccount
+        ? await widget.account.switchAccount(_email.text, _password.text)
         : await widget.account.login(_email.text, _password.text);
     if (!mounted) return;
     if (ok) {

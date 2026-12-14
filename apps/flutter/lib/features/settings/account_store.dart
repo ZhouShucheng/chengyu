@@ -10,7 +10,7 @@ import '../../core/bookmarks/bookmarks.dart';
 import '../bookmarks/bookmark_store.dart';
 import 'media_settings.dart';
 
-/// 账号与同步：登录、退出、书签整份同步、平台 Cookie 同步。
+/// 账号与同步：登录、账号资料、修改密码、书签整份同步、平台 Cookie 同步。
 ///
 /// Token 只进 Keystore；服务地址、邮箱、rev 等非敏感状态写 `<support>/account.json`。
 class AccountStore extends ChangeNotifier {
@@ -32,6 +32,8 @@ class AccountStore extends ChangeNotifier {
 
   String baseUrl = '';
   String? email;
+  String? name;
+  String? phone;
   String? token;
   int rev = 0;
   int credentialRev = 0;
@@ -57,6 +59,8 @@ class AccountStore extends ChangeNotifier {
         if (decoded is Map) {
           baseUrl = '${decoded['baseUrl'] ?? ''}';
           email = decoded['email'] as String?;
+          name = decoded['name'] as String?;
+          phone = decoded['phone'] as String?;
           rev = (decoded['rev'] as num?)?.toInt() ?? 0;
           credentialRev = (decoded['credentialRev'] as num?)?.toInt() ?? 0;
           credentialSync = decoded['credentialSync'] == true;
@@ -118,6 +122,8 @@ class AccountStore extends ChangeNotifier {
       final session = await action();
       token = session.token ?? token;
       email = session.user.email;
+      name = session.user.name;
+      phone = session.user.phone;
       if (token != null) await vault.save(tokenKey, token!);
       rev = 0;
       lastSyncAt = null;
@@ -149,10 +155,100 @@ class AccountStore extends ChangeNotifier {
     await vault.remove(tokenKey);
     token = null;
     email = null;
+    name = null;
+    phone = null;
     rev = 0;
     conflict = null;
     await _persist();
     _ok('已退出账号，本机数据保留');
+  }
+
+  /// 用另一个账号覆盖当前登录态；新账号登录失败时保留旧登录态。
+  Future<bool> switchAccount(String value, String password) async {
+    final previousToken = token;
+    final ok = await login(value, password);
+    if (ok && previousToken != null && previousToken != token) {
+      try {
+        await api.logout(baseUrl: baseUrl, token: previousToken);
+      } catch (_) {
+        // 旧会话清理失败不影响新登录态
+      }
+    }
+    return ok;
+  }
+
+  Future<bool> updateProfile({
+    required String name,
+    required String email,
+    required String phone,
+    String? currentPassword,
+  }) async {
+    final current = token;
+    if (current == null) {
+      _fail('请先登录');
+      return false;
+    }
+    busy = true;
+    message = null;
+    notifyListeners();
+    try {
+      final user = await api.updateProfile(
+        baseUrl: baseUrl,
+        token: current,
+        name: name,
+        email: email,
+        phone: phone,
+        currentPassword: currentPassword,
+      );
+      this.name = user.name;
+      this.email = user.email;
+      this.phone = user.phone;
+      await _persist();
+      _ok('账号资料已保存');
+      return true;
+    } on SyncFailure catch (failure) {
+      _fail(failure.message);
+      return false;
+    } catch (error) {
+      _fail('保存失败：$error');
+      return false;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
+    final current = token;
+    if (current == null) {
+      _fail('请先登录');
+      return false;
+    }
+    busy = true;
+    message = null;
+    notifyListeners();
+    try {
+      await api.changePassword(
+        baseUrl: baseUrl,
+        token: current,
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+      _ok('密码已修改');
+      return true;
+    } on SyncFailure catch (failure) {
+      _fail(failure.message);
+      return false;
+    } catch (error) {
+      _fail('修改失败：$error');
+      return false;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
   }
 
   void _onBookmarksChanged() {
@@ -432,6 +528,8 @@ class AccountStore extends ChangeNotifier {
           'version': 1,
           'baseUrl': baseUrl,
           'email': email,
+          'name': name,
+          'phone': phone,
           'rev': rev,
           'credentialRev': credentialRev,
           'credentialSync': credentialSync,

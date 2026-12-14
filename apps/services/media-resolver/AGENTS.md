@@ -10,7 +10,7 @@ src/                 与平台无关的核心：配置、凭据、错误、任�
 src/parse-entry.ts   可移植解析入口；esbuild 打成 IIFE 后由 Flutter 的 QuickJS / JSC 运行
 src/parsers.ts       纯解析器注册表（不含下载）
 src/db.ts            账号数据库（libsql / Turso），只在 AUTH_ENABLED 时加载
-src/auth/            注册、登录、scrypt 密码、会话 Cookie / Bearer
+src/auth/            注册、登录、账号资料 / 修改密码、scrypt 密码、会话 Cookie / Bearer
 src/sync/            书签与平台 Cookie 同步、AES-256-GCM 加密
 douyin/              抖音适配器（短链、分享页、播放地址、实况动图、下载、直链）
 kuaishou/            快手适配器（短链、INIT_STATE、图集、实况动图、下载、直链）

@@ -10,6 +10,7 @@ import 'account_page.dart';
 import 'account_store.dart';
 import 'media_settings.dart';
 import 'media_settings_page.dart';
+import 'sync_backup_page.dart';
 
 /// 设置页：账号、外观、下载、解析与诊断入口。样式全部来自主题 token。
 class SettingsPage extends StatefulWidget {
@@ -61,6 +62,17 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Future<void> _openSyncBackup() async {
+    if (!widget.account.signedIn) {
+      final signedIn = await showAccountAuthDialog(context, widget.account);
+      if (!signedIn || !mounted) return;
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      pixelRoute<void>(context, (_) => SyncBackupPage(account: widget.account)),
+    );
+  }
+
   Future<void> _runSelfTest() async {
     setState(() {
       _testing = true;
@@ -84,7 +96,11 @@ class _SettingsPageState extends State<SettingsPage> {
         SizedBox(height: t.metrics.xl),
         PixelPanel(
           padding: EdgeInsets.zero,
-          child: PixelNavRow(title: '账号', onTap: _openAccount),
+          child: PixelNavRow(
+            icon: t.icons.person,
+            title: '账号',
+            onTap: _openAccount,
+          ),
         ),
         SizedBox(height: t.metrics.lg),
         AppearancePanel(theme: widget.theme, files: _files),
@@ -120,7 +136,20 @@ class _SettingsPageState extends State<SettingsPage> {
         SizedBox(height: t.metrics.lg),
         PixelPanel(
           padding: EdgeInsets.zero,
-          child: PixelNavRow(title: '解析', onTap: _openMediaSettings),
+          child: PixelNavRow(
+            icon: t.icons.hd,
+            title: '解析',
+            onTap: _openMediaSettings,
+          ),
+        ),
+        SizedBox(height: t.metrics.lg),
+        PixelPanel(
+          padding: EdgeInsets.zero,
+          child: PixelNavRow(
+            icon: t.icons.backup,
+            title: '同步与备份',
+            onTap: _openSyncBackup,
+          ),
         ),
         context.uiSlots.buildColumn(
           context,

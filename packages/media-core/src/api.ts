@@ -39,7 +39,16 @@ export interface ResolveRequest {
 export interface AuthUser {
   id: string
   email: string
+  name?: string | null
+  phone?: string | null
   scope?: 'web' | 'app'
+}
+
+export interface ProfileInput {
+  name: string
+  email: string
+  phone: string
+  currentPassword?: string
 }
 
 export interface AuthSession {
@@ -96,6 +105,8 @@ export interface ResolverApi {
   login(input: { email: string; password: string; client?: 'web' | 'app' }): Promise<AuthSession>
   logout(): Promise<void>
   me(): Promise<AuthUser>
+  updateProfile(input: ProfileInput): Promise<AuthUser>
+  changePassword(input: { currentPassword: string; newPassword: string }): Promise<void>
   syncBookmarks(): Promise<SyncEnvelope<unknown>>
   saveBookmarks(input: { baseRev: number; data: unknown }): Promise<SyncWriteResult>
   syncCredentials(): Promise<SyncEnvelope<Record<string, string>>>
@@ -317,6 +328,24 @@ export class HttpResolverApi implements ResolverApi {
   me(): Promise<AuthUser> {
     return this.request<{ user: AuthUser }>('/api/auth/me', {}, undefined, 30_000).then(
       (payload) => payload.user
+    )
+  }
+
+  updateProfile(input: ProfileInput): Promise<AuthUser> {
+    return this.request<{ user: AuthUser }>(
+      '/api/auth/profile',
+      { method: 'PUT', body: JSON.stringify(input) },
+      undefined,
+      30_000
+    ).then((payload) => payload.user)
+  }
+
+  changePassword(input: { currentPassword: string; newPassword: string }): Promise<void> {
+    return this.request<void>(
+      '/api/auth/password',
+      { method: 'POST', body: JSON.stringify(input) },
+      undefined,
+      30_000
     )
   }
 

@@ -193,6 +193,7 @@ class AppIcons {
   ThemeIcon get addLink => _icon('add_link', Icons.add_link);
   ThemeIcon get arrowBack => _icon('arrow_back', Icons.arrow_back);
   ThemeIcon get autoAwesome => _icon('auto_awesome', Icons.auto_awesome);
+  ThemeIcon get backup => _icon('backup', Icons.backup);
   ThemeIcon get bookmark => _icon('bookmark_border', Icons.bookmark_border);
   ThemeIcon get bookmarks =>
       _icon('bookmarks_outlined', Icons.bookmarks_outlined);
@@ -269,6 +270,7 @@ class AppIcons {
   ThemeIcon get schedule => _icon('schedule', Icons.schedule);
   ThemeIcon get sd => _icon('sd_outlined', Icons.sd_outlined);
   ThemeIcon get search => _icon('search', Icons.search);
+  ThemeIcon get shield => _icon('shield', Icons.shield);
   ThemeIcon get sort => _icon('sort_by_alpha', Icons.sort_by_alpha);
   ThemeIcon get tune => _icon('tune', Icons.tune);
 }

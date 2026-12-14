@@ -12,6 +12,7 @@ import 'package:toolbox_app/features/settings/account_store.dart';
 import 'package:toolbox_app/features/settings/media_settings.dart';
 import 'package:toolbox_app/features/settings/media_settings_page.dart';
 import 'package:toolbox_app/features/settings/settings_page.dart';
+import 'package:toolbox_app/features/settings/sync_backup_page.dart';
 import 'package:toolbox_app/features/themes/theme_controller.dart';
 import 'package:toolbox_app/ui/ui.dart';
 
@@ -135,14 +136,78 @@ void main() {
     await tester.tap(find.text('账号'));
     await tester.pumpAndSettle();
     expect(find.byType(AccountPage), findsOneWidget);
-    expect(find.text('书签同步'), findsOneWidget);
-    expect(find.text('平台 Cookie 同步'), findsOneWidget);
+    expect(find.text('账号信息'), findsOneWidget);
+    expect(find.text('绑定邮箱'), findsOneWidget);
+    expect(find.text('绑定电话'), findsOneWidget);
+    expect(find.text('修改密码'), findsOneWidget);
+    expect(find.text('切换登录'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(PixelButton, '退出登录'));
     await tester.pumpAndSettle();
 
     expect(e.account.signedIn, isFalse);
     expect(find.byType(AccountPage), findsNothing);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('账号子页可以修改账号名与电话', (tester) async {
+    final e = await env(signedIn: true);
+    await pumpSettings(tester, e);
+
+    await tester.tap(find.text('账号'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(PixelButton, '修改资料'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(0), '工具用户');
+    await tester.enterText(find.byType(TextField).at(2), '+86 138 0000 0000');
+    await tester.tap(find.widgetWithText(PixelButton, '保存'));
+    await tester.pumpAndSettle();
+
+    expect(e.account.name, '工具用户');
+    expect(e.account.phone, '+86 138 0000 0000');
+    expect(find.text('修改账号资料'), findsNothing);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('修改邮箱时要求当前密码', (tester) async {
+    final e = await env(signedIn: true);
+    await pumpSettings(tester, e);
+
+    await tester.tap(find.text('账号'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(PixelButton, '修改资料'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(1), 'other@example.com');
+    await tester.pumpAndSettle();
+    expect(find.text('当前密码'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(PixelButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('修改邮箱需要输入当前密码'), findsOneWidget);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('同步与备份行进入同步子页', (tester) async {
+    final e = await env(signedIn: true);
+    await pumpSettings(tester, e);
+
+    await tester.tap(find.text('同步与备份'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SyncBackupPage), findsOneWidget);
+    expect(find.text('书签同步'), findsOneWidget);
+    expect(find.text('平台 Cookie 同步'), findsOneWidget);
 
     e.account.dispose();
     e.settings.dispose();
@@ -187,6 +252,30 @@ class _FakeSync implements SyncApi {
 
   @override
   Future<void> logout({required String baseUrl, required String token}) async {}
+
+  @override
+  Future<SyncUser> updateProfile({
+    required String baseUrl,
+    required String token,
+    required String name,
+    required String email,
+    required String phone,
+    String? currentPassword,
+  }) async => SyncUser(
+    id: 'u1',
+    email: email,
+    name: name.isEmpty ? null : name,
+    phone: phone.isEmpty ? null : phone,
+    scope: 'app',
+  );
+
+  @override
+  Future<void> changePassword({
+    required String baseUrl,
+    required String token,
+    required String currentPassword,
+    required String newPassword,
+  }) async {}
 
   @override
   Future<SyncEnvelope> fetchBookmarks({

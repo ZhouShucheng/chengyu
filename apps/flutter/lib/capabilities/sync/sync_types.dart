@@ -2,10 +2,18 @@
 library;
 
 class SyncUser {
-  const SyncUser({required this.id, required this.email, this.scope});
+  const SyncUser({
+    required this.id,
+    required this.email,
+    this.name,
+    this.phone,
+    this.scope,
+  });
 
   final String id;
   final String email;
+  final String? name;
+  final String? phone;
   final String? scope;
 }
 
@@ -70,6 +78,22 @@ abstract interface class SyncApi {
 
   Future<void> logout({required String baseUrl, required String token});
 
+  Future<SyncUser> updateProfile({
+    required String baseUrl,
+    required String token,
+    required String name,
+    required String email,
+    required String phone,
+    String? currentPassword,
+  });
+
+  Future<void> changePassword({
+    required String baseUrl,
+    required String token,
+    required String currentPassword,
+    required String newPassword,
+  });
+
   Future<SyncEnvelope> fetchBookmarks({
     required String baseUrl,
     required String token,
@@ -126,6 +150,24 @@ class UnsupportedSyncApi implements SyncApi {
   Future<void> logout({required String baseUrl, required String token}) async {
     throw _failure;
   }
+
+  @override
+  Future<SyncUser> updateProfile({
+    required String baseUrl,
+    required String token,
+    required String name,
+    required String email,
+    required String phone,
+    String? currentPassword,
+  }) async => throw _failure;
+
+  @override
+  Future<void> changePassword({
+    required String baseUrl,
+    required String token,
+    required String currentPassword,
+    required String newPassword,
+  }) async => throw _failure;
 
   @override
   Future<SyncEnvelope> fetchBookmarks({
