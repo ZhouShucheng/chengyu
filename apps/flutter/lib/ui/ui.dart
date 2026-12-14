@@ -27,7 +27,7 @@ export 'primitives/pixel_pattern.dart';
 export 'primitives/pixel_starfield.dart';
 export 'slots/app_slots.dart';
 export 'theme/app_theme.dart';
-export 'theme/accent_presets.dart';
+export 'theme/color_overrides.dart';
 export 'theme/material_theme.dart';
 export 'theme/theme_icons.dart';
 export 'theme/theme_svg.dart';

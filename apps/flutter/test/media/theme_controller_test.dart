@@ -587,6 +587,123 @@ void main() {
     expect(controller.current.tokens.colors.focus.toARGB32(), 0xFF38E8FF);
     controller.dispose();
   });
+  test('字体色按主题独立保存并派生文字角色', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    final before = controller.current.tokens.colors;
+    await controller.setTextColor('light', const Color(0xFF1B5E20));
+
+    final tokens = controller.current.tokens;
+    expect(tokens.colors.text.toARGB32(), 0xFF1B5E20);
+    expect(tokens.colors.label.toARGB32(), isNot(0xFF1B5E20));
+    expect(tokens.colors.muted.toARGB32(), isNot(0xFF1B5E20));
+    expect(tokens.colors.disabled.toARGB32(), isNot(0xFF1B5E20));
+    // 浅色主题：衍生角色仍保持「正文深于标签、标签深于次要文字」。
+    expect(
+      tokens.colors.text.computeLuminance(),
+      lessThan(tokens.colors.label.computeLuminance()),
+    );
+    expect(
+      tokens.colors.label.computeLuminance(),
+      lessThan(tokens.colors.muted.computeLuminance()),
+    );
+    // 强调色与语义色不被字体色影响。
+    expect(tokens.colors.accent.toARGB32(), before.accent.toARGB32());
+    expect(tokens.colors.danger.toARGB32(), before.danger.toARGB32());
+    expect(tokens.colors.success.toARGB32(), before.success.toARGB32());
+
+    final reloaded = ThemeController(files: files);
+    await reloaded.init();
+    expect(
+      reloaded.themeFor(Brightness.light).tokens.colors.text.toARGB32(),
+      0xFF1B5E20,
+    );
+    expect(reloaded.textStateFor('light').enabled, isTrue);
+    expect(reloaded.textStateFor('dark').enabled, isFalse);
+    controller.dispose();
+    reloaded.dispose();
+  });
+
+  test('关闭字体色回到原色，但仍记住已选颜色', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.setTextColor('light', const Color(0xFF1B5E20));
+    await controller.setTextEnabled('light', false);
+
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF1B1C1E);
+    expect(controller.textStateFor('light').color?.toARGB32(), 0xFF1B5E20);
+
+    await controller.setTextEnabled('light', true);
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF1B5E20);
+    controller.dispose();
+  });
+
+  test('恢复默认会清除字体色状态', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.setTextColor('light', const Color(0xFF1B5E20));
+    await controller.resetText('light');
+
+    expect(controller.textStateFor('light').enabled, isFalse);
+    expect(controller.textStateFor('light').color, isNull);
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF1B1C1E);
+    controller.dispose();
+  });
+
+  test('v4 accents 会迁移到 v5 overrides', () async {
+    final files = _MemoryFiles();
+    files.files['/tmp/themes/themes.json'] = jsonEncode({
+      'version': 4,
+      'mode': 'system',
+      'accents': {
+        'light': {'enabled': true, 'color': '#D97757'},
+      },
+    });
+    final controller = ThemeController(files: files);
+    await controller.init();
+    expect(controller.accentStateFor('light').enabled, isTrue);
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+    expect(controller.textStateFor('light').enabled, isFalse);
+
+    await controller.setQuickButtonVisible(false);
+    final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
+    expect(raw['version'], 5);
+    expect(raw['overrides']['light']['accent']['color'], '#D97757');
+    expect(raw['overrides']['light']['text'], isNull);
+    controller.dispose();
+  });
+
+  test('导出主题包保持作者的字体色', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.setTextColor('light', const Color(0xFF1B5E20));
+
+    final archive = ZipDecoder().decodeBytes(await controller.exportBytes());
+    final themeFile = archive.files.firstWhere(
+      (file) => file.name == 'theme.json',
+    );
+    final json = jsonDecode(utf8.decode(themeFile.content as List<int>)) as Map;
+    expect(json['colors']['text'], '#1B1C1E');
+    controller.dispose();
+  });
+
+  test('删除自定义主题时清理字体色状态', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.installJson(jsonEncode(_paletteJson));
+    await controller.setTextColor('test-theme', const Color(0xFF1B5E20));
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF1B5E20);
+
+    await controller.uninstall('test-theme');
+    expect(controller.textStateFor('test-theme').enabled, isFalse);
+    expect(controller.textStateFor('test-theme').color, isNull);
+    controller.dispose();
+  });
 }
 
 List<int> _zip(Map<String, List<int>> files) {

@@ -144,7 +144,7 @@ void main() {
     final controller = await pumpPage(tester);
 
     expect(find.text('主题色'), findsOneWidget);
-    final toggle = find.text('启用自定义主题色');
+    final toggle = find.text('启用自定义强调色');
     await tester.ensureVisible(toggle);
     await tester.pumpAndSettle();
     expect(find.text('预设'), findsNothing);
@@ -172,9 +172,78 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('字体色默认关闭，开启后可选择高对比并恢复默认', (tester) async {
+    final controller = await pumpPage(tester);
+
+    expect(find.text('字体色'), findsOneWidget);
+    final toggle = find.text('启用自定义字体色');
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(controller.textStateFor('light').enabled, isTrue);
+    expect(find.text('高对比'), findsOneWidget);
+    expect(find.text('柔和'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('高对比'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('高对比'));
+    await tester.pumpAndSettle();
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF000000);
+
+    await tester.ensureVisible(find.text('恢复默认'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('恢复默认'));
+    await tester.pumpAndSettle();
+    expect(controller.textStateFor('light').enabled, isFalse);
+
+    controller.dispose();
+  });
+
+  testWidgets('字体色低对比度时可以自动调整到可读', (tester) async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await controller.select('light');
+    await controller.setTextColor('light', const Color(0xFFFFFFFF));
+
+    await tester.pumpWidget(
+      ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) {
+          final theme = controller.themeFor(Brightness.light);
+          return AppThemeScope(
+            theme: theme,
+            child: MaterialApp(
+              theme: buildMaterialTheme(theme),
+              home: ThemeSettingsPage(theme: controller, files: files),
+            ),
+          );
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('与背景对比度偏低'), findsOneWidget);
+    await tester.ensureVisible(find.text('自动调整到可读'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自动调整到可读'));
+    await tester.pumpAndSettle();
+
+    expect(
+      controller.textStateFor('light').color!.toARGB32(),
+      isNot(0xFFFFFFFF),
+    );
+    expect(controller.current.tokens.colors.text.toARGB32(), isNot(0xFFFFFFFF));
+    expect(find.text('与背景对比度偏低'), findsNothing);
+
+    controller.dispose();
+  });
+
   testWidgets('切换主题后显示各自的主题色状态', (tester) async {
     final controller = await pumpPage(tester);
     await controller.setAccentColor('light', const Color(0xFFD97757));
+    await controller.setTextColor('light', const Color(0xFF1B1C1E));
     await controller.select('dark');
     await tester.pumpAndSettle();
 
@@ -182,6 +251,8 @@ void main() {
     expect(find.text('预设'), findsNothing);
     expect(controller.accentStateFor('light').enabled, isTrue);
     expect(controller.accentStateFor('dark').enabled, isFalse);
+    expect(controller.textStateFor('light').enabled, isTrue);
+    expect(controller.textStateFor('dark').enabled, isFalse);
 
     controller.dispose();
   });

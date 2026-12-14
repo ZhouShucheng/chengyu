@@ -11,7 +11,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 150 个测试。
+当前 `flutter test` 共 164 个测试。
 
 ## 2. Golden 基线
 
@@ -46,9 +46,10 @@
 - 主题：切换持久化、导出再导入、内置 id 冲突改为自定义、删除、损坏状态回退；
   `extends` 局部覆盖、`metrics` / `radii` / `motion` / `backgroundMotion` / `icons` / `iconTint` 覆盖、
   主题包资源（图标 / 背景 / 预览，位图与 SVG）导入、导出与重启恢复；
-  每主题独立的主题色开关 / 颜色 / 重启恢复 / 删除清理，导出主题包仍保持作者原色
+  每主题独立的主题色开关 / 强调色 / 字体色 / 重启恢复 / 删除清理，v4 `accents` 迁移到 v5 `overrides`，导出主题包仍保持作者原色
+- 主题色派生：`test/media/theme_color_test.dart` 校验字体色向页面靠拢、label / muted / disabled 层级、对比度保护、自动调整与高对比 / 柔和预设
 - 主题色 UI：`test/widgets/pixel_color_picker_test.dart` 校验十六进制、拖动取色与对话框返回值；
-  `test/media/theme_settings_page_test.dart` 校验默认关闭、预设选择、恢复默认与按主题切换
+  `test/media/theme_settings_page_test.dart` 校验默认关闭、预设选择、字体色自动调整、恢复默认与按主题切换
 - 账号：登录、书签 push / pull、冲突方向、Cookie 上传 / 拉取 / 清理、退出不删本机数据
 - `media_format` 单测覆盖一行式下载项、图文音频项、封面复用图片尺寸 / 大小、ZIP 阈值
 - `PixelButton` 单测覆盖禁用态（无回调时变暗）

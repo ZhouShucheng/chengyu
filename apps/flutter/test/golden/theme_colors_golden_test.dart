@@ -19,7 +19,7 @@ void main() {
   });
 
   Future<ThemeController> render(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(390, 1100);
+    tester.view.physicalSize = const Size(390, 1250);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -28,6 +28,7 @@ void main() {
     await controller.init();
     await controller.select('pixel');
     await controller.setAccentColor('pixel', const Color(0xFFD97757));
+    await controller.setTextColor('pixel', const Color(0xFFD7E9FF));
 
     await tester.pumpWidget(
       ListenableBuilder(
@@ -53,7 +54,7 @@ void main() {
     final controller = await render(tester);
     await expectLater(
       find.byType(MaterialApp),
-      matchesGoldenFile('goldens/theme_accent_pixel.png'),
+      matchesGoldenFile('goldens/theme_colors_pixel.png'),
     );
     controller.dispose();
   });

@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../primitives/pixel_controls.dart';
-import '../theme/accent_presets.dart';
+import '../theme/color_overrides.dart';
 import '../theme/app_theme.dart';
 import 'pixel_dialog.dart';
 

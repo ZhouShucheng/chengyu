@@ -53,14 +53,25 @@ class _ThemePackage {
   final ThemeResources resources;
 }
 
-/// 单个主题的主题色覆盖状态：只影响强调色体系，不影响主题包本身。
-class ThemeAccentState {
-  const ThemeAccentState({required this.enabled, this.color});
+/// 单个颜色的覆盖状态：只影响对应的 token，不影响主题包本身。
+class ThemeColorState {
+  const ThemeColorState({required this.enabled, this.color});
 
   final bool enabled;
 
   /// 用户选的颜色；null 表示「跟随主题原色」。
   final Color? color;
+}
+
+/// 一个主题的强调色 / 字体色覆盖；没有条目表示关闭。
+class ThemeOverrides {
+  const ThemeOverrides({
+    this.accent = const ThemeColorState(enabled: false),
+    this.text = const ThemeColorState(enabled: false),
+  });
+
+  final ThemeColorState accent;
+  final ThemeColorState text;
 }
 
 /// 主题列表、默认模式、当前选择与 `.tooltheme` 导入 / 导出。
@@ -89,8 +100,8 @@ class ThemeController extends ChangeNotifier {
   final Map<String, ThemeResources> _resources = {};
   final Set<String> _loadedFonts = {};
 
-  /// 主题 id → 用户主题色覆盖；没有条目表示关闭。
-  final Map<String, ThemeAccentState> _accents = {};
+  /// 主题 id → 用户主题色覆盖；没有条目表示全部关闭。
+  final Map<String, ThemeOverrides> _overrides = {};
 
   AppThemeMode _mode = AppThemeMode.system;
   String? _selectedId;
@@ -158,18 +169,42 @@ class ThemeController extends ChangeNotifier {
           }
           _mode = AppThemeMode.parse(decoded['mode']);
           _quickButtonVisible = decoded['quickButton'] != false;
-          final accents = decoded['accents'];
-          if (accents is Map) {
-            accents.forEach((key, value) {
+          ThemeColorState? parseState(Object? raw) {
+            if (raw is! Map) return null;
+            final enabled = raw['enabled'] == true;
+            final color = raw['color'] is String
+                ? parseHexColor(raw['color'] as String)
+                : null;
+            if (!enabled && color == null) return null;
+            return ThemeColorState(enabled: enabled, color: color);
+          }
+
+          final overrides = decoded['overrides'];
+          if (overrides is Map) {
+            overrides.forEach((key, value) {
               if (value is! Map) return;
               final id = '$key'.trim();
               if (id.isEmpty) return;
-              final enabled = value['enabled'] == true;
-              final raw = value['color'];
-              final color = raw is String ? parseHexColor(raw) : null;
-              if (!enabled && color == null) return;
-              _accents[id] = ThemeAccentState(enabled: enabled, color: color);
+              final accent = parseState(value['accent']);
+              final text = parseState(value['text']);
+              if (accent == null && text == null) return;
+              _overrides[id] = ThemeOverrides(
+                accent: accent ?? const ThemeColorState(enabled: false),
+                text: text ?? const ThemeColorState(enabled: false),
+              );
             });
+          } else {
+            // v4 只有 accents；自动迁移到 overrides.<id>.accent。
+            final accents = decoded['accents'];
+            if (accents is Map) {
+              accents.forEach((key, value) {
+                final state = parseState(value);
+                if (state == null) return;
+                final id = '$key'.trim();
+                if (id.isEmpty) return;
+                _overrides[id] = ThemeOverrides(accent: state);
+              });
+            }
           }
           final selected = decoded['selected'];
           final legacy = decoded['current'];
@@ -214,24 +249,33 @@ class ThemeController extends ChangeNotifier {
     await _persist();
   }
 
-  /// 某个主题的主题色状态；没有配置时返回关闭。
-  ThemeAccentState accentStateFor(String id) =>
-      _accents[id] ?? const ThemeAccentState(enabled: false);
+  static const _emptyOverrides = ThemeOverrides();
+
+  /// 某个主题的强调色 / 字体色状态；没有配置时都返回关闭。
+  ThemeColorState accentStateFor(String id) =>
+      (_overrides[id] ?? _emptyOverrides).accent;
+
+  ThemeColorState textStateFor(String id) =>
+      (_overrides[id] ?? _emptyOverrides).text;
 
   /// 当前实际生效的覆盖色；null 表示使用主题原色。
   Color? accentOverrideFor(String id) {
-    final state = _accents[id];
-    if (state == null || !state.enabled) return null;
-    return state.color;
+    final state = accentStateFor(id);
+    return state.enabled ? state.color : null;
+  }
+
+  Color? textOverrideFor(String id) {
+    final state = textStateFor(id);
+    return state.enabled ? state.color : null;
   }
 
   Future<void> setAccentEnabled(String id, bool enabled) async {
     final current = accentStateFor(id);
     if (current.enabled == enabled) return;
-    _accents[id] = ThemeAccentState(enabled: enabled, color: current.color);
-    _rebuildThemes();
-    notifyListeners();
-    await _persist();
+    await _setOverride(
+      id,
+      accent: ThemeColorState(enabled: enabled, color: current.color),
+    );
   }
 
   /// 选颜色即视为启用；颜色只存在本机，不写回主题包。
@@ -240,15 +284,54 @@ class ThemeController extends ChangeNotifier {
     if (current.enabled && current.color?.toARGB32() == color.toARGB32()) {
       return;
     }
-    _accents[id] = ThemeAccentState(enabled: true, color: color);
-    _rebuildThemes();
-    notifyListeners();
-    await _persist();
+    await _setOverride(
+      id,
+      accent: ThemeColorState(enabled: true, color: color),
+    );
   }
 
-  /// 回到主题原色：删除覆盖状态并关闭开关。
-  Future<void> resetAccent(String id) async {
-    if (_accents.remove(id) == null) return;
+  /// 回到主题原色：删除强调色覆盖并关闭开关。
+  Future<void> resetAccent(String id) =>
+      _setOverride(id, accent: const ThemeColorState(enabled: false));
+
+  Future<void> setTextEnabled(String id, bool enabled) async {
+    final current = textStateFor(id);
+    if (current.enabled == enabled) return;
+    await _setOverride(
+      id,
+      text: ThemeColorState(enabled: enabled, color: current.color),
+    );
+  }
+
+  /// 字体色只覆盖主文字色；label / muted / disabled 由 token 层派生。
+  Future<void> setTextColor(String id, Color color) async {
+    final current = textStateFor(id);
+    if (current.enabled && current.color?.toARGB32() == color.toARGB32()) {
+      return;
+    }
+    await _setOverride(id, text: ThemeColorState(enabled: true, color: color));
+  }
+
+  Future<void> resetText(String id) =>
+      _setOverride(id, text: const ThemeColorState(enabled: false));
+
+  Future<void> _setOverride(
+    String id, {
+    ThemeColorState? accent,
+    ThemeColorState? text,
+  }) async {
+    final current = _overrides[id] ?? _emptyOverrides;
+    final next = ThemeOverrides(
+      accent: accent ?? current.accent,
+      text: text ?? current.text,
+    );
+    final hasAccent = next.accent.enabled || next.accent.color != null;
+    final hasText = next.text.enabled || next.text.color != null;
+    if (!hasAccent && !hasText) {
+      if (_overrides.remove(id) == null) return;
+    } else {
+      _overrides[id] = next;
+    }
     _rebuildThemes();
     notifyListeners();
     await _persist();
@@ -380,7 +463,7 @@ class ThemeController extends ChangeNotifier {
     if (index < 0) return;
     _customPalettes.removeAt(index);
     _resources.remove(id);
-    _accents.remove(id);
+    _overrides.remove(id);
     try {
       await files.deleteDir('${await _themesRoot()}/${_safeId(id)}');
     } catch (_) {
@@ -782,10 +865,10 @@ class ThemeController extends ChangeNotifier {
   void _rebuildThemes() {
     _themes
       ..clear()
-      ..addAll(_builtIn.map(_withAccent))
+      ..addAll(_builtIn.map(_withOverrides))
       ..addAll(
         _customPalettes.map(
-          (palette) => _withAccent(
+          (palette) => _withOverrides(
             PaletteTheme(
               palette,
               resources: _resources[palette.id] ?? const ThemeResources(),
@@ -796,14 +879,16 @@ class ThemeController extends ChangeNotifier {
   }
 
   /// 把本机主题色套到主题上；palette 本身保持不变，导出仍是作者原色。
-  AppTheme _withAccent(AppTheme theme) {
+  AppTheme _withOverrides(AppTheme theme) {
     if (theme is! PaletteTheme) return theme;
-    final override = accentOverrideFor(theme.id);
-    if (override == null) return theme;
+    final accent = accentOverrideFor(theme.id);
+    final text = textOverrideFor(theme.id);
+    if (accent == null && text == null) return theme;
     return PaletteTheme(
       theme.palette,
       resources: theme.resources,
-      accentOverride: override,
+      accentOverride: accent,
+      textOverride: text,
     );
   }
 
@@ -822,17 +907,31 @@ class ThemeController extends ChangeNotifier {
       await files.writeText(
         await _statePath(),
         jsonEncode({
-          'version': 4,
+          'version': 5,
           'mode': _mode.name,
           'selected': _selectedId,
           'quickButton': _quickButtonVisible,
-          'accents': {
-            for (final entry in _accents.entries)
-              if (entry.value.enabled || entry.value.color != null)
+          'overrides': {
+            for (final entry in _overrides.entries)
+              if (entry.value.accent.enabled ||
+                  entry.value.accent.color != null ||
+                  entry.value.text.enabled ||
+                  entry.value.text.color != null)
                 entry.key: {
-                  'enabled': entry.value.enabled,
-                  if (entry.value.color != null)
-                    'color': colorHex(entry.value.color!),
+                  if (entry.value.accent.enabled ||
+                      entry.value.accent.color != null)
+                    'accent': {
+                      'enabled': entry.value.accent.enabled,
+                      if (entry.value.accent.color != null)
+                        'color': colorHex(entry.value.accent.color!),
+                    },
+                  if (entry.value.text.enabled ||
+                      entry.value.text.color != null)
+                    'text': {
+                      'enabled': entry.value.text.enabled,
+                      if (entry.value.text.color != null)
+                        'color': colorHex(entry.value.text.color!),
+                    },
                 },
           },
           'custom': [

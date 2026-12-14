@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../accent_presets.dart';
+import '../color_overrides.dart';
 import '../app_theme.dart';
 import '../theme_icons.dart';
 import '../theme_resources.dart';
@@ -354,6 +354,7 @@ class PaletteTheme implements AppTheme {
     this.palette, {
     this.resources = const ThemeResources(),
     this.accentOverride,
+    this.textOverride,
   });
 
   final ThemePalette palette;
@@ -364,6 +365,9 @@ class PaletteTheme implements AppTheme {
   /// 用户在本机覆盖的主题色；null 表示使用 [palette] 自带的强调色。
   /// 只影响 token，不写回 [palette]，导出主题包时仍是作者原色。
   final Color? accentOverride;
+
+  /// 用户在本机覆盖的字体色；其余文字角色按比例向页面底色派生。
+  final Color? textOverride;
 
   @override
   String get id => palette.id;
@@ -379,6 +383,7 @@ class PaletteTheme implements AppTheme {
     palette,
     resources: resources,
     accentOverride: accentOverride,
+    textOverride: textOverride,
   );
 }
 
@@ -400,6 +405,7 @@ ThemeTokens buildTokens(
   ThemePalette palette, {
   ThemeResources resources = const ThemeResources(),
   Color? accentOverride,
+  Color? textOverride,
 }) {
   final scale = (palette.dense ? 0.92 : 1.0) * palette.fontScale;
   final family = palette.family;
@@ -418,6 +424,33 @@ ThemeTokens buildTokens(
   final selection = accentOverride == null
       ? (palette.extraColors['selection'] ?? accent.withValues(alpha: 0.28))
       : accent.withValues(alpha: 0.28);
+
+  final text = textOverride ?? palette.text;
+  final label = textOverride == null
+      ? palette.label
+      : deriveTextRole(
+          text: textOverride,
+          page: palette.page,
+          mix: 0.18,
+          minContrast: 2.5,
+        );
+  final muted = textOverride == null
+      ? palette.muted
+      : deriveTextRole(
+          text: textOverride,
+          page: palette.page,
+          mix: 0.42,
+          minContrast: 2.0,
+        );
+  final disabledBase = palette.extraColors['disabled'] ?? palette.muted;
+  final disabled = textOverride == null
+      ? disabledBase
+      : deriveTextRole(
+          text: textOverride,
+          page: palette.page,
+          mix: 0.64,
+          minContrast: 0,
+        );
 
   double metric(String key, double fallback) {
     final value = palette.metrics[key];
@@ -491,13 +524,13 @@ ThemeTokens buildTokens(
       accentDark: accentDark,
       success: palette.success,
       danger: palette.danger,
-      text: palette.text,
-      muted: palette.muted,
-      label: palette.label,
+      text: text,
+      muted: muted,
+      label: label,
       field: palette.field,
       fieldDot: palette.fieldDot,
       focus: focus,
-      disabled: palette.extraColors['disabled'] ?? palette.muted,
+      disabled: disabled,
       overlay: palette.extraColors['overlay'] ?? const Color(0x8A000000),
       selection: selection,
       scrollbar: palette.extraColors['scrollbar'] ?? palette.muted,
@@ -505,23 +538,13 @@ ThemeTokens buildTokens(
     ),
     type: AppType(
       family: family,
-      display: style(
-        28,
-        palette.text,
-        letterSpacing: 3,
-        weight: FontWeight.w700,
-      ),
-      heading: style(
-        15,
-        palette.text,
-        letterSpacing: 1.2,
-        weight: FontWeight.w700,
-      ),
-      body: style(12, palette.text, height: 1.5),
-      caption: style(12, palette.muted, height: 1.6),
-      label: style(12, palette.label, height: 1.4, letterSpacing: 0.5),
-      button: style(11, palette.label),
-      micro: style(10, palette.muted),
+      display: style(28, text, letterSpacing: 3, weight: FontWeight.w700),
+      heading: style(15, text, letterSpacing: 1.2, weight: FontWeight.w700),
+      body: style(12, text, height: 1.5),
+      caption: style(12, muted, height: 1.6),
+      label: style(12, label, height: 1.4, letterSpacing: 0.5),
+      button: style(11, label),
+      micro: style(10, muted),
     ),
     metrics: AppMetrics(
       border: border,
