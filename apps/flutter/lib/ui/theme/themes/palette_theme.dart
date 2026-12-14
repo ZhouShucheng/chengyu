@@ -545,7 +545,7 @@ ThemeTokens buildTokens(
         text,
         height: 1.35,
         letterSpacing: 0.3,
-        weight: FontWeight.w600,
+        weight: FontWeight.w500,
       ),
       body: style(12, text, height: 1.5),
       caption: style(11, muted, height: 1.6),

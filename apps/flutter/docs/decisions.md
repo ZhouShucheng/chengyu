@@ -186,7 +186,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **决定**：
 
-- 五级：`display` 28 / 700 / `text`、`heading` 16 / 700 / `text`、`label` 13 / 600 / `text`、`body` 12 / 400 / `text`、`caption` 11 / 400 / `muted`
+- 五级：`display` 28 / 700 / `text`、`heading` 16 / 700 / `text`、`label` 13 / 500 / `text`、`body` 12 / 400 / `text`、`caption` 11 / 400 / `muted`
 - `button` 是 L4 变体，用 `text`；`micro` 是 L5 紧凑变体，用 `label`，都不新增级别
 - 默认图标、次级控件用 `colors.label`，不再用淡灰 `colors.muted`
 - 主题只能整体 `fontScale` / `dense`，不能单独改某一级的字号或字重

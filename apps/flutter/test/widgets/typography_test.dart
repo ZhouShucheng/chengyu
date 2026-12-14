@@ -28,7 +28,7 @@ void main() {
       expect(sizes[2], greaterThan(sizes[3]));
       expect(sizes[3], greaterThan(sizes[4]));
 
-      expect(type.label.fontWeight, FontWeight.w600);
+      expect(type.label.fontWeight, FontWeight.w500);
       expect(type.body.fontWeight, FontWeight.w400);
       expect(type.button.fontSize, type.body.fontSize);
       expect(type.micro.fontSize!, lessThan(type.caption.fontSize!));
