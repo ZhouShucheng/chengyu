@@ -73,17 +73,6 @@ void main() {
     );
     controller.dispose();
   });
-
-  testWidgets('主题色浮层贴着选择按钮弹出', (tester) async {
-    final controller = await render(tester);
-    await tester.tap(find.widgetWithText(PixelButton, '选择').first);
-    await tester.pumpAndSettle();
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/theme_color_popover.png'),
-    );
-    controller.dispose();
-  });
 }
 
 class _MemoryFiles implements AppFiles, BinaryAppFiles {

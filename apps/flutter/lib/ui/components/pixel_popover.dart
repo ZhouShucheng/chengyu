@@ -143,18 +143,25 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
     final aboveTop = anchorTop - gap - childSize.height;
     final fitsBelow = belowTop + childSize.height <= bottomLimit;
     final fitsAbove = aboveTop >= top;
-    final dy = fitsBelow
+    // 像素主题的底纹对子像素敏感：浮层统一落到整数坐标，跨机器 golden 才稳定。
+    final preferredTop = fitsBelow
         ? belowTop
         : fitsAbove
         ? aboveTop
-        : (bottomLimit - childSize.height).clamp(top, bottomLimit);
+        : bottomLimit - childSize.height;
+    final minTop = top.ceilToDouble();
+    final maxTop = bottomLimit.floorToDouble();
+    final dy = preferredTop.roundToDouble().clamp(minTop, maxTop);
 
     final maxLeft = (size.width - right - childSize.width).clamp(
       left,
       size.width,
     );
-    final dx = (anchor.right - childSize.width).clamp(left, maxLeft);
-    return Offset(dx, dy.clamp(top, bottomLimit));
+    final preferredLeft = anchor.right - childSize.width;
+    final leftLimit = left.ceilToDouble();
+    final rightLimit = maxLeft.floorToDouble();
+    final dx = preferredLeft.roundToDouble().clamp(leftLimit, rightLimit);
+    return Offset(dx, dy);
   }
 
   @override
