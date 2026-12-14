@@ -23,7 +23,7 @@ class PixelHelp extends StatelessWidget {
         triggerMode: TooltipTriggerMode.tap,
         preferBelow: true,
         textAlign: TextAlign.start,
-        textStyle: t.type.caption.copyWith(color: t.colors.text),
+        textStyle: t.type.caption.copyWith(color: t.colors.label),
         decoration: BoxDecoration(
           color: t.colors.panel,
           borderRadius: t.metrics.panelRadius,

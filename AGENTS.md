@@ -86,6 +86,11 @@ docs/                           文档索引、长期路线图、账号同步
   不写死具体值；换肤 = 换一套令牌，而不是去几十个页面改样式。
 - **插槽**：组件留命名扩展点，功能模块只追加 UI，不改组件核心结构。
 
+文字层级属于令牌化的一部分：Flutter 统一走 `AppType` 五级
+（`display` / `heading` / `label` / `body` / `caption`）+ `button` / `micro` 变体，
+页面不写字号、字重或临时文字样式；规则见
+[`apps/flutter/docs/typography.md`](apps/flutter/docs/typography.md)。
+
 Flutter 客户端（Android / iOS / Web 共用）的落地方式：所有共享 UI 代码集中在
 `lib/ui/`——`theme/` 定义 `ThemeTokens` 与主题资源，`primitives/` 放原子组件，`components/`
 放组合组件，`slots/` 放插槽；功能页面留在 `lib/features/<feature>/`，只组合组件。

@@ -83,6 +83,7 @@ class AppearancePanel extends StatelessWidget {
               PixelCheckbox(
                 checked: theme.quickButtonVisible,
                 label: '显示全局快捷主题按钮',
+                labelStyle: t.type.label,
                 onChanged: theme.setQuickButtonVisible,
               ),
             ],

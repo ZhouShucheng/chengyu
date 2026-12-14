@@ -311,6 +311,7 @@ class _ColorSubsection extends StatelessWidget {
         PixelCheckbox(
           checked: state.enabled,
           label: toggleLabel,
+          labelStyle: t.type.label,
           onChanged: onEnabled,
         ),
         if (state.enabled) ...[

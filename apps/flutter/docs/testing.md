@@ -11,7 +11,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 164 个测试。
+当前 `flutter test` 共 172 个测试。
 
 ## 2. Golden 基线
 
@@ -47,6 +47,8 @@
   `extends` 局部覆盖、`metrics` / `radii` / `motion` / `backgroundMotion` / `icons` / `iconTint` 覆盖、
   主题包资源（图标 / 背景 / 预览，位图与 SVG）导入、导出与重启恢复；
   每主题独立的主题色开关 / 强调色 / 字体色 / 重启恢复 / 删除清理，v4 `accents` 迁移到 v5 `overrides`，导出主题包仍保持作者原色
+- 文字层级：`test/widgets/typography_test.dart` 锁住五级字号顺序、L3 / L4 字重、
+  L1–L3 `text` / L4 `label` / L5 `muted`、对比度递减与 `fontScale` 整体缩放
 - 主题色派生：`test/media/theme_color_test.dart` 校验字体色向页面靠拢、label / muted / disabled 层级、对比度保护、自动调整与高对比 / 柔和预设
 - 主题色 UI：`test/widgets/pixel_color_picker_test.dart` 校验十六进制、拖动取色与对话框返回值；
   `test/media/theme_settings_page_test.dart` 校验默认关闭、预设选择、字体色自动调整、恢复默认与按主题切换

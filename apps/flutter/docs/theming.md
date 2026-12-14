@@ -118,12 +118,16 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | 组                 | 内容                                                                                                                                      |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `colors`           | 页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 输入框 / 焦点 / 禁用 / 遮罩 / 选择 / 滚动条 / 分隔线；`onAccent` 由强调色亮度推导 |
-| `type`             | 字体族与 display / heading / body / caption / label / button / micro                                                                      |
+| `type`             | 字体族与 display / heading / label / body / caption / button / micro                                                                      |
 | `metrics`          | 描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度                                                                            |
 | `patterns`         | 页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）                                                                     |
 | `motion`           | fast / base / slow / toast 时长、standard / emphasized 曲线                                                                               |
 | `backgroundMotion` | 背景星点动效：数量、闪烁、速度、漂移、颜色、光晕；不配置则背景静止                                                                        |
 | `icons`            | 每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG                                                                           |
+
+> `type` 是固定的五级文字模型：`display` / `heading` / `label` / `body` / `caption`，
+> `button` / `micro` 是 L4 / L5 的变体；主题只能整体 `fontScale` / `dense`，不能单独改某一级。
+> 每个场景该用哪一级见 [`typography.md`](typography.md)。
 
 硬规则（`test/widgets/design_system_test.dart` 静态扫描，违反即失败）：
 
@@ -517,7 +521,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - 超大背景 SVG 仍会带来解码与光栅化开销；若出现卡顿，优先换回位图或减少元素
 - 背景星点动效由 Flutter 绘制，不是 SVG / GIF 动画；`backgroundMotion` 只控制参数，
   不能注入绘制代码
-- 文字行高 / 字重 / 字距仍由 `AppType` 统一推导，不能按文本角色单独覆盖
+- 文字行高 / 字重 / 字距仍由 `AppType` 五级统一推导，不能按文本角色单独覆盖；级别顺序与选取规则见 [`typography.md`](typography.md)
 - 主题不能做元素级 CSS / 布局微调；这是有意的安全边界
 - 主题编辑器、AI 提示词、主题商店尚未实现
 - Web 没有应用目录时，主题资源只在当前会话有效；持久化在 Phase 7 处理

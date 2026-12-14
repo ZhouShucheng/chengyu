@@ -224,6 +224,7 @@ class _JsonPageState extends State<JsonPage> {
                 PixelCheckbox(
                   checked: _sortKeys,
                   label: '格式化时递归按字母排序键',
+                  labelStyle: t.type.label,
                   onChanged: (value) => setState(() => _sortKeys = value),
                 ),
               ],

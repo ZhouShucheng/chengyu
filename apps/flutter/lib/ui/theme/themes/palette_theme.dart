@@ -539,11 +539,17 @@ ThemeTokens buildTokens(
     type: AppType(
       family: family,
       display: style(28, text, letterSpacing: 3, weight: FontWeight.w700),
-      heading: style(15, text, letterSpacing: 1.2, weight: FontWeight.w700),
-      body: style(12, text, height: 1.5),
-      caption: style(12, muted, height: 1.6),
-      label: style(12, label, height: 1.4, letterSpacing: 0.5),
-      button: style(11, label),
+      heading: style(16, text, letterSpacing: 1.2, weight: FontWeight.w700),
+      label: style(
+        13,
+        text,
+        height: 1.35,
+        letterSpacing: 0.3,
+        weight: FontWeight.w700,
+      ),
+      body: style(12, label, height: 1.5),
+      caption: style(11, muted, height: 1.6),
+      button: style(12, label, height: 1.4),
       micro: style(10, muted),
     ),
     metrics: AppMetrics(

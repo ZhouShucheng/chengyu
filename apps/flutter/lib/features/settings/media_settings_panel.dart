@@ -270,6 +270,7 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
                   PixelCheckbox(
                     checked: settings.thirdPartyEnabled,
                     label: '启用第三方解析兜底',
+                    labelStyle: t.type.label,
                     expandLabel: false,
                     onChanged: widget.store.vaultSupported
                         ? _saveThirdParty

@@ -241,6 +241,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 PixelCheckbox(
                   checked: widget.account.credentialSync,
                   label: '允许把平台 Cookie 同步到云端',
+                  labelStyle: t.type.label,
                   onChanged: widget.account.supported
                       ? widget.account.setCredentialSync
                       : (_) {},
