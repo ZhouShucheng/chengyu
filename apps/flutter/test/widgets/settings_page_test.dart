@@ -172,12 +172,12 @@ void main() {
     await tester.tap(find.text('绑定电话'));
     await tester.pumpAndSettle();
     expect(find.text('修改绑定电话'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).at(0), '+86 138 0000 0000');
+    await tester.enterText(find.byType(TextField).at(0), '138 0000 0000');
     await tester.tap(find.widgetWithText(PixelButton, '保存'));
     await tester.pumpAndSettle();
 
-    expect(e.account.phone, '+86 138 0000 0000');
-    expect(find.text('+86*********00'), findsOneWidget);
+    expect(e.account.phone, '13800000000');
+    expect(find.text('138******00'), findsOneWidget);
     expect(find.text('修改绑定电话'), findsNothing);
 
     e.account.dispose();

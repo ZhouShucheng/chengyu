@@ -6,12 +6,23 @@ import type { UserIdentity } from './session.ts'
 import { hashPassword, verifyPassword } from './password.ts'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const PHONE_RE = /^(?=.*[0-9])[0-9+\-() ]{6,32}$/
+const PHONE_RE = /^1[3-9]\d{9}$/
 const DUMMY_HASH =
   'scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
 
 export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase()
+}
+
+/** 绑定电话只接受中国大陆 11 位手机号；+86 / 86 前缀会剥掉。 */
+export function normalizePhone(value: string): string {
+  let digits = value.trim().replace(/[\s-()]/g, '')
+  if (digits.startsWith('+86')) {
+    digits = digits.slice(3)
+  } else if (digits.startsWith('86') && digits.length === 13) {
+    digits = digits.slice(2)
+  }
+  return digits
 }
 
 export async function registerUser(input: {
@@ -108,9 +119,9 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
   if (name.length > 40) {
     throw new AppError('BAD_REQUEST', '账号名最多 40 个字符', 400)
   }
-  const phone = input.phone.trim()
+  const phone = normalizePhone(input.phone)
   if (phone && !PHONE_RE.test(phone)) {
-    throw new AppError('BAD_REQUEST', '电话格式不合法', 400)
+    throw new AppError('BAD_REQUEST', '请输入 11 位手机号', 400)
   }
   const email = normalizeEmail(input.email)
   if (!EMAIL_RE.test(email) || email.length > 254) {

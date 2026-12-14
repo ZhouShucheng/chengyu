@@ -144,11 +144,19 @@ test('账号资料可保存，修改邮箱需要当前密码，改密后旧密�
   })
   assert.equal(updated.statusCode, 200)
   assert.equal(updated.json().user.name, '工具用户')
-  assert.equal(updated.json().user.phone, '+86 138 0000 0000')
+  assert.equal(updated.json().user.phone, '13800000000')
 
   const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers })
   assert.equal(me.json().user.name, '工具用户')
-  assert.equal(me.json().user.phone, '+86 138 0000 0000')
+  assert.equal(me.json().user.phone, '13800000000')
+
+  const invalidPhone = await app.inject({
+    method: 'PUT',
+    url: '/api/auth/profile',
+    headers,
+    payload: { name: '工具用户', email: 'profile@example.com', phone: '123' }
+  })
+  assert.equal(invalidPhone.statusCode, 400)
 
   const missingPassword = await app.inject({
     method: 'PUT',

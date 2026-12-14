@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
+import 'account_format.dart';
 import 'account_store.dart';
 
 /// 账号资料中可单独修改的字段。
@@ -39,7 +40,7 @@ class _AccountFieldFormState extends State<_AccountFieldForm> {
     text: switch (widget.field) {
       AccountField.name => widget.account.name ?? '',
       AccountField.email => widget.account.email ?? '',
-      AccountField.phone => widget.account.phone ?? '',
+      AccountField.phone => normalizeMainlandPhone(widget.account.phone ?? ''),
     },
   );
   final _password = TextEditingController();
@@ -65,6 +66,12 @@ class _AccountFieldFormState extends State<_AccountFieldForm> {
         return;
       }
     }
+    if (widget.field == AccountField.phone &&
+        _value.text.trim().isNotEmpty &&
+        !isMainlandMobile(_value.text)) {
+      setState(() => _error = '请输入 11 位手机号');
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -77,7 +84,7 @@ class _AccountFieldFormState extends State<_AccountFieldForm> {
           ? _value.text
           : widget.account.email ?? '',
       phone: widget.field == AccountField.phone
-          ? _value.text
+          ? normalizeMainlandPhone(_value.text)
           : widget.account.phone ?? '',
       currentPassword: widget.field == AccountField.email
           ? _password.text
@@ -113,7 +120,7 @@ class _AccountFieldFormState extends State<_AccountFieldForm> {
             hint: switch (widget.field) {
               AccountField.name => '显示名称',
               AccountField.email => 'you@example.com',
-              AccountField.phone => '+86 138 0000 0000',
+              AccountField.phone => '138 0000 0000',
             },
             keyboardType: switch (widget.field) {
               AccountField.name => null,
@@ -123,7 +130,7 @@ class _AccountFieldFormState extends State<_AccountFieldForm> {
           ),
           if (widget.field == AccountField.phone) ...[
             SizedBox(height: t.metrics.xs),
-            Text('电话只作为联系资料保存，不会发送验证码。', style: t.type.caption),
+            Text('请输入 11 位手机号，只作为联系资料保存。', style: t.type.caption),
           ],
           if (widget.field == AccountField.email) ...[
             SizedBox(height: t.metrics.sm),

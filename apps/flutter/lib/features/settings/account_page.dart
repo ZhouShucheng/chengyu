@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../ui/ui.dart';
 import 'account_auth_dialog.dart';
 import 'account_dialogs.dart';
+import 'account_format.dart';
 import 'account_store.dart';
 
 /// 已登录后的账号子页面：账号名、绑定邮箱 / 电话、修改密码、切换登录与退出。
@@ -71,14 +72,14 @@ class AccountPage extends StatelessWidget {
                       context,
                       icon: t.icons.mail,
                       label: '绑定邮箱',
-                      value: email.isEmpty ? '去绑定' : _maskEmail(email),
+                      value: email.isEmpty ? '去绑定' : maskEmail(email),
                       onTap: () => _editField(context, AccountField.email),
                     ),
                     _infoTile(
                       context,
                       icon: t.icons.phone,
                       label: '绑定电话',
-                      value: phone.isEmpty ? '去绑定' : _maskPhone(phone),
+                      value: phone.isEmpty ? '去绑定' : maskPhone(phone),
                       onTap: () => _editField(context, AccountField.phone),
                       last: true,
                     ),
@@ -162,32 +163,5 @@ class AccountPage extends StatelessWidget {
         padding: t.metrics.panelPadding,
       ),
     );
-  }
-
-  static String _maskEmail(String value) {
-    final at = value.indexOf('@');
-    if (at <= 0) return value;
-    final local = value.substring(0, at);
-    final domain = value.substring(at);
-    if (local.length <= 8) {
-      if (local.length < 3) return '${'*' * local.length}$domain';
-      return '${local[0]}'
-          '${'*' * (local.length - 2)}'
-          '${local[local.length - 1]}$domain';
-    }
-    return '${local.substring(0, 4)}'
-        '${'*' * (local.length - 8)}'
-        '${local.substring(local.length - 4)}$domain';
-  }
-
-  static String _maskPhone(String value) {
-    final digits = value.replaceAll(RegExp(r'\s'), '');
-    if (digits.length <= 2) return '*' * digits.length;
-    final head = digits.length >= 6 ? 3 : 1;
-    final tail = digits.length >= 6 ? 2 : 1;
-    if (digits.length <= head + tail) return '*' * digits.length;
-    return '${digits.substring(0, head)}'
-        '${'*' * (digits.length - head - tail)}'
-        '${digits.substring(digits.length - tail)}';
   }
 }

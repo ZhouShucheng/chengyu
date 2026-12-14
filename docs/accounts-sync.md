@@ -74,7 +74,7 @@ users(
   email TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
   name TEXT,                    -- 账号名，可空
-  phone TEXT,                   -- 绑定电话，可空，不做短信验证
+  phone TEXT,                   -- 绑定电话，可空，统一存 11 位大陆手机号，不做短信验证
   created_at INTEGER NOT NULL,
   disabled INTEGER NOT NULL DEFAULT 0
 )
@@ -180,7 +180,7 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 - 代理后限流不能再用 TCP 对端地址：优先 `CF-Connecting-IP`（由 Worker 写入），其次 `X-Forwarded-For`，两者都缺失才回落到连接地址。
 - Cookie 会话的写接口校验 `Origin` 是否为 Web 域名，配合 `SameSite=Lax` 防 CSRF；Bearer 请求不需要。
 - 修改绑定邮箱和修改密码都要求当前密码；邮箱仍只做格式与唯一性检查，不做验证邮件。
-- 绑定电话只作为联系资料保存，不发送短信验证码，也不能用于登录或找回密码。
+- 绑定电话只接受中国大陆 11 位手机号；保存时剥掉可选的 `+86` / `86` 前缀并统一存 11 位，不发送短信验证码，也不能用于登录或找回密码。
 - Cookie 同步必须显式开启，删除云端副本的入口要明显。
 - 删除账号时要级联删除 `sessions`、`user_data`。
 - 备份先用 Turso 自带能力；需要定时导出时再加到 Cloudflare R2。
