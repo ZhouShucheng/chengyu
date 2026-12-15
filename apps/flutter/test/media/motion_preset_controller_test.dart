@@ -166,6 +166,49 @@ void main() {
     third.dispose();
   });
 
+  test('预设名称唯一：拒绝重名 / 内置名 / 大小写冲突，旧同名自动迁移', () async {
+    final files = _MemoryFiles();
+    files.files['/tmp/presets/motion-presets.json'] = jsonEncode({
+      'version': 1,
+      'selected': 'custom-1',
+      'presets': [
+        {'id': 'custom-1', 'name': '同名', 'color': 1, 'events': {}},
+        {'id': 'custom-2', 'name': '同名', 'color': 2, 'events': {}},
+        {'id': 'custom-3', 'name': '当前主题', 'color': 3, 'events': {}},
+        {'id': 'custom-4', 'name': 'Same', 'color': 4, 'events': {}},
+        {'id': 'custom-5', 'name': 'same', 'color': 5, 'events': {}},
+      ],
+    });
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    expect(store.presets.map((item) => item.name), [
+      '同名',
+      '同名 2',
+      '当前主题 2',
+      'Same',
+      'same 2',
+    ]);
+    expect(store.nameError('同名'), '已有同名预设');
+    expect(store.nameError(' 同名 '), '已有同名预设');
+    expect(store.nameError('当前主题'), isNotNull);
+    expect(store.nameError('SAME'), '已有同名预设');
+    expect(store.nameError('新名称'), isNull);
+    expect(store.nextDefaultName(), '自定义动画 6');
+
+    final duplicate = store.newDraft(name: '同名', themeMotion: base);
+    expect(await store.savePreset(duplicate), isFalse);
+
+    final persisted =
+        jsonDecode(files.files['/tmp/presets/motion-presets.json']!) as Map;
+    expect(
+      (persisted['presets'] as List)
+          .map((item) => (item as Map)['name'])
+          .toList(),
+      ['同名', '同名 2', '当前主题 2', 'Same', 'same 2'],
+    );
+    store.dispose();
+  });
+
   test('预设缺少事件时回落到当前主题，损坏文件回到当前主题', () async {
     final files = _MemoryFiles();
     files.files['/tmp/presets/motion-presets.json'] = jsonEncode({

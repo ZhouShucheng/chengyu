@@ -15,6 +15,7 @@ class PixelDialogAction<T> {
     required this.label,
     this.value,
     this.resolve,
+    this.canSubmit,
     this.primary = false,
     this.danger = false,
     this.enabled = true,
@@ -25,6 +26,9 @@ class PixelDialogAction<T> {
 
   /// 动态结果（例如把输入框内容带回页面）；优先于 [value]。
   final T Function()? resolve;
+
+  /// 返回 false 时按钮不关闭对话框（用于输入校验）。
+  final bool Function()? canSubmit;
   final bool primary;
   final bool danger;
   final bool enabled;
@@ -130,9 +134,11 @@ class _DialogActions<T> extends StatelessWidget {
           primary: action.primary,
           danger: action.danger,
           onTap: action.enabled
-              ? () =>
-                    Navigator.of(context)
-                        .pop(action.resolve?.call() ?? action.value)
+              ? () {
+                  if (!(action.canSubmit?.call() ?? true)) return;
+                  Navigator.of(context)
+                      .pop(action.resolve?.call() ?? action.value);
+                }
               : null,
         ),
       );
@@ -148,9 +154,14 @@ class _DialogActions<T> extends StatelessWidget {
               danger: actions[index].danger,
               expanded: true,
               onTap: actions[index].enabled
-                  ? () => Navigator.of(context).pop(
-                      actions[index].resolve?.call() ?? actions[index].value,
-                    )
+                  ? () {
+                      if (!(actions[index].canSubmit?.call() ?? true)) {
+                        return;
+                      }
+                      Navigator.of(context).pop(
+                        actions[index].resolve?.call() ?? actions[index].value,
+                      );
+                    }
                   : null,
             ),
           ),
@@ -176,6 +187,7 @@ Future<String?> showPixelTextInputDialog({
   int maxLines = 1,
   TextInputType? keyboardType,
   String confirmLabel = '确定',
+  String? Function(String value)? validator,
 }) {
   final value = ValueNotifier<String>(initial);
   return showPixelDialog<String>(
@@ -191,12 +203,14 @@ Future<String?> showPixelTextInputDialog({
       minLines: minLines,
       maxLines: maxLines,
       keyboardType: keyboardType,
+      validator: validator,
     ),
     actions: [
       const PixelDialogAction<String>(label: '取消'),
       PixelDialogAction<String>(
         label: confirmLabel,
         primary: true,
+        canSubmit: () => validator?.call(value.value) == null,
         resolve: () => value.value.trim(),
       ),
     ],
@@ -213,6 +227,7 @@ class _TextInputBody extends StatefulWidget {
     required this.minLines,
     required this.maxLines,
     required this.keyboardType,
+    this.validator,
   });
 
   final ValueNotifier<String> value;
@@ -223,6 +238,7 @@ class _TextInputBody extends StatefulWidget {
   final int minLines;
   final int maxLines;
   final TextInputType? keyboardType;
+  final String? Function(String value)? validator;
 
   @override
   State<_TextInputBody> createState() => _TextInputBodyState();
@@ -230,15 +246,22 @@ class _TextInputBody extends StatefulWidget {
 
 class _TextInputBodyState extends State<_TextInputBody> {
   late final TextEditingController _controller;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController(text: widget.initial)
       ..addListener(_sync);
+    _error = widget.validator?.call(widget.initial);
   }
 
-  void _sync() => widget.value.value = _controller.text;
+  void _sync() {
+    widget.value.value = _controller.text;
+    final error = widget.validator?.call(_controller.text);
+    if (error == _error) return;
+    setState(() => _error = error);
+  }
 
   @override
   void dispose() {
@@ -268,6 +291,10 @@ class _TextInputBodyState extends State<_TextInputBody> {
           keyboardType: widget.keyboardType,
           autofocus: true,
         ),
+        if (_error != null) ...[
+          SizedBox(height: t.metrics.xs),
+          Text(_error!, style: t.type.caption.copyWith(color: t.colors.danger)),
+        ],
       ],
     );
   }

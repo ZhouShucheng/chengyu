@@ -30,6 +30,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   MotionTier _libraryTier = MotionTier.standard;
   MotionPreset? _draft;
   bool _editing = false;
+  bool _draftDirty = false;
   bool _slow = false;
   bool _active = false;
   Timer? _resetTimer;
@@ -110,8 +111,43 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     return _recipeFor(t, preset, event);
   }
 
+  Future<bool> _confirmDiscardDraft() async {
+    if (!_editing || !_draftDirty) return true;
+    final discard = await showPixelDialog<bool>(
+      context: context,
+      title: '放弃未保存的修改？',
+      subtitle: '切换后当前草稿的修改会丢失。',
+      actions: const [
+        PixelDialogAction<bool>(label: '继续编辑'),
+        PixelDialogAction<bool>(label: '放弃', value: true, danger: true),
+      ],
+    );
+    return mounted && discard == true;
+  }
+
+  Future<void> _switchEditingPreset(MotionPreset target) async {
+    if (!_editing || _draft?.id == target.id) return;
+    if (!await _confirmDiscardDraft()) return;
+    if (!mounted) return;
+    _resetPreview();
+    setState(() {
+      _draft = target;
+      _draftDirty = false;
+      _active = false;
+      _libraryEvent = null;
+    });
+    await widget.store.select(target.id);
+  }
+
   Future<void> _selectPreset(String id) async {
-    if (_editing || widget.store.selectedId == id) return;
+    if (id == MotionPresetStore.themePresetId) {
+      if (_editing) return;
+    } else if (_editing) {
+      final target = widget.store.presetById(id);
+      if (target != null) await _switchEditingPreset(target);
+      return;
+    }
+    if (widget.store.selectedId == id) return;
     _resetPreview();
     setState(() {
       _active = false;
@@ -121,23 +157,26 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   }
 
   Future<void> _createPreset() async {
-    if (_editing) return;
     final name = await showPixelTextInputDialog(
       context: context,
       title: '自定义动画',
       subtitle: '复制当前预设的全部事件动画效果',
       label: '名称',
       hint: '输入预设名称',
-      initial: '自定义动画 ${widget.store.presets.length + 1}',
+      initial: widget.store.nextDefaultName(),
       confirmLabel: '创建',
+      validator: widget.store.nameError,
     );
-    if (!mounted || name == null || name.trim().isEmpty) return;
+    if (!mounted || name == null) return;
+    if (!await _confirmDiscardDraft()) return;
+    if (!mounted) return;
     final motion = context.tokens.motion;
     final draft = widget.store.newDraft(name: name, themeMotion: motion);
     _resetPreview();
     setState(() {
       _editing = true;
       _draft = draft;
+      _draftDirty = true;
       _active = false;
       _libraryEvent = null;
       _previewEvent = MotionEvent.pageEnter;
@@ -153,6 +192,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     setState(() {
       _editing = true;
       _draft = preset;
+      _draftDirty = false;
       _active = false;
       _libraryEvent = null;
     });
@@ -163,6 +203,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     setState(() {
       _editing = false;
       _draft = null;
+      _draftDirty = false;
       _active = false;
       _libraryEvent = null;
     });
@@ -172,11 +213,19 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     final draft = _draft;
     if (!_editing || draft == null) return;
     _resetPreview();
-    await widget.store.savePreset(draft);
+    final saved = await widget.store.savePreset(draft);
     if (!mounted) return;
+    if (!saved) {
+      showPixelToast(
+        context,
+        widget.store.nameError(draft.name, exceptId: draft.id) ?? '保存失败',
+      );
+      return;
+    }
     setState(() {
       _editing = false;
       _draft = null;
+      _draftDirty = false;
       _active = false;
       _libraryEvent = null;
     });
@@ -192,9 +241,13 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       hint: '输入新的预设名称',
       initial: draft.name,
       confirmLabel: '确定',
+      validator: (value) => widget.store.nameError(value, exceptId: draft.id),
     );
-    if (!mounted || name == null || name.trim().isEmpty) return;
-    setState(() => _draft = draft.copyWith(name: name.trim()));
+    if (!mounted || name == null) return;
+    setState(() {
+      _draft = draft.copyWith(name: name.trim());
+      _draftDirty = true;
+    });
   }
 
   Future<void> _deletePreset() async {
@@ -217,6 +270,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     setState(() {
       _editing = false;
       _draft = null;
+      _draftDirty = false;
       _active = false;
       _libraryEvent = null;
     });
@@ -273,7 +327,10 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       events: Map.unmodifiable({...draft.events, event.key: raw}),
     );
     final recipe = next.recipeFor(event, base);
-    setState(() => _draft = next);
+    setState(() {
+      _draft = next;
+      _draftDirty = true;
+    });
     _playRecipe(recipe);
   }
 
@@ -506,7 +563,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                   selected: false,
                   showCheck: false,
                   leadingIcon: t.icons.moreHorizontal,
-                  onTap: _editing ? null : () => _showMore(hidden),
+                  onTap: () => _showMore(hidden),
                 )
               else if (item.isCreate)
                 _chip(
@@ -516,7 +573,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                   selected: false,
                   showCheck: false,
                   leadingIcon: t.icons.add,
-                  onTap: _editing ? null : _createPreset,
+                  onTap: _createPreset,
                 )
               else
                 _chip(
@@ -525,7 +582,9 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                   label: item.label,
                   dotColor: _presetColor(t, item.colorIndex),
                   selected: item.id == selectedId,
-                  onTap: _editing ? null : () => _selectPreset(item.id!),
+                  onTap: item.id == MotionPresetStore.themePresetId && _editing
+                      ? null
+                      : () => _selectPreset(item.id!),
                 ),
           ],
         );
@@ -534,47 +593,43 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   }
 
   Future<void> _showMore(List<_PresetItem> hidden) async {
-    if (_editing) return;
     final t = context.tokens;
     final createHidden = hidden.any((item) => item.isCreate);
     final presets = hidden
         .where((item) => !item.isCreate && !item.isMore)
         .toList(growable: false);
+    final selectedId = _editing ? _draft?.id : widget.store.selectedId;
     final picked = await showPixelDialog<String>(
       context: context,
       title: '更多动画预设',
-      body: (_) => SingleChildScrollView(
-        child: Column(
-          children: [
-            for (final item in presets)
-              Builder(
-                builder: (rowContext) => PixelListRow(
-                  key: ValueKey('motion-more-${item.id}'),
-                  icon: t.icons.animation,
-                  iconColor: item.id == widget.store.selectedId
-                      ? t.colors.accent
-                      : t.colors.icon,
-                  title: item.label,
-                  trailing: item.id == widget.store.selectedId
-                      ? PixelIcon(
-                          t.icons.check,
-                          size: t.metrics.iconSmall,
-                          color: t.colors.accent,
-                        )
-                      : null,
-                  onTap: () => Navigator.of(rowContext).pop(item.id),
+      body: (dialogContext) => SingleChildScrollView(
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Wrap(
+            spacing: t.metrics.sm,
+            runSpacing: t.metrics.sm,
+            children: [
+              for (final item in presets)
+                _chip(
+                  t: t,
+                  key: ValueKey('motion-more-preset-${item.id}'),
+                  label: item.label,
+                  dotColor: _presetColor(t, item.colorIndex),
+                  selected: item.id == selectedId,
+                  onTap: () => Navigator.of(dialogContext).pop(item.id),
                 ),
-              ),
-            if (createHidden)
-              Builder(
-                builder: (rowContext) => PixelListRow(
+              if (createHidden)
+                _chip(
+                  t: t,
                   key: const ValueKey('motion-more-create'),
-                  icon: t.icons.add,
-                  title: '自定义...',
-                  onTap: () => Navigator.of(rowContext).pop('__create__'),
+                  label: '自定义...',
+                  selected: false,
+                  showCheck: false,
+                  leadingIcon: t.icons.add,
+                  onTap: () => Navigator.of(dialogContext).pop('__create__'),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
       actions: const [PixelDialogAction<String>(label: '取消')],

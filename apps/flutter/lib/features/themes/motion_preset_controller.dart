@@ -13,6 +13,7 @@ class MotionPresetStore extends ChangeNotifier {
   MotionPresetStore({required this.files});
 
   static const themePresetId = 'theme';
+  static const reservedPresetName = '当前主题';
 
   final AppFiles files;
 
@@ -46,10 +47,37 @@ class MotionPresetStore extends ChangeNotifier {
     return null;
   }
 
+  String _normalizeName(String value) => value.trim().toLowerCase();
+
+  /// 校验预设名称；返回错误文案，null 表示可用。
+  String? nameError(String name, {String? exceptId}) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return '名称不能为空';
+    final normalized = _normalizeName(trimmed);
+    if (normalized == _normalizeName(reservedPresetName)) {
+      return '「$reservedPresetName」是内置预设名称';
+    }
+    for (final preset in _presets) {
+      if (preset.id == exceptId) continue;
+      if (_normalizeName(preset.name) == normalized) return '已有同名预设';
+    }
+    return null;
+  }
+
+  /// 新建时的默认名称，自动跳过已占用的编号。
+  String nextDefaultName() {
+    var index = _presets.length + 1;
+    while (nameError('自定义动画 $index') != null) {
+      index += 1;
+    }
+    return '自定义动画 $index';
+  }
+
   Future<String> _statePath() async =>
       '${await files.supportDir()}/motion-presets.json';
 
   Future<void> init() async {
+    var renamed = false;
     try {
       final raw = await files.readText(await _statePath());
       if (raw != null && raw.isNotEmpty) {
@@ -72,6 +100,23 @@ class MotionPresetStore extends ChangeNotifier {
           if (_selectedId != themePresetId && presetById(_selectedId) == null) {
             _selectedId = themePresetId;
           }
+          // 旧版本允许同名；加载时自动加后缀并持久化一次。
+          final used = <String>{_normalizeName(reservedPresetName)};
+          for (var index = 0; index < _presets.length; index += 1) {
+            final preset = _presets[index];
+            final base = preset.name.trim();
+            var candidate = base;
+            var suffix = 2;
+            while (used.contains(_normalizeName(candidate))) {
+              candidate = '$base $suffix';
+              suffix += 1;
+            }
+            used.add(_normalizeName(candidate));
+            if (candidate != preset.name) {
+              _presets[index] = preset.copyWith(name: candidate);
+              renamed = true;
+            }
+          }
         }
       }
     } catch (_) {
@@ -80,6 +125,7 @@ class MotionPresetStore extends ChangeNotifier {
       _selectedId = themePresetId;
     }
     if (!_disposed) notifyListeners();
+    if (renamed) await _persist();
   }
 
   Future<void> select(String id) async {
@@ -107,7 +153,8 @@ class MotionPresetStore extends ChangeNotifier {
   }
 
   /// 保存草稿：已存在同 id 时覆盖，否则新增，并设为全局选中预设。
-  Future<void> savePreset(MotionPreset preset) async {
+  Future<bool> savePreset(MotionPreset preset) async {
+    if (nameError(preset.name, exceptId: preset.id) != null) return false;
     final index = _presets.indexWhere((item) => item.id == preset.id);
     if (index >= 0) {
       _presets[index] = preset;
@@ -117,6 +164,7 @@ class MotionPresetStore extends ChangeNotifier {
     _selectedId = preset.id;
     if (!_disposed) notifyListeners();
     await _persist();
+    return true;
   }
 
   /// 复制当前选中预设的全部事件动画效果，新增一个自定义预设并选中。
@@ -140,15 +188,16 @@ class MotionPresetStore extends ChangeNotifier {
     return preset;
   }
 
-  Future<void> rename(String id, String name) async {
+  Future<bool> rename(String id, String name) async {
     final trimmed = name.trim();
-    if (trimmed.isEmpty) return;
+    if (nameError(trimmed, exceptId: id) != null) return false;
     final index = _presets.indexWhere((preset) => preset.id == id);
-    if (index < 0) return;
-    if (_presets[index].name == trimmed) return;
+    if (index < 0) return false;
+    if (_presets[index].name == trimmed) return true;
     _presets[index] = _presets[index].copyWith(name: trimmed);
     if (!_disposed) notifyListeners();
     await _persist();
+    return true;
   }
 
   Future<void> delete(String id) async {
