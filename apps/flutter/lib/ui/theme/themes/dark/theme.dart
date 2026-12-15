@@ -32,7 +32,27 @@ const deepseekDarkPalette = ThemePalette(
   field: Color(0xFF202226),
   fieldDot: Color(0xFF202226),
   focus: Color(0xFF5B7BFF),
+  motionEffects: deepseekDarkMotionEffects,
 );
+
+/// 深色主题内置动画：沉静、流光，进度分段点亮、删除细格溶解、按压下沉。
+const Map<String, Object> deepseekDarkMotionEffects = {
+  'pageEnter': {'effect': 'slideFade', 'tier': 'default'},
+  'pageExit': {'effect': 'slideFade', 'tier': 'default'},
+  'dialogOpen': {'effect': 'scaleFade', 'tier': 'default'},
+  'dialogClose': {'effect': 'scaleFade', 'tier': 'default'},
+  'popoverOpen': {'effect': 'scaleFade', 'tier': 'default'},
+  'popoverClose': {'effect': 'scaleFade', 'tier': 'default'},
+  'itemRemoved': {'effect': 'dissolve', 'tier': 'strong'},
+  'contentSwap': {'effect': 'scaleFade', 'tier': 'soft'},
+  'selectionToggle': {'effect': 'pop', 'tier': 'default'},
+  'imageReveal': {'effect': 'scaleFade', 'tier': 'default'},
+  'reorderLift': {'effect': 'lift', 'tier': 'default'},
+  'reorderSettle': {'effect': 'pop', 'tier': 'default'},
+  'progressUpdate': {'effect': 'blocks', 'tier': 'default'},
+  'buttonPress': {'effect': 'sink', 'tier': 'default'},
+  'backgroundAmbient': {'effect': 'none'},
+};
 
 class DeepseekDarkTheme extends PaletteTheme {
   const DeepseekDarkTheme() : super(deepseekDarkPalette);

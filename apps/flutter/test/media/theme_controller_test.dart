@@ -180,7 +180,21 @@ void main() {
       expect(json['name'], theme.name);
       expect(json['format'], 'toolbox-theme');
       expect(json['colors'], isA<Map>());
+      expect((json['motionEffects'] as Map).isNotEmpty, isTrue);
     }
+    final svgFile = File('themes/SVG 测试.tooltheme');
+    expect(svgFile.existsSync(), isTrue);
+    final svgArchive = ZipDecoder().decodeBytes(await svgFile.readAsBytes());
+    final svgJson = jsonDecode(
+      utf8.decode(
+        svgArchive.files.firstWhere((file) => file.name == 'theme.json').content
+            as List<int>,
+      ),
+    ) as Map;
+    expect(
+      (svgJson['motionEffects'] as Map)['backgroundAmbient'] as Map,
+      containsPair('effect', 'bubbles'),
+    );
   });
 
   test('直接导入 JSON 主题并校验字段', () async {
@@ -312,6 +326,9 @@ void main() {
         'id': 'starfield',
         'name': '星空',
         'extends': 'dark',
+        'motionEffects': {
+          'backgroundAmbient': {'effect': 'starfield'},
+        },
         'backgroundMotion': {
           'stars': 80,
           'twinkle': 0.7,

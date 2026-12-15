@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
@@ -48,8 +49,14 @@ void main() {
 
     final raw =
         jsonDecode(files.files['/tmp/presets/motion-presets.json']!) as Map;
+    expect(raw['version'], 2);
     expect(raw['selected'], created.id);
-    expect(raw['presets'], hasLength(1));
+    expect(raw.containsKey('presets'), isFalse);
+    final presetPath = '/tmp/presets/motion-presets/${created.id}.json';
+    expect(files.files.containsKey(presetPath), isTrue);
+    final savedPreset = jsonDecode(files.files[presetPath]!) as Map;
+    expect(savedPreset['id'], created.id);
+    expect(savedPreset['name'], 'Claude 经典');
     store.dispose();
   });
 
@@ -63,11 +70,15 @@ void main() {
     expect(files.files['/tmp/presets/motion-presets.json'], isNull);
     expect(draft.events.length, MotionEvent.values.length);
 
-    await store.savePreset(draft);
+    expect(await store.savePreset(draft), isTrue);
     expect(store.presets, hasLength(1));
     expect(store.selectedId, draft.id);
     expect(store.activePreset?.name, '草稿');
     expect(files.files['/tmp/presets/motion-presets.json'], isNotNull);
+    expect(
+      files.files.containsKey('/tmp/presets/motion-presets/${draft.id}.json'),
+      isTrue,
+    );
     store.dispose();
   });
 
@@ -198,15 +209,70 @@ void main() {
     final duplicate = store.newDraft(name: '同名', themeMotion: base);
     expect(await store.savePreset(duplicate), isFalse);
 
-    final persisted =
+    final state =
         jsonDecode(files.files['/tmp/presets/motion-presets.json']!) as Map;
+    expect(state['version'], 2);
+    expect(state.containsKey('presets'), isFalse);
+    final names = <String>[];
+    for (var index = 1; index <= 5; index += 1) {
+      final raw = jsonDecode(
+        files.files['/tmp/presets/motion-presets/custom-$index.json']!,
+      ) as Map;
+      names.add(raw['name'] as String);
+    }
+    expect(names, ['同名', '同名 2', '当前主题 2', 'Same', 'same 2']);
+    store.dispose();
+  });
+
+  test('两个通用内置预设不可编辑，选择可持久化，仓库有对应文件', () async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    expect(store.builtInPresets.map((item) => item.name), ['轻简', '灵动']);
+    for (final preset in store.builtInPresets) {
+      expect(preset.events.length, MotionEvent.values.length);
+    }
+    expect(store.nameError('轻简'), isNotNull);
+    expect(store.nameError('灵动'), isNotNull);
+
+    await store.select('builtin-lively');
+    expect(store.activePreset?.id, 'builtin-lively');
+    expect(store.selectedCustomPreset, isNull);
+    expect(store.selectedBuiltInPreset?.name, '灵动');
+
     expect(
-      (persisted['presets'] as List)
-          .map((item) => (item as Map)['name'])
-          .toList(),
-      ['同名', '同名 2', '当前主题 2', 'Same', 'same 2'],
+      await store.savePreset(store.builtInPresets.first.copyWith(name: '改名')),
+      isFalse,
+    );
+    expect(await store.rename('builtin-lively', '改名'), isFalse);
+    await store.delete('builtin-lively');
+    expect(store.activePreset?.id, 'builtin-lively');
+    expect(
+      await store.updateEvent(
+        id: 'builtin-brief',
+        event: MotionEvent.pageEnter,
+        effect: MotionEffectKind.fade,
+        tier: MotionTier.soft,
+        themeMotion: base,
+      ),
+      isNull,
     );
     store.dispose();
+
+    final reloaded = MotionPresetStore(files: files);
+    await reloaded.init();
+    expect(reloaded.selectedId, 'builtin-lively');
+    expect(reloaded.activePreset?.name, '灵动');
+    reloaded.dispose();
+
+    for (final preset in builtInMotionPresets) {
+      final file = File('motion-presets/${preset.name}.json');
+      expect(file.existsSync(), isTrue, reason: preset.name);
+      final json = jsonDecode(await file.readAsString()) as Map;
+      expect(json['id'], preset.id);
+      expect(json['name'], preset.name);
+      expect((json['events'] as Map).length, MotionEvent.values.length);
+    }
   });
 
   test('预设缺少事件时回落到当前主题，损坏文件回到当前主题', () async {
@@ -245,8 +311,9 @@ void main() {
     expect(fallback.duration, base.recipeFor(MotionEvent.dialogOpen).duration);
     store.dispose();
 
-    files.files['/tmp/presets/motion-presets.json'] = 'not json';
-    final corrupted = MotionPresetStore(files: files);
+    final corruptFiles = _MemoryFiles();
+    corruptFiles.files['/tmp/presets/motion-presets.json'] = 'not json';
+    final corrupted = MotionPresetStore(files: corruptFiles);
     await corrupted.init();
     expect(corrupted.followsTheme, isTrue);
     expect(corrupted.presets, isEmpty);
@@ -254,7 +321,7 @@ void main() {
   });
 }
 
-class _MemoryFiles implements AppFiles {
+class _MemoryFiles implements AppFiles, BinaryAppFiles {
   final Map<String, String> files = {};
 
   @override
@@ -282,7 +349,25 @@ class _MemoryFiles implements AppFiles {
       sourcePath;
 
   @override
-  Future<void> deleteFile(String path) async {}
+  Future<void> deleteFile(String path) async {
+    files.remove(path);
+  }
+
+  @override
+  Future<List<int>?> readBytes(String path) async => null;
+
+  @override
+  Future<List<String>> listFiles(String path) async {
+    final prefix = '$path/';
+    final names = <String>{};
+    for (final key in files.keys) {
+      if (!key.startsWith(prefix)) continue;
+      final rest = key.substring(prefix.length);
+      if (rest.contains('/')) continue;
+      names.add(rest);
+    }
+    return names.toList()..sort();
+  }
 
   @override
   Future<int?> fileSize(String path) async => null;

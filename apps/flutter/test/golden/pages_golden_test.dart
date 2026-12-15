@@ -423,7 +423,7 @@ class _NullParseHistory implements ParseHistorySink {
   Future<void> save(List<ParseHistoryEntry> entries) async {}
 }
 
-class _GoldenFiles implements AppFiles {
+class _GoldenFiles implements AppFiles, BinaryAppFiles {
   final Map<String, String> files = {};
 
   @override
@@ -445,7 +445,25 @@ class _GoldenFiles implements AppFiles {
   Future<String> saveToDownloads(String sourcePath, String fileName) async =>
       sourcePath;
   @override
-  Future<void> deleteFile(String path) async {}
+  Future<void> deleteFile(String path) async {
+    files.remove(path);
+  }
+
+  @override
+  Future<List<int>?> readBytes(String path) async => null;
+  @override
+  Future<List<String>> listFiles(String path) async {
+    final prefix = '$path/';
+    final names = <String>{};
+    for (final key in files.keys) {
+      if (!key.startsWith(prefix)) continue;
+      final rest = key.substring(prefix.length);
+      if (rest.contains('/')) continue;
+      names.add(rest);
+    }
+    return names.toList()..sort();
+  }
+
   @override
   Future<int?> fileSize(String path) async => null;
   @override

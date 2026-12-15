@@ -32,7 +32,28 @@ const deepseekLightPalette = ThemePalette(
   field: Color(0xFFF4F5F7),
   fieldDot: Color(0xFFF4F5F7),
   focus: Color(0xFF4D6BFE),
+  motionEffects: deepseekLightMotionEffects,
 );
+
+/// 浅色主题内置动画：清透、轻量，页面用纯淡入，删除用细格溶解，拖拽上浮。
+const Map<String, Object> deepseekLightMotionEffects = {
+  'pageEnter': {'effect': 'fade', 'tier': 'soft', 'duration': 180},
+  'pageExit': {'effect': 'fade', 'tier': 'soft', 'duration': 150},
+  'dialogOpen': {'effect': 'scaleFade', 'tier': 'soft'},
+  'dialogClose': {'effect': 'scaleFade', 'tier': 'soft'},
+  'popoverOpen': {'effect': 'scaleFade', 'tier': 'soft'},
+  'popoverClose': {'effect': 'scaleFade', 'tier': 'soft'},
+  'itemAdded': {'effect': 'sizeFade'},
+  'itemRemoved': {'effect': 'dissolve', 'tier': 'soft'},
+  'contentSwap': {'effect': 'fade'},
+  'selectionToggle': {'effect': 'pop', 'tier': 'soft'},
+  'imageReveal': {'effect': 'fade'},
+  'reorderLift': {'effect': 'hover', 'tier': 'soft'},
+  'reorderSettle': {'effect': 'pop', 'tier': 'soft'},
+  'progressUpdate': {'effect': 'fill'},
+  'buttonPress': {'effect': 'press', 'tier': 'soft'},
+  'backgroundAmbient': {'effect': 'none'},
+};
 
 class DeepseekLightTheme extends PaletteTheme {
   const DeepseekLightTheme() : super(deepseekLightPalette);

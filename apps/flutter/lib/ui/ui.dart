@@ -24,6 +24,7 @@ export 'motion/effects/motion_effect_kind.dart';
 export 'motion/effects/motion_starfield.dart';
 export 'motion/events/motion_event.dart';
 export 'motion/preset/motion_preset.dart';
+export 'motion/recipe/built_in_motion_presets.dart';
 export 'motion/recipe/motion_recipe.dart';
 export 'motion/runtime/motion_auto_dismiss.dart';
 export 'motion/runtime/motion_press.dart';

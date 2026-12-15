@@ -34,8 +34,8 @@ void main() {
       context,
       (_) => const SizedBox(),
     ) as TransitionRoute<void>;
-    expect(route.transitionDuration, const Duration(milliseconds: 200));
-    expect(route.reverseTransitionDuration, const Duration(milliseconds: 200));
+    expect(route.transitionDuration, const Duration(milliseconds: 180));
+    expect(route.reverseTransitionDuration, const Duration(milliseconds: 150));
 
     final palette = ThemePalette.fromJson({
       'id': 'custom',
@@ -67,9 +67,17 @@ void main() {
 
   testWidgets('删除项按 itemRemoved 配方退场后通知页面移除', (tester) async {
     var done = false;
+    final exitTheme = PaletteTheme(
+      ThemePalette.fromJson({
+        ...const DeepseekLightTheme().palette.toJson(),
+        'motionEffects': {
+          'itemRemoved': {'effect': 'sizeFade'},
+        },
+      })!,
+    );
     await tester.pumpWidget(
       AppThemeScope(
-        theme: const DeepseekLightTheme(),
+        theme: exitTheme,
         child: MaterialApp(
           home: Scaffold(
             body: PixelMotionExit(

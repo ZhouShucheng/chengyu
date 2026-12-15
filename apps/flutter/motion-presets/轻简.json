@@ -1,0 +1,186 @@
+{
+  "id": "builtin-brief",
+  "name": "轻简",
+  "color": 1,
+  "events": {
+    "pageEnter": {
+      "effect": "slideFade",
+      "tier": "soft",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "dx": 0.0,
+        "dy": 0.04
+      }
+    },
+    "pageExit": {
+      "effect": "slideFade",
+      "tier": "soft",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "dx": 0.0,
+        "dy": 0.04
+      }
+    },
+    "tabSwitch": {
+      "effect": "fade",
+      "tier": "default",
+      "duration": 90,
+      "curve": "easeOutCubic"
+    },
+    "dialogOpen": {
+      "effect": "scaleFade",
+      "tier": "soft",
+      "duration": 90,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.96
+      }
+    },
+    "dialogClose": {
+      "effect": "scaleFade",
+      "tier": "soft",
+      "duration": 90,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.96
+      }
+    },
+    "popoverOpen": {
+      "effect": "scaleFade",
+      "tier": "soft",
+      "duration": 90,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.96
+      }
+    },
+    "popoverClose": {
+      "effect": "scaleFade",
+      "tier": "soft",
+      "duration": 90,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.96
+      }
+    },
+    "sheetOpen": {
+      "effect": "slideFade",
+      "tier": "soft",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "dx": 0.0,
+        "dy": 1.0
+      }
+    },
+    "sheetClose": {
+      "effect": "slideFade",
+      "tier": "soft",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "dx": 0.0,
+        "dy": 1.0
+      }
+    },
+    "toastShow": {
+      "effect": "slideFade",
+      "tier": "soft",
+      "duration": 90,
+      "curve": "easeOutCubic",
+      "params": {
+        "dx": 0.0,
+        "dy": 0.06
+      }
+    },
+    "itemAdded": {
+      "effect": "sizeFade",
+      "tier": "default",
+      "duration": 90,
+      "curve": "easeOutCubic"
+    },
+    "itemRemoved": {
+      "effect": "sizeFade",
+      "tier": "default",
+      "duration": 90,
+      "curve": "easeOutCubic"
+    },
+    "contentSwap": {
+      "effect": "fade",
+      "tier": "default",
+      "duration": 90,
+      "curve": "easeOutCubic"
+    },
+    "submitSuccess": {
+      "effect": "fade",
+      "tier": "default",
+      "duration": 90,
+      "curve": "easeOutCubic"
+    },
+    "submitFail": {
+      "effect": "shake",
+      "tier": "soft",
+      "duration": 90,
+      "curve": "easeOutCubic",
+      "params": {
+        "amplitude": 0.015
+      }
+    },
+    "themeSwitch": {
+      "effect": "fade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic"
+    },
+    "progressUpdate": {
+      "effect": "fill",
+      "tier": "default",
+      "duration": 90,
+      "curve": "easeOutCubic"
+    },
+    "buttonPress": {
+      "effect": "press",
+      "tier": "soft",
+      "duration": 90,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.985
+      }
+    },
+    "backgroundAmbient": {
+      "effect": "none",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic"
+    },
+    "reorderLift": {
+      "effect": "lift",
+      "tier": "soft",
+      "duration": 90,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 1.02
+      }
+    },
+    "selectionToggle": {
+      "effect": "fade",
+      "tier": "default",
+      "duration": 90,
+      "curve": "easeOutCubic"
+    },
+    "imageReveal": {
+      "effect": "fade",
+      "tier": "default",
+      "duration": 90,
+      "curve": "easeOutCubic"
+    },
+    "reorderSettle": {
+      "effect": "fade",
+      "tier": "default",
+      "duration": 90,
+      "curve": "easeOutCubic"
+    }
+  }
+}

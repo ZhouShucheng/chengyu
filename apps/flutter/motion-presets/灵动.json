@@ -1,0 +1,215 @@
+{
+  "id": "builtin-lively",
+  "name": "灵动",
+  "color": 2,
+  "events": {
+    "pageEnter": {
+      "effect": "slideFade",
+      "tier": "strong",
+      "duration": 230,
+      "curve": "easeOutCubic",
+      "params": {
+        "dx": 0.0,
+        "dy": 0.22
+      }
+    },
+    "pageExit": {
+      "effect": "slideFade",
+      "tier": "strong",
+      "duration": 230,
+      "curve": "easeOutCubic",
+      "params": {
+        "dx": 0.0,
+        "dy": 0.22
+      }
+    },
+    "tabSwitch": {
+      "effect": "fade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic"
+    },
+    "dialogOpen": {
+      "effect": "scaleFade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.9
+      }
+    },
+    "dialogClose": {
+      "effect": "scaleFade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.9
+      }
+    },
+    "popoverOpen": {
+      "effect": "scaleFade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.9
+      }
+    },
+    "popoverClose": {
+      "effect": "scaleFade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.9
+      }
+    },
+    "sheetOpen": {
+      "effect": "slideFade",
+      "tier": "default",
+      "duration": 230,
+      "curve": "easeOutCubic",
+      "params": {
+        "dx": 0.0,
+        "dy": 1.0
+      }
+    },
+    "sheetClose": {
+      "effect": "slideFade",
+      "tier": "default",
+      "duration": 230,
+      "curve": "easeOutCubic",
+      "params": {
+        "dx": 0.0,
+        "dy": 1.0
+      }
+    },
+    "toastShow": {
+      "effect": "slideFade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "dx": 0.0,
+        "dy": 0.1
+      }
+    },
+    "itemAdded": {
+      "effect": "scaleFade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.9
+      }
+    },
+    "itemRemoved": {
+      "effect": "dissolve",
+      "tier": "strong",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "cols": 12.0,
+        "rows": 8.0
+      }
+    },
+    "contentSwap": {
+      "effect": "scaleFade",
+      "tier": "soft",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.96
+      }
+    },
+    "submitSuccess": {
+      "effect": "scaleFade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.9
+      }
+    },
+    "submitFail": {
+      "effect": "shake",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "amplitude": 0.035
+      }
+    },
+    "themeSwitch": {
+      "effect": "scaleFade",
+      "tier": "soft",
+      "duration": 230,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.96
+      }
+    },
+    "progressUpdate": {
+      "effect": "blocks",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "cols": 12.0
+      }
+    },
+    "buttonPress": {
+      "effect": "squish",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "stretch": 0.12
+      }
+    },
+    "backgroundAmbient": {
+      "effect": "none",
+      "tier": "default",
+      "duration": 230,
+      "curve": "easeOutCubic"
+    },
+    "reorderLift": {
+      "effect": "tilt",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "angle": 4.0,
+        "scale": 1.04
+      }
+    },
+    "selectionToggle": {
+      "effect": "pop",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.08
+      }
+    },
+    "imageReveal": {
+      "effect": "scaleFade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.9
+      }
+    },
+    "reorderSettle": {
+      "effect": "pop",
+      "tier": "strong",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.14
+      }
+    }
+  }
+}

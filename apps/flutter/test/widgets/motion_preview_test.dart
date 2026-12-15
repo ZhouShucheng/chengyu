@@ -6,18 +6,26 @@ import 'package:toolbox_app/ui/ui.dart';
 void main() {
   Future<void> pumpPreview(
     WidgetTester tester, {
-    AppTheme theme = const DeepseekLightTheme(),
+    AppTheme? theme,
     bool reduceMotion = false,
     Size size = const Size(390, 3000),
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final actual =
+        theme ??
+        PaletteTheme(
+          ThemePalette.fromJson({
+            ...const DeepseekLightTheme().palette.toJson(),
+            'motionEffects': <String, Object>{},
+          })!,
+        );
     await tester.pumpWidget(
       MotionScope(
         reduceMotion: reduceMotion,
         child: AppThemeScope(
-          theme: theme,
+          theme: actual,
           child: const MaterialApp(home: MotionPreviewPage()),
         ),
       ),
@@ -26,6 +34,10 @@ void main() {
   }
 
   testWidgets('当前主题列出全部事件并标出主题覆盖', (tester) async {
+    final cleanBase = ThemePalette.fromJson({
+      ...const DeepseekLightTheme().palette.toJson(),
+      'motionEffects': <String, Object>{},
+    })!;
     final palette = ThemePalette.fromJson({
       'id': 'preview-theme',
       'name': '预览主题',
@@ -33,7 +45,7 @@ void main() {
       'motionEffects': {
         'itemRemoved': {'effect': 'shatter', 'tier': 'strong'},
       },
-    }, base: const DeepseekLightTheme().palette)!;
+    }, base: cleanBase)!;
     await pumpPreview(tester, theme: PaletteTheme(palette));
     await tester.pumpAndSettle();
 

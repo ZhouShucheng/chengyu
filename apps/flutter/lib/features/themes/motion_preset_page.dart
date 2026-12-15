@@ -94,7 +94,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   }
 
   MotionPreset? get _editingPreset =>
-      _editing ? _draft : widget.store.selectedCustomPreset;
+      _editing ? _draft : widget.store.activePreset;
 
   MotionRecipe _recipeFor(
     ThemeTokens t,
@@ -107,7 +107,6 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   MotionRecipe? _currentRecipe(ThemeTokens t) {
     final preset = _editingPreset;
     final event = _editing ? (_libraryEvent ?? _previewEvent) : _previewEvent;
-    if (!_editing && preset == null) return t.motion.recipeFor(event);
     return _recipeFor(t, preset, event);
   }
 
@@ -143,6 +142,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     if (id == MotionPresetStore.themePresetId) {
       if (_editing) return;
     } else if (_editing) {
+      if (widget.store.isBuiltInPreset(id)) return;
       final target = widget.store.presetById(id);
       if (target != null) await _switchEditingPreset(target);
       return;
@@ -437,7 +437,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     );
   }
 
-  List<MotionPreset> _visiblePresets(MotionPreset? selected) {
+  List<MotionPreset> _visibleCustomPresets(MotionPreset? selected) {
     final all = [...widget.store.presets];
     final draft = _editing ? _draft : null;
     if (draft != null) {
@@ -499,15 +499,23 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   }
 
   Widget _presetChips(ThemeTokens t) {
-    final selected = _editing ? _draft : widget.store.selectedCustomPreset;
+    final selectedCustom = _editing
+        ? _draft
+        : widget.store.selectedCustomPreset;
     final selectedId = _editing ? _draft?.id : widget.store.selectedId;
-    final presets = _visiblePresets(selected);
+    final presets = _visibleCustomPresets(selectedCustom);
     final items = <_PresetItem>[
       const _PresetItem(
         id: MotionPresetStore.themePresetId,
         label: '当前主题',
         colorIndex: 0,
       ),
+      for (final preset in widget.store.builtInPresets)
+        _PresetItem(
+          id: preset.id,
+          label: preset.name,
+          colorIndex: preset.colorIndex,
+        ),
       for (final preset in presets)
         _PresetItem(
           id: preset.id,
@@ -582,7 +590,10 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                   label: item.label,
                   dotColor: _presetColor(t, item.colorIndex),
                   selected: item.id == selectedId,
-                  onTap: item.id == MotionPresetStore.themePresetId && _editing
+                  onTap:
+                      _editing &&
+                          (item.id == MotionPresetStore.themePresetId ||
+                              widget.store.isBuiltInPreset(item.id!))
                       ? null
                       : () => _selectPreset(item.id!),
                 ),
@@ -616,7 +627,9 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                   label: item.label,
                   dotColor: _presetColor(t, item.colorIndex),
                   selected: item.id == selectedId,
-                  onTap: () => Navigator.of(dialogContext).pop(item.id),
+                  onTap: _editing && widget.store.isBuiltInPreset(item.id!)
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(item.id),
                 ),
               if (createHidden)
                 _chip(
@@ -700,7 +713,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   }
 
   Widget _readOnlyRow(ThemeTokens t, MotionEvent event) {
-    final preset = widget.store.selectedCustomPreset;
+    final preset = widget.store.activePreset;
     final recipe = _recipeFor(t, preset, event);
     return PixelListRow(
       key: ValueKey('motion-preset-row-${event.key}'),

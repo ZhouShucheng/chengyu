@@ -4,7 +4,11 @@ import 'package:toolbox_app/ui/ui.dart';
 
 void main() {
   const light = DeepseekLightTheme();
-  final tokens = light.tokens;
+  final cleanPalette = ThemePalette.fromJson({
+    ...light.palette.toJson(),
+    'motionEffects': <String, Object>{},
+  })!;
+  final tokens = buildTokens(cleanPalette);
 
   test('每个事件都有默认配方', () {
     for (final event in MotionEvent.values) {
@@ -58,7 +62,7 @@ void main() {
         // 未知效果被忽略。
         'dialogOpen': {'effect': 'teleport'},
       },
-    }, base: light.palette);
+    }, base: cleanPalette);
     expect(palette, isNotNull);
 
     final motion = buildTokens(palette!).motion;
@@ -129,6 +133,73 @@ void main() {
           reason: '${theme.id} -> ${event.key}',
         );
       }
+    }
+  });
+
+  test('四个内置主题各带一套不同的主题动画效果', () {
+    final lightMotion = const DeepseekLightTheme().tokens.motion;
+    final darkMotion = const DeepseekDarkTheme().tokens.motion;
+    final pixelDarkMotion = const PixelDarkTheme().tokens.motion;
+    final pixelLightMotion = const PixelLightTheme().tokens.motion;
+
+    expect(
+      lightMotion.recipeFor(MotionEvent.pageEnter).effect,
+      MotionEffectKind.fade,
+    );
+    expect(
+      lightMotion.recipeFor(MotionEvent.itemRemoved).effect,
+      MotionEffectKind.dissolve,
+    );
+    expect(
+      lightMotion.recipeFor(MotionEvent.reorderLift).effect,
+      MotionEffectKind.hover,
+    );
+
+    expect(
+      darkMotion.recipeFor(MotionEvent.itemRemoved).effect,
+      MotionEffectKind.dissolve,
+    );
+    expect(
+      darkMotion.recipeFor(MotionEvent.progressUpdate).effect,
+      MotionEffectKind.blocks,
+    );
+    expect(
+      darkMotion.recipeFor(MotionEvent.buttonPress).effect,
+      MotionEffectKind.sink,
+    );
+
+    expect(
+      pixelDarkMotion.recipeFor(MotionEvent.itemRemoved).effect,
+      MotionEffectKind.split,
+    );
+    expect(
+      pixelDarkMotion.recipeFor(MotionEvent.progressUpdate).effect,
+      MotionEffectKind.runner,
+    );
+    expect(
+      pixelDarkMotion.recipeFor(MotionEvent.buttonPress).effect,
+      MotionEffectKind.squish,
+    );
+
+    expect(
+      pixelLightMotion.recipeFor(MotionEvent.pageEnter).effect,
+      MotionEffectKind.scaleFade,
+    );
+    expect(
+      pixelLightMotion.recipeFor(MotionEvent.progressUpdate).effect,
+      MotionEffectKind.blocks,
+    );
+    expect(
+      pixelLightMotion.recipeFor(MotionEvent.reorderLift).effect,
+      MotionEffectKind.hover,
+    );
+    for (final theme in const [
+      DeepseekLightTheme(),
+      DeepseekDarkTheme(),
+      PixelDarkTheme(),
+      PixelLightTheme(),
+    ]) {
+      expect(theme.palette.motionEffects, isNotEmpty, reason: theme.name);
     }
   });
 

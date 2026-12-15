@@ -26,7 +26,26 @@ const pixelLightPalette = ThemePalette(
   field: Color(0xFFF7F3E8),
   fieldDot: Color(0xFFE9E3D3),
   focus: Color(0xFF0E7490),
+  motionEffects: pixelLightMotionEffects,
 );
+
+/// 像素（浅）主题内置动画：纸艺复古，分段填充、按压下沉、拖拽上浮、删除溶解。
+const Map<String, Object> pixelLightMotionEffects = {
+  'pageEnter': {'effect': 'scaleFade', 'tier': 'default'},
+  'pageExit': {'effect': 'scaleFade', 'tier': 'default'},
+  'dialogOpen': {'effect': 'scaleFade', 'tier': 'default'},
+  'dialogClose': {'effect': 'scaleFade', 'tier': 'default'},
+  'itemAdded': {'effect': 'sizeFade'},
+  'itemRemoved': {'effect': 'dissolve', 'tier': 'default'},
+  'contentSwap': {'effect': 'fade'},
+  'selectionToggle': {'effect': 'pop', 'tier': 'soft'},
+  'imageReveal': {'effect': 'dissolve', 'tier': 'default'},
+  'reorderLift': {'effect': 'hover', 'tier': 'default'},
+  'reorderSettle': {'effect': 'pop', 'tier': 'soft'},
+  'progressUpdate': {'effect': 'blocks', 'tier': 'default'},
+  'buttonPress': {'effect': 'sink', 'tier': 'default'},
+  'backgroundAmbient': {'effect': 'none'},
+};
 
 class PixelLightTheme extends PaletteTheme {
   const PixelLightTheme() : super(pixelLightPalette);

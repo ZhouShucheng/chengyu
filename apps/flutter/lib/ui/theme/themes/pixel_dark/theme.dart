@@ -26,7 +26,26 @@ const pixelDarkPalette = ThemePalette(
   field: Color(0xFF20202E),
   fieldDot: Color(0xFF272738),
   focus: Color(0xFF38E8FF),
+  motionEffects: pixelDarkMotionEffects,
 );
+
+/// 像素（深）主题内置动画：街机感，进度小人跑、按压压扁、删除撕开、拖拽倾斜。
+const Map<String, Object> pixelDarkMotionEffects = {
+  'pageEnter': {'effect': 'slideFade', 'tier': 'strong'},
+  'pageExit': {'effect': 'slideFade', 'tier': 'strong'},
+  'dialogOpen': {'effect': 'scaleFade', 'tier': 'default'},
+  'dialogClose': {'effect': 'scaleFade', 'tier': 'default'},
+  'itemAdded': {'effect': 'sizeFade'},
+  'itemRemoved': {'effect': 'split', 'tier': 'strong'},
+  'contentSwap': {'effect': 'fade'},
+  'selectionToggle': {'effect': 'pop', 'tier': 'strong'},
+  'imageReveal': {'effect': 'dissolve', 'tier': 'default'},
+  'reorderLift': {'effect': 'tilt', 'tier': 'strong'},
+  'reorderSettle': {'effect': 'pop', 'tier': 'strong'},
+  'progressUpdate': {'effect': 'runner', 'tier': 'strong'},
+  'buttonPress': {'effect': 'squish', 'tier': 'strong'},
+  'backgroundAmbient': {'effect': 'none'},
+};
 
 class PixelDarkTheme extends PaletteTheme {
   const PixelDarkTheme() : super(pixelDarkPalette);

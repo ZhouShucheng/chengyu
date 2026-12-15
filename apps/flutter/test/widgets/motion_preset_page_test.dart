@@ -82,7 +82,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('motion-preset-row-pageExit')));
     await tester.pump();
-    expect(find.textContaining('pageExit · slideFade'), findsOneWidget);
+    expect(find.textContaining('pageExit · fade'), findsOneWidget);
     expect(find.text('档位'), findsNothing);
     await tester.pump(const Duration(seconds: 2));
 
@@ -119,7 +119,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('motion-effect-fade')));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 2));
-    expect(find.textContaining('pageEnter · fade · default'), findsOneWidget);
+    expect(find.textContaining('pageEnter · fade · soft'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('motion-tier-strong')));
     await tester.pumpAndSettle();
@@ -142,7 +142,7 @@ void main() {
     expect(store.presets, isEmpty);
     expect(store.followsTheme, isTrue);
     expect(chipCheck(const ValueKey('motion-preset-theme')), isNotNull);
-    expect(find.textContaining('pageEnter · fade'), findsNothing);
+    expect(find.textContaining('pageEnter · fade · strong'), findsNothing);
 
     // 再新建并保存：保存后才加入 store、选中并退出编辑。
     await tester.tap(find.byKey(const ValueKey('motion-preset-create')));
@@ -162,7 +162,7 @@ void main() {
       store.presets.first
           .recipeFor(MotionEvent.pageEnter, tokens.motion)
           .effect,
-      MotionEffectKind.slideFade,
+      MotionEffectKind.fade,
     );
 
     // 非编辑状态再次编辑：重命名和事件修改都是草稿，保存后生效。
@@ -371,6 +371,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 2));
 
+    await tester.tap(
+      find.byKey(const ValueKey('motion-preset-builtin-lively')),
+    );
+    await tester.pump();
+    expect(store.selectedId, a.id);
+    expect(find.text('保存'), findsOneWidget);
+
     await tester.tap(find.byKey(ValueKey('motion-preset-${b.id}')));
     await tester.pumpAndSettle();
     expect(find.text('放弃未保存的修改？'), findsOneWidget);
@@ -397,6 +404,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.selectedId, b.id);
     expect(find.text('保存'), findsNothing);
+    store.dispose();
+  });
+
+  testWidgets('通用内置预设只读可选，编辑自定义预设时内置预设不可切走', (tester) async {
+    final store = await pumpPage(tester);
+    expect(
+      find.byKey(const ValueKey('motion-preset-builtin-brief')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('motion-preset-builtin-lively')),
+      findsOneWidget,
+    );
+    expect(find.text('轻简'), findsOneWidget);
+    expect(find.text('灵动'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('motion-preset-builtin-lively')),
+    );
+    await tester.pumpAndSettle();
+    expect(store.selectedId, 'builtin-lively');
+    expect(store.activePreset?.name, '灵动');
+    expect(headerAction('自定义动画'), findsOneWidget);
+    expect(headerAction('编辑'), findsNothing);
+    expect(
+      find.textContaining('pageEnter · slideFade · strong'),
+      findsOneWidget,
+    );
+    expect(find.text('档位'), findsNothing);
+
+    // 新建自定义预设进入编辑后，内置预设胶囊禁用，不能切去编辑它。
+    await tester.tap(headerAction('自定义动画'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '自定义 1');
+    await tester.tap(find.text('创建'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('motion-preset-builtin-brief')));
+    await tester.pump();
+    expect(store.selectedId, 'builtin-lively');
+    expect(find.text('保存'), findsOneWidget);
     store.dispose();
   });
 
@@ -489,7 +536,7 @@ void main() {
   });
 }
 
-class _MemoryFiles implements AppFiles {
+class _MemoryFiles implements AppFiles, BinaryAppFiles {
   final Map<String, String> files = {};
 
   @override
@@ -517,7 +564,25 @@ class _MemoryFiles implements AppFiles {
       sourcePath;
 
   @override
-  Future<void> deleteFile(String path) async {}
+  Future<void> deleteFile(String path) async {
+    files.remove(path);
+  }
+
+  @override
+  Future<List<int>?> readBytes(String path) async => null;
+
+  @override
+  Future<List<String>> listFiles(String path) async {
+    final prefix = '$path/';
+    final names = <String>{};
+    for (final key in files.keys) {
+      if (!key.startsWith(prefix)) continue;
+      final rest = key.substring(prefix.length);
+      if (rest.contains('/')) continue;
+      names.add(rest);
+    }
+    return names.toList()..sort();
+  }
 
   @override
   Future<int?> fileSize(String path) async => null;
