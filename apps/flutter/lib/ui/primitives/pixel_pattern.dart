@@ -82,13 +82,23 @@ class CheckerBackground extends StatelessWidget {
     }
     final image = t.patterns.page.image;
     if (image != null) {
-      return Image.memory(
-        image,
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-        gaplessPlayback: true,
-        errorBuilder: (_, _, _) => ColoredBox(color: t.colors.page),
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+          final maxWidth = constraints.maxWidth;
+          final cacheWidth = maxWidth.isFinite && maxWidth > 0
+              ? (maxWidth * dpr).round()
+              : null;
+          return Image.memory(
+            image,
+            fit: BoxFit.cover,
+            width: double.infinity,
+            height: double.infinity,
+            cacheWidth: cacheWidth,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => ColoredBox(color: t.colors.page),
+          );
+        },
       );
     }
     if (t.metrics.flat) {

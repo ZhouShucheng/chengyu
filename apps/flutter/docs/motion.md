@@ -297,8 +297,8 @@ App 时旧版忽略该段。
   - 像素（深）（街机）：删除 `split`、进度 `runner`、按压 `squish`、拖拽 `tilt`
   - 像素（浅）（纸艺）：页面 `scaleFade`、进度 `blocks`、按压 `sink`、拖拽 `hover`、删除 `dissolve`
   - SVG 测试（极光）：`scaleFade` 强硬、删除 `dissolve` 强硬、进度 `runner`、按压 `squish`、
-    拖拽 `tilt`、背景 `bubbles`
-- 四个内置主题保持静态背景；SVG 测试复用已有 `backgroundMotion` 切换为光点上浮
+    拖拽 `tilt`、背景沿用原有星点闪烁
+- 四个内置主题保持静态背景；SVG 测试保留高清极光背景与原有 `backgroundMotion` 星点动效
 - 全部不做帧步进；`steps` 能力保留给主题包显式配置（2–24 帧）
 - 仓库 `apps/flutter/themes/` 的 4 个内置 `.tooltheme` 与 `SVG 测试.tooltheme` 同步
   写入对应 `motionEffects`；手机已安装的旧 `SVG 测试` 需要重新导入新文件

@@ -7,6 +7,8 @@ import 'package:archive/archive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
+import 'package:toolbox_app/ui/motion/effects/motion_effect_kind.dart';
+import 'package:toolbox_app/ui/motion/events/motion_event.dart';
 import 'package:toolbox_app/ui/theme/theme_color_role.dart';
 import 'package:toolbox_app/ui/theme/themes/palette_theme.dart';
 import 'package:toolbox_app/ui/theme/themes/registry.dart';
@@ -193,8 +195,28 @@ void main() {
     ) as Map;
     expect(
       (svgJson['motionEffects'] as Map)['backgroundAmbient'] as Map,
-      containsPair('effect', 'bubbles'),
+      containsPair('effect', 'starfield'),
     );
+  });
+
+  test('SVG 测试主题包保留高清背景资源与预览图', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    final file = File('themes/SVG 测试.tooltheme');
+    final result = await controller.installBytes(await file.readAsBytes());
+    expect(result.success, isTrue, reason: result.message);
+    final theme = controller.current as PaletteTheme;
+    expect(theme.id, 'svg-test');
+    expect(theme.resources.backgroundBytes, isNotNull);
+    expect(theme.resources.backgroundBytes!.length, greaterThan(50000));
+    expect(theme.tokens.patterns.page.image, isNotNull);
+    expect(theme.resources.previewBytes, isNotNull);
+    expect(
+      theme.tokens.motion.recipeFor(MotionEvent.backgroundAmbient).effect,
+      MotionEffectKind.starfield,
+    );
+    controller.dispose();
   });
 
   test('直接导入 JSON 主题并校验字段', () async {
