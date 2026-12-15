@@ -124,6 +124,10 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
       );
     }
 
+    // 第一次真正开始下载时再申请直写公共下载目录所需的权限（只有 Android 10 需要）。
+    if (_files is DirectDownloadsAccess) {
+      await (_files as DirectDownloadsAccess).ensureDirectDownloads();
+    }
     final root = await _files.downloadsDir();
     final dir = '$root/${task.id}';
     var done = 0;

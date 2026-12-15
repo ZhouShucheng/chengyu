@@ -2,7 +2,9 @@ import 'app_files_types.dart';
 import 'binary_files.dart';
 
 /// Web 端没有应用目录：任务与历史只在当前会话内可见。
-class StubAppFiles implements AppFiles, BinaryAppFiles {
+class StubAppFiles implements AppFiles, BinaryAppFiles, DirectDownloadsAccess {
+  @override
+  Future<bool> ensureDirectDownloads() async => false;
   @override
   Future<String> supportDir() async => '';
 

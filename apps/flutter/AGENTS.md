@@ -82,7 +82,7 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ### 7. 最低 Android 版本
 
-`minSdk = 29`（Android 10）。存储只走 MediaStore，不需要 `WRITE_EXTERNAL_STORAGE`；通知渠道（26+）天然存在。
+`minSdk = 29`（Android 10）。Android 11+ 通过 FUSE 直写公共 `Download/.toolbox/` 再同目录改名，不需要存储权限；Android 10 在首次下载时申请 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=29`）并开 `requestLegacyExternalStorage`，不可直写时回退 `MediaStore` 复制；通知渠道（26+）天然存在。
 不要引入要求更低 minSdk 的依赖，也不要为了「兼容更老机器」去降这个值。
 
 ## 结构

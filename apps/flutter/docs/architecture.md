@@ -181,8 +181,13 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   motion-presets.json      # 动画预设状态（v2，仅 selected）
   motion-presets/<id>.json # 自定义动画预设：一个预设一个文件
   json-draft.json          # JSON 工具草稿
-  downloads/<taskId>/      # 下载产物与 .part / .part.json 检查点，按任务隔离
+  downloads/<taskId>/      # 回退模式下的下载产物与 .part / .part.json 检查点
 ```
+
+Android 11+（以及已授予旧存储权限的 Android 10）的下载工作目录是公共
+`Download/.toolbox/<taskId>/`：下载、合流、抽轨、ZIP 都直接写公共目录，完成时在同一
+文件系统内改名到 `Download/`，不再复制字节；直写探测失败时自动回退到应用私有目录 +
+`MediaStore` 复制。
 
 凭据不进这里：平台 Cookie、第三方密钥、账号 Token 都走 `capabilities/vault`，
 Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落盘。
@@ -196,9 +201,10 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 终态（成功 / 失败 / 取消）写入 `media-history.json`，最多 50 条
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点
 - 单文件上限 512 MB（与服务端 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
-- 下载先写应用目录；完成后经 `toolbox/files` 通道写入 `MediaStore.Downloads`（`Download/`），再删除副本
-- 保存失败时保留应用目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败
-- 取消任务会删除整个 `downloads/<taskId>/`（`.part` / `.parts` / `.tmp` / 抽轨产物）；已经成功写入系统「下载」的完整文件保留，不删用户可见成果
+- 下载优先直接写公共 `Download/.toolbox/<taskId>/`（Android 11+ 的 FUSE 直写；Android 10 在首次下载时申请 `WRITE_EXTERNAL_STORAGE`）；完成后同目录改名到 `Download/<文件名>`，文件已存在时自动加 ` (1)` 等序号
+- 平台探测不允许直写或改名失败时，回退为应用私有目录下载 + `toolbox/files` 写 `MediaStore.Downloads` 复制，再删除副本
+- 保存失败时保留工作目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败
+- 取消任务会删除整个 `<工作目录>/<taskId>/`（`.part` / `.parts` / `.tmp` / 抽轨产物）；已经成功改名到系统「下载」的完整文件保留，不删用户可见成果
 - 暂停不删除任务目录，下次继续从 `.part` / `.tmp` 断点恢复；取消暂停任务同样立即清理目录
 - 多图结果在图块上按显示尺寸解码（`cacheWidth`），图片不会占满 image cache；任务进度也不再触发解析页整页重建
 - 抽轨 / 合流通过 `nativeLibraryDir/libffmpeg.so` 执行；失败时保留独立流并记警告

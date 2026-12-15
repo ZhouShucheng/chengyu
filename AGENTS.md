@@ -115,7 +115,7 @@ Flutter 客户端（Android / iOS / Web 共用）的落地方式：所有共享 
 - 数据只存本机文件；日志不打印完整分享链接、Cookie、Token；凭据最终进 Keystore / Keychain。
 - 媒体字节不经过服务器；只消费平台 CDN 直链。
 - 所有 UI 样式走 `ThemeTokens`（`context.tokens`），主题实现集中在 `lib/ui/theme/themes/`。
-- Android `minSdk = 29`；存储只走 MediaStore。
+- Android `minSdk = 29`；媒体下载优先直写公共 `Download/.toolbox/` 再改名到 `Download/`，Android 10 首次下载申请旧存储权限，不可直写时回退 MediaStore 复制。
 - release 侧载包固定用仓库内 `android/app/debug.keystore` 签名；APK 由 CI 构建，不在手机上跑 Gradle。
 
 ### 解析服务

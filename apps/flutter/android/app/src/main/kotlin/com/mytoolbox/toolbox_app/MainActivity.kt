@@ -20,7 +20,9 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 private const val REQUEST_PICK_FILE = 401
+private const val REQUEST_LEGACY_STORAGE = 402
 private const val MAX_PICK_BYTES = 32 * 1024 * 1024
+private const val PUBLIC_WORK_DIR = ".toolbox"
 
 /**
  * 原生文件 / 多媒体能力：
@@ -36,10 +38,44 @@ class MainActivity : FlutterActivity() {
     private val ffmpegExecutor = Executors.newSingleThreadExecutor()
     private val vaultExecutor = Executors.newSingleThreadExecutor()
     private var pendingPick: MethodChannel.Result? = null
+    private val pendingStorageResults = ArrayList<MethodChannel.Result>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestNotificationPermission()
+    }
+
+    private fun publicDownloadsDir(): String =
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
+
+    private fun directWorkDir(): File = File(publicDownloadsDir(), PUBLIC_WORK_DIR)
+
+    /** 首次开始下载时调用：Android 10 申请旧存储权限；Android 11+ 直写公共 Download 不需要权限。 */
+    private fun ensureLegacyStorageAccess(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT != Build.VERSION_CODES.Q ||
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(true)
+            return
+        }
+        pendingStorageResults.add(result)
+        if (pendingStorageResults.size > 1) return
+        requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQUEST_LEGACY_STORAGE)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_LEGACY_STORAGE) return
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        val results = pendingStorageResults.toList()
+        pendingStorageResults.clear()
+        for (result in results) result.success(granted)
     }
 
     private fun requestNotificationPermission() {
@@ -58,6 +94,8 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(messenger, "toolbox/files").setMethodCallHandler { call, result ->
             when (call.method) {
+                "publicDownloadsDir" -> result.success(publicDownloadsDir())
+                "requestPublicDownloadsAccess" -> ensureLegacyStorageAccess(result)
                 "saveToDownloads" -> {
                     val path = call.argument<String>("path")
                     val fileName = call.argument<String>("fileName")
@@ -280,11 +318,15 @@ class MainActivity : FlutterActivity() {
         if (!binary.isFile || !binary.canExecute()) {
             throw IllegalStateException("ffmpeg 不可执行：${binary.absolutePath}")
         }
-        val roots = listOf(filesDir.canonicalPath, cacheDir.canonicalPath)
+        val roots = listOf(
+            filesDir.canonicalPath,
+            cacheDir.canonicalPath,
+            directWorkDir().canonicalPath
+        )
         for (arg in args) {
             if (!arg.startsWith("/")) continue
             val canonical = File(arg).canonicalPath
-            if (roots.none { canonical.startsWith(it) }) {
+            if (roots.none { canonical == it || canonical.startsWith("$it${File.separator}") }) {
                 throw SecurityException("不允许的路径")
             }
         }
@@ -319,9 +361,12 @@ class MainActivity : FlutterActivity() {
         if (!source.isFile) throw IllegalStateException("源文件不存在")
 
         val canonical = source.canonicalPath
-        val allowed =
-            canonical.startsWith(filesDir.canonicalPath) ||
-                canonical.startsWith(cacheDir.canonicalPath)
+        val roots = listOf(
+            filesDir.canonicalPath,
+            cacheDir.canonicalPath,
+            directWorkDir().canonicalPath
+        )
+        val allowed = roots.any { canonical == it || canonical.startsWith("$it${File.separator}") }
         if (!allowed) throw SecurityException("不允许的文件路径")
 
         val values = ContentValues().apply {

@@ -2,26 +2,26 @@
 
 一份 UI 代码，但**不是一份能力**。差异全部收敛到 `lib/capabilities/`，`features` 只调接口。
 
-**Android 最低 API 29（Android 10）**：存储只走 MediaStore，没有传统外部存储权限分支；通知渠道（26+）天然存在。
+**Android 最低 API 29（Android 10）**：Android 11+ 直接写公共 `Download/.toolbox/`（FUSE），再改名到 `Download/`；Android 10 首次下载时申请旧存储权限，不可直写时回退 `MediaStore` 复制；通知渠道（26+）天然存在。
 
 ## 1. 矩阵
 
 Android 的 Phase 2–4 能力已落地；iOS / Web 的「计划」项按 Phase 6 / 7 补。
 
-| 能力            | Android                               | iOS                    | Web                       | 降级行为                       |
-| --------------- | ------------------------------------- | ---------------------- | ------------------------- | ------------------------------ |
-| 解析            | 已实现：QuickJS + 异步桥              | 计划：JavaScriptCore   | 计划：同源 `/api/direct`  | Web 解析 Phase 7 才接入        |
-| HTTP            | 已实现：`dart:io HttpClient`          | 计划：同               | 计划：编译为 fetch        | 无                             |
-| 后台下载        | 已实现：分块 / 断点 + 前台服务        | 计划：URLSession 后台  | 不支持                    | 只做前台单流；离开页面即停     |
-| 断点续传        | 已实现                                | 计划                   | 不支持                    | 隐藏续传入口                   |
-| 合流 / 抽轨     | 已实现：ffmpeg（默认组件）            | 计划：AVFoundation     | 不支持                    | 隐藏「下载并合并」，引导新标签 |
-| 保存到相册/下载 | 已实现：MediaStore Downloads          | 计划：分享 / 照片库    | 计划：浏览器下载          | 平台原生行为                   |
-| 通知            | 已实现：前台服务 + 进度 / 完成        | 计划                   | 不支持                    | 无通知，界面内提示             |
-| 凭据            | 已实现：AndroidKeyStore AES-GCM       | 计划：Keychain         | 不提供                    | 提示「凭据仅本机保存」         |
-| 文件选择        | 已实现：SAF（`ACTION_OPEN_DOCUMENT`） | 计划：UIDocumentPicker | 计划：`<input type=file>` | 取消时返回 null                |
-| 账号 / 同步     | 已实现：Bearer + 书签 / Cookie        | 计划：Bearer           | 计划：同源 Cookie         | Web 同步在 Phase 7             |
-| 主题包字体      | 主题色板 + 系统 / 内置像素字体        | 计划                   | 计划                      | 会话内有效                     |
-| 剪贴板          | 已实现                                | 计划                   | 计划：Clipboard API       | 无                             |
+| 能力            | Android                                      | iOS                    | Web                       | 降级行为                       |
+| --------------- | -------------------------------------------- | ---------------------- | ------------------------- | ------------------------------ |
+| 解析            | 已实现：QuickJS + 异步桥                     | 计划：JavaScriptCore   | 计划：同源 `/api/direct`  | Web 解析 Phase 7 才接入        |
+| HTTP            | 已实现：`dart:io HttpClient`                 | 计划：同               | 计划：编译为 fetch        | 无                             |
+| 后台下载        | 已实现：分块 / 断点 + 前台服务               | 计划：URLSession 后台  | 不支持                    | 只做前台单流；离开页面即停     |
+| 断点续传        | 已实现                                       | 计划                   | 不支持                    | 隐藏续传入口                   |
+| 合流 / 抽轨     | 已实现：ffmpeg（默认组件）                   | 计划：AVFoundation     | 不支持                    | 隐藏「下载并合并」，引导新标签 |
+| 保存到相册/下载 | 已实现：公共 Download 直写 / MediaStore 回退 | 计划：分享 / 照片库    | 计划：浏览器下载          | 平台原生行为                   |
+| 通知            | 已实现：前台服务 + 进度 / 完成               | 计划                   | 不支持                    | 无通知，界面内提示             |
+| 凭据            | 已实现：AndroidKeyStore AES-GCM              | 计划：Keychain         | 不提供                    | 提示「凭据仅本机保存」         |
+| 文件选择        | 已实现：SAF（`ACTION_OPEN_DOCUMENT`）        | 计划：UIDocumentPicker | 计划：`<input type=file>` | 取消时返回 null                |
+| 账号 / 同步     | 已实现：Bearer + 书签 / Cookie               | 计划：Bearer           | 计划：同源 Cookie         | Web 同步在 Phase 7             |
+| 主题包字体      | 主题色板 + 系统 / 内置像素字体               | 计划                   | 计划                      | 会话内有效                     |
+| 剪贴板          | 已实现                                       | 计划                   | 计划：Clipboard API       | 无                             |
 
 ## 2. 接口
 
@@ -100,7 +100,7 @@ abstract interface class ParseStateStore {
 
 `CoverProbe` 在解析完成后异步读封面开头 64 KB：总大小来自 `Content-Range` / `Content-Length`，宽高从 JPEG / PNG / GIF / WebP 文件头解析；失败返回 null，界面只显示已有字段。Web 端图片没有 CORS，使用 stub 不探测。
 
-`AppFiles` 覆盖应用目录、文本原子写、`saveToDownloads`（Android 走 `MediaStore.Downloads`，`Download/` 根目录）与 `createZip`（`archive`，条目直接存储）。Web 没有应用目录，`createZip` 抛 `UnsupportedError`，任务退回逐个文件；SAF 文件选择、相册分类保存与 iOS 实现后续接入，接口不变。
+`AppFiles` 覆盖应用目录、文本原子写、`downloadsDir`（Android 优先返回公共 `Download/.toolbox`，回退应用私有目录）、`saveToDownloads`（工作目录内成品同盘改名到 `Download/`，否则走 `MediaStore.Downloads` 复制）与 `createZip`（`archive`，条目直接存储）；`DirectDownloadsAccess.ensureDirectDownloads` 在首次下载前申请 Android 10 旧存储权限，未实现时按不能直写处理。Web 没有应用目录，`createZip` 抛 `UnsupportedError`，任务退回逐个文件；SAF 文件选择、相册分类保存与 iOS 实现后续接入，接口不变。
 
 ## 3. 降级规则
 
@@ -131,10 +131,10 @@ if (!capabilities.downloader.background) {
 
 ## 5. 权限
 
-| 能力     | Android                        | iOS            |
-| -------- | ------------------------------ | -------------- |
-| 通知     | `POST_NOTIFICATIONS`（13+）    | 请求授权       |
-| 前台服务 | `FOREGROUND_SERVICE_DATA_SYNC` | 不需要         |
-| 保存文件 | 不需要（MediaStore）           | 不需要（分享） |
+| 能力     | Android                                                                                      | iOS            |
+| -------- | -------------------------------------------------------------------------------------------- | -------------- |
+| 通知     | `POST_NOTIFICATIONS`（13+）                                                                  | 请求授权       |
+| 前台服务 | `FOREGROUND_SERVICE_DATA_SYNC`                                                               | 不需要         |
+| 保存文件 | Android 11+ 不需要；Android 10 首次下载时申请 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=29`） | 不需要（分享） |
 
 权限申请只在**用户触发对应动作**时发起，不在启动时批量弹窗。

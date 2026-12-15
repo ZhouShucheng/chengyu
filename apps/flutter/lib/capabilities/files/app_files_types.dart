@@ -1,3 +1,10 @@
+/// 可选能力：在用户真正开始下载前申请直写公共目录所需的访问权限。
+///
+/// Android 11+ 不需要权限；Android 10 才需要一次旧存储授权。未实现时按不能直写处理。
+abstract interface class DirectDownloadsAccess {
+  Future<bool> ensureDirectDownloads();
+}
+
 /// 应用文件系统的最小接口：只暴露任务需要的四个操作。
 ///
 /// `features` 不直接碰 `dart:io`；目录来自 `path_provider`，写入走临时文件 + rename。
