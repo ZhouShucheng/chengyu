@@ -91,7 +91,15 @@ void main() {
   });
 
   test('extends 按事件逐个合并 motionEffects', () {
-    const base = PixelDarkTheme();
+    final parent = ThemePalette.fromJson({
+      'id': 'parent',
+      'name': '父主题',
+      'format': 'toolbox-theme',
+      'motionEffects': {
+        'pageEnter': {'effect': 'scaleFade', 'tier': 'strong'},
+        'itemRemoved': {'effect': 'dissolve'},
+      },
+    }, base: const PixelDarkTheme().palette)!;
     final palette = ThemePalette.fromJson({
       'id': 'child',
       'name': '子主题',
@@ -99,7 +107,7 @@ void main() {
       'motionEffects': {
         'itemRemoved': {'tier': 'soft'},
       },
-    }, base: base.palette);
+    }, base: parent);
     expect(palette, isNotNull);
     expect(palette!.motionEffects.containsKey('pageEnter'), isTrue);
     expect(palette.motionEffects.containsKey('itemRemoved'), isTrue);
@@ -107,23 +115,21 @@ void main() {
     expect(json['motionEffects'], isA<Map>());
   });
 
-  test('内置像素主题演示 8 帧步进，浅色与深色保持平滑', () {
-    final pixel = const PixelDarkTheme().tokens.motion;
-    expect(pixel.recipeFor(MotionEvent.pageEnter).steps, 8);
-    expect(pixel.recipeFor(MotionEvent.itemRemoved).steps, 8);
-    expect(pixel.recipeFor(MotionEvent.toastShow).steps, 8);
-    expect(pixel.recipeFor(MotionEvent.dialogOpen).steps, isNull);
-
-    final pixelLight = const PixelLightTheme().tokens.motion;
-    expect(pixelLight.recipeFor(MotionEvent.pageEnter).steps, 8);
-
-    expect(tokens.motion.recipeFor(MotionEvent.pageEnter).steps, isNull);
-    expect(
-      const DeepseekDarkTheme().tokens.motion
-          .recipeFor(MotionEvent.itemRemoved)
-          .steps,
-      isNull,
-    );
+  test('内置主题默认保持平滑，步进只由主题包显式配置', () {
+    for (final theme in const <AppTheme>[
+      DeepseekLightTheme(),
+      DeepseekDarkTheme(),
+      PixelDarkTheme(),
+      PixelLightTheme(),
+    ]) {
+      for (final event in MotionEvent.values) {
+        expect(
+          theme.tokens.motion.recipeFor(event).steps,
+          isNull,
+          reason: '${theme.id} -> ${event.key}',
+        );
+      }
+    }
   });
 
   test('效果降级目标：组合效果回落到更轻的效果', () {

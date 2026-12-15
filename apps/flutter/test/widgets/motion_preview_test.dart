@@ -55,6 +55,9 @@ void main() {
     );
     expect(row.icon, isNull);
 
+    expect(find.text('点击事件，按当前主题播放一次。'), findsNothing);
+    expect(find.text('已开启减少动画，预览不播放动效。'), findsNothing);
+
     await tester.tap(find.byKey(const ValueKey('motion-theme-itemRemoved')));
     await tester.pump();
     expect(
@@ -79,6 +82,33 @@ void main() {
     expect(tester.getTopLeft(find.text('动画预览')), titleBefore);
     expect(tester.getTopLeft(find.text('慢速 0.5×')), slowBefore);
     expect(tester.getTopLeft(rowFinder).dy, lessThan(rowBefore.dy));
+  });
+
+  testWidgets('示例卡片上下留白一致，慢速复选框下方留出滚动间距', (tester) async {
+    await pumpPreview(tester, size: const Size(390, 700));
+    await tester.pumpAndSettle();
+    final tokens = const DeepseekLightTheme().tokens;
+    final panel = tester.getRect(
+      find
+          .ancestor(of: find.text('示例条目'), matching: find.byType(PixelPanel))
+          .first,
+    );
+    final title = tester.getRect(find.text('示例条目'));
+    final subtitle = tester.getRect(find.textContaining('页面进入 · 淡入位移 · 标准'));
+    expect(title.top - panel.top, closeTo(panel.bottom - subtitle.bottom, 0.5));
+
+    final checkbox = tester.getRect(find.byType(PixelCheckbox));
+    final list = tester.getRect(find.byType(PixelPageList));
+    expect(list.top - checkbox.bottom, closeTo(tokens.metrics.md, 0.5));
+
+    final rowFinder = find.byKey(const ValueKey('motion-theme-pageEnter'));
+    await tester.drag(rowFinder, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(PixelCheckbox)), checkbox);
+    expect(
+      tester.getRect(find.byType(PixelPageList)).top,
+      closeTo(list.top, 0.5),
+    );
   });
 
   testWidgets('动画库列出全部事件，展开后可切换效果与档位并试播', (tester) async {

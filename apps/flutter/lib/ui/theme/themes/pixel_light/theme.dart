@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app_theme.dart';
 import '../palette_theme.dart';
-import '../pixel_motion.dart';
 
 /// 像素（浅）：保留原有的像素风格日间主题。
 const pixelLightPalette = ThemePalette(
@@ -27,7 +26,6 @@ const pixelLightPalette = ThemePalette(
   field: Color(0xFFF7F3E8),
   fieldDot: Color(0xFFE9E3D3),
   focus: Color(0xFF0E7490),
-  motionEffects: pixelStepMotionEffects,
 );
 
 class PixelLightTheme extends PaletteTheme {

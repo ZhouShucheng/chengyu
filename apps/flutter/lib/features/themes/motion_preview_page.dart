@@ -235,19 +235,13 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
 
   Widget _genericStage(ThemeTokens t, MotionRecipe recipe) {
     return PixelPanel(
-      child: SizedBox(
-        height: t.metrics.buttonHeight * 2,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: PixelListRow(
-            icon: t.icons.animation,
-            iconColor: t.colors.accent,
-            title: '示例条目',
-            subtitle:
-                '${recipe.event.label} · ${recipe.effect.label} · '
-                '${recipe.tier.label}',
-          ),
-        ),
+      child: PixelListRow(
+        icon: t.icons.animation,
+        iconColor: t.colors.accent,
+        title: '示例条目',
+        subtitle:
+            '${recipe.event.label} · ${recipe.effect.label} · '
+            '${recipe.tier.label}',
       ),
     );
   }
@@ -421,11 +415,7 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
     final reduced = MotionScope.maybeOf(context)?.reduceMotion ?? false;
     final summary = recipe == null ? null : _summary(recipe);
     final stage = _buildStage(t, recipe);
-    final subtitle = reduced
-        ? '已开启减少动画，预览不播放动效。'
-        : _mode == _PreviewMode.theme
-        ? '点击事件，按当前主题播放一次。'
-        : null;
+    final subtitle = reduced ? '已开启减少动画，预览不播放动效。' : null;
     return PixelPage(
       child: Column(
         children: [
@@ -461,6 +451,7 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
                   labelStyle: t.type.label,
                   onChanged: (value) => setState(() => _slow = value),
                 ),
+                SizedBox(height: t.metrics.md),
               ],
             ),
           ),
