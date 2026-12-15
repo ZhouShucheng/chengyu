@@ -109,6 +109,9 @@ class ThemeController extends ChangeNotifier {
   final List<AppTheme> _themes = [];
   final List<ThemePalette> _customPalettes = [];
   final Map<String, ThemeResources> _resources = {};
+
+  /// 自定义主题 id → `<support>/themes/` 下的主题包文件名。
+  final Map<String, String> _customFiles = {};
   final Set<String> _loadedFonts = {};
 
   /// 主题 id → 用户主题色覆盖；没有条目表示全部关闭。
@@ -165,6 +168,7 @@ class ThemeController extends ChangeNotifier {
   String get currentId => current.id;
 
   Future<void> init() async {
+    final legacyCustom = <({ThemePalette palette, ThemeResources stored})>[];
     try {
       final raw = await files.readText(await _statePath());
       if (raw != null && raw.isNotEmpty) {
@@ -179,9 +183,10 @@ class ThemeController extends ChangeNotifier {
                   : item;
               final palette = _paletteFromJson(paletteRaw);
               if (palette == null) continue;
-              _addCustom(palette);
-              final stored = ThemeResources.fromJson(item['resources'] ?? item);
-              _resources[palette.id] = await _readResources(palette.id, stored);
+              legacyCustom.add((
+                palette: palette,
+                stored: ThemeResources.fromJson(item['resources'] ?? item),
+              ));
             }
           }
           _mode = AppThemeMode.parse(decoded['mode']);
@@ -261,6 +266,35 @@ class ThemeController extends ChangeNotifier {
     } catch (_) {
       // 主题状态损坏时回到默认主题
     }
+
+    // 自定义主题按「一个主题一个 .tooltheme 文件」存放在 themes/ 目录。
+    await _loadThemeFiles();
+
+    // 旧版 themes.json 的 custom 字段（内嵌色板 + 资源目录）迁移成独立文件。
+    final hadLegacyCustom = legacyCustom.isNotEmpty;
+    var migrated = false;
+    for (final entry in legacyCustom) {
+      if (_customPalettes.any((item) => item.id == entry.palette.id)) {
+        continue;
+      }
+      try {
+        final resources = await _readResources(entry.palette.id, entry.stored);
+        await _writeThemeFile(entry.palette, resources);
+        _addCustom(entry.palette);
+        _resources[entry.palette.id] = resources;
+        try {
+          await files.deleteDir(
+            '${await _themesRoot()}/${_safeId(entry.palette.id)}',
+          );
+        } catch (_) {
+          // 旧资源目录清理失败不影响迁移后的主题文件
+        }
+        migrated = true;
+      } catch (_) {
+        // 单个旧主题迁移失败时跳过，保留其余主题
+      }
+    }
+
     _rebuildThemes();
     for (final palette in _customPalettes) {
       await _loadFont(
@@ -272,6 +306,37 @@ class ThemeController extends ChangeNotifier {
       _selectedId = null;
     }
     if (!_disposed) notifyListeners();
+    if (migrated || hadLegacyCustom) await _persist();
+  }
+
+  Future<void> _loadThemeFiles() async {
+    final binary = files is BinaryAppFiles ? files as BinaryAppFiles : null;
+    if (binary == null) return;
+    final root = await _themesRoot();
+    List<String> names;
+    try {
+      names = await binary.listFiles(root);
+    } catch (_) {
+      return;
+    }
+    names = names.where((name) => name.endsWith('.tooltheme')).toList()..sort();
+    for (final name in names) {
+      try {
+        final bytes = await binary.readBytes('$root/$name');
+        if (bytes == null || bytes.isEmpty) continue;
+        final package = _readPackageBytes(bytes);
+        if (package == null) continue;
+        var palette = package.palette;
+        if (isBuiltIn(palette.id)) {
+          palette = _copyWithId(palette, '${palette.id}-custom');
+        }
+        _addCustom(palette);
+        _resources[palette.id] = package.resources;
+        _customFiles[palette.id] = name;
+      } catch (_) {
+        // 损坏或不合法的主题文件跳过，不影响其他主题
+      }
+    }
   }
 
   Future<void> setMode(AppThemeMode value) async {
@@ -514,23 +579,7 @@ class ThemeController extends ChangeNotifier {
       return const ThemeInstallResult.error('主题包超过 32 MB');
     }
     try {
-      final _ThemePackage? package;
-      if (bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4b) {
-        package = _readZip(bytes);
-      } else {
-        final text = utf8.decode(bytes, allowMalformed: true);
-        final raw = jsonDecode(text);
-        final palette = _paletteFromJson(raw);
-        if (palette == null) {
-          return const ThemeInstallResult.error(
-            '主题格式不正确：需要 theme.json 或合法 JSON',
-          );
-        }
-        package = _ThemePackage(
-          palette,
-          _baseResources(raw) ?? const ThemeResources(),
-        );
-      }
+      final package = _readPackageBytes(bytes);
       if (package == null) {
         return const ThemeInstallResult.error('主题格式不正确：需要 theme.json 或合法 JSON');
       }
@@ -538,6 +587,20 @@ class ThemeController extends ChangeNotifier {
     } catch (error) {
       return ThemeInstallResult.error('导入失败：$error');
     }
+  }
+
+  _ThemePackage? _readPackageBytes(List<int> bytes) {
+    if (bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4b) {
+      return _readZip(bytes);
+    }
+    final text = utf8.decode(bytes, allowMalformed: true);
+    final raw = jsonDecode(text);
+    final palette = _paletteFromJson(raw);
+    if (palette == null) return null;
+    return _ThemePackage(
+      palette,
+      _baseResources(raw) ?? const ThemeResources(),
+    );
   }
 
   Future<ThemeInstallResult> installJson(String raw) async {
@@ -573,13 +636,13 @@ class ThemeController extends ChangeNotifier {
     } else {
       _customPalettes.add(target);
     }
-    await _writeResources(target.id, resources);
+    await _writeThemeFile(target, resources);
     _resources[target.id] = resources;
     await _loadFont(target, resources);
     _rebuildThemes();
     _selectedId = target.id;
     notifyListeners();
-    unawaited(_persist());
+    await _persist();
     final warnings = _contrastWarnings(target);
     final baseMessage = existing
         ? '已覆盖「${target.name}」'
@@ -616,10 +679,13 @@ class ThemeController extends ChangeNotifier {
     _customPalettes.removeAt(index);
     _resources.remove(id);
     _overrides.remove(id);
+    final fileName = _customFiles.remove(id) ?? '${_safeId(id)}.tooltheme';
     try {
-      await files.deleteDir('${await _themesRoot()}/${_safeId(id)}');
+      final root = await _themesRoot();
+      await files.deleteFile('$root/$fileName');
+      await files.deleteDir('$root/${_safeId(id)}');
     } catch (_) {
-      // 资源目录清理失败不影响删除主题
+      // 主题文件清理失败不影响删除主题
     }
     _rebuildThemes();
     if (_selectedId == id) _selectedId = null;
@@ -634,6 +700,10 @@ class ThemeController extends ChangeNotifier {
     final resources = target is PaletteTheme
         ? target.resources
         : const ThemeResources();
+    return _encodePackage(palette, resources);
+  }
+
+  List<int> _encodePackage(ThemePalette palette, ThemeResources resources) {
     final json = palette.toJson()..addAll(resources.toJson());
     final payload = utf8.encode(jsonEncode(json));
     final archive = Archive()
@@ -904,25 +974,22 @@ class ThemeController extends ChangeNotifier {
     return value;
   }
 
-  Future<void> _writeResources(String id, ThemeResources resources) async {
-    if (resources.isEmpty) return;
-    final root = '${await _themesRoot()}/${_safeId(id)}';
-    Future<void> write(String? name, Uint8List? bytes) async {
-      if (name == null || bytes == null) return;
-      await files.writeBytes('$root/$name', bytes);
+  Future<void> _writeThemeFile(
+    ThemePalette palette,
+    ThemeResources resources,
+  ) async {
+    final root = await _themesRoot();
+    final name = '${_safeId(palette.id)}.tooltheme';
+    await files.writeBytes('$root/$name', _encodePackage(palette, resources));
+    final previous = _customFiles[palette.id];
+    if (previous != null && previous != name) {
+      try {
+        await files.deleteFile('$root/$previous');
+      } catch (_) {
+        // 旧文件名清理失败不影响新主题文件
+      }
     }
-
-    await write(resources.fontFile, resources.fontBytes);
-    await write(resources.backgroundFile, resources.backgroundBytes);
-    await write(resources.backgroundFile, resources.backgroundSvgBytes);
-    await write(resources.previewFile, resources.previewBytes);
-    await write(resources.previewFile, resources.previewSvgBytes);
-    for (final entry in resources.iconBytes.entries) {
-      await write(resources.iconFiles[entry.key], entry.value);
-    }
-    for (final entry in resources.iconSvgBytes.entries) {
-      await write(resources.iconFiles[entry.key], entry.value);
-    }
+    _customFiles[palette.id] = name;
   }
 
   Future<ThemeResources> _readResources(
@@ -1065,7 +1132,7 @@ class ThemeController extends ChangeNotifier {
       await files.writeText(
         await _statePath(),
         jsonEncode({
-          'version': 7,
+          'version': 8,
           'mode': _mode.name,
           'selected': _selectedId,
           'quickButton': _quickButtonVisible,
@@ -1095,14 +1162,6 @@ class ThemeController extends ChangeNotifier {
                     },
                 },
           },
-          'custom': [
-            for (final palette in _customPalettes)
-              {
-                'palette': palette.toJson(),
-                'resources': (_resources[palette.id] ?? const ThemeResources())
-                    .toJson(),
-              },
-          ],
         }),
       );
     } catch (_) {

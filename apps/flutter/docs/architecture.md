@@ -176,7 +176,8 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   account.json             # 服务地址、邮箱、rev、同步时间（不含 Token / Cookie）
   bookmarks.json           # 书签树 { version: 1, sort, root }
   bookmarks-trash.json     # 回收站快照与删除时间
-  themes.json              # 模式 / 显式主题 / 快捷按钮开关 / 已导入的自定义色板
+  themes.json              # 模式 / 显式主题 / 快捷按钮开关 / 主题色覆盖（v8）
+  themes/<id>.tooltheme    # 自定义主题包：一个主题一个文件（含资源）
   json-draft.json          # JSON 工具草稿
   downloads/<taskId>/      # 下载产物与 .part / .part.json 检查点，按任务隔离
 ```
@@ -215,8 +216,9 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
   映射状态栏 / 导航栏，键盘明暗取 `ThemeKind`；强制规则见 `theme-rules.md`
 - `ThemeController`：默认模式（跟随系统 / 日间 / 夜间）解析默认日 / 夜主题；显式选择
   可覆盖；内置 4 套（浅色 / 深色 / 像素深 / 像素浅）
-- `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`），导入后写入
-  `themes.json`（含 mode / selected / quickButton）
+- `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`）与受控资源；
+  自定义主题在 `<support>/themes/` 按「一个主题一个 `.tooltheme` 文件」保存，导入文件即
+  生成/覆盖一个主题；应用状态仍写 `themes.json`（v8，无内嵌 custom）
 - 账号：`AccountStore` 管理登录态与 rev；Token 进保险库；书签整份文档同步，Cookie 同步只对 App 开放
 - 同步请求走 `capabilities/sync` 的 `SyncApi`（Android / iOS 用 `HttpClient` + Bearer；Web 为不支持桩）
 

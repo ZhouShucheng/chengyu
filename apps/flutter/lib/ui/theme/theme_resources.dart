@@ -56,7 +56,7 @@ class ThemeResources {
     return json;
   }
 
-  /// 从 `themes.json` 或 `theme.json` 读取文件名；不读字节。
+  /// 从主题包 `theme.json` 读取资源文件名；不读字节。
   static ThemeResources fromJson(Object? raw) {
     if (raw is! Map) return const ThemeResources();
     String? name(Object? value) {

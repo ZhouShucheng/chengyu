@@ -102,6 +102,19 @@ class _MemoryFiles implements AppFiles, BinaryAppFiles {
   Future<List<int>?> readBytes(String path) async => byteFiles[path];
 
   @override
+  Future<List<String>> listFiles(String path) async {
+    final prefix = '$path/';
+    final names = <String>{};
+    for (final key in byteFiles.keys) {
+      if (!key.startsWith(prefix)) continue;
+      final rest = key.substring(prefix.length);
+      if (rest.contains('/')) continue;
+      names.add(rest);
+    }
+    return names.toList()..sort();
+  }
+
+  @override
   Future<List<int>?> pickFile() async => null;
 
   @override

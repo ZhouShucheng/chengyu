@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -104,6 +105,82 @@ void main() {
     await controller.uninstall('pixel-light-custom');
     expect(controller.currentId, 'light');
     controller.dispose();
+  });
+
+  test('自定义主题按一个主题一个 .tooltheme 文件保存，导入文件即可恢复', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    final result = await controller.installJson(jsonEncode(_paletteJson));
+    expect(result.success, isTrue);
+
+    const storedPath = '/tmp/themes/themes/test-theme.tooltheme';
+    expect(files.byteFiles.containsKey(storedPath), isTrue);
+    final stored = files.byteFiles[storedPath]!;
+    final archive = ZipDecoder().decodeBytes(stored);
+    expect(archive.files.map((file) => file.name).toList(), ['theme.json']);
+    final themeJson = jsonDecode(
+      utf8.decode(archive.files.first.content as List<int>),
+    ) as Map;
+    expect(themeJson['id'], 'test-theme');
+
+    // 主题状态文件不再内嵌自定义色板，只保存应用状态。
+    final state = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
+    expect(state['version'], 8);
+    expect(state.containsKey('custom'), isFalse);
+
+    // 把这个独立文件直接导入到另一台设备（空文件系统）即可还原主题。
+    final otherFiles = _MemoryFiles();
+    final other = ThemeController(files: otherFiles);
+    await other.init();
+    final imported = await other.installBytes(stored);
+    expect(imported.success, isTrue);
+    expect(other.currentId, 'test-theme');
+    controller.dispose();
+    other.dispose();
+  });
+
+  test('旧版 themes.json 内嵌 custom 会迁移成独立 .tooltheme 文件', () async {
+    final files = _MemoryFiles();
+    final legacyPalette = Map<String, dynamic>.from(_paletteJson)
+      ..['id'] = 'legacy-theme'
+      ..['name'] = '旧主题';
+    files.files['/tmp/themes/themes.json'] = jsonEncode({
+      'version': 7,
+      'mode': 'system',
+      'selected': 'legacy-theme',
+      'custom': [
+        {'palette': legacyPalette, 'resources': <String, Object>{}},
+      ],
+    });
+    final controller = ThemeController(files: files);
+    await controller.init();
+    expect(controller.currentId, 'legacy-theme');
+    expect(controller.current.name, '旧主题');
+    expect(
+      files.byteFiles.containsKey('/tmp/themes/themes/legacy-theme.tooltheme'),
+      isTrue,
+    );
+    final state = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
+    expect(state['version'], 8);
+    expect(state.containsKey('custom'), isFalse);
+    controller.dispose();
+  });
+
+  test('仓库 themes 目录为每个内置主题提供独立主题包文件', () async {
+    for (final theme in builtInThemes) {
+      final file = File('themes/${theme.name}.tooltheme');
+      expect(file.existsSync(), isTrue, reason: '${theme.name}.tooltheme');
+      final archive = ZipDecoder().decodeBytes(await file.readAsBytes());
+      expect(archive.files.map((item) => item.name).toList(), ['theme.json']);
+      final json = jsonDecode(
+        utf8.decode(archive.files.first.content as List<int>),
+      ) as Map;
+      expect(json['id'], theme.id);
+      expect(json['name'], theme.name);
+      expect(json['format'], 'toolbox-theme');
+      expect(json['colors'], isA<Map>());
+    }
   });
 
   test('直接导入 JSON 主题并校验字段', () async {
@@ -699,7 +776,7 @@ void main() {
 
     await controller.setQuickButtonVisible(false);
     final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 7);
+    expect(raw['version'], 8);
     expect(raw['overrides']['light']['accent']['color'], '#D97757');
     expect(raw['overrides']['light']['text'], isNull);
     controller.dispose();
@@ -777,7 +854,7 @@ void main() {
     expect(reloaded.textRoleOverridesFor('light').length, 3);
 
     final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 7);
+    expect(raw['version'], 8);
     expect((raw['overrides']['light']['roles'] as Map)['heading'], '#B71C1C');
 
     controller.dispose();
@@ -950,16 +1027,36 @@ class _MemoryFiles implements AppFiles, BinaryAppFiles {
       sourcePath;
 
   @override
-  Future<void> deleteFile(String path) async {}
+  Future<void> deleteFile(String path) async {
+    files.remove(path);
+    byteFiles.remove(path);
+  }
 
   @override
   Future<int?> fileSize(String path) async => null;
 
   @override
+  Future<List<String>> listFiles(String path) async {
+    final prefix = '$path/';
+    final names = <String>{};
+    for (final key in [...files.keys, ...byteFiles.keys]) {
+      if (!key.startsWith(prefix)) continue;
+      final rest = key.substring(prefix.length);
+      if (rest.contains('/')) continue;
+      names.add(rest);
+    }
+    return names.toList()..sort();
+  }
+
+  @override
   Future<List<String>> listSubdirs(String path) async => const [];
 
   @override
-  Future<void> deleteDir(String path) async {}
+  Future<void> deleteDir(String path) async {
+    final prefix = '$path/';
+    files.removeWhere((key, _) => key.startsWith(prefix));
+    byteFiles.removeWhere((key, _) => key.startsWith(prefix));
+  }
 
   @override
   Future<void> createZip(String zipPath, Map<String, String> entries) async {}

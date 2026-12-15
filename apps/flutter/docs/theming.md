@@ -76,6 +76,9 @@ lib/core/                                 # 领域纯函数：bookmarks / json /
 lib/app/app_shell.dart                    # 四个 tab 的外壳
 lib/app/app_extensions.dart               # 内置模块向插槽注册的位置
 lib/features/themes/theme_controller.dart # 当前主题、导入 / 导出 / 删除、持久化
+themes/                                   # 内置主题包文件（一个主题一个 .tooltheme）
+  light / dark / pixel_dark / pixel_light 对应的中文名 .tooltheme
+  SVG 测试.tooltheme                      # 示例自定义主题包（extends dark）
 ```
 
 为什么这样放（参照 DSH，但不照搬）：
@@ -87,8 +90,9 @@ lib/features/themes/theme_controller.dart # 当前主题、导入 / 导出 / 删
 - 因此：共享 UI 全部收在 `lib/ui/`，原子组件在它的 `primitives/` 子目录；功能页面
   仍留在 `lib/features/<feature>/`，因为它和业务状态强耦合。DSH 的 `ui-session`、
   `ui-settings` 也是按功能分包的，而不是塞进 `ui-primitives`。
-- 内置主题按「一个主题一个文件夹」放在 `ui/theme/themes/<id>/`，`registry.dart` 只负责
-  汇总；新增内置主题 = 新建一个文件夹 + 在 registry 注册一行，不改其他主题。
+- 内置主题的 Dart 色板按「一个主题一个文件夹」放在 `ui/theme/themes/<id>/`，`registry.dart` 只负责
+  汇总；同时 `themes/` 为每个主题提供独立可导入的 `.tooltheme` 主题包文件。
+  新增内置主题 = 新建一个文件夹 + 在 registry 注册一行 + 生成对应 `.tooltheme` 文件，不改其他主题。
 
 职责边界：
 
@@ -529,11 +533,20 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 
 ### 导入 / 导出 / 删除
 
-- 导入：设置页「导入」选择 `.tooltheme`，或「新建」粘贴 JSON
+- 一个主题对应一个文件：自定义主题包保存在 `<support>/themes/<主题 id>.tooltheme`，
+  每个文件都是独立的 zip（内含 `theme.json` 与资源），导入文件即可导入完整主题包
+- 内置 4 套主题的对应主题包文件放在仓库 `apps/flutter/themes/`（`浅色.tooltheme` /
+  `深色.tooltheme` / `像素（深）.tooltheme` / `像素（浅）.tooltheme`），与自定义主题
+  `SVG 测试.tooltheme` 一起是当前 5 个主题文件
+- 导入：设置页「导入」选择 `.tooltheme`，或「新建」粘贴 JSON；导入后都落成一个独立
+  `.tooltheme` 文件
 - 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」；保存失败时保留提示
-- 删除：只允许删除自定义主题；删除当前主题会回到当前默认模式解析
-- 状态写在 `<support>/themes.json`：`{ version: 7, mode, selected, quickButton, reduceMotion, overrides: { <主题 id>: { accent: { enabled, color }, text: { enabled, color }, roles: { <角色>: #RRGGBB } } }, custom: [{ palette, resources }…] }`；
-  `reduceMotion` 为 null 表示跟随系统；兼容 v6（无该字段视为跟随系统）、v5 的 `text`、v4 的 `accents`、v2 的纯 palette 条目与 v1 的 `current` 字段
+- 删除：只允许删除自定义主题，同时删除对应 `.tooltheme` 文件；删除当前主题会回到当前
+  默认模式解析
+- 应用状态写在 `<support>/themes.json`：`{ version: 8, mode, selected, quickButton, reduceMotion, overrides: { <主题 id>: { accent: { enabled, color }, text: { enabled, color }, roles: { <角色>: #RRGGBB } } } }`；
+  `reduceMotion` 为 null 表示跟随系统；兼容 v7 的 `custom` 内嵌主题（首次启动自动迁移成
+  独立 `.tooltheme` 文件并清理旧资源目录）、v6（无该字段视为跟随系统）、v5 的 `text`、
+  v4 的 `accents`、v2 的纯 palette 条目与 v1 的 `current` 字段
 
 ## 8. 新增主题时的检查清单
 

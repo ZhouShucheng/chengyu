@@ -141,6 +141,26 @@ class IoAppFiles implements AppFiles, BinaryAppFiles {
   }
 
   @override
+  Future<List<String>> listFiles(String path) async {
+    try {
+      final dir = Directory(path);
+      if (!await dir.exists()) return const [];
+      final names = <String>[];
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final segments = entity.uri.pathSegments
+            .where((segment) => segment.isNotEmpty)
+            .toList(growable: false);
+        if (segments.isNotEmpty) names.add(segments.last);
+      }
+      names.sort();
+      return names;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
   Future<List<int>?> readBytes(String path) async {
     try {
       final file = File(path);

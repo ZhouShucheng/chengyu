@@ -365,3 +365,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 慢速复选框下方增加 `metrics.md` 间距，列表滚动视口与固定顶部拉开距离
 
 **后果**：像素主题换肤不再附带卡顿动画；预览页示例卡片更紧凑、列表滚动时不会紧贴复选框被裁切；自定义主题包仍可用 `steps` 获得步进效果。
+
+## ADR-0024 一个主题对应一个 .tooltheme 文件
+
+**背景**：此前自定义主题的色板全部内嵌在 `<support>/themes.json` 的 `custom` 数组里，资源散落在 `<support>/themes/<id>/` 目录；内置主题只有 Dart 常量，没有可直接导入的独立主题文件。虽然界面导入 `.tooltheme` 后能使用，但存储与分发都不是「一个主题一个文件」。
+
+**决定**：
+
+- 自定义主题改为 `<support>/themes/<id>.tooltheme`，每个文件是完整 zip（`theme.json` + 字体 / 背景 / 预览 / 图标资源）；导入 `.tooltheme` 或 JSON 都写成单个主题文件
+- 启动时扫描 `themes/*.tooltheme` 恢复自定义主题；`themes.json` 升到 v8，只保存 mode / selected / quickButton / reduceMotion / overrides，不再内嵌 `custom`
+- 旧版 v7 的 `custom` 条目启动时自动迁移为独立 `.tooltheme` 文件，并清理旧资源目录
+- 内置 4 套主题的对应 `.tooltheme` 文件放在 `apps/flutter/themes/`，与 `SVG 测试.tooltheme` 一起构成现有 5 个主题文件；内置 id 冲突仍自动改成 `<id>-custom`
+- 删除自定义主题时同时删除对应 `.tooltheme` 文件
+
+**后果**：主题数据与资源都封装在一个可导入 / 导出的文件里，复制一个文件即可迁移或分享主题；应用状态文件不再随主题资源变大。

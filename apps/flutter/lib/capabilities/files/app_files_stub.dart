@@ -22,6 +22,9 @@ class StubAppFiles implements AppFiles, BinaryAppFiles {
   Future<List<int>?> readBytes(String path) async => null;
 
   @override
+  Future<List<String>> listFiles(String path) async => const [];
+
+  @override
   Future<List<int>?> pickFile() async => null;
 
   @override
