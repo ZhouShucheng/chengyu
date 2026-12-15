@@ -1,46 +1,69 @@
 import '../effects/motion_effect_kind.dart';
 
-/// 事件由什么驱动：决定配方进度如何解释、渲染器怎么用这个进度。
-enum MotionDriver {
-  enter('进入'),
-  exit('退出'),
-  replay('重播'),
-  state('状态'),
-  progress('进度'),
-  ambient('环境'),
-  gesture('手势');
+import 'motion_driver.dart';
 
-  const MotionDriver(this.label);
+export 'motion_driver.dart';
 
-  final String label;
-}
-
-const Set<MotionEffectKind> _transitionEffects = {
+const Set<MotionEffectKind> _enterEffects = {
   MotionEffectKind.fade,
   MotionEffectKind.slideFade,
   MotionEffectKind.scaleFade,
   MotionEffectKind.sizeFade,
+  MotionEffectKind.dissolve,
+};
+
+const Set<MotionEffectKind> _exitEffects = {
+  ..._enterEffects,
   MotionEffectKind.split,
   MotionEffectKind.shatter,
-  MotionEffectKind.dissolve,
-  MotionEffectKind.shake,
 };
 
 const Set<MotionEffectKind> _decorativeEffects = {
-  ..._transitionEffects,
+  ..._enterEffects,
   MotionEffectKind.none,
 };
 
-const Set<MotionEffectKind> _progressEffects = {MotionEffectKind.fill};
+const Set<MotionEffectKind> _feedbackEffects = {
+  ..._enterEffects,
+  MotionEffectKind.shake,
+};
 
-const Set<MotionEffectKind> _pressEffects = {MotionEffectKind.press};
+const Set<MotionEffectKind> _progressEffects = {
+  MotionEffectKind.fill,
+  MotionEffectKind.runner,
+  MotionEffectKind.blocks,
+};
+
+const Set<MotionEffectKind> _pressEffects = {
+  MotionEffectKind.press,
+  MotionEffectKind.squish,
+  MotionEffectKind.sink,
+};
 
 const Set<MotionEffectKind> _ambientEffects = {
   MotionEffectKind.starfield,
+  MotionEffectKind.rain,
+  MotionEffectKind.bubbles,
   MotionEffectKind.none,
 };
 
-const Set<MotionEffectKind> _reorderEffects = {MotionEffectKind.lift};
+const Set<MotionEffectKind> _reorderEffects = {
+  MotionEffectKind.lift,
+  MotionEffectKind.tilt,
+  MotionEffectKind.hover,
+};
+
+const Set<MotionEffectKind> _popEffects = {
+  MotionEffectKind.pop,
+  MotionEffectKind.fade,
+  MotionEffectKind.scaleFade,
+};
+
+const Set<MotionEffectKind> _imageRevealEffects = {
+  MotionEffectKind.fade,
+  MotionEffectKind.scaleFade,
+  MotionEffectKind.dissolve,
+};
 
 /// UI 动画事件词表。由 App 定义、固定枚举；主题包只能映射已有事件，
 /// 不能新增事件。每个事件带驱动类型与效果白名单：主题写白名单外的效果会被拒绝
@@ -53,7 +76,7 @@ enum MotionEvent {
     usesFast: false,
     driver: MotionDriver.enter,
     defaultEffect: MotionEffectKind.slideFade,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _enterEffects,
   ),
   pageExit(
     'pageExit',
@@ -62,7 +85,7 @@ enum MotionEvent {
     usesFast: false,
     driver: MotionDriver.exit,
     defaultEffect: MotionEffectKind.slideFade,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _exitEffects,
   ),
   tabSwitch(
     'tabSwitch',
@@ -80,7 +103,7 @@ enum MotionEvent {
     usesFast: true,
     driver: MotionDriver.enter,
     defaultEffect: MotionEffectKind.scaleFade,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _enterEffects,
   ),
   dialogClose(
     'dialogClose',
@@ -89,7 +112,7 @@ enum MotionEvent {
     usesFast: true,
     driver: MotionDriver.exit,
     defaultEffect: MotionEffectKind.scaleFade,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _exitEffects,
   ),
   popoverOpen(
     'popoverOpen',
@@ -98,7 +121,7 @@ enum MotionEvent {
     usesFast: true,
     driver: MotionDriver.enter,
     defaultEffect: MotionEffectKind.scaleFade,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _enterEffects,
   ),
   popoverClose(
     'popoverClose',
@@ -107,7 +130,7 @@ enum MotionEvent {
     usesFast: true,
     driver: MotionDriver.exit,
     defaultEffect: MotionEffectKind.scaleFade,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _exitEffects,
   ),
   sheetOpen(
     'sheetOpen',
@@ -116,7 +139,7 @@ enum MotionEvent {
     usesFast: false,
     driver: MotionDriver.enter,
     defaultEffect: MotionEffectKind.slideFade,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _enterEffects,
     defaultParams: {'dy': 1},
   ),
   sheetClose(
@@ -126,7 +149,7 @@ enum MotionEvent {
     usesFast: false,
     driver: MotionDriver.exit,
     defaultEffect: MotionEffectKind.slideFade,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _exitEffects,
     defaultParams: {'dy': 1},
   ),
   toastShow(
@@ -145,7 +168,7 @@ enum MotionEvent {
     usesFast: true,
     driver: MotionDriver.replay,
     defaultEffect: MotionEffectKind.sizeFade,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _enterEffects,
   ),
   itemRemoved(
     'itemRemoved',
@@ -154,7 +177,7 @@ enum MotionEvent {
     usesFast: true,
     driver: MotionDriver.exit,
     defaultEffect: MotionEffectKind.sizeFade,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _exitEffects,
   ),
   contentSwap(
     'contentSwap',
@@ -163,7 +186,7 @@ enum MotionEvent {
     usesFast: true,
     driver: MotionDriver.replay,
     defaultEffect: MotionEffectKind.fade,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _enterEffects,
   ),
   submitSuccess(
     'submitSuccess',
@@ -172,7 +195,7 @@ enum MotionEvent {
     usesFast: true,
     driver: MotionDriver.replay,
     defaultEffect: MotionEffectKind.fade,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _enterEffects,
   ),
   submitFail(
     'submitFail',
@@ -181,7 +204,7 @@ enum MotionEvent {
     usesFast: true,
     driver: MotionDriver.replay,
     defaultEffect: MotionEffectKind.shake,
-    allowedEffects: _transitionEffects,
+    allowedEffects: _feedbackEffects,
   ),
   themeSwitch(
     'themeSwitch',
@@ -227,6 +250,33 @@ enum MotionEvent {
     driver: MotionDriver.gesture,
     defaultEffect: MotionEffectKind.lift,
     allowedEffects: _reorderEffects,
+  ),
+  selectionToggle(
+    'selectionToggle',
+    '选项切换',
+    wired: true,
+    usesFast: true,
+    driver: MotionDriver.replay,
+    defaultEffect: MotionEffectKind.pop,
+    allowedEffects: _popEffects,
+  ),
+  imageReveal(
+    'imageReveal',
+    '图片出现',
+    wired: true,
+    usesFast: true,
+    driver: MotionDriver.replay,
+    defaultEffect: MotionEffectKind.fade,
+    allowedEffects: _imageRevealEffects,
+  ),
+  reorderSettle(
+    'reorderSettle',
+    '拖拽落下',
+    wired: true,
+    usesFast: true,
+    driver: MotionDriver.replay,
+    defaultEffect: MotionEffectKind.pop,
+    allowedEffects: _popEffects,
   );
 
   const MotionEvent(

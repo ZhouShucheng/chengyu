@@ -46,6 +46,9 @@ void main() {
     expect(find.textContaining('buttonPress · 按压 · 标准'), findsOneWidget);
     expect(find.textContaining('backgroundAmbient · 无动画 · 标准'), findsOneWidget);
     expect(find.textContaining('reorderLift · 抬起 · 标准'), findsOneWidget);
+    expect(find.textContaining('selectionToggle · 回弹 · 标准'), findsOneWidget);
+    expect(find.textContaining('imageReveal · 淡入淡出 · 标准'), findsOneWidget);
+    expect(find.textContaining('reorderSettle · 回弹 · 标准'), findsOneWidget);
     // 事件行左侧不再有三角形播放图标。
     final row = tester.widget<PixelListRow>(
       find.byKey(const ValueKey('motion-theme-itemRemoved')),
@@ -121,6 +124,7 @@ void main() {
         findsOneWidget,
       );
     }
+    expect(find.byKey(const ValueKey('motion-effect-shake')), findsNothing);
     expect(find.byKey(const ValueKey('motion-effect-fill')), findsNothing);
     expect(find.byKey(const ValueKey('motion-effect-press')), findsNothing);
 
@@ -181,6 +185,9 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('motion-effect-fade')), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-effect-split')), findsNothing);
+    expect(find.byKey(const ValueKey('motion-effect-shatter')), findsNothing);
+    expect(find.byKey(const ValueKey('motion-effect-shake')), findsNothing);
     PixelIcon collapsedArrow() => tester.widget<PixelIcon>(
       find.descendant(
         of: find.byKey(const ValueKey('motion-library-pageEnter')),
@@ -207,6 +214,8 @@ void main() {
     );
     await tester.pump();
     expect(find.byKey(const ValueKey('motion-effect-fill')), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-effect-runner')), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-effect-blocks')), findsOneWidget);
     expect(find.byKey(const ValueKey('motion-effect-split')), findsNothing);
     expect(find.byKey(const ValueKey('motion-effect-shake')), findsNothing);
     expect(
@@ -226,6 +235,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('motion-library-buttonPress')));
     await tester.pump();
     expect(find.byKey(const ValueKey('motion-effect-press')), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-effect-squish')), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-effect-sink')), findsOneWidget);
     expect(find.byKey(const ValueKey('motion-effect-fill')), findsNothing);
     expect(
       find.textContaining('buttonPress · press · default'),
@@ -242,6 +253,8 @@ void main() {
       find.byKey(const ValueKey('motion-effect-starfield')),
       findsOneWidget,
     );
+    expect(find.byKey(const ValueKey('motion-effect-rain')), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-effect-bubbles')), findsOneWidget);
     expect(find.byKey(const ValueKey('motion-effect-split')), findsNothing);
     expect(
       find.textContaining('backgroundAmbient · starfield · default'),
@@ -253,6 +266,50 @@ void main() {
     );
     await tester.pump();
     expect(find.byKey(const ValueKey('motion-effect-starfield')), findsNothing);
+  });
+
+  testWidgets('拖拽抬起与新增事件展示各自白名单效果', (tester) async {
+    await pumpPreview(tester);
+    await tester.tap(find.text('动画库'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('motion-library-reorderLift')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('motion-effect-lift')), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-effect-tilt')), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-effect-hover')), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-effect-split')), findsNothing);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+
+    await tester.tap(
+      find.byKey(const ValueKey('motion-library-selectionToggle')),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('motion-effect-pop')), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-effect-fade')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('motion-effect-scaleFade')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('motion-effect-split')), findsNothing);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+
+    await tester.tap(find.byKey(const ValueKey('motion-library-imageReveal')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('motion-effect-fade')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('motion-effect-scaleFade')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('motion-effect-dissolve')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('motion-effect-split')), findsNothing);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('减少动画时预览不播放但仍可展开和切换选项', (tester) async {

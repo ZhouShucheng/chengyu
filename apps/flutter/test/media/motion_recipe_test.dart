@@ -32,8 +32,9 @@ void main() {
     );
     expect(
       tokens.motion.recipeFor(MotionEvent.dialogOpen).param('scale', 0),
-      0.98,
+      0.90,
     );
+    expect(tokens.motion.recipeFor(MotionEvent.pageEnter).param('dy', 0), 0.10);
   });
 
   test('主题可以覆盖效果、档位、时长、曲线、步进与白名单参数', () {
@@ -139,10 +140,19 @@ void main() {
     expect(MotionEffectKind.press.fallback, MotionEffectKind.press);
     expect(MotionEffectKind.lift.fallback, MotionEffectKind.lift);
     expect(MotionEffectKind.starfield.fallback, MotionEffectKind.none);
+    expect(MotionEffectKind.runner.fallback, MotionEffectKind.fill);
+    expect(MotionEffectKind.blocks.fallback, MotionEffectKind.fill);
+    expect(MotionEffectKind.squish.fallback, MotionEffectKind.press);
+    expect(MotionEffectKind.sink.fallback, MotionEffectKind.press);
+    expect(MotionEffectKind.tilt.fallback, MotionEffectKind.lift);
+    expect(MotionEffectKind.hover.fallback, MotionEffectKind.lift);
+    expect(MotionEffectKind.rain.fallback, MotionEffectKind.starfield);
+    expect(MotionEffectKind.bubbles.fallback, MotionEffectKind.starfield);
+    expect(MotionEffectKind.pop.fallback, MotionEffectKind.fade);
   });
 
-  test('事件词表固定 20 项，全部已接入真实交互', () {
-    expect(MotionEvent.values, hasLength(20));
+  test('事件词表固定 23 项，全部已接入真实交互', () {
+    expect(MotionEvent.values, hasLength(23));
     expect(MotionEvent.values.every((event) => event.wired), isTrue);
     expect(MotionEvent.values.map((e) => e.key), [
       'pageEnter',
@@ -165,6 +175,9 @@ void main() {
       'buttonPress',
       'backgroundAmbient',
       'reorderLift',
+      'selectionToggle',
+      'imageReveal',
+      'reorderSettle',
     ]);
     expect(MotionEvent.parse('pageEnter'), MotionEvent.pageEnter);
     expect(MotionEvent.parse('sheetOpen'), MotionEvent.sheetOpen);
@@ -200,13 +213,90 @@ void main() {
       }
       expect(event.allowsNone, isFalse, reason: event.key);
     }
-    expect(MotionEvent.progressUpdate.allowedEffects, {MotionEffectKind.fill});
-    expect(MotionEvent.buttonPress.allowedEffects, {MotionEffectKind.press});
-    expect(MotionEvent.reorderLift.allowedEffects, {MotionEffectKind.lift});
+    for (final event in MotionEvent.values) {
+      for (final effect in event.allowedEffects) {
+        expect(
+          motionEffectDrivers[effect]?.contains(event.driver),
+          isTrue,
+          reason: '${event.key} -> ${effect.key}',
+        );
+      }
+    }
+    expect(MotionEvent.progressUpdate.allowedEffects, {
+      MotionEffectKind.fill,
+      MotionEffectKind.runner,
+      MotionEffectKind.blocks,
+    });
+    expect(MotionEvent.buttonPress.allowedEffects, {
+      MotionEffectKind.press,
+      MotionEffectKind.squish,
+      MotionEffectKind.sink,
+    });
+    expect(MotionEvent.reorderLift.allowedEffects, {
+      MotionEffectKind.lift,
+      MotionEffectKind.tilt,
+      MotionEffectKind.hover,
+    });
     expect(MotionEvent.backgroundAmbient.allowedEffects, {
       MotionEffectKind.starfield,
+      MotionEffectKind.rain,
+      MotionEffectKind.bubbles,
       MotionEffectKind.none,
     });
+    expect(MotionEvent.selectionToggle.allowedEffects, {
+      MotionEffectKind.pop,
+      MotionEffectKind.fade,
+      MotionEffectKind.scaleFade,
+    });
+    expect(MotionEvent.imageReveal.allowedEffects, {
+      MotionEffectKind.fade,
+      MotionEffectKind.scaleFade,
+      MotionEffectKind.dissolve,
+    });
+    expect(MotionEvent.reorderSettle.allowedEffects, {
+      MotionEffectKind.pop,
+      MotionEffectKind.fade,
+      MotionEffectKind.scaleFade,
+    });
+  });
+
+  test('进出与反馈事件的白名单按语义收紧', () {
+    const enterEvents = [
+      MotionEvent.pageEnter,
+      MotionEvent.dialogOpen,
+      MotionEvent.popoverOpen,
+      MotionEvent.sheetOpen,
+    ];
+    const exitEvents = [
+      MotionEvent.pageExit,
+      MotionEvent.dialogClose,
+      MotionEvent.popoverClose,
+      MotionEvent.sheetClose,
+      MotionEvent.itemRemoved,
+    ];
+    for (final event in [...enterEvents, ...exitEvents]) {
+      expect(event.allowedEffects.contains(MotionEffectKind.shake), isFalse);
+      expect(event.allowedEffects.contains(MotionEffectKind.fade), isTrue);
+    }
+    for (final event in enterEvents) {
+      expect(event.allowedEffects.contains(MotionEffectKind.split), isFalse);
+      expect(event.allowedEffects.contains(MotionEffectKind.shatter), isFalse);
+    }
+    for (final event in exitEvents) {
+      expect(event.allowedEffects.contains(MotionEffectKind.split), isTrue);
+      expect(event.allowedEffects.contains(MotionEffectKind.shatter), isTrue);
+    }
+    for (final event in MotionEvent.values) {
+      if (event == MotionEvent.submitFail) {
+        expect(event.allowedEffects.contains(MotionEffectKind.shake), isTrue);
+      } else {
+        expect(event.allowedEffects.contains(MotionEffectKind.shake), isFalse);
+      }
+      final splitAllowed = event.allowedEffects.contains(
+        MotionEffectKind.split,
+      );
+      expect(splitAllowed, exitEvents.contains(event), reason: event.key);
+    }
   });
 
   test('白名单外的效果被拒绝并回落到事件默认效果', () {
@@ -221,6 +311,9 @@ void main() {
         'reorderLift': {'effect': 'tear'},
         'pageEnter': {'effect': 'fill'},
         'themeSwitch': {'effect': 'lift'},
+        'dialogClose': {'effect': 'shake'},
+        'itemAdded': {'effect': 'split'},
+        'submitFail': {'effect': 'shatter'},
       },
     }, base: light.palette)!;
     final motion = buildTokens(palette).motion;
@@ -251,6 +344,18 @@ void main() {
     expect(
       motion.recipeFor(MotionEvent.themeSwitch).effect,
       MotionEffectKind.fade,
+    );
+    expect(
+      motion.recipeFor(MotionEvent.dialogClose).effect,
+      MotionEffectKind.scaleFade,
+    );
+    expect(
+      motion.recipeFor(MotionEvent.itemAdded).effect,
+      MotionEffectKind.sizeFade,
+    );
+    expect(
+      motion.recipeFor(MotionEvent.submitFail).effect,
+      MotionEffectKind.shake,
     );
     // 白名单外的效果配置不会生效，背景星点也保持关闭。
     expect(buildTokens(palette).backgroundMotion, isNull);
@@ -285,7 +390,7 @@ void main() {
     // 直接解析配方时也兼容旧字段名。
     final direct = resolveMotionRecipe(
       MotionEvent.itemRemoved,
-      {'effect': 'shake', 'preset': 'strong'},
+      {'effect': 'shatter', 'preset': 'strong'},
       fast: light.tokens.motion.fast,
       base: light.tokens.motion.base,
       standard: light.tokens.motion.standard,
@@ -344,6 +449,93 @@ void main() {
     );
   });
 
+  test('新增效果：别名、档位与参数夹取', () {
+    expect(MotionEffectKind.parse('progressRunner'), MotionEffectKind.runner);
+    expect(MotionEffectKind.parse('progressBlocks'), MotionEffectKind.blocks);
+    expect(MotionEffectKind.parse('squish'), MotionEffectKind.squish);
+    expect(MotionEffectKind.parse('sink'), MotionEffectKind.sink);
+    expect(MotionEffectKind.parse('tilt'), MotionEffectKind.tilt);
+    expect(MotionEffectKind.parse('hover'), MotionEffectKind.hover);
+    expect(MotionEffectKind.parse('rain'), MotionEffectKind.rain);
+    expect(MotionEffectKind.parse('bubbles'), MotionEffectKind.bubbles);
+    expect(MotionEffectKind.parse('pop'), MotionEffectKind.pop);
+
+    final palette = ThemePalette.fromJson({
+      'id': 'new-wave',
+      'name': '新增效果',
+      'format': 'toolbox-theme',
+      'motionEffects': {
+        'progressUpdate': {
+          'effect': 'runner',
+          'tier': 'strong',
+          'params': {'bounce': 9, 'cols': 3},
+        },
+        'buttonPress': {
+          'effect': 'squish',
+          'tier': 'strong',
+          'params': {'stretch': 5},
+        },
+        'reorderLift': {
+          'effect': 'tilt',
+          'tier': 'strong',
+          'params': {'angle': 90, 'scale': 9},
+        },
+        'reorderSettle': {
+          'effect': 'pop',
+          'tier': 'strong',
+          'params': {'scale': 9},
+        },
+        'backgroundAmbient': {'effect': 'rain'},
+      },
+    }, base: light.palette)!;
+    final tokens = buildTokens(palette);
+    final motion = tokens.motion;
+    final runner = motion.recipeFor(MotionEvent.progressUpdate);
+    expect(runner.effect, MotionEffectKind.runner);
+    expect(runner.param('bounce', 0), 1);
+    expect(runner.params.containsKey('cols'), isFalse);
+    final squish = motion.recipeFor(MotionEvent.buttonPress);
+    expect(squish.effect, MotionEffectKind.squish);
+    expect(squish.param('stretch', 0), 0.25);
+    final tilt = motion.recipeFor(MotionEvent.reorderLift);
+    expect(tilt.effect, MotionEffectKind.tilt);
+    expect(tilt.param('angle', 0), 15);
+    expect(tilt.param('scale', 0), 1.15);
+    final pop = motion.recipeFor(MotionEvent.reorderSettle);
+    expect(pop.effect, MotionEffectKind.pop);
+    expect(pop.param('scale', 0), 0.3);
+    expect(
+      motion.recipeFor(MotionEvent.backgroundAmbient).effect,
+      MotionEffectKind.rain,
+    );
+    expect(tokens.backgroundMotion, isNotNull);
+
+    final blocksPalette = ThemePalette.fromJson({
+      'id': 'blocks',
+      'name': '分段',
+      'format': 'toolbox-theme',
+      'motionEffects': {
+        'progressUpdate': {
+          'effect': 'blocks',
+          'params': {'cols': 99},
+        },
+        'buttonPress': {
+          'effect': 'sink',
+          'params': {'depth': 5},
+        },
+        'reorderLift': {
+          'effect': 'hover',
+          'params': {'rise': 5, 'scale': 9},
+        },
+      },
+    }, base: light.palette)!;
+    final m2 = buildTokens(blocksPalette).motion;
+    expect(m2.recipeFor(MotionEvent.progressUpdate).param('cols', 0), 24);
+    expect(m2.recipeFor(MotionEvent.buttonPress).param('depth', 0), 0.15);
+    expect(m2.recipeFor(MotionEvent.reorderLift).param('rise', 0), 0.25);
+    expect(m2.recipeFor(MotionEvent.reorderLift).param('scale', 0), 1.15);
+  });
+
   test('第二批效果：档位、参数白名单与越界夹取', () {
     expect(MotionEffectKind.parse('split'), MotionEffectKind.split);
     expect(MotionEffectKind.parse('tear'), MotionEffectKind.split);
@@ -377,7 +569,7 @@ void main() {
           'tier': 'strong',
           'params': {'cols': 100, 'rows': 1},
         },
-        'dialogClose': {
+        'submitFail': {
           'effect': 'shake',
           'tier': 'strong',
           'params': {'amplitude': 5},
@@ -404,7 +596,7 @@ void main() {
     expect(dissolve.param('cols', 0), 16);
     expect(dissolve.param('rows', 0), 2);
 
-    final shake = motion.recipeFor(MotionEvent.dialogClose);
+    final shake = motion.recipeFor(MotionEvent.submitFail);
     expect(shake.param('amplitude', 0), 0.2);
 
     // 默认配方：submitFail 用抖动，动作表从底部滑入（dy = 1）。

@@ -1,8 +1,10 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/app_theme.dart';
+import '../motion/effects/motion_effect_kind.dart';
 import '../motion/effects/motion_starfield.dart';
+import '../motion/events/motion_event.dart';
+import '../theme/app_theme.dart';
 
 /// 棋盘格抖动。底纹参数来自当前主题的 [AppPattern]。
 class CheckerPainter extends CustomPainter {
@@ -45,11 +47,17 @@ class CheckerBackground extends StatelessWidget {
     final base = _buildBase(context);
     final motion = t.backgroundMotion;
     if (motion == null) return base;
+    final effect = t.motion.recipeFor(MotionEvent.backgroundAmbient).effect;
+    if (effect == MotionEffectKind.none ||
+        !(motionEffectDrivers[effect]?.contains(MotionDriver.ambient) ??
+            false)) {
+      return base;
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
         base,
-        PixelStarfield(key: ValueKey<int>(motion.seed), motion: motion),
+        PixelAmbientBackdrop(effect: effect, motion: motion),
       ],
     );
   }

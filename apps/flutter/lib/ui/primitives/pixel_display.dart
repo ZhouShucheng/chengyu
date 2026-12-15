@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'pixel_icon.dart';
 
 import '../motion/effects/motion_effect.dart';
+import '../motion/events/motion_event.dart';
 import '../motion/runtime/motion_progress.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
@@ -279,6 +280,15 @@ class PixelImage extends StatelessWidget {
       fit: fit,
       cacheWidth: cacheWidth,
       gaplessPlayback: true,
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+        if (frame == null) return child;
+        return MotionReplay(
+          event: MotionEvent.imageReveal,
+          playOnMount: true,
+          trigger: url,
+          child: child,
+        );
+      },
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;
         return Center(

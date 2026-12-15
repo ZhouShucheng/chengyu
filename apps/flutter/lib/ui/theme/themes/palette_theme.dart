@@ -745,9 +745,7 @@ ThemeTokens buildTokens(
     ),
     backgroundMotion: _backdropMotion(
       palette,
-      enabled:
-          recipes[MotionEvent.backgroundAmbient]?.effect ==
-          MotionEffectKind.starfield,
+      enabled: _isAmbientEffect(recipes[MotionEvent.backgroundAmbient]?.effect),
     ),
     motion: AppMotion(
       fast: fastDuration,
@@ -775,6 +773,11 @@ bool _focusTracksAccent(ThemePalette palette) {
   final raw = (accent.hue - focus.hue).abs() % 360;
   final distance = raw > 180 ? 360 - raw : raw;
   return distance <= 30 && (accent.saturation - focus.saturation).abs() < 0.35;
+}
+
+bool _isAmbientEffect(MotionEffectKind? effect) {
+  if (effect == null || effect == MotionEffectKind.none) return false;
+  return motionEffectDrivers[effect]?.contains(MotionDriver.ambient) ?? false;
 }
 
 AppBackdropMotion? _backdropMotion(

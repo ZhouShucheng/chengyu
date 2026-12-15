@@ -244,11 +244,12 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   `MotionReplay`、`PixelMotionExit`、`MotionProgress`（进度条）、`MotionPress`
   （按钮按压）、`MotionAutoDismiss`（轻提示）、`buildMotionReorderLift`（拖拽抬起）、
   `buildMotionTransition`
-- 已接入全部 20 个事件：页面路由（`pixelRoute`）、对话框（`showPixelDialog`）、浮层
+- 已接入全部 23 个事件：页面路由（`pixelRoute`）、对话框（`showPixelDialog`）、浮层
   （`showPixelPopover`）、动作表（`showPixelActionSheet`）、Tab 与主题切换、
   `showPixelToast`、列表增删 / 回收站 / 历史清空、内容替换、JSON 与表单提交反馈、
-  进度条填充（`progressUpdate`）、按钮按压（`buttonPress`）、背景星点
-  （`backgroundAmbient`）与书签拖拽抬起（`reorderLift`）
+  进度条填充（`progressUpdate`）、按钮按压（`buttonPress`）、背景环境动效
+  （`backgroundAmbient`：星点 / 雨滴 / 光点）、书签拖拽抬起（`reorderLift`）、
+  选项切换（`selectionToggle`）、图片出现（`imageReveal`）与拖拽落下（`reorderSettle`）
 - `MotionScope.reduceMotion` 为 true（用户设置或系统关闭动画）时所有配方时长归零
 - 主题只能改节奏与已有效果，不能让组件依赖布局动画；不能执行 Ticker / 自定义绘制代码
 - 不引入 Lottie / WebGL 等额外运行时；需要时先按依赖策略报批
@@ -256,9 +257,9 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 ### 背景星点动效
 
 主题可以在 `theme.json` 里配置 `backgroundMotion`，在背景图 / 棋盘格之上叠加一层
-会闪烁、缓慢上漂的星点，由 `backgroundAmbient` 事件的 `starfield` 效果启用；也可在
-`motionEffects.backgroundAmbient` 显式写 `none` 关闭星点。它由 `lib/ui/motion/effects/`
-里的 `PixelStarfield` 绘制，不执行 SVG / GIF 动画：
+会闪烁、缓慢上漂的星点，由 `backgroundAmbient` 事件的 `starfield` / `rain` / `bubbles` 效果启用；也可在
+`motionEffects.backgroundAmbient` 显式写 `none` 关闭背景动效。它由 `lib/ui/motion/effects/`
+里的 `PixelStarfield` / `PixelRain` / `PixelBubbles` 绘制，不执行 SVG / GIF 动画：
 
 ```json
 "backgroundMotion": {

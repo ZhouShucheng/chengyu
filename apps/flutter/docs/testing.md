@@ -11,7 +11,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 234 个测试。
+当前 `flutter test` 共 240 个测试。
 
 ## 2. Golden 基线
 
@@ -50,7 +50,7 @@
   主题包资源（图标 / 背景 / 预览，位图与 SVG）导入、导出与重启恢复；
   每主题独立的主题色开关 / 强调色 / 整体字体色 / 七级分级色 / 图标色 / 重启恢复 / 删除清理，v5 `text` 迁移到 v6 整体色、v4 `accents` 迁移到 `overrides`，实时预览只落盘一次，导出主题包仍保持作者原色；
   `themes.json` v7 增加 `reduceMotion`（null 跟随系统）
-- UI 动画：`test/media/motion_recipe_test.dart` 校验 20 个事件默认配方与白名单、白名单外效果回落、配方字段解析（含旧 `preset` 兼容并导出为 `tier`）、语义事件 `none` 拒绝、装饰事件 `none` 允许、参数白名单与越界夹取、`split` / `shatter` / `dissolve` / `shake` / `fill` / `press` / `lift` 档位、动作表 `dy=1` 默认参数、step 量化、`extends` 按事件合并、像素主题 8 帧与降级目标；`test/widgets/motion_runtime_test.dart` 校验 `pixelRoute` 读取进出配方与时长、减少动画归零、`PixelMotionExit` 退场与立即完成、`MotionReplay` 重播、动作表读取 `sheetOpen` / `sheetClose` 配方、新效果渲染、轻提示进入与自动消失、进度条按 `progressUpdate` 配方过渡与减少动画跳转、按钮按压 `buttonPress` 配方、倍速换算；`test/widgets/motion_preview_test.dart` 校验预览页「当前主题 / 动画库」两个选项、顶部固定只有列表滚动、删除提示文案、事件行无左图标且箭头随展开切换、档位在效果上方且三档同行、效果一行两个、主题覆盖标记、动画库按事件白名单展开效果与档位试播、进度条不能选撕开、减少动画降级；`test/widgets/bookmarks_motion_test.dart` 校验书签加入 `itemAdded` 入场、删除 `itemRemoved` 退场与回收站永久删除退场
+- UI 动画：`test/media/motion_recipe_test.dart` 校验 23 个事件默认配方与白名单完整性、事件白名单与驱动能力匹配、进出 / 反馈白名单收紧、白名单外效果回落、配方字段解析（含旧 `preset` 兼容并导出为 `tier`）、语义事件 `none` 拒绝、装饰事件 `none` 允许、全部效果档位与参数夹取、动作表 `dy=1` 默认参数、step 量化、`extends` 按事件合并、像素主题 8 帧与降级目标；`test/widgets/motion_runtime_test.dart` 校验 `pixelRoute` 读取进出配方与时长、减少动画归零、`PixelMotionExit` 退场与立即完成、`MotionReplay` 重播、动作表读取 `sheetOpen` / `sheetClose` 配方、全部效果渲染、撕开 / 粉碎方向、轻提示进入与自动消失、进度条按 `progressUpdate` 配方过渡与减少动画跳转、按钮按压 `buttonPress` 配方、勾选 `selectionToggle` 回弹、环境背景雨滴 / 光点、倍速换算；`test/widgets/motion_preview_test.dart` 校验预览页「当前主题 / 动画库」两个选项、顶部固定只有列表滚动、删除提示文案、事件行无左图标且箭头随展开切换、档位在效果上方且三档同行、效果一行两个、主题覆盖标记、动画库按事件白名单展开效果与档位试播、进度条不能选撕开、减少动画降级；`test/widgets/bookmarks_motion_test.dart` 校验书签加入 `itemAdded` 入场、删除 `itemRemoved` 退场与回收站永久删除退场、拖拽落下 `reorderSettle` 包装
 - 文字层级：`test/widgets/typography_test.dart` 锁住五级字号顺序、L3 / L4 字重、
   L1–L3 `text` / L4 `label` / L5 `muted`、对比度递减与 `fontScale` 整体缩放
 - 主题色派生：`test/media/theme_color_test.dart` 校验字体色向页面靠拢、label / muted / disabled 层级、对比度保护、自动调整与高对比 / 柔和预设

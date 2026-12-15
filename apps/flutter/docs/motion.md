@@ -22,10 +22,11 @@
 
 ```text
 lib/ui/motion/
-  events/motion_event.dart           MotionEvent / MotionDriver / 事件白名单
+  events/motion_driver.dart          MotionDriver 驱动类型
+  events/motion_event.dart           MotionEvent 词表 / 事件白名单
   effects/motion_effect_kind.dart    效果词表、档位、参数白名单与夹取
   effects/motion_effect.dart         buildMotionEffect 与全部效果渲染
-  effects/motion_starfield.dart      背景星点绘制
+  effects/motion_starfield.dart      环境背景层：星点 / 雨滴 / 光点
   recipe/motion_recipe.dart          MotionRecipe / 解析 / 白名单校验
   runtime/motion_scope.dart          减少动画与预览倍速
   runtime/motion_transition.dart     路由 / 弹窗 / 浮层转场
@@ -52,39 +53,44 @@ lib/ui/motion/
 | `ambient`        | 持续环境动效    | `PixelStarfield`                                           |
 | `gesture`        | 跟随手势进度    | `ReorderableListView.proxyDecorator` 适配器                |
 
-## 3. 事件词表（共 20 个，全部已接入）
+## 3. 事件词表（共 23 个，全部已接入）
 
 事件由 App 定义、固定枚举（`MotionEvent`）；主题只能映射已有事件，不能新增。
 `motionEffects` 里出现未知事件键会被忽略。每个事件带效果白名单，主题写白名单外的
 效果会被拒绝并回落到该事件的默认效果。
 
-| 事件                | 含义       | 驱动     | 默认效果          | 默认时长 | 效果白名单           | 接入位置                                                 |
-| ------------------- | ---------- | -------- | ----------------- | -------- | -------------------- | -------------------------------------------------------- |
-| `pageEnter`         | 页面进入   | enter    | slideFade         | base     | 8 种过渡效果         | `pixelRoute` 正向                                        |
-| `pageExit`          | 页面退出   | exit     | slideFade         | base     | 8 种过渡效果         | `pixelRoute` 反向                                        |
-| `tabSwitch`         | Tab 切换   | replay   | fade              | fast     | 8 种过渡效果 + none  | `AppShell` 底部 tab 切换                                 |
-| `dialogOpen`        | 弹窗打开   | enter    | scaleFade         | fast     | 8 种过渡效果         | `showPixelDialog` 打开                                   |
-| `dialogClose`       | 弹窗关闭   | exit     | scaleFade         | fast     | 8 种过渡效果         | `showPixelDialog` 关闭                                   |
-| `popoverOpen`       | 浮层打开   | enter    | scaleFade         | fast     | 8 种过渡效果         | `showPixelPopover` 打开                                  |
-| `popoverClose`      | 浮层关闭   | exit     | scaleFade         | fast     | 8 种过渡效果         | `showPixelPopover` 关闭                                  |
-| `sheetOpen`         | 动作表打开 | enter    | slideFade（dy=1） | base     | 8 种过渡效果         | `showPixelActionSheet` 打开                              |
-| `sheetClose`        | 动作表关闭 | exit     | slideFade（dy=1） | base     | 8 种过渡效果         | `showPixelActionSheet` 关闭                              |
-| `toastShow`         | 轻提示出现 | replay   | slideFade         | fast     | 8 种过渡效果 + none  | `showPixelToast` 进入与退出                              |
-| `itemAdded`         | 列表项加入 | replay   | sizeFade          | fast     | 8 种过渡效果         | 书签列表新增条目                                         |
-| `itemRemoved`       | 列表项删除 | exit     | sizeFade          | fast     | 8 种过渡效果         | 书签列表 / 搜索结果 / 回收站、解析历史清空、下载历史清空 |
-| `contentSwap`       | 内容替换   | replay   | fade              | fast     | 8 种过渡效果         | 书签搜索 / 管理 / 排序切换、解析历史与下载任务空状态切换 |
-| `submitSuccess`     | 提交成功   | replay   | fade              | fast     | 8 种过渡效果         | JSON 工具结果卡片出现                                    |
-| `submitFail`        | 提交失败   | replay   | shake             | fast     | 8 种过渡效果         | JSON 错误卡片、账号资料 / 改密 / 登录注册错误提示        |
-| `themeSwitch`       | 主题切换   | replay   | fade              | base     | 8 种过渡效果 + none  | 主题 id 变化时重播                                       |
-| `progressUpdate`    | 进度变化   | progress | fill              | fast     | `fill`               | `PixelProgressBar` 进度驱动                              |
-| `buttonPress`       | 按钮按压   | state    | press             | fast     | `press`              | `PixelButton` 按压 / 松开                                |
-| `backgroundAmbient` | 背景动效   | ambient  | none              | base     | `starfield` / `none` | `CheckerBackground` 星点层                               |
-| `reorderLift`       | 拖拽抬起   | gesture  | lift              | fast     | `lift`               | 书签拖拽排序代理装饰                                     |
+「核心 5 种」= `fade` / `slideFade` / `scaleFade` / `sizeFade` / `dissolve`，
+进入与退出方向都能正确表现；`split` / `shatter` 只允许退出型事件，`shake` 只允许
+`submitFail`，`none` 只允许装饰类事件。
+
+| 事件                | 含义       | 驱动     | 默认效果          | 默认时长 | 效果白名单                                | 接入位置                                                 |
+| ------------------- | ---------- | -------- | ----------------- | -------- | ----------------------------------------- | -------------------------------------------------------- |
+| `pageEnter`         | 页面进入   | enter    | slideFade         | base     | 核心 5 种                                 | `pixelRoute` 正向                                        |
+| `pageExit`          | 页面退出   | exit     | slideFade         | base     | 核心 5 种 + `split` / `shatter`           | `pixelRoute` 反向                                        |
+| `tabSwitch`         | Tab 切换   | replay   | fade              | fast     | 核心 5 种 + `none`                        | `AppShell` 底部 tab 切换                                 |
+| `dialogOpen`        | 弹窗打开   | enter    | scaleFade         | fast     | 核心 5 种                                 | `showPixelDialog` 打开                                   |
+| `dialogClose`       | 弹窗关闭   | exit     | scaleFade         | fast     | 核心 5 种 + `split` / `shatter`           | `showPixelDialog` 关闭                                   |
+| `popoverOpen`       | 浮层打开   | enter    | scaleFade         | fast     | 核心 5 种                                 | `showPixelPopover` 打开                                  |
+| `popoverClose`      | 浮层关闭   | exit     | scaleFade         | fast     | 核心 5 种 + `split` / `shatter`           | `showPixelPopover` 关闭                                  |
+| `sheetOpen`         | 动作表打开 | enter    | slideFade（dy=1） | base     | 核心 5 种                                 | `showPixelActionSheet` 打开                              |
+| `sheetClose`        | 动作表关闭 | exit     | slideFade（dy=1） | base     | 核心 5 种 + `split` / `shatter`           | `showPixelActionSheet` 关闭                              |
+| `toastShow`         | 轻提示出现 | replay   | slideFade         | fast     | 核心 5 种 + `none`                        | `showPixelToast` 进入与退出                              |
+| `itemAdded`         | 列表项加入 | replay   | sizeFade          | fast     | 核心 5 种                                 | 书签列表新增条目                                         |
+| `itemRemoved`       | 列表项删除 | exit     | sizeFade          | fast     | 核心 5 种 + `split` / `shatter`           | 书签列表 / 搜索结果 / 回收站、解析历史清空、下载历史清空 |
+| `contentSwap`       | 内容替换   | replay   | fade              | fast     | 核心 5 种                                 | 书签搜索 / 管理 / 排序切换、解析历史与下载任务空状态切换 |
+| `submitSuccess`     | 提交成功   | replay   | fade              | fast     | 核心 5 种                                 | JSON 工具结果卡片出现                                    |
+| `submitFail`        | 提交失败   | replay   | shake             | fast     | 核心 5 种 + `shake`                       | JSON 错误卡片、账号资料 / 改密 / 登录注册错误提示        |
+| `themeSwitch`       | 主题切换   | replay   | fade              | base     | 核心 5 种 + `none`                        | 主题 id 变化时重播                                       |
+| `progressUpdate`    | 进度变化   | progress | fill              | fast     | `fill` / `runner` / `blocks`              | `PixelProgressBar` 进度驱动                              |
+| `buttonPress`       | 按钮按压   | state    | press             | fast     | `press` / `squish` / `sink`               | `PixelButton` 按压 / 松开                                |
+| `backgroundAmbient` | 背景动效   | ambient  | none              | base     | `starfield` / `rain` / `bubbles` / `none` | `CheckerBackground` 环境背景层                           |
+| `reorderLift`       | 拖拽抬起   | gesture  | lift              | fast     | `lift` / `tilt` / `hover`                 | 书签拖拽排序代理装饰                                     |
+| `selectionToggle`   | 选项切换   | replay   | pop               | fast     | `pop` / `fade` / `scaleFade`              | 复选框、分段选项、颜色选项切换                           |
+| `imageReveal`       | 图片出现   | replay   | fade              | fast     | `fade` / `scaleFade` / `dissolve`         | `PixelImage` / `PixelThumb` 图片帧加载完成               |
+| `reorderSettle`     | 拖拽落下   | replay   | pop               | fast     | `pop` / `fade` / `scaleFade`              | 书签拖拽排序松手落位                                     |
 
 说明：
 
-- 「8 种过渡效果」= `fade` / `slideFade` / `scaleFade` / `sizeFade` / `split` /
-  `shatter` / `dissolve` / `shake`。
 - 删除类操作都采用「数据立即删除 + 删除前快照保留播完退场」：书签主列表（普通 /
   管理 / 搜索）、回收站单条与清空、解析历史清空、下载历史清空。后面的项随高度
   收缩让位；减少动画时立即完成。
@@ -94,40 +100,61 @@ lib/ui/motion/
   `params.dy` 可调整滑入距离。
 - `themeSwitch` 在 `AppShell` 检测主题 id 变化时重播，不是颜色插值。
 - `progressUpdate` 由数值变化驱动：新值按配方时长 / 曲线从当前显示进度过渡；减少动画
-  时直接跳到新值。默认 `fill` 效果保持现有宽度填充；以后加 `runner`（小人跑）/
-  `catRun`（小猫跑）只需实现进度型效果并加入此事件白名单。
-- `buttonPress` 是状态型：按下播到 1，松开回到 0；当前白名单只有 `press`（轻微
-  缩放），以后可扩展按压类效果。
-- `backgroundAmbient` 的白名单允许 `starfield` 与 `none`。旧主题只写
+  时直接跳到新值。`runner` 画像素小人沿进度条跑，`blocks` 按分段块点亮；以后加
+  `catRun` 只需实现进度型效果并加入此事件白名单。
+- `buttonPress` 是状态型：按下播到 1，松开回到 0；`press` 轻微缩小，`squish`
+  横向压宽纵向压矮，`sink` 向下位移并轻微缩小。
+- `backgroundAmbient` 的白名单允许 `starfield` / `rain` / `bubbles` / `none`。旧主题只写
   `backgroundMotion` 时内部视为 `backgroundAmbient: {effect: starfield}`；显式写
-  `backgroundAmbient: {effect: none}` 可关闭星点。星点数量、颜色、漂移等参数仍由
-  `backgroundMotion` 配置。
-- `reorderLift` 只决定拖拽中被拖起项的外观；手势位移与列表让位由 Flutter
-  `ReorderableList` 负责。
+  `backgroundAmbient: {effect: none}` 可关闭背景。粒子数量、颜色、速度、漂移等参数
+  仍由 `backgroundMotion` 配置，三种效果共用。
+- `reorderLift` 只决定拖拽中被拖起项的外观（`lift` 放大、`tilt` 放大 + 倾斜、
+  `hover` 放大 + 上浮）；手势位移与列表让位由 Flutter `ReorderableList` 负责。
+- `selectionToggle` 在复选框 / 分段 / 颜色选项选中态变化时原地重播一次；`pop` 首尾
+  保持完整，只在中间轻微放大回弹。
+- `imageReveal` 在图片首帧加载完成时播放一次；不会替换加载占位与失败图标。
+- `reorderSettle` 在书签拖拽松手落位后对被落下项重播一次。
 
 ## 4. 效果词表与档位
 
-| 效果        | 说明                         | 可覆盖参数（白名单）                                             | 柔和 / 标准 / 强硬                                | 降级目标 |
-| ----------- | ---------------------------- | ---------------------------------------------------------------- | ------------------------------------------------- | -------- |
-| `fade`      | 纯淡入淡出                   | 无                                                               | 相同                                              | fade     |
-| `slideFade` | 淡入 + 位移                  | `dx` / `dy`（比例，-2..2）                                       | dy: 0.012 / 0.02 / 0.06                           | fade     |
-| `scaleFade` | 淡入 + 缩放                  | `scale`（0.5..1.0）                                              | 0.99 / 0.98 / 0.93                                | fade     |
-| `sizeFade`  | 高度收缩 + 淡出              | 无                                                               | 相同                                              | fade     |
-| `split`     | 撕开：沿过中心直线分两半分开 | `angle`（-180..180）/ `gap`（0..1.5）/ `spin`（0..1）            | gap: 0.06 / 0.12 / 0.24，spin: 0.02 / 0.04 / 0.08 | sizeFade |
-| `shatter`   | 粉碎：位图切片飞散、旋转淡出 | `cols`（2..8）/ `rows`（2..6）/ `spread`（0..4）/ `spin`（0..3） | 3×2 / 5×3 / 8×4，spread 0.6 / 1.0 / 1.5           | dissolve |
-| `dissolve`  | 溶解：按固定随机顺序逐格消失 | `cols`（2..16）/ `rows`（2..12）                                 | 6×4 / 8×6 / 12×8                                  | sizeFade |
-| `shake`     | 横向衰减抖动                 | `amplitude`（0..0.2，宽度比例）                                  | 0.015 / 0.035 / 0.06                              | fade     |
-| `fill`      | 进度填充：按进度改变宽度     | 无                                                               | 相同                                              | fill     |
-| `press`     | 按压：0→1 轻微缩小           | `scale`（0.85..1.0）                                             | 0.985 / 0.97 / 0.94                               | press    |
-| `lift`      | 抬起：0→1 轻微放大           | `scale`（1.0..1.25）                                             | 1.02 / 1.04 / 1.08                                | lift     |
-| `starfield` | 背景星点闪烁 / 漂移          | 无（参数读 `backgroundMotion`）                                  | —                                                 | none     |
-| `none`      | 无动画（仅装饰事件）         | 无                                                               | —                                                 | none     |
+统一方向约定：`0` = 消失 / 初始状态，`1` = 完整 / 静止状态。进入与重播从 `0 → 1`，
+退出从 `1 → 0`（页面 / 弹窗反向转场、列表退场）；`split` / `shatter` 按此约定实现，
+退出时真正撕开 / 粉碎，末帧不闪回。`shake` / `pop` 在 0 和 1 都保持完整，适合重播
+反馈；进度 / 状态 / 手势 / 环境效果由各自驱动组件传入进度。
+
+| 效果        | 说明                         | 可覆盖参数（白名单）                                                           | 柔和 / 标准 / 强硬                                | 降级目标  | 驱动                  |
+| ----------- | ---------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------- | --------- | --------------------- |
+| `fade`      | 纯淡入淡出                   | 无                                                                             | 相同                                              | fade      | 过渡 / 重播           |
+| `slideFade` | 淡入 + 位移                  | `dx` / `dy`（比例，-2..2）                                                     | dy: 0.04 / 0.10 / 0.22                            | fade      | 过渡 / 重播           |
+| `scaleFade` | 淡入 + 缩放                  | `scale`（0.5..1.0）                                                            | 0.96 / 0.90 / 0.80                                | fade      | 过渡 / 重播           |
+| `sizeFade`  | 高度收缩 + 淡出              | 无                                                                             | 相同                                              | fade      | 过渡 / 重播           |
+| `split`     | 撕开：沿过中心直线分两半分开 | `angle`（-180..180）/ `gap`（0..1.5）/ `spin`（0..1），只用退出事件            | gap: 0.06 / 0.12 / 0.24，spin: 0.02 / 0.04 / 0.08 | sizeFade  | 过渡                  |
+| `shatter`   | 粉碎：位图切片飞散、旋转淡出 | `cols`（2..8）/ `rows`（2..6）/ `spread`（0..4）/ `spin`（0..3），只用退出事件 | 3×2 / 5×3 / 8×4，spread 0.6 / 1.0 / 1.5           | dissolve  | 过渡                  |
+| `dissolve`  | 溶解：按固定随机顺序逐格消失 | `cols`（2..16）/ `rows`（2..12）                                               | 6×4 / 8×6 / 12×8                                  | sizeFade  | 过渡 / 重播           |
+| `shake`     | 横向衰减抖动                 | `amplitude`（0..0.2，宽度比例）                                                | 0.015 / 0.035 / 0.06                              | fade      | 重播（仅 submitFail） |
+| `fill`      | 进度填充：按进度改变宽度     | 无                                                                             | 相同                                              | fill      | progress              |
+| `runner`    | 小人跑：进度头部画像素小人   | `bounce`（0..1）                                                               | 0.4 / 0.7 / 1.0                                   | fill      | progress              |
+| `blocks`    | 分段填充：按进度逐块点亮     | `cols`（4..24）                                                                | 8 / 12 / 16                                       | fill      | progress              |
+| `press`     | 按压：0→1 轻微缩小           | `scale`（0.85..1.0）                                                           | 0.985 / 0.97 / 0.94                               | press     | state                 |
+| `squish`    | 压扁：横宽纵矮               | `stretch`（0..0.25）                                                           | 0.06 / 0.12 / 0.20                                | press     | state                 |
+| `sink`      | 下沉：向下位移 + 轻微缩小    | `depth`（0..0.15）                                                             | 0.02 / 0.05 / 0.08                                | press     | state                 |
+| `lift`      | 抬起：0→1 轻微放大           | `scale`（1.0..1.25）                                                           | 1.02 / 1.04 / 1.08                                | lift      | gesture               |
+| `tilt`      | 倾斜抬起：放大 + 倾斜        | `angle`（0..15）/ `scale`（1..1.15）                                           | 2°+1.02 / 4°+1.04 / 7°+1.07                       | lift      | gesture               |
+| `hover`     | 上浮抬起：放大 + 上移        | `rise`（0..0.25）/ `scale`（1..1.15）                                          | 0.02+1.02 / 0.05+1.04 / 0.09+1.06                 | lift      | gesture               |
+| `starfield` | 背景星点闪烁 / 漂移          | 无（参数读 `backgroundMotion`）                                                | —                                                 | none      | ambient               |
+| `rain`      | 背景像素雨滴下落             | 无（参数读 `backgroundMotion`）                                                | —                                                 | starfield | ambient               |
+| `bubbles`   | 背景光点上浮                 | 无（参数读 `backgroundMotion`）                                                | —                                                 | starfield | ambient               |
+| `pop`       | 原地回弹一下（首尾保持完整） | `scale`（0..0.3）                                                              | 0.04 / 0.08 / 0.14                                | fade      | replay                |
+| `none`      | 无动画（仅装饰事件）         | 无                                                                             | —                                                 | none      | 全部                  |
 
 - 别名：`slide` → `slideFade`、`scale` → `scaleFade`、`size` → `sizeFade`、
-  `tear` → `split`、`progressFill` → `fill`、`stars` → `starfield`
+  `tear` → `split`、`progressFill` → `fill`、`stars` → `starfield`、
+  `progressRunner` → `runner`、`progressBlocks` → `blocks`
+- 每个效果声明 `motionEffectDrivers`（可服务的驱动类型）；事件白名单只能包含匹配
+  该事件驱动的效果，并由单元测试强制校验
 - `params` 只接受当前效果白名单里的字段，其余静默忽略；数值越界会被夹到安全范围，
   整数参数（`cols` / `rows`）四舍五入
-- 写了 `params` 时先取对应档位档位的默认参数，再用事件 `defaultParams` 与主题
+- 写了 `params` 时先取对应档位的默认参数，再用事件 `defaultParams` 与主题
   `params` 覆盖
 - 每个效果声明降级目标（`MotionEffectKind.fallback`）。`shatter` 抓取位图失败
   或尚未完成时会自动退回淡出；`split` / `dissolve` 是纯裁剪与 widget 复制，无额外资源
@@ -202,7 +229,7 @@ App 时旧版忽略该段。
 - 设置 → UI 动画 →「动画预览」：
   - 顶部（标题、选项、示例、摘要、慢速 0.5×）固定在页面上方，不随列表滚动；
     只有下方事件列表滚动。减少动画开启时仍显示提示
-  - 顶部两个选项都列出全部 20 个事件；事件行不显示左侧播放图标，动画库行右侧箭头
+  - 顶部两个选项都列出全部 23 个事件；事件行不显示左侧播放图标，动画库行右侧箭头
     收起时向右、展开后向下
   - **当前主题**：每个事件只显示当前生效的那一条配方；点击按实际效果、档位与参数
     播放一次。被当前主题 `motionEffects` 显式覆盖的事件标「主题覆盖」
@@ -228,21 +255,23 @@ App 时旧版忽略该段。
 ## 9. 测试
 
 - `test/media/motion_recipe_test.dart`：默认配方、配方字段解析（含旧 `preset` 兼容导入并导出为 `tier`）、语义事件 `none`
-  拒绝、装饰事件 `none` 允许、事件效果白名单与越界夹取、白名单外效果回落、进度 /
-  按压 / 抬起 / 星点档位、步进量化、`extends` 合并、像素主题 8 帧、降级目标、
-  20 个事件词表全部接入与白名单完整性
+  拒绝、装饰事件 `none` 允许、事件效果白名单与驱动能力匹配、进出 / 反馈白名单收紧、
+  白名单外效果回落、全部效果档位与参数夹取、步进量化、`extends` 合并、像素主题
+  8 帧、降级目标、23 个事件词表全部接入与白名单完整性
 - `test/widgets/motion_runtime_test.dart`：`pixelRoute` 读取进出配方与时长、
   减少动画时长归零、`PixelMotionExit` 退场与立即完成、`MotionReplay` 重播、
-  动作表读取 `sheetOpen` / `sheetClose` 配方、新效果渲染、轻提示进入与自动消失、
-  进度条按 `progressUpdate` 配方过渡与减少动画跳转、按钮按压 `buttonPress` 配方、
+  动作表读取 `sheetOpen` / `sheetClose` 配方、全部效果渲染、撕开 / 粉碎方向、
+  轻提示进入与自动消失、进度条按 `progressUpdate` 配方过渡与减少动画跳转、
+  按钮按压 `buttonPress` 配方、勾选 `selectionToggle` 回弹、环境背景雨滴 / 光点、
   倍速换算
 - `test/widgets/bookmarks_motion_test.dart`：书签加入按 `itemAdded` 入场、删除按
   `itemRemoved` 退场、回收站永久删除退场
-- `test/widgets/motion_preview_test.dart`：当前主题列出全部 20 个事件并标出主题
+- `test/widgets/motion_preview_test.dart`：当前主题列出全部 23 个事件并标出主题
   覆盖；顶部标题 / 示例 / 慢速固定只有事件列表滚动；动画库删除提示文案、无左侧
   图标、右侧箭头随展开切换、档位在效果上方且三档同行、效果两列排布、切换效果 /
-  档位 / 事件并试播、收起；进度条白名单只显示 `fill`、按钮只显示 `press`、背景只
-  显示 `starfield`；减少动画时不播放但仍可展开与切换选项
+  档位 / 事件并试播、收起；进度条只显示 `fill` / `runner` / `blocks`、按钮只显示
+  `press` / `squish` / `sink`、背景只显示 `starfield` / `rain` / `bubbles`、拖拽
+  抬起与新增事件按白名单展示；减少动画时不播放但仍可展开与切换选项
 - `test/widgets/settings_page_test.dart`：UI 动画小节位置在「外观」上方、减少动画
   开关与恢复跟随系统、动画预览打开与试播事件
 - `test/media/theme_controller_test.dart`：`reduceMotion` 持久化与恢复跟随系统、

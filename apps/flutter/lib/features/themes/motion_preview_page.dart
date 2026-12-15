@@ -186,7 +186,9 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
       MotionEffectKind.fade ||
       MotionEffectKind.sizeFade ||
       MotionEffectKind.fill ||
-      MotionEffectKind.starfield => '',
+      MotionEffectKind.starfield ||
+      MotionEffectKind.rain ||
+      MotionEffectKind.bubbles => '',
       MotionEffectKind.slideFade => 'dx ${n('dx')} · dy ${n('dy', 0.02)}',
       MotionEffectKind.scaleFade => 'scale ${n('scale', 0.98)}',
       MotionEffectKind.split =>
@@ -199,6 +201,15 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
       MotionEffectKind.shake => 'amplitude ${n('amplitude', 0.035)}',
       MotionEffectKind.press => 'scale ${n('scale', 0.97)}',
       MotionEffectKind.lift => 'scale ${n('scale', 1.04)}',
+      MotionEffectKind.runner => 'bounce ${n('bounce', 0.7)}',
+      MotionEffectKind.blocks => 'cols ${recipe.param('cols', 12).round()}',
+      MotionEffectKind.squish => 'stretch ${n('stretch', 0.12)}',
+      MotionEffectKind.sink => 'depth ${n('depth', 0.05)}',
+      MotionEffectKind.tilt =>
+        'angle ${n('angle', 4)} · scale ${n('scale', 1.04)}',
+      MotionEffectKind.hover =>
+        'rise ${n('rise', 0.05)} · scale ${n('scale', 1.04)}',
+      MotionEffectKind.pop => 'scale ${n('scale', 0.08)}',
     };
   }
 
@@ -224,13 +235,19 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
 
   Widget _genericStage(ThemeTokens t, MotionRecipe recipe) {
     return PixelPanel(
-      child: PixelListRow(
-        icon: t.icons.animation,
-        iconColor: t.colors.accent,
-        title: '示例条目',
-        subtitle:
-            '${recipe.event.label} · ${recipe.effect.label} · '
-            '${recipe.tier.label}',
+      child: SizedBox(
+        height: t.metrics.buttonHeight * 2,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: PixelListRow(
+            icon: t.icons.animation,
+            iconColor: t.colors.accent,
+            title: '示例条目',
+            subtitle:
+                '${recipe.event.label} · ${recipe.effect.label} · '
+                '${recipe.tier.label}',
+          ),
+        ),
       ),
     );
   }
@@ -255,7 +272,10 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
   }
 
   Widget _ambientStage(ThemeTokens t, MotionRecipe recipe) {
-    final enabled = recipe.effect == MotionEffectKind.starfield;
+    final enabled =
+        recipe.effect != MotionEffectKind.none &&
+        (motionEffectDrivers[recipe.effect]?.contains(MotionDriver.ambient) ??
+            false);
     final motion =
         t.backgroundMotion ??
         AppBackdropMotion(
@@ -286,8 +306,9 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
             SizedBox(
               height: t.metrics.historyThumb,
               child: ClipRect(
-                child: PixelStarfield(
+                child: PixelAmbientBackdrop(
                   key: ValueKey<int>(motion.seed),
+                  effect: recipe.effect,
                   motion: motion,
                 ),
               ),

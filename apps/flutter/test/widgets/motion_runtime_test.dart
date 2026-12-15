@@ -187,13 +187,9 @@ void main() {
     expect(find.text('确定'), findsOneWidget);
   });
 
-  testWidgets('新效果渲染不抛异常：撕开 / 粉碎 / 溶解 / 抖动', (tester) async {
-    for (final effect in [
-      MotionEffectKind.split,
-      MotionEffectKind.shatter,
-      MotionEffectKind.dissolve,
-      MotionEffectKind.shake,
-    ]) {
+  testWidgets('全部效果渲染不抛异常', (tester) async {
+    for (final effect in MotionEffectKind.values) {
+      if (effect == MotionEffectKind.none) continue;
       final recipe = MotionRecipe(
         event: MotionEvent.itemRemoved,
         effect: effect,
@@ -398,6 +394,128 @@ void main() {
       ),
     );
     expect(find.byType(MotionPress), findsOneWidget);
+  });
+
+  testWidgets('撕开 / 粉碎进度方向：1 完整，0 消失', (tester) async {
+    for (final effect in [MotionEffectKind.split, MotionEffectKind.shatter]) {
+      final recipe = MotionRecipe(
+        event: MotionEvent.pageExit,
+        effect: effect,
+        tier: MotionTier.standard,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.linear,
+        params: motionTierParams(effect, MotionTier.standard),
+      );
+      Future<void> pumpAt(double value) async {
+        await tester.pumpWidget(
+          AppThemeScope(
+            theme: const DeepseekLightTheme(),
+            child: MaterialApp(
+              home: Scaffold(
+                body: buildMotionEffect(
+                  recipe,
+                  value,
+                  const SizedBox(width: 120, height: 48, child: Text('块')),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await pumpAt(1);
+      expect(find.text('块'), findsWidgets);
+      if (effect == MotionEffectKind.split) {
+        expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1);
+      } else {
+        expect(find.byType(Opacity), findsNothing);
+      }
+
+      await pumpAt(0);
+      if (effect == MotionEffectKind.split) {
+        expect(tester.widget<Opacity>(find.byType(Opacity).first).opacity, 0);
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('勾选切换走 selectionToggle 的 pop 回弹', (tester) async {
+    var checked = false;
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: const DeepseekLightTheme(),
+        child: MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => PixelCheckbox(
+                checked: checked,
+                label: '选项',
+                onChanged: (value) => setState(() => checked = value),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is MotionReplay &&
+            widget.event == MotionEvent.selectionToggle,
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('选项'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    Transform scaled() => tester.widget<Transform>(
+      find.descendant(
+        of: find.byType(PixelCheckbox),
+        matching: find.byType(Transform),
+      ),
+    );
+    expect(scaled().transform.storage[0], greaterThan(1));
+    await tester.pumpAndSettle();
+    expect(scaled().transform.storage[0], closeTo(1, 1e-6));
+  });
+
+  testWidgets('backgroundAmbient 可切换雨滴与光点效果', (tester) async {
+    for (final entry in {
+      MotionEffectKind.rain: PixelRain,
+      MotionEffectKind.bubbles: PixelBubbles,
+    }.entries) {
+      final palette = ThemePalette.fromJson({
+        'id': 'ambient-${entry.key.key}',
+        'name': '环境',
+        'format': 'toolbox-theme',
+        'backgroundMotion': {
+          'stars': 24,
+          'colors': ['#FFFFFF', '#5CF8FF'],
+        },
+        'motionEffects': {
+          'backgroundAmbient': {'effect': entry.key.key},
+        },
+      }, base: const DeepseekLightTheme().palette)!;
+      await tester.pumpWidget(
+        MotionScope(
+          reduceMotion: true,
+          child: AppThemeScope(
+            theme: PaletteTheme(palette),
+            child: const MaterialApp(
+              home: Scaffold(
+                body: Stack(
+                  fit: StackFit.expand,
+                  children: [CheckerBackground()],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(entry.value), findsOneWidget);
+    }
   });
 
   test('倍速换算：半速时长翻倍，减少动画为 0', () {

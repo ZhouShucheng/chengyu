@@ -38,6 +38,13 @@ void main() {
           widget is MotionReplay && widget.event == MotionEvent.itemAdded,
     );
     expect(itemAddedReplay(), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is MotionReplay && widget.event == MotionEvent.reorderSettle,
+      ),
+      findsOneWidget,
+    );
     await tester.pumpAndSettle();
     expect(itemAddedReplay(), findsNothing);
     expect(find.text('新书签'), findsOneWidget);

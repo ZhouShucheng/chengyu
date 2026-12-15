@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'pixel_icon.dart';
 
+import '../motion/effects/motion_effect.dart';
+import '../motion/events/motion_event.dart';
 import '../motion/runtime/motion_press.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
@@ -89,24 +91,28 @@ class PixelSegmented extends StatelessWidget {
                           ),
                         )
                       : null,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      PixelIcon(
-                        options[index].icon,
-                        size: t.metrics.iconSmall,
-                        color: index == selected
-                            ? t.colors.text
-                            : t.colors.icon,
-                      ),
-                      SizedBox(width: t.metrics.iconGap),
-                      Text(
-                        options[index].label,
-                        style: index == selected
-                            ? t.type.body.copyWith(color: t.colors.text)
-                            : t.type.body.copyWith(color: t.colors.label),
-                      ),
-                    ],
+                  child: MotionReplay(
+                    event: MotionEvent.selectionToggle,
+                    trigger: index == selected,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        PixelIcon(
+                          options[index].icon,
+                          size: t.metrics.iconSmall,
+                          color: index == selected
+                              ? t.colors.text
+                              : t.colors.icon,
+                        ),
+                        SizedBox(width: t.metrics.iconGap),
+                        Text(
+                          options[index].label,
+                          style: index == selected
+                              ? t.type.body.copyWith(color: t.colors.text)
+                              : t.type.body.copyWith(color: t.colors.label),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -215,30 +221,34 @@ class PixelCheckbox extends StatelessWidget {
       child: Row(
         mainAxisSize: expandLabel ? MainAxisSize.max : MainAxisSize.min,
         children: [
-          Container(
-            width: t.metrics.icon,
-            height: t.metrics.icon,
-            decoration: BoxDecoration(
-              borderRadius: t.metrics.borderRadiusScaled(0.3),
-              color: active ? t.colors.accent : Colors.transparent,
-              border: Border.all(
-                color: active ? t.colors.accent : t.colors.frame,
-                width: t.metrics.border,
+          MotionReplay(
+            event: MotionEvent.selectionToggle,
+            trigger: (checked: checked, partial: partial),
+            child: Container(
+              width: t.metrics.icon,
+              height: t.metrics.icon,
+              decoration: BoxDecoration(
+                borderRadius: t.metrics.borderRadiusScaled(0.3),
+                color: active ? t.colors.accent : Colors.transparent,
+                border: Border.all(
+                  color: active ? t.colors.accent : t.colors.frame,
+                  width: t.metrics.border,
+                ),
               ),
+              child: checked
+                  ? PixelIcon(
+                      t.icons.check,
+                      size: t.metrics.iconSmall,
+                      color: t.colors.onAccent,
+                    )
+                  : partial
+                  ? PixelIcon(
+                      t.icons.remove,
+                      size: t.metrics.iconSmall,
+                      color: t.colors.onAccent,
+                    )
+                  : null,
             ),
-            child: checked
-                ? PixelIcon(
-                    t.icons.check,
-                    size: t.metrics.iconSmall,
-                    color: t.colors.onAccent,
-                  )
-                : partial
-                ? PixelIcon(
-                    t.icons.remove,
-                    size: t.metrics.iconSmall,
-                    color: t.colors.onAccent,
-                  )
-                : null,
           ),
           if (label != null && label!.isNotEmpty) ...[
             SizedBox(width: t.metrics.md - 2),

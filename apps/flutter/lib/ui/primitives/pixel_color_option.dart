@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion/effects/motion_effect.dart';
+import '../motion/events/motion_event.dart';
 import '../theme/app_theme.dart';
 import 'pixel_icon.dart';
 
@@ -31,47 +33,51 @@ class PixelColorOption extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: t.metrics.buttonHeight,
-              height: t.metrics.buttonHeight,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: selected ? t.colors.text : t.colors.frame,
-                          width: selected
-                              ? t.metrics.border + 1
-                              : t.metrics.border,
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (selected)
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
+            MotionReplay(
+              event: MotionEvent.selectionToggle,
+              trigger: selected,
+              child: SizedBox(
+                width: t.metrics.buttonHeight,
+                height: t.metrics.buttonHeight,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
                       child: Container(
-                        padding: EdgeInsets.all(t.metrics.xs / 2),
                         decoration: BoxDecoration(
-                          color: t.colors.panel,
+                          color: color,
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: t.colors.frame,
-                            width: t.metrics.border,
+                            color: selected ? t.colors.text : t.colors.frame,
+                            width: selected
+                                ? t.metrics.border + 1
+                                : t.metrics.border,
                           ),
-                        ),
-                        child: PixelIcon(
-                          t.icons.check,
-                          size: t.metrics.iconSmall - 2,
-                          color: t.colors.text,
                         ),
                       ),
                     ),
-                ],
+                    if (selected)
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: EdgeInsets.all(t.metrics.xs / 2),
+                          decoration: BoxDecoration(
+                            color: t.colors.panel,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: t.colors.frame,
+                              width: t.metrics.border,
+                            ),
+                          ),
+                          child: PixelIcon(
+                            t.icons.check,
+                            size: t.metrics.iconSmall - 2,
+                            color: t.colors.text,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
             SizedBox(height: t.metrics.xs),

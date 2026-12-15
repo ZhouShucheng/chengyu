@@ -1,3 +1,5 @@
+import '../events/motion_driver.dart';
+
 /// 效果词表：主题能选、能调参数，不能注入新代码。
 ///
 /// 效果实现、档位与参数夹取集中在 `lib/ui/motion/effects/`；
@@ -15,7 +17,16 @@ enum MotionEffectKind {
   fill('fill', '进度填充'),
   press('press', '按压'),
   lift('lift', '抬起'),
-  starfield('starfield', '星点');
+  starfield('starfield', '星点'),
+  runner('runner', '小人跑'),
+  blocks('blocks', '分段填充'),
+  squish('squish', '压扁'),
+  sink('sink', '下沉'),
+  tilt('tilt', '倾斜'),
+  hover('hover', '上浮'),
+  rain('rain', '雨滴'),
+  bubbles('bubbles', '光点'),
+  pop('pop', '回弹');
 
   const MotionEffectKind(this.key, this.label);
 
@@ -37,6 +48,15 @@ enum MotionEffectKind {
     MotionEffectKind.press => MotionEffectKind.press,
     MotionEffectKind.lift => MotionEffectKind.lift,
     MotionEffectKind.starfield => MotionEffectKind.none,
+    MotionEffectKind.runner => MotionEffectKind.fill,
+    MotionEffectKind.blocks => MotionEffectKind.fill,
+    MotionEffectKind.squish => MotionEffectKind.press,
+    MotionEffectKind.sink => MotionEffectKind.press,
+    MotionEffectKind.tilt => MotionEffectKind.lift,
+    MotionEffectKind.hover => MotionEffectKind.lift,
+    MotionEffectKind.rain => MotionEffectKind.starfield,
+    MotionEffectKind.bubbles => MotionEffectKind.starfield,
+    MotionEffectKind.pop => MotionEffectKind.fade,
   };
 
   static MotionEffectKind? parse(String name) => switch (name.trim()) {
@@ -53,11 +73,82 @@ enum MotionEffectKind {
     'press' => MotionEffectKind.press,
     'lift' => MotionEffectKind.lift,
     'starfield' || 'stars' => MotionEffectKind.starfield,
+    'runner' || 'progressRunner' => MotionEffectKind.runner,
+    'blocks' || 'progressBlocks' => MotionEffectKind.blocks,
+    'squish' => MotionEffectKind.squish,
+    'sink' => MotionEffectKind.sink,
+    'tilt' => MotionEffectKind.tilt,
+    'hover' => MotionEffectKind.hover,
+    'rain' => MotionEffectKind.rain,
+    'bubbles' => MotionEffectKind.bubbles,
+    'pop' => MotionEffectKind.pop,
     _ => null,
   };
 }
 
-/// 效果档位档位：软 / 标准 / 强硬。
+/// 每个效果支持的驱动类型；事件白名单只能包含与事件驱动匹配的效果。
+const Map<MotionEffectKind, Set<MotionDriver>> motionEffectDrivers = {
+  MotionEffectKind.none: {
+    MotionDriver.enter,
+    MotionDriver.exit,
+    MotionDriver.replay,
+    MotionDriver.state,
+    MotionDriver.progress,
+    MotionDriver.ambient,
+    MotionDriver.gesture,
+  },
+  MotionEffectKind.fade: {
+    MotionDriver.enter,
+    MotionDriver.exit,
+    MotionDriver.replay,
+  },
+  MotionEffectKind.slideFade: {
+    MotionDriver.enter,
+    MotionDriver.exit,
+    MotionDriver.replay,
+  },
+  MotionEffectKind.scaleFade: {
+    MotionDriver.enter,
+    MotionDriver.exit,
+    MotionDriver.replay,
+  },
+  MotionEffectKind.sizeFade: {
+    MotionDriver.enter,
+    MotionDriver.exit,
+    MotionDriver.replay,
+  },
+  MotionEffectKind.split: {
+    MotionDriver.enter,
+    MotionDriver.exit,
+    MotionDriver.replay,
+  },
+  MotionEffectKind.shatter: {
+    MotionDriver.enter,
+    MotionDriver.exit,
+    MotionDriver.replay,
+  },
+  MotionEffectKind.dissolve: {
+    MotionDriver.enter,
+    MotionDriver.exit,
+    MotionDriver.replay,
+  },
+  MotionEffectKind.shake: {MotionDriver.replay},
+  MotionEffectKind.fill: {MotionDriver.progress},
+  MotionEffectKind.press: {MotionDriver.state},
+  MotionEffectKind.lift: {MotionDriver.gesture},
+  MotionEffectKind.starfield: {MotionDriver.ambient},
+  MotionEffectKind.runner: {MotionDriver.progress},
+  MotionEffectKind.blocks: {MotionDriver.progress},
+  MotionEffectKind.squish: {MotionDriver.state},
+  MotionEffectKind.sink: {MotionDriver.state},
+  MotionEffectKind.tilt: {MotionDriver.gesture},
+  MotionEffectKind.hover: {MotionDriver.gesture},
+  MotionEffectKind.rain: {MotionDriver.ambient},
+  MotionEffectKind.bubbles: {MotionDriver.ambient},
+  MotionEffectKind.pop: {MotionDriver.replay},
+};
+
+/// 效果预设档位：软 / 标准 / 强硬。
 enum MotionTier {
   soft('soft', '柔和'),
   standard('default', '标准'),
@@ -91,24 +182,33 @@ const Map<MotionEffectKind, Set<String>> motionEffectParams = {
   MotionEffectKind.press: {'scale'},
   MotionEffectKind.lift: {'scale'},
   MotionEffectKind.starfield: <String>{},
+  MotionEffectKind.runner: {'bounce'},
+  MotionEffectKind.blocks: {'cols'},
+  MotionEffectKind.squish: {'stretch'},
+  MotionEffectKind.sink: {'depth'},
+  MotionEffectKind.tilt: {'angle', 'scale'},
+  MotionEffectKind.hover: {'rise', 'scale'},
+  MotionEffectKind.rain: <String>{},
+  MotionEffectKind.bubbles: <String>{},
+  MotionEffectKind.pop: {'scale'},
 };
 
-/// 档位档位对应的默认参数；`params` 只覆盖白名单里的字段。
+/// 档位对应的默认参数；`params` 只覆盖白名单里的字段。
 Map<String, double> motionTierParams(MotionEffectKind effect, MotionTier tier) {
   return switch (effect) {
     MotionEffectKind.slideFade => {
       'dx': 0,
       'dy': switch (tier) {
-        MotionTier.soft => 0.012,
-        MotionTier.standard => 0.02,
-        MotionTier.strong => 0.06,
+        MotionTier.soft => 0.04,
+        MotionTier.standard => 0.10,
+        MotionTier.strong => 0.22,
       },
     },
     MotionEffectKind.scaleFade => {
       'scale': switch (tier) {
-        MotionTier.soft => 0.99,
-        MotionTier.standard => 0.98,
-        MotionTier.strong => 0.93,
+        MotionTier.soft => 0.96,
+        MotionTier.standard => 0.90,
+        MotionTier.strong => 0.80,
       },
     },
     MotionEffectKind.split => {
@@ -179,6 +279,65 @@ Map<String, double> motionTierParams(MotionEffectKind effect, MotionTier tier) {
         MotionTier.strong => 1.08,
       },
     },
+    MotionEffectKind.runner => {
+      'bounce': switch (tier) {
+        MotionTier.soft => 0.4,
+        MotionTier.standard => 0.7,
+        MotionTier.strong => 1.0,
+      },
+    },
+    MotionEffectKind.blocks => {
+      'cols': switch (tier) {
+        MotionTier.soft => 8,
+        MotionTier.standard => 12,
+        MotionTier.strong => 16,
+      },
+    },
+    MotionEffectKind.squish => {
+      'stretch': switch (tier) {
+        MotionTier.soft => 0.06,
+        MotionTier.standard => 0.12,
+        MotionTier.strong => 0.20,
+      },
+    },
+    MotionEffectKind.sink => {
+      'depth': switch (tier) {
+        MotionTier.soft => 0.02,
+        MotionTier.standard => 0.05,
+        MotionTier.strong => 0.08,
+      },
+    },
+    MotionEffectKind.tilt => {
+      'angle': switch (tier) {
+        MotionTier.soft => 2,
+        MotionTier.standard => 4,
+        MotionTier.strong => 7,
+      },
+      'scale': switch (tier) {
+        MotionTier.soft => 1.02,
+        MotionTier.standard => 1.04,
+        MotionTier.strong => 1.07,
+      },
+    },
+    MotionEffectKind.hover => {
+      'rise': switch (tier) {
+        MotionTier.soft => 0.02,
+        MotionTier.standard => 0.05,
+        MotionTier.strong => 0.09,
+      },
+      'scale': switch (tier) {
+        MotionTier.soft => 1.02,
+        MotionTier.standard => 1.04,
+        MotionTier.strong => 1.06,
+      },
+    },
+    MotionEffectKind.pop => {
+      'scale': switch (tier) {
+        MotionTier.soft => 0.04,
+        MotionTier.standard => 0.08,
+        MotionTier.strong => 0.14,
+      },
+    },
     _ => const <String, double>{},
   };
 }
@@ -221,11 +380,29 @@ void clampMotionParams(MotionEffectKind effect, Map<String, double> params) {
       clamp('scale', 0.85, 1.0);
     case MotionEffectKind.lift:
       clamp('scale', 1.0, 1.25);
+    case MotionEffectKind.runner:
+      clamp('bounce', 0, 1);
+    case MotionEffectKind.blocks:
+      params['cols'] = clamp('cols', 4, 24).roundToDouble();
+    case MotionEffectKind.squish:
+      clamp('stretch', 0, 0.25);
+    case MotionEffectKind.sink:
+      clamp('depth', 0, 0.15);
+    case MotionEffectKind.tilt:
+      clamp('angle', 0, 15);
+      clamp('scale', 1.0, 1.15);
+    case MotionEffectKind.hover:
+      clamp('rise', 0, 0.25);
+      clamp('scale', 1.0, 1.15);
+    case MotionEffectKind.pop:
+      clamp('scale', 0, 0.3);
     case MotionEffectKind.none:
     case MotionEffectKind.fade:
     case MotionEffectKind.sizeFade:
     case MotionEffectKind.fill:
     case MotionEffectKind.starfield:
+    case MotionEffectKind.rain:
+    case MotionEffectKind.bubbles:
       break;
   }
 }

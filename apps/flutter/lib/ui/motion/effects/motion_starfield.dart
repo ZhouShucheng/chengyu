@@ -5,34 +5,133 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
 import '../runtime/motion_scope.dart';
+import 'motion_effect_kind.dart';
+
+/// 按 `backgroundAmbient` 配方效果渲染环境背景层（星点 / 雨滴 / 光点）。
+class PixelAmbientBackdrop extends StatelessWidget {
+  const PixelAmbientBackdrop({
+    super.key,
+    required this.effect,
+    required this.motion,
+  });
+
+  final MotionEffectKind effect;
+  final AppBackdropMotion motion;
+
+  @override
+  Widget build(BuildContext context) {
+    return switch (effect) {
+      MotionEffectKind.starfield => PixelStarfield(
+        key: ValueKey<String>('starfield-${motion.seed}'),
+        motion: motion,
+      ),
+      MotionEffectKind.rain => PixelRain(
+        key: ValueKey<String>('rain-${motion.seed}'),
+        motion: motion,
+      ),
+      MotionEffectKind.bubbles => PixelBubbles(
+        key: ValueKey<String>('bubbles-${motion.seed}'),
+        motion: motion,
+      ),
+      _ => const SizedBox.shrink(),
+    };
+  }
+}
 
 /// 主题背景的星点动效：位置、颜色、大小全部来自 [AppBackdropMotion]。
 ///
 /// 由 `backgroundAmbient` 事件配方的星点效果启用，参数来自主题的
 /// `backgroundMotion`；开启减少动画或系统关闭动画时保持静态星点。
-class PixelStarfield extends StatefulWidget {
+class PixelStarfield extends StatelessWidget {
   const PixelStarfield({super.key, required this.motion});
 
   final AppBackdropMotion motion;
 
   @override
-  State<PixelStarfield> createState() => _PixelStarfieldState();
+  Widget build(BuildContext context) {
+    return _AmbientLayer(
+      motion: motion,
+      painterBuilder: (particles, motion, time, reduceMotion) =>
+          _StarfieldPainter(
+            stars: particles,
+            motion: motion,
+            time: time,
+            reduceMotion: reduceMotion,
+          ),
+    );
+  }
 }
 
-class _PixelStarfieldState extends State<PixelStarfield>
+/// 背景雨滴：细线从上方落下，参数复用 [AppBackdropMotion]。
+class PixelRain extends StatelessWidget {
+  const PixelRain({super.key, required this.motion});
+
+  final AppBackdropMotion motion;
+
+  @override
+  Widget build(BuildContext context) {
+    return _AmbientLayer(
+      motion: motion,
+      painterBuilder: (particles, motion, time, reduceMotion) => _RainPainter(
+        drops: particles,
+        motion: motion,
+        time: time,
+        reduceMotion: reduceMotion,
+      ),
+    );
+  }
+}
+
+/// 背景光点上浮：圆点缓慢上升并轻微摆动，参数复用 [AppBackdropMotion]。
+class PixelBubbles extends StatelessWidget {
+  const PixelBubbles({super.key, required this.motion});
+
+  final AppBackdropMotion motion;
+
+  @override
+  Widget build(BuildContext context) {
+    return _AmbientLayer(
+      motion: motion,
+      painterBuilder: (particles, motion, time, reduceMotion) =>
+          _BubblesPainter(
+            bubbles: particles,
+            motion: motion,
+            time: time,
+            reduceMotion: reduceMotion,
+          ),
+    );
+  }
+}
+
+/// 共享的粒子驱动层：单调时间轴、减少动画静止与种子刷新。
+class _AmbientLayer extends StatefulWidget {
+  const _AmbientLayer({required this.motion, required this.painterBuilder});
+
+  final AppBackdropMotion motion;
+  final CustomPainter Function(
+    List<_Star> particles,
+    AppBackdropMotion motion,
+    ValueNotifier<double> time,
+    bool reduceMotion,
+  )
+  painterBuilder;
+
+  @override
+  State<_AmbientLayer> createState() => _AmbientLayerState();
+}
+
+class _AmbientLayerState extends State<_AmbientLayer>
     with SingleTickerProviderStateMixin {
   late final Ticker _ticker;
-
-  /// 单调递增的秒数：不做周期性回零，闪烁与漂移在循环边界不会跳。
   final ValueNotifier<double> _time = ValueNotifier<double>(0);
-  late List<_Star> _stars;
+  late List<_Star> _particles;
   bool _reduceMotion = false;
   double _base = 0;
 
   @override
   void initState() {
     super.initState();
-    _stars = _seedStars(widget.motion);
+    _particles = _seedStars(widget.motion);
     _ticker = createTicker((elapsed) {
       _time.value =
           _base + elapsed.inMicroseconds / Duration.microsecondsPerSecond;
@@ -40,10 +139,10 @@ class _PixelStarfieldState extends State<PixelStarfield>
   }
 
   @override
-  void didUpdateWidget(PixelStarfield oldWidget) {
+  void didUpdateWidget(_AmbientLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.motion == widget.motion) return;
-    _stars = _seedStars(widget.motion);
+    _particles = _seedStars(widget.motion);
     if (_ticker.isActive) _ticker.stop();
     _base = 0;
     _time.value = 0;
@@ -56,7 +155,6 @@ class _PixelStarfieldState extends State<PixelStarfield>
     _reduceMotion =
         (MotionScope.maybeOf(context)?.reduceMotion ?? false) ||
         (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
-    // 首次依赖变化也必须走一次，否则 Ticker 永远不会启动。
     _syncTicker();
   }
 
@@ -84,11 +182,11 @@ class _PixelStarfieldState extends State<PixelStarfield>
       child: RepaintBoundary(
         child: CustomPaint(
           size: Size.infinite,
-          painter: _StarfieldPainter(
-            stars: _stars,
-            motion: widget.motion,
-            time: _time,
-            reduceMotion: _reduceMotion,
+          painter: widget.painterBuilder(
+            _particles,
+            widget.motion,
+            _time,
+            _reduceMotion,
           ),
         ),
       ),
@@ -197,4 +295,118 @@ class _StarfieldPainter extends CustomPainter {
       old.reduceMotion != reduceMotion ||
       old.motion != motion ||
       old.stars != stars;
+}
+
+class _RainPainter extends CustomPainter {
+  _RainPainter({
+    required this.drops,
+    required this.motion,
+    required this.time,
+    required this.reduceMotion,
+  }) : super(repaint: time);
+
+  final List<_Star> drops;
+  final AppBackdropMotion motion;
+  final ValueNotifier<double> time;
+  final bool reduceMotion;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final progress = reduceMotion ? 0.0 : time.value * motion.speed;
+    final paint = Paint()..strokeCap = StrokeCap.butt;
+
+    for (final drop in drops) {
+      final fall = progress * (0.35 + drop.driftRate * 0.5) / 3;
+      var y = drop.y + fall;
+      y -= y.floorToDouble();
+      final x = drop.x * size.width;
+      final top = y * size.height;
+      final length =
+          size.height * 0.025 * (0.6 + drop.size / (motion.maxSize + 0.1));
+      var alpha = drop.alpha;
+      if (!reduceMotion) {
+        alpha *=
+            0.7 +
+            0.3 *
+                math.sin(
+                  (drop.phase + progress * drop.twinkleRate / 3) * 2 * math.pi,
+                );
+      }
+      if (alpha <= 0.015) continue;
+      final color = motion.colors[drop.color];
+      paint
+        ..color = color.withValues(alpha: alpha.clamp(0.0, 1.0))
+        ..strokeWidth = math.max(1.0, drop.size * 0.45)
+        ..isAntiAlias = false;
+      canvas.drawLine(Offset(x, top), Offset(x, top + length), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RainPainter old) =>
+      old.reduceMotion != reduceMotion ||
+      old.motion != motion ||
+      old.drops != drops;
+}
+
+class _BubblesPainter extends CustomPainter {
+  _BubblesPainter({
+    required this.bubbles,
+    required this.motion,
+    required this.time,
+    required this.reduceMotion,
+  }) : super(repaint: time);
+
+  final List<_Star> bubbles;
+  final AppBackdropMotion motion;
+  final ValueNotifier<double> time;
+  final bool reduceMotion;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final progress = reduceMotion ? 0.0 : time.value * motion.speed;
+    final paint = Paint();
+    final halo = Paint();
+
+    for (final bubble in bubbles) {
+      final rise = progress * (0.25 + bubble.driftRate * 0.4) / 4;
+      var y = bubble.y - rise;
+      y -= y.floorToDouble();
+      final wobble = reduceMotion
+          ? 0.0
+          : math.sin(
+              (bubble.phase + progress * bubble.twinkleRate / 3) * 2 * math.pi,
+            );
+      final x =
+          (bubble.x + wobble * 0.012 * (1 + motion.drift * 6)) * size.width;
+      final center = Offset(x, y * size.height);
+      var alpha = bubble.alpha;
+      if (!reduceMotion) {
+        alpha *=
+            0.65 +
+            0.35 *
+                math.sin(
+                  (bubble.phase + progress * bubble.twinkleRate / 2.5) *
+                      2 *
+                      math.pi,
+                );
+      }
+      if (alpha <= 0.015) continue;
+      final color = motion.colors[bubble.color];
+      if (motion.glow > 0) {
+        halo.color = color.withValues(alpha: alpha * motion.glow * 0.22);
+        canvas.drawCircle(center, bubble.size * 2.6, halo);
+      }
+      paint.color = color.withValues(alpha: alpha.clamp(0.0, 1.0));
+      canvas.drawCircle(center, bubble.size * 0.85, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BubblesPainter old) =>
+      old.reduceMotion != reduceMotion ||
+      old.motion != motion ||
+      old.bubbles != bubbles;
 }

@@ -338,3 +338,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 展开面板改为「档位」（三项一行）在上、「动画效果」（两列）在下
 
 **后果**：界面与主题包字段都用「档位 / tier」；旧主题包无需手动修改即可导入，新导出的包统一使用 `tier`。
+
+## ADR-0022 淡入效果区分、白名单收紧与事件 / 效果扩展
+
+**背景**：`fade` / `slideFade` / `scaleFade` 标准档参数过小（位移 2%、缩放 98%），预览里几乎一样；`split` / `shatter` 的进度方向与退出流程不一致，会在关闭 / 删除时反向拼回；`shake` 被放进所有过渡事件白名单但本身不改变可见性；进度条、按钮按压、拖拽抬起、背景动效各自只有一个效果可选；选项切换、图片出现、拖拽落下还没有独立事件。
+
+**决定**：
+
+- `slideFade` 档位改为 dy 0.04 / 0.10 / 0.22，`scaleFade` 改为 0.96 / 0.90 / 0.80；预览通用示例卡片加高到 `buttonHeight * 2`
+- 效果统一方向约定：0 = 消失 / 初始，1 = 完整 / 静止；重写 `split` / `shatter` 让退出真正撕开 / 粉碎，`shatter` 不再在末帧闪回
+- 效果增加 `motionEffectDrivers` 能力声明；白名单收紧：进入事件只允许核心 5 种（fade / slideFade / scaleFade / sizeFade / dissolve），退出事件额外允许 `split` / `shatter`，`shake` 只允许 `submitFail`，`none` 只允许装饰事件与背景动效
+- 事件扩到 23 个：新增 `selectionToggle`（复选框 / 分段 / 颜色选项，白名单 pop / fade / scaleFade）、`imageReveal`（图片首帧出现，白名单 fade / scaleFade / dissolve）、`reorderSettle`（书签拖拽落位，白名单 pop / fade / scaleFade）
+- 新增 9 个效果：`runner`（像素小人跑）、`blocks`（分段填充）、`squish`（压扁）、`sink`（下沉）、`tilt`（倾斜抬起）、`hover`（上浮抬起）、`rain`（雨滴）、`bubbles`（光点）、`pop`（回弹）；环境背景层用 `PixelAmbientBackdrop` 按 `backgroundAmbient` 配方在星点 / 雨滴 / 光点间切换，参数复用 `backgroundMotion`
+
+**后果**：三种淡入实际与预览都明显不同；白名单只保留能正确表现的搭配，并扩展了稀疏事件的可选效果；新增动画事件接入时仍按驱动能力 + 白名单组织。

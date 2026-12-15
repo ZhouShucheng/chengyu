@@ -79,7 +79,50 @@ Widget buildMotionEffect(MotionRecipe recipe, double t, Widget child) {
     case MotionEffectKind.lift:
       final scale = recipe.param('scale', 1.04);
       return Transform.scale(scale: 1 + (scale - 1) * progress, child: child);
+    case MotionEffectKind.runner:
+      return _ProgressRunnerEffect(
+        recipe: recipe,
+        progress: progress,
+        child: child,
+      );
+    case MotionEffectKind.blocks:
+      return _ProgressBlocksEffect(recipe: recipe, progress: progress);
+    case MotionEffectKind.squish:
+      final stretch = recipe.param('stretch', 0.12);
+      return Transform.scale(
+        scaleX: 1 + stretch * progress,
+        scaleY: 1 - stretch * 0.8 * progress,
+        child: child,
+      );
+    case MotionEffectKind.sink:
+      final depth = recipe.param('depth', 0.05);
+      return FractionalTranslation(
+        translation: Offset(0, depth * progress),
+        child: Transform.scale(scale: 1 - depth * 0.6 * progress, child: child),
+      );
+    case MotionEffectKind.tilt:
+      final angle = recipe.param('angle', 4) * math.pi / 180;
+      final scale = recipe.param('scale', 1.04);
+      return Transform.scale(
+        scale: 1 + (scale - 1) * progress,
+        child: Transform.rotate(angle: angle * progress, child: child),
+      );
+    case MotionEffectKind.hover:
+      final rise = recipe.param('rise', 0.05);
+      final scale = recipe.param('scale', 1.04);
+      return FractionalTranslation(
+        translation: Offset(0, -rise * progress),
+        child: Transform.scale(scale: 1 + (scale - 1) * progress, child: child),
+      );
+    case MotionEffectKind.pop:
+      final scale = recipe.param('scale', 0.08);
+      return Transform.scale(
+        scale: 1 + scale * math.sin(progress * math.pi),
+        child: child,
+      );
     case MotionEffectKind.starfield:
+    case MotionEffectKind.rain:
+    case MotionEffectKind.bubbles:
       return child;
   }
 }
@@ -102,12 +145,14 @@ class _SplitEffect extends StatelessWidget {
     final gap = recipe.param('gap', 0.12);
     final spin = recipe.param('spin', 0.04);
     final direction = Offset(math.cos(angle), math.sin(angle));
-    final shift = direction * (gap * progress);
-    final fade = progress < 0.7 ? 1.0 : ((1 - progress) / 0.3).clamp(0.0, 1.0);
+    // 约定 1 = 完整，0 = 消失；破碎程度随进度减小而增大。
+    final broken = 1 - progress;
+    final shift = direction * (gap * broken);
+    final fade = progress < 0.3 ? (progress / 0.3).clamp(0.0, 1.0) : 1.0;
 
     Widget half(bool positive) {
       return Transform.rotate(
-        angle: (positive ? 1 : -1) * spin * progress,
+        angle: (positive ? 1 : -1) * spin * broken,
         child: FractionalTranslation(
           translation: positive ? shift : -shift,
           child: ClipPath(
@@ -277,7 +322,9 @@ class _ShatterPainter extends CustomPainter {
     final cellW = size.width / cols;
     final cellH = size.height / rows;
     final longest = math.max(size.width, size.height);
-    final opacity = ((1 - progress) / 0.5).clamp(0.0, 1.0);
+    // 约定 1 = 完整，0 = 消失；越接近 0 碎片飞得越远、越透明。
+    final broken = 1 - progress;
+    final opacity = (progress / 0.5).clamp(0.0, 1.0);
     // 只借位图画笔的 alpha 通道做淡出，不引入任何界面颜色。
     final paint = Paint()
       ..color = Color.fromRGBO(255, 255, 255, opacity)
@@ -293,10 +340,9 @@ class _ShatterPainter extends CustomPainter {
         final dir = length < 0.001 ? const Offset(0, -1) : norm / length;
         final noise = _cellNoise(col, row);
         final fly =
-            dir * (spread * longest * (0.6 + 0.4 * noise) * progress) +
-            Offset(0, spread * longest * 0.3 * progress * progress);
-        final rotation =
-            spin * (noise < 0.5 ? -1 : 1) * (0.5 + noise) * progress;
+            dir * (spread * longest * (0.6 + 0.4 * noise) * broken) +
+            Offset(0, spread * longest * 0.3 * broken * broken);
+        final rotation = spin * (noise < 0.5 ? -1 : 1) * (0.5 + noise) * broken;
         final src = Rect.fromLTWH(col * cellW, row * cellH, cellW, cellH);
         final dst = Rect.fromCenter(
           center: Offset.zero,
@@ -320,6 +366,157 @@ class _ShatterPainter extends CustomPainter {
       oldDelegate.rows != rows ||
       oldDelegate.spread != spread ||
       oldDelegate.spin != spin;
+}
+
+/// 「小人跑」：进度条填充之外，在进度头部画一个像素小人。
+class _ProgressRunnerEffect extends StatelessWidget {
+  const _ProgressRunnerEffect({
+    required this.recipe,
+    required this.progress,
+    required this.child,
+  });
+
+  final MotionRecipe recipe;
+  final double progress;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.tokens.colors.text;
+    final bounce = recipe.param('bounce', 0.7);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final height = constraints.maxHeight;
+        final runnerWidth = height * 0.75;
+        final left = (width * progress - runnerWidth / 2).clamp(
+          0.0,
+          width - runnerWidth,
+        );
+        return Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: progress,
+              child: child,
+            ),
+            Positioned(
+              left: left,
+              top: 0,
+              width: runnerWidth,
+              height: height,
+              child: CustomPaint(
+                painter: _RunnerPainter(
+                  progress: progress,
+                  bounce: bounce,
+                  color: color,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _RunnerPainter extends CustomPainter {
+  _RunnerPainter({
+    required this.progress,
+    required this.bounce,
+    required this.color,
+  });
+
+  final double progress;
+  final double bounce;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final paint = Paint()
+      ..color = color
+      ..isAntiAlias = false;
+    final cellW = size.width / 4;
+    final cellH = size.height / 6;
+    final bob = math.sin(progress * math.pi * 8) * bounce * cellH * 0.25;
+    void block(int col, int row, [int cols = 1, int rows = 1]) {
+      canvas.drawRect(
+        Rect.fromLTWH(
+          col * cellW,
+          row * cellH + bob,
+          cols * cellW,
+          rows * cellH,
+        ),
+        paint,
+      );
+    }
+
+    // 简化像素小人：头、身体、摆动的四肢。
+    block(1, 0, 2, 2);
+    block(1, 2, 2, 2);
+    final step = (progress * 8).floor() % 2;
+    block(0, 2 + step);
+    block(3, 3 - step);
+    block(1, 4, 1, 2);
+    block(2, 4 + step, 1, 2 - step);
+  }
+
+  @override
+  bool shouldRepaint(_RunnerPainter old) =>
+      old.progress != progress || old.bounce != bounce || old.color != color;
+}
+
+/// 「分段填充」：把进度条切开，按进度逐块点亮。
+class _ProgressBlocksEffect extends StatelessWidget {
+  const _ProgressBlocksEffect({required this.recipe, required this.progress});
+
+  final MotionRecipe recipe;
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.tokens.colors.accent;
+    final cols = recipe.param('cols', 12).round().clamp(4, 24);
+    return CustomPaint(
+      painter: _BlocksPainter(progress: progress, cols: cols, color: color),
+      child: const SizedBox.expand(),
+    );
+  }
+}
+
+class _BlocksPainter extends CustomPainter {
+  _BlocksPainter({
+    required this.progress,
+    required this.cols,
+    required this.color,
+  });
+
+  final double progress;
+  final int cols;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final cellW = size.width / cols;
+    final gap = cellW * 0.14;
+    final blockW = cellW - gap * 2;
+    final filled = size.width * progress;
+    final paint = Paint()..color = color;
+    for (var index = 0; index < cols; index += 1) {
+      final left = index * cellW + gap;
+      final width = (filled - left).clamp(0.0, blockW);
+      if (width <= 0) continue;
+      canvas.drawRect(Rect.fromLTWH(left, 0, width, size.height), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BlocksPainter old) =>
+      old.progress != progress || old.cols != cols || old.color != color;
 }
 
 /// 「溶解」：把 child 划成格，按固定随机顺序逐格消失。

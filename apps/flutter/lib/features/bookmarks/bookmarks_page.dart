@@ -39,6 +39,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
   /// 当前文件夹上次见到的 id 集合；用来判断哪些条目是“新加入”的。
   Set<String>? _knownIds;
 
+  /// 拖拽落下后每个条目累计的落位次数：变化时触发 reorderSettle。
+  final Map<String, int> _settleTicks = {};
+
   @override
   void initState() {
     super.initState();
@@ -93,6 +96,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
       _managing = false;
       _leaving.clear();
       _entering.clear();
+      _settleTicks.clear();
       _knownIds = widget.store.childrenOf(id).map((node) => node.id).toSet();
     });
   }
@@ -333,6 +337,12 @@ class _BookmarksPageState extends State<BookmarksPage> {
         child: current,
       );
     }
+    current = MotionReplay(
+      key: ValueKey('settle-$id'),
+      event: MotionEvent.reorderSettle,
+      trigger: _settleTicks[id] ?? 0,
+      child: current,
+    );
     if (leaving) {
       current = PixelMotionExit(
         key: ValueKey('exit-$id'),
@@ -738,6 +748,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
         final ids = children.map((node) => node.id).toList(growable: true);
         final moved = ids.removeAt(oldIndex);
         ids.insert(newIndex, moved);
+        setState(() {
+          _settleTicks[moved] = (_settleTicks[moved] ?? 0) + 1;
+        });
         widget.store.setOrder(_folderId, ids);
       },
       itemBuilder: (context, index) {
