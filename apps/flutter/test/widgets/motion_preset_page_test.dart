@@ -9,48 +9,48 @@ void main() {
   Future<MotionPresetStore> pumpPage(
     WidgetTester tester, {
     Size size = const Size(390, 3000),
+    MotionPresetStore? store,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final files = _MemoryFiles();
-    final store = MotionPresetStore(files: files);
-    await store.init();
+    final actual = store ?? MotionPresetStore(files: _MemoryFiles());
+    if (store == null) await actual.init();
     await tester.pumpWidget(
       AppThemeScope(
         theme: const DeepseekLightTheme(),
-        child: MaterialApp(home: MotionPresetPage(store: store)),
+        child: MaterialApp(home: MotionPresetPage(store: actual)),
       ),
     );
     await tester.pumpAndSettle();
-    return store;
+    return actual;
   }
 
-  testWidgets('当前主题只读，自定义复制全部事件后可编辑、重命名与删除', (tester) async {
+  testWidgets('当前主题只读，自定义创建先进入草稿，保存后才生效', (tester) async {
     final store = await pumpPage(tester);
     final tokens = const DeepseekLightTheme().tokens;
     expect(find.text('自定义动画'), findsOneWidget);
     expect(find.byKey(const ValueKey('motion-preset-theme')), findsOneWidget);
     expect(find.byKey(const ValueKey('motion-preset-create')), findsOneWidget);
     expect(find.text('重命名'), findsNothing);
-    expect(find.text('删除'), findsNothing);
+    expect(find.text('保存'), findsNothing);
+    expect(find.bySemanticsLabel('编辑'), findsNothing);
 
-    PixelIcon chipIcon(Key chip, ThemeIcon icon) => tester.widget<PixelIcon>(
-      find.descendant(
+    PixelIcon? chipCheck(Key chip) {
+      final finder = find.descendant(
         of: find.byKey(chip),
         matching: find.byWidgetPredicate(
-          (widget) => widget is PixelIcon && widget.icon.data == icon.data,
+          (widget) =>
+              widget is PixelIcon &&
+              widget.icon.data == tokens.icons.check.data,
         ),
-      ),
-    );
-    expect(
-      chipIcon(
-        const ValueKey('motion-preset-theme'),
-        tokens.icons.check,
-      ).icon.data,
-      tokens.icons.check.data,
-    );
+      );
+      return finder.evaluate().isEmpty
+          ? null
+          : tester.widget<PixelIcon>(finder);
+    }
 
+    expect(chipCheck(const ValueKey('motion-preset-theme')), isNotNull);
     for (final event in MotionEvent.values) {
       expect(
         find.byKey(ValueKey('motion-preset-row-${event.key}')),
@@ -65,28 +65,26 @@ void main() {
     expect(find.text('档位'), findsNothing);
     await tester.pump(const Duration(seconds: 2));
 
+    // 新建只生成未保存草稿，保存前不会出现在 store，也不会改动全局预设。
     await tester.tap(find.byKey(const ValueKey('motion-preset-create')));
     await tester.pumpAndSettle();
-    expect(find.text('自定义动画'), findsWidgets);
     await tester.enterText(find.byType(TextField), 'Claude 经典');
     await tester.tap(find.text('创建'));
     await tester.pumpAndSettle();
-    expect(store.presets, hasLength(1));
-    expect(store.selectedCustomPreset?.name, 'Claude 经典');
+    expect(store.presets, isEmpty);
+    expect(store.followsTheme, isTrue);
     expect(find.text('Claude 经典'), findsOneWidget);
     expect(find.text('重命名'), findsOneWidget);
     expect(find.text('删除'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('motion-preset-theme')),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is PixelIcon &&
-              widget.icon.data == tokens.icons.check.data,
-        ),
-      ),
-      findsNothing,
-    );
+    expect(find.text('保存'), findsOneWidget);
+    expect(find.text('取消'), findsOneWidget);
+    expect(chipCheck(const ValueKey('motion-preset-theme')), isNull);
+    expect(chipCheck(const ValueKey('motion-preset-custom-1')), isNotNull);
+
+    // 编辑期间预设胶囊被锁住，点击不会离开草稿。
+    await tester.tap(find.byKey(const ValueKey('motion-preset-theme')));
+    await tester.pump();
+    expect(find.text('保存'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('motion-preset-row-pageEnter')));
     await tester.pump();
@@ -95,38 +93,82 @@ void main() {
     expect(find.byKey(const ValueKey('motion-effect-fade')), findsOneWidget);
     expect(find.byKey(const ValueKey('motion-effect-split')), findsNothing);
 
-    final presetId = store.selectedId;
     await tester.tap(find.byKey(const ValueKey('motion-effect-fade')));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 2));
-    expect(
-      store
-          .presetById(presetId)!
-          .recipeFor(MotionEvent.pageEnter, tokens.motion)
-          .effect,
-      MotionEffectKind.fade,
-    );
     expect(find.textContaining('pageEnter · fade · default'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('motion-tier-strong')));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 2));
-    expect(
-      store
-          .presetById(presetId)!
-          .recipeFor(MotionEvent.pageEnter, tokens.motion)
-          .tier,
-      MotionTier.strong,
-    );
+    expect(find.textContaining('pageEnter · fade · strong'), findsOneWidget);
 
     await tester.tap(find.text('重命名'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '迷雾蓝');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(find.text('迷雾蓝'), findsOneWidget);
+    expect(store.presets, isEmpty);
+
+    // 取消：丢弃草稿，回到原来的当前主题。
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存'), findsNothing);
+    expect(find.text('迷雾蓝'), findsNothing);
+    expect(store.presets, isEmpty);
+    expect(store.followsTheme, isTrue);
+    expect(chipCheck(const ValueKey('motion-preset-theme')), isNotNull);
+    expect(find.textContaining('pageEnter · fade'), findsNothing);
+
+    // 再新建并保存：保存后才加入 store、选中并退出编辑。
+    await tester.tap(find.byKey(const ValueKey('motion-preset-create')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Claude 经典');
+    await tester.tap(find.text('创建'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(store.presets, hasLength(1));
+    expect(store.selectedCustomPreset?.name, 'Claude 经典');
+    expect(find.text('保存'), findsNothing);
+    expect(find.text('档位'), findsNothing);
+    expect(
+      store.presets.first
+          .recipeFor(MotionEvent.pageEnter, tokens.motion)
+          .effect,
+      MotionEffectKind.slideFade,
+    );
+
+    // 非编辑状态再次编辑：重命名和事件修改都是草稿，保存后生效。
+    await tester.tap(find.bySemanticsLabel('编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('motion-preset-row-pageEnter')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('motion-effect-fade')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.text('重命名'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '迷雾蓝');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(store.presets.first.name, 'Claude 经典');
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
     expect(store.presets.first.name, '迷雾蓝');
-    expect(find.text('迷雾蓝'), findsOneWidget);
+    expect(
+      store.presets.first
+          .recipeFor(MotionEvent.pageEnter, tokens.motion)
+          .effect,
+      MotionEffectKind.fade,
+    );
+    expect(find.text('档位'), findsNothing);
 
+    // 删除：确认后立即删除并回到当前主题。
+    await tester.tap(find.bySemanticsLabel('编辑'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(PixelButton, '删除').first);
     await tester.pumpAndSettle();
     expect(find.text('删除动画预设'), findsOneWidget);
@@ -136,8 +178,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.presets, isEmpty);
     expect(store.followsTheme, isTrue);
-    expect(find.text('重命名'), findsNothing);
+    expect(find.text('保存'), findsNothing);
     expect(find.text('迷雾蓝'), findsNothing);
+    store.dispose();
+  });
+
+  testWidgets('预设超过两行时最后一项变成更多，隐藏预设可从更多中选择', (tester) async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    final base = const DeepseekLightTheme().tokens.motion;
+    for (var index = 1; index <= 8; index += 1) {
+      final draft = store.newDraft(name: '预设名称$index', themeMotion: base);
+      await store.savePreset(draft);
+    }
+    await pumpPage(tester, size: const Size(390, 844), store: store);
+    expect(find.byKey(const ValueKey('motion-preset-more')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('motion-preset-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('更多动画预设'), findsOneWidget);
+
+    Finder? hidden;
+    String? hiddenId;
+    for (var index = 1; index <= 8; index += 1) {
+      final finder = find.byKey(ValueKey('motion-more-custom-$index'));
+      if (finder.evaluate().isNotEmpty) {
+        hidden = finder;
+        hiddenId = 'custom-$index';
+        break;
+      }
+    }
+    expect(hidden, isNotNull);
+    await tester.tap(hidden!);
+    await tester.pumpAndSettle();
+    expect(store.selectedId, hiddenId);
+    expect(find.text('更多动画预设'), findsNothing);
     store.dispose();
   });
 

@@ -11,7 +11,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 254 个测试。
+当前 `flutter test` 共 256 个测试。
 
 ## 2. Golden 基线
 
@@ -66,7 +66,7 @@
 - `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；`createZip` 单测用临时目录验证归档内容
 - 单测只用固定 HTML / JSON 样本
 - `scripts/check_host_bridge.mjs` 在 Node 里模拟 Dart 泵循环，验证 `quickjs-host.js` 的队列、`settle` 与 `toMediaPlan` 输出
-- 全局自定义动画：`test/media/motion_preset_controller_test.dart` 校验复制当前主题全部事件、白名单编辑、复制已有预设、重命名 / 删除 / 重启恢复、缺省事件回落与损坏文件回退；`test/widgets/motion_preset_page_test.dart` 校验当前主题只读、自定义复制后动画库编辑、重命名删除、全局配方覆盖、关闭动画优先级与背景兜底
+- 全局自定义动画：`test/media/motion_preset_controller_test.dart` 校验复制当前主题全部事件、白名单编辑、草稿不落盘与保存、复制已有预设、重命名 / 删除 / 重启恢复、缺省事件回落与损坏文件回退；`test/widgets/motion_preset_page_test.dart` 校验当前主题只读、创建草稿与保存 / 取消、编辑态事件修改与重命名、删除、超过两行的「更多」、全局配方覆盖、关闭动画优先级与背景兜底
 - 设置页「运行解析自检」在设备上跑三段：引擎 / bundle / shim / 命名 / md5 通道，固定样本解析链路（`ParseTransport` 注入，不访问外网），以及 ffmpeg 原生执行（`-version`）
 - 真实链接验证手工做，不进常规测试
 

@@ -90,6 +90,35 @@ class MotionPresetStore extends ChangeNotifier {
     await _persist();
   }
 
+  /// 生成一份未保存的草稿：复制当前选中预设的全部事件动画效果。
+  ///
+  /// 草稿不写入文件、不改变全局选中预设；保存时再调用 [savePreset]。
+  MotionPreset newDraft({
+    required String name,
+    required AppMotion themeMotion,
+  }) {
+    final source = selectedCustomPreset;
+    return MotionPreset(
+      id: _nextId(),
+      name: name.trim(),
+      colorIndex: _nextColorIndex(),
+      events: snapshotMotionEvents(themeMotion, source: source),
+    );
+  }
+
+  /// 保存草稿：已存在同 id 时覆盖，否则新增，并设为全局选中预设。
+  Future<void> savePreset(MotionPreset preset) async {
+    final index = _presets.indexWhere((item) => item.id == preset.id);
+    if (index >= 0) {
+      _presets[index] = preset;
+    } else {
+      _presets.add(preset);
+    }
+    _selectedId = preset.id;
+    if (!_disposed) notifyListeners();
+    await _persist();
+  }
+
   /// 复制当前选中预设的全部事件动画效果，新增一个自定义预设并选中。
   Future<MotionPreset?> createCopy({
     required String name,

@@ -53,6 +53,24 @@ void main() {
     store.dispose();
   });
 
+  test('newDraft 只生成内存草稿，savePreset 后才落盘并选中', () async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    final draft = store.newDraft(name: '草稿', themeMotion: base);
+    expect(store.presets, isEmpty);
+    expect(store.followsTheme, isTrue);
+    expect(files.files['/tmp/presets/motion-presets.json'], isNull);
+    expect(draft.events.length, MotionEvent.values.length);
+
+    await store.savePreset(draft);
+    expect(store.presets, hasLength(1));
+    expect(store.selectedId, draft.id);
+    expect(store.activePreset?.name, '草稿');
+    expect(files.files['/tmp/presets/motion-presets.json'], isNotNull);
+    store.dispose();
+  });
+
   test('编辑事件遵守白名单、保留时长并按纯事件配置持久化', () async {
     final files = _MemoryFiles();
     final store = MotionPresetStore(files: files);

@@ -9,8 +9,9 @@ import 'motion_preview_shared.dart';
 /// 自定义动画：多套全局动画预设 + 动画库式事件编辑。
 ///
 /// - 第一项「当前主题」只读，动态跟随当前主题动效；
-/// - 自定义预设可新增（复制当前选中预设）、重命名、删除；
-/// - 顶部预设固定，下面是示例预览与事件列表；选中「当前主题」时列表只读。
+/// - 非编辑状态切换预设立即全局生效，事件列表只读；
+/// - 编辑按钮进入草稿编辑：动画库式改档位 / 效果，保存后才落盘，取消丢弃；
+/// - 预设胶囊最多两行，超出时最后一项变成「更多」。
 class MotionPresetPage extends StatefulWidget {
   const MotionPresetPage({super.key, required this.store});
 
@@ -23,10 +24,12 @@ class MotionPresetPage extends StatefulWidget {
 class _MotionPresetPageState extends State<MotionPresetPage>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  MotionEvent _themeEvent = MotionEvent.pageEnter;
+  MotionEvent _previewEvent = MotionEvent.pageEnter;
   MotionEvent? _libraryEvent;
   MotionEffectKind _libraryEffect = MotionEffectKind.fade;
   MotionTier _libraryTier = MotionTier.standard;
+  MotionPreset? _draft;
+  bool _editing = false;
   bool _slow = false;
   bool _active = false;
   Timer? _resetTimer;
@@ -89,16 +92,26 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     });
   }
 
+  MotionPreset? get _editingPreset =>
+      _editing ? _draft : widget.store.selectedCustomPreset;
+
+  MotionRecipe _recipeFor(
+    ThemeTokens t,
+    MotionPreset? preset,
+    MotionEvent event,
+  ) => preset == null
+      ? t.motion.recipeFor(event)
+      : preset.recipeFor(event, t.motion);
+
   MotionRecipe? _currentRecipe(ThemeTokens t) {
-    final preset = widget.store.selectedCustomPreset;
-    if (preset == null) return t.motion.recipeFor(_themeEvent);
-    final event = _libraryEvent;
-    if (event == null) return null;
-    return preset.recipeFor(event, t.motion);
+    final preset = _editingPreset;
+    final event = _editing ? (_libraryEvent ?? _previewEvent) : _previewEvent;
+    if (!_editing && preset == null) return t.motion.recipeFor(event);
+    return _recipeFor(t, preset, event);
   }
 
   Future<void> _selectPreset(String id) async {
-    if (widget.store.selectedId == id) return;
+    if (_editing || widget.store.selectedId == id) return;
     _resetPreview();
     setState(() {
       _active = false;
@@ -108,6 +121,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   }
 
   Future<void> _createPreset() async {
+    if (_editing) return;
     final name = await showPixelTextInputDialog(
       context: context,
       title: '自定义动画',
@@ -119,42 +133,77 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     );
     if (!mounted || name == null || name.trim().isEmpty) return;
     final motion = context.tokens.motion;
+    final draft = widget.store.newDraft(name: name, themeMotion: motion);
     _resetPreview();
-    final created = await widget.store.createCopy(
-      name: name,
-      themeMotion: motion,
-    );
-    if (!mounted || created == null) return;
     setState(() {
+      _editing = true;
+      _draft = draft;
       _active = false;
       _libraryEvent = null;
+      _previewEvent = MotionEvent.pageEnter;
       _libraryEffect = MotionEffectKind.fade;
       _libraryTier = MotionTier.standard;
     });
   }
 
-  Future<void> _renamePreset() async {
+  void _startEditing() {
     final preset = widget.store.selectedCustomPreset;
-    if (preset == null) return;
+    if (preset == null || _editing) return;
+    _resetPreview();
+    setState(() {
+      _editing = true;
+      _draft = preset;
+      _active = false;
+      _libraryEvent = null;
+    });
+  }
+
+  void _cancelEditing() {
+    _resetPreview();
+    setState(() {
+      _editing = false;
+      _draft = null;
+      _active = false;
+      _libraryEvent = null;
+    });
+  }
+
+  Future<void> _saveEditing() async {
+    final draft = _draft;
+    if (!_editing || draft == null) return;
+    _resetPreview();
+    await widget.store.savePreset(draft);
+    if (!mounted) return;
+    setState(() {
+      _editing = false;
+      _draft = null;
+      _active = false;
+      _libraryEvent = null;
+    });
+  }
+
+  Future<void> _renamePreset() async {
+    final draft = _draft;
+    if (!_editing || draft == null) return;
     final name = await showPixelTextInputDialog(
       context: context,
       title: '重命名动画预设',
       label: '名称',
       hint: '输入新的预设名称',
-      initial: preset.name,
-      confirmLabel: '保存',
+      initial: draft.name,
+      confirmLabel: '确定',
     );
     if (!mounted || name == null || name.trim().isEmpty) return;
-    await widget.store.rename(preset.id, name);
+    setState(() => _draft = draft.copyWith(name: name.trim()));
   }
 
   Future<void> _deletePreset() async {
-    final preset = widget.store.selectedCustomPreset;
-    if (preset == null) return;
+    final draft = _draft;
+    if (!_editing || draft == null) return;
     final confirmed = await showPixelDialog<bool>(
       context: context,
       title: '删除动画预设',
-      subtitle: '删除「${preset.name}」？',
+      subtitle: '删除「${draft.name}」？',
       actions: const [
         PixelDialogAction<bool>(label: '取消'),
         PixelDialogAction<bool>(label: '删除', value: true, danger: true),
@@ -162,23 +211,26 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     );
     if (!mounted || confirmed != true) return;
     _resetPreview();
-    await widget.store.delete(preset.id);
+    final persisted = widget.store.presetById(draft.id) != null;
+    if (persisted) await widget.store.delete(draft.id);
     if (!mounted) return;
     setState(() {
+      _editing = false;
+      _draft = null;
       _active = false;
       _libraryEvent = null;
     });
   }
 
-  void _playThemeEvent(MotionEvent event) {
+  void _playPreviewEvent(MotionPreset? preset, MotionEvent event) {
     final t = context.tokens;
-    setState(() => _themeEvent = event);
-    _playRecipe(t.motion.recipeFor(event));
+    setState(() => _previewEvent = event);
+    _playRecipe(_recipeFor(t, preset, event));
   }
 
   void _toggleLibraryEvent(MotionEvent event) {
-    final preset = widget.store.selectedCustomPreset;
-    if (preset == null) return;
+    final draft = _draft;
+    if (!_editing || draft == null) return;
     if (_libraryEvent == event) {
       _resetPreview();
       setState(() {
@@ -187,47 +239,56 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       });
       return;
     }
-    final current = preset.recipeFor(event, context.tokens.motion);
+    final current = draft.recipeFor(event, context.tokens.motion);
     setState(() {
       _libraryEvent = event;
+      _previewEvent = event;
       _libraryEffect = current.effect;
       _libraryTier = current.tier;
     });
     _playRecipe(current);
   }
 
-  Future<void> _selectLibraryEffect(MotionEffectKind effect) async {
-    final preset = widget.store.selectedCustomPreset;
-    final event = _libraryEvent;
-    if (preset == null || event == null) return;
+  void _updateDraftEvent({
+    required MotionEvent event,
+    required MotionEffectKind effect,
+    required MotionTier tier,
+  }) {
+    final draft = _draft;
+    if (!_editing || draft == null) return;
+    if (effect == MotionEffectKind.none) {
+      if (!event.allowsNone) return;
+    } else if (!event.allowedEffects.contains(effect)) {
+      return;
+    }
     final base = context.tokens.motion;
-    setState(() => _libraryEffect = effect);
-    final recipe = await widget.store.updateEvent(
-      id: preset.id,
-      event: event,
+    final current = draft.recipeFor(event, base);
+    final raw = editedMotionEventRaw(
+      event,
+      current: current,
       effect: effect,
-      tier: _libraryTier,
-      themeMotion: base,
+      tier: tier,
     );
-    if (!mounted || recipe == null) return;
+    final next = draft.copyWith(
+      events: Map.unmodifiable({...draft.events, event.key: raw}),
+    );
+    final recipe = next.recipeFor(event, base);
+    setState(() => _draft = next);
     _playRecipe(recipe);
   }
 
-  Future<void> _selectLibraryTier(MotionTier tier) async {
-    final preset = widget.store.selectedCustomPreset;
+  void _selectLibraryEffect(MotionEffectKind effect) {
     final event = _libraryEvent;
-    if (preset == null || event == null) return;
-    final base = context.tokens.motion;
+    if (event == null) return;
+    setState(() => _libraryEffect = effect);
+    _updateDraftEvent(event: event, effect: effect, tier: _libraryTier);
+  }
+
+  void _selectLibraryTier(MotionTier tier) {
+    final event = _libraryEvent;
+    if (event == null) return;
     setState(() => _libraryTier = tier);
-    final recipe = await widget.store.updateEvent(
-      id: preset.id,
-      event: event,
-      effect: _libraryEffect,
-      tier: tier,
-      themeMotion: base,
-    );
-    if (!mounted || recipe == null) return;
-    _playRecipe(recipe);
+    _updateDraftEvent(event: event, effect: _libraryEffect, tier: tier);
   }
 
   Color _presetColor(ThemeTokens t, int colorIndex) {
@@ -242,107 +303,277 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   Widget _chip({
     required ThemeTokens t,
     required Key key,
-    required Color dotColor,
     required String label,
     required bool selected,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
+    Color? dotColor,
     bool showCheck = true,
     ThemeIcon? leadingIcon,
   }) {
     final radius = t.metrics.radius > 0
         ? t.metrics.borderRadiusScaled(2)
         : BorderRadius.zero;
+    final chip = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: t.metrics.md,
+        vertical: t.metrics.sm,
+      ),
+      decoration: BoxDecoration(
+        color: selected ? t.colors.shade : t.colors.panel,
+        borderRadius: radius,
+        border: Border.all(
+          color: selected ? t.colors.accent : t.colors.frame,
+          width: selected ? t.metrics.border : t.metrics.border / 2,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (leadingIcon != null)
+            PixelIcon(
+              leadingIcon,
+              size: t.metrics.iconSmall,
+              color: t.colors.icon,
+            )
+          else
+            Container(
+              width: t.metrics.iconSmall,
+              height: t.metrics.iconSmall,
+              decoration: BoxDecoration(
+                color: dotColor ?? t.colors.frame,
+                shape: BoxShape.circle,
+              ),
+            ),
+          SizedBox(width: t.metrics.sm),
+          Text(
+            label,
+            style: t.type.body.copyWith(
+              color: selected ? t.colors.text : t.colors.label,
+            ),
+          ),
+          if (selected && showCheck) ...[
+            SizedBox(width: t.metrics.xs),
+            PixelIcon(
+              t.icons.check,
+              size: t.metrics.iconSmall,
+              color: t.colors.accent,
+            ),
+          ],
+        ],
+      ),
+    );
+    if (onTap == null) {
+      return Opacity(
+        opacity: t.metrics.disabledOpacity,
+        child: GestureDetector(
+          key: key,
+          behavior: HitTestBehavior.opaque,
+          child: chip,
+        ),
+      );
+    }
     return GestureDetector(
       key: key,
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: t.metrics.md,
-          vertical: t.metrics.sm,
-        ),
-        decoration: BoxDecoration(
-          color: selected ? t.colors.shade : t.colors.panel,
-          borderRadius: radius,
-          border: Border.all(
-            color: selected ? t.colors.accent : t.colors.frame,
-            width: selected ? t.metrics.border : t.metrics.border / 2,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (leadingIcon != null)
-              PixelIcon(
-                leadingIcon,
-                size: t.metrics.iconSmall,
-                color: t.colors.icon,
-              )
-            else
-              Container(
-                width: t.metrics.iconSmall,
-                height: t.metrics.iconSmall,
-                decoration: BoxDecoration(
-                  color: dotColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            SizedBox(width: t.metrics.sm),
-            Text(
-              label,
-              style: t.type.body.copyWith(
-                color: selected ? t.colors.text : t.colors.label,
-              ),
-            ),
-            if (selected && showCheck) ...[
-              SizedBox(width: t.metrics.xs),
-              PixelIcon(
-                t.icons.check,
-                size: t.metrics.iconSmall,
-                color: t.colors.accent,
-              ),
-            ],
-          ],
-        ),
-      ),
+      child: chip,
     );
   }
 
+  List<MotionPreset> _visiblePresets(MotionPreset? selected) {
+    final all = [...widget.store.presets];
+    final draft = _editing ? _draft : null;
+    if (draft != null) {
+      final index = all.indexWhere((preset) => preset.id == draft.id);
+      if (index >= 0) {
+        all[index] = draft;
+      } else {
+        all.insert(0, draft);
+      }
+    }
+    if (selected == null) return all;
+    final selectedIndex = all.indexWhere((preset) => preset.id == selected.id);
+    if (selectedIndex <= 0) return all;
+    final picked = all.removeAt(selectedIndex);
+    return [picked, ...all];
+  }
+
+  double _chipWidth(ThemeTokens t, _PresetItem item, String? selectedId) {
+    final painter = TextPainter(
+      text: TextSpan(text: item.label, style: t.type.body),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final check = item.id != null && item.id == selectedId;
+    return t.metrics.md * 2 +
+        t.metrics.iconSmall +
+        t.metrics.sm +
+        painter.width +
+        t.metrics.border * 2 +
+        (check ? t.metrics.xs + t.metrics.iconSmall : 0);
+  }
+
+  bool _fitsTwoRows(
+    ThemeTokens t,
+    List<_PresetItem> items,
+    String? selectedId,
+    double maxWidth,
+  ) {
+    var row = 1;
+    var x = 0.0;
+    for (final item in items) {
+      final width = _chipWidth(t, item, selectedId);
+      if (x > 0 && x + t.metrics.sm + width > maxWidth) {
+        row += 1;
+        x = width;
+      } else {
+        x += (x > 0 ? t.metrics.sm : 0) + width;
+      }
+      if (row > 2) return false;
+    }
+    return true;
+  }
+
   Widget _presetChips(ThemeTokens t) {
-    final store = widget.store;
-    return Wrap(
-      spacing: t.metrics.sm,
-      runSpacing: t.metrics.sm,
-      children: [
-        _chip(
-          t: t,
-          key: const ValueKey('motion-preset-theme'),
-          dotColor: _presetColor(t, 0),
-          label: '当前主题',
-          selected: store.followsTheme,
-          onTap: () => _selectPreset(MotionPresetStore.themePresetId),
+    final selected = _editing ? _draft : widget.store.selectedCustomPreset;
+    final selectedId = _editing ? _draft?.id : widget.store.selectedId;
+    final presets = _visiblePresets(selected);
+    final items = <_PresetItem>[
+      const _PresetItem(
+        id: MotionPresetStore.themePresetId,
+        label: '当前主题',
+        colorIndex: 0,
+      ),
+      for (final preset in presets)
+        _PresetItem(
+          id: preset.id,
+          label: preset.name,
+          colorIndex: preset.colorIndex,
         ),
-        for (final preset in store.presets)
-          _chip(
-            t: t,
-            key: ValueKey('motion-preset-${preset.id}'),
-            dotColor: _presetColor(t, preset.colorIndex),
-            label: preset.name,
-            selected: store.selectedId == preset.id,
-            onTap: () => _selectPreset(preset.id),
-          ),
-        _chip(
-          t: t,
-          key: const ValueKey('motion-preset-create'),
-          dotColor: t.colors.frame,
-          leadingIcon: t.icons.add,
-          label: '自定义...',
-          selected: false,
-          showCheck: false,
-          onTap: _createPreset,
-        ),
-      ],
+      const _PresetItem(
+        id: null,
+        label: '自定义...',
+        colorIndex: 0,
+        isCreate: true,
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        var visible = items;
+        var hidden = <_PresetItem>[];
+        if (!_fitsTwoRows(t, items, selectedId, width)) {
+          final more = const _PresetItem(
+            id: null,
+            label: '更多',
+            colorIndex: 0,
+            isMore: true,
+          );
+          var prefix = items.length - 1;
+          while (prefix > 1 &&
+              !_fitsTwoRows(
+                t,
+                [...items.take(prefix), more],
+                selectedId,
+                width,
+              )) {
+            prefix -= 1;
+          }
+          visible = [...items.take(prefix), more];
+          hidden = items.sublist(prefix);
+        }
+        return Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            for (final item in visible)
+              if (item.isMore)
+                _chip(
+                  t: t,
+                  key: const ValueKey('motion-preset-more'),
+                  label: '更多',
+                  selected: false,
+                  showCheck: false,
+                  leadingIcon: t.icons.moreHorizontal,
+                  onTap: _editing ? null : () => _showMore(hidden),
+                )
+              else if (item.isCreate)
+                _chip(
+                  t: t,
+                  key: const ValueKey('motion-preset-create'),
+                  label: '自定义...',
+                  selected: false,
+                  showCheck: false,
+                  leadingIcon: t.icons.add,
+                  onTap: _editing ? null : _createPreset,
+                )
+              else
+                _chip(
+                  t: t,
+                  key: ValueKey('motion-preset-${item.id}'),
+                  label: item.label,
+                  dotColor: _presetColor(t, item.colorIndex),
+                  selected: item.id == selectedId,
+                  onTap: _editing ? null : () => _selectPreset(item.id!),
+                ),
+          ],
+        );
+      },
     );
+  }
+
+  Future<void> _showMore(List<_PresetItem> hidden) async {
+    if (_editing) return;
+    final t = context.tokens;
+    final createHidden = hidden.any((item) => item.isCreate);
+    final presets = hidden
+        .where((item) => !item.isCreate && !item.isMore)
+        .toList(growable: false);
+    final picked = await showPixelDialog<String>(
+      context: context,
+      title: '更多动画预设',
+      body: (_) => SingleChildScrollView(
+        child: Column(
+          children: [
+            for (final item in presets)
+              Builder(
+                builder: (rowContext) => PixelListRow(
+                  key: ValueKey('motion-more-${item.id}'),
+                  icon: t.icons.animation,
+                  iconColor: item.id == widget.store.selectedId
+                      ? t.colors.accent
+                      : t.colors.icon,
+                  title: item.label,
+                  trailing: item.id == widget.store.selectedId
+                      ? PixelIcon(
+                          t.icons.check,
+                          size: t.metrics.iconSmall,
+                          color: t.colors.accent,
+                        )
+                      : null,
+                  onTap: () => Navigator.of(rowContext).pop(item.id),
+                ),
+              ),
+            if (createHidden)
+              Builder(
+                builder: (rowContext) => PixelListRow(
+                  key: const ValueKey('motion-more-create'),
+                  icon: t.icons.add,
+                  title: '自定义...',
+                  onTap: () => Navigator.of(rowContext).pop('__create__'),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: const [PixelDialogAction<String>(label: '取消')],
+    );
+    if (!mounted || picked == null) return;
+    if (picked == '__create__') {
+      await _createPreset();
+    } else {
+      await _selectPreset(picked);
+    }
   }
 
   Widget _tierButtons(ThemeTokens t) {
@@ -402,15 +633,16 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     return Column(children: rows);
   }
 
-  Widget _themeRow(ThemeTokens t, MotionEvent event) {
-    final recipe = t.motion.recipeFor(event);
+  Widget _readOnlyRow(ThemeTokens t, MotionEvent event) {
+    final preset = widget.store.selectedCustomPreset;
+    final recipe = _recipeFor(t, preset, event);
     return PixelListRow(
       key: ValueKey('motion-preset-row-${event.key}'),
       title: event.label,
       subtitle:
           '${event.key} · ${recipe.effect.label} · ${recipe.tier.label}'
           '${recipe.steps != null ? ' · ${recipe.steps} 帧' : ''}',
-      onTap: () => _playThemeEvent(event),
+      onTap: () => _playPreviewEvent(preset, event),
     );
   }
 
@@ -445,10 +677,32 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     );
   }
 
+  Widget _editActions(ThemeTokens t) {
+    return Row(
+      children: [
+        Expanded(
+          child: PixelButton(label: '重命名', onTap: _renamePreset),
+        ),
+        SizedBox(width: t.metrics.xs),
+        Expanded(
+          child: PixelButton(label: '删除', danger: true, onTap: _deletePreset),
+        ),
+        SizedBox(width: t.metrics.xs),
+        Expanded(
+          child: PixelButton(label: '保存', primary: true, onTap: _saveEditing),
+        ),
+        SizedBox(width: t.metrics.xs),
+        Expanded(
+          child: PixelButton(label: '取消', onTap: _cancelEditing),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final custom = widget.store.selectedCustomPreset;
+    final selectedPreset = widget.store.selectedCustomPreset;
     final recipe = _currentRecipe(t);
     final reduced = MotionScope.maybeOf(context)?.reduceMotion ?? false;
     final summary = recipe == null ? null : motionRecipeSummary(recipe);
@@ -465,26 +719,20 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                   title: '自定义动画',
                   showBack: true,
                   subtitle: subtitle,
+                  actions: [
+                    if (selectedPreset != null && !_editing)
+                      PixelHeaderAction(
+                        icon: t.icons.edit,
+                        label: '编辑',
+                        onTap: _startEditing,
+                      ),
+                  ],
                 ),
                 SizedBox(height: t.metrics.lg),
                 _presetChips(t),
-                if (custom != null) ...[
+                if (_editing) ...[
                   SizedBox(height: t.metrics.sm),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: PixelButton(label: '重命名', onTap: _renamePreset),
-                      ),
-                      SizedBox(width: t.metrics.sm),
-                      Expanded(
-                        child: PixelButton(
-                          label: '删除',
-                          danger: true,
-                          onTap: _deletePreset,
-                        ),
-                      ),
-                    ],
-                  ),
+                  _editActions(t),
                 ],
                 SizedBox(height: t.metrics.lg),
                 buildMotionPreviewStage(
@@ -527,9 +775,9 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                             horizontal: t.metrics.md,
                             vertical: t.metrics.md - 2,
                           ),
-                          child: custom == null
-                              ? _themeRow(t, MotionEvent.values[index])
-                              : _libraryRow(t, MotionEvent.values[index]),
+                          child: _editing
+                              ? _libraryRow(t, MotionEvent.values[index])
+                              : _readOnlyRow(t, MotionEvent.values[index]),
                         ),
                     ],
                   ),
@@ -541,4 +789,20 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       ),
     );
   }
+}
+
+class _PresetItem {
+  const _PresetItem({
+    required this.id,
+    required this.label,
+    required this.colorIndex,
+    this.isCreate = false,
+    this.isMore = false,
+  });
+
+  final String? id;
+  final String label;
+  final int colorIndex;
+  final bool isCreate;
+  final bool isMore;
 }
