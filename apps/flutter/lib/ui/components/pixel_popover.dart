@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../motion/events/motion_event.dart';
+import '../motion/runtime/motion_scope.dart';
 import '../motion/runtime/motion_transition.dart';
 import '../theme/app_theme.dart';
 
@@ -19,8 +20,8 @@ Future<T?> showPixelPopover<T>({
     return Future<T?>.value(null);
   }
   final anchor = render.localToGlobal(Offset.zero) & render.size;
-  final open = context.tokens.motion.recipeFor(MotionEvent.popoverOpen);
-  final close = context.tokens.motion.recipeFor(MotionEvent.popoverClose);
+  final open = motionRecipeFor(context, MotionEvent.popoverOpen);
+  final close = motionRecipeFor(context, MotionEvent.popoverClose);
   return Navigator.of(context, rootNavigator: true).push<T>(
     _PixelPopoverRoute<T>(
       barrierDismissible: true,

@@ -13,6 +13,7 @@ import 'package:toolbox_app/features/settings/media_settings.dart';
 import 'package:toolbox_app/features/settings/media_settings_page.dart';
 import 'package:toolbox_app/features/settings/settings_page.dart';
 import 'package:toolbox_app/features/settings/sync_backup_page.dart';
+import 'package:toolbox_app/features/themes/motion_preset_page.dart';
 import 'package:toolbox_app/features/themes/motion_preview_page.dart';
 import 'package:toolbox_app/features/themes/theme_controller.dart';
 import 'package:toolbox_app/ui/ui.dart';
@@ -360,6 +361,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(e.theme.reduceMotionOverride, isNull);
     expect(switchControl().selected, 0);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('自定义动画与动画预览同一行，可进入自定义动画子页', (tester) async {
+    final e = await env();
+    await pumpSettings(tester, e);
+
+    final custom = find.widgetWithText(PixelButton, '自定义动画');
+    final preview = find.widgetWithText(PixelButton, '动画预览');
+    expect(custom, findsOneWidget);
+    expect(preview, findsOneWidget);
+    expect(
+      tester.getCenter(custom).dy,
+      closeTo(tester.getCenter(preview).dy, 0.5),
+    );
+    expect(tester.getCenter(custom).dx, lessThan(tester.getCenter(preview).dx));
+
+    await tester.tap(custom);
+    await tester.pumpAndSettle();
+    expect(find.byType(MotionPresetPage), findsOneWidget);
+    expect(find.text('当前主题'), findsOneWidget);
+    expect(find.text('自定义...'), findsOneWidget);
 
     e.account.dispose();
     e.settings.dispose();

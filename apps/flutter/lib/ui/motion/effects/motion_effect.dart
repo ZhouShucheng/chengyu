@@ -651,7 +651,7 @@ class _MotionReplayState extends State<MotionReplay>
 
   void _play({required bool initial}) {
     final tokens = context.tokens;
-    final recipe = tokens.motion.recipeFor(widget.event);
+    final recipe = motionRecipeFor(context, widget.event);
     final settings = readMotionSettings(context);
     final duration = scaleMotionDuration(
       recipe.duration,
@@ -761,8 +761,7 @@ class _PixelMotionExitState extends State<PixelMotionExit>
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    final tokens = context.tokens;
-    final recipe = tokens.motion.recipeFor(widget.event);
+    final recipe = motionRecipeFor(context, widget.event);
     final settings = readMotionSettings(context);
     final duration = scaleMotionDuration(
       recipe.duration,
@@ -796,7 +795,7 @@ class _PixelMotionExitState extends State<PixelMotionExit>
 
   @override
   Widget build(BuildContext context) {
-    final recipe = context.tokens.motion.recipeFor(widget.event);
+    final recipe = motionRecipeFor(context, widget.event);
     if (_instant || recipe.effect == MotionEffectKind.none) {
       return widget.child;
     }

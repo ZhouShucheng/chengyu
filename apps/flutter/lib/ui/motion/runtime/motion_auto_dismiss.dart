@@ -49,7 +49,7 @@ class _MotionAutoDismissState extends State<MotionAutoDismiss>
     if (_started) return;
     _started = true;
     final t = context.tokens;
-    final recipe = t.motion.recipeFor(widget.event);
+    final recipe = motionRecipeFor(context, widget.event);
     final settings = readMotionSettings(context);
     final duration = scaleMotionDuration(
       recipe.duration,

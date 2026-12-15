@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../motion/events/motion_event.dart';
+import '../motion/runtime/motion_scope.dart';
 import '../motion/runtime/motion_transition.dart';
 import '../theme/app_theme.dart';
 import '../primitives/pixel_controls.dart';
@@ -41,8 +42,8 @@ Future<T?> showPixelDialog<T>({
   List<PixelDialogAction<T>> actions = const [],
 }) {
   final t = context.tokens;
-  final open = t.motion.recipeFor(MotionEvent.dialogOpen);
-  final close = t.motion.recipeFor(MotionEvent.dialogClose);
+  final open = motionRecipeFor(context, MotionEvent.dialogOpen);
+  final close = motionRecipeFor(context, MotionEvent.dialogClose);
   return Navigator.of(context, rootNavigator: true).push<T>(
     _PixelDialogRoute<T>(
       barrierDismissible: true,
@@ -294,8 +295,8 @@ Future<T?> showPixelActionSheet<T>({
   String? title,
 }) {
   final base = context.tokens;
-  final open = base.motion.recipeFor(MotionEvent.sheetOpen);
-  final close = base.motion.recipeFor(MotionEvent.sheetClose);
+  final open = motionRecipeFor(context, MotionEvent.sheetOpen);
+  final close = motionRecipeFor(context, MotionEvent.sheetClose);
   return Navigator.of(context, rootNavigator: true).push<T>(
     _PixelSheetRoute<T>(
       barrierDismissible: true,

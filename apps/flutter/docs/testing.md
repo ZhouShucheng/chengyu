@@ -7,15 +7,15 @@
 | 纯逻辑单测  | `dart test`                              | 书签树、回收站、JSON、格式化、文件名模板、错误映射、任务队列 / 历史 |
 | 桥协议      | Node 模拟泵循环 + 设备自检               | 队列 / settle / 计划映射、状态快照                                  |
 | Widget 测试 | `flutter test`                           | 交互、表单、降级分支                                                |
-| Golden      | `flutter test --update-goldens`          | 当前 9 张；新页面 / 主题按需增加                                    |
+| Golden      | `flutter test --update-goldens`          | 当前 10 张；新页面 / 主题按需增加                                   |
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 244 个测试。
+当前 `flutter test` 共 254 个测试。
 
 ## 2. Golden 基线
 
-- 当前：9 张（书签 / 设置 / 工具 / 解析 / 解析结果视频版 / 解析结果图文版 / 下载任务 / 解析历史 / 主题色面板），在 `test/golden/goldens/`
+- 当前：10 张（书签 / 设置 / 工具 / 解析 / 解析结果视频版 / 解析结果图文版 / 下载任务 / 解析历史 / 自定义动画 / 主题色面板），在 `test/golden/goldens/`
 - 4 套内置主题已落地；golden 只跑像素（深）页面；浅色 / 深色依赖系统字体，用真机检查，不做 golden
 - 字体必须用 `FontLoader` 显式加载，否则图标和点阵字都会退化成方框
 - 本机没有 GPU，浏览器截图不可用（WebGL 上下文会丢），一律走 golden
@@ -66,6 +66,7 @@
 - `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；`createZip` 单测用临时目录验证归档内容
 - 单测只用固定 HTML / JSON 样本
 - `scripts/check_host_bridge.mjs` 在 Node 里模拟 Dart 泵循环，验证 `quickjs-host.js` 的队列、`settle` 与 `toMediaPlan` 输出
+- 全局自定义动画：`test/media/motion_preset_controller_test.dart` 校验复制当前主题全部事件、白名单编辑、复制已有预设、重命名 / 删除 / 重启恢复、缺省事件回落与损坏文件回退；`test/widgets/motion_preset_page_test.dart` 校验当前主题只读、自定义复制后动画库编辑、重命名删除、全局配方覆盖、关闭动画优先级与背景兜底
 - 设置页「运行解析自检」在设备上跑三段：引擎 / bundle / shim / 命名 / md5 通道，固定样本解析链路（`ParseTransport` 注入，不访问外网），以及 ffmpeg 原生执行（`-version`）
 - 真实链接验证手工做，不进常规测试
 

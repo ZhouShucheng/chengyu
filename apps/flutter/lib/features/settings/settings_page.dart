@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/parse/self_test.dart';
 import '../../ui/ui.dart';
 import '../themes/appearance_panel.dart';
+import '../themes/motion_preset_controller.dart';
+import '../themes/motion_preset_page.dart';
 import '../themes/motion_preview_page.dart';
 import '../themes/theme_controller.dart';
 import 'account_auth_dialog.dart';
@@ -21,6 +25,7 @@ class SettingsPage extends StatefulWidget {
     required this.theme,
     required this.account,
     this.files,
+    this.motionPresets,
     this.active = true,
   });
 
@@ -28,6 +33,7 @@ class SettingsPage extends StatefulWidget {
   final ThemeController theme;
   final AccountStore account;
   final AppFiles? files;
+  final MotionPresetStore? motionPresets;
 
   /// 设置页是否是当前底部标签；切回来时把强调图标重置到第一行。
   final bool active;
@@ -38,6 +44,8 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   late final AppFiles _files;
+  late final MotionPresetStore _motionPresets;
+  late final bool _ownsMotionPresets;
   bool _testing = false;
   ParseSelfTestResult? _selfTest;
   int _accented = 0;
@@ -46,6 +54,15 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _files = widget.files ?? createAppFiles();
+    _ownsMotionPresets = widget.motionPresets == null;
+    _motionPresets = widget.motionPresets ?? MotionPresetStore(files: _files);
+    if (_ownsMotionPresets) unawaited(_motionPresets.init());
+  }
+
+  @override
+  void dispose() {
+    if (_ownsMotionPresets) _motionPresets.dispose();
+    super.dispose();
   }
 
   @override
@@ -89,6 +106,12 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _openMotionPreview() {
     return Navigator.of(context)
         .push(pixelRoute<void>(context, (_) => const MotionPreviewPage()));
+  }
+
+  Future<void> _openCustomMotion() {
+    return Navigator.of(context).push(
+      pixelRoute<void>(context, (_) => MotionPresetPage(store: _motionPresets)),
+    );
   }
 
   Future<void> _openSyncBackup() async {
@@ -186,7 +209,23 @@ class _SettingsPageState extends State<SettingsPage> {
                           }),
                     ),
                     SizedBox(height: t.metrics.md),
-                    PixelButton(label: '动画预览', onTap: _openMotionPreview),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: PixelButton(
+                            label: '自定义动画',
+                            onTap: _openCustomMotion,
+                          ),
+                        ),
+                        SizedBox(width: t.metrics.sm),
+                        Expanded(
+                          child: PixelButton(
+                            label: '动画预览',
+                            onTap: _openMotionPreview,
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               );

@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/app_theme.dart';
 import '../effects/motion_effect.dart';
 import '../effects/motion_effect_kind.dart';
 import '../events/motion_event.dart';
@@ -42,7 +41,7 @@ class _MotionPressState extends State<MotionPress>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _recipe = context.tokens.motion.recipeFor(widget.event);
+    _recipe = motionRecipeFor(context, widget.event);
     if (!_initialized) {
       _initialized = true;
       _sync(animate: false);
@@ -59,7 +58,7 @@ class _MotionPressState extends State<MotionPress>
   }
 
   void _sync({required bool animate}) {
-    final recipe = _recipe ?? context.tokens.motion.recipeFor(widget.event);
+    final recipe = _recipe ?? motionRecipeFor(context, widget.event);
     final target = widget.pressed ? 1.0 : 0.0;
     final settings = readMotionSettings(context);
     final duration = scaleMotionDuration(

@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/app/app_shell.dart';
+import 'package:toolbox_app/capabilities/files/app_files.dart';
+import 'package:toolbox_app/features/themes/motion_preset_controller.dart';
+import 'package:toolbox_app/features/themes/motion_preset_page.dart';
 import 'package:toolbox_app/ui/ui.dart';
 import 'package:toolbox_app/core/media/cancel.dart';
 import 'package:toolbox_app/core/media/plan.dart';
@@ -204,6 +207,26 @@ void main() {
     );
   });
 
+  testWidgets('自定义动画页', (tester) async {
+    final store = MotionPresetStore(files: _GoldenFiles());
+    await store.init();
+    await store.createCopy(
+      name: 'Claude 经典',
+      themeMotion: defaultTheme.tokens.motion,
+    );
+    await store.createCopy(
+      name: '迷雾蓝',
+      themeMotion: defaultTheme.tokens.motion,
+    );
+    await store.select('custom-1');
+    await renderPage(tester, MotionPresetPage(store: store));
+    await expectLater(
+      find.byType(MotionPresetPage),
+      matchesGoldenFile('goldens/custom_motion.png'),
+    );
+    store.dispose();
+  });
+
   testWidgets('解析历史页', (tester) async {
     final store = ParseHistoryStore(_NullParseHistory());
     store.entries.addAll([
@@ -398,4 +421,37 @@ class _NullParseHistory implements ParseHistorySink {
 
   @override
   Future<void> save(List<ParseHistoryEntry> entries) async {}
+}
+
+class _GoldenFiles implements AppFiles {
+  final Map<String, String> files = {};
+
+  @override
+  Future<String> supportDir() async => '/tmp/golden-presets';
+  @override
+  Future<String> downloadsDir() async => '/tmp/golden-presets/downloads';
+  @override
+  Future<String?> readText(String path) async => files[path];
+  @override
+  Future<void> writeText(String path, String content) async {
+    files[path] = content;
+  }
+
+  @override
+  Future<void> writeBytes(String path, List<int> bytes) async {}
+  @override
+  Future<List<int>?> pickFile() async => null;
+  @override
+  Future<String> saveToDownloads(String sourcePath, String fileName) async =>
+      sourcePath;
+  @override
+  Future<void> deleteFile(String path) async {}
+  @override
+  Future<int?> fileSize(String path) async => null;
+  @override
+  Future<List<String>> listSubdirs(String path) async => const [];
+  @override
+  Future<void> deleteDir(String path) async {}
+  @override
+  Future<void> createZip(String zipPath, Map<String, String> entries) async {}
 }

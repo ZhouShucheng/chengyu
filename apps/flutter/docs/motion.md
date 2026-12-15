@@ -3,6 +3,8 @@
 动效层把「发生了什么」和「怎么演」分开：页面只触发事件或调用统一组件，
 效果由当前主题的配方决定。所有事件定义、效果实现、配方解析与运行时都集中在
 `lib/ui/motion/`；主题可以换白名单内的效果、调参数、设步进；不能注入动画代码。
+在此基础上还有全局「自定义动画」预设：复制当前主题或已有预设的全部事件动画效果，
+存成与主题无关的全局预设，选中后全 App 生效。
 
 ## 1. 目录与分层
 
@@ -27,6 +29,7 @@ lib/ui/motion/
   effects/motion_effect_kind.dart    效果词表、档位、参数白名单与夹取
   effects/motion_effect.dart         buildMotionEffect 与全部效果渲染
   effects/motion_starfield.dart      环境背景层：星点 / 雨滴 / 光点
+  preset/motion_preset.dart          全局自定义动画预设模型与配方快照
   recipe/motion_recipe.dart          MotionRecipe / 解析 / 白名单校验
   runtime/motion_scope.dart          减少动画与预览倍速
   runtime/motion_transition.dart     路由 / 弹窗 / 浮层转场
@@ -223,11 +226,13 @@ App 时旧版忽略该段。
 - 根节点 `main.dart` 用 `MotionScope` 包裹页面：`reduceMotion` 取
   「用户手动设置 > 系统 `MediaQuery.disableAnimations`」，为 true 时所有配方时长
   压到 0，转场、重播、删除、进度条、按压立即完成，星点保持静态
-- 设置 → **UI 动画**（在「外观」标题上方）：`动画开关` 用三段选择
-  `跟随系统` / `开启` / `关闭`：跟随系统读 Android 无障碍“移除动画”或动画缩放为 0；
-  开启 = 正常播放动画（`reduceMotion = false`）；关闭 = 动效时长归零、背景静止
-  （`reduceMotion = true`），对应 `reduceMotionOverride` 的 false / true / null；
-  设置持久化在 `themes.json`（v8；v7 起增加 `reduceMotion` 字段，null 表示跟随系统）
+- 设置 → **UI 动画**（在「外观」标题上方）：
+  - `动画开关` 用三段选择 `跟随系统` / `开启` / `关闭`：跟随系统读 Android
+    无障碍“移除动画”或动画缩放为 0；开启 = 正常播放动画（`reduceMotion = false`）；
+    关闭 = 动效时长归零、背景静止（`reduceMotion = true`），对应
+    `reduceMotionOverride` 的 false / true / null；设置持久化在 `themes.json`
+    （v8；v7 起增加 `reduceMotion` 字段，null 表示跟随系统）
+  - 底部同一行两个按钮：`自定义动画` / `动画预览`
 - 设置 → UI 动画 →「动画预览」：
   - 顶部（标题、选项、示例、摘要、慢速 0.5×）固定在页面上方，不随列表滚动；
     只有下方事件列表滚动；未开启减少动画时不显示说明文字；示例卡片上下留白一致；
@@ -248,6 +253,18 @@ App 时旧版忽略该段。
 - 顶部摘要显示 `事件 · 效果 · 档位 · 时长 · [帧数] · 参数`
 - 主题作者改 `motionEffects` 后在「当前主题」自查；想比较同一事件换成其他白名单
   效果用「动画库」试播；预览页也遵循动画开关（关闭时不播放）
+- 设置 → UI 动画 →「自定义动画」：
+  - 顶部一行胶囊预设：第一项固定为只读的「当前主题」（动态跟随当前主题），其余为
+    全局自定义预设；末尾 `＋ 自定义...` 复制当前选中的预设（当前主题或已有自定义预设）
+    的全部 23 个事件动画效果，弹出名称后新增预设并立即全局选中
+  - 自定义预设支持重命名与删除；删除当前预设后回到「当前主题」
+  - 选中自定义预设时下方是动画库式编辑：示例舞台、摘要、慢速 0.5×、23 个事件列表；
+    展开事件后选档位 / 白名单效果立即写入预设并试播；选中「当前主题」时列表只读
+  - 自定义预设与主题解绑，存 `<support>/motion-presets.json`；切换主题不改预设，
+    选回「当前主题」才重新跟随主题；运行时由 `MotionScope.preset` 注入，
+    `motionRecipeFor(context, event)` 统一解析（预设缺事件时回落当前主题）
+  - 优先级：关闭动画（`reduceMotion = true`） > 全局自定义预设 > 当前主题；
+    「慢速 0.5×」只影响预览
 
 ## 8. 内置主题
 
@@ -269,6 +286,10 @@ App 时旧版忽略该段。
   倍速换算
 - `test/widgets/bookmarks_motion_test.dart`：书签加入按 `itemAdded` 入场、删除按
   `itemRemoved` 退场、回收站永久删除退场
+- `test/media/motion_preset_controller_test.dart`：全局预设复制当前主题全部事件、
+  白名单编辑、复制已有预设、重命名 / 删除 / 重启恢复、缺省事件回落与损坏文件回退
+- `test/widgets/motion_preset_page_test.dart`：当前主题只读、自定义复制后进入动画库
+  编辑、重命名与删除、全局配方覆盖、关闭动画优先级、背景效果兜底
 - `test/widgets/motion_preview_test.dart`：当前主题列出全部 23 个事件并标出主题
   覆盖；顶部标题 / 示例 / 慢速固定只有事件列表滚动；示例卡片上下留白一致、慢速
   复选框下方留出滚动间距；删除事件播放提示文案；动画库删除提示文案、无左侧
@@ -277,7 +298,7 @@ App 时旧版忽略该段。
   `press` / `squish` / `sink`、背景只显示 `starfield` / `rain` / `bubbles`、拖拽
   抬起与新增事件按白名单展示；减少动画时不播放但仍可展开与切换选项
 - `test/widgets/settings_page_test.dart`：UI 动画小节位置在「外观」上方、动画开关
-  支持跟随系统 / 开启 / 关闭、动画预览打开与试播事件
+  支持跟随系统 / 开启 / 关闭、自定义动画与动画预览同一行并进入子页、动画预览打开与试播事件
 - `test/media/theme_controller_test.dart`：`reduceMotion` 持久化与恢复跟随系统、
   `backgroundMotion` 星点 token
 - Golden 统一包在 `MotionScope(reduceMotion: true)` 下只拍静态帧，不锁动画中间帧；

@@ -12,18 +12,27 @@ import '../features/media/media_page.dart';
 import '../features/settings/account_store.dart';
 import '../features/settings/media_settings.dart';
 import '../features/settings/settings_page.dart';
+import '../features/themes/motion_preset_controller.dart';
 import '../features/themes/theme_controller.dart';
 import '../features/tools/tools_page.dart';
 
 /// 四个底部标签的外壳：注入主题、插槽与共享 store。
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, this.initialIndex = 3, this.theme});
+  const AppShell({
+    super.key,
+    this.initialIndex = 3,
+    this.theme,
+    this.motionPresets,
+  });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
   final int initialIndex;
 
   /// 主题控制器由根节点注入；单独渲染时自建一个内存实例。
   final ThemeController? theme;
+
+  /// 全局动画预设由根节点注入；单独渲染时自建实例。
+  final MotionPresetStore? motionPresets;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -37,6 +46,8 @@ class _AppShellState extends State<AppShell> {
   late final AccountStore _account;
   late final ThemeController _theme;
   late final bool _ownsTheme;
+  late final MotionPresetStore _motionPresets;
+  late final bool _ownsMotionPresets;
 
   @override
   void initState() {
@@ -49,6 +60,9 @@ class _AppShellState extends State<AppShell> {
     _ownsTheme = widget.theme == null;
     _theme = widget.theme ?? ThemeController(files: _files);
     if (_ownsTheme) unawaited(_theme.init());
+    _ownsMotionPresets = widget.motionPresets == null;
+    _motionPresets = widget.motionPresets ?? MotionPresetStore(files: _files);
+    if (_ownsMotionPresets) unawaited(_motionPresets.init());
     final vault = createCredentialVault();
     _settings = MediaSettingsStore(
       sink: JsonMediaSettingsSink(_files),
@@ -75,6 +89,7 @@ class _AppShellState extends State<AppShell> {
     _settings.dispose();
     _bookmarks.dispose();
     _account.dispose();
+    if (_ownsMotionPresets) _motionPresets.dispose();
     if (_ownsTheme) _theme.dispose();
     super.dispose();
   }
@@ -121,6 +136,7 @@ class _AppShellState extends State<AppShell> {
                           theme: _theme,
                           account: _account,
                           files: _files,
+                          motionPresets: _motionPresets,
                           active: _index == 3,
                         ),
                       ],

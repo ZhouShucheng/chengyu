@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/app_theme.dart';
 import '../effects/motion_effect.dart';
 import '../events/motion_event.dart';
 import '../recipe/motion_recipe.dart';
@@ -24,7 +23,8 @@ Widget buildMotionTransition(
   required Animation<double> animation,
   required Widget child,
 }) {
-  final recipe = context.tokens.motion.recipeFor(
+  final recipe = motionRecipeFor(
+    context,
     animation.status == AnimationStatus.reverse ? exitEvent : enterEvent,
   );
   return MotionEffect(recipe: recipe, animation: animation, child: child);

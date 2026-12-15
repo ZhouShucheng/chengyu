@@ -38,6 +38,20 @@ class PixelAmbientBackdrop extends StatelessWidget {
   }
 }
 
+/// 主题没有配置 `backgroundMotion` 但自定义预设选了环境背景效果时的兜底参数。
+AppBackdropMotion fallbackBackdropMotion(ThemeTokens tokens) =>
+    AppBackdropMotion(
+      stars: 28,
+      twinkle: 0.6,
+      speed: 1,
+      drift: 0.04,
+      minSize: 0.8,
+      maxSize: 2.4,
+      colors: [tokens.colors.text, tokens.colors.accent],
+      glow: 0.35,
+      seed: 1,
+    );
+
 /// 主题背景的星点动效：位置、颜色、大小全部来自 [AppBackdropMotion]。
 ///
 /// 由 `backgroundAmbient` 事件配方的星点效果启用，参数来自主题的

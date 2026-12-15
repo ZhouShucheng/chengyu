@@ -1,0 +1,237 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toolbox_app/capabilities/files/app_files.dart';
+import 'package:toolbox_app/features/themes/motion_preset_controller.dart';
+import 'package:toolbox_app/ui/ui.dart';
+
+void main() {
+  const theme = DeepseekLightTheme();
+  final base = theme.tokens.motion;
+
+  test('默认跟随当前主题，没有自定义预设', () async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    expect(store.followsTheme, isTrue);
+    expect(store.selectedCustomPreset, isNull);
+    expect(store.activePreset, isNull);
+    expect(store.presets, isEmpty);
+    store.dispose();
+  });
+
+  test('自定义会复制当前主题全部事件，新增预设并全局选中', () async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    final created = await store.createCopy(
+      name: 'Claude 经典',
+      themeMotion: base,
+    );
+    expect(created, isNotNull);
+    expect(store.presets, hasLength(1));
+    expect(store.selectedId, created!.id);
+    expect(store.followsTheme, isFalse);
+    expect(store.activePreset?.id, created.id);
+    expect(created.events.length, MotionEvent.values.length);
+
+    for (final event in MotionEvent.values) {
+      final source = base.recipeFor(event);
+      final copied = created.recipeFor(event, base);
+      expect(copied.effect, source.effect, reason: event.key);
+      expect(copied.tier, source.tier, reason: event.key);
+      expect(copied.duration, source.duration, reason: event.key);
+      expect(copied.steps, source.steps, reason: event.key);
+      expect(copied.params, source.params, reason: event.key);
+      expect(motionCurveKey(copied.curve), motionCurveKey(source.curve));
+    }
+
+    final raw =
+        jsonDecode(files.files['/tmp/presets/motion-presets.json']!) as Map;
+    expect(raw['selected'], created.id);
+    expect(raw['presets'], hasLength(1));
+    store.dispose();
+  });
+
+  test('编辑事件遵守白名单、保留时长并按纯事件配置持久化', () async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    final created = await store.createCopy(name: '自定义', themeMotion: base);
+    final id = created!.id;
+    final before = created.recipeFor(MotionEvent.pageEnter, base);
+
+    final updated = await store.updateEvent(
+      id: id,
+      event: MotionEvent.pageEnter,
+      effect: MotionEffectKind.fade,
+      tier: MotionTier.strong,
+      themeMotion: base,
+    );
+    expect(updated, isNotNull);
+    expect(updated!.effect, MotionEffectKind.fade);
+    expect(updated.tier, MotionTier.strong);
+    expect(updated.duration, before.duration);
+
+    final invalid = await store.updateEvent(
+      id: id,
+      event: MotionEvent.pageEnter,
+      effect: MotionEffectKind.split,
+      tier: MotionTier.standard,
+      themeMotion: base,
+    );
+    expect(invalid, isNull);
+    expect(
+      store.activePreset!.recipeFor(MotionEvent.pageEnter, base).effect,
+      MotionEffectKind.fade,
+    );
+
+    final progress = await store.updateEvent(
+      id: id,
+      event: MotionEvent.progressUpdate,
+      effect: MotionEffectKind.runner,
+      tier: MotionTier.strong,
+      themeMotion: base,
+    );
+    expect(progress, isNotNull);
+    expect(progress!.effect, MotionEffectKind.runner);
+    expect(progress.param('bounce', 0), 1.0);
+
+    final copy = await store.createCopy(name: '副本', themeMotion: base);
+    expect(
+      copy!.recipeFor(MotionEvent.pageEnter, base).effect,
+      MotionEffectKind.fade,
+    );
+    expect(
+      copy.recipeFor(MotionEvent.progressUpdate, base).effect,
+      MotionEffectKind.runner,
+    );
+    store.dispose();
+  });
+
+  test('重命名、删除、切换与重启恢复', () async {
+    final files = _MemoryFiles();
+    final first = MotionPresetStore(files: files);
+    await first.init();
+    final a = await first.createCopy(name: '预设 A', themeMotion: base);
+    final b = await first.createCopy(name: '预设 B', themeMotion: base);
+    await first.rename(a!.id, '迷雾蓝');
+    await first.updateEvent(
+      id: a.id,
+      event: MotionEvent.pageEnter,
+      effect: MotionEffectKind.scaleFade,
+      tier: MotionTier.soft,
+      themeMotion: base,
+    );
+    await first.select(a.id);
+    first.dispose();
+
+    final second = MotionPresetStore(files: files);
+    await second.init();
+    expect(second.presets.map((item) => item.name), ['迷雾蓝', '预设 B']);
+    expect(second.selectedId, a.id);
+    expect(
+      second.activePreset!.recipeFor(MotionEvent.pageEnter, base).effect,
+      MotionEffectKind.scaleFade,
+    );
+
+    await second.delete(a.id);
+    expect(second.followsTheme, isTrue);
+    expect(second.activePreset, isNull);
+    expect(second.presets.map((item) => item.id), [b!.id]);
+    second.dispose();
+
+    final third = MotionPresetStore(files: files);
+    await third.init();
+    expect(third.followsTheme, isTrue);
+    expect(third.presets.map((item) => item.name), ['预设 B']);
+    third.dispose();
+  });
+
+  test('预设缺少事件时回落到当前主题，损坏文件回到当前主题', () async {
+    final files = _MemoryFiles();
+    files.files['/tmp/presets/motion-presets.json'] = jsonEncode({
+      'version': 1,
+      'selected': 'custom-1',
+      'presets': [
+        {
+          'id': 'custom-1',
+          'name': '缺省事件',
+          'color': 1,
+          'events': {
+            'pageEnter': {
+              'effect': 'fade',
+              'tier': 'strong',
+              'duration': 180,
+              'curve': 'linear',
+            },
+          },
+        },
+      ],
+    });
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    expect(store.selectedId, 'custom-1');
+    expect(
+      store.activePreset!.recipeFor(MotionEvent.pageEnter, base).effect,
+      MotionEffectKind.fade,
+    );
+    final fallback = store.activePreset!.recipeFor(
+      MotionEvent.dialogOpen,
+      base,
+    );
+    expect(fallback.effect, base.recipeFor(MotionEvent.dialogOpen).effect);
+    expect(fallback.duration, base.recipeFor(MotionEvent.dialogOpen).duration);
+    store.dispose();
+
+    files.files['/tmp/presets/motion-presets.json'] = 'not json';
+    final corrupted = MotionPresetStore(files: files);
+    await corrupted.init();
+    expect(corrupted.followsTheme, isTrue);
+    expect(corrupted.presets, isEmpty);
+    corrupted.dispose();
+  });
+}
+
+class _MemoryFiles implements AppFiles {
+  final Map<String, String> files = {};
+
+  @override
+  Future<String> supportDir() async => '/tmp/presets';
+
+  @override
+  Future<String> downloadsDir() async => '/tmp/presets/downloads';
+
+  @override
+  Future<String?> readText(String path) async => files[path];
+
+  @override
+  Future<void> writeText(String path, String content) async {
+    files[path] = content;
+  }
+
+  @override
+  Future<void> writeBytes(String path, List<int> bytes) async {}
+
+  @override
+  Future<List<int>?> pickFile() async => null;
+
+  @override
+  Future<String> saveToDownloads(String sourcePath, String fileName) async =>
+      sourcePath;
+
+  @override
+  Future<void> deleteFile(String path) async {}
+
+  @override
+  Future<int?> fileSize(String path) async => null;
+
+  @override
+  Future<List<String>> listSubdirs(String path) async => const [];
+
+  @override
+  Future<void> deleteDir(String path) async {}
+
+  @override
+  Future<void> createZip(String zipPath, Map<String, String> entries) async {}
+}

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app/app_extensions.dart';
 import 'app/app_shell.dart';
 import 'capabilities/files/app_files.dart';
+import 'features/themes/motion_preset_controller.dart';
 import 'features/themes/theme_controller.dart';
 import 'ui/ui.dart';
 
@@ -24,7 +25,9 @@ class ToolboxApp extends StatefulWidget {
 }
 
 class _ToolboxAppState extends State<ToolboxApp> with WidgetsBindingObserver {
+  late final AppFiles _files;
   late final ThemeController _theme;
+  late final MotionPresetStore _motionPresets;
   Brightness _platformBrightness =
       WidgetsBinding.instance.platformDispatcher.platformBrightness;
 
@@ -32,7 +35,9 @@ class _ToolboxAppState extends State<ToolboxApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _theme = ThemeController(files: createAppFiles())..init();
+    _files = createAppFiles();
+    _theme = ThemeController(files: _files)..init();
+    _motionPresets = MotionPresetStore(files: _files)..init();
   }
 
   @override
@@ -47,6 +52,7 @@ class _ToolboxAppState extends State<ToolboxApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _motionPresets.dispose();
     _theme.dispose();
     super.dispose();
   }
@@ -54,13 +60,13 @@ class _ToolboxAppState extends State<ToolboxApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: _theme,
+      animation: Listenable.merge([_theme, _motionPresets]),
       builder: (context, _) => AppThemeScope(
         theme: _theme.themeFor(_platformBrightness),
         // 主题只给 token；功能模块通过插槽追加 UI。
         child: AppUiScope(
           slots: buildAppUiSlots(),
-          child: _App(theme: _theme),
+          child: _App(theme: _theme, motionPresets: _motionPresets),
         ),
       ),
     );
@@ -68,9 +74,10 @@ class _ToolboxAppState extends State<ToolboxApp> with WidgetsBindingObserver {
 }
 
 class _App extends StatelessWidget {
-  const _App({required this.theme});
+  const _App({required this.theme, required this.motionPresets});
 
   final ThemeController theme;
+  final MotionPresetStore motionPresets;
 
   @override
   Widget build(BuildContext context) {
@@ -87,13 +94,14 @@ class _App extends StatelessWidget {
         final reduce = theme.reduceMotionOverride ?? systemReduce;
         return MotionScope(
           reduceMotion: reduce,
+          preset: motionPresets.activePreset,
           child: AnnotatedRegion<SystemUiOverlayStyle>(
             value: systemUiOverlayStyleFor(active),
             child: child ?? const SizedBox.shrink(),
           ),
         );
       },
-      home: AppShell(theme: theme),
+      home: AppShell(theme: theme, motionPresets: motionPresets),
     );
   }
 }

@@ -53,6 +53,22 @@ Curve? parseMotionCurve(String name) => switch (name.trim()) {
   _ => null,
 };
 
+/// 反向映射曲线名，用于把当前配方快照保存为自定义动画预设。
+String motionCurveKey(Curve curve) {
+  if (curve == Curves.linear) return 'linear';
+  if (curve == Curves.ease) return 'ease';
+  if (curve == Curves.easeIn) return 'easeIn';
+  if (curve == Curves.easeOut) return 'easeOut';
+  if (curve == Curves.easeInOut) return 'easeInOut';
+  if (curve == Curves.easeInCubic) return 'easeInCubic';
+  if (curve == Curves.easeOutCubic) return 'easeOutCubic';
+  if (curve == Curves.easeInOutCubic) return 'easeInOutCubic';
+  if (curve == Curves.easeOutBack) return 'easeOutBack';
+  if (curve == Curves.easeOutQuint) return 'easeOutQuint';
+  if (curve == Curves.fastOutSlowIn) return 'fastOutSlowIn';
+  return 'easeOutCubic';
+}
+
 /// 默认配方（主题没写 `motionEffects` 或某事件缺失时使用）。
 MotionRecipe defaultMotionRecipe(
   MotionEvent event, {

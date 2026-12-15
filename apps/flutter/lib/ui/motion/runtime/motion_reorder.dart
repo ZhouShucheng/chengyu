@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/app_theme.dart';
 import '../effects/motion_effect.dart';
 import '../effects/motion_effect_kind.dart';
 import '../events/motion_event.dart';
@@ -12,7 +11,7 @@ import 'motion_scope.dart';
 /// 效果（默认轻微放大），并遵守减少动画。
 Widget Function(Widget child, int index, Animation<double> animation)
 buildMotionReorderLift(BuildContext context) {
-  final recipe = context.tokens.motion.recipeFor(MotionEvent.reorderLift);
+  final recipe = motionRecipeFor(context, MotionEvent.reorderLift);
   final settings = readMotionSettings(context);
   return (child, index, animation) {
     if (recipe.effect == MotionEffectKind.none) return child;

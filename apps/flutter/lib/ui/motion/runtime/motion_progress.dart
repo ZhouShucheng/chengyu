@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/app_theme.dart';
 import '../effects/motion_effect_kind.dart';
 import '../events/motion_event.dart';
 import '../recipe/motion_recipe.dart';
@@ -55,7 +54,7 @@ class _MotionProgressState extends State<MotionProgress>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final recipe = context.tokens.motion.recipeFor(widget.event);
+    final recipe = motionRecipeFor(context, widget.event);
     if (!_initialized) {
       _initialized = true;
       _recipe = recipe;
@@ -82,7 +81,7 @@ class _MotionProgressState extends State<MotionProgress>
   }
 
   void _animateTo(double target) {
-    final recipe = _recipe ?? context.tokens.motion.recipeFor(widget.event);
+    final recipe = _recipe ?? motionRecipeFor(context, widget.event);
     final current = _display(recipe, _controller.value);
     _recipe = recipe;
     _from = current;
@@ -114,7 +113,7 @@ class _MotionProgressState extends State<MotionProgress>
 
   @override
   Widget build(BuildContext context) {
-    final recipe = _recipe ?? context.tokens.motion.recipeFor(widget.event);
+    final recipe = _recipe ?? motionRecipeFor(context, widget.event);
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) =>
