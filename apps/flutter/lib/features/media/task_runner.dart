@@ -124,12 +124,19 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
       );
     }
 
-    // 第一次真正开始下载时再申请直写公共下载目录所需的权限（只有 Android 10 需要）。
-    if (_files is DirectDownloadsAccess) {
-      await (_files as DirectDownloadsAccess).ensureDirectDownloads();
+    final folder = normalizeDownloadFolder(task.downloadFolder);
+    final storage = _files is DirectDownloadsAccess
+        ? _files as DirectDownloadsAccess
+        : null;
+    String? directTarget;
+    if (storage != null) {
+      // 第一次真正开始下载时再申请直写公共下载目录所需的权限（只有 Android 10 需要）。
+      await storage.ensureDirectDownloads();
+      directTarget = await storage.prepareDownloadFolder(folder);
     }
-    final root = await _files.downloadsDir();
-    final dir = '$root/${task.id}';
+    final dir = directTarget != null
+        ? '$directTarget/${taskWorkDirName(task.id)}'
+        : '${await _files.downloadsDir()}/${task.id}';
     var done = 0;
     final temps = <int, _TempFile>{};
 
@@ -311,7 +318,8 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
 
       // 下载项（不含临时源视频）超过 2 个时打包成一个 ZIP。
       final zipped =
-          shouldZip(outputs.length) && await _saveZip(task, outputs, cancel);
+          shouldZip(outputs.length) &&
+          await _saveZip(task, outputs, cancel, dir);
       if (zipped) {
         for (final output in outputs) {
           await _files.deleteFile(output.path);
@@ -401,9 +409,9 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     MediaTask task,
     List<_Output> outputs,
     CancelToken cancel,
+    String dir,
   ) async {
-    final root = await _files.downloadsDir();
-    final zipPath = '$root/${task.id}/archive.zip';
+    final zipPath = '$dir/archive.zip';
     final fileName = '${zipFileBase(task.plan)}.zip';
     try {
       cancel.throwIfCanceled();
@@ -443,14 +451,26 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     String fileName,
   ) async {
     try {
-      final saved = await _files.saveToDownloads(path, fileName);
+      final saved = await _publish(task, path, fileName);
       if (saved != path) await _files.deleteFile(path);
       return saved;
     } catch (error) {
-      // 保存失败时保留应用目录副本，至少文件还在
+      // 保存失败时保留工作目录副本，至少文件还在
       task.warnings.add('保存到系统「下载」失败：$error');
       return path;
     }
+  }
+
+  Future<String> _publish(MediaTask task, String path, String fileName) async {
+    final files = _files;
+    if (files is DirectDownloadsAccess) {
+      return (files as DirectDownloadsAccess).publishDownload(
+        path,
+        fileName,
+        normalizeDownloadFolder(task.downloadFolder),
+      );
+    }
+    return files.saveToDownloads(path, fileName);
   }
 
   void _warnOnce(MediaTask task, String message) {

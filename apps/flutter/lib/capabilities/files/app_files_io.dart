@@ -11,15 +11,20 @@ import 'binary_files.dart';
 
 /// 原生保存通道：Android 写 MediaStore.Downloads；iOS / 桌面暂未实现。
 ///
-/// Android 11+（以及已授予旧存储权限的 Android 10）会优先把公共「下载」里的
-/// `.toolbox/` 当作任务工作目录，下载、合流、打包都直接写公共目录；完成时只做
-/// 同目录改名，不再先落应用私有目录再复制。环境不允许直写时自动回退到原生复制。
+/// Android 11+（以及已授予旧存储权限的 Android 10）把所选下载目录当作任务工作
+/// 根目录，下载、合流、打包都直接写公共下载目录里的隐藏任务子目录
+/// `.tbx-<taskId>/`；完成时同目录改名到下载目录，不再先落应用私有目录再复制。
+/// 环境不允许直写时自动回退到应用私有目录 + MediaStore 复制。
 const MethodChannel _channel = MethodChannel('toolbox/files');
-const String _publicWorkDir = '.toolbox';
 
-class IoAppFiles implements AppFiles, BinaryAppFiles, DirectDownloadsAccess {
+class IoAppFiles
+    implements
+        AppFiles,
+        BinaryAppFiles,
+        DirectDownloadsAccess,
+        DownloadFolderPicker {
   String? _support;
-  String? _directWork;
+  String? _publicRoot;
   bool _accessRequested = false;
 
   @override
@@ -31,22 +36,14 @@ class IoAppFiles implements AppFiles, BinaryAppFiles, DirectDownloadsAccess {
     return dir.path;
   }
 
-  /// 可直接写入的公共下载工作目录；不可用 / 无权限时返回 null。
-  Future<String?> _directWorkDir() async {
-    final cached = _directWork;
+  Future<String?> _publicDownloadsRoot() async {
+    final cached = _publicRoot;
     if (cached != null) return cached;
     try {
       final root = await _channel.invokeMethod<String>('publicDownloadsDir');
       if (root == null || root.trim().isEmpty) return null;
-      final work = Directory('${root.trim()}/$_publicWorkDir');
-      await work.create(recursive: true);
-      final probe = File(
-        '${work.path}/.probe-${DateTime.now().microsecondsSinceEpoch}',
-      );
-      await probe.writeAsString('ok', flush: true);
-      await probe.delete();
-      _directWork = work.path;
-      return _directWork;
+      _publicRoot = root.trim();
+      return _publicRoot;
     } on MissingPluginException {
       return null;
     } catch (_) {
@@ -54,9 +51,31 @@ class IoAppFiles implements AppFiles, BinaryAppFiles, DirectDownloadsAccess {
     }
   }
 
+  Future<bool> _probeDirectory(Directory dir) async {
+    try {
+      await dir.create(recursive: true);
+      final probe = File(
+        '${dir.path}/.tbx-probe-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      await probe.writeAsString('ok', flush: true);
+      await probe.delete();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _probePublicDownloads() async {
+    final root = await _publicDownloadsRoot();
+    if (root == null) return false;
+    if (await _probeDirectory(Directory(root))) return true;
+    _publicRoot = null;
+    return false;
+  }
+
   @override
   Future<bool> ensureDirectDownloads() async {
-    if (await _directWorkDir() != null) return true;
+    if (await _probePublicDownloads()) return true;
     if (_accessRequested) return false;
     _accessRequested = true;
     try {
@@ -69,15 +88,102 @@ class IoAppFiles implements AppFiles, BinaryAppFiles, DirectDownloadsAccess {
     } catch (_) {
       return false;
     }
-    return await _directWorkDir() != null;
+    return _probePublicDownloads();
   }
 
   @override
-  Future<String> downloadsDir() async {
-    final direct = await _directWorkDir();
-    if (direct != null) return direct;
-    return '${await supportDir()}/downloads';
+  Future<String?> prepareDownloadFolder(String folder) async {
+    final root = await _publicDownloadsRoot();
+    if (root == null) return null;
+    final normalized = normalizeDownloadFolder(folder);
+    final dir = Directory(normalized.isEmpty ? root : '$root/$normalized');
+    if (!await _probeDirectory(dir)) return null;
+    return dir.path;
   }
+
+  @override
+  Future<String> publishDownload(
+    String sourcePath,
+    String fileName,
+    String folder,
+  ) async {
+    final normalized = normalizeDownloadFolder(folder);
+    final root = await _publicDownloadsRoot();
+    if (root != null) {
+      final targetDir = normalized.isEmpty ? root : '$root/$normalized';
+      final source = File(sourcePath);
+      final normalizedSource = source.absolute.path;
+      if (normalizedSource.startsWith('$targetDir/') && await source.exists()) {
+        final moved = await _moveIntoDirectory(
+          source,
+          targetDir,
+          fileName,
+          normalized,
+        );
+        if (moved != null) return moved;
+      }
+    }
+    return _nativeSave(sourcePath, fileName, normalized);
+  }
+
+  @override
+  Future<void> cleanupTaskWork(String folder, String taskId) async {
+    final root = await _publicDownloadsRoot();
+    if (root == null) return;
+    final normalized = normalizeDownloadFolder(folder);
+    final base = normalized.isEmpty ? root : '$root/$normalized';
+    await deleteDir('$base/${taskWorkDirName(taskId)}');
+  }
+
+  @override
+  Future<void> cleanupOrphanTaskWork(String folder, Set<String> keepIds) async {
+    final root = await _publicDownloadsRoot();
+    if (root == null) return;
+    final normalized = normalizeDownloadFolder(folder);
+    if (normalized == defaultDownloadFolder) {
+      // 旧版本把任务临时目录放在 Download/.toolbox；升级后不再使用，直接清掉。
+      try {
+        final legacy = Directory('$root/.toolbox');
+        if (await legacy.exists()) await legacy.delete(recursive: true);
+      } catch (_) {
+        // 清理失败不影响启动
+      }
+    }
+    final base = normalized.isEmpty ? root : '$root/$normalized';
+    try {
+      final dir = Directory(base);
+      if (!await dir.exists()) return;
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! Directory) continue;
+        final name = entity.uri.pathSegments
+            .where((segment) => segment.isNotEmpty)
+            .last;
+        if (!name.startsWith('.tbx-')) continue;
+        final id = name.substring('.tbx-'.length);
+        if (keepIds.contains(id)) continue;
+        try {
+          await entity.delete(recursive: true);
+        } catch (_) {
+          // 单个孤儿目录清理失败不影响其他目录
+        }
+      }
+    } catch (_) {
+      // 清理失败不影响启动
+    }
+  }
+
+  @override
+  Future<String?> pickDownloadFolder() async {
+    try {
+      final folder = await _channel.invokeMethod<String>('pickDownloadFolder');
+      return folder == null ? null : normalizeDownloadFolder(folder);
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<String> downloadsDir() async => '${await supportDir()}/downloads';
 
   @override
   Future<String?> readText(String path) async {
@@ -91,21 +197,21 @@ class IoAppFiles implements AppFiles, BinaryAppFiles, DirectDownloadsAccess {
   }
 
   @override
-  Future<String> saveToDownloads(String sourcePath, String fileName) async {
-    final work = await _directWorkDir();
-    if (work != null) {
-      final source = File(sourcePath);
-      final normalized = source.absolute.path;
-      if (normalized.startsWith('$work/') && await source.exists()) {
-        final moved = await _moveIntoDownloads(source, work, fileName);
-        if (moved != null) return moved;
-      }
-    }
+  Future<String> saveToDownloads(String sourcePath, String fileName) =>
+      _nativeSave(sourcePath, fileName, null);
+
+  Future<String> _nativeSave(
+    String sourcePath,
+    String fileName,
+    String? folder,
+  ) async {
     try {
-      final saved = await _channel.invokeMethod<String>('saveToDownloads', {
-        'path': sourcePath,
-        'fileName': fileName,
-      });
+      final args = <String, String>{'path': sourcePath, 'fileName': fileName};
+      if (folder != null) args['folder'] = folder;
+      final saved = await _channel.invokeMethod<String>(
+        'saveToDownloads',
+        args,
+      );
       if (saved != null && saved.isNotEmpty) return saved;
     } on MissingPluginException {
       // iOS / 桌面还没有原生实现，先保留应用目录里的文件
@@ -113,21 +219,22 @@ class IoAppFiles implements AppFiles, BinaryAppFiles, DirectDownloadsAccess {
     return sourcePath;
   }
 
-  /// 工作目录和公共「下载」在同一个文件系统：直接改名发布，不复制字节。
-  Future<String?> _moveIntoDownloads(
+  /// 工作目录和下载目录在同一个文件系统：直接改名发布，不复制字节。
+  Future<String?> _moveIntoDirectory(
     File source,
-    String work,
+    String targetDir,
     String fileName,
+    String folder,
   ) async {
-    final root = Directory(work).parent.path;
     final safe = _safeDownloadName(fileName);
     if (safe == null) return null;
     final dot = safe.lastIndexOf('.');
     final base = dot > 0 ? safe.substring(0, dot) : safe;
     final ext = dot > 0 ? safe.substring(dot) : '';
+    final prefix = folder.isEmpty ? 'Download' : 'Download/$folder';
     for (var index = 0; index < 1000; index += 1) {
       final name = index == 0 ? safe : '$base ($index)$ext';
-      final target = File('$root/$name');
+      final target = File('$targetDir/$name');
       try {
         if (await target.exists()) continue;
       } catch (_) {
@@ -135,7 +242,7 @@ class IoAppFiles implements AppFiles, BinaryAppFiles, DirectDownloadsAccess {
       }
       try {
         await source.rename(target.path);
-        return 'Download/$name';
+        return '$prefix/$name';
       } catch (_) {
         // 目标可能属于其他应用或系统不允许覆盖：试下一个可用名字；
         // 全部失败时由调用方回退到 MediaStore 复制。

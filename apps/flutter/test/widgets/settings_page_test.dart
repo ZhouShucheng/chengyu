@@ -212,6 +212,7 @@ void main() {
     final e = await env(signedIn: true);
     await pumpSettings(tester, e);
 
+    await tester.scrollUntilVisible(find.text('同步与备份'), 240);
     await tester.tap(find.text('同步与备份'));
     await tester.pumpAndSettle();
 
@@ -472,6 +473,30 @@ void main() {
     e.theme.dispose();
   });
 
+  testWidgets('设置页可查看、选择并恢复默认下载目录', (tester) async {
+    final e = await env();
+    (e.files as _MemoryFiles).pickedFolder = '我的视频/抖音';
+    await pumpSettings(tester, e);
+
+    await tester.scrollUntilVisible(find.text('下载目录'), 240);
+    expect(find.text('Download/工具箱/'), findsOneWidget);
+
+    await tester.tap(find.text('选择文件夹'));
+    await tester.pumpAndSettle();
+    expect(e.settings.settings.downloadFolder, '我的视频/抖音');
+    expect(find.text('Download/我的视频/抖音/'), findsOneWidget);
+    expect(find.textContaining('已保存下载目录'), findsOneWidget);
+
+    await tester.tap(find.text('恢复默认'));
+    await tester.pumpAndSettle();
+    expect(e.settings.settings.downloadFolder, defaultDownloadFolder);
+    expect(find.text('Download/工具箱/'), findsOneWidget);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
   testWidgets('点解析进入解析子页', (tester) async {
     final e = await env();
     await pumpSettings(tester, e);
@@ -590,8 +615,12 @@ class _FakeVault implements CredentialVault {
   }
 }
 
-class _MemoryFiles implements AppFiles {
+class _MemoryFiles implements AppFiles, DownloadFolderPicker {
   final Map<String, String> files = {};
+  String? pickedFolder;
+
+  @override
+  Future<String?> pickDownloadFolder() async => pickedFolder;
 
   @override
   Future<String> supportDir() async => '/tmp/settings-page';

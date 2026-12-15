@@ -1,8 +1,56 @@
-/// 可选能力：在用户真正开始下载前申请直写公共目录所需的访问权限。
+/// 媒体下载的默认子目录（相对公共「下载」目录）。
+const String defaultDownloadFolder = '工具箱';
+
+/// 规范化相对公共「下载」目录的子目录路径：去掉空段 / `.`，拒绝 `..` 并回退默认目录。
+String normalizeDownloadFolder(String raw) {
+  final cleaned = raw.trim().replaceAll('\\', '/');
+  final parts = <String>[];
+  for (final part in cleaned.split('/')) {
+    final segment = part.trim();
+    if (segment.isEmpty || segment == '.') continue;
+    if (segment == '..') return defaultDownloadFolder;
+    parts.add(segment);
+  }
+  return parts.join('/');
+}
+
+/// 给用户看的下载目录，如 `Download/工具箱/`；空目录表示公共 Download 根目录。
+String downloadFolderPath(String folder) {
+  final normalized = normalizeDownloadFolder(folder);
+  return normalized.isEmpty ? 'Download/' : 'Download/$normalized/';
+}
+
+/// 单个任务在下载目录里的隐藏工作目录名；完成或取消后删除。
+String taskWorkDirName(String taskId) => '.tbx-$taskId';
+
+/// 可选能力：在用户真正开始下载前申请直写公共目录所需的访问权限，并负责
+/// 下载目录解析、成品改名与临时目录清理。
 ///
 /// Android 11+ 不需要权限；Android 10 才需要一次旧存储授权。未实现时按不能直写处理。
 abstract interface class DirectDownloadsAccess {
   Future<bool> ensureDirectDownloads();
+
+  /// 确保公共 Download 下的相对子目录可写并返回绝对路径；不可直写返回 null。
+  Future<String?> prepareDownloadFolder(String folder);
+
+  /// 把工作目录里的成品发布到下载目录（同目录改名优先，失败回退 MediaStore 复制）。
+  Future<String> publishDownload(
+    String sourcePath,
+    String fileName,
+    String folder,
+  );
+
+  /// 删除某个任务在下载目录里的隐藏工作目录。
+  Future<void> cleanupTaskWork(String folder, String taskId);
+
+  /// 清理下载目录里不属于 [keepIds] 的隐藏任务工作目录。
+  Future<void> cleanupOrphanTaskWork(String folder, Set<String> keepIds);
+}
+
+/// 可选能力：用系统文件夹选择器选择公共 Download 下的子文件夹。
+abstract interface class DownloadFolderPicker {
+  /// 返回相对公共 Download 的路径（`''` 表示 Download 根目录）；取消返回 null。
+  Future<String?> pickDownloadFolder();
 }
 
 /// 应用文件系统的最小接口：只暴露任务需要的四个操作。

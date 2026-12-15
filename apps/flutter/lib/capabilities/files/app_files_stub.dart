@@ -5,6 +5,26 @@ import 'binary_files.dart';
 class StubAppFiles implements AppFiles, BinaryAppFiles, DirectDownloadsAccess {
   @override
   Future<bool> ensureDirectDownloads() async => false;
+
+  @override
+  Future<String?> prepareDownloadFolder(String folder) async => null;
+
+  @override
+  Future<String> publishDownload(
+    String sourcePath,
+    String fileName,
+    String folder,
+  ) async => sourcePath;
+
+  @override
+  Future<void> cleanupTaskWork(String folder, String taskId) async {}
+
+  @override
+  Future<void> cleanupOrphanTaskWork(
+    String folder,
+    Set<String> keepIds,
+  ) async {}
+
   @override
   Future<String> supportDir() async => '';
 

@@ -255,6 +255,35 @@ void main() {
     expect(task.completedIndices, {0, 3});
   });
 
+  test('配置下载目录后直接在下载目录的隐藏任务子目录工作并改名发布', () async {
+    final files = _DirectFiles();
+    final downloader = _FakeDownloader();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: files,
+      merger: _FakeMerger(),
+    );
+    final task = MediaTask(
+      id: 't1',
+      plan: _plan(),
+      selectedIndices: {0},
+      createdAt: DateTime.now(),
+      downloadFolder: '我的视频',
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(files.prepared, ['我的视频']);
+    expect(
+      downloader.requests.single.targetPath,
+      startsWith('/public/我的视频/.tbx-t1/'),
+    );
+    expect(files.published.single.folder, '我的视频');
+    expect(files.published.single.name, 'video.mp4');
+    expect(task.files, ['Download/我的视频/video.mp4']);
+    expect(files.deletedDirs, contains('/public/我的视频/.tbx-t1'));
+  });
+
   test('ZIP 打包失败时退回逐个文件保存', () async {
     final files = _FakeFiles()..failZip = true;
     final runner = DefaultMediaTaskRunner(
@@ -460,4 +489,37 @@ class _FakeFiles implements AppFiles {
     if (failZip) throw StateError('打包失败');
     zips[zipPath] = Map.of(entries);
   }
+}
+
+class _DirectFiles extends _FakeFiles implements DirectDownloadsAccess {
+  final List<String> prepared = [];
+  final List<({String source, String name, String folder})> published = [];
+
+  @override
+  Future<bool> ensureDirectDownloads() async => true;
+
+  @override
+  Future<String?> prepareDownloadFolder(String folder) async {
+    prepared.add(folder);
+    return '/public/$folder';
+  }
+
+  @override
+  Future<String> publishDownload(
+    String sourcePath,
+    String fileName,
+    String folder,
+  ) async {
+    published.add((source: sourcePath, name: fileName, folder: folder));
+    return 'Download/$folder/$fileName';
+  }
+
+  @override
+  Future<void> cleanupTaskWork(String folder, String taskId) async {}
+
+  @override
+  Future<void> cleanupOrphanTaskWork(
+    String folder,
+    Set<String> keepIds,
+  ) async {}
 }

@@ -116,7 +116,7 @@ Dart 侧泵循环：`executePendingJob()` → 读 `__toolbox.status()` → `take
 4. 官方 Flutter 没有 linux-arm64 安装包；本机是用 git tag + 局部 fetch 装的，升级时重复同一流程。
 5. `flutter_js` 会带入 `http` / `sync_http` / `http_parser`（纯 Dart，体积可忽略），已在依赖白名单里说明。
 6. `flutter_js` 的 `android/build.gradle` 把 Kotlin 固定为 1.8，与 AGP 给库模块的 Java 11 冲突；已在 `android/gradle.properties` 把 JVM target 校验降级为 warning（两者字节码都低于 App 的 17，运行时无影响）。
-7. Android 最低支持 **API 29（Android 10）**；更老的系统不安装。Android 11+ 通过 FUSE 直写公共 `Download/.toolbox/` 再改名；Android 10 首次下载时申请旧存储权限，不可直写时回退 `MediaStore` 复制。
+7. Android 最低支持 **API 29（Android 10）**；更老的系统不安装。Android 11+ 通过 FUSE 直写所选公共下载目录（默认 `Download/工具箱/`）里的 `.tbx-<taskId>/` 再改名；Android 10 首次下载时申请旧存储权限，不可直写时回退 `MediaStore` 复制。
 
 ## 对当时计划的影响（已落实）
 

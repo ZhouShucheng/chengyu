@@ -22,6 +22,7 @@ class MediaSettings {
     this.thirdPartyKey = '',
     this.cookies = const {},
     this.downloadConcurrency = 2,
+    this.downloadFolder = defaultDownloadFolder,
   });
 
   /// 主视频短边上限；null 表示取平台最高档。
@@ -36,6 +37,9 @@ class MediaSettings {
 
   /// 同时执行的下载任务数（1–4）；默认 2。
   final int downloadConcurrency;
+
+  /// 媒体下载目录，相对公共「下载」目录；默认 `工具箱`。
+  final String downloadFolder;
 
   bool get hasCustomTemplates =>
       videoTemplate.trim().isNotEmpty ||
@@ -52,6 +56,7 @@ class MediaSettings {
     String? thirdPartyKey,
     Map<String, String>? cookies,
     int? downloadConcurrency,
+    String? downloadFolder,
   }) {
     return MediaSettings(
       maxHeight: identical(maxHeight, _unset)
@@ -65,6 +70,7 @@ class MediaSettings {
       thirdPartyKey: thirdPartyKey ?? this.thirdPartyKey,
       cookies: cookies ?? this.cookies,
       downloadConcurrency: downloadConcurrency ?? this.downloadConcurrency,
+      downloadFolder: downloadFolder ?? this.downloadFolder,
     );
   }
 
@@ -77,6 +83,7 @@ class MediaSettings {
     'thirdPartyEnabled': thirdPartyEnabled,
     if (thirdPartyUrl.isNotEmpty) 'thirdPartyUrl': thirdPartyUrl,
     'downloadConcurrency': downloadConcurrency,
+    'downloadFolder': downloadFolder,
   };
 
   factory MediaSettings.fromJson(Map<String, dynamic> json) {
@@ -89,6 +96,9 @@ class MediaSettings {
       thirdPartyUrl: '${json['thirdPartyUrl'] ?? ''}',
       downloadConcurrency: ((json['downloadConcurrency'] as num?)?.toInt() ?? 2)
           .clamp(1, 4),
+      downloadFolder: json['downloadFolder'] is String
+          ? normalizeDownloadFolder(json['downloadFolder'] as String)
+          : defaultDownloadFolder,
     );
   }
 
@@ -223,6 +233,14 @@ class MediaSettingsStore extends ChangeNotifier {
     final next = value.clamp(1, 4);
     if (next == _settings.downloadConcurrency) return;
     _settings = _settings.copyWith(downloadConcurrency: next);
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  Future<void> setDownloadFolder(String folder) async {
+    final next = normalizeDownloadFolder(folder);
+    if (next == _settings.downloadFolder) return;
+    _settings = _settings.copyWith(downloadFolder: next);
     notifyListeners();
     await sink.save(_settings);
   }

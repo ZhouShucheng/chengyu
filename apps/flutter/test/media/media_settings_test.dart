@@ -55,6 +55,33 @@ void main() {
     expect(vault.values.containsKey('bilibili'), isFalse);
   });
 
+  test('下载目录默认工具箱，可自定义并持久化，拒绝路径逃逸', () async {
+    const defaults = MediaSettings();
+    expect(defaults.downloadFolder, defaultDownloadFolder);
+    expect(downloadFolderPath(defaults.downloadFolder), 'Download/工具箱/');
+    expect(normalizeDownloadFolder(' 我的视频/抖音 '), '我的视频/抖音');
+    expect(normalizeDownloadFolder(''), '');
+    expect(normalizeDownloadFolder('../外面'), defaultDownloadFolder);
+    expect(downloadFolderPath(''), 'Download/');
+
+    final files = _MemoryFiles();
+    final store = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(files),
+      vault: _FakeVault(),
+    );
+    await store.init();
+    await store.setDownloadFolder('我的视频/抖音');
+    expect(store.settings.downloadFolder, '我的视频/抖音');
+    expect(files.files.values.single, contains('我的视频/抖音'));
+
+    final reloaded = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(files),
+      vault: _FakeVault(),
+    );
+    await reloaded.init();
+    expect(reloaded.settings.downloadFolder, '我的视频/抖音');
+  });
+
   test('模板为空时不传给 parse bundle', () {
     const settings = MediaSettings();
     expect(settings.hasCustomTemplates, isFalse);

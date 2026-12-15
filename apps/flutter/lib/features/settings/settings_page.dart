@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/files/app_files.dart';
@@ -122,6 +123,36 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     await Navigator.of(context).push(
       pixelRoute<void>(context, (_) => SyncBackupPage(account: widget.account)),
+    );
+  }
+
+  Future<void> _pickDownloadFolder() async {
+    final files = _files;
+    if (files is! DownloadFolderPicker) return;
+    try {
+      final folder = await (files as DownloadFolderPicker).pickDownloadFolder();
+      if (!mounted || folder == null) return;
+      await widget.settings.setDownloadFolder(folder);
+      if (!mounted) return;
+      showPixelToast(
+        context,
+        '已保存下载目录：${downloadFolderPath(widget.settings.settings.downloadFolder)}',
+      );
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      showPixelToast(context, error.message ?? '只能选择 Download 文件夹内的位置');
+    } catch (_) {
+      if (!mounted) return;
+      showPixelToast(context, '无法选择文件夹');
+    }
+  }
+
+  Future<void> _resetDownloadFolder() async {
+    await widget.settings.setDownloadFolder(defaultDownloadFolder);
+    if (!mounted) return;
+    showPixelToast(
+      context,
+      '已恢复默认下载目录：${downloadFolderPath(defaultDownloadFolder)}',
     );
   }
 
@@ -249,6 +280,9 @@ class _SettingsPageState extends State<SettingsPage> {
             listenable: widget.settings,
             builder: (context, _) {
               final concurrency = widget.settings.settings.downloadConcurrency;
+              final folder = normalizeDownloadFolder(
+                widget.settings.settings.downloadFolder,
+              );
               return PixelPanel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -274,6 +308,33 @@ class _SettingsPageState extends State<SettingsPage> {
                       selected: concurrency - 1,
                       onChanged: (index) =>
                           widget.settings.setDownloadConcurrency(index + 1),
+                    ),
+                    SizedBox(height: t.metrics.md),
+                    Text('下载目录', style: t.type.label),
+                    SizedBox(height: t.metrics.xs),
+                    Text(
+                      downloadFolderPath(folder),
+                      style: t.type.body,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    SizedBox(height: t.metrics.sm),
+                    Row(
+                      children: [
+                        PixelButton(
+                          label: '选择文件夹',
+                          onTap: _files is DownloadFolderPicker
+                              ? _pickDownloadFolder
+                              : null,
+                        ),
+                        SizedBox(width: t.metrics.sm),
+                        PixelButton(
+                          label: '恢复默认',
+                          onTap: folder == defaultDownloadFolder
+                              ? null
+                              : _resetDownloadFolder,
+                        ),
+                      ],
                     ),
                   ],
                 ),

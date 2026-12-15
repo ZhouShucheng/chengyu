@@ -196,7 +196,7 @@ void main() {
     store.dispose();
   });
 
-  test('任务 JSON 往返保留选择、完成下标与封面标记', () {
+  test('任务 JSON 往返保留选择、完成下标、封面标记与下载目录', () {
     final task =
         MediaTask(
             id: 't-1',
@@ -204,6 +204,7 @@ void main() {
             selectedIndices: {0},
             selectedCover: true,
             createdAt: DateTime.parse('2026-12-12T08:00:00.000'),
+            downloadFolder: '我的视频',
           )
           ..completedIndices.add(0)
           ..files.add('Download/a.mp4')
@@ -219,6 +220,22 @@ void main() {
     expect(restored.bytes, 42);
     expect(restored.phase, TaskPhase.downloading);
     expect(restored.createdAt, task.createdAt);
+    expect(restored.downloadFolder, '我的视频');
+  });
+
+  test('新任务记录提交时的下载目录，已提交任务不随设置变化', () async {
+    var folder = '工具箱';
+    final store = MediaTaskStore(
+      runner: _FakeRunner((task, cancel, update) async {}),
+      history: _MemorySink(),
+      downloadFolder: () => folder,
+    );
+    final first = store.submit(_plan('第一个'), {0});
+    folder = '我的视频/抖音';
+    final second = store.submit(_plan('第二个'), {0});
+    expect(first.downloadFolder, '工具箱');
+    expect(second.downloadFolder, '我的视频/抖音');
+    store.dispose();
   });
 
   test('历史 JSON 往返不丢字段', () async {

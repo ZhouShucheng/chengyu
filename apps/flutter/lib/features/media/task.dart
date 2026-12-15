@@ -20,6 +20,7 @@ class MediaTask {
     required this.selectedIndices,
     required this.createdAt,
     this.selectedCover = false,
+    this.downloadFolder = defaultDownloadFolder,
   });
 
   factory MediaTask.fromJson(Map<String, dynamic> json) {
@@ -31,6 +32,9 @@ class MediaTask {
       selectedIndices: _intSet(json['selectedIndices']),
       selectedCover: json['selectedCover'] == true,
       createdAt: DateTime.tryParse('${json['createdAt']}') ?? DateTime.now(),
+      downloadFolder: normalizeDownloadFolder(
+        '${json['downloadFolder'] ?? defaultDownloadFolder}',
+      ),
     );
     task.completedIndices.addAll(_intSet(json['completedIndices']));
     task.files.addAll(_stringList(json['files']));
@@ -56,6 +60,9 @@ class MediaTask {
   final Set<int> selectedIndices;
   final bool selectedCover;
   final DateTime createdAt;
+
+  /// 本任务提交时的下载目录（相对公共 Download）；恢复任务沿用提交时的目录。
+  final String downloadFolder;
 
   final List<String> files = [];
 
@@ -95,6 +102,7 @@ class MediaTask {
     'selectedIndices': selectedIndices.toList()..sort(),
     'selectedCover': selectedCover,
     'createdAt': createdAt.toIso8601String(),
+    'downloadFolder': downloadFolder,
     'completedIndices': completedIndices.toList()..sort(),
     'files': files,
     'warnings': warnings,
@@ -237,6 +245,7 @@ class MediaTaskStore extends ChangeNotifier {
     required this.history,
     this.sink,
     this.files,
+    this.downloadFolder,
     this.notifier = const NoopTaskNotifier(),
     this.concurrency = 2,
   });
@@ -247,6 +256,9 @@ class MediaTaskStore extends ChangeNotifier {
   final MediaHistorySink history;
   final MediaTaskSink? sink;
   final AppFiles? files;
+
+  /// 当前设置里的下载目录；只影响新提交的任务，已提交任务保持自己的目录。
+  final String Function()? downloadFolder;
   final TaskNotifier notifier;
   final List<MediaTask> tasks = [];
   final List<MediaHistoryEntry> entries = [];
@@ -302,6 +314,9 @@ class MediaTaskStore extends ChangeNotifier {
       selectedIndices: Set.of(selectedIndices),
       selectedCover: cover,
       createdAt: now,
+      downloadFolder: normalizeDownloadFolder(
+        downloadFolder?.call() ?? defaultDownloadFolder,
+      ),
     );
     tasks.insert(0, task);
     _notify();
@@ -451,7 +466,7 @@ class MediaTaskStore extends ChangeNotifier {
     }
   }
 
-  /// 取消任务时删除它在应用目录里的全部临时文件。
+  /// 取消任务时删除它在应用目录 / 下载目录里的全部临时文件。
   Future<void> _discardTaskFiles(MediaTask task) async {
     final appFiles = files;
     if (appFiles == null) return;
@@ -460,6 +475,16 @@ class MediaTaskStore extends ChangeNotifier {
       await appFiles.deleteDir('$root/${task.id}');
     } catch (_) {
       // 清理失败时下次启动的孤目录清理会再处理
+    }
+    if (appFiles is DirectDownloadsAccess) {
+      try {
+        await (appFiles as DirectDownloadsAccess).cleanupTaskWork(
+          normalizeDownloadFolder(task.downloadFolder),
+          task.id,
+        );
+      } catch (_) {
+        // 清理失败时下次启动的孤儿清理会再处理
+      }
     }
   }
 
@@ -566,6 +591,26 @@ class MediaTaskStore extends ChangeNotifier {
       }
     } catch (_) {
       // 清理失败不影响任务恢复
+    }
+    if (appFiles is DirectDownloadsAccess) {
+      final keep = {for (final task in tasks) task.id};
+      final folders = <String>{
+        normalizeDownloadFolder(
+          downloadFolder?.call() ?? defaultDownloadFolder,
+        ),
+        defaultDownloadFolder,
+        for (final task in tasks) normalizeDownloadFolder(task.downloadFolder),
+      };
+      for (final folder in folders) {
+        try {
+          await (appFiles as DirectDownloadsAccess).cleanupOrphanTaskWork(
+            folder,
+            keep,
+          );
+        } catch (_) {
+          // 单个目录清理失败不影响任务恢复
+        }
+      }
     }
   }
 

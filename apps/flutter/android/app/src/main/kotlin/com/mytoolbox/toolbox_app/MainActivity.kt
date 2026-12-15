@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Base64
 import io.flutter.embedding.android.FlutterActivity
@@ -21,8 +22,9 @@ import java.util.concurrent.Executors
 
 private const val REQUEST_PICK_FILE = 401
 private const val REQUEST_LEGACY_STORAGE = 402
+private const val REQUEST_PICK_FOLDER = 403
 private const val MAX_PICK_BYTES = 32 * 1024 * 1024
-private const val PUBLIC_WORK_DIR = ".toolbox"
+private const val TASK_WORK_PREFIX = ".tbx-"
 
 /**
  * 原生文件 / 多媒体能力：
@@ -38,6 +40,7 @@ class MainActivity : FlutterActivity() {
     private val ffmpegExecutor = Executors.newSingleThreadExecutor()
     private val vaultExecutor = Executors.newSingleThreadExecutor()
     private var pendingPick: MethodChannel.Result? = null
+    private var pendingFolder: MethodChannel.Result? = null
     private val pendingStorageResults = ArrayList<MethodChannel.Result>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,7 +51,48 @@ class MainActivity : FlutterActivity() {
     private fun publicDownloadsDir(): String =
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
 
-    private fun directWorkDir(): File = File(publicDownloadsDir(), PUBLIC_WORK_DIR)
+    /** 公共 Download 下隐藏的任务工作目录：`<Download>/<folder>/.tbx-<taskId>/...`。 */
+    private fun isPublicTaskWork(canonical: String): Boolean {
+        val root = File(publicDownloadsDir()).canonicalPath
+        if (!canonical.startsWith("$root${File.separator}")) return false
+        val relative = canonical.substring(root.length + 1)
+        return relative.split(File.separatorChar).any { it.startsWith(TASK_WORK_PREFIX) }
+    }
+
+    private fun isAllowedPath(canonical: String): Boolean {
+        val roots = listOf(filesDir.canonicalPath, cacheDir.canonicalPath)
+        if (roots.any { canonical == it || canonical.startsWith("$it${File.separator}") }) {
+            return true
+        }
+        return isPublicTaskWork(canonical)
+    }
+
+    private fun normalizeRelativeFolder(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        val parts = raw.replace('\\', '/')
+            .split('/')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != "." }
+        if (parts.any { it == ".." }) throw IllegalArgumentException("非法下载目录")
+        return parts.joinToString("/")
+    }
+
+    private fun resolveDownloadFolder(uri: Uri): String? {
+        if (uri.authority != "com.android.externalstorage.documents") return null
+        val id = DocumentsContract.getTreeDocumentId(uri) ?: return null
+        val sep = id.indexOf(':')
+        if (sep < 0) return null
+        if (id.substring(0, sep) != "primary") return null
+        val relative = id.substring(sep + 1).trim('/')
+        val download = File(publicDownloadsDir()).canonicalFile
+        val base = Environment.getExternalStorageDirectory().canonicalFile
+        val target = if (relative.isEmpty()) base else File(base, relative).canonicalFile
+        if (target != download && !target.path.startsWith(download.path + File.separator)) {
+            return null
+        }
+        if (target == download) return ""
+        return target.path.substring(download.path.length + 1).replace(File.separatorChar, '/')
+    }
 
     /** 首次开始下载时调用：Android 10 申请旧存储权限；Android 11+ 直写公共 Download 不需要权限。 */
     private fun ensureLegacyStorageAccess(result: MethodChannel.Result) {
@@ -96,16 +140,42 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "publicDownloadsDir" -> result.success(publicDownloadsDir())
                 "requestPublicDownloadsAccess" -> ensureLegacyStorageAccess(result)
+                "pickDownloadFolder" -> {
+                    if (pendingFolder != null) {
+                        result.error("BUSY", "已经有文件夹选择窗口", null)
+                        return@setMethodCallHandler
+                    }
+                    pendingFolder = result
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                        addFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                        )
+                    }
+                    try {
+                        startActivityForResult(intent, REQUEST_PICK_FOLDER)
+                    } catch (error: Exception) {
+                        pendingFolder = null
+                        result.error("PICK_FAILED", error.message ?: "无法打开文件夹选择器", null)
+                    }
+                }
                 "saveToDownloads" -> {
                     val path = call.argument<String>("path")
                     val fileName = call.argument<String>("fileName")
+                    val folder = try {
+                        normalizeRelativeFolder(call.argument<String>("folder"))
+                    } catch (error: Exception) {
+                        result.error("BAD_ARGS", error.message ?: "非法下载目录", null)
+                        return@setMethodCallHandler
+                    }
                     if (path.isNullOrBlank() || fileName.isNullOrBlank()) {
                         result.error("BAD_ARGS", "缺少文件路径或文件名", null)
                         return@setMethodCallHandler
                     }
                     filesExecutor.execute {
                         try {
-                            val saved = saveToDownloads(path, fileName)
+                            val saved = saveToDownloads(path, fileName, folder)
                             runOnUiThread { result.success(saved) }
                         } catch (error: Exception) {
                             runOnUiThread {
@@ -263,6 +333,35 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_FOLDER) {
+            val result = pendingFolder
+            pendingFolder = null
+            if (result == null) return
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) {
+                result.success(null)
+                return
+            }
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+                // 系统不要求或不允许持久授权时忽略；实际写入走公共 Download 路径
+            }
+            val folder = try {
+                resolveDownloadFolder(uri)
+            } catch (_: Exception) {
+                null
+            }
+            if (folder == null) {
+                result.error("UNSUPPORTED_DIR", "只能选择 Download 文件夹内的位置", null)
+            } else {
+                result.success(folder)
+            }
+            return
+        }
         if (requestCode != REQUEST_PICK_FILE) return
         val result = pendingPick
         pendingPick = null
@@ -318,15 +417,10 @@ class MainActivity : FlutterActivity() {
         if (!binary.isFile || !binary.canExecute()) {
             throw IllegalStateException("ffmpeg 不可执行：${binary.absolutePath}")
         }
-        val roots = listOf(
-            filesDir.canonicalPath,
-            cacheDir.canonicalPath,
-            directWorkDir().canonicalPath
-        )
         for (arg in args) {
             if (!arg.startsWith("/")) continue
             val canonical = File(arg).canonicalPath
-            if (roots.none { canonical == it || canonical.startsWith("$it${File.separator}") }) {
+            if (!isAllowedPath(canonical)) {
                 throw SecurityException("不允许的路径")
             }
         }
@@ -356,23 +450,22 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun saveToDownloads(sourcePath: String, fileName: String): String {
+    private fun saveToDownloads(sourcePath: String, fileName: String, folder: String = ""): String {
         val source = File(sourcePath)
         if (!source.isFile) throw IllegalStateException("源文件不存在")
 
         val canonical = source.canonicalPath
-        val roots = listOf(
-            filesDir.canonicalPath,
-            cacheDir.canonicalPath,
-            directWorkDir().canonicalPath
-        )
-        val allowed = roots.any { canonical == it || canonical.startsWith("$it${File.separator}") }
-        if (!allowed) throw SecurityException("不允许的文件路径")
+        if (!isAllowedPath(canonical)) throw SecurityException("不允许的文件路径")
 
+        val relativePath = if (folder.isEmpty()) {
+            Environment.DIRECTORY_DOWNLOADS
+        } else {
+            "${Environment.DIRECTORY_DOWNLOADS}/$folder"
+        }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeForFileName(fileName))
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val resolver = contentResolver

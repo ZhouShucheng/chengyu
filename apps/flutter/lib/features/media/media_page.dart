@@ -68,6 +68,7 @@ class _MediaPageState extends State<MediaPage> {
       history: JsonMediaHistorySink(_files),
       sink: JsonMediaTaskSink(_files),
       files: _files,
+      downloadFolder: () => _settings.settings.downloadFolder,
       notifier: createTaskNotifier(),
       concurrency: _settings.settings.downloadConcurrency,
     )..init();
