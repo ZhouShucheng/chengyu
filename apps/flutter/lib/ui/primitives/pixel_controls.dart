@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'pixel_icon.dart';
 
+import '../motion/runtime/motion_press.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 import 'pixel_panel.dart';
@@ -490,9 +491,7 @@ class _PixelButtonState extends State<PixelButton> {
       onTapUp: (_) => _setPressed(false),
       onTapCancel: () => _setPressed(false),
       behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: t.motion.fast,
-        curve: t.motion.standard,
+      child: Container(
         height: t.metrics.buttonHeight,
         padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
         alignment: Alignment.center,
@@ -522,9 +521,10 @@ class _PixelButtonState extends State<PixelButton> {
         ),
       ),
     );
+    final pressedButton = MotionPress(pressed: _pressed, child: button);
     final target = widget.expanded
-        ? SizedBox(width: double.infinity, child: button)
-        : button;
+        ? SizedBox(width: double.infinity, child: pressedButton)
+        : pressedButton;
     // 没有回调即禁用：按钮变暗，也不响应点击。
     return widget.onTap == null
         ? Opacity(opacity: t.metrics.disabledOpacity, child: target)

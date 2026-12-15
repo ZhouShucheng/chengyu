@@ -725,6 +725,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
       );
     }
     return ReorderableListView.builder(
+      proxyDecorator: buildMotionReorderLift(context),
       padding: EdgeInsets.fromLTRB(
         t.metrics.lg,
         t.metrics.sm,

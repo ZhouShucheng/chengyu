@@ -1,6 +1,6 @@
 # Flutter 执行计划
 
-> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`；文字五级层级见 `typography.md`）、主题四层能力（系统层 / 资源层 / 动效层 / 细粒度层：Material 明暗与系统栏、字体 / 背景 / 预览 / 图标（位图与 SVG）、motion、backgroundMotion、metrics / radii / icons / extends）、每主题独立的主题色覆盖（强调色、整体字体色与七个分级字体色 / 图标色，默认关闭、HSV 取色 + 预设、自动派生与对比度保护、导出保持作者原色）、可插拔 UI 动画配方（`motionEffects`：16 个事件全部接入、9 种效果（含撕开 / 粉碎 / 溶解 / 抖动）、预设与白名单参数、步进帧数、减少动画与动画预览，见 `motion.md`）、下载并发设置、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。剩余：真机回归、删除账号与级联清理。iOS / Web 分别在 Phase 6 / 7。
+> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`；文字五级层级见 `typography.md`）、主题四层能力（系统层 / 资源层 / 动效层 / 细粒度层：Material 明暗与系统栏、字体 / 背景 / 预览 / 图标（位图与 SVG）、motion、backgroundMotion、metrics / radii / icons / extends）、每主题独立的主题色覆盖（强调色、整体字体色与七个分级字体色 / 图标色，默认关闭、HSV 取色 + 预设、自动派生与对比度保护、导出保持作者原色）、可插拔 UI 动画配方（`motionEffects`：20 个事件全部接入、事件驱动类型与效果白名单、效果库含撕开 / 粉碎 / 溶解 / 抖动 / 进度填充 / 按压 / 抬起 / 星点、预设与白名单参数、步进帧数、减少动画与动画预览，见 `motion.md`）、下载并发设置、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。剩余：真机回归、删除账号与级联清理。iOS / Web 分别在 Phase 6 / 7。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标

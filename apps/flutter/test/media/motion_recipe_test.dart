@@ -135,10 +135,14 @@ void main() {
     expect(MotionEffectKind.shake.fallback, MotionEffectKind.fade);
     expect(MotionEffectKind.fade.fallback, MotionEffectKind.fade);
     expect(MotionEffectKind.none.fallback, MotionEffectKind.none);
+    expect(MotionEffectKind.fill.fallback, MotionEffectKind.fill);
+    expect(MotionEffectKind.press.fallback, MotionEffectKind.press);
+    expect(MotionEffectKind.lift.fallback, MotionEffectKind.lift);
+    expect(MotionEffectKind.starfield.fallback, MotionEffectKind.none);
   });
 
-  test('事件词表固定 16 项，全部已接入真实交互', () {
-    expect(MotionEvent.values, hasLength(16));
+  test('事件词表固定 20 项，全部已接入真实交互', () {
+    expect(MotionEvent.values, hasLength(20));
     expect(MotionEvent.values.every((event) => event.wired), isTrue);
     expect(MotionEvent.values.map((e) => e.key), [
       'pageEnter',
@@ -157,10 +161,150 @@ void main() {
       'submitSuccess',
       'submitFail',
       'themeSwitch',
+      'progressUpdate',
+      'buttonPress',
+      'backgroundAmbient',
+      'reorderLift',
     ]);
     expect(MotionEvent.parse('pageEnter'), MotionEvent.pageEnter);
     expect(MotionEvent.parse('sheetOpen'), MotionEvent.sheetOpen);
+    expect(MotionEvent.parse('progressUpdate'), MotionEvent.progressUpdate);
     expect(MotionEvent.parse('nope'), isNull);
+  });
+
+  test('每个事件都有非空效果白名单，默认效果在白名单内', () {
+    for (final event in MotionEvent.values) {
+      expect(event.allowedEffects, isNotEmpty, reason: event.key);
+      expect(
+        event.allowedEffects.contains(event.defaultEffect),
+        isTrue,
+        reason: event.key,
+      );
+      if (event != MotionEvent.backgroundAmbient) {
+        expect(event.defaultEffect, isNot(MotionEffectKind.none));
+      }
+    }
+    expect(
+      MotionEvent.tabSwitch.allowedEffects.contains(MotionEffectKind.none),
+      isTrue,
+    );
+    expect(MotionEvent.toastShow.allowsNone, isTrue);
+    expect(MotionEvent.themeSwitch.allowsNone, isTrue);
+    expect(MotionEvent.backgroundAmbient.allowsNone, isTrue);
+    for (final event in MotionEvent.values) {
+      if (event == MotionEvent.tabSwitch ||
+          event == MotionEvent.toastShow ||
+          event == MotionEvent.themeSwitch ||
+          event == MotionEvent.backgroundAmbient) {
+        continue;
+      }
+      expect(event.allowsNone, isFalse, reason: event.key);
+    }
+    expect(MotionEvent.progressUpdate.allowedEffects, {MotionEffectKind.fill});
+    expect(MotionEvent.buttonPress.allowedEffects, {MotionEffectKind.press});
+    expect(MotionEvent.reorderLift.allowedEffects, {MotionEffectKind.lift});
+    expect(MotionEvent.backgroundAmbient.allowedEffects, {
+      MotionEffectKind.starfield,
+      MotionEffectKind.none,
+    });
+  });
+
+  test('白名单外的效果被拒绝并回落到事件默认效果', () {
+    final palette = ThemePalette.fromJson({
+      'id': 'whitelist',
+      'name': '白名单',
+      'format': 'toolbox-theme',
+      'motionEffects': {
+        'progressUpdate': {'effect': 'split', 'preset': 'strong'},
+        'buttonPress': {'effect': 'shatter'},
+        'backgroundAmbient': {'effect': 'dissolve'},
+        'reorderLift': {'effect': 'tear'},
+        'pageEnter': {'effect': 'fill'},
+        'themeSwitch': {'effect': 'lift'},
+      },
+    }, base: light.palette)!;
+    final motion = buildTokens(palette).motion;
+    expect(
+      motion.recipeFor(MotionEvent.progressUpdate).effect,
+      MotionEffectKind.fill,
+    );
+    expect(
+      motion.recipeFor(MotionEvent.progressUpdate).preset,
+      MotionPreset.strong,
+    );
+    expect(
+      motion.recipeFor(MotionEvent.buttonPress).effect,
+      MotionEffectKind.press,
+    );
+    expect(
+      motion.recipeFor(MotionEvent.backgroundAmbient).effect,
+      MotionEffectKind.none,
+    );
+    expect(
+      motion.recipeFor(MotionEvent.reorderLift).effect,
+      MotionEffectKind.lift,
+    );
+    expect(
+      motion.recipeFor(MotionEvent.pageEnter).effect,
+      MotionEffectKind.slideFade,
+    );
+    expect(
+      motion.recipeFor(MotionEvent.themeSwitch).effect,
+      MotionEffectKind.fade,
+    );
+    // 白名单外的效果配置不会生效，背景星点也保持关闭。
+    expect(buildTokens(palette).backgroundMotion, isNull);
+  });
+
+  test('新效果的预设与参数夹取', () {
+    final palette = ThemePalette.fromJson({
+      'id': 'new-effects',
+      'name': '新效果',
+      'format': 'toolbox-theme',
+      'motionEffects': {
+        'buttonPress': {
+          'effect': 'press',
+          'preset': 'strong',
+          'params': {'scale': 0.2},
+        },
+        'reorderLift': {
+          'effect': 'lift',
+          'preset': 'strong',
+          'params': {'scale': 99},
+        },
+        'backgroundAmbient': {'effect': 'starfield'},
+      },
+    }, base: light.palette)!;
+    final tokens = buildTokens(palette);
+    final press = tokens.motion.recipeFor(MotionEvent.buttonPress);
+    expect(press.effect, MotionEffectKind.press);
+    expect(press.param('scale', 0), 0.85);
+    final lift = tokens.motion.recipeFor(MotionEvent.reorderLift);
+    expect(lift.effect, MotionEffectKind.lift);
+    expect(lift.param('scale', 0), 1.25);
+    expect(
+      tokens.motion.recipeFor(MotionEvent.backgroundAmbient).effect,
+      MotionEffectKind.starfield,
+    );
+    expect(tokens.backgroundMotion, isNotNull);
+    expect(tokens.backgroundMotion!.stars, 120);
+
+    // backgroundAmbient 显式设为 none 可以关闭旧 backgroundMotion 的星点。
+    final disabled = ThemePalette.fromJson({
+      'id': 'stars-off',
+      'name': '关闭星点',
+      'format': 'toolbox-theme',
+      'backgroundMotion': {'stars': 24},
+      'motionEffects': {
+        'backgroundAmbient': {'effect': 'none'},
+      },
+    }, base: light.palette)!;
+    final disabledTokens = buildTokens(disabled);
+    expect(disabledTokens.backgroundMotion, isNull);
+    expect(
+      disabledTokens.motion.recipeFor(MotionEvent.backgroundAmbient).effect,
+      MotionEffectKind.none,
+    );
   });
 
   test('第二批效果：预设、参数白名单与越界夹取', () {

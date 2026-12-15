@@ -74,7 +74,9 @@ void main() {
     test('组件没有写死动效时长', () {
       final offenders = <String>[];
       for (final file in [
-        ...dartFiles('lib/ui/motion'),
+        // recipe/ 只把主题 JSON 的毫秒数转成 Duration，不是写死的动效时长。
+        ...dartFiles('lib/ui/motion')
+            .where((file) => !file.path.contains('/recipe/')),
         ...dartFiles('lib/ui/primitives'),
         ...dartFiles('lib/ui/components'),
       ]) {

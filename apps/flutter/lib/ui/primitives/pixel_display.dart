@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'pixel_icon.dart';
 
+import '../motion/effects/motion_effect.dart';
+import '../motion/runtime/motion_progress.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 
@@ -155,9 +157,31 @@ class PixelDivider extends StatelessWidget {
   }
 }
 
-/// 像素进度条：只读 token 的强调色与高度。
+/// 像素进度条外壳：轨道底纹 + 填充层，填充动画由 [PixelProgressBar] 或预览页注入。
 
-/// 像素进度条：只读 token 的强调色与高度。
+/// 像素进度条外壳：轨道底纹 + 填充层，填充动画由 [PixelProgressBar] 或预览页注入。
+class PixelProgressTrack extends StatelessWidget {
+  const PixelProgressTrack({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      height: t.metrics.progressHeight,
+      clipBehavior: t.metrics.radiusThumb > 0 ? Clip.antiAlias : Clip.none,
+      decoration: BoxDecoration(
+        color: t.colors.sunk,
+        borderRadius: t.metrics.borderRadiusScaled(0.35),
+        border: Border.all(color: t.colors.frame, width: t.metrics.border / 2),
+      ),
+      child: Stack(fit: StackFit.expand, children: [child]),
+    );
+  }
+}
+
+/// 像素进度条：只读 token 的强调色与高度；填充动画读取 `progressUpdate` 配方。
 class PixelProgressBar extends StatelessWidget {
   const PixelProgressBar({super.key, required this.value});
 
@@ -166,30 +190,13 @@ class PixelProgressBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final fraction = value.clamp(0.0, 1.0);
-    return LayoutBuilder(
-      builder: (context, constraints) => Container(
-        height: t.metrics.progressHeight,
-        clipBehavior: t.metrics.radiusThumb > 0 ? Clip.antiAlias : Clip.none,
-        decoration: BoxDecoration(
-          color: t.colors.sunk,
-          borderRadius: t.metrics.borderRadiusScaled(0.35),
-          border: Border.all(
-            color: t.colors.frame,
-            width: t.metrics.border / 2,
-          ),
-        ),
-        child: Stack(
-          children: [
-            if (fraction > 0)
-              AnimatedContainer(
-                duration: t.motion.fast,
-                curve: t.motion.standard,
-                width: constraints.maxWidth * fraction,
-                height: t.metrics.progressHeight,
-                color: t.colors.accent,
-              ),
-          ],
+    return PixelProgressTrack(
+      child: MotionProgress(
+        value: value.clamp(0.0, 1.0),
+        builder: (context, progress, recipe) => buildMotionEffect(
+          recipe,
+          progress,
+          ColoredBox(color: t.colors.accent),
         ),
       ),
     );

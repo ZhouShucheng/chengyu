@@ -2,7 +2,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
-import 'pixel_starfield.dart';
+import '../motion/effects/motion_starfield.dart';
 
 /// 棋盘格抖动。底纹参数来自当前主题的 [AppPattern]。
 class CheckerPainter extends CustomPainter {

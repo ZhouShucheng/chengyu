@@ -5,9 +5,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/app_theme.dart';
-import '../theme/motion_recipe.dart';
-import 'motion_scope.dart';
+import '../../theme/app_theme.dart';
+import '../events/motion_event.dart';
+import '../recipe/motion_recipe.dart';
+import '../runtime/motion_scope.dart';
+import 'motion_effect_kind.dart';
 
 /// 按已缓动 / 已步进的进度 [t] 渲染一个效果。
 ///
@@ -65,6 +67,20 @@ Widget buildMotionEffect(MotionRecipe recipe, double t, Widget child) {
       final dx =
           math.sin(progress * math.pi * 2 * 3) * (1 - progress) * amplitude;
       return FractionalTranslation(translation: Offset(dx, 0), child: child);
+    case MotionEffectKind.fill:
+      return FractionallySizedBox(
+        alignment: Alignment.centerLeft,
+        widthFactor: progress,
+        child: child,
+      );
+    case MotionEffectKind.press:
+      final scale = recipe.param('scale', 0.97);
+      return Transform.scale(scale: 1 - (1 - scale) * progress, child: child);
+    case MotionEffectKind.lift:
+      final scale = recipe.param('scale', 1.04);
+      return Transform.scale(scale: 1 + (scale - 1) * progress, child: child);
+    case MotionEffectKind.starfield:
+      return child;
   }
 }
 

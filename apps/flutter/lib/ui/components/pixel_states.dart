@@ -1,14 +1,11 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
-import '../motion/motion_effect.dart';
-import '../motion/motion_scope.dart';
+import '../motion/events/motion_event.dart';
+import '../motion/runtime/motion_auto_dismiss.dart';
 import '../primitives/pixel_icon.dart';
 import '../primitives/pixel_panel.dart';
 import '../slots/app_slots.dart';
 import '../theme/app_theme.dart';
-import '../theme/motion_recipe.dart';
 import '../theme/theme_icons.dart';
 
 /// 空状态：图标 + 文案 + 可选动作 / 插件插槽。
@@ -158,73 +155,11 @@ void showPixelToast(BuildContext context, String message) {
   overlay.insert(entry);
 }
 
-class _PixelToast extends StatefulWidget {
+class _PixelToast extends StatelessWidget {
   const _PixelToast({required this.message, required this.onDismiss});
 
   final String message;
   final VoidCallback onDismiss;
-
-  @override
-  State<_PixelToast> createState() => _PixelToastState();
-}
-
-class _PixelToastState extends State<_PixelToast>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  MotionRecipe? _recipe;
-  Timer? _timer;
-  bool _started = false;
-  bool _closing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(vsync: this, duration: Duration.zero);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    final t = context.tokens;
-    final recipe = t.motion.recipeFor(MotionEvent.toastShow);
-    final settings = readMotionSettings(context);
-    final duration = scaleMotionDuration(
-      recipe.duration,
-      reduceMotion: settings.reduceMotion,
-      rate: settings.rate,
-    );
-    _recipe = recipe;
-    final canAnimate =
-        recipe.effect != MotionEffectKind.none && duration != Duration.zero;
-    if (canAnimate) {
-      _controller
-        ..duration = duration
-        ..forward();
-    }
-    _timer = Timer(t.motion.toast, () => _close(animate: canAnimate));
-  }
-
-  void _close({required bool animate}) {
-    if (_closing) return;
-    _closing = true;
-    _timer?.cancel();
-    if (!animate) {
-      widget.onDismiss();
-      return;
-    }
-    _controller.reverse().whenComplete(() {
-      if (mounted) widget.onDismiss();
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -239,23 +174,11 @@ class _PixelToastState extends State<_PixelToast>
         vertical: t.metrics.sm + 2,
       ),
       child: Text(
-        widget.message,
+        message,
         style: t.type.body.copyWith(color: t.colors.onAccent),
         textAlign: TextAlign.center,
       ),
     );
-    final recipe = _recipe;
-    final animated = recipe == null || recipe.effect == MotionEffectKind.none
-        ? content
-        : AnimatedBuilder(
-            animation: _controller,
-            child: content,
-            builder: (context, child) => buildMotionEffect(
-              recipe,
-              recipe.progress(_controller.value),
-              child!,
-            ),
-          );
     return Positioned.fill(
       child: IgnorePointer(
         child: Align(
@@ -267,7 +190,11 @@ class _PixelToastState extends State<_PixelToast>
               t.metrics.lg,
               MediaQuery.paddingOf(context).bottom + t.metrics.lg,
             ),
-            child: animated,
+            child: MotionAutoDismiss(
+              event: MotionEvent.toastShow,
+              onDismiss: onDismiss,
+              child: content,
+            ),
           ),
         ),
       ),

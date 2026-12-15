@@ -235,16 +235,20 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 - 主题包用 `motion` 覆盖：`fast` / `base` / `slow` / `toast` 是毫秒数，
   `standard` / `emphasized` 是曲线名（`linear` / `easeOutCubic` / `easeOutBack` 等）
 - 事件动画配方在 `ThemeTokens.motion.recipes`（`MotionEvent` → `MotionRecipe`）：
-  效果、预设、时长、曲线、步进帧数与白名单参数；事件词表、效果词表与格式见
-  [`motion.md`](motion.md)。主题包用 `motionEffects` 覆盖，主题不能注入新效果代码，
-  也不能把语义事件设为 `none`
-- 运行时在 `lib/ui/motion/`：`MotionScope`（减少动画 / 预览倍速）、`MotionEffect`
-  与 `buildMotionEffect`、`MotionReplay`（原地重播）、`PixelMotionExit`（列表项退场）、
+  效果、预设、时长、曲线、步进帧数与白名单参数；事件词表、驱动类型、效果白名单与
+  格式见 [`motion.md`](motion.md)。主题包用 `motionEffects` 覆盖，主题不能注入
+  新效果代码，也不能把语义事件设为 `none` 或写事件白名单外的效果
+- 所有 App 自定义动画的事件定义、效果实现、配方解析与运行时集中在
+  `lib/ui/motion/`：`events/`、`effects/`、`recipe/`、`runtime/`；
+  `MotionScope`（减少动画 / 预览倍速）、`MotionEffect` 与 `buildMotionEffect`、
+  `MotionReplay`、`PixelMotionExit`、`MotionProgress`（进度条）、`MotionPress`
+  （按钮按压）、`MotionAutoDismiss`（轻提示）、`buildMotionReorderLift`（拖拽抬起）、
   `buildMotionTransition`
-- 已接入全部 16 个事件：页面路由（`pixelRoute`）、对话框（`showPixelDialog`）、浮层
+- 已接入全部 20 个事件：页面路由（`pixelRoute`）、对话框（`showPixelDialog`）、浮层
   （`showPixelPopover`）、动作表（`showPixelActionSheet`）、Tab 与主题切换、
-  `showPixelToast`、列表增删 / 回收站 / 历史清空、内容替换、JSON 与表单提交反馈；
-  按钮按压、进度条仍用基础 `motion` 时长
+  `showPixelToast`、列表增删 / 回收站 / 历史清空、内容替换、JSON 与表单提交反馈、
+  进度条填充（`progressUpdate`）、按钮按压（`buttonPress`）、背景星点
+  （`backgroundAmbient`）与书签拖拽抬起（`reorderLift`）
 - `MotionScope.reduceMotion` 为 true（用户设置或系统关闭动画）时所有配方时长归零
 - 主题只能改节奏与已有效果，不能让组件依赖布局动画；不能执行 Ticker / 自定义绘制代码
 - 不引入 Lottie / WebGL 等额外运行时；需要时先按依赖策略报批
@@ -252,7 +256,9 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 ### 背景星点动效
 
 主题可以在 `theme.json` 里配置 `backgroundMotion`，在背景图 / 棋盘格之上叠加一层
-会闪烁、缓慢上漂的星点。它由 Flutter 的 `PixelStarfield` 绘制，不执行 SVG / GIF 动画：
+会闪烁、缓慢上漂的星点，由 `backgroundAmbient` 事件的 `starfield` 效果启用；也可在
+`motionEffects.backgroundAmbient` 显式写 `none` 关闭星点。它由 `lib/ui/motion/effects/`
+里的 `PixelStarfield` 绘制，不执行 SVG / GIF 动画：
 
 ```json
 "backgroundMotion": {
@@ -278,7 +284,7 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 | `glow`                | 光晕强度，0 关闭，1 最亮              | `0.35`        |
 
 - 不配置 `backgroundMotion` 或 `stars` 小于 1 时，背景完全静止
-- 系统开启「关闭动画」时保留静态星点，不启动 `AnimationController`
+- 开启减少动画（`MotionScope`）或系统「关闭动画」时保留静态星点，不启动 `AnimationController`
 - 星点位置由主题 id 生成的稳定种子决定；同一主题重启后位置不跳
 - 星点层在 `RepaintBoundary` 内，只重绘自己，不影响页面内容
 - 动画使用单调递增的 `Ticker`，不做周期回零；循环边界不会跳帧或停住
@@ -495,7 +501,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - `motion` 的时长单位是毫秒；曲线名见 `motion_recipe.dart` 的 `parseMotionCurve`
 - `motionEffects` 是可选段，按事件配置动画配方（效果、预设、时长、曲线、步进、白名单参数）；
   `extends` 按事件整条替换；语义事件写 `none` 会被拒绝回落到默认；详见 [`motion.md`](motion.md)
-- `backgroundMotion` 只在需要星点动效时写；字段与默认值见第 5 节
+- `backgroundMotion` 只在需要星点动效时写；字段与默认值见第 5 节；旧包只写它仍等价于启用 `backgroundAmbient` 的 `starfield`
 - `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标
 - `iconTint` 默认 `true`：按 UI 颜色着色；设为 `false` 时保留 SVG / 位图原始颜色，
   适合多色 artwork

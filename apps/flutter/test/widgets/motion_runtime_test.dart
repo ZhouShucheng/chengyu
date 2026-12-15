@@ -255,6 +255,151 @@ void main() {
     expect(find.text('已保存'), findsNothing);
   });
 
+  testWidgets('进度条填充读取 progressUpdate 配方并平滑过渡新数值', (tester) async {
+    final palette = ThemePalette.fromJson({
+      'id': 'progress',
+      'name': '进度',
+      'format': 'toolbox-theme',
+      'motionEffects': {
+        'progressUpdate': {'duration': 400},
+      },
+    }, base: const DeepseekLightTheme().palette)!;
+    final value = ValueNotifier<double>(0.25);
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: PaletteTheme(palette),
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 200,
+                child: ValueListenableBuilder<double>(
+                  valueListenable: value,
+                  builder: (context, current, _) =>
+                      PixelProgressBar(value: current),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    FractionallySizedBox bar() => tester.widget<FractionallySizedBox>(
+      find.descendant(
+        of: find.byType(PixelProgressBar),
+        matching: find.byType(FractionallySizedBox),
+      ),
+    );
+    expect(bar().widthFactor, closeTo(0.25, 1e-6));
+
+    value.value = 0.75;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final mid = bar().widthFactor!;
+    expect(mid, greaterThan(0.25));
+    expect(mid, lessThan(0.75));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(bar().widthFactor, closeTo(0.75, 1e-6));
+    value.dispose();
+  });
+
+  testWidgets('减少动画时进度条直接跳到新数值', (tester) async {
+    final value = ValueNotifier<double>(0.25);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: const DeepseekLightTheme(),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 200,
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: value,
+                    builder: (context, current, _) =>
+                        PixelProgressBar(value: current),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    value.value = 0.75;
+    await tester.pump();
+    final box = tester.widget<FractionallySizedBox>(
+      find.descendant(
+        of: find.byType(PixelProgressBar),
+        matching: find.byType(FractionallySizedBox),
+      ),
+    );
+    expect(box.widthFactor, closeTo(0.75, 1e-6));
+    value.dispose();
+  });
+
+  testWidgets('按钮按压走 buttonPress 配方：按下缩放，松开复位', (tester) async {
+    final palette = ThemePalette.fromJson({
+      'id': 'press',
+      'name': '按压',
+      'format': 'toolbox-theme',
+      'motionEffects': {
+        'buttonPress': {'effect': 'press', 'preset': 'strong'},
+      },
+    }, base: const DeepseekLightTheme().palette)!;
+    Widget host(bool pressed) => AppThemeScope(
+      theme: PaletteTheme(palette),
+      child: MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: MotionPress(
+              pressed: pressed,
+              child: const SizedBox(
+                width: 120,
+                height: 40,
+                child: Center(child: Text('按一下')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(host(false));
+    await tester.pump();
+    Transform scaleTransform() => tester.widget<Transform>(
+      find.descendant(
+        of: find.byType(MotionPress),
+        matching: find.byType(Transform),
+      ),
+    );
+    expect(scaleTransform().transform.storage[0], closeTo(1, 1e-6));
+
+    await tester.pumpWidget(host(true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(scaleTransform().transform.storage[0], lessThan(1));
+
+    await tester.pumpWidget(host(false));
+    await tester.pumpAndSettle();
+    expect(scaleTransform().transform.storage[0], closeTo(1, 1e-6));
+
+    // PixelButton 也接入同一按压组件。
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: const DeepseekLightTheme(),
+        child: MaterialApp(
+          home: Scaffold(
+            body: PixelButton(label: '开始', onTap: () {}),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(MotionPress), findsOneWidget);
+  });
+
   test('倍速换算：半速时长翻倍，减少动画为 0', () {
     const base = Duration(milliseconds: 200);
     expect(scaleMotionDuration(base, reduceMotion: false), base);

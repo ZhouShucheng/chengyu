@@ -10,7 +10,8 @@ enum _PreviewMode { theme, library }
 /// 动画预览：
 ///
 /// - 当前主题：列出全部事件，按当前主题解析出的实际配方播放；
-/// - 动画库：同样列出全部事件，点击事件展开全部效果与三档预设，逐个试播。
+/// - 动画库：同样列出全部事件，点击事件展开该事件白名单内的全部效果与三档预设，
+///   逐个试播；白名单外的效果不出现。
 class MotionPreviewPage extends StatefulWidget {
   const MotionPreviewPage({super.key});
 
@@ -30,10 +31,6 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
   bool _active = false;
   Timer? _resetTimer;
 
-  static final List<MotionEffectKind> _libraryEffects = MotionEffectKind.values
-      .where((effect) => effect != MotionEffectKind.none)
-      .toList(growable: false);
-
   @override
   void initState() {
     super.initState();
@@ -45,6 +42,16 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
     _resetTimer?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  List<MotionEffectKind> _libraryEffectsFor(MotionEvent event) {
+    return MotionEffectKind.values
+        .where(
+          (effect) =>
+              effect != MotionEffectKind.none &&
+              event.allowedEffects.contains(effect),
+        )
+        .toList(growable: false);
   }
 
   MotionRecipe _libraryRecipe(
@@ -127,9 +134,12 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
       return;
     }
     final current = context.tokens.motion.recipeFor(event);
-    final effect = current.effect == MotionEffectKind.none
-        ? MotionEffectKind.fade
-        : current.effect;
+    final allowed = _libraryEffectsFor(event);
+    final effect = allowed.contains(current.effect)
+        ? current.effect
+        : allowed.isEmpty
+        ? current.effect
+        : allowed.first;
     final preset = current.preset;
     final recipe = _libraryRecipe(context, event, effect, preset);
     setState(() {
@@ -173,7 +183,9 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
     return switch (recipe.effect) {
       MotionEffectKind.none ||
       MotionEffectKind.fade ||
-      MotionEffectKind.sizeFade => '',
+      MotionEffectKind.sizeFade ||
+      MotionEffectKind.fill ||
+      MotionEffectKind.starfield => '',
       MotionEffectKind.slideFade => 'dx ${n('dx')} · dy ${n('dy', 0.02)}',
       MotionEffectKind.scaleFade => 'scale ${n('scale', 0.98)}',
       MotionEffectKind.split =>
@@ -184,6 +196,8 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
       MotionEffectKind.dissolve =>
         '${recipe.param('cols', 8).round()}×${recipe.param('rows', 6).round()}',
       MotionEffectKind.shake => 'amplitude ${n('amplitude', 0.035)}',
+      MotionEffectKind.press => 'scale ${n('scale', 0.97)}',
+      MotionEffectKind.lift => 'scale ${n('scale', 1.04)}',
     };
   }
 
@@ -207,6 +221,137 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
     ].join(' · ');
   }
 
+  Widget _genericStage(ThemeTokens t, MotionRecipe recipe) {
+    return PixelPanel(
+      child: PixelListRow(
+        icon: t.icons.animation,
+        iconColor: t.colors.accent,
+        title: '示例条目',
+        subtitle:
+            '${recipe.event.label} · ${recipe.effect.label} · '
+            '${recipe.preset.label}',
+      ),
+    );
+  }
+
+  Widget _progressStage(
+    BuildContext context,
+    ThemeTokens t,
+    MotionRecipe recipe,
+    double progress,
+  ) {
+    return PixelPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('示例条目', style: t.type.body),
+          SizedBox(height: t.metrics.sm),
+          PixelProgressTrack(
+            child: buildMotionEffect(
+              recipe,
+              progress,
+              ColoredBox(color: t.colors.accent),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ambientStage(ThemeTokens t, MotionRecipe recipe) {
+    final enabled = recipe.effect == MotionEffectKind.starfield;
+    final motion =
+        t.backgroundMotion ??
+        AppBackdropMotion(
+          stars: 28,
+          twinkle: 0.6,
+          speed: 1,
+          drift: 0.04,
+          minSize: 0.8,
+          maxSize: 2.4,
+          colors: [t.colors.text, t.colors.accent],
+          glow: 0.35,
+          seed: 1,
+        );
+    return PixelPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PixelListRow(
+            icon: t.icons.animation,
+            iconColor: t.colors.accent,
+            title: '示例条目',
+            subtitle:
+                '${recipe.event.label} · ${recipe.effect.label} · '
+                '${recipe.preset.label}',
+          ),
+          if (enabled) ...[
+            SizedBox(height: t.metrics.sm),
+            SizedBox(
+              height: t.metrics.historyThumb,
+              child: ClipRect(
+                child: PixelStarfield(
+                  key: ValueKey<int>(motion.seed),
+                  motion: motion,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStage(
+    BuildContext context,
+    ThemeTokens t,
+    MotionRecipe? recipe,
+  ) {
+    if (recipe == null) {
+      return PixelPanel(
+        child: PixelListRow(
+          icon: t.icons.animation,
+          iconColor: t.colors.accent,
+          title: '示例条目',
+          subtitle: '点击下方事件选择动画效果',
+        ),
+      );
+    }
+    if (recipe.event.driver == MotionDriver.progress) {
+      final child = _progressStage(
+        context,
+        t,
+        recipe,
+        _active ? recipe.progress(_controller.value) : recipe.progress(0.55),
+      );
+      if (!_active) return child;
+      return AnimatedBuilder(
+        animation: _controller,
+        child: null,
+        builder: (context, _) => _progressStage(
+          context,
+          t,
+          recipe,
+          recipe.progress(_controller.value),
+        ),
+      );
+    }
+    final stage = recipe.event.driver == MotionDriver.ambient
+        ? _ambientStage(t, recipe)
+        : _genericStage(t, recipe);
+    if (!_active || recipe.effect == MotionEffectKind.none) return stage;
+    return AnimatedBuilder(
+      animation: _controller,
+      child: stage,
+      builder: (context, child) {
+        final raw = recipe.event.isExit
+            ? 1 - _controller.value
+            : _controller.value;
+        return buildMotionEffect(recipe, recipe.progress(raw), child!);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -215,36 +360,12 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
     final summary = recipe == null
         ? '点击下方事件展开动画选项，选择效果或预设即可试播。'
         : _summary(recipe);
-
-    Widget stage = PixelPanel(
-      child: PixelListRow(
-        icon: t.icons.animation,
-        iconColor: t.colors.accent,
-        title: '示例条目',
-        subtitle: recipe == null
-            ? '点击下方事件选择动画效果'
-            : '${recipe.event.label} · ${recipe.effect.label} · '
-                  '${recipe.preset.label}',
-      ),
-    );
-    if (_active && recipe != null && recipe.effect != MotionEffectKind.none) {
-      stage = AnimatedBuilder(
-        animation: _controller,
-        child: stage,
-        builder: (context, child) {
-          final raw = recipe.event.isExit
-              ? 1 - _controller.value
-              : _controller.value;
-          return buildMotionEffect(recipe, recipe.progress(raw), child!);
-        },
-      );
-    }
-
+    final stage = _buildStage(context, t, recipe);
     final subtitle = reduced
         ? '已开启减少动画，预览不播放动效。'
         : _mode == _PreviewMode.theme
         ? '点击事件，按当前主题播放一次。'
-        : '点击事件展开全部动画效果，选择即可试播。';
+        : '点击事件展开该事件白名单内的动画效果，选择即可试播。';
     return PixelPage(
       child: PixelPageList(
         children: [
@@ -311,6 +432,7 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
 
   Widget _libraryRow(ThemeTokens t, MotionEvent event) {
     final expanded = _libraryEvent == event;
+    final effects = _libraryEffectsFor(event);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -319,7 +441,7 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
           icon: t.icons.play,
           iconColor: expanded ? t.colors.accent : t.colors.icon,
           title: event.label,
-          subtitle: event.key,
+          subtitle: '${event.key} · ${event.driver.label}',
           trailing: PixelIcon(
             t.icons.expandMore,
             size: t.metrics.icon,
@@ -335,7 +457,7 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
             spacing: t.metrics.xs,
             runSpacing: t.metrics.xs,
             children: [
-              for (final effect in _libraryEffects)
+              for (final effect in effects)
                 PixelButton(
                   key: ValueKey('motion-effect-${effect.key}'),
                   label: effect.label,

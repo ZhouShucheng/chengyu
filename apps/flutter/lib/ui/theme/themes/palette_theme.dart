@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../motion/effects/motion_effect_kind.dart';
+import '../../motion/events/motion_event.dart';
+import '../../motion/recipe/motion_recipe.dart';
 import '../color_overrides.dart';
 import '../app_theme.dart';
-import '../motion_recipe.dart';
 import '../theme_color_role.dart';
 import '../theme_icons.dart';
 import '../theme_resources.dart';
@@ -582,11 +584,36 @@ ThemeTokens buildTokens(
   final fastDuration = duration('fast', 120);
   final baseDuration = duration('base', 200);
   final standardCurve = curve('standard', Curves.easeOutCubic);
+  Object? eventRaw(MotionEvent event) {
+    if (event == MotionEvent.backgroundAmbient) {
+      final explicit = palette.motionEffects[event.key];
+      if (explicit != null) {
+        // 旧主题包只改了 backgroundMotion，新包只在 backgroundAmbient 里调
+        // 预设 / 步进而没有写 effect 时，仍视为启用星点。
+        if (explicit is Map &&
+            !explicit.containsKey('effect') &&
+            palette.backgroundMotion.isNotEmpty) {
+          return <String, Object>{
+            ...explicit.cast<String, Object>(),
+            'effect': 'starfield',
+          };
+        }
+        return explicit;
+      }
+      // 兼容旧主题包：只写了 backgroundMotion 时等价于启用星点事件。
+      if (palette.backgroundMotion.isNotEmpty) {
+        return const <String, Object>{'effect': 'starfield'};
+      }
+      return null;
+    }
+    return palette.motionEffects[event.key];
+  }
+
   final recipes = <MotionEvent, MotionRecipe>{
     for (final event in MotionEvent.values)
       event: resolveMotionRecipe(
         event,
-        palette.motionEffects[event.key],
+        eventRaw(event),
         fast: fastDuration,
         base: baseDuration,
         standard: standardCurve,
@@ -710,7 +737,12 @@ ThemeTokens buildTokens(
         cell: palette.cell,
       ),
     ),
-    backgroundMotion: _backdropMotion(palette),
+    backgroundMotion: _backdropMotion(
+      palette,
+      enabled:
+          recipes[MotionEvent.backgroundAmbient]?.effect ==
+          MotionEffectKind.starfield,
+    ),
     motion: AppMotion(
       fast: fastDuration,
       base: baseDuration,
@@ -739,9 +771,12 @@ bool _focusTracksAccent(ThemePalette palette) {
   return distance <= 30 && (accent.saturation - focus.saturation).abs() < 0.35;
 }
 
-AppBackdropMotion? _backdropMotion(ThemePalette palette) {
+AppBackdropMotion? _backdropMotion(
+  ThemePalette palette, {
+  required bool enabled,
+}) {
+  if (!enabled) return null;
   final raw = palette.backgroundMotion;
-  if (raw.isEmpty) return null;
   double number(String key, double fallback) {
     final value = raw[key];
     return value is num ? value.toDouble() : fallback;

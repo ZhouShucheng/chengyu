@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/app_theme.dart';
-import '../theme/motion_recipe.dart';
-import 'motion_effect.dart';
+import '../../theme/app_theme.dart';
+import '../effects/motion_effect.dart';
+import '../events/motion_event.dart';
+import '../recipe/motion_recipe.dart';
 import 'motion_scope.dart';
 
 /// 读取某个事件在当前作用域下的实际播放时长。

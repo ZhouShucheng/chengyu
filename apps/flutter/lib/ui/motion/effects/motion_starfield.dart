@@ -3,12 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/app_theme.dart';
+import '../../theme/app_theme.dart';
+import '../runtime/motion_scope.dart';
 
 /// 主题背景的星点动效：位置、颜色、大小全部来自 [AppBackdropMotion]。
 ///
-/// 只在主题配置了 `backgroundMotion` 时由 [CheckerBackground] 叠加；
-/// 关闭系统动画（`MediaQuery.disableAnimations`）时保持静态星点。
+/// 由 `backgroundAmbient` 事件配方的星点效果启用，参数来自主题的
+/// `backgroundMotion`；开启减少动画或系统关闭动画时保持静态星点。
 class PixelStarfield extends StatefulWidget {
   const PixelStarfield({super.key, required this.motion});
 
@@ -52,7 +53,9 @@ class _PixelStarfieldState extends State<PixelStarfield>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _reduceMotion =
+        (MotionScope.maybeOf(context)?.reduceMotion ?? false) ||
+        (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     // 首次依赖变化也必须走一次，否则 Ticker 永远不会启动。
     _syncTicker();
   }

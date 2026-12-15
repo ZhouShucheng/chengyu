@@ -308,3 +308,19 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 预览页自动列出 16 个事件与全部效果，不再标记未接入
 
 **后果**：主题包现在可以对 16 个事件选择 9 种效果并调参（包括撕开、粉碎、溶解、抖动）；新增效果类型仍需发版；`shatter` 有抓图开销，低端机手动设置里可开启「减少动画」或由主题改用 `dissolve` / `split`。
+
+## ADR-0020 统一动效目录、事件驱动类型与效果白名单
+
+**背景**：之前只把过渡 / 删除等事件纳入配方，按钮按压、进度条、背景星点、拖拽抬起仍是组件里的固定动画；事件与效果模型也放在 `ui/theme/`。这样后续想给进度条加「小人跑 / 小猫跑」等效果、或把新事件做成可配置动画，都要跨目录修改且缺少兼容性约束。
+
+**决定**：
+
+- 所有 App 自定义 UI 动画代码迁入 `lib/ui/motion/`：`events/`（事件词表、驱动类型、白名单）、`effects/`（效果词表、预设、参数、渲染、星点）、`recipe/`（配方解析与白名单校验）、`runtime/`（范围、转场、进度、按压、自动退场、拖拽抬起）；`theme/` 只保留令牌与原始配置数据
+- `MotionEvent` 增加 `MotionDriver`（enter / exit / replay / state / progress / ambient / gesture）和 `allowedEffects` 白名单；主题写白名单外效果会拒绝并回落到事件默认效果
+- 事件扩到 20 个并全部接入：新增 `progressUpdate`（进度条，白名单 `fill`）、`buttonPress`（按钮按压，白名单 `press`）、`backgroundAmbient`（背景星点，白名单 `starfield` / `none`）、`reorderLift`（拖拽抬起，白名单 `lift`）；对应效果加入效果库并有预设与参数夹取
+- 进度条改用 `MotionProgress` 驱动、按钮改用 `MotionPress`、轻提示改用 `MotionAutoDismiss`、书签拖拽改用 `buildMotionReorderLift`；减少动画统一走 `MotionScope`
+- 旧 `backgroundMotion` 继续兼容：未写 `backgroundAmbient` 时自动视为 `starfield`；显式写 `none` 可关闭；星点参数仍读 `backgroundMotion`
+- 动画预览页两个选项都列出全部 20 个事件：当前主题每个事件显示唯一生效配方；动画库按事件白名单展开可选效果并试播，按驱动类型显示对应示例
+- 主题包格式向后兼容：`motionEffects` 仍是事件 → 单条配方，旧包缺新事件用默认值；主题不能注入代码，新增效果类型仍需发版
+
+**后果**：App 内自定义动画都可通过事件白名单与效果库统一管理和主题化；进度条等数据驱动 / 手势动效也能按事件选择兼容效果，不兼容搭配（如进度条写撕开）会被白名单拒绝；以后新增动画只需在 `ui/motion/effects/` 实现并加入相关事件白名单。

@@ -4,8 +4,8 @@
 /// `import '../../ui/ui.dart';`
 ///
 /// 分层见 docs/theming.md 与 docs/motion.md：
-/// - `theme/` 令牌、色板与动画配方模型
-/// - `motion/` 动效运行时（作用域、效果与转场）
+/// - `theme/` 令牌与色板
+/// - `motion/` 动效模型与运行时（事件、效果、配方、范围与转场）
 /// - `primitives/` 原子组件（不 import components / features）
 /// - `components/` 组合组件（不 import features）
 /// - `slots/` 插槽注册表
@@ -19,9 +19,17 @@ export 'components/pixel_navigation.dart';
 export 'components/pixel_page.dart';
 export 'components/pixel_route.dart';
 export 'components/pixel_states.dart';
-export 'motion/motion_effect.dart';
-export 'motion/motion_scope.dart';
-export 'motion/motion_transition.dart';
+export 'motion/effects/motion_effect.dart';
+export 'motion/effects/motion_effect_kind.dart';
+export 'motion/effects/motion_starfield.dart';
+export 'motion/events/motion_event.dart';
+export 'motion/recipe/motion_recipe.dart';
+export 'motion/runtime/motion_auto_dismiss.dart';
+export 'motion/runtime/motion_press.dart';
+export 'motion/runtime/motion_progress.dart';
+export 'motion/runtime/motion_reorder.dart';
+export 'motion/runtime/motion_scope.dart';
+export 'motion/runtime/motion_transition.dart';
 export 'primitives/pixel_controls.dart';
 export 'primitives/pixel_color_option.dart';
 export 'primitives/pixel_display.dart';
@@ -29,12 +37,10 @@ export 'primitives/pixel_help.dart';
 export 'primitives/pixel_icon.dart';
 export 'primitives/pixel_panel.dart';
 export 'primitives/pixel_pattern.dart';
-export 'primitives/pixel_starfield.dart';
 export 'slots/app_slots.dart';
 export 'theme/app_theme.dart';
 export 'theme/color_overrides.dart';
 export 'theme/material_theme.dart';
-export 'theme/motion_recipe.dart';
 export 'theme/theme_icons.dart';
 export 'theme/theme_svg.dart';
 export 'theme/theme_resources.dart';
