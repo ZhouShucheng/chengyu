@@ -121,7 +121,7 @@ class ThemeController extends ChangeNotifier {
   String? _selectedId;
   bool _quickButtonVisible = true;
 
-  /// 「减少动画」的显式设置；null 表示跟随系统。
+  /// 动画开关的显式设置：null 跟随系统，false 开启动画，true 关闭动画。
   bool? _reduceMotionOverride;
   bool _disposed = false;
 
@@ -139,7 +139,7 @@ class ThemeController extends ChangeNotifier {
 
   bool get quickButtonVisible => _quickButtonVisible;
 
-  /// 「减少动画」的显式设置；null 表示跟随系统设置。
+  /// 动画开关的显式设置：null 跟随系统，false 开启动画，true 关闭动画。
   bool? get reduceMotionOverride => _reduceMotionOverride;
 
   /// 自定义主题行显示的名称；没有显式选择时为「未启用」。

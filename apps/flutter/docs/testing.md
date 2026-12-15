@@ -36,7 +36,7 @@
 - 文案：`test/widgets/pixel_help_test.dart` 校验原位帮助不是弹窗；
   `test/widgets/media_settings_copy_test.dart` 校验解析设置只在帮助里保留用法提示；
   `test/media/account_format_test.dart` 校验大陆手机号规范化、11 位校验与邮箱 / 电话遮罩；
-  `test/widgets/settings_page_test.dart` 校验账号入口（未登录弹窗 / 登录后子页 / 逐项资料修改 / 改密入口 / 退出）、同步与备份子页、设置页图标强调色跟随触控行、导航行左对齐、账号信息 L3 标题与箭头同列、UI 动画小节位置与减少动画开关、动画预览试播、解析子页跳转
+  `test/widgets/settings_page_test.dart` 校验账号入口（未登录弹窗 / 登录后子页 / 逐项资料修改 / 改密入口 / 退出）、同步与备份子页、设置页图标强调色跟随触控行、导航行左对齐、账号信息 L3 标题与箭头同列、UI 动画小节位置与动画开关（跟随系统 / 开启 / 关闭）、动画预览试播、解析子页跳转
 - SVG：`test/widgets/pixel_icon_test.dart` 校验安全校验、SVG 渲染与 tint；
   `test/widgets/pixel_pattern_test.dart` 校验 SVG 背景铺满页面、星点动效层、持续请求新帧与关闭动画时的静态回退；
   非法脚本 / 外部引用 / DOCTYPE 整包拒绝

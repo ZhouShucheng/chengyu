@@ -150,10 +150,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ListenableBuilder(
             listenable: widget.theme,
             builder: (context, _) {
-              final systemReduce =
-                  MediaQuery.maybeDisableAnimationsOf(context) ?? false;
               final override = widget.theme.reduceMotionOverride;
-              final reduce = override ?? systemReduce;
               return PixelPanel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -167,24 +164,27 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                     ),
                     SizedBox(height: t.metrics.md),
-                    PixelCheckbox(
-                      checked: reduce,
-                      label: '减少动画',
-                      labelStyle: t.type.label,
-                      onChanged: (value) => widget.theme.setReduceMotion(value),
+                    Text('动画开关', style: t.type.label),
+                    SizedBox(height: t.metrics.sm),
+                    PixelSegmented(
+                      key: const ValueKey('motion-animation-switch'),
+                      options: [
+                        (icon: t.icons.brightnessAuto, label: '跟随系统'),
+                        (icon: t.icons.play, label: '开启'),
+                        (icon: t.icons.close, label: '关闭'),
+                      ],
+                      selected: override == null
+                          ? 0
+                          : override
+                          ? 2
+                          : 1,
+                      onChanged: (index) =>
+                          widget.theme.setReduceMotion(switch (index) {
+                            0 => null,
+                            1 => false,
+                            _ => true,
+                          }),
                     ),
-                    SizedBox(height: t.metrics.xs),
-                    Text(
-                      override == null ? '跟随系统设置' : '已手动设置',
-                      style: t.type.caption,
-                    ),
-                    if (override != null) ...[
-                      SizedBox(height: t.metrics.sm),
-                      PixelButton(
-                        label: '跟随系统',
-                        onTap: () => widget.theme.setReduceMotion(null),
-                      ),
-                    ],
                     SizedBox(height: t.metrics.md),
                     PixelButton(label: '动画预览', onTap: _openMotionPreview),
                   ],

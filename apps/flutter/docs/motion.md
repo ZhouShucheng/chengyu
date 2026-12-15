@@ -223,9 +223,11 @@ App 时旧版忽略该段。
 - 根节点 `main.dart` 用 `MotionScope` 包裹页面：`reduceMotion` 取
   「用户手动设置 > 系统 `MediaQuery.disableAnimations`」，为 true 时所有配方时长
   压到 0，转场、重播、删除、进度条、按压立即完成，星点保持静态
-- 设置 → **UI 动画**（在「外观」标题上方）：`减少动画` 复选框默认跟随系统；
-  手动勾选后以用户为准，可点「跟随系统」清除；设置持久化在 `themes.json`
-  （v8；v7 起增加 `reduceMotion` 字段，null 表示跟随系统）
+- 设置 → **UI 动画**（在「外观」标题上方）：`动画开关` 用三段选择
+  `跟随系统` / `开启` / `关闭`：跟随系统读 Android 无障碍“移除动画”或动画缩放为 0；
+  开启 = 正常播放动画（`reduceMotion = false`）；关闭 = 动效时长归零、背景静止
+  （`reduceMotion = true`），对应 `reduceMotionOverride` 的 false / true / null；
+  设置持久化在 `themes.json`（v8；v7 起增加 `reduceMotion` 字段，null 表示跟随系统）
 - 设置 → UI 动画 →「动画预览」：
   - 顶部（标题、选项、示例、摘要、慢速 0.5×）固定在页面上方，不随列表滚动；
     只有下方事件列表滚动；未开启减少动画时不显示说明文字；示例卡片上下留白一致；
@@ -245,7 +247,7 @@ App 时旧版忽略该段。
     星点示例
 - 顶部摘要显示 `事件 · 效果 · 档位 · 时长 · [帧数] · 参数`
 - 主题作者改 `motionEffects` 后在「当前主题」自查；想比较同一事件换成其他白名单
-  效果用「动画库」试播；预览页也遵循减少动画开关
+  效果用「动画库」试播；预览页也遵循动画开关（关闭时不播放）
 
 ## 8. 内置主题
 
@@ -274,8 +276,8 @@ App 时旧版忽略该段。
   档位 / 事件并试播、收起；进度条只显示 `fill` / `runner` / `blocks`、按钮只显示
   `press` / `squish` / `sink`、背景只显示 `starfield` / `rain` / `bubbles`、拖拽
   抬起与新增事件按白名单展示；减少动画时不播放但仍可展开与切换选项
-- `test/widgets/settings_page_test.dart`：UI 动画小节位置在「外观」上方、减少动画
-  开关与恢复跟随系统、动画预览打开与试播事件
+- `test/widgets/settings_page_test.dart`：UI 动画小节位置在「外观」上方、动画开关
+  支持跟随系统 / 开启 / 关闭、动画预览打开与试播事件
 - `test/media/theme_controller_test.dart`：`reduceMotion` 持久化与恢复跟随系统、
   `backgroundMotion` 星点 token
 - Golden 统一包在 `MotionScope(reduceMotion: true)` 下只拍静态帧，不锁动画中间帧；

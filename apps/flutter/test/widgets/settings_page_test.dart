@@ -64,9 +64,10 @@ void main() {
       AccountStore account,
       AppFiles files,
     })
-    e,
-  ) async {
-    tester.view.physicalSize = const Size(390, 844);
+    e, {
+    Size size = const Size(390, 844),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -258,7 +259,7 @@ void main() {
 
   testWidgets('设置页导航行与外观标题左对齐', (tester) async {
     final e = await env();
-    await pumpSettings(tester, e);
+    await pumpSettings(tester, e, size: const Size(390, 1600));
 
     Finder iconWith(IconData data) => find.byWidgetPredicate(
       (widget) => widget is PixelIcon && widget.icon.data == data,
@@ -320,7 +321,7 @@ void main() {
     e.theme.dispose();
   });
 
-  testWidgets('UI 动画小节在外观标题上面，可切换减少动画并恢复跟随系统', (tester) async {
+  testWidgets('UI 动画小节在外观标题上面，动画开关支持跟随系统 / 开启 / 关闭', (tester) async {
     final e = await env();
     await pumpSettings(tester, e);
 
@@ -331,18 +332,34 @@ void main() {
       find.widgetWithText(PixelSectionTitle, '外观'),
     );
     expect(motionTitle.top, lessThan(appearanceTitle.top));
-    expect(find.text('跟随系统设置'), findsOneWidget);
+    expect(find.text('动画开关'), findsOneWidget);
+    expect(find.text('减少动画'), findsNothing);
+    expect(find.text('跟随系统设置'), findsNothing);
+    expect(find.text('已手动设置'), findsNothing);
 
-    await tester.tap(find.text('减少动画'));
+    final switchFinder = find.byKey(const ValueKey('motion-animation-switch'));
+    PixelSegmented switchControl() =>
+        tester.widget<PixelSegmented>(switchFinder);
+    Finder option(String label) =>
+        find.descendant(of: switchFinder, matching: find.text(label));
+
+    expect(switchControl().selected, 0);
+    expect(e.theme.reduceMotionOverride, isNull);
+
+    await tester.tap(option('关闭'));
     await tester.pumpAndSettle();
     expect(e.theme.reduceMotionOverride, isTrue);
-    expect(find.text('已手动设置'), findsOneWidget);
-    expect(find.widgetWithText(PixelButton, '跟随系统'), findsOneWidget);
+    expect(switchControl().selected, 2);
 
-    await tester.tap(find.widgetWithText(PixelButton, '跟随系统'));
+    await tester.tap(option('开启'));
+    await tester.pumpAndSettle();
+    expect(e.theme.reduceMotionOverride, isFalse);
+    expect(switchControl().selected, 1);
+
+    await tester.tap(option('跟随系统'));
     await tester.pumpAndSettle();
     expect(e.theme.reduceMotionOverride, isNull);
-    expect(find.text('跟随系统设置'), findsOneWidget);
+    expect(switchControl().selected, 0);
 
     e.account.dispose();
     e.settings.dispose();
