@@ -11,7 +11,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 222 个测试。
+当前 `flutter test` 共 225 个测试。
 
 ## 2. Golden 基线
 
@@ -50,7 +50,7 @@
   主题包资源（图标 / 背景 / 预览，位图与 SVG）导入、导出与重启恢复；
   每主题独立的主题色开关 / 强调色 / 整体字体色 / 七级分级色 / 图标色 / 重启恢复 / 删除清理，v5 `text` 迁移到 v6 整体色、v4 `accents` 迁移到 `overrides`，实时预览只落盘一次，导出主题包仍保持作者原色；
   `themes.json` v7 增加 `reduceMotion`（null 跟随系统）
-- UI 动画：`test/media/motion_recipe_test.dart` 校验 16 个事件默认配方、配方字段解析、语义事件 `none` 拒绝、装饰事件 `none` 允许、参数白名单与越界夹取、`split` / `shatter` / `dissolve` / `shake` 预设、动作表 `dy=1` 默认参数、步进量化、`extends` 按事件合并、像素主题 8 帧与降级目标；`test/widgets/motion_runtime_test.dart` 校验 `pixelRoute` 读取进出配方与时长、减少动画归零、`PixelMotionExit` 退场与立即完成、`MotionReplay` 重播、动作表读取 `sheetOpen` / `sheetClose` 配方、新效果渲染、轻提示进入与自动消失、倍速换算；`test/widgets/bookmarks_motion_test.dart` 校验书签加入 `itemAdded` 入场、删除 `itemRemoved` 退场与回收站永久删除退场
+- UI 动画：`test/media/motion_recipe_test.dart` 校验 16 个事件默认配方、配方字段解析、语义事件 `none` 拒绝、装饰事件 `none` 允许、参数白名单与越界夹取、`split` / `shatter` / `dissolve` / `shake` 预设、动作表 `dy=1` 默认参数、步进量化、`extends` 按事件合并、像素主题 8 帧与降级目标；`test/widgets/motion_runtime_test.dart` 校验 `pixelRoute` 读取进出配方与时长、减少动画归零、`PixelMotionExit` 退场与立即完成、`MotionReplay` 重播、动作表读取 `sheetOpen` / `sheetClose` 配方、新效果渲染、轻提示进入与自动消失、倍速换算；`test/widgets/motion_preview_test.dart` 校验预览页「当前主题 / 动画库」两个选项、主题覆盖标记、动画库全部效果与预设试播、减少动画降级；`test/widgets/bookmarks_motion_test.dart` 校验书签加入 `itemAdded` 入场、删除 `itemRemoved` 退场与回收站永久删除退场
 - 文字层级：`test/widgets/typography_test.dart` 锁住五级字号顺序、L3 / L4 字重、
   L1–L3 `text` / L4 `label` / L5 `muted`、对比度递减与 `fontScale` 整体缩放
 - 主题色派生：`test/media/theme_color_test.dart` 校验字体色向页面靠拢、label / muted / disabled 层级、对比度保护、自动调整与高对比 / 柔和预设
