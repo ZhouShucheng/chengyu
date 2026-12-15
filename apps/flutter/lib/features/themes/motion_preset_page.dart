@@ -731,6 +731,12 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                   showBack: true,
                   subtitle: subtitle,
                   actions: [
+                    if (!_editing)
+                      PixelHeaderAction(
+                        icon: t.icons.add,
+                        label: '自定义动画',
+                        onTap: _createPreset,
+                      ),
                     if (selectedPreset != null && !_editing)
                       PixelHeaderAction(
                         icon: t.icons.edit,

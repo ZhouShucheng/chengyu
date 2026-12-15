@@ -6,6 +6,10 @@ import 'package:toolbox_app/features/themes/motion_preset_page.dart';
 import 'package:toolbox_app/ui/ui.dart';
 
 void main() {
+  Finder headerAction(String label) => find.byWidgetPredicate(
+    (widget) => widget is PixelIconButton && widget.label == label,
+  );
+
   Future<MotionPresetStore> pumpPage(
     WidgetTester tester, {
     Size size = const Size(390, 3000),
@@ -41,7 +45,14 @@ void main() {
     expect(find.byKey(const ValueKey('motion-preset-create')), findsOneWidget);
     expect(find.text('重命名'), findsNothing);
     expect(find.text('保存'), findsNothing);
-    expect(find.bySemanticsLabel('编辑'), findsNothing);
+    expect(headerAction('自定义动画'), findsOneWidget);
+    expect(headerAction('编辑'), findsNothing);
+
+    await tester.tap(headerAction('自定义动画'));
+    await tester.pumpAndSettle();
+    expect(find.text('复制当前预设的全部事件动画效果'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
 
     PixelIcon? chipCheck(Key chip) {
       final finder = find.descendant(
@@ -85,6 +96,8 @@ void main() {
     expect(find.text('删除'), findsOneWidget);
     expect(find.text('保存'), findsOneWidget);
     expect(find.text('取消'), findsOneWidget);
+    expect(headerAction('自定义动画'), findsNothing);
+    expect(headerAction('编辑'), findsNothing);
     expect(chipCheck(const ValueKey('motion-preset-theme')), isNull);
     expect(chipCheck(const ValueKey('motion-preset-custom-1')), isNotNull);
 
@@ -140,6 +153,8 @@ void main() {
     expect(store.selectedCustomPreset?.name, 'Claude 经典');
     expect(find.text('保存'), findsNothing);
     expect(find.text('档位'), findsNothing);
+    expect(headerAction('自定义动画'), findsOneWidget);
+    expect(headerAction('编辑'), findsOneWidget);
     expect(
       store.presets.first
           .recipeFor(MotionEvent.pageEnter, tokens.motion)
@@ -148,7 +163,7 @@ void main() {
     );
 
     // 非编辑状态再次编辑：重命名和事件修改都是草稿，保存后生效。
-    await tester.tap(find.bySemanticsLabel('编辑'));
+    await tester.tap(headerAction('编辑'));
     await tester.pumpAndSettle();
     expect(find.text('保存'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('motion-preset-row-pageEnter')));
@@ -174,7 +189,7 @@ void main() {
     expect(find.text('档位'), findsNothing);
 
     // 删除：确认后立即删除并回到当前主题。
-    await tester.tap(find.bySemanticsLabel('编辑'));
+    await tester.tap(headerAction('编辑'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(PixelButton, '删除').first);
     await tester.pumpAndSettle();
@@ -207,6 +222,8 @@ void main() {
     );
     final moreFinder = find.byKey(const ValueKey('motion-preset-more'));
     expect(moreFinder, findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-preset-create')), findsNothing);
+    expect(headerAction('自定义动画'), findsOneWidget);
 
     // 「更多」必须在第二行，不能被挤到第三行。
     final chipTops = tester
@@ -234,6 +251,7 @@ void main() {
     await tester.tap(moreFinder);
     await tester.pumpAndSettle();
     expect(find.text('更多动画预设'), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-more-create')), findsOneWidget);
 
     Finder? hidden;
     String? hiddenId;
