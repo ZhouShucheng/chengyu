@@ -237,6 +237,26 @@ void main() {
     controller.dispose();
   });
 
+  test('installJson 兼容 AI 回复中的 json 代码块与说明文字', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    final json = jsonEncode(_paletteJson);
+
+    final fenced = await controller.installJson(
+      '推荐方案如下：\n\n```json\n$json\n```\n',
+    );
+    expect(fenced.success, isTrue, reason: fenced.message);
+    expect(controller.currentId, 'test-theme');
+
+    final prose = await controller.installJson('这是修改后的完整主题：\n$json\n希望你喜欢。');
+    expect(prose.success, isTrue, reason: prose.message);
+
+    final invalid = await controller.installJson('```json\n{broken\n```');
+    expect(invalid.success, isFalse);
+    controller.dispose();
+  });
+
   test('mode 缺省按日间，非法值拒绝导入', () async {
     final missing = Map<String, dynamic>.from(_paletteJson)
       ..remove('mode')

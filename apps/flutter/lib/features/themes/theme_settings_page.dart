@@ -1,9 +1,13 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/files/app_files.dart';
 import '../../ui/ui.dart';
+import 'theme_ai_prompt.dart';
 import 'theme_controller.dart';
 import 'theme_picker_dialog.dart';
+
+const String _askAiAction = '__ask_ai__';
 
 /// 主题设置页：当前主题、新建 / 导入 / 导出 / 删除。
 ///
@@ -63,7 +67,16 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
       minLines: 6,
       maxLines: 10,
       confirmLabel: '导入',
+      extraActions: const [
+        PixelDialogAction<String>(label: '问 AI', value: _askAiAction),
+      ],
     );
+    if (raw == _askAiAction) {
+      await Clipboard.setData(ClipboardData(text: buildThemeAiPrompt()));
+      if (!mounted) return;
+      showPixelToast(context, '已复制主题提示词，发给 AI 生成后再粘贴回来');
+      return;
+    }
     if (raw == null || raw.trim().isEmpty) return;
     final result = await widget.theme.installJson(raw);
     _toast(result.message);

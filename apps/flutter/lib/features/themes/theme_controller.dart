@@ -605,7 +605,7 @@ class ThemeController extends ChangeNotifier {
 
   Future<ThemeInstallResult> installJson(String raw) async {
     try {
-      final decoded = jsonDecode(raw.trim());
+      final decoded = _decodeThemeJson(raw);
       final palette = _paletteFromJson(decoded);
       if (palette == null) {
         return const ThemeInstallResult.error('主题 JSON 缺少 id / name / colors');
@@ -617,6 +617,31 @@ class ThemeController extends ChangeNotifier {
     } catch (error) {
       return ThemeInstallResult.error('导入失败：$error');
     }
+  }
+
+  /// 兼容直接粘贴整段 AI 回复：优先读取 ```json 代码块，其次提取大括号对象。
+  Object? _decodeThemeJson(String raw) {
+    final text = raw.trim();
+    final candidates = <String>[];
+    final fence = RegExp(r'```(?:json)?\s*([\s\S]*?)```', caseSensitive: false);
+    for (final match in fence.allMatches(text)) {
+      final inner = match.group(1)?.trim();
+      if (inner != null && inner.isNotEmpty) candidates.add(inner);
+    }
+    if (text.isNotEmpty) candidates.add(text);
+    final open = text.indexOf('{');
+    final close = text.lastIndexOf('}');
+    if (open >= 0 && close > open) {
+      candidates.add(text.substring(open, close + 1));
+    }
+    for (final candidate in candidates) {
+      try {
+        return jsonDecode(candidate);
+      } catch (_) {
+        // 尝试下一个候选片段
+      }
+    }
+    throw const FormatException('不是合法的 JSON');
   }
 
   Future<ThemeInstallResult> _installPalette(

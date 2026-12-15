@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
 import 'package:toolbox_app/features/themes/appearance_panel.dart';
+import 'package:toolbox_app/features/themes/theme_ai_prompt.dart';
 import 'package:toolbox_app/features/themes/theme_controller.dart';
 import 'package:toolbox_app/features/themes/theme_settings_page.dart';
 import 'package:toolbox_app/ui/ui.dart';
@@ -270,6 +272,35 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('color-popover-close')));
     await tester.pumpAndSettle();
+    controller.dispose();
+  });
+
+  testWidgets('新建主题弹窗的问 AI 按钮复制主题提示词', (tester) async {
+    String? copied;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    final controller = await pumpPage(tester);
+    await tester.tap(find.text('新建'));
+    await tester.pumpAndSettle();
+    expect(find.text('新建主题'), findsOneWidget);
+    expect(find.text('问 AI'), findsOneWidget);
+
+    await tester.tap(find.text('问 AI'));
+    await tester.pumpAndSettle();
+
+    expect(copied, buildThemeAiPrompt());
+    expect(find.text('新建主题'), findsNothing);
+    expect(find.textContaining('已复制主题提示词'), findsOneWidget);
     controller.dispose();
   });
 

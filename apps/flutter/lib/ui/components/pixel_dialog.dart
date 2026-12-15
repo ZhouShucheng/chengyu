@@ -188,6 +188,7 @@ Future<String?> showPixelTextInputDialog({
   TextInputType? keyboardType,
   String confirmLabel = '确定',
   String? Function(String value)? validator,
+  List<PixelDialogAction<String>> extraActions = const [],
 }) {
   final value = ValueNotifier<String>(initial);
   return showPixelDialog<String>(
@@ -207,6 +208,7 @@ Future<String?> showPixelTextInputDialog({
     ),
     actions: [
       const PixelDialogAction<String>(label: '取消'),
+      ...extraActions,
       PixelDialogAction<String>(
         label: confirmLabel,
         primary: true,
