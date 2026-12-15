@@ -10,6 +10,7 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(390, 3000),
     MotionPresetStore? store,
+    TextScaler textScaler = TextScaler.noScaling,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -19,7 +20,13 @@ void main() {
     await tester.pumpWidget(
       AppThemeScope(
         theme: const DeepseekLightTheme(),
-        child: MaterialApp(home: MotionPresetPage(store: actual)),
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+            child: child!,
+          ),
+          home: MotionPresetPage(store: actual),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -192,10 +199,39 @@ void main() {
       final draft = store.newDraft(name: '预设名称$index', themeMotion: base);
       await store.savePreset(draft);
     }
-    await pumpPage(tester, size: const Size(390, 844), store: store);
-    expect(find.byKey(const ValueKey('motion-preset-more')), findsOneWidget);
+    await pumpPage(
+      tester,
+      size: const Size(390, 844),
+      store: store,
+      textScaler: const TextScaler.linear(1.2),
+    );
+    final moreFinder = find.byKey(const ValueKey('motion-preset-more'));
+    expect(moreFinder, findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('motion-preset-more')));
+    // 「更多」必须在第二行，不能被挤到第三行。
+    final chipTops = tester
+        .widgetList<GestureDetector>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is GestureDetector &&
+                widget.key is ValueKey<String> &&
+                (widget.key! as ValueKey<String>).value.startsWith(
+                  'motion-preset-',
+                ),
+          ),
+        )
+        .map(
+          (widget) =>
+              tester.getTopLeft(find.byKey(widget.key!)).dy.roundToDouble(),
+        )
+        .toSet();
+    expect(chipTops.length, 2);
+    expect(
+      tester.getTopLeft(moreFinder).dy.roundToDouble(),
+      chipTops.reduce((a, b) => a > b ? a : b),
+    );
+
+    await tester.tap(moreFinder);
     await tester.pumpAndSettle();
     expect(find.text('更多动画预设'), findsOneWidget);
 

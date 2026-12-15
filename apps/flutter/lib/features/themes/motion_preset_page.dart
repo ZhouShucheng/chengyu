@@ -398,10 +398,16 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     return [picked, ...all];
   }
 
-  double _chipWidth(ThemeTokens t, _PresetItem item, String? selectedId) {
+  double _chipWidth(
+    ThemeTokens t,
+    _PresetItem item,
+    String? selectedId,
+    TextScaler textScaler,
+  ) {
     final painter = TextPainter(
       text: TextSpan(text: item.label, style: t.type.body),
       textDirection: TextDirection.ltr,
+      textScaler: textScaler,
       maxLines: 1,
     )..layout();
     final check = item.id != null && item.id == selectedId;
@@ -418,11 +424,12 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     List<_PresetItem> items,
     String? selectedId,
     double maxWidth,
+    TextScaler textScaler,
   ) {
     var row = 1;
     var x = 0.0;
     for (final item in items) {
-      final width = _chipWidth(t, item, selectedId);
+      final width = _chipWidth(t, item, selectedId, textScaler);
       if (x > 0 && x + t.metrics.sm + width > maxWidth) {
         row += 1;
         x = width;
@@ -459,10 +466,13 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth;
+        // 留一点余量，避免字体缩放 / 字体回退造成的 1–2 像素误差把「更多」
+        // 挤到第三行。
+        final width = constraints.maxWidth - t.metrics.sm;
+        final textScaler = MediaQuery.textScalerOf(context);
         var visible = items;
         var hidden = <_PresetItem>[];
-        if (!_fitsTwoRows(t, items, selectedId, width)) {
+        if (!_fitsTwoRows(t, items, selectedId, width, textScaler)) {
           final more = const _PresetItem(
             id: null,
             label: '更多',
@@ -476,6 +486,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                 [...items.take(prefix), more],
                 selectedId,
                 width,
+                textScaler,
               )) {
             prefix -= 1;
           }
