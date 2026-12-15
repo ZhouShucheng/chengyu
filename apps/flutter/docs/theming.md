@@ -235,7 +235,7 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 - 主题包用 `motion` 覆盖：`fast` / `base` / `slow` / `toast` 是毫秒数，
   `standard` / `emphasized` 是曲线名（`linear` / `easeOutCubic` / `easeOutBack` 等）
 - 事件动画配方在 `ThemeTokens.motion.recipes`（`MotionEvent` → `MotionRecipe`）：
-  效果、预设、时长、曲线、步进帧数与白名单参数；事件词表、驱动类型、效果白名单与
+  效果、档位（`tier`）、时长、曲线、步进帧数与白名单参数；事件词表、驱动类型、效果白名单与
   格式见 [`motion.md`](motion.md)。主题包用 `motionEffects` 覆盖，主题不能注入
   新效果代码，也不能把语义事件设为 `none` 或写事件白名单外的效果
 - 所有 App 自定义动画的事件定义、效果实现、配方解析与运行时集中在
@@ -391,22 +391,22 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 
 `ThemePalette` 是主题包与内置主题共用的唯一输入：
 
-| 分组     | 字段                                                                                      |
-| -------- | ----------------------------------------------------------------------------------------- |
-| 页面     | `page` / `pageDot` / `panel` / `panelDot` / `sunk` / `sunkDot` / `field` / `fieldDot`     |
-| 线性     | `frame` / `shade` / `focus`                                                               |
-| 强调     | `accent` / `accentDark` / `success` / `danger`                                            |
-| 文本     | `text` / `muted` / `label` / `icon`（`icon` 可选，缺失时由 `label` 派生）                 |
-| 额外颜色 | `disabled` / `overlay` / `selection` / `scrollbar` / `divider`（可选，缺失时推导）        |
-| 密度     | `family` / `cell` / `border` / `shadow` / `dense` / `fontScale` / `radius` / `flat`       |
-| 分类圆角 | `radii`：`panel` / `button` / `field` / `dialog` / `thumb` / `chip` / `segment` / `badge` |
-| 尺寸覆盖 | `metrics`：标量字段用数字，`pagePadding` / `wellPadding` 用四元数组                       |
-| 动效     | `motion`：`fast` / `base` / `slow` / `toast` + 曲线名                                     |
-| 动效配方 | `motionEffects`：事件名 → `effect` / `preset` / `duration` / `curve` / `steps` / `params` |
-| 背景动效 | `backgroundMotion`：星点数量 / 闪烁 / 速度 / 漂移 / 颜色 / 光晕                           |
-| 图标     | `icons`：默认图标名 → `themeIconCatalog` 中的 Material 图标名                             |
-| 元数据   | `author` / `license` / `source`                                                           |
-| 继承     | `extends`：基础主题 id；缺失字段全部继承                                                  |
+| 分组     | 字段                                                                                                            |
+| -------- | --------------------------------------------------------------------------------------------------------------- |
+| 页面     | `page` / `pageDot` / `panel` / `panelDot` / `sunk` / `sunkDot` / `field` / `fieldDot`                           |
+| 线性     | `frame` / `shade` / `focus`                                                                                     |
+| 强调     | `accent` / `accentDark` / `success` / `danger`                                                                  |
+| 文本     | `text` / `muted` / `label` / `icon`（`icon` 可选，缺失时由 `label` 派生）                                       |
+| 额外颜色 | `disabled` / `overlay` / `selection` / `scrollbar` / `divider`（可选，缺失时推导）                              |
+| 密度     | `family` / `cell` / `border` / `shadow` / `dense` / `fontScale` / `radius` / `flat`                             |
+| 分类圆角 | `radii`：`panel` / `button` / `field` / `dialog` / `thumb` / `chip` / `segment` / `badge`                       |
+| 尺寸覆盖 | `metrics`：标量字段用数字，`pagePadding` / `wellPadding` 用四元数组                                             |
+| 动效     | `motion`：`fast` / `base` / `slow` / `toast` + 曲线名                                                           |
+| 动效配方 | `motionEffects`：事件名 → `effect` / `tier` / `duration` / `curve` / `steps` / `params`（旧 `preset` 兼容导入） |
+| 背景动效 | `backgroundMotion`：星点数量 / 闪烁 / 速度 / 漂移 / 颜色 / 光晕                                                 |
+| 图标     | `icons`：默认图标名 → `themeIconCatalog` 中的 Material 图标名                                                   |
+| 元数据   | `author` / `license` / `source`                                                                                 |
+| 继承     | `extends`：基础主题 id；缺失字段全部继承                                                                        |
 
 `buildTokens` 由这些字段推导 `AppType`、`AppMetrics`、`AppPatterns`、`AppMotion`、
 `AppBackdropMotion` 与 `AppIcons`。尺寸、圆角、动效、图标都有默认值，旧主题包不写这些字段仍可导入。
@@ -466,8 +466,8 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
     "emphasized": "easeOutBack"
   },
   "motionEffects": {
-    "pageEnter": { "preset": "strong", "steps": 8 },
-    "itemRemoved": { "effect": "shatter", "preset": "standard" }
+    "pageEnter": { "tier": "strong", "steps": 8 },
+    "itemRemoved": { "effect": "shatter", "tier": "standard" }
   },
   "backgroundMotion": {
     "stars": 140,
@@ -499,7 +499,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - `radii` 支持 `panel` / `button` / `field` / `dialog` / `thumb` / `chip` /
   `segment` / `badge`，未写的分类回落到 `radius`
 - `motion` 的时长单位是毫秒；曲线名见 `motion_recipe.dart` 的 `parseMotionCurve`
-- `motionEffects` 是可选段，按事件配置动画配方（效果、预设、时长、曲线、步进、白名单参数）；
+- `motionEffects` 是可选段，按事件配置动画配方（效果、档位 `tier`、时长、曲线、步进、白名单参数；旧 `preset` 字段兼容导入）；
   `extends` 按事件整条替换；语义事件写 `none` 会被拒绝回落到默认；详见 [`motion.md`](motion.md)
 - `backgroundMotion` 只在需要星点动效时写；字段与默认值见第 5 节；旧包只写它仍等价于启用 `backgroundAmbient` 的 `starfield`
 - `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标

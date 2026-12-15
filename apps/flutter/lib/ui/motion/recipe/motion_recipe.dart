@@ -8,7 +8,7 @@ class MotionRecipe {
   const MotionRecipe({
     required this.event,
     required this.effect,
-    required this.preset,
+    required this.tier,
     required this.duration,
     required this.curve,
     this.steps,
@@ -17,7 +17,7 @@ class MotionRecipe {
 
   final MotionEvent event;
   final MotionEffectKind effect;
-  final MotionPreset preset;
+  final MotionTier tier;
   final Duration duration;
   final Curve curve;
 
@@ -73,8 +73,8 @@ MotionRecipe defaultMotionRecipe(
 /// - 未知效果 / 白名单外的效果 / 非法时长 / 非法帧数被忽略，回落到默认值；
 /// - 语义事件写 `"effect": "none"` 直接拒绝，装饰事件允许；
 /// - `params` 只接受当前效果白名单里的字段，越界值被夹到安全范围；
-/// - 写入 `effect` 后，参数基数按该效果的预设档位重新计算；
-/// - 事件自带的 `defaultParams` 优先于预设，主题 `params` 再覆盖它。
+/// - 写入 `effect` 后，参数基数按该效果的档位档位重新计算；
+/// - 事件自带的 `defaultParams` 优先于档位，主题 `params` 再覆盖它。
 MotionRecipe resolveMotionRecipe(
   MotionEvent event,
   Object? raw, {
@@ -83,7 +83,7 @@ MotionRecipe resolveMotionRecipe(
   required Curve standard,
 }) {
   var effect = event.defaultEffect;
-  var preset = MotionPreset.standard;
+  var tier = MotionTier.standard;
   var duration = event.usesFast ? fast : base;
   var curve = standard;
   int? steps;
@@ -104,9 +104,10 @@ MotionRecipe resolveMotionRecipe(
         }
       }
     }
-    final rawPreset = raw['preset'];
-    if (rawPreset is String) {
-      preset = MotionPreset.parse(rawPreset) ?? preset;
+    // 新字段名是 tier（档位）；旧主题包里的 preset 仍可导入。
+    final rawTier = raw['tier'] ?? raw['preset'];
+    if (rawTier is String) {
+      tier = MotionTier.parse(rawTier) ?? tier;
     }
     final rawDuration = raw['duration'];
     if (rawDuration is num && rawDuration.isFinite) {
@@ -138,7 +139,7 @@ MotionRecipe resolveMotionRecipe(
   }
 
   final params = <String, double>{
-    ...motionPresetParams(effect, preset),
+    ...motionTierParams(effect, tier),
     ...overrides,
   };
   clampMotionParams(effect, params);
@@ -146,7 +147,7 @@ MotionRecipe resolveMotionRecipe(
   return MotionRecipe(
     event: event,
     effect: effect,
-    preset: preset,
+    tier: tier,
     duration: duration,
     curve: curve,
     steps: steps,

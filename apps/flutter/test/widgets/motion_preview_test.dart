@@ -8,8 +8,9 @@ void main() {
     WidgetTester tester, {
     AppTheme theme = const DeepseekLightTheme(),
     bool reduceMotion = false,
+    Size size = const Size(390, 3000),
   }) async {
-    tester.view.physicalSize = const Size(390, 3000);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -30,7 +31,7 @@ void main() {
       'name': '预览主题',
       'format': 'toolbox-theme',
       'motionEffects': {
-        'itemRemoved': {'effect': 'shatter', 'preset': 'strong'},
+        'itemRemoved': {'effect': 'shatter', 'tier': 'strong'},
       },
     }, base: const DeepseekLightTheme().palette)!;
     await pumpPreview(tester, theme: PaletteTheme(palette));
@@ -45,6 +46,11 @@ void main() {
     expect(find.textContaining('buttonPress · 按压 · 标准'), findsOneWidget);
     expect(find.textContaining('backgroundAmbient · 无动画 · 标准'), findsOneWidget);
     expect(find.textContaining('reorderLift · 抬起 · 标准'), findsOneWidget);
+    // 事件行左侧不再有三角形播放图标。
+    final row = tester.widget<PixelListRow>(
+      find.byKey(const ValueKey('motion-theme-itemRemoved')),
+    );
+    expect(row.icon, isNull);
 
     await tester.tap(find.byKey(const ValueKey('motion-theme-itemRemoved')));
     await tester.pump();
@@ -56,11 +62,30 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('动画库列出全部事件，展开后可切换效果与预设并试播', (tester) async {
+  testWidgets('顶部标题、示例与慢速固定，只有事件列表滚动', (tester) async {
+    await pumpPreview(tester, size: const Size(390, 700));
+    await tester.pumpAndSettle();
+    final titleBefore = tester.getTopLeft(find.text('动画预览'));
+    final slowBefore = tester.getTopLeft(find.text('慢速 0.5×'));
+    final rowFinder = find.byKey(const ValueKey('motion-theme-pageEnter'));
+    final rowBefore = tester.getTopLeft(rowFinder);
+
+    await tester.drag(rowFinder, const Offset(0, -200));
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(find.text('动画预览')), titleBefore);
+    expect(tester.getTopLeft(find.text('慢速 0.5×')), slowBefore);
+    expect(tester.getTopLeft(rowFinder).dy, lessThan(rowBefore.dy));
+  });
+
+  testWidgets('动画库列出全部事件，展开后可切换效果与档位并试播', (tester) async {
     await pumpPreview(tester);
+    final tokens = const DeepseekLightTheme().tokens;
     await tester.tap(find.text('动画库'));
     await tester.pumpAndSettle();
 
+    expect(find.text('点击事件展开该事件白名单内的动画效果，选择即可试播。'), findsNothing);
+    expect(find.textContaining('点击下方事件展开动画选项'), findsNothing);
     for (final event in MotionEvent.values) {
       expect(
         find.byKey(ValueKey('motion-library-${event.key}')),
@@ -68,12 +93,27 @@ void main() {
       );
     }
     expect(find.byKey(const ValueKey('motion-effect-split')), findsNothing);
-    expect(find.textContaining('点击下方事件展开动画选项'), findsOneWidget);
+    expect(find.text('点击下方事件选择动画效果'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('motion-library-itemRemoved')));
+    final rowFinder = find.byKey(const ValueKey('motion-library-itemRemoved'));
+    final row = tester.widget<PixelListRow>(rowFinder);
+    expect(row.icon, isNull);
+    PixelIcon arrowIcon() => tester.widget<PixelIcon>(
+      find.descendant(of: rowFinder, matching: find.byType(PixelIcon)),
+    );
+    expect(arrowIcon().icon.data, tokens.icons.chevronRight.data);
+
+    await tester.tap(rowFinder);
     await tester.pump();
+    expect(arrowIcon().icon.data, tokens.icons.expandMore.data);
+    expect(find.text('档位'), findsOneWidget);
+    expect(find.text('预设'), findsNothing);
     expect(find.text('动画效果'), findsOneWidget);
-    expect(find.text('预设'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('档位')).dy,
+      lessThan(tester.getTopLeft(find.text('动画效果')).dy),
+    );
+
     for (final effect in MotionEvent.itemRemoved.allowedEffects) {
       if (effect == MotionEffectKind.none) continue;
       expect(
@@ -83,12 +123,28 @@ void main() {
     }
     expect(find.byKey(const ValueKey('motion-effect-fill')), findsNothing);
     expect(find.byKey(const ValueKey('motion-effect-press')), findsNothing);
-    for (final preset in MotionPreset.values) {
-      expect(
-        find.byKey(ValueKey('motion-preset-${preset.key}')),
-        findsOneWidget,
-      );
-    }
+
+    // 三个档位按钮在同一行。
+    final tierCenters = [
+      for (final tier in MotionTier.values)
+        tester.getCenter(find.byKey(ValueKey('motion-tier-${tier.key}'))),
+    ];
+    expect(tierCenters[1].dy, closeTo(tierCenters[0].dy, 0.5));
+    expect(tierCenters[2].dy, closeTo(tierCenters[0].dy, 0.5));
+
+    // 动画效果按钮一行两个。
+    final fadeRect = tester.getRect(
+      find.byKey(const ValueKey('motion-effect-fade')),
+    );
+    final slideRect = tester.getRect(
+      find.byKey(const ValueKey('motion-effect-slideFade')),
+    );
+    final scaleRect = tester.getRect(
+      find.byKey(const ValueKey('motion-effect-scaleFade')),
+    );
+    expect(slideRect.top, closeTo(fadeRect.top, 0.5));
+    expect(slideRect.left, greaterThan(fadeRect.right));
+    expect(scaleRect.top, greaterThan(fadeRect.bottom));
     expect(
       find.textContaining('itemRemoved · sizeFade · default'),
       findsOneWidget,
@@ -110,7 +166,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const ValueKey('motion-preset-strong')));
+    await tester.tap(find.byKey(const ValueKey('motion-tier-strong')));
     await tester.pump();
     expect(
       find.textContaining('itemRemoved · shatter · strong'),
@@ -125,10 +181,18 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('motion-effect-fade')), findsOneWidget);
+    PixelIcon collapsedArrow() => tester.widget<PixelIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('motion-library-pageEnter')),
+        matching: find.byType(PixelIcon),
+      ),
+    );
+    expect(collapsedArrow().icon.data, tokens.icons.expandMore.data);
 
     await tester.tap(find.byKey(const ValueKey('motion-library-pageEnter')));
     await tester.pump();
     expect(find.byKey(const ValueKey('motion-effect-fade')), findsNothing);
+    expect(collapsedArrow().icon.data, tokens.icons.chevronRight.data);
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
   });
@@ -150,7 +214,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const ValueKey('motion-preset-strong')));
+    await tester.tap(find.byKey(const ValueKey('motion-tier-strong')));
     await tester.pump();
     expect(
       find.textContaining('progressUpdate · fill · strong'),
@@ -206,7 +270,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('motion-effect-dissolve')));
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('motion-preset-soft')));
+    await tester.tap(find.byKey(const ValueKey('motion-tier-soft')));
     await tester.pump();
     expect(find.textContaining('pageExit · dissolve · soft'), findsOneWidget);
     expect(tester.takeException(), isNull);

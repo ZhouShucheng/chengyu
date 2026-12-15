@@ -11,7 +11,7 @@
    只触发事件或调用动效组件，不写控制器、时长与曲线
 ② 动效层（lib/ui/motion/）
    events/    全部事件：驱动类型、默认配方、效果白名单
-   effects/   全部效果：预设、参数白名单与夹取、渲染实现、星点
+   effects/   全部效果：档位、参数白名单与夹取、渲染实现、星点
    recipe/    配方模型、解析、白名单校验
    runtime/   驱动组件与通用转场：范围、进度、按压、自动退场、拖拽抬起
 ③ 主题层（.tooltheme 的 motionEffects）
@@ -23,7 +23,7 @@
 ```text
 lib/ui/motion/
   events/motion_event.dart           MotionEvent / MotionDriver / 事件白名单
-  effects/motion_effect_kind.dart    效果词表、预设、参数白名单与夹取
+  effects/motion_effect_kind.dart    效果词表、档位、参数白名单与夹取
   effects/motion_effect.dart         buildMotionEffect 与全部效果渲染
   effects/motion_starfield.dart      背景星点绘制
   recipe/motion_recipe.dart          MotionRecipe / 解析 / 白名单校验
@@ -36,7 +36,7 @@ lib/ui/motion/
 ```
 
 - 页面只通过 `ui/ui.dart` 使用这些组件；组件不写死 `Duration`、曲线、效果代码。
-- 新增一个效果：在 `effects/` 实现并登记效果词表 / 预设 / 参数 / 降级目标，加入需要它
+- 新增一个效果：在 `effects/` 实现并登记效果词表 / 档位 / 参数 / 降级目标，加入需要它
   的事件白名单；预览页与主题解析自动识别。主题包仍然只能选用已有效果。
 
 ## 2. 驱动类型
@@ -105,7 +105,7 @@ lib/ui/motion/
 - `reorderLift` 只决定拖拽中被拖起项的外观；手势位移与列表让位由 Flutter
   `ReorderableList` 负责。
 
-## 4. 效果词表与预设
+## 4. 效果词表与档位
 
 | 效果        | 说明                         | 可覆盖参数（白名单）                                             | 柔和 / 标准 / 强硬                                | 降级目标 |
 | ----------- | ---------------------------- | ---------------------------------------------------------------- | ------------------------------------------------- | -------- |
@@ -127,7 +127,7 @@ lib/ui/motion/
   `tear` → `split`、`progressFill` → `fill`、`stars` → `starfield`
 - `params` 只接受当前效果白名单里的字段，其余静默忽略；数值越界会被夹到安全范围，
   整数参数（`cols` / `rows`）四舍五入
-- 写了 `params` 时先取对应预设档位的默认参数，再用事件 `defaultParams` 与主题
+- 写了 `params` 时先取对应档位档位的默认参数，再用事件 `defaultParams` 与主题
   `params` 覆盖
 - 每个效果声明降级目标（`MotionEffectKind.fallback`）。`shatter` 抓取位图失败
   或尚未完成时会自动退回淡出；`split` / `dissolve` 是纯裁剪与 widget 复制，无额外资源
@@ -144,20 +144,20 @@ App 时旧版忽略该段。
 "motionEffects": {
   "itemRemoved": {
     "effect": "shatter",
-    "preset": "strong",
+    "tier": "strong",
     "params": { "cols": 6, "rows": 3, "spread": 1.2 }
   },
   "pageExit": {
     "effect": "split",
-    "preset": "standard",
+    "tier": "standard",
     "duration": 260,
     "params": { "angle": 0, "gap": 0.2 }
   },
-  "contentSwap": { "effect": "dissolve", "preset": "soft", "steps": 8 },
+  "contentSwap": { "effect": "dissolve", "tier": "soft", "steps": 8 },
   "progressUpdate": { "effect": "fill", "duration": 180 },
-  "buttonPress": { "effect": "press", "preset": "strong" },
+  "buttonPress": { "effect": "press", "tier": "strong" },
   "backgroundAmbient": { "effect": "starfield" },
-  "reorderLift": { "effect": "lift", "preset": "soft" },
+  "reorderLift": { "effect": "lift", "tier": "soft" },
   "toastShow": { "effect": "none" }
 }
 ```
@@ -166,7 +166,7 @@ App 时旧版忽略该段。
 
 - `effect`：效果名；未知名字、语义事件的 `none`、不在该事件白名单里的效果都会被拒绝
   并回落到该事件默认效果
-- `preset`：`soft` / `default`（或 `standard`）/ `strong`
+- `tier`（档位）：`soft` / `default`（或 `standard`）/ `strong`；旧主题包里的 `preset` 字段仍可导入，重新导出时只写 `tier`
 - `duration`：毫秒，0–2000；缺省按事件的默认时长（`motion.fast` 或 `motion.base`）
 - `curve`：`motion` 支持的曲线名（`linear` / `easeOutCubic` / `easeOutBack` 等）
 - `steps`：2–24 的整数；按帧量化进度（像素主题用 8 帧）
@@ -182,7 +182,7 @@ App 时旧版忽略该段。
 | 可主题化（表现）                                           | 不可主题化（语义）                                                                                     |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | 白名单内效果选择、时长、曲线、步进帧数、方向、距离、透明度 | 页面进入、弹窗 / 浮层 / 动作表开关、列表增删、内容替换、提交结果、进度变化、按钮按压必须有反馈         |
-| 各事件效果白名单内的参数与预设                             | 装饰类（`tabSwitch` / `toastShow` / `themeSwitch` / `backgroundAmbient`）可设 `none`，其余 `none` 被拒 |
+| 各事件效果白名单内的参数与档位                             | 装饰类（`tabSwitch` / `toastShow` / `themeSwitch` / `backgroundAmbient`）可设 `none`，其余 `none` 被拒 |
 | `extends` 的事件级覆盖                                     | 白名单外的效果（例如进度条写 `split`、按钮写 `shatter`）被拒绝                                         |
 |                                                            | 主题注入任意代码 / 新效果类型（只能发版在 `effects/` 实现）                                            |
 
@@ -199,19 +199,23 @@ App 时旧版忽略该段。
 - 设置 → **UI 动画**（在「外观」标题上方）：`减少动画` 复选框默认跟随系统；
   手动勾选后以用户为准，可点「跟随系统」清除；设置持久化在 `themes.json`
   （v7 增加 `reduceMotion` 字段，null 表示跟随系统）
-- 设置 → UI 动画 →「动画预览」顶部有两个选项，共用示例卡片、摘要、慢速 0.5× 与
-  减少动画提示，两个选项都列出全部 20 个事件：
-  - **当前主题**：每个事件只显示当前生效的那一条配方；点击按实际效果、预设与参数
+- 设置 → UI 动画 →「动画预览」：
+  - 顶部（标题、选项、示例、摘要、慢速 0.5×）固定在页面上方，不随列表滚动；
+    只有下方事件列表滚动。减少动画开启时仍显示提示
+  - 顶部两个选项都列出全部 20 个事件；事件行不显示左侧播放图标，动画库行右侧箭头
+    收起时向右、展开后向下
+  - **当前主题**：每个事件只显示当前生效的那一条配方；点击按实际效果、档位与参数
     播放一次。被当前主题 `motionEffects` 显式覆盖的事件标「主题覆盖」
-  - **动画库**：点击任意事件在本行下方展开该事件白名单内的可视效果（不含 `none`）
-    与柔和 / 标准 / 强硬三档预设；点效果或切换预设立即试播，再次点事件收起。
-    白名单外的效果不出现（例如进度条只有 `fill`，按钮只有 `press`）
+  - **动画库**：点击任意事件在本行下方先展开「档位」（柔和 / 标准 / 强硬，一行
+    三个等宽按钮），再展开「动画效果」（该事件白名单内的可视效果，不含 `none`，
+    一行两个等宽按钮）；点效果或切换档位立即试播，再次点事件收起。白名单外的
+    效果不出现（例如进度条只有 `fill`，按钮只有 `press`）
   - 方向跟随事件（进入型从无到有、退出型从有到无），时长取事件默认档位
     （`fast` / `base`），曲线取主题标准曲线，保留事件自带默认参数（如动作表
     `dy = 1`），不读主题 `motionEffects` 配方
   - 示例区按驱动类型展示：普通事件用示例卡片，进度事件用进度条轨道，背景事件用
     星点示例
-- 顶部摘要显示 `事件 · 效果 · 预设 · 时长 · [帧数] · 参数`
+- 顶部摘要显示 `事件 · 效果 · 档位 · 时长 · [帧数] · 参数`
 - 主题作者改 `motionEffects` 后在「当前主题」自查；想比较同一事件换成其他白名单
   效果用「动画库」试播；预览页也遵循减少动画开关
 
@@ -223,9 +227,9 @@ App 时旧版忽略该段。
 
 ## 9. 测试
 
-- `test/media/motion_recipe_test.dart`：默认配方、配方字段解析、语义事件 `none`
+- `test/media/motion_recipe_test.dart`：默认配方、配方字段解析（含旧 `preset` 兼容导入并导出为 `tier`）、语义事件 `none`
   拒绝、装饰事件 `none` 允许、事件效果白名单与越界夹取、白名单外效果回落、进度 /
-  按压 / 抬起 / 星点预设、步进量化、`extends` 合并、像素主题 8 帧、降级目标、
+  按压 / 抬起 / 星点档位、步进量化、`extends` 合并、像素主题 8 帧、降级目标、
   20 个事件词表全部接入与白名单完整性
 - `test/widgets/motion_runtime_test.dart`：`pixelRoute` 读取进出配方与时长、
   减少动画时长归零、`PixelMotionExit` 退场与立即完成、`MotionReplay` 重播、
@@ -235,9 +239,10 @@ App 时旧版忽略该段。
 - `test/widgets/bookmarks_motion_test.dart`：书签加入按 `itemAdded` 入场、删除按
   `itemRemoved` 退场、回收站永久删除退场
 - `test/widgets/motion_preview_test.dart`：当前主题列出全部 20 个事件并标出主题
-  覆盖；动画库列出全部事件、展开白名单效果与三档预设、切换效果 / 预设 / 事件并
-  试播、收起；进度条白名单只显示 `fill`、按钮只显示 `press`、背景只显示
-  `starfield`；减少动画时不播放但仍可展开与切换选项
+  覆盖；顶部标题 / 示例 / 慢速固定只有事件列表滚动；动画库删除提示文案、无左侧
+  图标、右侧箭头随展开切换、档位在效果上方且三档同行、效果两列排布、切换效果 /
+  档位 / 事件并试播、收起；进度条白名单只显示 `fill`、按钮只显示 `press`、背景只
+  显示 `starfield`；减少动画时不播放但仍可展开与切换选项
 - `test/widgets/settings_page_test.dart`：UI 动画小节位置在「外观」上方、减少动画
   开关与恢复跟随系统、动画预览打开与试播事件
 - `test/media/theme_controller_test.dart`：`reduceMotion` 持久化与恢复跟随系统、

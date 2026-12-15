@@ -1,6 +1,6 @@
 /// 效果词表：主题能选、能调参数，不能注入新代码。
 ///
-/// 效果实现、预设与参数夹取集中在 `lib/ui/motion/effects/`；
+/// 效果实现、档位与参数夹取集中在 `lib/ui/motion/effects/`；
 /// 事件允许使用哪些效果由 `events/motion_event.dart` 的白名单决定。
 enum MotionEffectKind {
   none('none', '无动画'),
@@ -57,21 +57,21 @@ enum MotionEffectKind {
   };
 }
 
-/// 效果预设档位：软 / 标准 / 强硬。
-enum MotionPreset {
+/// 效果档位档位：软 / 标准 / 强硬。
+enum MotionTier {
   soft('soft', '柔和'),
   standard('default', '标准'),
   strong('strong', '强硬');
 
-  const MotionPreset(this.key, this.label);
+  const MotionTier(this.key, this.label);
 
   final String key;
   final String label;
 
-  static MotionPreset? parse(String name) => switch (name.trim()) {
-    'soft' => MotionPreset.soft,
-    'default' || 'standard' => MotionPreset.standard,
-    'strong' => MotionPreset.strong,
+  static MotionTier? parse(String name) => switch (name.trim()) {
+    'soft' => MotionTier.soft,
+    'default' || 'standard' => MotionTier.standard,
+    'strong' => MotionTier.strong,
     _ => null,
   };
 }
@@ -93,93 +93,90 @@ const Map<MotionEffectKind, Set<String>> motionEffectParams = {
   MotionEffectKind.starfield: <String>{},
 };
 
-/// 预设档位对应的默认参数；`params` 只覆盖白名单里的字段。
-Map<String, double> motionPresetParams(
-  MotionEffectKind effect,
-  MotionPreset preset,
-) {
+/// 档位档位对应的默认参数；`params` 只覆盖白名单里的字段。
+Map<String, double> motionTierParams(MotionEffectKind effect, MotionTier tier) {
   return switch (effect) {
     MotionEffectKind.slideFade => {
       'dx': 0,
-      'dy': switch (preset) {
-        MotionPreset.soft => 0.012,
-        MotionPreset.standard => 0.02,
-        MotionPreset.strong => 0.06,
+      'dy': switch (tier) {
+        MotionTier.soft => 0.012,
+        MotionTier.standard => 0.02,
+        MotionTier.strong => 0.06,
       },
     },
     MotionEffectKind.scaleFade => {
-      'scale': switch (preset) {
-        MotionPreset.soft => 0.99,
-        MotionPreset.standard => 0.98,
-        MotionPreset.strong => 0.93,
+      'scale': switch (tier) {
+        MotionTier.soft => 0.99,
+        MotionTier.standard => 0.98,
+        MotionTier.strong => 0.93,
       },
     },
     MotionEffectKind.split => {
       'angle': 0,
-      'gap': switch (preset) {
-        MotionPreset.soft => 0.06,
-        MotionPreset.standard => 0.12,
-        MotionPreset.strong => 0.24,
+      'gap': switch (tier) {
+        MotionTier.soft => 0.06,
+        MotionTier.standard => 0.12,
+        MotionTier.strong => 0.24,
       },
-      'spin': switch (preset) {
-        MotionPreset.soft => 0.02,
-        MotionPreset.standard => 0.04,
-        MotionPreset.strong => 0.08,
+      'spin': switch (tier) {
+        MotionTier.soft => 0.02,
+        MotionTier.standard => 0.04,
+        MotionTier.strong => 0.08,
       },
     },
     MotionEffectKind.shatter => {
-      'cols': switch (preset) {
-        MotionPreset.soft => 3,
-        MotionPreset.standard => 5,
-        MotionPreset.strong => 8,
+      'cols': switch (tier) {
+        MotionTier.soft => 3,
+        MotionTier.standard => 5,
+        MotionTier.strong => 8,
       },
-      'rows': switch (preset) {
-        MotionPreset.soft => 2,
-        MotionPreset.standard => 3,
-        MotionPreset.strong => 4,
+      'rows': switch (tier) {
+        MotionTier.soft => 2,
+        MotionTier.standard => 3,
+        MotionTier.strong => 4,
       },
-      'spread': switch (preset) {
-        MotionPreset.soft => 0.6,
-        MotionPreset.standard => 1.0,
-        MotionPreset.strong => 1.5,
+      'spread': switch (tier) {
+        MotionTier.soft => 0.6,
+        MotionTier.standard => 1.0,
+        MotionTier.strong => 1.5,
       },
-      'spin': switch (preset) {
-        MotionPreset.soft => 0.4,
-        MotionPreset.standard => 0.7,
-        MotionPreset.strong => 1.1,
+      'spin': switch (tier) {
+        MotionTier.soft => 0.4,
+        MotionTier.standard => 0.7,
+        MotionTier.strong => 1.1,
       },
     },
     MotionEffectKind.dissolve => {
-      'cols': switch (preset) {
-        MotionPreset.soft => 6,
-        MotionPreset.standard => 8,
-        MotionPreset.strong => 12,
+      'cols': switch (tier) {
+        MotionTier.soft => 6,
+        MotionTier.standard => 8,
+        MotionTier.strong => 12,
       },
-      'rows': switch (preset) {
-        MotionPreset.soft => 4,
-        MotionPreset.standard => 6,
-        MotionPreset.strong => 8,
+      'rows': switch (tier) {
+        MotionTier.soft => 4,
+        MotionTier.standard => 6,
+        MotionTier.strong => 8,
       },
     },
     MotionEffectKind.shake => {
-      'amplitude': switch (preset) {
-        MotionPreset.soft => 0.015,
-        MotionPreset.standard => 0.035,
-        MotionPreset.strong => 0.06,
+      'amplitude': switch (tier) {
+        MotionTier.soft => 0.015,
+        MotionTier.standard => 0.035,
+        MotionTier.strong => 0.06,
       },
     },
     MotionEffectKind.press => {
-      'scale': switch (preset) {
-        MotionPreset.soft => 0.985,
-        MotionPreset.standard => 0.97,
-        MotionPreset.strong => 0.94,
+      'scale': switch (tier) {
+        MotionTier.soft => 0.985,
+        MotionTier.standard => 0.97,
+        MotionTier.strong => 0.94,
       },
     },
     MotionEffectKind.lift => {
-      'scale': switch (preset) {
-        MotionPreset.soft => 1.02,
-        MotionPreset.standard => 1.04,
-        MotionPreset.strong => 1.08,
+      'scale': switch (tier) {
+        MotionTier.soft => 1.02,
+        MotionTier.standard => 1.04,
+        MotionTier.strong => 1.08,
       },
     },
     _ => const <String, double>{},

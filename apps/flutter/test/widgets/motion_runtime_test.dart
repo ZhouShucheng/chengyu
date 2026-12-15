@@ -197,10 +197,10 @@ void main() {
       final recipe = MotionRecipe(
         event: MotionEvent.itemRemoved,
         effect: effect,
-        preset: MotionPreset.standard,
+        tier: MotionTier.standard,
         duration: const Duration(milliseconds: 120),
         curve: Curves.linear,
-        params: motionPresetParams(effect, MotionPreset.standard),
+        params: motionTierParams(effect, MotionTier.standard),
       );
       await tester.pumpWidget(
         AppThemeScope(
@@ -347,7 +347,7 @@ void main() {
       'name': '按压',
       'format': 'toolbox-theme',
       'motionEffects': {
-        'buttonPress': {'effect': 'press', 'preset': 'strong'},
+        'buttonPress': {'effect': 'press', 'tier': 'strong'},
       },
     }, base: const DeepseekLightTheme().palette)!;
     Widget host(bool pressed) => AppThemeScope(

@@ -11,7 +11,7 @@ void main() {
       final recipe = tokens.motion.recipeFor(event);
       expect(recipe.event, event);
       expect(recipe.effect, event.defaultEffect);
-      expect(recipe.preset, MotionPreset.standard);
+      expect(recipe.tier, MotionTier.standard);
       expect(recipe.steps, isNull);
     }
     expect(
@@ -36,7 +36,7 @@ void main() {
     );
   });
 
-  test('主题可以覆盖效果、预设、时长、曲线、步进与白名单参数', () {
+  test('主题可以覆盖效果、档位、时长、曲线、步进与白名单参数', () {
     final palette = ThemePalette.fromJson({
       'id': 'custom',
       'name': '自定义',
@@ -44,7 +44,7 @@ void main() {
       'motionEffects': {
         'pageEnter': {
           'effect': 'scaleFade',
-          'preset': 'strong',
+          'tier': 'strong',
           'duration': 420,
           'curve': 'linear',
           'steps': 6,
@@ -63,7 +63,7 @@ void main() {
     final motion = buildTokens(palette!).motion;
     final enter = motion.recipeFor(MotionEvent.pageEnter);
     expect(enter.effect, MotionEffectKind.scaleFade);
-    expect(enter.preset, MotionPreset.strong);
+    expect(enter.tier, MotionTier.strong);
     expect(enter.duration, const Duration(milliseconds: 420));
     expect(enter.curve, Curves.linear);
     expect(enter.steps, 6);
@@ -96,7 +96,7 @@ void main() {
       'name': '子主题',
       'format': 'toolbox-theme',
       'motionEffects': {
-        'itemRemoved': {'preset': 'soft'},
+        'itemRemoved': {'tier': 'soft'},
       },
     }, base: base.palette);
     expect(palette, isNotNull);
@@ -215,7 +215,7 @@ void main() {
       'name': '白名单',
       'format': 'toolbox-theme',
       'motionEffects': {
-        'progressUpdate': {'effect': 'split', 'preset': 'strong'},
+        'progressUpdate': {'effect': 'split', 'tier': 'strong'},
         'buttonPress': {'effect': 'shatter'},
         'backgroundAmbient': {'effect': 'dissolve'},
         'reorderLift': {'effect': 'tear'},
@@ -229,8 +229,8 @@ void main() {
       MotionEffectKind.fill,
     );
     expect(
-      motion.recipeFor(MotionEvent.progressUpdate).preset,
-      MotionPreset.strong,
+      motion.recipeFor(MotionEvent.progressUpdate).tier,
+      MotionTier.strong,
     );
     expect(
       motion.recipeFor(MotionEvent.buttonPress).effect,
@@ -256,7 +256,44 @@ void main() {
     expect(buildTokens(palette).backgroundMotion, isNull);
   });
 
-  test('新效果的预设与参数夹取', () {
+  test('旧主题的 preset 字段兼容导入，导出写 tier', () {
+    final palette = ThemePalette.fromJson({
+      'id': 'legacy-preset',
+      'name': '旧字段',
+      'format': 'toolbox-theme',
+      'motionEffects': {
+        'itemRemoved': {
+          'effect': 'shatter',
+          'preset': 'soft',
+          'params': {'cols': 4},
+        },
+      },
+    }, base: light.palette)!;
+    final entry = palette.motionEffects['itemRemoved'] as Map;
+    expect(entry['tier'], 'soft');
+    expect(entry.containsKey('preset'), isFalse);
+    expect(
+      buildTokens(palette).motion.recipeFor(MotionEvent.itemRemoved).tier,
+      MotionTier.soft,
+    );
+    final exported = palette.toJson();
+    final effects = exported['motionEffects'] as Map;
+    final exportedEntry = effects['itemRemoved'] as Map;
+    expect(exportedEntry['tier'], 'soft');
+    expect(exportedEntry.containsKey('preset'), isFalse);
+
+    // 直接解析配方时也兼容旧字段名。
+    final direct = resolveMotionRecipe(
+      MotionEvent.itemRemoved,
+      {'effect': 'shake', 'preset': 'strong'},
+      fast: light.tokens.motion.fast,
+      base: light.tokens.motion.base,
+      standard: light.tokens.motion.standard,
+    );
+    expect(direct.tier, MotionTier.strong);
+  });
+
+  test('新效果的档位与参数夹取', () {
     final palette = ThemePalette.fromJson({
       'id': 'new-effects',
       'name': '新效果',
@@ -264,12 +301,12 @@ void main() {
       'motionEffects': {
         'buttonPress': {
           'effect': 'press',
-          'preset': 'strong',
+          'tier': 'strong',
           'params': {'scale': 0.2},
         },
         'reorderLift': {
           'effect': 'lift',
-          'preset': 'strong',
+          'tier': 'strong',
           'params': {'scale': 99},
         },
         'backgroundAmbient': {'effect': 'starfield'},
@@ -307,7 +344,7 @@ void main() {
     );
   });
 
-  test('第二批效果：预设、参数白名单与越界夹取', () {
+  test('第二批效果：档位、参数白名单与越界夹取', () {
     expect(MotionEffectKind.parse('split'), MotionEffectKind.split);
     expect(MotionEffectKind.parse('tear'), MotionEffectKind.split);
     expect(MotionEffectKind.parse('shatter'), MotionEffectKind.shatter);
@@ -321,7 +358,7 @@ void main() {
       'motionEffects': {
         'itemRemoved': {
           'effect': 'shatter',
-          'preset': 'strong',
+          'tier': 'strong',
           'params': {
             'cols': 99,
             'rows': 99,
@@ -332,17 +369,17 @@ void main() {
         },
         'pageExit': {
           'effect': 'split',
-          'preset': 'soft',
+          'tier': 'soft',
           'params': {'angle': 270, 'gap': 5, 'spin': 5},
         },
         'contentSwap': {
           'effect': 'dissolve',
-          'preset': 'strong',
+          'tier': 'strong',
           'params': {'cols': 100, 'rows': 1},
         },
         'dialogClose': {
           'effect': 'shake',
-          'preset': 'strong',
+          'tier': 'strong',
           'params': {'amplitude': 5},
         },
       },

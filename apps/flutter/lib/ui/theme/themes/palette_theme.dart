@@ -113,7 +113,8 @@ class ThemePalette {
   /// 动效：`fast` / `base` / `slow` / `toast`（毫秒）与曲线名。
   final Map<String, Object> motion;
 
-  /// 事件动画配方：事件名 → `{effect, preset, duration, curve, steps, params}`。
+  /// 事件动画配方：事件名 → `{effect, tier, duration, curve, steps, params}`。
+  /// 旧主题包里的 `preset` 在导入时迁移为 `tier`。
   /// 未写的事件继承基础主题或默认配方；语义事件不能设为 `none`。
   final Map<String, Object> motionEffects;
 
@@ -296,6 +297,11 @@ class ThemePalette {
               entry['params'] = params;
             }
           });
+          // 兼容旧主题包：preset 字段迁移为 tier，导出时只写 tier。
+          if (entry.containsKey('preset')) {
+            final legacy = entry.remove('preset');
+            if (legacy != null) entry.putIfAbsent('tier', () => legacy);
+          }
           motionEffects[name] = entry;
         });
       }
@@ -589,7 +595,7 @@ ThemeTokens buildTokens(
       final explicit = palette.motionEffects[event.key];
       if (explicit != null) {
         // 旧主题包只改了 backgroundMotion，新包只在 backgroundAmbient 里调
-        // 预设 / 步进而没有写 effect 时，仍视为启用星点。
+        // 档位 / 步进而没有写 effect 时，仍视为启用星点。
         if (explicit is Map &&
             !explicit.containsKey('effect') &&
             palette.backgroundMotion.isNotEmpty) {
