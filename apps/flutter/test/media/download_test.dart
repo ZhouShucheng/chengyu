@@ -342,6 +342,21 @@ void main() {
     }
   });
 
+  test('平台预估大小与 CDN 实际大小不同时，以响应总大小为准完成下载', () async {
+    final target = '${temp.path}/estimated.mp4';
+    final result = await const IoDownloader().download(
+      DownloadRequest(
+        url: 'http://127.0.0.1:${server.port}/video',
+        targetPath: target,
+        expectedSize: payload.length + 1024 * 1024,
+        connections: 1,
+      ),
+    );
+
+    expect(result.bytes, payload.length);
+    expect(await File(target).readAsBytes(), payload);
+  });
+
   test('响应体卡住时按超时失败，不会一直等待', () async {
     final stallServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     stallServer.listen((request) async {

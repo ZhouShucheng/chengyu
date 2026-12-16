@@ -298,18 +298,9 @@ class IoDownloader implements Downloader {
       );
     }
 
+    // expectedSize 可能来自平台估算（例如 B 站 DASH 按时长 × 码率推算），
+    // 实际大小以探测响应头 / 下载完整性校验为准，不能要求两者严格相等。
     final actual = await target.length();
-    if (request.expectedSize != null && actual != request.expectedSize) {
-      try {
-        if (await target.exists()) await target.delete();
-      } catch (_) {
-        // 删除错误文件失败时仍抛出大小不符
-      }
-      throw DownloadFailure(
-        'DOWNLOAD_FAILED',
-        '文件大小不符：期望 ${request.expectedSize} 字节，实际 $actual 字节',
-      );
-    }
     return DownloadResult(path: target.path, bytes: actual);
   }
 

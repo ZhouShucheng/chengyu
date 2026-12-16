@@ -20,6 +20,8 @@ class DownloadRequest {
 
   /// 主地址失败或迟迟无响应时，下载器会错峰探测备用地址并优先使用可用地址。
   final List<String> backupUrls;
+
+  /// 平台给出的预估大小，仅作上限与提示；实际大小以响应头为准。
   final int? expectedSize;
 
   /// 分块并发数；1 表示不分块。
