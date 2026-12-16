@@ -276,6 +276,59 @@ void main() {
     expect(downloader.cleanups, 0);
   });
 
+  test('暂停后继续复用已完成文件并从断点续传，进度不回到 0', () async {
+    final files = _FakeFiles();
+    final downloader = _ResumeDownloader();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: files,
+      merger: _FakeMerger(),
+    );
+    final task = MediaTask(
+      id: 't-resume',
+      plan: _mergePlan(),
+      selectedIndices: {0, 1},
+      createdAt: DateTime.now(),
+    );
+
+    await expectLater(
+      runner.run(task, cancel: task.cancel, onUpdate: () {}),
+      throwsA(
+        isA<CanceledException>().having(
+          (error) => error.paused,
+          'paused',
+          isTrue,
+        ),
+      ),
+    );
+    final pausedProgress = task.progress;
+    expect(pausedProgress, closeTo(0.35, 1e-9));
+    expect(downloader.requestedUrls, [
+      'https://cdn/video.m4s',
+      'https://cdn/audio.m4s',
+    ]);
+
+    // 第一段视频已完成但真实大小 990 与平台预估 1000 不同。
+    files.fileSizes['/base/.tbx-t-resume/0-video.mp4'] = 990;
+    task.cancel = CancelToken();
+    final resumeProgress = <double>[];
+    await runner.run(
+      task,
+      cancel: task.cancel,
+      onUpdate: () => resumeProgress.add(task.progress),
+    );
+
+    expect(downloader.requestedUrls, [
+      'https://cdn/video.m4s',
+      'https://cdn/audio.m4s',
+      'https://cdn/audio.m4s',
+    ], reason: '继续时应复用已完成的视频，只补下音频断点');
+    expect(resumeProgress.every((value) => value >= pausedProgress), isTrue);
+    expect(resumeProgress, contains(greaterThan(pausedProgress)));
+    expect(task.progress, 1);
+    expect(task.files, hasLength(2));
+  });
+
   test('取消时清理未完成的分块与任务目录', () async {
     final downloader = _FakeDownloader()..cancelOnCall = true;
     final files = _FakeFiles();
@@ -535,6 +588,37 @@ MediaPlan _mergePlan() => const MediaPlan(
   ],
 );
 
+class _ResumeDownloader implements Downloader {
+  final List<String> requestedUrls = [];
+  int _calls = 0;
+
+  @override
+  Future<DownloadResult> download(
+    DownloadRequest request, {
+    DownloadProgress? onProgress,
+    CancelToken? cancel,
+  }) async {
+    requestedUrls.add(request.url);
+    final call = _calls++;
+    if (call == 0) {
+      onProgress?.call(500, 1000);
+      onProgress?.call(1000, 1000);
+      return DownloadResult(path: request.targetPath, bytes: 990);
+    }
+    if (call == 1) {
+      onProgress?.call(400, 1000);
+      cancel?.pause();
+      throw const DownloadCanceled(paused: true);
+    }
+    if (call == 2) onProgress?.call(700, 1000);
+    onProgress?.call(1000, 1000);
+    return DownloadResult(path: request.targetPath, bytes: 200);
+  }
+
+  @override
+  Future<void> cleanup(String targetPath) async {}
+}
+
 class _FakeDownloader implements Downloader {
   final List<DownloadRequest> requests = [];
   bool pauseOnCall = false;
@@ -599,6 +683,7 @@ class _FakeMerger implements MediaMerger {
 class _FakeFiles implements AppFiles, DownloadStorage, FolderDownloadStorage {
   bool failSave = false;
   bool failFolder = false;
+  final Map<String, int> fileSizes = {};
   final List<String> deleted = [];
   final List<String> deletedDirs = [];
   final Map<String, Map<String, String>> zips = {};
@@ -660,7 +745,7 @@ class _FakeFiles implements AppFiles, DownloadStorage, FolderDownloadStorage {
   Future<void> cleanupOrphans(String folder, Set<String> keepIds) async {}
 
   @override
-  Future<int?> fileSize(String path) async => null;
+  Future<int?> fileSize(String path) async => fileSizes[path];
 
   @override
   Future<void> deleteFile(String path) async => deleted.add(path);

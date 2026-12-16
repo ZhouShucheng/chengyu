@@ -495,6 +495,7 @@ class IoDownloader implements Downloader {
     var start = await part.exists() ? await part.length() : 0;
     if (start >= total) start = 0;
     if (start > 0 && !supportsRanges) start = 0;
+    if (start > 0) onProgress?.call(start, total);
 
     for (var attempt = 0; attempt < 2; attempt += 1) {
       cancel?.throwIfCanceled();

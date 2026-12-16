@@ -182,24 +182,32 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     var mergeStepDone = false;
     final temps = <int, _TempFile>{};
 
+    // 恢复任务时沿用已到达的进度：继续后进度条只能向前，不能因为
+    // 重新进入 run / 对齐步骤而退回 0；实际断点仍由下载器从 .part / .parts 恢复。
+    void updateProgress(double value) {
+      final next = value.clamp(0.0, 1.0);
+      if (next < task.progress) return;
+      if (next == task.progress) return;
+      task.progress = next;
+      report();
+    }
+
     void advance() {
       done += 1;
-      task.progress = (done / total).clamp(0.0, 1.0);
-      report();
+      updateProgress(done / total);
     }
 
     Future<_TempFile> downloadToTemp(MediaAsset asset) async {
       final target = '$dir/${asset.index}-${asset.fileName}';
       // 上次运行已完成、但还没来得及保存到系统下载的文件：直接复用。
+      // 最终文件只会在下载完整后从 .part / .parts 改名得到，不能用平台
+      // 预估大小（如 B 站 DASH 按时长×码率估算）与真实大小做相等判断。
       final existing = await _files.fileSize(target);
       if (existing != null && existing > 0) {
-        final expected = asset.size;
-        if (expected == null || expected == existing) {
-          final temp = _TempFile(target, asset.fileName, existing);
-          temps[asset.index] = temp;
-          advance();
-          return temp;
-        }
+        final temp = _TempFile(target, asset.fileName, existing);
+        temps[asset.index] = temp;
+        advance();
+        return temp;
       }
       final result = await _download(
         asset,
@@ -207,8 +215,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         cancel: cancel,
         onProgress: (received, size) {
           final fraction = size > 0 ? received / size : 0.0;
-          task.progress = (done + fraction) / total;
-          report();
+          updateProgress((done + fraction) / total);
         },
       );
       final temp = _TempFile(result.path, asset.fileName, result.bytes);

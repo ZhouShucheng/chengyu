@@ -38,9 +38,10 @@ void main() {
         }
       } else {
         ranges.add(header);
-        final match = RegExp(r'bytes=(\d+)-(\d+)').firstMatch(header);
+        final match = RegExp(r'bytes=(\d+)-(\d*)').firstMatch(header);
         final start = int.parse(match!.group(1)!);
-        final end = int.parse(match.group(2)!);
+        final endText = match.group(2)!;
+        final end = endText.isEmpty ? payload.length - 1 : int.parse(endText);
         final slice = payload.sublist(start, min(end + 1, payload.length));
         response.statusCode = HttpStatus.partialContent;
         response.headers.set(
@@ -153,6 +154,35 @@ void main() {
       reason: 'part 0 已写了一半，不应从 0 重下',
     );
     expect(partSize, greaterThan(offset));
+  });
+
+  test('单流暂停后从 .part 断点继续，不从头重下', () async {
+    const offset = 128 * 1024;
+    final target = '${temp.path}/single-resume.mp4';
+    File('$target.part').writeAsBytesSync(payload.sublist(0, offset));
+    final progress = <int>[];
+
+    final result = await const IoDownloader().download(
+      DownloadRequest(
+        url: 'http://127.0.0.1:${server.port}/video',
+        targetPath: target,
+        connections: 1,
+        chunkMinBytes: 4 * 1024 * 1024,
+      ),
+      onProgress: (received, total) => progress.add(received),
+    );
+
+    expect(result.bytes, payload.length);
+    expect(await File(target).readAsBytes(), payload);
+    expect(
+      ranges,
+      contains('bytes=$offset-'),
+      reason: '应从 .part 已写字节继续请求 Range',
+    );
+    expect(progress.first, greaterThanOrEqualTo(offset));
+    final downloads = ranges.where((value) => value != 'bytes=0-0');
+    expect(downloads.any((value) => value.startsWith('bytes=0-')), isFalse);
+    expect(downloads, contains('bytes=$offset-'));
   });
 
   test('主地址网络异常时回退备用地址', () async {
