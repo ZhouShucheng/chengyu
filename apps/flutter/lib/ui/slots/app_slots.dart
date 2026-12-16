@@ -26,6 +26,11 @@ enum AppSlot {
 
   /// 空状态文案下方追加。
   emptyStateActions,
+
+  /// 侧边栏顶部、内容区与底部追加。
+  drawerHeader,
+  drawerBody,
+  drawerFooter,
 }
 
 /// 一条插槽贡献。

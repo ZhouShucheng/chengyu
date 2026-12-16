@@ -47,4 +47,50 @@ void main() {
       }
     }
   });
+
+  testWidgets('内置主题都能渲染首页编辑、解析模块、占位页与侧边栏', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    for (final theme in builtInThemes) {
+      await tester.pumpWidget(
+        AppThemeScope(
+          theme: theme,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+              useMaterial3: true,
+              fontFamily: theme.tokens.type.family,
+              scaffoldBackgroundColor: theme.tokens.colors.page,
+              splashFactory: NoSplash.splashFactory,
+            ),
+            home: const AppShell(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '${theme.id} 首页渲染失败');
+
+      await tester.tap(find.byKey(const ValueKey('open-menu')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '${theme.id} 侧边栏渲染失败');
+      await tester.tap(find.byKey(const ValueKey('drawer-close')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('top-tab-2')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '${theme.id} 解析模块渲染失败');
+
+      await tester.tap(find.byKey(const ValueKey('top-tab-0')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '${theme.id} 占位页渲染失败');
+
+      await tester.tap(find.byKey(const ValueKey('top-tab-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('编辑'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '${theme.id} 首页编辑态渲染失败');
+    }
+  });
 }

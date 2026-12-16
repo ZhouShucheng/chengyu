@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/home/home_tile.dart';
 import '../motion/events/motion_event.dart';
 import '../motion/recipe/motion_recipe.dart';
 import 'theme_icons.dart';
@@ -36,6 +37,7 @@ class ThemeTokens {
     required this.patterns,
     required this.motion,
     required this.icons,
+    required this.homeShapes,
     this.backgroundMotion,
   });
 
@@ -43,6 +45,9 @@ class ThemeTokens {
   final AppType type;
   final AppMetrics metrics;
   final AppPatterns patterns;
+
+  /// 当前主题允许首页磁贴使用的形状集合。
+  final List<HomeTileShape> homeShapes;
 
   /// 动效 token：组件只读这里的时长与曲线，不写死毫秒数。
   final AppMotion motion;
@@ -174,6 +179,15 @@ class AppMetrics {
     required this.tabBarHeight,
     required this.quickButton,
     required this.selectAllButton,
+    required this.homeHeaderHeight,
+    required this.homeTabIndicatorWidth,
+    required this.homeTabIndicatorHeight,
+    required this.menuWidth,
+    required this.menuLineHeight,
+    required this.menuLineGap,
+    required this.homeGridGap,
+    required this.homeTileCut,
+    required this.drawerWidth,
     required this.popoverWidth,
     required this.popoverMaxHeight,
     required this.colorLabelWidth,
@@ -189,6 +203,7 @@ class AppMetrics {
     required this.radiusChip,
     required this.radiusSegment,
     required this.radiusBadge,
+    required this.radiusHomeTile,
     required this.disabledOpacity,
     required this.flat,
   });
@@ -226,6 +241,23 @@ class AppMetrics {
   final double tabBarHeight;
   final double quickButton;
 
+  /// 首页顶部模块栏高度与选中下划线尺寸。
+  final double homeHeaderHeight;
+  final double homeTabIndicatorWidth;
+  final double homeTabIndicatorHeight;
+
+  /// 三横线菜单按钮的线宽、高度与间距。
+  final double menuWidth;
+  final double menuLineHeight;
+  final double menuLineGap;
+
+  /// 首页磁贴网格间距与切角尺寸。
+  final double homeGridGap;
+  final double homeTileCut;
+
+  /// 侧边栏宽度（实际还会受屏幕宽度约束）。
+  final double drawerWidth;
+
   /// 「全选 / 全不选」固定宽度，切换文案时不跳动。
   final double selectAllButton;
 
@@ -255,6 +287,7 @@ class AppMetrics {
   final double radiusChip;
   final double radiusSegment;
   final double radiusBadge;
+  final double radiusHomeTile;
 
   /// 禁用态整体透明度。
   final double disabledOpacity;
@@ -272,6 +305,7 @@ class AppMetrics {
   BorderRadius? get chipRadius => _radius(radiusChip);
   BorderRadius? get segmentRadius => _radius(radiusSegment);
   BorderRadius? get badgeRadius => _radius(radiusBadge);
+  BorderRadius? get homeTileRadius => _radius(radiusHomeTile);
 
   BorderRadius borderRadiusScaled(double factor) =>
       BorderRadius.circular(radius * factor);
@@ -562,6 +596,15 @@ class _DefaultTheme implements AppTheme {
       tabBarHeight: 60,
       quickButton: 40,
       selectAllButton: 68,
+      homeHeaderHeight: 48,
+      homeTabIndicatorWidth: 28,
+      homeTabIndicatorHeight: 3,
+      menuWidth: 24,
+      menuLineHeight: 3,
+      menuLineGap: 4,
+      homeGridGap: 12,
+      homeTileCut: 10,
+      drawerWidth: 300,
       popoverWidth: 280,
       popoverMaxHeight: 440,
       colorLabelWidth: 84,
@@ -577,6 +620,7 @@ class _DefaultTheme implements AppTheme {
       radiusChip: 0,
       radiusSegment: 0,
       radiusBadge: 0,
+      radiusHomeTile: 0,
       disabledOpacity: 0.6,
       flat: false,
     ),
@@ -595,5 +639,6 @@ class _DefaultTheme implements AppTheme {
       toast: Duration(seconds: 3),
     ),
     icons: AppIcons.defaults,
+    homeShapes: defaultHomeTileShapes,
   );
 }

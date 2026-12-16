@@ -1,0 +1,39 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../ui/ui.dart';
+import 'home_layout_store.dart';
+
+typedef HomeModuleIcon = ThemeIcon Function(ThemeTokens tokens);
+
+typedef HomeModulePageBuilder = Widget Function(
+  BuildContext context,
+  HomeModuleScope scope,
+);
+
+/// 首页顶部一个功能模块：标题、图标与页面构造器。
+class HomeModule {
+  const HomeModule({
+    required this.id,
+    required this.title,
+    required this.icon,
+    required this.builder,
+  });
+
+  final String id;
+  final String title;
+  final HomeModuleIcon icon;
+  final HomeModulePageBuilder builder;
+}
+
+/// 模块页构造时可见的共享上下文；模块之间不直接互相 import 页面。
+class HomeModuleScope {
+  const HomeModuleScope({
+    required this.modules,
+    required this.store,
+    required this.openModule,
+  });
+
+  final List<HomeModule> modules;
+  final HomeLayoutStore store;
+  final void Function(String id) openModule;
+}

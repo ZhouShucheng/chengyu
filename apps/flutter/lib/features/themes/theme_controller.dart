@@ -1046,6 +1046,7 @@ class ThemeController extends ChangeNotifier {
     backgroundMotion: palette.backgroundMotion,
     icons: palette.icons,
     iconTint: palette.iconTint,
+    homeShapes: palette.homeShapes,
     author: palette.author,
     license: palette.license,
     source: palette.source,

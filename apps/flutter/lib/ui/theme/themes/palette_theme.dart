@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/home/home_tile.dart';
 import '../../motion/effects/motion_effect_kind.dart';
 import '../../motion/events/motion_event.dart';
 import '../../motion/recipe/motion_recipe.dart';
@@ -53,6 +54,7 @@ class ThemePalette {
     this.backgroundMotion = const {},
     this.icons = const {},
     this.iconTint = const {},
+    this.homeShapes = defaultHomeTileShapes,
     this.author,
     this.license,
     this.source,
@@ -128,6 +130,9 @@ class ThemePalette {
   /// 图标是否用 UI 颜色着色；false 保留位图 / SVG 原色。`*` 为全局默认。
   final Map<String, bool> iconTint;
 
+  /// 首页磁贴可用的外观形状；旧主题包缺省时使用默认四种。
+  final List<HomeTileShape> homeShapes;
+
   final String? author;
   final String? license;
   final String? source;
@@ -146,6 +151,7 @@ class ThemePalette {
     'mode': kind.label,
     'radius': radius,
     'flat': flat,
+    'homeShapes': [for (final shape in homeShapes) shape.id],
     if (radii.isNotEmpty) 'radii': radii,
     if (metrics.isNotEmpty) 'metrics': metrics,
     if (motion.isNotEmpty) 'motion': motion,
@@ -246,6 +252,25 @@ class ThemePalette {
         (raw['radii'] as Map).forEach((key, value) {
           if (value is num) radii['$key'] = value.toDouble();
         });
+      }
+
+      var homeShapes = <HomeTileShape>[
+        ...(base?.homeShapes ?? defaultHomeTileShapes),
+      ];
+      final rawShapes = raw['homeShapes'];
+      if (rawShapes != null) {
+        if (rawShapes is! List) {
+          throw const FormatException('homeShapes 必须是数组');
+        }
+        final parsedShapes = <HomeTileShape>[];
+        for (final item in rawShapes) {
+          final shape = item is String ? HomeTileShape.parse(item) : null;
+          if (shape == null) {
+            throw const FormatException('homeShapes 包含未知形状');
+          }
+          if (!parsedShapes.contains(shape)) parsedShapes.add(shape);
+        }
+        if (parsedShapes.isNotEmpty) homeShapes = parsedShapes;
       }
 
       final metrics = <String, Object>{...?base?.metrics};
@@ -389,6 +414,7 @@ class ThemePalette {
         backgroundMotion: backgroundMotion,
         icons: icons,
         iconTint: iconTint,
+        homeShapes: homeShapes,
         author: meta('author', base?.author),
         license: meta('license', base?.license),
         source: meta('source', base?.source),
@@ -701,6 +727,15 @@ ThemeTokens buildTokens(
       tabBarHeight: metric('tabBarHeight', 60),
       quickButton: metric('quickButton', 40),
       selectAllButton: metric('selectAllButton', 68),
+      homeHeaderHeight: metric('homeHeaderHeight', 48),
+      homeTabIndicatorWidth: metric('homeTabIndicatorWidth', 28),
+      homeTabIndicatorHeight: metric('homeTabIndicatorHeight', 3),
+      menuWidth: metric('menuWidth', 24),
+      menuLineHeight: metric('menuLineHeight', 3),
+      menuLineGap: metric('menuLineGap', 4),
+      homeGridGap: metric('homeGridGap', 12),
+      homeTileCut: metric('homeTileCut', 10),
+      drawerWidth: metric('drawerWidth', 300),
       popoverWidth: metric('popoverWidth', 280),
       popoverMaxHeight: metric('popoverMaxHeight', 440),
       colorLabelWidth: metric('colorLabelWidth', 84),
@@ -716,6 +751,7 @@ ThemeTokens buildTokens(
       radiusChip: radiusOf('chip'),
       radiusSegment: radiusOr('segment', palette.radius * 0.55),
       radiusBadge: radiusOr('badge', palette.radius * 0.3),
+      radiusHomeTile: radiusOf('homeTile'),
       disabledOpacity: metric('disabledOpacity', 0.6),
       flat: palette.flat,
     ),
@@ -761,6 +797,9 @@ ThemeTokens buildTokens(
       resources.iconBytes,
       svgBytes: resources.iconSvgBytes,
       tint: palette.iconTint,
+    ),
+    homeShapes: List.unmodifiable(
+      palette.homeShapes.isEmpty ? defaultHomeTileShapes : palette.homeShapes,
     ),
   );
 }

@@ -108,11 +108,52 @@ void main() {
     );
   });
 
+  testWidgets('首页', (tester) async {
+    await render(tester, 0);
+    expect(find.byKey(const ValueKey('home-tile-parse')), findsOneWidget);
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/home.png'),
+    );
+  });
+
   testWidgets('解析页', (tester) async {
     await render(tester, 0);
+    await tester.tap(find.byKey(const ValueKey('top-tab-2')));
+    await tester.pumpAndSettle();
     await expectLater(
       find.byType(AppShell),
       matchesGoldenFile('goldens/media.png'),
+    );
+  });
+
+  testWidgets('首页编辑态', (tester) async {
+    await render(tester, 0);
+    await tester.longPress(find.byKey(const ValueKey('home-tile-parse')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/home_edit.png'),
+    );
+  });
+
+  testWidgets('侧边栏', (tester) async {
+    await render(tester, 0);
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/drawer.png'),
+    );
+  });
+
+  testWidgets('占位页', (tester) async {
+    await render(tester, 0);
+    await tester.tap(find.byKey(const ValueKey('top-tab-0')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/placeholder.png'),
     );
   });
 

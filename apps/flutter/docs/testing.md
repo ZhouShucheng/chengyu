@@ -8,15 +8,15 @@
 | 解析内核    | `flutter test` + 设备自检                   | 五平台固定样本、直链探测、命名 / 计划映射、状态快照                 |
 | Widget 测试 | `flutter test`                              | 交互、表单、降级分支                                                |
 | 原生纯逻辑  | JUnit（`./gradlew :app:testDebugUnitTest`） | 路径策略、`..` 拒绝、SAF 树 ID 解析、MIME 映射                      |
-| Golden      | `flutter test --update-goldens`             | 当前 10 张；新页面 / 主题按需增加                                   |
+| Golden      | `flutter test --update-goldens`             | 当前 14 张；新页面 / 主题按需增加                                   |
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 356 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
+当前 `flutter test` 共 376 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
 
 ## 2. Golden 基线
 
-- 当前：10 张（书签 / 设置 / 工具 / 解析 / 解析结果视频版 / 解析结果图文版 / 下载任务 / 解析历史 / 自定义动画 / 主题色面板），在 `test/golden/goldens/`
+- 当前：14 张（书签 / 设置 / 工具 / 首页 / 解析 / 首页编辑态 / 侧边栏 / 占位页 / 解析结果视频版 / 解析结果图文版 / 下载任务 / 解析历史 / 自定义动画 / 主题色面板），在 `test/golden/goldens/`
 - 4 套内置主题已落地；golden 只跑像素（深）页面；浅色 / 深色依赖系统字体，用真机检查，不做 golden
 - 字体必须用 `FontLoader` 显式加载，否则图标和点阵字都会退化成方框
 - 本机没有 GPU，浏览器截图不可用（WebGL 上下文会丢），一律走 golden
@@ -29,6 +29,7 @@
 - 下载器与 `IoParseTransport` 单测用本地 `HttpServer`（支持 Range / 重定向 / Set-Cookie），不依赖平台
 - `MediaTaskStore` 单测用假 runner、内存历史与内存任务落盘，覆盖成功 / 失败 / 取消 / 暂停与恢复 / 队列并发 1 / JSON 往返 / 重启后恢复为暂停；清理路径通过 `DownloadStorage` 注入假 iOS 实现
 - 历史 SQLite：`test/media/history_storage_test.dart` 在宿主机用 `sqflite_common_ffi` 校验首次建库导入旧 JSON（字段 / 顺序保留）、跨页查询、更新与清空、重启不重复导入，以及数据库不可用时退回 JSON sink；`test/media/history_store_test.dart` 校验解析 / 下载历史每页 50 条、加载更多、解析去重置顶、删除与清空
+- 首页导航与磁贴：`test/home/home_layout_test.dart` 校验两列自动排布、尺寸 / 形状解析与容错；`test/home/home_layout_store_test.dart` 校验 `home-layout.json` 往返、损坏回退、新模块合并、尺寸 / 形状 / 拖拽排序 / 重置与形状回退；`test/widgets/home_hub_test.dart` 校验顶部模块顺序与点击 / 左右滑动切页、解析页与占位页切换、首页长按编辑、尺寸 / 形状 / 重置、编辑态禁滑动、拖拽排序、侧边栏插槽；`test/media/home_theme_test.dart` 校验首页 token、旧主题包缺省 `homeShapes`、非法数组拒绝与 `extends` 继承；`test/widgets/theme_render_test.dart` 在四套内置主题下渲染首页、编辑态、解析模块、占位页与侧边栏
 - `DefaultMediaTaskRunner` 单测覆盖选中资源、抽轨跳过、封面、保存失败降级、暂停保留分块、取消清理、>2 项同名文件夹与发布失败回退；也跑在假 iOS 存储与无工作区桩上
 - 设计系统护栏：`test/widgets/design_system_test.dart` 静态扫描 `features` 与
   `ui/motion`、`ui/primitives`、`ui/components`、`ui/slots`（`ui/theme` 除外），禁止写死颜色 /

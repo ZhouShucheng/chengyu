@@ -12,6 +12,7 @@
 library;
 
 export 'components/pixel_dialog.dart';
+export 'components/pixel_drawer.dart';
 export 'components/pixel_image_preview.dart';
 export 'components/pixel_color_picker.dart';
 export 'components/pixel_list.dart';
@@ -20,6 +21,8 @@ export 'components/pixel_navigation.dart';
 export 'components/pixel_page.dart';
 export 'components/pixel_route.dart';
 export 'components/pixel_states.dart';
+export 'components/pixel_tile_card.dart';
+export 'components/pixel_top_tabs.dart';
 export 'motion/effects/motion_effect.dart';
 export 'motion/effects/motion_effect_kind.dart';
 export 'motion/effects/motion_starfield.dart';
@@ -38,6 +41,7 @@ export 'primitives/pixel_color_option.dart';
 export 'primitives/pixel_display.dart';
 export 'primitives/pixel_help.dart';
 export 'primitives/pixel_icon.dart';
+export 'primitives/pixel_menu_button.dart';
 export 'primitives/pixel_panel.dart';
 export 'primitives/pixel_pattern.dart';
 export 'slots/app_slots.dart';

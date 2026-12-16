@@ -4,7 +4,7 @@
 
 ```text
 ┌─────────────────────────────────────────────┐
-│ lib/app      路由、AppShell、底部导航        │
+│ lib/app      路由、AppShell、首页模块组合、底部导航 │
 ├─────────────────────────────────────────────┤
 │ lib/features 页面与交互（禁止平台判断）      │
 ├─────────────────────────────────────────────┤
@@ -130,21 +130,42 @@ Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B
 主题能力由三件事共同保证：组件化、令牌化、插槽。
 
 - `lib/ui/theme/` 定义 `ThemeTokens`（`colors` / `type` / `metrics` / `patterns` /
-  `motion` / `icons`），内置主题与 `.tooltheme` 都只是它的值；主题包资源
+  `motion` / `icons` / `homeShapes`），内置主题与 `.tooltheme` 都只是它的值；主题包资源
   （字体 / 背景 / 预览图 / 图标位图）由 `ThemeResources` 承载
-- `lib/ui/primitives/` 是原子组件：面板、按钮、输入、复选框、缩略图、进度条、图标按钮
+- `lib/ui/primitives/` 是原子组件：面板、按钮、输入、复选框、缩略图、进度条、图标按钮、
+  三横线菜单按钮
 - `lib/ui/components/` 是组合组件：页面骨架、页头、列表行、空状态、提示卡、对话框、
-  底部动作表、标签栏
+  底部动作表、标签栏、顶部模块标题栏、侧边栏、首页磁贴
 - `lib/ui/slots/` 定义 `AppSlot` / `AppUiSlots`；`lib/ui/ui.dart` 是功能层的唯一入口
 - 组件只读 token，不读写业务数据
 - `lib/features/` 的页面只组合组件；不写颜色 / 字号 / 间距 / 动效时长，不自己拼
   `Scaffold`。`test/widgets/design_system_test.dart` 会静态扫描违规
 - `AppUiSlots` / `AppSlot` 提供追加式扩展点：标题栏、结果卡底部、设置页、任务页、
-  空状态。插槽只追加，不替换核心结构；主题包是 JSON，不能注入代码
+  空状态与侧边栏（header / body / footer）。插槽只追加，不替换核心结构；主题包是 JSON，
+  不能注入代码
 
 新增页面、组件、主题的检查清单见 `theming.md` 第 8–9 节，强制规则见
 `theme-rules.md`。系统层（Material / 系统栏 / 键盘 / 通知）由
 `lib/ui/theme/material_theme.dart` 与 `TaskNotifier` 映射主题。
+
+### 4.2 首页模块容器与磁贴
+
+- 底部标签为 **首页 / 书签 / 工具 / 设置**，默认启动首页；首页内顶部为三横线菜单按钮 +
+  横向可滑动模块标题栏，顺序为 **笔记 / 首页 / 解析 / 音乐 / 记账**，默认选中首页
+- 点击标题或左右滑动内容区切换模块（`PageView` 子页保活，解析页状态不丢）；首页编辑态
+  禁用左右滑动。解析页嵌入模块容器，不再占用底部标签，原「下载任务 / 解析历史」入口
+  保留在解析内容顶部紧凑动作行
+- 笔记 / 音乐 / 记账目前是 `ComingSoonPage` 占位页；模块描述与页面构造器集中在
+  `lib/app/home_modules.dart` 组合根，后续实现真实页面只替换模块构造器
+- 首页磁贴默认顺序 **解析 / 音乐 / 记账 / 笔记**；两列网格由 `lib/core/home/home_tile.dart`
+  自动排布，支持 `1×1` / `2×1` / `1×2` / `2×2` 四种尺寸与圆角 / 切角 / 胶囊 / 圆形四种形状
+- 编辑态：长按卡片或「编辑」进入，可拖拽排序、切换选中卡片的尺寸与形状、重置、完成；
+  编辑态禁用模块左右滑动，离开首页或切换底部标签自动退出编辑
+- 布局由 `HomeLayoutStore` 读写 `<support>/home-layout.json`（v1：id / size / shape），
+  新模块自动补默认项，损坏回退默认；主题通过 `ThemeTokens.homeShapes` 决定可用形状，
+  已保存形状在主题不支持时显示回退到第一个可用形状但不覆盖用户偏好
+- 侧边栏由三横线按钮打开，当前为空壳 + `AppSlot.drawerHeader` / `drawerBody` /
+  `drawerFooter` 插槽；遮罩 / 关闭按钮 / 返回键关闭，不预放菜单项
 
 ## 5. 错误模型
 
@@ -169,6 +190,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   toolbox.db               # 本地 SQLite（sqflite 系统 SQLite）：parse_history / media_history，PRAGMA user_version 管理迁移
   parse-history.json       # 旧版解析历史（建库后只作备份；数据库不可用 / Web 时回退使用）
   media-history.json       # 旧版下载历史（同上）
+  home-layout.json         # 首页磁贴顺序 / 尺寸 / 形状（v1：tiles[]）
   tasks.json               # 未结束任务：计划 / 选择 / 进度 / .part 检查点
   media-settings.json      # 画质上限、文件名模板、第三方地址、下载目录
   account.json             # 服务地址、邮箱、rev、同步时间（不含 Token / Cookie）

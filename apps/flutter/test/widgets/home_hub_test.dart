@@ -1,0 +1,263 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toolbox_app/app/app_shell.dart';
+import 'package:toolbox_app/core/home/home_tile.dart';
+import 'package:toolbox_app/features/home/home_hub.dart';
+import 'package:toolbox_app/features/home/home_layout_store.dart';
+import 'package:toolbox_app/features/home/home_module.dart';
+import 'package:toolbox_app/features/home/home_overview_page.dart';
+import 'package:toolbox_app/ui/ui.dart';
+
+const _defaults = [
+  HomeTile(id: 'parse', size: HomeTileSize.wide),
+  HomeTile(id: 'music'),
+  HomeTile(id: 'ledger', shape: HomeTileShape.cut),
+  HomeTile(id: 'notes', size: HomeTileSize.wide),
+];
+
+void main() {
+  List<HomeModule> buildModules() => [
+    HomeModule(
+      id: 'notes',
+      title: '笔记',
+      icon: (tokens) => tokens.icons.notes,
+      builder: (context, scope) => const Center(child: Text('page-notes')),
+    ),
+    HomeModule(
+      id: 'home',
+      title: '首页',
+      icon: (tokens) => tokens.icons.home,
+      builder: (context, scope) => HomeOverviewPage(
+        modules: scope.modules,
+        store: scope.store,
+        onOpenModule: scope.openModule,
+      ),
+    ),
+    HomeModule(
+      id: 'parse',
+      title: '解析',
+      icon: (tokens) => tokens.icons.link,
+      builder: (context, scope) => const Center(child: Text('page-parse')),
+    ),
+    HomeModule(
+      id: 'music',
+      title: '音乐',
+      icon: (tokens) => tokens.icons.music,
+      builder: (context, scope) => const Center(child: Text('page-music')),
+    ),
+    HomeModule(
+      id: 'ledger',
+      title: '记账',
+      icon: (tokens) => tokens.icons.ledger,
+      builder: (context, scope) => const Center(child: Text('page-ledger')),
+    ),
+  ];
+
+  Future<({HomeLayoutStore store, List<HomeModule> modules})> pumpHub(
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = HomeLayoutStore(
+      sink: _MemoryLayoutSink(),
+      defaults: _defaults,
+    );
+    await store.init();
+    final modules = buildModules();
+    var menuClicks = 0;
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: defaultTheme,
+        child: AppUiScope(
+          slots: AppUiSlots.empty,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: Scaffold(
+              body: SafeArea(
+                child: HomeHub(
+                  modules: modules,
+                  layoutStore: store,
+                  onOpenMenu: () => menuClicks += 1,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(menuClicks, 0);
+    return (store: store, modules: modules);
+  }
+
+  double currentPage(WidgetTester tester) =>
+      tester.widget<PageView>(find.byType(PageView)).controller!.page!;
+
+  testWidgets('顶部模块栏按顺序展示，点击与左右滑动切换页面', (tester) async {
+    final data = await pumpHub(tester);
+    final tabs = tester.widget<PixelTopTabs>(find.byType(PixelTopTabs));
+    expect(tabs.labels, ['笔记', '首页', '解析', '音乐', '记账']);
+    expect(tabs.selected, 1);
+    expect(currentPage(tester), 1);
+
+    await tester.tap(find.byKey(const ValueKey('top-tab-2')));
+    await tester.pumpAndSettle();
+    expect(currentPage(tester), 2);
+    expect(find.text('page-parse'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('top-tab-1')));
+    await tester.pumpAndSettle();
+    expect(currentPage(tester), 1);
+
+    await tester.drag(find.byType(PageView), const Offset(-320, 0));
+    await tester.pumpAndSettle();
+    expect(currentPage(tester), 2);
+
+    await tester.drag(find.byType(PageView), const Offset(320, 0));
+    await tester.pumpAndSettle();
+    expect(currentPage(tester), 1);
+    data.store.dispose();
+  });
+
+  testWidgets('首页磁贴点击进入模块，长按进入编辑并调整尺寸形状 / 重置', (tester) async {
+    final data = await pumpHub(tester);
+    await tester.tap(find.byKey(const ValueKey('home-tile-music')));
+    await tester.pumpAndSettle();
+    expect(currentPage(tester), 3);
+    expect(find.text('page-music'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('top-tab-1')));
+    await tester.pumpAndSettle();
+    expect(currentPage(tester), 1);
+
+    await tester.longPress(find.byKey(const ValueKey('home-tile-parse')));
+    await tester.pumpAndSettle();
+    expect(data.store.editing, isTrue);
+    expect(find.text('完成'), findsOneWidget);
+    expect(find.text('重置'), findsOneWidget);
+    expect(find.text('尺寸'), findsOneWidget);
+    expect(find.text('形状'), findsOneWidget);
+
+    await tester.tap(find.text('圆形'));
+    await tester.pumpAndSettle();
+    expect(
+      data.store.tiles.firstWhere((tile) => tile.id == 'parse').shape,
+      HomeTileShape.circle,
+    );
+
+    await tester.tap(find.text('1×2'));
+    await tester.pumpAndSettle();
+    expect(
+      data.store.tiles.firstWhere((tile) => tile.id == 'parse').size,
+      HomeTileSize.tall,
+    );
+
+    // 编辑态禁用左右滑动。
+    final pageView = tester.widget<PageView>(find.byType(PageView));
+    expect(pageView.physics, isA<NeverScrollableScrollPhysics>());
+    await tester.drag(find.byType(PageView), const Offset(-320, 0));
+    await tester.pumpAndSettle();
+    expect(currentPage(tester), 1);
+
+    await tester.tap(find.text('重置'));
+    await tester.pumpAndSettle();
+    final resetParse = data.store.tiles.firstWhere(
+      (tile) => tile.id == 'parse',
+    );
+    expect(resetParse.size, HomeTileSize.wide);
+    expect(resetParse.shape, HomeTileShape.rounded);
+
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(data.store.editing, isFalse);
+    expect(find.text('编辑'), findsOneWidget);
+    data.store.dispose();
+  });
+
+  testWidgets('编辑态拖拽磁贴可调整顺序', (tester) async {
+    final data = await pumpHub(tester);
+    await tester.longPress(find.byKey(const ValueKey('home-tile-parse')));
+    await tester.pumpAndSettle();
+    final start = tester.getCenter(
+      find.byKey(const ValueKey('home-tile-parse')),
+    );
+    final end = tester.getCenter(
+      find.byKey(const ValueKey('home-tile-ledger')),
+    );
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 650));
+    await gesture.moveTo(end);
+    await tester.pumpAndSettle();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(data.store.tiles.map((tile) => tile.id), [
+      'music',
+      'ledger',
+      'parse',
+      'notes',
+    ]);
+    data.store.dispose();
+  });
+
+  testWidgets('底部改为 首页 / 书签 / 工具 / 设置，解析嵌入首页模块，占位页可切换', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: defaultTheme,
+        child: AppUiScope(
+          slots: AppUiSlots([
+            AppSlotContribution(
+              slot: AppSlot.drawerBody,
+              builder: (context) => const Text('侧栏注入项'),
+            ),
+          ]),
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: const AppShell(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final tabBar = tester.widget<PixelTabBar>(find.byType(PixelTabBar));
+    expect(tabBar.items.map((item) => item.label), ['首页', '书签', '工具', '设置']);
+    expect(tabBar.index, 0);
+    expect(find.byKey(const ValueKey('home-tile-parse')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('top-tab-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('分享链接'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('top-tab-4')));
+    await tester.pumpAndSettle();
+    expect(find.text('记账即将推出'), findsOneWidget);
+
+    // 侧边栏空壳 + 插槽。
+    expect(tester.widget<PixelDrawer>(find.byType(PixelDrawer)).open, isFalse);
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<PixelDrawer>(find.byType(PixelDrawer)).open, isTrue);
+    expect(
+      find.descendant(
+        of: find.byType(PixelDrawer),
+        matching: find.text('侧栏注入项'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('drawer-close')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<PixelDrawer>(find.byType(PixelDrawer)).open, isFalse);
+  });
+}
+
+class _MemoryLayoutSink implements HomeLayoutSink {
+  @override
+  Future<List<HomeTile>> load() async => const [];
+
+  @override
+  Future<void> save(List<HomeTile> tiles) async {}
+}

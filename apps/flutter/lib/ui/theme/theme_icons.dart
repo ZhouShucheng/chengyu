@@ -51,6 +51,7 @@ const Map<String, IconData> themeIconCatalog = {
   'delete_sweep_outlined': Icons.delete_sweep_outlined,
   'download_outlined': Icons.download_outlined,
   'downloading': Icons.downloading,
+  'drag_indicator': Icons.drag_indicator,
   'drive_file_move_outline': Icons.drive_file_move_outline,
   'edit_outlined': Icons.edit_outlined,
   'error_outline': Icons.error_outline,
@@ -82,9 +83,12 @@ const Map<String, IconData> themeIconCatalog = {
   'more_horiz': Icons.more_horiz,
   'more_vert': Icons.more_vert,
   'movie_outlined': Icons.movie_outlined,
+  'music_note': Icons.music_note,
+  'notes': Icons.notes,
   'palette_outlined': Icons.palette_outlined,
   'person_outline': Icons.person_outline,
   'public': Icons.public,
+  'receipt_long': Icons.receipt_long,
   'radio_button_checked': Icons.radio_button_checked,
   'radio_button_unchecked': Icons.radio_button_unchecked,
   'remove': Icons.remove,
@@ -116,12 +120,14 @@ const Map<String, IconData> themeIconCatalog = {
   'download': Icons.download,
   'download_done': Icons.download_done,
   'edit': Icons.edit,
+  'edit_note': Icons.edit_note,
   'expand_less': Icons.expand_less,
   'favorite_border': Icons.favorite_border,
   'file_copy': Icons.file_copy,
   'folder': Icons.folder,
   'grid_view': Icons.grid_view,
   'home': Icons.home,
+  'home_outlined': Icons.home_outlined,
   'indeterminate_check_box': Icons.indeterminate_check_box,
   'info': Icons.info,
   'language': Icons.language,
@@ -223,6 +229,11 @@ class AppIcons {
   ThemeIcon get downloading => _icon('downloading', Icons.downloading);
   ThemeIcon get move =>
       _icon('drive_file_move_outline', Icons.drive_file_move_outline);
+  ThemeIcon get dragHandle => _icon('drag_indicator', Icons.drag_indicator);
+  ThemeIcon get home => _icon('home', Icons.home_outlined);
+  ThemeIcon get notes => _icon('notes', Icons.notes);
+  ThemeIcon get music => _icon('music', Icons.music_note);
+  ThemeIcon get ledger => _icon('ledger', Icons.receipt_long);
   ThemeIcon get edit => _icon('edit_outlined', Icons.edit_outlined);
   ThemeIcon get error => _icon('error_outline', Icons.error_outline);
   ThemeIcon get expandMore => _icon('expand_more', Icons.expand_more);

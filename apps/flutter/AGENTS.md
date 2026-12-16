@@ -4,7 +4,7 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ## 当前状态
 
-- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史（SQLite `toolbox.db`，分页加载）、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、解析设置、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与 `.tooltheme` / 主题色覆盖、可插拔 UI 动画与自定义预设、账号资料 / 密码 / 书签与 Cookie 同步、固定签名 APK。
+- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史（SQLite `toolbox.db`，分页加载）、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、解析设置、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与 `.tooltheme` / 主题色覆盖、可插拔 UI 动画与自定义预设、账号资料 / 密码 / 书签与 Cookie 同步、首页模块容器（底部首页 / 书签 / 工具 / 设置，顶部笔记 / 首页 / 解析 / 音乐 / 记账 + 可编辑磁贴 + 空壳侧边栏插槽）与固定签名 APK。
 - 待做：真机回归、删除账号与级联清理；iOS / Web 在 Phase 6 / 7。完整能力与阶段见 `docs/plan.md`、`docs/architecture.md`、`docs/capabilities.md`。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 冻结、只做发版级修复；`apps/services` 仍是现役解析后端。
 
@@ -100,14 +100,14 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 ```text
 lib/
   app/             # 路由、AppShell、四个 tab
-  core/            # 领域纯函数：书签 / JSON / MediaPlan（禁止 dart:io）
+  core/            # 领域纯函数：书签 / JSON / MediaPlan / 首页磁贴排布（禁止 dart:io）
   ui/              # 所有共享 UI 代码（不含业务）
     ui.dart        # 设计系统统一入口
     theme/         # ThemeTokens、色板、主题推导
     primitives/    # 原子组件：按钮、输入、面板、缩略图、进度条
     components/    # 组合组件：页面骨架、列表行、对话框、标签栏
     slots/         # AppSlot / AppUiSlots
-  features/        # media / bookmarks / json / settings / themes（禁止平台判断）
+  features/        # home / media / bookmarks / json / settings / themes（禁止平台判断）
   capabilities/    # download / merge / notify / vault / files / parse / probe / sync / storage
                     # parse/src 下是纯 Dart 的五平台解析器与命名 / 计划映射
 third_party/

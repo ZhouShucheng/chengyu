@@ -243,18 +243,24 @@ class _MediaPageState extends State<MediaPage> {
     return ListView(
       padding: t.metrics.pagePadding,
       children: [
-        PixelPageHeader(
-          title: '解析',
-          display: true,
-          subtitle: '粘贴抖音、快手、B站、百度或微博分享链接，解析后要下载的视频、图片或音频',
-          actions: [
-            PixelHeaderAction(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                '粘贴抖音、快手、B站、百度或微博分享链接，解析后要下载的视频、图片或音频',
+                style: t.type.caption,
+              ),
+            ),
+            SizedBox(width: t.metrics.sm),
+            PixelIconButton(
               icon: t.icons.downloading,
               label: '下载任务',
               badge: _tasks.unfinishedCount,
               onTap: _openTasks,
             ),
-            PixelHeaderAction(
+            SizedBox(width: t.metrics.sm),
+            PixelIconButton(
               icon: t.icons.history,
               label: '解析历史',
               onTap: _openHistory,

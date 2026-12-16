@@ -8,19 +8,21 @@ import '../capabilities/vault/vault.dart';
 import '../ui/ui.dart';
 import '../features/bookmarks/bookmark_store.dart';
 import '../features/bookmarks/bookmarks_page.dart';
-import '../features/media/media_page.dart';
+import '../features/home/home_hub.dart';
+import '../features/home/home_layout_store.dart';
 import '../features/settings/account_store.dart';
 import '../features/settings/media_settings.dart';
 import '../features/settings/settings_page.dart';
 import '../features/themes/motion_preset_controller.dart';
 import '../features/themes/theme_controller.dart';
 import '../features/tools/tools_page.dart';
+import 'home_modules.dart';
 
-/// 四个底部标签的外壳：注入主题、插槽与共享 store。
+/// 四个底部标签的外壳：首页 / 书签 / 工具 / 设置；注入主题、插槽与共享 store。
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
-    this.initialIndex = 3,
+    this.initialIndex = 0,
     this.theme,
     this.motionPresets,
   });
@@ -48,6 +50,9 @@ class _AppShellState extends State<AppShell> {
   late final bool _ownsTheme;
   late final MotionPresetStore _motionPresets;
   late final bool _ownsMotionPresets;
+  late final HomeModuleCatalog _homeCatalog;
+  late final HomeLayoutStore _homeLayout;
+  bool _drawerOpen = false;
 
   @override
   void initState() {
@@ -69,6 +74,11 @@ class _AppShellState extends State<AppShell> {
       vault: vault,
     );
     unawaited(_settings.init());
+    _homeCatalog = buildHomeModuleCatalog(settings: _settings);
+    _homeLayout = HomeLayoutStore(
+      sink: JsonHomeLayoutSink(_files),
+      defaults: _homeCatalog.defaultTiles,
+    )..init();
     _bookmarks = BookmarkStore(
       sink: JsonBookmarkSink(_files),
       trashSink: JsonBookmarkTrashSink(_files),
@@ -86,6 +96,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    _homeLayout.dispose();
     _settings.dispose();
     _bookmarks.dispose();
     _account.dispose();
@@ -94,12 +105,30 @@ class _AppShellState extends State<AppShell> {
     super.dispose();
   }
 
+  void _openDrawer() {
+    if (_drawerOpen) return;
+    setState(() => _drawerOpen = true);
+  }
+
+  void _closeDrawer() {
+    if (!_drawerOpen) return;
+    setState(() => _drawerOpen = false);
+  }
+
+  void _selectTab(int value) {
+    if (_homeLayout.editing) _homeLayout.setEditing(false);
+    setState(() {
+      _index = value;
+      _drawerOpen = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final themeId = AppThemeScope.of(context).id;
     final tabs = [
-      PixelTabItem(icon: t.icons.link, label: '解析'),
+      PixelTabItem(icon: t.icons.home, label: '首页'),
       PixelTabItem(icon: t.icons.bookmark, label: '书签'),
       PixelTabItem(icon: t.icons.handyman, label: '工具'),
       PixelTabItem(icon: t.icons.tune, label: '设置'),
@@ -112,55 +141,66 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _shell(BuildContext context, ThemeTokens t, List<PixelTabItem> tabs) {
-    return Scaffold(
-      backgroundColor: t.colors.page,
-      body: Stack(
-        children: [
-          const Positioned.fill(child: CheckerBackground()),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                Expanded(
-                  child: MotionReplay(
-                    event: MotionEvent.tabSwitch,
-                    trigger: _index,
-                    child: IndexedStack(
-                      index: _index,
-                      children: [
-                        MediaPage(settings: _settings),
-                        BookmarksPage(store: _bookmarks, files: _files),
-                        const ToolsPage(),
-                        SettingsPage(
-                          settings: _settings,
-                          theme: _theme,
-                          account: _account,
-                          files: _files,
-                          motionPresets: _motionPresets,
-                          active: _index == 3,
-                        ),
-                      ],
+    return PopScope<Object?>(
+      canPop: !_drawerOpen,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _drawerOpen) _closeDrawer();
+      },
+      child: Scaffold(
+        backgroundColor: t.colors.page,
+        body: Stack(
+          children: [
+            const Positioned.fill(child: CheckerBackground()),
+            SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  Expanded(
+                    child: MotionReplay(
+                      event: MotionEvent.tabSwitch,
+                      trigger: _index,
+                      child: IndexedStack(
+                        index: _index,
+                        children: [
+                          HomeHub(
+                            modules: _homeCatalog.modules,
+                            layoutStore: _homeLayout,
+                            onOpenMenu: _openDrawer,
+                          ),
+                          BookmarksPage(store: _bookmarks, files: _files),
+                          const ToolsPage(),
+                          SettingsPage(
+                            settings: _settings,
+                            theme: _theme,
+                            account: _account,
+                            files: _files,
+                            motionPresets: _motionPresets,
+                            active: _index == 3,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                PixelTabBar(
-                  items: tabs,
-                  index: _index,
-                  onChanged: (value) => setState(() => _index = value),
-                ),
-              ],
+                  PixelTabBar(
+                    items: tabs,
+                    index: _index,
+                    onChanged: _selectTab,
+                  ),
+                ],
+              ),
             ),
-          ),
-          if (_index != 3 && _theme.quickButtonVisible)
-            Positioned(
-              right: t.metrics.md + 2,
-              bottom:
-                  t.metrics.tabBarHeight +
-                  MediaQuery.paddingOf(context).bottom +
-                  t.metrics.lg,
-              child: _QuickThemeButton(theme: _theme),
-            ),
-        ],
+            if (_index != 3 && _theme.quickButtonVisible)
+              Positioned(
+                right: t.metrics.md + 2,
+                bottom:
+                    t.metrics.tabBarHeight +
+                    MediaQuery.paddingOf(context).bottom +
+                    t.metrics.lg,
+                child: _QuickThemeButton(theme: _theme),
+              ),
+            PixelDrawer(open: _drawerOpen, onClose: _closeDrawer),
+          ],
+        ),
       ),
     );
   }

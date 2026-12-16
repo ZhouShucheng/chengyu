@@ -119,17 +119,18 @@ PixelPanel(child: ...);          // 内边距用 t.metrics.panelPadding
 PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 ```
 
-`ThemeTokens` 分七组：
+`ThemeTokens` 分八组：
 
-| 组                 | 内容                                                                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `colors`           | 页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 图标 / 输入框 / 焦点 / 禁用 / 遮罩 / 选择 / 滚动条 / 分隔线；`onAccent` 由强调色亮度推导 |
-| `type`             | 字体族与 display / heading / label / body / caption / button / micro                                                                             |
-| `metrics`          | 描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度、浮层宽度 / 最大高度                                                              |
-| `patterns`         | 页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）                                                                            |
-| `motion`           | fast / base / slow / toast 时长、standard / emphasized 曲线；`recipes` 为 14 个事件的动画配方（见 [`motion.md`](motion.md)）                     |
-| `backgroundMotion` | 背景星点动效：数量、闪烁、速度、漂移、颜色、光晕；不配置则背景静止                                                                               |
-| `icons`            | 每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG                                                                                  |
+| 组                 | 内容                                                                                                                                                 |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `colors`           | 页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 图标 / 输入框 / 焦点 / 禁用 / 遮罩 / 选择 / 滚动条 / 分隔线；`onAccent` 由强调色亮度推导     |
+| `type`             | 字体族与 display / heading / label / body / caption / button / micro                                                                                 |
+| `metrics`          | 描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度、浮层宽度 / 最大高度、首页顶部栏 / 标签指示条 / 三横线 / 网格间距 / 切角 / 侧边栏宽度 |
+| `patterns`         | 页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）                                                                                |
+| `motion`           | fast / base / slow / toast 时长、standard / emphasized 曲线；`recipes` 为 14 个事件的动画配方（见 [`motion.md`](motion.md)）                         |
+| `backgroundMotion` | 背景星点动效：数量、闪烁、速度、漂移、颜色、光晕；不配置则背景静止                                                                                   |
+| `icons`            | 每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG；新增首页 / 笔记 / 音乐 / 记账 / 拖拽图标                                            |
+| `homeShapes`       | 当前主题允许首页磁贴使用的形状集合：`rounded` / `cut` / `pill` / `circle`                                                                            |
 
 > `type` 是固定的五级文字模型：`display` / `heading` / `label` / `body` / `caption`，
 > `button` / `micro` 是 L4 / L5 的变体；主题只能整体 `fontScale` / `dense`，不能单独改某一级。
@@ -179,6 +180,9 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | `showPixelActionSheet`                          | 底部动作表                                                   |
 | `showPixelToast`                                | 统一样式的轻提示                                             |
 | `PixelTabBar` / `PixelFloatingButton`           | 底部标签栏、右下角悬浮按钮                                   |
+| `PixelMenuButton` / `PixelTopTabs`              | 三条递减横线菜单按钮、横向可滑动模块标题栏                   |
+| `PixelDrawer`                                   | 左侧滑出侧边栏（遮罩 + 滑入面板 + drawer slots）             |
+| `PixelTileCard`                                 | 首页磁贴外观（圆角 / 切角 / 胶囊 / 圆形 + 状态描边）         |
 
 强调色出现的位置由组件语义变体表达：`PixelButton(primary: true)`、
 `PixelCheckbox(checked: true)`、`PixelSegmented` 选中项、`PixelPanel(tone: ...)`、
@@ -226,6 +230,9 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 | `settingsSections`  | 设置页同步入口之后           | `SettingsPage`    |
 | `tasksFooter`       | 下载任务页列表底部           | `TasksPage`       |
 | `emptyStateActions` | 空状态文案下方               | `PixelEmptyState` |
+| `drawerHeader`      | 侧边栏顶部（关闭按钮下方）   | `PixelDrawer`     |
+| `drawerBody`        | 侧边栏滚动内容区             | `PixelDrawer`     |
+| `drawerFooter`      | 侧边栏底部固定区             | `PixelDrawer`     |
 
 约束：
 
@@ -332,7 +339,8 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 - 切换主题弹窗：一行「内置 / 自定义 / 日间 / 夜间」筛选 + 主题列表，外观页与
   主题设置页共用
 - 所有主题共享同一套组件结构与交互，换肤可改色板、`metrics` / `radii` / `motion` /
-  `icons`、字体与资源；布局结构本身不可由主题改变
+  `icons`、`homeShapes`、字体与资源；布局结构本身不可由主题改变。
+  首页磁贴的排列顺序 / 尺寸由用户编辑并存 `<support>/home-layout.json`，主题只提供可用形状集合与样式 token，不覆盖用户布局
 - 主题不能执行任意 CSS / JS / Dart；页面不解析表达式，只读 token
 - `family` 可指定字体族：像素主题用内置 `FusionPixel`；浅色 / 深色用 `sans-serif`
   跟随系统无衬线字体。主题包不携带字体文件，系统没有的字体名会回退
@@ -398,22 +406,23 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 
 `ThemePalette` 是主题包与内置主题共用的唯一输入：
 
-| 分组     | 字段                                                                                                            |
-| -------- | --------------------------------------------------------------------------------------------------------------- |
-| 页面     | `page` / `pageDot` / `panel` / `panelDot` / `sunk` / `sunkDot` / `field` / `fieldDot`                           |
-| 线性     | `frame` / `shade` / `focus`                                                                                     |
-| 强调     | `accent` / `accentDark` / `success` / `danger`                                                                  |
-| 文本     | `text` / `muted` / `label` / `icon`（`icon` 可选，缺失时由 `label` 派生）                                       |
-| 额外颜色 | `disabled` / `overlay` / `selection` / `scrollbar` / `divider`（可选，缺失时推导）                              |
-| 密度     | `family` / `cell` / `border` / `shadow` / `dense` / `fontScale` / `radius` / `flat`                             |
-| 分类圆角 | `radii`：`panel` / `button` / `field` / `dialog` / `thumb` / `chip` / `segment` / `badge`                       |
-| 尺寸覆盖 | `metrics`：标量字段用数字，`pagePadding` / `wellPadding` 用四元数组                                             |
-| 动效     | `motion`：`fast` / `base` / `slow` / `toast` + 曲线名                                                           |
-| 动效配方 | `motionEffects`：事件名 → `effect` / `tier` / `duration` / `curve` / `steps` / `params`（旧 `preset` 兼容导入） |
-| 背景动效 | `backgroundMotion`：星点数量 / 闪烁 / 速度 / 漂移 / 颜色 / 光晕                                                 |
-| 图标     | `icons`：默认图标名 → `themeIconCatalog` 中的 Material 图标名                                                   |
-| 元数据   | `author` / `license` / `source`                                                                                 |
-| 继承     | `extends`：基础主题 id；缺失字段全部继承                                                                        |
+| 分组     | 字段                                                                                                                                                           |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 页面     | `page` / `pageDot` / `panel` / `panelDot` / `sunk` / `sunkDot` / `field` / `fieldDot`                                                                          |
+| 线性     | `frame` / `shade` / `focus`                                                                                                                                    |
+| 强调     | `accent` / `accentDark` / `success` / `danger`                                                                                                                 |
+| 文本     | `text` / `muted` / `label` / `icon`（`icon` 可选，缺失时由 `label` 派生）                                                                                      |
+| 额外颜色 | `disabled` / `overlay` / `selection` / `scrollbar` / `divider`（可选，缺失时推导）                                                                             |
+| 密度     | `family` / `cell` / `border` / `shadow` / `dense` / `fontScale` / `radius` / `flat`                                                                            |
+| 分类圆角 | `radii`：`panel` / `button` / `field` / `dialog` / `thumb` / `chip` / `segment` / `badge` / `homeTile`                                                         |
+| 尺寸覆盖 | `metrics`：标量字段用数字，`pagePadding` / `wellPadding` 用四元数组；`homeHeaderHeight` / `menuWidth` / `homeGridGap` / `homeTileCut` / `drawerWidth` 等可覆盖 |
+| 首页形状 | `homeShapes`：可用磁贴形状数组，取值 `rounded` / `cut` / `pill` / `circle`；缺省为全部四种，非法值拒包                                                         |
+| 动效     | `motion`：`fast` / `base` / `slow` / `toast` + 曲线名                                                                                                          |
+| 动效配方 | `motionEffects`：事件名 → `effect` / `tier` / `duration` / `curve` / `steps` / `params`（旧 `preset` 兼容导入）                                                |
+| 背景动效 | `backgroundMotion`：星点数量 / 闪烁 / 速度 / 漂移 / 颜色 / 光晕                                                                                                |
+| 图标     | `icons`：默认图标名 → `themeIconCatalog` 中的 Material 图标名                                                                                                  |
+| 元数据   | `author` / `license` / `source`                                                                                                                                |
+| 继承     | `extends`：基础主题 id；缺失字段全部继承                                                                                                                       |
 
 `buildTokens` 由这些字段推导 `AppType`、`AppMetrics`、`AppPatterns`、`AppMotion`、
 `AppBackdropMotion` 与 `AppIcons`。尺寸、圆角、动效、图标都有默认值，旧主题包不写这些字段仍可导入。
@@ -503,14 +512,20 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
   拒绝
 - `metrics` 的键与 `AppMetrics` 同名；`pagePadding` / `wellPadding` 用
   `[left, top, right, bottom]` 四元数组，其他键用数字；`popoverWidth` /
-  `popoverMaxHeight` / `colorLabelWidth` 也在这里覆盖
+  `popoverMaxHeight` / `colorLabelWidth` 与首页相关尺寸（`homeHeaderHeight` /
+  `homeTabIndicatorWidth` / `homeTabIndicatorHeight` / `menuWidth` / `menuLineHeight` /
+  `menuLineGap` / `homeGridGap` / `homeTileCut` / `drawerWidth`）也在这里覆盖
 - `radii` 支持 `panel` / `button` / `field` / `dialog` / `thumb` / `chip` /
-  `segment` / `badge`，未写的分类回落到 `radius`
+  `segment` / `badge` / `homeTile`，未写的分类回落到 `radius`
+- `homeShapes` 可选数组，只接受 `rounded` / `cut` / `pill` / `circle`；缺失时用默认
+  全部四种，`extends` 未写时继承基础主题，写非法形状 / 类型整包拒绝
 - `motion` 的时长单位是毫秒；曲线名见 `motion_recipe.dart` 的 `parseMotionCurve`
 - `motionEffects` 是可选段，按事件配置动画配方（效果、档位 `tier`、时长、曲线、步进、白名单参数；旧 `preset` 字段兼容导入）；
   `extends` 按事件整条替换；语义事件写 `none` 会被拒绝回落到默认；详见 [`motion.md`](motion.md)
 - `backgroundMotion` 只在需要星点动效时写；字段与默认值见第 5 节；旧包只写它仍等价于启用 `backgroundAmbient` 的 `starfield`
-- `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标
+- `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标。新增默认图标名：
+  `home` / `notes` / `music` / `ledger` / `drag_indicator`（以及对应目录名
+  `home_outlined` / `notes` / `music_note` / `receipt_long` / `edit_note` 等）
 - `iconTint` 默认 `true`：按 UI 颜色着色；设为 `false` 时保留 SVG / 位图原始颜色，
   适合多色 artwork
 - 图标资源支持 PNG / WebP / JPG / SVG；SVG 只接受静态子集，拒绝脚本、外部引用、
