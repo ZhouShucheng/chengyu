@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/app/app_shell.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
 import 'package:toolbox_app/features/themes/motion_preset_controller.dart';
+import 'package:toolbox_app/features/themes/motion_clip_editor_page.dart';
 import 'package:toolbox_app/features/themes/motion_clip_page.dart';
 import 'package:toolbox_app/features/themes/motion_preset_page.dart';
 import 'package:toolbox_app/ui/ui.dart';
@@ -352,6 +353,36 @@ void main() {
     await expectLater(
       find.byType(MotionClipPage),
       matchesGoldenFile('goldens/motion_clips.png'),
+    );
+  });
+
+  testWidgets('动画成品编辑页', (tester) async {
+    await renderPage(
+      tester,
+      const MotionClipEditorPage(
+        initial: MotionClip(
+          id: 'custom-clip-1',
+          name: '卡片打开示例',
+          scope: MotionClipScope.cardOpen,
+          durationMs: 240,
+          curveKey: 'easeOutBack',
+          tier: MotionTier.strong,
+          strength: 1.25,
+          cardLayers: [
+            MotionClipLayer(effect: MotionEffectKind.press),
+            MotionClipLayer(effect: MotionEffectKind.squish),
+          ],
+          layers: [
+            MotionClipLayer(effect: MotionEffectKind.scaleFade),
+            MotionClipLayer(effect: MotionEffectKind.slideFade),
+          ],
+        ),
+        title: '复制并调整',
+      ),
+    );
+    await expectLater(
+      find.byType(MotionClipEditorPage),
+      matchesGoldenFile('goldens/motion_clip_editor.png'),
     );
   });
 

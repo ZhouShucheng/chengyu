@@ -239,6 +239,7 @@ Widget buildMotionClipPreviewStage(
   MotionClip? clip, {
   required Animation<double> animation,
   required bool active,
+  String emptySubtitle = '选择一个动画成品',
 }) {
   if (clip == null) {
     return PixelPanel(
@@ -246,7 +247,7 @@ Widget buildMotionClipPreviewStage(
         icon: t.icons.animation,
         iconColor: t.colors.accent,
         title: '示例条目',
-        subtitle: '选择一个动画成品',
+        subtitle: emptySubtitle,
       ),
     );
   }

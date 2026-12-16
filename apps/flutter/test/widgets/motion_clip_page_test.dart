@@ -362,6 +362,21 @@ void main() {
       tester,
       find.byKey(const ValueKey('motion-clip-scope-control')),
     );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('motion-clip-editor-preview')),
+        matching: find.text('示例按钮'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('motion-clip-editor-summary')),
+          )
+          .data,
+      contains('按钮按下'),
+    );
     // 切到按钮按下后默认选中按压，再追加压扁与下沉。
     await tapVisible(
       tester,
@@ -443,6 +458,69 @@ void main() {
     expect(clip.strength, 1.25);
     expect(clip.durationMs, 260);
     expect(clip.curveKey, 'linear');
+    store.dispose();
+  });
+
+  testWidgets('复制并调整编辑页顶部预览当前草稿并可重播', (tester) async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    await store.createCopy(
+      name: '预览方案',
+      themeMotion: const DeepseekLightTheme().tokens.motion,
+    );
+    await pumpPresetPage(tester, store: store);
+    await tester.tap(headerAction('动画成品'));
+    await tester.pumpAndSettle();
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-target-copy-homeCardOpen')),
+    );
+    expect(headerAction('预览'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('motion-clip-editor-preview')),
+      findsOneWidget,
+    );
+    String summary() => tester
+        .widget<Text>(find.byKey(const ValueKey('motion-clip-editor-summary')))
+        .data!;
+    expect(
+      summary(),
+      allOf(contains('自定义动画 1'), contains('卡片打开'), contains('淡入缩放')),
+    );
+    expect(summary(), contains('卡片 按压'));
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-card-effect-squish')),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-effect-slideFade')),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-tier-strong')),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-strength-high')),
+    );
+    await enterField(tester, 'motion-clip-editor-duration', '320');
+    await tester.pump();
+    expect(summary(), contains('卡片 按压 + 压扁'));
+    expect(summary(), contains('淡入位移 + 淡入缩放'));
+    expect(summary(), contains('强硬'));
+    expect(summary(), contains('1.25×'));
+    expect(summary(), contains('320 ms'));
+
+    await tester.tap(headerAction('预览'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
     store.dispose();
   });
 

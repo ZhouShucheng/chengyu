@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
+import 'motion_preview_shared.dart';
 
 class _StrengthOption {
   const _StrengthOption(this.value, this.key, this.label);
@@ -51,9 +54,14 @@ class MotionClipEditorPage extends StatefulWidget {
   State<MotionClipEditorPage> createState() => _MotionClipEditorPageState();
 }
 
-class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
+class _MotionClipEditorPageState extends State<MotionClipEditorPage>
+    with SingleTickerProviderStateMixin {
   late final TextEditingController _name;
   late final TextEditingController _duration;
+  late final AnimationController _previewController;
+  Timer? _previewResetTimer;
+  bool _previewActive = false;
+  late final int _fallbackDurationMs;
   late MotionClipScope _scope;
   late MotionMenuMorph _menuMorph;
   late final Set<MotionEffectKind> _selected;
@@ -70,9 +78,18 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
     super.initState();
     final initial = widget.initial;
     _name = TextEditingController(text: initial.name);
-    _duration = TextEditingController(
-      text:
-          '${initial.durationMs ?? initial.effectiveDuration(controlFallback: const Duration(milliseconds: 120), baseFallback: const Duration(milliseconds: 200)).inMilliseconds}',
+    _fallbackDurationMs =
+        initial.durationMs ??
+        initial
+            .effectiveDuration(
+              controlFallback: const Duration(milliseconds: 120),
+              baseFallback: const Duration(milliseconds: 200),
+            )
+            .inMilliseconds;
+    _duration = TextEditingController(text: '$_fallbackDurationMs');
+    _previewController = AnimationController(
+      vsync: this,
+      duration: Duration.zero,
     );
     _scope = initial.scope;
     _menuMorph = initial.menuMorph ?? MotionMenuMorph.foldX;
@@ -115,9 +132,89 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
 
   @override
   void dispose() {
+    _previewResetTimer?.cancel();
+    _previewController.dispose();
     _name.dispose();
     _duration.dispose();
     super.dispose();
+  }
+
+  /// 按当前表单内容构造预览草稿；没选任何主体效果时返回 null。
+  MotionClip? _draftClip() {
+    final allowed = motionClipEffectsFor(_scope);
+    final layers = <MotionClipLayer>[
+      for (final effect in allowed)
+        if (_selected.contains(effect))
+          MotionClipLayer(
+            effect: effect,
+            params: Map.unmodifiable(
+              _layerParams[effect] ?? const <String, double>{},
+            ),
+          ),
+    ];
+    if (layers.isEmpty) return null;
+    final parsedDuration = int.tryParse(_duration.value.text.trim());
+    final durationMs =
+        parsedDuration != null && parsedDuration >= 0 && parsedDuration <= 2000
+        ? parsedDuration
+        : _fallbackDurationMs;
+    final name = _name.value.text.trim();
+    return MotionClip(
+      id: widget.initial.id,
+      name: name.isEmpty ? widget.initial.name : name,
+      scope: _scope,
+      layers: List.unmodifiable(layers),
+      cardLayers: List.unmodifiable([
+        if (_scope == MotionClipScope.cardOpen)
+          for (final effect in motionClipCardEffectsList())
+            if (_selectedCard.contains(effect))
+              MotionClipLayer(
+                effect: effect,
+                params: Map.unmodifiable(
+                  _cardLayerParams[effect] ?? const <String, double>{},
+                ),
+              ),
+      ]),
+      menuMorph: _scope == MotionClipScope.drawer ? _menuMorph : null,
+      tier: _tier,
+      durationMs: durationMs,
+      curveKey: _curveKey,
+      steps: widget.initial.steps,
+      strength: _strength,
+    );
+  }
+
+  void _playPreview() {
+    final clip = _draftClip();
+    _previewResetTimer?.cancel();
+    if (clip == null) {
+      _previewController
+        ..stop()
+        ..value = 0;
+      if (_previewActive) setState(() => _previewActive = false);
+      return;
+    }
+    final duration = motionClipDurationFor(context, clip);
+    if (duration == Duration.zero) {
+      _previewController
+        ..stop()
+        ..value = 0;
+      setState(() => _previewActive = false);
+      return;
+    }
+    setState(() => _previewActive = true);
+    _previewController
+      ..stop()
+      ..duration = duration
+      ..value = 0
+      ..forward().whenComplete(() {
+        if (!mounted) return;
+        _previewResetTimer = Timer(context.tokens.motion.slow, () {
+          if (!mounted) return;
+          setState(() => _previewActive = false);
+          _previewController.value = 0;
+        });
+      });
   }
 
   void _toggleEffect(MotionEffectKind effect) {
@@ -144,6 +241,7 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
         ..addAll(next);
       _error = null;
     });
+    _playPreview();
   }
 
   void _toggleCardEffect(MotionEffectKind effect) {
@@ -164,6 +262,7 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
         ..addAll(next);
       _error = null;
     });
+    _playPreview();
   }
 
   void _selectScope(MotionClipScope scope) {
@@ -184,6 +283,7 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
         ..addAll(nextCard);
       _error = null;
     });
+    _playPreview();
   }
 
   void _save() {
@@ -278,7 +378,12 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final reduced = MotionScope.maybeOf(context)?.reduceMotion ?? false;
     final allowed = motionClipEffectsFor(_scope);
+    final previewClip = _draftClip();
+    final summary = previewClip == null
+        ? null
+        : motionClipSummary(previewClip, t.motion);
     final curves = <(String, String)>[..._curveOptions];
     if (!curves.any((option) => option.$1 == _curveKey)) {
       curves.add((_curveKey, _curveLabel(_curveKey)));
@@ -291,8 +396,38 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                PixelPageHeader(title: widget.title, showBack: true),
+                PixelPageHeader(
+                  title: widget.title,
+                  showBack: true,
+                  subtitle: reduced ? '已开启减少动画，预览不播放动效。' : null,
+                  actions: [
+                    PixelHeaderAction(
+                      icon: t.icons.play,
+                      label: '预览',
+                      onTap: previewClip == null ? null : _playPreview,
+                    ),
+                  ],
+                ),
                 SizedBox(height: t.metrics.lg),
+                KeyedSubtree(
+                  key: const ValueKey('motion-clip-editor-preview'),
+                  child: buildMotionClipPreviewStage(
+                    t,
+                    previewClip,
+                    animation: _previewController,
+                    active: _previewActive,
+                    emptySubtitle: '请至少保留一个效果',
+                  ),
+                ),
+                if (summary != null) ...[
+                  SizedBox(height: t.metrics.sm),
+                  Text(
+                    summary,
+                    key: const ValueKey('motion-clip-editor-summary'),
+                    style: t.type.caption,
+                  ),
+                ],
+                SizedBox(height: t.metrics.md),
               ],
             ),
           ),
@@ -309,6 +444,7 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
                         key: const ValueKey('motion-clip-editor-name'),
                         controller: _name,
                         hint: '输入动画名称',
+                        onChanged: (_) => setState(() {}),
                       ),
                       if (widget.allowScopeChange) ...[
                         SizedBox(height: t.metrics.md),
@@ -337,7 +473,10 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
                                 key: 'motion-clip-morph-${morph.key}',
                                 label: morph.label,
                                 selected: morph == _menuMorph,
-                                onTap: () => setState(() => _menuMorph = morph),
+                                onTap: () {
+                                  setState(() => _menuMorph = morph);
+                                  _playPreview();
+                                },
                               ),
                           ],
                         ),
@@ -386,7 +525,10 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
                               key: 'motion-clip-tier-${tier.key}',
                               label: tier.label,
                               selected: tier == _tier,
-                              onTap: () => setState(() => _tier = tier),
+                              onTap: () {
+                                setState(() => _tier = tier);
+                                _playPreview();
+                              },
                             ),
                         ],
                       ),
@@ -401,8 +543,10 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
                               label: option.label,
                               selected:
                                   (_strength - option.value).abs() < 0.001,
-                              onTap: () =>
-                                  setState(() => _strength = option.value),
+                              onTap: () {
+                                setState(() => _strength = option.value);
+                                _playPreview();
+                              },
                             ),
                         ],
                       ),
@@ -413,6 +557,8 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
                         controller: _duration,
                         hint: '200',
                         keyboardType: TextInputType.number,
+                        onChanged: (_) => setState(() {}),
+                        onSubmitted: (_) => _playPreview(),
                       ),
                       SizedBox(height: t.metrics.md),
                       _label(t, '曲线'),
@@ -424,9 +570,10 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
                               key: 'motion-clip-curve-${option.$1}',
                               label: option.$2,
                               selected: option.$1 == _curveKey,
-                              onTap: () => setState(() {
-                                _curveKey = option.$1;
-                              }),
+                              onTap: () {
+                                setState(() => _curveKey = option.$1);
+                                _playPreview();
+                              },
                             ),
                         ],
                       ),
