@@ -101,10 +101,17 @@ class _HomeHubState extends State<HomeHub> {
           padding: EdgeInsets.symmetric(horizontal: t.metrics.sm),
           child: Row(
             children: [
-              PixelMenuButton(
-                key: const ValueKey('open-menu'),
-                label: '打开菜单',
-                onTap: widget.onOpenMenu,
+              // 标签文字在「文字 + 下划线」列里居中，因此文字中心比整栏中心高
+              // 半个（间距 + 下划线）；菜单按钮同步上移，上下与标题文字对齐。
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: t.metrics.xs + t.metrics.homeTabIndicatorHeight,
+                ),
+                child: PixelMenuButton(
+                  key: const ValueKey('open-menu'),
+                  label: '打开菜单',
+                  onTap: widget.onOpenMenu,
+                ),
               ),
               SizedBox(width: t.metrics.xs),
               Expanded(

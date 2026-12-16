@@ -12,8 +12,8 @@ void main() {
     expect(dark.metrics.homeHeaderHeight, 48);
     expect(dark.metrics.homeTabIndicatorWidth, 28);
     expect(dark.metrics.homeTabIndicatorHeight, 3);
-    expect(dark.metrics.menuWidth, 24);
-    expect(dark.metrics.menuLineHeight, 3);
+    expect(dark.metrics.menuWidth, 20);
+    expect(dark.metrics.menuLineHeight, 2);
     expect(dark.metrics.menuLineGap, 4);
     expect(dark.metrics.homeGridGap, 12);
     expect(dark.metrics.homeTileCut, 10);
