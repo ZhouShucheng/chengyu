@@ -5,14 +5,14 @@
 | 层          | 工具                                        | 覆盖                                                                |
 | ----------- | ------------------------------------------- | ------------------------------------------------------------------- |
 | 纯逻辑单测  | `dart test`                                 | 书签树、回收站、JSON、格式化、文件名模板、错误映射、任务队列 / 历史 |
-| 解析内核    | `flutter test` + 设备自检                   | 三平台固定样本、直链探测、命名 / 计划映射、状态快照                 |
+| 解析内核    | `flutter test` + 设备自检                   | 四平台固定样本、直链探测、命名 / 计划映射、状态快照                 |
 | Widget 测试 | `flutter test`                              | 交互、表单、降级分支                                                |
 | 原生纯逻辑  | JUnit（`./gradlew :app:testDebugUnitTest`） | 路径策略、`..` 拒绝、SAF 树 ID 解析、MIME 映射                      |
 | Golden      | `flutter test --update-goldens`             | 当前 10 张；新页面 / 主题按需增加                                   |
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 326 个测试；Android JVM 单测 6 个。
+当前 `flutter test` 共 333 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 189 个测试。
 
 ## 2. Golden 基线
 
@@ -69,7 +69,7 @@
 - 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `toolbox/files` / `toolbox/notify` / `toolbox/vault` / `toolbox/ffmpeg` 的方法名、参数键与错误映射，对应 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移
 - Android 原生纯逻辑：`android/app/src/test/kotlin/.../storage/PathPolicyTest.kt` 覆盖相对目录规范化与 `..` 拒绝、`.tbx-` 公共任务目录判定、允许路径策略、SAF authority + tree documentId 解析（不依赖 Android `Uri`）、MIME 映射；`MainActivity` 只做生命周期与回调转发，通道与策略拆在 `channels/`、`storage/`
 - 单测只用固定 HTML / JSON 样本
-- 解析器：`test/capabilities/parse/` 覆盖共享的模板 / 命名 / 计划映射 / 画质 / 编码 / 封面 / 直链探测 / 第三方回退，`DartParseEngine` 固定样本与错误码，抖音 / 快手 / B 站 URL、分享页、实况签名、DASH 选流、buvid 412 重试、B 站渐进式 `durl.size` 与 DASH `timelength × bandwidth` 文件体积，以及三平台完整解析链路
+- 解析器：`test/capabilities/parse/` 覆盖共享的模板 / 命名 / 计划映射 / 画质 / 编码 / 封面 / 直链探测 / 第三方回退，`DartParseEngine` 固定样本与错误码，抖音 / 快手 / B 站 / 百度 URL、分享页、实况签名、DASH 选流、buvid 412 重试、B 站渐进式 `durl.size` 与 DASH `timelength × bandwidth` 文件体积、百度视频清晰度与竖屏分辨率 / 动态与资讯图文无水印原图 / 直链探测，以及四平台完整解析链路
 - 全局自定义动画：`test/media/motion_preset_controller_test.dart` 校验复制当前主题全部事件、白名单编辑、草稿不落盘与保存、复制已有预设、重命名 / 删除 / 重启恢复、一预设一文件与 v1 迁移、两个通用内置预设不可编辑与持久化、名称唯一性与旧同名迁移、缺省事件回落与损坏文件回退；`test/widgets/motion_preset_page_test.dart` 校验当前主题只读、创建草稿与保存 / 取消、编辑态事件修改与重命名、编辑中切换与放弃确认、通用内置预设只读与编辑时禁用、删除、超过两行的「更多」胶囊、重名拦截、全局配方覆盖、关闭动画优先级与背景兜底
 - 设置页「运行解析自检」在设备上跑三段：Dart 解析器 / 命名 / md5，固定样本解析链路（`ParseTransport` 注入，不访问外网），以及 ffmpeg 原生执行（`-version`）
 - 真实链接验证手工做，不进常规测试
@@ -109,7 +109,7 @@ Web 超预算仍视为问题：先砍功能，不靠加包解决。
 
 - 覆盖安装，数据保留
 - 设置 → 诊断 → 「运行解析自检」三段都通过（Dart 解析器、固定样本解析链路、ffmpeg）
-- 三个平台各一条链接：解析 → 下载 → 合流 / 抽轨 → 保存
+- 四个平台各一条视频链接与图文链接：解析 → 下载 → 合流 / 抽轨 → 保存
 - 下载时切后台 / 锁屏，通知仍更新；暂停后杀进程，重开能继续
 - 解析设置：画质上限、文件名模板、B 站 Cookie（验证 DASH 合流）、第三方兜底开关
 - 书签：文件导入、搜索、批量移动 / 删除、回收站恢复、拖拽排序

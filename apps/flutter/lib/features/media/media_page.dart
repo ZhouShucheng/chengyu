@@ -244,7 +244,7 @@ class _MediaPageState extends State<MediaPage> {
         PixelPageHeader(
           title: '解析',
           display: true,
-          subtitle: '粘贴抖音、快手或B站分享链接，解析后要下载的视频、图片或音频',
+          subtitle: '粘贴抖音、快手、B站或百度分享链接，解析后要下载的视频、图片或音频',
           actions: [
             PixelHeaderAction(
               icon: t.icons.downloading,

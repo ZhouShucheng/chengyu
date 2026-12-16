@@ -1,6 +1,6 @@
 # AGENTS.md
 
-面向接手本仓库的 AI agent。这是**解析服务集合**（单仓的 `apps/services/`），当前有抖音 / 快手 / B 站媒体解析（`media-resolver`）。现役客户端是 `apps/flutter`（Android / iOS / Web，Android 优先，Phase 4 基本完成；iOS / Web 在 Phase 6 / 7），旧 Web `apps/web` 已冻结、只做直链。
+面向接手本仓库的 AI agent。这是**解析服务集合**（单仓的 `apps/services/`），当前有抖音 / 快手 / B 站 / 百度媒体解析（`media-resolver`）。现役客户端是 `apps/flutter`（Android / iOS / Web，Android 优先，Phase 4 基本完成；iOS / Web 在 Phase 6 / 7），旧 Web `apps/web` 已冻结、只做直链。
 
 ## 维护规则
 
@@ -44,14 +44,14 @@ pnpm -C apps/services/media-resolver lint
 ## 环境
 
 - 运行在 Android 手机上的 Ubuntu（aarch64），无显示器；Node 24，pnpm 10。
-- `ffmpeg` 已通过 apt 安装；`yt-dlp` 装在 `apps/services/.tools/venv`，当前三个平台都走官方 HTTP 接口，未使用。
+- `ffmpeg` 已通过 apt 安装；`yt-dlp` 装在 `apps/services/.tools/venv`，当前各平台都走官方 HTTP 接口，未使用。
 - 内存有限：任务并发固定为 1，不要并行跑多个下载或 ffmpeg；服务按需启动，不做开机自启。
 
 ## 服务清单
 
-| 服务           | 目录                           | 端口 | 说明                                                                         |
-| -------------- | ------------------------------ | ---- | ---------------------------------------------------------------------------- |
-| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站视频与图文解析、直链、计划、下载，供 Flutter / 旧 Web 调用 |
+| 服务           | 目录                           | 端口 | 说明                                                                                |
+| -------------- | ------------------------------ | ---- | ----------------------------------------------------------------------------------- |
+| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站 / 百度视频与图文解析、直链、计划、下载，供 Flutter / 旧 Web 调用 |
 
 ## 前端对接
 

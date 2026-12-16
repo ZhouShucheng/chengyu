@@ -57,11 +57,11 @@ DownloadService.kt / VaultStore.kt
 | iOS     | 计划：同一份 Dart 解析器 | Phase 6 直接复用，不需要 JS 桥                                    |
 | Web     | 计划：`/api/direct`      | 平台接口无 CORS，走同源代理，不加载本地解析器；当前为「不支持」桩 |
 
-> 平台接口（B 站 / 抖音 / 快手）不返回 `Access-Control-Allow-Origin`，浏览器直连必然失败。Android / iOS 用本地 Dart 解析器；Web 端计划用 HTTP 客户端调用同源 `/api/direct`（Phase 7），当前 `ParseEngine` 是「不支持」桩。
+> 平台分享页 / 接口大多不返回 `Access-Control-Allow-Origin`，浏览器直连不可靠。Android / iOS 用本地 Dart 解析器；Web 端计划用 HTTP 客户端调用同源 `/api/direct`（Phase 7），当前 `ParseEngine` 是「不支持」桩。
 
-Dart 解析器是 `apps/services/media-resolver` 三个平台解析语义的 Dart 移植，纯解析代码位于 `lib/capabilities/parse/src/`：
+Dart 解析器是 `apps/services/media-resolver` 四平台（抖音 / 快手 / B 站 / 百度）解析语义的 Dart 移植，纯解析代码位于 `lib/capabilities/parse/src/`：
 
-- `douyin/`、`kuaishou/`、`bilibili/`：短链展开、分享页 / 动态 / 实况、直链探测、DASH / 渐进式选流
+- `douyin/`、`kuaishou/`、`bilibili/`、`baidu/`：短链展开、分享页 / 动态 / 实况、直链探测、DASH / 渐进式选流
 - `shared/`：文件名模板、命名、`MediaPlan` 映射、画质筛选、编码优先级、封面候选、第三方回退
 - `host.dart` / `models.dart`：`MediaHost` 宿主接口、请求响应模型、取消 / 超时信号
 

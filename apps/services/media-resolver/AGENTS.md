@@ -1,6 +1,6 @@
 # media-resolver
 
-抖音、快手、B 站视频 / 图文解析与下载服务。旧 Web 用 `POST /api/direct` 取浏览器可用直链（Flutter Web 计划 Phase 7 接入）；Flutter Android / iOS 用 `POST /api/plan` 取 `MediaPlan`（也可选云端兜底），本地完成解析与下载；`POST /api/resolve` 用于本机 / 旧 App 的完整下载、合流和抽音频。
+抖音、快手、B 站、百度视频 / 图文解析与下载服务。旧 Web 用 `POST /api/direct` 取浏览器可用直链（Flutter Web 计划 Phase 7 接入）；Flutter Android / iOS 用 `POST /api/plan` 取 `MediaPlan`（也可选云端兜底），本地完成解析与下载；`POST /api/resolve` 用于本机 / 旧 App 的完整下载、合流和抽音频。
 
 ## 结构
 
@@ -15,6 +15,7 @@ src/sync/            书签与平台 Cookie 同步、AES-256-GCM 加密
 douyin/              抖音适配器（短链、分享页、播放地址、实况动图、下载、直链）
 kuaishou/            快手适配器（短链、INIT_STATE、图集、实况动图、下载、直链）
 bilibili/            B 站适配器（短链、视频、动态图文、DASH 合流、下载、html5 直链）
+baidu/               百度适配器（短链、视频 / 动态图文 / 百家号图文、jsonData 解析、下载、直链）
 docs/                接口契约、探测记录
 test/                单元测试（固定样本，不访问真实平台）
 ```
@@ -25,7 +26,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 `POST /api/direct` 只解析、不建任务、不落盘。`options.direct` 为 true 时：
 
-- 三个平台都跳过 Cookie、第三方兜底和实况动图探测，强制匿名；
+- 各平台都跳过 Cookie、第三方兜底和实况动图探测，强制匿名；
 - 每个条目填 `direct.openUrl`（新标签 / 播放器）与可选的 `direct.fetchUrl`（`ACAO: *`）、`size`；
 - 拿不到地址时填 `reason`（`REFERER_REQUIRED` / `AUDIO_REQUIRES_FFMPEG` 等）；
 - 文件名由 `src/direct.ts` 用与完整模式相同的模板渲染。
@@ -35,6 +36,7 @@ test/                单元测试（固定样本，不访问真实平台）
 - 抖音：`play` 接口的 302 没有 CORS，`douyin/direct.ts` 在服务端跟到最终 CDN；最终地址拒绝任何 Referer，前端必须用 `no-referrer`。媒体白名单包含 `bdcgslb.com`。云端机房 IP 探测 CDN 可能失败：只要已经跟到 CDN，仍把 CDN 地址作为 `fetchUrl` 交给设备直接下载；连第一跳都失败时只给播放地址，由设备跟随跳转（Web 另有同源边缘函数代跟 302）。
 - 快手：CDN 地址可直接打开和 fetch；图片节点 `p6 / p17 / p24` 可能没有 CORS，`kuaishou/direct.ts` 会改用 `p3 / p2 / p1`。
 - B 站：`bilibili/direct.ts` 用 `fnval=1&platform=html5&high_quality=1` 取匿名 720P，节点轮换且只有部分带 CORS，最多重试 4 次；1080P DASH 不返回，只给 `notices`。
+- 百度：媒体直链无需 Referer，视频与 `pics*.baidu.com` 图片带 `ACAO: *`；动态 / 图文原图在 `*.bdstatic.com` 无 CORS，直链模式改用带 CORS 的缩略图地址，计划 / 下载模式保留无水印原图并用原图作备用。
 
 `ALLOW_SERVER_DOWNLOAD=0` 时 `/api/resolve` 和 `/api/jobs/*` 全部返回 `403 SERVER_DOWNLOAD_DISABLED`，用于云上直链部署；默认开启，`/api/config` 暴露 `serverDownload`。直链模式绝不由服务器转发媒体字节。
 
@@ -44,7 +46,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 - 不建任务、不落盘、不由服务端转发媒体字节；`ALLOW_SERVER_DOWNLOAD=0` 时仍可用。
 - 允许读取平台凭据：B 站有 `SESSDATA` 时返回 DASH 视频 + 音频；抖音 / 快手可以做实况探测。
-- 抖音 / 快手复用直链探测补 `url` 和大小；B 站视频 / 图片给 `referer` 请求头，抖音保持无 Referer。
+- 抖音 / 快手 / 百度复用直链探测补 `url` 和大小；B 站视频 / 图片给 `referer` 请求头，抖音 / 百度保持无 Referer。
 - 输出 `assets[]`、`requiresMerge`、`headers`；抽轨音频的 `url` 为 `null`，用 `extractFromIndex` 指向视频项。
 - `src/plan.ts` 负责映射；schema 在 `packages/contract`，客户端统一用 `packages/media-core` 的 `HttpResolver`。
 
@@ -62,7 +64,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 错误统一带 `action` / `retryable` / `hint`（`src/errors.ts`）；前端据此显示「去设置 / 配置 Cookie / 改画质 / 改文件名模板 / 重新解析」等按钮。新增细分错误码：`URL_EXPIRED`、`RATE_LIMITED`、`FFMPEG_FAILED`、`DISK_FULL`。
 
-音频作为额外 `kind: 'audio'` 条目提供，文件名 `<标题>_音频.m4a`。平台直给的标签为 `音频（AAC）`，无损抽轨的标签为 `音频（AAC_抽轨）`；直链下载失败降级到抽轨时标签也跟着改为抽轨。平台直给的音频流（快手 `soundTrack.audioUrls`、B 站 DASH `dash.audio`）按字节复制；抖音和 B 站渐进式没有独立音频地址，用 `ffmpeg -vn -c:a copy` 从同任务已下载的视频无损抽轨，不重新编码。没有本地视频时才临时下载一次源视频，用完删除。无音轨或抽轨失败只影响音频行，不影响已下载的视频。
+音频作为额外 `kind: 'audio'` 条目提供，文件名 `<标题>_音频.m4a`。平台直给的标签为 `音频（AAC）`，无损抽轨的标签为 `音频（AAC_抽轨）`；直链下载失败降级到抽轨时标签也跟着改为抽轨。平台直给的音频流（快手 `soundTrack.audioUrls`、B 站 DASH `dash.audio`）按字节复制；抖音、B 站渐进式和百度没有独立音频地址，用 `ffmpeg -vn -c:a copy` 从同任务已下载的视频无损抽轨，不重新编码。没有本地视频时才临时下载一次源视频，用完删除。无音轨或抽轨失败只影响音频行，不影响已下载的视频。
 
 实况动图也带音频：每个 motion item 后面追加一个抽轨音频项；快手实况没有动图轨时，仍用 `soundTrack` / `ext_params.single.music` 的音频作为直链音频项。实况结果的 `durationMs` 取动图片段时长之和，不是背景音乐时长（抖音动图片段本身通常只有 2–3 秒，`music.duration` 可能是几十秒）。
 
@@ -116,6 +118,15 @@ test/                单元测试（固定样本，不访问真实平台）
 - 动态：`x/polymer/web-dynamic/v1/detail`；DRAW / OPUS 取图片，AV 转视频解析，FORWARD 读 `item.orig`；WORD / ARTICLE / 直播分享返回 `NO_MEDIA`。
 - 番剧、课程、充电专属、地区限制内容不绕过。
 - 详情见 `docs/probe-bilibili.md`。
+
+## 平台实现要点（百度）
+
+- 分享文案里的 `mr.baidu.com/r/...`、`ml.mbd.baidu.com/r/...` 短链 302 展开，逐跳只允许百度域名；最终页面是 `videoshare` / `videolanding`（视频）、`dtlandingshare`（动态图文）、`landingshare` / `baijiahao.baidu.com/s?id=...`（资讯 / 百家号图文）。
+- 页面数据在 HTML 内嵌的 `window.jsonData` 或 `global.jsonData` 里，是合法 JSON；按 `{}` 配对提取，不执行页面 JS。页面用移动端 UA 请求，不需要 Cookie。
+- 视频取 `videoInfo.clarityArr[]`（`url`、`videoSize` MiB、`vodVideoHW`）按画质上限过滤；竖屏用 `videoWidth < videoHeight` 把 `1920$$1080` 交换成 `1080×1920`。体积优先用直链探测 `Content-Range` 精确值，失败才用 `videoSize` 估算。MP4 自带 H.264 + AAC 音轨，额外音频项走抽轨。
+- 动态图文取 `content.dt.image_items[]`，资讯图文取 `pageInfo.content.imglist`（可能是数组或下标对象）。`*.bdstatic.com` 的原图地址去掉 `x-bce-process` query 得到干净原图（无水印、原分辨率），保留带 CORS 的 `pics*.baidu.com` 地址作为 `fallbackSources` / `backupUrls`；缺少原图高度时按缩略图比例推导标签尺寸。
+- 只用公开匿名数据；付费短剧 / 专栏、直播、无图片或无视频地址的作品返回 `NO_MEDIA`，不绕登录或付费墙。
+- 详情见 `docs/probe-baidu.md`。
 
 ## 平台凭据
 

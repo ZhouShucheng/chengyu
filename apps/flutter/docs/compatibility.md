@@ -18,9 +18,9 @@
 
 ### 1. Dart 解析器
 
-- 三平台解析器与共享逻辑（模板、命名、`MediaPlan` 映射、画质、编码、封面、直链探测、第三方回退）都在 `lib/capabilities/parse/src/`，纯 Dart，不 import `dart:io`
+- 四平台（抖音 / 快手 / B 站 / 百度）解析器与共享逻辑（模板、命名、`MediaPlan` 映射、画质、编码、封面、直链探测、第三方回退）都在 `lib/capabilities/parse/src/`，纯 Dart，不 import `dart:io`
 - 网络由 `ParseTransport` 注入（设备用 `IoParseTransport` / `dart:io HttpClient`），哈希用 `crypto`，状态与凭据经 `ParseHost` 快照注入
-- 固定样本测试覆盖抖音 / 快手 / B 站链接与分享页、实况签名、DASH 选流、buvid 412 重试、三平台完整解析链路与错误码，见 `test/capabilities/parse/`
+- 固定样本测试覆盖抖音 / 快手 / B 站 / 百度链接与分享页、实况签名、DASH 选流、buvid 412 重试、百度清晰度 / 图文原图与直链、四平台完整解析链路与错误码，见 `test/capabilities/parse/`
 - 设置页自检的「固定样本解析链路」注入 `_FixtureTransport`，不访问外网
 
 ### 2. 服务端 TypeScript 解析器
@@ -37,7 +37,7 @@
 
 ## 关键修正：Web 不做本地解析
 
-浏览器直连 `api.bilibili.com` / 抖音 / 快手会被 CORS 拦掉（平台不返回 `Access-Control-Allow-Origin`），因此需要同源 `/api/direct` 代理。
+浏览器直连平台分享页 / 接口会被 CORS 拦掉（多数平台不返回 `Access-Control-Allow-Origin`），因此需要同源 `/api/direct` 代理。
 
 - Web 的 `ParseEngine` 计划是 **HTTP 客户端**，调同源 `/api/direct`；当前仍是「不支持」桩，Phase 7 接入
 - Android / iOS 使用本地 Dart 解析器，共用 `lib/capabilities/parse/` 的同一份实现
@@ -54,17 +54,17 @@ headless Chromium 在本机跑 Flutter Web 会反复丢 WebGL 上下文（`CONTE
 
 ## 解析验证分层
 
-| 层   | 内容                                                                  | 位置                                         |
-| ---- | --------------------------------------------------------------------- | -------------------------------------------- |
-| 内核 | 共享工具、三平台固定样本、URL / 分享页 / 实况 / DASH / 412 / 命名映射 | `test/capabilities/parse/`（`flutter test`） |
-| 网络 | 本地 `HttpServer`：头透传、Set-Cookie、跟随 / 手动重定向、超时        | `test/media/parse_transport_test.dart`       |
-| 设备 | 设置页三段自检：Dart 解析器 + 固定样本完整链路 + ffmpeg               | `lib/capabilities/parse/self_test_io.dart`   |
+| 层   | 内容                                                                             | 位置                                         |
+| ---- | -------------------------------------------------------------------------------- | -------------------------------------------- |
+| 内核 | 共享工具、四平台固定样本、URL / 分享页 / 实况 / DASH / 412 / 百度图文 / 命名映射 | `test/capabilities/parse/`（`flutter test`） |
+| 网络 | 本地 `HttpServer`：头透传、Set-Cookie、跟随 / 手动重定向、超时                   | `test/media/parse_transport_test.dart`       |
+| 设备 | 设置页三段自检：Dart 解析器 + 固定样本完整链路 + ffmpeg                          | `lib/capabilities/parse/self_test_io.dart`   |
 
 ## 仍未验证
 
 | 项                   | 为什么没验                                             | 计划           |
 | -------------------- | ------------------------------------------------------ | -------------- |
-| 三平台真实链接回归   | 常规测试只用固定样本，不访问真实平台                   | 发版前真机回归 |
+| 四平台真实链接回归   | 常规测试只用固定样本，不访问真实平台                   | 发版前真机回归 |
 | ffmpeg 合流 / 抽轨   | 已实现（nativeLibraryDir 执行），设置页自检可验证      | 真机回归       |
 | iOS / Web 解析       | Phase 6 复用 Dart 解析器；Phase 7 Web 走 `/api/direct` | Phase 6 / 7    |
 | Android 原生存储流程 | FUSE 直写 / SAF 选择器 / Android 10 权限依赖真机       | 真机回归       |

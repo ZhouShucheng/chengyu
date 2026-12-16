@@ -15,6 +15,7 @@ String resolutionOf(String label) {
 String platformLabel(String platform) {
   if (platform == 'kuaishou') return '快手';
   if (platform == 'bilibili') return 'B站';
+  if (platform == 'baidu') return '百度';
   return '抖音';
 }
 

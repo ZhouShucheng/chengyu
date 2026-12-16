@@ -157,7 +157,7 @@ export function formatBytes(bytes: number): string {
   return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`
 }
 
-export type Platform = 'douyin' | 'kuaishou' | 'bilibili'
+export type Platform = 'douyin' | 'kuaishou' | 'bilibili' | 'baidu'
 
 const PLATFORM_PATTERNS: Array<[Platform, RegExp]> = [
   ['douyin', /(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)*(?:douyin\.com|iesdouyin\.com)/i],
@@ -165,7 +165,8 @@ const PLATFORM_PATTERNS: Array<[Platform, RegExp]> = [
     'kuaishou',
     /(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)*(?:kuaishou\.com|chenzhongtech\.com|gifshow\.com)/i
   ],
-  ['bilibili', /(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)*(?:bilibili\.com|b23\.tv|bili2233\.cn)/i]
+  ['bilibili', /(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)*(?:bilibili\.com|b23\.tv|bili2233\.cn)/i],
+  ['baidu', /(?:^|[^a-z0-9-])(?:(?:mr|m|baijiahao)\.baidu\.com|(?:ml\.)?mbd\.baidu\.com)/i]
 ]
 
 export function detectPlatform(text: string): Platform | null {

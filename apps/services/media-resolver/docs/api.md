@@ -22,7 +22,7 @@ Token 首次启动生成到 `apps/services/data/token.txt`，权限 `600`。
 {
   "ok": true,
   "version": "0.1.0",
-  "platforms": ["douyin", "kuaishou", "bilibili"],
+  "platforms": ["douyin", "kuaishou", "bilibili", "baidu"],
   "uptimeSeconds": 26
 }
 ```
@@ -31,7 +31,7 @@ Token 首次启动生成到 `apps/services/data/token.txt`，权限 `600`。
 
 ```json
 {
-  "platforms": ["douyin", "kuaishou", "bilibili"],
+  "platforms": ["douyin", "kuaishou", "bilibili", "baidu"],
   "maxFileMb": 512,
   "jobTtlMinutes": 60,
   "serverDownload": true,
@@ -248,7 +248,7 @@ ALLOW_SERVER_DOWNLOAD=0
 - `url`：可直接下载的地址；需要从视频抽轨的音频为 `null`。
 - `fetchUrl`：只对浏览器有意义，允许跨域 `fetch` 的地址。
 - `backupUrls` / `segmentUrls`：备用地址和需要拼接的分段。
-- `headers`：下载时必须附加的请求头。B 站需要 `referer` + 桌面 `user-agent`（缺 UA 会 403）；快手需要 `referer` + UA；抖音必须不带 `referer`。
+- `headers`：下载时必须附加的请求头。B 站需要 `referer` + 桌面 `user-agent`（缺 UA 会 403）；快手需要 `referer` + UA；抖音、百度必须不带 `referer`。
 - `hasAudio`：视频自带音轨，原生客户端可以直接抽出音频。
 - `extractFromIndex`：音频项来自这个视频项，不单独下载。
 - `unavailableReason`：拿不到地址时的原因，含义与 `/api/direct` 的 `reason` 相同。
@@ -264,13 +264,19 @@ ALLOW_SERVER_DOWNLOAD=0
 { "text": "3.14 复制打开抖音，看看【...】 https://v.douyin.com/xxxx/ 复制此链接" }
 ```
 
-也可以直接传快手分享文案：
+也可以直接传快手 / 百度分享文案：
 
 ```json
 { "text": "陪伴是最长情的告白 https://v.kuaishou.com/xxxxx 复制此链接，打开【快手App】直接观看！" }
 ```
 
-`text` 可以是完整分享文案、长链接、短链、分享页链接；服务端自己提取第一个受支持的平台 URL。抖音支持 `iesdouyin` 分享页，快手支持 `v.kuaishou.com`、`www.kuaishou.com/short-video/...`、`chenzhongtech.com/fw/photo/...` 等；B 站支持 `b23.tv`、`bili2233.cn`、`/video/BV...`、`/video/av...`、`t.bilibili.com/<id>`、`/opus/<id>`。
+```json
+{
+  "text": "【标题】https://mr.baidu.com/r/27QXKgCdnMc?f=cp&u=... 复制此条消息，打开「百度APP」后直接查看"
+}
+```
+
+`text` 可以是完整分享文案、长链接、短链、分享页链接；服务端自己提取第一个受支持的平台 URL。抖音支持 `iesdouyin` 分享页，快手支持 `v.kuaishou.com`、`www.kuaishou.com/short-video/...`、`chenzhongtech.com/fw/photo/...` 等；B 站支持 `b23.tv`、`bili2233.cn`、`/video/BV...`、`/video/av...`、`t.bilibili.com/<id>`、`/opus/<id>`；百度支持 `mr.baidu.com/r/...`、`ml.mbd.baidu.com/r/...` 短链，`mbd.baidu.com/newspage/data/videoshare` / `videolanding`、`dtlandingshare`、`landingshare`，以及 `baijiahao.baidu.com/s?id=...`。
 
 可选 `maxHeight` 限制**主视频**高度，取值 `2160` / `1080` / `720`；不传表示取平台最高档。
 
@@ -281,6 +287,7 @@ ALLOW_SERVER_DOWNLOAD=0
 - 抖音按档位请求：`1080p` → `720p` → `540p`，上限 720 时从 `720p` 开始；会先探测各档是否可用
 - 快手过滤 `manifest` 里高于上限的档位，取剩余最高
 - B 站 DASH 按上限使用 `qn=120` / `116` / `74` 请求，再按画面短边过滤（竖屏视频取宽边）；4K 需要配置含 `SESSDATA` 且有 4K 权限的 Cookie，否则平台自然回落到可用的最高档
+- 百度过滤 `videoInfo.clarityArr` 里高于上限的档位，取剩余最高；竖屏视频把 `vodVideoHW` 交换成实际分辨率
 - 所有可用档位都高于上限时返回 `422 QUALITY_NOT_AVAILABLE`，不生成媒体文件，提示「没有这个低档位的画质，请选择更高档画质或默认」
 - 上限高于平台最高档时返回最高档，并在结果里带 `qualityNotice`：
 
@@ -397,8 +404,8 @@ ALLOW_SERVER_DOWNLOAD=0
 }
 ```
 
-- `platform` 为 `douyin`、`kuaishou` 或 `bilibili`；`kind` 为 `video` / `images` / `live`。实况作品拿到真实动轨时是 `live`，`media` 同时包含静态图项和视频项。B 站动态图文是 `images`，视频是 `video`。
-- `publishedAt` 是作品发布时间（毫秒）；抖音、B 站通常有，快手取 `timestamp`，缺失时不返回。`qualityNotice` 见上面的画质兜底说明。
+- `platform` 为 `douyin`、`kuaishou`、`bilibili` 或 `baidu`；`kind` 为 `video` / `images` / `live`。实况作品拿到真实动轨时是 `live`，`media` 同时包含静态图项和视频项。B 站动态图文是 `images`，视频是 `video`。
+- `publishedAt` 是作品发布时间（毫秒）；抖音、B 站、百度通常有，快手取 `timestamp`，缺失时不返回。`qualityNotice` 见上面的画质兜底说明。
 - 图文结果带 `archiveBase`：图片模板去掉序号后的基础名，前端用它命名 ZIP（全量 `<archiveBase>.zip`，选中 `<archiveBase>_选中.zip`）。
 - 视频作品额外附带一项 `media[].kind === 'audio'`（文件名 `<视频模板主体>_音频.m4a`）；平台直给音频流时标签为「音频（AAC）」，从视频无损抽轨时为「音频（AAC_抽轨）」。图文动态没有音频项，音频失败不影响视频项。
 - `live` 字段说明实况动图状态：

@@ -1,3 +1,4 @@
+import 'baidu/parser.dart';
 import 'bilibili/parser.dart';
 import 'douyin/parser.dart';
 import 'kuaishou/parser.dart';
@@ -14,6 +15,7 @@ final List<PlatformParser> parsers = [
   douyinParser,
   kuaishouParser,
   bilibiliParser,
+  baiduParser,
 ];
 
 PlatformParser? pickParser(List<PlatformParser> list, String input) {

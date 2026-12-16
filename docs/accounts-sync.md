@@ -21,7 +21,7 @@
                                               ├─ auth   账号 / 会话
 Flutter Web（Phase 7）                        ├─ sync   书签 / Cookie
                                               ├─ media  现有解析核心
-Flutter Android / iOS                         └─ adapters 抖音 / 快手 / B 站
+Flutter Android / iOS                         └─ adapters 抖音 / 快手 / B 站 / 百度
   本地解析 / 下载（Dart 解析器 + ffmpeg）             │
   账号 / 同步 ── Bearer ──────────────────────►      ▼
                                               Turso（libSQL）

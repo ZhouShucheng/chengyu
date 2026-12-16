@@ -29,6 +29,7 @@
 - [`apps/services/media-resolver/docs/probe-douyin.md`](../apps/services/media-resolver/docs/probe-douyin.md)：抖音接口探测记录
 - [`apps/services/media-resolver/docs/probe-kuaishou.md`](../apps/services/media-resolver/docs/probe-kuaishou.md)：快手接口探测记录
 - [`apps/services/media-resolver/docs/probe-bilibili.md`](../apps/services/media-resolver/docs/probe-bilibili.md)：B 站接口探测记录
+- [`apps/services/media-resolver/docs/probe-baidu.md`](../apps/services/media-resolver/docs/probe-baidu.md)：百度 App 视频 / 图文探测记录
 - [`apps/services/docs/ports.md`](../apps/services/docs/ports.md)：端口分配
 - [`packages/AGENTS.md`](../packages/AGENTS.md)：共享包边界与命令
 - [`packages/contract/README.md`](../packages/contract/README.md)：`MediaPlan` 契约

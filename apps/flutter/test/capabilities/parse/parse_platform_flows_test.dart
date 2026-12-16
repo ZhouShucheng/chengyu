@@ -383,4 +383,202 @@ void main() {
     expect(seenCookies[1], contains('buvid3=BUVID3-FROM-SPI'));
     await engine.close();
   });
+
+  test('百度视频完整链路：短链展开、分享页 jsonData 与直链探测', () async {
+    final transport = FakeTransport((request) async {
+      final uri = Uri.parse(request.url);
+      if (uri.host == 'mr.baidu.com' && uri.path == '/r/27QXKgCdnMc') {
+        expect(request.redirect, ParseRedirect.manual);
+        return ParseHttpResponse(
+          status: 302,
+          url: request.url,
+          headers: const {
+            'location': 'https://mbd.baidu.com/newspage/data/videoshare?nid=sv_7559061383644706199&rawFrom=feed_video_landing',
+          },
+          body: '',
+        );
+      }
+      if (uri.host == 'mbd.baidu.com' &&
+          uri.path == '/newspage/data/videoshare') {
+        expect(request.headers['accept'], contains('text/html'));
+        return textResponse(
+          request.url,
+          _baiduPageHtml(_baiduVideoPayload),
+          headers: const {'content-type': 'text/html; charset=utf-8'},
+        );
+      }
+      if (uri.host == 'vd2.bdstatic.com') {
+        expect(request.headers['range'], 'bytes=0-0');
+        return ParseHttpResponse(
+          status: 206,
+          url: request.url,
+          headers: const {
+            'content-range': 'bytes 0-0/920020',
+            'access-control-allow-origin': '*',
+            'content-type': 'video/mp4',
+          },
+          body: '',
+        );
+      }
+      throw StateError('unexpected request: ${request.method} ${request.url}');
+    });
+    final engine = DartParseEngine(transport: transport);
+    final plan = await engine.resolve(
+      '【穿紧身牛仔裤的小姐姐，拍照时显得格外利落好看】https://mr.baidu.com/r/27QXKgCdnMc?f=cp&u=1ffc77545fc5ea51 ￥1.vcd://¥^ZaQ3IDtpO3^% 复制此条消息，打开「百度APP」后直接查看',
+      options: const ParseOptions(
+        maxHeight: 1080,
+        fileNameTemplate: {'video': '{platform}_{title}'},
+      ),
+    );
+    expect(plan.platform, 'baidu');
+    expect(plan.kind, MediaPlanKind.video);
+    expect(plan.format, 'progressive');
+    expect(plan.requiresMerge, false);
+    expect(plan.assets.length, 2);
+    final video = plan.assets.first;
+    expect(video.role, MediaAssetRole.video);
+    expect(video.label, '1080×1920');
+    expect(video.width, 1080);
+    expect(video.height, 1920);
+    expect(
+      video.url,
+      'https://vd2.bdstatic.com/mda-smc61094zrmcdzby/1080p/h264_cae/1797135323140910251/mda-smc61094zrmcdzby.mp4?v_from_s=bdapp-resbox-hnb',
+    );
+    expect(video.fetchUrl, video.url);
+    expect(video.size, 920020);
+    expect(video.headers, isEmpty);
+    expect(video.hasAudio, true);
+    expect(video.fileName, startsWith('百度_穿紧身牛仔裤的小姐姐'));
+    expect(video.fileName, endsWith('.mp4'));
+    final audio = plan.assets.last;
+    expect(audio.role, MediaAssetRole.audio);
+    expect(audio.url, isNull);
+    expect(audio.extractFromIndex, 0);
+    expect(audio.unavailableReason, isNull);
+    expect(audio.fileName, endsWith('_音频.m4a'));
+    await engine.close();
+  });
+
+  test('百度动态图文完整链路：短链展开、无水印原图与备份 CORS 地址', () async {
+    final transport = FakeTransport((request) async {
+      final uri = Uri.parse(request.url);
+      if (uri.host == 'mr.baidu.com' && uri.path == '/r/27QXR9NnKlW') {
+        return ParseHttpResponse(
+          status: 302,
+          url: request.url,
+          headers: const {
+            'location': 'https://mbd.baidu.com/newspage/data/dtlandingshare?sourceFrom=dt_landing&nid=dt_5103763347339224743',
+          },
+          body: '',
+        );
+      }
+      if (uri.host == 'mbd.baidu.com' &&
+          uri.path == '/newspage/data/dtlandingshare') {
+        return textResponse(
+          request.url,
+          _baiduPageHtml(_baiduDtPayload),
+          headers: const {'content-type': 'text/html; charset=utf-8'},
+        );
+      }
+      if (uri.host == 'pic.rmb.bdstatic.com') {
+        return ParseHttpResponse(
+          status: 206,
+          url: request.url,
+          headers: const {
+            'content-range': 'bytes 0-0/194994',
+            'content-type': 'image/jpeg',
+          },
+          body: '',
+        );
+      }
+      throw StateError('unexpected request: ${request.method} ${request.url}');
+    });
+    final engine = DartParseEngine(transport: transport);
+    final plan = await engine.resolve(
+      '【邳州一中校服美女火了！】https://mr.baidu.com/r/27QXR9NnKlW?f=cp&u=5f77a06dfda8f024 复制此条消息',
+      options: const ParseOptions(
+        fileNameTemplate: {'images': '{platform}_{title}_{index}'},
+      ),
+    );
+    expect(plan.platform, 'baidu');
+    expect(plan.kind, MediaPlanKind.images);
+    expect(plan.format, 'image');
+    expect(plan.assets, hasLength(1));
+    final image = plan.assets.single;
+    expect(image.role, MediaAssetRole.image);
+    expect(image.label, '1080×1360');
+    expect(image.width, 1080);
+    expect(image.height, 1360);
+    expect(image.url, 'https://pic.rmb.bdstatic.com/bjh/a.jpeg');
+    expect(image.fetchUrl, isNull);
+    expect(image.backupUrls, [
+      'https://pics0.baidu.com/feed/a.jpeg@f_auto,h_1360,s_0,w_1080?token=abc',
+    ]);
+    expect(image.size, 194994);
+    expect(image.headers, isEmpty);
+    expect(image.fileName, startsWith('百度_邳州一中'));
+    expect(image.fileName, endsWith('_1.jpg'));
+    expect(plan.cover, image.url);
+    await engine.close();
+  });
 }
+
+String _baiduPageHtml(Object payload) =>
+    '<html><script>window.jsonData = ${jsonEncode(payload)};</script></html>';
+
+const _baiduVideoPayload = {
+  'errno': '0',
+  'data': {
+    'id': '7559061383644706199',
+    'nid': 'sv_7559061383644706199',
+    'title': '穿紧身牛仔裤的小姐姐，拍照时显得格外利落好看',
+    'videoWidth': '540',
+    'videoHeight': '960',
+    'videoInfo': {
+      'posterImage': 'http://vd3.bdstatic.com/cover.jpg@f_auto',
+      'title': '穿紧身牛仔裤的小姐姐，拍照时显得格外利落好看',
+      'vid': '7559061383644706199',
+      'duration': '10',
+      'play_url':
+          'https://vd2.bdstatic.com/mda/540p.mp4?v_from_s=bdapp-resbox-hnb',
+      'width': '540',
+      'height': '960',
+      'clarityArr': [
+        {
+          'key': '1080p',
+          'url': 'http://vd2.bdstatic.com/mda-smc61094zrmcdzby/1080p/h264_cae/1797135323140910251/mda-smc61094zrmcdzby.mp4?v_from_s=bdapp-resbox-hnb',
+          'videoSize': 0.9,
+          'vodVideoHW': '1920\$\$1080',
+        },
+      ],
+    },
+    'author': {'name': '笔筒山', 'publish_time': 1797135313},
+  },
+};
+
+const _baiduDtPayload = {
+  'data': {
+    'nid': 'dt_5103763347339224743',
+    'author': {'name': '热点点滴说', 'publish_time': 1797374030},
+    'content': {
+      'dt': {
+        'title': [
+          {'type': 'text', 'content': '邳州一中校服美女火了！这才是青春该有的样子'},
+        ],
+        'image_items': [
+          {
+            'image_url': 'https://pics0.baidu.com/feed/a.jpeg@f_auto,h_1360,s_0,w_1080?token=abc',
+            'hd_image_url': 'https://pic.rmb.bdstatic.com/bjh/a.jpeg?x-bce-process=image/watermark,text_abc',
+            'w_h_rate': 0.794,
+            'original': {
+              'width': 1080,
+              'height': 1360,
+              'size': 194994,
+              'url': 'http://pic.rmb.bdstatic.com/bjh/a.jpeg?x-bce-process=image/watermark,text_abc',
+            },
+          },
+        ],
+      },
+    },
+  },
+};

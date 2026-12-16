@@ -4,7 +4,7 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ## 当前状态
 
-- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 三平台解析器、选择下载项、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、解析设置、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与 `.tooltheme` / 主题色覆盖、可插拔 UI 动画与自定义预设、账号资料 / 密码 / 书签与 Cookie 同步、固定签名 APK。
+- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 四平台解析器（抖音 / 快手 / B 站 / 百度）、选择下载项、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、解析设置、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与 `.tooltheme` / 主题色覆盖、可插拔 UI 动画与自定义预设、账号资料 / 密码 / 书签与 Cookie 同步、固定签名 APK。
 - 待做：真机回归、删除账号与级联清理；iOS / Web 在 Phase 6 / 7。完整能力与阶段见 `docs/plan.md`、`docs/architecture.md`、`docs/capabilities.md`。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 冻结、只做发版级修复；`apps/services` 仍是现役解析后端。
 
@@ -93,7 +93,7 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 - **优先 Dart**：UI 布局与交互、路由、状态管理、业务逻辑、数据模型、校验、网络请求 / 缓存 / 序列化、与平台无关的算法和流程编排，以及 Android / iOS / Web 共享的代码。
 - **按需原生（Android Kotlin / Java，iOS Swift / ObjC）**：平台 API（后台服务、通知、传感器、文件与存储、剪贴板、深链等）、系统集成（Widget、App Shortcuts、Share Extension、后台任务等）、硬件 / 厂商能力、只有原生 SDK 的第三方能力、性能敏感边界（音视频编解码、图像处理、加密、大计算量）。统一经 `lib/capabilities/` 的抽象接口 + 插件 / Platform Channel / FFI 接入，平台差异仍然只能出现在能力层。
 - **插件优先**：按上面的依赖体积规则评估；维护良好的成熟插件直接用，不手写 Kotlin / Swift，也不在 Dart 里重造平台能力。Web 的平台差异用条件导入 / `dart:js_interop`；当前 Flutter Web 只走同源 `/api/direct`，不加载本地解析器。
-- **不教条化**：稳定的轻量 JS / 跨端逻辑如果桥接成本明显更低可以桥接，但本项目已经将三平台解析器迁为 Dart，并明确禁止本地 JS 引擎和 WebView；高频、大数据不要走 MethodChannel，必要时用 FFI、原生实现或放到后端。
+- **不教条化**：稳定的轻量 JS / 跨端逻辑如果桥接成本明显更低可以桥接，但本项目已经将平台解析器（现覆盖抖音 / 快手 / B 站 / 百度）迁为 Dart，并明确禁止本地 JS 引擎和 WebView；高频、大数据不要走 MethodChannel，必要时用 FFI、原生实现或放到后端。
 
 ## 结构
 
@@ -109,7 +109,7 @@ lib/
     slots/         # AppSlot / AppUiSlots
   features/        # media / bookmarks / json / settings / themes（禁止平台判断）
   capabilities/    # download / merge / notify / vault / files / parse / probe / sync
-                    # parse/src 下是纯 Dart 的三平台解析器与命名 / 计划映射
+                    # parse/src 下是纯 Dart 的四平台解析器与命名 / 计划映射
 third_party/
   ffmpeg/          # ffmpeg：版本 / 组件配置 / 构建 / 产物（README 为唯一说明）
 assets/

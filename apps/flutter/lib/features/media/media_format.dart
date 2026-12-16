@@ -5,6 +5,7 @@ String platformLabel(String platform) => switch (platform) {
   'douyin' => '抖音',
   'kuaishou' => '快手',
   'bilibili' => 'B 站',
+  'baidu' => '百度',
   _ => platform.isEmpty ? '未知平台' : platform,
 };
 

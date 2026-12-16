@@ -15,6 +15,7 @@ export function resolutionOf(label: string): string {
 export function platformLabel(platform: string): string {
   if (platform === 'kuaishou') return '快手'
   if (platform === 'bilibili') return 'B站'
+  if (platform === 'baidu') return '百度'
   return '抖音'
 }
 
