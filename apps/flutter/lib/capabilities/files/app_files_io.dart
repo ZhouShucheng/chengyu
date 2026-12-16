@@ -17,7 +17,12 @@ import 'binary_files.dart';
 /// 环境不允许直写时自动回退到应用私有目录 + MediaStore 复制。
 const MethodChannel _channel = MethodChannel('toolbox/files');
 
-class IoAppFiles implements AppFiles, BinaryAppFiles, DownloadStorage {
+class IoAppFiles
+    implements
+        AppFiles,
+        BinaryAppFiles,
+        DownloadStorage,
+        FolderDownloadStorage {
   String? _support;
   String? _publicRoot;
   bool _accessRequested = false;
@@ -148,6 +153,136 @@ class IoAppFiles implements AppFiles, BinaryAppFiles, DownloadStorage {
       }
     }
     return _nativeSave(sourcePath, fileName, normalized);
+  }
+
+  String? _safeFolderName(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty || trimmed == '.' || trimmed == '..') return null;
+    final cleaned = trimmed
+        .replaceAll(RegExp(r'[\x00-\x1f\x7f/\\]+'), ' ')
+        .trim();
+    if (cleaned.isEmpty || cleaned == '.' || cleaned == '..') return null;
+    return cleaned;
+  }
+
+  @override
+  Future<String?> publishFolder({
+    required String folder,
+    required String folderName,
+    required List<FolderDownloadFile> files,
+  }) async {
+    if (files.isEmpty) return null;
+    final normalized = normalizeDownloadFolder(folder);
+    final safeName = _safeFolderName(folderName);
+    if (safeName == null) return null;
+    final entries = <({File source, String name})>[];
+    for (final item in files) {
+      final name = _safeDownloadName(item.fileName);
+      if (name == null) return null;
+      entries.add((source: File(item.path), name: name));
+    }
+
+    final root = await _publicDownloadsRoot();
+    if (root != null) {
+      final base = normalized.isEmpty ? root : '$root/$normalized';
+      final saved = await _publishFolderDirect(
+        base,
+        normalized,
+        safeName,
+        entries,
+      );
+      if (saved != null) return saved;
+    }
+    return _nativeSaveFolder(normalized, safeName, entries);
+  }
+
+  Future<String?> _publishFolderDirect(
+    String base,
+    String normalized,
+    String folderName,
+    List<({File source, String name})> entries,
+  ) async {
+    final prefix = displayPath(normalized);
+    for (var index = 0; index < 1000; index += 1) {
+      final candidate = index == 0 ? folderName : '$folderName ($index)';
+      final dir = Directory('$base/$candidate');
+      try {
+        if (await dir.exists()) continue;
+        await dir.create(recursive: true);
+      } catch (_) {
+        return null;
+      }
+      final published = <({File source, File target, bool moved})>[];
+      try {
+        for (final entry in entries) {
+          if (!await entry.source.exists()) {
+            throw StateError('源文件不存在');
+          }
+          final target = File('${dir.path}/${entry.name}');
+          var moved = true;
+          try {
+            await entry.source.rename(target.path);
+          } catch (_) {
+            moved = false;
+            await entry.source.copy(target.path);
+          }
+          published.add((source: entry.source, target: target, moved: moved));
+        }
+        return '$prefix$candidate';
+      } catch (_) {
+        for (final item in published.reversed) {
+          try {
+            if (item.moved && await item.target.exists()) {
+              await item.target.rename(item.source.path);
+            } else {
+              await _deleteIfExists(item.target);
+            }
+          } catch (_) {
+            // 回滚失败时尽量保留源文件，交由调用方逐个保存兜底
+          }
+        }
+        try {
+          if (await dir.exists()) await dir.delete(recursive: true);
+        } catch (_) {
+          // 清理失败不影响兜底保存
+        }
+        return null;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _deleteIfExists(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // 清理失败不阻断兜底保存
+    }
+  }
+
+  Future<String?> _nativeSaveFolder(
+    String folder,
+    String folderName,
+    List<({File source, String name})> entries,
+  ) async {
+    try {
+      final saved = await _channel.invokeMethod<String>(
+        'saveFolderToDownloads',
+        {
+          'folder': folder,
+          'folderName': folderName,
+          'files': [
+            for (final entry in entries)
+              {'path': entry.source.path, 'fileName': entry.name},
+          ],
+        },
+      );
+      return saved != null && saved.isNotEmpty ? saved : null;
+    } on MissingPluginException {
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

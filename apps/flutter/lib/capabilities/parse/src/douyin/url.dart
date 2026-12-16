@@ -44,6 +44,7 @@ const List<String> _mediaSuffixes = [
   '.ixigua.com',
   '.bytecdn.cn',
   '.bdcgslb.com',
+  '.zjcdn.com',
 ];
 
 bool isDouyinMediaHost(String hostname) {

@@ -115,11 +115,11 @@ String assetSummary(MediaAsset asset, {String? note}) {
   return parts.join(' · ');
 }
 
-/// 超过 2 个下载项时打包成一个 ZIP。
-bool shouldZip(int itemCount) => itemCount > 2;
+/// 超过 2 个下载项时放进下载目录里的同名文件夹。
+bool shouldSaveAsFolder(int itemCount) => itemCount > 2;
 
-/// ZIP 文件名的主体：图文用服务端给的 `archiveBase`，其余用标题。
-String zipFileBase(MediaPlan plan) =>
+/// 同名文件夹 / 打包目录的主体：图文用服务端给的 `archiveBase`，其余用标题。
+String bundleFolderBase(MediaPlan plan) =>
     safeFileBase(plan.archiveBase ?? plan.title);
 
 bool _isDimensionLabel(String label) => RegExp(r'^\d+×\d+$').hasMatch(label);

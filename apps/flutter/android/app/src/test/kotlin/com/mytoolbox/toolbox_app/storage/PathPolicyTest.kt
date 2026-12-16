@@ -33,6 +33,19 @@ class PathPolicyTest {
     }
 
     @Test
+    fun normalizeDownloadFolderNameRejectsTraversalAndSeparators() {
+        assertEquals("作品", PathPolicy.normalizeDownloadFolderName(" 作品 "))
+        assertEquals("作品 (1)", PathPolicy.normalizeDownloadFolderName("作品 (1)"))
+        assertNull(PathPolicy.normalizeDownloadFolderName(null))
+        assertNull(PathPolicy.normalizeDownloadFolderName("   "))
+        assertNull(PathPolicy.normalizeDownloadFolderName("."))
+        assertNull(PathPolicy.normalizeDownloadFolderName(".."))
+        assertNull(PathPolicy.normalizeDownloadFolderName("a/b"))
+        assertNull(PathPolicy.normalizeDownloadFolderName("a\\b"))
+        assertNull(PathPolicy.normalizeDownloadFolderName("a\u0000b"))
+    }
+
+    @Test
     fun publicTaskWorkRequiresHiddenTaskDirectoryUnderPublicDownloads() {
         val downloads = "/storage/emulated/0/Download"
         assertTrue(PathPolicy.isPublicTaskWork("$downloads/.tbx-1", downloads))

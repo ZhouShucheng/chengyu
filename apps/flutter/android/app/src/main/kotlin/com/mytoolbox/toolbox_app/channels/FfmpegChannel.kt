@@ -9,6 +9,8 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.Timer
+import java.util.TimerTask
 
 /** `toolbox/ffmpeg`：执行 nativeLibraryDir 里的 ffmpeg（合流 / 抽轨 / 版本检查）。 */
 class FfmpegChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
@@ -67,16 +69,30 @@ class FfmpegChannel(private val activity: Activity) : MethodChannel.MethodCallHa
             throw IllegalStateException("ffmpeg 不可执行：${binary.absolutePath}")
         }
         for (arg in args) {
-            if (!arg.startsWith("/")) continue
-            val canonical = File(arg).canonicalPath
-            if (!isAllowedPath(canonical)) {
-                throw SecurityException("不允许的路径")
+            if (arg.startsWith("/")) {
+                val canonical = File(arg).canonicalPath
+                if (!isAllowedPath(canonical)) {
+                    throw SecurityException("不允许的路径")
+                }
+                continue
+            }
+            if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(arg)) {
+                throw SecurityException("不允许的协议")
             }
         }
         val command = ArrayList<String>(args.size + 1)
         command.add(binary.absolutePath)
         command.addAll(args)
         val process = ProcessBuilder(command).redirectErrorStream(true).start()
+        val watchdog = Timer(true)
+        watchdog.schedule(
+            object : TimerTask() {
+                override fun run() {
+                    process.destroy()
+                }
+            },
+            MAX_RUN_MS,
+        )
         val output = StringBuilder()
         try {
             process.inputStream.bufferedReader().use { reader ->
@@ -95,6 +111,7 @@ class FfmpegChannel(private val activity: Activity) : MethodChannel.MethodCallHa
             val code = process.waitFor()
             return mapOf("code" to code, "output" to output.toString().takeLast(4000))
         } finally {
+            watchdog.cancel()
             process.destroy()
         }
     }
@@ -106,5 +123,6 @@ class FfmpegChannel(private val activity: Activity) : MethodChannel.MethodCallHa
         const val ARG_ARGS = "args"
 
         private const val MAX_OUTPUT_CHARS = 64 * 1024
+        private const val MAX_RUN_MS = 10 * 60 * 1000L
     }
 }

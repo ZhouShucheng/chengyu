@@ -99,3 +99,16 @@ test('host 解析', () => {
   assert.equal(hostOf('https://api.example.com/parse'), 'api.example.com')
   assert.equal(hostOf('not a url'), null)
 })
+
+test('环境变量只配置 URL 时不会复用文件里的 API 密钥', () => {
+  const restore = rememberEnv(['THIRD_PARTY_API_URL', 'THIRD_PARTY_API_KEY', 'THIRD_PARTY_ENABLED'])
+  try {
+    process.env.THIRD_PARTY_API_URL = 'https://api.example.com/parse'
+    delete process.env.THIRD_PARTY_API_KEY
+    delete process.env.THIRD_PARTY_ENABLED
+    assert.equal(getThirdPartyConfig(), null)
+    assert.equal(listThirdParty().configured, false)
+  } finally {
+    restore()
+  }
+})

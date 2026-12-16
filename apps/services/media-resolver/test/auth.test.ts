@@ -242,6 +242,65 @@ test('账号资料可保存，修改邮箱需要当前密码，改密后旧密�
   assert.equal(newPassword.statusCode, 200)
 })
 
+test('改密后其他旧会话失效，当前会话保留', async () => {
+  const registration = await register('sessions@example.com', 'invite-two')
+  assert.equal(registration.statusCode, 200)
+  const login = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: 'sessions@example.com', password: 'password123' }
+  })
+  const otherToken = login.json().token as string
+  assert.ok(otherToken)
+  const currentToken = registration.json.token as string
+
+  const changed = await app.inject({
+    method: 'POST',
+    url: '/api/auth/password',
+    headers: { authorization: `Bearer ${currentToken}` },
+    payload: { currentPassword: 'password123', newPassword: 'new-password-789' }
+  })
+  assert.equal(changed.statusCode, 204)
+
+  const otherMe = await app.inject({
+    method: 'GET',
+    url: '/api/auth/me',
+    headers: { authorization: `Bearer ${otherToken}` }
+  })
+  assert.equal(otherMe.statusCode, 401)
+  const currentMe = await app.inject({
+    method: 'GET',
+    url: '/api/auth/me',
+    headers: { authorization: `Bearer ${currentToken}` }
+  })
+  assert.equal(currentMe.statusCode, 200)
+})
+
+test('账号会话不能访问本机凭据 / 第三方配置 / 服务端下载接口', async () => {
+  const login = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: 'first@example.com', password: 'password123' }
+  })
+  const cookie = cookieOf(login)
+  for (const request of [
+    { method: 'GET' as const, url: '/api/credentials' },
+    { method: 'GET' as const, url: '/api/third-party' },
+    { method: 'POST' as const, url: '/api/resolve', payload: { text: 'https://v.douyin.com/x/' } },
+    { method: 'GET' as const, url: '/api/jobs/nope' }
+  ]) {
+    const response = await app.inject({ ...request, headers: { cookie } })
+    assert.equal(response.statusCode, 403, `${request.method} ${request.url}`)
+  }
+
+  const machine = await app.inject({
+    method: 'GET',
+    url: '/api/credentials',
+    headers: { authorization: 'Bearer machine-token' }
+  })
+  assert.equal(machine.statusCode, 200)
+})
+
 test('/api/config 公开，业务接口需要登录或机器 Token', async () => {
   const config = await app.inject({ method: 'GET', url: '/api/config' })
   assert.equal(config.statusCode, 200)

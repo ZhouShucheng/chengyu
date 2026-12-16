@@ -94,11 +94,15 @@ function decodeEntities(input: string): string {
     if (lower === 'nbsp') return ' '
     if (lower.startsWith('#x')) {
       const parsed = Number.parseInt(lower.slice(2), 16)
-      return Number.isFinite(parsed) ? String.fromCodePoint(parsed) : match
+      return Number.isFinite(parsed) && parsed >= 0 && parsed <= 0x10ffff
+        ? String.fromCodePoint(parsed)
+        : match
     }
     if (lower.startsWith('#')) {
       const parsed = Number.parseInt(lower.slice(1), 10)
-      return Number.isFinite(parsed) ? String.fromCodePoint(parsed) : match
+      return Number.isFinite(parsed) && parsed >= 0 && parsed <= 0x10ffff
+        ? String.fromCodePoint(parsed)
+        : match
     }
     return match
   })

@@ -10,6 +10,7 @@ void main() {
   late Directory temp;
   late int nativeCopies;
   late List<Map<Object?, Object?>> nativeArgs;
+  late List<Map<Object?, Object?>> nativeFolderCalls;
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const channel = MethodChannel('toolbox/files');
@@ -18,6 +19,7 @@ void main() {
     temp = Directory.systemTemp.createTempSync('toolbox-direct-');
     nativeCopies = 0;
     nativeArgs = [];
+    nativeFolderCalls = [];
   });
 
   tearDown(() {
@@ -34,6 +36,15 @@ void main() {
         nativeArgs.add(args.cast<Object?, Object?>());
         final folder = args['folder'] as String?;
         final name = args['fileName'];
+        return folder == null || folder.isEmpty
+            ? 'Download/$name'
+            : 'Download/$folder/$name';
+      }
+      if (call.method == 'saveFolderToDownloads') {
+        final args = (call.arguments as Map).cast<Object?, Object?>();
+        nativeFolderCalls.add(args);
+        final folder = args['folder'] as String?;
+        final name = args['folderName'];
         return folder == null || folder.isEmpty
             ? 'Download/$name'
             : 'Download/$folder/$name';
@@ -118,6 +129,88 @@ void main() {
     expect(saved, 'Download/我的视频/video.mp4');
     expect(nativeCopies, 1);
     expect(nativeArgs.single['folder'], '我的视频');
+  });
+
+  test('多个成品直接改名放进下载目录里的同名文件夹', () async {
+    mockChannel(publicDir: temp.path);
+    final files = createAppFiles();
+    final access = files as DownloadStorage;
+    final folders = files as FolderDownloadStorage;
+    final work = await access.prepareWorkspace('工具箱');
+    final video = File('$work/.tbx-t1/0-video.mp4')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('video-bytes');
+    final image = File('$work/.tbx-t1/1-image.jpg')
+      ..writeAsStringSync('image-bytes');
+
+    final saved = await folders.publishFolder(
+      folder: '工具箱',
+      folderName: '作品',
+      files: [
+        FolderDownloadFile(path: video.path, fileName: '作品.mp4'),
+        FolderDownloadFile(path: image.path, fileName: '作品_封面.jpg'),
+      ],
+    );
+
+    expect(saved, 'Download/工具箱/作品');
+    expect(
+      File('${temp.path}/工具箱/作品/作品.mp4').readAsStringSync(),
+      'video-bytes',
+    );
+    expect(
+      File('${temp.path}/工具箱/作品/作品_封面.jpg').readAsStringSync(),
+      'image-bytes',
+    );
+    expect(video.existsSync(), isFalse);
+    expect(image.existsSync(), isFalse);
+    expect(nativeFolderCalls, isEmpty);
+
+    final again = File('$work/.tbx-t2/0-video.mp4')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('new');
+    final second = await folders.publishFolder(
+      folder: '工具箱',
+      folderName: '作品',
+      files: [FolderDownloadFile(path: again.path, fileName: '作品.mp4')],
+    );
+    expect(second, 'Download/工具箱/作品 (1)');
+    expect(
+      File('${temp.path}/工具箱/作品/作品.mp4').readAsStringSync(),
+      'video-bytes',
+    );
+    expect(File('${temp.path}/工具箱/作品 (1)/作品.mp4').readAsStringSync(), 'new');
+  });
+
+  test('无法直接建文件夹时回退原生把多个成品保存到同名文件夹', () async {
+    mockChannel(publicDir: null);
+    final files = createAppFiles();
+    final folders = files as FolderDownloadStorage;
+    final privateRoot = Directory.systemTemp.createTempSync('toolbox-private-');
+    addTearDown(() {
+      if (privateRoot.existsSync()) privateRoot.deleteSync(recursive: true);
+    });
+    final video = File('${privateRoot.path}/0-video.mp4')
+      ..writeAsStringSync('v');
+    final audio = File('${privateRoot.path}/1-audio.m4a')
+      ..writeAsStringSync('a');
+
+    final saved = await folders.publishFolder(
+      folder: '工具箱',
+      folderName: '作品',
+      files: [
+        FolderDownloadFile(path: video.path, fileName: '视频.mp4'),
+        FolderDownloadFile(path: audio.path, fileName: '音频.m4a'),
+      ],
+    );
+
+    expect(saved, 'Download/工具箱/作品');
+    expect(nativeFolderCalls, hasLength(1));
+    final args = nativeFolderCalls.single;
+    expect(args['folder'], '工具箱');
+    expect(args['folderName'], '作品');
+    final rawFiles = args['files'] as List;
+    expect(rawFiles, hasLength(2));
+    expect((rawFiles[0] as Map)['fileName'], '视频.mp4');
   });
 
   test('清理任务工作目录与启动孤儿目录', () async {

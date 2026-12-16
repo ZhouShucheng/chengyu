@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'sync_types.dart';
 
@@ -9,6 +10,7 @@ class HttpSyncApi implements SyncApi {
   const HttpSyncApi();
 
   static const _timeout = Duration(seconds: 30);
+  static const _maxResponseBytes = 4 * 1024 * 1024;
 
   @override
   Future<SyncSession> register({
@@ -209,10 +211,16 @@ class HttpSyncApi implements SyncApi {
     final uri = Uri.tryParse(
       root.endsWith('/') ? '$root${path.substring(1)}' : '$root$path',
     );
-    if (uri == null || !uri.isScheme('http') && !uri.isScheme('https')) {
+    if (uri == null || (!uri.isScheme('http') && !uri.isScheme('https'))) {
       throw const SyncFailure(
         code: 'BAD_CONFIG',
         message: '服务地址必须是 http(s) 链接',
+      );
+    }
+    if (uri.isScheme('http') && !_isLoopbackHost(uri.host)) {
+      throw const SyncFailure(
+        code: 'BAD_CONFIG',
+        message: '服务地址必须使用 https（仅本机调试允许 http）',
       );
     }
     final client = HttpClient()
@@ -227,8 +235,16 @@ class HttpSyncApi implements SyncApi {
       if (token != null && token.isNotEmpty) {
         request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       }
+      request.followRedirects = false;
       final response = await request.close().timeout(_timeout);
-      final text = await response.transform(utf8.decoder).join();
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in response.timeout(_timeout)) {
+        bytes.add(chunk);
+        if (bytes.length > _maxResponseBytes) {
+          throw const SyncFailure(code: 'BAD_RESPONSE', message: '服务响应内容过大');
+        }
+      }
+      final text = utf8.decode(bytes.takeBytes(), allowMalformed: true);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         if (text.trim().isEmpty) return const {};
         final decoded = jsonDecode(text);
@@ -252,6 +268,14 @@ class HttpSyncApi implements SyncApi {
     } finally {
       client.close(force: true);
     }
+  }
+
+  static bool _isLoopbackHost(String host) {
+    final value = host.toLowerCase();
+    return value == 'localhost' ||
+        value == '127.0.0.1' ||
+        value == '::1' ||
+        value == '[::1]';
   }
 
   SyncFailure _failure(int status, String text) {

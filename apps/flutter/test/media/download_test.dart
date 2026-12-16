@@ -305,4 +305,77 @@ void main() {
     expect(File('$target.part').existsSync(), isTrue);
     expect(File(target).existsSync(), isFalse);
   });
+
+  test('403 错误页不会被当成媒体文件保存', () async {
+    final errorServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    errorServer.listen((request) async {
+      try {
+        request.response.statusCode = HttpStatus.forbidden;
+        request.response.headers.contentType = ContentType.html;
+        request.response.write('<html>forbidden</html>');
+        await request.response.close();
+      } catch (_) {
+        // 客户端关闭连接
+      }
+    });
+    final target = '${temp.path}/forbidden.mp4';
+    try {
+      await expectLater(
+        const IoDownloader().download(
+          DownloadRequest(
+            url: 'http://127.0.0.1:${errorServer.port}/error',
+            targetPath: target,
+            connections: 1,
+          ),
+        ),
+        throwsA(
+          isA<DownloadFailure>().having(
+            (error) => error.code,
+            'code',
+            'URL_EXPIRED',
+          ),
+        ),
+      );
+      expect(File(target).existsSync(), isFalse);
+    } finally {
+      await errorServer.close(force: true);
+    }
+  });
+
+  test('响应体卡住时按超时失败，不会一直等待', () async {
+    final stallServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    stallServer.listen((request) async {
+      try {
+        request.response.statusCode = HttpStatus.ok;
+        request.response.headers.contentType = ContentType('video', 'mp4');
+        request.response.contentLength = 100000;
+        request.response.add(List<int>.filled(1024, 1));
+        await request.response.flush();
+      } catch (_) {
+        // 客户端超时断开
+      }
+    });
+    final target = '${temp.path}/stalled.mp4';
+    try {
+      final watch = Stopwatch()..start();
+      await expectLater(
+        const IoDownloader(
+          chunkTimeout: Duration(milliseconds: 250),
+          probeTimeout: Duration(seconds: 2),
+        ).download(
+          DownloadRequest(
+            url: 'http://127.0.0.1:${stallServer.port}/stalled',
+            targetPath: target,
+            expectedSize: 100000,
+            connections: 1,
+          ),
+        ),
+        throwsA(isA<DownloadFailure>()),
+      );
+      expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+      expect(File(target).existsSync(), isFalse);
+    } finally {
+      await stallServer.close(force: true);
+    }
+  });
 }

@@ -10,6 +10,9 @@ export const bilibiliParser: PlatformParser = {
     return matchBilibiliInput(input)
   },
   async resolve(input, signal, options: ResolveOptions | undefined, host: MediaHost) {
-    return resolveBilibili(input, signal, options ?? {}, host)
+    const settings = options ?? {}
+    const timeoutMs = settings.direct ? host.directTimeoutMs : host.resolveTimeoutMs
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+    return resolveBilibili(input, timeout, settings, host)
   }
 }

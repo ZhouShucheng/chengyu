@@ -97,11 +97,15 @@ String _decodeEntities(String input) {
       if (code == 'nbsp') return ' ';
       if (code.startsWith('#x')) {
         final parsed = int.tryParse(code.substring(2), radix: 16);
-        return parsed == null ? match.group(0)! : String.fromCharCode(parsed);
+        return parsed == null || parsed < 0 || parsed > 0x10ffff
+            ? match.group(0)!
+            : String.fromCharCode(parsed);
       }
       if (code.startsWith('#')) {
         final parsed = int.tryParse(code.substring(1));
-        return parsed == null ? match.group(0)! : String.fromCharCode(parsed);
+        return parsed == null || parsed < 0 || parsed > 0x10ffff
+            ? match.group(0)!
+            : String.fromCharCode(parsed);
       }
       return match.group(0)!;
     },

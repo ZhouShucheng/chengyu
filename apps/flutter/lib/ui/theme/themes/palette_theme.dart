@@ -211,7 +211,7 @@ class ThemePalette {
     try {
       final id = '${raw['id'] ?? ''}'.trim();
       final name = '${raw['name'] ?? ''}'.trim();
-      if (id.isEmpty || name.isEmpty) return null;
+      if (id.isEmpty || id == '.' || id == '..' || name.isEmpty) return null;
       final font = '${raw['font'] ?? ''}'.trim();
       final familyText =
           '${raw['family'] ?? base?.family ?? (font.isNotEmpty ? id : 'FusionPixel')}'

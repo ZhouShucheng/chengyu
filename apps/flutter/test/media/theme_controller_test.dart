@@ -989,6 +989,55 @@ void main() {
     controller.dispose();
   });
 
+  test('恶意主题 id 不会逃出主题目录，也不能删除应用数据', () async {
+    final files = _MemoryFiles();
+    files.files['/tmp/themes/bookmarks.json'] = 'keep';
+    final controller = ThemeController(files: files);
+    await controller.init();
+    for (final badId in ['.', '..']) {
+      final result = await controller.installJson(
+        jsonEncode({..._paletteJson, 'id': badId, 'name': '恶意主题'}),
+      );
+      expect(result.success, isFalse, reason: 'id=$badId');
+    }
+    expect(files.files['/tmp/themes/bookmarks.json'], 'keep');
+    expect(controller.themes, hasLength(4));
+
+    final badPalette = {..._paletteJson, 'id': '..', 'name': '恶意主题包'};
+    files.byteFiles['/tmp/themes/themes/...tooltheme'] = _zip({
+      'theme.json': utf8.encode(jsonEncode(badPalette)),
+    });
+    final reloaded = ThemeController(files: files);
+    await reloaded.init();
+    expect(reloaded.themes, hasLength(4));
+    expect(files.files['/tmp/themes/bookmarks.json'], 'keep');
+    controller.dispose();
+    reloaded.dispose();
+  });
+
+  test('主题包条目数超过上限会被拒绝', () async {
+    final files = _MemoryFiles();
+    final archive = Archive()
+      ..addFile(
+        ArchiveFile(
+          'theme.json',
+          utf8.encode(jsonEncode(_paletteJson)).length,
+          utf8.encode(jsonEncode(_paletteJson)),
+        ),
+      );
+    for (var i = 0; i < 64; i += 1) {
+      archive.addFile(ArchiveFile('extra/$i.txt', 1, [0x61]));
+    }
+    final controller = ThemeController(files: files);
+    await controller.init();
+    final result = await controller.installBytes(
+      ZipEncoder().encode(archive) ?? const [],
+    );
+    expect(result.success, isFalse);
+    expect(controller.themes, hasLength(4));
+    controller.dispose();
+  });
+
   test('主题包可选 colors.icon 可导入导出', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);

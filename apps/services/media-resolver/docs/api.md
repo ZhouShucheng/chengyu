@@ -12,7 +12,7 @@ Token 首次启动生成到 `apps/services/data/token.txt`，权限 `600`。
 
 公开路由：`GET /health`、`GET /api/config`、`POST /api/auth/register`、`POST /api/auth/login`，以及带任务级 `token` 的 `/api/jobs/:id/file` / `/api/jobs/:id/cover`。
 
-云端 `AUTH_ENABLED=1` 时，其余 `/api/*` 接受会话 Cookie（Web）或 Bearer 会话（App）；迁移期仍接受机器 Token。账号与同步接口见 [`docs/accounts-sync.md`](../../../../docs/accounts-sync.md)。
+云端 `AUTH_ENABLED=1` 时，其余 `/api/*` 接受会话 Cookie（Web）或 Bearer 会话（App）；迁移期仍接受机器 Token。`/api/credentials`、`/api/third-party`、`/api/resolve` 与 `/api/jobs/*` 属于本机服务管理接口，只接受机器 Token，账号会话会被拒绝（`403`）。账号与同步接口见 [`docs/accounts-sync.md`](../../../../docs/accounts-sync.md)。
 
 ## GET /health
 
@@ -47,7 +47,7 @@ Token 首次启动生成到 `apps/services/data/token.txt`，权限 `600`。
 
 ## GET /api/credentials
 
-需要 Bearer Token。只返回配置状态，不返回 Cookie 明文。
+需要机器 Bearer Token（账号会话不可访问）。只返回配置状态，不返回 Cookie 明文。
 
 ```json
 {
@@ -77,7 +77,7 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 
 ## GET /api/third-party
 
-需要 Bearer Token。只返回第三方兜底配置状态，不返回 API 密钥明文。
+需要机器 Bearer Token（账号会话不可访问）。只返回第三方兜底配置状态，不返回 API 密钥明文。
 
 ```json
 {

@@ -205,7 +205,24 @@ class IoDownloader implements Downloader {
     final request = await client.getUrl(Uri.parse(url));
     headers.forEach(request.headers.set);
     request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
-    final response = await request.close().timeout(probeTimeout);
+    final response = await request.close().timeout(
+      probeTimeout,
+      onTimeout: () {
+        request.abort();
+        throw TimeoutException('下载探测超时', probeTimeout);
+      },
+    );
+    if (response.statusCode != HttpStatus.ok &&
+        response.statusCode != HttpStatus.partialContent) {
+      final failure = _httpFailure(response.statusCode);
+      await _discardResponse(response);
+      throw failure;
+    }
+    final typeFailure = _contentTypeFailure(response);
+    if (typeFailure != null) {
+      await _discardResponse(response);
+      throw typeFailure;
+    }
 
     final range = response.headers.value(HttpHeaders.contentRangeHeader);
     final total = _totalFromContentRange(range) ?? response.contentLength;
@@ -216,7 +233,7 @@ class IoDownloader implements Downloader {
             .contains('bytes');
 
     // 丢弃探测响应体（最多 1 字节；有些 CDN 会忽略 Range）
-    await response.listen(null).cancel();
+    await _discardResponse(response);
     return _Probe(total: total, supportsRanges: supportsRanges);
   }
 
@@ -242,15 +259,33 @@ class IoDownloader implements Downloader {
         : 1;
 
     if (parts > 1) {
-      await _downloadChunks(
-        client,
-        url,
-        request,
-        total,
-        parts,
-        onProgress: onProgress,
-        cancel: cancel,
-      );
+      try {
+        await _downloadChunks(
+          client,
+          url,
+          request,
+          total,
+          parts,
+          onProgress: onProgress,
+          cancel: cancel,
+        );
+      } on RangeUnavailable {
+        try {
+          await Directory('${request.targetPath}.parts')
+              .delete(recursive: true);
+        } catch (_) {
+          // 清理失败不阻止单流回退
+        }
+        await _downloadSingle(
+          client,
+          url,
+          request,
+          total,
+          supportsRanges: false,
+          onProgress: onProgress,
+          cancel: cancel,
+        );
+      }
     } else {
       await _downloadSingle(
         client,
@@ -265,6 +300,11 @@ class IoDownloader implements Downloader {
 
     final actual = await target.length();
     if (request.expectedSize != null && actual != request.expectedSize) {
+      try {
+        if (await target.exists()) await target.delete();
+      } catch (_) {
+        // 删除错误文件失败时仍抛出大小不符
+      }
       throw DownloadFailure(
         'DOWNLOAD_FAILED',
         '文件大小不符：期望 ${request.expectedSize} 字节，实际 $actual 字节',
@@ -320,13 +360,11 @@ class IoDownloader implements Downloader {
     _report(onProgress, received, total);
 
     Future<void> run(int index) async {
-      cancel?.throwIfCanceled();
       final start = index * partSize;
       final end = math.min(total - 1, start + partSize - 1);
       final expected = end - start + 1;
       final file = File('${dir.path}/part-$index.bin');
       final tmp = File('${file.path}.tmp');
-      if (received[index] == expected) return;
 
       Object? lastError;
       for (var attempt = 0; attempt <= 2; attempt += 1) {
@@ -337,7 +375,6 @@ class IoDownloader implements Downloader {
             _report(onProgress, received, total);
             return;
           }
-
           var offset = 0;
           if (await tmp.exists()) offset = await tmp.length();
           if (offset > expected) {
@@ -350,6 +387,7 @@ class IoDownloader implements Downloader {
             _report(onProgress, received, total);
             return;
           }
+          received[index] = offset;
 
           final request2 = await client.getUrl(Uri.parse(url));
           request.headers.forEach(request2.headers.set);
@@ -357,23 +395,61 @@ class IoDownloader implements Downloader {
             HttpHeaders.rangeHeader,
             'bytes=${start + offset}-$end',
           );
-          final response = await request2.close().timeout(chunkTimeout);
-          if (response.statusCode != HttpStatus.partialContent) {
-            await response.drain();
-            throw const DownloadFailure('DOWNLOAD_FAILED', '分块请求失败：服务器未返回 206');
+          final response = await request2.close().timeout(
+            chunkTimeout,
+            onTimeout: () {
+              request2.abort();
+              throw TimeoutException('分块请求超时', chunkTimeout);
+            },
+          );
+          if (response.statusCode == HttpStatus.ok) {
+            await _discardResponse(response);
+            throw RangeUnavailable();
           }
+          if (response.statusCode != HttpStatus.partialContent) {
+            final failure = _httpFailure(response.statusCode);
+            await _discardResponse(response);
+            throw failure;
+          }
+          final typeFailure = _contentTypeFailure(response);
+          if (typeFailure != null) {
+            await _discardResponse(response);
+            throw typeFailure;
+          }
+          final contentRange = response.headers.value(
+            HttpHeaders.contentRangeHeader,
+          );
+          final parsedRange = _parseContentRange(contentRange);
+          if (parsedRange == null ||
+              parsedRange.start != start + offset ||
+              parsedRange.total != total) {
+            await _discardResponse(response);
+            throw const DownloadFailure('DOWNLOAD_FAILED', '服务器返回的分块范围与请求不符');
+          }
+
           final sink = tmp.openWrite(
             mode: offset > 0 ? FileMode.append : FileMode.write,
           );
           var written = offset;
           try {
-            await for (final chunk in response) {
-              cancel?.throwIfCanceled();
-              sink.add(chunk);
-              written += chunk.length;
-              received[index] = written;
-              _report(onProgress, received, total);
-            }
+            await _pumpResponse(
+              response: response,
+              request: request2,
+              timeout: chunkTimeout,
+              cancel: cancel,
+              onChunk: (chunk) {
+                if (written + chunk.length > expected) {
+                  throw const DownloadFailure(
+                    'DOWNLOAD_FAILED',
+                    '分块响应长度超出请求范围',
+                  );
+                }
+                sink.add(chunk);
+                written += chunk.length;
+                received[index] = written;
+                _report(onProgress, received, total);
+              },
+            );
           } finally {
             await sink.close();
           }
@@ -390,6 +466,7 @@ class IoDownloader implements Downloader {
           if (error is CanceledException) {
             throw DownloadCanceled(paused: error.paused);
           }
+          if (error is RangeUnavailable) rethrow;
           if (attempt < 2) {
             await Future<void>.delayed(
               Duration(milliseconds: 300 * (attempt + 1)),
@@ -428,39 +505,81 @@ class IoDownloader implements Downloader {
     if (start >= total) start = 0;
     if (start > 0 && !supportsRanges) start = 0;
 
-    final httpRequest = await client.getUrl(Uri.parse(url));
-    request.headers.forEach(httpRequest.headers.set);
-    if (start > 0) {
-      httpRequest.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-');
-    }
-    final response = await httpRequest.close().timeout(chunkTimeout);
-
-    final append =
-        start > 0 && response.statusCode == HttpStatus.partialContent;
-    if (!append) start = 0;
-
-    final sink = part.openWrite(
-      mode: append ? FileMode.append : FileMode.write,
-    );
-    var written = start;
-    try {
-      await for (final chunk in response) {
-        cancel?.throwIfCanceled();
-        sink.add(chunk);
-        written += chunk.length;
-        onProgress?.call(written, total);
+    for (var attempt = 0; attempt < 2; attempt += 1) {
+      cancel?.throwIfCanceled();
+      if (attempt > 0) start = 0;
+      final httpRequest = await client.getUrl(Uri.parse(url));
+      request.headers.forEach(httpRequest.headers.set);
+      if (start > 0) {
+        httpRequest.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-');
       }
-    } finally {
-      await sink.close();
-    }
-
-    if (written != total) {
-      throw DownloadFailure(
-        'DOWNLOAD_FAILED',
-        '下载不完整：期望 $total 字节，实际 $written 字节',
+      final response = await httpRequest.close().timeout(
+        chunkTimeout,
+        onTimeout: () {
+          httpRequest.abort();
+          throw TimeoutException('下载请求超时', chunkTimeout);
+        },
       );
+      if (response.statusCode != HttpStatus.ok &&
+          response.statusCode != HttpStatus.partialContent) {
+        final failure = _httpFailure(response.statusCode);
+        await _discardResponse(response);
+        throw failure;
+      }
+      final typeFailure = _contentTypeFailure(response);
+      if (typeFailure != null) {
+        await _discardResponse(response);
+        throw typeFailure;
+      }
+
+      var actualStart = 0;
+      if (response.statusCode == HttpStatus.partialContent) {
+        final parsed = _parseContentRange(
+          response.headers.value(HttpHeaders.contentRangeHeader),
+        );
+        if (parsed == null || parsed.total != total || parsed.start != start) {
+          await _discardResponse(response);
+          if (start > 0 && attempt == 0) continue;
+          throw const DownloadFailure('DOWNLOAD_FAILED', '服务器返回的分段范围与请求不符');
+        }
+        actualStart = parsed.start;
+      }
+      final append = actualStart > 0;
+      start = actualStart;
+
+      final sink = part.openWrite(
+        mode: append ? FileMode.append : FileMode.write,
+      );
+      var written = start;
+      try {
+        await _pumpResponse(
+          response: response,
+          request: httpRequest,
+          timeout: chunkTimeout,
+          cancel: cancel,
+          onChunk: (chunk) {
+            if (written + chunk.length > total) {
+              throw const DownloadFailure('DOWNLOAD_FAILED', '下载内容超过文件大小');
+            }
+            sink.add(chunk);
+            written += chunk.length;
+            onProgress?.call(written, total);
+          },
+        );
+      } finally {
+        await sink.close();
+      }
+
+      if (written != total) {
+        throw DownloadFailure(
+          'DOWNLOAD_FAILED',
+          '下载不完整：期望 $total 字节，实际 $written 字节',
+        );
+      }
+      await part.rename(request.targetPath);
+      return;
     }
-    await part.rename(request.targetPath);
+    throw const DownloadFailure('DOWNLOAD_FAILED', '下载失败');
   }
 
   @override
@@ -472,6 +591,112 @@ class IoDownloader implements Downloader {
     final tmp = File('$targetPath.tmp');
     if (await tmp.exists()) await tmp.delete();
   }
+}
+
+DownloadFailure _httpFailure(int status) {
+  if (status == 401 || status == 403 || status == 404 || status == 410) {
+    return const DownloadFailure('URL_EXPIRED', '下载链接已过期，请重新解析');
+  }
+  if (status == 429) {
+    return const DownloadFailure('RATE_LIMITED', '平台暂时限流，请稍后重试');
+  }
+  return DownloadFailure('DOWNLOAD_FAILED', '下载失败：服务返回 $status');
+}
+
+DownloadFailure? _contentTypeFailure(HttpClientResponse response) {
+  final type = response.headers.contentType?.mimeType.toLowerCase() ?? '';
+  if (type == 'text/html' ||
+      type == 'application/xhtml+xml' ||
+      type == 'application/json' ||
+      type == 'application/xml' ||
+      type == 'text/css' ||
+      type == 'application/javascript') {
+    return const DownloadFailure('URL_EXPIRED', '下载地址返回的不是媒体文件，请重新解析');
+  }
+  return null;
+}
+
+Future<void> _discardResponse(HttpClientResponse response) async {
+  try {
+    await response.listen(null).cancel();
+  } catch (_) {
+    // 丢弃失败不影响主流程
+  }
+}
+
+({int start, int end, int total})? _parseContentRange(String? value) {
+  if (value == null) return null;
+  final match = RegExp(
+    r'^bytes\s+(\d+)-(\d+)/(\d+)$',
+    caseSensitive: false,
+  ).firstMatch(value.trim());
+  if (match == null) return null;
+  final start = int.tryParse(match.group(1)!);
+  final end = int.tryParse(match.group(2)!);
+  final total = int.tryParse(match.group(3)!);
+  if (start == null || end == null || total == null) return null;
+  if (start < 0 || end < start || total <= end) return null;
+  return (start: start, end: end, total: total);
+}
+
+Future<void> _pumpResponse({
+  required HttpClientResponse response,
+  required HttpClientRequest request,
+  required Duration timeout,
+  required CancelToken? cancel,
+  required void Function(List<int> chunk) onChunk,
+}) async {
+  cancel?.throwIfCanceled();
+  var finished = false;
+  final stopped = cancel?.whenStopped.then((_) {
+    if (finished) return;
+    try {
+      request.abort();
+    } catch (_) {
+      // 请求已结束
+    }
+  });
+  unawaited(stopped ?? Future<void>.value());
+  try {
+    final stream = response.timeout(
+      timeout,
+      onTimeout: (sink) {
+        try {
+          request.abort();
+        } catch (_) {
+          // 请求已结束
+        }
+        sink.addError(TimeoutException('下载超时', timeout));
+        sink.close();
+      },
+    );
+    await for (final chunk in stream) {
+      cancel?.throwIfCanceled();
+      onChunk(chunk);
+    }
+  } catch (error, stack) {
+    try {
+      request.abort();
+    } catch (_) {
+      // 请求已结束
+    }
+    final token = cancel;
+    if (token != null) {
+      try {
+        token.throwIfCanceled();
+      } catch (canceled) {
+        Error.throwWithStackTrace(canceled, stack);
+      }
+    }
+    Error.throwWithStackTrace(error, stack);
+  } finally {
+    finished = true;
+  }
+  cancel?.throwIfCanceled();
+}
+
+class RangeUnavailable implements Exception {
+  const RangeUnavailable();
 }
 
 class _ProbedUrl {

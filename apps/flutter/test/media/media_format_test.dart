@@ -232,8 +232,8 @@ void main() {
     expect(defaultSelection(progressive), {0});
   });
 
-  test('超过 2 个下载项才打包', () {
-    expect(shouldZip(2), isFalse);
-    expect(shouldZip(3), isTrue);
+  test('超过 2 个下载项才放进同名文件夹', () {
+    expect(shouldSaveAsFolder(2), isFalse);
+    expect(shouldSaveAsFolder(3), isTrue);
   });
 }

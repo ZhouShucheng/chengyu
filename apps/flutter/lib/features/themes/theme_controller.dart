@@ -752,21 +752,110 @@ class ThemeController extends ChangeNotifier {
     return ZipEncoder().encode(archive) ?? const [];
   }
 
+  static const _maxThemeZipEntries = 64;
+  static const _maxThemeUncompressedBytes = 48 * 1024 * 1024;
+  static const _maxThemeJsonBytes = 2 * 1024 * 1024;
+
+  int? _zipEntryCount(List<int> bytes) {
+    if (bytes.length < 22) return null;
+    final min = bytes.length - 22 - 65535 < 0 ? 0 : bytes.length - 22 - 65535;
+    for (var index = bytes.length - 22; index >= min; index -= 1) {
+      if (bytes[index] != 0x50 ||
+          bytes[index + 1] != 0x4b ||
+          bytes[index + 2] != 0x05 ||
+          bytes[index + 3] != 0x06) {
+        continue;
+      }
+      final disk = bytes[index + 4] | (bytes[index + 5] << 8);
+      final cdDisk = bytes[index + 6] | (bytes[index + 7] << 8);
+      final onDisk = bytes[index + 8] | (bytes[index + 9] << 8);
+      final total = bytes[index + 10] | (bytes[index + 11] << 8);
+      final cdSize =
+          bytes[index + 12] |
+          (bytes[index + 13] << 8) |
+          (bytes[index + 14] << 16) |
+          (bytes[index + 15] << 24);
+      final cdOffset =
+          bytes[index + 16] |
+          (bytes[index + 17] << 8) |
+          (bytes[index + 18] << 16) |
+          (bytes[index + 19] << 24);
+      if (disk != 0 ||
+          cdDisk != 0 ||
+          onDisk != total ||
+          total == 0xffff ||
+          cdSize == 0xffffffff ||
+          cdOffset == 0xffffffff ||
+          cdOffset + cdSize > bytes.length) {
+        return null;
+      }
+      return total;
+    }
+    return null;
+  }
+
+  List<int>? _readZipEntry(ZipFile file, int declaredSize, int maxBytes) {
+    if (declaredSize < 0 || declaredSize > maxBytes) return null;
+    final raw = file.rawContent;
+    if (raw == null) return null;
+    final method = file.compressionMethod;
+    if (method == ZipFile.zipCompressionStore) {
+      final content = raw.toUint8List();
+      return content.length == declaredSize ? content : null;
+    }
+    if (method != ZipFile.zipCompressionDeflate) return null;
+    try {
+      final output = _BoundedOutputStream(maxBytes);
+      Inflate.stream(InputStream(raw.toUint8List()), output);
+      final content = output.getBytes();
+      return content.length == declaredSize ? content : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   _ThemePackage? _readZip(List<int> bytes) {
-    final archive = ZipDecoder().decodeBytes(bytes, verify: true);
-    if (archive.length > 64) return null;
+    final count = _zipEntryCount(bytes);
+    if (count == null || count > _maxThemeZipEntries) return null;
+    ZipDirectory directory;
+    try {
+      directory = ZipDirectory.read(InputStream(bytes));
+    } catch (_) {
+      return null;
+    }
+    if (directory.fileHeaders.length > _maxThemeZipEntries) return null;
+    var remaining = _maxThemeUncompressedBytes;
     Map? theme;
     final entries = <String, List<int>>{};
-    for (final file in archive) {
-      if (!file.isFile) continue;
-      final name = file.name;
-      final content = file.content;
-      if (content is! List<int>) continue;
-      if (name == 'theme.json') {
-        if (content.length > 2 * 1024 * 1024) return null;
-        final decoded = jsonDecode(utf8.decode(content));
-        if (decoded is Map) theme = decoded;
-      } else if (_safePath(name) != null) {
+    for (final header in directory.fileHeaders) {
+      final file = header.file;
+      if (file == null) return null;
+      if ((header.generalPurposeBitFlag & 0x1) != 0) return null;
+      final name = header.filename.replaceAll('\\', '/');
+      var isFile = !name.endsWith('/');
+      if ((header.versionMadeBy >> 8) == 3) {
+        final mode = ((header.externalFileAttributes ?? 0) >> 16) & 0xf000;
+        if (mode == 0xa000) return null;
+        isFile = mode == 0x8000 || mode == 0;
+      }
+      if (!isFile) continue;
+      final isTheme = name == 'theme.json';
+      if (!isTheme && _safePath(name) == null) continue;
+      final declared = header.uncompressedSize;
+      if (declared == null || declared < 0 || declared > remaining) return null;
+      if (isTheme && declared > _maxThemeJsonBytes) return null;
+      if (!isTheme && entries.containsKey(name)) continue;
+      final content = _readZipEntry(file, declared, remaining);
+      if (content == null) return null;
+      remaining -= content.length;
+      if (isTheme) {
+        try {
+          final decoded = jsonDecode(utf8.decode(content));
+          if (decoded is Map) theme = decoded;
+        } catch (_) {
+          return null;
+        }
+      } else {
         entries[name] = content;
       }
     }
@@ -986,7 +1075,14 @@ class ThemeController extends ChangeNotifier {
 
   Future<String> _themesRoot() async => '${await files.supportDir()}/themes';
 
-  String _safeId(String id) => id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+  String _safeId(String id) {
+    final cleaned = id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    if (cleaned.isEmpty) return '_';
+    if (cleaned == '.' || cleaned == '..') {
+      return cleaned.replaceAll('.', '_');
+    }
+    return cleaned;
+  }
 
   String? _safePath(String value) {
     if (value.isEmpty || value.startsWith('/') || value.contains('\\')) {
@@ -1198,5 +1294,54 @@ class ThemeController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     super.dispose();
+  }
+}
+
+/// 限制解压输出的流，遇到压缩炸弹时在超过上限处立刻抛异常。
+class _BoundedOutputStream extends OutputStream {
+  _BoundedOutputStream(this.maxBytes) : super(size: 0);
+
+  final int maxBytes;
+
+  void _ensureCapacity(int extra) {
+    if (length + extra > maxBytes) {
+      throw const FormatException('主题包解压后过大');
+    }
+  }
+
+  @override
+  void writeByte(int value) {
+    _ensureCapacity(1);
+    super.writeByte(value);
+  }
+
+  @override
+  void writeBytes(List<int> bytes, [int? len]) {
+    _ensureCapacity(len ?? bytes.length);
+    super.writeBytes(bytes, len);
+  }
+
+  @override
+  void writeInputStream(InputStreamBase stream) {
+    _ensureCapacity(stream.length);
+    super.writeInputStream(stream);
+  }
+
+  @override
+  void writeUint16(int value) {
+    _ensureCapacity(2);
+    super.writeUint16(value);
+  }
+
+  @override
+  void writeUint32(int value) {
+    _ensureCapacity(4);
+    super.writeUint32(value);
+  }
+
+  @override
+  void writeUint64(int value) {
+    _ensureCapacity(8);
+    super.writeUint64(value);
   }
 }

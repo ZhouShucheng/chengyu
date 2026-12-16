@@ -47,6 +47,25 @@ abstract interface class DownloadStorage {
   Future<void> cleanupOrphans(String folder, Set<String> keepIds);
 }
 
+/// 放进同名下载文件夹里的一个成品文件。
+class FolderDownloadFile {
+  const FolderDownloadFile({required this.path, required this.fileName});
+
+  final String path;
+  final String fileName;
+}
+
+/// 可选的下载存储能力：把多个成品一次放进下载目录里的同名文件夹。
+abstract interface class FolderDownloadStorage {
+  /// 在 `<folder>/<folderName>/` 下创建文件夹并放入全部文件，返回展示路径；
+  /// 失败或平台不支持时返回 null，由调用方退回逐个文件保存。
+  Future<String?> publishFolder({
+    required String folder,
+    required String folderName,
+    required List<FolderDownloadFile> files,
+  });
+}
+
 /// 应用文件系统的最小接口：只暴露任务需要的四个操作。
 ///
 /// `features` 不直接碰 `dart:io`；目录来自 `path_provider`，写入走临时文件 + rename。

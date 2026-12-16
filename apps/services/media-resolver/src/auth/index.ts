@@ -12,7 +12,7 @@ declare module 'fastify' {
 
 export type { AuthUser }
 export type { UserIdentity } from './session.ts'
-export { createSession, deleteSession, findSession } from './session.ts'
+export { createSession, deleteOtherSessions, deleteSession, findSession } from './session.ts'
 export { loginUser, registerUser, updateProfile, changePassword } from './users.ts'
 export type { ProfileInput } from './users.ts'
 
@@ -27,7 +27,12 @@ export function cookieValue(header: string | undefined, name: string): string {
     const index = part.indexOf('=')
     if (index === -1) continue
     if (part.slice(0, index).trim() === name) {
-      return decodeURIComponent(part.slice(index + 1).trim())
+      const raw = part.slice(index + 1).trim()
+      try {
+        return decodeURIComponent(raw)
+      } catch {
+        return raw
+      }
     }
   }
   return ''

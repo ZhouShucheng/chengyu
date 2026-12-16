@@ -68,6 +68,39 @@ void main() {
     expect(save, {'path': '/tmp/a.mp4', 'fileName': '文件.mp4'});
   });
 
+  test('toolbox/files 文件夹发布契约', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(filesChannel, (call) async {
+      calls.add(call);
+      switch (call.method) {
+        case 'publicDownloadsDir':
+          return '/dev/null/toolbox';
+        case 'saveFolderToDownloads':
+          return 'Download/工具箱/作品';
+      }
+      return null;
+    });
+
+    final storage = createAppFiles() as FolderDownloadStorage;
+    final saved = await storage.publishFolder(
+      folder: '工具箱',
+      folderName: '作品',
+      files: const [FolderDownloadFile(path: '/tmp/a.mp4', fileName: '视频.mp4')],
+    );
+    expect(saved, 'Download/工具箱/作品');
+    expect(calls.map((call) => call.method), [
+      'publicDownloadsDir',
+      'saveFolderToDownloads',
+    ]);
+    expect(calls.last.arguments, {
+      'folder': '工具箱',
+      'folderName': '作品',
+      'files': [
+        {'path': '/tmp/a.mp4', 'fileName': '视频.mp4'},
+      ],
+    });
+  });
+
   test('toolbox/notify 方法名与参数键', () async {
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(notifyChannel, (call) async {

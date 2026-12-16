@@ -21,6 +21,14 @@ object PathPolicy {
         return parts.joinToString("/")
     }
 
+    /** 下载目录里的同名文件夹名：拒绝空值、`.` / `..`、路径分隔符与控制字符。 */
+    fun normalizeDownloadFolderName(raw: String?): String? {
+        val name = raw?.trim() ?: return null
+        if (name.isEmpty() || name == "." || name == "..") return null
+        if (name.any { it == '/' || it == '\\' || it.code < 0x20 || it.code == 0x7f }) return null
+        return name
+    }
+
     private fun isWithin(canonical: String, root: String): Boolean =
         canonical == root || canonical.startsWith("$root${File.separator}")
 

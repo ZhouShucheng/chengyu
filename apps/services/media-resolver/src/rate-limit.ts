@@ -4,6 +4,15 @@ interface Bucket {
 }
 
 const buckets = new Map<string, Bucket>()
+let lastPruneAt = 0
+
+function pruneExpired(now: number) {
+  if (now - lastPruneAt < 60_000 && buckets.size < 1024) return
+  lastPruneAt = now
+  for (const [key, bucket] of buckets) {
+    if (bucket.resetAt <= now) buckets.delete(key)
+  }
+}
 
 export interface RateLimitResult {
   allowed: boolean
@@ -19,6 +28,7 @@ export function rateLimit(
   now = Date.now()
 ): RateLimitResult {
   if (limit <= 0) return { allowed: true, remaining: limit, retryAfterSeconds: 0 }
+  pruneExpired(now)
 
   const existing = buckets.get(key)
   if (!existing || existing.resetAt <= now) {
@@ -39,4 +49,5 @@ export function rateLimit(
 /** 单测或重启时清空内存计数。 */
 export function clearRateLimit() {
   buckets.clear()
+  lastPruneAt = 0
 }

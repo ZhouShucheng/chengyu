@@ -11,6 +11,7 @@ import {
   clearedSessionCookie,
   cookieValue,
   createSession,
+  deleteOtherSessions,
   deleteSession,
   loginUser,
   registerUser,
@@ -53,6 +54,17 @@ import type { PlatformAdapter } from './platform.ts'
 interface ServerOptions {
   token: string
   adapters: PlatformAdapter[]
+}
+
+function isMachineOnlyPath(pathname: string) {
+  return (
+    pathname === '/api/credentials' ||
+    pathname.startsWith('/api/credentials/') ||
+    pathname === '/api/third-party' ||
+    pathname === '/api/resolve' ||
+    pathname === '/api/jobs' ||
+    pathname.startsWith('/api/jobs/')
+  )
 }
 
 function safeEqual(a: string, b: string) {
@@ -123,18 +135,27 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     if (/^\/api\/jobs\/[^/]+\/(?:file|cover)$/.test(pathname)) return
     if (pathname === '/api/config' || pathname.startsWith('/api/auth/')) return
 
+    const machineToken = safeEqual(bearerOf(request.headers.authorization), options.token)
     if (config.authEnabled) {
+      // 迁移期保留机器 Token，方便脚本和旧客户端；同步接口仍要求登录。
+      if (machineToken) return
       const user = await authenticateRequest(request)
       if (user) {
+        if (isMachineOnlyPath(pathname)) {
+          return reply.code(403).send({
+            error: {
+              code: 'UNAUTHORIZED',
+              message: '该接口仅限本机服务 Token'
+            }
+          })
+        }
         request.user = user
         return
       }
-      // 迁移期保留机器 Token，方便脚本和旧客户端；同步接口仍要求登录。
-      if (safeEqual(bearerOf(request.headers.authorization), options.token)) return
       return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: '请先登录' } })
     }
 
-    if (safeEqual(bearerOf(request.headers.authorization), options.token)) return
+    if (machineToken) return
     return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: '缺少或错误的 Token' } })
   })
 
@@ -367,6 +388,10 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       const user = await requireSessionUser(request)
       limitLoginAttempts(`password:${clientIp(request.headers, request.ip)}`)
       await changePassword(user.id, request.body.currentPassword, request.body.newPassword)
+      const token =
+        bearerOf(request.headers.authorization) ||
+        cookieValue(request.headers.cookie, config.sessionCookie)
+      if (token) await deleteOtherSessions(user.id, token)
       return reply.code(204).send()
     }
   )

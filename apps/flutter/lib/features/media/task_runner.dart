@@ -363,11 +363,11 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         );
       }
 
-      // 下载项（不含临时源视频）超过 2 个时打包成一个 ZIP。
-      final zipped =
-          shouldZip(outputs.length) &&
-          await _saveZip(task, outputs, cancel, dir);
-      if (zipped) {
+      // 下载项（不含临时源视频）超过 2 个时放进下载目录里的同名文件夹。
+      final bundled =
+          shouldSaveAsFolder(outputs.length) &&
+          await _saveFolder(task, outputs, cancel);
+      if (bundled) {
         for (final output in outputs) {
           await _files.deleteFile(output.path);
           temps.remove(output.index);
@@ -450,22 +450,30 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     task.completedIndices.add(output.index);
   }
 
-  /// 把全部输出写进一个 ZIP 并保存；失败时返回 false，调用方逐个保存。
-  Future<bool> _saveZip(
+  /// 把全部输出放进下载目录里的同名文件夹；失败时返回 false，调用方逐个保存。
+  Future<bool> _saveFolder(
     MediaTask task,
     List<_Output> outputs,
     CancelToken cancel,
-    String dir,
   ) async {
-    final zipPath = '$dir/archive.zip';
-    final fileName = '${zipFileBase(task.plan)}.zip';
+    final folderStorage = _storage is FolderDownloadStorage
+        ? _storage as FolderDownloadStorage
+        : null;
+    if (folderStorage == null) return false;
     try {
       cancel.throwIfCanceled();
-      await _files.createZip(zipPath, {
-        for (final output in outputs) output.path: output.fileName,
-      });
-      cancel.throwIfCanceled();
-      final saved = await _saveAndDelete(task, zipPath, fileName);
+      final saved = await folderStorage.publishFolder(
+        folder: task.downloadFolder,
+        folderName: bundleFolderBase(task.plan),
+        files: [
+          for (final output in outputs)
+            FolderDownloadFile(path: output.path, fileName: output.fileName),
+        ],
+      );
+      if (saved == null || saved.isEmpty) {
+        _warnOnce(task, '保存到同名文件夹失败，已改为单独保存');
+        return false;
+      }
       task.files.add(saved);
       var bytes = 0;
       var hasCover = false;
@@ -481,11 +489,9 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
       if (hasCover) task.coverCompleted = true;
       return true;
     } on CanceledException {
-      await _files.deleteFile(zipPath);
       rethrow;
     } catch (error) {
-      _warnOnce(task, '打包 ZIP 失败，已改为单独保存：$error');
-      await _files.deleteFile(zipPath);
+      _warnOnce(task, '保存到同名文件夹失败，已改为单独保存：$error');
       return false;
     }
   }

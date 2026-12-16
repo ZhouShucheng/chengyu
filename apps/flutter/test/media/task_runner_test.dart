@@ -300,7 +300,7 @@ void main() {
     expect(files.deletedDirs, contains('/base/.tbx-${task.id}'));
   });
 
-  test('超过 2 个下载项时打包成一个 ZIP', () async {
+  test('超过 2 个下载项时放进下载目录里的同名文件夹', () async {
     final files = _FakeFiles();
     final runner = DefaultMediaTaskRunner(
       downloader: _FakeDownloader(),
@@ -311,17 +311,17 @@ void main() {
 
     await runner.run(task, cancel: task.cancel, onUpdate: () {});
 
-    expect(files.zips, hasLength(1));
-    expect(files.zips.values.single.values, [
+    expect(files.folders, hasLength(1));
+    expect(files.folders['固定样本']?.keys.toList(), [
       'video.mp4',
       'audio.m4a',
       'image.jpg',
     ]);
-    expect(task.files, ['Download/固定样本.zip']);
+    expect(task.files, ['Download/工具箱/固定样本']);
     expect(task.completedIndices, {0, 1, 2});
   });
 
-  test('2 个下载项仍单独保存，不打包', () async {
+  test('2 个下载项仍单独保存，不建同名文件夹', () async {
     final files = _FakeFiles();
     final runner = DefaultMediaTaskRunner(
       downloader: _FakeDownloader(),
@@ -332,11 +332,11 @@ void main() {
 
     await runner.run(task, cancel: task.cancel, onUpdate: () {});
 
-    expect(files.zips, isEmpty);
+    expect(files.folders, isEmpty);
     expect(task.files, hasLength(2));
   });
 
-  test('封面计入下载项：视频 + 音频 + 封面会打包', () async {
+  test('封面计入下载项：视频 + 音频 + 封面会放进同名文件夹', () async {
     final files = _FakeFiles();
     final runner = DefaultMediaTaskRunner(
       downloader: _FakeDownloader(),
@@ -347,8 +347,13 @@ void main() {
 
     await runner.run(task, cancel: task.cancel, onUpdate: () {});
 
-    expect(files.zips, hasLength(1));
-    expect(task.files, ['Download/固定样本.zip']);
+    expect(files.folders, hasLength(1));
+    expect(files.folders['固定样本']?.keys.toList(), [
+      'video.mp4',
+      'audio.m4a',
+      '固定样本_封面.jpg',
+    ]);
+    expect(task.files, ['Download/工具箱/固定样本']);
     expect(task.coverCompleted, isTrue);
     expect(task.completedIndices, {0, 3});
   });
@@ -432,8 +437,8 @@ void main() {
     );
   });
 
-  test('ZIP 打包失败时退回逐个文件保存', () async {
-    final files = _FakeFiles()..failZip = true;
+  test('保存同名文件夹失败时退回逐个文件保存', () async {
+    final files = _FakeFiles()..failFolder = true;
     final runner = DefaultMediaTaskRunner(
       downloader: _FakeDownloader(),
       files: files,
@@ -444,7 +449,7 @@ void main() {
     await runner.run(task, cancel: task.cancel, onUpdate: () {});
 
     expect(task.files, hasLength(3));
-    expect(task.warnings.single, contains('打包 ZIP 失败'));
+    expect(task.warnings.single, contains('保存到同名文件夹失败'));
   });
 }
 
@@ -591,12 +596,13 @@ class _FakeMerger implements MediaMerger {
   Future<String> version() async => 'ffmpeg version test';
 }
 
-class _FakeFiles implements AppFiles, DownloadStorage {
+class _FakeFiles implements AppFiles, DownloadStorage, FolderDownloadStorage {
   bool failSave = false;
-  bool failZip = false;
+  bool failFolder = false;
   final List<String> deleted = [];
   final List<String> deletedDirs = [];
   final Map<String, Map<String, String>> zips = {};
+  final Map<String, Map<String, String>> folders = {};
 
   @override
   Future<String> supportDir() async => '/base';
@@ -667,8 +673,20 @@ class _FakeFiles implements AppFiles, DownloadStorage {
 
   @override
   Future<void> createZip(String zipPath, Map<String, String> entries) async {
-    if (failZip) throw StateError('打包失败');
     zips[zipPath] = Map.of(entries);
+  }
+
+  @override
+  Future<String?> publishFolder({
+    required String folder,
+    required String folderName,
+    required List<FolderDownloadFile> files,
+  }) async {
+    if (failFolder) throw StateError('保存文件夹失败');
+    final normalized = normalizeDownloadFolder(folder);
+    final prefix = normalized.isEmpty ? 'Download/' : 'Download/$normalized/';
+    folders[folderName] = {for (final file in files) file.fileName: file.path};
+    return '$prefix$folderName';
   }
 }
 

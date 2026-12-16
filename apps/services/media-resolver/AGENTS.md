@@ -34,7 +34,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 平台细节：
 
-- 抖音：`play` 接口的 302 没有 CORS，`douyin/direct.ts` 在服务端跟到最终 CDN；最终地址拒绝任何 Referer，前端必须用 `no-referrer`。媒体白名单包含 `bdcgslb.com`。云端机房 IP 探测 CDN 可能失败：只要已经跟到 CDN，仍把 CDN 地址作为 `fetchUrl` 交给设备直接下载；连第一跳都失败时只给播放地址，由设备跟随跳转（Web 另有同源边缘函数代跟 302）。
+- 抖音：`play` 接口的 302 没有 CORS，`douyin/direct.ts` 在服务端跟到最终 CDN；最终地址拒绝任何 Referer，前端必须用 `no-referrer`。媒体白名单包含 `bdcgslb.com` / `zjcdn.com`，下载器逐跳校验跳转域名。云端机房 IP 探测 CDN 可能失败：只要已经跟到 CDN，仍把 CDN 地址作为 `fetchUrl` 交给设备直接下载；连第一跳都失败时只给播放地址，由设备跟随跳转（Web 另有同源边缘函数代跟 302）。
 - 快手：CDN 地址可直接打开和 fetch；图片节点 `p6 / p17 / p24` 可能没有 CORS，`kuaishou/direct.ts` 会改用 `p3 / p2 / p1`。
 - B 站：`bilibili/direct.ts` 用 `fnval=1&platform=html5&high_quality=1` 取匿名 720P，节点轮换且只有部分带 CORS，最多重试 4 次；1080P DASH 不返回，只给 `notices`。
 - 百度：媒体直链无需 Referer，视频与 `pics*.baidu.com` 图片带 `ACAO: *`；动态 / 图文原图在 `*.bdstatic.com` 无 CORS，直链模式改用带 CORS 的缩略图地址，计划 / 下载模式保留无水印原图并用原图作备用。
@@ -82,7 +82,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 画质上限：`POST /api/resolve` 的 `maxHeight` 由 `src/quality.ts` 统一按画面短边筛选。所有可用档位都高于上限时报 `QUALITY_NOT_AVAILABLE`，不返回资源；上限高于平台最高档时返回最高档，并在结果的 `qualityNotice` 里给出提示。抖音按档位逐个探测并在失败时降档，快手 / B 站从一次性返回的档位列表里选最高。
 
-文件名模板：`POST /api/resolve` 的 `fileNameTemplate` 由 `src/filename.ts` 校验和渲染，支持标题、作者、平台、类型、序号、清晰度标签、分辨率、下载日期时间、作品发布日期时间。最终改名在 `jobs.ts` 里等 `ffprobe` 测完分辨率后统一执行；标题过长优先截断标题，文件名主体最多 200 字节；重名自动加 `_2`。封面基础名固定为 `{platform}_{author}_{title}_{pubdate}` 再加 `_封面`，音频跟随视频模板主体加 `_音频`。`PUT /api/jobs/:id/file-names` 可对已完成任务立即重新命名，解析中的任务在完成时使用新模板。图文结果带 `archiveBase`（图片模板去掉序号），前端用它命名 ZIP。抖音 `create_time`、快手 `timestamp`、B 站 `pubdate` / `pub_ts`、微博 `created_at` / `real_date` 转为 `publishedAt`；快手缺失时发布时间字段为空。
+文件名模板：`POST /api/resolve` 的 `fileNameTemplate` 由 `src/filename.ts` 校验和渲染，支持标题、作者、平台、类型、序号、清晰度标签、分辨率、下载日期时间、作品发布日期时间。最终改名在 `jobs.ts` 里等 `ffprobe` 测完分辨率后统一执行；标题过长优先截断标题，文件名主体最多 200 字节；重名自动加 `_2`。封面基础名固定为 `{platform}_{author}_{title}_{pubdate}` 再加 `_封面`，音频跟随视频模板主体加 `_音频`。`PUT /api/jobs/:id/file-names` 可对已完成任务立即重新命名，解析中的任务在完成时使用新模板。图文结果带 `archiveBase`（图片模板去掉序号），客户端用它命名同名下载文件夹（旧版为 ZIP 主体）。抖音 `create_time`、快手 `timestamp`、B 站 `pubdate` / `pub_ts`、微博 `created_at` / `real_date` 转为 `publishedAt`；快手缺失时发布时间字段为空。
 
 ## 平台实现要点（抖音）
 

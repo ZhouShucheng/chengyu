@@ -79,9 +79,11 @@ export function getThirdPartyConfig(): ThirdPartyRecord | null {
   const envUrl = process.env.THIRD_PARTY_API_URL?.trim() ?? ''
   const envKey = process.env.THIRD_PARTY_API_KEY?.trim() ?? ''
   const envEnabled = process.env.THIRD_PARTY_ENABLED?.trim().toLowerCase()
+  const hasEnvCredentials = Boolean(envUrl || envKey)
 
-  const baseUrl = envUrl || stored.baseUrl || ''
-  const apiKey = envKey || stored.apiKey || ''
+  // 环境变量与文件配置不交叉拼接：避免把文件里的密钥发给环境变量指定的另一个服务。
+  const baseUrl = hasEnvCredentials ? envUrl : stored.baseUrl || ''
+  const apiKey = hasEnvCredentials ? envKey : stored.apiKey || ''
   if (!baseUrl || !apiKey || !validBaseUrl(baseUrl)) return null
   const envConfigured = Boolean(envUrl && envKey)
 
@@ -107,7 +109,10 @@ export function getThirdPartyConfig(): ThirdPartyRecord | null {
 
 export function listThirdParty(): ThirdPartyInfo {
   const config = getThirdPartyConfig()
-  const source = process.env.THIRD_PARTY_API_URL?.trim() ? 'env' : config ? 'file' : null
+  const envComplete = Boolean(
+    process.env.THIRD_PARTY_API_URL?.trim() && process.env.THIRD_PARTY_API_KEY?.trim()
+  )
+  const source = envComplete ? 'env' : config ? 'file' : null
   return {
     configured: Boolean(config),
     enabled: Boolean(config?.enabled),

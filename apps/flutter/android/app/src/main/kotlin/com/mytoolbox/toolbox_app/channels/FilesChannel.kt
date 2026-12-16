@@ -49,6 +49,7 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
             METHOD_REQUEST_PUBLIC_DOWNLOADS_ACCESS -> ensureLegacyStorageAccess(result)
             METHOD_PICK_DOWNLOAD_FOLDER -> pickDownloadFolder(result)
             METHOD_SAVE_TO_DOWNLOADS -> saveToDownloads(call, result)
+            METHOD_SAVE_FOLDER_TO_DOWNLOADS -> saveFolderToDownloads(call, result)
             METHOD_PICK_FILE -> pickFile(result)
             else -> result.notImplemented()
         }
@@ -138,6 +139,25 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
     }
 
     private fun saveToDownloads(sourcePath: String, fileName: String, folder: String): String {
+        val relativePath = if (folder.isEmpty()) {
+            Environment.DIRECTORY_DOWNLOADS
+        } else {
+            "${Environment.DIRECTORY_DOWNLOADS}/$folder"
+        }
+        val displayName = insertIntoDownloads(sourcePath, fileName, relativePath, ArrayList())
+        return if (folder.isEmpty()) {
+            "Download/$displayName"
+        } else {
+            "Download/$folder/$displayName"
+        }
+    }
+
+    private fun insertIntoDownloads(
+        sourcePath: String,
+        fileName: String,
+        relativePath: String,
+        insertedUris: MutableList<Uri>,
+    ): String {
         val source = File(sourcePath)
         if (!source.isFile) throw IllegalStateException("源文件不存在")
 
@@ -151,11 +171,6 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
             throw SecurityException("不允许的文件路径")
         }
 
-        val relativePath = if (folder.isEmpty()) {
-            Environment.DIRECTORY_DOWNLOADS
-        } else {
-            "${Environment.DIRECTORY_DOWNLOADS}/$folder"
-        }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, PathPolicy.mimeForFileName(fileName))
@@ -176,21 +191,116 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }
             resolver.update(uri, done, null, null)
-            val displayName = resolver
+            insertedUris.add(uri)
+            return resolver
                 .query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
                 ?.use { cursor ->
                     if (cursor.moveToFirst()) cursor.getString(0) else null
                 }
                 ?: fileName
-            return if (folder.isEmpty()) {
-                "Download/$displayName"
-            } else {
-                "Download/$folder/$displayName"
-            }
         } catch (error: Exception) {
             resolver.delete(uri, null, null)
             throw error
         }
+    }
+
+    private fun saveFolderToDownloads(call: MethodCall, result: MethodChannel.Result) {
+        val folder = try {
+            PathPolicy.normalizeRelativeFolder(call.argument<String>(ARG_FOLDER))
+        } catch (error: Exception) {
+            result.error("BAD_ARGS", error.message ?: "非法下载目录", null)
+            return
+        }
+        val folderName = PathPolicy.normalizeDownloadFolderName(
+            call.argument<String>(ARG_FOLDER_NAME),
+        )
+        if (folderName == null) {
+            result.error("BAD_ARGS", "非法文件夹名", null)
+            return
+        }
+        val rawFiles = call.argument<List<*>>(ARG_FILES)
+        if (rawFiles.isNullOrEmpty()) {
+            result.error("BAD_ARGS", "缺少要保存的文件", null)
+            return
+        }
+        val files = ArrayList<Pair<String, String>>(rawFiles.size)
+        for (raw in rawFiles) {
+            val map = raw as? Map<*, *>
+            val path = (map?.get(ARG_PATH) as? String)?.trim()
+            val fileName = (map?.get(ARG_FILE_NAME) as? String)?.trim()
+            if (path.isNullOrEmpty() || fileName.isNullOrEmpty()) {
+                result.error("BAD_ARGS", "文件参数不合法", null)
+                return
+            }
+            files.add(path to fileName)
+        }
+        executor.execute {
+            try {
+                val saved = saveFolderToDownloads(folder, folderName, files)
+                activity.runOnUiThread { result.success(saved) }
+            } catch (error: Exception) {
+                activity.runOnUiThread {
+                    result.error("SAVE_FAILED", error.message ?: "保存到下载文件夹失败", null)
+                }
+            }
+        }
+    }
+
+    private fun saveFolderToDownloads(
+        folder: String,
+        folderName: String,
+        files: List<Pair<String, String>>,
+    ): String {
+        val privateRoots = canonicalPrivateRoots()
+        val publicDownloads = canonicalPublicDownloadsDir()
+        for ((path, _) in files) {
+            val source = File(path)
+            if (!source.isFile) throw IllegalStateException("源文件不存在")
+            if (!PathPolicy.isAllowedPath(source.canonicalPath, privateRoots, publicDownloads)) {
+                throw SecurityException("不允许的文件路径")
+            }
+        }
+        val root = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        var chosen: String? = null
+        for (index in 0 until 1000) {
+            val candidate = if (index == 0) folderName else "$folderName ($index)"
+            val dir = when {
+                folder.isEmpty() -> File(root, candidate)
+                else -> File(File(root, folder), candidate)
+            }
+            val exists = try {
+                dir.exists()
+            } catch (_: Exception) {
+                false
+            }
+            if (!exists) {
+                chosen = candidate
+                break
+            }
+        }
+        if (chosen == null) throw IllegalStateException("同名文件夹过多")
+        val relativePath = if (folder.isEmpty()) {
+            "${Environment.DIRECTORY_DOWNLOADS}/$chosen"
+        } else {
+            "${Environment.DIRECTORY_DOWNLOADS}/$folder/$chosen"
+        }
+        val resolver = activity.contentResolver
+        val inserted = ArrayList<Uri>(files.size)
+        try {
+            for ((path, fileName) in files) {
+                insertIntoDownloads(path, fileName, relativePath, inserted)
+            }
+        } catch (error: Exception) {
+            for (uri in inserted) {
+                try {
+                    resolver.delete(uri, null, null)
+                } catch (_: Exception) {
+                    // 回滚失败不影响错误返回
+                }
+            }
+            throw error
+        }
+        return if (folder.isEmpty()) "Download/$chosen" else "Download/$folder/$chosen"
     }
 
     private fun pickFile(result: MethodChannel.Result) {
@@ -234,6 +344,15 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
             result.success(null)
             return
         }
+        val folder = try {
+            resolveDownloadFolder(uri)
+        } catch (_: Exception) {
+            null
+        }
+        if (folder == null) {
+            result.error("UNSUPPORTED_DIR", "只能选择 Download 文件夹内的位置", null)
+            return
+        }
         try {
             activity.contentResolver.takePersistableUriPermission(
                 uri,
@@ -242,16 +361,7 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
         } catch (_: Exception) {
             // 系统不要求或不允许持久授权时忽略；实际写入走公共 Download 路径
         }
-        val folder = try {
-            resolveDownloadFolder(uri)
-        } catch (_: Exception) {
-            null
-        }
-        if (folder == null) {
-            result.error("UNSUPPORTED_DIR", "只能选择 Download 文件夹内的位置", null)
-        } else {
-            result.success(folder)
-        }
+        result.success(folder)
     }
 
     private fun resolveDownloadFolder(uri: Uri): String? = PathPolicy.resolveDownloadFolder(
@@ -311,11 +421,14 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
         const val METHOD_REQUEST_PUBLIC_DOWNLOADS_ACCESS = "requestPublicDownloadsAccess"
         const val METHOD_PICK_DOWNLOAD_FOLDER = "pickDownloadFolder"
         const val METHOD_SAVE_TO_DOWNLOADS = "saveToDownloads"
+        const val METHOD_SAVE_FOLDER_TO_DOWNLOADS = "saveFolderToDownloads"
         const val METHOD_PICK_FILE = "pickFile"
 
         const val ARG_PATH = "path"
         const val ARG_FILE_NAME = "fileName"
         const val ARG_FOLDER = "folder"
+        const val ARG_FOLDER_NAME = "folderName"
+        const val ARG_FILES = "files"
 
         private const val REQUEST_PICK_FILE = 401
         private const val REQUEST_LEGACY_STORAGE = 402

@@ -79,6 +79,14 @@ export async function deleteSession(token: string): Promise<void> {
   await db.execute({ sql: 'DELETE FROM sessions WHERE token_hash = ?', args: [hashToken(token)] })
 }
 
+export async function deleteOtherSessions(userId: string, keepToken: string): Promise<void> {
+  const db = await database()
+  await db.execute({
+    sql: 'DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?',
+    args: [userId, hashToken(keepToken)]
+  })
+}
+
 export async function deleteExpiredSessions(): Promise<void> {
   const db = await database()
   await db.execute({ sql: 'DELETE FROM sessions WHERE expires_at <= ?', args: [Date.now()] })

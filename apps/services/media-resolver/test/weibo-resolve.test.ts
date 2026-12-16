@@ -5,7 +5,7 @@ import { nodeHost } from '../src/host-node.ts'
 import { toMediaPlan } from '../src/plan.ts'
 import type { ResolvedMedia } from '../src/platform.ts'
 import { enrichWeiboDirect } from '../weibo/direct.ts'
-import { resolveWeiboStatus, resolveWeiboVideoInfo } from '../weibo/share.ts'
+import { cleanWeiboText, resolveWeiboStatus, resolveWeiboVideoInfo } from '../weibo/share.ts'
 
 const statusVideoPayload = {
   id: '5373174806220044',
@@ -338,4 +338,8 @@ test('微博计划映射添加 Referer 请求头，短链和接口链路可解�
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('微博正文里超出 Unicode 范围的实体不会抛异常', () => {
+  assert.equal(cleanWeiboText('&#x110000; &#99999999; 正常'), '&#x110000; &#99999999; 正常')
 })

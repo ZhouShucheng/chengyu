@@ -111,7 +111,7 @@ Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B
 6. 视频 / 图文 / 实况都可以有音频项；音频是额外下载选项，默认不勾选，抽轨音频只在 ffmpeg 可用时可勾选。B 站 DASH 只选视频时，任务会自动临时下载音频并合入视频；勾选音频则额外保存独立音频文件
 7. `MediaTaskStore.submit(plan, selectedIndices, cover:)` 创建下载任务，队列并发按设置
 8. 任务支持暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复换新的 token 并从已完成资源之后继续
-9. 下载项超过 2 个时（封面算一项）打包成一个 ZIP，ZIP 内文件直接存储、不再压缩；打包失败退回逐个保存
+9. 下载项超过 2 个时（封面算一项）放进下载目录里的同名文件夹（文件夹名与旧 ZIP 主体一致，不含扩展名）；建文件夹或发布失败时退回逐个文件保存
 10. 点按结果卡封面缩略图打开放大预览弹窗，并可从弹窗直接下载封面；长按图文图片打开放大预览弹窗，不改变图片勾选状态
 
 解析历史独立落盘（`parse-history.json`），任务历史落盘（`media-history.json`），互不混用。
@@ -185,7 +185,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 
 Android 11+（以及已授予旧存储权限的 Android 10）的下载工作目录是所选下载目录里的
 隐藏任务子目录 `<下载目录>/.tbx-<taskId>/`（默认 `<下载目录>` 为 `Download/工具箱/`）：
-下载、合流、抽轨、ZIP 都直接写公共下载目录，完成时同文件系统改名到下载目录，不再复制
+下载、合流、抽轨、同名文件夹发布都直接写公共下载目录，完成时同文件系统改名到下载目录，不再复制
 字节，任务结束或取消后删除隐藏子目录；直写探测失败时自动回退到应用私有目录 +
 `MediaStore` 复制。旧版本的 `Download/.toolbox/` 与私有 `<taskId>/` 目录会在启动清理时删除。
 
@@ -202,7 +202,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点；主地址失败或迟迟无响应时错峰探测备用 CDN 地址并选用先可用的地址（主地址成功前不会访问备用地址）
 - 单文件上限 512 MB（与服务端 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 媒体下载目录保存为存储内的相对文件夹名（默认 `工具箱`），展示路径由 `DownloadStorage.displayPath` 提供；设置页仅在 `supportsFolderPicker` 为 true 时显示「选择文件夹」按钮（存 `media-settings.json` 的 `downloadFolder`）
-- `prepareWorkspace(folder)` 返回工作区根目录，任务在 `<工作区>/.tbx-<taskId>/` 下载 / 合流 / 抽轨 / 打包；完成后 `publish` 发布成品并返回平台展示路径（Android 优先同目录改名，同名自动加 ` (1)`）
+- `prepareWorkspace(folder)` 返回工作区根目录，任务在 `<工作区>/.tbx-<taskId>/` 下载 / 合流 / 抽轨；完成后 `publish` 发布单文件、`FolderDownloadStorage.publishFolder` 把多个成品放进下载目录里的同名文件夹（Android 优先同目录改名，同名自动加 ` (1)`）
 - 每个任务记录提交时的下载文件夹，修改设置只影响之后的新任务；暂停 / 恢复沿用原文件夹和隐藏任务子目录
 - Android 平台探测不允许直写或改名失败时，回退为应用私有目录下载 + `toolbox/files` 写 `MediaStore.Downloads` 复制，再删除副本；iOS 假实现测试（`test/support/fake_ios_files.dart`）保证共享层不依赖 Android 的公共 Download、`.tbx-` 路径前缀或文件夹选择器
 - 保存失败时保留工作目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败

@@ -32,6 +32,13 @@ export const douyinAdapter: PlatformAdapter = {
         )
       })
     }
-    return downloadDouyinImage(item.source, dir, item.fileNameBase, onProgress, timeout)
+    return downloadDouyinImage(
+      item.source,
+      dir,
+      item.fileNameBase,
+      onProgress,
+      timeout,
+      item.allowedHost
+    )
   }
 }
