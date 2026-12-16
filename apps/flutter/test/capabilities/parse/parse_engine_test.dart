@@ -44,6 +44,7 @@ ParseHttpResponse _fixture(ParseHttpRequest request) {
           {
             'url': 'https://upos-sz-mirrorcos.bilivideo.com/sample.m4s',
             'backup_url': <String>[],
+            'size': 9194902,
           },
         ],
       },
@@ -71,6 +72,7 @@ void main() {
     expect(plan.assets.first.role, MediaAssetRole.video);
     expect(plan.assets.first.url, startsWith('https://'));
     expect(plan.assets.first.fileName, 'B站_固定样本.mp4');
+    expect(plan.assets.first.size, 9194902);
     expect(plan.coverFileName, 'B站_作者_固定样本_20231114_封面.jpg');
     expect(plan.assets.first.headers['referer'], contains('bilibili.com'));
     final audio = plan.assets.last;

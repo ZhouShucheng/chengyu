@@ -359,10 +359,15 @@ Future<BilibiliView> fetchView(
 }
 
 class ProgressiveSegment {
-  const ProgressiveSegment({required this.url, this.backups = const []});
+  const ProgressiveSegment({
+    required this.url,
+    this.backups = const [],
+    this.size,
+  });
 
   final String url;
   final List<String> backups;
+  final int? size;
 }
 
 class ProgressiveResult {
@@ -384,7 +389,13 @@ ProgressiveResult _toProgressiveResult(Object? raw) {
         .whereType<String>()
         .where((value) => value.isNotEmpty)
         .toList();
-    segments.add(ProgressiveSegment(url: url, backups: backups));
+    segments.add(
+      ProgressiveSegment(
+        url: url,
+        backups: backups,
+        size: asIntOrNull(map['size']),
+      ),
+    );
   }
   if (segments.isEmpty) {
     throw const ParseAppError('NO_MEDIA', '没有找到可下载的视频流', 422);
@@ -448,10 +459,17 @@ class DashStream {
 }
 
 class DashResult {
-  const DashResult({this.video = const [], this.audio = const []});
+  const DashResult({
+    this.video = const [],
+    this.audio = const [],
+    this.timelengthMs,
+  });
 
   final List<DashStream> video;
   final List<DashStream> audio;
+
+  /// 播放接口返回的时长（毫秒），配合 bandwidth 估算流文件大小。
+  final int? timelengthMs;
 }
 
 DashStream? _toDashStream(Object? raw) {
@@ -502,7 +520,11 @@ Future<DashResult> fetchDash(
     if (stream != null) audio.add(stream);
   }
 
-  return DashResult(video: video, audio: audio);
+  return DashResult(
+    video: video,
+    audio: audio,
+    timelengthMs: asIntOrNull(envelope['timelength']),
+  );
 }
 
 class DynamicImage {

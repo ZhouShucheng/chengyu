@@ -83,7 +83,8 @@ test('DASH 视频和音频分开，标记合流并带 B 站 Referer', () => {
         fileNameBase: 'base',
         source: 'https://cdn.example.com/video.m4s',
         fallbackSources: ['https://cdn2.example.com/video.m4s'],
-        audioSource: 'https://cdn.example.com/audio.m4s'
+        audioSource: 'https://cdn.example.com/audio.m4s',
+        size: 4096
       },
       {
         index: 1,
@@ -91,7 +92,8 @@ test('DASH 视频和音频分开，标记合流并带 B 站 Referer', () => {
         label: '音频（AAC）',
         fileNameBase: 'base_音频',
         source: 'https://cdn.example.com/audio.m4s',
-        audioDirect: true
+        audioDirect: true,
+        size: 1024
       }
     ]
   }
@@ -111,6 +113,8 @@ test('DASH 视频和音频分开，标记合流并带 B 站 Referer', () => {
   })
   assert.equal(video?.width, 1920)
   assert.equal(video?.height, 1080)
+  assert.equal(video?.size, 4096)
+  assert.equal(audio?.size, 1024)
 
   assert.equal(audio?.url, 'https://cdn.example.com/audio.m4s')
   assert.equal(audio?.extractFromIndex, undefined)

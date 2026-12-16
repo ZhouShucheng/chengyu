@@ -136,7 +136,7 @@ Map<String, dynamic> toMediaPlan(
       resolved,
       media,
       fileName,
-      media.direct?.size,
+      media.direct?.size ?? media.size,
       format,
       host,
     );

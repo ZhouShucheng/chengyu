@@ -218,6 +218,23 @@ void main() {
     expect(task.files.last, 'Download/固定样本_封面.jpg');
   });
 
+  test('只选封面也能单独下载', () async {
+    final downloader = _FakeDownloader();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: _FakeMerger(),
+    );
+    final task = _task(selected: {}, cover: true);
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests, hasLength(1));
+    expect(downloader.requests.single.url, 'https://i0.hdslb.com/cover.jpg');
+    expect(task.files, ['Download/固定样本_封面.jpg']);
+    expect(task.coverCompleted, isTrue);
+  });
+
   test('保存失败时保留应用目录副本并记警告', () async {
     final files = _FakeFiles()..failSave = true;
     final runner = DefaultMediaTaskRunner(

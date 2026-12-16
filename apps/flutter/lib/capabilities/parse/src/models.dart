@@ -54,6 +54,7 @@ class MediaSource {
     this.extractFromBase,
     this.extractVideoSource,
     this.maxHeight,
+    this.size,
   });
 
   int index;
@@ -62,6 +63,9 @@ class MediaSource {
   String fileNameBase;
   String source;
   DirectInfo? direct;
+
+  /// 非直链模式下来自平台响应 / 估算的文件大小（字节）。
+  int? size;
   String? allowedHost;
   List<String>? fallbackSources;
   String? audioSource;

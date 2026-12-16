@@ -42,6 +42,12 @@ const Map<int, int> _qnHeights = {
 
 int _qnHeight(int qn) => _qnHeights[qn] ?? 0;
 
+int? _estimateDashSize(int bandwidth, int? durationMs) {
+  if (bandwidth <= 0 || durationMs == null || durationMs <= 0) return null;
+  final bytes = (bandwidth * durationMs / 8000).round();
+  return bytes > 0 ? bytes : null;
+}
+
 DashStream? pickDashVideo(List<DashStream> streams, [int? maxHeight]) {
   final usable = streams
       .where(
@@ -153,6 +159,7 @@ Future<ResolvedMedia> _resolveVideo(
       : null;
   final cover = view.pic.isNotEmpty ? normalizeMediaUrl(view.pic) : null;
   final baseName = safeBaseName(title, 'bilibili_${view.bvid}');
+  final durationMs = view.duration > 0 ? view.duration * 1000 : null;
 
   MediaSource? item;
   MediaSource? audioItem;
@@ -251,6 +258,7 @@ Future<ResolvedMedia> _resolveVideo(
               maxHeight != 0 &&
               range != null &&
               maxHeight > range.max;
+          final dashDurationMs = dash.timelengthMs ?? durationMs;
           item = MediaSource(
             index: 0,
             kind: MediaKind.video,
@@ -264,6 +272,7 @@ Future<ResolvedMedia> _resolveVideo(
             audioFallbackSources: audio.backupUrls.isNotEmpty
                 ? audio.backupUrls.map(normalizeMediaUrl).toList()
                 : null,
+            size: _estimateDashSize(video.bandwidth, dashDurationMs),
           );
           audioItem = MediaSource(
             index: 1,
@@ -275,6 +284,7 @@ Future<ResolvedMedia> _resolveVideo(
                 ? audio.backupUrls.map(normalizeMediaUrl).toList()
                 : null,
             audioDirect: true,
+            size: _estimateDashSize(audio.bandwidth, dashDurationMs),
           );
         }
       }
@@ -301,6 +311,10 @@ Future<ResolvedMedia> _resolveVideo(
     );
     final primary = progressive.segments.first;
     final height = _qnHeight(progressive.quality);
+    final totalSize = progressive.segments.fold<int>(
+      0,
+      (sum, segment) => sum + (segment.size ?? 0),
+    );
     qualityFallback =
         maxHeight != null && maxHeight != 0 && height > 0 && maxHeight > height;
     item = MediaSource(
@@ -317,6 +331,7 @@ Future<ResolvedMedia> _resolveVideo(
                 .map((segment) => normalizeMediaUrl(segment.url))
                 .toList()
           : null,
+      size: totalSize > 0 ? totalSize : null,
     );
     audioItem = MediaSource(
       index: 1,
@@ -339,7 +354,7 @@ Future<ResolvedMedia> _resolveVideo(
     desc: (desc != null && desc.isNotEmpty) ? desc : null,
     author: author,
     cover: cover,
-    durationMs: view.duration > 0 ? view.duration * 1000 : null,
+    durationMs: durationMs,
     publishedAt: (view.pubdate != null && view.pubdate! > 0)
         ? view.pubdate! * 1000
         : null,

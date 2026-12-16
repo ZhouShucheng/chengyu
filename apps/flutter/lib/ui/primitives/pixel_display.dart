@@ -216,6 +216,7 @@ class PixelThumb extends StatelessWidget {
     this.cacheWidth,
     this.placeholder,
     this.broken,
+    this.onTap,
   });
 
   final String? url;
@@ -224,12 +225,13 @@ class PixelThumb extends StatelessWidget {
   final int? cacheWidth;
   final ThemeIcon? placeholder;
   final ThemeIcon? broken;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final image = url;
-    return Container(
+    final thumb = Container(
       width: size,
       height: size,
       clipBehavior: t.metrics.radiusThumb > 0 ? Clip.antiAlias : Clip.none,
@@ -246,6 +248,12 @@ class PixelThumb extends StatelessWidget {
               cacheWidth: cacheWidth,
               brokenIcon: broken,
             ),
+    );
+    if (onTap == null) return thumb;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: thumb,
     );
   }
 }
@@ -364,17 +372,20 @@ class PixelSelectableTile extends StatelessWidget {
     required this.selected,
     required this.child,
     this.onTap,
+    this.onLongPress,
   });
 
   final bool selected;
   final Widget child;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     return GestureDetector(
       onTap: onTap,
+      onLongPress: onLongPress,
       behavior: HitTestBehavior.opaque,
       child: Container(
         clipBehavior: t.metrics.radius > 0 ? Clip.antiAlias : Clip.none,

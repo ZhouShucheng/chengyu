@@ -38,6 +38,8 @@ export interface MediaSource {
   fileNameBase: string
   source: string
   direct?: DirectInfo
+  /** 非直链模式下来自平台响应 / 估算的文件大小（字节） */
+  size?: number
   allowedHost?: string
   /** 主地址失败时依次尝试的备用地址 */
   fallbackSources?: string[]

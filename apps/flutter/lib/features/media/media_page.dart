@@ -168,6 +168,13 @@ class _MediaPageState extends State<MediaPage> {
     setState(() => _submitted = true);
   }
 
+  void _downloadCover() {
+    final plan = _session.plan;
+    if (plan == null || coverAssetFor(plan) == null) return;
+    _tasks.submit(plan, const <int>{}, cover: true);
+    showPixelToast(context, '封面已加入下载任务');
+  }
+
   void _toggle(int index, bool value) {
     setState(() {
       if (value) {
@@ -324,6 +331,7 @@ class _MediaPageState extends State<MediaPage> {
             ),
             onDownload: _download,
             onOpenTasks: _openTasks,
+            onDownloadCover: (_) => _downloadCover(),
           ),
         ],
       ],

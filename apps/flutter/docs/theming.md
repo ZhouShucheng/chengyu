@@ -68,6 +68,7 @@ lib/ui/                                   # 所有共享 UI 代码（不含业�
     pixel_list.dart                       # 列表行与面板内分隔行
     pixel_states.dart                     # 空状态、提示卡、轻提示
     pixel_dialog.dart                     # 对话框、文字输入框、底部动作表
+    pixel_image_preview.dart              # 图片 / 封面放大预览弹窗
     pixel_navigation.dart                 # 底部标签栏、悬浮按钮
   slots/
     app_slots.dart                        # 插槽注册表与注入点
@@ -173,6 +174,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | `PixelEmptyState`                               | 空状态（图标 + 文案 + 动作 + 插槽）                          |
 | `PixelMessageCard`                              | 信息 / 成功 / 失败提示卡                                     |
 | `showPixelDialog` / `showPixelTextInputDialog`  | 对话框与文字输入对话框                                       |
+| `showPixelImagePreview`                         | 图片 / 封面放大预览弹窗（可缩放，可带下载按钮）              |
 | `showPixelPopover` / `showPixelColorPopover`    | 贴着控件弹出的浮层与取色器，不遮挡当前页                     |
 | `showPixelActionSheet`                          | 底部动作表                                                   |
 | `showPixelToast`                                | 统一样式的轻提示                                             |

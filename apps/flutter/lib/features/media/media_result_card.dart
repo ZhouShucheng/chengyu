@@ -22,6 +22,7 @@ class MediaResultCard extends StatelessWidget {
     required this.onToggleAll,
     required this.onDownload,
     required this.onOpenTasks,
+    required this.onDownloadCover,
     this.coverInfo,
   });
 
@@ -36,6 +37,7 @@ class MediaResultCard extends StatelessWidget {
   final ValueChanged<bool> onToggleAll;
   final VoidCallback onDownload;
   final VoidCallback onOpenTasks;
+  final ValueChanged<MediaAsset> onDownloadCover;
   final CoverInfo? coverInfo;
 
   @override
@@ -87,6 +89,19 @@ class MediaResultCard extends StatelessWidget {
                     (t.metrics.coverThumb *
                             MediaQuery.devicePixelRatioOf(context))
                         .round(),
+                onTap: cover == null
+                    ? null
+                    : () {
+                        final url = cover.downloadUrl;
+                        if (url == null) return;
+                        showPixelImagePreview(
+                          context: context,
+                          url: url,
+                          headers: cover.headers,
+                          title: '封面预览',
+                          onDownload: () => onDownloadCover(cover),
+                        );
+                      },
               ),
               SizedBox(width: t.metrics.md),
               Expanded(
@@ -229,6 +244,16 @@ class MediaResultCard extends StatelessWidget {
                           image.index,
                           !selected.contains(image.index),
                         ),
+                  onLongPress: image.downloadUrl == null
+                      ? null
+                      : () => showPixelImagePreview(
+                          context: context,
+                          url: image.downloadUrl!,
+                          headers: image.headers.isEmpty
+                              ? imageHeadersFor(plan)
+                              : image.headers,
+                          title: '图片预览',
+                        ),
                 );
               },
             ),
@@ -253,11 +278,17 @@ class MediaResultCard extends StatelessWidget {
 }
 
 class _ImageTile extends StatelessWidget {
-  const _ImageTile({required this.asset, required this.selected, this.onTap});
+  const _ImageTile({
+    required this.asset,
+    required this.selected,
+    this.onTap,
+    this.onLongPress,
+  });
 
   final MediaAsset asset;
   final bool selected;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -266,6 +297,7 @@ class _ImageTile extends StatelessWidget {
     return PixelSelectableTile(
       selected: selected,
       onTap: onTap,
+      onLongPress: onLongPress,
       child: url == null
           ? PixelIcon(t.icons.imageBroken, color: t.colors.icon)
           : PixelImage(

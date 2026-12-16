@@ -120,7 +120,7 @@ export function toMediaPlan(
 
   const assets = resolved.items.map((media) => {
     const fileName = named.names.get(media.index) ?? `${media.fileNameBase}.bin`
-    return assetOf(resolved, media, fileName, media.direct?.size, format, host)
+    return assetOf(resolved, media, fileName, media.direct?.size ?? media.size, format, host)
   })
 
   const plan: MediaPlan = {

@@ -213,6 +213,7 @@ export async function fetchView(
 export interface ProgressiveSegment {
   url: string
   backups: string[]
+  size?: number
 }
 
 export interface ProgressiveResult {
@@ -223,6 +224,7 @@ export interface ProgressiveResult {
 interface PlayUrlDurl {
   url?: string
   backup_url?: string[]
+  size?: number
 }
 
 export async function fetchProgressive(
@@ -267,7 +269,8 @@ function toProgressiveResult(data: { quality?: number; durl?: PlayUrlDurl[] }): 
     if (!entry.url) continue
     segments.push({
       url: entry.url,
-      backups: (entry.backup_url ?? []).filter((url) => typeof url === 'string' && Boolean(url))
+      backups: (entry.backup_url ?? []).filter((url) => typeof url === 'string' && Boolean(url)),
+      ...(typeof entry.size === 'number' && entry.size > 0 ? { size: entry.size } : {})
     })
   }
   if (segments.length === 0) {
@@ -300,6 +303,8 @@ export interface DashStream {
 export interface DashResult {
   video: DashStream[]
   audio: DashStream[]
+  /** 播放接口返回的时长（毫秒），配合 bandwidth 估算流文件大小 */
+  timelengthMs?: number
 }
 
 function toDashStream(stream: RawDashStream): DashStream | null {
@@ -325,6 +330,7 @@ export async function fetchDash(
   qn = 116
 ): Promise<DashResult> {
   const data = await getJson<{
+    timelength?: number
     dash?: { video?: RawDashStream[]; audio?: RawDashStream[] }
   }>(
     `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=${qn}&fnval=16&fourk=1`,
@@ -340,7 +346,11 @@ export async function fetchDash(
     .map(toDashStream)
     .filter((stream): stream is DashStream => stream !== null)
 
-  return { video, audio }
+  return {
+    video,
+    audio,
+    ...(typeof data.timelength === 'number' ? { timelengthMs: data.timelength } : {})
+  }
 }
 
 export interface DynamicImage {

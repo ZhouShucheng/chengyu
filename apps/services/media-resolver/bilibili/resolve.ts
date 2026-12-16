@@ -64,6 +64,12 @@ function qnHeight(qn: number): number {
   return QN_HEIGHTS[qn] ?? 0
 }
 
+function estimateDashSize(bandwidth: number, durationMs?: number): number | undefined {
+  if (bandwidth <= 0 || !durationMs || durationMs <= 0) return undefined
+  const bytes = Math.round((bandwidth * durationMs) / 8000)
+  return bytes > 0 ? bytes : undefined
+}
+
 export function pickDashVideo(streams: DashStream[], maxHeight?: number): DashStream | null {
   const usable = streams.filter((stream) => stream.baseUrl && stream.width > 0 && stream.height > 0)
   if (usable.length === 0) return null
@@ -147,6 +153,7 @@ async function resolveVideo(
   const author = view.owner?.name?.trim() || undefined
   const cover = view.pic ? normalizeMediaUrl(view.pic) : undefined
   const baseName = safeBaseName(title, `bilibili_${view.bvid}`)
+  const durationMs = view.duration > 0 ? view.duration * 1000 : undefined
 
   let item: MediaSource | null = null
   let audioItem: MediaSource | null = null
@@ -218,6 +225,9 @@ async function resolveVideo(
         const audio = pickDashAudio(dash.audio)
         if (video && audio) {
           qualityFallback = Boolean(maxHeight && range && maxHeight > range.max)
+          const dashDurationMs = dash.timelengthMs ?? durationMs
+          const videoSize = estimateDashSize(video.bandwidth, dashDurationMs)
+          const audioSize = estimateDashSize(audio.bandwidth, dashDurationMs)
           item = {
             index: 0,
             kind: 'video',
@@ -230,7 +240,8 @@ async function resolveVideo(
             audioSource: normalizeMediaUrl(audio.baseUrl),
             ...(audio.backupUrls.length
               ? { audioFallbackSources: audio.backupUrls.map(normalizeMediaUrl) }
-              : {})
+              : {}),
+            ...(videoSize ? { size: videoSize } : {})
           }
           audioItem = {
             index: 1,
@@ -241,7 +252,8 @@ async function resolveVideo(
             ...(audio.backupUrls.length
               ? { fallbackSources: audio.backupUrls.map(normalizeMediaUrl) }
               : {}),
-            audioDirect: true
+            audioDirect: true,
+            ...(audioSize ? { size: audioSize } : {})
           }
         }
       }
@@ -264,6 +276,7 @@ async function resolveVideo(
     )
     const primary = progressive.segments[0]
     const height = qnHeight(progressive.quality)
+    const totalSize = progressive.segments.reduce((sum, segment) => sum + (segment.size ?? 0), 0)
     qualityFallback = Boolean(maxHeight && height > 0 && maxHeight > height)
     item = {
       index: 0,
@@ -276,7 +289,8 @@ async function resolveVideo(
         : {}),
       ...(progressive.segments.length > 1
         ? { segmentSources: progressive.segments.map((segment) => normalizeMediaUrl(segment.url)) }
-        : {})
+        : {}),
+      ...(totalSize > 0 ? { size: totalSize } : {})
     }
     audioItem = {
       index: 1,
@@ -297,7 +311,7 @@ async function resolveVideo(
     desc: desc || undefined,
     author,
     cover,
-    durationMs: view.duration > 0 ? view.duration * 1000 : undefined,
+    durationMs,
     publishedAt: view.pubdate && view.pubdate > 0 ? view.pubdate * 1000 : undefined,
     qualityFallback,
     items: audioItem ? [item, audioItem] : [item]

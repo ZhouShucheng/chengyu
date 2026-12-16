@@ -246,6 +246,7 @@ void main() {
         return jsonResponse(request.url, {
           'code': 0,
           'data': {
+            'timelength': 60000,
             'dash': {
               'video': [
                 {
@@ -313,10 +314,12 @@ void main() {
     ]);
     expect(video.headers['referer'], 'https://www.bilibili.com/');
     expect(video.hasAudio, false);
+    expect(video.size, 7500);
     final audio = plan.assets.last;
     expect(audio.role, MediaAssetRole.audio);
     expect(audio.url, 'https://upos-sz.bilivideo.com/audio.m4s');
     expect(audio.extractFromIndex, isNull);
+    expect(audio.size, 15000);
     expect(plan.assets.length, 2);
     await engine.close();
   });
