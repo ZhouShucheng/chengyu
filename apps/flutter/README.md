@@ -4,9 +4,9 @@
 
 ## 现状
 
-**Phase 2 / 3 已完成，Phase 4 基本完成（Android 优先）**：Dart 解析器、MediaPlan、分块下载器、解析信息与选择下载、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置（画质 / 文件名模板 / Cookie / 第三方）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素 4 套主题（含默认日夜）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、固定签名 APK 已落地；主题已支持色板、尺寸 / 圆角、动效、图标映射与主题包资源（字体 / 背景 / 预览 / 图标位图 / SVG 图标），系统层（Material 明暗 / 状态栏 / 键盘 / 通知颜色）跟随主题，新增 UI 的主题化规则见 `docs/theme-rules.md`；真机回归待做。iOS / Web 在 Phase 6 / 7。详见 `docs/plan.md`。
+**Android 优先，Phase 4 基本完成**：本地 Dart 三平台解析器（不依赖 WebView / 本地 JS 引擎）、`MediaPlan`、下载项选择与体积显示、分块下载 / 断点续传、任务队列（暂停 / 恢复 / 重启恢复）、通知与前台服务、ffmpeg 合流 / 抽轨、下载目录设置、解析设置（画质 / 模板 / Cookie / 第三方）、解析与下载历史、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与 `.tooltheme` / 主题色覆盖、可插拔 UI 动画与自定义预设、账号与书签 / Cookie 同步、固定签名 APK。图片支持长按 / 封面点按放大预览，封面弹窗可直接下载。
 
-旧 Web 已冻结、解析服务仍在线，二者都不在本工程里开发；仓库结构与边界见根 `AGENTS.md`。
+待做：真机回归、删除账号与级联清理；iOS / Web 在 Phase 6 / 7。完整能力见 `docs/plan.md`、`docs/architecture.md`、`docs/capabilities.md`。旧 Web 已冻结、解析服务仍在线，二者都不在本工程里开发；仓库结构与边界见根 `AGENTS.md`。语言与平台能力选择见 [`AGENTS.md`](AGENTS.md)。
 
 ## 关键约束
 

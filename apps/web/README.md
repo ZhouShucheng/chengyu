@@ -84,7 +84,7 @@
 
 ## 账号（可选）
 
-云端服务开启 `AUTH_ENABLED` 后，右上角出现登录入口。注册需要邀请码；在右上角「设置」里登录，并在同一弹窗的「数据同步」里开启书签同步；冲突时选择云端或本机覆盖。账号状态和同步细节见 [`docs/bookmarks.md`](docs/bookmarks.md) 与仓库根 [`docs/accounts-sync.md`](../docs/accounts-sync.md)。
+云端服务开启 `AUTH_ENABLED` 后，右上角出现登录入口。注册需要邀请码；在右上角「设置」里登录，并在同一弹窗的「数据同步」里开启书签同步；冲突时选择云端或本机覆盖。账号状态和同步细节见 [`docs/bookmarks.md`](docs/bookmarks.md) 与仓库根 [`docs/accounts-sync.md`](../../docs/accounts-sync.md)。
 
 ## 技术栈
 

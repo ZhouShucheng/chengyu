@@ -57,13 +57,12 @@
 ### Phase 2 · 解析与下载（2–3 周）· 价值核心
 
 - Dart 版解析客户端：`MediaPlan` 反序列化、错误码映射、超时与取消
-- parse 宿主：JS 侧 `host` 适配器、`URL`/`AbortSignal` shim、`state` 快照注入与回写、Dart 侧哈希（同步通道）
-- 异步桥：request id 关联、并发上限、超时、取消、错误透传
+- 解析宿主：`ParseHost` / `ParseTransport` 注入网络、状态与凭据；三平台解析器迁为纯 Dart，固定样本与服务端对齐
 - ~~任务状态机（含暂停 / 恢复）~~、并发 1 的分块下载、`.part` 清理、内容类型校验
 - `MediaMerger` 接口 + ffmpeg 实现（合流 / 抽轨；封面与分辨率用 `MediaMetadataRetriever`）。ffmpeg 保留默认组件，不再逐个裁剪 API
 - 解析结果选择面板：一行式下载项、全选 / 全不选、图片分组选择；超过 2 个下载项打包为 ZIP
-- Android 原生层：保存到 Downloads 已完成；**前台服务、通知进度与完成通知待做**
-- 历史记录：解析历史与下载历史已完成；**进行中 / 暂停任务尚未持久化**
+- Android 原生层：保存到 Downloads、前台服务、通知进度与完成通知已完成
+- 历史记录：解析历史、下载历史、进行中 / 暂停任务持久化均已完成
 
 **Phase 2 已落地**：
 

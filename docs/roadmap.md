@@ -4,13 +4,13 @@
 
 ## 1. 当前架构
 
-| 入口            | 解析在哪                       | 下载 / 合流            | 状态               |
-| --------------- | ------------------------------ | ---------------------- | ------------------ |
-| Flutter Android | 设备本地 Dart 解析器           | Dart 分块下载 + ffmpeg | 现役，Phase 2      |
-| Flutter iOS     | 设备本地 Dart 解析器           | 计划 AVFoundation      | Phase 6，未开始    |
-| Flutter Web     | 计划：同源 `/api/direct`       | 浏览器下载             | Phase 7，未开始    |
-| 旧 Web          | 云端 / 本机 Node               | 浏览器下载             | 冻结，只修发版问题 |
-| 本机 / 云端服务 | `apps/services/media-resolver` | Node 分块下载 + ffmpeg | 在线               |
+| 入口            | 解析在哪                       | 下载 / 合流            | 状态                   |
+| --------------- | ------------------------------ | ---------------------- | ---------------------- |
+| Flutter Android | 设备本地 Dart 解析器           | Dart 分块下载 + ffmpeg | 现役，Phase 4 基本完成 |
+| Flutter iOS     | 设备本地 Dart 解析器           | 计划 AVFoundation      | Phase 6，未开始        |
+| Flutter Web     | 计划：同源 `/api/direct`       | 浏览器下载             | Phase 7，未开始        |
+| 旧 Web          | 云端 / 本机 Node               | 浏览器下载             | 冻结，只修发版问题     |
+| 本机 / 云端服务 | `apps/services/media-resolver` | Node 分块下载 + ffmpeg | 在线                   |
 
 - 服务端 / 旧 Web / 云端使用 TypeScript 解析适配器；Flutter Android / iOS 使用同语义的 Dart 解析器，两侧用固定样本保持一致，**不用 WebView / 本地 JS 运行时**。
 - Android 不再有 WebView、本地 HTTP 静态服务或 Node 运行时；旧实现已移除。
@@ -34,16 +34,15 @@
 
 ### Flutter
 
-- Phase 0 / 2 / 3 已完成，Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置、书签 / 回收站 / JSON、浅色 / 深色 / 像素 4 套内置主题（含默认日夜）、`.tooltheme`、主题尺寸 / 圆角 / 动效（含背景星点）/ 图标与资源（均含 SVG）、账号与书签 / Cookie 同步、固定签名 APK。
+- Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 三平台解析器、选择下载项（含 B 站音视频体积 / 音频自动合入视频 / 图片与封面预览）、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析 / 下载历史、下载目录设置、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置、书签 / 回收站 / JSON、4 套内置主题（含默认日夜）、`.tooltheme`、主题尺寸 / 圆角 / 动效（含背景星点）/ 图标与资源（均含 SVG）、可插拔 UI 动画与自定义预设、账号与书签 / Cookie 同步、固定签名 APK。
 - 详见 `apps/flutter/docs/plan.md`。
 
 ## 3. 剩余方向
 
-1. **Flutter 真机回归**：三个平台、通知 / 前台服务、任务恢复、B 站 DASH、书签导入导出、主题切换与日夜默认、账号同步。
+1. **Flutter 真机回归**：三个平台、通知 / 前台服务、任务恢复、B 站 DASH、音频合流、下载目录、书签导入导出、主题切换与日夜默认、账号同步。
 2. **Flutter Phase 4 收尾**：删除账号与级联清理。
 3. **Flutter Phase 5**：旧数据迁移、parity、覆盖安装验收、发布。
-4. **Flutter Phase 6 / 7**：iOS（JSC + AVFoundation）、Web（同源 `/api/direct`、PWA）。
-5. **账号后端**：删除账号与级联清理。
+4. **Flutter Phase 6 / 7**：iOS（同语义 Dart 解析器 + AVFoundation）、Web（同源 `/api/direct`、PWA）。
 
 ## 4. 长期原则
 

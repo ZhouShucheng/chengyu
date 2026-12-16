@@ -1,6 +1,6 @@
 # AGENTS.md
 
-面向接手本仓库的 AI agent。这是**解析服务集合**（单仓的 `apps/services/`），当前有抖音 / 快手 / B 站媒体解析（`media-resolver`）。现役客户端是 `apps/flutter`（Android / iOS / Web，Phase 2），旧 Web `apps/web` 已冻结、只做直链。
+面向接手本仓库的 AI agent。这是**解析服务集合**（单仓的 `apps/services/`），当前有抖音 / 快手 / B 站媒体解析（`media-resolver`）。现役客户端是 `apps/flutter`（Android / iOS / Web，Android 优先，Phase 4 基本完成；iOS / Web 在 Phase 6 / 7），旧 Web `apps/web` 已冻结、只做直链。
 
 ## 维护规则
 
@@ -26,17 +26,11 @@
 
 ## 常用命令
 
-在仓库根执行：
+环境、依赖安装与根命令见根 [`AGENTS.md`](../../AGENTS.md)；服务启动：
 
 ```bash
-pnpm install        # 安装依赖
 pnpm dev:api        # 开发模式（自动重启）
 pnpm start:api      # 前台运行 media-resolver
-pnpm test           # 前端 + 服务端单元测试
-pnpm typecheck      # 两端类型检查
-pnpm lint           # 两端 ESLint
-pnpm format         # Prettier 写入
-pnpm format:check   # Prettier 只检查
 ```
 
 只跑服务端：
@@ -47,19 +41,11 @@ pnpm -C apps/services/media-resolver typecheck
 pnpm -C apps/services/media-resolver lint
 ```
 
-本机网络有 IPv6 黑洞，安装依赖或访问平台卡住时用：
-
-```bash
-NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
-  pnpm install --network-concurrency=1
-```
-
 ## 环境
 
 - 运行在 Android 手机上的 Ubuntu（aarch64），无显示器；Node 24，pnpm 10。
 - `ffmpeg` 已通过 apt 安装；`yt-dlp` 装在 `apps/services/.tools/venv`，当前三个平台都走官方 HTTP 接口，未使用。
-- 内存有限：任务并发固定为 1，不要并行跑多个下载或 ffmpeg。
-- 服务按需启动：OpenCode Mobile 的 Ubuntu 被系统回收后进程会停止，不做开机自启。
+- 内存有限：任务并发固定为 1，不要并行跑多个下载或 ffmpeg；服务按需启动，不做开机自启。
 
 ## 服务清单
 

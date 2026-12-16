@@ -141,3 +141,46 @@ LOGIN_RATE_LIMIT_PER_MINUTE=10
 - 当前状态：Render 已开启 `AUTH_ENABLED`，数据库为 Turso（Singapore）；邀请码与 `SYNC_ENCRYPTION_KEY` 只放在 Render 环境变量。
 - 线上已验证：邀请码注册、Cookie 会话、`/api/auth/me`、书签 PUT / GET 与 409、App Bearer 下的 Cookie 加密存取与删除。
 - 只把实际 Web 域名加进 `ALLOWED_ORIGINS`；旧 App 的 `18787` 已移除，不要再加。
+
+## 环境变量
+
+| 变量                          | 默认                    | 说明                                                |
+| ----------------------------- | ----------------------- | --------------------------------------------------- |
+| `HOST`                        | `127.0.0.1`             | 本机默认；云端容器配 `0.0.0.0`（需鉴权 / TLS）      |
+| `PORT`                        | `8787`                  |                                                     |
+| `RESOLVER_TOKEN`              | 空                      | 固定 Bearer Token，优先于 `token.txt`；云端机器调用 |
+| `AUTH_ENABLED`                | 关                      | `1` 开启账号；本机 / App 本地模式保持关闭           |
+| `TURSO_DATABASE_URL`          | 空                      | `libsql://...` 或测试用 `file:`                     |
+| `TURSO_AUTH_TOKEN`            | 空                      | Turso 访问令牌                                      |
+| `INVITE_CODES`                | 空                      | 逗号分隔的注册邀请码                                |
+| `SESSION_TTL_DAYS`            | `30`                    | 会话有效期                                          |
+| `SESSION_COOKIE`              | `toolbox_sid`           | 会话 Cookie 名                                      |
+| `COOKIE_SECURE`               | 开                      | `0` 时允许 http 调试                                |
+| `SYNC_ENCRYPTION_KEY`         | 空                      | 32 字节 base64，Cookie 同步用的 AES-256-GCM 密钥    |
+| `TRUST_PROXY`                 | 关                      | `1` 时信任 `CF-Connecting-IP` / `X-Forwarded-For`   |
+| `LOGIN_RATE_LIMIT_PER_MINUTE` | `10`                    | 登录 / 注册每 IP 每分钟尝试次数                     |
+| `DATA_DIR`                    | `apps/services/data/`   | 临时文件、Token、会话状态                           |
+| `MAX_FILE_MB`                 | `512`                   | 单个文件上限                                        |
+| `JOB_TTL_MINUTES`             | `60`                    | 完成后保留时长                                      |
+| `MAX_QUEUE`                   | `20`                    | 排队上限，超过返回 `BUSY`                           |
+| `DOWNLOAD_CONNECTIONS`        | `4`                     | 分块下载并发数，`1` 关闭分块                        |
+| `DOWNLOAD_CHUNK_MIN_MB`       | `4`                     | 小于该大小直接单流                                  |
+| `DOWNLOAD_RETRIES`            | `2`                     | 单段重试次数                                        |
+| `RESOLVE_CACHE_TTL_SECONDS`   | `300`                   | 解析缓存 TTL，`0` 关闭                              |
+| `RESOLVE_CACHE_MAX`           | `50`                    | 解析缓存最大条目数                                  |
+| `RATE_LIMIT_PER_MINUTE`       | `0`                     | 每 IP 每分钟请求上限，`0` 关闭                      |
+| `RESOLVE_TIMEOUT_MS`          | `25000`                 | 解析（非直链）超时                                  |
+| `DIRECT_TIMEOUT_MS`           | `45000`                 | 直链解析超时                                        |
+| `DOWNLOAD_TIMEOUT_MS`         | `600000`                | 单次媒体下载超时                                    |
+| `DIRECT_PROBE_ORIGIN`         | `http://127.0.0.1:5173` | 探测 CORS 时发送的 Origin                           |
+| `ALLOW_SERVER_DOWNLOAD`       | 开启                    | `0` 关闭完整下载，只留直链                          |
+| `FFMPEG_PATH`                 | `ffmpeg`                | Node 宿主使用的 ffmpeg 路径                         |
+| `FFPROBE_PATH`                | `ffprobe`               | 读取实际分辨率                                      |
+| `APP_DOWNLOAD_URL`            | 空                      | Web「下载完整版 App」按钮链接                       |
+| `ALLOWED_ORIGINS`             | 4173 / 5173 的本地地址  | CORS 白名单；只列实际 Web 域名                      |
+| `DOUYIN_COOKIE`               | 空                      | 抖音实况动图凭据，覆盖文件                          |
+| `KUAISHOU_COOKIE`             | 空                      | 快手实况动图凭据，覆盖文件                          |
+| `BILIBILI_COOKIE`             | 空                      | B 站 1080p 凭据，覆盖文件                           |
+| `THIRD_PARTY_API_URL`         | 空                      | 第三方兜底地址，启用时覆盖文件                      |
+| `THIRD_PARTY_API_KEY`         | 空                      | 第三方兜底密钥，覆盖文件                            |
+| `THIRD_PARTY_ENABLED`         | 空                      | `1` / `true` 启用第三方兜底                         |

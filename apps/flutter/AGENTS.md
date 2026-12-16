@@ -4,7 +4,8 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ## 当前状态
 
-- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 / 2 / 3 已完成（Android 优先）；Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK、解析设置（画质 / 模板 / Cookie / 第三方）、下载设置（并发 / 下载目录）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套主题（含默认日夜）、`.tooltheme` 导入 / 导出 / 删除、新建主题「问 AI」复制提示词（兼容粘贴含 json 代码块与说明文字的 AI 回复）、账号资料逐项修改 / 修改密码 / 切换登录、书签与 Cookie 同步、同步与备份子页、设置页图标强调色跟随触控行、设置页 UI 动画小节（动画开关：跟随系统 / 开启 / 关闭；自定义动画预设：两个通用内置预设不可编辑 + 一预设一文件的新建 / 编辑 / 重命名 / 删除；动画预览）、可插拔 UI 动画配方（`motionEffects`：23 个事件全部接入、事件驱动类型与效果白名单、效果库含撕开 / 粉碎 / 溶解 / 抖动 / 进度填充 / 小人跑 / 分段填充 / 按压 / 压扁 / 下沉 / 抬起 / 倾斜 / 上浮 / 星点 / 雨滴 / 光点 / 回弹、档位（`tier`）与白名单参数、步进帧数，所有动画代码集中在 `lib/ui/motion/`，见 `docs/motion.md`）、Dart 解析器（三平台移植，无本地 JS 运行时）、固定签名 APK 已落地；主题支持色板、尺寸 / 圆角、动效、背景星点动效、图标映射与主题包资源（字体 / 背景 / 预览 / 图标，位图与 SVG）、每主题独立的主题色覆盖（强调色、整体字体色与七个分级字体色 / 图标色，默认关闭、HSV 取色 + 预设、自动派生与对比度保护、贴按钮弹出且实时预览的取色浮层、导出保持作者原色；强调色位置由组件变体表达：任务卡状态边 / 分段选中描边 / 主面板标题图标），系统层（Material 明暗 / 状态栏与导航栏 / 键盘 / 通知颜色）已跟随主题，新增 UI 的主题化强制规则见 `docs/theme-rules.md`。真机回归、删除账号与级联清理待做。iOS / Web 在 Phase 6 / 7。
+- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 三平台解析器、选择下载项、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、解析设置、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与 `.tooltheme` / 主题色覆盖、可插拔 UI 动画与自定义预设、账号资料 / 密码 / 书签与 Cookie 同步、固定签名 APK。
+- 待做：真机回归、删除账号与级联清理；iOS / Web 在 Phase 6 / 7。完整能力与阶段见 `docs/plan.md`、`docs/architecture.md`、`docs/capabilities.md`。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 冻结、只做发版级修复；`apps/services` 仍是现役解析后端。
 
 ## 硬约束（不可协商）
@@ -19,7 +20,7 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ### 2. 依赖要报批
 
-新增任何依赖前，先说明四项：用途 / 体积 / 替代方案 / 能否手写，得到用户同意后再改 `pubspec.yaml`。
+新增依赖按体积决策：预估增量 ≤ 2 MB 可直接用，并在提交说明里写清用途；> 2 MB 先说明用途 / 体积 / 替代方案 / 能否手写，得到用户同意后再改 `pubspec.yaml`。
 
 禁止：UI 组件库、状态管理框架、代码生成框架（`build_runner` 等）、HTML 渲染库、任何 WebView 相关包。
 
@@ -85,6 +86,15 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 `minSdk = 29`（Android 10）。下载目录默认 `Download/工具箱/`，可在设置页选 Download 内其他文件夹；Android 11+ 通过 FUSE 直写下载目录里的隐藏任务子目录 `.tbx-<taskId>/` 再同目录改名，不需要存储权限；Android 10 在首次下载时申请 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=29`）并开 `requestLegacyExternalStorage`，不可直写时回退 `MediaStore` 复制；通知渠道（26+）天然存在。
 不要引入要求更低 minSdk 的依赖，也不要为了「兼容更老机器」去降这个值。
 
+## 语言与平台能力选择（Dart 优先，原生按需）
+
+默认共享层优先 Dart；平台能力按需用原生语言，优先成熟插件；不要为了「纯 Dart」重复造轮子，也不要把平台代码散落到页面。这条是通用判断，本项目的硬约束（禁止 WebView / 本地 JS 引擎、平台差异只在能力层）优先。
+
+- **优先 Dart**：UI 布局与交互、路由、状态管理、业务逻辑、数据模型、校验、网络请求 / 缓存 / 序列化、与平台无关的算法和流程编排，以及 Android / iOS / Web 共享的代码。
+- **按需原生（Android Kotlin / Java，iOS Swift / ObjC）**：平台 API（后台服务、通知、传感器、文件与存储、剪贴板、深链等）、系统集成（Widget、App Shortcuts、Share Extension、后台任务等）、硬件 / 厂商能力、只有原生 SDK 的第三方能力、性能敏感边界（音视频编解码、图像处理、加密、大计算量）。统一经 `lib/capabilities/` 的抽象接口 + 插件 / Platform Channel / FFI 接入，平台差异仍然只能出现在能力层。
+- **插件优先**：按上面的依赖体积规则评估；维护良好的成熟插件直接用，不手写 Kotlin / Swift，也不在 Dart 里重造平台能力。Web 的平台差异用条件导入 / `dart:js_interop`；当前 Flutter Web 只走同源 `/api/direct`，不加载本地解析器。
+- **不教条化**：稳定的轻量 JS / 跨端逻辑如果桥接成本明显更低可以桥接，但本项目已经将三平台解析器迁为 Dart，并明确禁止本地 JS 引擎和 WebView；高频、大数据不要走 MethodChannel，必要时用 FFI、原生实现或放到后端。
+
 ## 结构
 
 ```text
@@ -117,34 +127,17 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 
 不要提前把用不到的插件写进 `pubspec.yaml`：插件的原生代码会随包编译，即使用不上也会进 APK。按阶段引入。
 
-### 已批准（当前会用到的）
+### 当前依赖
 
-| 依赖            | 用途                  | 预估增量                          |
-| --------------- | --------------------- | --------------------------------- |
-| `material_ui`   | Material 官方包       | 与框架同源，未用图标 tree-shake   |
-| `http`          | 跨端 HTTP             | 纯 Dart，编译后很小               |
-| `crypto`        | md5 / sha256          | 纯 Dart，< 50 KB                  |
-| `archive`       | `.tooltheme` zip 读写 | 纯 Dart，< 150 KB                 |
-| `path_provider` | 应用目录              | 插件，< 50 KB                     |
-| `flutter_svg`   | 主题包 SVG 资源       | 纯 Dart，源码包约 711 KB；CI 实测 |
-| `web`           | Web 端 interop 辅助   | 运行时 0                          |
-| `intl`          | 日期时间格式化        | 纯 Dart，编译后 < 100 KB          |
+| 依赖            | 用途                  |
+| --------------- | --------------------- |
+| `material_ui`   | Material 官方包       |
+| `crypto`        | md5 / sha256          |
+| `archive`       | `.tooltheme` zip 读写 |
+| `path_provider` | 应用目录              |
+| `flutter_svg`   | 主题包 SVG 资源       |
 
-两点说明：
-
-- `http` 是跨端 HTTP 的正解：`dart:io HttpClient` 在 Web 上不存在，不能用它统一三端。
-- `material_ui` 是 Flutter 3.50 起 Material 的官方独立包，`package:flutter/material.dart` 已弃用。
-
-### 候选（到对应阶段再引入）
-
-| 依赖                          | 用途                | 何时引入               |
-| ----------------------------- | ------------------- | ---------------------- |
-| `shared_preferences`          | 小型开关存储        | 需要跨端 KV 时         |
-| `flutter_local_notifications` | 下载进度 / 完成通知 | Phase 2，先量增量      |
-| `file_picker`                 | 文件选择            | Phase 4，先量增量      |
-| `permission_handler`          | 权限申请            | 仅当现有插件覆盖不到时 |
-
-引入时若 CI 实测超过 2 MB，回来问。
+不在 `pubspec.yaml` 里的包按需引入；先按上面的规则说明用途 / 体积 / 替代方案，预估增量 > 2 MB 等用户确认；不要提前把用不到的插件写进去。
 
 ## 体积记录
 
@@ -195,7 +188,7 @@ APK 由 CI 构建，**不在手机上跑 Gradle**。
 | 要改什么                               | 先读                           |
 | -------------------------------------- | ------------------------------ |
 | 阶段拆解、验收标准、风险、变更控制     | `docs/plan.md`                 |
-| 分层、数据流、异步桥、状态与错误模型   | `docs/architecture.md`         |
+| 分层、数据流、解析链路、状态与错误模型 | `docs/architecture.md`         |
 | 平台能力矩阵、降级规则、接口签名       | `docs/capabilities.md`         |
 | 主题 token、组件层、插槽、主题包格式   | `docs/theming.md`              |
 | 新增 UI 样式的主题化强制规则           | `docs/theme-rules.md`          |
