@@ -10,6 +10,7 @@ void main() {
   late HttpServer server;
   late Uint8List payload;
   late List<String> ranges;
+  late int backupHits;
   late Directory temp;
 
   setUp(() async {
@@ -18,9 +19,11 @@ void main() {
       List<int>.generate(512 * 1024, (_) => random.nextInt(256)),
     );
     ranges = [];
+    backupHits = 0;
     temp = await Directory.systemTemp.createTemp('download-test-');
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
+      if (request.uri.path == '/backup') backupHits += 1;
       final header = request.headers.value(HttpHeaders.rangeHeader);
       final response = request.response;
       if (header == null) {
@@ -171,6 +174,56 @@ void main() {
 
     expect(result.bytes, payload.length);
     expect(await File(target).readAsBytes(), payload);
+  });
+
+  test('分块下载暂停时不被当成失败，不切换备用地址且保留断点', () async {
+    final target = '${temp.path}/pause-chunks.mp4';
+    final cancel = CancelToken();
+    var notifications = 0;
+
+    await expectLater(
+      const IoDownloader().download(
+        DownloadRequest(
+          url: 'http://127.0.0.1:${server.port}/video',
+          backupUrls: ['http://127.0.0.1:${server.port}/backup'],
+          targetPath: target,
+          expectedSize: payload.length,
+          connections: 2,
+          chunkMinBytes: 64 * 1024,
+        ),
+        cancel: cancel,
+        onProgress: (received, total) {
+          notifications += 1;
+          if (notifications >= 2) cancel.pause();
+        },
+      ),
+      throwsA(
+        isA<DownloadCanceled>().having(
+          (error) => error.paused,
+          'paused',
+          isTrue,
+        ),
+      ),
+    );
+
+    expect(Directory('$target.parts').existsSync(), isTrue);
+    expect(File('$target.parts/part-0.bin.tmp').existsSync(), isTrue);
+    expect(backupHits, 0);
+
+    // 恢复时沿用同一任务目标路径，从已写入分块继续并完成。
+    final resumed = await const IoDownloader().download(
+      DownloadRequest(
+        url: 'http://127.0.0.1:${server.port}/video',
+        backupUrls: ['http://127.0.0.1:${server.port}/backup'],
+        targetPath: target,
+        expectedSize: payload.length,
+        connections: 2,
+        chunkMinBytes: 64 * 1024,
+      ),
+    );
+    expect(resumed.bytes, payload.length);
+    expect(await File(target).readAsBytes(), payload);
+    expect(backupHits, 0);
   });
 
   test('所有地址都网络异常时抛出 DownloadFailure', () async {

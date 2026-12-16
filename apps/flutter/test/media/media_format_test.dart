@@ -176,6 +176,62 @@ void main() {
     ]);
   });
 
+  test('DASH 默认勾选直给音频，避免合流后的视频没有声音', () {
+    const plan = MediaPlan(
+      platform: 'bilibili',
+      kind: MediaPlanKind.video,
+      title: '示例',
+      format: 'dash',
+      requiresMerge: true,
+      authRequired: false,
+      notices: [],
+      assets: [
+        MediaAsset(
+          index: 0,
+          role: MediaAssetRole.video,
+          label: '1920×1080',
+          fileName: '示例.mp4',
+          url: 'https://cdn/video.m4s',
+        ),
+        MediaAsset(
+          index: 1,
+          role: MediaAssetRole.audio,
+          label: '音频（AAC）',
+          fileName: '示例_音频.m4a',
+          url: 'https://cdn/audio.m4s',
+        ),
+      ],
+    );
+    expect(defaultSelection(plan), {0, 1});
+
+    const progressive = MediaPlan(
+      platform: 'bilibili',
+      kind: MediaPlanKind.video,
+      title: '示例',
+      format: 'progressive',
+      requiresMerge: false,
+      authRequired: false,
+      notices: [],
+      assets: [
+        MediaAsset(
+          index: 0,
+          role: MediaAssetRole.video,
+          label: '720p',
+          fileName: '示例.mp4',
+          url: 'https://cdn/video.mp4',
+        ),
+        MediaAsset(
+          index: 1,
+          role: MediaAssetRole.audio,
+          label: '音频（AAC_抽轨）',
+          fileName: '示例_音频.m4a',
+          extractFromIndex: 0,
+        ),
+      ],
+    );
+    expect(defaultSelection(progressive), {0});
+  });
+
   test('超过 2 个下载项才打包', () {
     expect(shouldZip(2), isFalse);
     expect(shouldZip(3), isTrue);

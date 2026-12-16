@@ -25,6 +25,9 @@ class IoDownloader implements Downloader {
           onProgress: onProgress,
           cancel: cancel,
         );
+      } on DownloadCanceled {
+        // 暂停 / 取消必须原样传出，不能被当成网络失败去清理断点或切换备用地址
+        rethrow;
       } on CanceledException catch (error) {
         throw DownloadCanceled(paused: error.paused);
       } on DownloadFailure catch (error) {
