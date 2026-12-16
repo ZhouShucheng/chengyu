@@ -521,7 +521,198 @@ void main() {
     expect(plan.cover, image.url);
     await engine.close();
   });
+
+  test('微博视频完整链路：组件接口、直链探测与 Referer 请求头', () async {
+    final transport = FakeTransport((request) async {
+      final uri = Uri.parse(request.url);
+      if (uri.host == 'video.weibo.com' && uri.path == '/show') {
+        expect(request.redirect, ParseRedirect.follow);
+        return ParseHttpResponse(
+          status: 302,
+          url: request.url,
+          headers: const {
+            'location': 'https://h5.video.weibo.com/show/1034:5373110698836036',
+          },
+          body: '',
+        );
+      }
+      if (uri.host == 'h5.video.weibo.com' && uri.path == '/api/component') {
+        expect(request.method, 'POST');
+        expect(uri.queryParameters['page'], '/show/1034:5373110698836036');
+        expect(request.headers['PAGE-REFERER'], '/show/1034:5373110698836036');
+        expect(
+          request.headers['referer'],
+          'https://h5.video.weibo.com/show/1034:5373110698836036',
+        );
+        expect(request.headers['content-type'], isNotEmpty);
+        expect(request.body, contains('Component_Play_Playinfo'));
+        return jsonResponse(request.url, {
+          'code': '100000',
+          'msg': 'succ',
+          'data': {'Component_Play_Playinfo': _weiboComponentPayload},
+        });
+      }
+      if (uri.host == 'f.video.weibocdn.com') {
+        expect(request.headers['referer'], 'https://weibo.com/');
+        expect(request.headers['user-agent'], isNotEmpty);
+        expect(request.headers['range'], 'bytes=0-0');
+        return ParseHttpResponse(
+          status: 206,
+          url: request.url,
+          headers: const {
+            'content-range': 'bytes 0-0/1859803',
+            'content-type': 'video/mp4',
+            'access-control-allow-origin': 'https://weibo.com',
+          },
+          body: '',
+        );
+      }
+      throw StateError('unexpected request: ${request.method} ${request.url}');
+    });
+    final engine = DartParseEngine(transport: transport);
+    final plan = await engine.resolve(
+      '【视频】https://video.weibo.com/show?fid=1034:5373110698836036 分享视频 复制此链接，打开微博查看',
+      options: const ParseOptions(
+        maxHeight: 1080,
+        fileNameTemplate: {'video': '{platform}_{title}'},
+      ),
+    );
+    expect(plan.platform, 'weibo');
+    expect(plan.kind, MediaPlanKind.video);
+    expect(plan.format, 'progressive');
+    expect(plan.requiresMerge, false);
+    expect(plan.assets.length, 2);
+    final video = plan.assets.first;
+    expect(video.role, MediaAssetRole.video);
+    expect(video.label, '720×1280');
+    expect(video.width, 720);
+    expect(video.height, 1280);
+    expect(video.url, startsWith('https://f.video.weibocdn.com/u0/hd.mp4?'));
+    expect(video.fetchUrl, isNull);
+    expect(video.size, 1859803);
+    expect(video.headers['referer'], 'https://weibo.com/');
+    expect(video.headers['user-agent'], isNotEmpty);
+    expect(video.hasAudio, true);
+    expect(video.fileName, startsWith('微博_烧妹嫣嫣的微博视频'));
+    expect(video.fileName, endsWith('.mp4'));
+    final audio = plan.assets.last;
+    expect(audio.role, MediaAssetRole.audio);
+    expect(audio.url, isNull);
+    expect(audio.extractFromIndex, 0);
+    expect(audio.headers['referer'], 'https://weibo.com/');
+    expect(audio.fileName, endsWith('_音频.m4a'));
+    expect(plan.cover, 'https://wx2.sinaimg.cn/orj480/cover.jpg');
+    expect(plan.coverFileName, isNotNull);
+    await engine.close();
+  });
+
+  test('微博图文完整链路：t.cn 短链、状态接口与最大原图探测', () async {
+    final transport = FakeTransport((request) async {
+      final uri = Uri.parse(request.url);
+      if (uri.host == 't.cn' && uri.path == '/AXHoFTgT') {
+        expect(request.redirect, ParseRedirect.manual);
+        return ParseHttpResponse(
+          status: 302,
+          url: request.url,
+          headers: const {'location': 'https://weibo.com/12345/Abcdef123'},
+          body: '',
+        );
+      }
+      if (uri.host == 'm.weibo.cn' && uri.path == '/statuses/show') {
+        expect(uri.queryParameters['id'], 'Abcdef123');
+        expect(request.headers['x-requested-with'], 'XMLHttpRequest');
+        expect(request.headers['referer'], 'https://m.weibo.cn/');
+        return jsonResponse(request.url, {'ok': 1, 'data': _weiboImagePayload});
+      }
+      if (uri.host == 'wx3.sinaimg.cn' || uri.host == 'wx2.sinaimg.cn') {
+        expect(request.headers['referer'], 'https://weibo.com/');
+        expect(request.headers['user-agent'], isNotEmpty);
+        expect(request.headers['range'], 'bytes=0-0');
+        final size = uri.host == 'wx3.sinaimg.cn' ? 525916 : 698975;
+        return ParseHttpResponse(
+          status: 206,
+          url: request.url,
+          headers: {
+            'content-range': 'bytes 0-0/$size',
+            'content-type': 'image/jpeg',
+            'access-control-allow-origin': 'https://weibo.com',
+          },
+          body: '',
+        );
+      }
+      throw StateError('unexpected request: ${request.method} ${request.url}');
+    });
+    final engine = DartParseEngine(transport: transport);
+    final plan = await engine.resolve(
+      'https://t.cn/AXHoFTgT',
+      options: const ParseOptions(
+        fileNameTemplate: {'images': '{platform}_{title}_{index}'},
+      ),
+    );
+    expect(plan.platform, 'weibo');
+    expect(plan.kind, MediaPlanKind.images);
+    expect(plan.format, 'image');
+    expect(plan.assets, hasLength(2));
+    final first = plan.assets[0];
+    expect(first.role, MediaAssetRole.image);
+    expect(first.label, '1179×2006');
+    expect(first.width, 1179);
+    expect(first.height, 2006);
+    expect(first.url, 'https://wx3.sinaimg.cn/mw2000/a.jpg');
+    expect(first.fetchUrl, isNull);
+    expect(first.backupUrls, ['https://wx3.sinaimg.cn/orj360/a.jpg']);
+    expect(first.size, 525916);
+    expect(first.headers['referer'], 'https://weibo.com/');
+    expect(first.headers['user-agent'], isNotEmpty);
+    expect(first.fileName, startsWith('微博_第一行标题'));
+    expect(first.fileName, endsWith('_1.jpg'));
+    final second = plan.assets[1];
+    expect(second.label, '2000×2667');
+    expect(second.size, 698975);
+    expect(plan.cover, first.url);
+    await engine.close();
+  });
 }
+
+const _weiboComponentPayload = {
+  'mid': 5373174806220044,
+  'id': '1034:5373110698836036',
+  'title': '烧妹嫣嫣的微博视频',
+  'author': '烧妹嫣嫣',
+  'nickname': '烧妹嫣嫣',
+  'text': '分享视频',
+  'real_date': 1796532881,
+  'duration_time': 15.301,
+  'video_orientation': 'vertical',
+  'cover_image': '//wx2.sinaimg.cn/orj480/cover.jpg',
+  'urls': {
+    '高清 720P': '//f.video.weibocdn.com/u0/hd.mp4?label=mp4_720p&template=720x1280.24.0&ssig=a',
+    '标清 480P': '//f.video.weibocdn.com/u0/sd.mp4?label=mp4_hd&template=540x960.24.0&ssig=b',
+  },
+};
+
+const _weiboImagePayload = {
+  'id': '5376765628257103',
+  'created_at': 'Wed Dec 16 14:58:04 +0800 2026',
+  'text': '第一行标题<br />正文',
+  'user': {'screen_name': '王玮晨'},
+  'pics': [
+    {
+      'url': 'https://wx3.sinaimg.cn/orj360/a.jpg',
+      'large': {
+        'url': 'https://wx3.sinaimg.cn/mw2000/a.jpg',
+        'geo': {'width': '1179', 'height': '2006'},
+      },
+    },
+    {
+      'url': 'https://wx2.sinaimg.cn/orj360/b.jpg',
+      'large': {
+        'url': 'https://wx2.sinaimg.cn/mw2000/b.jpg',
+        'geo': {'width': '2000', 'height': '2667'},
+      },
+    },
+  ],
+};
 
 String _baiduPageHtml(Object payload) =>
     '<html><script>window.jsonData = ${jsonEncode(payload)};</script></html>';

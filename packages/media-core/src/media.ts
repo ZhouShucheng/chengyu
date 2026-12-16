@@ -157,7 +157,7 @@ export function formatBytes(bytes: number): string {
   return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`
 }
 
-export type Platform = 'douyin' | 'kuaishou' | 'bilibili' | 'baidu'
+export type Platform = 'douyin' | 'kuaishou' | 'bilibili' | 'baidu' | 'weibo'
 
 const PLATFORM_PATTERNS: Array<[Platform, RegExp]> = [
   ['douyin', /(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)*(?:douyin\.com|iesdouyin\.com)/i],
@@ -166,7 +166,8 @@ const PLATFORM_PATTERNS: Array<[Platform, RegExp]> = [
     /(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)*(?:kuaishou\.com|chenzhongtech\.com|gifshow\.com)/i
   ],
   ['bilibili', /(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)*(?:bilibili\.com|b23\.tv|bili2233\.cn)/i],
-  ['baidu', /(?:^|[^a-z0-9-])(?:(?:mr|m|baijiahao)\.baidu\.com|(?:ml\.)?mbd\.baidu\.com)/i]
+  ['baidu', /(?:^|[^a-z0-9-])(?:(?:mr|m|baijiahao)\.baidu\.com|(?:ml\.)?mbd\.baidu\.com)/i],
+  ['weibo', /(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)*(?:weibo\.com|weibo\.cn)/i]
 ]
 
 export function detectPlatform(text: string): Platform | null {
@@ -209,7 +210,7 @@ export function formatDuration(ms?: number): string {
 }
 
 const ERROR_HINTS: Record<string, string> = {
-  UNSUPPORTED_PLATFORM: '暂不支持这个平台或链接格式，请确认是抖音 / 快手分享链接',
+  UNSUPPORTED_PLATFORM: '暂不支持这个平台或链接格式，请确认链接来自已支持的平台',
   INVALID_URL: '链接里没有找到作品 ID，请重新复制完整的分享文案',
   SHORTLINK_FAILED: '短链展开失败，请确认链接完整或改用长链接',
   RESOLVE_FAILED: '作品不存在、已删除，或平台暂时无法解析',

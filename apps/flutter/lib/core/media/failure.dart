@@ -101,7 +101,7 @@ const _retryable = {
 bool retryableFor(String code) => _retryable.contains(code);
 
 const _hints = {
-  'UNSUPPORTED_PLATFORM': '暂不支持这个平台或链接格式，请确认是抖音 / 快手 / B 站分享链接',
+  'UNSUPPORTED_PLATFORM': '暂不支持这个平台或链接格式，请确认链接来自已支持的平台',
   'INVALID_URL': '链接里没有找到作品 ID，请重新复制完整的分享文案',
   'SHORTLINK_FAILED': '短链展开失败，请确认链接完整或改用长链接',
   'RESOLVE_FAILED': '作品不存在、已删除，或平台暂时无法解析',

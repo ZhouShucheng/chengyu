@@ -1,6 +1,6 @@
 # AGENTS.md
 
-面向接手本仓库的 AI agent。这是**解析服务集合**（单仓的 `apps/services/`），当前有抖音 / 快手 / B 站 / 百度媒体解析（`media-resolver`）。现役客户端是 `apps/flutter`（Android / iOS / Web，Android 优先，Phase 4 基本完成；iOS / Web 在 Phase 6 / 7），旧 Web `apps/web` 已冻结、只做直链。
+面向接手本仓库的 AI agent。这是**解析服务集合**（单仓的 `apps/services/`），当前有抖音 / 快手 / B 站 / 百度 / 微博媒体解析（`media-resolver`）。现役客户端是 `apps/flutter`（Android / iOS / Web，Android 优先，Phase 4 基本完成；iOS / Web 在 Phase 6 / 7），旧 Web `apps/web` 已冻结、只做直链。
 
 ## 维护规则
 
@@ -49,9 +49,9 @@ pnpm -C apps/services/media-resolver lint
 
 ## 服务清单
 
-| 服务           | 目录                           | 端口 | 说明                                                                                |
-| -------------- | ------------------------------ | ---- | ----------------------------------------------------------------------------------- |
-| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站 / 百度视频与图文解析、直链、计划、下载，供 Flutter / 旧 Web 调用 |
+| 服务           | 目录                           | 端口 | 说明                                                                                       |
+| -------------- | ------------------------------ | ---- | ------------------------------------------------------------------------------------------ |
+| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站 / 百度 / 微博视频与图文解析、直链、计划、下载，供 Flutter / 旧 Web 调用 |
 
 ## 前端对接
 

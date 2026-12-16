@@ -22,7 +22,7 @@ Token 首次启动生成到 `apps/services/data/token.txt`，权限 `600`。
 {
   "ok": true,
   "version": "0.1.0",
-  "platforms": ["douyin", "kuaishou", "bilibili", "baidu"],
+  "platforms": ["douyin", "kuaishou", "bilibili", "baidu", "weibo"],
   "uptimeSeconds": 26
 }
 ```
@@ -31,7 +31,7 @@ Token 首次启动生成到 `apps/services/data/token.txt`，权限 `600`。
 
 ```json
 {
-  "platforms": ["douyin", "kuaishou", "bilibili", "baidu"],
+  "platforms": ["douyin", "kuaishou", "bilibili", "baidu", "weibo"],
   "maxFileMb": 512,
   "jobTtlMinutes": 60,
   "serverDownload": true,
@@ -162,6 +162,7 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 - **抖音**：`source` 只是视频 URI，服务端把 `play` 接口的 302 跟到最终 CDN，只有最终地址带 CORS。这个 CDN 拒绝任何 Referer，前端 fetch 必须用 `referrerPolicy: 'no-referrer'`；新标签打开 `url` 时也要带 `rel="noreferrer"`。
 - **快手**：manifest 里选出的 CDN 地址可直接打开，也能跨域 fetch；音频是独立的 `.m4a`。
 - **B 站**：直链模式固定匿名 720P，调用 `playurl` 时带 `fnval=1&platform=html5&high_quality=1`，返回的地址不校验 Referer。CDN 节点会轮换，只有部分节点带 CORS，服务端会重试几次；拿不到 CORS 时只给 `url`。1080P 及以上是 DASH，`/api/direct` 不返回，结果里用 `notices` 提示完整版软件。
+- **微博**：视频与图片 CDN 都校验 `Referer: https://weibo.com/`，不返回 `ACAO: *`；直链模式只返回 `url` 并标 `REFERER_REQUIRED`，由完整版 App 携带请求头本地下载（不代理媒体）。
 - **图片**：所有平台都返回原图 `url`；`fetchUrl` 仅在该节点允许跨域时出现。快手图片会自动尝试 `p3 / p2 / p1` 等带 CORS 的节点。
 
 直链通常几十分钟内过期，过期后重新调用即可。前端不要对超过 64 MB 的文件走 Blob 保存，改为新标签打开，避免手机内存被撑爆。
@@ -248,7 +249,7 @@ ALLOW_SERVER_DOWNLOAD=0
 - `url`：可直接下载的地址；需要从视频抽轨的音频为 `null`。
 - `fetchUrl`：只对浏览器有意义，允许跨域 `fetch` 的地址。
 - `backupUrls` / `segmentUrls`：备用地址和需要拼接的分段。
-- `headers`：下载时必须附加的请求头。B 站需要 `referer` + 桌面 `user-agent`（缺 UA 会 403）；快手需要 `referer` + UA；抖音、百度必须不带 `referer`。
+- `headers`：下载时必须附加的请求头。B 站需要 `referer` + 桌面 `user-agent`（缺 UA 会 403）；快手需要 `referer` + UA；微博需要 `referer: https://weibo.com/` + UA；抖音、百度必须不带 `referer`。
 - `hasAudio`：视频自带音轨，原生客户端可以直接抽出音频。
 - `extractFromIndex`：音频项来自这个视频项，不单独下载。
 - `unavailableReason`：拿不到地址时的原因，含义与 `/api/direct` 的 `reason` 相同。
@@ -264,7 +265,7 @@ ALLOW_SERVER_DOWNLOAD=0
 { "text": "3.14 复制打开抖音，看看【...】 https://v.douyin.com/xxxx/ 复制此链接" }
 ```
 
-也可以直接传快手 / 百度分享文案：
+也可以直接传快手 / 百度 / 微博分享文案：
 
 ```json
 { "text": "陪伴是最长情的告白 https://v.kuaishou.com/xxxxx 复制此链接，打开【快手App】直接观看！" }
@@ -276,7 +277,13 @@ ALLOW_SERVER_DOWNLOAD=0
 }
 ```
 
-`text` 可以是完整分享文案、长链接、短链、分享页链接；服务端自己提取第一个受支持的平台 URL。抖音支持 `iesdouyin` 分享页，快手支持 `v.kuaishou.com`、`www.kuaishou.com/short-video/...`、`chenzhongtech.com/fw/photo/...` 等；B 站支持 `b23.tv`、`bili2233.cn`、`/video/BV...`、`/video/av...`、`t.bilibili.com/<id>`、`/opus/<id>`；百度支持 `mr.baidu.com/r/...`、`ml.mbd.baidu.com/r/...` 短链，`mbd.baidu.com/newspage/data/videoshare` / `videolanding`、`dtlandingshare`、`landingshare`，以及 `baijiahao.baidu.com/s?id=...`。
+```json
+{
+  "text": "【视频】https://video.weibo.com/show?fid=1034:5373110698836036 分享视频 复制此链接，打开微博查看"
+}
+```
+
+`text` 可以是完整分享文案、长链接、短链、分享页链接；服务端自己提取第一个受支持的平台 URL。抖音支持 `iesdouyin` 分享页，快手支持 `v.kuaishou.com`、`www.kuaishou.com/short-video/...`、`chenzhongtech.com/fw/photo/...` 等；B 站支持 `b23.tv`、`bili2233.cn`、`/video/BV...`、`/video/av...`、`t.bilibili.com/<id>`、`/opus/<id>`；百度支持 `mr.baidu.com/r/...`、`ml.mbd.baidu.com/r/...` 短链，`mbd.baidu.com/newspage/data/videoshare` / `videolanding`、`dtlandingshare`、`landingshare`，以及 `baijiahao.baidu.com/s?id=...`；微博支持 `t.cn/...` 短链，`video.weibo.com/show?fid=...`、`h5.video.weibo.com/show/...`、`weibo.com/tv/show/...`、`weibo.com/<uid>/<mid 或 mblogid>`、`m.weibo.cn/status|detail/<id>`、`weibo.com/?layerid=...`。
 
 可选 `maxHeight` 限制**主视频**高度，取值 `2160` / `1080` / `720`；不传表示取平台最高档。
 
@@ -288,6 +295,7 @@ ALLOW_SERVER_DOWNLOAD=0
 - 快手过滤 `manifest` 里高于上限的档位，取剩余最高
 - B 站 DASH 按上限使用 `qn=120` / `116` / `74` 请求，再按画面短边过滤（竖屏视频取宽边）；4K 需要配置含 `SESSDATA` 且有 4K 权限的 Cookie，否则平台自然回落到可用的最高档
 - 百度过滤 `videoInfo.clarityArr` 里高于上限的档位，取剩余最高；竖屏视频把 `vodVideoHW` 交换成实际分辨率
+- 微博按 `urls` 里的 `template=宽x高` 取实际分辨率，按画面短边过滤后取最高；`maxHeight` 低于最低档报 `QUALITY_NOT_AVAILABLE`
 - 所有可用档位都高于上限时返回 `422 QUALITY_NOT_AVAILABLE`，不生成媒体文件，提示「没有这个低档位的画质，请选择更高档画质或默认」
 - 上限高于平台最高档时返回最高档，并在结果里带 `qualityNotice`：
 
@@ -404,8 +412,8 @@ ALLOW_SERVER_DOWNLOAD=0
 }
 ```
 
-- `platform` 为 `douyin`、`kuaishou`、`bilibili` 或 `baidu`；`kind` 为 `video` / `images` / `live`。实况作品拿到真实动轨时是 `live`，`media` 同时包含静态图项和视频项。B 站动态图文是 `images`，视频是 `video`。
-- `publishedAt` 是作品发布时间（毫秒）；抖音、B 站、百度通常有，快手取 `timestamp`，缺失时不返回。`qualityNotice` 见上面的画质兜底说明。
+- `platform` 为 `douyin`、`kuaishou`、`bilibili`、`baidu` 或 `weibo`；`kind` 为 `video` / `images` / `live`。实况作品拿到真实动轨时是 `live`，`media` 同时包含静态图项和视频项。B 站动态图文是 `images`，视频是 `video`。
+- `publishedAt` 是作品发布时间（毫秒）；抖音、B 站、百度、微博通常有，快手取 `timestamp`，缺失时不返回。`qualityNotice` 见上面的画质兜底说明。
 - 图文结果带 `archiveBase`：图片模板去掉序号后的基础名，前端用它命名 ZIP（全量 `<archiveBase>.zip`，选中 `<archiveBase>_选中.zip`）。
 - 视频作品额外附带一项 `media[].kind === 'audio'`（文件名 `<视频模板主体>_音频.m4a`）；平台直给音频流时标签为「音频（AAC）」，从视频无损抽轨时为「音频（AAC_抽轨）」。图文动态没有音频项，音频失败不影响视频项。
 - `live` 字段说明实况动图状态：
@@ -436,6 +444,7 @@ ALLOW_SERVER_DOWNLOAD=0
   - 候选顺序：
     - 抖音：`origin`（用户 Cookie + 详情接口，分辨率和长宽比要合适）→ `frame` → `thumb`
     - 快手：`origin`（分享页原图）→ `origin`（带 Cookie 的 GraphQL 新签名地址）→ `frame`
+    - 微博：`origin`（视频封面接口地址）→ `frame`（带 Referer 下载）
   - 任一候选成功即停止；全部失败时任务仍为 `ready`，只有封面显示失败
   - 所有 URL 候选先过平台媒体白名单，不下载任意地址
 
@@ -471,7 +480,7 @@ ALLOW_SERVER_DOWNLOAD=0
 - `Content-Disposition` 同时给出 ASCII 兜底名和 `filename*=UTF-8''` 中文名。
 - 文件内容是从 CDN 下载后原样保存的字节，服务不做转码、不做二次有损压缩；平台源本身可能已经是压缩/转码版本。
 - B 站例外：DASH 视频/音频分离时用 `ffmpeg -c copy` 无损封装成 MP4；多段 `durl` 用 `-f concat -c copy` 拼接，都不重新编码。主地址不可达时按官方 `backup_url` 依次重试。
-- 音频例外：快手 `soundTrack` 与 B 站 DASH 的音频流按字节复制；抖音和 B 站渐进式用 `ffmpeg -vn -c:a copy` 无损抽轨，只换容器、不重新编码。
+- 音频例外：快手 `soundTrack` 与 B 站 DASH 的音频流按字节复制；抖音、B 站渐进式、百度和微博用 `ffmpeg -vn -c:a copy` 无损抽轨，只换容器、不重新编码。
 - 文件过期 / 任务删除后返回 `404`。
 
 ## GET /api/jobs/:id/cover

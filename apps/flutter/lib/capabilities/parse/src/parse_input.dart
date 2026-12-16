@@ -2,6 +2,7 @@ import 'baidu/parser.dart';
 import 'bilibili/parser.dart';
 import 'douyin/parser.dart';
 import 'kuaishou/parser.dart';
+import 'weibo/parser.dart';
 import 'models.dart';
 
 export 'douyin/format.dart' show ratioUrl, ratiosForMaxHeight;
@@ -16,6 +17,7 @@ final List<PlatformParser> parsers = [
   kuaishouParser,
   bilibiliParser,
   baiduParser,
+  weiboParser,
 ];
 
 PlatformParser? pickParser(List<PlatformParser> list, String input) {

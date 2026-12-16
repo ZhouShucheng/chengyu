@@ -6,6 +6,7 @@ String platformLabel(String platform) => switch (platform) {
   'kuaishou' => '快手',
   'bilibili' => 'B 站',
   'baidu' => '百度',
+  'weibo' => '微博',
   _ => platform.isEmpty ? '未知平台' : platform,
 };
 
@@ -133,6 +134,7 @@ Map<String, String> imageHeadersFor(MediaPlan plan) {
   return switch (plan.platform) {
     'bilibili' => const {'referer': 'https://www.bilibili.com/'},
     'kuaishou' => const {'referer': 'https://www.kuaishou.com/'},
+    'weibo' => const {'referer': 'https://weibo.com/'},
     _ => const {},
   };
 }

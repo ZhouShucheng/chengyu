@@ -18,9 +18,9 @@
 
 ### 1. Dart 解析器
 
-- 四平台（抖音 / 快手 / B 站 / 百度）解析器与共享逻辑（模板、命名、`MediaPlan` 映射、画质、编码、封面、直链探测、第三方回退）都在 `lib/capabilities/parse/src/`，纯 Dart，不 import `dart:io`
+- 五平台（抖音 / 快手 / B 站 / 百度 / 微博）解析器与共享逻辑（模板、命名、`MediaPlan` 映射、画质、编码、封面、直链探测、第三方回退）都在 `lib/capabilities/parse/src/`，纯 Dart，不 import `dart:io`
 - 网络由 `ParseTransport` 注入（设备用 `IoParseTransport` / `dart:io HttpClient`），哈希用 `crypto`，状态与凭据经 `ParseHost` 快照注入
-- 固定样本测试覆盖抖音 / 快手 / B 站 / 百度链接与分享页、实况签名、DASH 选流、buvid 412 重试、百度清晰度 / 图文原图与直链、四平台完整解析链路与错误码，见 `test/capabilities/parse/`
+- 固定样本测试覆盖抖音 / 快手 / B 站 / 百度 / 微博链接与分享页 / 状态接口 / 视频组件接口、实况签名、DASH 选流、buvid 412 重试、百度清晰度 / 图文原图与直链、微博清晰度 / 最大原图 / Referer 请求头、五平台完整解析链路与错误码，见 `test/capabilities/parse/`
 - 设置页自检的「固定样本解析链路」注入 `_FixtureTransport`，不访问外网
 
 ### 2. 服务端 TypeScript 解析器
@@ -54,17 +54,17 @@ headless Chromium 在本机跑 Flutter Web 会反复丢 WebGL 上下文（`CONTE
 
 ## 解析验证分层
 
-| 层   | 内容                                                                             | 位置                                         |
-| ---- | -------------------------------------------------------------------------------- | -------------------------------------------- |
-| 内核 | 共享工具、四平台固定样本、URL / 分享页 / 实况 / DASH / 412 / 百度图文 / 命名映射 | `test/capabilities/parse/`（`flutter test`） |
-| 网络 | 本地 `HttpServer`：头透传、Set-Cookie、跟随 / 手动重定向、超时                   | `test/media/parse_transport_test.dart`       |
-| 设备 | 设置页三段自检：Dart 解析器 + 固定样本完整链路 + ffmpeg                          | `lib/capabilities/parse/self_test_io.dart`   |
+| 层   | 内容                                                                                               | 位置                                         |
+| ---- | -------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 内核 | 共享工具、五平台固定样本、URL / 分享页 / 状态接口 / 实况 / DASH / 412 / 百度 / 微博图文 / 命名映射 | `test/capabilities/parse/`（`flutter test`） |
+| 网络 | 本地 `HttpServer`：头透传、Set-Cookie、跟随 / 手动重定向、超时                                     | `test/media/parse_transport_test.dart`       |
+| 设备 | 设置页三段自检：Dart 解析器 + 固定样本完整链路 + ffmpeg                                            | `lib/capabilities/parse/self_test_io.dart`   |
 
 ## 仍未验证
 
 | 项                   | 为什么没验                                             | 计划           |
 | -------------------- | ------------------------------------------------------ | -------------- |
-| 四平台真实链接回归   | 常规测试只用固定样本，不访问真实平台                   | 发版前真机回归 |
+| 五平台真实链接回归   | 常规测试只用固定样本，不访问真实平台                   | 发版前真机回归 |
 | ffmpeg 合流 / 抽轨   | 已实现（nativeLibraryDir 执行），设置页自检可验证      | 真机回归       |
 | iOS / Web 解析       | Phase 6 复用 Dart 解析器；Phase 7 Web 走 `/api/direct` | Phase 6 / 7    |
 | Android 原生存储流程 | FUSE 直写 / SAF 选择器 / Android 10 权限依赖真机       | 真机回归       |
@@ -75,6 +75,7 @@ headless Chromium 在本机跑 Flutter Web 会反复丢 WebGL 上下文（`CONTE
 2. 官方 Flutter 没有 linux-arm64 安装包；本机是用 git tag + 局部 fetch 装的，升级时重复同一流程。
 3. Android 最低支持 **API 29（Android 10）**；更老的系统不安装。Android 11+ 通过 FUSE 直写所选公共下载目录（默认 `Download/工具箱/`）里的 `.tbx-<taskId>/` 再改名；Android 10 首次下载时申请旧存储权限，不可直写时回退 `MediaStore` 复制。
 4. 不用 WebView，也不引入本地 JS 引擎；客户端解析逻辑保持在 Dart 中。
+5. 微博公开接口只提供官方媒体源：视频 MP4 可能已烧录「微博视频号」水印，客户端直接下载官方源、不做裁剪或像素去水印；图文取官方最大可用原图。
 
 ## 对计划的影响（已落实）
 

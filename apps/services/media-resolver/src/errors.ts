@@ -61,7 +61,7 @@ const ERROR_META: Record<ErrorCode, ErrorMeta> = {
   UNSUPPORTED_PLATFORM: {
     action: 'none',
     retryable: false,
-    hint: '目前支持抖音、快手和 B 站，请确认链接来自这三个平台。'
+    hint: '请确认链接来自抖音、快手、B站、百度或微博等已支持的平台。'
   },
   SHORTLINK_FAILED: {
     action: 'retry',

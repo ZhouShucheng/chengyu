@@ -1,14 +1,14 @@
 # media-resolver 服务
 
-本仓的 `apps/services/` 是解析服务集合，当前只有 `media-resolver`：抖音 / 快手 / B 站 / 百度视频与图文解析、直链、下载，供 Flutter 客户端、旧 Web 和云端调用。服务端使用 Node 运行 TypeScript 解析器；Flutter Android / iOS 使用 `apps/flutter/lib/capabilities/parse/src/` 的同语义 Dart 解析器（固定样本对齐）；**不使用 WebView**。本机运行时只监听 `127.0.0.1`；云端部署时仍只返回 JSON / 直链，不代理媒体字节。
+本仓的 `apps/services/` 是解析服务集合，当前只有 `media-resolver`：抖音 / 快手 / B 站 / 百度 / 微博视频与图文解析、直链、下载，供 Flutter 客户端、旧 Web 和云端调用。服务端使用 Node 运行 TypeScript 解析器；Flutter Android / iOS 使用 `apps/flutter/lib/capabilities/parse/src/` 的同语义 Dart 解析器（固定样本对齐）；**不使用 WebView**。本机运行时只监听 `127.0.0.1`；云端部署时仍只返回 JSON / 直链，不代理媒体字节。
 
 `/api/direct` 只解析并返回浏览器可用的直链，`/api/plan` 返回 Flutter / 旧 Web 共用的 `MediaPlan`，`/api/resolve` 建任务完成下载、合流和抽音频；`ALLOW_SERVER_DOWNLOAD=0` 可关闭完整下载，只保留直链和计划。
 
 ## 服务
 
-| 服务             | 目录                           | 端口 | 说明                                                                          |
-| ---------------- | ------------------------------ | ---- | ----------------------------------------------------------------------------- |
-| `media-resolver` | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站 / 百度视频与图文解析、直链、下载，供 Flutter / 旧 Web 调用 |
+| 服务             | 目录                           | 端口 | 说明                                                                                 |
+| ---------------- | ------------------------------ | ---- | ------------------------------------------------------------------------------------ |
+| `media-resolver` | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站 / 百度 / 微博视频与图文解析、直链、下载，供 Flutter / 旧 Web 调用 |
 
 ## 快速开始
 
@@ -37,11 +37,13 @@ pnpm format:check   # Prettier 只检查
 
 ```text
 apps/services/
-├── media-resolver/        抖音 / 快手 / B 站 / 百度解析、直链与下载服务
+├── media-resolver/        抖音 / 快手 / B 站 / 百度 / 微博解析、直链与下载服务
 │   ├── src/               与平台无关的核心：配置、任务队列、HTTP 路由、直链探测
 │   ├── douyin/            抖音适配器：短链、分享页、播放地址、下载、直链
 │   ├── kuaishou/          快手适配器：短链、INIT_STATE、图集、下载、直链
 │   ├── bilibili/          B 站适配器：视频、动态图文、DASH 合流、html5 直链
+│   ├── baidu/             百度适配器：jsonData、视频 / 动态图文 / 百家号图文、下载、直链
+│   ├── weibo/             微博适配器：组件接口 / 状态接口、视频 / 图文原图、下载、直链
 │   ├── docs/              接口契约、平台探测记录
 │   └── test/              单元测试（固定样本，不访问真实平台）
 ├── docs/                  端口分配、服务索引

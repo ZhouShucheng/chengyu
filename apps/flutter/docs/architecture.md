@@ -59,9 +59,9 @@ DownloadService.kt / VaultStore.kt
 
 > 平台分享页 / 接口大多不返回 `Access-Control-Allow-Origin`，浏览器直连不可靠。Android / iOS 用本地 Dart 解析器；Web 端计划用 HTTP 客户端调用同源 `/api/direct`（Phase 7），当前 `ParseEngine` 是「不支持」桩。
 
-Dart 解析器是 `apps/services/media-resolver` 四平台（抖音 / 快手 / B 站 / 百度）解析语义的 Dart 移植，纯解析代码位于 `lib/capabilities/parse/src/`：
+Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B 站 / 百度 / 微博）解析语义的 Dart 移植，纯解析代码位于 `lib/capabilities/parse/src/`：
 
-- `douyin/`、`kuaishou/`、`bilibili/`、`baidu/`：短链展开、分享页 / 动态 / 实况、直链探测、DASH / 渐进式选流
+- `douyin/`、`kuaishou/`、`bilibili/`、`baidu/`、`weibo/`：短链展开、分享页 / 动态 / 实况 / 状态接口、直链探测、DASH / 渐进式选流
 - `shared/`：文件名模板、命名、`MediaPlan` 映射、画质筛选、编码优先级、封面候选、第三方回退
 - `host.dart` / `models.dart`：`MediaHost` 宿主接口、请求响应模型、取消 / 超时信号
 

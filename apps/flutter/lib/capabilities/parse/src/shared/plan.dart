@@ -12,6 +12,11 @@ Map<String, String> _kuaishouHeaders(MediaHost host) => {
   'user-agent': host.userAgent,
 };
 
+Map<String, String> _weiboHeaders(MediaHost host) => {
+  'referer': 'https://weibo.com/',
+  'user-agent': host.userAgent,
+};
+
 bool _isHttp(String? value) =>
     value != null &&
     RegExp(r'^https?://', caseSensitive: false).hasMatch(value);
@@ -19,6 +24,7 @@ bool _isHttp(String? value) =>
 Map<String, String>? _headersFor(String platform, MediaHost host) {
   if (platform == 'bilibili') return _bilibiliHeaders(host);
   if (platform == 'kuaishou') return _kuaishouHeaders(host);
+  if (platform == 'weibo') return _weiboHeaders(host);
   // 抖音最终 CDN 拒绝任何 Referer，必须保持空。
   return null;
 }

@@ -1,6 +1,6 @@
 # media-resolver
 
-抖音、快手、B 站、百度视频 / 图文解析与下载服务。旧 Web 用 `POST /api/direct` 取浏览器可用直链（Flutter Web 计划 Phase 7 接入）；Flutter Android / iOS 用 `POST /api/plan` 取 `MediaPlan`（也可选云端兜底），本地完成解析与下载；`POST /api/resolve` 用于本机 / 旧 App 的完整下载、合流和抽音频。
+抖音、快手、B 站、百度、微博视频 / 图文解析与下载服务。旧 Web 用 `POST /api/direct` 取浏览器可用直链（Flutter Web 计划 Phase 7 接入）；Flutter Android / iOS 用 `POST /api/plan` 取 `MediaPlan`（也可选云端兜底），本地完成解析与下载；`POST /api/resolve` 用于本机 / 旧 App 的完整下载、合流和抽音频。
 
 ## 结构
 
@@ -16,6 +16,7 @@ douyin/              抖音适配器（短链、分享页、播放地址、实�
 kuaishou/            快手适配器（短链、INIT_STATE、图集、实况动图、下载、直链）
 bilibili/            B 站适配器（短链、视频、动态图文、DASH 合流、下载、html5 直链）
 baidu/               百度适配器（短链、视频 / 动态图文 / 百家号图文、jsonData 解析、下载、直链）
+weibo/               微博适配器（组件接口、状态接口、视频 / 图文原图、下载、直链）
 docs/                接口契约、探测记录
 test/                单元测试（固定样本，不访问真实平台）
 ```
@@ -37,6 +38,7 @@ test/                单元测试（固定样本，不访问真实平台）
 - 快手：CDN 地址可直接打开和 fetch；图片节点 `p6 / p17 / p24` 可能没有 CORS，`kuaishou/direct.ts` 会改用 `p3 / p2 / p1`。
 - B 站：`bilibili/direct.ts` 用 `fnval=1&platform=html5&high_quality=1` 取匿名 720P，节点轮换且只有部分带 CORS，最多重试 4 次；1080P DASH 不返回，只给 `notices`。
 - 百度：媒体直链无需 Referer，视频与 `pics*.baidu.com` 图片带 `ACAO: *`；动态 / 图文原图在 `*.bdstatic.com` 无 CORS，直链模式改用带 CORS 的缩略图地址，计划 / 下载模式保留无水印原图并用原图作备用。
+- 微博：视频与图片 CDN 都要求 `Referer: https://weibo.com/` 且不返回 `ACAO: *`；`weibo/direct.ts` 探测时携带 `referer` + UA，计划模式补精确大小，直链模式只给 `openUrl` 并标 `REFERER_REQUIRED`。
 
 `ALLOW_SERVER_DOWNLOAD=0` 时 `/api/resolve` 和 `/api/jobs/*` 全部返回 `403 SERVER_DOWNLOAD_DISABLED`，用于云上直链部署；默认开启，`/api/config` 暴露 `serverDownload`。直链模式绝不由服务器转发媒体字节。
 
@@ -46,7 +48,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 - 不建任务、不落盘、不由服务端转发媒体字节；`ALLOW_SERVER_DOWNLOAD=0` 时仍可用。
 - 允许读取平台凭据：B 站有 `SESSDATA` 时返回 DASH 视频 + 音频；抖音 / 快手可以做实况探测。
-- 抖音 / 快手 / 百度复用直链探测补 `url` 和大小；B 站视频 / 图片给 `referer` 请求头，抖音 / 百度保持无 Referer。
+- 抖音 / 快手 / 百度 / 微博复用直链探测补 `url` 和大小；B 站给 `referer` + 桌面 UA，快手给 `referer` + UA，微博给 `referer: https://weibo.com/` + UA，抖音 / 百度保持无 Referer。
 - 输出 `assets[]`、`requiresMerge`、`headers`；抽轨音频的 `url` 为 `null`，用 `extractFromIndex` 指向视频项。
 - `src/plan.ts` 负责映射；schema 在 `packages/contract`，客户端统一用 `packages/media-core` 的 `HttpResolver`。
 
@@ -64,7 +66,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 错误统一带 `action` / `retryable` / `hint`（`src/errors.ts`）；前端据此显示「去设置 / 配置 Cookie / 改画质 / 改文件名模板 / 重新解析」等按钮。新增细分错误码：`URL_EXPIRED`、`RATE_LIMITED`、`FFMPEG_FAILED`、`DISK_FULL`。
 
-音频作为额外 `kind: 'audio'` 条目提供，文件名 `<标题>_音频.m4a`。平台直给的标签为 `音频（AAC）`，无损抽轨的标签为 `音频（AAC_抽轨）`；直链下载失败降级到抽轨时标签也跟着改为抽轨。平台直给的音频流（快手 `soundTrack.audioUrls`、B 站 DASH `dash.audio`）按字节复制；抖音、B 站渐进式和百度没有独立音频地址，用 `ffmpeg -vn -c:a copy` 从同任务已下载的视频无损抽轨，不重新编码。没有本地视频时才临时下载一次源视频，用完删除。无音轨或抽轨失败只影响音频行，不影响已下载的视频。
+音频作为额外 `kind: 'audio'` 条目提供，文件名 `<标题>_音频.m4a`。平台直给的标签为 `音频（AAC）`，无损抽轨的标签为 `音频（AAC_抽轨）`；直链下载失败降级到抽轨时标签也跟着改为抽轨。平台直给的音频流（快手 `soundTrack.audioUrls`、B 站 DASH `dash.audio`）按字节复制；抖音、B 站渐进式、百度和微博没有独立音频地址，用 `ffmpeg -vn -c:a copy` 从同任务已下载的视频无损抽轨，不重新编码。没有本地视频时才临时下载一次源视频，用完删除。无音轨或抽轨失败只影响音频行，不影响已下载的视频。
 
 实况动图也带音频：每个 motion item 后面追加一个抽轨音频项；快手实况没有动图轨时，仍用 `soundTrack` / `ext_params.single.music` 的音频作为直链音频项。实况结果的 `durationMs` 取动图片段时长之和，不是背景音乐时长（抖音动图片段本身通常只有 2–3 秒，`music.duration` 可能是几十秒）。
 
@@ -72,6 +74,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 - 抖音：`origin`（用户 Cookie + Web 详情接口，只取分辨率和长宽比合适的原图）→ `frame`（ffmpeg 从已下载视频抽帧）→ `thumb`（平台缩略图）
 - 快手：`origin`（分享页原图）→ `origin`（带 Cookie 的 GraphQL 新签名地址）→ `frame`
+- 微博：`origin`（封面接口地址）→ `frame`（视频封面为页面封面图 `cover_image` / `page_pic`，带 Referer）
 
 任一候选成功即停止；全部失败只标记封面失败，不影响主媒体任务。纯图文不提供封面下载。所有 URL 候选先过平台媒体白名单；ffmpeg 抽帧在主媒体下载完成后串行执行，限时 30 秒。
 
@@ -79,7 +82,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 画质上限：`POST /api/resolve` 的 `maxHeight` 由 `src/quality.ts` 统一按画面短边筛选。所有可用档位都高于上限时报 `QUALITY_NOT_AVAILABLE`，不返回资源；上限高于平台最高档时返回最高档，并在结果的 `qualityNotice` 里给出提示。抖音按档位逐个探测并在失败时降档，快手 / B 站从一次性返回的档位列表里选最高。
 
-文件名模板：`POST /api/resolve` 的 `fileNameTemplate` 由 `src/filename.ts` 校验和渲染，支持标题、作者、平台、类型、序号、清晰度标签、分辨率、下载日期时间、作品发布日期时间。最终改名在 `jobs.ts` 里等 `ffprobe` 测完分辨率后统一执行；标题过长优先截断标题，文件名主体最多 200 字节；重名自动加 `_2`。封面基础名固定为 `{platform}_{author}_{title}_{pubdate}` 再加 `_封面`，音频跟随视频模板主体加 `_音频`。`PUT /api/jobs/:id/file-names` 可对已完成任务立即重新命名，解析中的任务在完成时使用新模板。图文结果带 `archiveBase`（图片模板去掉序号），前端用它命名 ZIP。抖音 `create_time`、快手 `timestamp`、B 站 `pubdate` / `pub_ts` 转为 `publishedAt`；快手缺失时发布时间字段为空。
+文件名模板：`POST /api/resolve` 的 `fileNameTemplate` 由 `src/filename.ts` 校验和渲染，支持标题、作者、平台、类型、序号、清晰度标签、分辨率、下载日期时间、作品发布日期时间。最终改名在 `jobs.ts` 里等 `ffprobe` 测完分辨率后统一执行；标题过长优先截断标题，文件名主体最多 200 字节；重名自动加 `_2`。封面基础名固定为 `{platform}_{author}_{title}_{pubdate}` 再加 `_封面`，音频跟随视频模板主体加 `_音频`。`PUT /api/jobs/:id/file-names` 可对已完成任务立即重新命名，解析中的任务在完成时使用新模板。图文结果带 `archiveBase`（图片模板去掉序号），前端用它命名 ZIP。抖音 `create_time`、快手 `timestamp`、B 站 `pubdate` / `pub_ts`、微博 `created_at` / `real_date` 转为 `publishedAt`；快手缺失时发布时间字段为空。
 
 ## 平台实现要点（抖音）
 
@@ -127,6 +130,16 @@ test/                单元测试（固定样本，不访问真实平台）
 - 动态图文取 `content.dt.image_items[]`，资讯图文取 `pageInfo.content.imglist`（可能是数组或下标对象）。`*.bdstatic.com` 的原图地址去掉 `x-bce-process` query 得到干净原图（无水印、原分辨率），保留带 CORS 的 `pics*.baidu.com` 地址作为 `fallbackSources` / `backupUrls`；缺少原图高度时按缩略图比例推导标签尺寸。
 - 只用公开匿名数据；付费短剧 / 专栏、直播、无图片或无视频地址的作品返回 `NO_MEDIA`，不绕登录或付费墙。
 - 详情见 `docs/probe-baidu.md`。
+
+## 平台实现要点（微博）
+
+- 分享文案里的 `video.weibo.com/show?fid=...`、`h5.video.weibo.com/show/...`、`weibo.com/tv/show/...` 走视频组件接口；`weibo.com/<uid>/<mid 或 mblogid>`、`m.weibo.cn/status|detail/<id>`、`weibo.com/?layerid=...` 走状态接口；`t.cn` 短链 302 逐跳展开，只允许微博域名。
+- 视频组件接口 `POST h5.video.weibo.com/api/component?page=/show/<oid>` 必须带 `PAGE-REFERER: /show/<oid>`、`Referer` 与表单 `data=Component_Play_Playinfo`；状态接口 `GET m.weibo.cn/statuses/show?id=...` 带 `X-Requested-With: XMLHttpRequest` 与 `Referer: https://m.weibo.cn/`。都不需要账号 Cookie；返回 `ok: 0 / errno 20112 暂无查看权限` 时不绕过。
+- 视频取 `urls` 里所有清晰度，按 URL `template=宽x高` 解析实际分辨率，按短边过滤 `maxHeight`；协议相对地址补 `https:`。额外音频项走 `AUDIO_REQUIRES_FFMPEG` 抽轨。
+- 官方视频 CDN MP4 可能已把「微博视频号 @作者」水印烧进画面（样本确认在像素里），公开接口没有干净源；按规则不做裁剪 / 像素去水印，直接下载官方源并保留原水印。
+- 图文取 `pics[].large.url`（`mw2000` 最大可用原图），`pics[].url`（`orj360`）作 `fallbackSources`；尺寸取 `large.geo`，缺失回退 `original`。图文不额外叠加水印。
+- 媒体白名单：`*.sinaimg.cn`、`*.weibocdn.com`；下载必须带 `Referer: https://weibo.com/`，否则 403。CDN 不返回 `ACAO: *`，浏览器只能打开页面，App 走 `/api/plan` 的 `headers` 本地直连下载。
+- 转发微博顶层无媒体时回退读取 `retweeted_status`；纯文字、直播、文章、无媒体地址返回 `NO_MEDIA`。详情见 `docs/probe-weibo.md`。
 
 ## 平台凭据
 

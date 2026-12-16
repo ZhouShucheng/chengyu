@@ -23,6 +23,13 @@ function kuaishouHeaders(host: MediaHost): Record<string, string> {
   }
 }
 
+function weiboHeaders(host: MediaHost): Record<string, string> {
+  return {
+    referer: 'https://weibo.com/',
+    'user-agent': host.userAgent
+  }
+}
+
 function isHttp(value: string | undefined): value is string {
   return Boolean(value && /^https?:\/\//i.test(value))
 }
@@ -30,6 +37,7 @@ function isHttp(value: string | undefined): value is string {
 function headersFor(platform: string, host: MediaHost): Record<string, string> | undefined {
   if (platform === 'bilibili') return bilibiliHeaders(host)
   if (platform === 'kuaishou') return kuaishouHeaders(host)
+  if (platform === 'weibo') return weiboHeaders(host)
   // 抖音最终 CDN 拒绝任何 Referer，必须保持空。
   return undefined
 }
