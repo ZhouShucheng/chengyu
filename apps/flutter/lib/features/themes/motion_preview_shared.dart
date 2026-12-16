@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
@@ -252,16 +254,22 @@ Widget buildMotionClipPreviewStage(
     if (clip.scope == MotionClipScope.drawer) {
       return _drawerClipStage(t, clip, raw);
     }
-    return buildMotionClipEffect(
-      clip,
-      t.motion,
-      raw,
-      _clipPreviewCard(t, clip),
-    );
+    final card = _clipPreviewCard(t, clip);
+    if (clip.scope == MotionClipScope.cardOpen && clip.cardLayers.isNotEmpty) {
+      final pressed = buildMotionClipLayersEffect(
+        clip,
+        clip.cardLayers,
+        t.motion,
+        math.sin(raw * math.pi),
+        card,
+      );
+      return buildMotionClipEffect(clip, t.motion, raw, pressed);
+    }
+    return buildMotionClipEffect(clip, t.motion, raw, card);
   }
 
   if (!active) {
-    return stageAt(clip.scope == MotionClipScope.enter ? 1.0 : 0.0);
+    return stageAt(clip.scope == MotionClipScope.cardOpen ? 1.0 : 0.0);
   }
   return AnimatedBuilder(
     animation: animation,

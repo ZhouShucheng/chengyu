@@ -11,7 +11,7 @@ void main() {
 
   test('内置动画成品覆盖两个操作和控件', () {
     final enter = builtinMotionClips
-        .where((clip) => clip.scope == MotionClipScope.enter)
+        .where((clip) => clip.scope == MotionClipScope.cardOpen)
         .toList();
     final drawer = builtinMotionClips
         .where((clip) => clip.scope == MotionClipScope.drawer)
@@ -20,6 +20,10 @@ void main() {
       'builtin-enter-pop',
       'builtin-enter-slide',
     ]);
+    for (final clip in enter) {
+      expect(clip.scope.label, '卡片打开');
+      expect(clip.cardLayers.single.effect, MotionEffectKind.press);
+    }
     expect(drawer.map((clip) => clip.id), [
       'builtin-drawer-fold-x',
       'builtin-drawer-stagger',
@@ -47,11 +51,12 @@ void main() {
     const clip = MotionClip(
       id: 'custom-clip-1',
       name: '弹起并上滑',
-      scope: MotionClipScope.enter,
+      scope: MotionClipScope.cardOpen,
       tier: MotionTier.strong,
       durationMs: 320,
       curveKey: 'easeOutBack',
       strength: 1.25,
+      cardLayers: [MotionClipLayer(effect: MotionEffectKind.squish)],
       layers: [
         MotionClipLayer(
           effect: MotionEffectKind.scaleFade,
@@ -68,11 +73,12 @@ void main() {
     expect(restored, isNotNull);
     expect(restored!.id, clip.id);
     expect(restored.name, clip.name);
-    expect(restored.scope, MotionClipScope.enter);
+    expect(restored.scope, MotionClipScope.cardOpen);
     expect(restored.tier, MotionTier.strong);
     expect(restored.durationMs, 320);
     expect(restored.curveKey, 'easeOutBack');
     expect(restored.strength, 1.25);
+    expect(restored.cardLayers.single.effect, MotionEffectKind.squish);
     expect(restored.layers.length, 2);
     expect(restored.layers.first.params['scale'], 0.85);
     expect(restored.layers.last.params['dy'], 0.16);
@@ -138,11 +144,40 @@ void main() {
     })!;
     expect(capped.layers.length, maxMotionClipLayers);
 
+    final legacy = MotionClip.fromJson({
+      'id': 'legacy',
+      'name': '旧版进入',
+      'scope': 'enter',
+      'layers': [
+        {'effect': 'scaleFade'},
+      ],
+    })!;
+    expect(legacy.scope, MotionClipScope.cardOpen);
+    expect(legacy.cardLayers, isEmpty);
+    final cardCapped = MotionClip.fromJson({
+      'id': 'card',
+      'name': '卡片',
+      'scope': 'cardOpen',
+      'cardLayers': [
+        {'effect': 'press'},
+        {'effect': 'squish'},
+        {'effect': 'sink'},
+      ],
+      'layers': [
+        {'effect': 'fade'},
+      ],
+    })!;
+    expect(cardCapped.cardLayers.length, maxMotionClipCardLayers);
+    expect(cardCapped.cardLayers.map((layer) => layer.effect), [
+      MotionEffectKind.press,
+      MotionEffectKind.squish,
+    ]);
+
     final materialized =
         const MotionClip(
           id: 'm',
           name: '补全',
-          scope: MotionClipScope.enter,
+          scope: MotionClipScope.cardOpen,
           layers: [MotionClipLayer(effect: MotionEffectKind.fade)],
         ).materialize(
           controlFallback: base.fast,
@@ -157,7 +192,7 @@ void main() {
     const clip = MotionClip(
       id: 'c',
       name: '缩放',
-      scope: MotionClipScope.enter,
+      scope: MotionClipScope.cardOpen,
       tier: MotionTier.standard,
       strength: 1.25,
       layers: [MotionClipLayer(effect: MotionEffectKind.scaleFade)],
@@ -198,7 +233,7 @@ void main() {
     const clip = MotionClip(
       id: 'theme-clip',
       name: '主题弹起',
-      scope: MotionClipScope.enter,
+      scope: MotionClipScope.cardOpen,
       layers: [MotionClipLayer(effect: MotionEffectKind.scaleFade)],
     );
     final palette = ThemePalette.fromJson({

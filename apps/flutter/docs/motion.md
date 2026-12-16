@@ -5,8 +5,8 @@
 `lib/ui/motion/`；主题可以换白名单内的效果、调参数、设步进；不能注入动画代码。
 在此基础上还有全局「自定义动画」预设：复制当前主题或已有预设的全部事件动画效果，
 存成与主题无关的全局预设，选中后全 App 生效；以及「动画成品」：把首页卡片打开、
-三横线侧边栏、控件按压等操作封装成整体动画，每个操作 / 控件只选择一个成品，也可复制
-内置成品调参或从白名单效果拼装新成品。
+三横线侧边栏、按钮按下等封装成整体动画，统一在「应用位置」列表中给每个位置只选择一个
+成品，也可复制内置成品调参或从白名单效果拼装新成品。
 
 ## 1. 目录与分层
 
@@ -33,9 +33,9 @@ lib/ui/motion/
   effects/motion_starfield.dart      环境背景层：星点 / 雨滴 / 光点
   preset/motion_preset.dart          全局自定义动画预设模型与配方快照
   recipe/built_in_motion_presets.dart 通用内置预设：轻简 / 灵动
-  recipe/built_in_motion_clips.dart  内置整体动画成品（操作各两套 + 控件反馈）
+  recipe/built_in_motion_clips.dart  内置整体动画成品（卡片打开 / 侧边栏各两套 + 按钮按下）
   recipe/motion_clip.dart            整体动画成品模型 / JSON 白名单校验
-  recipe/motion_clip_targets.dart    操作与控件锚点注册表
+  recipe/motion_clip_targets.dart    统一「应用位置」目标注册表（卡片 / 侧边栏 / 按钮）
   recipe/motion_recipe.dart          MotionRecipe / 解析 / 白名单校验
   runtime/motion_scope.dart          减少动画与预览倍速
   runtime/motion_clip_runtime.dart   整体动画解析、层级渲染、控件绑定与时长
@@ -221,27 +221,43 @@ App 时旧版忽略该段。
 
 ### 整体动画成品（`motionClips`）
 
-「一个操作 / 控件只选一个完整动画」，内部可协同多个元素，不把轨道暴露给用户：
+「一个应用位置只选一个完整动画」，内部可协同多个元素，不把轨道暴露给用户：
 
-- 操作：`homeCardOpen`（首页卡片打开）、`drawerToggle`（三横线侧边栏）；每个操作内置两套：
-  - 首页卡片打开：`builtin-enter-pop`「弹起缩放」、`builtin-enter-slide`「上滑淡入」
-  - 三横线侧边栏：`builtin-drawer-fold-x`「三线收拢成 X」、`builtin-drawer-stagger`「三线错峰折叠」
-- 控件：`control` 范围内置「按压 / 压扁 / 下沉」，也可作用于具名控件锚点
-  （`home.tile.parse` / `music` / `ledger` / `notes`、`parse.submit`）或 `any.button` 通用按钮；
-  专属锚点优先，其次通用按钮，未绑定回落到 `buttonPress` 事件配方
-- 成品结构：`scope`（`control` / `enter` / `drawer`）+ 白名单 `layers[]`（效果 + 参数覆盖，
-  最多 4 层）+ `tier`（档位）+ `strength`（0.75 / 1.0 / 1.25 强度倍率）+ `duration` +
-  `curveKey` + 可选的 `steps`；`drawer` 另外带 `menuMorph`（`foldX` / `staggerFold`）。
-  控件只允许 `press` / `squish` / `sink`，进入与侧边栏面板只允许核心 5 种进入效果
+- 统一 `应用位置` 列表（`motionApplicationTargets`）：`首页卡片打开（默认）`、四张
+  `首页卡片 · 解析 / 音乐 / 记账 / 笔记`、`三横线侧边栏`、`解析页 · 解析按钮`、`通用按钮`；
+  操作与卡片选择写入 `assignments`（默认卡片 `homeCardOpen`，单张卡片 `homeCardOpen.<id>`，
+  侧边栏 `drawerToggle`），按钮选择写入 `bindings`（`parse.submit` / `any.button`）
+- 播放方式 / 成品范围 `scope`：
+  - `cardOpen` 卡片打开：主体 `layers[]` 管目标页面进入，可选 `cardLayers[]`（最多 2 层）
+    管卡片自身按下动作；内置两套都包含卡片按压 + 页面进入：
+    `builtin-enter-pop`「弹起缩放」（`press` + `scaleFade`）、
+    `builtin-enter-slide`「上滑淡入」（`press` + `slideFade`）
+  - `drawer` 侧边栏开关：`layers[]` 管抽屉面板，`menuMorph` 管三横线形态（`foldX` /
+    `staggerFold`）；内置 `builtin-drawer-fold-x`「三线收拢成 X」与
+    `builtin-drawer-stagger`「三线错峰折叠」（滑入 + 缩放淡入 + 错峰折叠）
+  - `control` 按钮按下：只允许 `press` / `squish` / `sink`，内置「按压 / 压扁 / 下沉」；
+    具名按钮优先绑定，未绑定回落 `any.button`，再回落 `buttonPress` 事件配方
+- 成品结构：`scope` + 白名单主体 `layers[]`（最多 4 层）+ `cardOpen` 的可选 `cardLayers[]`
+  - `tier`（档位）+ `strength`（0.75 / 1.0 / 1.25 强度倍率）+ `duration` + `curve` +
+    可选 `steps`；`drawer` 额外带 `menuMorph`。旧版 `"scope": "enter"` 按 `cardOpen` 读取并
+    保留空 `cardLayers`，兼容已保存预设
+- 首页卡片打开实际行为：
+  - 点击卡片时，卡片自身按下动作取该卡片生效成品的 `cardLayers`（为空才回落默认按钮按下）；
+  - 页面切换时，目标模块页按同一成品的 `layers` 进入；
+  - 卡片行单独覆盖（`homeCardOpen.<id>`）只影响该卡片的完整打开过程，其他卡片继续跟随
+    `首页卡片打开（默认）`；顶部标题切换使用默认成品
 - 组合方式：
-  - 复制内置或当前完整动画，调整档位、强度、时长、曲线，并可在白名单内继续追加 / 移除效果层；
-  - 新建拼装：在「动画成品」页新建，选择适用范围后从白名单效果中挑选 1–4 个拼成一个成品
+  - 复制内置或当前完整动画，调整档位、强度、时长、曲线，并在白名单内追加 / 移除页面效果
+    或卡片按下动作；
+  - 「新建动画 / 新建拼装」选择播放方式（按钮按下 / 卡片打开 / 侧边栏开关）后，从白名单
+    效果中拼成 1–4 个主体效果（卡片打开可另选卡片按下动作）
 - 应用与回退：
   - 当前主题 / 通用内置预设下「动画成品」只读可试播；自定义预设编辑态可复制、调参、拼装、
-    绑定和删除，保存后随预设文件落盘
-  - 操作未显式选择成品时，从对应事件配方（`homeCardOpen` / `drawerOpen`）回落；与内置
-    成品等价时映射为对应内置成品，否则显示为「当前事件配方」并可由复制修改
-  - 删除自定义成品会同时移除操作 / 控件引用，相关位置回落到默认；减少动画时整体动画时长归零
+    选择应用位置与删除，保存后随预设文件落盘
+  - 未显式选择时，卡片打开默认从 `homeCardOpen`、侧边栏从 `drawerOpen` 事件配方回落；
+    与内置成品等价时映射为对应内置成品，否则显示为「当前事件配方」并可由复制修改
+  - 删除自定义成品会清理 `assignments` / `bindings` 引用，相关位置回落到默认；减少动画时
+    整体动画与卡片按下时长归零
 - 主题包可在 `theme.json` 写可选的 `motionClips` / `motionAssignments` / `motionBindings`，
   与 `motionEffects` 一起解析进 `AppMotion`；自定义预设文件同样保存 `clips` / `assignments` /
   `bindings`，旧预设缺省为空配置
@@ -328,9 +344,10 @@ App 时旧版忽略该段。
     才重新跟随主题；运行时由 `MotionScope.preset` 注入，
     `motionRecipeFor(context, event)` 统一解析（预设缺事件时回落当前主题）
   - 标题右侧还有「动画成品」入口：打开动画成品页（自定义预设选中时自动进入编辑态）；
-    页内分为「操作动画」「控件专属」「我的动画成品」，每个操作 / 控件只显示当前选中的
-    一个动画成品，点击成品芯片直接切换并试播；可复制内置成品调档位 / 强度 / 时长 / 曲线，
-    也可用右上角「新建动画」从白名单效果拼装新成品；控制项选择弹窗只列 `control` 范围成品
+    页内统一为「应用位置」列表（默认卡片打开 / 四张首页卡片 / 侧边栏 / 解析按钮 / 通用按钮），
+    每行只显示当前选中的一个成品与「选择」弹窗，弹窗只列该位置可用的成品；可复制内置成品
+    调档位 / 强度 / 时长 / 曲线，也可用右上角「新建动画」或行内「新建拼装」拼装新成品；
+    下方「我的动画成品」统一管理自定义成品的编辑 / 复制 / 删除
   - 优先级：关闭动画（`reduceMotion = true`） > 全局自定义预设 / 通用内置预设 >
     当前主题；「慢速 0.5×」只影响预览
 
@@ -377,16 +394,18 @@ App 时旧版忽略该段。
   档位 / 事件并试播、收起；进度条只显示 `fill` / `runner` / `blocks`、按钮只显示
   `press` / `squish` / `sink`、背景只显示 `starfield` / `rain` / `bubbles`、拖拽
   抬起与新增事件按白名单展示；减少动画时不播放但仍可展开与切换选项
-- `test/media/motion_clip_test.dart`：内置成品覆盖两个操作与控件、成品 JSON 往返 / 白名单
-  校验 / 参数夹取 / 强度缩放、主题包 `motionClips` / `motionAssignments` / `motionBindings`
-  继承与导出、自定义预设持久化成品与复制继承、旧预设缺省空配置
-- `test/widgets/motion_clip_page_test.dart`：当前主题只读查看两个操作内置成品并试播、
-  自定义预设两个操作选内置动画并保存持久化、复制内置动画调档位 / 强度 / 时长 / 曲线 /
-  组合多效果、从白名单效果拼装控件动画并绑定具体按钮、删除成品移除引用并回落默认、
-  重名与非法时长校验
-- `test/widgets/motion_clip_runtime_test.dart`：操作成品 / 控件绑定 / 减少动画时长解析、
-  默认映射到内置弹起缩放与收拢成 X、主题 `motionAssignments` 优先、`MotionPress` 锚点
-  专属与 `any.button` 回落、首页卡片打开与侧边栏按所选成品播放
+- `test/media/motion_clip_test.dart`：内置成品覆盖卡片打开两套 / 侧边栏两套 / 按钮按下、
+  成品 JSON 往返（含 `cardLayers`）与旧 `enter` 兼容、白名单校验 / 参数夹取 / 强度缩放、
+  主题包 `motionClips` / `motionAssignments` / `motionBindings` 继承与导出、自定义预设
+  持久化成品与复制继承、旧预设缺省空配置
+- `test/widgets/motion_clip_page_test.dart`：当前主题只读查看统一「应用位置」与默认打开动画、
+  自定义预设统一设置默认卡片 / 单张卡片 / 侧边栏 / 按钮并保存持久化、复制卡片打开成品调
+  档位 / 强度 / 时长 / 曲线与卡片动作 / 页面效果、从白名单效果拼装按钮动画并绑定解析按钮、
+  删除成品移除引用并回落默认、重名与非法时长校验
+- `test/widgets/motion_clip_runtime_test.dart`：卡片打开成品（含单张卡片覆盖）与侧边栏 /
+  按钮绑定 / 减少动画时长解析、默认映射到内置弹起缩放与收拢成 X、主题 `motionAssignments`
+  优先、`MotionPress` 锚点专属与 `any.button` 回落、首页卡片按卡片成品播放卡片按下 +
+  目标页进入、侧边栏按所选成品播放
 - Golden：`goldens/motion_clips.png`（动画成品页）、`goldens/drawer_stagger.png`（错峰折叠侧边栏）
 - `test/widgets/settings_page_test.dart`：UI 动画小节位置在「外观」上方、动画开关
   支持跟随系统 / 开启 / 关闭、自定义动画与动画预览同一行并进入子页、动画预览打开与试播事件

@@ -58,6 +58,8 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
   late MotionMenuMorph _menuMorph;
   late final Set<MotionEffectKind> _selected;
   late final Map<MotionEffectKind, Map<String, double>> _layerParams;
+  late final Set<MotionEffectKind> _selectedCard;
+  late final Map<MotionEffectKind, Map<String, double>> _cardLayerParams;
   late MotionTier _tier;
   late String _curveKey;
   late double _strength;
@@ -78,6 +80,14 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
     _layerParams = {
       for (final layer in initial.layers)
         layer.effect: Map<String, double>.from(layer.params),
+    };
+    _selectedCard = initial.scope == MotionClipScope.cardOpen
+        ? initial.cardLayers.map((layer) => layer.effect).toSet()
+        : <MotionEffectKind>{};
+    _cardLayerParams = {
+      if (initial.scope == MotionClipScope.cardOpen)
+        for (final layer in initial.cardLayers)
+          layer.effect: Map<String, double>.from(layer.params),
     };
     if (_selected.isEmpty) {
       final allowed = motionClipEffectsFor(_scope);
@@ -136,16 +146,42 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
     });
   }
 
+  void _toggleCardEffect(MotionEffectKind effect) {
+    final next = {..._selectedCard};
+    if (next.contains(effect)) {
+      next.remove(effect);
+    } else {
+      if (next.length >= maxMotionClipCardLayers) {
+        setState(() => _error = '卡片动作最多叠加 $maxMotionClipCardLayers 个效果');
+        return;
+      }
+      next.add(effect);
+      _cardLayerParams.putIfAbsent(effect, () => <String, double>{});
+    }
+    setState(() {
+      _selectedCard
+        ..clear()
+        ..addAll(next);
+      _error = null;
+    });
+  }
+
   void _selectScope(MotionClipScope scope) {
     if (!widget.allowScopeChange || scope == _scope) return;
     final allowed = motionClipEffectsFor(scope);
     final next = _selected.where(allowed.contains).toSet();
     if (next.isEmpty && allowed.isNotEmpty) next.add(allowed.first);
+    final nextCard = scope == MotionClipScope.cardOpen
+        ? _selectedCard.where(motionClipCardEffects.contains).toSet()
+        : <MotionEffectKind>{};
     setState(() {
       _scope = scope;
       _selected
         ..clear()
         ..addAll(next);
+      _selectedCard
+        ..clear()
+        ..addAll(nextCard);
       _error = null;
     });
   }
@@ -185,11 +221,23 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
       setState(() => _error = '请至少保留一个效果');
       return;
     }
+    final cardLayers = <MotionClipLayer>[
+      if (_scope == MotionClipScope.cardOpen)
+        for (final effect in motionClipCardEffectsList())
+          if (_selectedCard.contains(effect))
+            MotionClipLayer(
+              effect: effect,
+              params: Map.unmodifiable(
+                _cardLayerParams[effect] ?? const <String, double>{},
+              ),
+            ),
+    ];
     final clip = MotionClip(
       id: widget.initial.id,
       name: name,
       scope: _scope,
       layers: List.unmodifiable(layers),
+      cardLayers: List.unmodifiable(cardLayers),
       menuMorph: _scope == MotionClipScope.drawer ? _menuMorph : null,
       tier: _tier,
       durationMs: duration,
@@ -264,7 +312,7 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
                       ),
                       if (widget.allowScopeChange) ...[
                         SizedBox(height: t.metrics.md),
-                        _label(t, '适用范围'),
+                        _label(t, '播放方式'),
                         _choiceRow(
                           t: t,
                           options: [
@@ -294,8 +342,28 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
                           ],
                         ),
                       ],
+                      if (_scope == MotionClipScope.cardOpen) ...[
+                        SizedBox(height: t.metrics.md),
+                        _label(t, '卡片按下（可选）'),
+                        _choiceRow(
+                          t: t,
+                          options: [
+                            for (final effect in motionClipCardEffectsList())
+                              (
+                                key: 'motion-clip-card-effect-${effect.key}',
+                                label: effect.label,
+                                selected: _selectedCard.contains(effect),
+                                onTap: () => _toggleCardEffect(effect),
+                              ),
+                          ],
+                        ),
+                      ],
                       SizedBox(height: t.metrics.md),
-                      _label(t, '效果组合'),
+                      _label(t, switch (_scope) {
+                        MotionClipScope.control => '效果组合',
+                        MotionClipScope.cardOpen => '页面进入效果',
+                        MotionClipScope.drawer => '面板效果',
+                      }),
                       _choiceRow(
                         t: t,
                         options: [

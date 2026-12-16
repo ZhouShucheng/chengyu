@@ -6,7 +6,7 @@ import '../../ui/ui.dart';
 import 'motion_clip_editor_page.dart';
 import 'motion_preview_shared.dart';
 
-/// 动画成品配置：自定义成品 + 操作选择 + 控件绑定。
+/// 动画成品配置：自定义成品 + 应用位置选择 + 按钮绑定。
 class MotionClipConfig {
   const MotionClipConfig({
     this.clips = const <MotionClip>[],
@@ -29,7 +29,7 @@ class MotionClipConfig {
   );
 }
 
-/// 动画成品页：每个操作与控件只选择一个完整动画，不暴露内部轨道。
+/// 动画成品页：统一的「应用位置」列表，每个位置只选择一个完整动画。
 ///
 /// 自定义预设编辑态可复制内置动画调参，也可从白名单效果拼装新的成品；
 /// 当前主题 / 通用内置预设只读预览。
@@ -69,7 +69,7 @@ class _MotionClipPageState extends State<MotionClipPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _previewClip ??= _currentOperationClip(MotionOperation.homeCardOpen);
+    _previewClip ??= _defaultCardOpenClip();
   }
 
   @override
@@ -80,6 +80,17 @@ class _MotionClipPageState extends State<MotionClipPage>
   }
 
   AppMotion get _base => context.tokens.motion;
+
+  MotionClip? _findClipInConfig(String id) {
+    for (final clip in [
+      ..._config.clips,
+      ..._base.clips,
+      ...builtinMotionClips,
+    ]) {
+      if (clip.id == id) return clip;
+    }
+    return null;
+  }
 
   List<MotionClip> _clipsForScope(MotionClipScope scope) {
     final result = <MotionClip>[];
@@ -112,25 +123,98 @@ class _MotionClipPageState extends State<MotionClipPage>
     return result;
   }
 
-  MotionClip _currentOperationClip(MotionOperation operation) =>
-      effectiveOperationClipFromConfig(
-        _base,
-        widget.sourcePreset,
-        operation,
-        customClips: _config.clips,
-        assignments: _config.assignments,
-      );
+  Map<String, String> get _effectiveAssignments => {
+    ..._base.assignments,
+    ..._config.assignments,
+  };
 
-  MotionClip? _currentBinding(String anchorId) => bindingClipFor(
-    context,
-    anchorId,
+  Map<String, String> get _effectiveBindings => {
+    ..._base.bindings,
+    ..._config.bindings,
+  };
+
+  MotionClip _defaultCardOpenClip() => effectiveOperationClipFromConfig(
+    _base,
+    widget.sourcePreset,
+    MotionOperation.homeCardOpen,
     customClips: _config.clips,
-    bindings: _config.bindings,
+    assignments: _effectiveAssignments,
   );
+
+  String? _explicitClipId(MotionApplicationTarget target) => target.usesBindings
+      ? _config.bindings[target.key]
+      : _config.assignments[target.key];
+
+  MotionClip? _directClip(MotionApplicationTarget target) {
+    final id = _explicitClipId(target);
+    if (id == null) return null;
+    final clip = _findClipInConfig(id);
+    if (clip == null || clip.scope != target.scope) return null;
+    return clip;
+  }
+
+  MotionClip? _effectiveTargetClip(MotionApplicationTarget target) {
+    switch (target.scope) {
+      case MotionClipScope.cardOpen:
+        if (target.tileId != null) {
+          return effectiveCardOpenClipFromConfig(
+            _base,
+            widget.sourcePreset,
+            customClips: _config.clips,
+            assignments: _effectiveAssignments,
+            tileId: target.tileId,
+          );
+        }
+        return effectiveOperationClipFromConfig(
+          _base,
+          widget.sourcePreset,
+          MotionOperation.homeCardOpen,
+          customClips: _config.clips,
+          assignments: _effectiveAssignments,
+        );
+      case MotionClipScope.drawer:
+        return effectiveOperationClipFromConfig(
+          _base,
+          widget.sourcePreset,
+          MotionOperation.drawerToggle,
+          customClips: _config.clips,
+          assignments: _effectiveAssignments,
+        );
+      case MotionClipScope.control:
+        return bindingClipFor(
+          context,
+          target.anchorId,
+          customClips: _config.clips,
+          bindings: _effectiveBindings,
+        );
+    }
+  }
 
   void _updateConfig(MotionClipConfig next) {
     setState(() => _config = next);
     widget.onChanged?.call(next);
+  }
+
+  void _setTargetClip(MotionApplicationTarget target, String? clipId) {
+    if (target.usesBindings) {
+      final bindings = {..._config.bindings};
+      if (clipId == null) {
+        bindings.remove(target.key);
+      } else {
+        bindings[target.key] = clipId;
+      }
+      _updateConfig(_config.copyWith(bindings: Map.unmodifiable(bindings)));
+    } else {
+      final assignments = {..._config.assignments};
+      if (clipId == null) {
+        assignments.remove(target.key);
+      } else {
+        assignments[target.key] = clipId;
+      }
+      _updateConfig(
+        _config.copyWith(assignments: Map.unmodifiable(assignments)),
+      );
+    }
   }
 
   String _nextClipId() {
@@ -212,8 +296,7 @@ class _MotionClipPageState extends State<MotionClipPage>
     MotionClip initial, {
     required String title,
     bool allowScopeChange = false,
-    MotionOperation? assignOperation,
-    String? assignAnchor,
+    MotionApplicationTarget? assignTarget,
   }) async {
     final result = await Navigator.of(context).push<MotionClip>(
       pixelRoute<MotionClip>(
@@ -234,24 +317,31 @@ class _MotionClipPageState extends State<MotionClipPage>
     } else {
       clips.add(result);
     }
-    final assignments = {..._config.assignments};
-    final bindings = {..._config.bindings};
-    if (assignOperation != null) assignments[assignOperation.key] = result.id;
-    if (assignAnchor != null) bindings[assignAnchor] = result.id;
-    _updateConfig(
-      _config.copyWith(
-        clips: List.unmodifiable(clips),
-        assignments: Map.unmodifiable(assignments),
-        bindings: Map.unmodifiable(bindings),
-      ),
-    );
+    var next = _config.copyWith(clips: List.unmodifiable(clips));
+    if (assignTarget != null) {
+      if (assignTarget.usesBindings) {
+        next = next.copyWith(
+          bindings: Map.unmodifiable({
+            ...next.bindings,
+            assignTarget.key: result.id,
+          }),
+        );
+      } else {
+        next = next.copyWith(
+          assignments: Map.unmodifiable({
+            ...next.assignments,
+            assignTarget.key: result.id,
+          }),
+        );
+      }
+    }
+    _updateConfig(next);
     _playClip(result);
   }
 
   Future<void> _copyClip(
     MotionClip source, {
-    MotionOperation? assignOperation,
-    String? assignAnchor,
+    MotionApplicationTarget? assignTarget,
   }) async {
     final base = _base;
     final copy = source
@@ -261,27 +351,40 @@ class _MotionClipPageState extends State<MotionClipPage>
           standard: base.standard,
         )
         .copyWith(id: _nextClipId(), name: _nextClipName());
-    await _openEditor(
-      copy,
-      title: '复制并调整',
-      assignOperation: assignOperation,
-      assignAnchor: assignAnchor,
-    );
+    await _openEditor(copy, title: '复制并调整', assignTarget: assignTarget);
   }
 
   Future<void> _createClip({
     required MotionClipScope scope,
     required bool allowScopeChange,
-    MotionOperation? assignOperation,
-    String? assignAnchor,
+    MotionApplicationTarget? assignTarget,
   }) async {
     final base = _base;
     final effects = motionClipEffectsFor(scope);
+    final defaultEffect = switch (scope) {
+      MotionClipScope.control => MotionEffectKind.press,
+      MotionClipScope.cardOpen => MotionEffectKind.scaleFade,
+      MotionClipScope.drawer => MotionEffectKind.slideFade,
+    };
     final initial = MotionClip(
       id: _nextClipId(),
       name: _nextClipName(),
       scope: scope,
-      layers: [MotionClipLayer(effect: effects.first)],
+      layers: [
+        MotionClipLayer(
+          effect: effects.contains(defaultEffect)
+              ? defaultEffect
+              : effects.first,
+          params:
+              scope == MotionClipScope.drawer &&
+                  defaultEffect == MotionEffectKind.slideFade
+              ? const {'dx': -1, 'dy': 0}
+              : const {},
+        ),
+      ],
+      cardLayers: scope == MotionClipScope.cardOpen
+          ? const [MotionClipLayer(effect: MotionEffectKind.press)]
+          : const [],
       menuMorph: scope == MotionClipScope.drawer ? MotionMenuMorph.foldX : null,
       durationMs: (scope == MotionClipScope.control ? base.fast : base.base)
           .inMilliseconds,
@@ -293,8 +396,7 @@ class _MotionClipPageState extends State<MotionClipPage>
       initial,
       title: allowScopeChange ? '新建动画' : '新建拼装',
       allowScopeChange: allowScopeChange,
-      assignOperation: assignOperation,
-      assignAnchor: assignAnchor,
+      assignTarget: assignTarget,
     );
   }
 
@@ -312,7 +414,7 @@ class _MotionClipPageState extends State<MotionClipPage>
     final confirmed = await showPixelDialog<bool>(
       context: context,
       title: '删除动画成品',
-      subtitle: '删除「${clip.name}」？已使用它的操作和控件会回落到默认动画。',
+      subtitle: '删除「${clip.name}」？已使用它的应用位置会回落默认动画。',
       actions: const [
         PixelDialogAction<bool>(label: '取消'),
         PixelDialogAction<bool>(label: '删除', value: true, danger: true),
@@ -338,46 +440,38 @@ class _MotionClipPageState extends State<MotionClipPage>
       ),
     );
     if (_previewClip?.id == clip.id) {
-      final next = _currentOperationClip(MotionOperation.homeCardOpen);
+      final next = _defaultCardOpenClip();
       setState(() => _previewClip = next);
     }
   }
 
-  void _assignOperation(MotionOperation operation, MotionClip clip) {
-    if (!widget.editable) {
-      _playClip(clip);
-      return;
-    }
-    final assignments = {..._config.assignments, operation.key: clip.id};
-    _updateConfig(_config.copyWith(assignments: Map.unmodifiable(assignments)));
-    _playClip(clip);
-  }
-
-  Future<void> _pickBinding(MotionControlAnchor anchor) async {
+  Future<void> _pickTargetClip(
+    MotionApplicationTarget target,
+    MotionClip? directClip,
+  ) async {
     if (!widget.editable) return;
-    final clips = _clipsForScope(MotionClipScope.control);
-    final currentId = _config.bindings[anchor.id];
+    final clips = _clipsForScope(target.scope);
     final picked = await showPixelDialog<String>(
       context: context,
-      title: anchor.label,
-      subtitle: '只影响这个控件，其他按钮不受影响。',
+      title: target.label,
+      subtitle: target.roleLabel,
       body: (dialogContext) => SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             PixelButton(
-              key: ValueKey('motion-bind-none-${anchor.id}'),
+              key: ValueKey('motion-target-none-${target.key}'),
               label: '跟随默认',
-              primary: currentId == null,
+              primary: directClip == null,
               expanded: true,
               onTap: () => Navigator.of(dialogContext).pop(''),
             ),
             for (final clip in clips) ...[
               SizedBox(height: dialogContext.tokens.metrics.xs),
               PixelButton(
-                key: ValueKey('motion-bind-${anchor.id}-${clip.id}'),
+                key: ValueKey('motion-target-${target.key}-${clip.id}'),
                 label: clip.name,
-                primary: currentId == clip.id,
+                primary: directClip?.id == clip.id,
                 expanded: true,
                 onTap: () => Navigator.of(dialogContext).pop(clip.id),
               ),
@@ -388,14 +482,12 @@ class _MotionClipPageState extends State<MotionClipPage>
       actions: const [PixelDialogAction<String>(label: '取消')],
     );
     if (!mounted || picked == null) return;
-    final bindings = {..._config.bindings};
     if (picked.isEmpty) {
-      bindings.remove(anchor.id);
+      _setTargetClip(target, null);
+      final fallback = _effectiveTargetClip(target);
+      if (fallback != null) _playClip(fallback);
     } else {
-      bindings[anchor.id] = picked;
-    }
-    _updateConfig(_config.copyWith(bindings: Map.unmodifiable(bindings)));
-    if (picked.isNotEmpty) {
+      _setTargetClip(target, picked);
       for (final clip in _allClips()) {
         if (clip.id == picked) {
           _playClip(clip);
@@ -405,80 +497,29 @@ class _MotionClipPageState extends State<MotionClipPage>
     }
   }
 
-  Widget _operationBlock(ThemeTokens t, MotionOperation operation) {
-    final current = _currentOperationClip(operation);
-    final clips = _clipsForScope(operation.scope);
-    final currentIsCustom = _config.clips.any((clip) => clip.id == current.id);
-    return Column(
-      key: ValueKey('motion-operation-${operation.key}'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(operation.label, style: t.type.body),
-        SizedBox(height: t.metrics.xs),
-        Text(
-          '当前：${current.name}',
-          key: ValueKey('motion-operation-current-${operation.key}'),
-          style: t.type.caption,
-        ),
-        SizedBox(height: t.metrics.sm),
-        Wrap(
-          spacing: t.metrics.sm,
-          runSpacing: t.metrics.sm,
-          children: [
-            for (final clip in clips)
-              PixelButton(
-                key: ValueKey('motion-clip-${operation.key}-${clip.id}'),
-                label: clip.name,
-                primary: current.id == clip.id,
-                onTap: () => _assignOperation(operation, clip),
-              ),
-          ],
-        ),
-        if (widget.editable) ...[
-          SizedBox(height: t.metrics.sm),
-          Wrap(
-            spacing: t.metrics.sm,
-            runSpacing: t.metrics.sm,
-            children: [
-              if (currentIsCustom)
-                PixelButton(
-                  key: ValueKey('motion-clip-edit-${operation.key}'),
-                  label: '编辑当前',
-                  onTap: () => _editClip(current),
-                ),
-              if (currentIsCustom)
-                PixelButton(
-                  key: ValueKey('motion-clip-delete-${operation.key}'),
-                  label: '删除当前',
-                  danger: true,
-                  onTap: () => _deleteClip(current),
-                ),
-              PixelButton(
-                key: ValueKey('motion-clip-copy-${operation.key}'),
-                label: '复制并调整',
-                onTap: () => _copyClip(current, assignOperation: operation),
-              ),
-              PixelButton(
-                key: ValueKey('motion-clip-new-${operation.key}'),
-                label: '新建拼装',
-                onTap: () => _createClip(
-                  scope: operation.scope,
-                  allowScopeChange: false,
-                  assignOperation: operation,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
+  String _targetCurrentLabel(
+    MotionApplicationTarget target,
+    MotionClip? direct,
+    MotionClip? effective,
+  ) {
+    if (direct != null) return '当前：${direct.name}';
+    if (effective == null) return '当前：跟随默认';
+    if (target.canInheritDefault) {
+      if (target.scope == MotionClipScope.control &&
+          target.anchorId != anyButtonMotionAnchorId &&
+          _config.bindings[anyButtonMotionAnchorId] != null) {
+        return '当前：跟随通用按钮（${effective.name}）';
+      }
+      return '当前：跟随默认（${effective.name}）';
+    }
+    return '当前：${effective.name}';
   }
 
-  Widget _controlRow(ThemeTokens t, MotionControlAnchor anchor, bool last) {
-    final current = _currentBinding(anchor.id);
-    final directId = _config.bindings[anchor.id];
-    final directCustom =
-        directId != null && _config.clips.any((clip) => clip.id == directId);
+  Widget _targetRow(ThemeTokens t, MotionApplicationTarget target, bool last) {
+    final direct = _directClip(target);
+    final effective = direct ?? _effectiveTargetClip(target);
+    final directIsCustom =
+        direct != null && _config.clips.any((clip) => clip.id == direct.id);
     return PixelListTile(
       last: last,
       padding: EdgeInsets.symmetric(
@@ -489,44 +530,52 @@ class _MotionClipPageState extends State<MotionClipPage>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           PixelListRow(
-            key: ValueKey('motion-binding-row-${anchor.id}'),
-            title: anchor.label,
-            subtitle: '当前：${current == null ? '跟随通用按钮按压' : current.name}',
-            onTap: current == null ? null : () => _playClip(current),
+            key: ValueKey('motion-target-row-${target.key}'),
+            title: target.label,
+            subtitle:
+                '${target.roleLabel} · ${_targetCurrentLabel(target, direct, effective)}',
+            onTap: effective == null ? null : () => _playClip(effective),
             trailing: widget.editable
                 ? PixelButton(
-                    key: ValueKey('motion-binding-${anchor.id}'),
+                    key: ValueKey('motion-target-select-${target.key}'),
                     label: '选择',
-                    onTap: () => _pickBinding(anchor),
+                    onTap: () => _pickTargetClip(target, direct),
                   )
                 : null,
           ),
-          if (widget.editable &&
-              current != null &&
-              anchor.id != anyButtonMotionAnchorId) ...[
+          if (widget.editable) ...[
             SizedBox(height: t.metrics.xs),
             Wrap(
               spacing: t.metrics.sm,
               runSpacing: t.metrics.sm,
               children: [
-                if (directCustom) ...[
+                if (directIsCustom) ...[
                   PixelButton(
-                    key: ValueKey('motion-binding-edit-${anchor.id}'),
+                    key: ValueKey('motion-target-edit-${target.key}'),
                     label: '编辑当前',
-                    onTap: () => _editClip(current),
+                    onTap: () => _editClip(direct),
                   ),
                   PixelButton(
-                    key: ValueKey('motion-binding-delete-${anchor.id}'),
+                    key: ValueKey('motion-target-delete-${target.key}'),
                     label: '删除当前',
                     danger: true,
-                    onTap: () => _deleteClip(current),
+                    onTap: () => _deleteClip(direct),
                   ),
-                ] else
+                ] else if (effective != null)
                   PixelButton(
-                    key: ValueKey('motion-binding-copy-${anchor.id}'),
+                    key: ValueKey('motion-target-copy-${target.key}'),
                     label: '复制并调整',
-                    onTap: () => _copyClip(current, assignAnchor: anchor.id),
+                    onTap: () => _copyClip(effective, assignTarget: target),
                   ),
+                PixelButton(
+                  key: ValueKey('motion-target-new-${target.key}'),
+                  label: '新建拼装',
+                  onTap: () => _createClip(
+                    scope: target.scope,
+                    allowScopeChange: false,
+                    assignTarget: target,
+                  ),
+                ),
               ],
             ),
           ],
@@ -611,7 +660,7 @@ class _MotionClipPageState extends State<MotionClipPage>
                         icon: t.icons.add,
                         label: '新建动画',
                         onTap: () => _createClip(
-                          scope: MotionClipScope.enter,
+                          scope: MotionClipScope.cardOpen,
                           allowScopeChange: true,
                         ),
                       ),
@@ -636,25 +685,7 @@ class _MotionClipPageState extends State<MotionClipPage>
             child: PixelPageList(
               padding: t.metrics.pagePadding.copyWith(top: t.metrics.sm),
               children: [
-                Text('操作动画', style: t.type.label),
-                SizedBox(height: t.metrics.xs),
-                PixelPanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (
-                        var index = 0;
-                        index < MotionOperation.values.length;
-                        index += 1
-                      ) ...[
-                        if (index > 0) SizedBox(height: t.metrics.lg),
-                        _operationBlock(t, MotionOperation.values[index]),
-                      ],
-                    ],
-                  ),
-                ),
-                SizedBox(height: t.metrics.lg),
-                Text('控件专属', style: t.type.label),
+                Text('应用位置', style: t.type.label),
                 SizedBox(height: t.metrics.xs),
                 PixelPanel(
                   padding: EdgeInsets.zero,
@@ -662,13 +693,13 @@ class _MotionClipPageState extends State<MotionClipPage>
                     children: [
                       for (
                         var index = 0;
-                        index < motionControlAnchors.length;
+                        index < motionApplicationTargets.length;
                         index += 1
                       )
-                        _controlRow(
+                        _targetRow(
                           t,
-                          motionControlAnchors[index],
-                          index == motionControlAnchors.length - 1,
+                          motionApplicationTargets[index],
+                          index == motionApplicationTargets.length - 1,
                         ),
                     ],
                   ),

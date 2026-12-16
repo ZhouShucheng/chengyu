@@ -25,6 +25,9 @@ class HomeModule {
   final HomeModulePageBuilder builder;
 }
 
+/// 打开首页模块；从卡片打开时带来源卡片 id，用于播放该卡片的专属打开动画。
+typedef OpenHomeModule = void Function(String id, {String? tileId});
+
 /// 模块页构造时可见的共享上下文；模块之间不直接互相 import 页面。
 class HomeModuleScope {
   const HomeModuleScope({
@@ -35,5 +38,5 @@ class HomeModuleScope {
 
   final List<HomeModule> modules;
   final HomeLayoutStore store;
-  final void Function(String id) openModule;
+  final OpenHomeModule openModule;
 }

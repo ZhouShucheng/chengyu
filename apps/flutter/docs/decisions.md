@@ -504,3 +504,19 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 同步更新 `test/media/motion_clip_test.dart`、`test/widgets/motion_clip_page_test.dart`、`test/widgets/motion_clip_runtime_test.dart`、golden（`motion_clips.png`、`drawer_stagger.png`）与 `docs/motion.md` / `theming.md` / `testing.md`
 
 **后果**：两个操作各有两套可直接切换的内置整体动画；用户能复制内置成品调参，也能从白名单效果拼装新成品并绑定到操作或具体控件；运行时仍统一受减少动画（归零）、白名单与主题 / 预设优先级约束。
+
+## ADR-0033 统一「应用位置」与卡片打开整体动画
+
+**背景**：ADR-0032 把操作动画与控件专属分成两块，且首页卡片行只绑定按下反馈；用户认为二者本质都是给某个位置选一个整体动画，而且首页卡片的特殊动画应当是从按下到打开页面的完整过程，不是只改按下那一下。单独的页面进入与卡片按压分离也不直观。
+
+**决定**：
+
+- 「动画成品」页去掉「操作动画 / 控件专属」两个分区，统一为 `应用位置` 列表：`首页卡片打开（默认）`、四张 `首页卡片 · 解析 / 音乐 / 记账 / 笔记`、`三横线侧边栏`、`解析页 · 解析按钮`、`通用按钮`；每行统一显示角色与当前成品、选择弹窗与复制 / 编辑 / 删除 / 新建入口
+- `MotionClipScope` 由 `control / enter / drawer` 改为 `control（按钮按下） / cardOpen（卡片打开） / drawer（侧边栏开关）`；旧 `enter` 成品 JSON 按 `cardOpen` 兼容读取
+- `cardOpen` 成品同时包含主体页面进入 `layers[]`（核心 5 种进入效果，必填 1–4 层）与卡片按下动作 `cardLayers[]`（`press` / `squish` / `sink`，可选最多 2 层）；内置 `builtin-enter-pop`「弹起缩放」与 `builtin-enter-slide`「上滑淡入」都包含 `press` 卡片动作
+- 首页卡片行写入 `assignments['homeCardOpen.<id>']`，未写时跟随默认 `homeCardOpen`；卡片按下由该卡片生效成品的 `cardLayers` 驱动（为空才回落默认按钮按下），目标页进入由同一成品的 `layers` 驱动；点击顶部标题仍用默认成品
+- `motionClipRuntime` 增加 `effectiveCardOpenClip` / `effectiveCardOpenClipFromConfig` / `cardPressClipFor`，`MotionReplay` 支持 `cardOpenTileId`、`MotionPress` 支持直接 `motionClip`；`HomeOverviewPage` / `HomeHub` 传递来源卡片 id 以按卡片成品打开对应页面
+- 动画成品编辑器按播放方式展示：卡片打开可编辑卡片按下动作与页面进入效果；按钮按下名为按下动画；复制 / 调档位 / 强度 / 时长 / 曲线 / 拼装 / 主题与预设持久化能力保留
+- 同步更新 395 项测试、动画成品页 golden、文档与 `AGENTS.md` 状态
+
+**后果**：首页卡片位置选择的动画就是完整的“卡片按下 + 打开页面动画”，默认与单卡覆盖语义清晰；操作与按钮在同一个应用位置列表中管理，内部仍按播放方式校验可用效果白名单。

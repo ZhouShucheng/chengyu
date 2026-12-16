@@ -84,7 +84,7 @@ MotionRecipe motionClipLayerRecipe(
   }
   final fallbackEvent = switch (clip.scope) {
     MotionClipScope.control => MotionEvent.buttonPress,
-    MotionClipScope.enter => MotionEvent.homeCardOpen,
+    MotionClipScope.cardOpen => MotionEvent.homeCardOpen,
     MotionClipScope.drawer => MotionEvent.drawerOpen,
   };
   return MotionRecipe(
@@ -103,7 +103,7 @@ double motionClipProgress(MotionClip clip, AppMotion base, double raw) {
   final recipe = MotionRecipe(
     event: switch (clip.scope) {
       MotionClipScope.control => MotionEvent.buttonPress,
-      MotionClipScope.enter => MotionEvent.homeCardOpen,
+      MotionClipScope.cardOpen => MotionEvent.homeCardOpen,
       MotionClipScope.drawer => MotionEvent.drawerOpen,
     },
     effect: clip.layers.first.effect,
@@ -116,20 +116,29 @@ double motionClipProgress(MotionClip clip, AppMotion base, double raw) {
   return recipe.progress(raw);
 }
 
-/// 按整体动画的进度渲染全部效果层；层按顺序嵌套叠加。
-Widget buildMotionClipEffect(
+/// 按整体动画的进度渲染指定的效果层集合；层按顺序嵌套叠加。
+Widget buildMotionClipLayersEffect(
   MotionClip clip,
+  List<MotionClipLayer> layers,
   AppMotion base,
   double raw,
   Widget child,
 ) {
   var result = child;
-  for (final layer in clip.layers) {
+  for (final layer in layers) {
     final recipe = motionClipLayerRecipe(clip, layer, base);
     result = buildMotionEffect(recipe, recipe.progress(raw), result);
   }
   return result;
 }
+
+/// 按整体动画的进度渲染全部主体效果层；层按顺序嵌套叠加。
+Widget buildMotionClipEffect(
+  MotionClip clip,
+  AppMotion base,
+  double raw,
+  Widget child,
+) => buildMotionClipLayersEffect(clip, clip.layers, base, raw, child);
 
 /// 当前状态里可用的自定义成品 + 主题成品 + 内置成品（按 id 去重，前者优先）。
 List<MotionClip> availableMotionClips({
@@ -208,13 +217,17 @@ MotionClip? explicitOperationClip(
       ? assignments[operation.key]
       : (preset?.assignments[operation.key] ?? base.assignments[operation.key]);
   if (clipId == null) return null;
-  return _findClip(clipId, base: base, preset: preset) ??
+  final clip =
+      _findClip(clipId, base: base, preset: preset) ??
       (customClips == null
           ? null
           : [
               ...customClips,
+              ...base.clips,
               ...builtinMotionClips,
-            ].where((clip) => clip.id == clipId).firstOrNull);
+            ].where((item) => item.id == clipId).firstOrNull);
+  if (clip == null || clip.scope != operation.scope) return null;
+  return clip;
 }
 
 bool _sameParams(Map<String, double> a, Map<String, double> b) {
@@ -270,7 +283,7 @@ MotionClip effectiveOperationClipFromConfig(
   final clipId = assignments[operation.key];
   if (clipId != null) {
     for (final clip in [...customClips, ...base.clips, ...builtinMotionClips]) {
-      if (clip.id == clipId) return clip;
+      if (clip.id == clipId && clip.scope == operation.scope) return clip;
     }
   }
   final recipe = sourcePreset == null
@@ -298,7 +311,7 @@ MotionClip effectiveOperationClip(
         ...base.clips,
         ...builtinMotionClips,
       ]) {
-        if (clip.id == clipId) return clip;
+        if (clip.id == clipId && clip.scope == operation.scope) return clip;
       }
     }
   } else {
@@ -313,6 +326,71 @@ MotionClip effectiveOperationClip(
   final matched = _matchingBuiltinClip(operation, recipe, base);
   if (matched != null) return matched;
   return syntheticClipFromRecipe(operation, recipe);
+}
+
+/// 某张首页卡片生效的完整打开动画：卡片专属覆盖优先，否则跟随默认操作。
+MotionClip effectiveCardOpenClip(BuildContext context, {String? tileId}) {
+  final base = context.tokens.motion;
+  final preset = MotionScope.maybeOf(context)?.preset;
+  if (tileId != null) {
+    final key = 'homeCardOpen.$tileId';
+    final clipId = preset?.assignments[key] ?? base.assignments[key];
+    if (clipId != null) {
+      final clip = _findClip(clipId, base: base, preset: preset);
+      if (clip != null && clip.scope == MotionClipScope.cardOpen) return clip;
+    }
+  }
+  return effectiveOperationClip(context, MotionOperation.homeCardOpen);
+}
+
+/// 用显式配置解析某张首页卡片生效的完整打开动画。
+MotionClip effectiveCardOpenClipFromConfig(
+  AppMotion base,
+  MotionPreset? sourcePreset, {
+  required List<MotionClip> customClips,
+  required Map<String, String> assignments,
+  String? tileId,
+}) {
+  if (tileId != null) {
+    final clipId = assignments['homeCardOpen.$tileId'];
+    if (clipId != null) {
+      for (final clip in [
+        ...customClips,
+        ...base.clips,
+        ...builtinMotionClips,
+      ]) {
+        if (clip.id == clipId && clip.scope == MotionClipScope.cardOpen) {
+          return clip;
+        }
+      }
+    }
+  }
+  return effectiveOperationClipFromConfig(
+    base,
+    sourcePreset,
+    MotionOperation.homeCardOpen,
+    customClips: customClips,
+    assignments: assignments,
+  );
+}
+
+/// 把卡片打开动画里的卡片动作部分拆成按压驱动用的控制动画；
+/// 没配置卡片动作时返回 null，沿用默认按钮按下配方。
+MotionClip? cardPressClipFor(MotionClip clip) {
+  if (clip.scope != MotionClipScope.cardOpen || clip.cardLayers.isEmpty) {
+    return null;
+  }
+  return MotionClip(
+    id: '${clip.id}#card',
+    name: clip.name,
+    scope: MotionClipScope.control,
+    layers: List.unmodifiable(clip.cardLayers),
+    tier: clip.tier,
+    durationMs: clip.durationMs,
+    curveKey: clip.curveKey,
+    steps: clip.steps,
+    strength: clip.strength,
+  );
 }
 
 /// 当前作用域下某个控件绑定到的整体按压动画；没有绑定返回 null。
@@ -354,11 +432,15 @@ String _strengthLabel(double value) {
 
 String motionClipSummary(MotionClip clip, AppMotion base) {
   final effects = clip.layers.map((layer) => layer.effect.label).join(' + ');
+  final cardEffects = clip.cardLayers
+      .map((layer) => layer.effect.label)
+      .join(' + ');
   final duration = motionClipBaseDuration(clip, base).inMilliseconds;
   return [
     clip.name,
     clip.scope.label,
     effects,
+    if (cardEffects.isNotEmpty) '卡片 $cardEffects',
     if (clip.scope == MotionClipScope.drawer && clip.menuMorph != null)
       clip.menuMorph!.label,
     clip.tier.label,

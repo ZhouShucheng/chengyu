@@ -6,13 +6,15 @@ const List<MotionClip> builtinMotionClips = [
   MotionClip(
     id: 'builtin-enter-pop',
     name: '弹起缩放',
-    scope: MotionClipScope.enter,
+    scope: MotionClipScope.cardOpen,
+    cardLayers: [MotionClipLayer(effect: MotionEffectKind.press)],
     layers: [MotionClipLayer(effect: MotionEffectKind.scaleFade)],
   ),
   MotionClip(
     id: 'builtin-enter-slide',
     name: '上滑淡入',
-    scope: MotionClipScope.enter,
+    scope: MotionClipScope.cardOpen,
+    cardLayers: [MotionClipLayer(effect: MotionEffectKind.press)],
     layers: [MotionClipLayer(effect: MotionEffectKind.slideFade)],
   ),
   MotionClip(

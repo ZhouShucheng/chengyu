@@ -24,6 +24,7 @@ class HomeHub extends StatefulWidget {
 class _HomeHubState extends State<HomeHub> {
   late final PageController _controller;
   late final List<int> _pageTriggers;
+  late final List<String?> _pageTileIds;
   late int _index;
   int _revealSeq = 0;
 
@@ -36,6 +37,7 @@ class _HomeHubState extends State<HomeHub> {
     _index = initial < 0 ? 0 : initial;
     _controller = PageController(initialPage: _index);
     _pageTriggers = List<int>.filled(widget.modules.length, -1);
+    _pageTileIds = List<String?>.filled(widget.modules.length, null);
     widget.layoutStore.addListener(_onLayoutChanged);
   }
 
@@ -52,7 +54,7 @@ class _HomeHubState extends State<HomeHub> {
     if (mounted) setState(() {});
   }
 
-  void _openModule(String id) {
+  void _openModule(String id, {String? tileId}) {
     final index = widget.modules.indexWhere((module) => module.id == id);
     if (index < 0) return;
     if (id != 'home' && widget.layoutStore.editing) {
@@ -63,6 +65,7 @@ class _HomeHubState extends State<HomeHub> {
     setState(() {
       _index = index;
       _pageTriggers[index] = _revealSeq;
+      _pageTileIds[index] = tileId;
     });
     if (_controller.hasClients) _controller.jumpToPage(index);
   }
@@ -124,6 +127,7 @@ class _HomeHubState extends State<HomeHub> {
                   child: MotionReplay(
                     event: MotionEvent.homeCardOpen,
                     clipOperation: MotionOperation.homeCardOpen,
+                    cardOpenTileId: _pageTileIds[index],
                     trigger: _pageTriggers[index],
                     playOnMount: _pageTriggers[index] != -1,
                     child: widget.modules[index].builder(context, scope),

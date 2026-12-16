@@ -607,6 +607,7 @@ class MotionReplay extends StatefulWidget {
     this.playOnMount = false,
     this.onCompleted,
     this.clipOperation,
+    this.cardOpenTileId,
   });
 
   final MotionEvent event;
@@ -615,6 +616,9 @@ class MotionReplay extends StatefulWidget {
 
   /// 优先按操作成品动画播放；为空或未选择时使用事件配方。
   final MotionOperation? clipOperation;
+
+  /// 从首页卡片打开时带来源卡片 id，用于解析该卡片专属的打开动画。
+  final String? cardOpenTileId;
 
   /// 首次挂载时若 [trigger] 非空就立即播放（用于条件插入的卡片 / 提示）。
   final bool playOnMount;
@@ -663,6 +667,8 @@ class _MotionReplayState extends State<MotionReplay>
     final operation = widget.clipOperation;
     final clip = operation == null
         ? null
+        : operation == MotionOperation.homeCardOpen
+        ? effectiveCardOpenClip(context, tileId: widget.cardOpenTileId)
         : effectiveOperationClip(context, operation);
     final settings = readMotionSettings(context);
     final duration = scaleMotionDuration(

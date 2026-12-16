@@ -20,6 +20,7 @@ class MotionPress extends StatefulWidget {
     required this.child,
     this.event = MotionEvent.buttonPress,
     this.motionId,
+    this.motionClip,
   });
 
   final bool pressed;
@@ -28,6 +29,9 @@ class MotionPress extends StatefulWidget {
 
   /// 具名控件锚点；设置了专属按压动画时只覆盖该控件。
   final String? motionId;
+
+  /// 直接指定的按钮按下动画（例如首页卡片打开成品里的卡片动作部分）。
+  final MotionClip? motionClip;
 
   @override
   State<MotionPress> createState() => _MotionPressState();
@@ -46,12 +50,21 @@ class _MotionPressState extends State<MotionPress>
     _controller = AnimationController(vsync: this, duration: Duration.zero);
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void _resolveClip() {
+    final direct = widget.motionClip;
+    if (direct != null) {
+      _clip = direct;
+      return;
+    }
     _clip = widget.motionId == null && widget.event != MotionEvent.buttonPress
         ? null
         : bindingClipFor(context, widget.motionId);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolveClip();
     _recipe = motionRecipeFor(context, widget.event);
     if (!_initialized) {
       _initialized = true;
@@ -62,9 +75,13 @@ class _MotionPressState extends State<MotionPress>
   @override
   void didUpdateWidget(covariant MotionPress oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final clipChanged = oldWidget.motionClip?.id != widget.motionClip?.id;
+    _resolveClip();
+    _recipe = motionRecipeFor(context, widget.event);
     if (oldWidget.pressed != widget.pressed ||
         oldWidget.event != widget.event ||
-        oldWidget.motionId != widget.motionId) {
+        oldWidget.motionId != widget.motionId ||
+        clipChanged) {
       _sync(animate: true);
     }
   }

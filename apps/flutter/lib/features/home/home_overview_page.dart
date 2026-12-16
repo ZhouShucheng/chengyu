@@ -18,7 +18,7 @@ class HomeOverviewPage extends StatelessWidget {
 
   final List<HomeModule> modules;
   final HomeLayoutStore store;
-  final ValueChanged<String> onOpenModule;
+  final OpenHomeModule onOpenModule;
 
   @override
   Widget build(BuildContext context) {
@@ -200,8 +200,8 @@ class HomeOverviewPage extends StatelessWidget {
         label: module.title,
         child: _PressableTile(
           key: ValueKey('home-tile-${tile.id}'),
-          motionId: 'home.tile.${tile.id}',
-          onTap: () => onOpenModule(tile.id),
+          tileId: tile.id,
+          onTap: () => onOpenModule(tile.id, tileId: tile.id),
           onLongPress: () {
             store.setEditing(true);
             store.select(tile.id);
@@ -315,13 +315,13 @@ class HomeOverviewPage extends StatelessWidget {
 class _PressableTile extends StatefulWidget {
   const _PressableTile({
     super.key,
+    required this.tileId,
     required this.onTap,
     required this.onLongPress,
     required this.child,
-    this.motionId,
   });
 
-  final String? motionId;
+  final String tileId;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final Widget child;
@@ -340,9 +340,13 @@ class _PressableTileState extends State<_PressableTile> {
 
   @override
   Widget build(BuildContext context) {
+    // 卡片自身的按下动作取「卡片打开」整体动画里的卡片部分；
+    // 成品未配置卡片动作时沿用默认按钮按下动画。
+    final cardClip = effectiveCardOpenClip(context, tileId: widget.tileId);
+    final pressClip = cardPressClipFor(cardClip);
     return MotionPress(
       pressed: _pressed,
-      motionId: widget.motionId,
+      motionClip: pressClip,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _setPressed(true),

@@ -10,6 +10,18 @@ void main() {
     (widget) => widget is PixelIconButton && widget.label == label,
   );
 
+  Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+    if (finder.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        finder,
+        220,
+        scrollable: find.byType(Scrollable).last,
+        maxScrolls: 80,
+      );
+      await tester.pumpAndSettle();
+    }
+  }
+
   Future<void> tapVisible(WidgetTester tester, Finder finder) async {
     if (finder.evaluate().isEmpty) {
       await tester.scrollUntilVisible(
@@ -26,23 +38,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> scrollTo(WidgetTester tester, Finder finder) async {
-    if (finder.evaluate().isEmpty) {
-      await tester.scrollUntilVisible(
-        finder,
-        220,
-        scrollable: find.byType(Scrollable).last,
-        maxScrolls: 80,
-      );
-      await tester.pumpAndSettle();
-    }
-  }
-
   Future<void> enterField(WidgetTester tester, String key, String text) async {
     final field = find.descendant(
       of: find.byKey(ValueKey(key)),
       matching: find.byType(TextField),
     );
+    if (field.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        find.byKey(ValueKey(key)),
+        220,
+        scrollable: find.byType(Scrollable).last,
+        maxScrolls: 80,
+      );
+    }
     await tester.ensureVisible(field);
     await tester.enterText(field, text);
     await tester.pump();
@@ -68,92 +76,61 @@ void main() {
     return actual;
   }
 
-  testWidgets('当前主题只读查看两个操作的内置动画成品并试播', (tester) async {
+  testWidgets('当前主题只读查看统一应用位置与默认打开动画', (tester) async {
     final store = await pumpPresetPage(tester);
     await tester.tap(headerAction('动画成品'));
     await tester.pumpAndSettle();
 
-    expect(find.text('操作动画'), findsOneWidget);
-    expect(find.text('控件专属'), findsOneWidget);
+    expect(find.text('应用位置'), findsOneWidget);
+    expect(find.text('我的动画成品'), findsOneWidget);
+    expect(find.text('操作动画'), findsNothing);
+    expect(find.text('控件专属'), findsNothing);
     expect(find.text('当前预设只读，选择自定义预设并进入编辑后可调整。'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('motion-clip-homeCardOpen-builtin-enter-pop')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(
-        const ValueKey('motion-clip-homeCardOpen-builtin-enter-slide'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(
-        const ValueKey('motion-clip-drawerToggle-builtin-drawer-fold-x'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(
-        const ValueKey('motion-clip-drawerToggle-builtin-drawer-stagger'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      tester
-          .widget<Text>(
-            find.byKey(const ValueKey('motion-operation-current-homeCardOpen')),
-          )
-          .data,
-      '当前：弹起缩放',
-    );
-    expect(
-      tester
-          .widget<Text>(
-            find.byKey(const ValueKey('motion-operation-current-drawerToggle')),
-          )
-          .data,
-      '当前：三线收拢成 X',
-    );
+    for (final target in motionApplicationTargets) {
+      expect(
+        find.byKey(ValueKey('motion-target-row-${target.key}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(ValueKey('motion-target-select-${target.key}')),
+        findsNothing,
+      );
+    }
+    String current(String key) => tester
+        .widget<PixelListRow>(find.byKey(ValueKey('motion-target-row-$key')))
+        .subtitle!;
+    expect(current('homeCardOpen'), '打开页面 · 当前：弹起缩放');
+    expect(current('homeCardOpen.parse'), '打开页面 · 当前：跟随默认（弹起缩放）');
+    expect(current('homeCardOpen.music'), '打开页面 · 当前：跟随默认（弹起缩放）');
+    expect(current('drawerToggle'), '打开 / 关闭 · 当前：三线收拢成 X');
+    expect(current('parse.submit'), '按钮按下 · 当前：跟随默认');
+    expect(current('any.button'), '按钮按下 · 当前：跟随默认');
     expect(headerAction('新建动画'), findsNothing);
     expect(
-      find.byKey(const ValueKey('motion-clip-copy-homeCardOpen')),
+      find.byKey(const ValueKey('motion-target-copy-homeCardOpen')),
       findsNothing,
     );
 
     await tapVisible(
       tester,
-      find.byKey(
-        const ValueKey('motion-clip-homeCardOpen-builtin-enter-slide'),
-      ),
+      find.byKey(const ValueKey('motion-target-row-homeCardOpen.parse')),
     );
-    expect(find.textContaining('上滑淡入 · 进入动画'), findsWidgets);
-    expect(
-      tester
-          .widget<Text>(
-            find.byKey(const ValueKey('motion-operation-current-homeCardOpen')),
-          )
-          .data,
-      '当前：弹起缩放',
-    );
-
+    expect(find.textContaining('弹起缩放 · 卡片打开'), findsWidgets);
     await tapVisible(
       tester,
-      find.byKey(
-        const ValueKey('motion-clip-drawerToggle-builtin-drawer-stagger'),
-      ),
+      find.byKey(const ValueKey('motion-target-row-drawerToggle')),
     );
-    expect(find.textContaining('三线错峰折叠 · 侧边栏开关'), findsWidgets);
-    expect(find.textContaining('三线错峰折叠'), findsWidgets);
+    expect(find.textContaining('三线收拢成 X · 侧边栏开关'), findsWidgets);
     expect(tester.takeException(), isNull);
     expect(store.presets, isEmpty);
     store.dispose();
   });
 
-  testWidgets('自定义预设里给两个操作选择内置动画并保存持久化', (tester) async {
+  testWidgets('自定义预设里统一设置默认卡片、单张卡片、侧边栏与按钮并保存', (tester) async {
     final files = _MemoryFiles();
     final store = MotionPresetStore(files: files);
     await store.init();
-    final created = await store.createCopy(
+    await store.createCopy(
       name: '我的方案',
       themeMotion: const DeepseekLightTheme().tokens.motion,
     );
@@ -161,68 +138,98 @@ void main() {
     await tester.tap(headerAction('动画成品'));
     await tester.pumpAndSettle();
 
-    // 选中自定义预设时打开动画成品会自动进入草稿编辑。
     expect(headerAction('新建动画'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('motion-clip-copy-homeCardOpen')),
-      findsOneWidget,
-    );
+    String current(String key) => tester
+        .widget<PixelListRow>(find.byKey(ValueKey('motion-target-row-$key')))
+        .subtitle!;
 
+    // 默认卡片打开：上滑淡入。
     await tapVisible(
       tester,
-      find.byKey(
-        const ValueKey('motion-clip-homeCardOpen-builtin-enter-slide'),
-      ),
-    );
-    expect(
-      tester
-          .widget<Text>(
-            find.byKey(const ValueKey('motion-operation-current-homeCardOpen')),
-          )
-          .data,
-      '当前：上滑淡入',
+      find.byKey(const ValueKey('motion-target-select-homeCardOpen')),
     );
     await tapVisible(
       tester,
       find.byKey(
-        const ValueKey('motion-clip-drawerToggle-builtin-drawer-stagger'),
+        const ValueKey('motion-target-homeCardOpen-builtin-enter-slide'),
       ),
     );
-    expect(
-      tester
-          .widget<Text>(
-            find.byKey(const ValueKey('motion-operation-current-drawerToggle')),
-          )
-          .data,
-      '当前：三线错峰折叠',
+    expect(current('homeCardOpen'), '打开页面 · 当前：上滑淡入');
+    expect(current('homeCardOpen.parse'), '打开页面 · 当前：跟随默认（上滑淡入）');
+
+    // 单独给解析卡片换成弹起缩放，其他卡片继续跟随默认。
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-target-select-homeCardOpen.parse')),
     );
+    await tapVisible(
+      tester,
+      find.byKey(
+        const ValueKey('motion-target-homeCardOpen.parse-builtin-enter-pop'),
+      ),
+    );
+    expect(current('homeCardOpen.parse'), '打开页面 · 当前：弹起缩放');
+    expect(current('homeCardOpen.music'), '打开页面 · 当前：跟随默认（上滑淡入）');
+
+    // 三横线侧边栏：错峰折叠。
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-target-select-drawerToggle')),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(
+        const ValueKey('motion-target-drawerToggle-builtin-drawer-stagger'),
+      ),
+    );
+    expect(current('drawerToggle'), '打开 / 关闭 · 当前：三线错峰折叠');
+
+    // 解析按钮：压扁。
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-target-select-parse.submit')),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(
+        const ValueKey('motion-target-parse.submit-builtin-control-squish'),
+      ),
+    );
+    expect(current('parse.submit'), '按钮按下 · 当前：压扁');
+    expect(current('any.button'), '按钮按下 · 当前：跟随默认');
 
     await tester.tap(headerAction('返回'));
     await tester.pumpAndSettle();
     expect(find.text('保存'), findsOneWidget);
     expect(find.text('取消'), findsOneWidget);
-    // 保存前 store 里还是旧配置。
     expect(store.activePreset!.assignments, isEmpty);
 
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
-    expect(store.activePreset!.id, created!.id);
     expect(store.activePreset!.assignments, {
       'homeCardOpen': 'builtin-enter-slide',
+      'homeCardOpen.parse': 'builtin-enter-pop',
       'drawerToggle': 'builtin-drawer-stagger',
+    });
+    expect(store.activePreset!.bindings, {
+      'parse.submit': 'builtin-control-squish',
     });
 
     final reloaded = MotionPresetStore(files: files);
     await reloaded.init();
     expect(reloaded.activePreset!.assignments, {
       'homeCardOpen': 'builtin-enter-slide',
+      'homeCardOpen.parse': 'builtin-enter-pop',
       'drawerToggle': 'builtin-drawer-stagger',
+    });
+    expect(reloaded.activePreset!.bindings, {
+      'parse.submit': 'builtin-control-squish',
     });
     reloaded.dispose();
     store.dispose();
   });
 
-  testWidgets('复制内置动画调整档位 / 强度 / 时长 / 曲线并组合多个效果', (tester) async {
+  testWidgets('复制卡片打开成品并调整档位 / 强度 / 时长 / 曲线与卡片动作 / 页面效果', (tester) async {
     final files = _MemoryFiles();
     final store = MotionPresetStore(files: files);
     await store.init();
@@ -236,7 +243,7 @@ void main() {
 
     await tapVisible(
       tester,
-      find.byKey(const ValueKey('motion-clip-copy-homeCardOpen')),
+      find.byKey(const ValueKey('motion-target-copy-homeCardOpen')),
     );
     expect(find.text('复制并调整'), findsOneWidget);
     expect(
@@ -251,7 +258,32 @@ void main() {
           .text,
       '自定义动画 1',
     );
+    // 卡片打开成品包含卡片动作 + 页面进入效果；复制的内置“弹起缩放”默认选中按压与缩放淡入。
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(const ValueKey('motion-clip-card-effect-press')),
+          )
+          .primary,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(const ValueKey('motion-clip-effect-scaleFade')),
+          )
+          .primary,
+      isTrue,
+    );
 
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-card-effect-squish')),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-effect-slideFade')),
+    );
     await tapVisible(
       tester,
       find.byKey(const ValueKey('motion-clip-tier-strong')),
@@ -265,19 +297,15 @@ void main() {
       tester,
       find.byKey(const ValueKey('motion-clip-curve-easeOutBack')),
     );
-    await tapVisible(
-      tester,
-      find.byKey(const ValueKey('motion-clip-effect-slideFade')),
-    );
     await tapVisible(tester, find.byKey(const ValueKey('motion-clip-save')));
 
     expect(
       tester
-          .widget<Text>(
-            find.byKey(const ValueKey('motion-operation-current-homeCardOpen')),
+          .widget<PixelListRow>(
+            find.byKey(const ValueKey('motion-target-row-homeCardOpen')),
           )
-          .data,
-      '当前：自定义动画 1',
+          .subtitle,
+      '打开页面 · 当前：自定义动画 1',
     );
     await scrollTo(
       tester,
@@ -287,7 +315,7 @@ void main() {
       find.byKey(const ValueKey('motion-clip-row-custom-clip-1')),
       findsOneWidget,
     );
-    expect(find.textContaining('自定义动画 1 · 进入动画'), findsWidgets);
+    expect(find.textContaining('自定义动画 1 · 卡片打开'), findsWidgets);
 
     await tester.tap(headerAction('返回'));
     await tester.pumpAndSettle();
@@ -298,11 +326,15 @@ void main() {
     expect(preset.assignments['homeCardOpen'], 'custom-clip-1');
     final clip = preset.clips.single;
     expect(clip.id, 'custom-clip-1');
-    expect(clip.scope, MotionClipScope.enter);
+    expect(clip.scope, MotionClipScope.cardOpen);
     expect(clip.tier, MotionTier.strong);
     expect(clip.strength, 1.25);
     expect(clip.durationMs, 320);
     expect(clip.curveKey, 'easeOutBack');
+    expect(clip.cardLayers.map((layer) => layer.effect), [
+      MotionEffectKind.press,
+      MotionEffectKind.squish,
+    ]);
     expect(clip.layers.map((layer) => layer.effect).toSet(), {
       MotionEffectKind.scaleFade,
       MotionEffectKind.slideFade,
@@ -310,7 +342,7 @@ void main() {
     store.dispose();
   });
 
-  testWidgets('从白名单效果拼装控件动画、绑定到具体按钮并保存', (tester) async {
+  testWidgets('从白名单效果拼装按钮按下动画并绑定到解析按钮', (tester) async {
     final files = _MemoryFiles();
     final store = MotionPresetStore(files: files);
     await store.init();
@@ -325,10 +357,12 @@ void main() {
     await tester.tap(headerAction('新建动画'));
     await tester.pumpAndSettle();
     expect(find.text('新建动画'), findsOneWidget);
+    expect(find.text('播放方式'), findsOneWidget);
     await tapVisible(
       tester,
       find.byKey(const ValueKey('motion-clip-scope-control')),
     );
+    // 切到按钮按下后默认选中按压，再追加压扁与下沉。
     await tapVisible(
       tester,
       find.byKey(const ValueKey('motion-clip-effect-squish')),
@@ -338,7 +372,6 @@ void main() {
       find.byKey(const ValueKey('motion-clip-effect-sink')),
     );
 
-    // 名称不能与内置动画重名，也不能为空。
     await enterField(tester, 'motion-clip-editor-name', '按压');
     await tapVisible(tester, find.byKey(const ValueKey('motion-clip-save')));
     expect(find.text('「按压」是内置动画名称'), findsOneWidget);
@@ -374,20 +407,21 @@ void main() {
     );
     await tapVisible(
       tester,
-      find.byKey(const ValueKey('motion-binding-parse.submit')),
+      find.byKey(const ValueKey('motion-target-select-parse.submit')),
     );
     expect(find.byType(Dialog), findsOneWidget);
     await tapVisible(
       tester,
-      find.byKey(const ValueKey('motion-bind-parse.submit-custom-clip-1')),
+      find.byKey(const ValueKey('motion-target-parse.submit-custom-clip-1')),
     );
     expect(find.byType(Dialog), findsNothing);
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('motion-binding-row-parse.submit')),
-        matching: find.textContaining('三重按压'),
-      ),
-      findsOneWidget,
+      tester
+          .widget<PixelListRow>(
+            find.byKey(const ValueKey('motion-target-row-parse.submit')),
+          )
+          .subtitle,
+      '按钮按下 · 当前：三重按压',
     );
 
     await tester.tap(headerAction('返回'));
@@ -412,14 +446,15 @@ void main() {
     store.dispose();
   });
 
-  testWidgets('删除自定义成品后移除操作与控件引用并回落默认', (tester) async {
+  testWidgets('删除自定义成品后移除应用位置引用并回落默认', (tester) async {
     final store = MotionPresetStore(files: _MemoryFiles());
     await store.init();
     const clip = MotionClip(
       id: 'custom-clip-1',
-      name: '临时按压',
-      scope: MotionClipScope.control,
-      layers: [MotionClipLayer(effect: MotionEffectKind.squish)],
+      name: '临时打开',
+      scope: MotionClipScope.cardOpen,
+      layers: [MotionClipLayer(effect: MotionEffectKind.scaleFade)],
+      cardLayers: [MotionClipLayer(effect: MotionEffectKind.press)],
       durationMs: 180,
       curveKey: 'easeOutCubic',
     );
@@ -430,8 +465,11 @@ void main() {
     await store.savePreset(
       created!.copyWith(
         clips: const [clip],
-        assignments: const {'homeCardOpen': 'builtin-enter-slide'},
-        bindings: const {'parse.submit': 'custom-clip-1'},
+        assignments: const {
+          'homeCardOpen': 'custom-clip-1',
+          'homeCardOpen.music': 'custom-clip-1',
+          'drawerToggle': 'builtin-drawer-stagger',
+        },
       ),
     );
     await pumpPresetPage(tester, store: store);
@@ -451,24 +489,20 @@ void main() {
       find.byKey(const ValueKey('motion-clip-row-custom-clip-1')),
       findsNothing,
     );
-    expect(find.text('还没有自定义成品，可以复制内置动画调整，或用右上角「新建动画」拼装。'), findsOneWidget);
-    expect(
-      tester
-          .widget<Text>(
-            find.byKey(const ValueKey('motion-operation-current-homeCardOpen')),
-          )
-          .data,
-      '当前：上滑淡入',
-    );
+    String current(String key) => tester
+        .widget<PixelListRow>(find.byKey(ValueKey('motion-target-row-$key')))
+        .subtitle!;
+    expect(current('homeCardOpen'), '打开页面 · 当前：弹起缩放');
+    expect(current('homeCardOpen.music'), '打开页面 · 当前：跟随默认（弹起缩放）');
+    expect(current('drawerToggle'), '打开 / 关闭 · 当前：三线错峰折叠');
 
     await tester.tap(headerAction('返回'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
     expect(store.activePreset!.clips, isEmpty);
-    expect(store.activePreset!.bindings, isEmpty);
     expect(store.activePreset!.assignments, {
-      'homeCardOpen': 'builtin-enter-slide',
+      'drawerToggle': 'builtin-drawer-stagger',
     });
     store.dispose();
   });

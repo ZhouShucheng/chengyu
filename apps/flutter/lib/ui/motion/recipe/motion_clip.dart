@@ -3,10 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../effects/motion_effect_kind.dart';
 import 'motion_recipe.dart';
 
-/// 整体动画（成品动画）的适用范围。
+/// 整体动画（成品动画）的播放方式 / 适用范围。
 enum MotionClipScope {
-  control('control', '控件按压'),
-  enter('enter', '进入动画'),
+  control('control', '按钮按下'),
+  cardOpen('cardOpen', '卡片打开'),
   drawer('drawer', '侧边栏开关');
 
   const MotionClipScope(this.key, this.label);
@@ -16,6 +16,8 @@ enum MotionClipScope {
 
   static MotionClipScope? parse(String value) {
     final text = value.trim();
+    // 旧版本把首页卡片进入叫 enter，按卡片打开读取以保留已保存预设。
+    if (text == 'enter') return MotionClipScope.cardOpen;
     for (final scope in values) {
       if (scope.key == text) return scope;
     }
@@ -42,31 +44,35 @@ enum MotionMenuMorph {
   }
 }
 
-/// 各范围允许拼进整体动画的效果白名单。
-const Map<MotionClipScope, Set<MotionEffectKind>> motionClipEffects = {
-  MotionClipScope.control: {
-    MotionEffectKind.press,
-    MotionEffectKind.squish,
-    MotionEffectKind.sink,
-  },
-  MotionClipScope.enter: {
-    MotionEffectKind.fade,
-    MotionEffectKind.slideFade,
-    MotionEffectKind.scaleFade,
-    MotionEffectKind.sizeFade,
-    MotionEffectKind.dissolve,
-  },
-  MotionClipScope.drawer: {
-    MotionEffectKind.fade,
-    MotionEffectKind.slideFade,
-    MotionEffectKind.scaleFade,
-    MotionEffectKind.sizeFade,
-    MotionEffectKind.dissolve,
-  },
+const Set<MotionEffectKind> _clipControlEffects = {
+  MotionEffectKind.press,
+  MotionEffectKind.squish,
+  MotionEffectKind.sink,
 };
 
-/// 整体动画允许使用的最多效果层数，避免叠出难以预期的视觉效果。
+const Set<MotionEffectKind> _clipEnterEffects = {
+  MotionEffectKind.fade,
+  MotionEffectKind.slideFade,
+  MotionEffectKind.scaleFade,
+  MotionEffectKind.sizeFade,
+  MotionEffectKind.dissolve,
+};
+
+/// 各播放方式下主体层（页面 / 面板 / 按钮）允许的效果白名单。
+const Map<MotionClipScope, Set<MotionEffectKind>> motionClipEffects = {
+  MotionClipScope.control: _clipControlEffects,
+  MotionClipScope.cardOpen: _clipEnterEffects,
+  MotionClipScope.drawer: _clipEnterEffects,
+};
+
+/// 卡片打开动画里可选的卡片按下动作白名单（为空表示沿用默认按下效果）。
+const Set<MotionEffectKind> motionClipCardEffects = _clipControlEffects;
+
+/// 整体动画允许使用的最多主体效果层数，避免叠出难以预期的视觉效果。
 const int maxMotionClipLayers = 4;
+
+/// 卡片打开动画最多叠加的卡片动作层数。
+const int maxMotionClipCardLayers = 2;
 
 /// 整体动画里的一个效果层；参数只允许覆盖该效果白名单内的字段。
 class MotionClipLayer {
@@ -85,14 +91,15 @@ class MotionClipLayer {
     if (params.isNotEmpty) 'params': params,
   };
 
-  static MotionClipLayer? fromJson(Object? raw, MotionClipScope scope) {
+  static MotionClipLayer? fromJson(
+    Object? raw, {
+    required Set<MotionEffectKind> allowed,
+  }) {
     if (raw is! Map) return null;
     final effectName = raw['effect'];
     if (effectName is! String) return null;
     final effect = MotionEffectKind.parse(effectName);
-    if (effect == null) return null;
-    final allowed = motionClipEffects[scope];
-    if (allowed == null || !allowed.contains(effect)) return null;
+    if (effect == null || !allowed.contains(effect)) return null;
     final params = <String, double>{};
     final rawParams = raw['params'];
     final keys = motionEffectParams[effect] ?? const <String>{};
@@ -109,14 +116,16 @@ class MotionClipLayer {
 
 /// 一个完整动画成品：用户只选择它，不再逐个配置内部部件。
 ///
-/// 控件按压、页面进入与侧边栏面板由 [layers] 叠加白名单效果；
-/// 侧边栏还额外携带顶部三横线的形态 [menuMorph]。
+/// - 按钮按下 / 侧边栏开关：由 [layers] 叠加主体效果；
+/// - 卡片打开：主体 [layers] 管目标页面进入，[cardLayers] 管卡片自身按下动作；
+/// - 侧边栏还额外携带顶部三横线的形态 [menuMorph]。
 class MotionClip {
   const MotionClip({
     required this.id,
     required this.name,
     required this.scope,
     required this.layers,
+    this.cardLayers = const <MotionClipLayer>[],
     this.menuMorph,
     this.tier = MotionTier.standard,
     this.durationMs,
@@ -129,6 +138,9 @@ class MotionClip {
   final String name;
   final MotionClipScope scope;
   final List<MotionClipLayer> layers;
+
+  /// 卡片打开时卡片自身的按下 / 抬起动作（仅 `cardOpen` 使用，可为空）。
+  final List<MotionClipLayer> cardLayers;
   final MotionMenuMorph? menuMorph;
 
   /// 所有效果层共用的档位（参数强度基线）。
@@ -167,6 +179,7 @@ class MotionClip {
     String? name,
     MotionClipScope? scope,
     List<MotionClipLayer>? layers,
+    List<MotionClipLayer>? cardLayers,
     MotionMenuMorph? menuMorph,
     MotionTier? tier,
     int? durationMs,
@@ -182,6 +195,7 @@ class MotionClip {
     name: name ?? this.name,
     scope: scope ?? this.scope,
     layers: List.unmodifiable(layers ?? this.layers),
+    cardLayers: List.unmodifiable(cardLayers ?? this.cardLayers),
     menuMorph: clearMenuMorph ? null : (menuMorph ?? this.menuMorph),
     tier: tier ?? this.tier,
     durationMs: clearDuration ? null : (durationMs ?? this.durationMs),
@@ -214,6 +228,8 @@ class MotionClip {
     'strength': strength,
     if (scope == MotionClipScope.drawer)
       'menuMorph': (menuMorph ?? MotionMenuMorph.foldX).key,
+    if (scope == MotionClipScope.cardOpen && cardLayers.isNotEmpty)
+      'cardLayers': [for (final layer in cardLayers) layer.toJson()],
     'layers': [for (final layer in layers) layer.toJson()],
   };
 
@@ -247,18 +263,35 @@ class MotionClip {
     final strength = rawStrength is num && rawStrength.isFinite
         ? rawStrength.toDouble().clamp(0.5, 1.5)
         : 1.0;
+    final allowed = motionClipEffects[scope] ?? const <MotionEffectKind>{};
     final layers = <MotionClipLayer>[];
     final seen = <MotionEffectKind>{};
     final rawLayers = raw['layers'];
     if (rawLayers is List) {
       for (final item in rawLayers) {
         if (layers.length >= maxMotionClipLayers) break;
-        final layer = MotionClipLayer.fromJson(item, scope);
+        final layer = MotionClipLayer.fromJson(item, allowed: allowed);
         if (layer == null || !seen.add(layer.effect)) continue;
         layers.add(layer);
       }
     }
     if (layers.isEmpty) return null;
+    final cardLayers = <MotionClipLayer>[];
+    if (scope == MotionClipScope.cardOpen) {
+      final seenCard = <MotionEffectKind>{};
+      final rawCardLayers = raw['cardLayers'];
+      if (rawCardLayers is List) {
+        for (final item in rawCardLayers) {
+          if (cardLayers.length >= maxMotionClipCardLayers) break;
+          final layer = MotionClipLayer.fromJson(
+            item,
+            allowed: motionClipCardEffects,
+          );
+          if (layer == null || !seenCard.add(layer.effect)) continue;
+          cardLayers.add(layer);
+        }
+      }
+    }
     MotionMenuMorph? menuMorph;
     if (scope == MotionClipScope.drawer) {
       menuMorph =
@@ -270,6 +303,7 @@ class MotionClip {
       name: name,
       scope: scope,
       layers: List.unmodifiable(layers),
+      cardLayers: List.unmodifiable(cardLayers),
       menuMorph: menuMorph,
       tier: tier,
       durationMs: durationMs,
@@ -280,12 +314,23 @@ class MotionClip {
   }
 }
 
-/// 整体动画可用的效果列表（按词表顺序）。
+/// 整体动画主体效果列表（按词表顺序）。
 List<MotionEffectKind> motionClipEffectsFor(MotionClipScope scope) {
   final allowed = motionClipEffects[scope] ?? const <MotionEffectKind>{};
   return MotionEffectKind.values
       .where(
         (effect) => effect != MotionEffectKind.none && allowed.contains(effect),
+      )
+      .toList(growable: false);
+}
+
+/// 卡片打开动画可选的卡片按下动作（按词表顺序）。
+List<MotionEffectKind> motionClipCardEffectsList() {
+  return MotionEffectKind.values
+      .where(
+        (effect) =>
+            effect != MotionEffectKind.none &&
+            motionClipCardEffects.contains(effect),
       )
       .toList(growable: false);
 }

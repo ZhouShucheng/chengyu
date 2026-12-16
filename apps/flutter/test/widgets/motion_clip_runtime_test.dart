@@ -35,11 +35,14 @@ void main() {
       clips: const [sinkClip],
       assignments: const {
         'homeCardOpen': 'builtin-enter-slide',
+        'homeCardOpen.music': 'builtin-enter-pop',
         'drawerToggle': 'builtin-drawer-stagger',
       },
       bindings: const {'parse.submit': 'custom-clip-1'},
     );
     late MotionClip home;
+    late MotionClip music;
+    late MotionClip parseTile;
     late MotionClip drawer;
     late MotionClip? bound;
     late MotionClip? unbound;
@@ -58,6 +61,8 @@ void main() {
                   context,
                   MotionOperation.homeCardOpen,
                 );
+                music = effectiveCardOpenClip(context, tileId: 'music');
+                parseTile = effectiveCardOpenClip(context, tileId: 'parse');
                 drawer = effectiveOperationClip(
                   context,
                   MotionOperation.drawerToggle,
@@ -74,6 +79,14 @@ void main() {
     );
     await tester.pump();
     expect(home.id, 'builtin-enter-slide');
+    expect(music.id, 'builtin-enter-pop');
+    expect(parseTile.id, 'builtin-enter-slide');
+    expect(cardPressClipFor(music)!.id, 'builtin-enter-pop#card');
+    expect(cardPressClipFor(music)!.scope, MotionClipScope.control);
+    expect(
+      cardPressClipFor(music)!.layers.single.effect,
+      MotionEffectKind.press,
+    );
     expect(drawer.id, 'builtin-drawer-stagger');
     expect(drawer.menuMorph, MotionMenuMorph.staggerFold);
     expect(bound!.id, 'custom-clip-1');
@@ -126,7 +139,8 @@ void main() {
     );
     await tester.pump();
     expect(home.id, 'builtin-enter-pop');
-    expect(home.scope, MotionClipScope.enter);
+    expect(home.scope, MotionClipScope.cardOpen);
+    expect(home.cardLayers.single.effect, MotionEffectKind.press);
     expect(drawer.id, 'builtin-drawer-fold-x');
     expect(drawer.menuMorph, MotionMenuMorph.foldX);
   });
@@ -234,13 +248,14 @@ void main() {
     );
   });
 
-  testWidgets('首页卡片打开与三横线侧边栏使用所选整体动画', (tester) async {
+  testWidgets('首页卡片与侧边栏按应用位置选择的整体动画播放', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final preset = clipPreset(
       assignments: const {
         'homeCardOpen': 'builtin-enter-slide',
+        'homeCardOpen.music': 'builtin-enter-pop',
         'drawerToggle': 'builtin-drawer-stagger',
       },
     );
@@ -256,11 +271,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 首页卡片打开：上滑淡入（位移动画）而不是默认缩放。
+    // 卡片按下动作来自该卡片打开成品里的卡片部分。
+    MotionPress tilePress(String tileId) => tester.widget<MotionPress>(
+      find.descendant(
+        of: find.byKey(ValueKey('home-tile-$tileId')),
+        matching: find.byType(MotionPress),
+      ),
+    );
+    expect(tilePress('music').motionClip?.id, 'builtin-enter-pop#card');
+    expect(tilePress('parse').motionClip?.id, 'builtin-enter-slide#card');
+
+    // 音乐卡片单独覆盖成「弹起缩放」：页面进入用缩放（Transform），不是上滑位移。
     await tester.tap(find.byKey(const ValueKey('home-tile-music')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 40));
-    final page = find.ancestor(
+    final musicPage = find.ancestor(
       of: find.text('音乐即将推出'),
       matching: find.byWidgetPredicate(
         (widget) =>
@@ -269,8 +294,35 @@ void main() {
       ),
     );
     expect(
+      find.descendant(of: musicPage.first, matching: find.byType(Transform)),
+      findsWidgets,
+    );
+    expect(
       find.descendant(
-        of: page.first,
+        of: musicPage.first,
+        matching: find.byType(FractionalTranslation),
+      ),
+      findsNothing,
+    );
+    await tester.pumpAndSettle();
+
+    // 解析卡片没有单独覆盖，跟随默认「上滑淡入」。
+    await tester.tap(find.byKey(const ValueKey('top-tab-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-tile-parse')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final parsePage = find.ancestor(
+      of: find.text('分享链接'),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is MotionReplay &&
+            widget.clipOperation == MotionOperation.homeCardOpen,
+      ),
+    );
+    expect(
+      find.descendant(
+        of: parsePage.first,
         matching: find.byType(FractionalTranslation),
       ),
       findsWidgets,
