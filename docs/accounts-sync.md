@@ -22,7 +22,7 @@
 Flutter Web（Phase 7）                        ├─ sync   书签 / Cookie
                                               ├─ media  现有解析核心
 Flutter Android / iOS                         └─ adapters 抖音 / 快手 / B 站
-  本地解析 / 下载（QuickJS / JSC）                    │
+  本地解析 / 下载（Dart 解析器 + ffmpeg）             │
   账号 / 同步 ── Bearer ──────────────────────►      ▼
                                               Turso（libSQL）
 媒体字节：设备 ─────────────► 平台 CDN（不经过以上任何一层）

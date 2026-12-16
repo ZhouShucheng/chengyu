@@ -1,6 +1,6 @@
 # AGENTS.md（归档）
 
-`apps/ios` 是**归档占位目录**，没有 Xcode 工程，也不在这里开发。iOS 客户端由 `apps/flutter` 统一交付（Phase 6）：Flutter + 系统 JavaScriptCore 跑同一份 parse bundle，AVFoundation 做合流 / 抽轨。
+`apps/ios` 是**归档占位目录**，没有 Xcode 工程，也不在这里开发。iOS 客户端由 `apps/flutter` 统一交付（Phase 6）：Flutter 复用同一份 Dart 解析器，AVFoundation 做合流 / 抽轨。
 
 不要：
 

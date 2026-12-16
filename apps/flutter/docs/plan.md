@@ -1,18 +1,18 @@
 # Flutter 执行计划
 
-> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`；文字五级层级见 `typography.md`）、主题四层能力（系统层 / 资源层 / 动效层 / 细粒度层：Material 明暗与系统栏、字体 / 背景 / 预览 / 图标（位图与 SVG）、motion、backgroundMotion、metrics / radii / icons / extends）、每主题独立的主题色覆盖（强调色、整体字体色与七个分级字体色 / 图标色，默认关闭、HSV 取色 + 预设、自动派生与对比度保护、导出保持作者原色）、可插拔 UI 动画配方（`motionEffects`：23 个事件全部接入、事件驱动类型与效果白名单、效果库含撕开 / 粉碎 / 溶解 / 抖动 / 进度填充 / 小人跑 / 分段填充 / 按压 / 压扁 / 下沉 / 抬起 / 倾斜 / 上浮 / 星点 / 雨滴 / 光点 / 回弹、档位与白名单参数、步进帧数、动画开关（跟随系统 / 开启 / 关闭）、两个通用内置预设（轻简 / 灵动）、一预设一文件的自定义预设与五套主题内置动画，见 `motion.md`）、下载并发与下载目录设置、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。剩余：真机回归、删除账号与级联清理。iOS / Web 分别在 Phase 6 / 7。
+> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`；文字五级层级见 `typography.md`）、主题四层能力（系统层 / 资源层 / 动效层 / 细粒度层：Material 明暗与系统栏、字体 / 背景 / 预览 / 图标（位图与 SVG）、motion、backgroundMotion、metrics / radii / icons / extends）、每主题独立的主题色覆盖（强调色、整体字体色与七个分级字体色 / 图标色，默认关闭、HSV 取色 + 预设、自动派生与对比度保护、导出保持作者原色）、可插拔 UI 动画配方（`motionEffects`：23 个事件全部接入、事件驱动类型与效果白名单、效果库含撕开 / 粉碎 / 溶解 / 抖动 / 进度填充 / 小人跑 / 分段填充 / 按压 / 压扁 / 下沉 / 抬起 / 倾斜 / 上浮 / 星点 / 雨滴 / 光点 / 回弹、档位与白名单参数、步进帧数、动画开关（跟随系统 / 开启 / 关闭）、两个通用内置预设（轻简 / 灵动）、一预设一文件的自定义预设与五套主题内置动画，见 `motion.md`）、Dart 解析器（三平台移植，无本地 JS 运行时）、下载并发与下载目录设置、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。剩余：真机回归、删除账号与级联清理。iOS / Web 分别在 Phase 6 / 7。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标
 
 - 用一套 Flutter 代码交付 Android、iOS、Web，Android 为主战场
-- 复用现有解析能力：`media-resolver` 的 TypeScript parse bundle（100 KB IIFE），不在 Dart 里重写平台适配器
+- 解析能力：Flutter 内用 Dart 维护三平台解析器（`lib/capabilities/parse/src/`），语义与 `media-resolver` 的 TypeScript 适配器对齐，固定样本测试两边保持一致
 - 保留现有产品能力：解析、完整下载、合流、抽音频、封面、历史、书签、JSON、主题包、账号与同步
 - 体积可观察：不设 APK 硬上限，CI 每次报告；单次明显变胖要说明原因
 
 ## 2. 非目标
 
-- 不重写抖音 / 快手 / B 站适配器
+- 不重写服务端的 Node / TypeScript 适配器；Flutter 客户端维护同语义 Dart 移植，平台改版时两侧同步
 - 不改造 Node 服务的部署形态；接口只做向后兼容的小增补（例如可选的 `coverFileName`）
 - 不做桌面端（只保留能力层结构）
 - 不为了重写而冻结用户明确要求的新功能；新功能只落在 `apps/flutter`，不回填已冻结的旧 Web
@@ -20,13 +20,13 @@
 
 ## 3. 不可协商的约束
 
-| 约束             | 落地方式                                              |
-| ---------------- | ----------------------------------------------------- |
-| 不用 WebView     | 解析走 `flutter_js`；Web 因 CORS 走同源 `/api/direct` |
-| 依赖按体积决策   | ≤2 MB 直接用；>2 MB 先确认；体积以 CI 实测为准        |
-| 平台差异隔离     | 只在 `lib/capabilities/`，`features` 禁止平台判断     |
-| 不引用旧工程代码 | 独立目录、零 import；旧 Android 客户端已移除          |
-| 媒体不中转       | 只消费 CDN 直链                                       |
+| 约束             | 落地方式                                             |
+| ---------------- | ---------------------------------------------------- |
+| 不用 WebView     | 解析走 Dart 解析器；Web 因 CORS 走同源 `/api/direct` |
+| 依赖按体积决策   | ≤2 MB 直接用；>2 MB 先确认；体积以 CI 实测为准       |
+| 平台差异隔离     | 只在 `lib/capabilities/`，`features` 禁止平台判断    |
+| 不引用旧工程代码 | 独立目录、零 import；旧 Android 客户端已移除         |
+| 媒体不中转       | 只消费 CDN 直链                                      |
 
 ## 4. 阶段
 
@@ -35,13 +35,13 @@
 | 任务         | 内容                                                                   | 通过标准                                                                  |
 | ------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | 0.1          | 安装 Flutter（固定版本），`flutter create --platforms=android,ios,web` | `flutter doctor` 无阻塞项；`flutter run -d web-server` 能在手机浏览器打开 |
-| 0.2 Spike A  | `flutter_js` 执行 parse bundle，跑固定样本                             | 输出与 Node 侧样本逐字段一致                                              |
-| 0.3 Spike A2 | **异步桥 + 真实网络**：JS 里 `host.request()` 打一次真实平台接口       | 拿到真实响应；UI 无长时间卡顿                                             |
+| 0.2 Spike A  | Dart 解析器跑三平台固定样本                                            | 输出与 Node 侧固定样本逐字段一致                                          |
+| 0.3 Spike A2 | `ParseHost` + `ParseTransport` 本地固定样本与真实请求                  | 拿到真实响应；错误码与取消 / 超时正确                                     |
 | 0.4 Spike B  | MethodChannel 调 `jniLibs` 里的 ffmpeg 合流一个样本                    | 产物可播放，时长与轨道正确                                                |
 | 0.5 Spike C  | Dart 复刻「设置页 + 工具页」                                           | 字体、间距、描边、抖动纹理达到可接受水平                                  |
 | 0.6          | 把结论写进 `docs/compatibility.md`                                     | 记录 shim 清单、坑、版本号                                                |
 
-**Gate**：0.2 / 0.3 / 0.4 / 0.5 任一不过就停下来找用户，**不许换回 WebView**。可选调整：追加 `es2020` bundle 变体、把 `state`/`hash` 改为纯 JS 实现、用后台 isolate 跑解析。
+**Gate**：0.2 / 0.3 / 0.4 / 0.5 任一不过就停下来找用户，**不许换回 WebView 或引入本地 JS 引擎**。解析器保持纯 Dart + 注入宿主，后续如需把解析放后台 isolate 只换执行位置。
 
 ### Phase 1 · 骨架与设计系统（部分完成，主题扩到后续阶段）
 
@@ -119,14 +119,14 @@
 
 ### Phase 6 · iOS（2–3 周，需 macOS runner）
 
-- `flutter_js` 走系统 JavaScriptCore，复用同一份 bundle 与桥协议
+- 复用同一份 Dart 解析器与 `ParseHost` / `ParseTransport`，不需要 JS 运行时或桥
 - `MediaMerger` 的 AVFoundation 实现（合流 / 抽轨 / 封面）
 - 后台下载（URLSession）、通知、Keychain
 - TestFlight 内测
 
 ### Phase 7 · Web（1–2 周）
 
-- 解析走同源 `/api/direct`（浏览器无法直连平台接口），不加载 bundle
+- 解析走同源 `/api/direct`（浏览器无法直连平台接口），不加载本地解析器
 - 能力降级：无后台下载、无合流、大文件新标签打开
 - Service Worker、Cloudflare Pages 部署、体积优化
 
@@ -153,15 +153,14 @@
 
 ## 7. 风险
 
-| 风险                                 | 影响            | 对策                                           |
-| ------------------------------------ | --------------- | ---------------------------------------------- |
-| QuickJS 缺 Web API（`URL` 等）       | 解析直接失败    | 手写 ~2 KB shim；Phase 0 先验                  |
-| 同步接口（`state` / `hash`）无法桥接 | 解析逻辑要改    | 二者改为纯 JS + 快照注入，不改 bundle 语义     |
-| 异步桥在 JS↔Dart 间卡 UI             | 体验崩          | 请求 id + isolate 兜底，Phase 0 做真实网络压测 |
-| 手机跑 Gradle                        | 构建不可用      | APK 全部交 CI                                  |
-| APK 包体积约 17 MB                   | 体验退化        | split-per-abi、图标 tree-shaking、字体子集     |
-| 旧主题包无法完整迁移                 | 主题效果缩水    | 只接受色板；导入时给明确提示                   |
-| iOS 不能带 ffmpeg                    | 与 Android 分叉 | `MediaMerger` 从 Phase 2 就是接口              |
+| 风险                            | 影响            | 对策                                        |
+| ------------------------------- | --------------- | ------------------------------------------- |
+| TS 服务端与 Dart 客户端解析漂移 | 解析结果不一致  | 共用固定样本 / 错误码测试；平台改版两侧同步 |
+| Dart 移植遗漏平台特例           | 个别作品失败    | 三平台固定样本 + 真机回归清单               |
+| 手机跑 Gradle                   | 构建不可用      | APK 全部交 CI                               |
+| APK 包体积约 17 MB              | 体验退化        | split-per-abi、图标 tree-shaking、字体子集  |
+| 旧主题包无法完整迁移            | 主题效果缩水    | 只接受色板；导入时给明确提示                |
+| iOS 不能带 ffmpeg               | 与 Android 分叉 | `MediaMerger` 从 Phase 2 就是接口           |
 
 ## 8. Parity 验收清单（Phase 5 目标，当前未全部完成）
 

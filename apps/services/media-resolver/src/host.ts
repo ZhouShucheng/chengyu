@@ -3,7 +3,7 @@
  *
  * `douyin/`、`kuaishou/`、`bilibili/` 里的解析代码只能通过这里访问网络、
  * 哈希、小状态和平台凭据，不直接 import `node:*`，这样同一份代码可以跑在
- * Node、QuickJS 或 JavaScriptCore 上。
+ * Node 或 Flutter 的 Dart 解析宿主上。
  */
 
 export type MediaPlatform = 'douyin' | 'kuaishou' | 'bilibili'

@@ -4,7 +4,7 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ## 当前状态
 
-- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 / 2 / 3 已完成（Android 优先）；Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK、解析设置（画质 / 模板 / Cookie / 第三方）、下载设置（并发 / 下载目录）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套主题（含默认日夜）、`.tooltheme` 导入 / 导出 / 删除、新建主题「问 AI」复制提示词（兼容粘贴含 json 代码块与说明文字的 AI 回复）、账号资料逐项修改 / 修改密码 / 切换登录、书签与 Cookie 同步、同步与备份子页、设置页图标强调色跟随触控行、设置页 UI 动画小节（动画开关：跟随系统 / 开启 / 关闭；自定义动画预设：两个通用内置预设不可编辑 + 一预设一文件的新建 / 编辑 / 重命名 / 删除；动画预览）、可插拔 UI 动画配方（`motionEffects`：23 个事件全部接入、事件驱动类型与效果白名单、效果库含撕开 / 粉碎 / 溶解 / 抖动 / 进度填充 / 小人跑 / 分段填充 / 按压 / 压扁 / 下沉 / 抬起 / 倾斜 / 上浮 / 星点 / 雨滴 / 光点 / 回弹、档位（`tier`）与白名单参数、步进帧数，所有动画代码集中在 `lib/ui/motion/`，见 `docs/motion.md`）、固定签名 APK 已落地；主题支持色板、尺寸 / 圆角、动效、背景星点动效、图标映射与主题包资源（字体 / 背景 / 预览 / 图标，位图与 SVG）、每主题独立的主题色覆盖（强调色、整体字体色与七个分级字体色 / 图标色，默认关闭、HSV 取色 + 预设、自动派生与对比度保护、贴按钮弹出且实时预览的取色浮层、导出保持作者原色；强调色位置由组件变体表达：任务卡状态边 / 分段选中描边 / 主面板标题图标），系统层（Material 明暗 / 状态栏与导航栏 / 键盘 / 通知颜色）已跟随主题，新增 UI 的主题化强制规则见 `docs/theme-rules.md`。真机回归、删除账号与级联清理待做。iOS / Web 在 Phase 6 / 7。
+- Flutter 3.50.3 工程已生成（android / ios / web）。Phase 0 / 2 / 3 已完成（Android 优先）；Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK、解析设置（画质 / 模板 / Cookie / 第三方）、下载设置（并发 / 下载目录）、书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套主题（含默认日夜）、`.tooltheme` 导入 / 导出 / 删除、新建主题「问 AI」复制提示词（兼容粘贴含 json 代码块与说明文字的 AI 回复）、账号资料逐项修改 / 修改密码 / 切换登录、书签与 Cookie 同步、同步与备份子页、设置页图标强调色跟随触控行、设置页 UI 动画小节（动画开关：跟随系统 / 开启 / 关闭；自定义动画预设：两个通用内置预设不可编辑 + 一预设一文件的新建 / 编辑 / 重命名 / 删除；动画预览）、可插拔 UI 动画配方（`motionEffects`：23 个事件全部接入、事件驱动类型与效果白名单、效果库含撕开 / 粉碎 / 溶解 / 抖动 / 进度填充 / 小人跑 / 分段填充 / 按压 / 压扁 / 下沉 / 抬起 / 倾斜 / 上浮 / 星点 / 雨滴 / 光点 / 回弹、档位（`tier`）与白名单参数、步进帧数，所有动画代码集中在 `lib/ui/motion/`，见 `docs/motion.md`）、Dart 解析器（三平台移植，无本地 JS 运行时）、固定签名 APK 已落地；主题支持色板、尺寸 / 圆角、动效、背景星点动效、图标映射与主题包资源（字体 / 背景 / 预览 / 图标，位图与 SVG）、每主题独立的主题色覆盖（强调色、整体字体色与七个分级字体色 / 图标色，默认关闭、HSV 取色 + 预设、自动派生与对比度保护、贴按钮弹出且实时预览的取色浮层、导出保持作者原色；强调色位置由组件变体表达：任务卡状态边 / 分段选中描边 / 主面板标题图标），系统层（Material 明暗 / 状态栏与导航栏 / 键盘 / 通知颜色）已跟随主题，新增 UI 的主题化强制规则见 `docs/theme-rules.md`。真机回归、删除账号与级联清理待做。iOS / Web 在 Phase 6 / 7。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 冻结、只做发版级修复；`apps/services` 仍是现役解析后端。
 
 ## 硬约束（不可协商）
@@ -13,9 +13,9 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 不引入 `webview_flutter` / `flutter_inappwebview`；不用隐藏 WebView 执行 JS；不嵌 HTML 渲染任何界面。
 
-- Android / iOS：解析走 `flutter_js`（Android 内嵌 QuickJS，约 1 MB；iOS 用系统 JavaScriptCore，体积增量 0）
-- Web（Phase 7 计划）：平台接口没有 CORS，**不跑本地 bundle**；解析走同源 `/api/direct`。当前 `ParseEngine` 是「不支持」桩，Web 只用于 UI 预览与构建护栏
-- 某个平台 flutter_js 跑不通时先停下来问用户，不要临时换方案
+- Android / iOS：解析走本地 Dart 解析器（`lib/capabilities/parse/src/`），不引入本地 JS 引擎或 WebView
+- Web（Phase 7 计划）：平台接口没有 CORS，**不加载本地解析器**；解析走同源 `/api/direct`。当前 `ParseEngine` 是「不支持」桩，Web 只用于 UI 预览与构建护栏
+- 平台改版时 Dart 解析器要与 `apps/services/media-resolver` 的 TypeScript 解析器同步修改，固定样本测试两套都要过
 
 ### 2. 依赖要报批
 
@@ -29,10 +29,10 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ### 4. 不引用旧工程代码
 
-不 import 旧工程的运行时源码。允许的跨目录输入只有两个构建输入：
+不 import 旧工程的运行时源码，也不直接 import 服务端解析代码。允许的跨目录输入只有：
 
 - `packages/contract` 的 JSON Schema（数据契约）
-- `apps/services/media-resolver/dist/parse-bundle.js`（构建产物，构建时生成，不提交）
+- 解析语义与固定样本参考 `apps/services/media-resolver`，但客户端在 `lib/capabilities/parse/src/` 用 Dart 维护自己的实现
 
 ### 5. 数据与隐私
 
@@ -99,10 +99,10 @@ lib/
     slots/         # AppSlot / AppUiSlots
   features/        # media / bookmarks / json / settings / themes（禁止平台判断）
   capabilities/    # download / merge / notify / vault / files / parse / probe / sync
+                    # parse/src 下是纯 Dart 的三平台解析器与命名 / 计划映射
 third_party/
   ffmpeg/          # ffmpeg：版本 / 组件配置 / 构建 / 产物（README 为唯一说明）
 assets/
-  js/              # parse-bundle.js（构建产物，不提交）
   fonts/           # 点阵字体与授权
 docs/              # 计划、架构、能力矩阵、主题、测试、决策
 ```
@@ -121,7 +121,6 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 
 | 依赖            | 用途                  | 预估增量                          |
 | --------------- | --------------------- | --------------------------------- |
-| `flutter_js`    | 解析 bundle 运行时    | Android ≈1 MB；iOS 0（系统 JSC）  |
 | `material_ui`   | Material 官方包       | 与框架同源，未用图标 tree-shake   |
 | `http`          | 跨端 HTTP             | 纯 Dart，编译后很小               |
 | `crypto`        | md5 / sha256          | 纯 Dart，< 50 KB                  |
@@ -181,8 +180,6 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 常用命令：
 
 ```bash
-./scripts/sync_parse_bundle.sh   # 构建前同步 bundle（产物不提交）
-node scripts/check_quickjs.mjs    # QuickJS 兼容性关卡（需 qjs）
 flutter analyze
 flutter test
 flutter test --update-goldens      # 重出视觉基线，需人工看图

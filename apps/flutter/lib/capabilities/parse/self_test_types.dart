@@ -1,4 +1,4 @@
-/// 自检的一段结果。每段独立成功，便于定位是引擎、桥还是计划映射的问题。
+/// 自检的一段结果。每段独立成功，便于定位是引擎、解析链路还是计划映射的问题。
 class SelfTestStage {
   const SelfTestStage({
     required this.title,

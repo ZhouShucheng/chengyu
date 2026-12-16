@@ -5,13 +5,13 @@
 | 层          | 工具                                     | 覆盖                                                                |
 | ----------- | ---------------------------------------- | ------------------------------------------------------------------- |
 | 纯逻辑单测  | `dart test`                              | 书签树、回收站、JSON、格式化、文件名模板、错误映射、任务队列 / 历史 |
-| 桥协议      | Node 模拟泵循环 + 设备自检               | 队列 / settle / 计划映射、状态快照                                  |
+| 解析内核    | `flutter test` + 设备自检                | 三平台固定样本、直链探测、命名 / 计划映射、状态快照                 |
 | Widget 测试 | `flutter test`                           | 交互、表单、降级分支                                                |
 | Golden      | `flutter test --update-goldens`          | 当前 10 张；新页面 / 主题按需增加                                   |
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 278 个测试。
+当前 `flutter test` 共 307 个测试。
 
 ## 2. Golden 基线
 
@@ -66,19 +66,18 @@
 - `PixelButton` 单测覆盖禁用态（无回调时变暗）
 - `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；`createZip` 单测用临时目录验证归档内容
 - 单测只用固定 HTML / JSON 样本
-- `scripts/check_host_bridge.mjs` 在 Node 里模拟 Dart 泵循环，验证 `quickjs-host.js` 的队列、`settle` 与 `toMediaPlan` 输出
+- 解析器：`test/capabilities/parse/` 覆盖共享的模板 / 命名 / 计划映射 / 画质 / 编码 / 封面 / 直链探测 / 第三方回退，`DartParseEngine` 固定样本与错误码，抖音 / 快手 / B 站 URL、分享页、实况签名、DASH 选流、buvid 412 重试，以及三平台完整解析链路
 - 全局自定义动画：`test/media/motion_preset_controller_test.dart` 校验复制当前主题全部事件、白名单编辑、草稿不落盘与保存、复制已有预设、重命名 / 删除 / 重启恢复、一预设一文件与 v1 迁移、两个通用内置预设不可编辑与持久化、名称唯一性与旧同名迁移、缺省事件回落与损坏文件回退；`test/widgets/motion_preset_page_test.dart` 校验当前主题只读、创建草稿与保存 / 取消、编辑态事件修改与重命名、编辑中切换与放弃确认、通用内置预设只读与编辑时禁用、删除、超过两行的「更多」胶囊、重名拦截、全局配方覆盖、关闭动画优先级与背景兜底
-- 设置页「运行解析自检」在设备上跑三段：引擎 / bundle / shim / 命名 / md5 通道，固定样本解析链路（`ParseTransport` 注入，不访问外网），以及 ffmpeg 原生执行（`-version`）
+- 设置页「运行解析自检」在设备上跑三段：Dart 解析器 / 命名 / md5，固定样本解析链路（`ParseTransport` 注入，不访问外网），以及 ffmpeg 原生执行（`-version`）
 - 真实链接验证手工做，不进常规测试
 
 ## 4. CI
 
-`.github/workflows/flutter.yml`，四个 job：
+`.github/workflows/flutter.yml`，三个 job：
 
 | Job       | Runner | 内容                                                                                                                |
 | --------- | ------ | ------------------------------------------------------------------------------------------------------------------- |
 | `quality` | Linux  | `dart format --set-exit-if-changed`、`flutter analyze`、`flutter test`、`flutter build web --release`（共享层护栏） |
-| `quickjs` | Linux  | 装 `qjs`，跑 `check_quickjs.mjs`（与 Node 逐字段一致）与 `check_host_bridge.mjs`（桥协议）                          |
 | `ffmpeg`  | Linux  | NDK 交叉编译 ffmpeg（默认组件），按 `version.txt + configure.args + build.sh` 哈希缓存，上传产物                    |
 | `apk`     | Linux  | 依赖 `ffmpeg`，JDK 17 + Android SDK，`flutter build apk --release --split-per-abi`，打印并上传 APK                  |
 
@@ -86,8 +85,7 @@ Trigger：push 到 `main` / `feat/flutter-rewrite`，以及改了 `apps/flutter`
 
 要点：
 
-- QuickJS 用 `qjs` CLI 验证，不用 `flutter test`：flutter_js 在 Linux 上走 `DynamicLibrary.process()`，测试进程里没有链接 QuickJS
-- Android 原生库来自 JitPack AAR，CI **不需要 NDK / CMake**
+- Flutter 客户端解析器是纯 Dart，解析测试直接跑在 `flutter test` 与设备自检里，不需要 JS 引擎或 bundle 同步步骤
 - iOS 构建需要 macOS runner，等 Phase 6 再加，不跑每次提交
 
 本机不跑 Gradle。APK 从 CI 下载；签名固定为仓库内 `android/app/debug.keystore`，后续版本可直接覆盖安装。
@@ -106,7 +104,7 @@ Web 超预算仍视为问题：先砍功能，不靠加包解决。
 每个 Phase 收尾在 Android 真机走一遍：
 
 - 覆盖安装，数据保留
-- 设置 → 诊断 → 「运行解析自检」三段都通过（引擎、固定样本解析链路、ffmpeg）
+- 设置 → 诊断 → 「运行解析自检」三段都通过（Dart 解析器、固定样本解析链路、ffmpeg）
 - 三个平台各一条链接：解析 → 下载 → 合流 / 抽轨 → 保存
 - 下载时切后台 / 锁屏，通知仍更新；暂停后杀进程，重开能继续
 - 解析设置：画质上限、文件名模板、B 站 Cookie（验证 DASH 合流）、第三方兜底开关

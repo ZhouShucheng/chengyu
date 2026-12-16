@@ -7,7 +7,7 @@
 ```text
 server.ts            启动入口：建目录、读 Token、起队列、监听 8787
 src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由、分块下载、解析缓存、直链探测（direct.ts）、命名映射（naming.ts）、宿主接口（host.ts / host-node.ts）
-src/parse-entry.ts   可移植解析入口；esbuild 打成 IIFE 后由 Flutter 的 QuickJS / JSC 运行
+src/parse-entry.ts   解析入口（可打包为 JS bundle 供测试 / 其他 JS 宿主；Flutter 客户端已改用 Dart 解析器，不再加载）
 src/parsers.ts       纯解析器注册表（不含下载）
 src/db.ts            账号数据库（libsql / Turso），只在 AUTH_ENABLED 时加载
 src/auth/            注册、登录、账号资料 / 修改密码、scrypt 密码、会话 Cookie / Bearer
@@ -56,7 +56,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 `src/resolve-cache.ts` 提供内存短时缓存（默认 5 分钟、最多 50 条），键包含平台、规范化链接、`maxHeight`、平台凭据版本和第三方配置版本。命中返回深拷贝；下载失败（`DOWNLOAD_FAILED` / `URL_EXPIRED` / `RATE_LIMITED` / `FFMPEG_FAILED`）时主动删除对应缓存。缓存不落盘，不记录完整链接。
 
-解析代码通过 `MediaHost` 访问网络、哈希、状态与凭据；Node 宿主在 `src/host-node.ts`，Flutter 宿主在 `apps/flutter/lib/capabilities/parse/`（QuickJS 异步桥 + Dart HTTP）。`pnpm build:parse` 产出 ESM 与 IIFE 两份 bundle，并检查产物不含 `node:` / `require(` / `process.` / `Buffer.`；文件名生成也会在无 `Buffer` 的 VM 上下文里跑固定样本。
+解析代码通过 `MediaHost` 访问网络、哈希、状态与凭据；Node 宿主在 `src/host-node.ts`。Flutter Android / iOS 在 `apps/flutter/lib/capabilities/parse/src/` 用 Dart 维护同语义解析器（`ParseHost` + `ParseTransport`），固定样本与错误码两边对齐，平台改版需同步修改。`pnpm build:parse` 仍可产出 ESM 与 IIFE bundle 供 JS 宿主测试。
 
 任务事件：`GET /api/jobs/:id/events` 返回 NDJSON，连接后立即推当前 `job`，进度变化时继续推，终态推最后一条并关闭；每 15 秒心跳。`GET /api/jobs/:id` 保留，作为前端事件流断开后的低频轮询兜底。
 
@@ -119,7 +119,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 ## 平台凭据
 
-- 三种 Node 侧提供方式：`apps/services/data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` / `BILIBILI_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。Flutter 客户端在设置页输入凭据，Android 存 AndroidKeyStore 并注入本地 parse bundle；不使用这里的 `/api/credentials`。
+- 三种 Node 侧提供方式：`apps/services/data/state/credentials.json`（600）、`DOUYIN_COOKIE` / `KUAISHOU_COOKIE` / `BILIBILI_COOKIE` 环境变量、`/api/credentials` 本机 API（需 Bearer Token）。Flutter 客户端在设置页输入凭据，Android 存 AndroidKeyStore 并注入本地 Dart 解析器；不使用这里的 `/api/credentials`。
 - `GET /api/credentials` 只返回配置状态，不返回 Cookie 明文；`PUT` / `DELETE` 写入或删除文件。
 - 凭据只用于读取用户本人可见的公开作品；不要用于私密、付费或 DRM 内容，不写日志，不回传前端。
 - 凭据缺失、失效或被风控时保留静态图，并在 `result.live` 里给出原因。

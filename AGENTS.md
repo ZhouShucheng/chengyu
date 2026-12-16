@@ -12,9 +12,9 @@
 
 ## 当前状态
 
-- Flutter 已完成 Phase 0 / 2 / 3，Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置（画质 / 模板 / Cookie / 第三方）、下载设置（并发 / 下载目录）、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色 / 深色为默认日夜主题）、`.tooltheme` 导入 / 导出 / 删除、账号资料逐项修改 / 修改密码 / 切换登录、书签与 Cookie 同步、同步与备份子页、设置页图标强调色跟随触控行、可插拔 UI 动画配方（`motionEffects`、23 个事件全部接入、效果库含撕开 / 粉碎 / 溶解 / 抖动 / 进度填充 / 小人跑 / 分段填充 / 按压 / 压扁 / 下沉 / 抬起 / 倾斜 / 上浮 / 星点 / 雨滴 / 光点 / 回弹，事件效果白名单、驱动类型与档位字段 `tier`、动画开关（跟随系统 / 开启 / 关闭）、全局自定义动画预设（一预设一文件、两个通用内置预设）与五套主题内置动画、动画预览，见 `apps/flutter/docs/motion.md`）、固定签名 APK 已落地；主题支持尺寸 / 圆角 / 动效 / 图标与主题包资源，也支持每个主题独立的主题色覆盖（强调色、整体字体色与七个分级字体色 / 图标色，默认关闭、HSV 取色、自动派生与对比度保护、贴按钮弹出且实时预览的取色浮层、导出保持作者原色；强调色位置由组件变体表达：任务卡状态边 / 分段选中描边 / 主面板标题图标），真机回归、删除账号与级联清理待做。
+- Flutter 已完成 Phase 0 / 2 / 3，Phase 4 基本完成：解析、选择、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置（画质 / 模板 / Cookie / 第三方）、下载设置（并发 / 下载目录）、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色 / 深色为默认日夜主题）、`.tooltheme` 导入 / 导出 / 删除、账号资料逐项修改 / 修改密码 / 切换登录、书签与 Cookie 同步、同步与备份子页、设置页图标强调色跟随触控行、可插拔 UI 动画配方（`motionEffects`、23 个事件全部接入、效果库含撕开 / 粉碎 / 溶解 / 抖动 / 进度填充 / 小人跑 / 分段填充 / 按压 / 压扁 / 下沉 / 抬起 / 倾斜 / 上浮 / 星点 / 雨滴 / 光点 / 回弹，事件效果白名单、驱动类型与档位字段 `tier`、动画开关（跟随系统 / 开启 / 关闭）、全局自定义动画预设（一预设一文件、两个通用内置预设）与五套主题内置动画、动画预览，见 `apps/flutter/docs/motion.md`）、Dart 解析器（三平台移植，无本地 JS 引擎）、固定签名 APK 已落地；主题支持尺寸 / 圆角 / 动效 / 图标与主题包资源，也支持每个主题独立的主题色覆盖（强调色、整体字体色与七个分级字体色 / 图标色，默认关闭、HSV 取色、自动派生与对比度保护、贴按钮弹出且实时预览的取色浮层、导出保持作者原色；强调色位置由组件变体表达：任务卡状态边 / 分段选中描边 / 主面板标题图标），真机回归、删除账号与级联清理待做。
 - `apps/web` 仍在线（<https://my-toolbox-dm8.pages.dev>），但已冻结；Web 只做直链，不提供完整下载。
-- `apps/services/media-resolver` 同时服务：Flutter Android / iOS 的本地 parse bundle（构建产物）、旧 Web 的同源 `/api/*` 代理；Flutter Web 的 `/api/direct` 在 Phase 7 接入。
+- `apps/services/media-resolver` 继续为旧 Web / 云端 / 本机提供 TypeScript 解析、直链与下载服务；Flutter Android / iOS 客户端在自己的 `lib/capabilities/parse/src/` 维护同语义 Dart 解析器，Flutter Web 的 `/api/direct` 在 Phase 7 接入。
 - 账号与同步后端已上线；Flutter 客户端已接入登录、账号资料、修改密码、书签同步与 Cookie 同步，旧 Web 的书签同步仍可用。
 
 ## 结构
@@ -54,9 +54,9 @@ docs/                           文档索引、长期路线图、账号同步
 ## 产品边界
 
 - **Flutter Android / iOS**：完整功能——解析、选择下载项、任务队列 / 暂停恢复、合流、抽音频、实况、解析历史、下载历史、设置、主题。
-- **Flutter Web（Phase 7，未开始）**：计划只做直链解析和浏览器下载；平台接口没有 CORS，解析走同源 `/api/direct`，不加载本地 parse bundle。当前 Web runner 可构建，但 `ParseEngine` 是「不支持」桩，预览只能看 UI。
+- **Flutter Web（Phase 7，未开始）**：计划只做直链解析和浏览器下载；平台接口没有 CORS，解析走同源 `/api/direct`，不加载本地解析器。当前 Web runner 可构建，但 `ParseEngine` 是「不支持」桩，预览只能看 UI。
 - **旧 Web**：同样只做直链 + JSON / 书签工具；冻结，只修发版问题。
-- **解析**：只维护 `apps/services/media-resolver` 一份 TypeScript 适配器。Node 直接运行；Flutter Android / iOS 通过 `flutter_js` 跑同一份 parse bundle（QuickJS / JSC），客户端不复制平台适配器。**禁止 WebView。**
+- **解析**：服务端 / 旧 Web / 云端继续使用 `apps/services/media-resolver` 的 TypeScript 适配器；Flutter Android / iOS 在 `lib/capabilities/parse/src/` 用 Dart 维护同语义的三平台解析器，固定样本与错误码两边对齐。客户端不复制服务端代码、**禁止 WebView 和本地 JS 引擎**；平台改版时两侧同步更新。
 - **云端解析**：只返回 `MediaPlan` / 直链，不代理媒体字节；媒体由设备直连平台 CDN。
 - **共享代码**：契约与错误映射以 `packages/media-core` 的 TypeScript 为语义参考，Dart 侧按同样字段重建；UI 不共享页面。书签 / 回收站 / JSON 纯函数在 `packages/toolbox-core`；Flutter 已在 `lib/core/bookmarks`、`lib/core/json` 重建同语义实现。
 - **契约**：`POST /api/plan` 返回 `MediaPlan`；`/api/direct` 给 Web；`/api/resolve` 给旧 App / 本机完整下载。`/api/plan` 与 `/api/direct` 共用 `src/naming.ts` 的命名映射，包含 `coverFileName`。
@@ -109,7 +109,7 @@ Flutter 客户端（Android / iOS / Web 共用）的落地方式：所有共享 
 
 完整规则见 `apps/flutter/AGENTS.md`，这里只列最高频的红线：
 
-- **禁止 WebView**（`webview_flutter` / `flutter_inappwebview` / 隐藏 WebView 执行 JS）；解析走 `flutter_js`。
+- **禁止 WebView**（`webview_flutter` / `flutter_inappwebview` / 隐藏 WebView 执行 JS）；解析走 Dart 解析器，不引入本地 JS 引擎。
 - 平台差异只允许出现在 `lib/capabilities/`；`features` / `core` 不出现 `Platform.isAndroid`、`dart:io`、`dart:html`。
 - 新增依赖预估增量 ≤ 2 MB 可直接用；> 2 MB 先说明用途 / 体积 / 替代方案并等用户确认。
 - 数据只存本机文件；日志不打印完整分享链接、Cookie、Token；凭据最终进 Keystore / Keychain。
@@ -219,6 +219,6 @@ pnpm smoke:web      # 改旧 Web UI 时
 
 CI：
 
-- `.github/workflows/flutter.yml`：`quality`（Flutter 检查 + Web 构建）、`quickjs`、`ffmpeg`、`apk`
+- `.github/workflows/flutter.yml`：`quality`（Flutter 检查 + Web 构建）、`ffmpeg`、`apk`
 - `.github/workflows/ci.yml`：TypeScript / 旧 Web 的质量门
 - `.github/workflows/deploy-web.yml`：旧 Web 发布（质量门通过后）

@@ -1,0 +1,510 @@
+import 'dart:convert';
+
+import '../models.dart';
+import '../shared/audio.dart';
+import '../shared/codec.dart';
+import '../shared/json_utils.dart';
+import '../shared/quality.dart';
+import 'url.dart';
+
+typedef KuaishouPhotoNode = Map<String, dynamic>;
+
+class VideoChoice {
+  const VideoChoice({
+    required this.url,
+    required this.label,
+    this.availableMaxHeight,
+    this.availableMinHeight,
+  });
+
+  final String url;
+  final String label;
+  final int? availableMaxHeight;
+  final int? availableMinHeight;
+
+  Object? operator [](String key) {
+    return switch (key) {
+      'url' => url,
+      'label' => label,
+      'availableMaxHeight' => availableMaxHeight,
+      'availableMinHeight' => availableMinHeight,
+      _ => null,
+    };
+  }
+}
+
+Map<String, dynamic>? extractInitState(String html) {
+  final marker = html.indexOf('window.INIT_STATE');
+  if (marker < 0) return null;
+
+  final brace = html.indexOf('{', marker);
+  if (brace < 0) return null;
+
+  final json = _sliceJsonObject(html, brace);
+  if (json.isEmpty) return null;
+
+  try {
+    return asMap(jsonDecode(json));
+  } catch (_) {
+    return null;
+  }
+}
+
+String _sliceJsonObject(String source, int start) {
+  var depth = 0;
+  var inString = false;
+  var escaped = false;
+
+  for (var index = start; index < source.length; index += 1) {
+    final char = source.codeUnitAt(index);
+
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (char == 0x5C) {
+        escaped = true;
+      } else if (char == 0x22) {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (char == 0x22) {
+      inString = true;
+      continue;
+    }
+    if (char == 0x7B) {
+      depth += 1;
+    } else if (char == 0x7D) {
+      depth -= 1;
+      if (depth == 0) return source.substring(start, index + 1);
+    }
+  }
+
+  return '';
+}
+
+bool _isPhotoNode(Map<String, dynamic> node) {
+  return node['photoId'] is String &&
+      (node['photoType'] is String || node['caption'] is String);
+}
+
+Map<String, dynamic>? findPhotoNode(Object? value, [int depth = 0]) {
+  if (value == null || depth > 12) return null;
+
+  if (value is Map) {
+    final node = asMap(value);
+    if (node == null) return null;
+    if (_isPhotoNode(node)) return node;
+    for (final child in node.values) {
+      final found = findPhotoNode(child, depth + 1);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  if (value is List) {
+    for (final child in value) {
+      final found = findPhotoNode(child, depth + 1);
+      if (found != null) return found;
+    }
+  }
+
+  return null;
+}
+
+Map<String, dynamic>? readPhoto(String html) {
+  final state = extractInitState(html);
+  if (state == null) return null;
+  return findPhotoNode(state);
+}
+
+String? _allowedMediaUrl(String? value) {
+  if (value == null || value.isEmpty) return null;
+  final url = parseAbsoluteUrl(value);
+  if (url == null) return null;
+  return isKuaishouMediaHost(url.host) ? url.toString() : null;
+}
+
+String? _firstAllowedMediaUrl(List<String?> values) {
+  for (final value in values) {
+    final url = _allowedMediaUrl(value);
+    if (url != null) return url;
+  }
+  return null;
+}
+
+String? _dimensionLabel(int? width, int? height) {
+  if (width == null || width == 0 || height == null || height == 0) {
+    return null;
+  }
+  return '$width×$height';
+}
+
+int? _publishedAtFrom(int? timestamp) {
+  if (timestamp == null || timestamp <= 0) return null;
+  return timestamp > 1000000000000 ? timestamp : timestamp * 1000;
+}
+
+List<String?> _urlEntries(Object? value) {
+  final urls = <String?>[];
+  for (final entry in asList(value)) {
+    final url = asMap(entry)?['url'];
+    urls.add(url is String ? url : null);
+  }
+  return urls;
+}
+
+/// 实况单图即使没有动图轨，也常带 soundtrack / ext_params.single.music
+String? liveAudioUrl(KuaishouPhotoNode photo) {
+  final direct = _firstAllowedMediaUrl(
+    _urlEntries(asMap(photo['soundTrack'])?['audioUrls']),
+  );
+  if (direct != null) return direct;
+
+  final single = asMap(asMap(photo['ext_params'])?['single']);
+  final music = asStringOrNull(single?['music']);
+  if (music == null || music.isEmpty) return null;
+  if (RegExp(r'^https?://', caseSensitive: false).hasMatch(music)) {
+    return _firstAllowedMediaUrl([music]);
+  }
+
+  for (final entry in asList(single?['musicCdnList'])) {
+    final cdn = asStringOrNull(asMap(entry)?['cdn']);
+    if (cdn == null || cdn.isEmpty) continue;
+    final candidate = 'https://$cdn${music.startsWith('/') ? '' : '/'}$music';
+    final parsed = parseAbsoluteUrl(candidate);
+    if (parsed == null || !isKuaishouMediaHost(parsed.host)) continue;
+    return candidate;
+  }
+  return null;
+}
+
+String? _pickCover(KuaishouPhotoNode photo) {
+  final entries = <Object?>[
+    ...asList(photo['coverUrls']),
+    ...asList(photo['webpCoverUrls']),
+  ];
+  for (final entry in entries) {
+    final url = asStringOrNull(asMap(entry)?['url']);
+    if (url == null || url.isEmpty) continue;
+    final preferred = preferredImageUrl(url);
+    if (preferred != null) return preferred;
+  }
+  return null;
+}
+
+class _KuaishouRepresentation {
+  const _KuaishouRepresentation({
+    required this.url,
+    required this.order,
+    this.width,
+    this.height,
+    this.fileSize,
+    this.videoCodec,
+    this.qualityType,
+  });
+
+  final String url;
+  final int order;
+  final int? width;
+  final int? height;
+  final int? fileSize;
+  final String? videoCodec;
+  final String? qualityType;
+}
+
+VideoChoice? pickVideo(KuaishouPhotoNode photo, [int? maxHeight]) {
+  final representations = <_KuaishouRepresentation>[];
+
+  final manifest = asMap(photo['manifest']);
+  for (final setValue in asList(manifest?['adaptationSet'])) {
+    final set = asMap(setValue);
+    if (set == null) continue;
+    for (final representationValue in asList(set['representation'])) {
+      final representation = asMap(representationValue);
+      if (representation == null || asBool(representation['hidden'])) {
+        continue;
+      }
+      final backupUrls = <String?>[];
+      for (final item in asList(representation['backupUrl'])) {
+        if (item is String) backupUrls.add(item);
+      }
+      final url = _firstAllowedMediaUrl([
+        asStringOrNull(representation['url']),
+        ...backupUrls,
+      ]);
+      if (url == null) continue;
+      representations.add(
+        _KuaishouRepresentation(
+          url: url,
+          order: representations.length,
+          width: asIntOrNull(representation['width']),
+          height: asIntOrNull(representation['height']),
+          fileSize: asIntOrNull(representation['fileSize']),
+          videoCodec: asStringOrNull(representation['videoCodec']),
+          qualityType: asStringOrNull(representation['qualityType']),
+        ),
+      );
+    }
+  }
+
+  final range = qualityRange([
+    for (final item in representations)
+      (width: item.width, height: item.height),
+  ]);
+  final availableMaxHeight = range?.max;
+  final availableMinHeight = range?.min;
+
+  final pool = filterByMaxHeight(
+    representations,
+    maxHeight,
+    (item) => (width: item.width, height: item.height),
+  );
+
+  pool.sort((left, right) {
+    final bySide =
+        shortSide(width: right.width, height: right.height) -
+        shortSide(width: left.width, height: left.height);
+    if (bySide != 0) return bySide;
+
+    final byCodec = codecRank(left.videoCodec) - codecRank(right.videoCodec);
+    if (byCodec != 0) return byCodec;
+
+    final bySize = (right.fileSize ?? 0) - (left.fileSize ?? 0);
+    if (bySize != 0) return bySize;
+    return left.order - right.order;
+  });
+
+  if (pool.isNotEmpty) {
+    final best = pool.first;
+    final qualityType = best.qualityType?.trim();
+    final label = qualityType != null && qualityType.isNotEmpty
+        ? qualityType
+        : (_dimensionLabel(best.width, best.height) ?? '视频');
+    return VideoChoice(
+      url: best.url,
+      label: label,
+      availableMaxHeight: availableMaxHeight,
+      availableMinHeight: availableMinHeight,
+    );
+  }
+
+  final mainMvUrls = <String?>[];
+  for (final item in asList(photo['mainMvUrls'])) {
+    final url = asMap(item)?['url'];
+    mainMvUrls.add(url is String ? url : null);
+  }
+  final fallback = _firstAllowedMediaUrl([
+    asStringOrNull(photo['photoUrl']),
+    ...mainMvUrls,
+  ]);
+  if (fallback == null) return null;
+
+  return VideoChoice(
+    url: fallback,
+    label:
+        _dimensionLabel(
+          asIntOrNull(photo['width']),
+          asIntOrNull(photo['height']),
+        ) ??
+        '视频',
+  );
+}
+
+String? _atlasImageUrl(String path, Map<String, dynamic>? atlas) {
+  if (RegExp(r'^https?://', caseSensitive: false).hasMatch(path)) {
+    return preferredImageUrl(path);
+  }
+
+  final hosts = <String>[];
+  for (final item in asList(atlas?['cdnList'])) {
+    final cdn = asStringOrNull(asMap(item)?['cdn']);
+    if (cdn != null && cdn.isNotEmpty) hosts.add(cdn);
+  }
+  for (final item in asList(atlas?['cdn'])) {
+    if (item is String && item.isNotEmpty) hosts.add(item);
+  }
+
+  for (final host in hosts) {
+    final source = 'https://$host${path.startsWith('/') ? '' : '/'}$path';
+    final parsed = parseAbsoluteUrl(source);
+    if (parsed == null || !isKuaishouMediaHost(parsed.host)) continue;
+    final url = preferredImageUrl(source);
+    if (url != null) return url;
+  }
+
+  return null;
+}
+
+ResolvedMedia toResolvedMedia(
+  KuaishouPhotoNode photo,
+  String fallbackId, [
+  int? maxHeight,
+]) {
+  final caption = (asStringOrNull(photo['caption']) ?? '').trim();
+  final rawAuthor = asStringOrNull(photo['userName'])?.trim();
+  final author = rawAuthor != null && rawAuthor.isNotEmpty ? rawAuthor : null;
+  final title = caption.isNotEmpty
+      ? caption
+      : (author != null ? '$author的快手作品' : '快手作品 $fallbackId');
+  final publishedAt = _publishedAtFrom(asIntOrNull(photo['timestamp']));
+  final baseName = safeBaseName(title, 'kuaishou_$fallbackId');
+  final cover = _pickCover(photo);
+  final atlas = asMap(asMap(photo['ext_params'])?['atlas']);
+
+  final seen = <String>{};
+  final imagePaths = <String>[];
+  for (final raw in asList(atlas?['list'])) {
+    if (raw is! String || raw.trim().isEmpty) continue;
+    if (!seen.add(raw)) continue;
+    imagePaths.add(raw);
+    if (imagePaths.length >= 40) break;
+  }
+
+  if (imagePaths.isNotEmpty) {
+    final items = <MediaSource>[];
+    for (var index = 0; index < imagePaths.length; index += 1) {
+      final path = imagePaths[index];
+      final source = _atlasImageUrl(path, atlas);
+      if (source == null) continue;
+      final sizes = asList(atlas?['size']);
+      final size = index < sizes.length ? asMap(sizes[index]) : null;
+      items.add(
+        MediaSource(
+          index: index,
+          kind: MediaKind.image,
+          label:
+              _dimensionLabel(
+                asIntOrNull(size?['w']),
+                asIntOrNull(size?['h']),
+              ) ??
+              '图片 ${index + 1}',
+          fileNameBase: '${baseName}_${index + 1}',
+          source: source,
+        ),
+      );
+    }
+
+    return ResolvedMedia(
+      platform: 'kuaishou',
+      kind: 'images',
+      title: title,
+      desc: caption.isNotEmpty ? caption : null,
+      author: author,
+      cover: cover,
+      publishedAt: publishedAt,
+      items: items,
+    );
+  }
+
+  if (photo['photoType'] == 'SINGLE_PICTURE') {
+    final source = cover;
+    if (source != null && source.isNotEmpty) {
+      return ResolvedMedia(
+        platform: 'kuaishou',
+        kind: 'images',
+        title: title,
+        desc: caption.isNotEmpty ? caption : null,
+        author: author,
+        cover: cover,
+        publishedAt: publishedAt,
+        items: [
+          MediaSource(
+            index: 0,
+            kind: MediaKind.image,
+            label:
+                _dimensionLabel(
+                  asIntOrNull(photo['width']),
+                  asIntOrNull(photo['height']),
+                ) ??
+                '图片 1',
+            fileNameBase: baseName,
+            source: source,
+          ),
+        ],
+      );
+    }
+  }
+
+  final video = pickVideo(photo, maxHeight);
+  final minHeight = video?.availableMinHeight;
+  if (maxHeight != null &&
+      maxHeight != 0 &&
+      video != null &&
+      minHeight != null &&
+      minHeight != 0 &&
+      minHeight > maxHeight) {
+    throw const ParseAppError(
+      'QUALITY_NOT_AVAILABLE',
+      '没有这个低档位的画质，请选择更高档画质或默认',
+      422,
+    );
+  }
+  if (video == null) {
+    return ResolvedMedia(
+      platform: 'kuaishou',
+      kind: 'video',
+      title: title,
+      desc: caption.isNotEmpty ? caption : null,
+      author: author,
+      cover: cover,
+      publishedAt: publishedAt,
+      items: [],
+    );
+  }
+
+  final directAudio = _firstAllowedMediaUrl(
+    _urlEntries(asMap(photo['soundTrack'])?['audioUrls']),
+  );
+
+  int? durationMs;
+  final rawDuration = photo['duration'];
+  if (rawDuration is num && rawDuration > 0) {
+    durationMs = rawDuration.toInt();
+  } else {
+    final rawExtraDuration = asMap(photo['ext_params'])?['video'];
+    if (rawExtraDuration is num && rawExtraDuration > 0) {
+      durationMs = rawExtraDuration.toInt();
+    }
+  }
+
+  final maxAvailable = video.availableMaxHeight;
+  final qualityFallback =
+      maxHeight != null &&
+      maxHeight != 0 &&
+      maxAvailable != null &&
+      maxAvailable != 0 &&
+      maxHeight > maxAvailable;
+
+  return ResolvedMedia(
+    platform: 'kuaishou',
+    kind: 'video',
+    title: title,
+    desc: caption.isNotEmpty ? caption : null,
+    author: author,
+    cover: cover,
+    durationMs: durationMs,
+    publishedAt: publishedAt,
+    qualityFallback: qualityFallback,
+    items: [
+      MediaSource(
+        index: 0,
+        kind: MediaKind.video,
+        label: video.label,
+        fileNameBase: baseName,
+        source: video.url,
+      ),
+      MediaSource(
+        index: 1,
+        kind: MediaKind.audio,
+        label: directAudio != null ? directAudioLabel : extractedAudioLabel,
+        fileNameBase: '${baseName}_音频',
+        source: directAudio ?? video.url,
+        audioDirect: directAudio != null,
+        extractFromBase: baseName,
+        extractVideoSource: video.url,
+      ),
+    ],
+  );
+}

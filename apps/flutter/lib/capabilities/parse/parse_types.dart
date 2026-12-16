@@ -136,7 +136,7 @@ abstract interface class ParseTransport {
   Future<void> close();
 }
 
-/// 解析能力：三端语义一致，只有实现不同（本地 QuickJS / 同源 HTTP）。
+/// 解析能力：三端语义一致，只有实现不同（本地 Dart 解析器 / Web 桩）。
 abstract interface class ParseEngine {
   /// 返回下载计划；失败抛 `MediaFailure`。
   Future<MediaPlan> resolve(

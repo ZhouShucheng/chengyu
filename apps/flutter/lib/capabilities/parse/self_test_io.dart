@@ -1,19 +1,20 @@
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
-import 'package:flutter_js/flutter_js.dart';
+import 'package:crypto/crypto.dart';
 
 import '../../core/media/plan.dart';
 import '../merge/merge.dart';
-import 'parse_channels_io.dart';
 import 'parse_engine_io.dart';
 import 'parse_types.dart';
 import 'self_test_types.dart';
+import 'src/models.dart';
+import 'src/shared/filename.dart';
+import 'src/shared/naming.dart';
 
-/// 真机自检：先验证引擎与 bundle，再用固定样本跑完整解析链路（不访问外网）。
+/// 真机自检：先验证 Dart 解析引擎内部，再用固定样本跑完整解析链路（不访问外网）。
 Future<ParseSelfTestResult> runParseSelfTest() async {
   final stages = <SelfTestStage>[await _engineProbe()];
-  if (stages.last.ok) stages.add(await _bridgeProbe());
+  if (stages.last.ok) stages.add(await _chainProbe());
   stages.add(await _ffmpegProbe());
   return ParseSelfTestResult(stages);
 }
@@ -41,18 +42,10 @@ Future<SelfTestStage> _ffmpegProbe() async {
   }
 }
 
-const _probe = r'''
-(function () {
-  var out = {};
+Future<SelfTestStage> _engineProbe() async {
+  final started = DateTime.now();
   try {
-    var u = new URL('https://www.bilibili.com/video/BV1test?p=2');
-    out.urlHost = u.hostname;
-    out.searchP = u.searchParams.get('p');
-    out.hasParseInput = typeof ToolboxParse.parseInput === 'function';
-    out.hasNaming = typeof ToolboxParse.nameMediaAssets === 'function';
-    out.hasPlan = typeof ToolboxParse.toMediaPlan === 'function';
-    out.hasHost = typeof __toolbox === 'object' && typeof __toolbox.start === 'function';
-    var sample = {
+    final resolved = ResolvedMedia(
       platform: 'bilibili',
       kind: 'video',
       title: '固定样本',
@@ -60,136 +53,54 @@ const _probe = r'''
       publishedAt: 1700000000000,
       cover: 'https://i0.hdslb.com/sample.jpg',
       items: [
-        {
+        MediaSource(
           index: 0,
-          kind: 'video',
+          kind: MediaKind.video,
           label: '1920×1080',
           fileNameBase: 'base',
-          source: 'https://example.com/video.mp4'
-        }
-      ]
-    };
-    var named = ToolboxParse.nameMediaAssets(
-      sample,
-      ToolboxParse.DEFAULT_FILE_NAME_TEMPLATES
+          source: 'https://example.com/video.mp4',
+        ),
+      ],
     );
-    out.firstName = named && named.names ? named.names.get(0) : null;
-    out.coverName = ToolboxParse.nameCoverFileName(sample);
-    out.hash = sendMessage(
-      'toolbox-hash',
-      JSON.stringify({ algorithm: 'md5', value: 'abc' })
-    );
-  } catch (error) {
-    out.error = String(error && error.message ? error.message : error);
-  }
-  return JSON.stringify(out);
-})()
-''';
-
-Future<SelfTestStage> _engineProbe() async {
-  final lines = <String>[];
-  JavascriptRuntime? runtime;
-  final started = DateTime.now();
-  try {
-    final shims = await rootBundle.loadString('assets/js/quickjs-shims.js');
-    final bundle = await rootBundle.loadString('assets/js/parse-bundle.js');
-    final host = await rootBundle.loadString('assets/js/quickjs-host.js');
-    lines.add('parse bundle ${(bundle.length / 1024).toStringAsFixed(1)} KB');
-
-    runtime = getJavascriptRuntime(xhr: false);
-    registerParseHostChannels(runtime);
-    for (final entry in {
-      'shims': shims,
-      'bundle': bundle,
-      'host': host,
-    }.entries) {
-      final result = runtime.evaluate(entry.value);
-      if (result.isError) {
-        return SelfTestStage(
-          title: '引擎与 bundle',
-          ok: false,
-          lines: lines,
-          error: '${entry.key}：${_trim(result.stringResult)}',
-        );
-      }
-    }
-    final probeResult = runtime.evaluate(_probe);
-    if (probeResult.isError) {
-      return SelfTestStage(
-        title: '引擎与 bundle',
-        ok: false,
-        lines: lines,
-        error: _trim(probeResult.stringResult),
-      );
-    }
-
-    final data = jsonDecode(
-      probeResult.stringResult.isEmpty ? '{}' : probeResult.stringResult,
-    );
-    if (data is! Map<String, dynamic>) {
-      return const SelfTestStage(
-        title: '引擎与 bundle',
-        ok: false,
-        error: '自检结果不是对象',
-      );
-    }
-    if (data['error'] != null) {
-      return SelfTestStage(
-        title: '引擎与 bundle',
-        ok: false,
-        lines: lines,
-        error: '${data['error']}',
-      );
-    }
-
-    final urlHost = data['urlHost'] as String?;
-    final searchP = data['searchP'] as String?;
-    final firstName = data['firstName'] as String?;
-    final coverName = data['coverName'] as String?;
-    final hash = data['hash'] as String?;
-    final checks = {
-      'JS 引擎': true,
-      'URL shim': urlHost == 'www.bilibili.com' && searchP == '2',
-      'parseInput': data['hasParseInput'] == true,
-      'nameMediaAssets': data['hasNaming'] == true,
-      'toMediaPlan': data['hasPlan'] == true,
-      '宿主适配器': data['hasHost'] == true,
-      'md5 通道': hash == '900150983cd24fb0d6963f7d28e17f72',
-      '命名结果': firstName?.isNotEmpty ?? false,
+    final now = DateTime(2026, 12, 15, 12, 0, 0);
+    final named = nameMediaAssets(resolved, defaultFileNameTemplates, now: now);
+    final firstName = named.names[0] ?? '';
+    final coverName = nameCoverFileName(resolved, now: now);
+    final uri = Uri.parse('https://www.bilibili.com/video/BV1test?p=2');
+    final hash = md5.convert(utf8.encode('abc')).toString();
+    final checks = <String, bool>{
+      'URL 解析':
+          uri.host == 'www.bilibili.com' && uri.queryParameters['p'] == '2',
+      '命名结果': firstName.isNotEmpty,
       '封面命名': coverName?.endsWith('_封面.jpg') ?? false,
+      'md5': hash == '900150983cd24fb0d6963f7d28e17f72',
     };
-    lines
-      ..add('URL shim：${urlHost ?? '缺失'} / p=$searchP')
-      ..add('命名：${firstName ?? '空'}')
-      ..add('封面：${coverName ?? '空'}')
-      ..add('md5：${hash ?? '缺失'}')
-      ..add('耗时 ${DateTime.now().difference(started).inMilliseconds} ms');
-
+    final lines = <String>[
+      'Dart 解析器（无 JS 运行时）',
+      'URL：${uri.host} / p=${uri.queryParameters['p']}',
+      '命名：${firstName.isEmpty ? '空' : firstName}',
+      '封面：${coverName ?? '空'}',
+      'md5：$hash',
+      '耗时 ${DateTime.now().difference(started).inMilliseconds} ms',
+    ];
     final failed = checks.entries
         .where((entry) => !entry.value)
         .map((entry) => entry.key)
         .toList();
     return SelfTestStage(
-      title: '引擎与 bundle',
+      title: 'Dart 解析器',
       ok: failed.isEmpty,
       lines: lines,
       error: failed.isEmpty ? null : '校验未通过：${failed.join('、')}',
     );
   } catch (error) {
-    return SelfTestStage(
-      title: '引擎与 bundle',
-      ok: false,
-      lines: lines,
-      error: _trim('$error'),
-    );
-  } finally {
-    runtime?.dispose();
+    return SelfTestStage(title: 'Dart 解析器', ok: false, error: _trim('$error'));
   }
 }
 
-Future<SelfTestStage> _bridgeProbe() async {
+Future<SelfTestStage> _chainProbe() async {
   final transport = _FixtureTransport();
-  final engine = QuickJsParseEngine(
+  final engine = DartParseEngine(
     transport: transport,
     state: MemoryParseStateStore(),
   );
@@ -234,7 +145,7 @@ Future<SelfTestStage> _bridgeProbe() async {
   }
 }
 
-/// 与 `scripts/quickjs_harness.js` 相同的固定样本；不访问真实平台。
+/// 固定样本；不访问真实平台。
 class _FixtureTransport implements ParseTransport {
   int requests = 0;
 

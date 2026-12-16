@@ -82,7 +82,7 @@ void main() {
     expect(reloaded.settings.downloadFolder, '我的视频/抖音');
   });
 
-  test('模板为空时不传给 parse bundle', () {
+  test('模板为空时不传给解析引擎', () {
     const settings = MediaSettings();
     expect(settings.hasCustomTemplates, isFalse);
     expect(settings.templates(), isEmpty);

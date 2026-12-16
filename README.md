@@ -1,6 +1,6 @@
 # my-toolbox
 
-一个自用的单仓项目。现役客户端是 **`apps/flutter`**：一套 Dart 代码覆盖 Android / iOS / Web，Android 优先。解析复用 `apps/services/media-resolver` 的 TypeScript 适配器；安卓 / iOS 在设备本地用 `flutter_js` 跑 parse bundle。Flutter Web 计划走同源 `/api/direct`，Phase 7 才接入；当前 Web 只能预览 UI。
+一个自用的单仓项目。现役客户端是 **`apps/flutter`**：一套 Dart 代码覆盖 Android / iOS / Web，Android 优先。解析逻辑在 Flutter 内用 Dart 实现，语义与服务端 `apps/services/media-resolver` 的 TypeScript 适配器保持一致；Android / iOS 在设备本地解析。Flutter Web 计划走同源 `/api/direct`，Phase 7 才接入；当前 Web 只能预览 UI。
 
 旧的 Vue Web PWA 仍在线上（<https://my-toolbox-dm8.pages.dev>），但已冻结，只做直链和 JSON / 书签，只接受发版级修复。旧 Android 客户端源码已移除，备份在 `backup/2026-12-11`。
 
@@ -10,7 +10,7 @@
 
 Flutter Phase 2 / 3 已完成，Phase 4 基本完成：
 
-- 解析宿主与异步桥、错误模型、`MediaPlan`、分块下载器、解析信息与选择下载、任务队列（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK
+- Dart 解析器、错误模型、`MediaPlan`、分块下载器、解析信息与选择下载、任务队列（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析历史、下载历史、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、固定签名 APK
 - 解析设置：画质上限、文件名模板、平台 Cookie（Keystore）、第三方兜底
 - 书签树 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序 / 批量操作、JSON 工具
 - 浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步

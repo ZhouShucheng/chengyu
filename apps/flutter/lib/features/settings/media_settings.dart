@@ -102,7 +102,7 @@ class MediaSettings {
     );
   }
 
-  /// 注入 parse bundle 的主机配置。
+  /// 注入 Dart 解析引擎的主机配置。
   ParseHostConfig hostConfig() {
     final now = DateTime.now().millisecondsSinceEpoch;
     final credentials = <String, Map<String, dynamic>>{
@@ -127,7 +127,7 @@ class MediaSettings {
     return ParseHostConfig(credentials: credentials, thirdParty: thirdParty);
   }
 
-  /// 传给 QuickJS 的文件名模板；没自定义时不传，服务端用默认模板。
+  /// 传给解析引擎的文件名模板；没自定义时不传，使用默认模板。
   Map<String, String> templates() => {
     if (videoTemplate.trim().isNotEmpty) 'video': videoTemplate.trim(),
     if (imagesTemplate.trim().isNotEmpty) 'images': imagesTemplate.trim(),

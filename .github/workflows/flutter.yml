@@ -52,9 +52,6 @@ jobs:
 
       - run: flutter pub get
 
-      - name: Sync parse bundle
-        run: ./scripts/sync_parse_bundle.sh
-
       - name: Format
         run: dart format --output=none --set-exit-if-changed .
 
@@ -72,33 +69,6 @@ jobs:
           name: flutter-web
           path: apps/flutter/build/web
           retention-days: 7
-
-  # 引擎兼容性：QuickJS 跑同一份 bundle，结果必须与 Node 一致
-  quickjs:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '24'
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Install QuickJS
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends quickjs
-
-      - name: Sync parse bundle
-        run: ./apps/flutter/scripts/sync_parse_bundle.sh
-
-      - name: Check bundle under QuickJS
-        run: node apps/flutter/scripts/check_quickjs.mjs
-
-      - name: Check host bridge
-        run: node apps/flutter/scripts/check_host_bridge.mjs
 
   # 精简 ffmpeg：CI 交叉编译，按配置哈希缓存
   ffmpeg:
@@ -133,7 +103,7 @@ jobs:
           path: apps/flutter/third_party/ffmpeg/jniLibs
           retention-days: 7
 
-  # 安装包：Flutter 引擎 + flutter_js（JitPack AAR）
+  # 安装包：Flutter 引擎 + ffmpeg 原生库
   apk:
     needs: ffmpeg
     runs-on: ubuntu-latest
@@ -180,9 +150,6 @@ jobs:
           fi
 
       - run: flutter pub get
-
-      - name: Sync parse bundle
-        run: ./scripts/sync_parse_bundle.sh
 
       - name: Build split APK
         run: flutter build apk --release --split-per-abi

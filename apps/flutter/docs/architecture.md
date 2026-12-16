@@ -14,7 +14,7 @@
 │ lib/capabilities  平台能力（差异唯一容身处） │
 └─────────────────────────────────────────────┘
           ↓ Dart                 ↓ 原生 / JS
-   dart:io / HttpClient     MethodChannel / flutter_js
+   dart:io / HttpClient     MethodChannel / native
 ```
 
 **依赖方向只向下**。`core` 不认识 `features`；`features` 不认识具体平台。
@@ -33,75 +33,57 @@ export 'merge_stub.dart'
 
 能力清单与差异矩阵见 `capabilities.md`。
 
-## 3. 解析运行时
+## 3. 解析实现
 
 ### 3.1 谁在哪里跑
 
-| 平台    | 引擎                  | 方式                                                     |
-| ------- | --------------------- | -------------------------------------------------------- |
-| Android | QuickJS（flutter_js） | 内嵌，约 1 MB                                            |
-| iOS     | JavaScriptCore        | 系统提供，0 增量                                         |
-| Web     | 计划：`/api/direct`   | 平台接口无 CORS，走同源代理，不加载 bundle；Phase 7 接入 |
+| 平台    | 引擎                     | 方式                                                              |
+| ------- | ------------------------ | ----------------------------------------------------------------- |
+| Android | 本地 Dart 解析器         | `lib/capabilities/parse/src/`，随 APK 编译                        |
+| iOS     | 计划：同一份 Dart 解析器 | Phase 6 直接复用，不需要 JS 桥                                    |
+| Web     | 计划：`/api/direct`      | 平台接口无 CORS，走同源代理，不加载本地解析器；当前为「不支持」桩 |
 
-> 平台接口（B 站 / 抖音 / 快手）不返回 `Access-Control-Allow-Origin`，浏览器直连必然失败。Android / iOS 是本地引擎；Web 端计划用 HTTP 客户端调用同源 `/api/direct`（Phase 7），当前 `ParseEngine` 是「不支持」桩。
+> 平台接口（B 站 / 抖音 / 快手）不返回 `Access-Control-Allow-Origin`，浏览器直连必然失败。Android / iOS 用本地 Dart 解析器；Web 端计划用 HTTP 客户端调用同源 `/api/direct`（Phase 7），当前 `ParseEngine` 是「不支持」桩。
 
-Android / iOS 跑的是**同一份 `parse-bundle.js`**，语义一致；Web 不加载 bundle。
+Dart 解析器是 `apps/services/media-resolver` 三个平台解析语义的 Dart 移植，纯解析代码位于 `lib/capabilities/parse/src/`：
 
-### 3.2 JS 侧宿主适配器
+- `douyin/`、`kuaishou/`、`bilibili/`：短链展开、分享页 / 动态 / 实况、直链探测、DASH / 渐进式选流
+- `shared/`：文件名模板、命名、`MediaPlan` 映射、画质筛选、编码优先级、封面候选、第三方回退
+- `host.dart` / `models.dart`：`MediaHost` 宿主接口、请求响应模型、取消 / 超时信号
 
-解析代码只认 `MediaHost`。JS 侧提供一份适配器：
+这些文件不 import `dart:io` 或 Flutter；网络、hash、状态与凭据由能力层注入。Node 服务端、旧 Web 与云端仍运行 `media-resolver` 的 TypeScript 解析器，两侧用同一套固定样本与错误码保持行为一致；平台接口改版时需要同步修改两侧。
 
-```js
-globalThis.__host = {
-  userAgent, bilibiliUserAgent,
-  resolveTimeoutMs, directTimeoutMs, directProbeOrigin,
-  now: () => Date.now(),
-  state: { get(k) {...}, set(k, v) {...} },   // 内存快照
-  hash: (alg, v) => md5OrSha256(v),          // 纯 JS 实现
-  getCredential: (p) => __credentials[p] ?? null,
-  getThirdParty: () => __thirdParty,
-  request: hostRequest                                  // 唯一跨端调用
-};
-```
+### 3.2 宿主与网络
 
-**只有 `request` 跨端。** 其余同步方法在 JS 内部解决：
+`ParseEngine` 公开 `resolve(input, options, cancel)`。`parse_engine_io.dart` 里的 `DartParseEngine` 每次解析：
 
-| 方法                              | 方案                                             | 原因                                     |
-| --------------------------------- | ------------------------------------------------ | ---------------------------------------- |
-| `state.get/set`                   | 启动时 Dart 注入快照；解析结束后 Dart 取回并落盘 | flutter_js 无同步回调                    |
-| `hash`                            | Dart 侧 `crypto`，经同步通道返回值               | 只在实况签名用一次；不维护第二份哈希实现 |
-| `getCredential` / `getThirdParty` | 启动时注入；用户改设置时重新注入                 | 数据量小                                 |
-| `now`                             | `Date.now()`                                     | 无需桥                                   |
+1. 用当前 `ParseHostConfig`（UA、超时、凭据、第三方配置）和 `ParseStateStore` 快照构造 `ParseHost`
+2. 用 `ParseTransport` 发请求：设备上是 `IoParseTransport`（`dart:io HttpClient`，单响应上限 8 MB），测试与自检可注入假传输
+3. 校验文件名模板，调用 `parseInput` 选择平台解析器，再用 `toMediaPlan` 生成 `MediaPlan`
+4. 成功后把 `ParseHost` 的内存状态（如抖音 `ttwid`、B 站 `buvid`）写回 `ParseStateStore`
 
-这样 **bundle 源码一行不改**。
+`ParseHost` 实现 `MediaHost`：
 
-### 3.3 异步桥协议
+| 方法                              | 方案                                                        |
+| --------------------------------- | ----------------------------------------------------------- |
+| `request`                         | `ParseTransport.send`，逐请求透传头 / 方法 / 手动重定向标记 |
+| `hash`                            | Dart `crypto`（md5 / sha256），仅抖音实况签名与测试使用     |
+| `state.get/set`                   | 解析前注入快照，解析成功结束后回写                          |
+| `getCredential` / `getThirdParty` | 解析前注入配置快照；凭据只存内存，不落日志                  |
+| `now`                             | `DateTime.now().millisecondsSinceEpoch`                     |
 
-```text
-JS  host.request(url, init)
-      ├─ id = ++seq
-      ├─ pending[id] = { resolve, reject }
-      └─ queue.push({ id, url, method, headers, body, redirect, timeoutMs })
+媒体字节不经过解析传输，下载器只消费解析结果里的平台 CDN 直链。
 
-Dart 泵循环（每次解析新建一个 QuickJS runtime）
-      ├─ executePendingJob()             # 跑掉已完成的 Promise 续体
-      ├─ __toolbox.status()              # done / error
-      ├─ __toolbox.take()                # 取走队列（一次一批）
-      ├─ HttpClient 发请求（单请求超时 / 重定向策略）
-      └─ __toolbox.settle(id, payload)   # 回填 Promise，下一轮继续
-```
+### 3.3 超时、取消与错误
 
-要点：
-
-- **JS 只排队，不阻塞**；`flutter_js` 的 QuickJS 是同步 FFI，Dart 不能在 JS 执行期间 await HTTP
-- 一批请求并发发出，完成一个回填一个；`Promise.all` 语义不受影响
-- 取消：`CancelToken` 触发后关闭 `HttpClient`，在途请求立刻失败，泵循环以 `CANCELED` 结束
-- 兜底上限：空转 2.4 秒、总时限 45 秒、单次解析 600 个请求
-- 响应正文一次性传入（JSON / HTML，单条上限 8 MB）；媒体字节**不走这条桥**
+- 单次解析总时限由 `ParseOptions.timeout` 控制（默认 45 秒）；平台解析器另有 `resolveTimeoutMs` / `directTimeoutMs` 约束
+- `CancelToken.cancel()` 触发后取消在途解析，返回 `MediaFailure(code: CANCELED)`；引擎持有传输时关闭 `HttpClient`
+- 解析器抛 `ParseAppError(code, message, status)`，引擎映射为 `MediaFailure` 的 `action` / `retryable` / `hint`
+- 文件名模板不合法时返回 `INVALID_TEMPLATE`；未知错误统一回落 `INTERNAL`
 
 ### 3.4 线程
 
-`flutter_js` 与 UI 同线程。当前每次解析新建 runtime（加载 bundle 约 20 ms，真机自检实测）；若后续大 HTML 造成卡顿，把引擎放进后台 isolate，桥协议不变（只换执行位置）。
+解析是普通 Dart 异步代码，网络等待不会阻塞 UI；当前在 UI isolate 中运行。若后续大 HTML 造成卡顿，可把纯解析逻辑放进后台 isolate，宿主接口保持不变。
 
 ### 3.5 解析 → 选择 → 下载
 
@@ -113,7 +95,7 @@ Dart 泵循环（每次解析新建一个 QuickJS runtime）
 4. 封面尺寸 / 大小不在 MediaPlan 里：解析完成后 `CoverProbe` 只读图片开头 64 KB，从 `Content-Range` / `Content-Length` 和文件头拿到大小与宽高
 5. 「全选」控制所有可下载项（含封面），全部选中后变为「全不选」；图片分组的勾选框单独控制全选 / 全不选
 6. 视频 / 图文 / 实况都可以有音频项；抽轨音频只在 ffmpeg 可用时可勾选
-7. `MediaTaskStore.submit(plan, selectedIndices, cover:)` 创建下载任务，队列并发 1
+7. `MediaTaskStore.submit(plan, selectedIndices, cover:)` 创建下载任务，队列并发按设置
 8. 任务支持暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复换新的 token 并从已完成资源之后继续
 9. 下载项超过 2 个时（封面算一项）打包成一个 ZIP，ZIP 内文件直接存储、不再压缩；打包失败退回逐个保存
 

@@ -392,7 +392,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 SizedBox(height: t.metrics.md),
                 Text(
-                  '三段自检都在设备本地完成，不访问外网：QuickJS 与 parse bundle、固定样本解析链路、ffmpeg 原生执行。',
+                  '三段自检都在设备本地完成，不访问外网：Dart 解析器、固定样本解析链路、ffmpeg 原生执行。',
                   style: t.type.caption,
                 ),
                 SizedBox(height: t.metrics.md + 2),

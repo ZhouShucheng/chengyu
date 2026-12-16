@@ -47,9 +47,6 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# 构建产物：由 scripts/sync_parse_bundle.sh 生成
-assets/js/parse-bundle.js
-
 # ffmpeg：构建产物不进 git
 third_party/ffmpeg/build/
 third_party/ffmpeg/jniLibs/*/

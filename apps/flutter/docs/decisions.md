@@ -13,7 +13,7 @@
 
 - 客户端独立放在 `apps/flutter/`，与旧 Web 零代码引用
 - 旧 Android 客户端已移除；旧 Web 冻结，只接受发版级修复
-- 新工程只消费两个跨目录输入：`packages/contract` 的 schema、`media-resolver/dist/parse-bundle.js` 构建产物
+- 新工程只消费 `packages/contract` 的 schema 作为跨目录构建输入；解析逻辑在客户端用 Dart 维护，语义参考 `media-resolver`（见 ADR-0028）
 - 新功能一律落在 `apps/flutter`
 
 **后果**
@@ -24,6 +24,8 @@
 ---
 
 ## ADR-0002 解析用 flutter_js，不用 WebView
+
+> 已被 ADR-0028 取代：Flutter 客户端解析器改为 Dart 实现，不再使用 `flutter_js` / parse bundle。
 
 **背景**
 现有的 parse bundle 是 100 KB 的 IIFE，被设计成「只依赖注入的 `MediaHost`」。实测它不使用 `fetch`、定时器、`crypto`、`Buffer`、`TextEncoder`，只用到 `URL` 与 `signal.aborted`。用 WebView 跑它需要额外背一个 Chromium/WebKit 渲染栈，体积和内存都不划算，也违背「不用 WebView」的约束。
@@ -424,3 +426,20 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 同步更新仓库 `themes/` 下 4 个内置 `.tooltheme` 与 `SVG 测试.tooltheme`，并导出到下载目录
 
 **后果**：动画预设与主题一样按目录和单文件管理、便于备份分发；用户开箱即可切换两套通用内置动画，5 个主题切换时自带明显不同的动效风格。
+
+## ADR-0028 客户端解析器从 JS 迁移为 Dart
+
+**背景**：原架构让 Android / iOS 通过 `flutter_js` 运行 `media-resolver` 构建的 parse bundle，以复用服务端 TypeScript 解析器。实际运行中这带来 `flutter_js` 原生库、QuickJS shim、Dart↔JS 异步桥、Node / QuickJS / JSC 多运行时语义差异和只能真机验证的限制；客户端解析源码规模可控（三平台适配器与共享逻辑约 4,700 行 TypeScript），改为 Dart 后可以与 Flutter 其余代码一起测试、调试并在 Android / iOS 间统一。
+
+**决定**：
+
+- Flutter Android / iOS 在 `lib/capabilities/parse/src/` 用纯 Dart 重写三平台解析器、文件名 / 命名 / `MediaPlan` 映射、直链探测与第三方回退；通过 `ParseHost` / `ParseTransport` 注入网络、hash、状态与凭据，纯解析文件不 import `dart:io`
+- 移除 `flutter_js` 依赖、`assets/js` 的 parse bundle / shim / 宿主桥、QuickJS 检查脚本与 `quickjs` CI job；设置页自检改为 Dart 解析器、固定样本解析链路与 ffmpeg 三段
+- 服务端 `apps/services/media-resolver` 继续保留 TypeScript 解析器，服务 Node / 云端 / 旧 Web；两侧以固定样本、错误码和 `MediaPlan` 契约对齐，平台改版时同步修改
+- Web 仍受 CORS 限制，Phase 7 走同源 `/api/direct`，不加载本地 Dart 解析器
+
+**后果**：
+
+- 客户端不再依赖 JS 引擎与异步桥，APK 去掉 `flutter_js` 原生库与约 106 KB parse bundle 资源，解析 bug 可以用 `flutter test` 直接复现
+- 解析实现变为 TypeScript（服务端）+ Dart（客户端）两份，需要固定样本与测试防漂移；新增平台或平台改版要同步两边
+- `apps/flutter/docs/plan.md`、`architecture.md`、`capabilities.md`、`testing.md` 与仓库/子项目 `AGENTS.md` 同步更新
