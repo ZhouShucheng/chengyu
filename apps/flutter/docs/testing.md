@@ -2,16 +2,17 @@
 
 ## 1. 层次
 
-| 层          | 工具                                     | 覆盖                                                                |
-| ----------- | ---------------------------------------- | ------------------------------------------------------------------- |
-| 纯逻辑单测  | `dart test`                              | 书签树、回收站、JSON、格式化、文件名模板、错误映射、任务队列 / 历史 |
-| 解析内核    | `flutter test` + 设备自检                | 三平台固定样本、直链探测、命名 / 计划映射、状态快照                 |
-| Widget 测试 | `flutter test`                           | 交互、表单、降级分支                                                |
-| Golden      | `flutter test --update-goldens`          | 当前 10 张；新页面 / 主题按需增加                                   |
-| 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
-| 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
+| 层          | 工具                                        | 覆盖                                                                |
+| ----------- | ------------------------------------------- | ------------------------------------------------------------------- |
+| 纯逻辑单测  | `dart test`                                 | 书签树、回收站、JSON、格式化、文件名模板、错误映射、任务队列 / 历史 |
+| 解析内核    | `flutter test` + 设备自检                   | 三平台固定样本、直链探测、命名 / 计划映射、状态快照                 |
+| Widget 测试 | `flutter test`                              | 交互、表单、降级分支                                                |
+| 原生纯逻辑  | JUnit（`./gradlew :app:testDebugUnitTest`） | 路径策略、`..` 拒绝、SAF 树 ID 解析、MIME 映射                      |
+| Golden      | `flutter test --update-goldens`             | 当前 10 张；新页面 / 主题按需增加                                   |
+| 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
+| 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 318 个测试。
+当前 `flutter test` 共 322 个测试；Android JVM 单测 6 个。
 
 ## 2. Golden 基线
 
@@ -65,6 +66,8 @@
 - `media_format` 单测覆盖一行式下载项、图文音频项、封面复用图片尺寸 / 大小、DASH 默认只勾选视频（音频是额外下载项）、ZIP 阈值；`test/widgets/media_result_card_test.dart` 覆盖封面点按放大预览并从弹窗下载、图文图片长按放大预览且不切换勾选
 - `PixelButton` 单测覆盖禁用态（无回调时变暗）
 - `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；`createZip` 单测用临时目录验证归档内容
+- 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `toolbox/files` / `toolbox/notify` / `toolbox/vault` / `toolbox/ffmpeg` 的方法名、参数键与错误映射，对应 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移
+- Android 原生纯逻辑：`android/app/src/test/kotlin/.../storage/PathPolicyTest.kt` 覆盖相对目录规范化与 `..` 拒绝、`.tbx-` 公共任务目录判定、允许路径策略、SAF authority + tree documentId 解析（不依赖 Android `Uri`）、MIME 映射；`MainActivity` 只做生命周期与回调转发，通道与策略拆在 `channels/`、`storage/`
 - 单测只用固定 HTML / JSON 样本
 - 解析器：`test/capabilities/parse/` 覆盖共享的模板 / 命名 / 计划映射 / 画质 / 编码 / 封面 / 直链探测 / 第三方回退，`DartParseEngine` 固定样本与错误码，抖音 / 快手 / B 站 URL、分享页、实况签名、DASH 选流、buvid 412 重试、B 站渐进式 `durl.size` 与 DASH `timelength × bandwidth` 文件体积，以及三平台完整解析链路
 - 全局自定义动画：`test/media/motion_preset_controller_test.dart` 校验复制当前主题全部事件、白名单编辑、草稿不落盘与保存、复制已有预设、重命名 / 删除 / 重启恢复、一预设一文件与 v1 迁移、两个通用内置预设不可编辑与持久化、名称唯一性与旧同名迁移、缺省事件回落与损坏文件回退；`test/widgets/motion_preset_page_test.dart` 校验当前主题只读、创建草稿与保存 / 取消、编辑态事件修改与重命名、编辑中切换与放弃确认、通用内置预设只读与编辑时禁用、删除、超过两行的「更多」胶囊、重名拦截、全局配方覆盖、关闭动画优先级与背景兜底
@@ -75,17 +78,18 @@
 
 `.github/workflows/flutter.yml`，三个 job：
 
-| Job       | Runner | 内容                                                                                                                |
-| --------- | ------ | ------------------------------------------------------------------------------------------------------------------- |
-| `quality` | Linux  | `dart format --set-exit-if-changed`、`flutter analyze`、`flutter test`、`flutter build web --release`（共享层护栏） |
-| `ffmpeg`  | Linux  | NDK 交叉编译 ffmpeg（默认组件），按 `version.txt + configure.args + build.sh` 哈希缓存，上传产物                    |
-| `apk`     | Linux  | 依赖 `ffmpeg`，JDK 17 + Android SDK，`flutter build apk --release --split-per-abi`，打印并上传 APK                  |
+| Job       | Runner | 内容                                                                                                                                                                                    |
+| --------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quality` | Linux  | `dart format --set-exit-if-changed`、`flutter analyze`、`flutter test`、`flutter build web --release`（共享层护栏）                                                                     |
+| `ffmpeg`  | Linux  | NDK 交叉编译 ffmpeg（默认组件），按 `version.txt + configure.args + build.sh` 哈希缓存，上传产物                                                                                        |
+| `apk`     | Linux  | 依赖 `ffmpeg`，JDK 17 + Android SDK，`flutter build apk --release --split-per-abi` 后跑 `./gradlew :app:testDebugUnitTest`（Flutter 构建会补齐未入库的 gradle wrapper），打印并上传 APK |
 
 Trigger：push 到 `main` / `feat/flutter-rewrite`，以及改了 `apps/flutter`、`media-resolver`、`contract` 的 PR。
 
 要点：
 
 - Flutter 客户端解析器是纯 Dart，解析测试直接跑在 `flutter test` 与设备自检里，不需要 JS 引擎或 bundle 同步步骤
+- Android 原生 JVM 单测在 `apk` job 里跑，只加 `testImplementation`（JUnit），不增加 APK 体积；涉及 Android 框架的通道流程仍靠真机验收
 - iOS 构建需要 macOS runner，等 Phase 6 再加，不跑每次提交
 
 本机不跑 Gradle。APK 从 CI 下载；签名固定为仓库内 `android/app/debug.keystore`，后续版本可直接覆盖安装。
@@ -111,6 +115,12 @@ Web 超预算仍视为问题：先砍功能，不靠加包解决。
 - 书签：文件导入、搜索、批量移动 / 删除、回收站恢复、拖拽排序
 - 主题：导入 `.tooltheme` → 覆盖 → 导出 → 删除；像素深 / 浅切换
 - 账号：登录、书签同步、冲突方向、Cookie 上传 / 拉取
+- 原生通道回归：
+  - `toolbox/files`：SAF 文件夹选择器选 Download 内目录 / 选 Download 外目录 / 取消；文件选择器选 JSON / HTML / 主题包；取消返回空
+  - 存储：Android 10 首次下载权限弹窗（允许 / 拒绝各一次）、legacy 模式写入、Android 11+ FUSE 直写并在同目录把 `.tbx-<taskId>/` 成品改名发布、MediaStore 带子目录回退复制、启动清理孤儿 `.tbx-` 目录
+  - `toolbox/notify`：通知权限、后台上传通知进度、完成 / 失败通知、点开系统「下载」、停止前台服务
+  - `toolbox/vault`：保存平台 Cookie → 杀进程重开仍可读取 → 删除；卸载 / 清除数据后按空处理
+  - `toolbox/ffmpeg`：设置页自检 `-version`、DASH 合流、无损抽轨、越界路径被拒绝
 
 ## 7. 文档
 

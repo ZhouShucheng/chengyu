@@ -31,6 +31,20 @@ export 'merge_stub.dart'
 
 当前 `merge_io.dart` 通过 `toolbox/ffmpeg` 通道执行 Android 原生 ffmpeg；iOS 的 AVFoundation 实现到 Phase 6 再加，`merge_stub.dart` 返回不支持。**平台判断只允许出现在能力层。**
 
+Android 原生层按职责拆分，`MainActivity` 只保留生命周期、FlutterEngine、通道注册与 Activity / 权限回调转发：
+
+```text
+MainActivity.kt                 # 生命周期、注册通道、转发 Activity / 权限回调
+channels/FilesChannel.kt        # toolbox/files：保存到下载、SAF 文件 / 文件夹选择、权限
+channels/NotifyChannel.kt       # toolbox/notify → DownloadService / DownloadNotifierBridge
+channels/VaultChannel.kt        # toolbox/vault → VaultStore
+channels/FfmpegChannel.kt       # toolbox/ffmpeg → nativeLibraryDir/libffmpeg.so
+storage/PathPolicy.kt           # 纯 JDK 路径策略：目录规范化、SAF tree ID、允许路径、MIME
+DownloadService.kt / VaultStore.kt
+```
+
+通道名、方法名与参数键在 Kotlin 侧收进各通道常量，Dart 侧由 `test/capabilities/native_channel_contract_test.dart` 锁定；`PathPolicy` 由 JVM 单测覆盖。
+
 能力清单与差异矩阵见 `capabilities.md`。
 
 ## 3. 解析实现

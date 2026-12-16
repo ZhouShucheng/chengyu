@@ -1,0 +1,190 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toolbox_app/capabilities/files/app_files.dart';
+import 'package:toolbox_app/capabilities/merge/merge.dart';
+import 'package:toolbox_app/capabilities/notify/notify.dart';
+import 'package:toolbox_app/capabilities/vault/vault.dart';
+
+/// Dart ↔ Kotlin 通道契约：通道名、方法名与参数键必须和
+/// `android/app/src/main/kotlin/.../channels/*Channel.kt` 里的常量一致。
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  const filesChannel = MethodChannel('toolbox/files');
+  const notifyChannel = MethodChannel('toolbox/notify');
+  const vaultChannel = MethodChannel('toolbox/vault');
+  const ffmpegChannel = MethodChannel('toolbox/ffmpeg');
+
+  tearDown(() {
+    messenger.setMockMethodCallHandler(filesChannel, null);
+    messenger.setMockMethodCallHandler(notifyChannel, null);
+    messenger.setMockMethodCallHandler(vaultChannel, null);
+    messenger.setMockMethodCallHandler(ffmpegChannel, null);
+  });
+
+  test('toolbox/files 方法名与参数键', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(filesChannel, (call) async {
+      calls.add(call);
+      switch (call.method) {
+        case 'publicDownloadsDir':
+          // 不可写路径：触发 requestPublicDownloadsAccess 分支。
+          return '/dev/null/toolbox';
+        case 'requestPublicDownloadsAccess':
+          return false;
+        case 'pickDownloadFolder':
+          return '工具箱/子目录';
+        case 'saveToDownloads':
+          return 'Download/工具箱/文件.mp4';
+        case 'pickFile':
+          return base64Encode([1, 2, 3]);
+      }
+      return null;
+    });
+
+    final files = createAppFiles();
+    final direct = files as DirectDownloadsAccess;
+    final picker = files as DownloadFolderPicker;
+    expect(await direct.ensureDirectDownloads(), isFalse);
+    expect(await picker.pickDownloadFolder(), '工具箱/子目录');
+    expect(
+      await files.saveToDownloads('/tmp/a.mp4', '文件.mp4'),
+      'Download/工具箱/文件.mp4',
+    );
+    expect(await files.pickFile(), [1, 2, 3]);
+
+    expect(calls.map((call) => call.method), [
+      'publicDownloadsDir',
+      'requestPublicDownloadsAccess',
+      'pickDownloadFolder',
+      'saveToDownloads',
+      'pickFile',
+    ]);
+    final save = calls[3].arguments as Map;
+    expect(save, {'path': '/tmp/a.mp4', 'fileName': '文件.mp4'});
+  });
+
+  test('toolbox/notify 方法名与参数键', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(notifyChannel, (call) async {
+      calls.add(call);
+      return null;
+    });
+
+    final notifier = createTaskNotifier();
+    const color = 0xFF112233;
+    await notifier.requestPermission();
+    await notifier.start(
+      title: '标题',
+      text: '正在下载',
+      progress: 0.25,
+      color: color,
+    );
+    await notifier.update(
+      title: '标题',
+      text: '50%',
+      progress: 0.5,
+      color: color,
+    );
+    await notifier.finish(title: '标题', text: '已完成', ok: true, color: color);
+    await notifier.stop();
+    await notifier.openDownloads();
+
+    expect(calls.map((call) => call.method), [
+      'requestPermission',
+      'start',
+      'update',
+      'finish',
+      'stop',
+      'openDownloads',
+    ]);
+    expect(calls[1].arguments, {
+      'title': '标题',
+      'text': '正在下载',
+      'progress': 0.25,
+      'color': color.toSigned(32),
+    });
+    expect(calls[2].arguments, {
+      'title': '标题',
+      'text': '50%',
+      'progress': 0.5,
+      'color': color.toSigned(32),
+    });
+    expect(calls[3].arguments, {
+      'title': '标题',
+      'text': '已完成',
+      'ok': true,
+      'color': color.toSigned(32),
+    });
+  });
+
+  test('toolbox/vault 方法名与参数键', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(vaultChannel, (call) async {
+      calls.add(call);
+      if (call.method == 'loadAll') return {'douyin': 'cookie'};
+      return null;
+    });
+
+    final vault = createCredentialVault();
+    expect(await vault.loadAll(), {'douyin': 'cookie'});
+    await vault.save('douyin', 'cookie');
+    await vault.remove('douyin');
+
+    expect(calls.map((call) => call.method), ['loadAll', 'save', 'remove']);
+    expect(calls[1].arguments, {'platform': 'douyin', 'value': 'cookie'});
+    expect(calls[2].arguments, {'platform': 'douyin'});
+  });
+
+  test('toolbox/ffmpeg 方法名与参数键', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(ffmpegChannel, (call) async {
+      calls.add(call);
+      final args = (call.arguments as Map)['args'] as List;
+      if (args.first == '-version') {
+        return {'code': 0, 'output': 'ffmpeg version test'};
+      }
+      return {'code': 0, 'output': ''};
+    });
+
+    final merger = createMediaMerger();
+    await merger.merge(
+      video: '/tmp/video.m4s',
+      audio: '/tmp/audio.m4s',
+      output: '/tmp/out.mp4',
+    );
+    await merger.extractAudio(video: '/tmp/out.mp4', output: '/tmp/out.m4a');
+    expect(await merger.version(), 'ffmpeg version test');
+
+    expect(calls.map((call) => call.method), ['run', 'run', 'run']);
+    expect((calls[0].arguments as Map)['args'], [
+      '-y',
+      '-i',
+      '/tmp/video.m4s',
+      '-i',
+      '/tmp/audio.m4s',
+      '-c',
+      'copy',
+      '-movflags',
+      '+faststart',
+      '/tmp/out.mp4',
+    ]);
+    expect((calls[1].arguments as Map)['args'], [
+      '-y',
+      '-i',
+      '/tmp/out.mp4',
+      '-vn',
+      '-c:a',
+      'copy',
+      '-movflags',
+      '+faststart',
+      '/tmp/out.m4a',
+    ]);
+    expect((calls[2].arguments as Map)['args'], ['-version']);
+  });
+}

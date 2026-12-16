@@ -70,6 +70,11 @@ kotlin {
     }
 }
 
+dependencies {
+    // 原生纯逻辑 JVM 单测；只进测试配置，不打进 APK。
+    testImplementation("junit:junit:4.13.2")
+}
+
 flutter {
     source = "../.."
 }

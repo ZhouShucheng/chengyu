@@ -61,7 +61,7 @@
 - ~~任务状态机（含暂停 / 恢复）~~、并发 1 的分块下载、`.part` 清理、内容类型校验
 - `MediaMerger` 接口 + ffmpeg 实现（合流 / 抽轨；封面与分辨率用 `MediaMetadataRetriever`）。ffmpeg 保留默认组件，不再逐个裁剪 API
 - 解析结果选择面板：一行式下载项、全选 / 全不选、图片分组选择；超过 2 个下载项打包为 ZIP
-- Android 原生层：保存到 Downloads、前台服务、通知进度与完成通知已完成
+- Android 原生层：保存到 Downloads、前台服务、通知进度与完成通知已完成；通道按 `channels/` 拆分，`PathPolicy` 有 JVM 单测，Dart 通道契约测试已接 CI
 - 历史记录：解析历史、下载历史、进行中 / 暂停任务持久化均已完成
 
 **Phase 2 已落地**：
