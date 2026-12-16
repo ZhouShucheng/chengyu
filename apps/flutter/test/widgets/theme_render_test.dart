@@ -75,7 +75,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('open-menu')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: '${theme.id} 侧边栏渲染失败');
-      await tester.tap(find.byKey(const ValueKey('drawer-close')));
+      await tester.tap(find.byKey(const ValueKey('open-menu')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('top-tab-2')));

@@ -65,7 +65,6 @@ void main() {
     );
     await store.init();
     final modules = buildModules();
-    var menuClicks = 0;
     await tester.pumpWidget(
       AppThemeScope(
         theme: defaultTheme,
@@ -75,11 +74,7 @@ void main() {
             debugShowCheckedModeBanner: false,
             home: Scaffold(
               body: SafeArea(
-                child: HomeHub(
-                  modules: modules,
-                  layoutStore: store,
-                  onOpenMenu: () => menuClicks += 1,
-                ),
+                child: HomeHub(modules: modules, layoutStore: store),
               ),
             ),
           ),
@@ -87,7 +82,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(menuClicks, 0);
     return (store: store, modules: modules);
   }
 
@@ -100,6 +94,10 @@ void main() {
     expect(tabs.labels, ['笔记', '首页', '解析', '音乐', '记账']);
     expect(tabs.selected, 1);
     expect(currentPage(tester), 1);
+    final revealEvents = tester
+        .widgetList<MotionReplay>(find.byType(MotionReplay))
+        .where((widget) => widget.event == MotionEvent.homeCardOpen);
+    expect(revealEvents, isNotEmpty);
 
     await tester.tap(find.byKey(const ValueKey('top-tab-2')));
     await tester.pumpAndSettle();
@@ -126,6 +124,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(currentPage(tester), 3);
     expect(find.text('page-music'), findsOneWidget);
+    final reveal = tester.widget<MotionReplay>(
+      find
+          .ancestor(
+            of: find.text('page-music'),
+            matching: find.byType(MotionReplay),
+          )
+          .first,
+    );
+    expect(reveal.event, MotionEvent.homeCardOpen);
+    expect(reveal.trigger, isNot(-1));
 
     await tester.tap(find.byKey(const ValueKey('top-tab-1')));
     await tester.pumpAndSettle();
@@ -236,11 +244,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('记账即将推出'), findsOneWidget);
 
-    // 侧边栏空壳 + 插槽。
+    // 侧边栏空壳 + 插槽；菜单按钮叠在侧边栏上方原位变成关闭 X。
     expect(tester.widget<PixelDrawer>(find.byType(PixelDrawer)).open, isFalse);
+    expect(
+      tester
+          .widget<PixelMenuButton>(find.byKey(const ValueKey('open-menu')))
+          .progress,
+      0,
+    );
     await tester.tap(find.byKey(const ValueKey('open-menu')));
     await tester.pumpAndSettle();
     expect(tester.widget<PixelDrawer>(find.byType(PixelDrawer)).open, isTrue);
+    expect(
+      tester
+          .widget<PixelMenuButton>(find.byKey(const ValueKey('open-menu')))
+          .progress,
+      1,
+    );
     expect(
       find.descendant(
         of: find.byType(PixelDrawer),
@@ -248,9 +268,15 @@ void main() {
       ),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('drawer-close')));
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
     await tester.pumpAndSettle();
     expect(tester.widget<PixelDrawer>(find.byType(PixelDrawer)).open, isFalse);
+    expect(
+      tester
+          .widget<PixelMenuButton>(find.byKey(const ValueKey('open-menu')))
+          .progress,
+      0,
+    );
   });
 }
 

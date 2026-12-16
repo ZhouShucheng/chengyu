@@ -474,3 +474,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - `sqflite_common_ffi` 仅作 `dev_dependencies` 在宿主机单测中跑真实 SQLite；记账 / 音乐等新功能后续在同一数据库按功能建表
 
 **后果**：解析 / 下载历史可无限保留并分页查看，旧数据首次启动自动迁移且不丢失；APK 增加 `sqflite` 插件（使用系统 SQLite，不打包额外 native 库）；Web 端仍为无持久化的会话行为，待 Phase 7 处理。
+
+## ADR-0031 首页卡片与三横线侧边栏动画
+
+**背景**：首页卡片点击后页面切换过于生硬；顶部三横线打开侧边栏时按钮仍保持静态图标，缺少与抽屉滑入呼应的形态变化。三横线还要按最终视觉要求把长度比例改为第一根 1、第二根 0.75、第三根 0.5，颜色与模块标题文字一致。
+
+**决定**：
+
+- `PixelMenuButton` 三条横线宽度比例改为 `[1, 0.75, 0.5]`，颜色读取标题文字 token（`type.heading.color`），打开进度由 0 到 1 时上 / 下两条收拢旋转成 X、中间线缩短淡出、颜色过渡到强调色
+- 菜单按钮从 `HomeHub` 移到 `AppShell` 叠在 `PixelDrawer` 之上；同一 `AnimationController` 驱动抽屉与三横线，打开 / 关闭分别读取 `drawerOpen` / `drawerClose` 配方时长与进度曲线，关闭后反向恢复三横线；返回键、遮罩与按钮都走同一状态
+- `PixelDrawer` 改用 `buildMotionEffect` + 配方进度渲染遮罩与面板；移除旧关闭图标按钮，`drawerHeader` 从菜单按钮下方开始
+- 首页磁贴点击增加 `MotionPress` 按压回弹（复用 `buttonPress` 配方），模块页切换改为 `jumpToPage` + `MotionReplay(homeCardOpen)`，默认 `scaleFade` 从当前档位缩放到 1 并淡入
+- 新增事件 `drawerOpen`、`drawerClose`、`homeCardOpen`（事件词表共 26 项）；内置预设 JSON、配方测试、文档计数同步更新；减少动画时时长归零，直接切换终态
+
+**后果**：卡片点击与抽屉开合都有可被主题 / 自定义预设覆盖的动画；三横线比例与颜色符合首页标题栏视觉；新增事件进入动画库与自定义预设并可被主题 `motionEffects` 覆盖。

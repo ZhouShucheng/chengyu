@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
-
 import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
 
 import '../capabilities/files/app_files.dart';
 import '../capabilities/sync/sync.dart';
@@ -40,7 +41,8 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell>
+    with SingleTickerProviderStateMixin {
   late int _index;
   late final AppFiles _files;
   late final MediaSettingsStore _settings;
@@ -52,11 +54,16 @@ class _AppShellState extends State<AppShell> {
   late final bool _ownsMotionPresets;
   late final HomeModuleCatalog _homeCatalog;
   late final HomeLayoutStore _homeLayout;
+  late final AnimationController _drawerController;
   bool _drawerOpen = false;
 
   @override
   void initState() {
     super.initState();
+    _drawerController = AnimationController(
+      vsync: this,
+      duration: Duration.zero,
+    );
     final requested = int.tryParse(Uri.base.queryParameters['tab'] ?? '');
     _index = requested != null && requested >= 0 && requested <= 3
         ? requested
@@ -96,6 +103,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    _drawerController.dispose();
     _homeLayout.dispose();
     _settings.dispose();
     _bookmarks.dispose();
@@ -105,18 +113,35 @@ class _AppShellState extends State<AppShell> {
     super.dispose();
   }
 
-  void _openDrawer() {
-    if (_drawerOpen) return;
-    setState(() => _drawerOpen = true);
+  void _setDrawerOpen(bool value) {
+    if (_drawerOpen == value) return;
+    final event = value ? MotionEvent.drawerOpen : MotionEvent.drawerClose;
+    final duration = motionDurationFor(
+      context,
+      motionRecipeFor(context, event),
+    );
+    setState(() => _drawerOpen = value);
+    _drawerController.duration = duration;
+    if (duration == Duration.zero) {
+      _drawerController.value = value ? 1 : 0;
+    } else if (value) {
+      _drawerController.forward();
+    } else {
+      _drawerController.reverse();
+    }
   }
 
-  void _closeDrawer() {
-    if (!_drawerOpen) return;
-    setState(() => _drawerOpen = false);
-  }
+  void _openDrawer() => _setDrawerOpen(true);
+
+  void _closeDrawer() => _setDrawerOpen(false);
 
   void _selectTab(int value) {
     if (_homeLayout.editing) _homeLayout.setEditing(false);
+    if (_drawerOpen) {
+      _drawerController
+        ..stop()
+        ..value = 0;
+    }
     setState(() {
       _index = value;
       _drawerOpen = false;
@@ -141,6 +166,14 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _shell(BuildContext context, ThemeTokens t, List<PixelTabItem> tabs) {
+    final menuTop = math.max(
+      0.0,
+      (t.metrics.homeHeaderHeight -
+              t.metrics.buttonHeight -
+              t.metrics.xs -
+              t.metrics.homeTabIndicatorHeight) /
+          2,
+    );
     return PopScope<Object?>(
       canPop: !_drawerOpen,
       onPopInvokedWithResult: (didPop, result) {
@@ -165,7 +198,6 @@ class _AppShellState extends State<AppShell> {
                           HomeHub(
                             modules: _homeCatalog.modules,
                             layoutStore: _homeLayout,
-                            onOpenMenu: _openDrawer,
                           ),
                           BookmarksPage(store: _bookmarks, files: _files),
                           const ToolsPage(),
@@ -198,7 +230,43 @@ class _AppShellState extends State<AppShell> {
                     t.metrics.lg,
                 child: _QuickThemeButton(theme: _theme),
               ),
-            PixelDrawer(open: _drawerOpen, onClose: _closeDrawer),
+            PixelDrawer(
+              open: _drawerOpen,
+              animation: _drawerController,
+              onClose: _closeDrawer,
+            ),
+            if (_index == 0)
+              Positioned.fill(
+                child: SafeArea(
+                  bottom: false,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        left: t.metrics.sm,
+                        top: menuTop,
+                      ),
+                      child: AnimatedBuilder(
+                        animation: _drawerController,
+                        builder: (context, _) {
+                          final recipe = motionRecipeFor(
+                            context,
+                            _drawerController.status == AnimationStatus.reverse
+                                ? MotionEvent.drawerClose
+                                : MotionEvent.drawerOpen,
+                          );
+                          return PixelMenuButton(
+                            key: const ValueKey('open-menu'),
+                            label: _drawerOpen ? '关闭菜单' : '打开菜单',
+                            progress: recipe.progress(_drawerController.value),
+                            onTap: _drawerOpen ? _closeDrawer : _openDrawer,
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

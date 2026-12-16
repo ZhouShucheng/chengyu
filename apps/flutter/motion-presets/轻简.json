@@ -85,6 +85,26 @@
         "dy": 1.0
       }
     },
+    "drawerOpen": {
+      "effect": "slideFade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "dx": -1.0,
+        "dy": 0.0
+      }
+    },
+    "drawerClose": {
+      "effect": "slideFade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "dx": -1.0,
+        "dy": 0.0
+      }
+    },
     "toastShow": {
       "effect": "slideFade",
       "tier": "soft",
@@ -112,6 +132,15 @@
       "tier": "default",
       "duration": 90,
       "curve": "easeOutCubic"
+    },
+    "homeCardOpen": {
+      "effect": "scaleFade",
+      "tier": "default",
+      "duration": 150,
+      "curve": "easeOutCubic",
+      "params": {
+        "scale": 0.9
+      }
     },
     "submitSuccess": {
       "effect": "fade",

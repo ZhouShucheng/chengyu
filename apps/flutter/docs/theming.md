@@ -230,7 +230,7 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 | `settingsSections`  | 设置页同步入口之后           | `SettingsPage`    |
 | `tasksFooter`       | 下载任务页列表底部           | `TasksPage`       |
 | `emptyStateActions` | 空状态文案下方               | `PixelEmptyState` |
-| `drawerHeader`      | 侧边栏顶部（关闭按钮下方）   | `PixelDrawer`     |
+| `drawerHeader`      | 侧边栏顶部（菜单按钮下方）   | `PixelDrawer`     |
 | `drawerBody`        | 侧边栏滚动内容区             | `PixelDrawer`     |
 | `drawerFooter`      | 侧边栏底部固定区             | `PixelDrawer`     |
 
@@ -257,12 +257,13 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   `MotionReplay`、`PixelMotionExit`、`MotionProgress`（进度条）、`MotionPress`
   （按钮按压）、`MotionAutoDismiss`（轻提示）、`buildMotionReorderLift`（拖拽抬起）、
   `buildMotionTransition`
-- 已接入全部 23 个事件：页面路由（`pixelRoute`）、对话框（`showPixelDialog`）、浮层
+- 已接入全部 26 个事件：页面路由（`pixelRoute`）、对话框（`showPixelDialog`）、浮层
   （`showPixelPopover`）、动作表（`showPixelActionSheet`）、Tab 与主题切换、
   `showPixelToast`、列表增删 / 回收站 / 历史清空、内容替换、JSON 与表单提交反馈、
   进度条填充（`progressUpdate`）、按钮按压（`buttonPress`）、背景环境动效
   （`backgroundAmbient`：星点 / 雨滴 / 光点）、书签拖拽抬起（`reorderLift`）、
-  选项切换（`selectionToggle`）、图片出现（`imageReveal`）与拖拽落下（`reorderSettle`）
+  选项切换（`selectionToggle`）、图片出现（`imageReveal`）、拖拽落下（`reorderSettle`）、
+  首页卡片打开模块（`homeCardOpen`）与侧边栏打开 / 关闭（`drawerOpen` / `drawerClose`）
 - `MotionScope.reduceMotion` 为 true（用户设置或系统关闭动画）时所有配方时长归零
 - 主题只能改节奏与已有效果，不能让组件依赖布局动画；不能执行 Ticker / 自定义绘制代码
 - 不引入 Lottie / WebGL 等额外运行时；需要时先按依赖策略报批

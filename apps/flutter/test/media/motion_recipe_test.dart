@@ -228,8 +228,8 @@ void main() {
     expect(MotionEffectKind.pop.fallback, MotionEffectKind.fade);
   });
 
-  test('事件词表固定 23 项，全部已接入真实交互', () {
-    expect(MotionEvent.values, hasLength(23));
+  test('事件词表固定 26 项，全部已接入真实交互', () {
+    expect(MotionEvent.values, hasLength(26));
     expect(MotionEvent.values.every((event) => event.wired), isTrue);
     expect(MotionEvent.values.map((e) => e.key), [
       'pageEnter',
@@ -241,10 +241,13 @@ void main() {
       'popoverClose',
       'sheetOpen',
       'sheetClose',
+      'drawerOpen',
+      'drawerClose',
       'toastShow',
       'itemAdded',
       'itemRemoved',
       'contentSwap',
+      'homeCardOpen',
       'submitSuccess',
       'submitFail',
       'themeSwitch',
@@ -260,6 +263,21 @@ void main() {
     expect(MotionEvent.parse('sheetOpen'), MotionEvent.sheetOpen);
     expect(MotionEvent.parse('progressUpdate'), MotionEvent.progressUpdate);
     expect(MotionEvent.parse('nope'), isNull);
+  });
+
+  test('首页卡片与侧边栏事件默认配方', () {
+    final motion = PixelDarkTheme().tokens.motion;
+    final card = motion.recipeFor(MotionEvent.homeCardOpen);
+    expect(card.effect, MotionEffectKind.scaleFade);
+    expect(card.duration, PixelDarkTheme().tokens.motion.base);
+    final open = motion.recipeFor(MotionEvent.drawerOpen);
+    expect(open.effect, MotionEffectKind.slideFade);
+    expect(open.param('dx', 0), -1);
+    expect(open.param('dy', 1), 0);
+    final close = motion.recipeFor(MotionEvent.drawerClose);
+    expect(close.effect, MotionEffectKind.slideFade);
+    expect(close.param('dx', 0), -1);
+    expect(close.param('dy', 1), 0);
   });
 
   test('每个事件都有非空效果白名单，默认效果在白名单内', () {
@@ -343,12 +361,14 @@ void main() {
       MotionEvent.dialogOpen,
       MotionEvent.popoverOpen,
       MotionEvent.sheetOpen,
+      MotionEvent.drawerOpen,
     ];
     const exitEvents = [
       MotionEvent.pageExit,
       MotionEvent.dialogClose,
       MotionEvent.popoverClose,
       MotionEvent.sheetClose,
+      MotionEvent.drawerClose,
       MotionEvent.itemRemoved,
     ];
     for (final event in [...enterEvents, ...exitEvents]) {

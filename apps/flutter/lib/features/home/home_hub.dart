@@ -10,13 +10,11 @@ class HomeHub extends StatefulWidget {
     super.key,
     required this.modules,
     required this.layoutStore,
-    required this.onOpenMenu,
     this.initialModuleId = 'home',
   });
 
   final List<HomeModule> modules;
   final HomeLayoutStore layoutStore;
-  final VoidCallback onOpenMenu;
   final String initialModuleId;
 
   @override
@@ -25,7 +23,9 @@ class HomeHub extends StatefulWidget {
 
 class _HomeHubState extends State<HomeHub> {
   late final PageController _controller;
+  late final List<int> _pageTriggers;
   late int _index;
+  int _revealSeq = 0;
 
   @override
   void initState() {
@@ -35,6 +35,7 @@ class _HomeHubState extends State<HomeHub> {
     );
     _index = initial < 0 ? 0 : initial;
     _controller = PageController(initialPage: _index);
+    _pageTriggers = List<int>.filled(widget.modules.length, -1);
     widget.layoutStore.addListener(_onLayoutChanged);
   }
 
@@ -58,15 +59,12 @@ class _HomeHubState extends State<HomeHub> {
       widget.layoutStore.setEditing(false);
     }
     if (index == _index) return;
-    setState(() => _index = index);
-    if (_controller.hasClients) {
-      final t = context.tokens;
-      _controller.animateToPage(
-        index,
-        duration: t.motion.base,
-        curve: t.motion.standard,
-      );
-    }
+    _revealSeq += 1;
+    setState(() {
+      _index = index;
+      _pageTriggers[index] = _revealSeq;
+    });
+    if (_controller.hasClients) _controller.jumpToPage(index);
   }
 
   void _onPageChanged(int index) {
@@ -101,19 +99,9 @@ class _HomeHubState extends State<HomeHub> {
           padding: EdgeInsets.symmetric(horizontal: t.metrics.sm),
           child: Row(
             children: [
-              // 标签文字在「文字 + 下划线」列里居中，因此文字中心比整栏中心高
-              // 半个（间距 + 下划线）；菜单按钮同步上移，上下与标题文字对齐。
-              Padding(
-                padding: EdgeInsets.only(
-                  bottom: t.metrics.xs + t.metrics.homeTabIndicatorHeight,
-                ),
-                child: PixelMenuButton(
-                  key: const ValueKey('open-menu'),
-                  label: '打开菜单',
-                  onTap: widget.onOpenMenu,
-                ),
-              ),
-              SizedBox(width: t.metrics.xs),
+              // 菜单按钮由 AppShell 叠在侧边栏之上统一驱动三横线 / X 动画，
+              // 标题栏左侧只保留同宽占位。
+              SizedBox(width: t.metrics.buttonHeight + t.metrics.xs),
               Expanded(
                 child: PixelTopTabs(
                   labels: [for (final module in widget.modules) module.title],
@@ -130,10 +118,14 @@ class _HomeHubState extends State<HomeHub> {
             physics: physics,
             onPageChanged: _onPageChanged,
             children: [
-              for (final module in widget.modules)
+              for (var index = 0; index < widget.modules.length; index += 1)
                 _KeepAlive(
-                  key: ValueKey('module-${module.id}'),
-                  child: module.builder(context, scope),
+                  key: ValueKey('module-${widget.modules[index].id}'),
+                  child: MotionReplay(
+                    event: MotionEvent.homeCardOpen,
+                    trigger: _pageTriggers[index],
+                    child: widget.modules[index].builder(context, scope),
+                  ),
                 ),
             ],
           ),

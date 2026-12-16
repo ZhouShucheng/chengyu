@@ -198,9 +198,8 @@ class HomeOverviewPage extends StatelessWidget {
       return Semantics(
         button: true,
         label: module.title,
-        child: GestureDetector(
+        child: _PressableTile(
           key: ValueKey('home-tile-${tile.id}'),
-          behavior: HitTestBehavior.opaque,
           onTap: () => onOpenModule(tile.id),
           onLongPress: () {
             store.setEditing(true);
@@ -308,6 +307,47 @@ class HomeOverviewPage extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _PressableTile extends StatefulWidget {
+  const _PressableTile({
+    super.key,
+    required this.onTap,
+    required this.onLongPress,
+    required this.child,
+  });
+
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final Widget child;
+
+  @override
+  State<_PressableTile> createState() => _PressableTileState();
+}
+
+class _PressableTileState extends State<_PressableTile> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MotionPress(
+      pressed: _pressed,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        child: widget.child,
+      ),
     );
   }
 }

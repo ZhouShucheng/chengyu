@@ -57,7 +57,7 @@ lib/ui/motion/
 | `ambient`        | 持续环境动效    | `PixelStarfield`                                           |
 | `gesture`        | 跟随手势进度    | `ReorderableListView.proxyDecorator` 适配器                |
 
-## 3. 事件词表（共 23 个，全部已接入）
+## 3. 事件词表（共 26 个，全部已接入）
 
 事件由 App 定义、固定枚举（`MotionEvent`）；主题只能映射已有事件，不能新增。
 `motionEffects` 里出现未知事件键会被忽略。每个事件带效果白名单，主题写白名单外的
@@ -67,31 +67,34 @@ lib/ui/motion/
 进入与退出方向都能正确表现；`split` / `shatter` 只允许退出型事件，`shake` 只允许
 `submitFail`，`none` 只允许装饰类事件。
 
-| 事件                | 含义       | 驱动     | 默认效果          | 默认时长 | 效果白名单                                | 接入位置                                                 |
-| ------------------- | ---------- | -------- | ----------------- | -------- | ----------------------------------------- | -------------------------------------------------------- |
-| `pageEnter`         | 页面进入   | enter    | slideFade         | base     | 核心 5 种                                 | `pixelRoute` 正向                                        |
-| `pageExit`          | 页面退出   | exit     | slideFade         | base     | 核心 5 种 + `split` / `shatter`           | `pixelRoute` 反向                                        |
-| `tabSwitch`         | Tab 切换   | replay   | fade              | fast     | 核心 5 种 + `none`                        | `AppShell` 底部 tab 切换                                 |
-| `dialogOpen`        | 弹窗打开   | enter    | scaleFade         | fast     | 核心 5 种                                 | `showPixelDialog` 打开                                   |
-| `dialogClose`       | 弹窗关闭   | exit     | scaleFade         | fast     | 核心 5 种 + `split` / `shatter`           | `showPixelDialog` 关闭                                   |
-| `popoverOpen`       | 浮层打开   | enter    | scaleFade         | fast     | 核心 5 种                                 | `showPixelPopover` 打开                                  |
-| `popoverClose`      | 浮层关闭   | exit     | scaleFade         | fast     | 核心 5 种 + `split` / `shatter`           | `showPixelPopover` 关闭                                  |
-| `sheetOpen`         | 动作表打开 | enter    | slideFade（dy=1） | base     | 核心 5 种                                 | `showPixelActionSheet` 打开                              |
-| `sheetClose`        | 动作表关闭 | exit     | slideFade（dy=1） | base     | 核心 5 种 + `split` / `shatter`           | `showPixelActionSheet` 关闭                              |
-| `toastShow`         | 轻提示出现 | replay   | slideFade         | fast     | 核心 5 种 + `none`                        | `showPixelToast` 进入与退出                              |
-| `itemAdded`         | 列表项加入 | replay   | sizeFade          | fast     | 核心 5 种                                 | 书签列表新增条目                                         |
-| `itemRemoved`       | 列表项删除 | exit     | sizeFade          | fast     | 核心 5 种 + `split` / `shatter`           | 书签列表 / 搜索结果 / 回收站、解析历史清空、下载历史清空 |
-| `contentSwap`       | 内容替换   | replay   | fade              | fast     | 核心 5 种                                 | 书签搜索 / 管理 / 排序切换、解析历史与下载任务空状态切换 |
-| `submitSuccess`     | 提交成功   | replay   | fade              | fast     | 核心 5 种                                 | JSON 工具结果卡片出现                                    |
-| `submitFail`        | 提交失败   | replay   | shake             | fast     | 核心 5 种 + `shake`                       | JSON 错误卡片、账号资料 / 改密 / 登录注册错误提示        |
-| `themeSwitch`       | 主题切换   | replay   | fade              | base     | 核心 5 种 + `none`                        | 主题 id 变化时重播                                       |
-| `progressUpdate`    | 进度变化   | progress | fill              | fast     | `fill` / `runner` / `blocks`              | `PixelProgressBar` 进度驱动                              |
-| `buttonPress`       | 按钮按压   | state    | press             | fast     | `press` / `squish` / `sink`               | `PixelButton` 按压 / 松开                                |
-| `backgroundAmbient` | 背景动效   | ambient  | none              | base     | `starfield` / `rain` / `bubbles` / `none` | `CheckerBackground` 环境背景层                           |
-| `reorderLift`       | 拖拽抬起   | gesture  | lift              | fast     | `lift` / `tilt` / `hover`                 | 书签拖拽排序代理装饰                                     |
-| `selectionToggle`   | 选项切换   | replay   | pop               | fast     | `pop` / `fade` / `scaleFade`              | 复选框、分段选项、颜色选项切换                           |
-| `imageReveal`       | 图片出现   | replay   | fade              | fast     | `fade` / `scaleFade` / `dissolve`         | `PixelImage` / `PixelThumb` 图片帧加载完成               |
-| `reorderSettle`     | 拖拽落下   | replay   | pop               | fast     | `pop` / `fade` / `scaleFade`              | 书签拖拽排序松手落位                                     |
+| 事件                | 含义         | 驱动     | 默认效果           | 默认时长 | 效果白名单                                | 接入位置                                                 |
+| ------------------- | ------------ | -------- | ------------------ | -------- | ----------------------------------------- | -------------------------------------------------------- |
+| `pageEnter`         | 页面进入     | enter    | slideFade          | base     | 核心 5 种                                 | `pixelRoute` 正向                                        |
+| `pageExit`          | 页面退出     | exit     | slideFade          | base     | 核心 5 种 + `split` / `shatter`           | `pixelRoute` 反向                                        |
+| `tabSwitch`         | Tab 切换     | replay   | fade               | fast     | 核心 5 种 + `none`                        | `AppShell` 底部 tab 切换                                 |
+| `dialogOpen`        | 弹窗打开     | enter    | scaleFade          | fast     | 核心 5 种                                 | `showPixelDialog` 打开                                   |
+| `dialogClose`       | 弹窗关闭     | exit     | scaleFade          | fast     | 核心 5 种 + `split` / `shatter`           | `showPixelDialog` 关闭                                   |
+| `popoverOpen`       | 浮层打开     | enter    | scaleFade          | fast     | 核心 5 种                                 | `showPixelPopover` 打开                                  |
+| `popoverClose`      | 浮层关闭     | exit     | scaleFade          | fast     | 核心 5 种 + `split` / `shatter`           | `showPixelPopover` 关闭                                  |
+| `sheetOpen`         | 动作表打开   | enter    | slideFade（dy=1）  | base     | 核心 5 种                                 | `showPixelActionSheet` 打开                              |
+| `sheetClose`        | 动作表关闭   | exit     | slideFade（dy=1）  | base     | 核心 5 种 + `split` / `shatter`           | `showPixelActionSheet` 关闭                              |
+| `drawerOpen`        | 侧边栏打开   | enter    | slideFade（dx=-1） | base     | 核心 5 种                                 | `PixelDrawer` + `AppShell` 菜单打开                      |
+| `drawerClose`       | 侧边栏关闭   | exit     | slideFade（dx=-1） | base     | 核心 5 种 + `split` / `shatter`           | `PixelDrawer` + `AppShell` 菜单关闭 / 恢复三横线         |
+| `toastShow`         | 轻提示出现   | replay   | slideFade          | fast     | 核心 5 种 + `none`                        | `showPixelToast` 进入与退出                              |
+| `itemAdded`         | 列表项加入   | replay   | sizeFade           | fast     | 核心 5 种                                 | 书签列表新增条目                                         |
+| `itemRemoved`       | 列表项删除   | exit     | sizeFade           | fast     | 核心 5 种 + `split` / `shatter`           | 书签列表 / 搜索结果 / 回收站、解析历史清空、下载历史清空 |
+| `contentSwap`       | 内容替换     | replay   | fade               | fast     | 核心 5 种                                 | 书签搜索 / 管理 / 排序切换、解析历史与下载任务空状态切换 |
+| `homeCardOpen`      | 首页卡片打开 | replay   | scaleFade          | base     | 核心 5 种                                 | `HomeHub` 首页卡片 / 模块标题打开对应模块页              |
+| `submitSuccess`     | 提交成功     | replay   | fade               | fast     | 核心 5 种                                 | JSON 工具结果卡片出现                                    |
+| `submitFail`        | 提交失败     | replay   | shake              | fast     | 核心 5 种 + `shake`                       | JSON 错误卡片、账号资料 / 改密 / 登录注册错误提示        |
+| `themeSwitch`       | 主题切换     | replay   | fade               | base     | 核心 5 种 + `none`                        | 主题 id 变化时重播                                       |
+| `progressUpdate`    | 进度变化     | progress | fill               | fast     | `fill` / `runner` / `blocks`              | `PixelProgressBar` 进度驱动                              |
+| `buttonPress`       | 按钮按压     | state    | press              | fast     | `press` / `squish` / `sink`               | `PixelButton` 按压 / 松开                                |
+| `backgroundAmbient` | 背景动效     | ambient  | none               | base     | `starfield` / `rain` / `bubbles` / `none` | `CheckerBackground` 环境背景层                           |
+| `reorderLift`       | 拖拽抬起     | gesture  | lift               | fast     | `lift` / `tilt` / `hover`                 | 书签拖拽排序代理装饰                                     |
+| `selectionToggle`   | 选项切换     | replay   | pop                | fast     | `pop` / `fade` / `scaleFade`              | 复选框、分段选项、颜色选项切换                           |
+| `imageReveal`       | 图片出现     | replay   | fade               | fast     | `fade` / `scaleFade` / `dissolve`         | `PixelImage` / `PixelThumb` 图片帧加载完成               |
+| `reorderSettle`     | 拖拽落下     | replay   | pop                | fast     | `pop` / `fade` / `scaleFade`              | 书签拖拽排序松手落位                                     |
 
 说明：
 
@@ -102,6 +105,10 @@ lib/ui/motion/
   时长读 `motion.toast`；同一时间只保留一条。
 - 底部动作表的默认配方用 `defaultParams: {dy: 1}` 从底部整屏滑入；主题改
   `params.dy` 可调整滑入距离。
+- 侧边栏的默认配方用 `defaultParams: {dx: -1, dy: 0}` 从左侧整屏滑入，打开时
+  顶部三横线收拢成关闭 X 并过渡到强调色；关闭按反向恢复三横线。
+- 首页卡片打开模块时先由 `MotionPress` 按 `buttonPress` 配方按压回弹，再由
+  `homeCardOpen` 按 `scaleFade`（标准档约 0.90 → 1）缩放淡入目标模块页。
 - `themeSwitch` 在 `AppShell` 检测主题 id 变化时重播，不是颜色插值。
 - `progressUpdate` 由数值变化驱动：新值按配方时长 / 曲线从当前显示进度过渡；减少动画
   时直接跳到新值。`runner` 画像素小人沿进度条跑，`blocks` 按分段块点亮；以后加
@@ -238,7 +245,7 @@ App 时旧版忽略该段。
   - 顶部（标题、选项、示例、摘要、慢速 0.5×）固定在页面上方，不随列表滚动；
     只有下方事件列表滚动；未开启减少动画时不显示说明文字；示例卡片上下留白一致；
     慢速复选框下方留出间距，列表滚动时内容不会贴边被裁切。减少动画开启时仍显示提示
-  - 顶部两个选项都列出全部 23 个事件；事件行不显示左侧播放图标，动画库行右侧箭头
+  - 顶部两个选项都列出全部 26 个事件；事件行不显示左侧播放图标，动画库行右侧箭头
     收起时向右、展开后向下
   - **当前主题**：每个事件只显示当前生效的那一条配方；点击按实际效果、档位与参数
     播放一次。被当前主题 `motionEffects` 显式覆盖的事件标「主题覆盖」
@@ -262,7 +269,7 @@ App 时旧版忽略该段。
   - 顶部胶囊预设最多两行：放不下时第二行最后变成「更多」，点击打开隐藏预设胶囊列表
     （自动换行，含 `＋ 自定义...`）。当前选中的预设始终保证可见；超出两行的部分收进
     「更多」
-  - 非编辑状态：标题右侧常驻 `＋ 自定义`（复制当前选中预设的全部 23 个事件效果，
+  - 非编辑状态：标题右侧常驻 `＋ 自定义`（复制当前选中预设的全部 26 个事件效果，
     生成未保存草稿并进入编辑）；选中自定义预设时旁边再显示编辑按钮。即使胶囊里的
     `＋ 自定义...` 被收进「更多」，标题入口仍始终可见
   - 切换预设立即全局生效；下方事件列表只读，每个事件只显示当前效果 / 档位摘要
@@ -308,7 +315,7 @@ App 时旧版忽略该段。
 - `test/media/motion_recipe_test.dart`：默认配方、配方字段解析（含旧 `preset` 兼容导入并导出为 `tier`）、语义事件 `none`
   拒绝、装饰事件 `none` 允许、事件效果白名单与驱动能力匹配、进出 / 反馈白名单收紧、
   白名单外效果回落、全部效果档位与参数夹取、步进量化、`extends` 合并、内置主题
-  保持平滑、降级目标、23 个事件词表全部接入与白名单完整性
+  保持平滑、降级目标、26 个事件词表全部接入与白名单完整性
 - `test/widgets/motion_runtime_test.dart`：`pixelRoute` 读取进出配方与时长、
   减少动画时长归零、`PixelMotionExit` 退场与立即完成、`MotionReplay` 重播、
   动作表读取 `sheetOpen` / `sheetClose` 配方、全部效果渲染、撕开 / 粉碎方向、
@@ -324,7 +331,7 @@ App 时旧版忽略该段。
 - `test/widgets/motion_preset_page_test.dart`：当前主题只读、创建草稿与保存 / 取消、
   编辑态事件修改与重命名、编辑中切换与放弃确认、通用内置预设只读与编辑时禁用、删除、
   预设超过两行的「更多」胶囊、重名拦截、全局配方覆盖、关闭动画优先级、背景效果兜底
-- `test/widgets/motion_preview_test.dart`：当前主题列出全部 23 个事件并标出主题
+- `test/widgets/motion_preview_test.dart`：当前主题列出全部 26 个事件并标出主题
   覆盖；顶部标题 / 示例 / 慢速固定只有事件列表滚动；示例卡片上下留白一致、慢速
   复选框下方留出滚动间距；删除事件播放提示文案；动画库删除提示文案、无左侧
   图标、右侧箭头随展开切换、档位在效果上方且三档同行、效果两列排布、切换效果 /
