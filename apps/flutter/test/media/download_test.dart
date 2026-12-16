@@ -152,6 +152,45 @@ void main() {
     expect(partSize, greaterThan(offset));
   });
 
+  test('主地址网络异常时回退备用地址', () async {
+    final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final deadPort = probe.port;
+    await probe.close();
+    final target = '${temp.path}/fallback.mp4';
+
+    final result = await const IoDownloader().download(
+      DownloadRequest(
+        url: 'http://127.0.0.1:$deadPort/video',
+        backupUrls: ['http://127.0.0.1:${server.port}/video'],
+        targetPath: target,
+        expectedSize: payload.length,
+        connections: 1,
+        chunkMinBytes: 64 * 1024,
+      ),
+    );
+
+    expect(result.bytes, payload.length);
+    expect(await File(target).readAsBytes(), payload);
+  });
+
+  test('所有地址都网络异常时抛出 DownloadFailure', () async {
+    final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final deadPort = probe.port;
+    await probe.close();
+    final target = '${temp.path}/network-failed.mp4';
+
+    await expectLater(
+      const IoDownloader().download(
+        DownloadRequest(
+          url: 'http://127.0.0.1:$deadPort/video',
+          targetPath: target,
+          connections: 1,
+        ),
+      ),
+      throwsA(isA<DownloadFailure>()),
+    );
+  });
+
   test('取消后保留断点', () async {
     final target = '${temp.path}/cancel.mp4';
     final cancel = CancelToken();

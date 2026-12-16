@@ -29,8 +29,16 @@ class IoDownloader implements Downloader {
         throw DownloadCanceled(paused: error.paused);
       } on DownloadFailure catch (error) {
         lastError = error;
-        if (i < urls.length - 1) {
+      } catch (error) {
+        // 网络 / TLS / 连接中断等异常也要尝试下一个备用地址，
+        // 不能让主 CDN 节点不可达直接中断整个下载。
+        lastError = DownloadFailure('DOWNLOAD_FAILED', '下载失败：$error');
+      }
+      if (i < urls.length - 1) {
+        try {
           await cleanup(request.targetPath);
+        } catch (_) {
+          // 清理失败不阻止尝试备用地址
         }
       }
     }
