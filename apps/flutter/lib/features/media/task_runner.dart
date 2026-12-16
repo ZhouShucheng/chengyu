@@ -107,15 +107,15 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
       _warnOnce(task, '这个作品没有可用封面。');
     }
 
-    final total =
+    final downloadSteps =
         videos.length +
         images.length +
         directAudios.length +
         extractAudios.length +
         extraSources.length +
         (cover == null ? 0 : 1);
-    task.expectedFiles = total;
-    if (total == 0) {
+    task.expectedFiles = downloadSteps;
+    if (downloadSteps == 0) {
       throw MediaFailure(
         code: 'NO_MEDIA',
         message: hintFor('NO_MEDIA'),
@@ -123,6 +123,17 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         retryable: false,
       );
     }
+
+    // 进度按「下载资源 + 抽轨 / 合流 + 落盘」的步骤计，合流和保存完成前
+    // 进度条不会提前停在 100%。下载资源内部再按已接收字节细分。
+    final mergeSteps =
+        task.plan.requiresMerge &&
+            _merger.supported &&
+            videos.isNotEmpty &&
+            directAudios.isNotEmpty
+        ? 1
+        : 0;
+    final total = downloadSteps + mergeSteps + 1;
 
     final folder = normalizeDownloadFolder(task.downloadFolder);
     final storage = _files is DirectDownloadsAccess
@@ -138,12 +149,13 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         ? '$directTarget/${taskWorkDirName(task.id)}'
         : '${await _files.downloadsDir()}/${task.id}';
     var done = 0;
+    var mergeStepDone = false;
     final temps = <int, _TempFile>{};
 
     void advance() {
       done += 1;
-      task.progress = done / total;
-      onUpdate();
+      task.progress = (done / total).clamp(0.0, 1.0);
+      report();
     }
 
     Future<_TempFile> downloadToTemp(MediaAsset asset) async {
@@ -251,9 +263,17 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
                 ),
               );
               mergedAudio.add(mergeAudio.index);
+              if (!mergeStepDone) {
+                mergeStepDone = true;
+                advance();
+              }
               continue;
             } on MergeFailure catch (error) {
               _warnOnce(task, '合流失败，已保留独立流：${error.message}');
+              if (!mergeStepDone) {
+                mergeStepDone = true;
+                advance();
+              }
             }
           }
         }
@@ -334,7 +354,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
       }
 
       task.progress = 1;
-      onUpdate();
+      report();
     } finally {
       if (!cancel.isPaused) {
         for (final temp in temps.values) {

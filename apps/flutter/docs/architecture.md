@@ -180,9 +180,9 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - `MediaTaskStore`：默认同时 2 个任务（设置页可调 1–4），新任务按提交顺序启动；ffmpeg 合流 / 抽轨在任务间串行
 - 任务只下载用户选中的资源；解析在 `ParseSession` 里先完成
 - 暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复时换新的 token 并从已完成资源之后继续
-- 进度按资源数等分，单资源内按字节；通知按 1% 节流
+- 进度按「下载资源 + 抽轨 / 合流 + 保存」步骤计，单资源下载内再按字节；合流与保存完成前不会提前到 100%；通知按 1% 节流
 - 终态（成功 / 失败 / 取消）写入 `media-history.json`，最多 50 条
-- 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点
+- 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点；主地址失败或迟迟无响应时错峰探测备用 CDN 地址并选用先可用的地址（主地址成功前不会访问备用地址）
 - 单文件上限 512 MB（与服务端 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 媒体下载目录默认 `Download/工具箱/`，可在设置页「下载 → 下载目录」通过系统文件夹选择器改成 Download 内的其他文件夹（存 `media-settings.json` 的 `downloadFolder`，相对 Download）
 - 下载优先直接写 `<下载目录>/.tbx-<taskId>/`（Android 11+ 的 FUSE 直写；Android 10 在首次下载时申请 `WRITE_EXTERNAL_STORAGE`）；完成后同目录改名到 `<下载目录>/<文件名>`，文件已存在时自动加 ` (1)` 等序号

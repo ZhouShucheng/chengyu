@@ -7,7 +7,24 @@ import 'download_types.dart';
 
 /// 原生平台下载：分块 + 断点续传，只做字节复制。
 class IoDownloader implements Downloader {
-  const IoDownloader();
+  const IoDownloader({
+    this.connectionTimeout = const Duration(seconds: 8),
+    this.probeTimeout = const Duration(seconds: 10),
+    this.chunkTimeout = const Duration(seconds: 30),
+    this.hedgeDelay = const Duration(milliseconds: 300),
+  });
+
+  /// 连接 / TLS 握手超时；超时后其它候选地址已经并发探测。
+  final Duration connectionTimeout;
+
+  /// 单个候选地址探测（Range: bytes=0-0）拿到响应头的超时。
+  final Duration probeTimeout;
+
+  /// 单个分块请求拿到响应头的超时。
+  final Duration chunkTimeout;
+
+  /// 主地址迟迟没有响应时，间隔多久开始探测下一个候选地址。
+  final Duration hedgeDelay;
 
   @override
   Future<DownloadResult> download(
@@ -15,12 +32,33 @@ class IoDownloader implements Downloader {
     DownloadProgress? onProgress,
     CancelToken? cancel,
   }) async {
-    final urls = [request.url, ...request.backupUrls];
+    final pending = <String>[];
+    for (final url in [request.url, ...request.backupUrls]) {
+      if (url.isNotEmpty && !pending.contains(url)) pending.add(url);
+    }
+    if (pending.isEmpty) {
+      throw const DownloadFailure('DOWNLOAD_FAILED', '没有可用下载地址');
+    }
+
     Object? lastError;
-    for (var i = 0; i < urls.length; i += 1) {
+    while (pending.isNotEmpty) {
+      cancel?.throwIfCanceled();
+      _ProbedUrl probed;
       try {
+        probed = await _probeFastest(pending, request.headers, cancel);
+      } on CanceledException catch (error) {
+        throw DownloadCanceled(paused: error.paused);
+      } on DownloadCanceled {
+        rethrow;
+      } catch (error) {
+        lastError = error;
+        break;
+      }
+      pending.remove(probed.url);
+      try {
+        cancel?.throwIfCanceled();
         return await _downloadFrom(
-          urls[i],
+          probed,
           request,
           onProgress: onProgress,
           cancel: cancel,
@@ -36,8 +74,10 @@ class IoDownloader implements Downloader {
         // 网络 / TLS / 连接中断等异常也要尝试下一个备用地址，
         // 不能让主 CDN 节点不可达直接中断整个下载。
         lastError = DownloadFailure('DOWNLOAD_FAILED', '下载失败：$error');
+      } finally {
+        probed.client.close(force: true);
       }
-      if (i < urls.length - 1) {
+      if (pending.isNotEmpty) {
         try {
           await cleanup(request.targetPath);
         } catch (_) {
@@ -47,69 +87,114 @@ class IoDownloader implements Downloader {
     }
     throw lastError is DownloadFailure
         ? lastError
-        : const DownloadFailure('DOWNLOAD_FAILED', '下载失败');
+        : DownloadFailure('DOWNLOAD_FAILED', '下载失败：$lastError');
   }
 
-  Future<DownloadResult> _downloadFrom(
-    String url,
-    DownloadRequest request, {
-    DownloadProgress? onProgress,
+  /// 并发 / 错峰探测候选地址，选最先成功的那个，避免一个卡死的 CDN 节点
+  /// 让整个下载等满连接超时。主地址在 [hedgeDelay] 内成功时不会碰备用地址。
+  Future<_ProbedUrl> _probeFastest(
+    List<String> urls,
+    Map<String, String> headers,
     CancelToken? cancel,
-  }) async {
-    final target = File(request.targetPath);
-    await target.parent.create(recursive: true);
+  ) {
+    cancel?.throwIfCanceled();
+    final completer = Completer<_ProbedUrl>();
+    final clients = <HttpClient>[];
+    Timer? hedgeTimer;
+    var next = 0;
+    var pending = 0;
+    var settled = false;
+    Object? lastError;
+    StackTrace? lastStack;
 
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20);
-    try {
-      final probe = await _probe(client, url, request.headers);
-      cancel?.throwIfCanceled();
-
-      if (probe.total == null || probe.total! <= 0) {
-        throw const DownloadFailure('DOWNLOAD_FAILED', '服务器没有返回文件大小');
+    void settleError(Object error, StackTrace stack) {
+      if (settled) return;
+      settled = true;
+      hedgeTimer?.cancel();
+      for (final client in clients) {
+        client.close(force: true);
       }
-      final total = probe.total!;
-
-      final parts = probe.supportsRanges && request.connections > 1
-          ? math.min(
-              request.connections,
-              math.max(1, (total / request.chunkMinBytes).ceil()),
-            )
-          : 1;
-
-      if (parts > 1) {
-        await _downloadChunks(
-          client,
-          url,
-          request,
-          total,
-          parts,
-          onProgress: onProgress,
-          cancel: cancel,
-        );
-      } else {
-        await _downloadSingle(
-          client,
-          url,
-          request,
-          total,
-          supportsRanges: probe.supportsRanges,
-          onProgress: onProgress,
-          cancel: cancel,
-        );
-      }
-
-      final actual = await target.length();
-      if (request.expectedSize != null && actual != request.expectedSize) {
-        throw DownloadFailure(
-          'DOWNLOAD_FAILED',
-          '文件大小不符：期望 ${request.expectedSize} 字节，实际 $actual 字节',
-        );
-      }
-      return DownloadResult(path: target.path, bytes: actual);
-    } finally {
-      client.close(force: true);
+      completer.completeError(error, stack);
     }
+
+    late void Function(int index) start;
+    late void Function(Object error, StackTrace stack) fail;
+
+    start = (int index) {
+      if (settled || index >= urls.length) return;
+      next = index + 1;
+      pending += 1;
+      final client = HttpClient()..connectionTimeout = connectionTimeout;
+      clients.add(client);
+      _probe(client, urls[index], headers).then<void>(
+        (probe) {
+          if (settled) {
+            client.close(force: true);
+            return;
+          }
+          if (probe.total == null || probe.total! <= 0) {
+            client.close(force: true);
+            fail(
+              const DownloadFailure('DOWNLOAD_FAILED', '服务器没有返回文件大小'),
+              StackTrace.current,
+            );
+            return;
+          }
+          settled = true;
+          hedgeTimer?.cancel();
+          for (final other in clients) {
+            if (!identical(other, client)) other.close(force: true);
+          }
+          completer.complete(
+            _ProbedUrl(url: urls[index], probe: probe, client: client),
+          );
+        },
+        onError: (Object error, StackTrace stack) {
+          client.close(force: true);
+          fail(error, stack);
+        },
+      );
+      hedgeTimer?.cancel();
+      if (next < urls.length && !settled) {
+        hedgeTimer = Timer(hedgeDelay, () {
+          if (!settled) start(next);
+        });
+      }
+    };
+
+    fail = (Object error, StackTrace stack) {
+      if (settled) return;
+      pending -= 1;
+      lastError = error;
+      lastStack = stack;
+      if (next < urls.length) {
+        // 已经明确失败就不用等待 hedgeDelay，立即尝试下一个候选地址。
+        hedgeTimer?.cancel();
+        start(next);
+      } else if (pending == 0) {
+        settleError(
+          lastError ?? const DownloadFailure('DOWNLOAD_FAILED', '下载失败'),
+          lastStack ?? stack,
+        );
+      }
+    };
+
+    if (cancel != null) {
+      unawaited(
+        cancel.whenStopped.then((_) {
+          if (settled) return;
+          settled = true;
+          hedgeTimer?.cancel();
+          for (final client in clients) {
+            client.close(force: true);
+          }
+          completer.completeError(CanceledException(paused: cancel.isPaused));
+        }),
+      );
+    }
+
+    start(0);
+    return completer.future;
   }
 
   Future<_Probe> _probe(
@@ -120,7 +205,7 @@ class IoDownloader implements Downloader {
     final request = await client.getUrl(Uri.parse(url));
     headers.forEach(request.headers.set);
     request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
-    final response = await request.close().timeout(const Duration(seconds: 20));
+    final response = await request.close().timeout(probeTimeout);
 
     final range = response.headers.value(HttpHeaders.contentRangeHeader);
     final total = _totalFromContentRange(range) ?? response.contentLength;
@@ -133,6 +218,59 @@ class IoDownloader implements Downloader {
     // 丢弃探测响应体（最多 1 字节；有些 CDN 会忽略 Range）
     await response.listen(null).cancel();
     return _Probe(total: total, supportsRanges: supportsRanges);
+  }
+
+  Future<DownloadResult> _downloadFrom(
+    _ProbedUrl probed,
+    DownloadRequest request, {
+    DownloadProgress? onProgress,
+    CancelToken? cancel,
+  }) async {
+    final target = File(request.targetPath);
+    await target.parent.create(recursive: true);
+
+    final client = probed.client;
+    final url = probed.url;
+    final probe = probed.probe;
+    final total = probe.total!;
+
+    final parts = probe.supportsRanges && request.connections > 1
+        ? math.min(
+            request.connections,
+            math.max(1, (total / request.chunkMinBytes).ceil()),
+          )
+        : 1;
+
+    if (parts > 1) {
+      await _downloadChunks(
+        client,
+        url,
+        request,
+        total,
+        parts,
+        onProgress: onProgress,
+        cancel: cancel,
+      );
+    } else {
+      await _downloadSingle(
+        client,
+        url,
+        request,
+        total,
+        supportsRanges: probe.supportsRanges,
+        onProgress: onProgress,
+        cancel: cancel,
+      );
+    }
+
+    final actual = await target.length();
+    if (request.expectedSize != null && actual != request.expectedSize) {
+      throw DownloadFailure(
+        'DOWNLOAD_FAILED',
+        '文件大小不符：期望 ${request.expectedSize} 字节，实际 $actual 字节',
+      );
+    }
+    return DownloadResult(path: target.path, bytes: actual);
   }
 
   Future<void> _downloadChunks(
@@ -219,9 +357,7 @@ class IoDownloader implements Downloader {
             HttpHeaders.rangeHeader,
             'bytes=${start + offset}-$end',
           );
-          final response = await request2.close().timeout(
-            const Duration(seconds: 30),
-          );
+          final response = await request2.close().timeout(chunkTimeout);
           if (response.statusCode != HttpStatus.partialContent) {
             await response.drain();
             throw const DownloadFailure('DOWNLOAD_FAILED', '分块请求失败：服务器未返回 206');
@@ -297,9 +433,7 @@ class IoDownloader implements Downloader {
     if (start > 0) {
       httpRequest.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-');
     }
-    final response = await httpRequest.close().timeout(
-      const Duration(seconds: 30),
-    );
+    final response = await httpRequest.close().timeout(chunkTimeout);
 
     final append =
         start > 0 && response.statusCode == HttpStatus.partialContent;
@@ -338,6 +472,18 @@ class IoDownloader implements Downloader {
     final tmp = File('$targetPath.tmp');
     if (await tmp.exists()) await tmp.delete();
   }
+}
+
+class _ProbedUrl {
+  const _ProbedUrl({
+    required this.url,
+    required this.probe,
+    required this.client,
+  });
+
+  final String url;
+  final _Probe probe;
+  final HttpClient client;
 }
 
 class _Probe {

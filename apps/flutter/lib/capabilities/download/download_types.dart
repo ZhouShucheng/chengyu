@@ -18,7 +18,7 @@ class DownloadRequest {
   final String targetPath;
   final Map<String, String> headers;
 
-  /// 主地址失败时按顺序重试。
+  /// 主地址失败或迟迟无响应时，下载器会错峰探测备用地址并优先使用可用地址。
   final List<String> backupUrls;
   final int? expectedSize;
 

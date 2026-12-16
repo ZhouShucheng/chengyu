@@ -101,6 +101,35 @@ void main() {
     expect(task.completedIndices, {0, 1});
   });
 
+  test('DASH 合流完成前进度不会提前到 100%', () async {
+    final merger = _FakeMerger();
+    final runner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = MediaTask(
+      id: 't-progress',
+      plan: _mergePlan(),
+      selectedIndices: {0, 1},
+      createdAt: DateTime.now(),
+    );
+    var mergeAtProgress = -1.0;
+    merger.onMerge = () => mergeAtProgress = task.progress;
+    final updates = <double>[];
+    await runner.run(
+      task,
+      cancel: task.cancel,
+      onUpdate: () => updates.add(task.progress),
+    );
+
+    expect(merger.merges, hasLength(1));
+    expect(mergeAtProgress, lessThan(1));
+    expect(updates.last, 1);
+    // 下载完成（进度到合流前）不应出现 100%。
+    expect(updates.where((value) => value >= 1), hasLength(1));
+  });
+
   test('合流失败时保留两条独立流并记警告', () async {
     final merger = _FakeMerger(failMerge: true);
     final runner = DefaultMediaTaskRunner(
@@ -420,6 +449,7 @@ class _FakeMerger implements MediaMerger {
   final bool failMerge;
   final List<String> extracts = [];
   final List<String> merges = [];
+  void Function()? onMerge;
 
   @override
   Future<void> extractAudio({
@@ -433,6 +463,7 @@ class _FakeMerger implements MediaMerger {
     required String audio,
     required String output,
   }) async {
+    onMerge?.call();
     if (failMerge) throw const MergeFailure('FFMPEG_FAILED', 'boom');
     merges.add(output);
   }

@@ -226,6 +226,42 @@ void main() {
     expect(backupHits, 0);
   });
 
+  test('主地址卡住时不等待超时，错峰探测后立即从备用地址下载', () async {
+    final hangServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    hangServer.listen((request) {
+      // 收到请求后故意不返回响应头，模拟 TLS 握手 / 连接卡死。
+    });
+    final target = '${temp.path}/slow-primary.mp4';
+    try {
+      final watch = Stopwatch()..start();
+      final result =
+          await const IoDownloader(
+            hedgeDelay: Duration(milliseconds: 100),
+            connectionTimeout: Duration(seconds: 2),
+            probeTimeout: Duration(seconds: 2),
+          ).download(
+            DownloadRequest(
+              url: 'http://127.0.0.1:${hangServer.port}/hang',
+              backupUrls: ['http://127.0.0.1:${server.port}/video'],
+              targetPath: target,
+              expectedSize: payload.length,
+              connections: 1,
+              chunkMinBytes: 64 * 1024,
+            ),
+          );
+
+      expect(result.bytes, payload.length);
+      expect(await File(target).readAsBytes(), payload);
+      expect(
+        watch.elapsedMilliseconds,
+        lessThan(1500),
+        reason: '主地址卡住时应在 hedgeDelay 后直接使用备用地址',
+      );
+    } finally {
+      await hangServer.close(force: true);
+    }
+  });
+
   test('所有地址都网络异常时抛出 DownloadFailure', () async {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final deadPort = probe.port;
