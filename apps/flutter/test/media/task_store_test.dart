@@ -261,7 +261,7 @@ void main() {
       files: 2,
       bytes: 2048,
     );
-    await sink.save([entry]);
+    await sink.add(entry);
 
     final loaded = await sink.load();
     expect(loaded, hasLength(1));
@@ -353,14 +353,25 @@ class _FakeRunner implements MediaTaskRunner {
 }
 
 class _MemorySink implements MediaHistorySink {
-  List<MediaHistoryEntry> entries = const [];
+  List<MediaHistoryEntry> entries = [];
 
   @override
-  Future<List<MediaHistoryEntry>> load() async => entries;
+  Future<List<MediaHistoryEntry>> load({
+    int offset = 0,
+    int limit = MediaTaskStore.pageSize,
+  }) async {
+    if (offset < 0 || limit <= 0 || offset >= entries.length) return const [];
+    final end = offset + limit < entries.length
+        ? offset + limit
+        : entries.length;
+    return entries.sublist(offset, end);
+  }
 
   @override
-  Future<void> save(List<MediaHistoryEntry> value) async =>
-      entries = [...value];
+  Future<void> add(MediaHistoryEntry entry) async => entries.insert(0, entry);
+
+  @override
+  Future<void> clear() async => entries = [];
 }
 
 class _MemoryFiles implements AppFiles {

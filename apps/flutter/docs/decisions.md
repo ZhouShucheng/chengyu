@@ -443,3 +443,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 客户端不再依赖 JS 引擎与异步桥，APK 去掉 `flutter_js` 原生库与约 106 KB parse bundle 资源，解析 bug 可以用 `flutter test` 直接复现
 - 解析实现变为 TypeScript（服务端）+ Dart（客户端）两份，需要固定样本与测试防漂移；新增平台或平台改版要同步两边
 - `apps/flutter/docs/plan.md`、`architecture.md`、`capabilities.md`、`testing.md` 与仓库/子项目 `AGENTS.md` 同步更新
+
+## ADR-0029 解析 / 下载历史迁移到本地 SQLite
+
+**背景**：解析历史与下载历史原本各自写入 `<support>/parse-history.json` / `media-history.json`，每次变更整份重写且最多保留 50 条；后续还要增加音乐下载、记账等会持续增长并需要筛选、汇总、分页的结构化数据，JSON 全量读写与固定条数上限不再合适。
+
+**决定**：
+
+- 新增平台能力 `LocalDatabase`（`lib/capabilities/storage/`），Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/toolbox.db`；Web 没有本地 SQLite，工厂返回 null 并退回原 JSON sink
+- 表结构由 `PRAGMA user_version` 管理；当前 schema v1 建 `parse_history`（`input` 主键 + 索引）、`media_history`（自增 id + 索引）
+- 首次建库在事务内导入旧版 `parse-history.json` / `media-history.json`（保留字段与顺序），旧 JSON 留作备份但不删除；版本号只升一次，清空历史后重启也不会重新导入
+- 移除 50 条硬限制：两个 store 每次读取 50 条，列表底部「加载更多」按 offset 继续取；解析历史按 input 去重后置顶，下载历史追加在前
+- 数据库后续操作失败或不可用时，解析 / 下载历史 sink 继续使用 JSON 文件兜底；设置、主题、书签、账号与 `tasks.json` 仍保持 JSON，凭据继续走 Keystore / Keychain vault
+- `sqflite_common_ffi` 仅作 `dev_dependencies` 在宿主机单测中跑真实 SQLite；记账 / 音乐等新功能后续在同一数据库按功能建表
+
+**后果**：解析 / 下载历史可无限保留并分页查看，旧数据首次启动自动迁移且不丢失；APK 增加 `sqflite` 插件（使用系统 SQLite，不打包额外 native 库）；Web 端仍为无持久化的会话行为，待 Phase 7 处理。

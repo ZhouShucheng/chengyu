@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
@@ -137,6 +139,19 @@ class _TasksPageState extends State<TasksPage> {
                                 ],
                               ),
                             ),
+                            if (store.hasMoreHistory) ...[
+                              SizedBox(height: t.metrics.md),
+                              Align(
+                                alignment: Alignment.center,
+                                child: PixelButton(
+                                  label: '加载更多',
+                                  onTap: store.loadingMoreHistory
+                                      ? null
+                                      : () =>
+                                            unawaited(store.loadMoreHistory()),
+                                ),
+                              ),
+                            ],
                           ],
                           context.uiSlots.buildColumn(
                             context,

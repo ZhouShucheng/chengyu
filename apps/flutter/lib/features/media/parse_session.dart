@@ -63,11 +63,20 @@ class ParseHistoryEntry {
 }
 
 abstract interface class ParseHistorySink {
-  Future<List<ParseHistoryEntry>> load();
-  Future<void> save(List<ParseHistoryEntry> entries);
+  /// 按时间倒序分页读取。
+  Future<List<ParseHistoryEntry>> load({
+    int offset = 0,
+    int limit = ParseHistoryStore.pageSize,
+  });
+
+  Future<void> upsert(ParseHistoryEntry entry);
+  Future<void> delete(String input);
+  Future<void> clear();
 }
 
 /// `<support>/parse-history.json`。分享链接只留在本机，用于重新解析。
+///
+/// 没有 SQLite 的平台与数据库不可用时继续用 JSON。
 class JsonParseHistorySink implements ParseHistorySink {
   JsonParseHistorySink(this.files);
 
@@ -77,27 +86,25 @@ class JsonParseHistorySink implements ParseHistorySink {
   Future<String> _filePath() async =>
       _path ??= '${await files.supportDir()}/parse-history.json';
 
-  @override
-  Future<List<ParseHistoryEntry>> load() async {
+  Future<List<ParseHistoryEntry>> _loadAll() async {
     try {
       final text = await files.readText(await _filePath());
-      if (text == null || text.isEmpty) return const [];
+      if (text == null || text.isEmpty) return [];
       final decoded = jsonDecode(text);
       final raw = decoded is Map ? decoded['entries'] : decoded;
-      if (raw is! List) return const [];
+      if (raw is! List) return [];
       return raw
           .whereType<Map>()
           .map(
             (item) => ParseHistoryEntry.fromJson(item.cast<String, dynamic>()),
           )
-          .toList(growable: false);
+          .toList();
     } catch (_) {
-      return const [];
+      return [];
     }
   }
 
-  @override
-  Future<void> save(List<ParseHistoryEntry> entries) async {
+  Future<void> _saveAll(List<ParseHistoryEntry> entries) async {
     try {
       await files.writeText(
         await _filePath(),
@@ -110,44 +117,104 @@ class JsonParseHistorySink implements ParseHistorySink {
       // 历史写失败不影响解析
     }
   }
+
+  @override
+  Future<List<ParseHistoryEntry>> load({
+    int offset = 0,
+    int limit = ParseHistoryStore.pageSize,
+  }) async {
+    final all = await _loadAll();
+    if (offset < 0 || limit <= 0 || offset >= all.length) return const [];
+    final end = offset + limit < all.length ? offset + limit : all.length;
+    return all.sublist(offset, end);
+  }
+
+  @override
+  Future<void> upsert(ParseHistoryEntry entry) async {
+    final all = await _loadAll();
+    all.removeWhere((item) => item.input == entry.input);
+    all.insert(0, entry);
+    await _saveAll(all);
+  }
+
+  @override
+  Future<void> delete(String input) async {
+    final all = await _loadAll();
+    all.removeWhere((item) => item.input == input);
+    await _saveAll(all);
+  }
+
+  @override
+  Future<void> clear() => _saveAll([]);
 }
 
 class ParseHistoryStore extends ChangeNotifier {
   ParseHistoryStore(this.sink);
 
-  static const limit = 50;
+  /// 每次从存储读取的条数；列表底部「加载更多」再取下一页。
+  static const pageSize = 50;
 
   final ParseHistorySink sink;
   final List<ParseHistoryEntry> entries = [];
+  bool _hasMore = false;
+  bool _loadingMore = false;
   bool _disposed = false;
 
+  bool get hasMore => _hasMore;
+  bool get loadingMore => _loadingMore;
+
   Future<void> init() async {
-    final loaded = await sink.load();
-    if (_disposed) return;
-    if (entries.isEmpty) {
-      entries.addAll(loaded.take(limit));
-      notifyListeners();
+    try {
+      final loaded = await sink.load(offset: 0, limit: pageSize + 1);
+      if (_disposed) return;
+      if (entries.isEmpty) {
+        _hasMore = loaded.length > pageSize;
+        entries.addAll(loaded.take(pageSize));
+        notifyListeners();
+      }
+    } catch (_) {
+      // 读取失败时保持空列表
+    }
+  }
+
+  Future<void> loadMore() async {
+    if (_disposed || _loadingMore || !_hasMore) return;
+    _loadingMore = true;
+    notifyListeners();
+    try {
+      final loaded = await sink.load(
+        offset: entries.length,
+        limit: pageSize + 1,
+      );
+      if (_disposed) return;
+      _hasMore = loaded.length > pageSize;
+      entries.addAll(loaded.take(pageSize));
+    } catch (_) {
+      // 保留已加载的条目，下次可以重试
+    } finally {
+      _loadingMore = false;
+      if (!_disposed) notifyListeners();
     }
   }
 
   void upsert(ParseHistoryEntry entry) {
     entries.removeWhere((item) => item.input == entry.input);
     entries.insert(0, entry);
-    if (entries.length > limit) entries.removeRange(limit, entries.length);
     notifyListeners();
-    unawaited(sink.save(List<ParseHistoryEntry>.unmodifiable(entries)));
+    unawaited(sink.upsert(entry));
   }
 
   void remove(String input) {
     entries.removeWhere((item) => item.input == input);
     notifyListeners();
-    unawaited(sink.save(List<ParseHistoryEntry>.unmodifiable(entries)));
+    unawaited(sink.delete(input));
   }
 
   void clear() {
     entries.clear();
+    _hasMore = false;
     notifyListeners();
-    unawaited(sink.save(const []));
+    unawaited(sink.clear());
   }
 
   @override

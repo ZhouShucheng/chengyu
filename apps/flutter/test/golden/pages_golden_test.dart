@@ -411,18 +411,33 @@ class _NoopRunner implements MediaTaskRunner {
 
 class _NullMediaHistory implements MediaHistorySink {
   @override
-  Future<List<MediaHistoryEntry>> load() async => const [];
+  Future<List<MediaHistoryEntry>> load({
+    int offset = 0,
+    int limit = MediaTaskStore.pageSize,
+  }) async => const [];
 
   @override
-  Future<void> save(List<MediaHistoryEntry> entries) async {}
+  Future<void> add(MediaHistoryEntry entry) async {}
+
+  @override
+  Future<void> clear() async {}
 }
 
 class _NullParseHistory implements ParseHistorySink {
   @override
-  Future<List<ParseHistoryEntry>> load() async => const [];
+  Future<List<ParseHistoryEntry>> load({
+    int offset = 0,
+    int limit = ParseHistoryStore.pageSize,
+  }) async => const [];
 
   @override
-  Future<void> save(List<ParseHistoryEntry> entries) async {}
+  Future<void> upsert(ParseHistoryEntry entry) async {}
+
+  @override
+  Future<void> delete(String input) async {}
+
+  @override
+  Future<void> clear() async {}
 }
 
 class _GoldenFiles implements AppFiles, BinaryAppFiles {

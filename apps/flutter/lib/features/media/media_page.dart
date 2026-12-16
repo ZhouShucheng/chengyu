@@ -9,6 +9,7 @@ import '../../capabilities/parse/parse_engine.dart';
 import '../../capabilities/vault/vault.dart';
 import '../../core/media/plan.dart';
 import '../../ui/ui.dart';
+import 'history_storage.dart';
 import 'media_format.dart';
 import 'media_result_card.dart';
 import 'parse_history_page.dart';
@@ -64,10 +65,11 @@ class _MediaPageState extends State<MediaPage> {
     _engine = createParseEngine(
       hostProvider: () => _settings.settings.hostConfig(),
     );
-    _parseHistory = ParseHistoryStore(JsonParseHistorySink(_files))..init();
+    final history = createMediaHistorySinks(_files);
+    _parseHistory = ParseHistoryStore(history.parse)..init();
     _tasks = MediaTaskStore(
       runner: DefaultMediaTaskRunner(files: _files, storage: _storage),
-      history: JsonMediaHistorySink(_files),
+      history: history.media,
       sink: JsonMediaTaskSink(_files),
       storage: _storage,
       downloadFolder: () => _settings.settings.downloadFolder,

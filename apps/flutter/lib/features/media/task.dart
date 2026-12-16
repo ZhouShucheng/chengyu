@@ -189,11 +189,19 @@ class MediaHistoryEntry {
 }
 
 abstract interface class MediaHistorySink {
-  Future<List<MediaHistoryEntry>> load();
-  Future<void> save(List<MediaHistoryEntry> entries);
+  /// 按最新在前分页读取。
+  Future<List<MediaHistoryEntry>> load({
+    int offset = 0,
+    int limit = MediaTaskStore.pageSize,
+  });
+
+  Future<void> add(MediaHistoryEntry entry);
+  Future<void> clear();
 }
 
 /// JSON 落盘：`<support>/media-history.json`，只记标题、平台、大小，不记分享链接。
+///
+/// 没有 SQLite 的平台与数据库不可用时继续用 JSON。
 class JsonMediaHistorySink implements MediaHistorySink {
   JsonMediaHistorySink(this.files);
 
@@ -203,27 +211,25 @@ class JsonMediaHistorySink implements MediaHistorySink {
   Future<String> _filePath() async =>
       _path ??= '${await files.supportDir()}/media-history.json';
 
-  @override
-  Future<List<MediaHistoryEntry>> load() async {
+  Future<List<MediaHistoryEntry>> _loadAll() async {
     try {
       final text = await files.readText(await _filePath());
-      if (text == null || text.isEmpty) return const [];
+      if (text == null || text.isEmpty) return [];
       final decoded = jsonDecode(text);
       final raw = decoded is Map ? decoded['entries'] : decoded;
-      if (raw is! List) return const [];
+      if (raw is! List) return [];
       return raw
           .whereType<Map>()
           .map(
             (item) => MediaHistoryEntry.fromJson(item.cast<String, dynamic>()),
           )
-          .toList(growable: false);
+          .toList();
     } catch (_) {
-      return const [];
+      return [];
     }
   }
 
-  @override
-  Future<void> save(List<MediaHistoryEntry> entries) async {
+  Future<void> _saveAll(List<MediaHistoryEntry> entries) async {
     try {
       await files.writeText(
         await _filePath(),
@@ -236,6 +242,27 @@ class JsonMediaHistorySink implements MediaHistorySink {
       // 历史写失败不影响当前任务
     }
   }
+
+  @override
+  Future<List<MediaHistoryEntry>> load({
+    int offset = 0,
+    int limit = MediaTaskStore.pageSize,
+  }) async {
+    final all = await _loadAll();
+    if (offset < 0 || limit <= 0 || offset >= all.length) return const [];
+    final end = offset + limit < all.length ? offset + limit : all.length;
+    return all.sublist(offset, end);
+  }
+
+  @override
+  Future<void> add(MediaHistoryEntry entry) async {
+    final all = await _loadAll();
+    all.insert(0, entry);
+    await _saveAll(all);
+  }
+
+  @override
+  Future<void> clear() => _saveAll([]);
 }
 
 /// 并发固定为 1 的任务队列；支持暂停 / 恢复 / 取消、落盘与通知。
@@ -250,7 +277,8 @@ class MediaTaskStore extends ChangeNotifier {
     this.concurrency = 2,
   });
 
-  static const historyLimit = 50;
+  /// 下载历史每页条数；列表底部「加载更多」继续取下一页。
+  static const pageSize = 50;
 
   final MediaTaskRunner runner;
   final MediaHistorySink history;
@@ -276,20 +304,26 @@ class MediaTaskStore extends ChangeNotifier {
   bool _notifying = false;
   int _lastNotifiedPercent = -1;
   String _notificationTitle = '下载';
+  bool _hasMoreHistory = false;
+  bool _loadingMoreHistory = false;
   Timer? _persistTimer;
 
   int get unfinishedCount =>
       tasks.where((task) => task.active || task.paused).length;
 
+  bool get hasMoreHistory => _hasMoreHistory;
+  bool get loadingMoreHistory => _loadingMoreHistory;
+
   Future<void> init() async {
-    final loadedHistory = await history.load();
+    final loadedHistory = await history.load(offset: 0, limit: pageSize + 1);
     final taskSink = sink;
     final loadedTasks = taskSink == null
         ? const <MediaTask>[]
         : await taskSink.load();
     if (_disposed) return;
     if (entries.isEmpty) {
-      entries.addAll(loadedHistory.take(historyLimit));
+      _hasMoreHistory = loadedHistory.length > pageSize;
+      entries.addAll(loadedHistory.take(pageSize));
     }
     // 重启后把进行中的任务转成暂停：不静默续跑，等用户点「继续」。
     for (final task in loadedTasks) {
@@ -372,8 +406,29 @@ class MediaTaskStore extends ChangeNotifier {
 
   void clearHistory() {
     entries.clear();
+    _hasMoreHistory = false;
     _notify();
-    unawaited(history.save(const []));
+    unawaited(history.clear());
+  }
+
+  Future<void> loadMoreHistory() async {
+    if (_disposed || _loadingMoreHistory || !_hasMoreHistory) return;
+    _loadingMoreHistory = true;
+    _notify();
+    try {
+      final loaded = await history.load(
+        offset: entries.length,
+        limit: pageSize + 1,
+      );
+      if (_disposed) return;
+      _hasMoreHistory = loaded.length > pageSize;
+      entries.addAll(loaded.take(pageSize));
+    } catch (_) {
+      // 保留已加载的历史，下次可以重试
+    } finally {
+      _loadingMoreHistory = false;
+      _notify();
+    }
   }
 
   /// 打开系统「下载」；由任务页的按钮调用。
@@ -553,22 +608,17 @@ class MediaTaskStore extends ChangeNotifier {
   void _record(MediaTask task) {
     if (_disposed || task.phase == TaskPhase.paused) return;
     final plan = task.plan;
-    entries.insert(
-      0,
-      MediaHistoryEntry(
-        title: plan.title.isNotEmpty ? plan.title : task.displayTitle,
-        platform: plan.platform,
-        kind: plan.kind.name,
-        state: task.phase,
-        createdAt: task.createdAt,
-        files: task.files.length,
-        bytes: task.bytes,
-      ),
+    final entry = MediaHistoryEntry(
+      title: plan.title.isNotEmpty ? plan.title : task.displayTitle,
+      platform: plan.platform,
+      kind: plan.kind.name,
+      state: task.phase,
+      createdAt: task.createdAt,
+      files: task.files.length,
+      bytes: task.bytes,
     );
-    if (entries.length > historyLimit) {
-      entries.removeRange(historyLimit, entries.length);
-    }
-    unawaited(history.save(List<MediaHistoryEntry>.unmodifiable(entries)));
+    entries.insert(0, entry);
+    unawaited(history.add(entry));
   }
 
   Future<void> _cleanupOrphanDirs() async {

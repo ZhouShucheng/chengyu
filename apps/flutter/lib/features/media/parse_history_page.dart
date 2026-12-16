@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
@@ -70,7 +72,7 @@ class _ParseHistoryPageState extends State<ParseHistoryPage> {
               PixelPageHeader(
                 title: '解析历史',
                 showBack: true,
-                subtitle: '最近 ${ParseHistoryStore.limit} 条解析记录；点击任意一条回到解析页。',
+                subtitle: '点击任意一条回到解析页。',
                 trailing: display.isEmpty
                     ? null
                     : PixelButton(
@@ -109,6 +111,18 @@ class _ParseHistoryPageState extends State<ParseHistoryPage> {
                         ),
                       ),
               ),
+              if (widget.store.hasMore) ...[
+                SizedBox(height: t.metrics.md),
+                Align(
+                  alignment: Alignment.center,
+                  child: PixelButton(
+                    label: '加载更多',
+                    onTap: widget.store.loadingMore
+                        ? null
+                        : () => unawaited(widget.store.loadMore()),
+                  ),
+                ),
+              ],
             ],
           );
         },

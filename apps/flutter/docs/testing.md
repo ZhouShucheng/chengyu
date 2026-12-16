@@ -12,7 +12,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 339 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 200 个测试。
+当前 `flutter test` 共 356 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
 
 ## 2. Golden 基线
 
@@ -28,6 +28,7 @@
 
 - 下载器与 `IoParseTransport` 单测用本地 `HttpServer`（支持 Range / 重定向 / Set-Cookie），不依赖平台
 - `MediaTaskStore` 单测用假 runner、内存历史与内存任务落盘，覆盖成功 / 失败 / 取消 / 暂停与恢复 / 队列并发 1 / JSON 往返 / 重启后恢复为暂停；清理路径通过 `DownloadStorage` 注入假 iOS 实现
+- 历史 SQLite：`test/media/history_storage_test.dart` 在宿主机用 `sqflite_common_ffi` 校验首次建库导入旧 JSON（字段 / 顺序保留）、跨页查询、更新与清空、重启不重复导入，以及数据库不可用时退回 JSON sink；`test/media/history_store_test.dart` 校验解析 / 下载历史每页 50 条、加载更多、解析去重置顶、删除与清空
 - `DefaultMediaTaskRunner` 单测覆盖选中资源、抽轨跳过、封面、保存失败降级、暂停保留分块、取消清理、>2 项同名文件夹与发布失败回退；也跑在假 iOS 存储与无工作区桩上
 - 设计系统护栏：`test/widgets/design_system_test.dart` 静态扫描 `features` 与
   `ui/motion`、`ui/primitives`、`ui/components`、`ui/slots`（`ui/theme` 除外），禁止写死颜色 /

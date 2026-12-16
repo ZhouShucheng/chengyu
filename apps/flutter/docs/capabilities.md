@@ -10,21 +10,22 @@
 
 Android 的 Phase 2–4 能力已落地；iOS / Web 的「计划」项按 Phase 6 / 7 补。
 
-| 能力            | Android                                            | iOS                                | Web                       | 降级行为                       |
-| --------------- | -------------------------------------------------- | ---------------------------------- | ------------------------- | ------------------------------ |
-| 解析            | 已实现：本地 Dart 解析器                           | 计划：同一份 Dart 解析器           | 计划：同源 `/api/direct`  | Web 解析 Phase 7 才接入        |
-| HTTP            | 已实现：`dart:io HttpClient`                       | 计划：同                           | 计划：编译为 fetch        | 无                             |
-| 后台下载        | 已实现：分块 / 断点 + 前台服务                     | 计划：URLSession 后台              | 不支持                    | 只做前台单流；离开页面即停     |
-| 断点续传        | 已实现                                             | 计划                               | 不支持                    | 隐藏续传入口                   |
-| 合流 / 抽轨     | 已实现：ffmpeg（默认组件）                         | 计划：AVFoundation                 | 不支持                    | 隐藏「下载并合并」，引导新标签 |
-| 保存到相册/下载 | 已实现：公共 Download 直写 / MediaStore 回退       | 计划：App Documents（「文件」App） | 计划：浏览器下载          | 平台原生行为                   |
-| 下载目录选择    | 已实现：系统文件夹选择器，仅 Download 内目录       | 不支持（隐藏按钮）                 | 不支持                    | 保留「恢复默认」               |
-| 通知            | 已实现：前台服务 + 进度 / 完成                     | 计划                               | 不支持                    | 无通知，界面内提示             |
-| 凭据            | 已实现：AndroidKeyStore AES-GCM                    | 计划：Keychain                     | 不提供                    | 提示「凭据仅本机保存」         |
-| 文件选择        | 已实现：SAF（`ACTION_OPEN_DOCUMENT` / 文件夹选择） | 计划：UIDocumentPicker             | 计划：`<input type=file>` | 取消时返回 null                |
-| 账号 / 同步     | 已实现：Bearer + 书签 / Cookie                     | 计划：Bearer                       | 计划：同源 Cookie         | Web 同步在 Phase 7             |
-| 主题包字体      | 主题色板 + 系统 / 内置像素字体                     | 计划                               | 计划                      | 会话内有效                     |
-| 剪贴板          | 已实现                                             | 计划                               | 计划：Clipboard API       | 无                             |
+| 能力            | Android                                             | iOS                                | Web                       | 降级行为                       |
+| --------------- | --------------------------------------------------- | ---------------------------------- | ------------------------- | ------------------------------ |
+| 解析            | 已实现：本地 Dart 解析器                            | 计划：同一份 Dart 解析器           | 计划：同源 `/api/direct`  | Web 解析 Phase 7 才接入        |
+| HTTP            | 已实现：`dart:io HttpClient`                        | 计划：同                           | 计划：编译为 fetch        | 无                             |
+| 后台下载        | 已实现：分块 / 断点 + 前台服务                      | 计划：URLSession 后台              | 不支持                    | 只做前台单流；离开页面即停     |
+| 断点续传        | 已实现                                              | 计划                               | 不支持                    | 隐藏续传入口                   |
+| 合流 / 抽轨     | 已实现：ffmpeg（默认组件）                          | 计划：AVFoundation                 | 不支持                    | 隐藏「下载并合并」，引导新标签 |
+| 保存到相册/下载 | 已实现：公共 Download 直写 / MediaStore 回退        | 计划：App Documents（「文件」App） | 计划：浏览器下载          | 平台原生行为                   |
+| 下载目录选择    | 已实现：系统文件夹选择器，仅 Download 内目录        | 不支持（隐藏按钮）                 | 不支持                    | 保留「恢复默认」               |
+| 通知            | 已实现：前台服务 + 进度 / 完成                      | 计划                               | 不支持                    | 无通知，界面内提示             |
+| 凭据            | 已实现：AndroidKeyStore AES-GCM                     | 计划：Keychain                     | 不提供                    | 提示「凭据仅本机保存」         |
+| 本地 SQLite     | 已实现：sqflite（系统 SQLite），历史库 `toolbox.db` | 计划：sqflite                      | 不提供                    | 历史退回 JSON 存储 / 空列表    |
+| 文件选择        | 已实现：SAF（`ACTION_OPEN_DOCUMENT` / 文件夹选择）  | 计划：UIDocumentPicker             | 计划：`<input type=file>` | 取消时返回 null                |
+| 账号 / 同步     | 已实现：Bearer + 书签 / Cookie                      | 计划：Bearer                       | 计划：同源 Cookie         | Web 同步在 Phase 7             |
+| 主题包字体      | 主题色板 + 系统 / 内置像素字体                      | 计划                               | 计划                      | 会话内有效                     |
+| 剪贴板          | 已实现                                              | 计划                               | 计划：Clipboard API       | 无                             |
 
 ## 2. 接口
 
@@ -105,6 +106,19 @@ abstract interface class AppFiles {
   Future<void> deleteDir(String path);
 }
 
+abstract interface class SqlExecutor {
+  Future<void> execute(String sql, [List<Object?> arguments = const []]);
+  Future<List<Map<String, Object?>>> query(
+    String sql, [
+    List<Object?> arguments = const [],
+  ]);
+}
+
+abstract interface class LocalDatabase implements SqlExecutor {
+  Future<T> transaction<T>(Future<T> Function(SqlExecutor txn) action);
+  Future<void> close();
+}
+
 abstract interface class CoverProbe {
   Future<CoverInfo?> probe(String url, {Map<String, String> headers = const {}});
 }
@@ -132,7 +146,7 @@ abstract interface class ParseStateStore {
 
 `CoverProbe` 在解析完成后异步读封面开头 64 KB：总大小来自 `Content-Range` / `Content-Length`，宽高从 JPEG / PNG / GIF / WebP 文件头解析；失败返回 null，界面只显示已有字段。Web 端图片没有 CORS，使用 stub 不探测。
 
-`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与通用 `createZip`。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `工具箱`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。可选的 `FolderDownloadStorage.publishFolder` 把多个成品放进 `<folder>/<同名文件夹>/`（Android 直写移动，失败或私有工作区时由 `saveFolderToDownloads` 走 MediaStore 回退），不支持的能力层可退回逐个 `publish`。Web 没有应用目录，`prepareWorkspace` 返回 null。
+`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与通用 `createZip`。`LocalDatabase` 是本地 SQLite 能力：Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/toolbox.db`，功能层只写 SQL 并自行用 `PRAGMA user_version` 做迁移；Web 工厂返回 null，解析 / 下载历史退回 JSON sink，设置 / 主题 / 书签 / 账号 / 未完成任务仍用 JSON 文件。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `工具箱`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。可选的 `FolderDownloadStorage.publishFolder` 把多个成品放进 `<folder>/<同名文件夹>/`（Android 直写移动，失败或私有工作区时由 `saveFolderToDownloads` 走 MediaStore 回退），不支持的能力层可退回逐个 `publish`。Web 没有应用目录，`prepareWorkspace` 返回 null。
 
 ## 3. 降级规则
 

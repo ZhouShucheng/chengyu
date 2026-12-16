@@ -114,7 +114,7 @@ Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B
 9. 下载项超过 2 个时（封面算一项）放进下载目录里的同名文件夹（文件夹名与旧 ZIP 主体一致，不含扩展名）；建文件夹或发布失败时退回逐个文件保存
 10. 点按结果卡封面缩略图打开放大预览弹窗，并可从弹窗直接下载封面；长按图文图片打开放大预览弹窗，不改变图片勾选状态
 
-解析历史独立落盘（`parse-history.json`），任务历史落盘（`media-history.json`），互不混用。
+解析历史与下载历史存入本地 SQLite：`<support>/toolbox.db` 的 `parse_history` / `media_history` 表，按时间倒序每页 50 条，列表底部「加载更多」；首次建库导入旧版 `parse-history.json` / `media-history.json`，旧 JSON 保留作备份但不再重复导入；数据库打开失败或 Web（无 SQLite 能力）退回原 JSON sink。任务落盘仍用 `tasks.json`。
 
 ## 4. 状态管理
 
@@ -166,8 +166,9 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 
 ```text
 <appSupport>/              # path_provider 给出的应用目录
-  parse-history.json       # 解析历史：链接 / 标题 / 封面，最多 50 条
-  media-history.json       # 下载历史：标题 / 平台 / 文件数 / 大小，不含分享链接
+  toolbox.db               # 本地 SQLite（sqflite 系统 SQLite）：parse_history / media_history，PRAGMA user_version 管理迁移
+  parse-history.json       # 旧版解析历史（建库后只作备份；数据库不可用 / Web 时回退使用）
+  media-history.json       # 旧版下载历史（同上）
   tasks.json               # 未结束任务：计划 / 选择 / 进度 / .part 检查点
   media-settings.json      # 画质上限、文件名模板、第三方地址、下载目录
   account.json             # 服务地址、邮箱、rev、同步时间（不含 Token / Cookie）
@@ -198,7 +199,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 任务只下载用户选中的资源；解析在 `ParseSession` 里先完成
 - 暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复时换新的 token 并从已完成资源之后继续
 - 进度按「下载资源 + 抽轨 / 合流 + 保存」步骤计，单资源下载内再按字节；合流与保存完成前不会提前到 100%；通知按 1% 节流
-- 终态（成功 / 失败 / 取消）写入 `media-history.json`，最多 50 条
+- 终态（成功 / 失败 / 取消）写入 `toolbox.db` 的 `media_history` 表（最新在前，按 50 条分页）；不再限制 50 条
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点；主地址失败或迟迟无响应时错峰探测备用 CDN 地址并选用先可用的地址（主地址成功前不会访问备用地址）
 - 单文件上限 512 MB（与服务端 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 媒体下载目录保存为存储内的相对文件夹名（默认 `工具箱`），展示路径由 `DownloadStorage.displayPath` 提供；设置页仅在 `supportsFolderPicker` 为 true 时显示「选择文件夹」按钮（存 `media-settings.json` 的 `downloadFolder`）

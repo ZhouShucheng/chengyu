@@ -49,7 +49,7 @@
 - `ThemeTokens`（colors / type / metrics / patterns / motion）已完成；Phase 4 内置浅色、深色（仿 DeepSeek）、像素（深）、像素（浅）四套主题
 - 通用组件：按钮、输入框、面板、复选框、分段控件、背景纹理已落地；弹窗 / Toast / 空状态 / 加载态按页面需要补
 - `lib/capabilities/` 接口与 Android 实现已落地（download / merge / files / parse / probe）；iOS / Web 桩实现按 Phase 6 / 7 补
-- 存储层：JSON 文件读写、目录规划、原子写已完成
+- 存储层：JSON 文件读写、目录规划、原子写已完成；本地 SQLite 能力 `LocalDatabase`（`sqflite`）已接入解析 / 下载历史
 - 主题包模型与 `.tooltheme` 导入 / 导出已在 Phase 4 完成
 
 **退出标准（调整后）**：四个页面可切换；像素主题 golden 通过；`flutter build web` 在 CI 绿。主题改由 Phase 4 验收（最终保留像素深 / 浅两套）。
@@ -62,7 +62,7 @@
 - `MediaMerger` 接口 + ffmpeg 实现（合流 / 抽轨；封面与分辨率用 `MediaMetadataRetriever`）。ffmpeg 保留默认组件，不再逐个裁剪 API
 - 解析结果选择面板：一行式下载项、全选 / 全不选、图片分组选择；超过 2 个下载项放进下载目录里的同名文件夹
 - Android 原生层：保存到 Downloads、前台服务、通知进度与完成通知已完成；通道按 `channels/` 拆分，`PathPolicy` 有 JVM 单测，Dart 通道契约测试已接 CI
-- 历史记录：解析历史、下载历史、进行中 / 暂停任务持久化均已完成
+- 历史记录：解析 / 下载历史已迁到本地 SQLite（`toolbox.db`，首次建库导入旧 JSON，按 50 条分页 +「加载更多」），进行中 / 暂停任务继续用 `tasks.json` 持久化
 
 **Phase 2 已落地**：
 
