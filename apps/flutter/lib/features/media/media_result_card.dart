@@ -136,7 +136,7 @@ class MediaResultCard extends StatelessWidget {
           if (plan.requiresMerge) ...[
             SizedBox(height: t.metrics.sm),
             Text(
-              audioExtraction ? '选中的视频与音频会自动合流为完整视频。' : '当前平台不支持合流，会保存两条独立流。',
+              audioExtraction ? '视频会自动合入音频；音频是额外下载项。' : '当前平台不支持合流，会保存两条独立流。',
               style: t.type.caption.copyWith(color: t.colors.label),
             ),
           ],

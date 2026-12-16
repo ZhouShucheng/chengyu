@@ -11,7 +11,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`） | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                  | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 313 个测试。
+当前 `flutter test` 共 315 个测试。
 
 ## 2. Golden 基线
 
@@ -42,7 +42,7 @@
   非法脚本 / 外部引用 / DOCTYPE 整包拒绝
 - 主题系统层：`test/widgets/material_theme_test.dart` 校验 Material 明暗 /
   ColorScheme 映射、`onAccent` 对比度、状态栏 / 导航栏样式与键盘明暗
-- 下载：分块 `.tmp` 断点续传、取消清理下载器临时文件与任务目录、暂停保留分块且不误切换备用地址、主地址网络异常时回退备用地址、主地址卡住时错峰探测立即改用备用地址且全部失败统一抛 `DownloadFailure`、DASH 合并 / 保存完成前进度不会提前到 100%；`test/media/app_files_download_test.dart` 用临时目录与模拟原生通道校验公共下载子目录准备（默认 / 嵌套 / 根目录）、成品同目录改名不复制、同名自动加 ` (1)`、文件名路径分隔符不逃逸、首次下载前申请 Android 10 旧存储权限、拒绝后同会话不重复弹窗、清理任务隐藏目录 / 启动孤儿目录 / 旧 `.toolbox`、不能直写时回退 `MediaStore` 复制并带子目录；`test/media/task_runner_test.dart` 校验任务按提交时的下载目录在隐藏任务子目录工作并发布；`test/media/task_store_test.dart` 校验下载目录随任务落盘；`test/media/media_settings_test.dart` 与 `settings_page_test.dart` 校验下载目录默认值、自定义、恢复默认与防止路径逃逸
+- 下载：分块 `.tmp` 断点续传、取消清理下载器临时文件与任务目录、暂停保留分块且不误切换备用地址、主地址网络异常时回退备用地址、主地址卡住时错峰探测立即改用备用地址且全部失败统一抛 `DownloadFailure`、只选视频时 DASH 自动临时下载音频并合流、音频单独勾选时额外保存独立文件、DASH 合流 / 保存完成前进度不会提前到 100%；`test/media/app_files_download_test.dart` 用临时目录与模拟原生通道校验公共下载子目录准备（默认 / 嵌套 / 根目录）、成品同目录改名不复制、同名自动加 ` (1)`、文件名路径分隔符不逃逸、首次下载前申请 Android 10 旧存储权限、拒绝后同会话不重复弹窗、清理任务隐藏目录 / 启动孤儿目录 / 旧 `.toolbox`、不能直写时回退 `MediaStore` 复制并带子目录；`test/media/task_runner_test.dart` 校验任务按提交时的下载目录在隐藏任务子目录工作并发布；`test/media/task_store_test.dart` 校验下载目录随任务落盘；`test/media/media_settings_test.dart` 与 `settings_page_test.dart` 校验下载目录默认值、自定义、恢复默认与防止路径逃逸
 - 书签：HTML 嵌套导入、同名合并、重复跳过、导出往返、搜索、移动守卫、回收站恢复 / 过期、显式顺序与自然排序、JSON 往返
 - JSON：格式化 / 压缩 / 键排序 / 行列号 / 未闭合 / 非法转义 / Unicode / 数字校验
 - 主题：切换持久化、导出再导入、内置 id 冲突改为自定义、删除、损坏状态回退；
@@ -62,7 +62,7 @@
 - 主题色 UI：`test/widgets/pixel_color_picker_test.dart` 校验十六进制、拖动取色与对话框返回值；
   `test/media/theme_settings_page_test.dart` 校验默认关闭、预设选择、字体色自动调整、恢复默认与按主题切换
 - 账号：登录、书签 push / pull、冲突方向、Cookie 上传 / 拉取 / 清理、退出不删本机数据
-- `media_format` 单测覆盖一行式下载项、图文音频项、封面复用图片尺寸 / 大小、DASH 默认勾选视频与直给音频、ZIP 阈值
+- `media_format` 单测覆盖一行式下载项、图文音频项、封面复用图片尺寸 / 大小、DASH 默认只勾选视频（音频是额外下载项）、ZIP 阈值
 - `PixelButton` 单测覆盖禁用态（无回调时变暗）
 - `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；`createZip` 单测用临时目录验证归档内容
 - 单测只用固定 HTML / JSON 样本

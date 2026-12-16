@@ -55,8 +55,8 @@ String formatDuration(int? ms) {
       : '${pad(minutes)}:${pad(seconds)}';
 }
 
-/// 默认勾选：视频 / 图片；需要合流的 DASH 计划连同直给音频一起勾选，
-/// 否则只下载视频流会得到没有声音的文件。抽轨音频与封面仍需用户主动选择。
+/// 默认勾选：视频 / 图片。音频是额外下载选项，需要用户主动勾选；
+/// DASH 视频缺少的音轨由下载任务自动临时获取并合入视频，不依赖勾选音频。
 Set<int> defaultSelection(MediaPlan plan) {
   final result = <int>{};
   for (final asset in plan.assets) {
@@ -64,15 +64,6 @@ Set<int> defaultSelection(MediaPlan plan) {
     if (asset.role == MediaAssetRole.video ||
         asset.role == MediaAssetRole.image) {
       result.add(asset.index);
-    }
-  }
-  if (plan.requiresMerge) {
-    for (final asset in plan.assets) {
-      if (asset.role == MediaAssetRole.audio &&
-          asset.downloadUrl != null &&
-          !asset.needsExtract) {
-        result.add(asset.index);
-      }
     }
   }
   return result;

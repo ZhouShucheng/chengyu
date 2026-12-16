@@ -176,7 +176,7 @@ void main() {
     ]);
   });
 
-  test('DASH 默认勾选直给音频，避免合流后的视频没有声音', () {
+  test('DASH 默认只勾选视频，音频是额外下载项', () {
     const plan = MediaPlan(
       platform: 'bilibili',
       kind: MediaPlanKind.video,
@@ -202,7 +202,7 @@ void main() {
         ),
       ],
     );
-    expect(defaultSelection(plan), {0, 1});
+    expect(defaultSelection(plan), {0});
 
     const progressive = MediaPlan(
       platform: 'bilibili',

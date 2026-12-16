@@ -124,7 +124,7 @@ if (!capabilities.downloader.background) {
 ## 4. Web 细节（Phase 7 计划）
 
 - 下载用 Blob + `<a download>`；> 64 MB 直接新标签打开，不进内存
-- 没有合流：B 站 DASH 需要「视频 + 音频」时，只提供两个文件并说明
+- 没有合流：B 站 DASH 只选视频时无法合入音轨，会保存无声视频并提示；音频仍作为独立下载项提供
 - 主题包字体存 OPFS；不可用时降级为会话内 `FontLoader`
 - 浏览器不能直连平台接口（无 CORS），解析走同源 `/api/direct`，不加载本地 Dart 解析器
 - 首屏预算 2 MB gzip，超了就砍功能而不是加包

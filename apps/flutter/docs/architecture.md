@@ -94,7 +94,7 @@ Dart 解析器是 `apps/services/media-resolver` 三个平台解析语义的 Dar
 3. 下载项每项一行（`视频 · 1080p · 4.8 MB`、`封面 · 1696×2560 · 600 KB`）；「已选 n 项 / 全选 / 开始下载」在第一个下载项之前
 4. 封面尺寸 / 大小不在 MediaPlan 里：解析完成后 `CoverProbe` 只读图片开头 64 KB，从 `Content-Range` / `Content-Length` 和文件头拿到大小与宽高
 5. 「全选」控制所有可下载项（含封面），全部选中后变为「全不选」；图片分组的勾选框单独控制全选 / 全不选
-6. 视频 / 图文 / 实况都可以有音频项；抽轨音频只在 ffmpeg 可用时可勾选
+6. 视频 / 图文 / 实况都可以有音频项；音频是额外下载选项，默认不勾选，抽轨音频只在 ffmpeg 可用时可勾选。B 站 DASH 只选视频时，任务会自动临时下载音频并合入视频；勾选音频则额外保存独立音频文件
 7. `MediaTaskStore.submit(plan, selectedIndices, cover:)` 创建下载任务，队列并发按设置
 8. 任务支持暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复换新的 token 并从已完成资源之后继续
 9. 下载项超过 2 个时（封面算一项）打包成一个 ZIP，ZIP 内文件直接存储、不再压缩；打包失败退回逐个保存
@@ -192,7 +192,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 取消任务会删除整个 `<工作目录>/<taskId>/`（`.part` / `.parts` / `.tmp` / 抽轨产物）；已经成功改名到系统「下载」的完整文件保留，不删用户可见成果
 - 暂停不删除任务目录，下次继续从 `.part` / `.tmp` 断点恢复；取消暂停任务同样立即清理目录
 - 多图结果在图块上按显示尺寸解码（`cacheWidth`），图片不会占满 image cache；任务进度也不再触发解析页整页重建
-- 抽轨 / 合流通过 `nativeLibraryDir/libffmpeg.so` 执行；失败时保留独立流并记警告
+- 抽轨 / 合流通过 `nativeLibraryDir/libffmpeg.so` 执行；B 站 DASH 无论是否勾选音频，选中的视频都会自动合入音轨（未勾选音频时临时下载后合流，不额外输出音频文件）；失败时保留独立流并记警告
 - ffmpeg 构建保留默认组件（编解码 / 滤镜 / 解析器 / 容器），只关网络与采集层
 - 通知：`toolbox/notify` → Android `DownloadService` 前台服务；进度按 2% 节流，完成 / 暂停 / 失败都有通知；单色小图标，颜色取主题强调色
 - 任务落盘：`tasks.json` 只保存进行中 / 暂停任务；启动时把进行中的任务转成暂停，清理不属于任何任务的临时目录

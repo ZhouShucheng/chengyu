@@ -100,6 +100,25 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
       }
     }
 
+    // DASH 的视频流本身没有音轨：只要选了视频，就自动临时下载对应音频用于合流；
+    // 音频项是否勾选只决定是否额外保存一份独立音频文件。
+    MediaAsset? mergeAudioAsset;
+    if (task.plan.requiresMerge && videos.isNotEmpty) {
+      for (final asset in task.plan.assets) {
+        if (asset.role == MediaAssetRole.audio &&
+            !asset.needsExtract &&
+            asset.downloadUrl != null) {
+          mergeAudioAsset = asset;
+          break;
+        }
+      }
+      if (mergeAudioAsset != null &&
+          !directAudios.any((asset) => asset.index == mergeAudioAsset!.index) &&
+          !extraSources.any((asset) => asset.index == mergeAudioAsset!.index)) {
+        extraSources.add(mergeAudioAsset);
+      }
+    }
+
     final cover = task.selectedCover && !task.coverCompleted
         ? coverAssetFor(task.plan)
         : null;
@@ -130,7 +149,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         task.plan.requiresMerge &&
             _merger.supported &&
             videos.isNotEmpty &&
-            directAudios.isNotEmpty
+            mergeAudioAsset != null
         ? 1
         : 0;
     final total = downloadSteps + mergeSteps + 1;
@@ -233,7 +252,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
       }
 
       final mergedAudio = <int>{};
-      final mergeAudio = directAudios.isEmpty ? null : directAudios.first;
+      final mergeAudio = mergeAudioAsset;
       for (final video in videos) {
         final temp = temps[video.index];
         if (temp == null) continue;
@@ -256,7 +275,6 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
               outputs.add(
                 _Output(
                   index: video.index,
-                  extraIndices: {mergeAudio.index},
                   path: output,
                   fileName: video.fileName,
                   bytes: temp.bytes + audioTemp.bytes,
@@ -287,15 +305,13 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         );
         if (task.plan.requiresMerge && !_merger.supported) {
           _warnOnce(task, '当前平台不支持合流，已保存独立流。');
-        } else if (task.plan.requiresMerge &&
-            mergeAudio == null &&
-            directAudios.isEmpty) {
-          _warnOnce(task, '未选择音频，保存的视频没有音轨。');
+        } else if (task.plan.requiresMerge && mergeAudio == null) {
+          _warnOnce(task, '没有可用音频，保存的视频没有音轨。');
         }
       }
 
       for (final audio in directAudios) {
-        if (mergedAudio.contains(audio.index)) continue;
+        // 音频是独立下载项：即使已合入视频，勾选后仍额外保存一份音频文件。
         final temp = temps[audio.index];
         if (temp == null) continue;
         outputs.add(
@@ -421,7 +437,6 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
       return;
     }
     task.completedIndices.add(output.index);
-    task.completedIndices.addAll(output.extraIndices);
   }
 
   /// 把全部输出写进一个 ZIP 并保存；失败时返回 false，调用方逐个保存。
@@ -450,7 +465,6 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
           continue;
         }
         task.completedIndices.add(output.index);
-        task.completedIndices.addAll(output.extraIndices);
       }
       task.bytes += bytes;
       if (hasCover) task.coverCompleted = true;
@@ -525,11 +539,9 @@ class _Output {
     required this.path,
     required this.fileName,
     required this.bytes,
-    this.extraIndices = const {},
   });
 
   final int index;
-  final Set<int> extraIndices;
   final String path;
   final String fileName;
   final int bytes;

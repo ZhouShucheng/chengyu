@@ -78,7 +78,32 @@ void main() {
     expect(task.completedIndices, {3});
   });
 
-  test('DASH 视频 + 音频合流为一个文件', () async {
+  test('只选视频时 DASH 自动下载音频并合流，视频带声音且不额外保存音频', () async {
+    final merger = _FakeMerger();
+    final downloader = _FakeDownloader();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = MediaTask(
+      id: 't-dash-video-only',
+      plan: _mergePlan(),
+      selectedIndices: {0},
+      createdAt: DateTime.now(),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests, hasLength(2));
+    expect(downloader.requests.last.url, 'https://cdn/audio.m4s');
+    expect(merger.merges, hasLength(1));
+    expect(task.files, ['Download/video.mp4']);
+    expect(task.completedIndices, {0});
+    expect(task.warnings, isEmpty);
+  });
+
+  test('DASH 视频和音频都选时视频合流，音频作为额外文件单独保存', () async {
     final merger = _FakeMerger();
     final downloader = _FakeDownloader();
     final runner = DefaultMediaTaskRunner(
@@ -97,8 +122,32 @@ void main() {
 
     expect(downloader.requests, hasLength(2));
     expect(merger.merges, hasLength(1));
-    expect(task.files, ['Download/video.mp4']);
+    expect(task.files, ['Download/video.mp4', 'Download/audio.m4a']);
     expect(task.completedIndices, {0, 1});
+  });
+
+  test('只选音频时 DASH 直接保存独立音频', () async {
+    final merger = _FakeMerger();
+    final downloader = _FakeDownloader();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = MediaTask(
+      id: 't-audio-only',
+      plan: _mergePlan(),
+      selectedIndices: {1},
+      createdAt: DateTime.now(),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests, hasLength(1));
+    expect(downloader.requests.single.url, 'https://cdn/audio.m4s');
+    expect(merger.merges, isEmpty);
+    expect(task.files, ['Download/audio.m4a']);
+    expect(task.completedIndices, {1});
   });
 
   test('DASH 合流完成前进度不会提前到 100%', () async {
