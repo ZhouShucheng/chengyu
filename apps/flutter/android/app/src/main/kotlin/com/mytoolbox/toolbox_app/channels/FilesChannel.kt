@@ -182,7 +182,11 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
                     if (cursor.moveToFirst()) cursor.getString(0) else null
                 }
                 ?: fileName
-            return "Download/$displayName"
+            return if (folder.isEmpty()) {
+                "Download/$displayName"
+            } else {
+                "Download/$folder/$displayName"
+            }
         } catch (error: Exception) {
             resolver.delete(uri, null, null)
             throw error

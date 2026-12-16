@@ -18,6 +18,8 @@ import 'package:toolbox_app/features/themes/motion_preview_page.dart';
 import 'package:toolbox_app/features/themes/theme_controller.dart';
 import 'package:toolbox_app/ui/ui.dart';
 
+import '../support/fake_ios_files.dart';
+
 void main() {
   Future<
     ({
@@ -27,8 +29,8 @@ void main() {
       AppFiles files,
     })
   >
-  env({bool signedIn = false}) async {
-    final files = _MemoryFiles();
+  env({bool signedIn = false, AppFiles? files}) async {
+    files ??= _MemoryFiles();
     final theme = ThemeController(files: files);
     await theme.init();
     final vault = _FakeVault();
@@ -497,6 +499,22 @@ void main() {
     e.theme.dispose();
   });
 
+  testWidgets('假 iOS 存储：展示「文件」App 路径并隐藏文件夹选择按钮', (tester) async {
+    final e = await env(files: FakeIosFiles());
+    await pumpSettings(tester, e);
+
+    await tester.scrollUntilVisible(find.text('下载目录'), 240);
+    expect(find.text('「文件」App/工具箱/'), findsOneWidget);
+    expect(find.textContaining('Download/'), findsNothing);
+    expect(find.text('选择文件夹'), findsNothing);
+    expect(find.text('恢复默认'), findsOneWidget);
+    expect(find.text('Download/工具箱/'), findsNothing);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
   testWidgets('点解析进入解析子页', (tester) async {
     final e = await env();
     await pumpSettings(tester, e);
@@ -615,12 +633,38 @@ class _FakeVault implements CredentialVault {
   }
 }
 
-class _MemoryFiles implements AppFiles, DownloadFolderPicker {
+class _MemoryFiles implements AppFiles, DownloadStorage {
   final Map<String, String> files = {};
   String? pickedFolder;
 
   @override
-  Future<String?> pickDownloadFolder() async => pickedFolder;
+  bool get supportsFolderPicker => true;
+
+  @override
+  String displayPath(String folder) {
+    final normalized = normalizeDownloadFolder(folder);
+    return normalized.isEmpty ? 'Download/' : 'Download/$normalized/';
+  }
+
+  @override
+  Future<String?> pickFolder() async => pickedFolder;
+
+  @override
+  Future<String?> prepareWorkspace(String folder) async =>
+      '/tmp/settings-page/downloads';
+
+  @override
+  Future<String> publish(
+    String sourcePath,
+    String fileName,
+    String folder,
+  ) async => 'Download/$fileName';
+
+  @override
+  Future<void> cleanupTaskWork(String folder, String taskId) async {}
+
+  @override
+  Future<void> cleanupOrphans(String folder, Set<String> keepIds) async {}
 
   @override
   Future<String> supportDir() async => '/tmp/settings-page';

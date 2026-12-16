@@ -4,24 +4,27 @@
 
 **Android 最低 API 29（Android 10）**：Android 11+ 直接写所选公共下载目录（默认 `Download/工具箱/`）里的隐藏任务子目录 `.tbx-<taskId>/`（FUSE），完成时改名到下载目录；Android 10 首次下载时申请旧存储权限，不可直写时回退 `MediaStore` 复制；下载目录可用系统文件夹选择器改为 Download 内的其他文件夹；通知渠道（26+）天然存在。
 
+媒体下载存储通过平台中立的 `DownloadStorage` 接入：Android 使用公共 Download 直写 / `MediaStore` 回退，iOS 计划使用 App Documents（可暴露到「文件」App），Web 不支持应用内下载。共享层只保存相对文件夹名，不拼接 `Download/...` 路径或写 Android 文案。
+
 ## 1. 矩阵
 
 Android 的 Phase 2–4 能力已落地；iOS / Web 的「计划」项按 Phase 6 / 7 补。
 
-| 能力            | Android                                            | iOS                      | Web                       | 降级行为                       |
-| --------------- | -------------------------------------------------- | ------------------------ | ------------------------- | ------------------------------ |
-| 解析            | 已实现：本地 Dart 解析器                           | 计划：同一份 Dart 解析器 | 计划：同源 `/api/direct`  | Web 解析 Phase 7 才接入        |
-| HTTP            | 已实现：`dart:io HttpClient`                       | 计划：同                 | 计划：编译为 fetch        | 无                             |
-| 后台下载        | 已实现：分块 / 断点 + 前台服务                     | 计划：URLSession 后台    | 不支持                    | 只做前台单流；离开页面即停     |
-| 断点续传        | 已实现                                             | 计划                     | 不支持                    | 隐藏续传入口                   |
-| 合流 / 抽轨     | 已实现：ffmpeg（默认组件）                         | 计划：AVFoundation       | 不支持                    | 隐藏「下载并合并」，引导新标签 |
-| 保存到相册/下载 | 已实现：公共 Download 直写 / MediaStore 回退       | 计划：分享 / 照片库      | 计划：浏览器下载          | 平台原生行为                   |
-| 通知            | 已实现：前台服务 + 进度 / 完成                     | 计划                     | 不支持                    | 无通知，界面内提示             |
-| 凭据            | 已实现：AndroidKeyStore AES-GCM                    | 计划：Keychain           | 不提供                    | 提示「凭据仅本机保存」         |
-| 文件选择        | 已实现：SAF（`ACTION_OPEN_DOCUMENT` / 文件夹选择） | 计划：UIDocumentPicker   | 计划：`<input type=file>` | 取消时返回 null                |
-| 账号 / 同步     | 已实现：Bearer + 书签 / Cookie                     | 计划：Bearer             | 计划：同源 Cookie         | Web 同步在 Phase 7             |
-| 主题包字体      | 主题色板 + 系统 / 内置像素字体                     | 计划                     | 计划                      | 会话内有效                     |
-| 剪贴板          | 已实现                                             | 计划                     | 计划：Clipboard API       | 无                             |
+| 能力            | Android                                            | iOS                                | Web                       | 降级行为                       |
+| --------------- | -------------------------------------------------- | ---------------------------------- | ------------------------- | ------------------------------ |
+| 解析            | 已实现：本地 Dart 解析器                           | 计划：同一份 Dart 解析器           | 计划：同源 `/api/direct`  | Web 解析 Phase 7 才接入        |
+| HTTP            | 已实现：`dart:io HttpClient`                       | 计划：同                           | 计划：编译为 fetch        | 无                             |
+| 后台下载        | 已实现：分块 / 断点 + 前台服务                     | 计划：URLSession 后台              | 不支持                    | 只做前台单流；离开页面即停     |
+| 断点续传        | 已实现                                             | 计划                               | 不支持                    | 隐藏续传入口                   |
+| 合流 / 抽轨     | 已实现：ffmpeg（默认组件）                         | 计划：AVFoundation                 | 不支持                    | 隐藏「下载并合并」，引导新标签 |
+| 保存到相册/下载 | 已实现：公共 Download 直写 / MediaStore 回退       | 计划：App Documents（「文件」App） | 计划：浏览器下载          | 平台原生行为                   |
+| 下载目录选择    | 已实现：系统文件夹选择器，仅 Download 内目录       | 不支持（隐藏按钮）                 | 不支持                    | 保留「恢复默认」               |
+| 通知            | 已实现：前台服务 + 进度 / 完成                     | 计划                               | 不支持                    | 无通知，界面内提示             |
+| 凭据            | 已实现：AndroidKeyStore AES-GCM                    | 计划：Keychain                     | 不提供                    | 提示「凭据仅本机保存」         |
+| 文件选择        | 已实现：SAF（`ACTION_OPEN_DOCUMENT` / 文件夹选择） | 计划：UIDocumentPicker             | 计划：`<input type=file>` | 取消时返回 null                |
+| 账号 / 同步     | 已实现：Bearer + 书签 / Cookie                     | 计划：Bearer                       | 计划：同源 Cookie         | Web 同步在 Phase 7             |
+| 主题包字体      | 主题色板 + 系统 / 内置像素字体                     | 计划                               | 计划                      | 会话内有效                     |
+| 剪贴板          | 已实现                                             | 计划                               | 计划：Clipboard API       | 无                             |
 
 ## 2. 接口
 
@@ -35,6 +38,16 @@ abstract interface class Downloader {
   Future<void> cleanup(String targetPath);
 }
 
+abstract interface class DownloadStorage {
+  bool get supportsFolderPicker;
+  String displayPath(String folder);
+  Future<String?> pickFolder();
+  Future<String?> prepareWorkspace(String folder);
+  Future<String> publish(String sourcePath, String fileName, String folder);
+  Future<void> cleanupTaskWork(String folder, String taskId);
+  Future<void> cleanupOrphans(String folder, Set<String> keepIds);
+}
+
 abstract interface class MediaMerger {
   bool get supported;
   Future<void> merge({
@@ -42,25 +55,39 @@ abstract interface class MediaMerger {
     required String audio,
     required String output,
   });
-  Future<void> extractAudio({
-    required String video,
-    required String output,
-  });
+  Future<void> extractAudio({required String video, required String output});
   Future<String> version();
 }
 
-abstract interface class Notifier {
-  bool get supported;
-  Future<void> showProgress(String id, String title, int percent);
-  Future<void> showDone(String id, String title, String path);
-  Future<void> showFailed(String id, String title, String reason);
-  Future<void> cancel(String id);
+abstract interface class TaskNotifier {
+  Future<void> requestPermission();
+  Future<void> start({
+    required String title,
+    required String text,
+    required double progress,
+    int? color,
+  });
+  Future<void> update({
+    required String title,
+    required String text,
+    required double progress,
+    int? color,
+  });
+  Future<void> finish({
+    required String title,
+    required String text,
+    required bool ok,
+    int? color,
+  });
+  Future<void> stop();
+  Future<void> openDownloads();
 }
 
-abstract interface class Vault {
-  Future<String?> read(String key);
-  Future<void> write(String key, String value);
-  Future<void> delete(String key);
+abstract interface class CredentialVault {
+  bool get supported;
+  Future<Map<String, String>> loadAll();
+  Future<void> save(String platform, String value);
+  Future<void> remove(String platform);
 }
 
 abstract interface class AppFiles {
@@ -68,9 +95,14 @@ abstract interface class AppFiles {
   Future<String> downloadsDir();
   Future<String?> readText(String path);
   Future<void> writeText(String path, String content);
+  Future<void> writeBytes(String path, List<int> bytes);
+  Future<List<int>?> pickFile();
   Future<String> saveToDownloads(String sourcePath, String fileName);
   Future<void> deleteFile(String path);
   Future<void> createZip(String zipPath, Map<String, String> entries);
+  Future<int?> fileSize(String path);
+  Future<List<String>> listSubdirs(String path);
+  Future<void> deleteDir(String path);
 }
 
 abstract interface class CoverProbe {
@@ -100,7 +132,7 @@ abstract interface class ParseStateStore {
 
 `CoverProbe` 在解析完成后异步读封面开头 64 KB：总大小来自 `Content-Range` / `Content-Length`，宽高从 JPEG / PNG / GIF / WebP 文件头解析；失败返回 null，界面只显示已有字段。Web 端图片没有 CORS，使用 stub 不探测。
 
-`AppFiles` 覆盖应用目录、文本原子写、`downloadsDir`（应用私有回退工作目录）、`saveToDownloads` 与 `createZip`（`archive`，条目直接存储）。可选能力 `DirectDownloadsAccess` 负责下载前申请 Android 10 旧存储权限、准备公共下载子目录（默认 `Download/工具箱/`）、同目录改名发布成品（失败回退带 `RELATIVE_PATH` 的 `MediaStore.Downloads` 复制）与清理隐藏任务子目录 `.tbx-<taskId>/`；`DownloadFolderPicker` 通过系统文件夹选择器选择公共 Download 内的子文件夹。Web 没有应用目录，`createZip` 抛 `UnsupportedError`，任务退回逐个文件；SAF 文件选择、相册分类保存与 iOS 实现后续接入，接口不变。
+`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与 `createZip`。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `工具箱`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。Web 没有应用目录，`prepareWorkspace` 返回 null，`createZip` 抛 `UnsupportedError`。
 
 ## 3. 降级规则
 
@@ -138,3 +170,63 @@ if (!capabilities.downloader.background) {
 | 保存文件 | Android 11+ 不需要；Android 10 首次下载时申请 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=29`）；选择下载文件夹走系统选择器，仅支持 Download 内目录 | 不需要（分享） |
 
 权限申请只在**用户触发对应动作**时发起，不在启动时批量弹窗。
+
+## 6. 下载存储行为矩阵
+
+共享层只认识 `DownloadStorage` 与相对文件夹名。各平台实现必须满足下表，业务层（任务队列、任务执行器、设置页）不按平台分支。
+
+| 行为                         | Android（已实现）                                                                                                                                                               | iOS（计划）                                                                       | Web（当前桩）                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------- |
+| 存储根                       | 公共 `Download/`；默认文件夹 `工具箱`                                                                                                                                           | App Documents（通过「文件」App 可见）；默认文件夹 `工具箱`                        | 无应用目录                          |
+| `supportsFolderPicker`       | `true`                                                                                                                                                                          | `false`（设置页隐藏「选择文件夹」按钮）                                           | `false`                             |
+| `displayPath(folder)`        | 根 `Download/`；默认 `Download/工具箱/`；自定义 `Download/<folder>/`                                                                                                            | 根 `「文件」App/`；默认 `「文件」App/工具箱/`                                     | 根 `/`；文件夹 `<folder>/`          |
+| `pickFolder()`               | `toolbox/files.pickDownloadFolder`；只接受 Download 内的 primary 目录，取消返回 null                                                                                            | 返回 null                                                                         | 返回 null                           |
+| `prepareWorkspace(folder)`   | 优先 `Download/<folder>`（Android 11+ FUSE；Android 10 首次申请 `WRITE_EXTERNAL_STORAGE`）；不可直写时回退 `<support>/downloads`                                                | `Documents/<folder>`（空文件夹为 Documents 根）；无权限弹窗                       | 返回 null；任务报 `DOWNLOAD_FAILED` |
+| 任务工作目录                 | `<workspace>/.tbx-<taskId>/`；旧版应用私有 `<support>/downloads/<taskId>/` 仅兼容清理                                                                                           | `<workspace>/.tbx-<taskId>/`                                                      | 无                                  |
+| `publish(...)`               | 工作区在 `Download/<folder>` 时同目录改名并自动加 ` (1)`；否则回退 `toolbox/files.saveToDownloads` 写 `MediaStore.Downloads` 并带 `RELATIVE_PATH`；返回 `Download/...` 展示路径 | 同目录改名到 `Documents/<folder>/<文件名>`，同名加 ` (1)`，返回 `「文件」App/...` | 返回源路径                          |
+| `cleanupTaskWork`            | 删除公共目录与私有目录里的 `.tbx-<taskId>/`，并兼容删除旧私有 `<taskId>/`                                                                                                       | 删除 `Documents/<folder>/.tbx-<taskId>/`                                          | 空操作                              |
+| `cleanupOrphans`             | 清理公共目录隐藏 `.tbx-*`（仅默认文件夹时顺带删旧 `Download/.toolbox/`）与私有目录孤儿（含旧 `<taskId>/`）                                                                      | 清理 Documents 下的孤儿 `.tbx-*`                                                  | 空操作                              |
+| `TaskNotifier.openDownloads` | 打开系统「下载」界面                                                                                                                                                            | no-op                                                                             | no-op                               |
+
+iOS 尚未实现真实存储；`test/support/fake_ios_files.dart` 用 App Documents 根、无文件夹选择器、无公共 Download 直写的假实现，跑任务队列、取消清理、任务执行器与设置页测试，保证共享层不混入 Android 假设。iOS Swift / Dart 实现只需满足同一 `DownloadStorage` 契约，不修改 `features/` 业务。
+
+## 7. 原生通道协议
+
+方法名与参数键在 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量里定义；Dart 侧由 `test/capabilities/native_channel_contract_test.dart` 锁定。Swift 以后实现同名通道时按此表遵守参数名、返回值和错误码（不影响业务层）。
+
+### `toolbox/files`
+
+| 方法                           | 参数                                                  | 返回                                                        | 错误码                                      |
+| ------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------- |
+| `publicDownloadsDir`           | 无                                                    | `String`：公共 Download 绝对路径                            | 无                                          |
+| `requestPublicDownloadsAccess` | 无                                                    | `bool`：是否已获得直写权限                                  | 无（内部异常按失败处理；Android 10 弹权限） |
+| `pickDownloadFolder`           | 无                                                    | `String?`：相对 Download 文件夹（`""` 为根）；取消 `null`   | `BUSY`、`PICK_FAILED`、`UNSUPPORTED_DIR`    |
+| `saveToDownloads`              | `path: String`、`fileName: String`、`folder?: String` | `String`：保存后的展示路径（如 `Download/<folder>/<name>`） | `BAD_ARGS`、`SAVE_FAILED`                   |
+| `pickFile`                     | 无                                                    | `String?`：Base64 文件内容；取消 `null`；上限 32 MB         | `BUSY`、`PICK_FAILED`                       |
+
+### `toolbox/notify`
+
+| 方法                | 参数                                                               | 返回 | 备注 / 错误码                     |
+| ------------------- | ------------------------------------------------------------------ | ---- | --------------------------------- |
+| `requestPermission` | 无                                                                 | 无   | Android 13+ 申请通知权限          |
+| `start`             | `title: String`、`text: String`、`progress: double`、`color?: int` | 无   | 启动前台服务；无错误返回          |
+| `update`            | 同 `start`                                                         | 无   | 更新进行中通知                    |
+| `finish`            | `title: String`、`text: String`、`ok: bool`、`color?: int`         | 无   | 完成 / 失败通知并停止前台服务     |
+| `stop`              | 无                                                                 | 无   | 停止前台服务                      |
+| `openDownloads`     | 无                                                                 | 无   | 打开系统下载界面；iOS / Web no-op |
+
+### `toolbox/vault`
+
+| 方法      | 参数                                | 返回                  | 错误码                                    |
+| --------- | ----------------------------------- | --------------------- | ----------------------------------------- |
+| `loadAll` | 无                                  | `Map<String, String>` | `VAULT_FAILED`（Dart 侧按空处理）         |
+| `save`    | `platform: String`、`value: String` | 无                    | `BAD_ARGS`、`VAULT_FAILED`                |
+| `remove`  | `platform: String`                  | 无                    | `BAD_ARGS`、`VAULT_FAILED`（Dart 侧忽略） |
+
+### `toolbox/ffmpeg`
+
+| 方法  | 参数                 | 返回                          | 错误码                                                                     |
+| ----- | -------------------- | ----------------------------- | -------------------------------------------------------------------------- |
+| `run` | `args: List<String>` | `{code: int, output: String}` | `BAD_ARGS`、`FFMPEG_FAILED`（Dart 映射为 `MergeFailure('FFMPEG_FAILED')`） |
+
+Android 实现还会在 `toolbox/ffmpeg.run` 中拒绝任何参数里指向允许路径（应用私有目录 / 公共 Download 隐藏任务目录）之外的绝对路径；新平台实现必须保留同等边界检查。

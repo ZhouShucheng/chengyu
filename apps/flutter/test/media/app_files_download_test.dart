@@ -45,27 +45,24 @@ void main() {
   test('准备公共下载子目录：默认 / 嵌套 / 根目录', () async {
     mockChannel(publicDir: temp.path);
     final files = createAppFiles();
-    final access = files as DirectDownloadsAccess;
+    final access = files as DownloadStorage;
 
-    expect(await access.prepareDownloadFolder('工具箱'), '${temp.path}/工具箱');
-    expect(
-      await access.prepareDownloadFolder('我的视频/抖音'),
-      '${temp.path}/我的视频/抖音',
-    );
-    expect(await access.prepareDownloadFolder(''), temp.path);
+    expect(await access.prepareWorkspace('工具箱'), '${temp.path}/工具箱');
+    expect(await access.prepareWorkspace('我的视频/抖音'), '${temp.path}/我的视频/抖音');
+    expect(await access.prepareWorkspace(''), temp.path);
     expect(Directory('${temp.path}/我的视频/抖音').existsSync(), isTrue);
   });
 
   test('下载目录里的成品直接改名发布，不再原生复制', () async {
     mockChannel(publicDir: temp.path);
     final files = createAppFiles();
-    final access = files as DirectDownloadsAccess;
-    final work = await access.prepareDownloadFolder('工具箱');
+    final access = files as DownloadStorage;
+    final work = await access.prepareWorkspace('工具箱');
     final source = File('$work/.tbx-t1/0-video.mp4');
     source.parent.createSync(recursive: true);
     source.writeAsStringSync('video-bytes');
 
-    final saved = await access.publishDownload(source.path, '视频.mp4', '工具箱');
+    final saved = await access.publish(source.path, '视频.mp4', '工具箱');
 
     expect(saved, 'Download/工具箱/视频.mp4');
     expect(File('${temp.path}/工具箱/视频.mp4').readAsStringSync(), 'video-bytes');
@@ -79,13 +76,13 @@ void main() {
       ..parent.createSync(recursive: true)
       ..writeAsStringSync('old');
     final files = createAppFiles();
-    final access = files as DirectDownloadsAccess;
-    final work = await access.prepareDownloadFolder('工具箱');
+    final access = files as DownloadStorage;
+    final work = await access.prepareWorkspace('工具箱');
     final source = File('$work/.tbx-t1/0-video.mp4');
     source.parent.createSync(recursive: true);
     source.writeAsStringSync('new');
 
-    final saved = await access.publishDownload(source.path, '视频.mp4', '工具箱');
+    final saved = await access.publish(source.path, '视频.mp4', '工具箱');
 
     expect(saved, 'Download/工具箱/视频 (1).mp4');
     expect(File('${temp.path}/工具箱/视频.mp4').readAsStringSync(), 'old');
@@ -96,13 +93,13 @@ void main() {
   test('成品文件名里的路径分隔符不会逃出下载目录', () async {
     mockChannel(publicDir: temp.path);
     final files = createAppFiles();
-    final access = files as DirectDownloadsAccess;
-    final work = await access.prepareDownloadFolder('工具箱');
+    final access = files as DownloadStorage;
+    final work = await access.prepareWorkspace('工具箱');
     final source = File('$work/.tbx-t1/0-a.mp4');
     source.parent.createSync(recursive: true);
     source.writeAsStringSync('safe');
 
-    final saved = await access.publishDownload(source.path, '../逃逸.mp4', '工具箱');
+    final saved = await access.publish(source.path, '../逃逸.mp4', '工具箱');
 
     expect(saved, 'Download/工具箱/逃逸.mp4');
     expect(File('${temp.path}/工具箱/逃逸.mp4').readAsStringSync(), 'safe');
@@ -112,15 +109,11 @@ void main() {
   test('无法同目录改名时回退到原生 MediaStore 复制并带上子目录', () async {
     mockChannel(publicDir: temp.path);
     final files = createAppFiles();
-    final access = files as DirectDownloadsAccess;
+    final access = files as DownloadStorage;
     final source = File('${temp.path}/private-0-video.mp4')
       ..writeAsStringSync('copy');
 
-    final saved = await access.publishDownload(
-      source.path,
-      'video.mp4',
-      '我的视频',
-    );
+    final saved = await access.publish(source.path, 'video.mp4', '我的视频');
 
     expect(saved, 'Download/我的视频/video.mp4');
     expect(nativeCopies, 1);
@@ -130,7 +123,7 @@ void main() {
   test('清理任务工作目录与启动孤儿目录', () async {
     mockChannel(publicDir: temp.path);
     final files = createAppFiles();
-    final access = files as DirectDownloadsAccess;
+    final access = files as DownloadStorage;
     final root = '${temp.path}/工具箱';
     for (final name in ['.tbx-old', '.tbx-keep']) {
       Directory('$root/$name').createSync(recursive: true);
@@ -144,10 +137,18 @@ void main() {
     expect(Directory('$root/其他目录').existsSync(), isTrue);
 
     Directory('$root/.tbx-old').createSync();
-    await access.cleanupOrphanTaskWork('工具箱', {'keep'});
+    await access.cleanupOrphans('工具箱', {'keep'});
     expect(Directory('$root/.tbx-old').existsSync(), isFalse);
     expect(Directory('$root/其他目录').existsSync(), isTrue);
     expect(legacy.parent.existsSync(), isFalse);
+  });
+
+  test('Android 展示路径由能力层提供，不硬编码在共享层', () async {
+    final storage = createDownloadStorage();
+    expect(storage.supportsFolderPicker, isTrue);
+    expect(storage.displayPath('工具箱'), 'Download/工具箱/');
+    expect(storage.displayPath(''), 'Download/');
+    expect(storage.displayPath('../逃逸'), 'Download/工具箱/');
   });
 
   test('首次下载前申请直写权限，授权后可用', () async {
@@ -164,13 +165,12 @@ void main() {
       return null;
     });
     final files = createAppFiles();
-    final access = files as DirectDownloadsAccess;
+    final access = files as DownloadStorage;
 
-    expect(await access.ensureDirectDownloads(), isTrue);
+    expect(await access.prepareWorkspace('工具箱'), '${temp.path}/工具箱');
     expect(requests, 1);
-    expect(await access.prepareDownloadFolder('工具箱'), '${temp.path}/工具箱');
 
-    expect(await access.ensureDirectDownloads(), isTrue);
+    expect(await access.prepareWorkspace('工具箱'), '${temp.path}/工具箱');
     expect(requests, 1);
   });
 
@@ -186,10 +186,10 @@ void main() {
       return null;
     });
     final files = createAppFiles();
-    final access = files as DirectDownloadsAccess;
+    final access = files as DownloadStorage;
 
-    expect(await access.ensureDirectDownloads(), isFalse);
-    expect(await access.ensureDirectDownloads(), isFalse);
+    expect(await access.prepareWorkspace('工具箱'), isNull);
+    expect(await access.prepareWorkspace('工具箱'), isNull);
     expect(requests, 1);
   });
 }

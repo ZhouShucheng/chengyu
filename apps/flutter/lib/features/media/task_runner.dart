@@ -7,19 +7,32 @@ import '../../core/media/plan.dart';
 import 'media_format.dart';
 import 'task.dart';
 
-/// 生产实现：下载用户选中的资源，必要时抽轨 / 合流，完成后写入系统「下载」。
+/// 生产实现：下载用户选中的资源，必要时抽轨 / 合流，完成后发布到平台的下载存储。
 class DefaultMediaTaskRunner implements MediaTaskRunner {
   DefaultMediaTaskRunner({
     Downloader? downloader,
     AppFiles? files,
+    DownloadStorage? storage,
     MediaMerger? merger,
   }) : _downloader = downloader ?? createDownloader(),
        _files = files ?? createAppFiles(),
+       _storage = _resolveStorage(files, storage),
        _merger = merger ?? createMediaMerger();
 
   final Downloader _downloader;
   final AppFiles _files;
+  final DownloadStorage _storage;
   final MediaMerger _merger;
+
+  static DownloadStorage _resolveStorage(
+    AppFiles? files,
+    DownloadStorage? storage,
+  ) {
+    if (storage != null) return storage;
+    final resolved = files;
+    if (resolved is DownloadStorage) return resolved as DownloadStorage;
+    return createDownloadStorage();
+  }
 
   @override
   bool get supportsAudioExtraction => _merger.supported;
@@ -155,18 +168,16 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     final total = downloadSteps + mergeSteps + 1;
 
     final folder = normalizeDownloadFolder(task.downloadFolder);
-    final storage = _files is DirectDownloadsAccess
-        ? _files as DirectDownloadsAccess
-        : null;
-    String? directTarget;
-    if (storage != null) {
-      // 第一次真正开始下载时再申请直写公共下载目录所需的权限（只有 Android 10 需要）。
-      await storage.ensureDirectDownloads();
-      directTarget = await storage.prepareDownloadFolder(folder);
+    final workspace = await _storage.prepareWorkspace(folder);
+    if (workspace == null) {
+      throw const MediaFailure(
+        code: 'DOWNLOAD_FAILED',
+        message: '当前平台不支持应用内下载，请用浏览器打开',
+        action: FailureAction.none,
+        retryable: false,
+      );
     }
-    final dir = directTarget != null
-        ? '$directTarget/${taskWorkDirName(task.id)}'
-        : '${await _files.downloadsDir()}/${task.id}';
+    final dir = '$workspace/${taskWorkDirName(task.id)}';
     var done = 0;
     var mergeStepDone = false;
     final temps = <int, _TempFile>{};
@@ -490,21 +501,17 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
       return saved;
     } catch (error) {
       // 保存失败时保留工作目录副本，至少文件还在
-      task.warnings.add('保存到系统「下载」失败：$error');
+      task.warnings.add('保存文件失败：$error');
       return path;
     }
   }
 
   Future<String> _publish(MediaTask task, String path, String fileName) async {
-    final files = _files;
-    if (files is DirectDownloadsAccess) {
-      return (files as DirectDownloadsAccess).publishDownload(
-        path,
-        fileName,
-        normalizeDownloadFolder(task.downloadFolder),
-      );
-    }
-    return files.saveToDownloads(path, fileName);
+    return _storage.publish(
+      path,
+      fileName,
+      normalizeDownloadFolder(task.downloadFolder),
+    );
   }
 
   void _warnOnce(MediaTask task, String message) {

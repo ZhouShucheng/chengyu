@@ -34,6 +34,7 @@ class _MediaPageState extends State<MediaPage> {
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
   late final AppFiles _files;
+  late final DownloadStorage _storage;
   late final ParseEngine _engine;
   late final ParseHistoryStore _parseHistory;
   late final MediaTaskStore _tasks;
@@ -51,6 +52,7 @@ class _MediaPageState extends State<MediaPage> {
   void initState() {
     super.initState();
     _files = createAppFiles();
+    _storage = _files as DownloadStorage;
     _ownsSettings = widget.settings == null;
     _settings =
         widget.settings ??
@@ -64,10 +66,10 @@ class _MediaPageState extends State<MediaPage> {
     );
     _parseHistory = ParseHistoryStore(JsonParseHistorySink(_files))..init();
     _tasks = MediaTaskStore(
-      runner: DefaultMediaTaskRunner(files: _files),
+      runner: DefaultMediaTaskRunner(files: _files, storage: _storage),
       history: JsonMediaHistorySink(_files),
       sink: JsonMediaTaskSink(_files),
-      files: _files,
+      storage: _storage,
       downloadFolder: () => _settings.settings.downloadFolder,
       notifier: createTaskNotifier(),
       concurrency: _settings.settings.downloadConcurrency,

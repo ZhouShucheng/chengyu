@@ -26,6 +26,7 @@ class SettingsPage extends StatefulWidget {
     required this.theme,
     required this.account,
     this.files,
+    this.storage,
     this.motionPresets,
     this.active = true,
   });
@@ -34,6 +35,7 @@ class SettingsPage extends StatefulWidget {
   final ThemeController theme;
   final AccountStore account;
   final AppFiles? files;
+  final DownloadStorage? storage;
   final MotionPresetStore? motionPresets;
 
   /// 设置页是否是当前底部标签；切回来时把强调图标重置到第一行。
@@ -45,6 +47,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   late final AppFiles _files;
+  late final DownloadStorage _storage;
   late final MotionPresetStore _motionPresets;
   late final bool _ownsMotionPresets;
   bool _testing = false;
@@ -55,6 +58,11 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _files = widget.files ?? createAppFiles();
+    _storage =
+        widget.storage ??
+        (_files is DownloadStorage
+            ? _files as DownloadStorage
+            : createDownloadStorage());
     _ownsMotionPresets = widget.motionPresets == null;
     _motionPresets = widget.motionPresets ?? MotionPresetStore(files: _files);
     if (_ownsMotionPresets) unawaited(_motionPresets.init());
@@ -127,20 +135,19 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _pickDownloadFolder() async {
-    final files = _files;
-    if (files is! DownloadFolderPicker) return;
+    if (!_storage.supportsFolderPicker) return;
     try {
-      final folder = await (files as DownloadFolderPicker).pickDownloadFolder();
+      final folder = await _storage.pickFolder();
       if (!mounted || folder == null) return;
       await widget.settings.setDownloadFolder(folder);
       if (!mounted) return;
       showPixelToast(
         context,
-        '已保存下载目录：${downloadFolderPath(widget.settings.settings.downloadFolder)}',
+        '已保存下载目录：${_storage.displayPath(widget.settings.settings.downloadFolder)}',
       );
     } on PlatformException catch (error) {
       if (!mounted) return;
-      showPixelToast(context, error.message ?? '只能选择 Download 文件夹内的位置');
+      showPixelToast(context, error.message ?? '无法选择文件夹');
     } catch (_) {
       if (!mounted) return;
       showPixelToast(context, '无法选择文件夹');
@@ -152,7 +159,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     showPixelToast(
       context,
-      '已恢复默认下载目录：${downloadFolderPath(defaultDownloadFolder)}',
+      '已恢复默认下载目录：${_storage.displayPath(defaultDownloadFolder)}',
     );
   }
 
@@ -313,7 +320,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     Text('下载目录', style: t.type.label),
                     SizedBox(height: t.metrics.xs),
                     Text(
-                      downloadFolderPath(folder),
+                      _storage.displayPath(folder),
                       style: t.type.body,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -321,13 +328,13 @@ class _SettingsPageState extends State<SettingsPage> {
                     SizedBox(height: t.metrics.sm),
                     Row(
                       children: [
-                        PixelButton(
-                          label: '选择文件夹',
-                          onTap: _files is DownloadFolderPicker
-                              ? _pickDownloadFolder
-                              : null,
-                        ),
-                        SizedBox(width: t.metrics.sm),
+                        if (_storage.supportsFolderPicker) ...[
+                          PixelButton(
+                            label: '选择文件夹',
+                            onTap: _pickDownloadFolder,
+                          ),
+                          SizedBox(width: t.metrics.sm),
+                        ],
                         PixelButton(
                           label: '恢复默认',
                           onTap: folder == defaultDownloadFolder

@@ -2,9 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/capabilities/download/download_types.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
 import 'package:toolbox_app/capabilities/merge/merge.dart';
+import 'package:toolbox_app/core/media/failure.dart';
 import 'package:toolbox_app/core/media/plan.dart';
 import 'package:toolbox_app/features/media/task.dart';
 import 'package:toolbox_app/features/media/task_runner.dart';
+
+import '../support/fake_ios_files.dart';
 
 void main() {
   test('只下载选中的资源，保存到下载并清理副本', () async {
@@ -246,9 +249,9 @@ void main() {
 
     await runner.run(task, cancel: task.cancel, onUpdate: () {});
 
-    expect(task.files, ['/base/t1/0-video.mp4']);
+    expect(task.files, ['/base/.tbx-t1/0-video.mp4']);
     expect(files.deleted, isEmpty);
-    expect(task.warnings.single, contains('保存到系统「下载」失败'));
+    expect(task.warnings.single, contains('保存文件失败'));
   });
 
   test('暂停时保留分块、不做清理', () async {
@@ -294,7 +297,7 @@ void main() {
       ),
     );
     expect(downloader.cleanups, 1);
-    expect(files.deletedDirs, contains('/base/${task.id}'));
+    expect(files.deletedDirs, contains('/base/.tbx-${task.id}'));
   });
 
   test('超过 2 个下载项时打包成一个 ZIP', () async {
@@ -377,6 +380,56 @@ void main() {
     expect(files.published.single.name, 'video.mp4');
     expect(task.files, ['Download/我的视频/video.mp4']);
     expect(files.deletedDirs, contains('/public/我的视频/.tbx-t1'));
+  });
+
+  test('假 iOS 存储：下载在 App Documents 工作区并发布到「文件」App 路径', () async {
+    final files = FakeIosFiles();
+    final downloader = _FakeDownloader();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: files,
+      merger: _FakeMerger(),
+    );
+    final task = MediaTask(
+      id: 't-ios',
+      plan: _plan(),
+      selectedIndices: {0},
+      createdAt: DateTime.now(),
+      downloadFolder: '我的视频',
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(files.preparedFolders, ['我的视频']);
+    expect(
+      downloader.requests.single.targetPath,
+      '/documents/我的视频/.tbx-t-ios/0-video.mp4',
+    );
+    expect(files.published.single.folder, '我的视频');
+    expect(task.files, ['「文件」App/我的视频/video.mp4']);
+    expect(task.files.single.contains('Download/'), isFalse);
+    expect(task.warnings, isEmpty);
+  });
+
+  test('Web 样式存储没有可用工作区时任务明确失败', () async {
+    final files = _NoWorkspaceFiles();
+    final runner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: files,
+      merger: _FakeMerger(),
+    );
+    final task = _task(selected: {0});
+
+    await expectLater(
+      runner.run(task, cancel: task.cancel, onUpdate: () {}),
+      throwsA(
+        isA<MediaFailure>().having(
+          (error) => error.code,
+          'code',
+          'DOWNLOAD_FAILED',
+        ),
+      ),
+    );
   });
 
   test('ZIP 打包失败时退回逐个文件保存', () async {
@@ -538,7 +591,7 @@ class _FakeMerger implements MediaMerger {
   Future<String> version() async => 'ffmpeg version test';
 }
 
-class _FakeFiles implements AppFiles {
+class _FakeFiles implements AppFiles, DownloadStorage {
   bool failSave = false;
   bool failZip = false;
   final List<String> deleted = [];
@@ -570,6 +623,37 @@ class _FakeFiles implements AppFiles {
   }
 
   @override
+  bool get supportsFolderPicker => true;
+
+  @override
+  String displayPath(String folder) {
+    final normalized = normalizeDownloadFolder(folder);
+    return normalized.isEmpty ? 'Download/' : 'Download/$normalized/';
+  }
+
+  @override
+  Future<String?> pickFolder() async => null;
+
+  @override
+  Future<String?> prepareWorkspace(String folder) async => '/base';
+
+  @override
+  Future<String> publish(
+    String sourcePath,
+    String fileName,
+    String folder,
+  ) async {
+    if (failSave) throw StateError('磁盘已满');
+    return 'Download/$fileName';
+  }
+
+  @override
+  Future<void> cleanupTaskWork(String folder, String taskId) async {}
+
+  @override
+  Future<void> cleanupOrphans(String folder, Set<String> keepIds) async {}
+
+  @override
   Future<int?> fileSize(String path) async => null;
 
   @override
@@ -588,21 +672,18 @@ class _FakeFiles implements AppFiles {
   }
 }
 
-class _DirectFiles extends _FakeFiles implements DirectDownloadsAccess {
+class _DirectFiles extends _FakeFiles {
   final List<String> prepared = [];
   final List<({String source, String name, String folder})> published = [];
 
   @override
-  Future<bool> ensureDirectDownloads() async => true;
-
-  @override
-  Future<String?> prepareDownloadFolder(String folder) async {
+  Future<String?> prepareWorkspace(String folder) async {
     prepared.add(folder);
     return '/public/$folder';
   }
 
   @override
-  Future<String> publishDownload(
+  Future<String> publish(
     String sourcePath,
     String fileName,
     String folder,
@@ -610,13 +691,9 @@ class _DirectFiles extends _FakeFiles implements DirectDownloadsAccess {
     published.add((source: sourcePath, name: fileName, folder: folder));
     return 'Download/$folder/$fileName';
   }
+}
 
+class _NoWorkspaceFiles extends _FakeFiles {
   @override
-  Future<void> cleanupTaskWork(String folder, String taskId) async {}
-
-  @override
-  Future<void> cleanupOrphanTaskWork(
-    String folder,
-    Set<String> keepIds,
-  ) async {}
+  Future<String?> prepareWorkspace(String folder) async => null;
 }

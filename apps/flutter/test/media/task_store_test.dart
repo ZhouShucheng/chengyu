@@ -6,6 +6,8 @@ import 'package:toolbox_app/core/media/plan.dart';
 import 'package:toolbox_app/features/media/task.dart';
 import 'package:toolbox_app/features/media/task_sink.dart';
 
+import '../support/fake_ios_files.dart';
+
 void main() {
   test('任务完成后写历史且进度收尾到 1', () async {
     final sink = _MemorySink();
@@ -145,26 +147,35 @@ void main() {
     store.dispose();
   });
 
-  test('取消暂停任务会删除任务目录', () async {
-    final files = _MemoryFiles();
+  test('假 iOS 存储：启动清理孤儿工作区，取消暂停任务删除任务目录', () async {
+    final storage = FakeIosFiles();
     final persisted = MediaTask.fromJson({
       ..._taskJson('暂停样本'),
       'phase': 'paused',
+      'downloadFolder': '我的视频',
     });
     final store = MediaTaskStore(
       runner: _FakeRunner((task, cancel, update) async {}),
       history: _MemorySink(),
       sink: _MemoryTaskSink([persisted]),
-      files: files,
+      storage: storage,
+      downloadFolder: () => '工具箱',
     );
     await store.init();
+
+    expect(
+      storage.cleanedOrphans.map((entry) => entry.$1),
+      containsAll(['工具箱', '我的视频']),
+    );
+    expect(
+      storage.cleanedOrphans.every((entry) => entry.$2.contains(persisted.id)),
+      isTrue,
+    );
+
     store.cancel(persisted.id);
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
-    expect(
-      files.deletedDirs,
-      contains('/tmp/toolbox-test/downloads/${persisted.id}'),
-    );
+    expect(storage.cleanedTasks, contains(('我的视频', persisted.id)));
     expect(persisted.phase, TaskPhase.canceled);
     store.dispose();
   });

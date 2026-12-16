@@ -27,7 +27,7 @@ void main() {
     messenger.setMockMethodCallHandler(ffmpegChannel, null);
   });
 
-  test('toolbox/files 方法名与参数键', () async {
+  test('toolbox/files 通道与 DownloadStorage 契约', () async {
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(filesChannel, (call) async {
       calls.add(call);
@@ -48,10 +48,9 @@ void main() {
     });
 
     final files = createAppFiles();
-    final direct = files as DirectDownloadsAccess;
-    final picker = files as DownloadFolderPicker;
-    expect(await direct.ensureDirectDownloads(), isFalse);
-    expect(await picker.pickDownloadFolder(), '工具箱/子目录');
+    final storage = files as DownloadStorage;
+    expect(await storage.prepareWorkspace('工具箱'), isNull);
+    expect(await storage.pickFolder(), '工具箱/子目录');
     expect(
       await files.saveToDownloads('/tmp/a.mp4', '文件.mp4'),
       'Download/工具箱/文件.mp4',

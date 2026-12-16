@@ -61,7 +61,7 @@ class MediaTask {
   final bool selectedCover;
   final DateTime createdAt;
 
-  /// 本任务提交时的下载目录（相对公共 Download）；恢复任务沿用提交时的目录。
+  /// 本任务提交时的下载目录（存储内的相对文件夹名）；恢复任务沿用提交时的目录。
   final String downloadFolder;
 
   final List<String> files = [];
@@ -244,7 +244,7 @@ class MediaTaskStore extends ChangeNotifier {
     required this.runner,
     required this.history,
     this.sink,
-    this.files,
+    this.storage,
     this.downloadFolder,
     this.notifier = const NoopTaskNotifier(),
     this.concurrency = 2,
@@ -255,7 +255,7 @@ class MediaTaskStore extends ChangeNotifier {
   final MediaTaskRunner runner;
   final MediaHistorySink history;
   final MediaTaskSink? sink;
-  final AppFiles? files;
+  final DownloadStorage? storage;
 
   /// 当前设置里的下载目录；只影响新提交的任务，已提交任务保持自己的目录。
   final String Function()? downloadFolder;
@@ -466,25 +466,17 @@ class MediaTaskStore extends ChangeNotifier {
     }
   }
 
-  /// 取消任务时删除它在应用目录 / 下载目录里的全部临时文件。
+  /// 取消任务时删除它在下载存储里的全部临时文件。
   Future<void> _discardTaskFiles(MediaTask task) async {
-    final appFiles = files;
-    if (appFiles == null) return;
+    final downloadStorage = storage;
+    if (downloadStorage == null) return;
     try {
-      final root = await appFiles.downloadsDir();
-      await appFiles.deleteDir('$root/${task.id}');
+      await downloadStorage.cleanupTaskWork(
+        normalizeDownloadFolder(task.downloadFolder),
+        task.id,
+      );
     } catch (_) {
-      // 清理失败时下次启动的孤目录清理会再处理
-    }
-    if (appFiles is DirectDownloadsAccess) {
-      try {
-        await (appFiles as DirectDownloadsAccess).cleanupTaskWork(
-          normalizeDownloadFolder(task.downloadFolder),
-          task.id,
-        );
-      } catch (_) {
-        // 清理失败时下次启动的孤儿清理会再处理
-      }
+      // 清理失败时下次启动的孤儿清理会再处理
     }
   }
 
@@ -580,36 +572,19 @@ class MediaTaskStore extends ChangeNotifier {
   }
 
   Future<void> _cleanupOrphanDirs() async {
-    final appFiles = files;
-    if (appFiles == null) return;
-    try {
-      final root = await appFiles.downloadsDir();
-      final keep = {for (final task in tasks) task.id};
-      final dirs = await appFiles.listSubdirs(root);
-      for (final dir in dirs) {
-        if (!keep.contains(dir)) await appFiles.deleteDir('$root/$dir');
-      }
-    } catch (_) {
-      // 清理失败不影响任务恢复
-    }
-    if (appFiles is DirectDownloadsAccess) {
-      final keep = {for (final task in tasks) task.id};
-      final folders = <String>{
-        normalizeDownloadFolder(
-          downloadFolder?.call() ?? defaultDownloadFolder,
-        ),
-        defaultDownloadFolder,
-        for (final task in tasks) normalizeDownloadFolder(task.downloadFolder),
-      };
-      for (final folder in folders) {
-        try {
-          await (appFiles as DirectDownloadsAccess).cleanupOrphanTaskWork(
-            folder,
-            keep,
-          );
-        } catch (_) {
-          // 单个目录清理失败不影响任务恢复
-        }
+    final downloadStorage = storage;
+    if (downloadStorage == null) return;
+    final keep = {for (final task in tasks) task.id};
+    final folders = <String>{
+      normalizeDownloadFolder(downloadFolder?.call() ?? defaultDownloadFolder),
+      defaultDownloadFolder,
+      for (final task in tasks) normalizeDownloadFolder(task.downloadFolder),
+    };
+    for (final folder in folders) {
+      try {
+        await downloadStorage.cleanupOrphans(folder, keep);
+      } catch (_) {
+        // 单个目录清理失败不影响任务恢复
       }
     }
   }

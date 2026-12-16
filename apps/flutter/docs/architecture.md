@@ -178,14 +178,16 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   motion-presets.json      # 动画预设状态（v2，仅 selected）
   motion-presets/<id>.json # 自定义动画预设：一个预设一个文件
   json-draft.json          # JSON 工具草稿
-  downloads/<taskId>/      # 回退模式下的下载产物与 .part / .part.json 检查点
+  downloads/.tbx-<taskId>/ # Android 回退模式下的下载产物与 .part / .part.json 检查点（旧版为 downloads/<taskId>/，启动时兼容清理）
 ```
+
+下载存储走平台中立的 `DownloadStorage`（见 `capabilities.md` 第 6 节）。共享层只传相对文件夹名并调用 `prepareWorkspace` / `publish` / `cleanupTaskWork` / `cleanupOrphans` / `displayPath`，不拼接 `Download/...` 路径；Android 实现是公共 Download 直写 + `MediaStore` 回退，iOS 计划是 App Documents（「文件」App）。
 
 Android 11+（以及已授予旧存储权限的 Android 10）的下载工作目录是所选下载目录里的
 隐藏任务子目录 `<下载目录>/.tbx-<taskId>/`（默认 `<下载目录>` 为 `Download/工具箱/`）：
 下载、合流、抽轨、ZIP 都直接写公共下载目录，完成时同文件系统改名到下载目录，不再复制
 字节，任务结束或取消后删除隐藏子目录；直写探测失败时自动回退到应用私有目录 +
-`MediaStore` 复制。旧版本的 `Download/.toolbox/` 会在启动清理时删除。
+`MediaStore` 复制。旧版本的 `Download/.toolbox/` 与私有 `<taskId>/` 目录会在启动清理时删除。
 
 凭据不进这里：平台 Cookie、第三方密钥、账号 Token 都走 `capabilities/vault`，
 Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落盘。
@@ -199,10 +201,10 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 终态（成功 / 失败 / 取消）写入 `media-history.json`，最多 50 条
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点；主地址失败或迟迟无响应时错峰探测备用 CDN 地址并选用先可用的地址（主地址成功前不会访问备用地址）
 - 单文件上限 512 MB（与服务端 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
-- 媒体下载目录默认 `Download/工具箱/`，可在设置页「下载 → 下载目录」通过系统文件夹选择器改成 Download 内的其他文件夹（存 `media-settings.json` 的 `downloadFolder`，相对 Download）
-- 下载优先直接写 `<下载目录>/.tbx-<taskId>/`（Android 11+ 的 FUSE 直写；Android 10 在首次下载时申请 `WRITE_EXTERNAL_STORAGE`）；完成后同目录改名到 `<下载目录>/<文件名>`，文件已存在时自动加 ` (1)` 等序号
-- 每个任务记录提交时的下载目录，修改设置只影响之后的新任务；暂停 / 恢复沿用原目录和隐藏任务子目录
-- 平台探测不允许直写或改名失败时，回退为应用私有目录下载 + `toolbox/files` 写 `MediaStore.Downloads` 复制，再删除副本
+- 媒体下载目录保存为存储内的相对文件夹名（默认 `工具箱`），展示路径由 `DownloadStorage.displayPath` 提供；设置页仅在 `supportsFolderPicker` 为 true 时显示「选择文件夹」按钮（存 `media-settings.json` 的 `downloadFolder`）
+- `prepareWorkspace(folder)` 返回工作区根目录，任务在 `<工作区>/.tbx-<taskId>/` 下载 / 合流 / 抽轨 / 打包；完成后 `publish` 发布成品并返回平台展示路径（Android 优先同目录改名，同名自动加 ` (1)`）
+- 每个任务记录提交时的下载文件夹，修改设置只影响之后的新任务；暂停 / 恢复沿用原文件夹和隐藏任务子目录
+- Android 平台探测不允许直写或改名失败时，回退为应用私有目录下载 + `toolbox/files` 写 `MediaStore.Downloads` 复制，再删除副本；iOS 假实现测试（`test/support/fake_ios_files.dart`）保证共享层不依赖 Android 的公共 Download、`.tbx-` 路径前缀或文件夹选择器
 - 保存失败时保留工作目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败
 - 取消任务会删除整个 `<工作目录>/<taskId>/`（`.part` / `.parts` / `.tmp` / 抽轨产物）；已经成功改名到系统「下载」的完整文件保留，不删用户可见成果
 - 暂停不删除任务目录，下次继续从 `.part` / `.tmp` 断点恢复；取消暂停任务同样立即清理目录

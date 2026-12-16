@@ -58,11 +58,12 @@ void main() {
   test('下载目录默认工具箱，可自定义并持久化，拒绝路径逃逸', () async {
     const defaults = MediaSettings();
     expect(defaults.downloadFolder, defaultDownloadFolder);
-    expect(downloadFolderPath(defaults.downloadFolder), 'Download/工具箱/');
+    final storage = createDownloadStorage();
+    expect(storage.displayPath(defaults.downloadFolder), 'Download/工具箱/');
     expect(normalizeDownloadFolder(' 我的视频/抖音 '), '我的视频/抖音');
     expect(normalizeDownloadFolder(''), '');
     expect(normalizeDownloadFolder('../外面'), defaultDownloadFolder);
-    expect(downloadFolderPath(''), 'Download/');
+    expect(storage.displayPath(''), 'Download/');
 
     final files = _MemoryFiles();
     final store = MediaSettingsStore(

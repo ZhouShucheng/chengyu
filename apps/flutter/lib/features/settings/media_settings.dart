@@ -38,7 +38,7 @@ class MediaSettings {
   /// 同时执行的下载任务数（1–4）；默认 2。
   final int downloadConcurrency;
 
-  /// 媒体下载目录，相对公共「下载」目录；默认 `工具箱`。
+  /// 媒体下载目录（存储内的相对文件夹名）；默认 `工具箱`。
   final String downloadFolder;
 
   bool get hasCustomTemplates =>

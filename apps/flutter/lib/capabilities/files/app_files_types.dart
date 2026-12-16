@@ -1,7 +1,7 @@
-/// 媒体下载的默认子目录（相对公共「下载」目录）。
+/// 媒体下载的默认目录（存储内的相对文件夹名）。
 const String defaultDownloadFolder = '工具箱';
 
-/// 规范化相对公共「下载」目录的子目录路径：去掉空段 / `.`，拒绝 `..` 并回退默认目录。
+/// 规范化存储内相对文件夹路径：去掉空段 / `.`，拒绝 `..` 并回退默认目录。
 String normalizeDownloadFolder(String raw) {
   final cleaned = raw.trim().replaceAll('\\', '/');
   final parts = <String>[];
@@ -14,43 +14,37 @@ String normalizeDownloadFolder(String raw) {
   return parts.join('/');
 }
 
-/// 给用户看的下载目录，如 `Download/工具箱/`；空目录表示公共 Download 根目录。
-String downloadFolderPath(String folder) {
-  final normalized = normalizeDownloadFolder(folder);
-  return normalized.isEmpty ? 'Download/' : 'Download/$normalized/';
-}
-
-/// 单个任务在下载目录里的隐藏工作目录名；完成或取消后删除。
+/// 单个任务在存储工作区里的隐藏目录名；完成或取消后删除。
 String taskWorkDirName(String taskId) => '.tbx-$taskId';
 
-/// 可选能力：在用户真正开始下载前申请直写公共目录所需的访问权限，并负责
-/// 下载目录解析、成品改名与临时目录清理。
+/// 平台中立的下载存储：准备任务工作区、发布成品、清理临时目录，并按平台
+/// 习惯展示下载路径。
 ///
-/// Android 11+ 不需要权限；Android 10 才需要一次旧存储授权。未实现时按不能直写处理。
-abstract interface class DirectDownloadsAccess {
-  Future<bool> ensureDirectDownloads();
+/// `folder` 是存储内的相对文件夹名（空串表示存储根，默认 `工具箱`），由
+/// [normalizeDownloadFolder] 规范化；共享层不假设它位于某个系统公共目录。
+abstract interface class DownloadStorage {
+  /// 是否支持让用户选择不同的下载文件夹。
+  bool get supportsFolderPicker;
 
-  /// 确保公共 Download 下的相对子目录可写并返回绝对路径；不可直写返回 null。
-  Future<String?> prepareDownloadFolder(String folder);
+  /// 给用户看的目录路径，如 Android 的 `Download/工具箱/` 或 iOS 的
+  /// `「文件」App/工具箱/`。
+  String displayPath(String folder);
 
-  /// 把工作目录里的成品发布到下载目录（同目录改名优先，失败回退 MediaStore 复制）。
-  Future<String> publishDownload(
-    String sourcePath,
-    String fileName,
-    String folder,
-  );
+  /// 调起系统文件夹选择器；返回相对文件夹名（`''` 表示根），取消或不支持返回 null。
+  Future<String?> pickFolder();
 
-  /// 删除某个任务在下载目录里的隐藏工作目录。
+  /// 准备该目录下可写的任务工作区根目录；任务会在其下建 `.tbx-<taskId>/`。
+  /// 平台没有可用存储（例如 Web）时返回 null。
+  Future<String?> prepareWorkspace(String folder);
+
+  /// 把工作区里的成品发布到下载目录，返回展示路径。
+  Future<String> publish(String sourcePath, String fileName, String folder);
+
+  /// 删除某个任务在该目录下的工作子目录。
   Future<void> cleanupTaskWork(String folder, String taskId);
 
-  /// 清理下载目录里不属于 [keepIds] 的隐藏任务工作目录。
-  Future<void> cleanupOrphanTaskWork(String folder, Set<String> keepIds);
-}
-
-/// 可选能力：用系统文件夹选择器选择公共 Download 下的子文件夹。
-abstract interface class DownloadFolderPicker {
-  /// 返回相对公共 Download 的路径（`''` 表示 Download 根目录）；取消返回 null。
-  Future<String?> pickDownloadFolder();
+  /// 清理该目录下不属于 [keepIds] 的任务工作子目录。
+  Future<void> cleanupOrphans(String folder, Set<String> keepIds);
 }
 
 /// 应用文件系统的最小接口：只暴露任务需要的四个操作。
@@ -68,7 +62,7 @@ abstract interface class AppFiles {
   /// 让系统文件选择器返回一个文件的字节；取消或不支持时返回 null。
   Future<List<int>?> pickFile();
 
-  /// 把应用目录里的文件写入系统「下载」，返回展示用路径（如 `Download/xxx.mp4`）。
+  /// 把应用目录里的文件保存到平台对外位置（书签 HTML / 主题包等），返回展示路径。
   /// 平台没有实现时退回源路径。
   Future<String> saveToDownloads(String sourcePath, String fileName);
 

@@ -1,16 +1,25 @@
 import 'app_files_types.dart';
 import 'binary_files.dart';
 
-/// Web 端没有应用目录：任务与历史只在当前会话内可见。
-class StubAppFiles implements AppFiles, BinaryAppFiles, DirectDownloadsAccess {
+/// Web 端没有应用目录：任务与历史只在当前会话内可见，应用内下载不可用。
+class StubAppFiles implements AppFiles, BinaryAppFiles, DownloadStorage {
   @override
-  Future<bool> ensureDirectDownloads() async => false;
+  bool get supportsFolderPicker => false;
 
   @override
-  Future<String?> prepareDownloadFolder(String folder) async => null;
+  String displayPath(String folder) {
+    final normalized = normalizeDownloadFolder(folder);
+    return normalized.isEmpty ? '/' : '$normalized/';
+  }
 
   @override
-  Future<String> publishDownload(
+  Future<String?> pickFolder() async => null;
+
+  @override
+  Future<String?> prepareWorkspace(String folder) async => null;
+
+  @override
+  Future<String> publish(
     String sourcePath,
     String fileName,
     String folder,
@@ -20,10 +29,7 @@ class StubAppFiles implements AppFiles, BinaryAppFiles, DirectDownloadsAccess {
   Future<void> cleanupTaskWork(String folder, String taskId) async {}
 
   @override
-  Future<void> cleanupOrphanTaskWork(
-    String folder,
-    Set<String> keepIds,
-  ) async {}
+  Future<void> cleanupOrphans(String folder, Set<String> keepIds) async {}
 
   @override
   Future<String> supportDir() async => '';
@@ -71,3 +77,5 @@ class StubAppFiles implements AppFiles, BinaryAppFiles, DirectDownloadsAccess {
 }
 
 AppFiles createAppFiles() => StubAppFiles();
+
+DownloadStorage createDownloadStorage() => StubAppFiles();
