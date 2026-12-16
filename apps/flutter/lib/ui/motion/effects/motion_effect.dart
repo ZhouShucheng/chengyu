@@ -7,7 +7,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
 import '../events/motion_event.dart';
+import '../recipe/motion_clip.dart';
+import '../recipe/motion_clip_targets.dart';
 import '../recipe/motion_recipe.dart';
+import '../runtime/motion_clip_runtime.dart';
 import '../runtime/motion_scope.dart';
 import 'motion_effect_kind.dart';
 
@@ -603,11 +606,15 @@ class MotionReplay extends StatefulWidget {
     required this.child,
     this.playOnMount = false,
     this.onCompleted,
+    this.clipOperation,
   });
 
   final MotionEvent event;
   final Object? trigger;
   final Widget child;
+
+  /// 优先按操作成品动画播放；为空或未选择时使用事件配方。
+  final MotionOperation? clipOperation;
 
   /// 首次挂载时若 [trigger] 非空就立即播放（用于条件插入的卡片 / 提示）。
   final bool playOnMount;
@@ -621,6 +628,7 @@ class _MotionReplayState extends State<MotionReplay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   MotionRecipe? _recipe;
+  MotionClip? _clip;
   Timer? _resetTimer;
   bool _active = false;
   bool _started = false;
@@ -652,15 +660,23 @@ class _MotionReplayState extends State<MotionReplay>
   void _play({required bool initial}) {
     final tokens = context.tokens;
     final recipe = motionRecipeFor(context, widget.event);
+    final operation = widget.clipOperation;
+    final clip = operation == null
+        ? null
+        : effectiveOperationClip(context, operation);
     final settings = readMotionSettings(context);
     final duration = scaleMotionDuration(
-      recipe.duration,
+      clip == null
+          ? recipe.duration
+          : motionClipBaseDuration(clip, tokens.motion),
       reduceMotion: settings.reduceMotion,
       rate: settings.rate,
     );
     _resetTimer?.cancel();
     _recipe = recipe;
-    if (recipe.effect == MotionEffectKind.none || duration == Duration.zero) {
+    _clip = clip;
+    if ((clip == null && recipe.effect == MotionEffectKind.none) ||
+        duration == Duration.zero) {
       _controller
         ..stop()
         ..value = 0;
@@ -713,7 +729,8 @@ class _MotionReplayState extends State<MotionReplay>
   @override
   Widget build(BuildContext context) {
     final recipe = _recipe;
-    if (!_active || recipe == null) return widget.child;
+    final clip = _clip;
+    if (!_active || (recipe == null && clip == null)) return widget.child;
     return AnimatedBuilder(
       animation: _controller,
       child: widget.child,
@@ -721,7 +738,15 @@ class _MotionReplayState extends State<MotionReplay>
         final raw = widget.event.isExit
             ? 1 - _controller.value
             : _controller.value;
-        return buildMotionEffect(recipe, recipe.progress(raw), child!);
+        if (clip != null) {
+          return buildMotionClipEffect(
+            clip,
+            context.tokens.motion,
+            raw,
+            child!,
+          );
+        }
+        return buildMotionEffect(recipe!, recipe.progress(raw), child!);
       },
     );
   }

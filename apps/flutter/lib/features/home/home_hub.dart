@@ -123,7 +123,9 @@ class _HomeHubState extends State<HomeHub> {
                   key: ValueKey('module-${widget.modules[index].id}'),
                   child: MotionReplay(
                     event: MotionEvent.homeCardOpen,
+                    clipOperation: MotionOperation.homeCardOpen,
                     trigger: _pageTriggers[index],
+                    playOnMount: _pageTriggers[index] != -1,
                     child: widget.modules[index].builder(context, scope),
                   ),
                 ),

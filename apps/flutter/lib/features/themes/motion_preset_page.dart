@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
+import 'motion_clip_page.dart';
 import 'motion_preset_controller.dart';
 import 'motion_preview_shared.dart';
 
@@ -154,6 +155,52 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       _libraryEvent = null;
     });
     await widget.store.select(id);
+  }
+
+  Future<void> _openMotionClips() async {
+    if (!_editing) {
+      final selected = widget.store.selectedCustomPreset;
+      if (selected != null) {
+        _startEditing();
+      }
+    }
+    final editing = _editing && _draft != null;
+    final base = context.tokens.motion;
+    final sourcePreset = editing ? _draft : widget.store.activePreset;
+    final initial = editing
+        ? MotionClipConfig(
+            clips: _draft!.clips,
+            assignments: _draft!.assignments,
+            bindings: _draft!.bindings,
+          )
+        : MotionClipConfig(
+            clips: sourcePreset?.clips ?? base.clips,
+            assignments: sourcePreset?.assignments ?? base.assignments,
+            bindings: sourcePreset?.bindings ?? base.bindings,
+          );
+    _resetPreview();
+    setState(() => _active = false);
+    await Navigator.of(context).push<void>(
+      pixelRoute<void>(
+        context,
+        (_) => MotionClipPage(
+          initialConfig: initial,
+          sourcePreset: sourcePreset,
+          editable: editing,
+          onChanged: (next) {
+            if (!mounted || !editing || _draft == null) return;
+            setState(() {
+              _draft = _draft!.copyWith(
+                clips: next.clips,
+                assignments: next.assignments,
+                bindings: next.bindings,
+              );
+              _draftDirty = true;
+            });
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _createPreset() async {
@@ -799,6 +846,11 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                   showBack: true,
                   subtitle: subtitle,
                   actions: [
+                    PixelHeaderAction(
+                      icon: t.icons.extension,
+                      label: '动画成品',
+                      onTap: _openMotionClips,
+                    ),
                     if (!_editing)
                       PixelHeaderAction(
                         icon: t.icons.add,

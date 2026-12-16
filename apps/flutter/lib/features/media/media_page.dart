@@ -294,6 +294,7 @@ class _MediaPageState extends State<MediaPage> {
                           : '解析',
                       primary: true,
                       expanded: true,
+                      motionId: 'parse.submit',
                       onTap: _session.phase == ParsePhase.parsing
                           ? null
                           : _parse,

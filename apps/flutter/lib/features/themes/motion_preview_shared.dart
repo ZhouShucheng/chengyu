@@ -174,3 +174,97 @@ Widget buildMotionPreviewStage(
     },
   );
 }
+
+Widget _clipPreviewCard(ThemeTokens t, MotionClip clip) {
+  return PixelPanel(
+    child: PixelListRow(
+      icon: t.icons.animation,
+      iconColor: t.colors.accent,
+      title: clip.scope == MotionClipScope.control ? '示例按钮' : '示例条目',
+      subtitle: motionClipSummary(clip, t.motion),
+    ),
+  );
+}
+
+Widget _drawerClipStage(ThemeTokens t, MotionClip clip, double raw) {
+  final base = t.motion;
+  final progress = motionClipProgress(clip, base, raw);
+  final panel = Container(
+    width: t.metrics.drawerWidth * 0.72,
+    height: double.infinity,
+    decoration: BoxDecoration(
+      color: t.colors.panel,
+      border: Border(
+        right: BorderSide(color: t.colors.frame, width: t.metrics.border),
+      ),
+    ),
+    padding: EdgeInsets.all(t.metrics.md),
+    child: Text('侧边栏示例', style: t.type.label),
+  );
+  return ClipRect(
+    child: SizedBox(
+      height: t.metrics.historyThumb * 2,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(color: t.colors.page),
+          Opacity(
+            opacity: progress.clamp(0.0, 1.0),
+            child: ColoredBox(color: t.colors.overlay),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: buildMotionClipEffect(clip, base, raw, panel),
+          ),
+          Positioned(
+            left: t.metrics.md,
+            top: t.metrics.md,
+            child: PixelMenuButton(
+              label: '菜单示例',
+              progress: progress,
+              morph: clip.menuMorph ?? MotionMenuMorph.foldX,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// 整体动画成品的预览舞台：控件 / 进入用示例卡片，侧边栏用迷你抽屉场景。
+Widget buildMotionClipPreviewStage(
+  ThemeTokens t,
+  MotionClip? clip, {
+  required Animation<double> animation,
+  required bool active,
+}) {
+  if (clip == null) {
+    return PixelPanel(
+      child: PixelListRow(
+        icon: t.icons.animation,
+        iconColor: t.colors.accent,
+        title: '示例条目',
+        subtitle: '选择一个动画成品',
+      ),
+    );
+  }
+  Widget stageAt(double raw) {
+    if (clip.scope == MotionClipScope.drawer) {
+      return _drawerClipStage(t, clip, raw);
+    }
+    return buildMotionClipEffect(
+      clip,
+      t.motion,
+      raw,
+      _clipPreviewCard(t, clip),
+    );
+  }
+
+  if (!active) {
+    return stageAt(clip.scope == MotionClipScope.enter ? 1.0 : 0.0);
+  }
+  return AnimatedBuilder(
+    animation: animation,
+    builder: (context, _) => stageAt(animation.value),
+  );
+}

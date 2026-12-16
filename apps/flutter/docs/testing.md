@@ -73,6 +73,7 @@
 - 单测只用固定 HTML / JSON 样本
 - 解析器：`test/capabilities/parse/` 覆盖共享的模板 / 命名 / 计划映射 / 画质 / 编码 / 封面 / 直链探测 / 第三方回退，`DartParseEngine` 固定样本与错误码，抖音 / 快手 / B 站 / 百度 / 微博 URL、分享页 / 状态接口 / 组件接口、实况签名、DASH 选流、buvid 412 重试、B 站渐进式 `durl.size` 与 DASH `timelength × bandwidth` 文件体积、百度视频清晰度与竖屏分辨率 / 动态与资讯图文无水印原图 / 直链探测、微博视频清晰度与抽轨 / 图文最大原图 / Referer 请求头 / 短链展开，以及五平台完整解析链路
 - 全局自定义动画：`test/media/motion_preset_controller_test.dart` 校验复制当前主题全部事件、白名单编辑、草稿不落盘与保存、复制已有预设、重命名 / 删除 / 重启恢复、一预设一文件与 v1 迁移、两个通用内置预设不可编辑与持久化、名称唯一性与旧同名迁移、缺省事件回落与损坏文件回退；`test/widgets/motion_preset_page_test.dart` 校验当前主题只读、创建草稿与保存 / 取消、编辑态事件修改与重命名、编辑中切换与放弃确认、通用内置预设只读与编辑时禁用、删除、超过两行的「更多」胶囊、重名拦截、全局配方覆盖、关闭动画优先级与背景兜底
+- 整体动画成品：`test/media/motion_clip_test.dart` 校验内置成品覆盖两操作与控件、成品 JSON 往返 / 白名单 / 参数夹取 / 强度、主题包 `motionClips` / `motionAssignments` / `motionBindings`、预设持久化与复制继承、旧预设兼容；`test/widgets/motion_clip_page_test.dart` 校验当前主题只读试播、两操作选内置成品并保存、复制调整档位 / 强度 / 时长 / 曲线并组合效果、从白名单拼装控件动画并绑定按钮、重名校验与删除回落；`test/widgets/motion_clip_runtime_test.dart` 校验操作 / 控件解析、主题覆盖、`MotionPress` 锚点与 `any.button` 回落、首页卡片打开与侧边栏整体播放；Golden 覆盖动画成品页与错峰折叠侧边栏
 - 设置页「运行解析自检」在设备上跑三段：Dart 解析器 / 命名 / md5，固定样本解析链路（`ParseTransport` 注入，不访问外网），以及 ffmpeg 原生执行（`-version`）
 - 真实链接验证手工做，不进常规测试
 

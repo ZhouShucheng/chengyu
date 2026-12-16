@@ -488,3 +488,19 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 新增事件 `drawerOpen`、`drawerClose`、`homeCardOpen`（事件词表共 26 项）；内置预设 JSON、配方测试、文档计数同步更新；减少动画时时长归零，直接切换终态
 
 **后果**：卡片点击与抽屉开合都有可被主题 / 自定义预设覆盖的动画；三横线比例与颜色符合首页标题栏视觉；新增事件进入动画库与自定义预设并可被主题 `motionEffects` 覆盖。
+
+## ADR-0032 整体动画成品与自定义拼装
+
+**背景**：事件级配方一个事件只能选一个效果，无法表达“首页卡片打开 / 三横线侧边栏各内置两套可切换整体动画”，也不能给操作或单个按钮组合多个效果；把内部轨道直接暴露给用户又会造成多动画并存的混乱。
+
+**决定**：
+
+- 新增 `MotionClip` 整体动画成品：范围 `control` / `enter` / `drawer`，1–4 个白名单效果层（`control` 只允许 `press` / `squish` / `sink`，`enter` / `drawer` 只允许核心 5 种进入效果），统一档位、0.75–1.25 强度、时长、曲线与步进；`drawer` 额外带 `menuMorph`（`foldX` 收拢成 X / `staggerFold` 错峰折叠）
+- 内置成品：首页卡片打开 `builtin-enter-pop`「弹起缩放」与 `builtin-enter-slide`「上滑淡入」；三横线侧边栏 `builtin-drawer-fold-x`「三线收拢成 X」与 `builtin-drawer-stagger`「三线错峰折叠」；控件按压 `builtin-control-press/squish/sink`
+- 操作只选一个成品：`MotionOperation`（`homeCardOpen` / `drawerToggle`）→ 成品 id；`AppShell` / `PixelDrawer` 按成品渲染面板与遮罩，`PixelMenuButton` 按 `menuMorph` 绘制两种顶部形态；`MotionReplay` 在 `homeCardOpen` 时按成品渲染页面进入
+- 控件专属绑定：`MotionControlAnchor` 注册表（`home.tile.parse/music/ledger/notes`、`parse.submit`、`any.button`）；`MotionPress` 优先控件专属绑定，其次 `any.button`，未绑定回落 `buttonPress` 事件配方；`PixelButton` 支持 `motionId`
+- 「动画成品」页：每个操作 / 控件只展示当前一个成品与兼容成品列表；自定义预设编辑态可复制内置 / 当前成品并调整档位、强度、时长、曲线或增删白名单效果层，也可通过「新建动画」选择范围后从白名单效果拼装新成品；删除成品同时移除引用并回落默认
+- 持久化：`MotionPreset` 增加 `clips` / `assignments` / `bindings` 字段（旧预设缺省为空）；`ThemePalette` 支持可选 `motionClips` / `motionAssignments` / `motionBindings` 并解析进 `AppMotion`；内置预设与当前主题未显式配置时由事件配方合成并匹配对应内置成品
+- 同步更新 `test/media/motion_clip_test.dart`、`test/widgets/motion_clip_page_test.dart`、`test/widgets/motion_clip_runtime_test.dart`、golden（`motion_clips.png`、`drawer_stagger.png`）与 `docs/motion.md` / `theming.md` / `testing.md`
+
+**后果**：两个操作各有两套可直接切换的内置整体动画；用户能复制内置成品调参，也能从白名单效果拼装新成品并绑定到操作或具体控件；运行时仍统一受减少动画（归零）、白名单与主题 / 预设优先级约束。

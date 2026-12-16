@@ -200,6 +200,7 @@ class HomeOverviewPage extends StatelessWidget {
         label: module.title,
         child: _PressableTile(
           key: ValueKey('home-tile-${tile.id}'),
+          motionId: 'home.tile.${tile.id}',
           onTap: () => onOpenModule(tile.id),
           onLongPress: () {
             store.setEditing(true);
@@ -317,8 +318,10 @@ class _PressableTile extends StatefulWidget {
     required this.onTap,
     required this.onLongPress,
     required this.child,
+    this.motionId,
   });
 
+  final String? motionId;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final Widget child;
@@ -339,6 +342,7 @@ class _PressableTileState extends State<_PressableTile> {
   Widget build(BuildContext context) {
     return MotionPress(
       pressed: _pressed,
+      motionId: widget.motionId,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _setPressed(true),

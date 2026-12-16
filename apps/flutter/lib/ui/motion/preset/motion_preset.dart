@@ -1,5 +1,6 @@
 import '../../theme/app_theme.dart';
 import '../effects/motion_effect_kind.dart';
+import '../recipe/motion_clip.dart';
 import '../events/motion_event.dart';
 import '../recipe/motion_recipe.dart';
 
@@ -14,6 +15,9 @@ class MotionPreset {
     required this.name,
     required this.colorIndex,
     required this.events,
+    this.clips = const <MotionClip>[],
+    this.assignments = const <String, String>{},
+    this.bindings = const <String, String>{},
   });
 
   final String id;
@@ -25,16 +29,31 @@ class MotionPreset {
   /// 事件 key → 原始配方字段（与主题 motionEffects 条目同格式）。
   final Map<String, Object> events;
 
+  /// 自定义整体动画成品。
+  final List<MotionClip> clips;
+
+  /// 操作名 → 整体动画成品 id。
+  final Map<String, String> assignments;
+
+  /// 控件锚点 id / `any.button` → 控件整体动画成品 id。
+  final Map<String, String> bindings;
+
   MotionPreset copyWith({
     String? id,
     String? name,
     int? colorIndex,
     Map<String, Object>? events,
+    List<MotionClip>? clips,
+    Map<String, String>? assignments,
+    Map<String, String>? bindings,
   }) => MotionPreset(
     id: id ?? this.id,
     name: name ?? this.name,
     colorIndex: colorIndex ?? this.colorIndex,
     events: events ?? this.events,
+    clips: clips ?? this.clips,
+    assignments: assignments ?? this.assignments,
+    bindings: bindings ?? this.bindings,
   );
 
   bool hasEvent(MotionEvent event) => events.containsKey(event.key);
@@ -57,6 +76,9 @@ class MotionPreset {
     'name': name,
     'color': colorIndex,
     'events': events,
+    if (clips.isNotEmpty) 'clips': [for (final clip in clips) clip.toJson()],
+    if (assignments.isNotEmpty) 'assignments': assignments,
+    if (bindings.isNotEmpty) 'bindings': bindings,
   };
 
   static MotionPreset? fromJson(Object? raw) {
@@ -91,11 +113,26 @@ class MotionPreset {
         if (entry.isNotEmpty) events[eventKey] = entry;
       });
     }
+    final clips = <MotionClip>[];
+    final clipIds = <String>{};
+    final rawClips = raw['clips'];
+    if (rawClips is List) {
+      for (final item in rawClips) {
+        final clip = MotionClip.fromJson(item);
+        if (clip == null || !clipIds.add(clip.id)) continue;
+        clips.add(clip);
+      }
+    }
+    final assignments = _parseStringMap(raw['assignments']);
+    final bindings = _parseStringMap(raw['bindings']);
     return MotionPreset(
       id: id,
       name: name,
       colorIndex: color < 0 ? 0 : color,
       events: Map.unmodifiable(events),
+      clips: List.unmodifiable(clips),
+      assignments: Map.unmodifiable(assignments),
+      bindings: Map.unmodifiable(bindings),
     );
   }
 }
@@ -137,3 +174,28 @@ Map<String, Object> editedMotionEventRaw(
   'curve': motionCurveKey(current.curve),
   if (current.steps != null) 'steps': current.steps!,
 };
+
+Map<String, String> _parseStringMap(Object? raw) {
+  final result = <String, String>{};
+  if (raw is! Map) return result;
+  raw.forEach((key, value) {
+    final name = '$key'.trim();
+    final id = value is String ? value.trim() : '';
+    if (name.isNotEmpty && id.isNotEmpty) result[name] = id;
+  });
+  return result;
+}
+
+/// 从主题 / 预设复制一份整体动画配置（用于新预设草稿）。
+({
+  List<MotionClip> clips,
+  Map<String, String> assignments,
+  Map<String, String> bindings,
+})
+snapshotMotionClipConfig(AppMotion base, {MotionPreset? source}) {
+  return (
+    clips: List.unmodifiable(source?.clips ?? base.clips),
+    assignments: Map.unmodifiable(source?.assignments ?? base.assignments),
+    bindings: Map.unmodifiable(source?.bindings ?? base.bindings),
+  );
+}

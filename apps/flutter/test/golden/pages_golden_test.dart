@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/app/app_shell.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
 import 'package:toolbox_app/features/themes/motion_preset_controller.dart';
+import 'package:toolbox_app/features/themes/motion_clip_page.dart';
 import 'package:toolbox_app/features/themes/motion_preset_page.dart';
 import 'package:toolbox_app/ui/ui.dart';
 import 'package:toolbox_app/core/media/cancel.dart';
@@ -147,6 +148,46 @@ void main() {
     );
   });
 
+  testWidgets('侧边栏（错峰折叠）', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tokens = defaultTheme.tokens;
+    final preset = MotionPreset(
+      id: 'golden-drawer-stagger',
+      name: '错峰',
+      colorIndex: 1,
+      events: snapshotMotionEvents(tokens.motion),
+      assignments: const {'drawerToggle': 'builtin-drawer-stagger'},
+    );
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        preset: preset,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+              useMaterial3: true,
+              fontFamily: tokens.type.family,
+              scaffoldBackgroundColor: tokens.colors.page,
+              splashFactory: NoSplash.splashFactory,
+            ),
+            home: const AppShell(initialIndex: 0),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/drawer_stagger.png'),
+    );
+  });
+
   testWidgets('占位页', (tester) async {
     await render(tester, 0);
     await tester.tap(find.byKey(const ValueKey('top-tab-0')));
@@ -268,6 +309,50 @@ void main() {
       matchesGoldenFile('goldens/custom_motion.png'),
     );
     store.dispose();
+  });
+
+  testWidgets('动画成品页', (tester) async {
+    final motion = defaultTheme.tokens.motion;
+    final preset = MotionPreset(
+      id: 'golden-clips',
+      name: '成品示例',
+      colorIndex: 1,
+      events: snapshotMotionEvents(motion),
+      assignments: const {
+        'homeCardOpen': 'builtin-enter-slide',
+        'drawerToggle': 'builtin-drawer-stagger',
+      },
+      bindings: const {'parse.submit': 'custom-clip-1'},
+      clips: const [
+        MotionClip(
+          id: 'custom-clip-1',
+          name: '三重按压',
+          scope: MotionClipScope.control,
+          durationMs: 220,
+          curveKey: 'easeOutCubic',
+          layers: [
+            MotionClipLayer(effect: MotionEffectKind.press),
+            MotionClipLayer(effect: MotionEffectKind.squish),
+          ],
+        ),
+      ],
+    );
+    await renderPage(
+      tester,
+      MotionClipPage(
+        initialConfig: MotionClipConfig(
+          clips: preset.clips,
+          assignments: preset.assignments,
+          bindings: preset.bindings,
+        ),
+        sourcePreset: preset,
+        editable: true,
+      ),
+    );
+    await expectLater(
+      find.byType(MotionClipPage),
+      matchesGoldenFile('goldens/motion_clips.png'),
+    );
   });
 
   testWidgets('解析历史页', (tester) async {

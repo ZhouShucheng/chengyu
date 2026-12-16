@@ -255,11 +255,15 @@ class MotionPresetStore extends ChangeNotifier {
     required AppMotion themeMotion,
   }) {
     final source = activePreset;
+    final clips = snapshotMotionClipConfig(themeMotion, source: source);
     return MotionPreset(
       id: _nextId(),
       name: name.trim(),
       colorIndex: _nextColorIndex(),
       events: snapshotMotionEvents(themeMotion, source: source),
+      clips: clips.clips,
+      assignments: clips.assignments,
+      bindings: clips.bindings,
     );
   }
 

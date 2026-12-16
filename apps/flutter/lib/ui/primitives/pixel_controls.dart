@@ -465,6 +465,7 @@ class PixelButton extends StatefulWidget {
     this.danger = false,
     this.expanded = false,
     this.onTap,
+    this.motionId,
   });
 
   final String label;
@@ -474,6 +475,9 @@ class PixelButton extends StatefulWidget {
   final bool danger;
   final bool expanded;
   final VoidCallback? onTap;
+
+  /// 具名控件锚点：设置专属按压动画时只影响该按钮。
+  final String? motionId;
 
   @override
   State<PixelButton> createState() => _PixelButtonState();
@@ -531,7 +535,11 @@ class _PixelButtonState extends State<PixelButton> {
         ),
       ),
     );
-    final pressedButton = MotionPress(pressed: _pressed, child: button);
+    final pressedButton = MotionPress(
+      pressed: _pressed,
+      motionId: widget.motionId,
+      child: button,
+    );
     final target = widget.expanded
         ? SizedBox(width: double.infinity, child: pressedButton)
         : pressedButton;

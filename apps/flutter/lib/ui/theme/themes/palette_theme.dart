@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/home/home_tile.dart';
 import '../../motion/effects/motion_effect_kind.dart';
 import '../../motion/events/motion_event.dart';
+import '../../motion/recipe/motion_clip.dart';
 import '../../motion/recipe/motion_recipe.dart';
 import '../color_overrides.dart';
 import '../app_theme.dart';
@@ -51,6 +52,9 @@ class ThemePalette {
     this.metrics = const {},
     this.motion = const {},
     this.motionEffects = const {},
+    this.motionClips = const [],
+    this.motionAssignments = const {},
+    this.motionBindings = const {},
     this.backgroundMotion = const {},
     this.icons = const {},
     this.iconTint = const {},
@@ -120,6 +124,15 @@ class ThemePalette {
   /// 未写的事件继承基础主题或默认配方；语义事件不能设为 `none`。
   final Map<String, Object> motionEffects;
 
+  /// 主题自带的整体动画成品（可选）。
+  final List<MotionClip> motionClips;
+
+  /// 操作 → 整体动画成品 id（可选）。
+  final Map<String, String> motionAssignments;
+
+  /// 控件锚点 / `any.button` → 控件整体动画成品 id（可选）。
+  final Map<String, String> motionBindings;
+
   /// 图标覆盖：默认 Material 图标名 → 目录中的另一个 Material 图标名。
   final Map<String, String> icons;
 
@@ -156,6 +169,10 @@ class ThemePalette {
     if (metrics.isNotEmpty) 'metrics': metrics,
     if (motion.isNotEmpty) 'motion': motion,
     if (motionEffects.isNotEmpty) 'motionEffects': motionEffects,
+    if (motionClips.isNotEmpty)
+      'motionClips': [for (final clip in motionClips) clip.toJson()],
+    if (motionAssignments.isNotEmpty) 'motionAssignments': motionAssignments,
+    if (motionBindings.isNotEmpty) 'motionBindings': motionBindings,
     if (backgroundMotion.isNotEmpty) 'backgroundMotion': backgroundMotion,
     if (icons.isNotEmpty) 'icons': icons,
     if (iconTint.isNotEmpty) 'iconTint': iconTint,
@@ -331,6 +348,36 @@ class ThemePalette {
         });
       }
 
+      final motionClips = <MotionClip>[...?base?.motionClips];
+      if (raw['motionClips'] is List) {
+        for (final item in raw['motionClips'] as List) {
+          final clip = MotionClip.fromJson(item);
+          if (clip == null) continue;
+          final index = motionClips.indexWhere((old) => old.id == clip.id);
+          if (index >= 0) {
+            motionClips[index] = clip;
+          } else {
+            motionClips.add(clip);
+          }
+        }
+      }
+      final motionAssignments = <String, String>{...?base?.motionAssignments};
+      if (raw['motionAssignments'] is Map) {
+        (raw['motionAssignments'] as Map).forEach((key, value) {
+          final name = '$key'.trim();
+          if (name.isEmpty || value is! String || value.trim().isEmpty) return;
+          motionAssignments[name] = value.trim();
+        });
+      }
+      final motionBindings = <String, String>{...?base?.motionBindings};
+      if (raw['motionBindings'] is Map) {
+        (raw['motionBindings'] as Map).forEach((key, value) {
+          final name = '$key'.trim();
+          if (name.isEmpty || value is! String || value.trim().isEmpty) return;
+          motionBindings[name] = value.trim();
+        });
+      }
+
       final icons = <String, String>{...?base?.icons};
       if (raw['icons'] is Map) {
         (raw['icons'] as Map).forEach((key, value) {
@@ -411,6 +458,9 @@ class ThemePalette {
         metrics: metrics,
         motion: motion,
         motionEffects: motionEffects,
+        motionClips: motionClips,
+        motionAssignments: motionAssignments,
+        motionBindings: motionBindings,
         backgroundMotion: backgroundMotion,
         icons: icons,
         iconTint: iconTint,
@@ -791,6 +841,9 @@ ThemeTokens buildTokens(
       emphasized: curve('emphasized', Curves.easeOutBack),
       toast: duration('toast', 3000),
       recipes: Map.unmodifiable(recipes),
+      clips: List.unmodifiable(palette.motionClips),
+      assignments: Map.unmodifiable(palette.motionAssignments),
+      bindings: Map.unmodifiable(palette.motionBindings),
     ),
     icons: AppIcons.resolve(
       palette.icons,

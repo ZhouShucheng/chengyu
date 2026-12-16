@@ -1,0 +1,303 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:toolbox_app/app/app_shell.dart';
+import 'package:toolbox_app/ui/ui.dart';
+
+void main() {
+  const theme = DeepseekLightTheme();
+  final base = theme.tokens.motion;
+
+  MotionPreset clipPreset({
+    List<MotionClip> clips = const [],
+    Map<String, String> assignments = const {},
+    Map<String, String> bindings = const {},
+  }) => MotionPreset(
+    id: 'clip-runtime',
+    name: '成品测试',
+    colorIndex: 1,
+    events: snapshotMotionEvents(base),
+    clips: clips,
+    assignments: assignments,
+    bindings: bindings,
+  );
+
+  const sinkClip = MotionClip(
+    id: 'custom-clip-1',
+    name: '只下沉',
+    scope: MotionClipScope.control,
+    durationMs: 260,
+    curveKey: 'linear',
+    layers: [MotionClipLayer(effect: MotionEffectKind.sink)],
+  );
+
+  testWidgets('操作成品、控件绑定与减少动画时长解析', (tester) async {
+    final preset = clipPreset(
+      clips: const [sinkClip],
+      assignments: const {
+        'homeCardOpen': 'builtin-enter-slide',
+        'drawerToggle': 'builtin-drawer-stagger',
+      },
+      bindings: const {'parse.submit': 'custom-clip-1'},
+    );
+    late MotionClip home;
+    late MotionClip drawer;
+    late MotionClip? bound;
+    late MotionClip? unbound;
+    late Duration normalDuration;
+    late Duration reducedDuration;
+    await tester.pumpWidget(
+      MotionScope(
+        preset: preset,
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: theme,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) {
+                home = effectiveOperationClip(
+                  context,
+                  MotionOperation.homeCardOpen,
+                );
+                drawer = effectiveOperationClip(
+                  context,
+                  MotionOperation.drawerToggle,
+                );
+                bound = bindingClipFor(context, 'parse.submit');
+                unbound = bindingClipFor(context, 'home.tile.parse');
+                normalDuration = motionClipDurationFor(context, bound!);
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(home.id, 'builtin-enter-slide');
+    expect(drawer.id, 'builtin-drawer-stagger');
+    expect(drawer.menuMorph, MotionMenuMorph.staggerFold);
+    expect(bound!.id, 'custom-clip-1');
+    expect(unbound, isNull);
+    expect(normalDuration, const Duration(milliseconds: 260));
+
+    await tester.pumpWidget(
+      MotionScope(
+        preset: preset,
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: theme,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) {
+                reducedDuration = motionClipDurationFor(context, sinkClip);
+                return const SizedBox(height: 1);
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(reducedDuration, Duration.zero);
+  });
+
+  testWidgets('当前主题没有显式选择时默认对应内置弹起缩放与收拢成 X', (tester) async {
+    late MotionClip home;
+    late MotionClip drawer;
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: theme,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              home = effectiveOperationClip(
+                context,
+                MotionOperation.homeCardOpen,
+              );
+              drawer = effectiveOperationClip(
+                context,
+                MotionOperation.drawerToggle,
+              );
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(home.id, 'builtin-enter-pop');
+    expect(home.scope, MotionClipScope.enter);
+    expect(drawer.id, 'builtin-drawer-fold-x');
+    expect(drawer.menuMorph, MotionMenuMorph.foldX);
+  });
+
+  testWidgets('主题包声明的动画成品与操作选择优先于默认事件配方', (tester) async {
+    final palette = ThemePalette.fromJson({
+      ...theme.palette.toJson(),
+      'motionEffects': <String, Object>{},
+      'motionClips': [
+        const MotionClip(
+          id: 'theme-drawer',
+          name: '主题抽屉',
+          scope: MotionClipScope.drawer,
+          menuMorph: MotionMenuMorph.staggerFold,
+          layers: [
+            MotionClipLayer(
+              effect: MotionEffectKind.slideFade,
+              params: {'dx': -1, 'dy': 0},
+            ),
+          ],
+        ).toJson(),
+      ],
+      'motionAssignments': {'drawerToggle': 'theme-drawer'},
+    })!;
+    late MotionClip drawer;
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: PaletteTheme(palette),
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              drawer = effectiveOperationClip(
+                context,
+                MotionOperation.drawerToggle,
+              );
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(drawer.id, 'theme-drawer');
+    expect(drawer.menuMorph, MotionMenuMorph.staggerFold);
+  });
+
+  testWidgets('MotionPress 按控件锚点读取整体按压动画，并回落到通用按钮绑定', (tester) async {
+    final preset = clipPreset(
+      clips: const [sinkClip],
+      bindings: const {
+        'parse.submit': 'custom-clip-1',
+        'any.button': 'builtin-control-squish',
+      },
+    );
+    await tester.pumpWidget(
+      MotionScope(
+        preset: preset,
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: theme,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  MotionPress(
+                    key: const ValueKey('press-parse'),
+                    pressed: true,
+                    motionId: 'parse.submit',
+                    child: const Text('解析'),
+                  ),
+                  MotionPress(
+                    key: const ValueKey('press-other'),
+                    pressed: true,
+                    child: const Text('其他'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('press-parse')),
+        matching: find.byType(FractionalTranslation),
+      ),
+      findsOneWidget,
+    );
+    // 其他按钮没有专属绑定，回落到通用按钮的压扁动画（Transform.scale）。
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('press-other')),
+        matching: find.byType(FractionalTranslation),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('press-other')),
+        matching: find.byType(Transform),
+      ),
+      findsWidgets,
+    );
+  });
+
+  testWidgets('首页卡片打开与三横线侧边栏使用所选整体动画', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final preset = clipPreset(
+      assignments: const {
+        'homeCardOpen': 'builtin-enter-slide',
+        'drawerToggle': 'builtin-drawer-stagger',
+      },
+    );
+    await tester.pumpWidget(
+      MotionScope(
+        preset: preset,
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: theme,
+          child: const MaterialApp(home: AppShell()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 首页卡片打开：上滑淡入（位移动画）而不是默认缩放。
+    await tester.tap(find.byKey(const ValueKey('home-tile-music')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final page = find.ancestor(
+      of: find.text('音乐即将推出'),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is MotionReplay &&
+            widget.clipOperation == MotionOperation.homeCardOpen,
+      ),
+    );
+    expect(
+      find.descendant(
+        of: page.first,
+        matching: find.byType(FractionalTranslation),
+      ),
+      findsWidgets,
+    );
+    await tester.pumpAndSettle();
+
+    // 回到首页打开侧边栏：错峰折叠形态与面板块共同按成品动画渲染。
+    await tester.tap(find.byKey(const ValueKey('top-tab-1')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<PixelMenuButton>(find.byKey(const ValueKey('open-menu')))
+          .morph,
+      MotionMenuMorph.staggerFold,
+    );
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.widget<PixelDrawer>(find.byType(PixelDrawer)).clip.id,
+      'builtin-drawer-stagger',
+    );
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+}

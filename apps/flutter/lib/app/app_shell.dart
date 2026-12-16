@@ -115,11 +115,8 @@ class _AppShellState extends State<AppShell>
 
   void _setDrawerOpen(bool value) {
     if (_drawerOpen == value) return;
-    final event = value ? MotionEvent.drawerOpen : MotionEvent.drawerClose;
-    final duration = motionDurationFor(
-      context,
-      motionRecipeFor(context, event),
-    );
+    final clip = effectiveOperationClip(context, MotionOperation.drawerToggle);
+    final duration = motionClipDurationFor(context, clip);
     setState(() => _drawerOpen = value);
     _drawerController.duration = duration;
     if (duration == Duration.zero) {
@@ -166,6 +163,10 @@ class _AppShellState extends State<AppShell>
   }
 
   Widget _shell(BuildContext context, ThemeTokens t, List<PixelTabItem> tabs) {
+    final drawerClip = effectiveOperationClip(
+      context,
+      MotionOperation.drawerToggle,
+    );
     final menuTop = math.max(
       0.0,
       (t.metrics.homeHeaderHeight -
@@ -233,6 +234,7 @@ class _AppShellState extends State<AppShell>
             PixelDrawer(
               open: _drawerOpen,
               animation: _drawerController,
+              clip: drawerClip,
               onClose: _closeDrawer,
             ),
             if (_index == 0)
@@ -248,20 +250,17 @@ class _AppShellState extends State<AppShell>
                       ),
                       child: AnimatedBuilder(
                         animation: _drawerController,
-                        builder: (context, _) {
-                          final recipe = motionRecipeFor(
-                            context,
-                            _drawerController.status == AnimationStatus.reverse
-                                ? MotionEvent.drawerClose
-                                : MotionEvent.drawerOpen,
-                          );
-                          return PixelMenuButton(
-                            key: const ValueKey('open-menu'),
-                            label: _drawerOpen ? '关闭菜单' : '打开菜单',
-                            progress: recipe.progress(_drawerController.value),
-                            onTap: _drawerOpen ? _closeDrawer : _openDrawer,
-                          );
-                        },
+                        builder: (context, _) => PixelMenuButton(
+                          key: const ValueKey('open-menu'),
+                          label: _drawerOpen ? '关闭菜单' : '打开菜单',
+                          morph: drawerClip.menuMorph ?? MotionMenuMorph.foldX,
+                          progress: motionClipProgress(
+                            drawerClip,
+                            t.motion,
+                            _drawerController.value,
+                          ),
+                          onTap: _drawerOpen ? _closeDrawer : _openDrawer,
+                        ),
                       ),
                     ),
                   ),

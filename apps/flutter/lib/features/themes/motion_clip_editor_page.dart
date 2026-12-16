@@ -1,0 +1,412 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../ui/ui.dart';
+
+class _StrengthOption {
+  const _StrengthOption(this.value, this.key, this.label);
+
+  final double value;
+  final String key;
+  final String label;
+}
+
+const _strengthOptions = [
+  _StrengthOption(0.75, 'low', '0.75×'),
+  _StrengthOption(1.0, 'normal', '1.0×'),
+  _StrengthOption(1.25, 'high', '1.25×'),
+];
+
+const _curveOptions = [
+  ('easeOutCubic', '标准'),
+  ('fastOutSlowIn', '平滑'),
+  ('easeOutBack', '回弹'),
+  ('linear', '线性'),
+];
+
+String _curveLabel(String key) {
+  for (final option in _curveOptions) {
+    if (option.$1 == key) return option.$2;
+  }
+  return key;
+}
+
+/// 新建 / 复制 / 编辑一个整体动画成品。
+///
+/// 所有可调项都是白名单内的效果、档位、强度、时长与曲线，不写代码、不改布局。
+class MotionClipEditorPage extends StatefulWidget {
+  const MotionClipEditorPage({
+    super.key,
+    required this.initial,
+    required this.title,
+    this.allowScopeChange = false,
+    this.nameValidator,
+  });
+
+  final MotionClip initial;
+  final String title;
+  final bool allowScopeChange;
+  final String? Function(String name)? nameValidator;
+
+  @override
+  State<MotionClipEditorPage> createState() => _MotionClipEditorPageState();
+}
+
+class _MotionClipEditorPageState extends State<MotionClipEditorPage> {
+  late final TextEditingController _name;
+  late final TextEditingController _duration;
+  late MotionClipScope _scope;
+  late MotionMenuMorph _menuMorph;
+  late final Set<MotionEffectKind> _selected;
+  late final Map<MotionEffectKind, Map<String, double>> _layerParams;
+  late MotionTier _tier;
+  late String _curveKey;
+  late double _strength;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    _name = TextEditingController(text: initial.name);
+    _duration = TextEditingController(
+      text:
+          '${initial.durationMs ?? initial.effectiveDuration(controlFallback: const Duration(milliseconds: 120), baseFallback: const Duration(milliseconds: 200)).inMilliseconds}',
+    );
+    _scope = initial.scope;
+    _menuMorph = initial.menuMorph ?? MotionMenuMorph.foldX;
+    _selected = initial.layers.map((layer) => layer.effect).toSet();
+    _layerParams = {
+      for (final layer in initial.layers)
+        layer.effect: Map<String, double>.from(layer.params),
+    };
+    if (_selected.isEmpty) {
+      final allowed = motionClipEffectsFor(_scope);
+      if (allowed.isNotEmpty) _selected.add(allowed.first);
+    }
+    _tier = initial.tier;
+    _curveKey = initial.effectiveCurveKey;
+    _strength =
+        _strengthOptions.any(
+          (option) => (option.value - initial.strength).abs() < 0.001,
+        )
+        ? initial.strength
+        : _nearestStrength(initial.strength);
+  }
+
+  double _nearestStrength(double value) {
+    var best = _strengthOptions.first;
+    for (final option in _strengthOptions) {
+      if ((option.value - value).abs() < (best.value - value).abs()) {
+        best = option;
+      }
+    }
+    return best.value;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _duration.dispose();
+    super.dispose();
+  }
+
+  void _toggleEffect(MotionEffectKind effect) {
+    final next = {..._selected};
+    if (next.contains(effect)) {
+      next.remove(effect);
+    } else {
+      if (next.length >= maxMotionClipLayers) {
+        setState(() => _error = '最多组合 $maxMotionClipLayers 个效果');
+        return;
+      }
+      next.add(effect);
+      _layerParams.putIfAbsent(effect, () {
+        if (_scope == MotionClipScope.drawer &&
+            effect == MotionEffectKind.slideFade) {
+          return {'dx': -1, 'dy': 0};
+        }
+        return <String, double>{};
+      });
+    }
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(next);
+      _error = null;
+    });
+  }
+
+  void _selectScope(MotionClipScope scope) {
+    if (!widget.allowScopeChange || scope == _scope) return;
+    final allowed = motionClipEffectsFor(scope);
+    final next = _selected.where(allowed.contains).toSet();
+    if (next.isEmpty && allowed.isNotEmpty) next.add(allowed.first);
+    setState(() {
+      _scope = scope;
+      _selected
+        ..clear()
+        ..addAll(next);
+      _error = null;
+    });
+  }
+
+  void _save() {
+    final name = _name.value.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = '名称不能为空');
+      return;
+    }
+    final nameError = widget.nameValidator?.call(name);
+    if (nameError != null) {
+      setState(() => _error = nameError);
+      return;
+    }
+    final duration = int.tryParse(_duration.value.text.trim());
+    if (duration == null || duration < 0 || duration > 2000) {
+      setState(() => _error = '时长请输入 0–2000 毫秒');
+      return;
+    }
+    if (_selected.isEmpty) {
+      setState(() => _error = '请至少保留一个效果');
+      return;
+    }
+    final allowed = motionClipEffectsFor(_scope);
+    final layers = <MotionClipLayer>[
+      for (final effect in allowed)
+        if (_selected.contains(effect))
+          MotionClipLayer(
+            effect: effect,
+            params: Map.unmodifiable(
+              _layerParams[effect] ?? const <String, double>{},
+            ),
+          ),
+    ];
+    if (layers.isEmpty) {
+      setState(() => _error = '请至少保留一个效果');
+      return;
+    }
+    final clip = MotionClip(
+      id: widget.initial.id,
+      name: name,
+      scope: _scope,
+      layers: List.unmodifiable(layers),
+      menuMorph: _scope == MotionClipScope.drawer ? _menuMorph : null,
+      tier: _tier,
+      durationMs: duration,
+      curveKey: _curveKey,
+      steps: widget.initial.steps,
+      strength: _strength,
+    );
+    Navigator.of(context).pop(clip);
+  }
+
+  Widget _label(ThemeTokens t, String text) => Padding(
+    padding: EdgeInsets.only(bottom: t.metrics.xs),
+    child: Text(text, style: t.type.label),
+  );
+
+  Widget _choiceRow({
+    required ThemeTokens t,
+    required List<
+      ({String key, String label, bool selected, VoidCallback? onTap})
+    >
+    options,
+  }) {
+    return Wrap(
+      spacing: t.metrics.sm,
+      runSpacing: t.metrics.sm,
+      children: [
+        for (final option in options)
+          PixelButton(
+            key: ValueKey(option.key),
+            label: option.label,
+            primary: option.selected,
+            onTap: option.onTap,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final allowed = motionClipEffectsFor(_scope);
+    final curves = <(String, String)>[..._curveOptions];
+    if (!curves.any((option) => option.$1 == _curveKey)) {
+      curves.add((_curveKey, _curveLabel(_curveKey)));
+    }
+    return PixelPage(
+      child: Column(
+        children: [
+          Padding(
+            padding: t.metrics.pagePadding.copyWith(bottom: 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PixelPageHeader(title: widget.title, showBack: true),
+                SizedBox(height: t.metrics.lg),
+              ],
+            ),
+          ),
+          Expanded(
+            child: PixelPageList(
+              padding: t.metrics.pagePadding.copyWith(top: 0),
+              children: [
+                PixelPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _label(t, '名称'),
+                      PixelTextField(
+                        key: const ValueKey('motion-clip-editor-name'),
+                        controller: _name,
+                        hint: '输入动画名称',
+                      ),
+                      if (widget.allowScopeChange) ...[
+                        SizedBox(height: t.metrics.md),
+                        _label(t, '适用范围'),
+                        _choiceRow(
+                          t: t,
+                          options: [
+                            for (final scope in MotionClipScope.values)
+                              (
+                                key: 'motion-clip-scope-${scope.key}',
+                                label: scope.label,
+                                selected: scope == _scope,
+                                onTap: () => _selectScope(scope),
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (_scope == MotionClipScope.drawer) ...[
+                        SizedBox(height: t.metrics.md),
+                        _label(t, '菜单变形'),
+                        _choiceRow(
+                          t: t,
+                          options: [
+                            for (final morph in MotionMenuMorph.values)
+                              (
+                                key: 'motion-clip-morph-${morph.key}',
+                                label: morph.label,
+                                selected: morph == _menuMorph,
+                                onTap: () => setState(() => _menuMorph = morph),
+                              ),
+                          ],
+                        ),
+                      ],
+                      SizedBox(height: t.metrics.md),
+                      _label(t, '效果组合'),
+                      _choiceRow(
+                        t: t,
+                        options: [
+                          for (final effect in allowed)
+                            (
+                              key: 'motion-clip-effect-${effect.key}',
+                              label: effect.label,
+                              selected: _selected.contains(effect),
+                              onTap: () => _toggleEffect(effect),
+                            ),
+                        ],
+                      ),
+                      SizedBox(height: t.metrics.md),
+                      _label(t, '档位'),
+                      _choiceRow(
+                        t: t,
+                        options: [
+                          for (final tier in MotionTier.values)
+                            (
+                              key: 'motion-clip-tier-${tier.key}',
+                              label: tier.label,
+                              selected: tier == _tier,
+                              onTap: () => setState(() => _tier = tier),
+                            ),
+                        ],
+                      ),
+                      SizedBox(height: t.metrics.md),
+                      _label(t, '强度'),
+                      _choiceRow(
+                        t: t,
+                        options: [
+                          for (final option in _strengthOptions)
+                            (
+                              key: 'motion-clip-strength-${option.key}',
+                              label: option.label,
+                              selected:
+                                  (_strength - option.value).abs() < 0.001,
+                              onTap: () =>
+                                  setState(() => _strength = option.value),
+                            ),
+                        ],
+                      ),
+                      SizedBox(height: t.metrics.md),
+                      _label(t, '时长（毫秒）'),
+                      PixelTextField(
+                        key: const ValueKey('motion-clip-editor-duration'),
+                        controller: _duration,
+                        hint: '200',
+                        keyboardType: TextInputType.number,
+                      ),
+                      SizedBox(height: t.metrics.md),
+                      _label(t, '曲线'),
+                      _choiceRow(
+                        t: t,
+                        options: [
+                          for (final option in curves)
+                            (
+                              key: 'motion-clip-curve-${option.$1}',
+                              label: option.$2,
+                              selected: option.$1 == _curveKey,
+                              onTap: () => setState(() {
+                                _curveKey = option.$1;
+                              }),
+                            ),
+                        ],
+                      ),
+                      if (_error != null) ...[
+                        SizedBox(height: t.metrics.md),
+                        Text(
+                          _error!,
+                          key: const ValueKey('motion-clip-editor-error'),
+                          style: t.type.caption.copyWith(
+                            color: t.colors.danger,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                SizedBox(height: t.metrics.md),
+              ],
+            ),
+          ),
+          Padding(
+            padding: t.metrics.pagePadding.copyWith(
+              top: t.metrics.sm,
+              bottom: t.metrics.md,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: PixelButton(
+                    key: const ValueKey('motion-clip-cancel'),
+                    label: '取消',
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                ),
+                SizedBox(width: t.metrics.xs),
+                Expanded(
+                  child: PixelButton(
+                    key: const ValueKey('motion-clip-save'),
+                    label: '保存',
+                    primary: true,
+                    onTap: _save,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -2,28 +2,29 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../motion/effects/motion_effect.dart';
-import '../motion/events/motion_event.dart';
-import '../motion/runtime/motion_scope.dart';
+import '../motion/recipe/motion_clip.dart';
+import '../motion/runtime/motion_clip_runtime.dart';
 import '../primitives/pixel_pattern.dart';
 import '../slots/app_slots.dart';
 import '../theme/app_theme.dart';
 
-/// 首页左侧滑出侧边栏：遮罩 + 滑入面板，进入 / 退出效果走
-/// `drawerOpen` / `drawerClose` 配方（默认从左侧滑入淡入）。
+/// 首页左侧滑出侧边栏：遮罩 + 滑入面板，打开 / 关闭按整体动画成品
+/// 的层次效果与曲线正向 / 反向播放。
 ///
-/// 菜单按钮由 AppShell 叠在侧边栏之上，打开后原位变成关闭 X；
+/// 菜单按钮由 AppShell 叠在侧边栏之上，按同一成品动画的形态参数变化；
 /// 内容通过 `AppSlot.drawer*` 注入。
 class PixelDrawer extends StatelessWidget {
   const PixelDrawer({
     super.key,
     required this.open,
     required this.animation,
+    required this.clip,
     required this.onClose,
   });
 
   final bool open;
   final Animation<double> animation;
+  final MotionClip clip;
   final VoidCallback onClose;
 
   @override
@@ -101,13 +102,8 @@ class PixelDrawer extends StatelessWidget {
         animation: animation,
         child: content,
         builder: (context, child) {
-          final recipe = motionRecipeFor(
-            context,
-            animation.status == AnimationStatus.reverse
-                ? MotionEvent.drawerClose
-                : MotionEvent.drawerOpen,
-          );
-          final progress = recipe.progress(animation.value);
+          final base = context.tokens.motion;
+          final progress = motionClipProgress(clip, base, animation.value);
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -124,7 +120,12 @@ class PixelDrawer extends StatelessWidget {
               ),
               Align(
                 alignment: Alignment.centerLeft,
-                child: buildMotionEffect(recipe, progress, child!),
+                child: buildMotionClipEffect(
+                  clip,
+                  base,
+                  animation.value,
+                  child!,
+                ),
               ),
             ],
           );
