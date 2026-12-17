@@ -37,17 +37,23 @@ void main() {
     ]);
     expect(loading.map((clip) => clip.id), [
       'builtin-loading-breathe',
+      'builtin-loading-border',
       'builtin-loading-shimmer',
       'builtin-loading-scan',
     ]);
-    expect(loading.map((clip) => clip.name), ['呼吸', '流光扫过', '扫描线']);
+    expect(loading.map((clip) => clip.name), ['呼吸', '边框流光', '流光扫过', '扫描线']);
     expect(loading.map((clip) => clip.scope.label), [
       '解析中卡片',
       '解析中卡片',
       '解析中卡片',
+      '解析中卡片',
     ]);
-    expect(loading.map((clip) => clip.layers.single.effect), [
+    expect(loading.first.layers.map((layer) => layer.effect), [
       MotionEffectKind.breathe,
+      MotionEffectKind.borderPulse,
+    ]);
+    expect(loading.skip(1).map((clip) => clip.layers.single.effect), [
+      MotionEffectKind.borderPulse,
       MotionEffectKind.shimmer,
       MotionEffectKind.scan,
     ]);
@@ -215,6 +221,10 @@ void main() {
           'params': {'depth': 0.3},
         },
         {
+          'effect': 'borderPulse',
+          'params': {'length': 0.25, 'thickness': 4.2},
+        },
+        {
           'effect': 'shimmer',
           'params': {'width': 0.25},
         },
@@ -232,10 +242,13 @@ void main() {
     expect(loading.menuMorph, isNull);
     expect(loading.layers.map((layer) => layer.effect), [
       MotionEffectKind.breathe,
+      MotionEffectKind.borderPulse,
       MotionEffectKind.shimmer,
       MotionEffectKind.scan,
     ]);
     expect(loading.layers.first.params['depth'], 0.3);
+    expect(loading.layers[1].params['length'], 0.25);
+    expect(loading.layers[1].params['thickness'], 4.2);
     expect(loading.toJson()['scope'], 'parsingCard');
     expect(loading.toJson().containsKey('cardLayers'), isFalse);
     expect(
@@ -332,6 +345,24 @@ void main() {
       base,
     );
     expect(loadingRecipe.param('width', 0), closeTo(0.375, 0.0001));
+    const borderPulse = MotionClip(
+      id: 'border',
+      name: '边框流光',
+      scope: MotionClipScope.parsingCard,
+      layers: [
+        MotionClipLayer(
+          effect: MotionEffectKind.borderPulse,
+          params: {'length': 0.3, 'thickness': 3.8},
+        ),
+      ],
+    );
+    final borderRecipe = motionClipLayerRecipe(
+      borderPulse.copyWith(strength: 1.25),
+      borderPulse.layers.first,
+      base,
+    );
+    expect(borderRecipe.param('length', 0), closeTo(0.375, 0.0001));
+    expect(borderRecipe.param('thickness', 0), closeTo(4.5, 0.0001));
   });
 
   test('主题包可声明动画成品、操作选择与控件绑定并导出', () {

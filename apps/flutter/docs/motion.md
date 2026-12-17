@@ -143,40 +143,42 @@ lib/ui/motion/
 退出时真正撕开 / 粉碎，末帧不闪回。`shake` / `pop` 在 0 和 1 都保持完整，适合重播
 反馈；进度 / 状态 / 手势 / 环境效果由各自驱动组件传入进度。
 
-| 效果        | 说明                         | 可覆盖参数（白名单）                                                           | 柔和 / 标准 / 强硬                                | 降级目标  | 驱动                  |
-| ----------- | ---------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------- | --------- | --------------------- |
-| `fade`      | 纯淡入淡出                   | 无                                                                             | 相同                                              | fade      | 过渡 / 重播           |
-| `slideFade` | 淡入 + 位移                  | `dx` / `dy`（比例，-2..2）                                                     | dy: 0.04 / 0.10 / 0.22                            | fade      | 过渡 / 重播           |
-| `scaleFade` | 淡入 + 缩放                  | `scale`（0.5..1.0）                                                            | 0.96 / 0.90 / 0.80                                | fade      | 过渡 / 重播           |
-| `sizeFade`  | 高度收缩 + 淡出              | 无                                                                             | 相同                                              | fade      | 过渡 / 重播           |
-| `split`     | 撕开：沿过中心直线分两半分开 | `angle`（-180..180）/ `gap`（0..1.5）/ `spin`（0..1），只用退出事件            | gap: 0.06 / 0.12 / 0.24，spin: 0.02 / 0.04 / 0.08 | sizeFade  | 过渡                  |
-| `shatter`   | 粉碎：位图切片飞散、旋转淡出 | `cols`（2..8）/ `rows`（2..6）/ `spread`（0..4）/ `spin`（0..3），只用退出事件 | 3×2 / 5×3 / 8×4，spread 0.6 / 1.0 / 1.5           | dissolve  | 过渡                  |
-| `dissolve`  | 溶解：按固定随机顺序逐格消失 | `cols`（2..16）/ `rows`（2..12）                                               | 6×4 / 8×6 / 12×8                                  | sizeFade  | 过渡 / 重播           |
-| `shake`     | 横向衰减抖动                 | `amplitude`（0..0.2，宽度比例）                                                | 0.015 / 0.035 / 0.06                              | fade      | 重播（仅 submitFail） |
-| `fill`      | 进度填充：按进度改变宽度     | 无                                                                             | 相同                                              | fill      | progress              |
-| `runner`    | 小人跑：进度头部画像素小人   | `bounce`（0..1）                                                               | 0.4 / 0.7 / 1.0                                   | fill      | progress              |
-| `blocks`    | 分段填充：按进度逐块点亮     | `cols`（4..24）                                                                | 8 / 12 / 16                                       | fill      | progress              |
-| `press`     | 按压：0→1 轻微缩小           | `scale`（0.85..1.0）                                                           | 0.985 / 0.97 / 0.94                               | press     | state                 |
-| `squish`    | 压扁：横宽纵矮               | `stretch`（0..0.25）                                                           | 0.06 / 0.12 / 0.20                                | press     | state                 |
-| `sink`      | 下沉：向下位移 + 轻微缩小    | `depth`（0..0.15）                                                             | 0.02 / 0.05 / 0.08                                | press     | state                 |
-| `lift`      | 抬起：0→1 轻微放大           | `scale`（1.0..1.25）                                                           | 1.02 / 1.04 / 1.08                                | lift      | gesture               |
-| `tilt`      | 倾斜抬起：放大 + 倾斜        | `angle`（0..15）/ `scale`（1..1.15）                                           | 2°+1.02 / 4°+1.04 / 7°+1.07                       | lift      | gesture               |
-| `hover`     | 上浮抬起：放大 + 上移        | `rise`（0..0.25）/ `scale`（1..1.15）                                          | 0.02+1.02 / 0.05+1.04 / 0.09+1.06                 | lift      | gesture               |
-| `starfield` | 背景星点闪烁 / 漂移          | 无（参数读 `backgroundMotion`）                                                | —                                                 | none      | ambient               |
-| `rain`      | 背景像素雨滴下落             | 无（参数读 `backgroundMotion`）                                                | —                                                 | starfield | ambient               |
-| `bubbles`   | 背景光点上浮                 | 无（参数读 `backgroundMotion`）                                                | —                                                 | starfield | ambient               |
-| `pop`       | 原地回弹一下（首尾保持完整） | `scale`（0..0.3）                                                              | 0.04 / 0.08 / 0.14                                | fade      | replay                |
-| `breathe`   | 呼吸：整体明暗缓慢起伏       | `depth`（0.05..0.75，透明度起伏幅度）                                          | 0.20 / 0.40 / 0.55                                | none      | loop                  |
-| `shimmer`   | 流光扫过：强调色光带横向扫过 | `width`（0.1..0.8，带宽占卡片宽度比例）                                        | 0.20 / 0.30 / 0.42                                | none      | loop                  |
-| `scan`      | 扫描线：强调色细线自上而下   | `thickness`（0.02..0.25，线高占卡片高度比例）                                  | 0.03 / 0.06 / 0.10                                | none      | loop                  |
-| `none`      | 无动画（仅装饰事件）         | 无                                                                             | —                                                 | none      | 全部                  |
+| 效果          | 说明                                                     | 可覆盖参数（白名单）                                                                   | 柔和 / 标准 / 强硬                                | 降级目标  | 驱动                  |
+| ------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- | --------- | --------------------- |
+| `fade`        | 纯淡入淡出                                               | 无                                                                                     | 相同                                              | fade      | 过渡 / 重播           |
+| `slideFade`   | 淡入 + 位移                                              | `dx` / `dy`（比例，-2..2）                                                             | dy: 0.04 / 0.10 / 0.22                            | fade      | 过渡 / 重播           |
+| `scaleFade`   | 淡入 + 缩放                                              | `scale`（0.5..1.0）                                                                    | 0.96 / 0.90 / 0.80                                | fade      | 过渡 / 重播           |
+| `sizeFade`    | 高度收缩 + 淡出                                          | 无                                                                                     | 相同                                              | fade      | 过渡 / 重播           |
+| `split`       | 撕开：沿过中心直线分两半分开                             | `angle`（-180..180）/ `gap`（0..1.5）/ `spin`（0..1），只用退出事件                    | gap: 0.06 / 0.12 / 0.24，spin: 0.02 / 0.04 / 0.08 | sizeFade  | 过渡                  |
+| `shatter`     | 粉碎：位图切片飞散、旋转淡出                             | `cols`（2..8）/ `rows`（2..6）/ `spread`（0..4）/ `spin`（0..3），只用退出事件         | 3×2 / 5×3 / 8×4，spread 0.6 / 1.0 / 1.5           | dissolve  | 过渡                  |
+| `dissolve`    | 溶解：按固定随机顺序逐格消失                             | `cols`（2..16）/ `rows`（2..12）                                                       | 6×4 / 8×6 / 12×8                                  | sizeFade  | 过渡 / 重播           |
+| `shake`       | 横向衰减抖动                                             | `amplitude`（0..0.2，宽度比例）                                                        | 0.015 / 0.035 / 0.06                              | fade      | 重播（仅 submitFail） |
+| `fill`        | 进度填充：按进度改变宽度                                 | 无                                                                                     | 相同                                              | fill      | progress              |
+| `runner`      | 小人跑：进度头部画像素小人                               | `bounce`（0..1）                                                                       | 0.4 / 0.7 / 1.0                                   | fill      | progress              |
+| `blocks`      | 分段填充：按进度逐块点亮                                 | `cols`（4..24）                                                                        | 8 / 12 / 16                                       | fill      | progress              |
+| `press`       | 按压：0→1 轻微缩小                                       | `scale`（0.85..1.0）                                                                   | 0.985 / 0.97 / 0.94                               | press     | state                 |
+| `squish`      | 压扁：横宽纵矮                                           | `stretch`（0..0.25）                                                                   | 0.06 / 0.12 / 0.20                                | press     | state                 |
+| `sink`        | 下沉：向下位移 + 轻微缩小                                | `depth`（0..0.15）                                                                     | 0.02 / 0.05 / 0.08                                | press     | state                 |
+| `lift`        | 抬起：0→1 轻微放大                                       | `scale`（1.0..1.25）                                                                   | 1.02 / 1.04 / 1.08                                | lift      | gesture               |
+| `tilt`        | 倾斜抬起：放大 + 倾斜                                    | `angle`（0..15）/ `scale`（1..1.15）                                                   | 2°+1.02 / 4°+1.04 / 7°+1.07                       | lift      | gesture               |
+| `hover`       | 上浮抬起：放大 + 上移                                    | `rise`（0..0.25）/ `scale`（1..1.15）                                                  | 0.02+1.02 / 0.05+1.04 / 0.09+1.06                 | lift      | gesture               |
+| `starfield`   | 背景星点闪烁 / 漂移                                      | 无（参数读 `backgroundMotion`）                                                        | —                                                 | none      | ambient               |
+| `rain`        | 背景像素雨滴下落                                         | 无（参数读 `backgroundMotion`）                                                        | —                                                 | starfield | ambient               |
+| `bubbles`     | 背景光点上浮                                             | 无（参数读 `backgroundMotion`）                                                        | —                                                 | starfield | ambient               |
+| `pop`         | 原地回弹一下（首尾保持完整）                             | `scale`（0..0.3）                                                                      | 0.04 / 0.08 / 0.14                                | fade      | replay                |
+| `breathe`     | 呼吸：整体明暗缓慢起伏                                   | `depth`（0.05..0.85，透明度起伏幅度）                                                  | 0.32 / 0.55 / 0.72                                | none      | loop                  |
+| `shimmer`     | 流光扫过：强调色光带横向扫过                             | `width`（0.1..0.8，带宽占卡片宽度比例）                                                | 0.20 / 0.30 / 0.42                                | none      | loop                  |
+| `scan`        | 扫描线：强调色细线自上而下                               | `thickness`（0.02..0.25，线高占卡片高度比例）                                          | 0.03 / 0.06 / 0.10                                | none      | loop                  |
+| `borderPulse` | 边框流光：强调色高亮段沿四边循环绕行，越靠近头部越粗越亮 | `length`（0.05..0.7，高亮占周长比例）/ `thickness`（1.5..6，峰值线宽相对主题边框倍率） | 0.22+2.8 / 0.32+3.8 / 0.44+5.0                    | none      | loop                  |
+| `none`        | 无动画（仅装饰事件）                                     | 无                                                                                     | —                                                 | none      | 全部                  |
 
 - 别名：`slide` → `slideFade`、`scale` → `scaleFade`、`size` → `sizeFade`、
   `tear` → `split`、`progressFill` → `fill`、`stars` → `starfield`、
-  `progressRunner` → `runner`、`progressBlocks` → `blocks`、`breathing` → `breathe`
-- 循环效果（`breathe` / `shimmer` / `scan`）按周期进度渲染：首尾 `0` / `1` 保持同一形态，
-  由 `MotionLoop` 重复播放，只允许出现在 `parsingCard` 解析中卡片成品里；不加入 26 个事件的
-  效果白名单
+  `progressRunner` → `runner`、`progressBlocks` → `blocks`、`breathing` → `breathe`、
+  `borderGlow` / `borderFlow` → `borderPulse`
+- 循环效果（`breathe` / `shimmer` / `scan` / `borderPulse`）按周期进度渲染：首尾 `0` / `1`
+  保持同一形态，由 `MotionLoop` 重复播放，只允许出现在 `parsingCard` 解析中卡片成品里；
+  不加入 26 个事件的效果白名单
 - 每个效果声明 `motionEffectDrivers`（可服务的驱动类型）；事件白名单只能包含匹配
   该事件驱动的效果，并由单元测试强制校验
 - `params` 只接受当前效果白名单里的字段，其余静默忽略；数值越界会被夹到安全范围，
@@ -244,9 +246,10 @@ App 时旧版忽略该段。
     页面进入：`builtin-enter-pop`「弹起缩放」（`press` + `scaleFade`）、
     `builtin-enter-slide`「上滑淡入」（`press` + `slideFade`）
   - `parsingCard` 解析中卡片：主体 `layers[]` 管等待解析时的持续循环效果（1–4 层，无卡片
-    按下与菜单变形；只允许 `breathe` / `shimmer` / `scan`，可同时组合）；内置三套：
-    `builtin-loading-breathe`「呼吸」（默认，900ms）、`builtin-loading-shimmer`「流光扫过」
-    （1100ms）、`builtin-loading-scan`「扫描线」（1300ms）
+    按下与菜单变形；只允许 `breathe` / `borderPulse` / `shimmer` / `scan`，可同时组合）；
+    内置四套：`builtin-loading-breathe`「呼吸」（默认，`breathe` + `borderPulse` 边框流光，
+    1100ms）、`builtin-loading-border`「边框流光」（1300ms）、`builtin-loading-shimmer`
+    「流光扫过」（1100ms）、`builtin-loading-scan`「扫描线」（1300ms）
   - `drawer` 侧边栏开关：`layers[]` 管抽屉面板，`menuMorph` 管三横线形态（`foldX` /
     `staggerFold`）；内置 `builtin-drawer-fold-x`「三线收拢成 X」与
     `builtin-drawer-stagger`「三线错峰折叠」（滑入 + 缩放淡入 + 错峰折叠）
@@ -263,9 +266,10 @@ App 时旧版忽略该段。
   - 卡片行单独覆盖（`homeCardOpen.<id>`）只影响该卡片的完整打开过程，其他卡片继续跟随
     `首页卡片打开（默认）`；顶部标题切换使用默认成品
 - 解析中卡片实际行为：
-  - 解析进行中显示通用结果卡轮廓（`MediaResultSkeleton` + `PixelSkeleton`），由 `MotionLoop`
-    按 `parseLoading` 生效成品持续循环播放，直到轮廓从树上移除；默认「呼吸」，可在特殊位置动画
-    里切换「流光扫过」/「扫描线」或自建循环拼装；特殊位置页 / 编辑页预览播一个周期
+  - 解析进行中显示通用结果卡轮廓（`MediaResultSkeleton` + `PixelSkeleton` 包裹整张卡片），
+    由 `MotionLoop` 按 `parseLoading` 生效成品持续循环播放，直到轮廓从树上移除；默认「呼吸」
+    为整卡明暗呼吸 + 强调色高亮沿卡片边框循环绕行（越靠近头部越粗越亮），可在特殊位置动画里
+    切换「边框流光」/「流光扫过」/「扫描线」或自建循环拼装；特殊位置页 / 编辑页预览播一个周期
   - 解析成功时轮廓替换为正式 `MediaResultCard` 并立即显示（正式结果卡不播放入场动画）；
     解析失败 / 取消时移除轮廓并停止循环
   - 开启减少动画时时长为 0，轮廓直接静态展示
@@ -437,14 +441,14 @@ App 时旧版忽略该段。
   档位 / 事件并试播、收起；进度条只显示 `fill` / `runner` / `blocks`、按钮只显示
   `press` / `squish` / `sink`、背景只显示 `starfield` / `rain` / `bubbles`、拖拽
   抬起与新增事件按白名单展示；减少动画时不播放但仍可展开与切换选项
-- `test/media/motion_clip_test.dart`：内置成品覆盖卡片打开两套 / 解析中卡片三套（呼吸 / 流光扫过 /
-  扫描线）/ 侧边栏两套 / 按钮按下、成品 JSON 往返（含 `cardLayers`、`parsingCard` 白名单与
+- `test/media/motion_clip_test.dart`：内置成品覆盖卡片打开两套 / 解析中卡片四套（呼吸含边框流光 /
+  边框流光 / 流光扫过 / 扫描线）/ 侧边栏两套 / 按钮按下、成品 JSON 往返（含 `cardLayers`、`parsingCard` 白名单与
   旧 `resultCard` 拒绝）与旧 `enter` 兼容、白名单校验 / 参数夹取 / 强度缩放、
   主题包 `motionClips` / `motionAssignments` / `motionBindings` 继承与导出、自定义预设
   持久化成品与复制继承、旧预设缺省空配置
 - `test/widgets/motion_clip_page_test.dart`：当前主题只读查看统一「应用位置」与默认打开动画、
   自定义预设统一设置默认卡片 / 单张卡片 / 侧边栏 / 按钮并保存持久化、解析中卡片选择内置循环
-  动画（呼吸 / 流光扫过 / 扫描线）并保存与新建拼装组合循环效果、应用位置「选择」贴按钮
+  动画（呼吸含边框流光 / 边框流光 / 流光扫过 / 扫描线）并保存与新建拼装组合循环效果、应用位置「选择」贴按钮
   浮层与点击外部关闭、连续选项不关闭并即时更新顶部预览、新建拼装复制当前卡片动画调档位 /
   强度 / 时长 / 曲线与卡片动作 / 页面效果、编辑页顶部预览随草稿更新并可重播、效果组合至少
   保留一个且最后一个不能取消、旧卡片成品补齐按压、从白名单拼装按钮动画并绑定解析按钮、

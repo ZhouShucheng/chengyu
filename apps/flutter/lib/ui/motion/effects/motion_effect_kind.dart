@@ -29,7 +29,8 @@ enum MotionEffectKind {
   pop('pop', '回弹'),
   breathe('breathe', '呼吸'),
   shimmer('shimmer', '流光扫过'),
-  scan('scan', '扫描线');
+  scan('scan', '扫描线'),
+  borderPulse('borderPulse', '边框流光');
 
   const MotionEffectKind(this.key, this.label);
 
@@ -63,6 +64,7 @@ enum MotionEffectKind {
     MotionEffectKind.breathe => MotionEffectKind.none,
     MotionEffectKind.shimmer => MotionEffectKind.none,
     MotionEffectKind.scan => MotionEffectKind.none,
+    MotionEffectKind.borderPulse => MotionEffectKind.none,
   };
 
   static MotionEffectKind? parse(String name) => switch (name.trim()) {
@@ -91,6 +93,9 @@ enum MotionEffectKind {
     'breathe' || 'breathing' => MotionEffectKind.breathe,
     'shimmer' => MotionEffectKind.shimmer,
     'scan' => MotionEffectKind.scan,
+    'borderPulse' ||
+    'borderGlow' ||
+    'borderFlow' => MotionEffectKind.borderPulse,
     _ => null,
   };
 }
@@ -158,6 +163,7 @@ const Map<MotionEffectKind, Set<MotionDriver>> motionEffectDrivers = {
   MotionEffectKind.breathe: {MotionDriver.loop},
   MotionEffectKind.shimmer: {MotionDriver.loop},
   MotionEffectKind.scan: {MotionDriver.loop},
+  MotionEffectKind.borderPulse: {MotionDriver.loop},
 };
 
 /// 效果预设档位：软 / 标准 / 强硬。
@@ -206,6 +212,7 @@ const Map<MotionEffectKind, Set<String>> motionEffectParams = {
   MotionEffectKind.breathe: {'depth'},
   MotionEffectKind.shimmer: {'width'},
   MotionEffectKind.scan: {'thickness'},
+  MotionEffectKind.borderPulse: {'length', 'thickness'},
 };
 
 /// 档位对应的默认参数；`params` 只覆盖白名单里的字段。
@@ -355,9 +362,9 @@ Map<String, double> motionTierParams(MotionEffectKind effect, MotionTier tier) {
     },
     MotionEffectKind.breathe => {
       'depth': switch (tier) {
-        MotionTier.soft => 0.2,
-        MotionTier.standard => 0.4,
-        MotionTier.strong => 0.55,
+        MotionTier.soft => 0.32,
+        MotionTier.standard => 0.55,
+        MotionTier.strong => 0.72,
       },
     },
     MotionEffectKind.shimmer => {
@@ -372,6 +379,18 @@ Map<String, double> motionTierParams(MotionEffectKind effect, MotionTier tier) {
         MotionTier.soft => 0.03,
         MotionTier.standard => 0.06,
         MotionTier.strong => 0.1,
+      },
+    },
+    MotionEffectKind.borderPulse => {
+      'length': switch (tier) {
+        MotionTier.soft => 0.22,
+        MotionTier.standard => 0.32,
+        MotionTier.strong => 0.44,
+      },
+      'thickness': switch (tier) {
+        MotionTier.soft => 2.8,
+        MotionTier.standard => 3.8,
+        MotionTier.strong => 5.0,
       },
     },
     _ => const <String, double>{},
@@ -433,11 +452,14 @@ void clampMotionParams(MotionEffectKind effect, Map<String, double> params) {
     case MotionEffectKind.pop:
       clamp('scale', 0, 0.3);
     case MotionEffectKind.breathe:
-      clamp('depth', 0.05, 0.75);
+      clamp('depth', 0.05, 0.85);
     case MotionEffectKind.shimmer:
       clamp('width', 0.1, 0.8);
     case MotionEffectKind.scan:
       clamp('thickness', 0.02, 0.25);
+    case MotionEffectKind.borderPulse:
+      clamp('length', 0.05, 0.7);
+      clamp('thickness', 1.5, 6);
     case MotionEffectKind.none:
     case MotionEffectKind.fade:
     case MotionEffectKind.sizeFade:

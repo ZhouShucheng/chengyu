@@ -53,6 +53,8 @@ double _applyStrength(
     MotionEffectKind.sink => value * strength,
     MotionEffectKind.hover || MotionEffectKind.tilt =>
       key == 'scale' ? 1 + (value - 1) * strength : value * strength,
+    MotionEffectKind.borderPulse =>
+      key == 'thickness' ? 1 + (value - 1) * strength : value * strength,
     MotionEffectKind.pop ||
     MotionEffectKind.breathe ||
     MotionEffectKind.shimmer ||

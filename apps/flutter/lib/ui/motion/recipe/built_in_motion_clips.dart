@@ -46,9 +46,20 @@ const List<MotionClip> builtinMotionClips = [
     id: 'builtin-loading-breathe',
     name: '呼吸',
     scope: MotionClipScope.parsingCard,
-    durationMs: 900,
+    durationMs: 1100,
     curveKey: 'linear',
-    layers: [MotionClipLayer(effect: MotionEffectKind.breathe)],
+    layers: [
+      MotionClipLayer(effect: MotionEffectKind.breathe),
+      MotionClipLayer(effect: MotionEffectKind.borderPulse),
+    ],
+  ),
+  MotionClip(
+    id: 'builtin-loading-border',
+    name: '边框流光',
+    scope: MotionClipScope.parsingCard,
+    durationMs: 1300,
+    curveKey: 'linear',
+    layers: [MotionClipLayer(effect: MotionEffectKind.borderPulse)],
   ),
   MotionClip(
     id: 'builtin-loading-shimmer',

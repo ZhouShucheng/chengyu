@@ -118,15 +118,24 @@ void main() {
     final pulse = find.descendant(of: loop, matching: find.byType(Opacity));
     expect(pulse, findsWidgets);
     final before = tester.widget<Opacity>(pulse.first).opacity;
-    await tester.pump(const Duration(milliseconds: 450));
+    expect(before, closeTo(1, 0.001));
+    final border = find.byKey(const ValueKey('motion-border-pulse'));
+    expect(border, findsOneWidget);
+    final borderPainter = tester.widget<CustomPaint>(border).painter;
+    await tester.pump(const Duration(milliseconds: 550));
     final low = tester.widget<Opacity>(pulse.first).opacity;
-    expect(low, lessThan(before));
-    await tester.pump(const Duration(milliseconds: 450));
+    expect(low, lessThan(0.6));
+    expect(
+      identical(tester.widget<CustomPaint>(border).painter, borderPainter),
+      isFalse,
+    );
+    await tester.pump(const Duration(milliseconds: 550));
     final back = tester.widget<Opacity>(pulse.first).opacity;
     expect(back, greaterThan(low));
+    expect(back, closeTo(before, 0.05));
     await tester.pump(const Duration(milliseconds: 300));
     final movingAgain = tester.widget<Opacity>(pulse.first).opacity;
-    expect(movingAgain, isNot(closeTo(back, 0.001)));
+    expect(movingAgain, lessThan(back));
 
     engine.completer.complete(_samplePlan);
     await tester.pump();
@@ -134,6 +143,7 @@ void main() {
 
     expect(find.byType(MediaResultSkeleton), findsNothing);
     expect(find.byType(MediaResultCard), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-border-pulse')), findsNothing);
     expect(
       find.byWidgetPredicate(
         (widget) => widget is MotionReplay && widget.clipOperation != null,

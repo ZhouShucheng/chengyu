@@ -151,7 +151,10 @@ void main() {
     expect(loading.id, 'builtin-loading-breathe');
     expect(loading.scope, MotionClipScope.parsingCard);
     expect(loading.scope.isLoop, isTrue);
-    expect(loading.layers.single.effect, MotionEffectKind.breathe);
+    expect(loading.layers.map((layer) => layer.effect), [
+      MotionEffectKind.breathe,
+      MotionEffectKind.borderPulse,
+    ]);
   });
 
   testWidgets('解析中卡片按应用位置选择切换到流光扫过，旧结果卡选择安全回落', (tester) async {

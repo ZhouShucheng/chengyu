@@ -54,9 +54,11 @@ String _paramsLabel(MotionRecipe recipe) {
     MotionEffectKind.hover =>
       'rise ${n('rise', 0.05)} · scale ${n('scale', 1.04)}',
     MotionEffectKind.pop => 'scale ${n('scale', 0.08)}',
-    MotionEffectKind.breathe => 'depth ${n('depth', 0.4)}',
+    MotionEffectKind.breathe => 'depth ${n('depth', 0.55)}',
     MotionEffectKind.shimmer => 'width ${n('width', 0.3)}',
     MotionEffectKind.scan => 'thickness ${n('thickness', 0.06)}',
+    MotionEffectKind.borderPulse =>
+      'length ${n('length', 0.32)} · thickness ${n('thickness', 3.8)}',
   };
 }
 

@@ -64,6 +64,7 @@ const Set<MotionEffectKind> _clipEnterEffects = {
 
 const Set<MotionEffectKind> _clipLoadingEffects = {
   MotionEffectKind.breathe,
+  MotionEffectKind.borderPulse,
   MotionEffectKind.shimmer,
   MotionEffectKind.scan,
 };

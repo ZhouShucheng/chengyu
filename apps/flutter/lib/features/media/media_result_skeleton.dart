@@ -15,9 +15,9 @@ class MediaResultSkeleton extends StatelessWidget {
     return Semantics(
       label: '正在解析',
       container: true,
-      child: PixelPanel(
-        child: PixelSkeleton(
-          operation: MotionOperation.parseLoading,
+      child: PixelSkeleton(
+        operation: MotionOperation.parseLoading,
+        child: PixelPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

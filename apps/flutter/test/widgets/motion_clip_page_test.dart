@@ -294,6 +294,12 @@ void main() {
     );
     expect(
       find.byKey(
+        const ValueKey('motion-target-parseLoading-builtin-loading-border'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
         const ValueKey('motion-target-parseLoading-builtin-loading-scan'),
       ),
       findsOneWidget,
@@ -351,6 +357,14 @@ void main() {
       isTrue,
     );
     expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(const ValueKey('motion-clip-effect-borderPulse')),
+          )
+          .primary,
+      isTrue,
+    );
+    expect(
       find.byKey(const ValueKey('motion-clip-effect-shimmer')),
       findsOneWidget,
     );
@@ -387,6 +401,7 @@ void main() {
     expect(preset.clips.single.layers.map((layer) => layer.effect), [
       MotionEffectKind.breathe,
       MotionEffectKind.shimmer,
+      MotionEffectKind.borderPulse,
     ]);
     expect(preset.assignments['parseLoading'], preset.clips.single.id);
     store.dispose();

@@ -124,13 +124,19 @@ Widget buildMotionEffect(MotionRecipe recipe, double t, Widget child) {
         child: child,
       );
     case MotionEffectKind.breathe:
-      final depth = recipe.param('depth', 0.4);
+      final depth = recipe.param('depth', 0.55);
       final wave = 0.5 - 0.5 * math.cos(progress * math.pi * 2);
       return Opacity(opacity: (1 - depth * wave).clamp(0.0, 1.0), child: child);
     case MotionEffectKind.shimmer:
       return _ShimmerEffect(recipe: recipe, progress: progress, child: child);
     case MotionEffectKind.scan:
       return _ScanEffect(recipe: recipe, progress: progress, child: child);
+    case MotionEffectKind.borderPulse:
+      return _BorderPulseEffect(
+        recipe: recipe,
+        progress: progress,
+        child: child,
+      );
     case MotionEffectKind.starfield:
     case MotionEffectKind.rain:
     case MotionEffectKind.bubbles:
@@ -252,6 +258,130 @@ class _ScanEffect extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 「边框流光」：强调色高亮段沿卡片四周循环移动，越靠近头部越粗越亮。
+class _BorderPulseEffect extends StatelessWidget {
+  const _BorderPulseEffect({
+    required this.recipe,
+    required this.progress,
+    required this.child,
+  });
+
+  final MotionRecipe recipe;
+  final double progress;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final baseWidth = math.max(t.metrics.border, 1.0);
+    final length = recipe.param('length', 0.32);
+    final thickness = recipe.param('thickness', 3.8);
+    final radius = t.metrics.panelRadius?.topLeft.x ?? 0;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              key: const ValueKey('motion-border-pulse'),
+              painter: _BorderPulsePainter(
+                progress: progress,
+                frame: t.colors.frame,
+                accent: t.colors.accent,
+                borderWidth: baseWidth,
+                radius: radius,
+                lengthFactor: length,
+                thickness: thickness,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BorderPulsePainter extends CustomPainter {
+  const _BorderPulsePainter({
+    required this.progress,
+    required this.frame,
+    required this.accent,
+    required this.borderWidth,
+    required this.radius,
+    required this.lengthFactor,
+    required this.thickness,
+  });
+
+  final double progress;
+  final Color frame;
+  final Color accent;
+  final double borderWidth;
+  final double radius;
+  final double lengthFactor;
+  final double thickness;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final inset = borderWidth / 2;
+    final rect = Rect.fromLTWH(
+      inset,
+      inset,
+      size.width - borderWidth,
+      size.height - borderWidth,
+    );
+    if (rect.width <= 0 || rect.height <= 0) return;
+    final corner = math.min(radius, math.min(rect.width, rect.height) / 2);
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(corner)));
+    final metric = path.computeMetrics().firstOrNull;
+    if (metric == null) return;
+    final total = metric.length;
+    if (total <= 0) return;
+    final highlight = (total * lengthFactor).clamp(0.0, total);
+    final maxWidth = borderWidth * thickness;
+    final head = ((progress % 1) + 1) % 1 * total;
+    const samples = 48;
+    Offset? previous;
+    double? previousRaw;
+    for (var index = 0; index <= samples; index += 1) {
+      final raw = head - (index / samples) * highlight;
+      final position = ((raw % total) + total) % total;
+      final tangent = metric.getTangentForOffset(position);
+      if (tangent == null) continue;
+      final point = tangent.position;
+      final prev = previous;
+      final prevRaw = previousRaw;
+      if (prev != null && prevRaw != null) {
+        final crossed = (raw / total).floor() != (prevRaw / total).floor();
+        if (!crossed) {
+          final u = 1 - (index - 0.5) / samples;
+          final intensity = math.pow(u.clamp(0.0, 1.0), 1.4).toDouble();
+          final paint = Paint()
+            ..color = Color.lerp(frame, accent, intensity)!
+            ..strokeWidth = borderWidth + (maxWidth - borderWidth) * intensity
+            ..strokeCap = StrokeCap.round
+            ..style = PaintingStyle.stroke;
+          canvas.drawLine(prev, point, paint);
+        }
+      }
+      previous = point;
+      previousRaw = raw;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BorderPulsePainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.frame != frame ||
+      oldDelegate.accent != accent ||
+      oldDelegate.borderWidth != borderWidth ||
+      oldDelegate.radius != radius ||
+      oldDelegate.lengthFactor != lengthFactor ||
+      oldDelegate.thickness != thickness;
 }
 
 /// 「撕开」：把 child 沿一条过中心的直线裁成两半，向两侧分开并轻微旋转。
