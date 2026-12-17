@@ -12,7 +12,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 445 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
+当前 `flutter test` 共 435 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
 
 ## 2. Golden 基线
 
@@ -54,14 +54,14 @@
   仓库 `themes/` 下内置主题包文件可独立导入；
   `extends` 局部覆盖、`metrics` / `radii` / `motion` / `motionEffects` / `backgroundMotion` / `icons` / `iconTint` 覆盖、
   主题包资源（图标 / 背景 / 预览，位图与 SVG）导入、导出与重启恢复；
-  每主题独立的主题色开关 / 强调色 / 整体字体色 / 七级分级色 / 图标色 / 重启恢复 / 删除清理，v5 `text` 迁移到 v6 整体色、v4 `accents` 迁移到 `overrides`，实时预览只落盘一次，导出主题包仍保持作者原色；
-  `themes.json` v10 增加 `quickButtonX` / `quickButtonY`，v9 增加 `dayTheme` / `nightTheme`，v8 去掉内嵌 custom，v7 增加 `reduceMotion`（null 跟随系统）；
-  `test/media/theme_ai_prompt_test.dart` 校验问 AI 提示词包含必填颜色、样式约束、26 个事件及各自效果与参数白名单，`test/media/theme_settings_page_test.dart` 校验主题设置页日间 / 夜间主题行与选择、当前主题、删除自定义主题二次确认、内置主题不可删除、「问 AI」复制提示词并提示，以及主题色预设胶囊、主题默认与两套组合内置（晴空 / 暖霞）按主题绑定切换、自定义草稿新建 / 保存 / 编辑取消 / 重命名 / 删除，`theme_controller_test.dart` 校验从含说明文字的 json 代码块或正文中提取主题 JSON 导入、主题色预设两套组合内置的强调色与动态字体色解析 / 按主题绑定与切换恢复 / 自定义预设文件保存与重启恢复 / 名称校验 / 删除清理 / 损坏文件与失效绑定回落 / 主题导入覆盖删除清理绑定
+  主题色预设：三套组合内置（暖霞 / 青岚 / 暮紫）的强调色与动态字体色解析与对比度、按主题绑定与切换恢复、自定义预设（含七级分级色）文件保存 / 重启恢复 / 删除清理 / 名称校验、导出主题包保持作者原色、损坏文件与失效绑定回落；
+  `themes.json` v11 去掉 `overrides`，旧版 `overrides` / v5 `text` / v4 `accents` 启动时迁移为自定义预设并绑定；v10 增加 `quickButtonX` / `quickButtonY`，v9 增加 `dayTheme` / `nightTheme`，v8 去掉内嵌 custom，v7 增加 `reduceMotion`（null 跟随系统）；
+  `test/media/theme_ai_prompt_test.dart` 校验问 AI 提示词包含必填颜色、样式约束、26 个事件及各自效果与参数白名单，`test/media/theme_settings_page_test.dart` 校验主题设置页日间 / 夜间主题行与选择、当前主题、删除自定义主题二次确认、内置主题不可删除、「问 AI」复制提示词并提示，主题默认只读无编辑控件，以及主题色预设胶囊、暖霞 / 青岚 / 暮紫三套组合内置按主题绑定切换、自定义草稿新建 / 复制当前配色 / 选快捷色 / 低对比自动调整 / 分级色 / 保存 / 编辑取消 / 重命名 / 删除，`theme_controller_test.dart` 校验从含说明文字的 json 代码块或正文中提取主题 JSON 导入、三套组合内置的强调色与动态字体色解析 / 按主题绑定与切换恢复 / 旧版本地主题色覆盖迁移 / 自定义预设文件保存与重启恢复 / 名称校验 / 删除清理 / 损坏文件与失效绑定回落 / 主题导入覆盖删除清理绑定
 - UI 动画：`test/media/motion_recipe_test.dart` 校验 26 个事件默认配方与白名单完整性、四个内置主题各自的主题动画效果、事件白名单与驱动能力匹配、进出 / 反馈白名单收紧、白名单外效果回落、配方字段解析（含旧 `preset` 兼容并导出为 `tier`）、语义事件 `none` 拒绝、装饰事件 `none` 允许、全部效果档位与参数夹取、动作表 `dy=1` 默认参数、step 量化、`extends` 按事件合并、内置主题保持平滑与降级目标；`test/widgets/motion_runtime_test.dart` 校验 `pixelRoute` 读取进出配方与时长、减少动画归零、`PixelMotionExit` 退场与立即完成、`MotionReplay` 重播、动作表读取 `sheetOpen` / `sheetClose` 配方、全部效果渲染、撕开 / 粉碎方向、轻提示进入与自动消失、进度条按 `progressUpdate` 配方过渡与减少动画跳转、按钮按压 `buttonPress` 配方、勾选 `selectionToggle` 回弹、环境背景雨滴 / 光点、倍速换算；`test/widgets/motion_preview_test.dart` 校验预览页「当前主题 / 动画库」两个选项、顶部固定只有列表滚动、示例卡片上下留白一致、慢速复选框下方留出滚动间距、删除提示文案、事件行无左图标且箭头随展开切换、档位在效果上方且三档同行、效果一行两个、主题覆盖标记、动画库按事件白名单展开效果与档位试播、进度条不能选撕开、减少动画降级；`test/widgets/bookmarks_motion_test.dart` 校验书签加入 `itemAdded` 入场、删除 `itemRemoved` 退场与回收站永久删除退场、拖拽落下 `reorderSettle` 包装
 - 文字层级：`test/widgets/typography_test.dart` 锁住五级字号顺序、L3 / L4 字重、
   L1–L3 `text` / L4 `label` / L5 `muted`、对比度递减与 `fontScale` 整体缩放
 - 主题色派生：`test/media/theme_color_test.dart` 校验字体色向页面靠拢、label / muted / disabled 层级、对比度保护、自动调整与高对比 / 柔和预设
-- 分级颜色：`test/media/theme_controller_test.dart` 校验七级独立覆盖、总开关、单级恢复、v6 持久化、预览只落盘一次、可选 `colors.icon`；`test/widgets/pixel_color_picker_test.dart` 校验浮层贴锚点、页面仍可见与实时回传；浮层含渐变不在 golden 中锁像素，避免跨机器抗锯齿差异
+- 主题色自定义与分级颜色：`test/media/theme_controller_test.dart` 校验自定义预设保存七级分级色与图标色、派生层级、不覆盖成功 / 危险色、重启恢复和可选 `colors.icon`；`test/media/theme_settings_page_test.dart` 校验草稿低对比自动调整与分级色只改对应级别；`test/widgets/pixel_color_picker_test.dart` 校验浮层贴锚点、页面仍可见与实时回传；浮层含渐变不在 golden 中锁像素，避免跨机器抗锯齿差异
 - 强调色状态：`test/widgets/design_system_test.dart` 校验 `PixelPanel` 状态描边、`PixelSegmented` 选中描边与端头圆角、`PixelSectionTitle` 强调图标、`PixelSelect` 激活态；页面 golden 覆盖设置 / 书签 / 任务页
 - 轻提示：`test/widgets/pixel_toast_test.dart` 校验原子组件默认 token 样式与样式覆盖、有锚点时在操作行下方居中、底部不足翻到上方、边缘夹取与无锚点回落底部、自定义动画配方 / 停留时长与减少动画保持可见；`test/media/theme_settings_page_test.dart` 校验删除内置主题的提示出现在操作按钮行下方；golden 覆盖像素主题下的默认与自定义轻提示
 - 页面滚动留白：`test/widgets/page_scroll_test.dart` 校验内置 / 兜底主题 `pagePadding.bottom` 为 24、内容略高于视口时 `PixelPageList` 不产生额外可滚动空白、首页内容不足时不会因快捷按钮产生滚动、标签页恢复普通底部边距

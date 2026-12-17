@@ -8,6 +8,12 @@ class ColorPreset {
   final Color color;
 }
 
+/// 主题色组合内置预设的成对字体墨色：亮底用深墨，暗底用浅墨。
+const Color tealTextLight = Color(0xFF0B3B36);
+const Color tealTextDark = Color(0xFFC7F5EA);
+const Color violetTextLight = Color(0xFF2D1B4E);
+const Color violetTextDark = Color(0xFFE6D9FF);
+
 /// 强调色预设。主题色的「默认」由当前主题的 `accent` 提供，不在这里。
 const accentPresets = <ColorPreset>[
   ColorPreset('珊瑚', Color(0xFFD97757)),

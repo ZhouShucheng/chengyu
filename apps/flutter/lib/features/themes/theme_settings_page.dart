@@ -346,7 +346,7 @@ class _ThemeColorPanelState extends State<_ThemeColorPanel> {
     if (_editing && _draft != null) return _draft!.overrides;
     final selected = theme.selectedColorPresetFor(active.id);
     if (selected != null) return selected.resolve(active.palette);
-    return theme.themeDefaultOverridesFor(active.id);
+    return const ThemeOverrides();
   }
 
   PaletteTheme _previewTheme(ThemeOverrides overrides) => PaletteTheme(
@@ -360,12 +360,7 @@ class _ThemeColorPanelState extends State<_ThemeColorPanel> {
   );
 
   Color _presetDot(ThemeColorPreset? preset) {
-    if (preset == null) {
-      final local = theme.themeDefaultOverridesFor(active.id);
-      return local.accent.enabled && local.accent.color != null
-          ? local.accent.color!
-          : active.palette.accent;
-    }
+    if (preset == null) return active.palette.accent;
     final resolved = preset.resolve(active.palette);
     if (resolved.accent.enabled && resolved.accent.color != null) {
       return resolved.accent.color!;
@@ -401,7 +396,17 @@ class _ThemeColorPanelState extends State<_ThemeColorPanel> {
   Future<void> _createPreset() async {
     if (!await _confirmDiscardDraft()) return;
     if (!mounted) return;
-    final source = _effectiveOverrides;
+    final source = _editing && _draft != null
+        ? _draft!.overrides
+        : theme.followsThemeColorPreset(active.id)
+        ? ThemeOverrides(
+            accent: ThemeColorState(
+              enabled: true,
+              color: active.palette.accent,
+            ),
+            text: ThemeColorState(enabled: true, color: active.palette.text),
+          )
+        : _effectiveOverrides;
     final name = await showPixelTextInputDialog(
       context: context,
       title: '新建主题色预设',
@@ -709,6 +714,31 @@ class _ThemeColorPanelState extends State<_ThemeColorPanel> {
     );
   }
 
+  Widget _themeDefaultSummary(ThemeTokens t, PaletteTheme active) {
+    Widget row(String label, String value) => Row(
+      children: [
+        SizedBox(
+          width: t.metrics.colorLabelWidth,
+          child: Text(label, style: t.type.label),
+        ),
+        Expanded(child: Text(value, style: t.type.body)),
+      ],
+    );
+
+    return PixelWell(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row('强调色', colorHex(active.palette.accent)),
+          SizedBox(height: t.metrics.xs),
+          row('字体色', colorHex(active.palette.text)),
+          SizedBox(height: t.metrics.xs),
+          row('分级颜色', '跟随主题'),
+        ],
+      ),
+    );
+  }
+
   Widget _colorEditor(
     ThemeTokens t, {
     required ThemeOverrides overrides,
@@ -921,10 +951,12 @@ class _ThemeColorPanelState extends State<_ThemeColorPanel> {
           if (editing) ...[
             SizedBox(height: t.metrics.xs),
             Text('正在编辑「${draft.name}」', style: t.type.caption),
-          ] else if (selectedPreset != null) ...[
+          ] else ...[
             SizedBox(height: t.metrics.xs),
             Text(
-              selectedPreset.isBuiltIn ? '内置预设 · 只读' : '自定义预设',
+              selectedPreset == null || selectedPreset.isBuiltIn
+                  ? '内置预设 · 只读'
+                  : '自定义预设',
               style: t.type.caption,
             ),
           ],
@@ -987,27 +1019,9 @@ class _ThemeColorPanelState extends State<_ThemeColorPanel> {
               onCommit: () async {},
             )
           else if (followsTheme)
-            _colorEditor(
-              t,
-              overrides: theme.themeDefaultOverridesFor(id),
-              previewTokens: previewTokens,
-              editable: true,
-              onAccentEnabled: (value) => theme.setAccentEnabled(id, value),
-              onAccentPreview: (color) => theme.previewAccentColor(id, color),
-              onAccentReset: () => theme.previewResetAccent(id),
-              onTextEnabled: (value) => theme.setTextEnabled(id, value),
-              onTextPreview: (color) => theme.previewTextColor(id, color),
-              onTextReset: () => theme.previewResetText(id),
-              onRolePreview: (role, color) =>
-                  theme.previewTextRoleColor(id, role, color),
-              onRoleReset: (role) => theme.previewResetTextRole(id, role),
-              onCommit: theme.commitColorPreview,
-            )
+            _themeDefaultSummary(t, active)
           else
-            _readOnlySummary(
-              t,
-              selectedPreset?.resolve(active.palette) ?? previewOverrides,
-            ),
+            _readOnlySummary(t, previewOverrides),
           SizedBox(height: t.metrics.lg),
           AppThemeScope(theme: previewTheme, child: const _ColorPreview()),
         ],

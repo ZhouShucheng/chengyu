@@ -60,7 +60,7 @@ void main() {
     expect(controller.nightThemeId, 'pixel');
 
     final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 10);
+    expect(raw['version'], 11);
     expect(raw['dayTheme'], 'pixel-light');
     expect(raw['nightTheme'], 'pixel');
 
@@ -222,7 +222,7 @@ void main() {
 
     // 主题状态文件不再内嵌自定义色板，只保存应用状态。
     final state = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(state['version'], 10);
+    expect(state['version'], 11);
     expect(state.containsKey('custom'), isFalse);
 
     // 把这个独立文件直接导入到另一台设备（空文件系统）即可还原主题。
@@ -258,7 +258,7 @@ void main() {
       isTrue,
     );
     final state = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(state['version'], 10);
+    expect(state['version'], 11);
     expect(state.containsKey('custom'), isFalse);
     controller.dispose();
   });
@@ -744,175 +744,78 @@ void main() {
     );
     controller.dispose();
   });
-  test('主题色按主题独立保存并在重启后恢复', () async {
+  test('旧版 themes.json 本地主题色覆盖自动迁移为自定义预设并绑定对应主题', () async {
     final files = _MemoryFiles();
+    files.files['/tmp/themes/themes.json'] = jsonEncode({
+      'version': 10,
+      'mode': 'system',
+      'dayTheme': 'light',
+      'nightTheme': 'dark',
+      'overrides': {
+        'light': {
+          'accent': {'enabled': true, 'color': '#D97757'},
+          'text': {'enabled': true, 'color': '#1B5E20'},
+          'roles': {'heading': '#B71C1C', 'icon': '#1565C0'},
+        },
+        'pixel': {
+          'accent': {'enabled': true, 'color': '#112233'},
+        },
+      },
+    });
     final controller = ThemeController(files: files);
     await controller.init();
-    await controller.setAccentColor('light', const Color(0xFFD97757));
 
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
-    expect(
-      controller.current.tokens.colors.accentDark.toARGB32(),
-      isNot(0xFFD97757),
+    expect(controller.customColorPresets, hasLength(2));
+    expect(controller.customColorPresets.map((preset) => preset.name).toSet(), {
+      '浅色自定义',
+      '像素（深）自定义',
+    });
+    final lightPreset = controller.customColorPresets.firstWhere(
+      (preset) => preset.name == '浅色自定义',
     );
-    // 夜间主题不受影响。
+    final pixelPreset = controller.customColorPresets.firstWhere(
+      (preset) => preset.name == '像素（深）自定义',
+    );
+    expect(controller.selectedColorPresetIdFor('light'), lightPreset.id);
+    expect(controller.selectedColorPresetIdFor('pixel'), pixelPreset.id);
+    expect(controller.selectedColorPresetIdFor('dark'), 'theme');
+
+    final light = controller.themeFor(Brightness.light).tokens;
+    expect(light.colors.accent.toARGB32(), 0xFFD97757);
+    expect(light.colors.text.toARGB32(), 0xFF1B5E20);
+    expect(light.type.heading.color?.toARGB32(), 0xFFB71C1C);
+    expect(light.colors.icon.toARGB32(), 0xFF1565C0);
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
     expect(
       controller.themeFor(Brightness.dark).tokens.colors.accent.toARGB32(),
       0xFF5B7BFF,
     );
+    expect(
+      files.files.containsKey(
+        '/tmp/themes/theme-color-presets/${lightPreset.id}.json',
+      ),
+      isTrue,
+    );
+    final migratedState =
+        jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
+    expect(migratedState['version'], 11);
+    expect(migratedState.containsKey('overrides'), isFalse);
+
+    // 切回主题默认恢复主题包自带配色，而不是旧覆盖。
+    await controller.selectColorPreset('light', 'theme');
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF1B1C1E);
 
     final reloaded = ThemeController(files: files);
     await reloaded.init();
-    expect(
-      reloaded.themeFor(Brightness.light).tokens.colors.accent.toARGB32(),
-      0xFFD97757,
-    );
-    expect(reloaded.accentStateFor('light').enabled, isTrue);
-    expect(reloaded.accentStateFor('dark').enabled, isFalse);
-
+    expect(reloaded.customColorPresets, hasLength(2));
+    expect(reloaded.selectedColorPresetIdFor('light'), 'theme');
+    expect(reloaded.selectedColorPresetIdFor('pixel'), pixelPreset.id);
     controller.dispose();
     reloaded.dispose();
   });
 
-  test('关闭主题色回到原色，但仍记住已选颜色', () async {
-    final files = _MemoryFiles();
-    final controller = ThemeController(files: files);
-    await controller.init();
-    await controller.setAccentColor('light', const Color(0xFFD97757));
-    await controller.setAccentEnabled('light', false);
-
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
-    expect(controller.accentStateFor('light').color?.toARGB32(), 0xFFD97757);
-
-    await controller.setAccentEnabled('light', true);
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
-    controller.dispose();
-  });
-
-  test('恢复默认会清除主题色状态', () async {
-    final files = _MemoryFiles();
-    final controller = ThemeController(files: files);
-    await controller.init();
-    await controller.setAccentColor('light', const Color(0xFFD97757));
-    await controller.resetAccent('light');
-
-    expect(controller.accentStateFor('light').enabled, isFalse);
-    expect(controller.accentStateFor('light').color, isNull);
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
-    controller.dispose();
-  });
-
-  test('导出主题包保持作者原色，不写本地主题色', () async {
-    final files = _MemoryFiles();
-    final controller = ThemeController(files: files);
-    await controller.init();
-    await controller.setAccentColor('light', const Color(0xFFD97757));
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
-
-    final archive = ZipDecoder().decodeBytes(await controller.exportBytes());
-    final themeFile = archive.files.firstWhere(
-      (file) => file.name == 'theme.json',
-    );
-    final json = jsonDecode(utf8.decode(themeFile.content as List<int>)) as Map;
-    expect(json['colors']['accent'], '#4D6BFE');
-    controller.dispose();
-  });
-
-  test('删除自定义主题时清理主题色状态', () async {
-    final files = _MemoryFiles();
-    final controller = ThemeController(files: files);
-    await controller.init();
-    await controller.installJson(jsonEncode(_paletteJson));
-    await controller.setAccentColor('test-theme', const Color(0xFFD97757));
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
-
-    await controller.uninstall('test-theme');
-    expect(controller.accentStateFor('test-theme').enabled, isFalse);
-    expect(controller.accentStateFor('test-theme').color, isNull);
-    controller.dispose();
-  });
-
-  test('焦点框只在原本跟随强调色时才被主题色覆盖', () async {
-    final files = _MemoryFiles();
-    final controller = ThemeController(files: files);
-    await controller.init();
-
-    await controller.setAccentColor('light', const Color(0xFFD97757));
-    expect(controller.current.tokens.colors.focus.toARGB32(), 0xFFD97757);
-
-    await controller.select('pixel');
-    await controller.setAccentColor('pixel', const Color(0xFFD97757));
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
-    expect(controller.current.tokens.colors.focus.toARGB32(), 0xFF38E8FF);
-    controller.dispose();
-  });
-  test('字体色按主题独立保存并派生文字角色', () async {
-    final files = _MemoryFiles();
-    final controller = ThemeController(files: files);
-    await controller.init();
-    final before = controller.current.tokens.colors;
-    await controller.setTextColor('light', const Color(0xFF1B5E20));
-
-    final tokens = controller.current.tokens;
-    expect(tokens.colors.text.toARGB32(), 0xFF1B5E20);
-    expect(tokens.colors.label.toARGB32(), isNot(0xFF1B5E20));
-    expect(tokens.colors.muted.toARGB32(), isNot(0xFF1B5E20));
-    expect(tokens.colors.disabled.toARGB32(), isNot(0xFF1B5E20));
-    // 浅色主题：衍生角色仍保持「正文深于标签、标签深于次要文字」。
-    expect(
-      tokens.colors.text.computeLuminance(),
-      lessThan(tokens.colors.label.computeLuminance()),
-    );
-    expect(
-      tokens.colors.label.computeLuminance(),
-      lessThan(tokens.colors.muted.computeLuminance()),
-    );
-    // 强调色与语义色不被字体色影响。
-    expect(tokens.colors.accent.toARGB32(), before.accent.toARGB32());
-    expect(tokens.colors.danger.toARGB32(), before.danger.toARGB32());
-    expect(tokens.colors.success.toARGB32(), before.success.toARGB32());
-
-    final reloaded = ThemeController(files: files);
-    await reloaded.init();
-    expect(
-      reloaded.themeFor(Brightness.light).tokens.colors.text.toARGB32(),
-      0xFF1B5E20,
-    );
-    expect(reloaded.textStateFor('light').enabled, isTrue);
-    expect(reloaded.textStateFor('dark').enabled, isFalse);
-    controller.dispose();
-    reloaded.dispose();
-  });
-
-  test('关闭字体色回到原色，但仍记住已选颜色', () async {
-    final files = _MemoryFiles();
-    final controller = ThemeController(files: files);
-    await controller.init();
-    await controller.setTextColor('light', const Color(0xFF1B5E20));
-    await controller.setTextEnabled('light', false);
-
-    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF1B1C1E);
-    expect(controller.textStateFor('light').color?.toARGB32(), 0xFF1B5E20);
-
-    await controller.setTextEnabled('light', true);
-    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF1B5E20);
-    controller.dispose();
-  });
-
-  test('恢复默认会清除字体色状态', () async {
-    final files = _MemoryFiles();
-    final controller = ThemeController(files: files);
-    await controller.init();
-    await controller.setTextColor('light', const Color(0xFF1B5E20));
-    await controller.resetText('light');
-
-    expect(controller.textStateFor('light').enabled, isFalse);
-    expect(controller.textStateFor('light').color, isNull);
-    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF1B1C1E);
-    controller.dispose();
-  });
-
-  test('v4 accents 会迁移到 v6 overrides', () async {
+  test('v4 accents 会迁移成自定义预设并写入 v11 状态', () async {
     final files = _MemoryFiles();
     files.files['/tmp/themes/themes.json'] = jsonEncode({
       'version': 4,
@@ -923,80 +826,112 @@ void main() {
     });
     final controller = ThemeController(files: files);
     await controller.init();
-    expect(controller.accentStateFor('light').enabled, isTrue);
+    final preset = controller.customColorPresets.single;
+    expect(preset.name, '浅色自定义');
+    expect(preset.overrides.accent.enabled, isTrue);
+    expect(preset.overrides.text.enabled, isFalse);
+    expect(controller.selectedColorPresetIdFor('light'), preset.id);
     expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
-    expect(controller.textStateFor('light').enabled, isFalse);
 
     await controller.setQuickButtonVisible(false);
     final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 10);
-    expect(raw['overrides']['light']['accent']['color'], '#D97757');
-    expect(raw['overrides']['light']['text'], isNull);
+    expect(raw['version'], 11);
+    expect(raw.containsKey('overrides'), isFalse);
+    expect(
+      files.files.containsKey(
+        '/tmp/themes/theme-color-presets/${preset.id}.json',
+      ),
+      isTrue,
+    );
     controller.dispose();
   });
 
-  test('导出主题包保持作者的字体色', () async {
+  test('导出主题包保持作者原色，不写本机主题色预设', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);
     await controller.init();
-    await controller.setTextColor('light', const Color(0xFF1B5E20));
+    final preset = controller.newColorPresetDraft(
+      name: '本地配色',
+      overrides: const ThemeOverrides(
+        accent: ThemeColorState(enabled: true, color: Color(0xFFD97757)),
+        text: ThemeColorState(enabled: true, color: Color(0xFF1B5E20)),
+      ),
+    );
+    expect(
+      await controller.saveColorPreset(preset, bindThemeId: 'light'),
+      isTrue,
+    );
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
 
     final archive = ZipDecoder().decodeBytes(await controller.exportBytes());
+    expect(
+      archive.files
+          .map((file) => file.name)
+          .where((name) => name.contains('theme-color-presets')),
+      isEmpty,
+    );
     final themeFile = archive.files.firstWhere(
       (file) => file.name == 'theme.json',
     );
     final json = jsonDecode(utf8.decode(themeFile.content as List<int>)) as Map;
+    expect(json['colors']['accent'], '#4D6BFE');
     expect(json['colors']['text'], '#1B1C1E');
     controller.dispose();
   });
 
-  test('删除自定义主题时清理字体色状态', () async {
+  test('主题色预设（含文字角色）派生 tokens 并重启恢复', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);
     await controller.init();
-    await controller.installJson(jsonEncode(_paletteJson));
-    await controller.setTextColor('test-theme', const Color(0xFF1B5E20));
-    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF1B5E20);
-
-    await controller.uninstall('test-theme');
-    expect(controller.textStateFor('test-theme').enabled, isFalse);
-    expect(controller.textStateFor('test-theme').color, isNull);
-    controller.dispose();
-  });
-
-  test('分级颜色按角色独立覆盖并在重启后恢复', () async {
-    final files = _MemoryFiles();
-    final controller = ThemeController(files: files);
-    await controller.init();
-    await controller.setAccentColor('light', const Color(0xFFD97757));
-    await controller.setTextColor('light', const Color(0xFF1B5E20));
-    await controller.setTextRoleColor(
-      'light',
-      TextColorRole.heading,
-      const Color(0xFFB71C1C),
+    final before = controller.current.tokens.colors;
+    final draft = controller.newColorPresetDraft(
+      name: '墨绿配色',
+      overrides: const ThemeOverrides(
+        accent: ThemeColorState(enabled: true, color: Color(0xFFD97757)),
+        text: ThemeColorState(enabled: true, color: Color(0xFF1B5E20)),
+        roles: {
+          TextColorRole.heading: Color(0xFFB71C1C),
+          TextColorRole.icon: Color(0xFF1565C0),
+          TextColorRole.micro: Color(0xFF6A1B9A),
+        },
+      ),
     );
-    await controller.setTextRoleColor(
-      'light',
-      TextColorRole.icon,
-      const Color(0xFF1565C0),
+    expect(
+      await controller.saveColorPreset(draft, bindThemeId: 'light'),
+      isTrue,
     );
-    await controller.setTextRoleColor(
-      'light',
-      TextColorRole.micro,
-      const Color(0xFF6A1B9A),
+    final tokens = controller.current.tokens;
+    expect(tokens.colors.accent.toARGB32(), 0xFFD97757);
+    expect(tokens.colors.accentDark.toARGB32(), isNot(0xFFD97757));
+    expect(tokens.colors.text.toARGB32(), 0xFF1B5E20);
+    expect(tokens.colors.label.toARGB32(), isNot(0xFF1B5E20));
+    expect(tokens.colors.muted.toARGB32(), isNot(0xFF1B5E20));
+    expect(tokens.colors.disabled.toARGB32(), isNot(0xFF1B5E20));
+    expect(
+      tokens.colors.text.computeLuminance(),
+      lessThan(tokens.colors.label.computeLuminance()),
     );
-
-    final tokens = controller.themeFor(Brightness.light).tokens;
+    expect(
+      tokens.colors.label.computeLuminance(),
+      lessThan(tokens.colors.muted.computeLuminance()),
+    );
+    expect(tokens.colors.danger.toARGB32(), before.danger.toARGB32());
+    expect(tokens.colors.success.toARGB32(), before.success.toARGB32());
     expect(tokens.type.heading.color?.toARGB32(), 0xFFB71C1C);
     expect(tokens.type.body.color?.toARGB32(), 0xFF1B5E20);
-    expect(tokens.type.caption.color, isNot(const Color(0xFFB71C1C)));
+    expect(tokens.type.caption.color?.toARGB32(), isNot(0xFFB71C1C));
     expect(tokens.colors.icon.toARGB32(), 0xFF1565C0);
     expect(tokens.type.micro.color?.toARGB32(), 0xFF6A1B9A);
-    // 深色主题不受影响。
     expect(
       controller.themeFor(Brightness.dark).tokens.colors.icon.toARGB32(),
       isNot(0xFF1565C0),
     );
+    final rawPreset = jsonDecode(
+      files.files['/tmp/themes/theme-color-presets/${draft.id}.json']!,
+    ) as Map;
+    expect((rawPreset['roles'] as Map)['heading'], '#B71C1C');
+    expect((rawPreset['roles'] as Map)['icon'], '#1565C0');
+    expect((rawPreset['roles'] as Map)['micro'], '#6A1B9A');
 
     final reloaded = ThemeController(files: files);
     await reloaded.init();
@@ -1004,82 +939,30 @@ void main() {
     expect(restored.type.heading.color?.toARGB32(), 0xFFB71C1C);
     expect(restored.colors.icon.toARGB32(), 0xFF1565C0);
     expect(restored.type.micro.color?.toARGB32(), 0xFF6A1B9A);
-    expect(reloaded.textRoleOverridesFor('light').length, 3);
-
-    final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 10);
-    expect((raw['overrides']['light']['roles'] as Map)['heading'], '#B71C1C');
-
     controller.dispose();
     reloaded.dispose();
   });
 
-  test('字体色总开关关闭时分级颜色失效但保留，单级恢复不影响其他级', () async {
+  test('主题色预设的强调色接管跟随强调色的焦点框', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);
     await controller.init();
-    await controller.setTextRoleColor(
-      'light',
-      TextColorRole.heading,
-      const Color(0xFFB71C1C),
-    );
-    await controller.setTextRoleColor(
-      'light',
-      TextColorRole.body,
-      const Color(0xFF1B5E20),
-    );
-
-    await controller.setTextEnabled('light', false);
-    expect(
-      controller.themeFor(Brightness.light).tokens.type.heading.color,
-      deepseekLightPalette.text,
-    );
-    expect(controller.textRoleOverridesFor('light').length, 2);
-
-    await controller.setTextEnabled('light', true);
-    expect(
-      controller.themeFor(Brightness.light).tokens.type.heading.color,
-      const Color(0xFFB71C1C),
-    );
-
-    await controller.resetTextRole('light', TextColorRole.heading);
-    expect(controller.textRoleOverridesFor('light').length, 1);
-    expect(
-      controller.themeFor(Brightness.light).tokens.type.heading.color,
-      deepseekLightPalette.text,
+    final preset = controller.newColorPresetDraft(
+      name: '焦点配色',
+      overrides: const ThemeOverrides(
+        accent: ThemeColorState(enabled: true, color: Color(0xFFD97757)),
+      ),
     );
     expect(
-      controller.themeFor(Brightness.light).tokens.type.body.color,
-      const Color(0xFF1B5E20),
+      await controller.saveColorPreset(preset, bindThemeId: 'light'),
+      isTrue,
     );
+    expect(controller.current.tokens.colors.focus.toARGB32(), 0xFFD97757);
 
-    await controller.resetText('light');
-    expect(controller.textRoleOverridesFor('light'), isEmpty);
-    expect(controller.textStateFor('light').enabled, isFalse);
-    controller.dispose();
-  });
-
-  test('实时预览只在 commit 后落盘', () async {
-    final files = _MemoryFiles();
-    final controller = ThemeController(files: files);
-    await controller.init();
-    final path = '/tmp/themes/themes.json';
-
-    controller.previewTextRoleColor(
-      'light',
-      TextColorRole.display,
-      const Color(0xFF9C27B0),
-    );
-    expect(files.files[path], isNull);
-    expect(
-      controller.themeFor(Brightness.light).tokens.type.display.color,
-      const Color(0xFF9C27B0),
-    );
-
-    await controller.commitColorPreview();
-    expect(files.files[path], isNotNull);
-    final raw = jsonDecode(files.files[path]!) as Map;
-    expect((raw['overrides']['light']['roles'] as Map)['display'], '#9C27B0');
+    await controller.select('pixel');
+    await controller.selectColorPreset('pixel', preset.id);
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+    expect(controller.current.tokens.colors.focus.toARGB32(), 0xFF38E8FF);
     controller.dispose();
   });
 
@@ -1152,44 +1035,26 @@ void main() {
     expect(json['colors']['icon'], '#123456');
     controller.dispose();
   });
-  test('内置主题色预设为两套强调色与字体色组合，按当前主题动态解析', () async {
+  test('内置主题色预设为三套强调色与字体色组合，按当前主题动态解析', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);
     await controller.init();
 
     expect(controller.builtInColorPresets.map((preset) => preset.name), [
-      '晴空',
       '暖霞',
+      '青岚',
+      '暮紫',
     ]);
     expect(controller.selectedColorPresetIdFor('light'), 'theme');
     expect(controller.followsThemeColorPreset('light'), isTrue);
 
-    await controller.selectColorPreset('light', 'builtin-color-clear');
-    expect(controller.selectedColorPresetIdFor('light'), 'builtin-color-clear');
-    final clearLight = controller.effectiveColorOverridesFor('light');
-    expect(clearLight.accent.enabled, isTrue);
-    expect(clearLight.accent.color?.toARGB32(), 0xFF4D6BFE);
-    expect(clearLight.text.enabled, isTrue);
-    expect(clearLight.text.color?.toARGB32(), 0xFF000000);
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
-    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF000000);
-    // 其他主题不跟随绑定，仍使用自己的「主题默认」。
-    expect(controller.selectedColorPresetIdFor('dark'), 'theme');
-    expect(
-      controller.themeFor(Brightness.dark).tokens.colors.accent.toARGB32(),
-      isNot(0xFF4D6BFE),
-    );
-
-    // 同一组合预设在不同明暗主题下同时覆盖强调色与动态字体色。
-    await controller.selectColorPreset('dark', 'builtin-color-clear');
-    final darkClear = controller.themeFor(Brightness.dark);
-    expect(darkClear.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
-    expect(darkClear.tokens.colors.text.toARGB32(), 0xFFFFFFFF);
-
+    // 暖霞：珊瑚强调色 + 柔和动态字体。
     await controller.selectColorPreset('light', 'builtin-color-warm');
+    expect(controller.selectedColorPresetIdFor('light'), 'builtin-color-warm');
     final warmLight = controller.current.tokens.colors;
     expect(warmLight.accent.toARGB32(), 0xFFD97757);
     final warmOverrides = controller.effectiveColorOverridesFor('light');
+    expect(warmOverrides.accent.enabled, isTrue);
     expect(warmOverrides.accent.color?.toARGB32(), 0xFFD97757);
     expect(warmOverrides.text.enabled, isTrue);
     expect(warmOverrides.text.color?.toARGB32(), isNot(0xFF000000));
@@ -1197,18 +1062,77 @@ void main() {
       contrastRatio(warmLight.text, warmLight.page),
       greaterThanOrEqualTo(4.5),
     );
+    expect(controller.selectedColorPresetIdFor('dark'), 'theme');
 
-    await controller.selectColorPreset('dark', 'builtin-color-warm');
-    final warmDark = controller.themeFor(Brightness.dark).tokens.colors;
-    expect(warmDark.accent.toARGB32(), 0xFFD97757);
-    expect(warmDark.text.toARGB32(), isNot(warmLight.text.toARGB32()));
+    // 青岚：松石青强调色 + 亮暗底成对深 / 浅松绿字体色。
+    await controller.selectColorPreset('light', 'builtin-color-teal');
+    final tealLight = controller.current.tokens.colors;
+    expect(tealLight.accent.toARGB32(), 0xFF0EA5A5);
+    expect(tealLight.text.toARGB32(), 0xFF0B3B36);
     expect(
-      contrastRatio(warmDark.text, warmDark.page),
+      contrastRatio(tealLight.text, tealLight.page),
+      greaterThanOrEqualTo(4.5),
+    );
+    await controller.selectColorPreset('dark', 'builtin-color-teal');
+    final tealDark = controller.themeFor(Brightness.dark).tokens.colors;
+    expect(tealDark.accent.toARGB32(), 0xFF0EA5A5);
+    expect(tealDark.text.toARGB32(), 0xFFC7F5EA);
+    expect(tealDark.text.toARGB32(), isNot(tealLight.text.toARGB32()));
+    expect(
+      contrastRatio(tealDark.text, tealDark.page),
       greaterThanOrEqualTo(4.5),
     );
 
+    // 暮紫：紫强调色 + 亮暗底成对深 / 浅紫字体色。
+    await controller.selectColorPreset('light', 'builtin-color-violet');
+    final violetLight = controller.current.tokens.colors;
+    expect(violetLight.accent.toARGB32(), 0xFF8B5CF6);
+    expect(violetLight.text.toARGB32(), 0xFF2D1B4E);
+    expect(
+      contrastRatio(violetLight.text, violetLight.page),
+      greaterThanOrEqualTo(4.5),
+    );
+    await controller.selectColorPreset('dark', 'builtin-color-violet');
+    final violetDark = controller.themeFor(Brightness.dark).tokens.colors;
+    expect(violetDark.accent.toARGB32(), 0xFF8B5CF6);
+    expect(violetDark.text.toARGB32(), 0xFFE6D9FF);
+    expect(violetDark.text.toARGB32(), isNot(violetLight.text.toARGB32()));
+    expect(
+      contrastRatio(violetDark.text, violetDark.page),
+      greaterThanOrEqualTo(4.5),
+    );
+
+    // 像素日 / 夜主题同样按页面明暗选择成对字体色。
+    await controller.select('pixel-light');
+    await controller.selectColorPreset('pixel-light', 'builtin-color-violet');
+    final pixelLight = controller.current.tokens.colors;
+    expect(pixelLight.accent.toARGB32(), 0xFF8B5CF6);
+    expect(pixelLight.text.toARGB32(), 0xFF2D1B4E);
+    expect(
+      contrastRatio(pixelLight.text, pixelLight.page),
+      greaterThanOrEqualTo(4.5),
+    );
+    await controller.select('pixel');
+    await controller.selectColorPreset('pixel', 'builtin-color-teal');
+    final pixelDark = controller.current.tokens.colors;
+    expect(pixelDark.accent.toARGB32(), 0xFF0EA5A5);
+    expect(pixelDark.text.toARGB32(), 0xFFC7F5EA);
+    expect(
+      contrastRatio(pixelDark.text, pixelDark.page),
+      greaterThanOrEqualTo(4.5),
+    );
+
+    // 已移除的旧「晴空」与未知预设不会改变选择。
+    await controller.selectColorPreset('light', 'builtin-color-clear');
+    expect(
+      controller.selectedColorPresetIdFor('light'),
+      'builtin-color-violet',
+    );
     await controller.selectColorPreset('light', 'missing');
-    expect(controller.selectedColorPresetIdFor('light'), 'builtin-color-warm');
+    expect(
+      controller.selectedColorPresetIdFor('light'),
+      'builtin-color-violet',
+    );
     controller.dispose();
   });
 
@@ -1216,7 +1140,6 @@ void main() {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);
     await controller.init();
-    await controller.setAccentColor('light', const Color(0xFFD97757));
 
     final draft = controller.newColorPresetDraft(
       name: '我的配色',
@@ -1247,32 +1170,28 @@ void main() {
       contains(draft.id),
     );
 
-    // 切回主题默认恢复该主题自己的本地配置，全局预设不影响其他主题。
+    // 切回主题默认恢复主题包自带配色，全局预设不影响其他主题。
     await controller.selectColorPreset('light', 'theme');
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
-    expect(controller.accentStateFor('light').enabled, isTrue);
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF1B1C1E);
     expect(controller.selectedColorPresetIdFor('dark'), 'theme');
 
     await controller.selectColorPreset('light', draft.id);
-    await controller.selectColorPreset('dark', 'builtin-color-clear');
+    await controller.selectColorPreset('dark', 'builtin-color-teal');
     final reloaded = ThemeController(files: files);
     await reloaded.init();
     expect(reloaded.customColorPresets.single.name, '我的配色');
     expect(reloaded.selectedColorPresetIdFor('light'), draft.id);
-    expect(reloaded.selectedColorPresetIdFor('dark'), 'builtin-color-clear');
+    expect(reloaded.selectedColorPresetIdFor('dark'), 'builtin-color-teal');
     expect(
       reloaded.themeFor(Brightness.light).tokens.colors.accent.toARGB32(),
       0xFF112233,
     );
-    expect(
-      reloaded.themeDefaultOverridesFor('light').accent.color?.toARGB32(),
-      0xFFD97757,
-    );
-
     // 名称校验与编辑保存。
     expect(reloaded.colorPresetNameError('主题默认'), isNotNull);
-    expect(reloaded.colorPresetNameError('晴空'), isNotNull);
     expect(reloaded.colorPresetNameError('暖霞'), isNotNull);
+    expect(reloaded.colorPresetNameError('青岚'), isNotNull);
+    expect(reloaded.colorPresetNameError('暮紫'), isNotNull);
     expect(reloaded.colorPresetNameError('我的配色', exceptId: draft.id), isNull);
     expect(reloaded.colorPresetNameError('我的配色', exceptId: 'other'), '已有同名预设');
     final renamed = draft.copyWith(
@@ -1293,7 +1212,7 @@ void main() {
     await reloaded.deleteColorPreset(draft.id);
     expect(reloaded.customColorPresets, isEmpty);
     expect(reloaded.selectedColorPresetIdFor('light'), 'theme');
-    expect(reloaded.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+    expect(reloaded.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
     expect(
       files.files.containsKey(
         '/tmp/themes/theme-color-presets/${draft.id}.json',
@@ -1312,7 +1231,7 @@ void main() {
       'bindings': {
         'light': 'color-missing',
         'dark': 'color-1',
-        'pixel': 'builtin-color-accent-0',
+        'pixel': 'builtin-color-clear',
       },
     });
     files.files['/tmp/themes/theme-color-presets/color-1.json'] = jsonEncode({

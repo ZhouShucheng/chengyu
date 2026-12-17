@@ -14,7 +14,7 @@ export 'theme_color_preset.dart'
     show
         ThemeColorPreset,
         ThemeColorState,
-        ThemeColorTextStyle,
+        ThemeColorTextTint,
         ThemeOverrides,
         builtInThemeColorPresets,
         builtInThemeColorPresetById;
@@ -107,8 +107,8 @@ class ThemeController extends ChangeNotifier {
   final Map<String, String> _customFiles = {};
   final Set<String> _loadedFonts = {};
 
-  /// 主题 id → 用户主题色覆盖；没有条目表示全部关闭（每主题的「主题默认」）。
-  final Map<String, ThemeOverrides> _overrides = {};
+  /// 旧版 themes.json 里尚未成功迁移成自定义预设的本地覆盖；正常为空。
+  final Map<String, ThemeOverrides> _legacyUnmigratedOverrides = {};
 
   /// 全局自定义主题色预设。
   final List<ThemeColorPreset> _colorPresets = [];
@@ -196,6 +196,7 @@ class ThemeController extends ChangeNotifier {
 
   Future<void> init() async {
     final legacyCustom = <({ThemePalette palette, ThemeResources stored})>[];
+    final legacyOverrides = <String, ThemeOverrides>{};
     try {
       final raw = await files.readText(await _statePath());
       if (raw != null && raw.isNotEmpty) {
@@ -248,7 +249,7 @@ class ThemeController extends ChangeNotifier {
               if (id.isEmpty) return;
               final parsed = themeOverridesFromJson(value);
               if (parsed == null) return;
-              _overrides[id] = parsed;
+              legacyOverrides[id] = parsed;
             });
           } else {
             // v4 只有 accents；自动迁移到 overrides.<id>.accent。
@@ -259,7 +260,7 @@ class ThemeController extends ChangeNotifier {
                 if (state == null) return;
                 final id = '$key'.trim();
                 if (id.isEmpty) return;
-                _overrides[id] = ThemeOverrides(accent: state);
+                legacyOverrides[id] = ThemeOverrides(accent: state);
               });
             }
           }
@@ -307,6 +308,28 @@ class ThemeController extends ChangeNotifier {
       }
     }
 
+    var migratedLegacyOverride = false;
+    for (final entry in legacyOverrides.entries) {
+      final themeName = _themeNameForMigration(entry.key);
+      if (themeName == null) continue;
+      final preset = ThemeColorPreset(
+        id: _nextColorPresetId(),
+        name: _uniqueColorPresetName('$themeName自定义'),
+        overrides: entry.value,
+      );
+      try {
+        await _writeColorPresetFile(preset);
+      } catch (_) {
+        // 写入失败时保留旧覆盖，下次启动继续迁移
+        _legacyUnmigratedOverrides[entry.key] = entry.value;
+        continue;
+      }
+      _colorPresets.add(preset);
+      _colorPresetBindings[entry.key] = preset.id;
+      migratedLegacyOverride = true;
+    }
+    if (migratedLegacyOverride) await _persistColorPresetState();
+
     _rebuildThemes();
     for (final palette in _customPalettes) {
       await _loadFont(
@@ -314,7 +337,11 @@ class ThemeController extends ChangeNotifier {
         _resources[palette.id] ?? const ThemeResources(),
       );
     }
-    var needsPersist = migrated || hadLegacyCustom;
+    var needsPersist =
+        migrated ||
+        hadLegacyCustom ||
+        migratedLegacyOverride ||
+        legacyOverrides.isNotEmpty;
     if (_selectedId != null && _find(_selectedId!) == null) {
       _selectedId = null;
       needsPersist = true;
@@ -413,117 +440,6 @@ class ThemeController extends ChangeNotifier {
     await _persist();
   }
 
-  static const _emptyOverrides = ThemeOverrides();
-
-  /// 某个主题的强调色 / 字体色状态；没有配置时都返回关闭。
-  ThemeColorState accentStateFor(String id) =>
-      (_overrides[id] ?? _emptyOverrides).accent;
-
-  ThemeColorState textStateFor(String id) =>
-      (_overrides[id] ?? _emptyOverrides).text;
-
-  /// 某个主题单独覆盖的颜色角色；总开关关闭时仍保留这些值。
-  Map<TextColorRole, Color> textRoleOverridesFor(String id) =>
-      Map.unmodifiable((_overrides[id] ?? _emptyOverrides).roles);
-
-  /// 当前实际生效的分级颜色；总开关关闭或该角色未设置时返回 null。
-  Color? textRoleOverrideFor(String id, TextColorRole role) {
-    if (!textStateFor(id).enabled) return null;
-    return (_overrides[id] ?? _emptyOverrides).roles[role];
-  }
-
-  /// 当前实际生效的覆盖色；null 表示使用主题原色。
-  Color? accentOverrideFor(String id) {
-    final state = accentStateFor(id);
-    return state.enabled ? state.color : null;
-  }
-
-  Color? textOverrideFor(String id) {
-    final state = textStateFor(id);
-    return state.enabled ? state.color : null;
-  }
-
-  Future<void> setAccentEnabled(String id, bool enabled) async {
-    final current = accentStateFor(id);
-    if (current.enabled == enabled) return;
-    await _applyOverride(
-      id,
-      accent: ThemeColorState(enabled: enabled, color: current.color),
-    );
-  }
-
-  /// 选颜色即视为启用；颜色只存在本机，不写回主题包。
-  Future<void> setAccentColor(String id, Color color) async {
-    final current = accentStateFor(id);
-    if (current.enabled && current.color?.toARGB32() == color.toARGB32()) {
-      return;
-    }
-    await _applyOverride(
-      id,
-      accent: ThemeColorState(enabled: true, color: color),
-    );
-  }
-
-  /// 回到主题原色：删除强调色覆盖并关闭开关。
-  Future<void> resetAccent(String id) =>
-      _applyOverride(id, accent: const ThemeColorState(enabled: false));
-
-  Future<void> setTextEnabled(String id, bool enabled) async {
-    final current = textStateFor(id);
-    if (current.enabled == enabled) return;
-    await _applyOverride(
-      id,
-      text: ThemeColorState(enabled: enabled, color: current.color),
-    );
-  }
-
-  /// 整体字体色；label / muted / disabled 由 token 层派生。
-  Future<void> setTextColor(String id, Color color) async {
-    final current = textStateFor(id);
-    if (current.enabled && current.color?.toARGB32() == color.toARGB32()) {
-      return;
-    }
-    await _applyOverride(
-      id,
-      text: ThemeColorState(enabled: true, color: color),
-    );
-  }
-
-  /// 恢复全部字体色：整体色、分级颜色与总开关一起清除。
-  Future<void> resetText(String id) => _applyOverride(
-    id,
-    text: const ThemeColorState(enabled: false),
-    textRoles: const {},
-  );
-
-  /// 单独覆盖某一级；选色即打开「字体色」总开关。
-  Future<void> setTextRoleColor(
-    String id,
-    TextColorRole role,
-    Color color,
-  ) async {
-    final current = _overrides[id] ?? _emptyOverrides;
-    if (current.text.enabled &&
-        current.roles[role]?.toARGB32() == color.toARGB32()) {
-      return;
-    }
-    await _applyOverride(
-      id,
-      text: current.text.enabled
-          ? current.text
-          : ThemeColorState(enabled: true, color: current.text.color),
-      textRoles: {...current.roles, role: color},
-    );
-  }
-
-  /// 让某一级回到「跟随整体」，保留其他分级与整体色。
-  Future<void> resetTextRole(String id, TextColorRole role) async {
-    final current = _overrides[id] ?? _emptyOverrides;
-    if (!current.roles.containsKey(role)) return;
-    final roles = Map<TextColorRole, Color>.from(current.roles)..remove(role);
-    await _applyOverride(id, textRoles: roles);
-  }
-
   // 主题色预设：第一个是虚拟的「主题默认」（每个主题自己的本地配置），
   // 其余内置 / 自定义预设为全局预设库；每个主题分别记住绑定。
 
@@ -566,18 +482,12 @@ class ThemeController extends ChangeNotifier {
     return colorPresetById(id);
   }
 
-  /// 某个主题本地保存的「主题默认」主题色配置。
-  ThemeOverrides themeDefaultOverridesFor(String themeId) =>
-      _overrides[themeId] ?? _emptyOverrides;
-
-  /// 某个主题当前实际生效的覆盖配置：选中全局预设时取预设，否则取该主题默认。
+  /// 某个主题当前实际生效的覆盖配置：选中全局预设时取预设，否则使用主题内置配色。
   ThemeOverrides effectiveColorOverridesFor(String themeId) {
     final selected = selectedColorPresetIdFor(themeId);
-    if (selected == colorThemePresetId) {
-      return themeDefaultOverridesFor(themeId);
-    }
+    if (selected == colorThemePresetId) return const ThemeOverrides();
     final preset = colorPresetById(selected);
-    if (preset == null) return themeDefaultOverridesFor(themeId);
+    if (preset == null) return const ThemeOverrides();
     final palette = _paletteForId(themeId);
     if (palette == null) return const ThemeOverrides();
     return preset.resolve(palette);
@@ -715,86 +625,6 @@ class ThemeController extends ChangeNotifier {
     _rebuildThemes();
     if (!_disposed) notifyListeners();
     await _persistColorPresetState();
-  }
-
-  // 取色浮层实时预览：先只改内存并通知，关闭时由 commitColorPreview 一次性落盘。
-
-  void previewAccentColor(String id, Color color) => unawaited(
-    _applyOverride(
-      id,
-      accent: ThemeColorState(enabled: true, color: color),
-      persist: false,
-    ),
-  );
-
-  void previewTextColor(String id, Color color) => unawaited(
-    _applyOverride(
-      id,
-      text: ThemeColorState(enabled: true, color: color),
-      persist: false,
-    ),
-  );
-
-  void previewTextRoleColor(String id, TextColorRole role, Color color) {
-    final current = _overrides[id] ?? _emptyOverrides;
-    unawaited(
-      _applyOverride(
-        id,
-        text: current.text.enabled
-            ? current.text
-            : ThemeColorState(enabled: true, color: current.text.color),
-        textRoles: {...current.roles, role: color},
-        persist: false,
-      ),
-    );
-  }
-
-  void previewResetAccent(String id) => unawaited(
-    _applyOverride(
-      id,
-      accent: const ThemeColorState(enabled: false),
-      persist: false,
-    ),
-  );
-
-  void previewResetText(String id) => unawaited(
-    _applyOverride(
-      id,
-      text: const ThemeColorState(enabled: false),
-      textRoles: const {},
-      persist: false,
-    ),
-  );
-
-  void previewResetTextRole(String id, TextColorRole role) {
-    final current = _overrides[id] ?? _emptyOverrides;
-    final roles = Map<TextColorRole, Color>.from(current.roles)..remove(role);
-    unawaited(_applyOverride(id, textRoles: roles, persist: false));
-  }
-
-  Future<void> commitColorPreview() => _persist();
-
-  Future<void> _applyOverride(
-    String id, {
-    ThemeColorState? accent,
-    ThemeColorState? text,
-    Map<TextColorRole, Color>? textRoles,
-    bool persist = true,
-  }) async {
-    final current = _overrides[id] ?? _emptyOverrides;
-    final next = ThemeOverrides(
-      accent: accent ?? current.accent,
-      text: text ?? current.text,
-      roles: textRoles ?? current.roles,
-    );
-    if (next.isEmpty) {
-      if (_overrides.remove(id) == null) return;
-    } else {
-      _overrides[id] = next;
-    }
-    _rebuildThemes();
-    notifyListeners();
-    if (persist) await _persist();
   }
 
   /// 显式选择一个主题（内置或自定义），覆盖默认日夜主题。
@@ -953,7 +783,6 @@ class ThemeController extends ChangeNotifier {
     if (index < 0) return;
     _customPalettes.removeAt(index);
     _resources.remove(id);
-    _overrides.remove(id);
     _colorPresetBindings.remove(id);
     final fileName = _customFiles.remove(id) ?? '${_safeId(id)}.tooltheme';
     try {
@@ -1464,6 +1293,26 @@ class ThemeController extends ChangeNotifier {
     _customPalettes.add(palette);
   }
 
+  String? _themeNameForMigration(String id) {
+    for (final theme in _builtIn) {
+      if (theme.id == id) return theme.name;
+    }
+    for (final palette in _customPalettes) {
+      if (palette.id == id) return palette.name;
+    }
+    return null;
+  }
+
+  String _uniqueColorPresetName(String base) {
+    var name = base;
+    var index = 2;
+    while (colorPresetNameError(name) != null) {
+      name = '$base $index';
+      index += 1;
+    }
+    return name;
+  }
+
   void _rebuildThemes() {
     _themes
       ..clear()
@@ -1612,14 +1461,14 @@ class ThemeController extends ChangeNotifier {
   Future<void> _persist() async {
     try {
       final overridesJson = <String, Object>{};
-      for (final entry in _overrides.entries) {
+      for (final entry in _legacyUnmigratedOverrides.entries) {
         final raw = themeOverridesToJson(entry.value);
         if (raw != null) overridesJson[entry.key] = raw;
       }
       await files.writeText(
         await _statePath(),
         jsonEncode({
-          'version': 10,
+          'version': 11,
           'mode': _mode.name,
           'selected': _selectedId,
           'dayTheme': _dayThemeId,
@@ -1628,7 +1477,7 @@ class ThemeController extends ChangeNotifier {
           'quickButtonX': _quickButtonPosition?.dx,
           'quickButtonY': _quickButtonPosition?.dy,
           'reduceMotion': _reduceMotionOverride,
-          'overrides': overridesJson,
+          if (overridesJson.isNotEmpty) 'overrides': overridesJson,
         }),
       );
     } catch (_) {

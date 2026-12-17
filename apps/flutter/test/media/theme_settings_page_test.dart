@@ -41,6 +41,14 @@ void main() {
     ),
   );
 
+  Future<void> tapKey(WidgetTester tester, String key) async {
+    final finder = find.byKey(ValueKey(key));
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('主题设置页显示跟随系统模式的日间 / 夜间与当前主题及操作', (tester) async {
     final controller = await pumpPage(tester);
 
@@ -251,147 +259,136 @@ void main() {
     expect(modeSegmented().selected, AppThemeMode.day.index);
     theme.dispose();
   });
-  testWidgets('主题色默认关闭，开启后可在浮层里选预设并恢复默认', (tester) async {
+  testWidgets('主题默认只读展示主题内置配色，不提供编辑控件', (tester) async {
     final controller = await pumpPage(tester);
 
     expect(find.text('主题色'), findsOneWidget);
-    final toggle = find.text('强调色');
-    await tester.ensureVisible(toggle);
-    await tester.pumpAndSettle();
-    expect(find.text('预设'), findsNothing);
-
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-    expect(controller.accentStateFor('light').enabled, isTrue);
-    expect(find.text('预设'), findsNothing);
-
-    await tester.tap(find.widgetWithText(PixelButton, '选择').first);
-    await tester.pumpAndSettle();
-    final popover = find.byKey(const ValueKey('color-popover'));
-    expect(find.text('预设'), findsOneWidget);
+    expect(find.text('作用于「浅色」'), findsOneWidget);
+    expect(find.text('内置预设 · 只读'), findsOneWidget);
+    expect(find.text('#4D6BFE'), findsOneWidget);
+    expect(find.text('#1B1C1E'), findsOneWidget);
     expect(
-      find.descendant(of: popover, matching: find.text('珊瑚')),
-      findsOneWidget,
+      find.byKey(const ValueKey('theme-color-accent-enabled')),
+      findsNothing,
     );
-
-    await tester.tap(find.descendant(of: popover, matching: find.text('珊瑚')));
-    await tester.pumpAndSettle();
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
-
-    await tester.tap(find.text('恢复默认'));
-    await tester.pumpAndSettle();
-    expect(controller.accentStateFor('light').enabled, isFalse);
-    expect(find.text('预设'), findsNothing);
-
+    expect(
+      find.byKey(const ValueKey('theme-color-text-enabled')),
+      findsNothing,
+    );
+    expect(find.widgetWithText(PixelButton, '选择'), findsNothing);
+    expect(find.byKey(const ValueKey('theme-color-preset-edit')), findsNothing);
+    expect(find.text('预览'), findsOneWidget);
     controller.dispose();
   });
 
-  testWidgets('字体色默认关闭，开启后可在浮层里选高对比并恢复默认', (tester) async {
+  testWidgets('自定义草稿可选用强调色快捷项与字体色高对比并保存', (tester) async {
     final controller = await pumpPage(tester);
 
-    expect(find.text('字体色'), findsOneWidget);
-    final toggle = find.text('字体色');
-    await tester.ensureVisible(toggle);
+    await tapKey(tester, 'theme-color-preset-create');
+    await tester.enterText(find.byType(TextField), '快捷配色');
+    await tester.tap(find.text('创建'));
     await tester.pumpAndSettle();
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-    expect(controller.textStateFor('light').enabled, isTrue);
-    expect(find.byKey(const ValueKey('color-popover')), findsNothing);
-
-    await tester.tap(find.widgetWithText(PixelButton, '选择').first);
-    await tester.pumpAndSettle();
-    final popover = find.byKey(const ValueKey('color-popover'));
+    expect(find.text('正在编辑「快捷配色」'), findsOneWidget);
     expect(
-      find.descendant(of: popover, matching: find.text('高对比')),
+      find.byKey(const ValueKey('theme-color-accent-enabled')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: popover, matching: find.text('柔和')),
+      find.byKey(const ValueKey('theme-color-text-enabled')),
       findsOneWidget,
     );
 
-    await tester.tap(find.descendant(of: popover, matching: find.text('高对比')));
+    await tapKey(tester, 'theme-color-accent-select');
+    final accentPopover = find.byKey(const ValueKey('color-popover'));
+    expect(
+      find.descendant(of: accentPopover, matching: find.text('珊瑚')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: accentPopover, matching: find.text('珊瑚')),
+    );
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('color-popover-close')));
+    await tester.pumpAndSettle();
+    expect(find.text('#D97757'), findsWidgets);
+
+    await tapKey(tester, 'theme-color-text-select');
+    final textPopover = find.byKey(const ValueKey('color-popover'));
+    expect(
+      find.descendant(of: textPopover, matching: find.text('高对比')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: textPopover, matching: find.text('柔和')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: textPopover, matching: find.text('高对比')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('color-popover-close')));
+    await tester.pumpAndSettle();
+
+    await tapKey(tester, 'theme-color-preset-save');
+    expect(controller.customColorPresets.single.name, '快捷配色');
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
     expect(controller.current.tokens.colors.text.toARGB32(), 0xFF000000);
-
-    await tester.tap(find.text('恢复默认'));
-    await tester.pumpAndSettle();
-    expect(controller.textStateFor('light').enabled, isFalse);
-
     controller.dispose();
   });
 
-  testWidgets('字体色低对比度时在浮层里自动调整到可读', (tester) async {
-    final files = _MemoryFiles();
-    final controller = ThemeController(files: files);
-    await controller.init();
-    await controller.select('light');
-    await controller.setTextColor('light', const Color(0xFFFFFFFF));
-
-    await tester.pumpWidget(
-      ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) {
-          final theme = controller.themeFor(Brightness.light);
-          return AppThemeScope(
-            theme: theme,
-            child: MaterialApp(
-              theme: buildMaterialTheme(theme),
-              home: ThemeSettingsPage(theme: controller, files: files),
-            ),
-          );
-        },
+  testWidgets('自定义草稿字体色低对比度时在浮层里自动调整到可读', (tester) async {
+    final controller = await pumpPage(tester);
+    final preset = controller.newColorPresetDraft(
+      name: '白字配色',
+      overrides: const ThemeOverrides(
+        text: ThemeColorState(enabled: true, color: Color(0xFFFFFFFF)),
       ),
+    );
+    expect(
+      await controller.saveColorPreset(preset, bindThemeId: 'light'),
+      isTrue,
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(PixelButton, '选择').first);
-    await tester.pumpAndSettle();
+    await tapKey(tester, 'theme-color-preset-edit');
+    await tapKey(tester, 'theme-color-text-select');
     expect(find.text('与背景对比度偏低'), findsOneWidget);
 
     await tester.ensureVisible(find.text('自动调整到可读'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('自动调整到可读'));
     await tester.pumpAndSettle();
+    expect(find.text('与背景对比度偏低'), findsNothing);
 
+    await tester.tap(find.byKey(const ValueKey('color-popover-close')));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'theme-color-preset-save');
     expect(
-      controller.textStateFor('light').color!.toARGB32(),
+      controller.effectiveColorOverridesFor('light').text.color?.toARGB32(),
       isNot(0xFFFFFFFF),
     );
     expect(controller.current.tokens.colors.text.toARGB32(), isNot(0xFFFFFFFF));
-    expect(find.text('与背景对比度偏低'), findsNothing);
-
     controller.dispose();
   });
 
-  testWidgets('分级颜色只改对应级别', (tester) async {
+  testWidgets('自定义草稿的分级颜色只改对应级别', (tester) async {
     final controller = await pumpPage(tester);
-    await tester.ensureVisible(find.text('字体色'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('字体色'));
+
+    await tapKey(tester, 'theme-color-preset-create');
+    await tester.enterText(find.byType(TextField), '分级配色');
+    await tester.tap(find.text('创建'));
     await tester.pumpAndSettle();
 
-    final label = find.text('区块标题').first;
-    await tester.ensureVisible(label);
-    await tester.pumpAndSettle();
-    final row = find.ancestor(of: label, matching: find.byType(Row)).first;
-    await tester.tap(
-      find.descendant(
-        of: row,
-        matching: find.widgetWithText(PixelButton, '选择'),
-      ),
-    );
-    await tester.pumpAndSettle();
-
+    await tapKey(tester, 'theme-color-role-heading-select');
     await tester.enterText(find.byType(TextField), '#B71C1C');
     await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('color-popover-close')));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'theme-color-preset-save');
 
     final tokens = controller.themeFor(Brightness.light).tokens;
     expect(tokens.type.heading.color?.toARGB32(), 0xFFB71C1C);
     expect(tokens.type.body.color?.toARGB32(), 0xFF1B1C1E);
-
-    await tester.tap(find.byKey(const ValueKey('color-popover-close')));
-    await tester.pumpAndSettle();
     controller.dispose();
   });
 
@@ -424,55 +421,61 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('切换主题后显示各自的主题色状态', (tester) async {
+  testWidgets('切换主题后显示各自绑定的主题色预设状态', (tester) async {
     final controller = await pumpPage(tester);
-    await controller.setAccentColor('light', const Color(0xFFD97757));
-    await controller.setTextColor('light', const Color(0xFF1B1C1E));
+    final draft = controller.newColorPresetDraft(
+      name: '浅色配色',
+      overrides: const ThemeOverrides(
+        accent: ThemeColorState(enabled: true, color: Color(0xFFD97757)),
+      ),
+    );
+    expect(
+      await controller.saveColorPreset(draft, bindThemeId: 'light'),
+      isTrue,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('#D97757'), findsOneWidget);
+    expect(find.text('作用于「浅色」'), findsOneWidget);
+
     await controller.select('dark');
     await tester.pumpAndSettle();
-
     expect(find.text('作用于「深色」'), findsOneWidget);
-    expect(find.text('预设'), findsNothing);
-    expect(controller.accentStateFor('light').enabled, isTrue);
-    expect(controller.accentStateFor('dark').enabled, isFalse);
-    expect(controller.textStateFor('light').enabled, isTrue);
-    expect(controller.textStateFor('dark').enabled, isFalse);
-
+    expect(controller.selectedColorPresetIdFor('light'), draft.id);
+    expect(controller.selectedColorPresetIdFor('dark'), 'theme');
+    expect(controller.selectedColorPresetFor('dark'), isNull);
+    expect(find.text('#5B7BFF'), findsOneWidget);
     controller.dispose();
   });
 
-  Future<void> tapKey(WidgetTester tester, String key) async {
-    final finder = find.byKey(ValueKey(key));
-    await tester.ensureVisible(finder);
-    await tester.pumpAndSettle();
-    await tester.tap(finder);
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets('主题色预设：主题默认与两套组合内置按主题绑定并切换恢复', (tester) async {
+  testWidgets('主题色预设：主题默认与三套组合内置按主题绑定并切换恢复', (tester) async {
     final controller = await pumpPage(tester);
     expect(
       find.byKey(const ValueKey('theme-color-preset-theme')),
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey('theme-color-preset-builtin-color-clear')),
-      findsOneWidget,
-    );
-    expect(
       find.byKey(const ValueKey('theme-color-preset-builtin-color-warm')),
       findsOneWidget,
     );
-    expect(find.text('晴空'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('theme-color-preset-builtin-color-teal')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('theme-color-preset-builtin-color-violet')),
+      findsOneWidget,
+    );
     expect(find.text('暖霞'), findsOneWidget);
+    expect(find.text('青岚'), findsOneWidget);
+    expect(find.text('暮紫'), findsOneWidget);
+    expect(find.text('晴空'), findsNothing);
 
-    await tapKey(tester, 'theme-color-preset-builtin-color-clear');
-    expect(controller.selectedColorPresetIdFor('light'), 'builtin-color-clear');
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
-    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF000000);
+    await tapKey(tester, 'theme-color-preset-builtin-color-teal');
+    expect(controller.selectedColorPresetIdFor('light'), 'builtin-color-teal');
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF0EA5A5);
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF0B3B36);
     expect(find.text('内置预设 · 只读'), findsOneWidget);
     expect(find.byKey(const ValueKey('theme-color-preset-edit')), findsNothing);
-    // 全局内置预设下仍有预览，读取的是预设解析出的主题色。
     expect(find.text('预览'), findsOneWidget);
 
     await controller.select('dark');
@@ -480,26 +483,25 @@ void main() {
     expect(controller.selectedColorPresetIdFor('dark'), 'theme');
     expect(controller.followsThemeColorPreset('dark'), isTrue);
     expect(find.text('作用于「深色」'), findsOneWidget);
-    expect(
-      controller.current.tokens.colors.accent.toARGB32(),
-      isNot(0xFF4D6BFE),
-    );
+    expect(find.text('内置预设 · 只读'), findsOneWidget);
+    expect(find.text('#5B7BFF'), findsOneWidget);
 
-    await tapKey(tester, 'theme-color-preset-builtin-color-warm');
-    expect(controller.selectedColorPresetIdFor('dark'), 'builtin-color-warm');
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
-    expect(controller.current.tokens.colors.text.toARGB32(), isNot(0xFFFFFFFF));
+    await tapKey(tester, 'theme-color-preset-builtin-color-violet');
+    expect(controller.selectedColorPresetIdFor('dark'), 'builtin-color-violet');
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF8B5CF6);
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFFE6D9FF);
 
     await controller.select('light');
     await tester.pumpAndSettle();
-    expect(controller.selectedColorPresetIdFor('light'), 'builtin-color-clear');
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
-    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF000000);
+    expect(controller.selectedColorPresetIdFor('light'), 'builtin-color-teal');
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF0EA5A5);
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF0B3B36);
 
     await tapKey(tester, 'theme-color-preset-theme');
     expect(controller.followsThemeColorPreset('light'), isTrue);
-    expect(controller.selectedColorPresetIdFor('dark'), 'builtin-color-warm');
-    expect(controller.current.tokens.colors.text.toARGB32(), isNot(0xFF000000));
+    expect(controller.selectedColorPresetIdFor('dark'), 'builtin-color-violet');
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF1B1C1E);
+    expect(find.text('内置预设 · 只读'), findsOneWidget);
     controller.dispose();
   });
 
@@ -512,6 +514,10 @@ void main() {
     await tester.tap(find.text('创建'));
     await tester.pumpAndSettle();
     expect(find.text('「主题默认」是内置预设名称'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '青岚');
+    await tester.tap(find.text('创建'));
+    await tester.pumpAndSettle();
+    expect(find.text('「青岚」是内置预设名称'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '我的配色');
     await tester.tap(find.text('创建'));
     await tester.pumpAndSettle();
@@ -519,8 +525,15 @@ void main() {
     expect(find.text('正在编辑「我的配色」'), findsOneWidget);
     expect(controller.customColorPresets, isEmpty);
     expect(controller.followsThemeColorPreset('light'), isTrue);
+    expect(
+      find.byKey(const ValueKey('theme-color-accent-enabled')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('theme-color-text-enabled')),
+      findsOneWidget,
+    );
 
-    await tapKey(tester, 'theme-color-accent-enabled');
     await tapKey(tester, 'theme-color-accent-select');
     final popover = find.byKey(const ValueKey('color-popover'));
     await tester.tap(find.descendant(of: popover, matching: find.text('珊瑚')));
@@ -543,6 +556,7 @@ void main() {
       controller.customColorPresets.single.id,
     );
     expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF1B1C1E);
     expect(
       find.byKey(const ValueKey('theme-color-preset-edit')),
       findsOneWidget,
@@ -584,10 +598,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.customColorPresets, isEmpty);
     expect(controller.followsThemeColorPreset('light'), isTrue);
-    expect(
-      controller.current.tokens.colors.accent.toARGB32(),
-      isNot(0xFFD97757),
-    );
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
     expect(find.byKey(const ValueKey('theme-color-preset-edit')), findsNothing);
     controller.dispose();
   });

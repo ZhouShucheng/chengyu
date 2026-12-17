@@ -27,23 +27,19 @@ void main() {
     final controller = ThemeController(files: files);
     await controller.init();
     await controller.select('pixel');
-    await controller.setAccentColor('pixel', const Color(0xFFD97757));
-    await controller.setTextColor('pixel', const Color(0xFFD7E9FF));
-    await controller.setTextRoleColor(
-      'pixel',
-      TextColorRole.heading,
-      const Color(0xFFFFB74D),
+    final draft = controller.newColorPresetDraft(
+      name: '像素配色',
+      overrides: const ThemeOverrides(
+        accent: ThemeColorState(enabled: true, color: Color(0xFFD97757)),
+        text: ThemeColorState(enabled: true, color: Color(0xFFD7E9FF)),
+        roles: {
+          TextColorRole.heading: Color(0xFFFFB74D),
+          TextColorRole.icon: Color(0xFF64B5F6),
+          TextColorRole.micro: Color(0xFFCE93D8),
+        },
+      ),
     );
-    await controller.setTextRoleColor(
-      'pixel',
-      TextColorRole.icon,
-      const Color(0xFF64B5F6),
-    );
-    await controller.setTextRoleColor(
-      'pixel',
-      TextColorRole.micro,
-      const Color(0xFFCE93D8),
-    );
+    await controller.saveColorPreset(draft, bindThemeId: 'pixel');
 
     await tester.pumpWidget(
       ListenableBuilder(
@@ -61,6 +57,11 @@ void main() {
         },
       ),
     );
+    await tester.pumpAndSettle();
+    final edit = find.byKey(const ValueKey('theme-color-preset-edit'));
+    await tester.ensureVisible(edit);
+    await tester.pumpAndSettle();
+    await tester.tap(edit);
     await tester.pumpAndSettle();
     return controller;
   }
