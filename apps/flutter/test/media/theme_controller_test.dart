@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
 import 'package:toolbox_app/ui/motion/effects/motion_effect_kind.dart';
 import 'package:toolbox_app/ui/motion/events/motion_event.dart';
+import 'package:toolbox_app/ui/theme/color_overrides.dart';
 import 'package:toolbox_app/ui/theme/theme_color_role.dart';
 import 'package:toolbox_app/ui/theme/themes/palette_theme.dart';
 import 'package:toolbox_app/ui/theme/themes/registry.dart';
@@ -1151,48 +1152,63 @@ void main() {
     expect(json['colors']['icon'], '#123456');
     controller.dispose();
   });
-  test('内置主题色预设包含强调色与文字风格，按当前主题动态解析', () async {
+  test('内置主题色预设为两套强调色与字体色组合，按当前主题动态解析', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);
     await controller.init();
 
     expect(controller.builtInColorPresets.map((preset) => preset.name), [
-      '珊瑚',
-      '靛蓝',
-      '青',
-      '紫',
-      '绿',
-      '粉',
-      '高对比',
-      '柔和',
+      '晴空',
+      '暖霞',
     ]);
     expect(controller.selectedColorPresetIdFor('light'), 'theme');
     expect(controller.followsThemeColorPreset('light'), isTrue);
 
-    await controller.selectColorPreset('light', 'builtin-color-accent-0');
-    expect(
-      controller.selectedColorPresetIdFor('light'),
-      'builtin-color-accent-0',
-    );
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+    await controller.selectColorPreset('light', 'builtin-color-clear');
+    expect(controller.selectedColorPresetIdFor('light'), 'builtin-color-clear');
+    final clearLight = controller.effectiveColorOverridesFor('light');
+    expect(clearLight.accent.enabled, isTrue);
+    expect(clearLight.accent.color?.toARGB32(), 0xFF4D6BFE);
+    expect(clearLight.text.enabled, isTrue);
+    expect(clearLight.text.color?.toARGB32(), 0xFF000000);
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF000000);
     // 其他主题不跟随绑定，仍使用自己的「主题默认」。
     expect(controller.selectedColorPresetIdFor('dark'), 'theme');
     expect(
       controller.themeFor(Brightness.dark).tokens.colors.accent.toARGB32(),
-      isNot(0xFFD97757),
+      isNot(0xFF4D6BFE),
     );
 
-    await controller.selectColorPreset('light', 'builtin-color-high-contrast');
-    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF000000);
-    await controller.selectColorPreset('dark', 'builtin-color-high-contrast');
+    // 同一组合预设在不同明暗主题下同时覆盖强调色与动态字体色。
+    await controller.selectColorPreset('dark', 'builtin-color-clear');
+    final darkClear = controller.themeFor(Brightness.dark);
+    expect(darkClear.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
+    expect(darkClear.tokens.colors.text.toARGB32(), 0xFFFFFFFF);
+
+    await controller.selectColorPreset('light', 'builtin-color-warm');
+    final warmLight = controller.current.tokens.colors;
+    expect(warmLight.accent.toARGB32(), 0xFFD97757);
+    final warmOverrides = controller.effectiveColorOverridesFor('light');
+    expect(warmOverrides.accent.color?.toARGB32(), 0xFFD97757);
+    expect(warmOverrides.text.enabled, isTrue);
+    expect(warmOverrides.text.color?.toARGB32(), isNot(0xFF000000));
     expect(
-      controller.themeFor(Brightness.dark).tokens.colors.text.toARGB32(),
-      0xFFFFFFFF,
+      contrastRatio(warmLight.text, warmLight.page),
+      greaterThanOrEqualTo(4.5),
     );
-    await controller.selectColorPreset('light', 'builtin-color-soft');
-    expect(controller.current.tokens.colors.text.toARGB32(), isNot(0xFF000000));
+
+    await controller.selectColorPreset('dark', 'builtin-color-warm');
+    final warmDark = controller.themeFor(Brightness.dark).tokens.colors;
+    expect(warmDark.accent.toARGB32(), 0xFFD97757);
+    expect(warmDark.text.toARGB32(), isNot(warmLight.text.toARGB32()));
+    expect(
+      contrastRatio(warmDark.text, warmDark.page),
+      greaterThanOrEqualTo(4.5),
+    );
+
     await controller.selectColorPreset('light', 'missing');
-    expect(controller.selectedColorPresetIdFor('light'), 'builtin-color-soft');
+    expect(controller.selectedColorPresetIdFor('light'), 'builtin-color-warm');
     controller.dispose();
   });
 
@@ -1238,12 +1254,12 @@ void main() {
     expect(controller.selectedColorPresetIdFor('dark'), 'theme');
 
     await controller.selectColorPreset('light', draft.id);
-    await controller.selectColorPreset('dark', 'builtin-color-accent-1');
+    await controller.selectColorPreset('dark', 'builtin-color-clear');
     final reloaded = ThemeController(files: files);
     await reloaded.init();
     expect(reloaded.customColorPresets.single.name, '我的配色');
     expect(reloaded.selectedColorPresetIdFor('light'), draft.id);
-    expect(reloaded.selectedColorPresetIdFor('dark'), 'builtin-color-accent-1');
+    expect(reloaded.selectedColorPresetIdFor('dark'), 'builtin-color-clear');
     expect(
       reloaded.themeFor(Brightness.light).tokens.colors.accent.toARGB32(),
       0xFF112233,
@@ -1255,7 +1271,8 @@ void main() {
 
     // 名称校验与编辑保存。
     expect(reloaded.colorPresetNameError('主题默认'), isNotNull);
-    expect(reloaded.colorPresetNameError('珊瑚'), isNotNull);
+    expect(reloaded.colorPresetNameError('晴空'), isNotNull);
+    expect(reloaded.colorPresetNameError('暖霞'), isNotNull);
     expect(reloaded.colorPresetNameError('我的配色', exceptId: draft.id), isNull);
     expect(reloaded.colorPresetNameError('我的配色', exceptId: 'other'), '已有同名预设');
     final renamed = draft.copyWith(
@@ -1292,7 +1309,11 @@ void main() {
     final files = _MemoryFiles();
     files.files['/tmp/themes/theme-color-presets.json'] = jsonEncode({
       'version': 1,
-      'bindings': {'light': 'color-missing', 'dark': 'color-1'},
+      'bindings': {
+        'light': 'color-missing',
+        'dark': 'color-1',
+        'pixel': 'builtin-color-accent-0',
+      },
     });
     files.files['/tmp/themes/theme-color-presets/color-1.json'] = jsonEncode({
       'id': 'color-1',
@@ -1305,6 +1326,7 @@ void main() {
     expect(controller.customColorPresets.single.id, 'color-1');
     expect(controller.selectedColorPresetIdFor('light'), 'theme');
     expect(controller.selectedColorPresetIdFor('dark'), 'color-1');
+    expect(controller.selectedColorPresetIdFor('pixel'), 'theme');
     expect(
       controller.themeFor(Brightness.dark).tokens.colors.accent.toARGB32(),
       0xFF123456,

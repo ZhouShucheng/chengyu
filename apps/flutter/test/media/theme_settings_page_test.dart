@@ -449,27 +449,27 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('主题色预设：主题默认与全局内置按主题绑定并切换恢复', (tester) async {
+  testWidgets('主题色预设：主题默认与两套组合内置按主题绑定并切换恢复', (tester) async {
     final controller = await pumpPage(tester);
     expect(
       find.byKey(const ValueKey('theme-color-preset-theme')),
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey('theme-color-preset-builtin-color-accent-0')),
+      find.byKey(const ValueKey('theme-color-preset-builtin-color-clear')),
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey('theme-color-preset-builtin-color-soft')),
+      find.byKey(const ValueKey('theme-color-preset-builtin-color-warm')),
       findsOneWidget,
     );
+    expect(find.text('晴空'), findsOneWidget);
+    expect(find.text('暖霞'), findsOneWidget);
 
-    await tapKey(tester, 'theme-color-preset-builtin-color-accent-0');
-    expect(
-      controller.selectedColorPresetIdFor('light'),
-      'builtin-color-accent-0',
-    );
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+    await tapKey(tester, 'theme-color-preset-builtin-color-clear');
+    expect(controller.selectedColorPresetIdFor('light'), 'builtin-color-clear');
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF000000);
     expect(find.text('内置预设 · 只读'), findsOneWidget);
     expect(find.byKey(const ValueKey('theme-color-preset-edit')), findsNothing);
     // 全局内置预设下仍有预览，读取的是预设解析出的主题色。
@@ -482,34 +482,24 @@ void main() {
     expect(find.text('作用于「深色」'), findsOneWidget);
     expect(
       controller.current.tokens.colors.accent.toARGB32(),
-      isNot(0xFFD97757),
+      isNot(0xFF4D6BFE),
     );
 
-    await tapKey(tester, 'theme-color-preset-builtin-color-high-contrast');
-    expect(
-      controller.selectedColorPresetIdFor('dark'),
-      'builtin-color-high-contrast',
-    );
-    expect(controller.current.tokens.colors.text.toARGB32(), 0xFFFFFFFF);
+    await tapKey(tester, 'theme-color-preset-builtin-color-warm');
+    expect(controller.selectedColorPresetIdFor('dark'), 'builtin-color-warm');
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+    expect(controller.current.tokens.colors.text.toARGB32(), isNot(0xFFFFFFFF));
 
     await controller.select('light');
     await tester.pumpAndSettle();
-    expect(
-      controller.selectedColorPresetIdFor('light'),
-      'builtin-color-accent-0',
-    );
-    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFFD97757);
+    expect(controller.selectedColorPresetIdFor('light'), 'builtin-color-clear');
+    expect(controller.current.tokens.colors.accent.toARGB32(), 0xFF4D6BFE);
+    expect(controller.current.tokens.colors.text.toARGB32(), 0xFF000000);
 
     await tapKey(tester, 'theme-color-preset-theme');
     expect(controller.followsThemeColorPreset('light'), isTrue);
-    expect(
-      controller.selectedColorPresetIdFor('dark'),
-      'builtin-color-high-contrast',
-    );
-    expect(
-      controller.current.tokens.colors.accent.toARGB32(),
-      isNot(0xFFD97757),
-    );
+    expect(controller.selectedColorPresetIdFor('dark'), 'builtin-color-warm');
+    expect(controller.current.tokens.colors.text.toARGB32(), isNot(0xFF000000));
     controller.dispose();
   });
 

@@ -53,7 +53,7 @@ class ThemeOverrides {
   );
 }
 
-/// 动态文字风格内置预设：按当前主题的色板计算，保证任意主题下可读。
+/// 内置组合预设的动态文字侧：按当前主题的色板计算，保证任意主题下可读。
 enum ThemeColorTextStyle { highContrast, soft }
 
 /// 主题色预设：保存一套完整强调色 / 字体色配置。
@@ -72,10 +72,10 @@ class ThemeColorPreset {
   final String id;
   final String name;
 
-  /// 固定的完整颜色配置；[textStyle] 非空时由当前主题动态推导。
+  /// 固定的完整颜色配置；[textStyle] 非空时字体色由当前主题动态推导。
   final ThemeOverrides overrides;
 
-  /// 动态文字风格（仅内置「高对比」「柔和」使用）。
+  /// 动态文字侧（仅内置组合预设使用）。
   final ThemeColorTextStyle? textStyle;
 
   final bool isBuiltIn;
@@ -90,7 +90,9 @@ class ThemeColorPreset {
       ThemeColorTextStyle.highContrast => highContrastText(palette.page),
       ThemeColorTextStyle.soft => softTextColor(palette.text, palette.page),
     };
-    return ThemeOverrides(text: ThemeColorState(enabled: true, color: color));
+    return overrides.copyWith(
+      text: ThemeColorState(enabled: true, color: color),
+    );
   }
 
   ThemeColorPreset copyWith({String? name, ThemeOverrides? overrides}) =>
@@ -182,31 +184,25 @@ Map<String, Object>? themeOverridesToJson(ThemeOverrides overrides) {
   };
 }
 
-/// 内置全局主题色预设：强调色系列 + 动态文字风格系列。
+/// 内置全局主题色预设：两套同时覆盖强调色与字体色的组合预设。
 final List<ThemeColorPreset> builtInThemeColorPresets = List.unmodifiable([
-  for (var index = 0; index < accentPresets.length; index += 1)
-    ThemeColorPreset(
-      id: 'builtin-color-accent-$index',
-      name: accentPresets[index].label,
-      isBuiltIn: true,
-      overrides: ThemeOverrides(
-        accent: ThemeColorState(
-          enabled: true,
-          color: accentPresets[index].color,
-        ),
-      ),
+  ThemeColorPreset(
+    id: 'builtin-color-clear',
+    name: '晴空',
+    isBuiltIn: true,
+    overrides: ThemeOverrides(
+      accent: ThemeColorState(enabled: true, color: accentPresets[1].color),
     ),
-  const ThemeColorPreset(
-    id: 'builtin-color-high-contrast',
-    name: '高对比',
     textStyle: ThemeColorTextStyle.highContrast,
-    isBuiltIn: true,
   ),
-  const ThemeColorPreset(
-    id: 'builtin-color-soft',
-    name: '柔和',
-    textStyle: ThemeColorTextStyle.soft,
+  ThemeColorPreset(
+    id: 'builtin-color-warm',
+    name: '暖霞',
     isBuiltIn: true,
+    overrides: ThemeOverrides(
+      accent: ThemeColorState(enabled: true, color: accentPresets[0].color),
+    ),
+    textStyle: ThemeColorTextStyle.soft,
   ),
 ]);
 

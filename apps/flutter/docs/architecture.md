@@ -258,7 +258,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
   映射状态栏 / 导航栏，键盘明暗取 `ThemeKind`；强制规则见 `theme-rules.md`
 - `ThemeController`：默认模式（跟随系统 / 日间 / 夜间）解析默认日 / 夜主题；显式选择
   可覆盖；内置 4 套（浅色 / 深色 / 像素深 / 像素浅）；管理每主题「主题默认」主题色配置、
-  全局内置 / 自定义主题色预设与每主题绑定
+  两套组合内置 / 自定义主题色预设与每主题绑定
 - `MotionPresetStore`：内置「主题默认」与两个通用预设「轻简」「灵动」，自定义预设
   按一个预设一个文件存 `<support>/motion-presets/<id>.json`，状态文件 v3 只存按主题的 bindings；
   `MotionScope.preset` + `motionRecipeFor` 统一解析实际配方，关闭动画优先级最高
