@@ -32,6 +32,7 @@ class MediaPage extends StatefulWidget {
 }
 
 class _MediaPageState extends State<MediaPage> {
+  final GlobalKey _resultKey = GlobalKey();
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
   late final AppFiles _files;
@@ -176,7 +177,7 @@ class _MediaPageState extends State<MediaPage> {
     final plan = _session.plan;
     if (plan == null || coverAssetFor(plan) == null) return;
     _tasks.submit(plan, const <int>{}, cover: true);
-    showPixelToast(context, '封面已加入下载任务');
+    showPixelToast(context, '封面已加入下载任务', anchorKey: _resultKey);
   }
 
   void _toggle(int index, bool value) {
@@ -322,27 +323,30 @@ class _MediaPageState extends State<MediaPage> {
         ],
         if (_session.plan != null) ...[
           SizedBox(height: t.metrics.lg),
-          MediaResultCard(
-            plan: _session.plan!,
-            coverInfo: _session.coverInfo,
-            audioExtraction: _tasks.runner.supportsAudioExtraction,
-            selected: _selected,
-            coverSelected: _coverSelected,
-            submitted: _submitted,
-            onToggle: _toggle,
-            onCoverChanged: (value) => setState(() {
-              _coverSelected = value;
-              _submitted = false;
-            }),
-            onSelectAllImages: _selectAllImages,
-            onToggleAll: (value) => _toggleAll(
-              _session.plan!,
-              value,
-              _tasks.runner.supportsAudioExtraction,
+          KeyedSubtree(
+            key: _resultKey,
+            child: MediaResultCard(
+              plan: _session.plan!,
+              coverInfo: _session.coverInfo,
+              audioExtraction: _tasks.runner.supportsAudioExtraction,
+              selected: _selected,
+              coverSelected: _coverSelected,
+              submitted: _submitted,
+              onToggle: _toggle,
+              onCoverChanged: (value) => setState(() {
+                _coverSelected = value;
+                _submitted = false;
+              }),
+              onSelectAllImages: _selectAllImages,
+              onToggleAll: (value) => _toggleAll(
+                _session.plan!,
+                value,
+                _tasks.runner.supportsAudioExtraction,
+              ),
+              onDownload: _download,
+              onOpenTasks: _openTasks,
+              onDownloadCover: (_) => _downloadCover(),
             ),
-            onDownload: _download,
-            onOpenTasks: _openTasks,
-            onDownloadCover: (_) => _downloadCover(),
           ),
         ],
       ],

@@ -13,15 +13,20 @@ import 'motion_scope.dart';
 /// 后反向播放并回调 [onDismiss]。
 ///
 /// 轻提示等 Overlay 浮层用它统一处理进入 / 退出动画与减少动画，不另写控制器。
+/// [recipe] 可覆盖事件配方；[holdDuration] 可覆盖停留时长。
 class MotionAutoDismiss extends StatefulWidget {
   const MotionAutoDismiss({
     super.key,
     required this.event,
     required this.onDismiss,
     required this.child,
+    this.recipe,
+    this.holdDuration,
   });
 
   final MotionEvent event;
+  final MotionRecipe? recipe;
+  final Duration? holdDuration;
   final VoidCallback onDismiss;
   final Widget child;
 
@@ -49,7 +54,7 @@ class _MotionAutoDismissState extends State<MotionAutoDismiss>
     if (_started) return;
     _started = true;
     final t = context.tokens;
-    final recipe = motionRecipeFor(context, widget.event);
+    final recipe = widget.recipe ?? motionRecipeFor(context, widget.event);
     final settings = readMotionSettings(context);
     final duration = scaleMotionDuration(
       recipe.duration,
@@ -63,8 +68,13 @@ class _MotionAutoDismissState extends State<MotionAutoDismiss>
       _controller
         ..duration = duration
         ..forward();
+    } else {
+      _controller.value = 1;
     }
-    _timer = Timer(t.motion.toast, () => _close(animate: canAnimate));
+    _timer = Timer(
+      widget.holdDuration ?? t.motion.toast,
+      () => _close(animate: canAnimate),
+    );
   }
 
   void _close({required bool animate}) {

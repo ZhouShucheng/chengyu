@@ -574,3 +574,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 同步更新主题控制器 / 页面测试、主题设置页 golden 与文档
 
 **后果**：跟随系统与固定日 / 夜模式都能使用用户选择的主题；删除自定义主题需明确确认，避免误删。
+
+## ADR-0038 轻提示原子组件与就近锚点提示
+
+**背景**："轻提示"原先直接在 `pixel_states.dart` 里拼 Overlay 气泡并固定在屏幕底部居中；用户操作页面中部按钮时视线也在中部，底部弹出的提示很难被发现，同时气泡样式和动画只能在内部写死或依赖全局 `toastShow`，无法作为通用原子组件复用。
+
+**决定**：
+
+- 新增 `lib/ui/primitives/pixel_toast.dart`：`PixelToast` 是纯视觉原子组件（消息 / 自定义内容、可选前后附件、可点按），默认颜色 / 圆角 / 内边距 / 文字全部来自 `ThemeTokens`，可通过 `PixelToastStyle` 逐项覆盖背景、前景、描边、圆角、内边距、文字、最大宽度与投影，未填字段回落主题
+- `PixelToastAnimation` 可覆盖事件、`MotionRecipe` 配方与停留时长；`MotionAutoDismiss` 支持显式配方与停留时长，并修复减少动画时进度停在 0 导致不可见的问题（无动画时直接置为终态）
+- `showPixelToast(context, message, anchorKey / anchorContext, style, animation)` 成为浮层宿主：解析锚点 `RenderBox` 相对 Overlay 的矩形，在锚点行正下方居中显示，底部空间不足自动翻到上方，始终夹在安全区并支持键盘避让；无锚点或锚点失效时回落到屏幕底部居中；同一时间仍只保留一条提示
+- 主题设置页的 `新建 / 导入 / 导出 / 删除` 行作为锚点（点击删除内置主题的提示贴近按钮行）；设置页下载目录操作行、账号页资料 / 安全操作行、解析结果卡、书签页头部 / 管理行 / 单行操作、自定义动画编辑操作行等现有轻提示均绑定最近操作区域
+- 同步更新 `docs/theming.md` / `motion.md` / `testing.md` / `AGENTS.md`、新增/更新 widget 测试与 `pixel_toast_pixel.png` golden
+
+**后果**：轻提示成为可复用、可自定义样式与动画的原子组件；操作反馈出现在操作位置附近，一眼可见且不阻挡底层点击。

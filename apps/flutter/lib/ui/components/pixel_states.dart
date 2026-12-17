@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../motion/events/motion_event.dart';
-import '../motion/runtime/motion_auto_dismiss.dart';
 import '../primitives/pixel_icon.dart';
 import '../primitives/pixel_panel.dart';
 import '../slots/app_slots.dart';
@@ -124,79 +122,6 @@ class PixelMessageCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// 统一样式的轻提示；页面不要自己拼 SnackBar。
-///
-/// 走 Overlay + 主题的 `toastShow` 配方：进入 / 退出动画、停留时长与减少动画
-/// 都由 `t.motion` 与 `MotionScope` 决定；同一时间只保留一条。
-OverlayEntry? _activeToastEntry;
-
-void showPixelToast(BuildContext context, String message) {
-  final overlay = Overlay.maybeOf(context);
-  if (overlay == null) return;
-  final previous = _activeToastEntry;
-  _activeToastEntry = null;
-  if (previous != null && previous.mounted) previous.remove();
-  late final OverlayEntry entry;
-  entry = OverlayEntry(
-    builder: (_) => _PixelToast(
-      message: message,
-      onDismiss: () {
-        if (_activeToastEntry == entry) _activeToastEntry = null;
-        if (entry.mounted) entry.remove();
-      },
-    ),
-  );
-  _activeToastEntry = entry;
-  overlay.insert(entry);
-}
-
-class _PixelToast extends StatelessWidget {
-  const _PixelToast({required this.message, required this.onDismiss});
-
-  final String message;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final content = Container(
-      decoration: BoxDecoration(
-        color: t.colors.accentDark,
-        borderRadius: t.metrics.panelRadius,
-      ),
-      padding: EdgeInsets.symmetric(
-        horizontal: t.metrics.lg,
-        vertical: t.metrics.sm + 2,
-      ),
-      child: Text(
-        message,
-        style: t.type.body.copyWith(color: t.colors.onAccent),
-        textAlign: TextAlign.center,
-      ),
-    );
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              t.metrics.lg,
-              0,
-              t.metrics.lg,
-              MediaQuery.paddingOf(context).bottom + t.metrics.lg,
-            ),
-            child: MotionAutoDismiss(
-              event: MotionEvent.toastShow,
-              onDismiss: onDismiss,
-              child: content,
-            ),
-          ),
-        ),
       ),
     );
   }

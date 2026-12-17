@@ -108,8 +108,10 @@ lib/ui/motion/
 - 删除类操作都采用「数据立即删除 + 删除前快照保留播完退场」：书签主列表（普通 /
   管理 / 搜索）、回收站单条与清空、解析历史清空、下载历史清空。后面的项随高度
   收缩让位；减少动画时立即完成。
-- 轻提示走 Overlay + `toastShow` 配方，进入正向、退出反向、停留后自动退场，停留
-  时长读 `motion.toast`；同一时间只保留一条。
+- 轻提示走 `PixelToast` 原子组件 + Overlay `showPixelToast`，默认读取 `toastShow` 配方：
+  进入正向、退出反向、停留后自动退场，停留时长读 `motion.toast`；可用
+  `PixelToastAnimation` 覆盖配方或停留时长，仍受 `MotionScope` 减少动画与倍速约束；
+  同一时间只保留一条。有锚点时贴近操作行显示，无锚点或锚点失效回落底部。
 - 底部动作表的默认配方用 `defaultParams: {dy: 1}` 从底部整屏滑入；主题改
   `params.dy` 可调整滑入距离。
 - 侧边栏的默认配方用 `defaultParams: {dx: -1, dy: 0}` 从左侧整屏滑入，打开时
@@ -387,6 +389,10 @@ App 时旧版忽略该段。
   拒绝、装饰事件 `none` 允许、事件效果白名单与驱动能力匹配、进出 / 反馈白名单收紧、
   白名单外效果回落、全部效果档位与参数夹取、步进量化、`extends` 合并、内置主题
   保持平滑、降级目标、26 个事件词表全部接入与白名单完整性
+- `test/widgets/pixel_toast_test.dart`：原子组件默认 token 样式与样式覆盖、锚点下方
+  居中、底部空间不足翻到上方、边缘夹取与无锚点回落、自定义动画配方 / 停留时长 /
+  减少动画保持可见；`test/media/theme_settings_page_test.dart` 校验删除内置主题的提示
+  出现在操作按钮行下方
 - `test/widgets/motion_runtime_test.dart`：`pixelRoute` 读取进出配方与时长、
   减少动画时长归零、`PixelMotionExit` 退场与立即完成、`MotionReplay` 重播、
   动作表读取 `sheetOpen` / `sheetClose` 配方、全部效果渲染、撕开 / 粉碎方向、

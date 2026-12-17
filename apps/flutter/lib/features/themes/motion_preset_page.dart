@@ -24,6 +24,7 @@ class MotionPresetPage extends StatefulWidget {
 
 class _MotionPresetPageState extends State<MotionPresetPage>
     with SingleTickerProviderStateMixin {
+  final GlobalKey _editActionsKey = GlobalKey();
   late final AnimationController _controller;
   MotionEvent _previewEvent = MotionEvent.pageEnter;
   MotionEvent? _libraryEvent;
@@ -266,6 +267,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       showPixelToast(
         context,
         widget.store.nameError(draft.name, exceptId: draft.id) ?? '保存失败',
+        anchorKey: _editActionsKey,
       );
       return;
     }
@@ -805,6 +807,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
 
   Widget _editActions(ThemeTokens t) {
     return Row(
+      key: _editActionsKey,
       children: [
         Expanded(
           child: PixelButton(label: '重命名', onTap: _renamePreset),

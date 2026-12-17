@@ -117,6 +117,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('内置主题不能删除'), findsOneWidget);
     expect(find.text('删除主题'), findsNothing);
+    final actions = tester.getRect(
+      find.byKey(const ValueKey('theme-actions-row')),
+    );
+    final toast = tester.getRect(find.byType(PixelToast));
+    expect(toast.top, greaterThanOrEqualTo(actions.bottom));
+    expect(toast.center.dx, closeTo(actions.center.dx, 1.0));
     expect(controller.themes.any((theme) => theme.id == 'light'), isTrue);
     controller.dispose();
   });

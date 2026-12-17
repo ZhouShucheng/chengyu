@@ -46,6 +46,7 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  final GlobalKey _downloadActionsKey = GlobalKey();
   late final AppFiles _files;
   late final DownloadStorage _storage;
   late final MotionPresetStore _motionPresets;
@@ -144,13 +145,18 @@ class _SettingsPageState extends State<SettingsPage> {
       showPixelToast(
         context,
         '已保存下载目录：${_storage.displayPath(widget.settings.settings.downloadFolder)}',
+        anchorKey: _downloadActionsKey,
       );
     } on PlatformException catch (error) {
       if (!mounted) return;
-      showPixelToast(context, error.message ?? '无法选择文件夹');
+      showPixelToast(
+        context,
+        error.message ?? '无法选择文件夹',
+        anchorKey: _downloadActionsKey,
+      );
     } catch (_) {
       if (!mounted) return;
-      showPixelToast(context, '无法选择文件夹');
+      showPixelToast(context, '无法选择文件夹', anchorKey: _downloadActionsKey);
     }
   }
 
@@ -160,6 +166,7 @@ class _SettingsPageState extends State<SettingsPage> {
     showPixelToast(
       context,
       '已恢复默认下载目录：${_storage.displayPath(defaultDownloadFolder)}',
+      anchorKey: _downloadActionsKey,
     );
   }
 
@@ -326,22 +333,26 @@ class _SettingsPageState extends State<SettingsPage> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     SizedBox(height: t.metrics.sm),
-                    Row(
-                      children: [
-                        if (_storage.supportsFolderPicker) ...[
+                    KeyedSubtree(
+                      key: _downloadActionsKey,
+                      child: Row(
+                        key: const ValueKey('download-actions-row'),
+                        children: [
+                          if (_storage.supportsFolderPicker) ...[
+                            PixelButton(
+                              label: '选择文件夹',
+                              onTap: _pickDownloadFolder,
+                            ),
+                            SizedBox(width: t.metrics.sm),
+                          ],
                           PixelButton(
-                            label: '选择文件夹',
-                            onTap: _pickDownloadFolder,
+                            label: '恢复默认',
+                            onTap: folder == defaultDownloadFolder
+                                ? null
+                                : _resetDownloadFolder,
                           ),
-                          SizedBox(width: t.metrics.sm),
                         ],
-                        PixelButton(
-                          label: '恢复默认',
-                          onTap: folder == defaultDownloadFolder
-                              ? null
-                              : _resetDownloadFolder,
-                        ),
-                      ],
+                      ),
                     ),
                   ],
                 ),

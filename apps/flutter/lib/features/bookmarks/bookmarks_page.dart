@@ -21,6 +21,9 @@ class BookmarksPage extends StatefulWidget {
 }
 
 class _BookmarksPageState extends State<BookmarksPage> {
+  final GlobalKey _headerKey = GlobalKey();
+  final GlobalKey _manageRowKey = GlobalKey();
+  final Map<String, GlobalKey> _rowKeys = {};
   late final AppFiles _files;
   final _search = TextEditingController();
   String _folderId = 'root';
@@ -59,6 +62,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
     _search.dispose();
     super.dispose();
   }
+
+  GlobalKey _rowKey(String id) => _rowKeys.putIfAbsent(id, GlobalKey.new);
 
   void _onStoreChanged() {
     if (!mounted) return;
@@ -119,7 +124,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
     if (url == null) return;
     final added = widget.store.addBookmark(_folderId, title, url);
     if (added == null && mounted) {
-      showPixelToast(context, '链接无效，已跳过');
+      showPixelToast(context, '链接无效，已跳过', anchorKey: _headerKey);
     }
   }
 
@@ -158,7 +163,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
     );
     if (target == null) return;
     if (!widget.store.move(node.id, target) && mounted) {
-      showPixelToast(context, '不能移动到自身或子文件夹');
+      showPixelToast(context, '不能移动到自身或子文件夹', anchorKey: _rowKey(node.id));
     }
   }
 
@@ -172,7 +177,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
       _selected.clear();
       _managing = false;
     });
-    showPixelToast(context, '已移动 $moved 项');
+    showPixelToast(context, '已移动 $moved 项', anchorKey: _manageRowKey);
   }
 
   Future<String?> _pickFolder({required String title, BookmarkNode? exclude}) {
@@ -230,7 +235,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
       _selected.clear();
       _managing = false;
     });
-    showPixelToast(context, '已删除 $removed 项');
+    showPixelToast(context, '已删除 $removed 项', anchorKey: _manageRowKey);
   }
 
   /// 立即从数据里删除，同时把删除前的行留作“退场快照”，
@@ -367,10 +372,10 @@ class _BookmarksPageState extends State<BookmarksPage> {
     return result == true;
   }
 
-  Future<void> _copyLink(BookmarkLink link) async {
+  Future<void> _copyLink(BookmarkLink link, {GlobalKey? anchorKey}) async {
     await Clipboard.setData(ClipboardData(text: link.url));
     if (!mounted) return;
-    showPixelToast(context, '已复制链接');
+    showPixelToast(context, '已复制链接', anchorKey: anchorKey ?? _headerKey);
   }
 
   Future<void> _import() async {
@@ -406,13 +411,14 @@ class _BookmarksPageState extends State<BookmarksPage> {
     final outcome = widget.store.importHtml(html);
     if (!mounted) return;
     if (outcome == null) {
-      showPixelToast(context, '没有找到书签，请确认是浏览器导出的 HTML');
+      showPixelToast(context, '没有找到书签，请确认是浏览器导出的 HTML', anchorKey: _headerKey);
       return;
     }
     showPixelToast(
       context,
       '导入 ${outcome.added} 条，跳过重复 ${outcome.duplicates} 条'
       '（共 ${outcome.bookmarks} 条书签 / ${outcome.folders} 个文件夹）',
+      anchorKey: _headerKey,
     );
   }
 
@@ -445,10 +451,10 @@ class _BookmarksPageState extends State<BookmarksPage> {
       );
       await _files.deleteFile(temp);
       if (!mounted) return;
-      showPixelToast(context, '已复制并保存到 $saved');
+      showPixelToast(context, '已复制并保存到 $saved', anchorKey: _headerKey);
     } catch (error) {
       if (!mounted) return;
-      showPixelToast(context, '已复制到剪贴板；保存失败：$error');
+      showPixelToast(context, '已复制到剪贴板；保存失败：$error', anchorKey: _headerKey);
     }
   }
 
@@ -495,6 +501,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
             t.metrics.sm,
           ),
           child: PixelPageHeader(
+            key: _headerKey,
             title: '书签',
             display: true,
             actions: [
@@ -601,6 +608,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
                 SizedBox(height: t.metrics.sm),
                 if (_managing)
                   Row(
+                    key: _manageRowKey,
                     children: [
                       PixelButton(
                         label:
@@ -667,6 +675,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
           final node = item.node;
           final isFolder = node is BookmarkFolder;
           final row = _row(
+            key: _rowKey(node.id),
             icon: isFolder
                 ? context.tokens.icons.folder
                 : context.tokens.icons.bookmark,
@@ -677,7 +686,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
               if (isFolder) {
                 _openFolder(node.id);
               } else {
-                _copyLink(node as BookmarkLink);
+                _copyLink(node as BookmarkLink, anchorKey: _rowKey(node.id));
               }
             },
             trailing: _menuButton(node),
@@ -713,6 +722,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
           final entry = display[index];
           final node = entry.node;
           final row = _row(
+            key: _rowKey(node.id),
             leading: PixelCheckbox(
               checked: _selected.contains(node.id),
               onChanged: (_) => _toggleSelected(node.id),
@@ -758,6 +768,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
         final node = entry.node;
         final isFolder = node is BookmarkFolder;
         final row = _row(
+          key: _rowKey(node.id),
           icon: isFolder
               ? context.tokens.icons.folder
               : context.tokens.icons.bookmark,
@@ -769,7 +780,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
             if (isFolder) {
               _openFolder(node.id);
             } else {
-              _copyLink(node as BookmarkLink);
+              _copyLink(node as BookmarkLink, anchorKey: _rowKey(node.id));
             }
           },
           trailing: _menuButton(node),
@@ -784,6 +795,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 
   Widget _row({
+    Key? key,
     required ThemeIcon icon,
     required String title,
     required String subtitle,
@@ -793,6 +805,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }) {
     final t = context.tokens;
     return PixelPanel(
+      key: key,
       padding: EdgeInsets.symmetric(
         horizontal: t.metrics.md,
         vertical: t.metrics.sm,
@@ -856,7 +869,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
       case 'open':
         if (node is BookmarkFolder) _openFolder(node.id);
       case 'copy':
-        if (node is BookmarkLink) await _copyLink(node);
+        if (node is BookmarkLink) {
+          await _copyLink(node, anchorKey: _rowKey(node.id));
+        }
       case 'rename':
         await _rename(node);
       case 'move':

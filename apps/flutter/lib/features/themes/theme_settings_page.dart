@@ -27,6 +27,8 @@ class ThemeSettingsPage extends StatefulWidget {
 }
 
 class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
+  final GlobalKey _actionsKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -45,7 +47,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
 
   void _toast(String message) {
     if (!mounted) return;
-    showPixelToast(context, message);
+    showPixelToast(context, message, anchorKey: _actionsKey);
   }
 
   Future<void> _pickTheme() async {
@@ -96,7 +98,11 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     if (raw == _askAiAction) {
       await Clipboard.setData(ClipboardData(text: buildThemeAiPrompt()));
       if (!mounted) return;
-      showPixelToast(context, '已复制主题提示词，发给 AI 生成后再粘贴回来');
+      showPixelToast(
+        context,
+        '已复制主题提示词，发给 AI 生成后再粘贴回来',
+        anchorKey: _actionsKey,
+      );
       return;
     }
     if (raw == null || raw.trim().isEmpty) return;
@@ -237,41 +243,45 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
             style: t.type.caption,
           ),
           SizedBox(height: t.metrics.md),
-          Row(
-            children: [
-              Expanded(
-                child: PixelActionButton(
-                  icon: t.icons.add,
-                  label: '新建',
-                  primary: true,
-                  onTap: _createTheme,
+          KeyedSubtree(
+            key: _actionsKey,
+            child: Row(
+              key: const ValueKey('theme-actions-row'),
+              children: [
+                Expanded(
+                  child: PixelActionButton(
+                    icon: t.icons.add,
+                    label: '新建',
+                    primary: true,
+                    onTap: _createTheme,
+                  ),
                 ),
-              ),
-              SizedBox(width: t.metrics.sm),
-              Expanded(
-                child: PixelActionButton(
-                  icon: t.icons.fileUpload,
-                  label: '导入',
-                  onTap: _importTheme,
+                SizedBox(width: t.metrics.sm),
+                Expanded(
+                  child: PixelActionButton(
+                    icon: t.icons.fileUpload,
+                    label: '导入',
+                    onTap: _importTheme,
+                  ),
                 ),
-              ),
-              SizedBox(width: t.metrics.sm),
-              Expanded(
-                child: PixelActionButton(
-                  icon: t.icons.fileDownload,
-                  label: '导出',
-                  onTap: () => _exportTheme(active),
+                SizedBox(width: t.metrics.sm),
+                Expanded(
+                  child: PixelActionButton(
+                    icon: t.icons.fileDownload,
+                    label: '导出',
+                    onTap: () => _exportTheme(active),
+                  ),
                 ),
-              ),
-              SizedBox(width: t.metrics.sm),
-              Expanded(
-                child: PixelActionButton(
-                  icon: t.icons.delete,
-                  label: '删除',
-                  onTap: () => _deleteTheme(active),
+                SizedBox(width: t.metrics.sm),
+                Expanded(
+                  child: PixelActionButton(
+                    icon: t.icons.delete,
+                    label: '删除',
+                    onTap: () => _deleteTheme(active),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           if (active is PaletteTheme) ...[
             SizedBox(height: t.metrics.lg),

@@ -8,9 +8,11 @@ import 'account_store.dart';
 
 /// 已登录后的账号子页面：账号名、绑定邮箱 / 电话、修改密码、切换登录与退出。
 class AccountPage extends StatelessWidget {
-  const AccountPage({super.key, required this.account});
+  AccountPage({super.key, required this.account});
 
   final AccountStore account;
+  final GlobalKey _fieldsKey = GlobalKey();
+  final GlobalKey _securityKey = GlobalKey();
 
   Future<void> _editField(BuildContext context, AccountField field) async {
     final saved = await showAccountFieldDialog(context, account, field);
@@ -20,12 +22,14 @@ class AccountPage extends StatelessWidget {
       AccountField.email => '绑定邮箱已保存',
       AccountField.phone => '绑定电话已保存',
     };
-    showPixelToast(context, message);
+    showPixelToast(context, message, anchorKey: _fieldsKey);
   }
 
   Future<void> _changePassword(BuildContext context) async {
     final changed = await showAccountPasswordDialog(context, account);
-    if (changed && context.mounted) showPixelToast(context, '密码已修改');
+    if (changed && context.mounted) {
+      showPixelToast(context, '密码已修改', anchorKey: _securityKey);
+    }
   }
 
   Future<void> _switchAccount(BuildContext context) async {
@@ -34,7 +38,9 @@ class AccountPage extends StatelessWidget {
       account,
       switchAccount: true,
     );
-    if (switched && context.mounted) showPixelToast(context, '已切换账号');
+    if (switched && context.mounted) {
+      showPixelToast(context, '已切换账号', anchorKey: _securityKey);
+    }
   }
 
   Future<void> _logout(BuildContext context) async {
@@ -57,33 +63,36 @@ class AccountPage extends StatelessWidget {
             children: [
               const PixelPageHeader(title: '账号', showBack: true),
               SizedBox(height: t.metrics.xl),
-              PixelPanel(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    _infoTile(
-                      context,
-                      icon: t.icons.person,
-                      label: '账号名',
-                      value: name.isEmpty ? '未设置' : name,
-                      onTap: () => _editField(context, AccountField.name),
-                    ),
-                    _infoTile(
-                      context,
-                      icon: t.icons.mail,
-                      label: '绑定邮箱',
-                      value: email.isEmpty ? '去绑定' : maskEmail(email),
-                      onTap: () => _editField(context, AccountField.email),
-                    ),
-                    _infoTile(
-                      context,
-                      icon: t.icons.phone,
-                      label: '绑定电话',
-                      value: phone.isEmpty ? '去绑定' : maskPhone(phone),
-                      onTap: () => _editField(context, AccountField.phone),
-                      last: true,
-                    ),
-                  ],
+              KeyedSubtree(
+                key: _fieldsKey,
+                child: PixelPanel(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      _infoTile(
+                        context,
+                        icon: t.icons.person,
+                        label: '账号名',
+                        value: name.isEmpty ? '未设置' : name,
+                        onTap: () => _editField(context, AccountField.name),
+                      ),
+                      _infoTile(
+                        context,
+                        icon: t.icons.mail,
+                        label: '绑定邮箱',
+                        value: email.isEmpty ? '去绑定' : maskEmail(email),
+                        onTap: () => _editField(context, AccountField.email),
+                      ),
+                      _infoTile(
+                        context,
+                        icon: t.icons.phone,
+                        label: '绑定电话',
+                        value: phone.isEmpty ? '去绑定' : maskPhone(phone),
+                        onTap: () => _editField(context, AccountField.phone),
+                        last: true,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               if (signedIn) ...[
@@ -98,28 +107,32 @@ class AccountPage extends StatelessWidget {
                         compact: true,
                       ),
                       SizedBox(height: t.metrics.md),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: PixelButton(
-                              label: '修改密码',
-                              expanded: true,
-                              onTap: account.busy
-                                  ? null
-                                  : () => _changePassword(context),
+                      KeyedSubtree(
+                        key: _securityKey,
+                        child: Row(
+                          key: const ValueKey('account-security-actions'),
+                          children: [
+                            Expanded(
+                              child: PixelButton(
+                                label: '修改密码',
+                                expanded: true,
+                                onTap: account.busy
+                                    ? null
+                                    : () => _changePassword(context),
+                              ),
                             ),
-                          ),
-                          SizedBox(width: t.metrics.sm),
-                          Expanded(
-                            child: PixelButton(
-                              label: '切换登录',
-                              expanded: true,
-                              onTap: account.busy
-                                  ? null
-                                  : () => _switchAccount(context),
+                            SizedBox(width: t.metrics.sm),
+                            Expanded(
+                              child: PixelButton(
+                                label: '切换登录',
+                                expanded: true,
+                                onTap: account.busy
+                                    ? null
+                                    : () => _switchAccount(context),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       SizedBox(height: t.metrics.md),
                       PixelButton(
