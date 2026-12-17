@@ -42,11 +42,22 @@ class HomeOverviewPage extends StatelessWidget {
             ? null
             : modulesById[activeTile.id];
         return ListView(
-          padding: t.metrics.pagePadding.copyWith(top: t.metrics.md),
+          padding: t.metrics.pagePadding.copyWith(top: t.metrics.xs),
           children: [
+            Align(
+              alignment: Alignment.centerRight,
+              child: PixelIconButton(
+                key: const ValueKey('home-edit-toggle'),
+                icon: store.editing ? t.icons.check : t.icons.edit,
+                label: store.editing ? '完成' : '编辑首页',
+                accent: store.editing,
+                onTap: () => store.setEditing(!store.editing),
+              ),
+            ),
             if (store.editing &&
                 activeTile != null &&
                 selectedModule != null) ...[
+              SizedBox(height: t.metrics.xs),
               PixelPanel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -95,7 +106,7 @@ class HomeOverviewPage extends StatelessWidget {
               if (tiles.isNotEmpty) SizedBox(height: t.metrics.md),
             ],
             if (tiles.isNotEmpty) ...[
-              if (!store.editing) SizedBox(height: t.metrics.sm),
+              if (!store.editing) SizedBox(height: t.metrics.xs),
               _grid(context, modulesById, tiles, selectedId),
             ],
           ],

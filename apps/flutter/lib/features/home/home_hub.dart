@@ -112,20 +112,6 @@ class _HomeHubState extends State<HomeHub> {
                   onChanged: (index) => _openModule(widget.modules[index].id),
                 ),
               ),
-              if (widget.modules[_index].id == 'home') ...[
-                SizedBox(width: t.metrics.sm),
-                PixelIconButton(
-                  key: const ValueKey('home-edit-toggle'),
-                  icon: widget.layoutStore.editing
-                      ? t.icons.check
-                      : t.icons.edit,
-                  label: widget.layoutStore.editing ? '完成' : '编辑首页',
-                  accent: widget.layoutStore.editing,
-                  onTap: () => widget.layoutStore.setEditing(
-                    !widget.layoutStore.editing,
-                  ),
-                ),
-              ],
             ],
           ),
         ),

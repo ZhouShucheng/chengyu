@@ -127,7 +127,7 @@ void main() {
     expect(
       tester.widget<ListView>(find.byType(ListView)).padding,
       defaultTheme.tokens.metrics.pagePadding.copyWith(
-        top: defaultTheme.tokens.metrics.md,
+        top: defaultTheme.tokens.metrics.xs,
       ),
     );
 
