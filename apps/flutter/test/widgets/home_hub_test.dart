@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/app/app_shell.dart';
+import 'package:toolbox_app/core/home/home_edit_method.dart';
 import 'package:toolbox_app/core/home/home_tile.dart';
 import 'package:toolbox_app/features/home/home_hub.dart';
 import 'package:toolbox_app/features/home/home_layout_store.dart';
@@ -118,7 +119,7 @@ void main() {
     data.store.dispose();
   });
 
-  testWidgets('首页磁贴点击进入模块，长按进入编辑并调整尺寸形状 / 重置', (tester) async {
+  testWidgets('首页磁贴点击进入模块，铅笔进入编辑并调整尺寸形状 / 重置', (tester) async {
     final data = await pumpHub(tester);
     await tester.tap(find.byKey(const ValueKey('home-tile-music')));
     await tester.pumpAndSettle();
@@ -139,10 +140,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(currentPage(tester), 1);
 
+    // 默认只开启显示图标：长按不进入编辑，铅笔为透明底。
+    final editToggle = find.byKey(const ValueKey('home-edit-toggle'));
+    expect(tester.widget<PixelIconButton>(editToggle).transparent, isTrue);
     await tester.longPress(find.byKey(const ValueKey('home-tile-parse')));
     await tester.pumpAndSettle();
+    expect(data.store.editing, isFalse);
+    await tester.tap(find.byKey(const ValueKey('top-tab-1')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(editToggle);
+    await tester.pumpAndSettle();
     expect(data.store.editing, isTrue);
-    expect(find.byKey(const ValueKey('home-edit-toggle')), findsOneWidget);
+    expect(editToggle, findsOneWidget);
     expect(find.byKey(const ValueKey('home-reset-layout')), findsOneWidget);
     expect(find.text('尺寸'), findsOneWidget);
     expect(find.text('形状'), findsOneWidget);
@@ -195,7 +205,7 @@ void main() {
 
   testWidgets('编辑态拖拽磁贴可调整顺序', (tester) async {
     final data = await pumpHub(tester);
-    await tester.longPress(find.byKey(const ValueKey('home-tile-parse')));
+    await tester.tap(find.byKey(const ValueKey('home-edit-toggle')));
     await tester.pumpAndSettle();
     final start = tester.getCenter(
       find.byKey(const ValueKey('home-tile-parse')),
@@ -215,6 +225,75 @@ void main() {
       'parse',
       'notes',
     ]);
+    data.store.dispose();
+  });
+
+  testWidgets('开启长按编辑后长按磁贴进入编辑并选中该磁贴', (tester) async {
+    final data = await pumpHub(tester);
+    data.store.toggleEditMethod(HomeEditMethod.longPress);
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byKey(const ValueKey('home-tile-ledger')));
+    await tester.pumpAndSettle();
+    expect(data.store.editing, isTrue);
+    expect(data.store.selectedId, 'ledger');
+    final toggle = tester.widget<PixelIconButton>(
+      find.byKey(const ValueKey('home-edit-toggle')),
+    );
+    expect(toggle.icon.data, defaultTheme.tokens.icons.check.data);
+
+    await tester.tap(find.byKey(const ValueKey('home-edit-toggle')));
+    await tester.pumpAndSettle();
+    expect(data.store.editing, isFalse);
+    data.store.dispose();
+  });
+
+  testWidgets('下拉编辑默认关闭，开启后隐藏铅笔并可下拉进入编辑', (tester) async {
+    final data = await pumpHub(tester);
+    final homeList = find.descendant(
+      of: find.byType(HomeOverviewPage),
+      matching: find.byType(ListView),
+    );
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(HomeOverviewPage),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      ),
+    );
+    expect(scrollable.position.maxScrollExtent, 0);
+
+    // 默认只显示图标：下拉不触发编辑。
+    await tester.drag(homeList, const Offset(0, 120));
+    await tester.pumpAndSettle();
+    expect(data.store.editing, isFalse);
+
+    data.store.toggleEditMethod(HomeEditMethod.pull);
+    data.store.toggleEditMethod(HomeEditMethod.icon);
+    await tester.pumpAndSettle();
+    expect(data.store.editMethods, {HomeEditMethod.pull});
+    expect(find.byKey(const ValueKey('home-edit-toggle')), findsNothing);
+
+    // 未超过阈值不触发。
+    await tester.drag(homeList, const Offset(0, 20));
+    await tester.pumpAndSettle();
+    expect(data.store.editing, isFalse);
+
+    await tester.drag(homeList, const Offset(0, 80));
+    await tester.pumpAndSettle();
+    expect(data.store.editing, isTrue);
+    expect(find.byKey(const ValueKey('home-edit-toggle')), findsOneWidget);
+    final toggle = tester.widget<PixelIconButton>(
+      find.byKey(const ValueKey('home-edit-toggle')),
+    );
+    expect(toggle.icon.data, defaultTheme.tokens.icons.check.data);
+
+    await tester.tap(find.byKey(const ValueKey('home-edit-toggle')));
+    await tester.pumpAndSettle();
+    expect(data.store.editing, isFalse);
+    expect(find.byKey(const ValueKey('home-edit-toggle')), findsNothing);
     data.store.dispose();
   });
 
@@ -292,8 +371,8 @@ void main() {
 
 class _MemoryLayoutSink implements HomeLayoutSink {
   @override
-  Future<List<HomeTile>> load() async => const [];
+  Future<HomeLayoutData> load() async => const HomeLayoutData(tiles: []);
 
   @override
-  Future<void> save(List<HomeTile> tiles) async {}
+  Future<void> save(HomeLayoutData data) async {}
 }

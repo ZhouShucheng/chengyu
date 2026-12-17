@@ -358,7 +358,7 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   主题设置页共用
 - 所有主题共享同一套组件结构与交互，换肤可改色板、`metrics` / `radii` / `motion` /
   `icons`、`homeShapes`、字体与资源；布局结构本身不可由主题改变。
-  首页磁贴的排列顺序 / 尺寸由用户编辑并存 `<support>/home-layout.json`，主题只提供可用形状集合与样式 token，不覆盖用户布局
+  首页磁贴的排列顺序 / 尺寸与编辑入口由用户设置并存 `<support>/home-layout.json`，主题只提供可用形状集合与样式 token，不覆盖用户布局与编辑入口
 - 主题不能执行任意 CSS / JS / Dart；页面不解析表达式，只读 token
 - `family` 可指定字体族：像素主题用内置 `FusionPixel`；浅色 / 深色用 `sans-serif`
   跟随系统无衬线字体。主题包不携带字体文件，系统没有的字体名会回退

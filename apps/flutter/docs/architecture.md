@@ -160,11 +160,14 @@ Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B
 - 首页磁贴默认顺序 **解析 / 音乐 / 记账 / 笔记**；4×4 单位网格由 `lib/core/home/home_tile.dart`
   自动排布，支持 `1×1` 到 `4×4` 的 16 种尺寸与圆角 / 切角 / 胶囊 / 圆形四种形状；
   旧 `small` / `wide` / `tall` / `large` 分别映射为 `2×2` / `4×2` / `2×4` / `4×4`
-- 编辑态：长按卡片或首页内容右上角的铅笔按钮进入，可拖拽排序、切换选中卡片的尺寸与形状、
-  重置、完成；尺寸与形状选项按四列紧凑排列
+- 编辑态：入口由设置页「首页编辑」的多选开关控制（`显示图标` / `下拉编辑` / `长按编辑`，默认仅显示图标，至少保留一项）：
+  未编辑时显示图标为开启才在首页内容右上角显示透明底铅笔；下拉编辑为开启时，首页列表位于顶部并继续下拉超过
+  `buttonHeight × 1.5` 阈值进入编辑（内容不足一屏也可下拉，编辑态与惯性回顶不触发）；长按编辑为开启时长按卡片进入并选中该卡片。
+  进入编辑后右上角始终显示完成勾号；可拖拽排序、切换选中卡片的尺寸与形状、重置、完成；尺寸与形状选项按四列紧凑排列
   编辑态禁用模块左右滑动，离开首页或切换底部标签自动退出编辑
-- 布局由 `HomeLayoutStore` 读写 `<support>/home-layout.json`（v1：id / size / shape），
-  新模块自动补默认项，损坏回退默认；主题通过 `ThemeTokens.homeShapes` 决定可用形状，
+- 布局与编辑入口由 `HomeLayoutStore` 读写 `<support>/home-layout.json`（v1：`editMethods[]` 的 `icon` / `pull` / `longPress` 与
+  `tiles[]` 的 id / size / shape），新模块自动补默认项，损坏回退默认；编辑入口缺失、未知或为空时回退为仅 `icon`，
+  「重置布局」只重置磁贴不修改入口；主题通过 `ThemeTokens.homeShapes` 决定可用形状，
   已保存形状在主题不支持时显示回退到第一个可用形状但不覆盖用户偏好
 - 侧边栏由三横线按钮打开，当前为空壳 + `AppSlot.drawerHeader` / `drawerBody` /
   `drawerFooter` 插槽；遮罩 / 关闭按钮 / 返回键关闭，不预放菜单项
@@ -192,7 +195,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   toolbox.db               # 本地 SQLite（sqflite 系统 SQLite）：parse_history / media_history，PRAGMA user_version 管理迁移
   parse-history.json       # 旧版解析历史（建库后只作备份；数据库不可用 / Web 时回退使用）
   media-history.json       # 旧版下载历史（同上）
-  home-layout.json         # 首页磁贴顺序 / 尺寸 / 形状（v1：tiles[]）
+  home-layout.json         # 首页磁贴顺序 / 尺寸 / 形状与编辑入口（v1：editMethods[] / tiles[]）
   tasks.json               # 未结束任务：计划 / 选择 / 进度 / .part 检查点
   media-settings.json      # 画质上限、文件名模板、第三方地址、下载目录
   account.json             # 服务地址、邮箱、rev、同步时间（不含 Token / Cookie）

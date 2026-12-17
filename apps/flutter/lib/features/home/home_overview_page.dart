@@ -2,13 +2,14 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/home/home_edit_method.dart';
 import '../../core/home/home_tile.dart';
 import '../../ui/ui.dart';
 import 'home_layout_store.dart';
 import 'home_module.dart';
 
 /// 首页磁贴网格：常用功能卡片，支持尺寸 / 形状调整与拖拽排序。
-class HomeOverviewPage extends StatelessWidget {
+class HomeOverviewPage extends StatefulWidget {
   const HomeOverviewPage({
     super.key,
     required this.modules,
@@ -19,6 +20,75 @@ class HomeOverviewPage extends StatelessWidget {
   final List<HomeModule> modules;
   final HomeLayoutStore store;
   final OpenHomeModule onOpenModule;
+
+  @override
+  State<HomeOverviewPage> createState() => _HomeOverviewPageState();
+}
+
+class _HomeOverviewPageState extends State<HomeOverviewPage> {
+  bool _pulling = false;
+  double _pullDistance = 0;
+
+  HomeLayoutStore get store => widget.store;
+  List<HomeModule> get modules => widget.modules;
+  OpenHomeModule get onOpenModule => widget.onOpenModule;
+
+  @override
+  void didUpdateWidget(covariant HomeOverviewPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.store != widget.store) _resetPull();
+  }
+
+  void _resetPull() {
+    _pulling = false;
+    _pullDistance = 0;
+  }
+
+  bool _onScrollNotification(ScrollNotification notification, ThemeTokens t) {
+    if (store.editing || !store.editMethods.contains(HomeEditMethod.pull)) {
+      _resetPull();
+      return false;
+    }
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification is ScrollStartNotification) {
+      _pulling =
+          notification.dragDetails != null &&
+          notification.metrics.pixels <=
+              notification.metrics.minScrollExtent + 0.5;
+      _pullDistance = 0;
+      return false;
+    }
+    if (!_pulling) return false;
+    if (notification is ScrollUpdateNotification) {
+      if (notification.dragDetails == null) {
+        _resetPull();
+        return false;
+      }
+      final belowTop =
+          notification.metrics.minScrollExtent - notification.metrics.pixels;
+      if (belowTop <= 0) {
+        _pullDistance = 0;
+        if (notification.metrics.pixels >
+            notification.metrics.minScrollExtent + 0.5) {
+          _pulling = false;
+        }
+        return false;
+      }
+      _pullDistance = belowTop;
+    } else if (notification is OverscrollNotification) {
+      if (notification.dragDetails == null) return false;
+      _pullDistance = math.max(0, _pullDistance - notification.overscroll);
+    } else if (notification is ScrollEndNotification) {
+      _resetPull();
+      return false;
+    }
+    // 阈值按按钮高度推导，随主题缩放；拖到阈值直接进入编辑态。
+    if (_pullDistance >= t.metrics.buttonHeight * 1.5) {
+      _resetPull();
+      store.setEditing(true);
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,75 +111,91 @@ class HomeOverviewPage extends StatelessWidget {
         final selectedModule = activeTile == null
             ? null
             : modulesById[activeTile.id];
-        return ListView(
-          padding: t.metrics.pagePadding.copyWith(top: t.metrics.xs),
-          children: [
-            Align(
-              alignment: Alignment.centerRight,
-              child: PixelIconButton(
-                key: const ValueKey('home-edit-toggle'),
-                icon: store.editing ? t.icons.check : t.icons.edit,
-                label: store.editing ? '完成' : '编辑首页',
-                accent: store.editing,
-                onTap: () => store.setEditing(!store.editing),
-              ),
-            ),
-            if (store.editing &&
-                activeTile != null &&
-                selectedModule != null) ...[
-              SizedBox(height: t.metrics.xs),
-              PixelPanel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            selectedModule.title,
-                            style: t.type.heading,
-                          ),
-                        ),
-                        PixelIconButton(
-                          key: const ValueKey('home-reset-layout'),
-                          icon: t.icons.refresh,
-                          label: '重置布局',
-                          flat: true,
-                          onTap: store.reset,
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: t.metrics.sm),
-                    Text('尺寸', style: t.type.label),
-                    SizedBox(height: t.metrics.sm),
-                    _choiceGrid<HomeTileSize>(
-                      t,
-                      values: HomeTileSize.values,
-                      label: _sizeLabel,
-                      selected: (size) => activeTile.size == size,
-                      onTap: (size) => store.setSize(activeTile.id, size),
-                    ),
-                    SizedBox(height: t.metrics.md),
-                    Text('形状', style: t.type.label),
-                    SizedBox(height: t.metrics.sm),
-                    _choiceGrid<HomeTileShape>(
-                      t,
-                      values: t.homeShapes,
-                      label: _shapeLabel,
-                      selected: (shape) =>
-                          store.resolveShape(activeTile, t.homeShapes) == shape,
-                      onTap: (shape) => store.setShape(activeTile.id, shape),
-                    ),
-                  ],
+        final showEditButton =
+            store.editing || store.editMethods.contains(HomeEditMethod.icon);
+        final physics = store.editMethods.contains(HomeEditMethod.pull)
+            ? ScrollConfiguration.of(context)
+                  .getScrollPhysics(context)
+                  .applyTo(const AlwaysScrollableScrollPhysics())
+            : null;
+        return NotificationListener<ScrollNotification>(
+          onNotification: (notification) =>
+              _onScrollNotification(notification, t),
+          child: ListView(
+            physics: physics,
+            padding: t.metrics.pagePadding.copyWith(top: t.metrics.xs),
+            children: [
+              if (showEditButton)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: PixelIconButton(
+                    key: const ValueKey('home-edit-toggle'),
+                    icon: store.editing ? t.icons.check : t.icons.edit,
+                    label: store.editing ? '完成' : '编辑首页',
+                    accent: store.editing,
+                    transparent: true,
+                    onTap: () => store.setEditing(!store.editing),
+                  ),
                 ),
-              ),
-              if (tiles.isNotEmpty) SizedBox(height: t.metrics.md),
+              if (store.editing &&
+                  activeTile != null &&
+                  selectedModule != null) ...[
+                if (showEditButton) SizedBox(height: t.metrics.xs),
+                PixelPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              selectedModule.title,
+                              style: t.type.heading,
+                            ),
+                          ),
+                          PixelIconButton(
+                            key: const ValueKey('home-reset-layout'),
+                            icon: t.icons.refresh,
+                            label: '重置布局',
+                            flat: true,
+                            onTap: store.reset,
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: t.metrics.sm),
+                      Text('尺寸', style: t.type.label),
+                      SizedBox(height: t.metrics.sm),
+                      _choiceGrid<HomeTileSize>(
+                        t,
+                        values: HomeTileSize.values,
+                        label: _sizeLabel,
+                        selected: (size) => activeTile.size == size,
+                        onTap: (size) => store.setSize(activeTile.id, size),
+                      ),
+                      SizedBox(height: t.metrics.md),
+                      Text('形状', style: t.type.label),
+                      SizedBox(height: t.metrics.sm),
+                      _choiceGrid<HomeTileShape>(
+                        t,
+                        values: t.homeShapes,
+                        label: _shapeLabel,
+                        selected: (shape) =>
+                            store.resolveShape(activeTile, t.homeShapes) ==
+                            shape,
+                        onTap: (shape) => store.setShape(activeTile.id, shape),
+                      ),
+                    ],
+                  ),
+                ),
+                if (tiles.isNotEmpty) SizedBox(height: t.metrics.md),
+              ],
+              if (tiles.isNotEmpty) ...[
+                if (!store.editing && showEditButton)
+                  SizedBox(height: t.metrics.xs),
+                _grid(context, modulesById, tiles, selectedId),
+              ],
             ],
-            if (tiles.isNotEmpty) ...[
-              if (!store.editing) SizedBox(height: t.metrics.xs),
-              _grid(context, modulesById, tiles, selectedId),
-            ],
-          ],
+          ),
         );
       },
     );
@@ -229,6 +315,9 @@ class HomeOverviewPage extends StatelessWidget {
     final selected = store.editing && selectedId == tile.id;
     final content = _tileContent(context, module, tile);
     if (!store.editing) {
+      final longPressEnabled = store.editMethods.contains(
+        HomeEditMethod.longPress,
+      );
       return Semantics(
         button: true,
         label: module.title,
@@ -236,10 +325,12 @@ class HomeOverviewPage extends StatelessWidget {
           key: ValueKey('home-tile-${tile.id}'),
           tileId: tile.id,
           onTap: () => onOpenModule(tile.id, tileId: tile.id),
-          onLongPress: () {
-            store.setEditing(true);
-            store.select(tile.id);
-          },
+          onLongPress: longPressEnabled
+              ? () {
+                  store.setEditing(true);
+                  store.select(tile.id);
+                }
+              : null,
           child: PixelTileCard(
             shape: resolvedShape,
             selected: false,
@@ -356,7 +447,7 @@ class _PressableTile extends StatefulWidget {
 
   final String tileId;
   final VoidCallback onTap;
-  final VoidCallback onLongPress;
+  final VoidCallback? onLongPress;
   final Widget child;
 
   @override

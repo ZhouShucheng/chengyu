@@ -131,7 +131,7 @@ void main() {
 
   testWidgets('首页编辑态', (tester) async {
     await render(tester, 0);
-    await tester.longPress(find.byKey(const ValueKey('home-tile-parse')));
+    await tester.tap(find.byKey(const ValueKey('home-edit-toggle')));
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(AppShell),

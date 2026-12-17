@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/parse/self_test.dart';
+import '../../core/home/home_edit_method.dart';
 import '../../ui/ui.dart';
+import '../home/home_layout_store.dart';
 import '../themes/appearance_panel.dart';
 import '../themes/motion_preset_controller.dart';
 import '../themes/motion_preset_page.dart';
@@ -25,6 +27,7 @@ class SettingsPage extends StatefulWidget {
     required this.settings,
     required this.theme,
     required this.account,
+    required this.homeLayout,
     this.files,
     this.storage,
     this.motionPresets,
@@ -34,6 +37,7 @@ class SettingsPage extends StatefulWidget {
   final MediaSettingsStore settings;
   final ThemeController theme;
   final AccountStore account;
+  final HomeLayoutStore homeLayout;
   final AppFiles? files;
   final DownloadStorage? storage;
   final MotionPresetStore? motionPresets;
@@ -291,6 +295,51 @@ class _SettingsPageState extends State<SettingsPage> {
         _touchSection(
           3,
           ListenableBuilder(
+            listenable: widget.homeLayout,
+            builder: (context, _) {
+              final methods = widget.homeLayout.editMethods;
+              Widget option(HomeEditMethod method, String label) => Expanded(
+                child: PixelButton(
+                  key: ValueKey('home-edit-method-${method.id}'),
+                  label: label,
+                  primary: methods.contains(method),
+                  onTap: () => widget.homeLayout.toggleEditMethod(method),
+                ),
+              );
+              return PixelPanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Transform.translate(
+                      offset: Offset(-titleShift, 0),
+                      child: PixelSectionTitle(
+                        icon: t.icons.home,
+                        text: '首页',
+                        accent: _accented == 3,
+                      ),
+                    ),
+                    SizedBox(height: t.metrics.md),
+                    Text('首页编辑', style: t.type.label),
+                    SizedBox(height: t.metrics.sm),
+                    Row(
+                      children: [
+                        option(HomeEditMethod.icon, '显示图标'),
+                        SizedBox(width: t.metrics.sm),
+                        option(HomeEditMethod.pull, '下拉编辑'),
+                        SizedBox(width: t.metrics.sm),
+                        option(HomeEditMethod.longPress, '长按编辑'),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        SizedBox(height: t.metrics.lg),
+        _touchSection(
+          4,
+          ListenableBuilder(
             listenable: widget.settings,
             builder: (context, _) {
               final concurrency = widget.settings.settings.downloadConcurrency;
@@ -306,7 +355,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: PixelSectionTitle(
                         icon: t.icons.download,
                         text: '下载',
-                        accent: _accented == 3,
+                        accent: _accented == 4,
                       ),
                     ),
                     SizedBox(height: t.metrics.md),
@@ -362,13 +411,13 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         SizedBox(height: t.metrics.lg),
         _touchSection(
-          4,
+          5,
           PixelPanel(
             padding: EdgeInsets.zero,
             child: PixelNavRow(
               icon: t.icons.hd,
               title: '解析',
-              accent: _accented == 4,
+              accent: _accented == 5,
               padding: navPadding,
               onTap: _openMediaSettings,
             ),
@@ -376,13 +425,13 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         SizedBox(height: t.metrics.lg),
         _touchSection(
-          5,
+          6,
           PixelPanel(
             padding: EdgeInsets.zero,
             child: PixelNavRow(
               icon: t.icons.backup,
               title: '同步与备份',
-              accent: _accented == 5,
+              accent: _accented == 6,
               padding: navPadding,
               onTap: _openSyncBackup,
             ),
@@ -395,7 +444,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         SizedBox(height: t.metrics.lg),
         _touchSection(
-          6,
+          7,
           PixelPanel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -405,7 +454,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: PixelSectionTitle(
                     icon: t.icons.health,
                     text: '诊断',
-                    accent: _accented == 6,
+                    accent: _accented == 7,
                   ),
                 ),
                 SizedBox(height: t.metrics.md),

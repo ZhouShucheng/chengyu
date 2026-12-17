@@ -18,6 +18,7 @@ class PixelIconButton extends StatelessWidget {
     this.onTap,
     this.accent = true,
     this.flat = false,
+    this.transparent = false,
   });
 
   final ThemeIcon icon;
@@ -29,9 +30,13 @@ class PixelIconButton extends StatelessWidget {
   /// 不画底色与描边，只保留点击区域（列表行尾部的更多按钮）。
   final bool flat;
 
+  /// 透明底：不画底色与描边，但保留标准图标尺寸，让页面底纹透出。
+  final bool transparent;
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final undecorated = flat || transparent;
     return Semantics(
       button: true,
       label: label,
@@ -45,7 +50,7 @@ class PixelIconButton extends StatelessWidget {
               width: t.metrics.buttonHeight,
               height: t.metrics.buttonHeight,
               alignment: Alignment.center,
-              decoration: flat
+              decoration: undecorated
                   ? null
                   : BoxDecoration(
                       color: t.colors.sunk,

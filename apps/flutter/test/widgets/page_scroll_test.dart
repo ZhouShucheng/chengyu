@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:toolbox_app/app/app_shell.dart';
 import 'package:toolbox_app/core/bookmarks/bookmarks.dart';
-import 'package:toolbox_app/core/home/home_tile.dart';
 import 'package:toolbox_app/features/bookmarks/bookmark_store.dart';
 import 'package:toolbox_app/features/bookmarks/bookmarks_page.dart';
 import 'package:toolbox_app/features/home/home_layout_store.dart';
@@ -179,10 +178,10 @@ void main() {
 
 class _MemoryLayoutSink implements HomeLayoutSink {
   @override
-  Future<List<HomeTile>> load() async => const [];
+  Future<HomeLayoutData> load() async => const HomeLayoutData(tiles: []);
 
   @override
-  Future<void> save(List<HomeTile> tiles) async {}
+  Future<void> save(HomeLayoutData data) async {}
 }
 
 class _MemoryBookmarkSink implements BookmarkSink {

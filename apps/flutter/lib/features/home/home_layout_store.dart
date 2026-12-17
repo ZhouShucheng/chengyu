@@ -4,15 +4,29 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../../capabilities/files/app_files.dart';
+import '../../core/home/home_edit_method.dart';
 import '../../core/home/home_tile.dart';
+
+const Set<HomeEditMethod> defaultHomeEditMethods = {HomeEditMethod.icon};
+
+/// 首页布局落盘快照：磁贴顺序 / 尺寸 / 形状与编辑入口。
+class HomeLayoutData {
+  const HomeLayoutData({
+    required this.tiles,
+    this.editMethods = const <HomeEditMethod>{},
+  });
+
+  final List<HomeTile> tiles;
+  final Set<HomeEditMethod> editMethods;
+}
 
 /// 首页磁贴布局的落盘接口。
 abstract interface class HomeLayoutSink {
-  Future<List<HomeTile>> load();
-  Future<void> save(List<HomeTile> tiles);
+  Future<HomeLayoutData> load();
+  Future<void> save(HomeLayoutData data);
 }
 
-/// `<support>/home-layout.json`：只保存磁贴顺序、尺寸与形状。
+/// `<support>/home-layout.json`：保存磁贴顺序、尺寸、形状与编辑入口。
 class JsonHomeLayoutSink implements HomeLayoutSink {
   JsonHomeLayoutSink(this.files);
 
@@ -23,32 +37,46 @@ class JsonHomeLayoutSink implements HomeLayoutSink {
       _path ??= '${await files.supportDir()}/home-layout.json';
 
   @override
-  Future<List<HomeTile>> load() async {
+  Future<HomeLayoutData> load() async {
     try {
       final text = await files.readText(await _filePath());
-      if (text == null || text.isEmpty) return const [];
+      if (text == null || text.isEmpty) {
+        return const HomeLayoutData(tiles: []);
+      }
       final decoded = jsonDecode(text);
       final raw = decoded is Map ? decoded['tiles'] : decoded;
-      if (raw is! List) return const [];
       final tiles = <HomeTile>[];
-      for (final item in raw) {
-        final tile = HomeTile.tryFromJson(item);
-        if (tile != null) tiles.add(tile);
+      if (raw is List) {
+        for (final item in raw) {
+          final tile = HomeTile.tryFromJson(item);
+          if (tile != null) tiles.add(tile);
+        }
       }
-      return tiles;
+      final methods = <HomeEditMethod>{};
+      final rawMethods = decoded is Map ? decoded['editMethods'] : null;
+      if (rawMethods is List) {
+        for (final item in rawMethods) {
+          final method = HomeEditMethod.parse(item);
+          if (method != null) methods.add(method);
+        }
+      }
+      return HomeLayoutData(tiles: tiles, editMethods: methods);
     } catch (_) {
-      return const [];
+      return const HomeLayoutData(tiles: []);
     }
   }
 
   @override
-  Future<void> save(List<HomeTile> tiles) async {
+  Future<void> save(HomeLayoutData data) async {
     try {
+      final methods = data.editMethods.toList()
+        ..sort((a, b) => a.index.compareTo(b.index));
       await files.writeText(
         await _filePath(),
         jsonEncode({
           'version': 1,
-          'tiles': tiles.map((tile) => tile.toJson()).toList(),
+          'editMethods': [for (final method in methods) method.id],
+          'tiles': [for (final tile in data.tiles) tile.toJson()],
         }),
       );
     } catch (_) {
@@ -57,28 +85,41 @@ class JsonHomeLayoutSink implements HomeLayoutSink {
   }
 }
 
-/// 首页磁贴顺序、尺寸、形状与编辑态；模块增删时自动合并默认项。
+/// 首页磁贴顺序、尺寸、形状、编辑入口与编辑态；模块增删时自动合并默认项。
 class HomeLayoutStore extends ChangeNotifier {
-  HomeLayoutStore({required this.sink, required List<HomeTile> defaults})
-    : _defaults = List.unmodifiable(defaults) {
+  HomeLayoutStore({
+    required this.sink,
+    required List<HomeTile> defaults,
+    Set<HomeEditMethod> defaultEditMethods = defaultHomeEditMethods,
+  }) : _defaults = List.unmodifiable(defaults),
+       _defaultEditMethods = Set.unmodifiable(
+         defaultEditMethods.isEmpty
+             ? defaultHomeEditMethods
+             : defaultEditMethods,
+       ) {
     _tiles = List.of(_defaults);
+    _editMethods = _defaultEditMethods;
   }
 
   final HomeLayoutSink sink;
   final List<HomeTile> _defaults;
+  final Set<HomeEditMethod> _defaultEditMethods;
   late List<HomeTile> _tiles;
+  late Set<HomeEditMethod> _editMethods;
   bool _editing = false;
   String? _selectedId;
   bool _disposed = false;
 
   List<HomeTile> get tiles => List.unmodifiable(_tiles);
+  Set<HomeEditMethod> get editMethods => _editMethods;
   bool get editing => _editing;
   String? get selectedId => _selectedId;
 
   Future<void> init() async {
     try {
-      final saved = await sink.load();
+      final loaded = await sink.load();
       if (_disposed) return;
+      final saved = loaded.tiles;
       final known = {for (final tile in _defaults) tile.id};
       final merged = <HomeTile>[];
       final seen = <String>{};
@@ -90,6 +131,9 @@ class HomeLayoutStore extends ChangeNotifier {
         if (seen.add(tile.id)) merged.add(tile);
       }
       _tiles = merged;
+      _editMethods = loaded.editMethods.isEmpty
+          ? _defaultEditMethods
+          : Set.unmodifiable(loaded.editMethods);
       if (_selectedId != null &&
           !_tiles.any((tile) => tile.id == _selectedId)) {
         _selectedId = _tiles.isEmpty ? null : _tiles.first.id;
@@ -108,6 +152,17 @@ class HomeLayoutStore extends ChangeNotifier {
       _selectedId = _tiles.isEmpty ? null : _tiles.first.id;
     }
     notifyListeners();
+  }
+
+  /// 多选切换编辑入口；最后一个选中项再点保持选中，至少保留一种方式。
+  void toggleEditMethod(HomeEditMethod method) {
+    if (_disposed) return;
+    final next = Set<HomeEditMethod>.of(_editMethods);
+    if (!next.remove(method)) next.add(method);
+    if (next.isEmpty) return;
+    _editMethods = Set.unmodifiable(next);
+    notifyListeners();
+    _persist();
   }
 
   void select(String id) {
@@ -174,7 +229,14 @@ class HomeLayoutStore extends ChangeNotifier {
   }
 
   void _persist() {
-    unawaited(sink.save(List<HomeTile>.unmodifiable(_tiles)));
+    unawaited(
+      sink.save(
+        HomeLayoutData(
+          tiles: List<HomeTile>.unmodifiable(_tiles),
+          editMethods: _editMethods,
+        ),
+      ),
+    );
   }
 
   @override

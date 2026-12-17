@@ -206,6 +206,7 @@ class _AppShellState extends State<AppShell>
                             settings: _settings,
                             theme: _theme,
                             account: _account,
+                            homeLayout: _homeLayout,
                             files: _files,
                             motionPresets: _motionPresets,
                             active: _index == 3,

@@ -6,7 +6,10 @@ import 'package:toolbox_app/capabilities/files/app_files.dart';
 import 'package:toolbox_app/capabilities/sync/sync.dart';
 import 'package:toolbox_app/capabilities/vault/vault.dart';
 import 'package:toolbox_app/core/bookmarks/bookmarks.dart';
+import 'package:toolbox_app/core/home/home_edit_method.dart';
+import 'package:toolbox_app/core/home/home_tile.dart';
 import 'package:toolbox_app/features/bookmarks/bookmark_store.dart';
+import 'package:toolbox_app/features/home/home_layout_store.dart';
 import 'package:toolbox_app/features/settings/account_page.dart';
 import 'package:toolbox_app/features/settings/account_store.dart';
 import 'package:toolbox_app/features/settings/media_settings.dart';
@@ -27,6 +30,7 @@ void main() {
       MediaSettingsStore settings,
       AccountStore account,
       AppFiles files,
+      HomeLayoutStore homeLayout,
     })
   >
   env({bool signedIn = false, AppFiles? files}) async {
@@ -39,6 +43,11 @@ void main() {
       vault: vault,
     );
     await settings.init();
+    final homeLayout = HomeLayoutStore(
+      sink: JsonHomeLayoutSink(files),
+      defaults: const [HomeTile(id: 'parse', size: HomeTileSize.wide)],
+    );
+    await homeLayout.init();
     final bookmarks = BookmarkStore(
       sink: _MemoryBookmarkSink(),
       trashSink: _MemoryTrashSink(),
@@ -56,7 +65,13 @@ void main() {
     if (signedIn) {
       await account.login('user@example.com', 'password');
     }
-    return (theme: theme, settings: settings, account: account, files: files);
+    return (
+      theme: theme,
+      settings: settings,
+      account: account,
+      files: files,
+      homeLayout: homeLayout,
+    );
   }
 
   Future<void> pumpSettings(
@@ -66,6 +81,7 @@ void main() {
       MediaSettingsStore settings,
       AccountStore account,
       AppFiles files,
+      HomeLayoutStore homeLayout,
     })
     e, {
     Size size = const Size(390, 844),
@@ -82,6 +98,7 @@ void main() {
               settings: e.settings,
               theme: e.theme,
               account: e.account,
+              homeLayout: e.homeLayout,
               files: e.files,
             ),
           ),
@@ -273,6 +290,7 @@ void main() {
     for (final icon in [
       Icons.person_outline,
       Icons.animation,
+      Icons.home_outlined,
       Icons.download_outlined,
       Icons.hd_outlined,
       Icons.backup,
@@ -431,6 +449,7 @@ void main() {
                 settings: e.settings,
                 theme: e.theme,
                 account: e.account,
+                homeLayout: e.homeLayout,
                 files: e.files,
                 active: value,
               ),
@@ -480,7 +499,9 @@ void main() {
     (e.files as _MemoryFiles).pickedFolder = '我的视频/抖音';
     await pumpSettings(tester, e);
 
-    await tester.scrollUntilVisible(find.text('下载目录'), 240);
+    await tester.scrollUntilVisible(find.text('选择文件夹'), 240);
+    await tester.ensureVisible(find.text('选择文件夹'));
+    await tester.pumpAndSettle();
     expect(find.text('Download/工具箱/'), findsOneWidget);
 
     await tester.tap(find.text('选择文件夹'));
@@ -515,10 +536,65 @@ void main() {
     e.theme.dispose();
   });
 
+  testWidgets('首页编辑三项可多选和全选，但不能全部取消', (tester) async {
+    final e = await env();
+    await pumpSettings(tester, e, size: const Size(390, 1600));
+
+    PixelButton option(HomeEditMethod method) => tester.widget<PixelButton>(
+      find.byKey(ValueKey('home-edit-method-${method.id}')),
+    );
+    expect(find.text('首页编辑'), findsOneWidget);
+    expect(find.text('显示图标'), findsOneWidget);
+    expect(find.text('下拉编辑'), findsOneWidget);
+    expect(find.text('长按编辑'), findsOneWidget);
+    expect(option(HomeEditMethod.icon).primary, isTrue);
+    expect(option(HomeEditMethod.pull).primary, isFalse);
+    expect(option(HomeEditMethod.longPress).primary, isFalse);
+    expect(e.homeLayout.editMethods, {HomeEditMethod.icon});
+
+    await tester.tap(find.byKey(const ValueKey('home-edit-method-pull')));
+    await tester.pumpAndSettle();
+    expect(e.homeLayout.editMethods, {
+      HomeEditMethod.icon,
+      HomeEditMethod.pull,
+    });
+    expect(option(HomeEditMethod.pull).primary, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('home-edit-method-longPress')));
+    await tester.pumpAndSettle();
+    expect(e.homeLayout.editMethods, {
+      HomeEditMethod.icon,
+      HomeEditMethod.pull,
+      HomeEditMethod.longPress,
+    });
+    expect(option(HomeEditMethod.longPress).primary, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('home-edit-method-icon')));
+    await tester.pumpAndSettle();
+    expect(e.homeLayout.editMethods, {
+      HomeEditMethod.pull,
+      HomeEditMethod.longPress,
+    });
+    await tester.tap(find.byKey(const ValueKey('home-edit-method-longPress')));
+    await tester.pumpAndSettle();
+    expect(e.homeLayout.editMethods, {HomeEditMethod.pull});
+
+    await tester.tap(find.byKey(const ValueKey('home-edit-method-pull')));
+    await tester.pumpAndSettle();
+    expect(e.homeLayout.editMethods, {HomeEditMethod.pull});
+    expect(option(HomeEditMethod.pull).primary, isTrue);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+    e.homeLayout.dispose();
+  });
+
   testWidgets('点解析进入解析子页', (tester) async {
     final e = await env();
     await pumpSettings(tester, e);
 
+    await tester.scrollUntilVisible(find.text('解析'), 240);
     await tester.tap(find.text('解析'));
     await tester.pumpAndSettle();
 
