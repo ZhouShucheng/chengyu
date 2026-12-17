@@ -22,7 +22,9 @@ class IoAppFiles
         AppFiles,
         BinaryAppFiles,
         DownloadStorage,
-        FolderDownloadStorage {
+        FolderDownloadStorage,
+        MultiFilePicker,
+        SharedFileSource {
   String? _support;
   String? _publicRoot;
   bool _accessRequested = false;
@@ -567,6 +569,57 @@ class IoAppFiles
     } catch (_) {
       return null;
     }
+  }
+
+  @override
+  Future<List<PickedFile>> pickFiles() => _readPickedFiles('pickFiles');
+
+  @override
+  Future<List<PickedFile>> takeSharedFiles() =>
+      _readPickedFiles('takeSharedFiles');
+
+  Future<List<PickedFile>> _readPickedFiles(String method) async {
+    final List<Object?>? raw;
+    try {
+      raw = await _channel.invokeMethod<List<Object?>>(method);
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException catch (error) {
+      final message = error.message?.trim();
+      if (error.code == 'TOO_MANY_FILES' &&
+          message != null &&
+          message.isNotEmpty) {
+        throw PickedFilesException(message);
+      }
+      return const [];
+    } catch (_) {
+      return const [];
+    }
+    if (raw == null) return const [];
+    final files = <PickedFile>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final rawName = item['name'];
+      final name = rawName is String && rawName.trim().isNotEmpty
+          ? rawName.trim()
+          : '未命名文件';
+      final error = item['error'];
+      final encoded = item['data'];
+      if (error is String && error.isNotEmpty) {
+        files.add(PickedFile(name: name, error: error));
+        continue;
+      }
+      if (encoded is! String || encoded.isEmpty) {
+        files.add(PickedFile(name: name, error: '读取失败'));
+        continue;
+      }
+      try {
+        files.add(PickedFile(name: name, bytes: base64Decode(encoded)));
+      } catch (_) {
+        files.add(PickedFile(name: name, error: '读取失败'));
+      }
+    }
+    return files;
   }
 }
 

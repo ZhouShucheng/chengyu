@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
 import 'package:toolbox_app/core/bookmarks/bookmarks.dart';
+import 'package:toolbox_app/features/bookmarks/bookmark_import.dart';
 import 'package:toolbox_app/features/bookmarks/bookmark_store.dart';
 
 const _html = '''<!DOCTYPE NETSCAPE-Bookmark-file-1>
@@ -55,6 +58,44 @@ void main() {
     final folders = store.root.children.whereType<BookmarkFolder>().toList();
     expect(folders, hasLength(1));
     expect(collectBookmarkLinks(store.root), hasLength(3));
+  });
+
+  test('批量文件汇总新增、跨文件去重与失败文件', () {
+    final store = _store();
+    final first = importBookmarkFiles(store, [
+      PickedFile(name: 'a.html', bytes: utf8.encode(_html)),
+      PickedFile(name: 'broken.html', bytes: utf8.encode('<html>没有书签</html>')),
+      PickedFile(name: 'large.html', error: '文件超过 16 MB'),
+    ]);
+    expect(first.fileCount, 3);
+    expect(first.added, 3);
+    expect(first.duplicates, 0);
+    expect(first.failedFiles, ['broken.html', 'large.html']);
+    expect(first.singleOutcome, isNull);
+
+    const overlap = '''<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<DL><p>
+  <DT><H3>开发</H3>
+  <DL><p>
+    <DT><A HREF="https://flutter.dev">Flutter</A>
+    <DT><A HREF="https://example.org/new">新书签</A>
+  </DL><p>
+</DL><p>''';
+    final second = importBookmarkFiles(store, [
+      PickedFile(name: 'b.html', bytes: utf8.encode(overlap)),
+    ]);
+    expect(second.fileCount, 1);
+    expect(second.added, 1);
+    expect(second.duplicates, 1);
+    expect(second.failedFiles, isEmpty);
+    expect(second.singleOutcome?.added, 1);
+    expect(collectBookmarkLinks(store.root), hasLength(4));
+
+    final again = importBookmarkFiles(store, [
+      PickedFile(name: 'b.html', bytes: utf8.encode(overlap)),
+    ]);
+    expect(again.added, 0);
+    expect(again.duplicates, 2);
   });
 
   test('导出再去重导入保持 URL 与标题', () {

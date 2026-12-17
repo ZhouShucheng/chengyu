@@ -66,6 +66,39 @@ abstract interface class FolderDownloadStorage {
   });
 }
 
+/// 一次文件选择或分享读取到的一个文件。
+///
+/// [bytes] 与 [error] 二选一：读取失败的文件保留 [name] 供导入结果展示。
+class PickedFile {
+  const PickedFile({required this.name, this.bytes, this.error});
+
+  final String name;
+  final List<int>? bytes;
+  final String? error;
+}
+
+/// 文件选择 / 分享读取被拒绝（例如一次选择的文件数量超过上限）。
+class PickedFilesException implements Exception {
+  const PickedFilesException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// 可选能力：让系统文件选择器一次返回多个文件；不支持时退回 [AppFiles.pickFile]。
+abstract interface class MultiFilePicker {
+  Future<List<PickedFile>> pickFiles();
+}
+
+/// 可选能力：消费其他 App 分享进来的文件（Android 为 HTML 分享目标）。
+///
+/// 每次调用只返回尚未处理的一批文件；没有待处理分享时返回空列表。
+abstract interface class SharedFileSource {
+  Future<List<PickedFile>> takeSharedFiles();
+}
+
 /// 应用文件系统的最小接口：只暴露任务需要的四个操作。
 ///
 /// `features` 不直接碰 `dart:io`；目录来自 `path_provider`，写入走临时文件 + rename。

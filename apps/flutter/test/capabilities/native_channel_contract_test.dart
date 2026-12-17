@@ -43,6 +43,21 @@ void main() {
           return 'Download/工具箱/文件.mp4';
         case 'pickFile':
           return base64Encode([1, 2, 3]);
+        case 'pickFiles':
+          return [
+            {
+              'name': 'a.html',
+              'data': base64Encode([1, 2]),
+            },
+            {'name': 'b.html', 'error': '文件超过 16 MB'},
+          ];
+        case 'takeSharedFiles':
+          return [
+            {
+              'name': '共享.html',
+              'data': base64Encode([3, 4]),
+            },
+          ];
       }
       return null;
     });
@@ -57,15 +72,53 @@ void main() {
     );
     expect(await files.pickFile(), [1, 2, 3]);
 
+    final picked = await (files as MultiFilePicker).pickFiles();
+    expect(picked, hasLength(2));
+    expect(picked[0].name, 'a.html');
+    expect(picked[0].bytes, [1, 2]);
+    expect(picked[0].error, isNull);
+    expect(picked[1].name, 'b.html');
+    expect(picked[1].bytes, isNull);
+    expect(picked[1].error, '文件超过 16 MB');
+
+    final shared = await (files as SharedFileSource).takeSharedFiles();
+    expect(shared, hasLength(1));
+    expect(shared.single.name, '共享.html');
+    expect(shared.single.bytes, [3, 4]);
+
     expect(calls.map((call) => call.method), [
       'publicDownloadsDir',
       'requestPublicDownloadsAccess',
       'pickDownloadFolder',
       'saveToDownloads',
       'pickFile',
+      'pickFiles',
+      'takeSharedFiles',
     ]);
     final save = calls[3].arguments as Map;
     expect(save, {'path': '/tmp/a.mp4', 'fileName': '文件.mp4'});
+  });
+
+  test('toolbox/files 批量选择超限时映射为可读错误', () async {
+    messenger.setMockMethodCallHandler(filesChannel, (call) async {
+      if (call.method == 'pickFiles') {
+        throw PlatformException(
+          code: 'TOO_MANY_FILES',
+          message: '一次最多选择 20 个文件',
+        );
+      }
+      return null;
+    });
+    await expectLater(
+      (createAppFiles() as MultiFilePicker).pickFiles(),
+      throwsA(
+        isA<PickedFilesException>().having(
+          (error) => error.message,
+          'message',
+          '一次最多选择 20 个文件',
+        ),
+      ),
+    );
   });
 
   test('toolbox/files 文件夹发布契约', () async {

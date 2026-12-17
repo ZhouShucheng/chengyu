@@ -2,7 +2,13 @@ import 'app_files_types.dart';
 import 'binary_files.dart';
 
 /// Web 端没有应用目录：任务与历史只在当前会话内可见，应用内下载不可用。
-class StubAppFiles implements AppFiles, BinaryAppFiles, DownloadStorage {
+class StubAppFiles
+    implements
+        AppFiles,
+        BinaryAppFiles,
+        DownloadStorage,
+        MultiFilePicker,
+        SharedFileSource {
   @override
   bool get supportsFolderPicker => false;
 
@@ -54,6 +60,12 @@ class StubAppFiles implements AppFiles, BinaryAppFiles, DownloadStorage {
 
   @override
   Future<List<int>?> pickFile() async => null;
+
+  @override
+  Future<List<PickedFile>> pickFiles() async => const [];
+
+  @override
+  Future<List<PickedFile>> takeSharedFiles() async => const [];
 
   @override
   Future<String> saveToDownloads(String sourcePath, String fileName) async =>

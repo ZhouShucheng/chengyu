@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../core/bookmarks/bookmarks.dart';
 import '../../ui/ui.dart';
+import 'bookmark_import.dart';
 import 'bookmark_store.dart';
 
 /// 书签页：文件夹导航、搜索、排序、批量管理与回收站。
@@ -389,17 +389,21 @@ class _BookmarksPageState extends State<BookmarksPage> {
         ),
         PixelSheetAction(
           icon: context.tokens.icons.fileOpen,
-          label: '选择 HTML 文件',
+          label: '选择 HTML 文件（可多选）',
           value: 'file',
         ),
       ],
     );
-    String? html;
     if (source == 'file') {
-      final bytes = await _files.pickFile();
-      if (bytes == null) return;
-      html = utf8.decode(bytes, allowMalformed: true);
-    } else if (source == 'paste') {
+      final files = await _pickImportFiles();
+      if (!mounted || files.isEmpty) return;
+      final result = importBookmarkFiles(widget.store, files);
+      if (!mounted) return;
+      await showBookmarkImportResult(context, result, anchorKey: _headerKey);
+      return;
+    }
+    String? html;
+    if (source == 'paste') {
       if (!mounted) return;
       html = await _askMultiline(
         title: '导入书签',
@@ -420,6 +424,23 @@ class _BookmarksPageState extends State<BookmarksPage> {
       '（共 ${outcome.bookmarks} 条书签 / ${outcome.folders} 个文件夹）',
       anchorKey: _headerKey,
     );
+  }
+
+  Future<List<PickedFile>> _pickImportFiles() async {
+    final files = _files;
+    if (files is MultiFilePicker) {
+      try {
+        return await (files as MultiFilePicker).pickFiles();
+      } on PickedFilesException catch (error) {
+        if (mounted) {
+          showPixelToast(context, error.message, anchorKey: _headerKey);
+        }
+        return const [];
+      }
+    }
+    final bytes = await files.pickFile();
+    if (bytes == null) return const [];
+    return [PickedFile(name: 'HTML 文件', bytes: bytes)];
   }
 
   Future<String?> _askMultiline({
@@ -915,6 +936,88 @@ class _BookmarksPageState extends State<BookmarksPage> {
       );
     }
   }
+}
+
+/// 展示一次批量导入 / 分享导入的结果。
+///
+/// 单文件成功沿用页内轻提示；多文件或存在失败文件时弹出汇总；
+/// [preferDialog] 为 true（分享导入）时无论文件数都弹窗确认结果。
+Future<void> showBookmarkImportResult(
+  BuildContext context,
+  BookmarkImportBatchResult result, {
+  GlobalKey? anchorKey,
+  bool preferDialog = false,
+}) async {
+  if (result.fileCount == 0) return;
+  if (!result.hasImported) {
+    const message = '没有找到书签，请确认是浏览器导出的 HTML';
+    if (!preferDialog && result.fileCount == 1) {
+      showPixelToast(context, message, anchorKey: anchorKey);
+      return;
+    }
+    await showPixelDialog<void>(
+      context: context,
+      title: '导入失败',
+      subtitle: message,
+      body: result.failedFiles.isEmpty
+          ? null
+          : (dialogContext) {
+              final t = dialogContext.tokens;
+              return ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final name in result.failedFiles)
+                    Padding(
+                      padding: EdgeInsets.only(bottom: t.metrics.xs),
+                      child: Text(name, style: t.type.caption),
+                    ),
+                ],
+              );
+            },
+      actions: const [PixelDialogAction<void>(label: '知道了', primary: true)],
+    );
+    return;
+  }
+  final single = result.singleOutcome;
+  if (!preferDialog &&
+      result.fileCount == 1 &&
+      !result.hasFailures &&
+      single != null) {
+    showPixelToast(
+      context,
+      '导入 ${single.added} 条，跳过重复 ${single.duplicates} 条'
+      '（共 ${single.bookmarks} 条书签 / ${single.folders} 个文件夹）',
+      anchorKey: anchorKey,
+    );
+    return;
+  }
+  await showPixelDialog<void>(
+    context: context,
+    title: '导入结果',
+    body: (dialogContext) {
+      final t = dialogContext.tokens;
+      return ListView(
+        shrinkWrap: true,
+        children: [
+          Text(
+            '共 ${result.fileCount} 个文件，新增 ${result.added} 条，跳过重复 ${result.duplicates} 条。',
+            style: t.type.body,
+          ),
+          if (result.hasFailures) ...[
+            SizedBox(height: t.metrics.md),
+            Text('未导入的文件：', style: t.type.body),
+            SizedBox(height: t.metrics.xs),
+            for (final name in result.failedFiles)
+              Padding(
+                padding: EdgeInsets.only(bottom: t.metrics.xs),
+                child: Text(name, style: t.type.caption),
+              ),
+          ],
+        ],
+      );
+    },
+    actions: const [PixelDialogAction<void>(label: '知道了', primary: true)],
+  );
 }
 
 /// 回收站：恢复、永久删除、清空；过期条目在打开时清理。

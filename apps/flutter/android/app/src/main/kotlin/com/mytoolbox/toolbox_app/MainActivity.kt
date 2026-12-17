@@ -31,6 +31,13 @@ class MainActivity : FlutterActivity() {
         notifyChannel = NotifyChannel(this).also { it.register(messenger) }
         vaultChannel = VaultChannel(this).also { it.register(messenger) }
         ffmpegChannel = FfmpegChannel(this).also { it.register(messenger) }
+        filesChannel?.acceptShareIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        filesChannel?.acceptShareIntent(intent)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

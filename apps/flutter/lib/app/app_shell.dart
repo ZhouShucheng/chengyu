@@ -7,6 +7,7 @@ import '../capabilities/files/app_files.dart';
 import '../capabilities/sync/sync.dart';
 import '../capabilities/vault/vault.dart';
 import '../ui/ui.dart';
+import '../features/bookmarks/bookmark_import.dart';
 import '../features/bookmarks/bookmark_store.dart';
 import '../features/bookmarks/bookmarks_page.dart';
 import '../features/home/home_hub.dart';
@@ -26,6 +27,7 @@ class AppShell extends StatefulWidget {
     this.initialIndex = 0,
     this.theme,
     this.motionPresets,
+    this.files,
   });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
@@ -37,12 +39,15 @@ class AppShell extends StatefulWidget {
   /// 全局动画预设由根节点注入；单独渲染时自建实例。
   final MotionPresetStore? motionPresets;
 
+  /// 文件能力由根节点注入；单独渲染或测试时替换默认原生实现。
+  final AppFiles? files;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late int _index;
   late final AppFiles _files;
   late final MediaSettingsStore _settings;
@@ -52,6 +57,8 @@ class _AppShellState extends State<AppShell>
   late final bool _ownsTheme;
   late final MotionPresetStore _motionPresets;
   late final bool _ownsMotionPresets;
+  late final Future<void> _bookmarksReady;
+  bool _drainingShared = false;
   late final HomeModuleCatalog _homeCatalog;
   late final HomeLayoutStore _homeLayout;
   late final AnimationController _drawerController;
@@ -68,7 +75,8 @@ class _AppShellState extends State<AppShell>
     _index = requested != null && requested >= 0 && requested <= 3
         ? requested
         : widget.initialIndex;
-    _files = createAppFiles();
+    WidgetsBinding.instance.addObserver(this);
+    _files = widget.files ?? createAppFiles();
     _ownsTheme = widget.theme == null;
     _theme = widget.theme ?? ThemeController(files: _files);
     if (_ownsTheme) unawaited(_theme.init());
@@ -90,7 +98,7 @@ class _AppShellState extends State<AppShell>
       sink: JsonBookmarkSink(_files),
       trashSink: JsonBookmarkTrashSink(_files),
     );
-    unawaited(_bookmarks.init());
+    _bookmarksReady = _bookmarks.init();
     _account = AccountStore(
       files: _files,
       vault: vault,
@@ -99,10 +107,45 @@ class _AppShellState extends State<AppShell>
       settings: _settings,
     );
     unawaited(_account.init());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_drainIncomingShares());
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_drainIncomingShares());
+    }
+  }
+
+  Future<void> _drainIncomingShares() async {
+    if (_drainingShared) return;
+    final source = _files;
+    if (source is! SharedFileSource) return;
+    _drainingShared = true;
+    try {
+      await _bookmarksReady;
+      if (!mounted) return;
+      final files = await (source as SharedFileSource).takeSharedFiles();
+      if (!mounted || files.isEmpty) return;
+      final result = importBookmarkFiles(_bookmarks, files);
+      if (!mounted) return;
+      _selectTab(1);
+      await showBookmarkImportResult(context, result, preferDialog: true);
+    } on PickedFilesException catch (error) {
+      if (!mounted) return;
+      showPixelToast(context, error.message);
+    } catch (_) {
+      // 分享读取失败不影响当前页面
+    } finally {
+      _drainingShared = false;
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _drawerController.dispose();
     _homeLayout.dispose();
     _settings.dispose();

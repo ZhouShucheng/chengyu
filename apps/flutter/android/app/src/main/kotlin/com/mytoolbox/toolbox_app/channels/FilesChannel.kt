@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.util.Base64
 import com.mytoolbox.toolbox_app.storage.PathPolicy
 import io.flutter.plugin.common.BinaryMessenger
@@ -28,8 +29,10 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private var channel: MethodChannel? = null
     private var pendingPick: MethodChannel.Result? = null
+    private var pendingPickFiles: MethodChannel.Result? = null
     private var pendingFolder: MethodChannel.Result? = null
     private val pendingStorageResults = ArrayList<MethodChannel.Result>()
+    private val pendingSharedUris = ArrayList<Uri>()
 
     fun register(messenger: BinaryMessenger) {
         channel = MethodChannel(messenger, CHANNEL).also {
@@ -51,6 +54,8 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
             METHOD_SAVE_TO_DOWNLOADS -> saveToDownloads(call, result)
             METHOD_SAVE_FOLDER_TO_DOWNLOADS -> saveFolderToDownloads(call, result)
             METHOD_PICK_FILE -> pickFile(result)
+            METHOD_PICK_FILES -> pickFiles(result)
+            METHOD_TAKE_SHARED_FILES -> takeSharedFiles(result)
             else -> result.notImplemented()
         }
     }
@@ -304,7 +309,7 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
     }
 
     private fun pickFile(result: MethodChannel.Result) {
-        if (pendingPick != null) {
+        if (pendingPick != null || pendingPickFiles != null) {
             result.error("BUSY", "已经有文件选择窗口", null)
             return
         }
@@ -321,6 +326,70 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
         }
     }
 
+    private fun pickFiles(result: MethodChannel.Result) {
+        if (pendingPick != null || pendingPickFiles != null) {
+            result.error("BUSY", "已经有文件选择窗口", null)
+            return
+        }
+        pendingPickFiles = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        try {
+            activity.startActivityForResult(intent, REQUEST_PICK_FILES)
+        } catch (error: Exception) {
+            pendingPickFiles = null
+            result.error("PICK_FAILED", error.message ?: "无法打开文件选择器", null)
+        }
+    }
+
+    fun acceptShareIntent(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+        for (uri in extractSharedUris(intent)) {
+            if (uri.scheme == "content") pendingSharedUris.add(uri)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractSharedUris(intent: Intent): List<Uri> {
+        val uris = LinkedHashSet<Uri>()
+        val clip = intent.clipData
+        if (clip != null) {
+            for (index in 0 until clip.itemCount) {
+                clip.getItemAt(index).uri?.let { uris.add(it) }
+            }
+        }
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            val list = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+            if (list != null) uris.addAll(list.filterNotNull())
+        } else {
+            val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            if (uri != null) uris.add(uri)
+        }
+        return uris.toList()
+    }
+
+    private fun takeSharedFiles(result: MethodChannel.Result) {
+        if (pendingSharedUris.isEmpty()) {
+            result.success(emptyList<Map<String, Any>>())
+            return
+        }
+        val uris = pendingSharedUris.toList()
+        pendingSharedUris.clear()
+        if (uris.size > MAX_BATCH_FILES) {
+            result.error("TOO_MANY_FILES", "一次最多导入 $MAX_BATCH_FILES 个文件", null)
+            return
+        }
+        executor.execute {
+            val payload = readFileEntries(uris)
+            activity.runOnUiThread { result.success(payload) }
+        }
+    }
+
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         when (requestCode) {
             REQUEST_PICK_FOLDER -> {
@@ -329,6 +398,10 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
             }
             REQUEST_PICK_FILE -> {
                 handlePickFileResult(resultCode, data)
+                return true
+            }
+            REQUEST_PICK_FILES -> {
+                handlePickFilesResult(resultCode, data)
                 return true
             }
             else -> return false
@@ -394,7 +467,98 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
         }
     }
 
-    private fun readUri(uri: Uri): ByteArray {
+    private fun extractSelectedUris(data: Intent?): List<Uri> {
+        if (data == null) return emptyList()
+        val uris = LinkedHashSet<Uri>()
+        val clip = data.clipData
+        if (clip != null) {
+            for (index in 0 until clip.itemCount) {
+                clip.getItemAt(index).uri?.let { uris.add(it) }
+            }
+        }
+        if (uris.isEmpty()) data.data?.let { uris.add(it) }
+        return uris.toList()
+    }
+
+    private fun handlePickFilesResult(resultCode: Int, data: Intent?) {
+        val result = pendingPickFiles
+        pendingPickFiles = null
+        if (result == null) return
+        val uris = extractSelectedUris(data)
+        if (resultCode != Activity.RESULT_OK || uris.isEmpty()) {
+            result.success(emptyList<Map<String, Any>>())
+            return
+        }
+        if (uris.size > MAX_BATCH_FILES) {
+            result.error("TOO_MANY_FILES", "一次最多选择 $MAX_BATCH_FILES 个文件", null)
+            return
+        }
+        executor.execute {
+            val payload = readFileEntries(uris)
+            activity.runOnUiThread { result.success(payload) }
+        }
+    }
+
+    private fun readFileEntries(uris: List<Uri>): List<Map<String, Any>> {
+        val entries = ArrayList<Map<String, Any>>(uris.size)
+        var totalBytes = 0
+        for (uri in uris) {
+            val name = displayName(uri)
+            val remaining = MAX_BATCH_BYTES - totalBytes
+            if (remaining <= 0) {
+                entries.add(errorFileEntry(name, "批量文件合计超过 $MAX_BATCH_MB MB"))
+                continue
+            }
+            val limit = minOf(MAX_BATCH_BYTES, remaining)
+            val tooLarge = if (remaining < MAX_BATCH_BYTES) {
+                "批量文件合计超过 $MAX_BATCH_MB MB"
+            } else {
+                "文件超过 $MAX_BATCH_MB MB"
+            }
+            try {
+                val bytes = readUri(uri, limit, tooLarge)
+                totalBytes += bytes.size
+                entries.add(
+                    mapOf(
+                        "name" to name,
+                        "data" to Base64.encodeToString(bytes, Base64.NO_WRAP),
+                    ),
+                )
+            } catch (error: Exception) {
+                entries.add(errorFileEntry(name, error.message ?: "读取文件失败"))
+            }
+        }
+        return entries
+    }
+
+    private fun errorFileEntry(name: String, message: String): Map<String, Any> =
+        mapOf("name" to name, "error" to message)
+
+    private fun displayName(uri: Uri): String {
+        val queried = try {
+            activity.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+        val raw = queried?.trim()?.takeIf { it.isNotEmpty() }
+            ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
+            ?: "书签文件"
+        return raw.take(120)
+    }
+
+    private fun readUri(
+        uri: Uri,
+        maxBytes: Int = MAX_PICK_BYTES,
+        tooLargeMessage: String = "文件超过 $MAX_PICK_MB MB",
+    ): ByteArray {
         val input = activity.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("无法打开文件")
         input.use { stream ->
@@ -405,8 +569,8 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
                 val read = stream.read(chunk)
                 if (read < 0) break
                 total += read
-                if (total > MAX_PICK_BYTES) {
-                    throw IllegalStateException("文件超过 32 MB")
+                if (total > maxBytes) {
+                    throw IllegalStateException(tooLargeMessage)
                 }
                 buffer.write(chunk, 0, read)
             }
@@ -423,6 +587,8 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
         const val METHOD_SAVE_TO_DOWNLOADS = "saveToDownloads"
         const val METHOD_SAVE_FOLDER_TO_DOWNLOADS = "saveFolderToDownloads"
         const val METHOD_PICK_FILE = "pickFile"
+        const val METHOD_PICK_FILES = "pickFiles"
+        const val METHOD_TAKE_SHARED_FILES = "takeSharedFiles"
 
         const val ARG_PATH = "path"
         const val ARG_FILE_NAME = "fileName"
@@ -433,6 +599,11 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
         private const val REQUEST_PICK_FILE = 401
         private const val REQUEST_LEGACY_STORAGE = 402
         private const val REQUEST_PICK_FOLDER = 403
-        private const val MAX_PICK_BYTES = 32 * 1024 * 1024
+        private const val REQUEST_PICK_FILES = 404
+        private const val MAX_PICK_MB = 32
+        private const val MAX_PICK_BYTES = MAX_PICK_MB * 1024 * 1024
+        private const val MAX_BATCH_FILES = 20
+        private const val MAX_BATCH_MB = 16
+        private const val MAX_BATCH_BYTES = MAX_BATCH_MB * 1024 * 1024
     }
 }

@@ -22,7 +22,7 @@ Android 的 Phase 2–4 能力已落地；iOS / Web 的「计划」项按 Phase 
 | 通知            | 已实现：前台服务 + 进度 / 完成                      | 计划                               | 不支持                    | 无通知，界面内提示             |
 | 凭据            | 已实现：AndroidKeyStore AES-GCM                     | 计划：Keychain                     | 不提供                    | 提示「凭据仅本机保存」         |
 | 本地 SQLite     | 已实现：sqflite（系统 SQLite），历史库 `toolbox.db` | 计划：sqflite                      | 不提供                    | 历史退回 JSON 存储 / 空列表    |
-| 文件选择        | 已实现：SAF（`ACTION_OPEN_DOCUMENT` / 文件夹选择）  | 计划：UIDocumentPicker             | 计划：`<input type=file>` | 取消时返回 null                |
+| 文件选择        | 已实现：SAF（单选 / 多选 / 文件夹）+ HTML 分享目标  | 计划：UIDocumentPicker             | 计划：`<input type=file>` | 取消时返回空                   |
 | 账号 / 同步     | 已实现：Bearer + 书签 / Cookie                      | 计划：Bearer                       | 计划：同源 Cookie         | Web 同步在 Phase 7             |
 | 主题包字体      | 主题色板 + 系统 / 内置像素字体                      | 计划                               | 计划                      | 会话内有效                     |
 | 剪贴板          | 已实现                                              | 计划                               | 计划：Clipboard API       | 无                             |
@@ -106,6 +106,20 @@ abstract interface class AppFiles {
   Future<void> deleteDir(String path);
 }
 
+class PickedFile {
+  final String name;
+  final List<int>? bytes;
+  final String? error;
+}
+
+abstract interface class MultiFilePicker {
+  Future<List<PickedFile>> pickFiles();
+}
+
+abstract interface class SharedFileSource {
+  Future<List<PickedFile>> takeSharedFiles();
+}
+
 abstract interface class SqlExecutor {
   Future<void> execute(String sql, [List<Object?> arguments = const []]);
   Future<List<Map<String, Object?>>> query(
@@ -146,7 +160,7 @@ abstract interface class ParseStateStore {
 
 `CoverProbe` 在解析完成后异步读封面开头 64 KB：总大小来自 `Content-Range` / `Content-Length`，宽高从 JPEG / PNG / GIF / WebP 文件头解析；失败返回 null，界面只显示已有字段。Web 端图片没有 CORS，使用 stub 不探测。
 
-`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与通用 `createZip`。`LocalDatabase` 是本地 SQLite 能力：Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/toolbox.db`，功能层只写 SQL 并自行用 `PRAGMA user_version` 做迁移；Web 工厂返回 null，解析 / 下载历史退回 JSON sink，设置 / 主题 / 书签 / 账号 / 未完成任务仍用 JSON 文件。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `工具箱`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。可选的 `FolderDownloadStorage.publishFolder` 把多个成品放进 `<folder>/<同名文件夹>/`（Android 直写移动，失败或私有工作区时由 `saveFolderToDownloads` 走 MediaStore 回退），不支持的能力层可退回逐个 `publish`。Web 没有应用目录，`prepareWorkspace` 返回 null。
+`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与通用 `createZip`。可选能力 `MultiFilePicker` 让系统文件选择器一次返回多个文件，`SharedFileSource` 消费其他 App 分享进来的 HTML 文件（Android 由 `MainActivity` 接收 `SEND` / `SEND_MULTIPLE`，按次消费不落盘）；两者都返回带文件名与读取错误的 `PickedFile`，不支持时分别退回 `pickFile` / 空列表。`LocalDatabase` 是本地 SQLite 能力：Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/toolbox.db`，功能层只写 SQL 并自行用 `PRAGMA user_version` 做迁移；Web 工厂返回 null，解析 / 下载历史退回 JSON sink，设置 / 主题 / 书签 / 账号 / 未完成任务仍用 JSON 文件。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `工具箱`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。可选的 `FolderDownloadStorage.publishFolder` 把多个成品放进 `<folder>/<同名文件夹>/`（Android 直写移动，失败或私有工作区时由 `saveFolderToDownloads` 走 MediaStore 回退），不支持的能力层可退回逐个 `publish`。Web 没有应用目录，`prepareWorkspace` 返回 null。
 
 ## 3. 降级规则
 
@@ -182,6 +196,7 @@ if (!capabilities.downloader.background) {
 | 通知     | `POST_NOTIFICATIONS`（13+）                                                                                                                      | 请求授权       |
 | 前台服务 | `FOREGROUND_SERVICE_DATA_SYNC`                                                                                                                   | 不需要         |
 | 保存文件 | Android 11+ 不需要；Android 10 首次下载时申请 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=29`）；选择下载文件夹走系统选择器，仅支持 Download 内目录 | 不需要（分享） |
+| 分享导入 | 不新增权限：`text/html` / `application/xhtml+xml` 的 `SEND` / `SEND_MULTIPLE` 只接收 `content://` 临时授权 URI                                   | 不需要         |
 
 权限申请只在**用户触发对应动作**时发起，不在启动时批量弹窗。
 
@@ -210,13 +225,15 @@ iOS 尚未实现真实存储；`test/support/fake_ios_files.dart` 用 App Docume
 
 ### `toolbox/files`
 
-| 方法                           | 参数                                                  | 返回                                                        | 错误码                                      |
-| ------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------- |
-| `publicDownloadsDir`           | 无                                                    | `String`：公共 Download 绝对路径                            | 无                                          |
-| `requestPublicDownloadsAccess` | 无                                                    | `bool`：是否已获得直写权限                                  | 无（内部异常按失败处理；Android 10 弹权限） |
-| `pickDownloadFolder`           | 无                                                    | `String?`：相对 Download 文件夹（`""` 为根）；取消 `null`   | `BUSY`、`PICK_FAILED`、`UNSUPPORTED_DIR`    |
-| `saveToDownloads`              | `path: String`、`fileName: String`、`folder?: String` | `String`：保存后的展示路径（如 `Download/<folder>/<name>`） | `BAD_ARGS`、`SAVE_FAILED`                   |
-| `pickFile`                     | 无                                                    | `String?`：Base64 文件内容；取消 `null`；上限 32 MB         | `BUSY`、`PICK_FAILED`                       |
+| 方法                           | 参数                                                  | 返回                                                                                | 错误码                                      |
+| ------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------- |
+| `publicDownloadsDir`           | 无                                                    | `String`：公共 Download 绝对路径                                                    | 无                                          |
+| `requestPublicDownloadsAccess` | 无                                                    | `bool`：是否已获得直写权限                                                          | 无（内部异常按失败处理；Android 10 弹权限） |
+| `pickDownloadFolder`           | 无                                                    | `String?`：相对 Download 文件夹（`""` 为根）；取消 `null`                           | `BUSY`、`PICK_FAILED`、`UNSUPPORTED_DIR`    |
+| `saveToDownloads`              | `path: String`、`fileName: String`、`folder?: String` | `String`：保存后的展示路径（如 `Download/<folder>/<name>`）                         | `BAD_ARGS`、`SAVE_FAILED`                   |
+| `pickFile`                     | 无                                                    | `String?`：Base64 文件内容；取消 `null`；上限 32 MB                                 | `BUSY`、`PICK_FAILED`                       |
+| `pickFiles`                    | 无                                                    | `List<Map>`：`{name, data(Base64) / error}`；取消空列表；最多 20 个、批量合计 16 MB | `BUSY`、`PICK_FAILED`、`TOO_MANY_FILES`     |
+| `takeSharedFiles`              | 无                                                    | 同 `pickFiles`；只返回并清空尚未消费的分享 `content://` URI                         | `TOO_MANY_FILES`（超过 20 个时整批拒绝）    |
 
 ### `toolbox/notify`
 

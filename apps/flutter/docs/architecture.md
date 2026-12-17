@@ -250,6 +250,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 
 - 书签纯函数在 `lib/core/bookmarks/`：树模型、Netscape HTML 导入导出、搜索、排序与显式顺序、合并去重
 - `BookmarkStore` 负责落盘、回收站与批量操作；页面只读 `orderedChildren`，拖拽排序写回当前排序模式
+- 书签导入：`bookmark_import.dart` 逐个汇总多文件 / 分享 HTML（跨文件继续去重，单个失败不影响其他文件）；`AppShell` 在书签数据加载后与 App 回到前台时消费 `SharedFileSource` 的待处理分享，切到书签页并显示结果
 - JSON 纯函数在 `lib/core/json/`：自己的扫描器给出行列号，格式化 / 压缩 / 深度排序；草稿由页面防抖写入本机
 - 主题：`ThemePalette`（色板 + 尺寸 / 圆角 / 动效 / 图标映射 + `mode` 日夜分类）→
   `buildTokens`；页面与组件仍只读 `ThemeTokens`；主题包资源在 `ThemeResources`，
