@@ -103,6 +103,8 @@ Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B
 
 解析页不再「解析即下载」：
 
+解析页作为首页模块时列表顶部使用 `sm` 内边距，提示行紧贴模块标题栏；解析进行中先显示通用结果卡轮廓（封面占位块、标题 / 作者占位条与底部操作行，不展示平台细节），轮廓按 `PixelSkeleton` 轻微呼吸并遵循减少动画。解析成功后轮廓替换为正式结果卡，结果卡出现按特殊位置动画 `parseResult` 播放；失败或取消则移除轮廓。
+
 1. `ParseSession` 只负责 `输入 → MediaPlan`，结果展示标题、作者、封面、类型、资源列表
 2. 用户在结果卡片里选择视频 / 图片（单选、多选）/ 音频 / 封面
 3. 下载项每项一行（`视频 · 1080p · 4.8 MB`、`封面 · 1696×2560 · 600 KB`）；B 站渐进式用 `durl.size`、DASH 用 `timelength × bandwidth` 计算视频 / 音频体积；「已选 n 项 / 全选 / 开始下载」在第一个下载项之前
@@ -133,7 +135,7 @@ Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B
   `motion` / `icons` / `homeShapes`），内置主题与 `.tooltheme` 都只是它的值；主题包资源
   （字体 / 背景 / 预览图 / 图标位图）由 `ThemeResources` 承载
 - `lib/ui/primitives/` 是原子组件：面板、按钮、输入、复选框、缩略图、进度条、图标按钮、
-  三横线菜单按钮
+  骨架占位、三横线菜单按钮
 - `lib/ui/components/` 是组合组件：页面骨架、页头、列表行、空状态、提示卡、对话框、
   底部动作表、标签栏、顶部模块标题栏、侧边栏、首页磁贴
 - `lib/ui/slots/` 定义 `AppSlot` / `AppUiSlots`；`lib/ui/ui.dart` 是功能层的唯一入口

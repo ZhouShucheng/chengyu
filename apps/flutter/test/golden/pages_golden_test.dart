@@ -12,6 +12,7 @@ import 'package:toolbox_app/core/media/cancel.dart';
 import 'package:toolbox_app/core/media/plan.dart';
 import 'package:toolbox_app/features/media/parse_history_page.dart';
 import 'package:toolbox_app/features/media/media_result_card.dart';
+import 'package:toolbox_app/features/media/media_result_skeleton.dart';
 import 'package:toolbox_app/features/media/parse_session.dart';
 import 'package:toolbox_app/features/media/task.dart';
 import 'package:toolbox_app/features/media/tasks_page.dart';
@@ -254,6 +255,22 @@ void main() {
     await expectLater(
       find.byType(MediaResultCard),
       matchesGoldenFile('goldens/media_result_images.png'),
+    );
+  });
+
+  testWidgets('解析结果轮廓', (tester) async {
+    await renderPage(
+      tester,
+      const Scaffold(
+        body: SingleChildScrollView(
+          padding: EdgeInsets.all(16),
+          child: MediaResultSkeleton(),
+        ),
+      ),
+    );
+    await expectLater(
+      find.byType(MediaResultSkeleton),
+      matchesGoldenFile('goldens/media_result_skeleton.png'),
     );
   });
 

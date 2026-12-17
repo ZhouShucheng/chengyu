@@ -161,6 +161,7 @@ PixelIcon(t.icons.check, size: t.metrics.iconSmall, color: t.colors.onAccent),
 | 元素级 CSS / 样式注入           | 永久禁止                                                                                                                          |
 | 布局结构                        | 永久禁止由主题改变                                                                                                                |
 | 首页磁贴排列 / 尺寸与编辑入口   | 用户在本机首页编辑态调整，顺序 / 尺寸 / 编辑入口保存到 `<support>/home-layout.json`；主题只提供可用形状集合与样式 token           |
+| 骨架屏呼吸节奏                  | 解析中轮廓卡使用 `PixelSkeleton`，读取 `motion.slow` 与 `disabledOpacity` 并遵循全局减少动画；节奏不进入事件配方或自定义预设      |
 | 效果库之外的新动画类型          | 只能在 `lib/ui/motion/effects/` 发版实现并登记效果词表，再加入事件白名单；主题只能选用与调参                                      |
 | 语义事件关闭动画 / 白名单外效果 | 页面 / 弹窗 / 浮层 / 动作表 / 列表增删 / 内容替换 / 提交结果 / 进度 / 按压 / 拖拽写 `none` 被拒；写事件白名单外效果被拒并回落默认 |
 | 框架内建交互物理                | 滚动物理、拖拽手势位移保持 Flutter 结构；视觉抬起 / 进度填充等自定义部分走事件配方与白名单                                        |

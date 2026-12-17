@@ -12,6 +12,7 @@ import '../../ui/ui.dart';
 import 'history_storage.dart';
 import 'media_format.dart';
 import 'media_result_card.dart';
+import 'media_result_skeleton.dart';
 import 'parse_history_page.dart';
 import 'parse_session.dart';
 import 'task_sink.dart';
@@ -22,10 +23,13 @@ import '../settings/media_settings.dart';
 
 /// 解析页：先解析出作品信息，再由用户选择要下载的资源。
 class MediaPage extends StatefulWidget {
-  const MediaPage({super.key, this.settings});
+  const MediaPage({super.key, this.settings, this.engine});
 
   /// 由 AppShell 注入，设置页与解析页共享同一份解析设置。
   final MediaSettingsStore? settings;
+
+  /// 可注入解析引擎（测试 / 嵌入）；为空时使用设备本地 Dart 解析器。
+  final ParseEngine? engine;
 
   @override
   State<MediaPage> createState() => _MediaPageState();
@@ -63,9 +67,9 @@ class _MediaPageState extends State<MediaPage> {
           vault: createCredentialVault(),
         );
     if (_ownsSettings) unawaited(_settings.init());
-    _engine = createParseEngine(
-      hostProvider: () => _settings.settings.hostConfig(),
-    );
+    _engine =
+        widget.engine ??
+        createParseEngine(hostProvider: () => _settings.settings.hostConfig());
     final history = createMediaHistorySinks(_files);
     _parseHistory = ParseHistoryStore(history.parse)..init();
     _tasks = MediaTaskStore(
@@ -242,7 +246,7 @@ class _MediaPageState extends State<MediaPage> {
     final t = context.tokens;
     _tasks.notificationColor = t.colors.accent.toARGB32();
     return ListView(
-      padding: t.metrics.pagePadding,
+      padding: t.metrics.pagePadding.copyWith(top: t.metrics.sm),
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,6 +315,17 @@ class _MediaPageState extends State<MediaPage> {
             ],
           ),
         ),
+        if (_session.phase == ParsePhase.parsing) ...[
+          SizedBox(height: t.metrics.lg),
+          MotionReplay(
+            event: MotionEvent.contentSwap,
+            trigger: _session.phase,
+            playOnMount: true,
+            child: const MediaResultSkeleton(
+              key: ValueKey('media-result-skeleton'),
+            ),
+          ),
+        ],
         if (_session.phase == ParsePhase.failed) ...[
           SizedBox(height: t.metrics.lg),
           PixelMessageCard(
@@ -323,29 +338,35 @@ class _MediaPageState extends State<MediaPage> {
         ],
         if (_session.plan != null) ...[
           SizedBox(height: t.metrics.lg),
-          KeyedSubtree(
-            key: _resultKey,
-            child: MediaResultCard(
-              plan: _session.plan!,
-              coverInfo: _session.coverInfo,
-              audioExtraction: _tasks.runner.supportsAudioExtraction,
-              selected: _selected,
-              coverSelected: _coverSelected,
-              submitted: _submitted,
-              onToggle: _toggle,
-              onCoverChanged: (value) => setState(() {
-                _coverSelected = value;
-                _submitted = false;
-              }),
-              onSelectAllImages: _selectAllImages,
-              onToggleAll: (value) => _toggleAll(
-                _session.plan!,
-                value,
-                _tasks.runner.supportsAudioExtraction,
+          MotionReplay(
+            event: MotionEvent.contentSwap,
+            clipOperation: MotionOperation.parseResult,
+            trigger: _session.plan,
+            playOnMount: true,
+            child: KeyedSubtree(
+              key: _resultKey,
+              child: MediaResultCard(
+                plan: _session.plan!,
+                coverInfo: _session.coverInfo,
+                audioExtraction: _tasks.runner.supportsAudioExtraction,
+                selected: _selected,
+                coverSelected: _coverSelected,
+                submitted: _submitted,
+                onToggle: _toggle,
+                onCoverChanged: (value) => setState(() {
+                  _coverSelected = value;
+                  _submitted = false;
+                }),
+                onSelectAllImages: _selectAllImages,
+                onToggleAll: (value) => _toggleAll(
+                  _session.plan!,
+                  value,
+                  _tasks.runner.supportsAudioExtraction,
+                ),
+                onDownload: _download,
+                onOpenTasks: _openTasks,
+                onDownloadCover: (_) => _downloadCover(),
               ),
-              onDownload: _download,
-              onOpenTasks: _openTasks,
-              onDownloadCover: (_) => _downloadCover(),
             ),
           ),
         ],

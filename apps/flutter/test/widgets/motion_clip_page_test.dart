@@ -119,6 +119,7 @@ void main() {
     expect(current('homeCardOpen.parse'), '打开页面 · 当前：跟随默认（弹起缩放）');
     expect(current('homeCardOpen.music'), '打开页面 · 当前：跟随默认（弹起缩放）');
     expect(current('drawerToggle'), '打开 / 关闭 · 当前：三线收拢成 X');
+    expect(current('parseResult'), '出现 · 当前：上浮显现');
     expect(current('parse.submit'), '按钮按下 · 当前：跟随默认');
     expect(current('any.button'), '按钮按下 · 当前：跟随默认');
     expect(headerAction('新建拼装'), findsNothing);
@@ -138,6 +139,11 @@ void main() {
       find.byKey(const ValueKey('motion-target-row-drawerToggle')),
     );
     expect(find.textContaining('三线收拢成 X · 侧边栏开关'), findsWidgets);
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-target-row-parseResult')),
+    );
+    expect(find.textContaining('上浮显现 · 结果卡出现'), findsWidgets);
     expect(tester.takeException(), isNull);
     expect(store.presets, isEmpty);
     store.dispose();
@@ -247,6 +253,61 @@ void main() {
       'parse.submit': 'builtin-control-squish',
     });
     reloaded.dispose();
+    store.dispose();
+  });
+
+  testWidgets('解析结果卡片可在特殊位置选择两套内置出现动画并保存', (tester) async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    await store.createCopy(
+      name: '结果卡方案',
+      themeMotion: const DeepseekLightTheme().tokens.motion,
+    );
+    await pumpPresetPage(tester, store: store);
+    await tester.tap(headerAction('特殊位置动画'));
+    await tester.pumpAndSettle();
+
+    String current() => tester
+        .widget<PixelListRow>(
+          find.byKey(const ValueKey('motion-target-row-parseResult')),
+        )
+        .subtitle!;
+    expect(current(), '出现 · 当前：上浮显现');
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-target-select-parseResult')),
+    );
+    expect(
+      find.byKey(
+        const ValueKey('motion-target-parseResult-builtin-result-rise'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('motion-target-parseResult-builtin-result-pop'),
+      ),
+      findsOneWidget,
+    );
+    await tapVisible(
+      tester,
+      find.byKey(
+        const ValueKey('motion-target-parseResult-builtin-result-pop'),
+      ),
+    );
+    expect(current(), '出现 · 当前：弹入显现');
+    expect(find.textContaining('弹入显现 · 结果卡出现'), findsWidgets);
+    await dismissTargetPopover(tester, 'parseResult');
+
+    await tester.tap(headerAction('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(store.activePreset!.assignments, {
+      'parseResult': 'builtin-result-pop',
+    });
     store.dispose();
   });
 

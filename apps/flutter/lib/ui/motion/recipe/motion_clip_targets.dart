@@ -16,6 +16,13 @@ enum MotionOperation {
     MotionClipScope.drawer,
     MotionEvent.drawerOpen,
     'builtin-drawer-fold-x',
+  ),
+  parseResult(
+    'parseResult',
+    '解析结果卡片',
+    MotionClipScope.resultCard,
+    MotionEvent.contentSwap,
+    'builtin-result-rise',
   );
 
   const MotionOperation(
@@ -141,6 +148,14 @@ final List<MotionApplicationTarget> motionApplicationTargets =
         scope: MotionClipScope.drawer,
         storage: MotionTargetStorage.assignments,
         fallbackOperation: MotionOperation.drawerToggle,
+      ),
+      const MotionApplicationTarget(
+        key: 'parseResult',
+        label: '解析结果卡片',
+        roleLabel: '出现',
+        scope: MotionClipScope.resultCard,
+        storage: MotionTargetStorage.assignments,
+        fallbackOperation: MotionOperation.parseResult,
       ),
       const MotionApplicationTarget(
         key: 'parse.submit',

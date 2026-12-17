@@ -182,7 +182,11 @@ Widget _clipPreviewCard(ThemeTokens t, MotionClip clip) {
     child: PixelListRow(
       icon: t.icons.animation,
       iconColor: t.colors.accent,
-      title: clip.scope == MotionClipScope.control ? '示例按钮' : '示例条目',
+      title: switch (clip.scope) {
+        MotionClipScope.control => '示例按钮',
+        MotionClipScope.resultCard => '示例结果卡',
+        _ => '示例条目',
+      },
       subtitle: motionClipSummary(clip, t.motion),
     ),
   );
@@ -270,7 +274,12 @@ Widget buildMotionClipPreviewStage(
   }
 
   if (!active) {
-    return stageAt(clip.scope == MotionClipScope.cardOpen ? 1.0 : 0.0);
+    return stageAt(
+      clip.scope == MotionClipScope.cardOpen ||
+              clip.scope == MotionClipScope.resultCard
+          ? 1.0
+          : 0.0,
+    );
   }
   return AnimatedBuilder(
     animation: animation,

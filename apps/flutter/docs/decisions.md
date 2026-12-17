@@ -645,3 +645,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 同步更新布局 / 首页交互 / 设置页测试、`home.png` / `home_edit.png` / `settings.png` / 侧边栏 golden 与文档
 
 **后果**：编辑按钮融入页面底纹；首页入口可按习惯组合且始终至少可用一种；默认保持仅显示图标，下拉与长按需要用户到设置页开启；无需新增依赖。
+
+## ADR-0043 解析页提示上移、轮廓卡与解析结果卡片特殊位置动画
+
+**背景**：解析页顶部沿用整页顶部内边距，提示行与模块标题栏间距偏大；点击解析后结果区空白，只有按钮文案变化，等待反馈不足；解析结果卡片出现缺少动画，也没有纳入「特殊位置动画」。
+
+**决定**：
+
+- 解析页列表顶部内边距从 `pagePadding.top` 收到 `sm`，左右 / 底部不变
+- 新增 `PixelSkeleton` / `PixelSkeletonBlock` 设计系统原子组件：占位块使用 `sunk` 底色与 `frame` 细描边，按 `motion.slow` 与 `disabledOpacity` 呼吸；用户 / 系统减少动画时保持静态
+- `ParsePhase.parsing` 时在输入面板下方显示 `MediaResultSkeleton`（通用结果卡轮廓，不展示平台细节、不可交互）；解析成功替换为正式 `MediaResultCard` 并按结果卡特殊位置动画出现，失败 / 取消移除轮廓
+- `MotionClipScope` 新增 `resultCard`「结果卡出现」，`MotionOperation` 新增 `parseResult`「解析结果卡片」（应用位置写入 `assignments.parseResult`）；未显式选择时固定回落默认内置成品 `builtin-result-rise`「上浮显现」（`slideFade`），提供第二套内置成品 `builtin-result-pop`「弹入显现」（`scaleFade`），可在自定义预设的特殊位置动画里选择，也支持主题 / 预设自定义成品
+- 轮廓出现与结果替换仍复用 `contentSwap` 事件；解析结果卡片出现由 `MotionReplay(clipOperation: MotionOperation.parseResult)` 播放，遵守主题 / 预设配方与减少动画开关
+- 同步更新解析页 / 首页动画交互测试、`media.png`、解析结果轮廓与特殊位置动画页 golden 与文档
+
+**后果**：解析页提示更紧凑，等待解析时有即时轮廓反馈且结果卡可配置两套内置出现动画；骨架呼吸不进入 26 个事件词表与自定义预设，减少动画时静态展示。

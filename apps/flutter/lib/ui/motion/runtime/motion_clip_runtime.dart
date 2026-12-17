@@ -86,6 +86,7 @@ MotionRecipe motionClipLayerRecipe(
     MotionClipScope.control => MotionEvent.buttonPress,
     MotionClipScope.cardOpen => MotionEvent.homeCardOpen,
     MotionClipScope.drawer => MotionEvent.drawerOpen,
+    MotionClipScope.resultCard => MotionEvent.contentSwap,
   };
   return MotionRecipe(
     event: event ?? fallbackEvent,
@@ -105,6 +106,7 @@ double motionClipProgress(MotionClip clip, AppMotion base, double raw) {
       MotionClipScope.control => MotionEvent.buttonPress,
       MotionClipScope.cardOpen => MotionEvent.homeCardOpen,
       MotionClipScope.drawer => MotionEvent.drawerOpen,
+      MotionClipScope.resultCard => MotionEvent.contentSwap,
     },
     effect: clip.layers.first.effect,
     tier: clip.tier,
@@ -280,6 +282,13 @@ MotionClip effectiveOperationClipFromConfig(
   required List<MotionClip> customClips,
   required Map<String, String> assignments,
 }) {
+  if (operation.scope == MotionClipScope.resultCard) {
+    final clipId = assignments[operation.key] ?? operation.defaultClipId;
+    for (final clip in [...customClips, ...base.clips, ...builtinMotionClips]) {
+      if (clip.id == clipId && clip.scope == operation.scope) return clip;
+    }
+    return builtinMotionClipById(operation.defaultClipId)!;
+  }
   final clipId = assignments[operation.key];
   if (clipId != null) {
     for (final clip in [...customClips, ...base.clips, ...builtinMotionClips]) {
@@ -301,6 +310,16 @@ MotionClip effectiveOperationClip(
   List<MotionClip>? customClips,
   Map<String, String>? assignments,
 }) {
+  if (operation.scope == MotionClipScope.resultCard) {
+    final explicit = explicitOperationClip(
+      context,
+      operation,
+      customClips: customClips,
+      assignments: assignments,
+    );
+    if (explicit != null) return explicit;
+    return builtinMotionClipById(operation.defaultClipId)!;
+  }
   final base = context.tokens.motion;
   final preset = MotionScope.maybeOf(context)?.preset;
   if (customClips != null) {

@@ -9,12 +9,15 @@ void main() {
   const theme = DeepseekLightTheme();
   final base = theme.tokens.motion;
 
-  test('内置动画成品覆盖两个操作和控件', () {
+  test('内置动画成品覆盖操作、结果卡与控件', () {
     final enter = builtinMotionClips
         .where((clip) => clip.scope == MotionClipScope.cardOpen)
         .toList();
     final drawer = builtinMotionClips
         .where((clip) => clip.scope == MotionClipScope.drawer)
+        .toList();
+    final result = builtinMotionClips
+        .where((clip) => clip.scope == MotionClipScope.resultCard)
         .toList();
     expect(enter.map((clip) => clip.id), [
       'builtin-enter-pop',
@@ -32,6 +35,20 @@ void main() {
       MotionMenuMorph.foldX,
       MotionMenuMorph.staggerFold,
     ]);
+    expect(result.map((clip) => clip.id), [
+      'builtin-result-rise',
+      'builtin-result-pop',
+    ]);
+    expect(result.map((clip) => clip.name), ['上浮显现', '弹入显现']);
+    expect(result.map((clip) => clip.scope.label), ['结果卡出现', '结果卡出现']);
+    expect(result.map((clip) => clip.layers.single.effect), [
+      MotionEffectKind.slideFade,
+      MotionEffectKind.scaleFade,
+    ]);
+    for (final clip in result) {
+      expect(clip.cardLayers, isEmpty);
+      expect(clip.menuMorph, isNull);
+    }
     expect(
       builtinMotionClips
           .where((clip) => clip.scope == MotionClipScope.control)
@@ -172,6 +189,28 @@ void main() {
       MotionEffectKind.press,
       MotionEffectKind.squish,
     ]);
+
+    final result = MotionClip.fromJson({
+      'id': 'result',
+      'name': '结果卡',
+      'scope': 'resultCard',
+      'cardLayers': [
+        {'effect': 'press'},
+      ],
+      'layers': [
+        {'effect': 'slideFade'},
+        {'effect': 'scaleFade'},
+        {'effect': 'fade'},
+        {'effect': 'sizeFade'},
+        {'effect': 'dissolve'},
+      ],
+    })!;
+    expect(result.scope, MotionClipScope.resultCard);
+    expect(result.cardLayers, isEmpty);
+    expect(result.menuMorph, isNull);
+    expect(result.layers.length, maxMotionClipLayers);
+    expect(result.toJson()['scope'], 'resultCard');
+    expect(result.toJson().containsKey('cardLayers'), isFalse);
 
     final materialized =
         const MotionClip(

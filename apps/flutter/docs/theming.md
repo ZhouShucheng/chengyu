@@ -170,6 +170,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | `PixelListRow` / `PixelListTile`                         | 列表行骨架与面板内分隔行                                     |
 | `PixelNavRow`                                            | 设置 / 工具页的标题导航行（可强调图标 + 标题 + 右箭头）      |
 | `PixelThumb` / `PixelImage`                              | 网络缩略图与图片（占位 / 失败 / 解码宽度）                   |
+| `PixelSkeleton` / `PixelSkeletonBlock`                   | 呼吸骨架容器与占位块（读主题色 / 动效，遵循减少动画）        |
 | `PixelSelectableTile`                                    | 可选中的方形瓦片（图片网格）                                 |
 | `PixelBadge` / `PixelChip` / `PixelIconBox`              | 小徽标、标签、方形图标框                                     |
 | `PixelProgressBar`                                       | 下载进度条                                                   |
@@ -543,9 +544,10 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - `motion` 的时长单位是毫秒；曲线名见 `motion_recipe.dart` 的 `parseMotionCurve`
 - `motionEffects` 是可选段，按事件配置动画配方（效果、档位 `tier`、时长、曲线、步进、白名单参数；旧 `preset` 字段兼容导入）；
   `extends` 按事件整条替换；语义事件写 `none` 会被拒绝回落到默认；详见 [`motion.md`](motion.md)
-- `motionClips` 可选段定义主题自带的整体动画拼装（白名单效果、组件动画、卡片按下动作、档位、
-  强度、时长、曲线、抽屉菜单变形），非法项逐项忽略；`motionAssignments` / `motionBindings`
-  选择应用位置与按钮使用哪个成品 id；未写时按事件配方回落，详见 [`motion.md`](motion.md)
+- `motionClips` 可选段定义主题自带的整体动画拼装（白名单效果、组件动画、卡片按下动作、结果卡
+  出现、档位、强度、时长、曲线、抽屉菜单变形），非法项逐项忽略；`motionAssignments` /
+  `motionBindings` 选择应用位置与按钮使用哪个成品 id；未写时按事件配方回落（解析结果卡固定回落
+  内置上浮显现），详见 [`motion.md`](motion.md)
 - `backgroundMotion` 只在需要星点动效时写；字段与默认值见第 5 节；旧包只写它仍等价于启用 `backgroundAmbient` 的 `starfield`
 - `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标。新增默认图标名：
   `home` / `notes` / `music` / `ledger` / `drag_indicator`（以及对应目录名

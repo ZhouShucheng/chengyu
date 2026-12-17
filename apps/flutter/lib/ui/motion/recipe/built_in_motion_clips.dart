@@ -43,6 +43,18 @@ const List<MotionClip> builtinMotionClips = [
     ],
   ),
   MotionClip(
+    id: 'builtin-result-rise',
+    name: '上浮显现',
+    scope: MotionClipScope.resultCard,
+    layers: [MotionClipLayer(effect: MotionEffectKind.slideFade)],
+  ),
+  MotionClip(
+    id: 'builtin-result-pop',
+    name: '弹入显现',
+    scope: MotionClipScope.resultCard,
+    layers: [MotionClipLayer(effect: MotionEffectKind.scaleFade)],
+  ),
+  MotionClip(
     id: 'builtin-control-press',
     name: '按压',
     scope: MotionClipScope.control,

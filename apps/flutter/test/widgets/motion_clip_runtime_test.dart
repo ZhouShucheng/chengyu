@@ -114,9 +114,10 @@ void main() {
     expect(reducedDuration, Duration.zero);
   });
 
-  testWidgets('当前主题没有显式选择时默认对应内置弹起缩放与收拢成 X', (tester) async {
+  testWidgets('当前主题没有显式选择时默认对应内置弹起缩放、收拢成 X 与上浮显现', (tester) async {
     late MotionClip home;
     late MotionClip drawer;
+    late MotionClip result;
     await tester.pumpWidget(
       AppThemeScope(
         theme: theme,
@@ -131,6 +132,10 @@ void main() {
                 context,
                 MotionOperation.drawerToggle,
               );
+              result = effectiveOperationClip(
+                context,
+                MotionOperation.parseResult,
+              );
               return const SizedBox();
             },
           ),
@@ -143,6 +148,40 @@ void main() {
     expect(home.cardLayers.single.effect, MotionEffectKind.press);
     expect(drawer.id, 'builtin-drawer-fold-x');
     expect(drawer.menuMorph, MotionMenuMorph.foldX);
+    expect(result.id, 'builtin-result-rise');
+    expect(result.scope, MotionClipScope.resultCard);
+    expect(result.layers.single.effect, MotionEffectKind.slideFade);
+  });
+
+  testWidgets('解析结果卡片按应用位置选择切换到弹入显现', (tester) async {
+    late MotionClip picked;
+    final preset = clipPreset(
+      assignments: const {'parseResult': 'builtin-result-pop'},
+    );
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        preset: preset,
+        child: AppThemeScope(
+          theme: theme,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) {
+                picked = effectiveOperationClip(
+                  context,
+                  MotionOperation.parseResult,
+                );
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(picked.id, 'builtin-result-pop');
+    expect(picked.scope, MotionClipScope.resultCard);
+    expect(picked.layers.single.effect, MotionEffectKind.scaleFade);
   });
 
   testWidgets('主题包声明的动画成品与操作选择优先于默认事件配方', (tester) async {
