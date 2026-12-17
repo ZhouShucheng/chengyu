@@ -646,17 +646,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **后果**：编辑按钮融入页面底纹；首页入口可按习惯组合且始终至少可用一种；默认保持仅显示图标，下拉与长按需要用户到设置页开启；无需新增依赖。
 
-## ADR-0043 解析页提示上移、轮廓卡与解析结果卡片特殊位置动画
+## ADR-0043 解析页提示上移、轮廓卡与「解析中卡片」持续循环动画
 
-**背景**：解析页顶部沿用整页顶部内边距，提示行与模块标题栏间距偏大；点击解析后结果区空白，只有按钮文案变化，等待反馈不足；解析结果卡片出现缺少动画，也没有纳入「特殊位置动画」。
+**背景**：解析页顶部沿用整页顶部内边距，提示行与模块标题栏间距偏大；点击解析后结果区空白，只有按钮文案变化，等待反馈不足；轮廓卡原有固定呼吸节奏无法配置，需要把解析过程中的持续动效纳入「特殊位置动画」，而不是给正式结果卡添加入场动画。
 
 **决定**：
 
 - 解析页列表顶部内边距从 `pagePadding.top` 收到 `sm`，左右 / 底部不变
-- 新增 `PixelSkeleton` / `PixelSkeletonBlock` 设计系统原子组件：占位块使用 `sunk` 底色与 `frame` 细描边，按 `motion.slow` 与 `disabledOpacity` 呼吸；用户 / 系统减少动画时保持静态
-- `ParsePhase.parsing` 时在输入面板下方显示 `MediaResultSkeleton`（通用结果卡轮廓，不展示平台细节、不可交互）；解析成功替换为正式 `MediaResultCard` 并按结果卡特殊位置动画出现，失败 / 取消移除轮廓
-- `MotionClipScope` 新增 `resultCard`「结果卡出现」，`MotionOperation` 新增 `parseResult`「解析结果卡片」（应用位置写入 `assignments.parseResult`）；未显式选择时固定回落默认内置成品 `builtin-result-rise`「上浮显现」（`slideFade`），提供第二套内置成品 `builtin-result-pop`「弹入显现」（`scaleFade`），可在自定义预设的特殊位置动画里选择，也支持主题 / 预设自定义成品
-- 轮廓出现与结果替换仍复用 `contentSwap` 事件；解析结果卡片出现由 `MotionReplay(clipOperation: MotionOperation.parseResult)` 播放，遵守主题 / 预设配方与减少动画开关
-- 同步更新解析页 / 首页动画交互测试、`media.png`、解析结果轮廓与特殊位置动画页 golden 与文档
+- 新增 `PixelSkeleton` / `PixelSkeletonBlock` 设计系统原子组件：占位块使用 `sunk` 底色与 `frame` 细描边；`PixelSkeleton` 不内置固定动画，通过 `MotionLoop` 按操作位置持续循环播放循环成品，用户 / 系统减少动画时直接显示静态占位
+- 效果词表新增循环效果 `breathe`「呼吸」（`depth`）、`shimmer`「流光扫过」（`width`）、`scan`「扫描线」（`thickness`）与驱动类型 `loop`；首尾周期一致，由 `MotionLoop` 重复播放；只允许用于解析中卡片成品，不进入 26 个事件配方的白名单
+- `MotionClipScope` 新增 `parsingCard`「解析中卡片」，`MotionOperation` 新增 `parseLoading`「解析中卡片」（应用位置写入 `assignments.parseLoading`）；内置三套循环成品：`builtin-loading-breathe`「呼吸」（默认，900ms）、`builtin-loading-shimmer`「流光扫过」（1100ms）、`builtin-loading-scan`「扫描线」（1300ms），可在自定义预设的特殊位置动画里选择，也支持主题 / 预设自建拼装组合多种循环效果
+- `ParsePhase.parsing` 时在输入面板下方显示 `MediaResultSkeleton`（通用结果卡轮廓，不展示平台细节、不可交互），由 `MotionLoop(operation: MotionOperation.parseLoading)` 持续循环播放所选成品；解析成功替换为正式 `MediaResultCard` 并立即显示，失败 / 取消移除轮廓、停止循环
+- 旧版 `resultCard` 作用域与 `parseResult` 应用位置（上浮显现 / 弹入显现）移除；旧预设里的遗留选择不再生效并安全回落默认呼吸循环，不影响加载
+- 同步更新解析页 / 特殊位置动画测试、`media.png`、`media_result_skeleton.png`、`motion_clips.png` golden 与文档
 
-**后果**：解析页提示更紧凑，等待解析时有即时轮廓反馈且结果卡可配置两套内置出现动画；骨架呼吸不进入 26 个事件词表与自定义预设，减少动画时静态展示。
+**后果**：解析页提示更紧凑，等待解析期间卡片持续播放可配置的循环动效并在结果返回时消失；正式结果卡不再有额外入场动画；循环效果不进入事件配方表，减少动画时静态展示。

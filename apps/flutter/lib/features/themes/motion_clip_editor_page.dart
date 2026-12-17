@@ -514,7 +514,7 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage>
                         MotionClipScope.control => '效果组合',
                         MotionClipScope.cardOpen => '页面进入效果',
                         MotionClipScope.drawer => '面板效果',
-                        MotionClipScope.resultCard => '卡片出现效果',
+                        MotionClipScope.parsingCard => '循环效果',
                       }),
                       _choiceRow(
                         t: t,

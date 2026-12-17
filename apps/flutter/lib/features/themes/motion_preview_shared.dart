@@ -54,6 +54,9 @@ String _paramsLabel(MotionRecipe recipe) {
     MotionEffectKind.hover =>
       'rise ${n('rise', 0.05)} · scale ${n('scale', 1.04)}',
     MotionEffectKind.pop => 'scale ${n('scale', 0.08)}',
+    MotionEffectKind.breathe => 'depth ${n('depth', 0.4)}',
+    MotionEffectKind.shimmer => 'width ${n('width', 0.3)}',
+    MotionEffectKind.scan => 'thickness ${n('thickness', 0.06)}',
   };
 }
 
@@ -184,7 +187,7 @@ Widget _clipPreviewCard(ThemeTokens t, MotionClip clip) {
       iconColor: t.colors.accent,
       title: switch (clip.scope) {
         MotionClipScope.control => '示例按钮',
-        MotionClipScope.resultCard => '示例结果卡',
+        MotionClipScope.parsingCard => '示例结果卡',
         _ => '示例条目',
       },
       subtitle: motionClipSummary(clip, t.motion),
@@ -274,12 +277,8 @@ Widget buildMotionClipPreviewStage(
   }
 
   if (!active) {
-    return stageAt(
-      clip.scope == MotionClipScope.cardOpen ||
-              clip.scope == MotionClipScope.resultCard
-          ? 1.0
-          : 0.0,
-    );
+    if (clip.scope.isLoop) return _clipPreviewCard(t, clip);
+    return stageAt(clip.scope == MotionClipScope.cardOpen ? 1.0 : 0.0);
   }
   return AnimatedBuilder(
     animation: animation,

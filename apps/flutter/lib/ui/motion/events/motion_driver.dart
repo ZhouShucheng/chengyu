@@ -6,7 +6,8 @@ enum MotionDriver {
   state('状态'),
   progress('进度'),
   ambient('环境'),
-  gesture('手势');
+  gesture('手势'),
+  loop('循环');
 
   const MotionDriver(this.label);
 

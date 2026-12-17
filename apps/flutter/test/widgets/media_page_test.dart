@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:toolbox_app/capabilities/parse/parse_engine.dart';
 import 'package:toolbox_app/capabilities/vault/vault.dart';
 import 'package:toolbox_app/core/media/cancel.dart';
+import 'package:toolbox_app/core/media/failure.dart';
 import 'package:toolbox_app/core/media/plan.dart';
 import 'package:toolbox_app/features/media/media_page.dart';
 import 'package:toolbox_app/features/media/media_result_card.dart';
@@ -44,18 +45,30 @@ void main() {
     return store;
   }
 
+  MotionPreset loadingPreset(String clipId) {
+    final base = defaultTheme.tokens.motion;
+    return MotionPreset(
+      id: 'parse-loading-$clipId',
+      name: '解析中卡片测试',
+      colorIndex: 1,
+      events: snapshotMotionEvents(base),
+      assignments: {'parseLoading': clipId},
+    );
+  }
+
   Future<void> pumpMedia(
     WidgetTester tester, {
     required MediaSettingsStore settings,
     required ParseEngine engine,
     MotionPreset? preset,
+    bool reduceMotion = false,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MotionScope(
-        reduceMotion: false,
+        reduceMotion: reduceMotion,
         preset: preset,
         child: AppThemeScope(
           theme: defaultTheme,
@@ -71,7 +84,13 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('解析前提示顶部间距收窄，解析中显示轮廓卡并在完成后播放结果动画', (tester) async {
+  Future<void> startParse(WidgetTester tester) async {
+    await tester.enterText(find.byType(TextField), 'https://example.com/v');
+    await tester.tap(find.widgetWithText(PixelButton, '解析'));
+    await tester.pump();
+  }
+
+  testWidgets('解析前提示顶部间距收窄，解析中轮廓卡持续呼吸循环直到结果返回', (tester) async {
     final settings = await buildSettings();
     final engine = _PendingParseEngine();
     await pumpMedia(tester, settings: settings, engine: engine);
@@ -85,21 +104,29 @@ void main() {
     );
     expect(find.byType(MediaResultSkeleton), findsNothing);
 
-    await tester.enterText(find.byType(TextField), 'https://example.com/v');
-    await tester.tap(find.widgetWithText(PixelButton, '解析'));
-    await tester.pump();
+    await startParse(tester);
 
     expect(find.byKey(const ValueKey('media-result-skeleton')), findsOneWidget);
     expect(find.byType(MediaResultSkeleton), findsOneWidget);
     expect(find.byType(MediaResultCard), findsNothing);
-    final pulse = find.descendant(
-      of: find.byType(PixelSkeleton),
-      matching: find.byType(Opacity),
+    final loop = find.byWidgetPredicate(
+      (widget) =>
+          widget is MotionLoop &&
+          widget.operation == MotionOperation.parseLoading,
     );
+    expect(loop, findsOneWidget);
+    final pulse = find.descendant(of: loop, matching: find.byType(Opacity));
+    expect(pulse, findsWidgets);
     final before = tester.widget<Opacity>(pulse.first).opacity;
-    await tester.pump(const Duration(milliseconds: 120));
-    final after = tester.widget<Opacity>(pulse.first).opacity;
-    expect(after, greaterThan(before));
+    await tester.pump(const Duration(milliseconds: 450));
+    final low = tester.widget<Opacity>(pulse.first).opacity;
+    expect(low, lessThan(before));
+    await tester.pump(const Duration(milliseconds: 450));
+    final back = tester.widget<Opacity>(pulse.first).opacity;
+    expect(back, greaterThan(low));
+    await tester.pump(const Duration(milliseconds: 300));
+    final movingAgain = tester.widget<Opacity>(pulse.first).opacity;
+    expect(movingAgain, isNot(closeTo(back, 0.001)));
 
     engine.completer.complete(_samplePlan);
     await tester.pump();
@@ -107,58 +134,86 @@ void main() {
 
     expect(find.byType(MediaResultSkeleton), findsNothing);
     expect(find.byType(MediaResultCard), findsOneWidget);
-    final replay = find.byWidgetPredicate(
-      (widget) =>
-          widget is MotionReplay &&
-          widget.clipOperation == MotionOperation.parseResult,
-    );
-    expect(replay, findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 40));
     expect(
-      find.descendant(of: replay, matching: find.byType(FractionalTranslation)),
-      findsWidgets,
+      find.byWidgetPredicate(
+        (widget) => widget is MotionReplay && widget.clipOperation != null,
+      ),
+      findsNothing,
     );
-    await tester.pumpAndSettle();
+    expect(find.byType(MotionLoop), findsNothing);
     await tester.pumpWidget(const SizedBox());
     settings.dispose();
   });
 
-  testWidgets('结果卡片动画读取特殊位置里选择的弹入显现', (tester) async {
+  testWidgets('解析中卡片可选择流光扫过并持续扫过轮廓', (tester) async {
     final settings = await buildSettings();
     final engine = _PendingParseEngine();
-    final base = defaultTheme.tokens.motion;
-    final preset = MotionPreset(
-      id: 'parse-result-pop',
-      name: '结果卡测试',
-      colorIndex: 1,
-      events: snapshotMotionEvents(base),
-      assignments: const {'parseResult': 'builtin-result-pop'},
+    await pumpMedia(
+      tester,
+      settings: settings,
+      engine: engine,
+      preset: loadingPreset('builtin-loading-shimmer'),
     );
-    await pumpMedia(tester, settings: settings, engine: engine, preset: preset);
 
-    await tester.enterText(find.byType(TextField), 'https://example.com/v');
-    await tester.tap(find.widgetWithText(PixelButton, '解析'));
-    await tester.pump();
-    engine.completer.complete(_samplePlan);
-    await tester.pump();
-    await tester.pump();
+    await startParse(tester);
+    final band = find.byKey(const ValueKey('motion-shimmer-band'));
+    expect(band, findsOneWidget);
+    final before = tester.getTopLeft(band).dx;
+    await tester.pump(const Duration(milliseconds: 300));
+    final after = tester.getTopLeft(band).dx;
+    expect(after, greaterThan(before));
+    expect(find.byType(MediaResultSkeleton), findsOneWidget);
 
-    final replay = find.byWidgetPredicate(
-      (widget) =>
-          widget is MotionReplay &&
-          widget.clipOperation == MotionOperation.parseResult,
+    await tester.pumpWidget(const SizedBox());
+    settings.dispose();
+  });
+
+  testWidgets('解析中卡片可选择扫描线并持续向下扫描', (tester) async {
+    final settings = await buildSettings();
+    final engine = _PendingParseEngine();
+    await pumpMedia(
+      tester,
+      settings: settings,
+      engine: engine,
+      preset: loadingPreset('builtin-loading-scan'),
     );
-    expect(replay, findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 40));
-    expect(
-      find.descendant(of: replay, matching: find.byType(Transform)),
-      findsWidgets,
+
+    await startParse(tester);
+    final line = find.byKey(const ValueKey('motion-scan-line'));
+    expect(line, findsOneWidget);
+    final before = tester.getTopLeft(line).dy;
+    await tester.pump(const Duration(milliseconds: 350));
+    final after = tester.getTopLeft(line).dy;
+    expect(after, greaterThan(before));
+    expect(find.byType(MediaResultSkeleton), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    settings.dispose();
+  });
+
+  testWidgets('解析中卡片开启减少动画时保持静态，解析失败后移除轮廓', (tester) async {
+    final settings = await buildSettings();
+    final engine = _PendingParseEngine();
+    await pumpMedia(
+      tester,
+      settings: settings,
+      engine: engine,
+      preset: loadingPreset('builtin-loading-scan'),
+      reduceMotion: true,
     );
-    expect(
-      find.descendant(of: replay, matching: find.byType(FractionalTranslation)),
-      findsNothing,
+
+    await startParse(tester);
+    expect(find.byType(MediaResultSkeleton), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-scan-line')), findsNothing);
+
+    engine.completer.completeError(
+      const MediaFailure(code: 'RESOLVE_FAILED', message: '解析失败示例'),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(MediaResultSkeleton), findsNothing);
+    expect(find.byType(MediaResultCard), findsNothing);
+    expect(find.text('解析失败'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     settings.dispose();
   });

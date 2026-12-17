@@ -53,7 +53,10 @@ double _applyStrength(
     MotionEffectKind.sink => value * strength,
     MotionEffectKind.hover || MotionEffectKind.tilt =>
       key == 'scale' ? 1 + (value - 1) * strength : value * strength,
-    MotionEffectKind.pop => value * strength,
+    MotionEffectKind.pop ||
+    MotionEffectKind.breathe ||
+    MotionEffectKind.shimmer ||
+    MotionEffectKind.scan => value * strength,
     _ => value,
   };
 }
@@ -86,7 +89,7 @@ MotionRecipe motionClipLayerRecipe(
     MotionClipScope.control => MotionEvent.buttonPress,
     MotionClipScope.cardOpen => MotionEvent.homeCardOpen,
     MotionClipScope.drawer => MotionEvent.drawerOpen,
-    MotionClipScope.resultCard => MotionEvent.contentSwap,
+    MotionClipScope.parsingCard => MotionEvent.contentSwap,
   };
   return MotionRecipe(
     event: event ?? fallbackEvent,
@@ -106,7 +109,7 @@ double motionClipProgress(MotionClip clip, AppMotion base, double raw) {
       MotionClipScope.control => MotionEvent.buttonPress,
       MotionClipScope.cardOpen => MotionEvent.homeCardOpen,
       MotionClipScope.drawer => MotionEvent.drawerOpen,
-      MotionClipScope.resultCard => MotionEvent.contentSwap,
+      MotionClipScope.parsingCard => MotionEvent.contentSwap,
     },
     effect: clip.layers.first.effect,
     tier: clip.tier,
@@ -282,7 +285,7 @@ MotionClip effectiveOperationClipFromConfig(
   required List<MotionClip> customClips,
   required Map<String, String> assignments,
 }) {
-  if (operation.scope == MotionClipScope.resultCard) {
+  if (operation.scope == MotionClipScope.parsingCard) {
     final clipId = assignments[operation.key] ?? operation.defaultClipId;
     for (final clip in [...customClips, ...base.clips, ...builtinMotionClips]) {
       if (clip.id == clipId && clip.scope == operation.scope) return clip;
@@ -310,7 +313,7 @@ MotionClip effectiveOperationClip(
   List<MotionClip>? customClips,
   Map<String, String>? assignments,
 }) {
-  if (operation.scope == MotionClipScope.resultCard) {
+  if (operation.scope == MotionClipScope.parsingCard) {
     final explicit = explicitOperationClip(
       context,
       operation,
@@ -462,6 +465,7 @@ String motionClipSummary(MotionClip clip, AppMotion base) {
     if (cardEffects.isNotEmpty) '卡片 $cardEffects',
     if (clip.scope == MotionClipScope.drawer && clip.menuMorph != null)
       clip.menuMorph!.label,
+    if (clip.scope.isLoop) '循环',
     clip.tier.label,
     _strengthLabel(clip.strength),
     '$duration ms',

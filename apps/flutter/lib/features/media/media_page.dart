@@ -317,14 +317,7 @@ class _MediaPageState extends State<MediaPage> {
         ),
         if (_session.phase == ParsePhase.parsing) ...[
           SizedBox(height: t.metrics.lg),
-          MotionReplay(
-            event: MotionEvent.contentSwap,
-            trigger: _session.phase,
-            playOnMount: true,
-            child: const MediaResultSkeleton(
-              key: ValueKey('media-result-skeleton'),
-            ),
-          ),
+          const MediaResultSkeleton(key: ValueKey('media-result-skeleton')),
         ],
         if (_session.phase == ParsePhase.failed) ...[
           SizedBox(height: t.metrics.lg),
@@ -338,35 +331,29 @@ class _MediaPageState extends State<MediaPage> {
         ],
         if (_session.plan != null) ...[
           SizedBox(height: t.metrics.lg),
-          MotionReplay(
-            event: MotionEvent.contentSwap,
-            clipOperation: MotionOperation.parseResult,
-            trigger: _session.plan,
-            playOnMount: true,
-            child: KeyedSubtree(
-              key: _resultKey,
-              child: MediaResultCard(
-                plan: _session.plan!,
-                coverInfo: _session.coverInfo,
-                audioExtraction: _tasks.runner.supportsAudioExtraction,
-                selected: _selected,
-                coverSelected: _coverSelected,
-                submitted: _submitted,
-                onToggle: _toggle,
-                onCoverChanged: (value) => setState(() {
-                  _coverSelected = value;
-                  _submitted = false;
-                }),
-                onSelectAllImages: _selectAllImages,
-                onToggleAll: (value) => _toggleAll(
-                  _session.plan!,
-                  value,
-                  _tasks.runner.supportsAudioExtraction,
-                ),
-                onDownload: _download,
-                onOpenTasks: _openTasks,
-                onDownloadCover: (_) => _downloadCover(),
+          KeyedSubtree(
+            key: _resultKey,
+            child: MediaResultCard(
+              plan: _session.plan!,
+              coverInfo: _session.coverInfo,
+              audioExtraction: _tasks.runner.supportsAudioExtraction,
+              selected: _selected,
+              coverSelected: _coverSelected,
+              submitted: _submitted,
+              onToggle: _toggle,
+              onCoverChanged: (value) => setState(() {
+                _coverSelected = value;
+                _submitted = false;
+              }),
+              onSelectAllImages: _selectAllImages,
+              onToggleAll: (value) => _toggleAll(
+                _session.plan!,
+                value,
+                _tasks.runner.supportsAudioExtraction,
               ),
+              onDownload: _download,
+              onOpenTasks: _openTasks,
+              onDownloadCover: (_) => _downloadCover(),
             ),
           ),
         ],

@@ -123,10 +123,134 @@ Widget buildMotionEffect(MotionRecipe recipe, double t, Widget child) {
         scale: 1 + scale * math.sin(progress * math.pi),
         child: child,
       );
+    case MotionEffectKind.breathe:
+      final depth = recipe.param('depth', 0.4);
+      final wave = 0.5 - 0.5 * math.cos(progress * math.pi * 2);
+      return Opacity(opacity: (1 - depth * wave).clamp(0.0, 1.0), child: child);
+    case MotionEffectKind.shimmer:
+      return _ShimmerEffect(recipe: recipe, progress: progress, child: child);
+    case MotionEffectKind.scan:
+      return _ScanEffect(recipe: recipe, progress: progress, child: child);
     case MotionEffectKind.starfield:
     case MotionEffectKind.rain:
     case MotionEffectKind.bubbles:
       return child;
+  }
+}
+
+/// 「流光扫过」：主题强调色的柔和光带沿卡片横向循环扫过。
+class _ShimmerEffect extends StatelessWidget {
+  const _ShimmerEffect({
+    required this.recipe,
+    required this.progress,
+    required this.child,
+  });
+
+  final MotionRecipe recipe;
+  final double progress;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final widthFactor = recipe.param('width', 0.3);
+    final highlight = t.colors.accent.withValues(alpha: 0.26);
+    final clear = t.colors.accent.withValues(alpha: 0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final bandWidth = width * widthFactor;
+        final left = -bandWidth + (width + bandWidth) * progress;
+        return ClipRect(
+          child: Stack(
+            children: [
+              child,
+              Positioned(
+                left: left,
+                top: 0,
+                bottom: 0,
+                width: bandWidth,
+                child: IgnorePointer(
+                  key: const ValueKey('motion-shimmer-band'),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [clear, highlight, clear],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 「扫描线」：强调色细线自上而下循环扫过卡片。
+class _ScanEffect extends StatelessWidget {
+  const _ScanEffect({
+    required this.recipe,
+    required this.progress,
+    required this.child,
+  });
+
+  final MotionRecipe recipe;
+  final double progress;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final thickness = recipe.param('thickness', 0.06);
+    final line = t.colors.accent.withValues(alpha: 0.85);
+    final glow = t.colors.accent.withValues(alpha: 0.35);
+    return ClipRect(
+      child: Stack(
+        children: [
+          child,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final height = constraints.maxHeight;
+                  final lineHeight = math.max(
+                    t.metrics.border,
+                    height * thickness,
+                  );
+                  final top = -lineHeight + (height + lineHeight) * progress;
+                  return Stack(
+                    children: [
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: top,
+                        height: lineHeight,
+                        child: DecoratedBox(
+                          key: const ValueKey('motion-scan-line'),
+                          decoration: BoxDecoration(
+                            color: line,
+                            boxShadow: [
+                              BoxShadow(
+                                color: glow,
+                                blurRadius: t.metrics.sm,
+                                spreadRadius: t.metrics.border,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -590,6 +714,83 @@ class MotionEffect extends StatelessWidget {
       child: child,
       builder: (context, child) =>
           buildMotionEffect(recipe, recipe.progress(animation.value), child!),
+    );
+  }
+}
+
+/// 持续循环播放某个操作位置的整体动画成品，直到自身从树上移除。
+///
+/// 用于解析中卡片等「等待期间持续播放」的位置：解析结果返回后轮廓卡移除，
+/// 循环随之停止；开启减少动画或时长为 0 时直接显示静态 [child]。
+class MotionLoop extends StatefulWidget {
+  const MotionLoop({super.key, required this.operation, required this.child});
+
+  final MotionOperation operation;
+  final Widget child;
+
+  @override
+  State<MotionLoop> createState() => _MotionLoopState();
+}
+
+class _MotionLoopState extends State<MotionLoop>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  MotionClip? _clip;
+  Duration _duration = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final clip = effectiveOperationClip(context, widget.operation);
+    final duration = motionClipDurationFor(context, clip);
+    if (duration == Duration.zero || clip.layers.isEmpty) {
+      _controller
+        ..stop()
+        ..value = 0;
+      _clip = null;
+      _duration = Duration.zero;
+      return;
+    }
+    final changed =
+        _clip == null ||
+        _clip!.id != clip.id ||
+        _clip != clip ||
+        _duration != duration;
+    _clip = clip;
+    _duration = duration;
+    if (changed || !_controller.isAnimating) {
+      _controller
+        ..stop()
+        ..duration = duration
+        ..repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final clip = _clip;
+    if (clip == null) return widget.child;
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) => buildMotionClipEffect(
+        clip,
+        context.tokens.motion,
+        _controller.value,
+        child!,
+      ),
     );
   }
 }

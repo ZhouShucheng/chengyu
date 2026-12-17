@@ -8,12 +8,15 @@ enum MotionClipScope {
   control('control', '按钮按下'),
   cardOpen('cardOpen', '卡片打开'),
   drawer('drawer', '侧边栏开关'),
-  resultCard('resultCard', '结果卡出现');
+  parsingCard('parsingCard', '解析中卡片');
 
   const MotionClipScope(this.key, this.label);
 
   final String key;
   final String label;
+
+  /// 是否持续循环播放（解析中卡片等等待状态）。
+  bool get isLoop => this == MotionClipScope.parsingCard;
 
   static MotionClipScope? parse(String value) {
     final text = value.trim();
@@ -59,12 +62,18 @@ const Set<MotionEffectKind> _clipEnterEffects = {
   MotionEffectKind.dissolve,
 };
 
-/// 各播放方式下主体层（页面 / 面板 / 按钮）允许的效果白名单。
+const Set<MotionEffectKind> _clipLoadingEffects = {
+  MotionEffectKind.breathe,
+  MotionEffectKind.shimmer,
+  MotionEffectKind.scan,
+};
+
+/// 各播放方式下主体层（页面 / 面板 / 按钮 / 解析中卡片）允许的效果白名单。
 const Map<MotionClipScope, Set<MotionEffectKind>> motionClipEffects = {
   MotionClipScope.control: _clipControlEffects,
   MotionClipScope.cardOpen: _clipEnterEffects,
   MotionClipScope.drawer: _clipEnterEffects,
-  MotionClipScope.resultCard: _clipEnterEffects,
+  MotionClipScope.parsingCard: _clipLoadingEffects,
 };
 
 /// 卡片打开动画里可选的卡片按下动作白名单（为空表示沿用默认按下效果）。
@@ -118,7 +127,8 @@ class MotionClipLayer {
 
 /// 一个完整动画成品：用户只选择它，不再逐个配置内部部件。
 ///
-/// - 按钮按下 / 侧边栏开关 / 结果卡出现：由 [layers] 叠加主体效果；
+/// - 按钮按下 / 侧边栏开关：由 [layers] 叠加主体效果；
+/// - 解析中卡片：由 [layers] 叠加循环效果，播放时持续循环直到卡片移除；
 /// - 卡片打开：主体 [layers] 管目标页面进入，[cardLayers] 管卡片自身按下动作；
 /// - 侧边栏还额外携带顶部三横线的形态 [menuMorph]。
 class MotionClip {

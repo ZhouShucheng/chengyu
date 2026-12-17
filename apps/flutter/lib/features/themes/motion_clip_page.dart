@@ -191,11 +191,11 @@ class _MotionClipPageState extends State<MotionClipPage>
           customClips: _config.clips,
           bindings: _effectiveBindings,
         );
-      case MotionClipScope.resultCard:
+      case MotionClipScope.parsingCard:
         return effectiveOperationClipFromConfig(
           _base,
           widget.sourcePreset,
-          MotionOperation.parseResult,
+          MotionOperation.parseLoading,
           customClips: _config.clips,
           assignments: _effectiveAssignments,
         );
@@ -392,7 +392,7 @@ class _MotionClipPageState extends State<MotionClipPage>
       MotionClipScope.control => MotionEffectKind.press,
       MotionClipScope.cardOpen => MotionEffectKind.scaleFade,
       MotionClipScope.drawer => MotionEffectKind.slideFade,
-      MotionClipScope.resultCard => MotionEffectKind.slideFade,
+      MotionClipScope.parsingCard => MotionEffectKind.breathe,
     };
     final initial = MotionClip(
       id: _nextClipId(),

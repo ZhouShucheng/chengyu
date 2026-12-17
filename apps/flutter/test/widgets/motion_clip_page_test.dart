@@ -119,7 +119,7 @@ void main() {
     expect(current('homeCardOpen.parse'), '打开页面 · 当前：跟随默认（弹起缩放）');
     expect(current('homeCardOpen.music'), '打开页面 · 当前：跟随默认（弹起缩放）');
     expect(current('drawerToggle'), '打开 / 关闭 · 当前：三线收拢成 X');
-    expect(current('parseResult'), '出现 · 当前：上浮显现');
+    expect(current('parseLoading'), '解析中 · 当前：呼吸');
     expect(current('parse.submit'), '按钮按下 · 当前：跟随默认');
     expect(current('any.button'), '按钮按下 · 当前：跟随默认');
     expect(headerAction('新建拼装'), findsNothing);
@@ -141,9 +141,10 @@ void main() {
     expect(find.textContaining('三线收拢成 X · 侧边栏开关'), findsWidgets);
     await tapVisible(
       tester,
-      find.byKey(const ValueKey('motion-target-row-parseResult')),
+      find.byKey(const ValueKey('motion-target-row-parseLoading')),
     );
-    expect(find.textContaining('上浮显现 · 结果卡出现'), findsWidgets);
+    expect(find.textContaining('呼吸 · 解析中卡片'), findsWidgets);
+    expect(find.textContaining('循环'), findsWidgets);
     expect(tester.takeException(), isNull);
     expect(store.presets, isEmpty);
     store.dispose();
@@ -256,12 +257,12 @@ void main() {
     store.dispose();
   });
 
-  testWidgets('解析结果卡片可在特殊位置选择两套内置出现动画并保存', (tester) async {
+  testWidgets('解析中卡片可在特殊位置选择内置循环动画并保存', (tester) async {
     final files = _MemoryFiles();
     final store = MotionPresetStore(files: files);
     await store.init();
     await store.createCopy(
-      name: '结果卡方案',
+      name: '解析中卡片方案',
       themeMotion: const DeepseekLightTheme().tokens.motion,
     );
     await pumpPresetPage(tester, store: store);
@@ -270,44 +271,124 @@ void main() {
 
     String current() => tester
         .widget<PixelListRow>(
-          find.byKey(const ValueKey('motion-target-row-parseResult')),
+          find.byKey(const ValueKey('motion-target-row-parseLoading')),
         )
         .subtitle!;
-    expect(current(), '出现 · 当前：上浮显现');
+    expect(current(), '解析中 · 当前：呼吸');
 
     await tapVisible(
       tester,
-      find.byKey(const ValueKey('motion-target-select-parseResult')),
+      find.byKey(const ValueKey('motion-target-select-parseLoading')),
     );
     expect(
       find.byKey(
-        const ValueKey('motion-target-parseResult-builtin-result-rise'),
+        const ValueKey('motion-target-parseLoading-builtin-loading-breathe'),
       ),
       findsOneWidget,
     );
     expect(
       find.byKey(
-        const ValueKey('motion-target-parseResult-builtin-result-pop'),
+        const ValueKey('motion-target-parseLoading-builtin-loading-shimmer'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('motion-target-parseLoading-builtin-loading-scan'),
       ),
       findsOneWidget,
     );
     await tapVisible(
       tester,
       find.byKey(
-        const ValueKey('motion-target-parseResult-builtin-result-pop'),
+        const ValueKey('motion-target-parseLoading-builtin-loading-shimmer'),
       ),
     );
-    expect(current(), '出现 · 当前：弹入显现');
-    expect(find.textContaining('弹入显现 · 结果卡出现'), findsWidgets);
-    await dismissTargetPopover(tester, 'parseResult');
+    expect(current(), '解析中 · 当前：流光扫过');
+    expect(find.textContaining('流光扫过 · 解析中卡片'), findsWidgets);
+    await tapVisible(
+      tester,
+      find.byKey(
+        const ValueKey('motion-target-parseLoading-builtin-loading-scan'),
+      ),
+    );
+    expect(current(), '解析中 · 当前：扫描线');
+    expect(find.textContaining('扫描线 · 解析中卡片'), findsWidgets);
+    await dismissTargetPopover(tester, 'parseLoading');
 
     await tester.tap(headerAction('返回'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
     expect(store.activePreset!.assignments, {
-      'parseResult': 'builtin-result-pop',
+      'parseLoading': 'builtin-loading-scan',
     });
+    store.dispose();
+  });
+
+  testWidgets('解析中卡片可从特殊位置新建拼装并组合循环效果', (tester) async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    await store.createCopy(
+      name: '循环拼装',
+      themeMotion: const DeepseekLightTheme().tokens.motion,
+    );
+    await pumpPresetPage(tester, store: store);
+    await tester.tap(headerAction('特殊位置动画'));
+    await tester.pumpAndSettle();
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-target-new-parseLoading')),
+    );
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(const ValueKey('motion-clip-effect-breathe')),
+          )
+          .primary,
+      isTrue,
+    );
+    expect(
+      find.byKey(const ValueKey('motion-clip-effect-shimmer')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('motion-clip-effect-scan')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('motion-clip-effect-slideFade')),
+      findsNothing,
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-effect-shimmer')),
+    );
+    await tapVisible(tester, find.byKey(const ValueKey('motion-clip-save')));
+    expect(
+      tester
+          .widget<PixelListRow>(
+            find.byKey(const ValueKey('motion-target-row-parseLoading')),
+          )
+          .subtitle,
+      '解析中 · 当前：自定义动画 1',
+    );
+
+    await tester.tap(headerAction('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    final preset = store.activePreset;
+    expect(preset, isNotNull);
+    expect(preset!.clips.single.scope, MotionClipScope.parsingCard);
+    expect(preset.clips.single.layers.map((layer) => layer.effect), [
+      MotionEffectKind.breathe,
+      MotionEffectKind.shimmer,
+    ]);
+    expect(preset.assignments['parseLoading'], preset.clips.single.id);
     store.dispose();
   });
 

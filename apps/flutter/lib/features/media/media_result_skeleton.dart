@@ -4,7 +4,8 @@ import '../../ui/ui.dart';
 
 /// 解析结果卡的通用加载轮廓：封面、标题 / 作者条与底部操作行。
 ///
-/// 不展示平台细节或真实文案，仅用于等待解析结果时占位并轻微呼吸。
+/// 不展示平台细节或真实文案，仅用于等待解析结果时占位；外观由特殊位置动画
+/// 的「解析中卡片」循环成品驱动。
 class MediaResultSkeleton extends StatelessWidget {
   const MediaResultSkeleton({super.key});
 
@@ -16,6 +17,7 @@ class MediaResultSkeleton extends StatelessWidget {
       container: true,
       child: PixelPanel(
         child: PixelSkeleton(
+          operation: MotionOperation.parseLoading,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

@@ -12,7 +12,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 432 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
+当前 `flutter test` 共 435 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
 
 ## 2. Golden 基线
 
@@ -77,8 +77,8 @@
 - 单测只用固定 HTML / JSON 样本
 - 解析器：`test/capabilities/parse/` 覆盖共享的模板 / 命名 / 计划映射 / 画质 / 编码 / 封面 / 直链探测 / 第三方回退，`DartParseEngine` 固定样本与错误码，抖音 / 快手 / B 站 / 百度 / 微博 URL、分享页 / 状态接口 / 组件接口、实况签名、DASH 选流、buvid 412 重试、B 站渐进式 `durl.size` 与 DASH `timelength × bandwidth` 文件体积、百度视频清晰度与竖屏分辨率 / 动态与资讯图文无水印原图 / 直链探测、微博视频清晰度与抽轨 / 图文最大原图 / Referer 请求头 / 短链展开，以及五平台完整解析链路
 - 全局自定义动画：`test/media/motion_preset_controller_test.dart` 校验复制当前主题全部事件、白名单编辑、草稿不落盘与保存、复制已有预设、重命名 / 删除 / 重启恢复、一预设一文件与 v1 迁移、两个通用内置预设不可编辑与持久化、名称唯一性与旧同名迁移、缺省事件回落与损坏文件回退，以及按主题分别绑定 / 切换主题恢复 / 选回「当前主题」解除绑定、v2 `selected` 升级绑定当前生效主题、删除预设与主题清理绑定、导入 / 覆盖主题回到当前主题；`test/widgets/motion_preset_page_test.dart` 校验当前主题只读、自定义按钮 / `+` / 「更多」入口的「新建动画预设」弹窗、创建草稿与保存 / 取消、编辑态事件修改与重命名、编辑中切换与放弃确认、通用内置预设只读与编辑时禁用、删除、超过两行的「更多」胶囊、重名拦截、全局配方覆盖、关闭动画优先级与背景兜底
-- 解析页：`test/widgets/media_page_test.dart` 校验列表顶部内边距收窄到 `sm`、解析中显示通用轮廓卡、完成后轮廓替换为正式结果卡并播放特殊位置动画、预设选择 `builtin-result-pop` 时切换为弹入显现；golden 覆盖 `media.png` 与 `media_result_skeleton.png`
-- 特殊位置动画与拼装：`test/media/motion_clip_test.dart` 校验内置卡片打开两套 / 解析结果卡两套 / 侧边栏两套 / 按钮按下、结果卡无卡片动作且支持 JSON 往返、成品 JSON 往返（含 `cardLayers`）与旧 `enter` 兼容、白名单 / 参数 / 强度、主题包 `motionClips` / `motionAssignments` / `motionBindings`、预设持久化与复制继承、旧预设兼容；`test/widgets/motion_clip_page_test.dart` 校验统一「应用位置」只读与贴按钮选择浮层（连续选项不关闭、顶部预览即时更新、点外部关闭）、默认卡片 / 单卡覆盖 / 侧边栏 / 解析结果卡片 / 按钮选择持久化、解析结果卡片两套内置出现动画选择与保存、编辑页顶部预览随草稿更新并可重播、新建拼装复制当前动画调整卡片动作与页面效果、效果组合至少保留一个且只选一个时不能取消、旧卡片成品补齐按压、从白名单拼装按钮动画并绑定、重名校验与删除回落；`test/widgets/motion_clip_runtime_test.dart` 校验卡片 / 侧边栏 / 解析结果卡片 / 按钮解析、单卡覆盖、解析结果卡片默认上浮显现与切换弹入显现、主题覆盖、`MotionPress` 锚点与 `any.button` 回落、卡片按下 + 目标页进入与侧边栏整体播放；Golden 覆盖特殊位置动画页、拼装编辑页与错峰折叠侧边栏
+- 解析页：`test/widgets/media_page_test.dart` 校验列表顶部内边距收窄到 `sm`、解析中显示通用轮廓卡并按特殊位置动画持续循环（呼吸跨周期持续、可选择流光扫过 / 扫描线并持续移动）、减少动画时保持静态、解析成功替换为正式结果卡并停止循环且无结果卡入场动画、解析失败移除轮廓；golden 覆盖 `media.png` 与 `media_result_skeleton.png`
+- 特殊位置动画与拼装：`test/media/motion_clip_test.dart` 校验内置卡片打开两套 / 解析中卡片三套循环成品 / 侧边栏两套 / 按钮按下、解析中卡片无卡片动作且仅接受循环效果、拒绝旧 `resultCard`、成品 JSON 往返（含 `cardLayers`）与旧 `enter` 兼容、白名单 / 参数 / 强度、主题包 `motionClips` / `motionAssignments` / `motionBindings`、预设持久化与复制继承、旧预设兼容；`test/widgets/motion_clip_page_test.dart` 校验统一「应用位置」只读与贴按钮选择浮层（连续选项不关闭、顶部预览即时更新、点外部关闭）、默认卡片 / 单卡覆盖 / 侧边栏 / 解析中卡片 / 按钮选择持久化、解析中卡片三套内置循环动画选择与保存、从解析中卡片新建拼装并组合循环效果、编辑页顶部预览随草稿更新并可重播、新建拼装复制当前动画调整卡片动作与页面效果、效果组合至少保留一个且只选一个时不能取消、旧卡片成品补齐按压、从白名单拼装按钮动画并绑定、重名校验与删除回落；`test/widgets/motion_clip_runtime_test.dart` 校验卡片 / 侧边栏 / 解析中卡片 / 按钮解析、单卡覆盖、解析中卡片默认呼吸与切换流光扫过、旧 `parseResult` 选择安全回落、主题覆盖、`MotionPress` 锚点与 `any.button` 回落、卡片按下 + 目标页进入与侧边栏整体播放；Golden 覆盖特殊位置动画页、拼装编辑页与错峰折叠侧边栏
 - 设置页「运行解析自检」在设备上跑三段：Dart 解析器 / 命名 / md5，固定样本解析链路（`ParseTransport` 注入，不访问外网），以及 ffmpeg 原生执行（`-version`）
 - 真实链接验证手工做，不进常规测试
 

@@ -114,10 +114,10 @@ void main() {
     expect(reducedDuration, Duration.zero);
   });
 
-  testWidgets('当前主题没有显式选择时默认对应内置弹起缩放、收拢成 X 与上浮显现', (tester) async {
+  testWidgets('当前主题没有显式选择时默认对应内置弹起缩放、收拢成 X 与呼吸', (tester) async {
     late MotionClip home;
     late MotionClip drawer;
-    late MotionClip result;
+    late MotionClip loading;
     await tester.pumpWidget(
       AppThemeScope(
         theme: theme,
@@ -132,9 +132,9 @@ void main() {
                 context,
                 MotionOperation.drawerToggle,
               );
-              result = effectiveOperationClip(
+              loading = effectiveOperationClip(
                 context,
-                MotionOperation.parseResult,
+                MotionOperation.parseLoading,
               );
               return const SizedBox();
             },
@@ -148,15 +148,20 @@ void main() {
     expect(home.cardLayers.single.effect, MotionEffectKind.press);
     expect(drawer.id, 'builtin-drawer-fold-x');
     expect(drawer.menuMorph, MotionMenuMorph.foldX);
-    expect(result.id, 'builtin-result-rise');
-    expect(result.scope, MotionClipScope.resultCard);
-    expect(result.layers.single.effect, MotionEffectKind.slideFade);
+    expect(loading.id, 'builtin-loading-breathe');
+    expect(loading.scope, MotionClipScope.parsingCard);
+    expect(loading.scope.isLoop, isTrue);
+    expect(loading.layers.single.effect, MotionEffectKind.breathe);
   });
 
-  testWidgets('解析结果卡片按应用位置选择切换到弹入显现', (tester) async {
+  testWidgets('解析中卡片按应用位置选择切换到流光扫过，旧结果卡选择安全回落', (tester) async {
     late MotionClip picked;
+    late MotionClip stale;
     final preset = clipPreset(
-      assignments: const {'parseResult': 'builtin-result-pop'},
+      assignments: const {
+        'parseLoading': 'builtin-loading-shimmer',
+        'parseResult': 'builtin-result-rise',
+      },
     );
     await tester.pumpWidget(
       MotionScope(
@@ -169,7 +174,7 @@ void main() {
               builder: (context) {
                 picked = effectiveOperationClip(
                   context,
-                  MotionOperation.parseResult,
+                  MotionOperation.parseLoading,
                 );
                 return const SizedBox();
               },
@@ -179,9 +184,36 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(picked.id, 'builtin-result-pop');
-    expect(picked.scope, MotionClipScope.resultCard);
-    expect(picked.layers.single.effect, MotionEffectKind.scaleFade);
+    expect(picked.id, 'builtin-loading-shimmer');
+    expect(picked.scope, MotionClipScope.parsingCard);
+    expect(picked.layers.single.effect, MotionEffectKind.shimmer);
+
+    final stalePreset = clipPreset(
+      assignments: const {'parseResult': 'builtin-result-rise'},
+    );
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        preset: stalePreset,
+        child: AppThemeScope(
+          theme: theme,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) {
+                stale = effectiveOperationClip(
+                  context,
+                  MotionOperation.parseLoading,
+                );
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(stale.id, 'builtin-loading-breathe');
+    expect(stale.scope, MotionClipScope.parsingCard);
   });
 
   testWidgets('主题包声明的动画成品与操作选择优先于默认事件配方', (tester) async {

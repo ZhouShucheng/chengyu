@@ -9,15 +9,15 @@ void main() {
   const theme = DeepseekLightTheme();
   final base = theme.tokens.motion;
 
-  test('内置动画成品覆盖操作、结果卡与控件', () {
+  test('内置动画成品覆盖操作、解析中卡片与控件', () {
     final enter = builtinMotionClips
         .where((clip) => clip.scope == MotionClipScope.cardOpen)
         .toList();
     final drawer = builtinMotionClips
         .where((clip) => clip.scope == MotionClipScope.drawer)
         .toList();
-    final result = builtinMotionClips
-        .where((clip) => clip.scope == MotionClipScope.resultCard)
+    final loading = builtinMotionClips
+        .where((clip) => clip.scope == MotionClipScope.parsingCard)
         .toList();
     expect(enter.map((clip) => clip.id), [
       'builtin-enter-pop',
@@ -35,20 +35,32 @@ void main() {
       MotionMenuMorph.foldX,
       MotionMenuMorph.staggerFold,
     ]);
-    expect(result.map((clip) => clip.id), [
-      'builtin-result-rise',
-      'builtin-result-pop',
+    expect(loading.map((clip) => clip.id), [
+      'builtin-loading-breathe',
+      'builtin-loading-shimmer',
+      'builtin-loading-scan',
     ]);
-    expect(result.map((clip) => clip.name), ['上浮显现', '弹入显现']);
-    expect(result.map((clip) => clip.scope.label), ['结果卡出现', '结果卡出现']);
-    expect(result.map((clip) => clip.layers.single.effect), [
-      MotionEffectKind.slideFade,
-      MotionEffectKind.scaleFade,
+    expect(loading.map((clip) => clip.name), ['呼吸', '流光扫过', '扫描线']);
+    expect(loading.map((clip) => clip.scope.label), [
+      '解析中卡片',
+      '解析中卡片',
+      '解析中卡片',
     ]);
-    for (final clip in result) {
+    expect(loading.map((clip) => clip.layers.single.effect), [
+      MotionEffectKind.breathe,
+      MotionEffectKind.shimmer,
+      MotionEffectKind.scan,
+    ]);
+    for (final clip in loading) {
+      expect(clip.scope.isLoop, isTrue);
+      expect(clip.durationMs, isNotNull);
       expect(clip.cardLayers, isEmpty);
       expect(clip.menuMorph, isNull);
     }
+    expect(
+      builtinMotionClipById(MotionOperation.parseLoading.defaultClipId)?.id,
+      'builtin-loading-breathe',
+    );
     expect(
       builtinMotionClips
           .where((clip) => clip.scope == MotionClipScope.control)
@@ -190,27 +202,64 @@ void main() {
       MotionEffectKind.squish,
     ]);
 
-    final result = MotionClip.fromJson({
-      'id': 'result',
-      'name': '结果卡',
-      'scope': 'resultCard',
+    final loading = MotionClip.fromJson({
+      'id': 'loading',
+      'name': '解析中',
+      'scope': 'parsingCard',
       'cardLayers': [
         {'effect': 'press'},
       ],
       'layers': [
+        {
+          'effect': 'breathe',
+          'params': {'depth': 0.3},
+        },
+        {
+          'effect': 'shimmer',
+          'params': {'width': 0.25},
+        },
+        {
+          'effect': 'scan',
+          'params': {'thickness': 0.08},
+        },
         {'effect': 'slideFade'},
-        {'effect': 'scaleFade'},
-        {'effect': 'fade'},
-        {'effect': 'sizeFade'},
-        {'effect': 'dissolve'},
+        {'effect': 'press'},
       ],
     })!;
-    expect(result.scope, MotionClipScope.resultCard);
-    expect(result.cardLayers, isEmpty);
-    expect(result.menuMorph, isNull);
-    expect(result.layers.length, maxMotionClipLayers);
-    expect(result.toJson()['scope'], 'resultCard');
-    expect(result.toJson().containsKey('cardLayers'), isFalse);
+    expect(loading.scope, MotionClipScope.parsingCard);
+    expect(loading.scope.isLoop, isTrue);
+    expect(loading.cardLayers, isEmpty);
+    expect(loading.menuMorph, isNull);
+    expect(loading.layers.map((layer) => layer.effect), [
+      MotionEffectKind.breathe,
+      MotionEffectKind.shimmer,
+      MotionEffectKind.scan,
+    ]);
+    expect(loading.layers.first.params['depth'], 0.3);
+    expect(loading.toJson()['scope'], 'parsingCard');
+    expect(loading.toJson().containsKey('cardLayers'), isFalse);
+    expect(
+      MotionClip.fromJson({
+        'id': 'old-result',
+        'name': '旧结果卡出现',
+        'scope': 'resultCard',
+        'layers': [
+          {'effect': 'slideFade'},
+        ],
+      }),
+      isNull,
+    );
+    expect(
+      MotionClip.fromJson({
+        'id': 'loading-wrong',
+        'name': '解析中用了进入效果',
+        'scope': 'parsingCard',
+        'layers': [
+          {'effect': 'slideFade'},
+        ],
+      }),
+      isNull,
+    );
 
     final materialized =
         const MotionClip(
@@ -266,6 +315,23 @@ void main() {
     expect(drawerRecipe.param('dx', 0), closeTo(-0.5, 0.0001));
     expect(drawerRecipe.param('dy', 1), closeTo(0, 0.0001));
     expect(drawer.menuMorph, MotionMenuMorph.staggerFold);
+    const loading = MotionClip(
+      id: 'loading',
+      name: '流光',
+      scope: MotionClipScope.parsingCard,
+      layers: [
+        MotionClipLayer(
+          effect: MotionEffectKind.shimmer,
+          params: {'width': 0.3},
+        ),
+      ],
+    );
+    final loadingRecipe = motionClipLayerRecipe(
+      loading.copyWith(strength: 1.25),
+      loading.layers.first,
+      base,
+    );
+    expect(loadingRecipe.param('width', 0), closeTo(0.375, 0.0001));
   });
 
   test('主题包可声明动画成品、操作选择与控件绑定并导出', () {
