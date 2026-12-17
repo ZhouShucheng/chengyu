@@ -314,13 +314,11 @@ class _SettingsPageState extends State<SettingsPage> {
                       offset: Offset(-titleShift, 0),
                       child: PixelSectionTitle(
                         icon: t.icons.home,
-                        text: '首页',
+                        text: '首页编辑',
                         accent: _accented == 3,
                       ),
                     ),
                     SizedBox(height: t.metrics.md),
-                    Text('首页编辑', style: t.type.label),
-                    SizedBox(height: t.metrics.sm),
                     Row(
                       children: [
                         option(HomeEditMethod.icon, '显示图标'),

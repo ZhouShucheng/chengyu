@@ -543,7 +543,8 @@ void main() {
     PixelButton option(HomeEditMethod method) => tester.widget<PixelButton>(
       find.byKey(ValueKey('home-edit-method-${method.id}')),
     );
-    expect(find.text('首页编辑'), findsOneWidget);
+    expect(find.widgetWithText(PixelSectionTitle, '首页编辑'), findsOneWidget);
+    expect(find.text('首页'), findsNothing);
     expect(find.text('显示图标'), findsOneWidget);
     expect(find.text('下拉编辑'), findsOneWidget);
     expect(find.text('长按编辑'), findsOneWidget);
