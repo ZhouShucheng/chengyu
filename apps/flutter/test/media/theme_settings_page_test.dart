@@ -49,6 +49,51 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Finder dialogText(String label) =>
+      find.descendant(of: find.byType(Dialog), matching: find.text(label));
+
+  Future<void> requestBack(WidgetTester tester) async {
+    await tester.state<NavigatorState>(find.byType(Navigator)).maybePop();
+    await tester.pumpAndSettle();
+  }
+
+  Future<ThemeController> pumpPushedPage(WidgetTester tester) async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: defaultTheme,
+        child: MaterialApp(
+          theme: ThemeData(
+            useMaterial3: true,
+            fontFamily: defaultTheme.tokens.type.family,
+            scaffoldBackgroundColor: defaultTheme.tokens.colors.page,
+            splashFactory: NoSplash.splashFactory,
+          ),
+          home: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                key: const ValueKey('open-theme-settings'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        ThemeSettingsPage(theme: controller, files: files),
+                  ),
+                ),
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-theme-settings')));
+    await tester.pumpAndSettle();
+    return controller;
+  }
+
   testWidgets('主题设置页显示跟随系统模式的日间 / 夜间与当前主题及操作', (tester) async {
     final controller = await pumpPage(tester);
 
@@ -505,6 +550,144 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('主题色预设：新建草稿取消与退出页面确认保存', (tester) async {
+    final controller = await pumpPushedPage(tester);
+
+    Future<void> createDraft(String name) async {
+      await tapKey(tester, 'theme-color-preset-create');
+      await tester.enterText(find.byType(TextField), name);
+      await tester.tap(find.text('创建'));
+      await tester.pumpAndSettle();
+      expect(find.text('正在编辑「$name」'), findsOneWidget);
+    }
+
+    // 新建草稿点取消：继续编辑 / 不保存。
+    await createDraft('取消草稿');
+    await tapKey(tester, 'theme-color-preset-cancel');
+    expect(find.text('保存预设？'), findsOneWidget);
+    expect(find.text('新建的预设尚未保存。'), findsOneWidget);
+    await tester.tap(dialogText('继续编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('正在编辑「取消草稿」'), findsOneWidget);
+    await tapKey(tester, 'theme-color-preset-cancel');
+    await tester.tap(dialogText('不保存'));
+    await tester.pumpAndSettle();
+    expect(controller.customColorPresets, isEmpty);
+    expect(controller.followsThemeColorPreset('light'), isTrue);
+    expect(find.text('正在编辑「取消草稿」'), findsNothing);
+
+    // 新建草稿点取消：选择保存后落盘并退出编辑。
+    await createDraft('取消保存');
+    await tapKey(tester, 'theme-color-preset-cancel');
+    await tester.tap(dialogText('保存'));
+    await tester.pumpAndSettle();
+    expect(controller.customColorPresets.single.name, '取消保存');
+    expect(find.text('正在编辑「取消保存」'), findsNothing);
+    expect(
+      controller.selectedColorPresetIdFor('light'),
+      controller.customColorPresets.single.id,
+    );
+
+    // 新建草稿直接退出页面：继续编辑留在当前页，保存后返回上一页。
+    await createDraft('退出保存');
+    await requestBack(tester);
+    expect(find.text('保存预设？'), findsOneWidget);
+    expect(find.text('新建的预设尚未保存。'), findsOneWidget);
+    await tester.tap(dialogText('继续编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('正在编辑「退出保存」'), findsOneWidget);
+
+    await requestBack(tester);
+    await tester.tap(dialogText('保存'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-theme-settings')), findsOneWidget);
+    expect(controller.customColorPresets, hasLength(2));
+    expect(
+      controller.customColorPresets.map((preset) => preset.name),
+      containsAll(['取消保存', '退出保存']),
+    );
+
+    // 再次进入页面：新建草稿退出时选择不保存，不新增预设。
+    await tester.tap(find.byKey(const ValueKey('open-theme-settings')));
+    await tester.pumpAndSettle();
+    await createDraft('退出不保存');
+    await requestBack(tester);
+    await tester.tap(dialogText('不保存'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-theme-settings')), findsOneWidget);
+    expect(controller.customColorPresets, hasLength(2));
+    controller.dispose();
+  });
+
+  testWidgets('主题色预设：编辑已有预设未修改直接取消，修改后取消确认保存', (tester) async {
+    final controller = await pumpPage(tester);
+
+    await tapKey(tester, 'theme-color-preset-create');
+    await tester.enterText(find.byType(TextField), '编辑测试');
+    await tester.tap(find.text('创建'));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'theme-color-preset-save');
+    expect(controller.customColorPresets.single.name, '编辑测试');
+
+    // 未修改：取消直接退出，不弹确认。
+    await tapKey(tester, 'theme-color-preset-edit');
+    expect(find.text('正在编辑「编辑测试」'), findsOneWidget);
+    await tapKey(tester, 'theme-color-preset-cancel');
+    expect(find.text('保存预设？'), findsNothing);
+    expect(find.text('正在编辑「编辑测试」'), findsNothing);
+
+    // 修改后取消：继续编辑保留草稿；取消时选择保存。
+    await tapKey(tester, 'theme-color-preset-edit');
+    await tapKey(tester, 'theme-color-preset-rename');
+    await tester.enterText(find.byType(TextField), '编辑改名');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'theme-color-preset-cancel');
+    expect(find.text('保存预设？'), findsOneWidget);
+    expect(find.text('修改尚未保存。'), findsOneWidget);
+    await tester.tap(dialogText('继续编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('正在编辑「编辑改名」'), findsOneWidget);
+    expect(controller.customColorPresets.single.name, '编辑测试');
+
+    await tapKey(tester, 'theme-color-preset-cancel');
+    await tester.tap(dialogText('保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('正在编辑「编辑改名」'), findsNothing);
+    expect(controller.customColorPresets.single.name, '编辑改名');
+    controller.dispose();
+  });
+
+  testWidgets('主题色预设：编辑已有预设修改后退出页面确认保存', (tester) async {
+    final controller = await pumpPushedPage(tester);
+
+    await tapKey(tester, 'theme-color-preset-create');
+    await tester.enterText(find.byType(TextField), '页面编辑');
+    await tester.tap(find.text('创建'));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'theme-color-preset-save');
+
+    await tapKey(tester, 'theme-color-preset-edit');
+    await tapKey(tester, 'theme-color-preset-rename');
+    await tester.enterText(find.byType(TextField), '页面改名');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+
+    await requestBack(tester);
+    expect(find.text('保存预设？'), findsOneWidget);
+    expect(find.text('修改尚未保存。'), findsOneWidget);
+    await tester.tap(dialogText('继续编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('正在编辑「页面改名」'), findsOneWidget);
+
+    await requestBack(tester);
+    await tester.tap(dialogText('保存'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-theme-settings')), findsOneWidget);
+    expect(controller.customColorPresets.single.name, '页面改名');
+    controller.dispose();
+  });
+
   testWidgets('主题色预设：新建自定义草稿、保存、编辑取消、重命名与删除', (tester) async {
     final controller = await pumpPage(tester);
 
@@ -562,11 +745,20 @@ void main() {
       findsOneWidget,
     );
 
-    // 编辑后取消：修改丢弃，已保存预设不变。
+    // 编辑后取消：确认保存；继续编辑保留草稿，不保存才丢弃，已保存预设不变。
     await tapKey(tester, 'theme-color-preset-edit');
     expect(find.text('正在编辑「我的配色」'), findsOneWidget);
     await tapKey(tester, 'theme-color-accent-enabled');
     await tapKey(tester, 'theme-color-preset-cancel');
+    expect(find.text('保存预设？'), findsOneWidget);
+    expect(find.text('修改尚未保存。'), findsOneWidget);
+    await tester.tap(dialogText('继续编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('正在编辑「我的配色」'), findsOneWidget);
+    await tapKey(tester, 'theme-color-preset-cancel');
+    await tester.tap(dialogText('不保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('正在编辑「我的配色」'), findsNothing);
     expect(controller.customColorPresets.single.name, '我的配色');
     expect(
       controller.effectiveColorOverridesFor('light').accent.enabled,

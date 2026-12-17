@@ -40,6 +40,42 @@ void main() {
     return actual;
   }
 
+  Finder backButton() => find.byWidgetPredicate(
+    (widget) => widget is PixelIconButton && widget.label == '返回',
+  );
+
+  Future<void> pumpPushedPage(
+    WidgetTester tester,
+    MotionPresetStore store,
+  ) async {
+    tester.view.physicalSize = const Size(390, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: const DeepseekLightTheme(),
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                key: const ValueKey('open-motion-preset'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => MotionPresetPage(store: store),
+                  ),
+                ),
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-motion-preset')));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('主题默认只读，自定义创建先进入草稿，保存后才生效', (tester) async {
     final store = await pumpPage(tester);
     final tokens = const DeepseekLightTheme().tokens;
@@ -137,8 +173,20 @@ void main() {
     expect(find.text('迷雾蓝'), findsOneWidget);
     expect(store.presets, isEmpty);
 
-    // 取消：丢弃草稿，回到原来的当前主题。
+    // 取消新建草稿：先确认；继续编辑保留草稿，不保存才丢弃并回到当前主题。
     await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存预设？'), findsOneWidget);
+    expect(find.text('新建的预设尚未保存。'), findsOneWidget);
+    await tester.tap(dialogText('继续编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存预设？'), findsNothing);
+    expect(find.text('保存'), findsOneWidget);
+    expect(find.text('迷雾蓝'), findsOneWidget);
+
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    await tester.tap(dialogText('不保存'));
     await tester.pumpAndSettle();
     expect(find.text('保存'), findsNothing);
     expect(find.text('迷雾蓝'), findsNothing);
@@ -208,6 +256,134 @@ void main() {
     expect(store.followsTheme, isTrue);
     expect(find.text('保存'), findsNothing);
     expect(find.text('迷雾蓝'), findsNothing);
+    store.dispose();
+  });
+
+  testWidgets('新建草稿取消或退出页面可保存预设', (tester) async {
+    final store = MotionPresetStore(files: _MemoryFiles());
+    await store.init();
+    await pumpPushedPage(tester, store);
+    expect(find.text('自定义动画'), findsOneWidget);
+
+    // 退出页面：继续编辑留在当前页；再次退出选择保存，保存成功后才返回。
+    await tester.tap(headerAction('自定义动画'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '退出保存');
+    await tester.tap(find.text('创建'));
+    await tester.pumpAndSettle();
+    expect(store.presets, isEmpty);
+
+    await tester.tap(backButton());
+    await tester.pumpAndSettle();
+    expect(find.text('保存预设？'), findsOneWidget);
+    expect(find.text('新建的预设尚未保存。'), findsOneWidget);
+    await tester.tap(dialogText('继续编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('自定义动画'), findsOneWidget);
+    expect(find.text('保存'), findsOneWidget);
+
+    await tester.tap(backButton());
+    await tester.pumpAndSettle();
+    await tester.tap(dialogText('保存'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-motion-preset')), findsOneWidget);
+    expect(store.presets.single.name, '退出保存');
+    store.dispose();
+  });
+
+  testWidgets('新建草稿取消选择不保存，退出页面选择不保存也不落盘', (tester) async {
+    final store = MotionPresetStore(files: _MemoryFiles());
+    await store.init();
+    await pumpPushedPage(tester, store);
+
+    await tester.tap(headerAction('自定义动画'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '放弃退出');
+    await tester.tap(find.text('创建'));
+    await tester.pumpAndSettle();
+    await tester.tap(backButton());
+    await tester.pumpAndSettle();
+    await tester.tap(dialogText('不保存'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-motion-preset')), findsOneWidget);
+    expect(store.presets, isEmpty);
+    store.dispose();
+  });
+
+  testWidgets('编辑已有预设未修改直接取消，修改后取消确认保存', (tester) async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    final preset = store.newDraft(
+      name: '已有预设',
+      themeMotion: const DeepseekLightTheme().tokens.motion,
+    );
+    await store.savePreset(preset);
+    await pumpPage(tester, store: store);
+
+    // 未修改：直接取消，不弹确认。
+    await tester.tap(headerAction('编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存预设？'), findsNothing);
+    expect(find.text('保存'), findsNothing);
+    expect(store.presets.single.name, '已有预设');
+
+    // 修改后取消：继续编辑保留修改；再次取消可选择保存。
+    await tester.tap(headerAction('编辑'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重命名'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '改名预设');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(store.presets.single.name, '已有预设');
+
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存预设？'), findsOneWidget);
+    expect(find.text('修改尚未保存。'), findsOneWidget);
+    await tester.tap(dialogText('继续编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存'), findsOneWidget);
+    expect(store.presets.single.name, '已有预设');
+
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    await tester.tap(dialogText('保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存'), findsNothing);
+    expect(store.presets.single.name, '改名预设');
+    store.dispose();
+  });
+
+  testWidgets('编辑已有预设修改后不保存退出，恢复原预设', (tester) async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    final preset = store.newDraft(
+      name: '原预设',
+      themeMotion: const DeepseekLightTheme().tokens.motion,
+    );
+    await store.savePreset(preset);
+    await pumpPage(tester, store: store);
+
+    await tester.tap(headerAction('编辑'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重命名'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '临时改名');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    await tester.tap(dialogText('不保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存'), findsNothing);
+    expect(store.presets.single.name, '原预设');
     store.dispose();
   });
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../../capabilities/files/app_files.dart';
 import '../../ui/ui.dart';
 import 'theme_ai_prompt.dart';
 import 'theme_controller.dart';
+import 'preset_save_prompt.dart';
 import 'theme_picker_dialog.dart';
 
 const String _askAiAction = '__ask_ai__';
@@ -28,6 +31,9 @@ class ThemeSettingsPage extends StatefulWidget {
 
 class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
   final GlobalKey _actionsKey = GlobalKey();
+  final GlobalKey<_ThemeColorPanelState> _colorPanelKey =
+      GlobalKey<_ThemeColorPanelState>();
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -185,109 +191,130 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     );
   }
 
+  Future<void> _handleLeaveRequested() async {
+    if (_leaving || !mounted) return;
+    if (!Navigator.of(context).canPop()) return;
+    final panel = _colorPanelKey.currentState;
+    final proceed = panel == null ? true : await panel.confirmSaveBeforeLeave();
+    if (!proceed || !mounted) return;
+    _leaving = true;
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final brightness = MediaQuery.platformBrightnessOf(context);
     final active = widget.theme.themeFor(brightness);
-    return PixelPage(
-      child: PixelPageList(
-        children: [
-          const PixelPageHeader(title: '主题设置', showBack: true),
-          SizedBox(height: t.metrics.lg),
-          PixelPanel(
-            padding: EdgeInsets.symmetric(
-              horizontal: t.metrics.md,
-              vertical: t.metrics.xs,
-            ),
-            child: Column(
-              children: [
-                _themeBindingRow(
-                  t,
-                  key: const ValueKey('theme-day-theme-row'),
-                  title: '日间主题',
-                  value: widget.theme.dayTheme.name,
-                  onTap: _pickDayTheme,
-                  last: false,
-                ),
-                _themeBindingRow(
-                  t,
-                  key: const ValueKey('theme-night-theme-row'),
-                  title: '夜间主题',
-                  value: widget.theme.nightTheme.name,
-                  onTap: _pickNightTheme,
-                  last: true,
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: t.metrics.lg),
-          Text('当前主题', style: t.type.label),
-          SizedBox(height: t.metrics.xs),
-          PixelSelect(
-            key: const ValueKey('theme-settings-current-theme'),
-            value: active.name,
-            onTap: _pickTheme,
-          ),
-          SizedBox(height: t.metrics.xs),
-          Text(
-            [
-              active.kind.label,
-              widget.theme.isBuiltIn(active.id) ? '内置' : '自定义',
-              if (widget.theme.selectedId == null) '跟随默认主题',
-              if (active is PaletteTheme && active.palette.author != null)
-                active.palette.author!,
-              if (active is PaletteTheme && active.palette.license != null)
-                active.palette.license!,
-            ].join(' · '),
-            style: t.type.caption,
-          ),
-          SizedBox(height: t.metrics.md),
-          KeyedSubtree(
-            key: _actionsKey,
-            child: Row(
-              key: const ValueKey('theme-actions-row'),
-              children: [
-                Expanded(
-                  child: PixelActionButton(
-                    icon: t.icons.add,
-                    label: '新建',
-                    primary: true,
-                    onTap: _createTheme,
-                  ),
-                ),
-                SizedBox(width: t.metrics.sm),
-                Expanded(
-                  child: PixelActionButton(
-                    icon: t.icons.fileUpload,
-                    label: '导入',
-                    onTap: _importTheme,
-                  ),
-                ),
-                SizedBox(width: t.metrics.sm),
-                Expanded(
-                  child: PixelActionButton(
-                    icon: t.icons.fileDownload,
-                    label: '导出',
-                    onTap: () => _exportTheme(active),
-                  ),
-                ),
-                SizedBox(width: t.metrics.sm),
-                Expanded(
-                  child: PixelActionButton(
-                    icon: t.icons.delete,
-                    label: '删除',
-                    onTap: () => _deleteTheme(active),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (active is PaletteTheme) ...[
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        unawaited(_handleLeaveRequested());
+      },
+      child: PixelPage(
+        child: PixelPageList(
+          children: [
+            const PixelPageHeader(title: '主题设置', showBack: true),
             SizedBox(height: t.metrics.lg),
-            _ThemeColorPanel(theme: widget.theme, active: active),
+            PixelPanel(
+              padding: EdgeInsets.symmetric(
+                horizontal: t.metrics.md,
+                vertical: t.metrics.xs,
+              ),
+              child: Column(
+                children: [
+                  _themeBindingRow(
+                    t,
+                    key: const ValueKey('theme-day-theme-row'),
+                    title: '日间主题',
+                    value: widget.theme.dayTheme.name,
+                    onTap: _pickDayTheme,
+                    last: false,
+                  ),
+                  _themeBindingRow(
+                    t,
+                    key: const ValueKey('theme-night-theme-row'),
+                    title: '夜间主题',
+                    value: widget.theme.nightTheme.name,
+                    onTap: _pickNightTheme,
+                    last: true,
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: t.metrics.lg),
+            Text('当前主题', style: t.type.label),
+            SizedBox(height: t.metrics.xs),
+            PixelSelect(
+              key: const ValueKey('theme-settings-current-theme'),
+              value: active.name,
+              onTap: _pickTheme,
+            ),
+            SizedBox(height: t.metrics.xs),
+            Text(
+              [
+                active.kind.label,
+                widget.theme.isBuiltIn(active.id) ? '内置' : '自定义',
+                if (widget.theme.selectedId == null) '跟随默认主题',
+                if (active is PaletteTheme && active.palette.author != null)
+                  active.palette.author!,
+                if (active is PaletteTheme && active.palette.license != null)
+                  active.palette.license!,
+              ].join(' · '),
+              style: t.type.caption,
+            ),
+            SizedBox(height: t.metrics.md),
+            KeyedSubtree(
+              key: _actionsKey,
+              child: Row(
+                key: const ValueKey('theme-actions-row'),
+                children: [
+                  Expanded(
+                    child: PixelActionButton(
+                      icon: t.icons.add,
+                      label: '新建',
+                      primary: true,
+                      onTap: _createTheme,
+                    ),
+                  ),
+                  SizedBox(width: t.metrics.sm),
+                  Expanded(
+                    child: PixelActionButton(
+                      icon: t.icons.fileUpload,
+                      label: '导入',
+                      onTap: _importTheme,
+                    ),
+                  ),
+                  SizedBox(width: t.metrics.sm),
+                  Expanded(
+                    child: PixelActionButton(
+                      icon: t.icons.fileDownload,
+                      label: '导出',
+                      onTap: () => _exportTheme(active),
+                    ),
+                  ),
+                  SizedBox(width: t.metrics.sm),
+                  Expanded(
+                    child: PixelActionButton(
+                      icon: t.icons.delete,
+                      label: '删除',
+                      onTap: () => _deleteTheme(active),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (active is PaletteTheme) ...[
+              SizedBox(height: t.metrics.lg),
+              _ThemeColorPanel(
+                key: _colorPanelKey,
+                theme: widget.theme,
+                active: active,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -295,7 +322,11 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
 
 /// 主题色：第一个是每个主题自己的「主题默认」，其余内置 / 自定义预设全局通用。
 class _ThemeColorPanel extends StatefulWidget {
-  const _ThemeColorPanel({required this.theme, required this.active});
+  const _ThemeColorPanel({
+    super.key,
+    required this.theme,
+    required this.active,
+  });
 
   final ThemeController theme;
   final PaletteTheme active;
@@ -308,6 +339,7 @@ class _ThemeColorPanelState extends State<_ThemeColorPanel> {
   ThemeColorPreset? _draft;
   bool _editing = false;
   bool _draftDirty = false;
+  bool _confirmingSave = false;
   String? _error;
 
   ThemeController get theme => widget.theme;
@@ -369,6 +401,13 @@ class _ThemeColorPanelState extends State<_ThemeColorPanel> {
       return resolved.text.color!;
     }
     return active.palette.accent;
+  }
+
+  bool get _hasUnsavedDraft => _editing && _draft != null && _draftDirty;
+
+  bool get _isNewDraft {
+    final draft = _draft;
+    return _editing && draft != null && theme.colorPresetById(draft.id) == null;
   }
 
   Future<bool> _confirmDiscardDraft() async {
@@ -438,7 +477,7 @@ class _ThemeColorPanelState extends State<_ThemeColorPanel> {
     });
   }
 
-  void _cancelEditing() {
+  void _discardEditing() {
     setState(() {
       _editing = false;
       _draft = null;
@@ -447,20 +486,60 @@ class _ThemeColorPanelState extends State<_ThemeColorPanel> {
     });
   }
 
-  Future<void> _saveDraft() async {
+  Future<void> _cancelEditing() async {
+    if (!_editing) return;
+    if (!_hasUnsavedDraft) {
+      _discardEditing();
+      return;
+    }
+    if (!await _confirmSaveBeforeLeave()) return;
+    if (!mounted || !_editing) return;
+    _discardEditing();
+  }
+
+  Future<bool> _confirmSaveBeforeLeave() async {
+    if (!_hasUnsavedDraft) return true;
+    if (_confirmingSave) return false;
+    _confirmingSave = true;
+    final choice = await showPresetSavePrompt(context, isNew: _isNewDraft);
+    _confirmingSave = false;
+    if (!mounted) return false;
+    return switch (choice) {
+      PresetSaveChoice.stay => false,
+      PresetSaveChoice.discard => () {
+        _discardEditing();
+        return true;
+      }(),
+      PresetSaveChoice.save => await _saveDraft(),
+    };
+  }
+
+  Future<bool> confirmSaveBeforeLeave() async {
+    if (!_editing) return true;
+    if (!_hasUnsavedDraft) {
+      _discardEditing();
+      return true;
+    }
+    final proceed = await _confirmSaveBeforeLeave();
+    if (!proceed || !mounted) return false;
+    if (_editing) _discardEditing();
+    return true;
+  }
+
+  Future<bool> _saveDraft() async {
     final draft = _draft;
-    if (!_editing || draft == null) return;
+    if (!_editing || draft == null) return false;
     final nameError = theme.colorPresetNameError(
       draft.name,
       exceptId: draft.id,
     );
     if (nameError != null) {
       setState(() => _error = nameError);
-      return;
+      return false;
     }
     if (draft.overrides.isEmpty) {
       setState(() => _error = '请至少设置一种颜色');
-      return;
+      return false;
     }
     var overrides = draft.overrides;
     if (overrides.roles.isNotEmpty && !overrides.text.enabled) {
@@ -472,10 +551,10 @@ class _ThemeColorPanelState extends State<_ThemeColorPanel> {
       draft.copyWith(overrides: overrides),
       bindThemeId: active.id,
     );
-    if (!mounted) return;
+    if (!mounted) return false;
     if (!saved) {
       setState(() => _error = '保存失败');
-      return;
+      return false;
     }
     setState(() {
       _editing = false;
@@ -483,6 +562,7 @@ class _ThemeColorPanelState extends State<_ThemeColorPanel> {
       _draftDirty = false;
       _error = null;
     });
+    return true;
   }
 
   Future<void> _renameDraft() async {

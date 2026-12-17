@@ -6,12 +6,13 @@ import '../../ui/ui.dart';
 import 'motion_clip_page.dart';
 import 'motion_preset_controller.dart';
 import 'motion_preview_shared.dart';
+import 'preset_save_prompt.dart';
 
 /// 自定义动画：多套全局动画预设 + 动画库式事件编辑。
 ///
 /// - 第一项「主题默认」只读，动态跟随当前主题动效；
 /// - 非编辑状态切换预设立即全局生效，事件列表只读；
-/// - 编辑按钮进入草稿编辑：动画库式改档位 / 效果，保存后才落盘，取消丢弃；
+/// - 编辑按钮进入草稿编辑：动画库式改档位 / 效果，保存后才落盘，取消 / 退出先确认保存；
 /// - 预设胶囊最多两行，超出时最后一项变成「更多」。
 class MotionPresetPage extends StatefulWidget {
   const MotionPresetPage({super.key, required this.store});
@@ -33,6 +34,8 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   MotionPreset? _draft;
   bool _editing = false;
   bool _draftDirty = false;
+  bool _confirmingSave = false;
+  bool _leaving = false;
   bool _slow = false;
   bool _active = false;
   Timer? _resetTimer;
@@ -110,6 +113,15 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     final preset = _editingPreset;
     final event = _editing ? (_libraryEvent ?? _previewEvent) : _previewEvent;
     return _recipeFor(t, preset, event);
+  }
+
+  bool get _hasUnsavedDraft => _editing && _draft != null && _draftDirty;
+
+  bool get _isNewDraft {
+    final draft = _draft;
+    return _editing &&
+        draft != null &&
+        widget.store.presetById(draft.id) == null;
   }
 
   Future<bool> _confirmDiscardDraft() async {
@@ -246,7 +258,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     });
   }
 
-  void _cancelEditing() {
+  void _discardEditing() {
     _resetPreview();
     setState(() {
       _editing = false;
@@ -257,19 +269,58 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     });
   }
 
-  Future<void> _saveEditing() async {
+  Future<void> _cancelEditing() async {
+    if (!_editing) return;
+    if (!_hasUnsavedDraft) {
+      _discardEditing();
+      return;
+    }
+    if (!await _confirmSaveBeforeLeave()) return;
+    if (!mounted || !_editing) return;
+    _discardEditing();
+  }
+
+  Future<bool> _confirmSaveBeforeLeave() async {
+    if (!_hasUnsavedDraft) return true;
+    if (_confirmingSave) return false;
+    _confirmingSave = true;
+    final choice = await showPresetSavePrompt(context, isNew: _isNewDraft);
+    _confirmingSave = false;
+    if (!mounted) return false;
+    return switch (choice) {
+      PresetSaveChoice.stay => false,
+      PresetSaveChoice.discard => () {
+        _discardEditing();
+        return true;
+      }(),
+      PresetSaveChoice.save => await _saveEditing(),
+    };
+  }
+
+  Future<void> _handleLeaveRequested() async {
+    if (_leaving || !mounted) return;
+    if (!Navigator.of(context).canPop()) return;
+    final proceed = await _confirmSaveBeforeLeave();
+    if (!proceed || !mounted) return;
+    if (_editing) _discardEditing();
+    if (!mounted) return;
+    _leaving = true;
+    Navigator.of(context).pop();
+  }
+
+  Future<bool> _saveEditing() async {
     final draft = _draft;
-    if (!_editing || draft == null) return;
+    if (!_editing || draft == null) return false;
     _resetPreview();
     final saved = await widget.store.savePreset(draft);
-    if (!mounted) return;
+    if (!mounted) return false;
     if (!saved) {
       showPixelToast(
         context,
         widget.store.nameError(draft.name, exceptId: draft.id) ?? '保存失败',
         anchorKey: _editActionsKey,
       );
-      return;
+      return false;
     }
     setState(() {
       _editing = false;
@@ -278,6 +329,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       _active = false;
       _libraryEvent = null;
     });
+    return true;
   }
 
   Future<void> _renamePreset() async {
@@ -836,96 +888,103 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     final reduced = MotionScope.maybeOf(context)?.reduceMotion ?? false;
     final summary = recipe == null ? null : motionRecipeSummary(recipe);
     final subtitle = reduced ? '已开启减少动画，预览不播放动效。' : null;
-    return PixelPage(
-      child: Column(
-        children: [
-          Padding(
-            padding: t.metrics.pagePadding.copyWith(bottom: 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PixelPageHeader(
-                  title: '自定义动画',
-                  showBack: true,
-                  subtitle: subtitle,
-                  actions: [
-                    PixelHeaderAction(
-                      icon: t.icons.extension,
-                      label: '特殊位置动画',
-                      onTap: _openMotionClips,
-                    ),
-                    if (!_editing)
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        unawaited(_handleLeaveRequested());
+      },
+      child: PixelPage(
+        child: Column(
+          children: [
+            Padding(
+              padding: t.metrics.pagePadding.copyWith(bottom: 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PixelPageHeader(
+                    title: '自定义动画',
+                    showBack: true,
+                    subtitle: subtitle,
+                    actions: [
                       PixelHeaderAction(
-                        icon: t.icons.add,
-                        label: '自定义动画',
-                        onTap: _createPreset,
+                        icon: t.icons.extension,
+                        label: '特殊位置动画',
+                        onTap: _openMotionClips,
                       ),
-                    if (selectedPreset != null && !_editing)
-                      PixelHeaderAction(
-                        icon: t.icons.edit,
-                        label: '编辑',
-                        onTap: _startEditing,
-                      ),
-                  ],
-                ),
-                SizedBox(height: t.metrics.lg),
-                _presetChips(t),
-                if (_editing) ...[
-                  SizedBox(height: t.metrics.sm),
-                  _editActions(t),
-                ],
-                SizedBox(height: t.metrics.lg),
-                buildMotionPreviewStage(
-                  t,
-                  recipe,
-                  animation: _controller,
-                  active: _active,
-                ),
-                if (summary != null) ...[
-                  SizedBox(height: t.metrics.sm),
-                  Text(summary, style: t.type.caption),
-                ],
-                SizedBox(height: t.metrics.md),
-                PixelCheckbox(
-                  checked: _slow,
-                  label: '慢速 0.5×',
-                  labelStyle: t.type.label,
-                  onChanged: (value) => setState(() => _slow = value),
-                ),
-                SizedBox(height: t.metrics.md),
-              ],
-            ),
-          ),
-          Expanded(
-            child: PixelPageList(
-              padding: t.metrics.pagePadding.copyWith(top: t.metrics.sm),
-              children: [
-                PixelPanel(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      for (
-                        var index = 0;
-                        index < MotionEvent.values.length;
-                        index += 1
-                      )
-                        PixelListTile(
-                          last: index == MotionEvent.values.length - 1,
-                          padding: EdgeInsets.symmetric(
-                            horizontal: t.metrics.md,
-                            vertical: t.metrics.md - 2,
-                          ),
-                          child: _editing
-                              ? _libraryRow(t, MotionEvent.values[index])
-                              : _readOnlyRow(t, MotionEvent.values[index]),
+                      if (!_editing)
+                        PixelHeaderAction(
+                          icon: t.icons.add,
+                          label: '自定义动画',
+                          onTap: _createPreset,
+                        ),
+                      if (selectedPreset != null && !_editing)
+                        PixelHeaderAction(
+                          icon: t.icons.edit,
+                          label: '编辑',
+                          onTap: _startEditing,
                         ),
                     ],
                   ),
-                ),
-              ],
+                  SizedBox(height: t.metrics.lg),
+                  _presetChips(t),
+                  if (_editing) ...[
+                    SizedBox(height: t.metrics.sm),
+                    _editActions(t),
+                  ],
+                  SizedBox(height: t.metrics.lg),
+                  buildMotionPreviewStage(
+                    t,
+                    recipe,
+                    animation: _controller,
+                    active: _active,
+                  ),
+                  if (summary != null) ...[
+                    SizedBox(height: t.metrics.sm),
+                    Text(summary, style: t.type.caption),
+                  ],
+                  SizedBox(height: t.metrics.md),
+                  PixelCheckbox(
+                    checked: _slow,
+                    label: '慢速 0.5×',
+                    labelStyle: t.type.label,
+                    onChanged: (value) => setState(() => _slow = value),
+                  ),
+                  SizedBox(height: t.metrics.md),
+                ],
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              child: PixelPageList(
+                padding: t.metrics.pagePadding.copyWith(top: t.metrics.sm),
+                children: [
+                  PixelPanel(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        for (
+                          var index = 0;
+                          index < MotionEvent.values.length;
+                          index += 1
+                        )
+                          PixelListTile(
+                            last: index == MotionEvent.values.length - 1,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: t.metrics.md,
+                              vertical: t.metrics.md - 2,
+                            ),
+                            child: _editing
+                                ? _libraryRow(t, MotionEvent.values[index])
+                                : _readOnlyRow(t, MotionEvent.values[index]),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
