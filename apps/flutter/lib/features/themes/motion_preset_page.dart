@@ -848,7 +848,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                   actions: [
                     PixelHeaderAction(
                       icon: t.icons.extension,
-                      label: '动画成品',
+                      label: '特殊位置动画',
                       onTap: _openMotionClips,
                     ),
                     if (!_editing)

@@ -267,8 +267,8 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   （`backgroundAmbient`：星点 / 雨滴 / 光点）、书签拖拽抬起（`reorderLift`）、
   选项切换（`selectionToggle`）、图片出现（`imageReveal`）、拖拽落下（`reorderSettle`）、
   首页卡片打开模块（`homeCardOpen`）、侧边栏打开 / 关闭（`drawerOpen` / `drawerClose`）
-  以及整体动画成品（统一「应用位置」列表：默认卡片打开与四张首页卡片单卡覆盖、
-  三横线侧边栏、解析按钮与通用按钮；卡片打开成品同时包含卡片按下动作与页面进入）
+  以及特殊位置动画（统一「应用位置」列表：默认卡片打开与四张首页卡片单卡覆盖、
+  三横线侧边栏、解析按钮与通用按钮；卡片打开拼装同时包含卡片按下动作与页面进入）
 - `MotionScope.reduceMotion` 为 true（用户设置或系统关闭动画）时所有配方时长归零
 - 主题只能改节奏与已有效果，不能让组件依赖布局动画；不能执行 Ticker / 自定义绘制代码
 - 不引入 Lottie / WebGL 等额外运行时；需要时先按依赖策略报批
@@ -529,7 +529,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - `motion` 的时长单位是毫秒；曲线名见 `motion_recipe.dart` 的 `parseMotionCurve`
 - `motionEffects` 是可选段，按事件配置动画配方（效果、档位 `tier`、时长、曲线、步进、白名单参数；旧 `preset` 字段兼容导入）；
   `extends` 按事件整条替换；语义事件写 `none` 会被拒绝回落到默认；详见 [`motion.md`](motion.md)
-- `motionClips` 可选段定义主题自带的整体动画成品（白名单效果、播放方式、卡片按下动作、档位、
+- `motionClips` 可选段定义主题自带的整体动画拼装（白名单效果、组件动画、卡片按下动作、档位、
   强度、时长、曲线、抽屉菜单变形），非法项逐项忽略；`motionAssignments` / `motionBindings`
   选择应用位置与按钮使用哪个成品 id；未写时按事件配方回落，详见 [`motion.md`](motion.md)
 - `backgroundMotion` 只在需要星点动效时写；字段与默认值见第 5 节；旧包只写它仍等价于启用 `backgroundAmbient` 的 `starfield`

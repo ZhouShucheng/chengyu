@@ -239,7 +239,7 @@ Widget buildMotionClipPreviewStage(
   MotionClip? clip, {
   required Animation<double> animation,
   required bool active,
-  String emptySubtitle = '选择一个动画成品',
+  String emptySubtitle = '选择一个拼装动画',
 }) {
   if (clip == null) {
     return PixelPanel(

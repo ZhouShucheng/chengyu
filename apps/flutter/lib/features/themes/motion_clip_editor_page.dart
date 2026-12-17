@@ -460,7 +460,7 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage>
                       ),
                       if (widget.allowScopeChange) ...[
                         SizedBox(height: t.metrics.md),
-                        _label(t, '播放方式'),
+                        _label(t, '组件动画'),
                         _choiceRow(
                           t: t,
                           options: [

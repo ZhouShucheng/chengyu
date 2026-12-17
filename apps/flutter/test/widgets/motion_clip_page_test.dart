@@ -94,11 +94,11 @@ void main() {
 
   testWidgets('当前主题只读查看统一应用位置与默认打开动画', (tester) async {
     final store = await pumpPresetPage(tester);
-    await tester.tap(headerAction('动画成品'));
+    await tester.tap(headerAction('特殊位置动画'));
     await tester.pumpAndSettle();
 
     expect(find.text('应用位置'), findsOneWidget);
-    expect(find.text('我的动画成品'), findsOneWidget);
+    expect(find.text('我的拼装'), findsOneWidget);
     expect(find.text('操作动画'), findsNothing);
     expect(find.text('控件专属'), findsNothing);
     expect(find.text('当前预设只读，选择自定义预设并进入编辑后可调整。'), findsOneWidget);
@@ -121,7 +121,7 @@ void main() {
     expect(current('drawerToggle'), '打开 / 关闭 · 当前：三线收拢成 X');
     expect(current('parse.submit'), '按钮按下 · 当前：跟随默认');
     expect(current('any.button'), '按钮按下 · 当前：跟随默认');
-    expect(headerAction('新建动画'), findsNothing);
+    expect(headerAction('新建拼装'), findsNothing);
     expect(
       find.byKey(const ValueKey('motion-target-new-homeCardOpen')),
       findsNothing,
@@ -152,10 +152,10 @@ void main() {
       themeMotion: const DeepseekLightTheme().tokens.motion,
     );
     await pumpPresetPage(tester, store: store);
-    await tester.tap(headerAction('动画成品'));
+    await tester.tap(headerAction('特殊位置动画'));
     await tester.pumpAndSettle();
 
-    expect(headerAction('新建动画'), findsOneWidget);
+    expect(headerAction('新建拼装'), findsOneWidget);
     String current(String key) => tester
         .widget<PixelListRow>(find.byKey(ValueKey('motion-target-row-$key')))
         .subtitle!;
@@ -259,7 +259,7 @@ void main() {
       themeMotion: const DeepseekLightTheme().tokens.motion,
     );
     await pumpPresetPage(tester, store: store);
-    await tester.tap(headerAction('动画成品'));
+    await tester.tap(headerAction('特殊位置动画'));
     await tester.pumpAndSettle();
 
     await tapVisible(
@@ -397,13 +397,13 @@ void main() {
       themeMotion: const DeepseekLightTheme().tokens.motion,
     );
     await pumpPresetPage(tester, store: store);
-    await tester.tap(headerAction('动画成品'));
+    await tester.tap(headerAction('特殊位置动画'));
     await tester.pumpAndSettle();
 
-    await tester.tap(headerAction('新建动画'));
+    await tester.tap(headerAction('新建拼装'));
     await tester.pumpAndSettle();
-    expect(find.text('新建动画'), findsOneWidget);
-    expect(find.text('播放方式'), findsOneWidget);
+    expect(find.text('新建拼装'), findsOneWidget);
+    expect(find.text('组件动画'), findsOneWidget);
     await tapVisible(
       tester,
       find.byKey(const ValueKey('motion-clip-scope-control')),
@@ -524,7 +524,7 @@ void main() {
       themeMotion: const DeepseekLightTheme().tokens.motion,
     );
     await pumpPresetPage(tester, store: store);
-    await tester.tap(headerAction('动画成品'));
+    await tester.tap(headerAction('特殊位置动画'));
     await tester.pumpAndSettle();
 
     await tapVisible(
@@ -587,7 +587,7 @@ void main() {
       themeMotion: const DeepseekLightTheme().tokens.motion,
     );
     await pumpPresetPage(tester, store: store);
-    await tester.tap(headerAction('动画成品'));
+    await tester.tap(headerAction('特殊位置动画'));
     await tester.pumpAndSettle();
 
     final selectButton = find.byKey(
@@ -694,7 +694,7 @@ void main() {
       ),
     );
     await pumpPresetPage(tester, store: store);
-    await tester.tap(headerAction('动画成品'));
+    await tester.tap(headerAction('特殊位置动画'));
     await tester.pumpAndSettle();
 
     await tapVisible(
@@ -829,14 +829,14 @@ void main() {
       ),
     );
     await pumpPresetPage(tester, store: store);
-    await tester.tap(headerAction('动画成品'));
+    await tester.tap(headerAction('特殊位置动画'));
     await tester.pumpAndSettle();
 
     await tapVisible(
       tester,
       find.byKey(const ValueKey('motion-clip-row-delete-custom-clip-1')),
     );
-    expect(find.text('删除动画成品'), findsOneWidget);
+    expect(find.text('删除拼装'), findsOneWidget);
     await tapVisible(
       tester,
       find.descendant(of: find.byType(Dialog), matching: find.text('删除')),

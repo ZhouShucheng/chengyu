@@ -413,7 +413,7 @@ class _MotionClipPageState extends State<MotionClipPage>
     );
     await _openEditor(
       initial,
-      title: allowScopeChange ? '新建动画' : '新建拼装',
+      title: '新建拼装',
       allowScopeChange: allowScopeChange,
       assignTarget: assignTarget,
     );
@@ -432,7 +432,7 @@ class _MotionClipPageState extends State<MotionClipPage>
   Future<void> _deleteClip(MotionClip clip) async {
     final confirmed = await showPixelDialog<bool>(
       context: context,
-      title: '删除动画成品',
+      title: '删除拼装',
       subtitle: '删除「${clip.name}」？已使用它的应用位置会回落默认动画。',
       actions: const [
         PixelDialogAction<bool>(label: '取消'),
@@ -643,7 +643,7 @@ class _MotionClipPageState extends State<MotionClipPage>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 PixelPageHeader(
-                  title: '动画成品',
+                  title: '特殊位置动画',
                   showBack: true,
                   subtitle: reduced
                       ? '已开启减少动画，预览不播放动效。'
@@ -654,7 +654,7 @@ class _MotionClipPageState extends State<MotionClipPage>
                     if (widget.editable)
                       PixelHeaderAction(
                         icon: t.icons.add,
-                        label: '新建动画',
+                        label: '新建拼装',
                         onTap: () => _createClip(
                           scope: MotionClipScope.cardOpen,
                           allowScopeChange: true,
@@ -701,14 +701,14 @@ class _MotionClipPageState extends State<MotionClipPage>
                   ),
                 ),
                 SizedBox(height: t.metrics.lg),
-                Text('我的动画成品', style: t.type.label),
+                Text('我的拼装', style: t.type.label),
                 SizedBox(height: t.metrics.xs),
                 if (_config.clips.isEmpty)
                   PixelPanel(
                     child: Text(
                       widget.editable
-                          ? '还没有自定义成品，可以复制内置动画调整，或用右上角「新建动画」拼装。'
-                          : '还没有自定义成品。',
+                          ? '还没有拼装，可以复制当前动画调整，或用右上角「新建拼装」创建。'
+                          : '还没有拼装。',
                       style: t.type.caption,
                     ),
                   )

@@ -312,7 +312,7 @@ void main() {
     store.dispose();
   });
 
-  testWidgets('动画成品页', (tester) async {
+  testWidgets('特殊位置动画页', (tester) async {
     final motion = defaultTheme.tokens.motion;
     final preset = MotionPreset(
       id: 'golden-clips',
@@ -356,7 +356,7 @@ void main() {
     );
   });
 
-  testWidgets('动画成品编辑页', (tester) async {
+  testWidgets('拼装编辑页', (tester) async {
     await renderPage(
       tester,
       const MotionClipEditorPage(
