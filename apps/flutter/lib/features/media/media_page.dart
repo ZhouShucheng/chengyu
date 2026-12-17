@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -246,7 +247,7 @@ class _MediaPageState extends State<MediaPage> {
     _tasks.notificationColor = t.colors.accent.toARGB32();
     return ListView(
       padding: t.metrics.pagePadding.copyWith(
-        bottom: t.metrics.pagePadding.bottom + widget.bottomInset,
+        bottom: math.max(t.metrics.pagePadding.bottom, widget.bottomInset),
       ),
       children: [
         Row(

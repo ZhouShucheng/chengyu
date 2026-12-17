@@ -596,7 +596,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 **决定**：
 
 - `ThemePalette` 默认与 `AppMetrics` 兜底的 `pagePadding` 改为 `[16, 24, 20, 24]`，移除默认 120dp 底部预留
-- 右下角悬浮快捷主题按钮的避让改为按需追加：`AppShell` 在 `quickButtonVisible` 为 true 时计算 `quickButton + lg`，通过 `bottomInset` 传给首页模块容器、书签页与工具页，并只追加到实际滚动列表的底部；按钮隐藏时不追加，设置页与主题设置、自定义动画等二级页面不追加
+- 右下角悬浮快捷主题按钮的避让改为按需追加：`AppShell` 在 `quickButtonVisible` 为 true 时计算 `quickButton + lg`，通过 `bottomInset` 传给首页模块容器、书签页与工具页；各页把它作为列表底部的**最小总避让**（`max(基础底部内边距, bottomInset)`），不再叠加在基础 padding 上，避免放大滚动空白；按钮隐藏时为 0，设置页与主题设置、自定义动画等二级页面不追加
 - 首页模块通过 `HomeModuleScope.bottomInset` 把避让传给首页磁贴、解析页等滚动页面；`HomeHub`、`BookmarksPage`、`ToolsPage`、`MediaPage` 新增可选 `bottomInset` 参数，默认 0，保持独立使用与旧测试兼容
 - 同步更新 `docs/theming.md`、`docs/testing.md`、新增 `test/widgets/page_scroll_test.dart`，并重出受底部内边距影响的解析结果 golden
 

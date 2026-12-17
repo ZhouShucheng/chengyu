@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
@@ -15,7 +17,7 @@ class ToolsPage extends StatelessWidget {
     final t = context.tokens;
     return ListView(
       padding: t.metrics.pagePadding.copyWith(
-        bottom: t.metrics.pagePadding.bottom + bottomInset,
+        bottom: math.max(t.metrics.pagePadding.bottom, bottomInset),
       ),
       children: [
         PixelPageHeader(title: '工具', display: true),

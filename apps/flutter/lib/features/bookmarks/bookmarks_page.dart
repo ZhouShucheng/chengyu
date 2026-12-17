@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -675,7 +676,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
           t.metrics.lg,
           t.metrics.sm,
           t.metrics.lg,
-          t.metrics.lg + widget.bottomInset,
+          math.max(t.metrics.lg, widget.bottomInset),
         ),
         itemCount: displaySearch.length,
         itemBuilder: (context, index) {
@@ -723,7 +724,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
           t.metrics.lg,
           t.metrics.sm,
           t.metrics.lg,
-          t.metrics.lg + widget.bottomInset,
+          math.max(t.metrics.lg, widget.bottomInset),
         ),
         itemCount: display.length,
         itemBuilder: (context, index) {
@@ -758,7 +759,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
         t.metrics.lg,
         t.metrics.sm,
         t.metrics.lg,
-        t.metrics.lg + widget.bottomInset,
+        math.max(t.metrics.lg, widget.bottomInset),
       ),
       itemCount: display.length,
       onReorderItem: (oldIndex, newIndex) {

@@ -47,7 +47,7 @@ class HomeOverviewPage extends StatelessWidget {
             : modulesById[activeTile.id];
         return ListView(
           padding: t.metrics.pagePadding.copyWith(
-            bottom: t.metrics.pagePadding.bottom + bottomInset,
+            bottom: math.max(t.metrics.pagePadding.bottom, bottomInset),
           ),
           children: [
             Row(

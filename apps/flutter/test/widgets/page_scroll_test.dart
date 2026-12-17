@@ -59,7 +59,7 @@ void main() {
   });
 
   testWidgets('标签页按快捷主题按钮可见性追加底部避让，二级页不受影响', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final files = FakeIosFiles();
@@ -96,6 +96,21 @@ void main() {
       clearance,
     );
 
+    // 当前屏幕尺寸下首页内容不足以铺满，底部避让不能反过来制造滚动空白。
+    final homeScroll = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(HomeOverviewPage),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Scrollable &&
+                  widget.axisDirection == AxisDirection.down,
+            ),
+          ),
+        )
+        .position;
+    expect(homeScroll.maxScrollExtent, 0);
+
     await theme.setQuickButtonVisible(false);
     await tester.pumpAndSettle();
     expect(tester.widget<HomeHub>(find.byType(HomeHub)).bottomInset, 0);
@@ -108,7 +123,6 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     const extra = 56.0;
-    final padding = defaultTheme.tokens.metrics.pagePadding.bottom;
     final store = HomeLayoutStore(
       sink: _MemoryLayoutSink(),
       defaults: const [],
@@ -137,7 +151,7 @@ void main() {
         defaultTheme.tokens.metrics.pagePadding.left,
         defaultTheme.tokens.metrics.pagePadding.top,
         defaultTheme.tokens.metrics.pagePadding.right,
-        padding + extra,
+        extra,
       ),
     );
 
@@ -156,7 +170,7 @@ void main() {
         defaultTheme.tokens.metrics.pagePadding.left,
         defaultTheme.tokens.metrics.pagePadding.top,
         defaultTheme.tokens.metrics.pagePadding.right,
-        padding + extra,
+        extra,
       ),
     );
 
@@ -190,7 +204,7 @@ void main() {
         defaultTheme.tokens.metrics.lg,
         defaultTheme.tokens.metrics.sm,
         defaultTheme.tokens.metrics.lg,
-        defaultTheme.tokens.metrics.lg + extra,
+        extra,
       ),
     );
     store.dispose();
