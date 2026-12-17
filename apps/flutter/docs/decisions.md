@@ -546,3 +546,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 内部类名、字段与 JSON 结构不变；同步更新测试、golden 与文档
 
 **后果**：界面文案直接对应用途，减少“动画成品 / 动画预设 / 播放方式”之间的歧义，已保存预设与主题包无需迁移。
+
+## ADR-0036 动画预设按主题独立绑定
+
+**背景**：动画预设原先只保存一个全局 `selected`，在「浅色」手动选择预设后切到「深色」、或导入 / 新建主题，仍沿用同一个全局选择；用户希望每个主题默认「当前主题」，只有手动切换预设后才把该主题与该预设绑定，切回该主题时恢复之前的选择。
+
+**决定**：
+
+- `motion-presets.json` 升级 v3，保存 `bindings: { themeId: presetId }`；未绑定的主题一律解析为「当前主题」，不写显式条目。`MotionPresetStore.selectedId` 改为当前生效主题的绑定结果，新增 `activateTheme` / `clearThemeBinding` / `bindingFor` / `bindings`
+- 首次安装所有内置主题均无绑定（当前主题）；手动 `select` 或保存新预设只绑定当前生效主题；手动选回「当前主题」移除该主题绑定；删除预设清理所有引用它的绑定，删除主题清理该主题绑定
+- 新建 / 导入 / 覆盖主题时 `ThemeController._installPalette` 选中新主题，并通过 `onThemeInstalled` 回调清除该主题旧绑定；删除主题通过 `onThemeUninstalled` 清理；根节点监听 `ThemeController` 与系统明暗变化，把当前生效主题 id 同步给 `MotionPresetStore`，导入 / 删除回调中同步激活新主题
+- 旧版 v2 全局 `selected` 迁移为升级时当前生效主题的绑定；v1 内嵌预设继续拆分迁移。主题包与导出文件不包含本机绑定
+- 同步更新单元测试、文档与 `AGENTS.md`
+
+**后果**：每个主题独立保持自己的动画偏好，首次安装与新建 / 导入主题都从「当前主题」开始；手动切换后的绑定跨主题切换与重启保留。

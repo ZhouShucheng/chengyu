@@ -198,7 +198,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   bookmarks-trash.json     # 回收站快照与删除时间
   themes.json              # 模式 / 显式主题 / 快捷按钮开关 / 主题色覆盖（v8）
   themes/<id>.tooltheme    # 自定义主题包：一个主题一个文件（含资源）
-  motion-presets.json      # 动画预设状态（v2，仅 selected）
+  motion-presets.json      # 动画预设状态（v3：theme id → 预设 id 的 bindings，未绑定跟随当前主题）
   motion-presets/<id>.json # 自定义动画预设：一个预设一个文件
   json-draft.json          # JSON 工具草稿
   downloads/.tbx-<taskId>/ # Android 回退模式下的下载产物与 .part / .part.json 检查点（旧版为 downloads/<taskId>/，启动时兼容清理）

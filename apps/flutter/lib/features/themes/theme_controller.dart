@@ -90,8 +90,12 @@ class ThemeOverrides {
 /// 主题包只包含 [ThemePalette] 与 [ThemeResources]：色板、尺寸、圆角、动效、
 /// 图标映射，以及可选的字体 / 背景 / 预览图 / 图标位图；不执行任意样式。
 class ThemeController extends ChangeNotifier {
-  ThemeController({required this.files, List<AppTheme>? themes})
-    : _builtIn = themes == null ? builtInThemes : List.unmodifiable(themes) {
+  ThemeController({
+    required this.files,
+    List<AppTheme>? themes,
+    this.onThemeInstalled,
+    this.onThemeUninstalled,
+  }) : _builtIn = themes == null ? builtInThemes : List.unmodifiable(themes) {
     _themes.addAll(_builtIn);
   }
 
@@ -105,6 +109,13 @@ class ThemeController extends ChangeNotifier {
   static const legacyPixelThemeId = 'pixel';
 
   final AppFiles files;
+
+  /// 导入 / 新建 / 覆盖主题成功后的通知（根节点用于清除该主题的动画预设绑定）。
+  final FutureOr<void> Function(String themeId)? onThemeInstalled;
+
+  /// 删除主题后的通知（根节点用于清理该主题的动画预设绑定）。
+  final FutureOr<void> Function(String themeId)? onThemeUninstalled;
+
   final List<AppTheme> _builtIn;
   final List<AppTheme> _themes = [];
   final List<ThemePalette> _customPalettes = [];
@@ -666,6 +677,11 @@ class ThemeController extends ChangeNotifier {
     await _loadFont(target, resources);
     _rebuildThemes();
     _selectedId = target.id;
+    try {
+      await Future.sync(() => onThemeInstalled?.call(target.id));
+    } catch (_) {
+      // 绑定清理失败不阻断主题导入
+    }
     notifyListeners();
     await _persist();
     final warnings = _contrastWarnings(target);
@@ -714,6 +730,11 @@ class ThemeController extends ChangeNotifier {
     }
     _rebuildThemes();
     if (_selectedId == id) _selectedId = null;
+    try {
+      await Future.sync(() => onThemeUninstalled?.call(id));
+    } catch (_) {
+      // 绑定清理失败不阻断主题删除
+    }
     notifyListeners();
     await _persist();
   }

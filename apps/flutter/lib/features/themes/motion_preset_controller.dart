@@ -4,13 +4,16 @@ import 'package:flutter/foundation.dart';
 
 import '../../capabilities/files/app_files.dart';
 import '../../ui/ui.dart';
+import 'theme_controller.dart';
 
 /// 全局自定义动画预设：保存多套与主题无关的动画方案。
 ///
 /// 虚拟预设「当前主题」不落盘，动态读取当前主题的动效；两个通用内置预设
 /// 由 [builtInMotionPresets] 提供，也不落盘；其余自定义预设一个预设一个
-/// `<support>/motion-presets/<id>.json` 文件，选中 id 存
-/// `<support>/motion-presets.json`。
+/// `<support>/motion-presets/<id>.json` 文件。
+///
+/// 每个主题单独记住自己绑定的预设：`<support>/motion-presets.json`（v3）
+/// 保存 `bindings`（主题 id → 预设 id）；没有绑定的主题默认跟随「当前主题」。
 class MotionPresetStore extends ChangeNotifier {
   MotionPresetStore({required this.files});
 
@@ -21,7 +24,8 @@ class MotionPresetStore extends ChangeNotifier {
 
   final List<MotionPreset> _presets = [];
   final Map<String, String> _customFiles = {};
-  String _selectedId = themePresetId;
+  final Map<String, String> _bindings = {};
+  String _activeThemeId = ThemeController.defaultDayThemeId;
   bool _disposed = false;
 
   /// 自定义预设。
@@ -30,9 +34,38 @@ class MotionPresetStore extends ChangeNotifier {
   /// 两个通用内置预设（只读，不可编辑 / 删除）。
   List<MotionPreset> get builtInPresets => builtInMotionPresets;
 
-  String get selectedId => _selectedId;
+  /// 当前生效主题 id；切换主题后由根节点同步到这里。
+  String get activeThemeId => _activeThemeId;
 
-  bool get followsTheme => _selectedId == themePresetId;
+  /// 主题 id → 预设 id；没有条目的主题跟随「当前主题」。
+  Map<String, String> get bindings => Map.unmodifiable(_bindings);
+
+  /// 某个主题绑定的预设 id；未绑定返回「当前主题」。
+  String bindingFor(String themeId) => _bindings[themeId] ?? themePresetId;
+
+  /// 当前生效主题对应的选中预设 id。
+  String get selectedId {
+    final bound = _bindings[_activeThemeId];
+    if (bound == null || bound == themePresetId) return themePresetId;
+    if (presetById(bound) == null) return themePresetId;
+    return bound;
+  }
+
+  bool get followsTheme => selectedId == themePresetId;
+
+  /// 切换当前生效主题；只改变查表键，不修改各主题各自的绑定。
+  void activateTheme(String themeId) {
+    if (themeId.isEmpty || themeId == _activeThemeId) return;
+    _activeThemeId = themeId;
+    if (!_disposed) notifyListeners();
+  }
+
+  /// 清除某个主题的绑定（导入 / 新建 / 覆盖或删除主题时调用）。
+  Future<void> clearThemeBinding(String themeId) async {
+    if (_bindings.remove(themeId) == null) return;
+    if (!_disposed) notifyListeners();
+    await _persistState();
+  }
 
   bool isBuiltInPreset(String id) =>
       builtInMotionPresets.any((preset) => preset.id == id);
@@ -53,14 +86,16 @@ class MotionPresetStore extends ChangeNotifier {
 
   /// 当前选中的自定义预设；选「当前主题」或内置预设时为 null。
   MotionPreset? get selectedCustomPreset {
-    if (followsTheme) return null;
-    return _findCustom(_selectedId);
+    final id = selectedId;
+    if (id == themePresetId) return null;
+    return _findCustom(id);
   }
 
   /// 当前选中的通用内置预设；不是内置预设时为 null。
   MotionPreset? get selectedBuiltInPreset {
-    if (followsTheme) return null;
-    return _findBuiltIn(_selectedId);
+    final id = selectedId;
+    if (id == themePresetId) return null;
+    return _findBuiltIn(id);
   }
 
   /// 全局生效的预设；null 表示跟随当前主题。
@@ -160,18 +195,34 @@ class MotionPresetStore extends ChangeNotifier {
     }
   }
 
-  Future<void> init() async {
+  Future<void> init({
+    String activeThemeId = ThemeController.defaultDayThemeId,
+  }) async {
+    _activeThemeId = activeThemeId;
     var legacyPresets = <MotionPreset>[];
     var needsPersist = false;
+    String? legacySelected;
     try {
       final raw = await files.readText(await _statePath());
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map) {
-          final selected = decoded['selected'];
-          _selectedId = selected is String && selected.isNotEmpty
-              ? selected
-              : themePresetId;
+          final version = decoded['version'];
+          if (version == 3) {
+            final rawBindings = decoded['bindings'];
+            if (rawBindings is Map) {
+              rawBindings.forEach((key, value) {
+                if (key is! String || key.trim().isEmpty) return;
+                if (value is! String || value.trim().isEmpty) return;
+                _bindings[key.trim()] = value.trim();
+              });
+            }
+          } else {
+            final selected = decoded['selected'];
+            if (selected is String && selected.isNotEmpty) {
+              legacySelected = selected;
+            }
+          }
           final list = decoded['presets'];
           if (list is List) {
             // v1：所有预设内嵌在状态文件里，读取后拆成独立文件。
@@ -183,12 +234,13 @@ class MotionPresetStore extends ChangeNotifier {
             }
             needsPersist = true;
           }
-          if (decoded['version'] != 2) needsPersist = true;
+          if (version != 3) needsPersist = true;
         }
       }
     } catch (_) {
       // 预设状态损坏时回到「当前主题」
-      _selectedId = themePresetId;
+      _bindings.clear();
+      legacySelected = null;
     }
 
     await _loadPresetFiles();
@@ -231,8 +283,24 @@ class MotionPresetStore extends ChangeNotifier {
       }
     }
 
-    if (_selectedId != themePresetId && presetById(_selectedId) == null) {
-      _selectedId = themePresetId;
+    final invalidBindings = _bindings.entries
+        .where(
+          (entry) =>
+              entry.value == themePresetId || presetById(entry.value) == null,
+        )
+        .map((entry) => entry.key)
+        .toList(growable: false);
+    if (invalidBindings.isNotEmpty) {
+      for (final themeId in invalidBindings) {
+        _bindings.remove(themeId);
+      }
+      needsPersist = true;
+    }
+    if (legacySelected != null) {
+      if (legacySelected != themePresetId &&
+          presetById(legacySelected) != null) {
+        _bindings[_activeThemeId] = legacySelected;
+      }
       needsPersist = true;
     }
     if (!_disposed) notifyListeners();
@@ -241,8 +309,12 @@ class MotionPresetStore extends ChangeNotifier {
 
   Future<void> select(String id) async {
     if (id != themePresetId && presetById(id) == null) return;
-    if (_selectedId == id) return;
-    _selectedId = id;
+    if (selectedId == id) return;
+    if (id == themePresetId) {
+      _bindings.remove(_activeThemeId);
+    } else {
+      _bindings[_activeThemeId] = id;
+    }
     if (!_disposed) notifyListeners();
     await _persistState();
   }
@@ -282,7 +354,7 @@ class MotionPresetStore extends ChangeNotifier {
     } else {
       _presets.add(preset);
     }
-    _selectedId = preset.id;
+    _bindings[_activeThemeId] = preset.id;
     if (!_disposed) notifyListeners();
     await _persistState();
     return true;
@@ -329,7 +401,7 @@ class MotionPresetStore extends ChangeNotifier {
     } catch (_) {
       // 文件清理失败不影响删除预设
     }
-    if (_selectedId == id) _selectedId = themePresetId;
+    _bindings.removeWhere((_, presetId) => presetId == id);
     if (!_disposed) notifyListeners();
     await _persistState();
   }
@@ -389,9 +461,13 @@ class MotionPresetStore extends ChangeNotifier {
 
   Future<void> _persistState() async {
     try {
+      final bindings = <String, String>{
+        for (final entry in _bindings.entries)
+          if (entry.value != themePresetId) entry.key: entry.value,
+      };
       await files.writeText(
         await _statePath(),
-        jsonEncode({'version': 2, 'selected': _selectedId}),
+        jsonEncode({'version': 3, 'bindings': bindings}),
       );
     } catch (_) {
       // 保存失败不影响当前会话

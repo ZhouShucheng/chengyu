@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
 import 'package:toolbox_app/features/themes/motion_preset_controller.dart';
+import 'package:toolbox_app/features/themes/theme_controller.dart';
 import 'package:toolbox_app/ui/ui.dart';
 
 void main() {
@@ -49,8 +50,9 @@ void main() {
 
     final raw =
         jsonDecode(files.files['/tmp/presets/motion-presets.json']!) as Map;
-    expect(raw['version'], 2);
-    expect(raw['selected'], created.id);
+    expect(raw['version'], 3);
+    expect(raw['bindings'], {'light': created.id});
+    expect(raw.containsKey('selected'), isFalse);
     expect(raw.containsKey('presets'), isFalse);
     final presetPath = '/tmp/presets/motion-presets/${created.id}.json';
     expect(files.files.containsKey(presetPath), isTrue);
@@ -211,7 +213,8 @@ void main() {
 
     final state =
         jsonDecode(files.files['/tmp/presets/motion-presets.json']!) as Map;
-    expect(state['version'], 2);
+    expect(state['version'], 3);
+    expect(state['bindings'], {'light': 'custom-1'});
     expect(state.containsKey('presets'), isFalse);
     final names = <String>[];
     for (var index = 1; index <= 5; index += 1) {
@@ -319,7 +322,192 @@ void main() {
     expect(corrupted.presets, isEmpty);
     corrupted.dispose();
   });
+  test('每个主题分别绑定动画预设，切换主题恢复各自选择', () async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init(activeThemeId: 'light');
+    expect(store.followsTheme, isTrue);
+    expect(store.bindingFor('dark'), MotionPresetStore.themePresetId);
+
+    final created = await store.createCopy(name: '浅色专属', themeMotion: base);
+    expect(store.selectedId, created!.id);
+    expect(store.bindingFor('light'), created.id);
+
+    store.activateTheme('dark');
+    expect(store.followsTheme, isTrue);
+    expect(store.activePreset, isNull);
+
+    store.activateTheme('light');
+    expect(store.selectedId, created.id);
+    expect(store.activePreset?.id, created.id);
+
+    await store.select('builtin-lively');
+    expect(store.bindingFor('light'), 'builtin-lively');
+    store.activateTheme('dark');
+    expect(store.followsTheme, isTrue);
+    await store.select('builtin-brief');
+    expect(store.bindingFor('dark'), 'builtin-brief');
+
+    var raw =
+        jsonDecode(files.files['/tmp/presets/motion-presets.json']!) as Map;
+    expect(raw['version'], 3);
+    expect(raw['bindings'], {
+      'light': 'builtin-lively',
+      'dark': 'builtin-brief',
+    });
+    store.dispose();
+
+    final reloaded = MotionPresetStore(files: files);
+    await reloaded.init(activeThemeId: 'light');
+    expect(reloaded.selectedId, 'builtin-lively');
+    reloaded.activateTheme('dark');
+    expect(reloaded.selectedId, 'builtin-brief');
+    reloaded.activateTheme('light');
+    expect(reloaded.selectedId, 'builtin-lively');
+
+    // 手动选回「当前主题」解除当前主题绑定，其他主题不受影响。
+    await reloaded.select(MotionPresetStore.themePresetId);
+    expect(reloaded.followsTheme, isTrue);
+    expect(reloaded.bindingFor('dark'), 'builtin-brief');
+    reloaded.activateTheme('dark');
+    expect(reloaded.selectedId, 'builtin-brief');
+    reloaded.activateTheme('light');
+    expect(reloaded.followsTheme, isTrue);
+
+    raw = jsonDecode(files.files['/tmp/presets/motion-presets.json']!) as Map;
+    expect(raw['bindings'], {'dark': 'builtin-brief'});
+    reloaded.dispose();
+  });
+
+  test('旧版 v2 selected 迁移为当前生效主题的绑定', () async {
+    final files = _MemoryFiles();
+    final first = MotionPresetStore(files: files);
+    await first.init(activeThemeId: 'light');
+    final created = await first.createCopy(name: '旧版选择', themeMotion: base);
+    first.dispose();
+
+    files.files['/tmp/presets/motion-presets.json'] = jsonEncode({
+      'version': 2,
+      'selected': created!.id,
+    });
+    final migrated = MotionPresetStore(files: files);
+    await migrated.init(activeThemeId: 'dark');
+    expect(migrated.selectedId, created.id);
+    expect(migrated.bindingFor('dark'), created.id);
+    expect(migrated.bindingFor('light'), MotionPresetStore.themePresetId);
+    final raw =
+        jsonDecode(files.files['/tmp/presets/motion-presets.json']!) as Map;
+    expect(raw['version'], 3);
+    expect(raw['bindings'], {'dark': created.id});
+    migrated.activateTheme('light');
+    expect(migrated.followsTheme, isTrue);
+    migrated.dispose();
+  });
+
+  test('删除预设清理所有主题绑定，清除主题绑定只影响该主题', () async {
+    final files = _MemoryFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init(activeThemeId: 'light');
+    final created = await store.createCopy(name: '双主题绑定', themeMotion: base);
+    await store.select('builtin-lively');
+    store.activateTheme('dark');
+    await store.select(created!.id);
+    expect(store.bindings, {'light': 'builtin-lively', 'dark': created.id});
+
+    await store.delete(created.id);
+    expect(store.followsTheme, isTrue);
+    expect(store.bindings, {'light': 'builtin-lively'});
+    store.activateTheme('light');
+    expect(store.selectedId, 'builtin-lively');
+
+    await store.clearThemeBinding('light');
+    expect(store.followsTheme, isTrue);
+    expect(store.bindings, isEmpty);
+    final raw =
+        jsonDecode(files.files['/tmp/presets/motion-presets.json']!) as Map;
+    expect(raw['bindings'], isEmpty);
+    store.dispose();
+  });
+
+  test('新建 / 覆盖主题回到当前主题，切换回旧主题恢复绑定，删除主题清理绑定', () async {
+    final files = _MemoryFiles();
+    final motion = MotionPresetStore(files: files);
+    final theme = ThemeController(
+      files: files,
+      onThemeInstalled: (themeId) => motion.clearThemeBinding(themeId),
+      onThemeUninstalled: (themeId) => motion.clearThemeBinding(themeId),
+    );
+    await theme.init();
+    await motion.init(activeThemeId: theme.currentId);
+    theme.addListener(() => motion.activateTheme(theme.currentId));
+
+    final created = await motion.createCopy(name: '浅色专属', themeMotion: base);
+    expect(motion.selectedId, created!.id);
+
+    final installed = await theme.installJson(jsonEncode(_testThemeJson));
+    expect(installed.success, isTrue);
+    expect(theme.currentId, 'test-theme');
+    expect(motion.activeThemeId, 'test-theme');
+    expect(motion.followsTheme, isTrue);
+
+    await motion.select('builtin-lively');
+    expect(motion.bindingFor('test-theme'), 'builtin-lively');
+
+    await theme.select('light');
+    expect(motion.selectedId, created.id);
+    await theme.select('test-theme');
+    expect(motion.selectedId, 'builtin-lively');
+
+    // 覆盖同 id 主题也会清除旧绑定并回到当前主题。
+    final overwritten = await theme.installJson(jsonEncode(_testThemeJson));
+    expect(overwritten.success, isTrue);
+    expect(motion.bindingFor('test-theme'), MotionPresetStore.themePresetId);
+    expect(motion.followsTheme, isTrue);
+
+    await theme.select('light');
+    expect(motion.selectedId, created.id);
+
+    await theme.select('test-theme');
+    await motion.select('builtin-brief');
+    expect(motion.bindingFor('test-theme'), 'builtin-brief');
+    await theme.uninstall('test-theme');
+    expect(motion.bindingFor('test-theme'), MotionPresetStore.themePresetId);
+    expect(theme.currentId, 'light');
+    expect(motion.activeThemeId, 'light');
+    expect(motion.selectedId, created.id);
+
+    theme.dispose();
+    motion.dispose();
+  });
 }
+
+const _testThemeJson = {
+  'version': 1,
+  'format': 'toolbox-theme',
+  'id': 'test-theme',
+  'name': '测试主题',
+  'mode': '夜间',
+  'colors': {
+    'page': '#000000',
+    'pageDot': '#111111',
+    'panel': '#161616',
+    'panelDot': '#1C1C1C',
+    'sunk': '#0A0A0A',
+    'sunkDot': '#121212',
+    'frame': '#777777',
+    'shade': '#222222',
+    'accent': '#00FFAA',
+    'accentDark': '#00DD99',
+    'success': '#00FF00',
+    'danger': '#FF5555',
+    'text': '#EEEEEE',
+    'muted': '#999999',
+    'label': '#CCCCCC',
+    'field': '#202020',
+    'fieldDot': '#262626',
+    'focus': '#00FFFF',
+  },
+};
 
 class _MemoryFiles implements AppFiles, BinaryAppFiles {
   final Map<String, String> files = {};

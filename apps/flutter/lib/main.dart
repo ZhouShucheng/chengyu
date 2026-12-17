@@ -28,6 +28,7 @@ class _ToolboxAppState extends State<ToolboxApp> with WidgetsBindingObserver {
   late final AppFiles _files;
   late final ThemeController _theme;
   late final MotionPresetStore _motionPresets;
+  bool _motionReady = false;
   Brightness _platformBrightness =
       WidgetsBinding.instance.platformDispatcher.platformBrightness;
 
@@ -36,8 +37,40 @@ class _ToolboxAppState extends State<ToolboxApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _files = createAppFiles();
-    _theme = ThemeController(files: _files)..init();
-    _motionPresets = MotionPresetStore(files: _files)..init();
+    _motionPresets = MotionPresetStore(files: _files);
+    _theme = ThemeController(
+      files: _files,
+      onThemeInstalled: _handleThemeInstalled,
+      onThemeUninstalled: _handleThemeUninstalled,
+    );
+    _theme.addListener(_syncMotionTheme);
+    unawaited(_init());
+  }
+
+  Future<void> _init() async {
+    await _theme.init();
+    final activeThemeId = _theme.themeFor(_platformBrightness).id;
+    await _motionPresets.init(activeThemeId: activeThemeId);
+    if (!mounted) return;
+    _motionReady = true;
+    _syncMotionTheme();
+  }
+
+  void _syncMotionTheme() {
+    if (!_motionReady || !mounted) return;
+    _motionPresets.activateTheme(_theme.themeFor(_platformBrightness).id);
+  }
+
+  Future<void> _handleThemeInstalled(String themeId) async {
+    if (!_motionReady) return;
+    await _motionPresets.clearThemeBinding(themeId);
+    _motionPresets.activateTheme(themeId);
+  }
+
+  Future<void> _handleThemeUninstalled(String themeId) async {
+    if (!_motionReady) return;
+    _syncMotionTheme();
+    await _motionPresets.clearThemeBinding(themeId);
   }
 
   @override
@@ -47,11 +80,13 @@ class _ToolboxAppState extends State<ToolboxApp> with WidgetsBindingObserver {
       _platformBrightness =
           WidgetsBinding.instance.platformDispatcher.platformBrightness;
     });
+    _syncMotionTheme();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _theme.removeListener(_syncMotionTheme);
     _motionPresets.dispose();
     _theme.dispose();
     super.dispose();
