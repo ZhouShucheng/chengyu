@@ -248,8 +248,9 @@ App 时旧版忽略该段。
   - `parsingCard` 解析中卡片：主体 `layers[]` 管等待解析时的持续循环效果（1–4 层，无卡片
     按下与菜单变形；只允许 `breathe` / `borderPulse` / `shimmer` / `scan`，可同时组合）；
     内置四套：`builtin-loading-breathe`「呼吸」（默认，`breathe` + `borderPulse` 边框流光，
-    1100ms）、`builtin-loading-border`「边框流光」（1300ms）、`builtin-loading-shimmer`
-    「流光扫过」（1100ms）、`builtin-loading-scan`「扫描线」（1300ms）
+    2200ms）、`builtin-loading-border`「边框流光」（2600ms）、`builtin-loading-shimmer`
+    「流光扫过」（2200ms）、`builtin-loading-scan`「扫描线」（1300ms）；边框流光按圆角矩形
+    真实弧长匀速移动并精确采样四角与循环接缝
   - `drawer` 侧边栏开关：`layers[]` 管抽屉面板，`menuMorph` 管三横线形态（`foldX` /
     `staggerFold`）；内置 `builtin-drawer-fold-x`「三线收拢成 X」与
     `builtin-drawer-stagger`「三线错峰折叠」（滑入 + 缩放淡入 + 错峰折叠）
@@ -257,7 +258,7 @@ App 时旧版忽略该段。
     具名按钮优先绑定，未绑定回落 `any.button`，再回落 `buttonPress` 事件配方
 - 成品结构：`scope` + 白名单主体 `layers[]`（1–4 层）+ `cardOpen` 的 `cardLayers[]`
   （1–2 层，旧预设允许为空兼容回落）+ `tier`（档位）+ `strength`（0.75 / 1.0 / 1.25
-  强度倍率）+ `duration` + `curve` + 可选 `steps`；`drawer` 额外带 `menuMorph`。
+  强度倍率）+ `duration`（0–6000 毫秒）+ `curve` + 可选 `steps`；`drawer` 额外带 `menuMorph`。
   旧版 `"scope": "enter"` 按 `cardOpen` 读取并保留空 `cardLayers`，兼容已保存预设
 - 首页卡片打开实际行为：
   - 点击卡片时，卡片自身按下动作取该卡片生效成品的 `cardLayers`（旧预设为空才回落默认按钮按下；

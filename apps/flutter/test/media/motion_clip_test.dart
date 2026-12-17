@@ -42,6 +42,7 @@ void main() {
       'builtin-loading-scan',
     ]);
     expect(loading.map((clip) => clip.name), ['呼吸', '边框流光', '流光扫过', '扫描线']);
+    expect(loading.map((clip) => clip.durationMs), [2200, 2600, 2200, 1300]);
     expect(loading.map((clip) => clip.scope.label), [
       '解析中卡片',
       '解析中卡片',
@@ -136,7 +137,7 @@ void main() {
         {'effect': 'slideFade'},
       ],
     })!;
-    expect(drawer.durationMs, 2000);
+    expect(drawer.durationMs, 6000);
     expect(drawer.curveKey, isNull);
     expect(drawer.strength, 1.5);
     expect(drawer.menuMorph, MotionMenuMorph.staggerFold);

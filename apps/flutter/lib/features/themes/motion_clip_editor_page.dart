@@ -158,7 +158,9 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage>
     if (layers.isEmpty) return null;
     final parsedDuration = int.tryParse(_duration.value.text.trim());
     final durationMs =
-        parsedDuration != null && parsedDuration >= 0 && parsedDuration <= 2000
+        parsedDuration != null &&
+            parsedDuration >= 0 &&
+            parsedDuration <= maxMotionClipDurationMs
         ? parsedDuration
         : _fallbackDurationMs;
     final name = _name.value.text.trim();
@@ -306,8 +308,10 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage>
       return;
     }
     final duration = int.tryParse(_duration.value.text.trim());
-    if (duration == null || duration < 0 || duration > 2000) {
-      setState(() => _error = '时长请输入 0–2000 毫秒');
+    if (duration == null ||
+        duration < 0 ||
+        duration > maxMotionClipDurationMs) {
+      setState(() => _error = '时长请输入 0–$maxMotionClipDurationMs 毫秒');
       return;
     }
     if (_selected.isEmpty) {

@@ -596,7 +596,7 @@ void main() {
     await enterField(tester, 'motion-clip-editor-name', '三重按压');
     await enterField(tester, 'motion-clip-editor-duration', 'abc');
     await tapVisible(tester, find.byKey(const ValueKey('motion-clip-save')));
-    expect(find.text('时长请输入 0–2000 毫秒'), findsOneWidget);
+    expect(find.text('时长请输入 0–6000 毫秒'), findsOneWidget);
     await enterField(tester, 'motion-clip-editor-duration', '260');
     await tapVisible(
       tester,

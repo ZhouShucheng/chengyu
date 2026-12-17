@@ -655,8 +655,8 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 解析页列表顶部内边距从 `pagePadding.top` 收到 `sm`，左右 / 底部不变
 - 新增 `PixelSkeleton` / `PixelSkeletonBlock` 设计系统原子组件：占位块使用 `sunk` 底色与 `frame` 细描边；`PixelSkeleton` 不内置固定动画，通过 `MotionLoop` 按操作位置持续循环播放循环成品，用户 / 系统减少动画时直接显示静态占位
 - 效果词表新增循环效果 `breathe`「呼吸」（`depth`）、`shimmer`「流光扫过」（`width`）、`scan`「扫描线」（`thickness`）、`borderPulse`「边框流光」（`length` / `thickness`）与驱动类型 `loop`；首尾周期一致，由 `MotionLoop` 重复播放；只允许用于解析中卡片成品，不进入 26 个事件配方的白名单
-- 呼吸默认强度提高（标准 `depth = 0.55`，整张轮廓卡参与明暗呼吸）；`borderPulse` 沿卡片边框绘制强调色高亮段，越靠近头部越粗越亮，并沿圆角矩形周长循环绕行；默认「呼吸」成品组合 `breathe` + `borderPulse`
-- `MotionClipScope` 新增 `parsingCard`「解析中卡片」，`MotionOperation` 新增 `parseLoading`「解析中卡片」（应用位置写入 `assignments.parseLoading`）；内置四套循环成品：`builtin-loading-breathe`「呼吸」（默认，呼吸 + 边框流光，1100ms）、`builtin-loading-border`「边框流光」（1300ms）、`builtin-loading-shimmer`「流光扫过」（1100ms）、`builtin-loading-scan`「扫描线」（1300ms），可在自定义预设的特殊位置动画里选择，也支持主题 / 预设自建拼装组合多种循环效果
+- 呼吸默认强度提高（标准 `depth = 0.55`，整张轮廓卡参与明暗呼吸）；`borderPulse` 沿卡片边框绘制强调色高亮段，越靠近头部越粗越亮，并沿圆角矩形周长匀速循环绕行；起点 / 角点 / 跨接缝按真实弧长连续采样，消除圆角毛刺和断段
+- `MotionClipScope` 新增 `parsingCard`「解析中卡片」，`MotionOperation` 新增 `parseLoading`「解析中卡片」（应用位置写入 `assignments.parseLoading`）；内置四套循环成品：`builtin-loading-breathe`「呼吸」（默认，呼吸 + 边框流光，2200ms）、`builtin-loading-border`「边框流光」（2600ms）、`builtin-loading-shimmer`「流光扫过」（2200ms）、`builtin-loading-scan`「扫描线」（1300ms），可在自定义预设的特殊位置动画里选择，也支持主题 / 预设自建拼装组合多种循环效果
 - `ParsePhase.parsing` 时在输入面板下方显示 `MediaResultSkeleton`（通用结果卡轮廓，不展示平台细节、不可交互），由 `MotionLoop(operation: MotionOperation.parseLoading)` 持续循环播放所选成品；解析成功替换为正式 `MediaResultCard` 并立即显示，失败 / 取消移除轮廓、停止循环
 - 旧版 `resultCard` 作用域与 `parseResult` 应用位置（上浮显现 / 弹入显现）移除；旧预设里的遗留选择不再生效并安全回落默认呼吸循环，不影响加载
 - 同步更新解析页 / 特殊位置动画测试、`media.png`、`media_result_skeleton.png`、`motion_clips.png` golden 与文档

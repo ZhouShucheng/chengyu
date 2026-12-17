@@ -122,18 +122,18 @@ void main() {
     final border = find.byKey(const ValueKey('motion-border-pulse'));
     expect(border, findsOneWidget);
     final borderPainter = tester.widget<CustomPaint>(border).painter;
-    await tester.pump(const Duration(milliseconds: 550));
+    await tester.pump(const Duration(milliseconds: 1100));
     final low = tester.widget<Opacity>(pulse.first).opacity;
     expect(low, lessThan(0.6));
     expect(
       identical(tester.widget<CustomPaint>(border).painter, borderPainter),
       isFalse,
     );
-    await tester.pump(const Duration(milliseconds: 550));
+    await tester.pump(const Duration(milliseconds: 1100));
     final back = tester.widget<Opacity>(pulse.first).opacity;
     expect(back, greaterThan(low));
     expect(back, closeTo(before, 0.05));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 400));
     final movingAgain = tester.widget<Opacity>(pulse.first).opacity;
     expect(movingAgain, lessThan(back));
 

@@ -12,6 +12,7 @@ import '../recipe/motion_clip_targets.dart';
 import '../recipe/motion_recipe.dart';
 import '../runtime/motion_clip_runtime.dart';
 import '../runtime/motion_scope.dart';
+import 'border_perimeter.dart';
 import 'motion_effect_kind.dart';
 
 /// 按已缓动 / 已步进的进度 [t] 渲染一个效果。
@@ -334,42 +335,38 @@ class _BorderPulsePainter extends CustomPainter {
       size.height - borderWidth,
     );
     if (rect.width <= 0 || rect.height <= 0) return;
-    final corner = math.min(radius, math.min(rect.width, rect.height) / 2);
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(corner)));
-    final metric = path.computeMetrics().firstOrNull;
-    if (metric == null) return;
-    final total = metric.length;
-    if (total <= 0) return;
-    final highlight = (total * lengthFactor).clamp(0.0, total);
+    final geometry = BorderPerimeter(rect: rect, radius: radius);
+    if (geometry.total <= 0) return;
+    final highlight = (geometry.total * lengthFactor).clamp(
+      0.0,
+      geometry.total,
+    );
+    if (highlight <= 0) return;
     final maxWidth = borderWidth * thickness;
-    final head = ((progress % 1) + 1) % 1 * total;
-    const samples = 48;
+    final head = (((progress % 1) + 1) % 1) * geometry.total;
+    final distances = geometry.sample(head - highlight, head);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
     Offset? previous;
-    double? previousRaw;
-    for (var index = 0; index <= samples; index += 1) {
-      final raw = head - (index / samples) * highlight;
-      final position = ((raw % total) + total) % total;
-      final tangent = metric.getTangentForOffset(position);
-      if (tangent == null) continue;
-      final point = tangent.position;
+    double? previousDistance;
+    for (final distance in distances) {
+      final point = geometry.pointAt(distance);
       final prev = previous;
-      final prevRaw = previousRaw;
-      if (prev != null && prevRaw != null) {
-        final crossed = (raw / total).floor() != (prevRaw / total).floor();
-        if (!crossed) {
-          final u = 1 - (index - 0.5) / samples;
-          final intensity = math.pow(u.clamp(0.0, 1.0), 1.4).toDouble();
-          final paint = Paint()
-            ..color = Color.lerp(frame, accent, intensity)!
-            ..strokeWidth = borderWidth + (maxWidth - borderWidth) * intensity
-            ..strokeCap = StrokeCap.round
-            ..style = PaintingStyle.stroke;
-          canvas.drawLine(prev, point, paint);
-        }
+      final prevDistance = previousDistance;
+      if (prev != null && prevDistance != null) {
+        final mid = (distance + prevDistance) / 2;
+        final u = 1 - (head - mid) / highlight;
+        final intensity = math.pow(u.clamp(0.0, 1.0), 1.4).toDouble();
+        paint
+          ..color = Color.lerp(frame, accent, intensity)!
+          ..strokeWidth = borderWidth + (maxWidth - borderWidth) * intensity;
+        canvas.drawLine(prev, point, paint);
       }
       previous = point;
-      previousRaw = raw;
+      previousDistance = distance;
     }
   }
 

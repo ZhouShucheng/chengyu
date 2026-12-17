@@ -83,6 +83,9 @@ const Set<MotionEffectKind> motionClipCardEffects = _clipControlEffects;
 /// 整体动画允许使用的最多主体效果层数，避免叠出难以预期的视觉效果。
 const int maxMotionClipLayers = 4;
 
+/// 整体动画时长上限（毫秒）；循环成品可以比事件配方更慢。
+const int maxMotionClipDurationMs = 6000;
+
 /// 卡片打开动画最多叠加的卡片动作层数。
 const int maxMotionClipCardLayers = 2;
 
@@ -259,7 +262,7 @@ class MotionClip {
     final rawDuration = raw['duration'];
     int? durationMs;
     if (rawDuration is num && rawDuration.isFinite) {
-      durationMs = rawDuration.round().clamp(0, 2000);
+      durationMs = rawDuration.round().clamp(0, maxMotionClipDurationMs);
     }
     final rawCurve = raw['curve'];
     String? curveKey;
