@@ -350,7 +350,7 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
     切换主题弹窗，「设置」进入主题设置页
   - 默认模式与自定义主题互相独立：显式选主题时默认模式取消高亮但不禁用；
     点任一默认模式会清除显式选择
-  - 显示全局快捷主题按钮：控制右下角循环切换按钮
+  - 显示全局快捷主题按钮：控制右下角悬浮循环切换按钮；长按可拖动到安全内容区任意位置，松手后保存
 - 主题设置页：标题下方直接显示「日间主题」「夜间主题」两行（点击选择具体主题），再往下是「当前主题」、新建（支持「问 AI」复制生成提示词）/ 导入 / 导出 / 删除，以及每个主题独立的「主题色」覆盖（强调色 / 字体色）
 - 日间 / 夜间主题绑定属于默认主题解析：跟随系统按明暗取对应绑定，固定「日间」使用日间主题、固定「夜间」使用夜间主题；显式选择的当前主题仍优先。主题不存在或被删除时自动回落到浅色 / 深色
 - 每个主题分别记住绑定的动画预设：未绑定时跟随「当前主题」；手动切换预设只绑定当前生效主题，切换主题（含默认日间 / 夜间与系统明暗）恢复该主题的绑定；导入 / 新建 / 覆盖主题回到「当前主题」；删除主题或删除预设会清理对应绑定
@@ -531,8 +531,8 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
   拒绝
 - `metrics` 的键与 `AppMetrics` 同名；`pagePadding` / `wellPadding` 用
   `[left, top, right, bottom]` 四元数组，默认 `[16, 24, 20, 24]`（底部只保留
-  正常页边距，不再为底部标签栏预留大块空白；右下角悬浮快捷主题按钮的滚动避让由
-  `AppShell` 按标签页与按钮可见性追加），其他键用数字；`popoverWidth` /
+  正常页边距；快捷主题按钮是真正悬浮的右侧覆盖层，不参与页面布局或滚动留白），
+  其他键用数字；`popoverWidth` /
   `popoverMaxHeight` / `colorLabelWidth` 与首页相关尺寸（`homeHeaderHeight` /
   `homeTabIndicatorWidth` / `homeTabIndicatorHeight` / `menuWidth` / `menuLineHeight` /
   `menuLineGap` / `homeGridGap` / `homeTileCut` / `drawerWidth`）也在这里覆盖
@@ -596,7 +596,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
   `.tooltheme` 文件
 - 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」；保存失败时保留提示
 - 删除：内置主题不可删除（只提示「内置主题不能删除」）；自定义主题点击删除先弹二次确认，确认后才删除对应 `.tooltheme` 文件、本机主题色设置与动画预设绑定；删除当前主题或正被用作日间 / 夜间绑定的主题时自动清理并回落默认解析
-- 应用状态写在 `<support>/themes.json`：`{ version: 9, mode, selected, dayTheme, nightTheme, quickButton, reduceMotion, overrides: { <主题 id>: { accent: { enabled, color }, text: { enabled, color }, roles: { <角色>: #RRGGBB } } } }`；
+- 应用状态写在 `<support>/themes.json`：`{ version: 10, mode, selected, dayTheme, nightTheme, quickButton, quickButtonX, quickButtonY, reduceMotion, overrides: { <主题 id>: { accent: { enabled, color }, text: { enabled, color }, roles: { <角色>: #RRGGBB } } } }`；
   `dayTheme` / `nightTheme` 默认 `light` / `dark`，无效主题自动回落默认；`reduceMotion` 为 null
   表示跟随系统；兼容 v8 及更早状态（缺少日 / 夜字段时使用浅色 / 深色）、v7 的 `custom`
   内嵌主题（首次启动自动迁移成独立 `.tooltheme` 文件并清理旧资源目录）、v6（无该字段视为

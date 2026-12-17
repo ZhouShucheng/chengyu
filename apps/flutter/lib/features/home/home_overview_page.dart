@@ -14,15 +14,11 @@ class HomeOverviewPage extends StatelessWidget {
     required this.modules,
     required this.store,
     required this.onOpenModule,
-    this.bottomInset = 0,
   });
 
   final List<HomeModule> modules;
   final HomeLayoutStore store;
   final OpenHomeModule onOpenModule;
-
-  /// 底部额外滚动避让，用于悬浮快捷按钮。
-  final double bottomInset;
 
   @override
   Widget build(BuildContext context) {
@@ -46,9 +42,7 @@ class HomeOverviewPage extends StatelessWidget {
             ? null
             : modulesById[activeTile.id];
         return ListView(
-          padding: t.metrics.pagePadding.copyWith(
-            bottom: math.max(t.metrics.pagePadding.bottom, bottomInset),
-          ),
+          padding: t.metrics.pagePadding,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.end,

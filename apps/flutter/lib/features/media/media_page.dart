@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,13 +22,10 @@ import '../settings/media_settings.dart';
 
 /// 解析页：先解析出作品信息，再由用户选择要下载的资源。
 class MediaPage extends StatefulWidget {
-  const MediaPage({super.key, this.settings, this.bottomInset = 0});
+  const MediaPage({super.key, this.settings});
 
   /// 由 AppShell 注入，设置页与解析页共享同一份解析设置。
   final MediaSettingsStore? settings;
-
-  /// 底部额外滚动避让，用于悬浮快捷按钮。
-  final double bottomInset;
 
   @override
   State<MediaPage> createState() => _MediaPageState();
@@ -246,9 +242,7 @@ class _MediaPageState extends State<MediaPage> {
     final t = context.tokens;
     _tasks.notificationColor = t.colors.accent.toARGB32();
     return ListView(
-      padding: t.metrics.pagePadding.copyWith(
-        bottom: math.max(t.metrics.pagePadding.bottom, widget.bottomInset),
-      ),
+      padding: t.metrics.pagePadding,
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,

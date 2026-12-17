@@ -5,7 +5,6 @@ import 'package:toolbox_app/core/bookmarks/bookmarks.dart';
 import 'package:toolbox_app/core/home/home_tile.dart';
 import 'package:toolbox_app/features/bookmarks/bookmark_store.dart';
 import 'package:toolbox_app/features/bookmarks/bookmarks_page.dart';
-import 'package:toolbox_app/features/home/home_hub.dart';
 import 'package:toolbox_app/features/home/home_layout_store.dart';
 import 'package:toolbox_app/features/home/home_overview_page.dart';
 import 'package:toolbox_app/features/themes/theme_controller.dart';
@@ -58,7 +57,7 @@ void main() {
     expect(controller.position.maxScrollExtent, 0);
   });
 
-  testWidgets('标签页按快捷主题按钮可见性追加底部避让，二级页不受影响', (tester) async {
+  testWidgets('首页内容不足时不会因快捷按钮产生滚动空白', (tester) async {
     tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -77,26 +76,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final clearance =
-        defaultTheme.tokens.metrics.quickButton +
-        defaultTheme.tokens.metrics.lg;
-    expect(tester.widget<HomeHub>(find.byType(HomeHub)).bottomInset, clearance);
-    expect(
-      tester
-          .widget<BookmarksPage>(
-            find.byType(BookmarksPage, skipOffstage: false),
-          )
-          .bottomInset,
-      clearance,
-    );
-    expect(
-      tester
-          .widget<ToolsPage>(find.byType(ToolsPage, skipOffstage: false))
-          .bottomInset,
-      clearance,
-    );
+    expect(find.byType(PixelFloatingButton), findsOneWidget);
 
-    // 当前屏幕尺寸下首页内容不足以铺满，底部避让不能反过来制造滚动空白。
     final homeScroll = tester
         .state<ScrollableState>(
           find.descendant(
@@ -113,16 +94,15 @@ void main() {
 
     await theme.setQuickButtonVisible(false);
     await tester.pumpAndSettle();
-    expect(tester.widget<HomeHub>(find.byType(HomeHub)).bottomInset, 0);
+    expect(find.byType(PixelFloatingButton), findsNothing);
     await tester.pumpWidget(const SizedBox());
     theme.dispose();
   });
 
-  testWidgets('首页、书签与工具页把底部避让加到实际滚动列表', (tester) async {
+  testWidgets('标签页恢复普通底部边距，不再为快捷按钮预留空间', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    const extra = 56.0;
     final store = HomeLayoutStore(
       sink: _MemoryLayoutSink(),
       defaults: const [],
@@ -138,7 +118,6 @@ void main() {
               modules: const [],
               store: store,
               onOpenModule: (_, {tileId}) {},
-              bottomInset: extra,
             ),
           ),
         ),
@@ -147,31 +126,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.widget<ListView>(find.byType(ListView)).padding,
-      EdgeInsets.fromLTRB(
-        defaultTheme.tokens.metrics.pagePadding.left,
-        defaultTheme.tokens.metrics.pagePadding.top,
-        defaultTheme.tokens.metrics.pagePadding.right,
-        extra,
-      ),
+      defaultTheme.tokens.metrics.pagePadding,
     );
 
     await tester.pumpWidget(
       AppThemeScope(
         theme: defaultTheme,
-        child: const MaterialApp(
-          home: Scaffold(body: ToolsPage(bottomInset: extra)),
-        ),
+        child: const MaterialApp(home: Scaffold(body: ToolsPage())),
       ),
     );
     await tester.pumpAndSettle();
     expect(
       tester.widget<ListView>(find.byType(ListView)).padding,
-      EdgeInsets.fromLTRB(
-        defaultTheme.tokens.metrics.pagePadding.left,
-        defaultTheme.tokens.metrics.pagePadding.top,
-        defaultTheme.tokens.metrics.pagePadding.right,
-        extra,
-      ),
+      defaultTheme.tokens.metrics.pagePadding,
     );
 
     final bookmarks = BookmarkStore(
@@ -185,11 +152,7 @@ void main() {
         theme: defaultTheme,
         child: MaterialApp(
           home: Scaffold(
-            body: BookmarksPage(
-              store: bookmarks,
-              files: FakeIosFiles(),
-              bottomInset: extra,
-            ),
+            body: BookmarksPage(store: bookmarks, files: FakeIosFiles()),
           ),
         ),
       ),
@@ -204,7 +167,7 @@ void main() {
         defaultTheme.tokens.metrics.lg,
         defaultTheme.tokens.metrics.sm,
         defaultTheme.tokens.metrics.lg,
-        extra,
+        defaultTheme.tokens.metrics.lg,
       ),
     );
     store.dispose();

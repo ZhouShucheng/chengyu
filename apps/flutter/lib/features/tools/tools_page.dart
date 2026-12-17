@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
@@ -7,18 +5,13 @@ import 'json_page.dart';
 
 /// 工具页：当前是视觉样张，工具入口在后续阶段接入。
 class ToolsPage extends StatelessWidget {
-  const ToolsPage({super.key, this.bottomInset = 0});
-
-  /// 底部额外滚动避让，用于悬浮快捷按钮。
-  final double bottomInset;
+  const ToolsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     return ListView(
-      padding: t.metrics.pagePadding.copyWith(
-        bottom: math.max(t.metrics.pagePadding.bottom, bottomInset),
-      ),
+      padding: t.metrics.pagePadding,
       children: [
         PixelPageHeader(title: '工具', display: true),
         SizedBox(height: t.metrics.xl),

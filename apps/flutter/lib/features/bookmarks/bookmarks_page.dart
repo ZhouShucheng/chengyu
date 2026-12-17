@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,18 +11,10 @@ import 'bookmark_store.dart';
 
 /// 书签页：文件夹导航、搜索、排序、批量管理与回收站。
 class BookmarksPage extends StatefulWidget {
-  const BookmarksPage({
-    super.key,
-    required this.store,
-    this.files,
-    this.bottomInset = 0,
-  });
+  const BookmarksPage({super.key, required this.store, this.files});
 
   final BookmarkStore store;
   final AppFiles? files;
-
-  /// 底部额外滚动避让，用于悬浮快捷按钮。
-  final double bottomInset;
 
   @override
   State<BookmarksPage> createState() => _BookmarksPageState();
@@ -676,7 +667,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
           t.metrics.lg,
           t.metrics.sm,
           t.metrics.lg,
-          math.max(t.metrics.lg, widget.bottomInset),
+          t.metrics.lg,
         ),
         itemCount: displaySearch.length,
         itemBuilder: (context, index) {
@@ -724,7 +715,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
           t.metrics.lg,
           t.metrics.sm,
           t.metrics.lg,
-          math.max(t.metrics.lg, widget.bottomInset),
+          t.metrics.lg,
         ),
         itemCount: display.length,
         itemBuilder: (context, index) {
@@ -759,7 +750,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
         t.metrics.lg,
         t.metrics.sm,
         t.metrics.lg,
-        math.max(t.metrics.lg, widget.bottomInset),
+        t.metrics.lg,
       ),
       itemCount: display.length,
       onReorderItem: (oldIndex, newIndex) {

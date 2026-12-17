@@ -167,9 +167,6 @@ class _AppShellState extends State<AppShell>
       context,
       MotionOperation.drawerToggle,
     );
-    final quickButtonInset = _theme.quickButtonVisible
-        ? t.metrics.quickButton + t.metrics.lg
-        : 0.0;
     final menuTop = math.max(
       0.0,
       (t.metrics.homeHeaderHeight -
@@ -202,14 +199,9 @@ class _AppShellState extends State<AppShell>
                           HomeHub(
                             modules: _homeCatalog.modules,
                             layoutStore: _homeLayout,
-                            bottomInset: quickButtonInset,
                           ),
-                          BookmarksPage(
-                            store: _bookmarks,
-                            files: _files,
-                            bottomInset: quickButtonInset,
-                          ),
-                          ToolsPage(bottomInset: quickButtonInset),
+                          BookmarksPage(store: _bookmarks, files: _files),
+                          const ToolsPage(),
                           SettingsPage(
                             settings: _settings,
                             theme: _theme,
@@ -231,14 +223,7 @@ class _AppShellState extends State<AppShell>
               ),
             ),
             if (_index != 3 && _theme.quickButtonVisible)
-              Positioned(
-                right: t.metrics.md + 2,
-                bottom:
-                    t.metrics.tabBarHeight +
-                    MediaQuery.paddingOf(context).bottom +
-                    t.metrics.lg,
-                child: _QuickThemeButton(theme: _theme),
-              ),
+              Positioned.fill(child: _QuickThemeButtonLayer(theme: _theme)),
             PixelDrawer(
               open: _drawerOpen,
               animation: _drawerController,
@@ -281,24 +266,122 @@ class _AppShellState extends State<AppShell>
   }
 }
 
-class _QuickThemeButton extends StatelessWidget {
-  const _QuickThemeButton({required this.theme});
+class _QuickThemeButtonLayer extends StatefulWidget {
+  const _QuickThemeButtonLayer({required this.theme});
 
   final ThemeController theme;
 
+  @override
+  State<_QuickThemeButtonLayer> createState() => _QuickThemeButtonLayerState();
+}
+
+class _QuickThemeButtonLayerState extends State<_QuickThemeButtonLayer> {
+  final GlobalKey _layerKey = GlobalKey();
+  Offset? _dragPosition;
+  Offset _dragOffset = Offset.zero;
+  double _left = 0;
+  double _right = 0;
+  double _top = 0;
+  double _bottom = 0;
+
+  Offset get _position {
+    final raw =
+        _dragPosition ?? widget.theme.quickButtonPosition ?? const Offset(1, 1);
+    return Offset(
+      raw.dx.clamp(0.0, 1.0).toDouble(),
+      raw.dy.clamp(0.0, 1.0).toDouble(),
+    );
+  }
+
+  Offset _buttonOffset(Offset normalized) => Offset(
+    _left + (_right - _left) * normalized.dx,
+    _top + (_bottom - _top) * normalized.dy,
+  );
+
+  Offset? _localPosition(Offset global) {
+    final box = _layerKey.currentContext?.findRenderObject();
+    if (box is! RenderBox) return null;
+    return box.globalToLocal(global);
+  }
+
   void _cycle() {
-    final themes = theme.themes;
-    final index = themes.indexWhere((item) => item.id == theme.currentId);
+    final themes = widget.theme.themes;
+    final index = themes.indexWhere(
+      (item) => item.id == widget.theme.currentId,
+    );
     final next = themes[(index + 1) % themes.length];
-    unawaited(theme.select(next.id));
+    unawaited(widget.theme.select(next.id));
+  }
+
+  void _onLongPressStart(LongPressStartDetails details) {
+    final local = _localPosition(details.globalPosition);
+    if (local == null) return;
+    final position = _position;
+    _dragOffset = local - _buttonOffset(position);
+    setState(() => _dragPosition = position);
+  }
+
+  void _onLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
+    final local = _localPosition(details.globalPosition);
+    if (local == null) return;
+    final target = local - _dragOffset;
+    final x = target.dx.clamp(_left, _right).toDouble();
+    final y = target.dy.clamp(_top, _bottom).toDouble();
+    final xRange = _right - _left;
+    final yRange = _bottom - _top;
+    setState(() {
+      _dragPosition = Offset(
+        xRange > 0 ? (x - _left) / xRange : 0,
+        yRange > 0 ? (y - _top) / yRange : 0,
+      );
+    });
+  }
+
+  void _onLongPressEnd(LongPressEndDetails details) {
+    final position = _dragPosition;
+    setState(() => _dragPosition = null);
+    if (position != null) {
+      unawaited(widget.theme.setQuickButtonPosition(position));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return PixelFloatingButton(
-      icon: context.tokens.icons.palette,
-      label: '切换主题，当前 ${theme.current.name}',
-      onTap: _cycle,
+    final t = context.tokens;
+    final padding = MediaQuery.paddingOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        final button = t.metrics.quickButton;
+        final side = t.metrics.md + 2;
+        _left = side;
+        _right = math.max(_left, size.width - side - button);
+        _top = padding.top + side;
+        _bottom = math.max(
+          _top,
+          size.height -
+              (t.metrics.tabBarHeight + padding.bottom + t.metrics.lg) -
+              button,
+        );
+        final offset = _buttonOffset(_position);
+        return Stack(
+          key: _layerKey,
+          children: [
+            Positioned(
+              left: offset.dx,
+              top: offset.dy,
+              child: PixelFloatingButton(
+                icon: t.icons.palette,
+                label: '切换主题，当前 ${widget.theme.current.name}；长按可拖动',
+                onTap: _cycle,
+                onLongPressStart: _onLongPressStart,
+                onLongPressMoveUpdate: _onLongPressMoveUpdate,
+                onLongPressEnd: _onLongPressEnd,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

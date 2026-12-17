@@ -59,7 +59,7 @@ void main() {
     expect(controller.nightThemeId, 'pixel');
 
     final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 9);
+    expect(raw['version'], 10);
     expect(raw['dayTheme'], 'pixel-light');
     expect(raw['nightTheme'], 'pixel');
 
@@ -123,12 +123,15 @@ void main() {
     await controller.init();
     await controller.setMode(AppThemeMode.night);
     await controller.setQuickButtonVisible(false);
+    await controller.setQuickButtonPosition(const Offset(0.25, 0.75));
     expect(controller.currentId, 'dark');
+    expect(controller.quickButtonPosition, const Offset(0.25, 0.75));
 
     final reloaded = ThemeController(files: files);
     await reloaded.init();
     expect(reloaded.mode, AppThemeMode.night);
     expect(reloaded.quickButtonVisible, isFalse);
+    expect(reloaded.quickButtonPosition, const Offset(0.25, 0.75));
     expect(reloaded.currentId, 'dark');
     controller.dispose();
     reloaded.dispose();
@@ -218,7 +221,7 @@ void main() {
 
     // 主题状态文件不再内嵌自定义色板，只保存应用状态。
     final state = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(state['version'], 9);
+    expect(state['version'], 10);
     expect(state.containsKey('custom'), isFalse);
 
     // 把这个独立文件直接导入到另一台设备（空文件系统）即可还原主题。
@@ -254,7 +257,7 @@ void main() {
       isTrue,
     );
     final state = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(state['version'], 9);
+    expect(state['version'], 10);
     expect(state.containsKey('custom'), isFalse);
     controller.dispose();
   });
@@ -925,7 +928,7 @@ void main() {
 
     await controller.setQuickButtonVisible(false);
     final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 9);
+    expect(raw['version'], 10);
     expect(raw['overrides']['light']['accent']['color'], '#D97757');
     expect(raw['overrides']['light']['text'], isNull);
     controller.dispose();
@@ -1003,7 +1006,7 @@ void main() {
     expect(reloaded.textRoleOverridesFor('light').length, 3);
 
     final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 9);
+    expect(raw['version'], 10);
     expect((raw['overrides']['light']['roles'] as Map)['heading'], '#B71C1C');
 
     controller.dispose();

@@ -597,7 +597,22 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 - `ThemePalette` 默认与 `AppMetrics` 兜底的 `pagePadding` 改为 `[16, 24, 20, 24]`，移除默认 120dp 底部预留
 - 右下角悬浮快捷主题按钮的避让改为按需追加：`AppShell` 在 `quickButtonVisible` 为 true 时计算 `quickButton + lg`，通过 `bottomInset` 传给首页模块容器、书签页与工具页；各页把它作为列表底部的**最小总避让**（`max(基础底部内边距, bottomInset)`），不再叠加在基础 padding 上，避免放大滚动空白；按钮隐藏时为 0，设置页与主题设置、自定义动画等二级页面不追加
+  - 该避让在 ADR-0040 中取消：快捷主题按钮改为真正悬浮并支持拖动后，列表恢复普通底部边距
 - 首页模块通过 `HomeModuleScope.bottomInset` 把避让传给首页磁贴、解析页等滚动页面；`HomeHub`、`BookmarksPage`、`ToolsPage`、`MediaPage` 新增可选 `bottomInset` 参数，默认 0，保持独立使用与旧测试兼容
 - 同步更新 `docs/theming.md`、`docs/testing.md`、新增 `test/widgets/page_scroll_test.dart`，并重出受底部内边距影响的解析结果 golden
 
 **后果**：所有页面底部只保留正常 24dp 页边距，不再滑出大块空白；悬浮快捷按钮显示时仍能滚过最后一项，不会遮挡内容。
+
+## ADR-0040 快捷主题按钮改为真正悬浮并支持拖动
+
+**背景**：快捷主题按钮虽然使用 `Positioned` 浮在页面上，但为了避开按钮，列表底部仍保留 56dp 的快速主题按钮避让，内容不足时也会产生滚动空白；用户希望按钮真正悬浮，并允许长按拖到任意位置。
+
+**决定**：
+
+- 移除 `AppShell` / `HomeHub` / `HomeModuleScope` / 首页 / 解析页 / 书签页 / 工具页的 `bottomInset` 与快捷按钮避让；滚动列表恢复普通底部边距，内容不足时不再产生滚动空白
+- 快捷主题按钮保持 `Stack + Positioned` 悬浮，始终显示，允许轻微遮挡最后一行；点击仍循环切换主题
+- `PixelFloatingButton` 增加长按开始 / 移动 / 结束回调；快捷按钮包裹层按安全内容区计算边界，长按后跟随手指移动，越界时夹回可见区域
+- `themes.json` 升级 v10，新增归一化 `quickButtonX` / `quickButtonY`（0–1），默认右下角；重启、切换标签和隐藏后重新开启均恢复保存位置，屏幕尺寸变化时重新夹取
+- 同步更新 `test/widgets/page_scroll_test.dart`、新增 `test/widgets/quick_button_test.dart`、`theme_controller` 位置持久化测试与文档
+
+**后果**：快捷主题按钮不再影响滚动与页面留白，用户可以长按把它拖到顺手的位置并跨重启保留。

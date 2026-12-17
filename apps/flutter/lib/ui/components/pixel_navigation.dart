@@ -128,11 +128,19 @@ class PixelFloatingButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.onLongPressStart,
+    this.onLongPressMoveUpdate,
+    this.onLongPressEnd,
   });
 
   final ThemeIcon icon;
   final String label;
   final VoidCallback onTap;
+
+  /// 长按开始 / 移动 / 结束（用于拖动悬浮按钮位置）。
+  final GestureLongPressStartCallback? onLongPressStart;
+  final GestureLongPressMoveUpdateCallback? onLongPressMoveUpdate;
+  final GestureLongPressEndCallback? onLongPressEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -142,6 +150,9 @@ class PixelFloatingButton extends StatelessWidget {
       label: label,
       child: GestureDetector(
         onTap: onTap,
+        onLongPressStart: onLongPressStart,
+        onLongPressMoveUpdate: onLongPressMoveUpdate,
+        onLongPressEnd: onLongPressEnd,
         behavior: HitTestBehavior.opaque,
         child: Container(
           width: t.metrics.quickButton,

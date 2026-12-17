@@ -133,6 +133,7 @@ class ThemeController extends ChangeNotifier {
   String _dayThemeId = defaultDayThemeId;
   String _nightThemeId = defaultNightThemeId;
   bool _quickButtonVisible = true;
+  Offset? _quickButtonPosition;
 
   /// 动画开关的显式设置：null 跟随系统，false 开启动画，true 关闭动画。
   bool? _reduceMotionOverride;
@@ -168,6 +169,9 @@ class ThemeController extends ChangeNotifier {
       _themes.first;
 
   bool get quickButtonVisible => _quickButtonVisible;
+
+  /// 快捷主题按钮的归一化位置（0–1）；null 表示默认右下角。
+  Offset? get quickButtonPosition => _quickButtonPosition;
 
   /// 动画开关的显式设置：null 跟随系统，false 开启动画，true 关闭动画。
   bool? get reduceMotionOverride => _reduceMotionOverride;
@@ -233,6 +237,17 @@ class ThemeController extends ChangeNotifier {
             _nightThemeId = nightTheme.trim();
           }
           _quickButtonVisible = decoded['quickButton'] != false;
+          final quickX = decoded['quickButtonX'];
+          final quickY = decoded['quickButtonY'];
+          if (quickX is num &&
+              quickY is num &&
+              quickX.isFinite &&
+              quickY.isFinite) {
+            _quickButtonPosition = Offset(
+              quickX.toDouble().clamp(0.0, 1.0),
+              quickY.toDouble().clamp(0.0, 1.0),
+            );
+          }
           _reduceMotionOverride = decoded['reduceMotion'] is bool
               ? decoded['reduceMotion'] as bool
               : null;
@@ -419,6 +434,18 @@ class ThemeController extends ChangeNotifier {
   Future<void> setQuickButtonVisible(bool value) async {
     if (_quickButtonVisible == value) return;
     _quickButtonVisible = value;
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 保存快捷主题按钮的归一化位置；再次传入相同位置不会重复落盘。
+  Future<void> setQuickButtonPosition(Offset value) async {
+    final normalized = Offset(
+      value.dx.clamp(0.0, 1.0),
+      value.dy.clamp(0.0, 1.0),
+    );
+    if (_quickButtonPosition == normalized) return;
+    _quickButtonPosition = normalized;
     notifyListeners();
     await _persist();
   }
@@ -1334,12 +1361,14 @@ class ThemeController extends ChangeNotifier {
       await files.writeText(
         await _statePath(),
         jsonEncode({
-          'version': 9,
+          'version': 10,
           'mode': _mode.name,
           'selected': _selectedId,
           'dayTheme': _dayThemeId,
           'nightTheme': _nightThemeId,
           'quickButton': _quickButtonVisible,
+          'quickButtonX': _quickButtonPosition?.dx,
+          'quickButtonY': _quickButtonPosition?.dy,
           'reduceMotion': _reduceMotionOverride,
           'overrides': {
             for (final entry in _overrides.entries)
