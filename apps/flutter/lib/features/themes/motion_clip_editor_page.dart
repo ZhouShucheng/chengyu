@@ -110,6 +110,9 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage>
       final allowed = motionClipEffectsFor(_scope);
       if (allowed.isNotEmpty) _selected.add(allowed.first);
     }
+    if (initial.scope == MotionClipScope.cardOpen && _selectedCard.isEmpty) {
+      _selectedCard.add(MotionEffectKind.press);
+    }
     _tier = initial.tier;
     _curveKey = initial.effectiveCurveKey;
     _strength =
@@ -220,6 +223,7 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage>
   void _toggleEffect(MotionEffectKind effect) {
     final next = {..._selected};
     if (next.contains(effect)) {
+      if (next.length <= 1) return;
       next.remove(effect);
     } else {
       if (next.length >= maxMotionClipLayers) {
@@ -247,6 +251,7 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage>
   void _toggleCardEffect(MotionEffectKind effect) {
     final next = {..._selectedCard};
     if (next.contains(effect)) {
+      if (next.length <= 1) return;
       next.remove(effect);
     } else {
       if (next.length >= maxMotionClipCardLayers) {
@@ -273,6 +278,9 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage>
     final nextCard = scope == MotionClipScope.cardOpen
         ? _selectedCard.where(motionClipCardEffects.contains).toSet()
         : <MotionEffectKind>{};
+    if (scope == MotionClipScope.cardOpen && nextCard.isEmpty) {
+      nextCard.add(MotionEffectKind.press);
+    }
     setState(() {
       _scope = scope;
       _selected
@@ -319,6 +327,10 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage>
     ];
     if (layers.isEmpty) {
       setState(() => _error = '请至少保留一个效果');
+      return;
+    }
+    if (_scope == MotionClipScope.cardOpen && _selectedCard.isEmpty) {
+      setState(() => _error = '请至少选择一个卡片按下效果');
       return;
     }
     final cardLayers = <MotionClipLayer>[
@@ -483,7 +495,7 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage>
                       ],
                       if (_scope == MotionClipScope.cardOpen) ...[
                         SizedBox(height: t.metrics.md),
-                        _label(t, '卡片按下（可选）'),
+                        _label(t, '卡片按下'),
                         _choiceRow(
                           t: t,
                           options: [

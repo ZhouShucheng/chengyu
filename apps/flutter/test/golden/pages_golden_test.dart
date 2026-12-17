@@ -377,7 +377,7 @@ void main() {
             MotionClipLayer(effect: MotionEffectKind.slideFade),
           ],
         ),
-        title: '复制并调整',
+        title: '新建拼装',
       ),
     );
     await expectLater(

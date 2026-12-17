@@ -38,6 +38,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> dismissTargetPopover(
+    WidgetTester tester,
+    String targetKey,
+  ) async {
+    expect(
+      find.byKey(ValueKey('motion-target-popover-$targetKey')),
+      findsOneWidget,
+    );
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(ValueKey('motion-target-popover-$targetKey')),
+      findsNothing,
+    );
+  }
+
   Future<void> enterField(WidgetTester tester, String key, String text) async {
     final field = find.descendant(
       of: find.byKey(ValueKey(key)),
@@ -107,9 +123,10 @@ void main() {
     expect(current('any.button'), '按钮按下 · 当前：跟随默认');
     expect(headerAction('新建动画'), findsNothing);
     expect(
-      find.byKey(const ValueKey('motion-target-copy-homeCardOpen')),
+      find.byKey(const ValueKey('motion-target-new-homeCardOpen')),
       findsNothing,
     );
+    expect(find.text('复制并调整'), findsNothing);
 
     await tapVisible(
       tester,
@@ -156,6 +173,7 @@ void main() {
     );
     expect(current('homeCardOpen'), '打开页面 · 当前：上滑淡入');
     expect(current('homeCardOpen.parse'), '打开页面 · 当前：跟随默认（上滑淡入）');
+    await dismissTargetPopover(tester, 'homeCardOpen');
 
     // 单独给解析卡片换成弹起缩放，其他卡片继续跟随默认。
     await tapVisible(
@@ -170,6 +188,7 @@ void main() {
     );
     expect(current('homeCardOpen.parse'), '打开页面 · 当前：弹起缩放');
     expect(current('homeCardOpen.music'), '打开页面 · 当前：跟随默认（上滑淡入）');
+    await dismissTargetPopover(tester, 'homeCardOpen.parse');
 
     // 三横线侧边栏：错峰折叠。
     await tapVisible(
@@ -183,6 +202,7 @@ void main() {
       ),
     );
     expect(current('drawerToggle'), '打开 / 关闭 · 当前：三线错峰折叠');
+    await dismissTargetPopover(tester, 'drawerToggle');
 
     // 解析按钮：压扁。
     await tapVisible(
@@ -197,6 +217,7 @@ void main() {
     );
     expect(current('parse.submit'), '按钮按下 · 当前：压扁');
     expect(current('any.button'), '按钮按下 · 当前：跟随默认');
+    await dismissTargetPopover(tester, 'parse.submit');
 
     await tester.tap(headerAction('返回'));
     await tester.pumpAndSettle();
@@ -229,7 +250,7 @@ void main() {
     store.dispose();
   });
 
-  testWidgets('复制卡片打开成品并调整档位 / 强度 / 时长 / 曲线与卡片动作 / 页面效果', (tester) async {
+  testWidgets('新建拼装从当前卡片动画复制并调整档位 / 强度 / 时长 / 曲线与卡片动作 / 页面效果', (tester) async {
     final files = _MemoryFiles();
     final store = MotionPresetStore(files: files);
     await store.init();
@@ -243,9 +264,9 @@ void main() {
 
     await tapVisible(
       tester,
-      find.byKey(const ValueKey('motion-target-copy-homeCardOpen')),
+      find.byKey(const ValueKey('motion-target-new-homeCardOpen')),
     );
-    expect(find.text('复制并调整'), findsOneWidget);
+    expect(find.text('新建拼装'), findsOneWidget);
     expect(
       tester
           .widget<TextField>(
@@ -259,6 +280,31 @@ void main() {
       '自定义动画 1',
     );
     // 卡片打开成品包含卡片动作 + 页面进入效果；复制的内置“弹起缩放”默认选中按压与缩放淡入。
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(const ValueKey('motion-clip-card-effect-press')),
+          )
+          .primary,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(const ValueKey('motion-clip-effect-scaleFade')),
+          )
+          .primary,
+      isTrue,
+    );
+    // 每组只选一个时再次点击不能取消选中。
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-card-effect-press')),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-effect-scaleFade')),
+    );
     expect(
       tester
           .widget<PixelButton>(
@@ -424,12 +470,19 @@ void main() {
       tester,
       find.byKey(const ValueKey('motion-target-select-parse.submit')),
     );
-    expect(find.byType(Dialog), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('motion-target-popover-parse.submit')),
+      findsOneWidget,
+    );
+    expect(find.byType(Dialog), findsNothing);
     await tapVisible(
       tester,
       find.byKey(const ValueKey('motion-target-parse.submit-custom-clip-1')),
     );
-    expect(find.byType(Dialog), findsNothing);
+    expect(
+      find.byKey(const ValueKey('motion-target-popover-parse.submit')),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<PixelListRow>(
@@ -438,6 +491,7 @@ void main() {
           .subtitle,
       '按钮按下 · 当前：三重按压',
     );
+    await dismissTargetPopover(tester, 'parse.submit');
 
     await tester.tap(headerAction('返回'));
     await tester.pumpAndSettle();
@@ -461,7 +515,7 @@ void main() {
     store.dispose();
   });
 
-  testWidgets('复制并调整编辑页顶部预览当前草稿并可重播', (tester) async {
+  testWidgets('新建拼装编辑页顶部预览当前草稿并可重播', (tester) async {
     final files = _MemoryFiles();
     final store = MotionPresetStore(files: files);
     await store.init();
@@ -475,8 +529,9 @@ void main() {
 
     await tapVisible(
       tester,
-      find.byKey(const ValueKey('motion-target-copy-homeCardOpen')),
+      find.byKey(const ValueKey('motion-target-new-homeCardOpen')),
     );
+    expect(find.text('新建拼装'), findsOneWidget);
     expect(headerAction('预览'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('motion-clip-editor-preview')),
@@ -521,6 +576,229 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    store.dispose();
+  });
+
+  testWidgets('应用位置选择贴近按钮弹出，连续选项不关闭并即时预览，点外部才关闭', (tester) async {
+    final store = MotionPresetStore(files: _MemoryFiles());
+    await store.init();
+    await store.createCopy(
+      name: '浮层方案',
+      themeMotion: const DeepseekLightTheme().tokens.motion,
+    );
+    await pumpPresetPage(tester, store: store);
+    await tester.tap(headerAction('动画成品'));
+    await tester.pumpAndSettle();
+
+    final selectButton = find.byKey(
+      const ValueKey('motion-target-select-homeCardOpen'),
+    );
+    await tapVisible(tester, selectButton);
+
+    final popoverFinder = find.byKey(
+      const ValueKey('motion-target-popover-homeCardOpen'),
+    );
+    expect(popoverFinder, findsOneWidget);
+    expect(selectButton, findsOneWidget);
+    final anchorRect = tester.getRect(selectButton);
+    final popoverRect = tester.getRect(popoverFinder);
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(popoverRect.width, lessThan(screen.width));
+    expect(popoverRect.left, lessThanOrEqualTo(anchorRect.right));
+    expect(popoverRect.right, greaterThanOrEqualTo(anchorRect.left));
+    expect(
+      popoverRect.top >= anchorRect.bottom ||
+          popoverRect.bottom <= anchorRect.top,
+      isTrue,
+    );
+
+    String current() => tester
+        .widget<PixelListRow>(
+          find.byKey(const ValueKey('motion-target-row-homeCardOpen')),
+        )
+        .subtitle!;
+
+    await tapVisible(
+      tester,
+      find.byKey(
+        const ValueKey('motion-target-homeCardOpen-builtin-enter-slide'),
+      ),
+    );
+    expect(popoverFinder, findsOneWidget);
+    expect(current(), '打开页面 · 当前：上滑淡入');
+    expect(find.textContaining('上滑淡入 · 卡片打开'), findsWidgets);
+
+    await tapVisible(
+      tester,
+      find.byKey(
+        const ValueKey('motion-target-homeCardOpen-builtin-enter-pop'),
+      ),
+    );
+    expect(popoverFinder, findsOneWidget);
+    expect(current(), '打开页面 · 当前：弹起缩放');
+    expect(find.textContaining('弹起缩放 · 卡片打开'), findsWidgets);
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(
+              const ValueKey('motion-target-homeCardOpen-builtin-enter-pop'),
+            ),
+          )
+          .primary,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(
+              const ValueKey('motion-target-homeCardOpen-builtin-enter-slide'),
+            ),
+          )
+          .primary,
+      isFalse,
+    );
+
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(popoverFinder, findsNothing);
+
+    await tester.tap(headerAction('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(store.activePreset!.assignments, {
+      'homeCardOpen': 'builtin-enter-pop',
+    });
+    store.dispose();
+  });
+
+  testWidgets('编辑旧卡片成品补齐按压并保持组合至少选一个', (tester) async {
+    final store = MotionPresetStore(files: _MemoryFiles());
+    await store.init();
+    const legacy = MotionClip(
+      id: 'custom-clip-1',
+      name: '旧卡片打开',
+      scope: MotionClipScope.cardOpen,
+      layers: [MotionClipLayer(effect: MotionEffectKind.scaleFade)],
+      durationMs: 180,
+      curveKey: 'easeOutCubic',
+    );
+    final created = await store.createCopy(
+      name: '旧方案',
+      themeMotion: const DeepseekLightTheme().tokens.motion,
+    );
+    await store.savePreset(
+      created!.copyWith(
+        clips: const [legacy],
+        assignments: const {'homeCardOpen': 'custom-clip-1'},
+      ),
+    );
+    await pumpPresetPage(tester, store: store);
+    await tester.tap(headerAction('动画成品'));
+    await tester.pumpAndSettle();
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-target-edit-homeCardOpen')),
+    );
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(const ValueKey('motion-clip-card-effect-press')),
+          )
+          .primary,
+      isTrue,
+    );
+
+    // 单一卡片动作不能取消；两个卡片动作可互相增减，剩一个后又不能取消。
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-card-effect-press')),
+    );
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(const ValueKey('motion-clip-card-effect-press')),
+          )
+          .primary,
+      isTrue,
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-card-effect-squish')),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-card-effect-press')),
+    );
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(const ValueKey('motion-clip-card-effect-press')),
+          )
+          .primary,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(const ValueKey('motion-clip-card-effect-squish')),
+          )
+          .primary,
+      isTrue,
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-card-effect-squish')),
+    );
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(const ValueKey('motion-clip-card-effect-squish')),
+          )
+          .primary,
+      isTrue,
+    );
+
+    // 页面进入效果同样保持多选且至少保留一个。
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-effect-scaleFade')),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-effect-slideFade')),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-effect-scaleFade')),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-effect-slideFade')),
+    );
+    expect(
+      tester
+          .widget<PixelButton>(
+            find.byKey(const ValueKey('motion-clip-effect-slideFade')),
+          )
+          .primary,
+      isTrue,
+    );
+
+    await tapVisible(tester, find.byKey(const ValueKey('motion-clip-save')));
+    await tester.tap(headerAction('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    final saved = store.activePreset!.clips.single;
+    expect(saved.cardLayers.map((layer) => layer.effect), [
+      MotionEffectKind.squish,
+    ]);
+    expect(saved.layers.map((layer) => layer.effect), [
+      MotionEffectKind.slideFade,
+    ]);
     store.dispose();
   });
 

@@ -58,6 +58,7 @@ class _MotionClipPageState extends State<MotionClipPage>
   MotionClip? _previewClip;
   bool _active = false;
   Timer? _resetTimer;
+  final Map<String, GlobalKey> _selectAnchors = {};
 
   @override
   void initState() {
@@ -80,6 +81,9 @@ class _MotionClipPageState extends State<MotionClipPage>
   }
 
   AppMotion get _base => context.tokens.motion;
+
+  GlobalKey _selectAnchorFor(String key) =>
+      _selectAnchors.putIfAbsent(key, GlobalKey.new);
 
   MotionClip? _findClipInConfig(String id) {
     for (final clip in [
@@ -351,7 +355,22 @@ class _MotionClipPageState extends State<MotionClipPage>
           standard: base.standard,
         )
         .copyWith(id: _nextClipId(), name: _nextClipName());
-    await _openEditor(copy, title: '复制并调整', assignTarget: assignTarget);
+    await _openEditor(copy, title: '新建拼装', assignTarget: assignTarget);
+  }
+
+  Future<void> _newAssemblyForTarget(
+    MotionApplicationTarget target,
+    MotionClip? effective,
+  ) async {
+    if (effective != null) {
+      await _copyClip(effective, assignTarget: target);
+      return;
+    }
+    await _createClip(
+      scope: target.scope,
+      allowScopeChange: false,
+      assignTarget: target,
+    );
   }
 
   Future<void> _createClip({
@@ -445,56 +464,39 @@ class _MotionClipPageState extends State<MotionClipPage>
     }
   }
 
+  void _selectTargetClip(MotionApplicationTarget target, String? clipId) {
+    if (!mounted) return;
+    _setTargetClip(target, clipId);
+    if (clipId == null) {
+      final fallback = _effectiveTargetClip(target);
+      if (fallback != null) _playClip(fallback);
+      return;
+    }
+    for (final clip in _allClips()) {
+      if (clip.id == clipId) {
+        _playClip(clip);
+        return;
+      }
+    }
+  }
+
   Future<void> _pickTargetClip(
     MotionApplicationTarget target,
     MotionClip? directClip,
   ) async {
     if (!widget.editable) return;
     final clips = _clipsForScope(target.scope);
-    final picked = await showPixelDialog<String>(
+    await showPixelPopover<void>(
       context: context,
-      title: target.label,
-      subtitle: target.roleLabel,
-      body: (dialogContext) => SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PixelButton(
-              key: ValueKey('motion-target-none-${target.key}'),
-              label: '跟随默认',
-              primary: directClip == null,
-              expanded: true,
-              onTap: () => Navigator.of(dialogContext).pop(''),
-            ),
-            for (final clip in clips) ...[
-              SizedBox(height: dialogContext.tokens.metrics.xs),
-              PixelButton(
-                key: ValueKey('motion-target-${target.key}-${clip.id}'),
-                label: clip.name,
-                primary: directClip?.id == clip.id,
-                expanded: true,
-                onTap: () => Navigator.of(dialogContext).pop(clip.id),
-              ),
-            ],
-          ],
-        ),
+      anchorKey: _selectAnchorFor(target.key),
+      barrierLabel: target.label,
+      builder: (_) => _TargetClipPopover(
+        target: target,
+        clips: clips,
+        initialClipId: directClip?.id,
+        onSelected: (clipId) => _selectTargetClip(target, clipId),
       ),
-      actions: const [PixelDialogAction<String>(label: '取消')],
     );
-    if (!mounted || picked == null) return;
-    if (picked.isEmpty) {
-      _setTargetClip(target, null);
-      final fallback = _effectiveTargetClip(target);
-      if (fallback != null) _playClip(fallback);
-    } else {
-      _setTargetClip(target, picked);
-      for (final clip in _allClips()) {
-        if (clip.id == picked) {
-          _playClip(clip);
-          break;
-        }
-      }
-    }
   }
 
   String _targetCurrentLabel(
@@ -536,10 +538,13 @@ class _MotionClipPageState extends State<MotionClipPage>
                 '${target.roleLabel} · ${_targetCurrentLabel(target, direct, effective)}',
             onTap: effective == null ? null : () => _playClip(effective),
             trailing: widget.editable
-                ? PixelButton(
-                    key: ValueKey('motion-target-select-${target.key}'),
-                    label: '选择',
-                    onTap: () => _pickTargetClip(target, direct),
+                ? KeyedSubtree(
+                    key: _selectAnchorFor(target.key),
+                    child: PixelButton(
+                      key: ValueKey('motion-target-select-${target.key}'),
+                      label: '选择',
+                      onTap: () => _pickTargetClip(target, direct),
+                    ),
                   )
                 : null,
           ),
@@ -561,20 +566,11 @@ class _MotionClipPageState extends State<MotionClipPage>
                     danger: true,
                     onTap: () => _deleteClip(direct),
                   ),
-                ] else if (effective != null)
-                  PixelButton(
-                    key: ValueKey('motion-target-copy-${target.key}'),
-                    label: '复制并调整',
-                    onTap: () => _copyClip(effective, assignTarget: target),
-                  ),
+                ],
                 PixelButton(
                   key: ValueKey('motion-target-new-${target.key}'),
                   label: '新建拼装',
-                  onTap: () => _createClip(
-                    scope: target.scope,
-                    allowScopeChange: false,
-                    assignTarget: target,
-                  ),
+                  onTap: () => _newAssemblyForTarget(target, effective),
                 ),
               ],
             ),
@@ -735,6 +731,81 @@ class _MotionClipPageState extends State<MotionClipPage>
                     ),
                   ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TargetClipPopover extends StatefulWidget {
+  const _TargetClipPopover({
+    required this.target,
+    required this.clips,
+    required this.initialClipId,
+    required this.onSelected,
+  });
+
+  final MotionApplicationTarget target;
+  final List<MotionClip> clips;
+  final String? initialClipId;
+  final ValueChanged<String?> onSelected;
+
+  @override
+  State<_TargetClipPopover> createState() => _TargetClipPopoverState();
+}
+
+class _TargetClipPopoverState extends State<_TargetClipPopover> {
+  late String? _selectedId;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedId = widget.initialClipId;
+  }
+
+  void _select(String? clipId) {
+    setState(() => _selectedId = clipId);
+    widget.onSelected(clipId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final target = widget.target;
+    return PixelPanel(
+      key: ValueKey('motion-target-popover-${target.key}'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(target.label, style: t.type.label),
+          SizedBox(height: t.metrics.xs),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PixelButton(
+                    key: ValueKey('motion-target-none-${target.key}'),
+                    label: '跟随默认',
+                    primary: _selectedId == null,
+                    expanded: true,
+                    onTap: () => _select(null),
+                  ),
+                  for (final clip in widget.clips) ...[
+                    SizedBox(height: t.metrics.xs),
+                    PixelButton(
+                      key: ValueKey('motion-target-${target.key}-${clip.id}'),
+                      label: clip.name,
+                      primary: _selectedId == clip.id,
+                      expanded: true,
+                      onTap: () => _select(clip.id),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ],
