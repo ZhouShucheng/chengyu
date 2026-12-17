@@ -9,7 +9,7 @@ import 'motion_preview_shared.dart';
 
 /// 自定义动画：多套全局动画预设 + 动画库式事件编辑。
 ///
-/// - 第一项「当前主题」只读，动态跟随当前主题动效；
+/// - 第一项「主题默认」只读，动态跟随当前主题动效；
 /// - 非编辑状态切换预设立即全局生效，事件列表只读；
 /// - 编辑按钮进入草稿编辑：动画库式改档位 / 效果，保存后才落盘，取消丢弃；
 /// - 预设胶囊最多两行，超出时最后一项变成「更多」。
@@ -556,7 +556,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     final items = <_PresetItem>[
       const _PresetItem(
         id: MotionPresetStore.themePresetId,
-        label: '当前主题',
+        label: '主题默认',
         colorIndex: 0,
       ),
       for (final preset in widget.store.builtInPresets)

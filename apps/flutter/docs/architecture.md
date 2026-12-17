@@ -205,8 +205,10 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   bookmarks-trash.json     # 回收站快照与删除时间
   themes.json              # 模式 / 显式主题 / 日间夜间主题绑定 / 快捷按钮开关与位置 / 主题色覆盖（v10）
   themes/<id>.tooltheme    # 自定义主题包：一个主题一个文件（含资源）
-  motion-presets.json      # 动画预设状态（v3：theme id → 预设 id 的 bindings，未绑定跟随当前主题）
+  motion-presets.json      # 动画预设状态（v3：theme id → 预设 id 的 bindings，未绑定跟随「主题默认」）
   motion-presets/<id>.json # 自定义动画预设：一个预设一个文件
+  theme-color-presets.json # 主题色预设状态（v1：theme id → 预设 id 的 bindings，未绑定跟随「主题默认」）
+  theme-color-presets/<id>.json # 自定义主题色预设：一个预设一个文件
   json-draft.json          # JSON 工具草稿
   downloads/.tbx-<taskId>/ # Android 回退模式下的下载产物与 .part / .part.json 检查点（旧版为 downloads/<taskId>/，启动时兼容清理）
 ```
@@ -255,9 +257,10 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 系统层：`buildMaterialTheme` 映射 Material 明暗与 ColorScheme，`systemUiOverlayStyleFor`
   映射状态栏 / 导航栏，键盘明暗取 `ThemeKind`；强制规则见 `theme-rules.md`
 - `ThemeController`：默认模式（跟随系统 / 日间 / 夜间）解析默认日 / 夜主题；显式选择
-  可覆盖；内置 4 套（浅色 / 深色 / 像素深 / 像素浅）
-- `MotionPresetStore`：内置「当前主题」与两个通用预设「轻简」「灵动」，自定义预设
-  按一个预设一个文件存 `<support>/motion-presets/<id>.json`，状态文件只存 selected；
+  可覆盖；内置 4 套（浅色 / 深色 / 像素深 / 像素浅）；管理每主题「主题默认」主题色配置、
+  全局内置 / 自定义主题色预设与每主题绑定
+- `MotionPresetStore`：内置「主题默认」与两个通用预设「轻简」「灵动」，自定义预设
+  按一个预设一个文件存 `<support>/motion-presets/<id>.json`，状态文件 v3 只存按主题的 bindings；
   `MotionScope.preset` + `motionRecipeFor` 统一解析实际配方，关闭动画优先级最高
 - `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`）与受控资源；
   自定义主题在 `<support>/themes/` 按「一个主题一个 `.tooltheme` 文件」保存，导入文件即

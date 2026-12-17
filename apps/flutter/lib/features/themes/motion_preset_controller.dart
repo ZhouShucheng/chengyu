@@ -8,17 +8,17 @@ import 'theme_controller.dart';
 
 /// 全局自定义动画预设：保存多套与主题无关的动画方案。
 ///
-/// 虚拟预设「当前主题」不落盘，动态读取当前主题的动效；两个通用内置预设
+/// 虚拟预设「主题默认」不落盘，动态读取当前主题的动效；两个通用内置预设
 /// 由 [builtInMotionPresets] 提供，也不落盘；其余自定义预设一个预设一个
 /// `<support>/motion-presets/<id>.json` 文件。
 ///
 /// 每个主题单独记住自己绑定的预设：`<support>/motion-presets.json`（v3）
-/// 保存 `bindings`（主题 id → 预设 id）；没有绑定的主题默认跟随「当前主题」。
+/// 保存 `bindings`（主题 id → 预设 id）；没有绑定的主题默认跟随「主题默认」。
 class MotionPresetStore extends ChangeNotifier {
   MotionPresetStore({required this.files});
 
   static const themePresetId = 'theme';
-  static const reservedPresetName = '当前主题';
+  static const reservedPresetName = '主题默认';
 
   final AppFiles files;
 
@@ -37,10 +37,10 @@ class MotionPresetStore extends ChangeNotifier {
   /// 当前生效主题 id；切换主题后由根节点同步到这里。
   String get activeThemeId => _activeThemeId;
 
-  /// 主题 id → 预设 id；没有条目的主题跟随「当前主题」。
+  /// 主题 id → 预设 id；没有条目的主题跟随「主题默认」。
   Map<String, String> get bindings => Map.unmodifiable(_bindings);
 
-  /// 某个主题绑定的预设 id；未绑定返回「当前主题」。
+  /// 某个主题绑定的预设 id；未绑定返回「主题默认」。
   String bindingFor(String themeId) => _bindings[themeId] ?? themePresetId;
 
   /// 当前生效主题对应的选中预设 id。
@@ -84,7 +84,7 @@ class MotionPresetStore extends ChangeNotifier {
     return null;
   }
 
-  /// 当前选中的自定义预设；选「当前主题」或内置预设时为 null。
+  /// 当前选中的自定义预设；选「主题默认」或内置预设时为 null。
   MotionPreset? get selectedCustomPreset {
     final id = selectedId;
     if (id == themePresetId) return null;
@@ -238,7 +238,7 @@ class MotionPresetStore extends ChangeNotifier {
         }
       }
     } catch (_) {
-      // 预设状态损坏时回到「当前主题」
+      // 预设状态损坏时回到「主题默认」
       _bindings.clear();
       legacySelected = null;
     }

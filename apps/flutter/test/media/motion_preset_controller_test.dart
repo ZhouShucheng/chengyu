@@ -11,7 +11,7 @@ void main() {
   const theme = DeepseekLightTheme();
   final base = theme.tokens.motion;
 
-  test('默认跟随当前主题，没有自定义预设', () async {
+  test('默认跟随主题默认，没有自定义预设', () async {
     final files = _MemoryFiles();
     final store = MotionPresetStore(files: files);
     await store.init();
@@ -187,7 +187,7 @@ void main() {
       'presets': [
         {'id': 'custom-1', 'name': '同名', 'color': 1, 'events': {}},
         {'id': 'custom-2', 'name': '同名', 'color': 2, 'events': {}},
-        {'id': 'custom-3', 'name': '当前主题', 'color': 3, 'events': {}},
+        {'id': 'custom-3', 'name': '主题默认', 'color': 3, 'events': {}},
         {'id': 'custom-4', 'name': 'Same', 'color': 4, 'events': {}},
         {'id': 'custom-5', 'name': 'same', 'color': 5, 'events': {}},
       ],
@@ -197,13 +197,13 @@ void main() {
     expect(store.presets.map((item) => item.name), [
       '同名',
       '同名 2',
-      '当前主题 2',
+      '主题默认 2',
       'Same',
       'same 2',
     ]);
     expect(store.nameError('同名'), '已有同名预设');
     expect(store.nameError(' 同名 '), '已有同名预设');
-    expect(store.nameError('当前主题'), isNotNull);
+    expect(store.nameError('主题默认'), isNotNull);
     expect(store.nameError('SAME'), '已有同名预设');
     expect(store.nameError('新名称'), isNull);
     expect(store.nextDefaultName(), '自定义动画 6');
@@ -223,7 +223,7 @@ void main() {
       ) as Map;
       names.add(raw['name'] as String);
     }
-    expect(names, ['同名', '同名 2', '当前主题 2', 'Same', 'same 2']);
+    expect(names, ['同名', '同名 2', '主题默认 2', 'Same', 'same 2']);
     store.dispose();
   });
 
@@ -278,7 +278,7 @@ void main() {
     }
   });
 
-  test('预设缺少事件时回落到当前主题，损坏文件回到当前主题', () async {
+  test('预设缺少事件时回落到主题默认，损坏文件回到主题默认', () async {
     final files = _MemoryFiles();
     files.files['/tmp/presets/motion-presets.json'] = jsonEncode({
       'version': 1,
@@ -365,7 +365,7 @@ void main() {
     reloaded.activateTheme('light');
     expect(reloaded.selectedId, 'builtin-lively');
 
-    // 手动选回「当前主题」解除当前主题绑定，其他主题不受影响。
+    // 手动选回「主题默认」解除当前主题绑定，其他主题不受影响。
     await reloaded.select(MotionPresetStore.themePresetId);
     expect(reloaded.followsTheme, isTrue);
     expect(reloaded.bindingFor('dark'), 'builtin-brief');
@@ -429,7 +429,7 @@ void main() {
     store.dispose();
   });
 
-  test('新建 / 覆盖主题回到当前主题，切换回旧主题恢复绑定，删除主题清理绑定', () async {
+  test('新建 / 覆盖主题回到主题默认，切换回旧主题恢复绑定，删除主题清理绑定', () async {
     final files = _MemoryFiles();
     final motion = MotionPresetStore(files: files);
     final theme = ThemeController(

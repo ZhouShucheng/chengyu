@@ -40,11 +40,12 @@ void main() {
     return actual;
   }
 
-  testWidgets('当前主题只读，自定义创建先进入草稿，保存后才生效', (tester) async {
+  testWidgets('主题默认只读，自定义创建先进入草稿，保存后才生效', (tester) async {
     final store = await pumpPage(tester);
     final tokens = const DeepseekLightTheme().tokens;
     expect(find.text('自定义动画'), findsOneWidget);
     expect(find.byKey(const ValueKey('motion-preset-theme')), findsOneWidget);
+    expect(find.text('主题默认'), findsOneWidget);
     expect(find.byKey(const ValueKey('motion-preset-create')), findsOneWidget);
     expect(find.text('重命名'), findsNothing);
     expect(find.text('保存'), findsNothing);
@@ -342,10 +343,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('重命名'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '当前主题');
+    await tester.enterText(find.byType(TextField), '主题默认');
     await tester.tap(find.text('确定'));
     await tester.pumpAndSettle();
-    expect(find.text('「当前主题」是内置预设名称'), findsOneWidget);
+    expect(find.text('「主题默认」是内置预设名称'), findsOneWidget);
     expect(find.text('重命名动画预设'), findsOneWidget);
     await tester.tap(dialogText('取消'));
     await tester.pumpAndSettle();
@@ -397,7 +398,7 @@ void main() {
     expect(find.text('保存'), findsOneWidget);
     expect(find.text('档位'), findsNothing);
 
-    // 编辑中当前主题仍不可切走。
+    // 编辑中主题默认仍不可切走。
     await tester.tap(find.byKey(const ValueKey('motion-preset-theme')));
     await tester.pump();
     expect(store.selectedId, b.id);

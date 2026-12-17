@@ -8,6 +8,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/files/app_files.dart';
 import '../../ui/ui.dart';
+import 'theme_color_preset.dart';
+
+export 'theme_color_preset.dart'
+    show
+        ThemeColorPreset,
+        ThemeColorState,
+        ThemeColorTextStyle,
+        ThemeOverrides,
+        builtInThemeColorPresets,
+        builtInThemeColorPresetById;
 
 /// 默认主题模式：跟随系统 / 固定日间 / 固定夜间。
 enum AppThemeMode {
@@ -53,38 +63,6 @@ class _ThemePackage {
   final ThemeResources resources;
 }
 
-/// 单个颜色的覆盖状态：只影响对应的 token，不影响主题包本身。
-class ThemeColorState {
-  const ThemeColorState({required this.enabled, this.color});
-
-  final bool enabled;
-
-  /// 用户选的颜色；null 表示「跟随主题原色」。
-  final Color? color;
-}
-
-/// 一个主题的强调色 / 字体色覆盖；没有条目表示关闭。
-class ThemeOverrides {
-  const ThemeOverrides({
-    this.accent = const ThemeColorState(enabled: false),
-    this.text = const ThemeColorState(enabled: false),
-    this.roles = const {},
-  });
-
-  final ThemeColorState accent;
-  final ThemeColorState text;
-
-  /// 单独覆盖的颜色角色；未设置的角色跟随整体或主题原色。
-  final Map<TextColorRole, Color> roles;
-
-  bool get isEmpty =>
-      !accent.enabled &&
-      accent.color == null &&
-      !text.enabled &&
-      text.color == null &&
-      roles.isEmpty;
-}
-
 /// 主题列表、默认模式、当前选择与 `.tooltheme` 导入 / 导出。
 ///
 /// 主题包只包含 [ThemePalette] 与 [ThemeResources]：色板、尺寸、圆角、动效、
@@ -104,6 +82,10 @@ class ThemeController extends ChangeNotifier {
   /// 默认日间 / 夜间主题 id。
   static const defaultDayThemeId = 'light';
   static const defaultNightThemeId = 'dark';
+
+  /// 虚拟主题色预设「主题默认」的 id；不落盘，由每个主题自己的配置提供。
+  static const colorThemePresetId = 'theme';
+  static const reservedColorPresetName = '主题默认';
 
   /// 旧版本默认主题 id，仅用于迁移判断与兜底。
   static const legacyPixelThemeId = 'pixel';
@@ -125,8 +107,15 @@ class ThemeController extends ChangeNotifier {
   final Map<String, String> _customFiles = {};
   final Set<String> _loadedFonts = {};
 
-  /// 主题 id → 用户主题色覆盖；没有条目表示全部关闭。
+  /// 主题 id → 用户主题色覆盖；没有条目表示全部关闭（每主题的「主题默认」）。
   final Map<String, ThemeOverrides> _overrides = {};
+
+  /// 全局自定义主题色预设。
+  final List<ThemeColorPreset> _colorPresets = [];
+  final Map<String, String> _colorPresetFiles = {};
+
+  /// 主题 id → 全局主题色预设 id；没有条目表示跟随「主题默认」。
+  final Map<String, String> _colorPresetBindings = {};
 
   AppThemeMode _mode = AppThemeMode.system;
   String? _selectedId;
@@ -251,57 +240,22 @@ class ThemeController extends ChangeNotifier {
           _reduceMotionOverride = decoded['reduceMotion'] is bool
               ? decoded['reduceMotion'] as bool
               : null;
-          ThemeColorState? parseState(Object? raw) {
-            if (raw is! Map) return null;
-            final enabled = raw['enabled'] == true;
-            final color = raw['color'] is String
-                ? parseHexColor(raw['color'] as String)
-                : null;
-            if (!enabled && color == null) return null;
-            return ThemeColorState(enabled: enabled, color: color);
-          }
-
           final overrides = decoded['overrides'];
           if (overrides is Map) {
             overrides.forEach((key, value) {
               if (value is! Map) return;
               final id = '$key'.trim();
               if (id.isEmpty) return;
-              final accent = parseState(value['accent']);
-              var text = parseState(value['text']);
-              final roles = <TextColorRole, Color>{};
-              final rawRoles = value['roles'];
-              if (rawRoles is Map) {
-                rawRoles.forEach((roleKey, roleValue) {
-                  TextColorRole? role;
-                  for (final item in TextColorRole.values) {
-                    if (item.name == '$roleKey') {
-                      role = item;
-                      break;
-                    }
-                  }
-                  if (role == null || roleValue is! String) return;
-                  final color = parseHexColor(roleValue);
-                  if (color != null) roles[role] = color;
-                });
-              }
-              // 旧数据只有 text 时 roles 为空；只有分级颜色时自动打开字体色。
-              text ??= roles.isEmpty
-                  ? null
-                  : const ThemeColorState(enabled: true);
-              if (accent == null && text == null && roles.isEmpty) return;
-              _overrides[id] = ThemeOverrides(
-                accent: accent ?? const ThemeColorState(enabled: false),
-                text: text ?? const ThemeColorState(enabled: false),
-                roles: roles,
-              );
+              final parsed = themeOverridesFromJson(value);
+              if (parsed == null) return;
+              _overrides[id] = parsed;
             });
           } else {
             // v4 只有 accents；自动迁移到 overrides.<id>.accent。
             final accents = decoded['accents'];
             if (accents is Map) {
               accents.forEach((key, value) {
-                final state = parseState(value);
+                final state = themeColorStateFromJson(value);
                 if (state == null) return;
                 final id = '$key'.trim();
                 if (id.isEmpty) return;
@@ -326,6 +280,7 @@ class ThemeController extends ChangeNotifier {
 
     // 自定义主题按「一个主题一个 .tooltheme 文件」存放在 themes/ 目录。
     await _loadThemeFiles();
+    await _loadColorPresets();
 
     // 旧版 themes.json 的 custom 字段（内嵌色板 + 资源目录）迁移成独立文件。
     final hadLegacyCustom = legacyCustom.isNotEmpty;
@@ -569,6 +524,199 @@ class ThemeController extends ChangeNotifier {
     await _applyOverride(id, textRoles: roles);
   }
 
+  // 主题色预设：第一个是虚拟的「主题默认」（每个主题自己的本地配置），
+  // 其余内置 / 自定义预设为全局预设库；每个主题分别记住绑定。
+
+  List<ThemeColorPreset> get builtInColorPresets => builtInThemeColorPresets;
+
+  List<ThemeColorPreset> get customColorPresets =>
+      List.unmodifiable(_colorPresets);
+
+  /// 主题 id → 预设 id；未绑定返回虚拟「主题默认」。
+  Map<String, String> get colorPresetBindings =>
+      Map.unmodifiable(_colorPresetBindings);
+
+  ThemeColorPreset? colorPresetById(String id) {
+    if (id == colorThemePresetId) return null;
+    for (final preset in _colorPresets) {
+      if (preset.id == id) return preset;
+    }
+    return builtInThemeColorPresetById(id);
+  }
+
+  bool isBuiltInColorPreset(String id) =>
+      builtInThemeColorPresetById(id) != null;
+
+  /// 某个主题选中的预设 id；未绑定或目标失效时回落「主题默认」。
+  String selectedColorPresetIdFor(String themeId) {
+    final bound = _colorPresetBindings[themeId];
+    if (bound == null || colorPresetById(bound) == null) {
+      return colorThemePresetId;
+    }
+    return bound;
+  }
+
+  bool followsThemeColorPreset(String themeId) =>
+      selectedColorPresetIdFor(themeId) == colorThemePresetId;
+
+  /// 某个主题当前选中的全局预设；跟随「主题默认」时为 null。
+  ThemeColorPreset? selectedColorPresetFor(String themeId) {
+    final id = selectedColorPresetIdFor(themeId);
+    if (id == colorThemePresetId) return null;
+    return colorPresetById(id);
+  }
+
+  /// 某个主题本地保存的「主题默认」主题色配置。
+  ThemeOverrides themeDefaultOverridesFor(String themeId) =>
+      _overrides[themeId] ?? _emptyOverrides;
+
+  /// 某个主题当前实际生效的覆盖配置：选中全局预设时取预设，否则取该主题默认。
+  ThemeOverrides effectiveColorOverridesFor(String themeId) {
+    final selected = selectedColorPresetIdFor(themeId);
+    if (selected == colorThemePresetId) {
+      return themeDefaultOverridesFor(themeId);
+    }
+    final preset = colorPresetById(selected);
+    if (preset == null) return themeDefaultOverridesFor(themeId);
+    final palette = _paletteForId(themeId);
+    if (palette == null) return const ThemeOverrides();
+    return preset.resolve(palette);
+  }
+
+  ThemePalette? _paletteForId(String id) {
+    for (final theme in _builtIn) {
+      if (theme.id == id && theme is PaletteTheme) return theme.palette;
+    }
+    for (final palette in _customPalettes) {
+      if (palette.id == id) return palette;
+    }
+    return null;
+  }
+
+  String _normalizeColorPresetName(String value) => value.trim().toLowerCase();
+
+  /// 校验自定义主题色预设名称；返回错误文案，null 表示可用。
+  String? colorPresetNameError(String name, {String? exceptId}) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return '名称不能为空';
+    final normalized = _normalizeColorPresetName(trimmed);
+    if (normalized == _normalizeColorPresetName(reservedColorPresetName)) {
+      return '「$reservedColorPresetName」是内置预设名称';
+    }
+    for (final builtIn in builtInThemeColorPresets) {
+      if (_normalizeColorPresetName(builtIn.name) == normalized) {
+        return '「${builtIn.name}」是内置预设名称';
+      }
+    }
+    for (final preset in _colorPresets) {
+      if (preset.id == exceptId) continue;
+      if (_normalizeColorPresetName(preset.name) == normalized) {
+        return '已有同名预设';
+      }
+    }
+    return null;
+  }
+
+  /// 新建主题色预设时的默认名称，自动跳过已占用的编号。
+  String nextColorPresetName() {
+    var index = _colorPresets.length + 1;
+    while (colorPresetNameError('自定义主题色 $index') != null) {
+      index += 1;
+    }
+    return '自定义主题色 $index';
+  }
+
+  String _nextColorPresetId() {
+    var index = _colorPresets.length + 1;
+    while (true) {
+      final id = 'color-$index';
+      if (!isBuiltInColorPreset(id) &&
+          _colorPresets.every((preset) => preset.id != id)) {
+        return id;
+      }
+      index += 1;
+    }
+  }
+
+  /// 生成一份未保存的主题色预设草稿（复用当前生效配置）。
+  ThemeColorPreset newColorPresetDraft({
+    required String name,
+    required ThemeOverrides overrides,
+  }) => ThemeColorPreset(
+    id: _nextColorPresetId(),
+    name: name.trim(),
+    overrides: overrides,
+  );
+
+  /// 选择全局主题色预设；传 [colorThemePresetId] 回到该主题自己的「主题默认」。
+  Future<void> selectColorPreset(String themeId, String presetId) async {
+    if (presetId != colorThemePresetId && colorPresetById(presetId) == null) {
+      return;
+    }
+    if (selectedColorPresetIdFor(themeId) == presetId &&
+        (presetId == colorThemePresetId
+            ? !_colorPresetBindings.containsKey(themeId)
+            : _colorPresetBindings[themeId] == presetId)) {
+      return;
+    }
+    if (presetId == colorThemePresetId) {
+      _colorPresetBindings.remove(themeId);
+    } else {
+      _colorPresetBindings[themeId] = presetId;
+    }
+    _rebuildThemes();
+    if (!_disposed) notifyListeners();
+    await _persistColorPresetState();
+  }
+
+  /// 保存自定义主题色预设；成功后绑定到 [bindThemeId] 指定的主题。
+  Future<bool> saveColorPreset(
+    ThemeColorPreset preset, {
+    required String bindThemeId,
+  }) async {
+    if (preset.isBuiltIn) return false;
+    if (colorPresetNameError(preset.name, exceptId: preset.id) != null) {
+      return false;
+    }
+    if (preset.overrides.isEmpty) return false;
+    try {
+      await _writeColorPresetFile(preset);
+    } catch (_) {
+      return false;
+    }
+    final index = _colorPresets.indexWhere((item) => item.id == preset.id);
+    if (index >= 0) {
+      _colorPresets[index] = preset;
+    } else {
+      _colorPresets.add(preset);
+    }
+    if (bindThemeId.isNotEmpty) {
+      _colorPresetBindings[bindThemeId] = preset.id;
+    }
+    _rebuildThemes();
+    if (!_disposed) notifyListeners();
+    await _persistColorPresetState();
+    return true;
+  }
+
+  /// 删除自定义主题色预设，并清理所有引用它的主题绑定。
+  Future<void> deleteColorPreset(String id) async {
+    if (isBuiltInColorPreset(id)) return;
+    final index = _colorPresets.indexWhere((item) => item.id == id);
+    if (index < 0) return;
+    _colorPresets.removeAt(index);
+    final fileName = _colorPresetFiles.remove(id) ?? '${_safeId(id)}.json';
+    try {
+      await files.deleteFile('${await _colorPresetDir()}/$fileName');
+    } catch (_) {
+      // 文件清理失败不影响删除预设
+    }
+    _colorPresetBindings.removeWhere((_, presetId) => presetId == id);
+    _rebuildThemes();
+    if (!_disposed) notifyListeners();
+    await _persistColorPresetState();
+  }
+
   // 取色浮层实时预览：先只改内存并通知，关闭时由 commitColorPreview 一次性落盘。
 
   void previewAccentColor(String id, Color color) => unawaited(
@@ -759,6 +907,8 @@ class ThemeController extends ChangeNotifier {
     await _writeThemeFile(target, resources);
     _resources[target.id] = resources;
     await _loadFont(target, resources);
+    _colorPresetBindings.remove(target.id);
+    await _persistColorPresetState();
     _rebuildThemes();
     _selectedId = target.id;
     try {
@@ -804,6 +954,7 @@ class ThemeController extends ChangeNotifier {
     _customPalettes.removeAt(index);
     _resources.remove(id);
     _overrides.remove(id);
+    _colorPresetBindings.remove(id);
     final fileName = _customFiles.remove(id) ?? '${_safeId(id)}.tooltheme';
     try {
       final root = await _themesRoot();
@@ -816,6 +967,7 @@ class ThemeController extends ChangeNotifier {
     if (_selectedId == id) _selectedId = null;
     if (_dayThemeId == id) _dayThemeId = defaultDayThemeId;
     if (_nightThemeId == id) _nightThemeId = defaultNightThemeId;
+    await _persistColorPresetState();
     try {
       await Future.sync(() => onThemeUninstalled?.call(id));
     } catch (_) {
@@ -1328,13 +1480,14 @@ class ThemeController extends ChangeNotifier {
       );
   }
 
-  /// 把本机主题色套到主题上；palette 本身保持不变，导出仍是作者原色。
+  /// 把本机主题色预设 / 主题默认套到主题上；palette 本身保持不变，导出仍是作者原色。
   AppTheme _withOverrides(AppTheme theme) {
     if (theme is! PaletteTheme) return theme;
-    final accent = accentOverrideFor(theme.id);
-    final text = textOverrideFor(theme.id);
-    final roles = textStateFor(theme.id).enabled
-        ? textRoleOverridesFor(theme.id)
+    final overrides = effectiveColorOverridesFor(theme.id);
+    final accent = overrides.accent.enabled ? overrides.accent.color : null;
+    final text = overrides.text.enabled ? overrides.text.color : null;
+    final roles = overrides.text.enabled
+        ? overrides.roles
         : const <TextColorRole, Color>{};
     if (accent == null && text == null && roles.isEmpty) return theme;
     return PaletteTheme(
@@ -1356,8 +1509,113 @@ class ThemeController extends ChangeNotifier {
   Future<String> _statePath() async =>
       '${await files.supportDir()}/themes.json';
 
+  Future<String> _colorPresetDir() async =>
+      '${await files.supportDir()}/theme-color-presets';
+
+  Future<String> _colorPresetStatePath() async =>
+      '${await files.supportDir()}/theme-color-presets.json';
+
+  Future<void> _writeColorPresetFile(ThemeColorPreset preset) async {
+    final dir = await _colorPresetDir();
+    final name = '${_safeId(preset.id)}.json';
+    await files.writeText(
+      '$dir/$name',
+      '${const JsonEncoder.withIndent('  ').convert(preset.toJson())}\n',
+    );
+    final previous = _colorPresetFiles[preset.id];
+    if (previous != null && previous != name) {
+      try {
+        await files.deleteFile('$dir/$previous');
+      } catch (_) {
+        // 旧文件名清理失败不影响新文件
+      }
+    }
+    _colorPresetFiles[preset.id] = name;
+  }
+
+  Future<void> _loadColorPresets() async {
+    var needsPersist = false;
+    try {
+      final raw = await files.readText(await _colorPresetStatePath());
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          final bindings = decoded['bindings'];
+          if (bindings is Map) {
+            bindings.forEach((key, value) {
+              if (key is! String || key.trim().isEmpty) return;
+              if (value is! String || value.trim().isEmpty) return;
+              _colorPresetBindings[key.trim()] = value.trim();
+            });
+          }
+        }
+      }
+    } catch (_) {
+      _colorPresetBindings.clear();
+    }
+    final binary = files is BinaryAppFiles ? files as BinaryAppFiles : null;
+    if (binary != null) {
+      final dir = await _colorPresetDir();
+      List<String> names;
+      try {
+        names = await binary.listFiles(dir);
+      } catch (_) {
+        names = const [];
+      }
+      names = names.where((name) => name.endsWith('.json')).toList()..sort();
+      for (final name in names) {
+        try {
+          final text = await files.readText('$dir/$name');
+          if (text == null || text.trim().isEmpty) continue;
+          final preset = ThemeColorPreset.fromJson(jsonDecode(text));
+          if (preset == null || isBuiltInColorPreset(preset.id)) continue;
+          if (_colorPresets.any((item) => item.id == preset.id)) continue;
+          _colorPresets.add(preset);
+          _colorPresetFiles[preset.id] = name;
+        } catch (_) {
+          // 损坏的预设文件跳过，不影响其他预设
+        }
+      }
+    }
+    final invalid = _colorPresetBindings.entries
+        .where(
+          (entry) =>
+              entry.value == colorThemePresetId ||
+              colorPresetById(entry.value) == null,
+        )
+        .map((entry) => entry.key)
+        .toList(growable: false);
+    for (final themeId in invalid) {
+      _colorPresetBindings.remove(themeId);
+      needsPersist = true;
+    }
+    if (needsPersist) await _persistColorPresetState();
+  }
+
+  Future<void> _persistColorPresetState() async {
+    try {
+      final bindings = <String, String>{
+        for (final entry in _colorPresetBindings.entries)
+          if (entry.value != colorThemePresetId &&
+              colorPresetById(entry.value) != null)
+            entry.key: entry.value,
+      };
+      await files.writeText(
+        await _colorPresetStatePath(),
+        jsonEncode({'version': 1, 'bindings': bindings}),
+      );
+    } catch (_) {
+      // 保存失败不影响当前会话
+    }
+  }
+
   Future<void> _persist() async {
     try {
+      final overridesJson = <String, Object>{};
+      for (final entry in _overrides.entries) {
+        final raw = themeOverridesToJson(entry.value);
+        if (raw != null) overridesJson[entry.key] = raw;
+      }
       await files.writeText(
         await _statePath(),
         jsonEncode({
@@ -1370,31 +1628,7 @@ class ThemeController extends ChangeNotifier {
           'quickButtonX': _quickButtonPosition?.dx,
           'quickButtonY': _quickButtonPosition?.dy,
           'reduceMotion': _reduceMotionOverride,
-          'overrides': {
-            for (final entry in _overrides.entries)
-              if (!entry.value.isEmpty)
-                entry.key: {
-                  if (entry.value.accent.enabled ||
-                      entry.value.accent.color != null)
-                    'accent': {
-                      'enabled': entry.value.accent.enabled,
-                      if (entry.value.accent.color != null)
-                        'color': colorHex(entry.value.accent.color!),
-                    },
-                  if (entry.value.text.enabled ||
-                      entry.value.text.color != null)
-                    'text': {
-                      'enabled': entry.value.text.enabled,
-                      if (entry.value.text.color != null)
-                        'color': colorHex(entry.value.text.color!),
-                    },
-                  if (entry.value.roles.isNotEmpty)
-                    'roles': {
-                      for (final role in entry.value.roles.entries)
-                        role.key.name: colorHex(role.value),
-                    },
-                },
-          },
+          'overrides': overridesJson,
         }),
       );
     } catch (_) {

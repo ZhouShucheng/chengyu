@@ -32,7 +32,7 @@ class MotionClipConfig {
 /// 动画成品页：统一的「应用位置」列表，每个位置只选择一个完整动画。
 ///
 /// 自定义预设编辑态可复制内置动画调参，也可从白名单效果拼装新的成品；
-/// 当前主题 / 通用内置预设只读预览。
+/// 主题默认 / 通用内置预设只读预览。
 class MotionClipPage extends StatefulWidget {
   const MotionClipPage({
     super.key,

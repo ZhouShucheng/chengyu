@@ -293,12 +293,36 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
   }
 }
 
-/// 主题色：每个主题独立保存强调色 / 字体色，默认关闭。
-class _ThemeColorPanel extends StatelessWidget {
+/// 主题色：第一个是每个主题自己的「主题默认」，其余内置 / 自定义预设全局通用。
+class _ThemeColorPanel extends StatefulWidget {
   const _ThemeColorPanel({required this.theme, required this.active});
 
   final ThemeController theme;
   final PaletteTheme active;
+
+  @override
+  State<_ThemeColorPanel> createState() => _ThemeColorPanelState();
+}
+
+class _ThemeColorPanelState extends State<_ThemeColorPanel> {
+  ThemeColorPreset? _draft;
+  bool _editing = false;
+  bool _draftDirty = false;
+  String? _error;
+
+  ThemeController get theme => widget.theme;
+  PaletteTheme get active => widget.active;
+
+  @override
+  void didUpdateWidget(covariant _ThemeColorPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active.id != widget.active.id) {
+      _editing = false;
+      _draft = null;
+      _draftDirty = false;
+      _error = null;
+    }
+  }
 
   static String _roleLabel(TextColorRole role) => switch (role) {
     TextColorRole.display => '页面标题',
@@ -318,39 +342,572 @@ class _ThemeColorPanel extends StatelessWidget {
     TextColorRole.caption || TextColorRole.icon || TextColorRole.micro => 3.0,
   };
 
-  Color _roleColor(TextColorRole role) {
-    final type = active.tokens.type;
-    return switch (role) {
-      TextColorRole.display => type.display.color ?? active.palette.text,
-      TextColorRole.heading => type.heading.color ?? active.palette.text,
-      TextColorRole.label => type.label.color ?? active.palette.text,
-      TextColorRole.body => type.body.color ?? active.palette.text,
-      TextColorRole.caption => type.caption.color ?? active.palette.muted,
-      TextColorRole.icon => active.tokens.colors.icon,
-      TextColorRole.micro => type.micro.color ?? active.palette.label,
-    };
+  ThemeOverrides get _effectiveOverrides {
+    if (_editing && _draft != null) return _draft!.overrides;
+    final selected = theme.selectedColorPresetFor(active.id);
+    if (selected != null) return selected.resolve(active.palette);
+    return theme.themeDefaultOverridesFor(active.id);
+  }
+
+  PaletteTheme _previewTheme(ThemeOverrides overrides) => PaletteTheme(
+    active.palette,
+    resources: active.resources,
+    accentOverride: overrides.accent.enabled ? overrides.accent.color : null,
+    textOverride: overrides.text.enabled ? overrides.text.color : null,
+    textRoleOverrides: overrides.text.enabled
+        ? overrides.roles
+        : const <TextColorRole, Color>{},
+  );
+
+  Color _presetDot(ThemeColorPreset? preset) {
+    if (preset == null) {
+      final local = theme.themeDefaultOverridesFor(active.id);
+      return local.accent.enabled && local.accent.color != null
+          ? local.accent.color!
+          : active.palette.accent;
+    }
+    final resolved = preset.resolve(active.palette);
+    if (resolved.accent.enabled && resolved.accent.color != null) {
+      return resolved.accent.color!;
+    }
+    if (resolved.text.enabled && resolved.text.color != null) {
+      return resolved.text.color!;
+    }
+    return active.palette.accent;
+  }
+
+  Future<bool> _confirmDiscardDraft() async {
+    if (!_editing || !_draftDirty) return true;
+    final discard = await showPixelDialog<bool>(
+      context: context,
+      title: '放弃未保存的修改？',
+      subtitle: '切换后当前草稿的修改会丢失。',
+      actions: const [
+        PixelDialogAction<bool>(label: '继续编辑'),
+        PixelDialogAction<bool>(label: '放弃', value: true, danger: true),
+      ],
+    );
+    return mounted && discard == true;
+  }
+
+  Future<void> _selectPreset(String id) async {
+    if (_editing) return;
+    if (theme.selectedColorPresetIdFor(active.id) == id) return;
+    await theme.selectColorPreset(active.id, id);
+    if (!mounted) return;
+    setState(() => _error = null);
+  }
+
+  Future<void> _createPreset() async {
+    if (!await _confirmDiscardDraft()) return;
+    if (!mounted) return;
+    final source = _effectiveOverrides;
+    final name = await showPixelTextInputDialog(
+      context: context,
+      title: '新建主题色预设',
+      subtitle: '复制当前主题色配置',
+      label: '名称',
+      hint: '输入预设名称',
+      initial: theme.nextColorPresetName(),
+      confirmLabel: '创建',
+      validator: theme.colorPresetNameError,
+    );
+    if (!mounted || name == null) return;
+    final draft = theme.newColorPresetDraft(name: name, overrides: source);
+    setState(() {
+      _editing = true;
+      _draft = draft;
+      _draftDirty = true;
+      _error = null;
+    });
+  }
+
+  void _startEditing() {
+    final selected = theme.selectedColorPresetFor(active.id);
+    if (selected == null || !selected.isCustom || _editing) return;
+    setState(() {
+      _editing = true;
+      _draft = selected.copyWith();
+      _draftDirty = false;
+      _error = null;
+    });
+  }
+
+  void _cancelEditing() {
+    setState(() {
+      _editing = false;
+      _draft = null;
+      _draftDirty = false;
+      _error = null;
+    });
+  }
+
+  Future<void> _saveDraft() async {
+    final draft = _draft;
+    if (!_editing || draft == null) return;
+    final nameError = theme.colorPresetNameError(
+      draft.name,
+      exceptId: draft.id,
+    );
+    if (nameError != null) {
+      setState(() => _error = nameError);
+      return;
+    }
+    if (draft.overrides.isEmpty) {
+      setState(() => _error = '请至少设置一种颜色');
+      return;
+    }
+    var overrides = draft.overrides;
+    if (overrides.roles.isNotEmpty && !overrides.text.enabled) {
+      overrides = overrides.copyWith(
+        text: const ThemeColorState(enabled: true),
+      );
+    }
+    final saved = await theme.saveColorPreset(
+      draft.copyWith(overrides: overrides),
+      bindThemeId: active.id,
+    );
+    if (!mounted) return;
+    if (!saved) {
+      setState(() => _error = '保存失败');
+      return;
+    }
+    setState(() {
+      _editing = false;
+      _draft = null;
+      _draftDirty = false;
+      _error = null;
+    });
+  }
+
+  Future<void> _renameDraft() async {
+    final draft = _draft;
+    if (!_editing || draft == null) return;
+    final name = await showPixelTextInputDialog(
+      context: context,
+      title: '重命名主题色预设',
+      label: '名称',
+      hint: '输入新的预设名称',
+      initial: draft.name,
+      confirmLabel: '确定',
+      validator: (value) =>
+          theme.colorPresetNameError(value, exceptId: draft.id),
+    );
+    if (!mounted || name == null) return;
+    setState(() {
+      _draft = draft.copyWith(name: name.trim());
+      _draftDirty = true;
+      _error = null;
+    });
+  }
+
+  Future<void> _deleteDraft() async {
+    final draft = _draft;
+    if (!_editing || draft == null) return;
+    final confirmed = await showPixelDialog<bool>(
+      context: context,
+      title: '删除主题色预设',
+      subtitle: '删除「${draft.name}」？已使用它的主题会回落「主题默认」。',
+      actions: const [
+        PixelDialogAction<bool>(label: '取消'),
+        PixelDialogAction<bool>(label: '删除', value: true, danger: true),
+      ],
+    );
+    if (!mounted || confirmed != true) return;
+    final persisted = theme.colorPresetById(draft.id) != null;
+    if (persisted) await theme.deleteColorPreset(draft.id);
+    if (!mounted) return;
+    setState(() {
+      _editing = false;
+      _draft = null;
+      _draftDirty = false;
+      _error = null;
+    });
+  }
+
+  void _updateDraft(ThemeOverrides Function(ThemeOverrides) update) {
+    final draft = _draft;
+    if (!_editing || draft == null) return;
+    setState(() {
+      _draft = draft.copyWith(overrides: update(draft.overrides));
+      _draftDirty = true;
+      _error = null;
+    });
+  }
+
+  Widget _presetChip({
+    required ThemeTokens t,
+    required Key key,
+    required String label,
+    required Color dotColor,
+    required bool selected,
+    required VoidCallback? onTap,
+    bool isCreate = false,
+  }) {
+    final radius = t.metrics.radius > 0
+        ? t.metrics.borderRadiusScaled(2)
+        : BorderRadius.zero;
+    final chip = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: t.metrics.md,
+        vertical: t.metrics.sm,
+      ),
+      decoration: BoxDecoration(
+        color: selected ? t.colors.shade : t.colors.panel,
+        borderRadius: radius,
+        border: Border.all(
+          color: selected ? t.colors.accent : t.colors.frame,
+          width: selected ? t.metrics.border : t.metrics.border / 2,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isCreate)
+            PixelIcon(
+              t.icons.add,
+              size: t.metrics.iconSmall,
+              color: t.colors.icon,
+            )
+          else
+            Container(
+              width: t.metrics.iconSmall,
+              height: t.metrics.iconSmall,
+              decoration: BoxDecoration(
+                color: dotColor,
+                shape: BoxShape.circle,
+              ),
+            ),
+          SizedBox(width: t.metrics.sm),
+          Text(
+            label,
+            style: t.type.body.copyWith(
+              color: selected ? t.colors.text : t.colors.label,
+            ),
+          ),
+          if (selected) ...[
+            SizedBox(width: t.metrics.xs),
+            PixelIcon(
+              t.icons.check,
+              size: t.metrics.iconSmall,
+              color: t.colors.accent,
+            ),
+          ],
+        ],
+      ),
+    );
+    if (onTap == null) {
+      return Opacity(
+        opacity: t.metrics.disabledOpacity,
+        child: GestureDetector(
+          key: key,
+          behavior: HitTestBehavior.opaque,
+          child: chip,
+        ),
+      );
+    }
+    return GestureDetector(
+      key: key,
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: chip,
+    );
+  }
+
+  Widget _presetChips(ThemeTokens t) {
+    final selectedId = _editing
+        ? _draft?.id
+        : theme.selectedColorPresetIdFor(active.id);
+    final customPresets = [...theme.customColorPresets];
+    final draft = _editing ? _draft : null;
+    if (draft != null) {
+      final index = customPresets.indexWhere((preset) => preset.id == draft.id);
+      if (index >= 0) {
+        customPresets[index] = draft;
+      } else {
+        customPresets.insert(0, draft);
+      }
+    }
+    return Wrap(
+      spacing: t.metrics.sm,
+      runSpacing: t.metrics.sm,
+      children: [
+        _presetChip(
+          t: t,
+          key: const ValueKey('theme-color-preset-theme'),
+          label: ThemeController.reservedColorPresetName,
+          dotColor: _presetDot(null),
+          selected: selectedId == ThemeController.colorThemePresetId,
+          onTap: _editing
+              ? null
+              : () => _selectPreset(ThemeController.colorThemePresetId),
+        ),
+        for (final preset in theme.builtInColorPresets)
+          _presetChip(
+            t: t,
+            key: ValueKey('theme-color-preset-${preset.id}'),
+            label: preset.name,
+            dotColor: _presetDot(preset),
+            selected: selectedId == preset.id,
+            onTap: _editing ? null : () => _selectPreset(preset.id),
+          ),
+        for (final preset in customPresets)
+          _presetChip(
+            t: t,
+            key: ValueKey('theme-color-preset-${preset.id}'),
+            label: preset.name,
+            dotColor: _presetDot(preset),
+            selected: selectedId == preset.id,
+            onTap: _editing && selectedId != preset.id
+                ? null
+                : () => _selectPreset(preset.id),
+          ),
+        _presetChip(
+          t: t,
+          key: const ValueKey('theme-color-preset-create'),
+          label: '自定义...',
+          dotColor: t.colors.accent,
+          selected: false,
+          isCreate: true,
+          onTap: _createPreset,
+        ),
+      ],
+    );
+  }
+
+  Widget _readOnlySummary(ThemeTokens t, ThemeOverrides overrides) {
+    String stateLabel(ThemeColorState state) {
+      if (!state.enabled) return '跟随主题';
+      final color = state.color;
+      return color == null ? '跟随主题' : colorHex(color);
+    }
+
+    Widget row(String label, String value) => Row(
+      children: [
+        SizedBox(
+          width: t.metrics.colorLabelWidth,
+          child: Text(label, style: t.type.label),
+        ),
+        Expanded(child: Text(value, style: t.type.body)),
+      ],
+    );
+
+    return PixelWell(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row('强调色', stateLabel(overrides.accent)),
+          SizedBox(height: t.metrics.xs),
+          row('字体色', stateLabel(overrides.text)),
+          SizedBox(height: t.metrics.xs),
+          row(
+            '分级颜色',
+            overrides.roles.isEmpty ? '跟随整体' : '${overrides.roles.length} 项',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _colorEditor(
+    ThemeTokens t, {
+    required ThemeOverrides overrides,
+    required ThemeTokens previewTokens,
+    required bool editable,
+    required ValueChanged<bool> onAccentEnabled,
+    required ValueChanged<Color> onAccentPreview,
+    required VoidCallback onAccentReset,
+    required ValueChanged<bool> onTextEnabled,
+    required ValueChanged<Color> onTextPreview,
+    required VoidCallback onTextReset,
+    required void Function(TextColorRole, Color) onRolePreview,
+    required ValueChanged<TextColorRole> onRoleReset,
+    required Future<void> Function() onCommit,
+  }) {
+    Color roleColor(TextColorRole role) {
+      final type = previewTokens.type;
+      return switch (role) {
+        TextColorRole.display => type.display.color ?? active.palette.text,
+        TextColorRole.heading => type.heading.color ?? active.palette.text,
+        TextColorRole.label => type.label.color ?? active.palette.text,
+        TextColorRole.body => type.body.color ?? active.palette.text,
+        TextColorRole.caption => type.caption.color ?? active.palette.muted,
+        TextColorRole.icon => previewTokens.colors.icon,
+        TextColorRole.micro => type.micro.color ?? active.palette.label,
+      };
+    }
+
+    final accentState = overrides.accent;
+    final textState = overrides.text;
+    final backgrounds = [
+      previewTokens.colors.page,
+      previewTokens.colors.panel,
+      previewTokens.colors.sunk,
+      previewTokens.colors.field,
+    ];
+    final textPresets = [
+      ColorPreset('高对比', highContrastText(active.palette.page)),
+      ColorPreset(
+        '柔和',
+        softTextColor(previewTokens.colors.text, active.palette.page),
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PixelCheckbox(
+          key: const ValueKey('theme-color-accent-enabled'),
+          checked: accentState.enabled,
+          enabled: editable,
+          label: '强调色',
+          labelStyle: t.type.label,
+          onChanged: onAccentEnabled,
+        ),
+        if (accentState.enabled) ...[
+          SizedBox(height: t.metrics.sm),
+          _ColorRow(
+            label: '颜色',
+            color: accentState.color ?? active.palette.accent,
+            custom: accentState.color != null,
+            follow: '跟随主题',
+            title: '强调色',
+            resetLabel: '恢复默认',
+            presets: accentPresets,
+            backgrounds: backgrounds,
+            minContrast: 2.5,
+            buttonKey: const ValueKey('theme-color-accent-select'),
+            onPreview: onAccentPreview,
+            onReset: onAccentReset,
+            onCommit: onCommit,
+          ),
+        ],
+        SizedBox(height: t.metrics.md),
+        PixelCheckbox(
+          key: const ValueKey('theme-color-text-enabled'),
+          checked: textState.enabled,
+          enabled: editable,
+          label: '字体色',
+          labelStyle: t.type.label,
+          onChanged: onTextEnabled,
+        ),
+        if (textState.enabled) ...[
+          SizedBox(height: t.metrics.sm),
+          _ColorRow(
+            label: '整体',
+            color: previewTokens.colors.text,
+            custom: textState.color != null,
+            follow: '跟随主题',
+            title: '字体色 · 整体',
+            resetLabel: '恢复默认',
+            presets: textPresets,
+            backgrounds: backgrounds,
+            minContrast: 4.5,
+            buttonKey: const ValueKey('theme-color-text-select'),
+            onPreview: onTextPreview,
+            onReset: onTextReset,
+            onCommit: onCommit,
+          ),
+          for (final role in TextColorRole.values) ...[
+            SizedBox(height: t.metrics.xs),
+            _ColorRow(
+              label: _roleLabel(role),
+              color: roleColor(role),
+              custom: overrides.roles.containsKey(role),
+              follow: '跟随整体',
+              title: _roleLabel(role),
+              resetLabel: '跟随整体',
+              presets: const [],
+              backgrounds: backgrounds,
+              minContrast: _minContrast(role),
+              buttonKey: ValueKey('theme-color-role-${role.name}-select'),
+              onPreview: (color) => onRolePreview(role, color),
+              onReset: () => onRoleReset(role),
+              onCommit: onCommit,
+            ),
+          ],
+        ],
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final id = active.id;
-    final accentState = theme.accentStateFor(id);
-    final textState = theme.textStateFor(id);
-    final roleOverrides = theme.textRoleOverridesFor(id);
-    final backgrounds = [
-      t.colors.page,
-      t.colors.panel,
-      t.colors.sunk,
-      t.colors.field,
-    ];
-    final textPresets = [
-      ColorPreset('高对比', highContrastText(active.palette.page)),
-      ColorPreset(
-        '柔和',
-        softTextColor(active.tokens.colors.text, active.palette.page),
-      ),
-    ];
+    final selectedPreset = theme.selectedColorPresetFor(id);
+    final draft = _editing ? _draft : null;
+    final previewOverrides = _effectiveOverrides;
+    final previewTheme = _previewTheme(previewOverrides);
+    final previewTokens = previewTheme.tokens;
+    final editing = _editing && draft != null;
+    final followsTheme = theme.followsThemeColorPreset(id);
+
+    Widget? actions;
+    if (editing) {
+      actions = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: PixelButton(
+                  key: const ValueKey('theme-color-preset-rename'),
+                  label: '重命名',
+                  onTap: _renameDraft,
+                ),
+              ),
+              SizedBox(width: t.metrics.xs),
+              Expanded(
+                child: PixelButton(
+                  key: const ValueKey('theme-color-preset-delete'),
+                  label: '删除',
+                  danger: true,
+                  onTap: _deleteDraft,
+                ),
+              ),
+              SizedBox(width: t.metrics.xs),
+              Expanded(
+                child: PixelButton(
+                  key: const ValueKey('theme-color-preset-save'),
+                  label: '保存',
+                  primary: true,
+                  onTap: _saveDraft,
+                ),
+              ),
+              SizedBox(width: t.metrics.xs),
+              Expanded(
+                child: PixelButton(
+                  key: const ValueKey('theme-color-preset-cancel'),
+                  label: '取消',
+                  onTap: _cancelEditing,
+                ),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            SizedBox(height: t.metrics.xs),
+            Text(
+              _error!,
+              key: const ValueKey('theme-color-preset-error'),
+              style: t.type.caption.copyWith(color: t.colors.danger),
+            ),
+          ],
+        ],
+      );
+    } else if (selectedPreset != null && selectedPreset.isCustom) {
+      actions = Row(
+        children: [
+          Expanded(
+            child: PixelButton(
+              key: const ValueKey('theme-color-preset-edit'),
+              label: '编辑',
+              onTap: _startEditing,
+            ),
+          ),
+        ],
+      );
+    }
 
     return PixelPanel(
       child: Column(
@@ -360,73 +917,99 @@ class _ThemeColorPanel extends StatelessWidget {
           SizedBox(height: t.metrics.xs),
           Text('作用于「${active.name}」', style: t.type.caption),
           SizedBox(height: t.metrics.md),
-          PixelCheckbox(
-            checked: accentState.enabled,
-            label: '强调色',
-            labelStyle: t.type.label,
-            onChanged: (value) => theme.setAccentEnabled(id, value),
-          ),
-          if (accentState.enabled) ...[
-            SizedBox(height: t.metrics.sm),
-            _ColorRow(
-              label: '颜色',
-              color: accentState.color ?? active.palette.accent,
-              custom: accentState.color != null,
-              follow: '跟随主题',
-              title: '强调色',
-              resetLabel: '恢复默认',
-              presets: accentPresets,
-              backgrounds: backgrounds,
-              minContrast: 2.5,
-              onPreview: (color) => theme.previewAccentColor(id, color),
-              onReset: () => theme.previewResetAccent(id),
-              onCommit: theme.commitColorPreview,
+          _presetChips(t),
+          if (editing) ...[
+            SizedBox(height: t.metrics.xs),
+            Text('正在编辑「${draft.name}」', style: t.type.caption),
+          ] else if (selectedPreset != null) ...[
+            SizedBox(height: t.metrics.xs),
+            Text(
+              selectedPreset.isBuiltIn ? '内置预设 · 只读' : '自定义预设',
+              style: t.type.caption,
             ),
           ],
+          if (actions != null) ...[SizedBox(height: t.metrics.sm), actions],
           SizedBox(height: t.metrics.md),
-          PixelCheckbox(
-            checked: textState.enabled,
-            label: '字体色',
-            labelStyle: t.type.label,
-            onChanged: (value) => theme.setTextEnabled(id, value),
-          ),
-          if (textState.enabled) ...[
-            SizedBox(height: t.metrics.sm),
-            _ColorRow(
-              label: '整体',
-              color: active.tokens.colors.text,
-              custom: textState.color != null,
-              follow: '跟随主题',
-              title: '字体色 · 整体',
-              resetLabel: '恢复默认',
-              presets: textPresets,
-              backgrounds: backgrounds,
-              minContrast: 4.5,
-              onPreview: (color) => theme.previewTextColor(id, color),
-              onReset: () => theme.previewResetText(id),
-              onCommit: theme.commitColorPreview,
-            ),
-            for (final role in TextColorRole.values) ...[
-              SizedBox(height: t.metrics.xs),
-              _ColorRow(
-                label: _roleLabel(role),
-                color: _roleColor(role),
-                custom: roleOverrides.containsKey(role),
-                follow: '跟随整体',
-                title: _roleLabel(role),
-                resetLabel: '跟随整体',
-                presets: const [],
-                backgrounds: backgrounds,
-                minContrast: _minContrast(role),
-                onPreview: (color) =>
-                    theme.previewTextRoleColor(id, role, color),
-                onReset: () => theme.previewResetTextRole(id, role),
-                onCommit: theme.commitColorPreview,
+          if (editing)
+            _colorEditor(
+              t,
+              overrides: draft.overrides,
+              previewTokens: previewTokens,
+              editable: true,
+              onAccentEnabled: (value) => _updateDraft(
+                (current) => current.copyWith(
+                  accent: current.accent.copyWith(enabled: value),
+                ),
               ),
-            ],
-          ],
+              onAccentPreview: (color) => _updateDraft(
+                (current) => current.copyWith(
+                  accent: ThemeColorState(enabled: true, color: color),
+                ),
+              ),
+              onAccentReset: () => _updateDraft(
+                (current) => current.copyWith(
+                  accent: const ThemeColorState(enabled: false),
+                ),
+              ),
+              onTextEnabled: (value) => _updateDraft(
+                (current) => current.copyWith(
+                  text: current.text.copyWith(enabled: value),
+                ),
+              ),
+              onTextPreview: (color) => _updateDraft(
+                (current) => current.copyWith(
+                  text: ThemeColorState(enabled: true, color: color),
+                ),
+              ),
+              onTextReset: () => _updateDraft(
+                (current) => current.copyWith(
+                  text: const ThemeColorState(enabled: false),
+                  roles: const {},
+                ),
+              ),
+              onRolePreview: (role, color) => _updateDraft(
+                (current) => current.copyWith(
+                  text: current.text.enabled
+                      ? current.text
+                      : ThemeColorState(
+                          enabled: true,
+                          color: current.text.color,
+                        ),
+                  roles: {...current.roles, role: color},
+                ),
+              ),
+              onRoleReset: (role) => _updateDraft(
+                (current) => current.copyWith(
+                  roles: Map<TextColorRole, Color>.from(current.roles)
+                    ..remove(role),
+                ),
+              ),
+              onCommit: () async {},
+            )
+          else if (followsTheme)
+            _colorEditor(
+              t,
+              overrides: theme.themeDefaultOverridesFor(id),
+              previewTokens: previewTokens,
+              editable: true,
+              onAccentEnabled: (value) => theme.setAccentEnabled(id, value),
+              onAccentPreview: (color) => theme.previewAccentColor(id, color),
+              onAccentReset: () => theme.previewResetAccent(id),
+              onTextEnabled: (value) => theme.setTextEnabled(id, value),
+              onTextPreview: (color) => theme.previewTextColor(id, color),
+              onTextReset: () => theme.previewResetText(id),
+              onRolePreview: (role, color) =>
+                  theme.previewTextRoleColor(id, role, color),
+              onRoleReset: (role) => theme.previewResetTextRole(id, role),
+              onCommit: theme.commitColorPreview,
+            )
+          else
+            _readOnlySummary(
+              t,
+              selectedPreset?.resolve(active.palette) ?? previewOverrides,
+            ),
           SizedBox(height: t.metrics.lg),
-          const _ColorPreview(),
+          AppThemeScope(theme: previewTheme, child: const _ColorPreview()),
         ],
       ),
     );
@@ -448,6 +1031,7 @@ class _ColorRow extends StatefulWidget {
     required this.onPreview,
     required this.onReset,
     required this.onCommit,
+    this.buttonKey,
   });
 
   final String label;
@@ -462,6 +1046,7 @@ class _ColorRow extends StatefulWidget {
   final ValueChanged<Color> onPreview;
   final VoidCallback onReset;
   final Future<void> Function() onCommit;
+  final Key? buttonKey;
 
   @override
   State<_ColorRow> createState() => _ColorRowState();
@@ -519,7 +1104,7 @@ class _ColorRowState extends State<_ColorRow> {
         SizedBox(width: t.metrics.sm),
         KeyedSubtree(
           key: _anchorKey,
-          child: PixelButton(label: '选择', onTap: _pick),
+          child: PixelButton(key: widget.buttonKey, label: '选择', onTap: _pick),
         ),
       ],
     );

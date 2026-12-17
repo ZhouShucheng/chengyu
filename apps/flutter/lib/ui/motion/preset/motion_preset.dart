@@ -6,7 +6,7 @@ import '../recipe/motion_recipe.dart';
 
 /// 一套全局 UI 动画预设：事件 → 配方快照。
 ///
-/// 「当前主题」预设是虚拟的，不在本模型里；其余预设各自保存全部事件的
+/// 「主题默认」预设是虚拟的，不在本模型里；其余预设各自保存全部事件的
 /// 配方快照，不和主题绑定。主题通过 `motionEffects` 提供的配方可以在复制
 /// 预设时作为快照来源。
 class MotionPreset {
@@ -147,7 +147,7 @@ Map<String, Object> motionRecipeToRaw(MotionRecipe recipe) => {
   if (recipe.params.isNotEmpty) 'params': <String, double>{...recipe.params},
 };
 
-/// 复制某个预设（或当前主题）全部 26 个事件的动画效果。
+/// 复制某个预设（或主题默认）全部 26 个事件的动画效果。
 Map<String, Object> snapshotMotionEvents(
   AppMotion base, {
   MotionPreset? source,

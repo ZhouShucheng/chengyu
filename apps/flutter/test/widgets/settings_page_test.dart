@@ -405,7 +405,7 @@ void main() {
     await tester.tap(custom);
     await tester.pumpAndSettle();
     expect(find.byType(MotionPresetPage), findsOneWidget);
-    expect(find.text('当前主题'), findsOneWidget);
+    expect(find.text('主题默认'), findsOneWidget);
     expect(find.text('自定义...'), findsOneWidget);
 
     e.account.dispose();
