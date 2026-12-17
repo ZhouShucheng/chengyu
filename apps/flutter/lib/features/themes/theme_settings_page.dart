@@ -189,12 +189,6 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
         children: [
           const PixelPageHeader(title: '主题设置', showBack: true),
           SizedBox(height: t.metrics.lg),
-          PixelSectionTitle(
-            icon: t.icons.brightnessAuto,
-            text: '跟随系统模式',
-            accent: true,
-          ),
-          SizedBox(height: t.metrics.sm),
           PixelPanel(
             padding: EdgeInsets.symmetric(
               horizontal: t.metrics.md,

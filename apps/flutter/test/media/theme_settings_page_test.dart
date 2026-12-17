@@ -45,7 +45,7 @@ void main() {
     final controller = await pumpPage(tester);
 
     expect(find.text('主题设置'), findsOneWidget);
-    expect(find.text('跟随系统模式'), findsOneWidget);
+    expect(find.text('跟随系统模式'), findsNothing);
     expect(find.text('日间主题'), findsOneWidget);
     expect(find.text('夜间主题'), findsOneWidget);
     expect(find.text('当前主题'), findsOneWidget);
