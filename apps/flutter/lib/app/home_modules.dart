@@ -39,13 +39,15 @@ HomeModuleCatalog buildHomeModuleCatalog({
         modules: scope.modules,
         store: scope.store,
         onOpenModule: scope.openModule,
+        bottomInset: scope.bottomInset,
       ),
     ),
     HomeModule(
       id: 'parse',
       title: '解析',
       icon: (tokens) => tokens.icons.link,
-      builder: (context, scope) => MediaPage(settings: settings),
+      builder: (context, scope) =>
+          MediaPage(settings: settings, bottomInset: scope.bottomInset),
     ),
     HomeModule(
       id: 'music',

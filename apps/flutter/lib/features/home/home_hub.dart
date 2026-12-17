@@ -11,11 +11,15 @@ class HomeHub extends StatefulWidget {
     required this.modules,
     required this.layoutStore,
     this.initialModuleId = 'home',
+    this.bottomInset = 0,
   });
 
   final List<HomeModule> modules;
   final HomeLayoutStore layoutStore;
   final String initialModuleId;
+
+  /// 传递给模块页的底部额外滚动避让。
+  final double bottomInset;
 
   @override
   State<HomeHub> createState() => _HomeHubState();
@@ -92,6 +96,7 @@ class _HomeHubState extends State<HomeHub> {
       modules: widget.modules,
       store: widget.layoutStore,
       openModule: _openModule,
+      bottomInset: widget.bottomInset,
     );
     final physics = widget.layoutStore.editing
         ? const NeverScrollableScrollPhysics()

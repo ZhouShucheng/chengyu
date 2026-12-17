@@ -167,6 +167,9 @@ class _AppShellState extends State<AppShell>
       context,
       MotionOperation.drawerToggle,
     );
+    final quickButtonInset = _theme.quickButtonVisible
+        ? t.metrics.quickButton + t.metrics.lg
+        : 0.0;
     final menuTop = math.max(
       0.0,
       (t.metrics.homeHeaderHeight -
@@ -199,9 +202,14 @@ class _AppShellState extends State<AppShell>
                           HomeHub(
                             modules: _homeCatalog.modules,
                             layoutStore: _homeLayout,
+                            bottomInset: quickButtonInset,
                           ),
-                          BookmarksPage(store: _bookmarks, files: _files),
-                          const ToolsPage(),
+                          BookmarksPage(
+                            store: _bookmarks,
+                            files: _files,
+                            bottomInset: quickButtonInset,
+                          ),
+                          ToolsPage(bottomInset: quickButtonInset),
                           SettingsPage(
                             settings: _settings,
                             theme: _theme,

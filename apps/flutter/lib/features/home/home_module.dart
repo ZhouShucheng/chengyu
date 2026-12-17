@@ -34,9 +34,13 @@ class HomeModuleScope {
     required this.modules,
     required this.store,
     required this.openModule,
+    this.bottomInset = 0,
   });
 
   final List<HomeModule> modules;
   final HomeLayoutStore store;
   final OpenHomeModule openModule;
+
+  /// 底部额外滚动避让（例如首页标签页的悬浮快捷主题按钮）。
+  final double bottomInset;
 }

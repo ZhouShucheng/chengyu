@@ -11,10 +11,18 @@ import 'bookmark_store.dart';
 
 /// 书签页：文件夹导航、搜索、排序、批量管理与回收站。
 class BookmarksPage extends StatefulWidget {
-  const BookmarksPage({super.key, required this.store, this.files});
+  const BookmarksPage({
+    super.key,
+    required this.store,
+    this.files,
+    this.bottomInset = 0,
+  });
 
   final BookmarkStore store;
   final AppFiles? files;
+
+  /// 底部额外滚动避让，用于悬浮快捷按钮。
+  final double bottomInset;
 
   @override
   State<BookmarksPage> createState() => _BookmarksPageState();
@@ -667,7 +675,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
           t.metrics.lg,
           t.metrics.sm,
           t.metrics.lg,
-          t.metrics.lg,
+          t.metrics.lg + widget.bottomInset,
         ),
         itemCount: displaySearch.length,
         itemBuilder: (context, index) {
@@ -715,7 +723,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
           t.metrics.lg,
           t.metrics.sm,
           t.metrics.lg,
-          t.metrics.lg,
+          t.metrics.lg + widget.bottomInset,
         ),
         itemCount: display.length,
         itemBuilder: (context, index) {
@@ -750,7 +758,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
         t.metrics.lg,
         t.metrics.sm,
         t.metrics.lg,
-        t.metrics.lg,
+        t.metrics.lg + widget.bottomInset,
       ),
       itemCount: display.length,
       onReorderItem: (oldIndex, newIndex) {

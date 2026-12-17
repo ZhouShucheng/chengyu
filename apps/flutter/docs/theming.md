@@ -486,7 +486,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
   "colors": { "accent": "#FF0000", "icon": "#8A8F99", "disabled": "#8A8F99" },
   "metrics": {
     "buttonHeight": 44,
-    "pagePadding": [16, 24, 20, 120],
+    "pagePadding": [16, 24, 20, 24],
     "panelPadding": 14,
     "popoverWidth": 280,
     "popoverMaxHeight": 440,
@@ -530,7 +530,9 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - `mode` 只接受「日间」或「夜间」；没有该字段或值为空时按「日间」处理，其他值整包
   拒绝
 - `metrics` 的键与 `AppMetrics` 同名；`pagePadding` / `wellPadding` 用
-  `[left, top, right, bottom]` 四元数组，其他键用数字；`popoverWidth` /
+  `[left, top, right, bottom]` 四元数组，默认 `[16, 24, 20, 24]`（底部只保留
+  正常页边距，不再为底部标签栏预留大块空白；右下角悬浮快捷主题按钮的滚动避让由
+  `AppShell` 按标签页与按钮可见性追加），其他键用数字；`popoverWidth` /
   `popoverMaxHeight` / `colorLabelWidth` 与首页相关尺寸（`homeHeaderHeight` /
   `homeTabIndicatorWidth` / `homeTabIndicatorHeight` / `menuWidth` / `menuLineHeight` /
   `menuLineGap` / `homeGridGap` / `homeTileCut` / `drawerWidth`）也在这里覆盖

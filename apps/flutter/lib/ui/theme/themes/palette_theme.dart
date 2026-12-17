@@ -655,7 +655,7 @@ ThemeTokens buildTokens(
 
   final pagePadding = edgeInsets(
     'pagePadding',
-    const EdgeInsets.fromLTRB(16, 24, 20, 120),
+    const EdgeInsets.fromLTRB(16, 24, 20, 24),
   );
   final panelPadding = edgeInsets('panelPadding', const EdgeInsets.all(14));
   final wellPadding = edgeInsets(

@@ -22,10 +22,13 @@ import '../settings/media_settings.dart';
 
 /// 解析页：先解析出作品信息，再由用户选择要下载的资源。
 class MediaPage extends StatefulWidget {
-  const MediaPage({super.key, this.settings});
+  const MediaPage({super.key, this.settings, this.bottomInset = 0});
 
   /// 由 AppShell 注入，设置页与解析页共享同一份解析设置。
   final MediaSettingsStore? settings;
+
+  /// 底部额外滚动避让，用于悬浮快捷按钮。
+  final double bottomInset;
 
   @override
   State<MediaPage> createState() => _MediaPageState();
@@ -242,7 +245,9 @@ class _MediaPageState extends State<MediaPage> {
     final t = context.tokens;
     _tasks.notificationColor = t.colors.accent.toARGB32();
     return ListView(
-      padding: t.metrics.pagePadding,
+      padding: t.metrics.pagePadding.copyWith(
+        bottom: t.metrics.pagePadding.bottom + widget.bottomInset,
+      ),
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,

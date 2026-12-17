@@ -597,7 +597,7 @@ class _DefaultTheme implements AppTheme {
       md: 10,
       lg: 16,
       xl: 22,
-      pagePadding: EdgeInsets.fromLTRB(16, 24, 20, 120),
+      pagePadding: EdgeInsets.fromLTRB(16, 24, 20, 24),
       buttonHeight: 36,
       fieldHeight: 32,
       iconSmall: 14,

@@ -588,3 +588,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 同步更新 `docs/theming.md` / `motion.md` / `testing.md` / `AGENTS.md`、新增/更新 widget 测试与 `pixel_toast_pixel.png` golden
 
 **后果**：轻提示成为可复用、可自定义样式与动画的原子组件；操作反馈出现在操作位置附近，一眼可见且不阻挡底层点击。
+
+## ADR-0039 移除默认页面底部大留白并按需避让悬浮快捷按钮
+
+**背景**：内置主题与兜底主题的 `pagePadding` 底部固定为 120dp，各页面把它作为 `ListView` / `PixelPageList` 的内边距。Flutter 会把底部 padding 算进滚动范围，导致首页、设置、自定义动画、自定义主题等页面内容结束后仍可向上滑出一大片空白；该留白原为底部标签栏 / 悬浮按钮预留，但标签栏现已放在滚动内容之外，二级页面也没有标签栏。
+
+**决定**：
+
+- `ThemePalette` 默认与 `AppMetrics` 兜底的 `pagePadding` 改为 `[16, 24, 20, 24]`，移除默认 120dp 底部预留
+- 右下角悬浮快捷主题按钮的避让改为按需追加：`AppShell` 在 `quickButtonVisible` 为 true 时计算 `quickButton + lg`，通过 `bottomInset` 传给首页模块容器、书签页与工具页，并只追加到实际滚动列表的底部；按钮隐藏时不追加，设置页与主题设置、自定义动画等二级页面不追加
+- 首页模块通过 `HomeModuleScope.bottomInset` 把避让传给首页磁贴、解析页等滚动页面；`HomeHub`、`BookmarksPage`、`ToolsPage`、`MediaPage` 新增可选 `bottomInset` 参数，默认 0，保持独立使用与旧测试兼容
+- 同步更新 `docs/theming.md`、`docs/testing.md`、新增 `test/widgets/page_scroll_test.dart`，并重出受底部内边距影响的解析结果 golden
+
+**后果**：所有页面底部只保留正常 24dp 页边距，不再滑出大块空白；悬浮快捷按钮显示时仍能滚过最后一项，不会遮挡内容。

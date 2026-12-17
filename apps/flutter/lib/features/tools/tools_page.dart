@@ -5,13 +5,18 @@ import 'json_page.dart';
 
 /// 工具页：当前是视觉样张，工具入口在后续阶段接入。
 class ToolsPage extends StatelessWidget {
-  const ToolsPage({super.key});
+  const ToolsPage({super.key, this.bottomInset = 0});
+
+  /// 底部额外滚动避让，用于悬浮快捷按钮。
+  final double bottomInset;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     return ListView(
-      padding: t.metrics.pagePadding,
+      padding: t.metrics.pagePadding.copyWith(
+        bottom: t.metrics.pagePadding.bottom + bottomInset,
+      ),
       children: [
         PixelPageHeader(title: '工具', display: true),
         SizedBox(height: t.metrics.xl),
