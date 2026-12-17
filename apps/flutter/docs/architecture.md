@@ -196,7 +196,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   account.json             # 服务地址、邮箱、rev、同步时间（不含 Token / Cookie）
   bookmarks.json           # 书签树 { version: 1, sort, root }
   bookmarks-trash.json     # 回收站快照与删除时间
-  themes.json              # 模式 / 显式主题 / 快捷按钮开关 / 主题色覆盖（v8）
+  themes.json              # 模式 / 显式主题 / 日间夜间主题绑定 / 快捷按钮开关 / 主题色覆盖（v9）
   themes/<id>.tooltheme    # 自定义主题包：一个主题一个文件（含资源）
   motion-presets.json      # 动画预设状态（v3：theme id → 预设 id 的 bindings，未绑定跟随当前主题）
   motion-presets/<id>.json # 自定义动画预设：一个预设一个文件
@@ -254,7 +254,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
   `MotionScope.preset` + `motionRecipeFor` 统一解析实际配方，关闭动画优先级最高
 - `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`）与受控资源；
   自定义主题在 `<support>/themes/` 按「一个主题一个 `.tooltheme` 文件」保存，导入文件即
-  生成/覆盖一个主题；应用状态仍写 `themes.json`（v8，无内嵌 custom）
+  生成/覆盖一个主题；应用状态仍写 `themes.json`（v9，含日间 / 夜间主题绑定，无内嵌 custom）
 - 账号：`AccountStore` 管理登录态与 rev；Token 进保险库；书签整份文档同步，Cookie 同步只对 App 开放
 - 同步请求走 `capabilities/sync` 的 `SyncApi`（Android / iOS 用 `HttpClient` + Bearer；Web 为不支持桩）
 

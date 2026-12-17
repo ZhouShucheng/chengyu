@@ -333,7 +333,7 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 - **4 套内置主题**：浅色、深色、像素（深）、像素（浅）；其余色板通过 `.tooltheme`
   导入
 - 浅色与深色仿 DeepSeek Android App：白 / 近黑底、蓝色强调、扁平背景、圆角卡片；
-  它们分别是**默认日间 / 夜间主题**
+  首次安装时它们分别是**默认日间 / 夜间主题**，可在主题设置页改成其他内置或自定义主题
 - 设置 →「外观」：
   - 默认主题：跟随系统 / 日间 / 夜间；选中默认模式表示「没有显式主题覆盖」
   - 自定义主题：显示当前显式选择的主题名，未选择时显示「未启用」；点它打开
@@ -341,7 +341,8 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   - 默认模式与自定义主题互相独立：显式选主题时默认模式取消高亮但不禁用；
     点任一默认模式会清除显式选择
   - 显示全局快捷主题按钮：控制右下角循环切换按钮
-- 主题设置页：当前主题、新建（支持「问 AI」复制生成提示词）/ 导入 / 导出 / 删除，以及每个主题独立的「主题色」覆盖（强调色 / 字体色）
+- 主题设置页：自上而下为「跟随系统模式」（日间主题 / 夜间主题两行，点击选择具体主题）、「当前主题」、新建（支持「问 AI」复制生成提示词）/ 导入 / 导出 / 删除，以及每个主题独立的「主题色」覆盖（强调色 / 字体色）
+- 日间 / 夜间主题绑定属于默认主题解析：跟随系统按明暗取对应绑定，固定「日间」使用日间主题、固定「夜间」使用夜间主题；显式选择的当前主题仍优先。主题不存在或被删除时自动回落到浅色 / 深色
 - 每个主题分别记住绑定的动画预设：未绑定时跟随「当前主题」；手动切换预设只绑定当前生效主题，切换主题（含默认日间 / 夜间与系统明暗）恢复该主题的绑定；导入 / 新建 / 覆盖主题回到「当前主题」；删除主题或删除预设会清理对应绑定
 - 切换主题弹窗：一行「内置 / 自定义 / 日间 / 夜间」筛选 + 主题列表，外观页与
   主题设置页共用
@@ -356,14 +357,14 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 
 和 DSH 的 `ctx.theme.overrideTokens(source, tokens)` 对应，本项目有以下入口：
 
-| 入口       | 位置                                                                   | 作用                                                           |
-| ---------- | ---------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 令牌层     | `ThemePalette` → `buildTokens`                                         | 主题作者只需提供色板 / 密度参数，组件不改                      |
-| 运行时导入 | `ThemeController.installJson` / `installBytes`                         | 导入 `.tooltheme`（JSON 或 zip），立即生效                     |
-| 切换       | `ThemeController.select` / `setMode` / `useDefault`                    | 显式选主题、跟随系统 / 日间 / 夜间、回到默认                   |
-| 主题色覆盖 | `ThemeController.setAccentColor` / `setTextColor` / `setTextRoleColor` | 按主题 id 覆盖强调色、整体字体色、分级字体色与图标色，只存本机 |
-| 全局应用   | `AppThemeScope`                                                        | 把当前主题挂到 widget 树，页面读 `context.tokens`              |
-| 追加 UI    | `AppUiSlots` / `AppSlot`                                               | 功能模块追加组件，不改主题与核心结构                           |
+| 入口       | 位置                                                                                  | 作用                                                              |
+| ---------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 令牌层     | `ThemePalette` → `buildTokens`                                                        | 主题作者只需提供色板 / 密度参数，组件不改                         |
+| 运行时导入 | `ThemeController.installJson` / `installBytes`                                        | 导入 `.tooltheme`（JSON 或 zip），立即生效                        |
+| 切换       | `ThemeController.select` / `setMode` / `useDefault` / `setDayTheme` / `setNightTheme` | 显式选主题、跟随系统 / 日间 / 夜间、设置日间 / 夜间绑定、回到默认 |
+| 主题色覆盖 | `ThemeController.setAccentColor` / `setTextColor` / `setTextRoleColor`                | 按主题 id 覆盖强调色、整体字体色、分级字体色与图标色，只存本机    |
+| 全局应用   | `AppThemeScope`                                                                       | 把当前主题挂到 widget 树，页面读 `context.tokens`                 |
+| 追加 UI    | `AppUiSlots` / `AppSlot`                                                              | 功能模块追加组件，不改主题与核心结构                              |
 
 UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.json`。
 
@@ -582,12 +583,12 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - 导入：设置页「导入」选择 `.tooltheme`，或「新建」粘贴 JSON；导入后都落成一个独立
   `.tooltheme` 文件
 - 导出：把当前主题写回 `theme.json` 并 zip，保存到系统「下载」；保存失败时保留提示
-- 删除：只允许删除自定义主题，同时删除对应 `.tooltheme` 文件；删除当前主题会回到当前
-  默认模式解析
-- 应用状态写在 `<support>/themes.json`：`{ version: 8, mode, selected, quickButton, reduceMotion, overrides: { <主题 id>: { accent: { enabled, color }, text: { enabled, color }, roles: { <角色>: #RRGGBB } } } }`；
-  `reduceMotion` 为 null 表示跟随系统；兼容 v7 的 `custom` 内嵌主题（首次启动自动迁移成
-  独立 `.tooltheme` 文件并清理旧资源目录）、v6（无该字段视为跟随系统）、v5 的 `text`、
-  v4 的 `accents`、v2 的纯 palette 条目与 v1 的 `current` 字段
+- 删除：内置主题不可删除（只提示「内置主题不能删除」）；自定义主题点击删除先弹二次确认，确认后才删除对应 `.tooltheme` 文件、本机主题色设置与动画预设绑定；删除当前主题或正被用作日间 / 夜间绑定的主题时自动清理并回落默认解析
+- 应用状态写在 `<support>/themes.json`：`{ version: 9, mode, selected, dayTheme, nightTheme, quickButton, reduceMotion, overrides: { <主题 id>: { accent: { enabled, color }, text: { enabled, color }, roles: { <角色>: #RRGGBB } } } }`；
+  `dayTheme` / `nightTheme` 默认 `light` / `dark`，无效主题自动回落默认；`reduceMotion` 为 null
+  表示跟随系统；兼容 v8 及更早状态（缺少日 / 夜字段时使用浅色 / 深色）、v7 的 `custom`
+  内嵌主题（首次启动自动迁移成独立 `.tooltheme` 文件并清理旧资源目录）、v6（无该字段视为
+  跟随系统）、v5 的 `text`、v4 的 `accents`、v2 的纯 palette 条目与 v1 的 `current` 字段
 
 ## 8. 新增主题时的检查清单
 

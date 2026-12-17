@@ -23,7 +23,97 @@ void main() {
     expect(controller.currentId, 'light');
     expect(controller.current.name, '浅色');
     expect(controller.themeFor(Brightness.dark).name, '深色');
+    expect(controller.dayThemeId, ThemeController.defaultDayThemeId);
+    expect(controller.nightThemeId, ThemeController.defaultNightThemeId);
 
+    controller.dispose();
+  });
+
+  test('日间 / 夜间主题绑定默认浅色与深色，修改后按模式与明暗解析并持久化', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    expect(controller.dayTheme.name, '浅色');
+    expect(controller.nightTheme.name, '深色');
+
+    await controller.setDayTheme('pixel-light');
+    await controller.setNightTheme('pixel');
+    expect(controller.dayThemeId, 'pixel-light');
+    expect(controller.nightThemeId, 'pixel');
+
+    expect(controller.themeFor(Brightness.light).id, 'pixel-light');
+    expect(controller.themeFor(Brightness.dark).id, 'pixel');
+
+    await controller.setMode(AppThemeMode.day);
+    expect(controller.themeFor(Brightness.dark).id, 'pixel-light');
+    await controller.setMode(AppThemeMode.night);
+    expect(controller.themeFor(Brightness.light).id, 'pixel');
+    await controller.setMode(AppThemeMode.system);
+    expect(controller.themeFor(Brightness.light).id, 'pixel-light');
+    expect(controller.themeFor(Brightness.dark).id, 'pixel');
+
+    // 显式选择的当前主题仍优先于默认日 / 夜绑定。
+    await controller.select('dark');
+    expect(controller.themeFor(Brightness.light).id, 'dark');
+    expect(controller.dayThemeId, 'pixel-light');
+    expect(controller.nightThemeId, 'pixel');
+
+    final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
+    expect(raw['version'], 9);
+    expect(raw['dayTheme'], 'pixel-light');
+    expect(raw['nightTheme'], 'pixel');
+
+    final reloaded = ThemeController(files: files);
+    await reloaded.init();
+    expect(reloaded.dayThemeId, 'pixel-light');
+    expect(reloaded.nightThemeId, 'pixel');
+    expect(reloaded.selectedId, 'dark');
+    controller.dispose();
+    reloaded.dispose();
+  });
+
+  test('无效日间 / 夜间主题回落到默认，删除自定义主题会清理绑定', () async {
+    final files = _MemoryFiles();
+    files.files['/tmp/themes/themes.json'] = jsonEncode({
+      'version': 9,
+      'mode': 'system',
+      'dayTheme': 'missing',
+      'nightTheme': 'also-missing',
+    });
+    final controller = ThemeController(files: files);
+    await controller.init();
+    expect(controller.dayThemeId, ThemeController.defaultDayThemeId);
+    expect(controller.nightThemeId, ThemeController.defaultNightThemeId);
+
+    final result = await controller.installJson(jsonEncode(_paletteJson));
+    expect(result.success, isTrue);
+    await controller.setDayTheme('test-theme');
+    await controller.setNightTheme('test-theme');
+    await controller.setMode(AppThemeMode.day);
+    expect(controller.themeFor(Brightness.light).id, 'test-theme');
+
+    await controller.uninstall('test-theme');
+    expect(controller.dayThemeId, ThemeController.defaultDayThemeId);
+    expect(controller.nightThemeId, ThemeController.defaultNightThemeId);
+    await controller.setMode(AppThemeMode.system);
+    expect(controller.themeFor(Brightness.light).id, 'light');
+    expect(controller.themeFor(Brightness.dark).id, 'dark');
+    controller.dispose();
+  });
+
+  test('旧版 themes.json 缺少日间 / 夜间主题时默认使用浅色与深色', () async {
+    final files = _MemoryFiles();
+    files.files['/tmp/themes/themes.json'] = jsonEncode({
+      'version': 8,
+      'mode': 'system',
+      'selected': null,
+    });
+    final controller = ThemeController(files: files);
+    await controller.init();
+    expect(controller.dayThemeId, 'light');
+    expect(controller.nightThemeId, 'dark');
+    expect(controller.themeFor(Brightness.light).id, 'light');
+    expect(controller.themeFor(Brightness.dark).id, 'dark');
     controller.dispose();
   });
 
@@ -128,7 +218,7 @@ void main() {
 
     // 主题状态文件不再内嵌自定义色板，只保存应用状态。
     final state = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(state['version'], 8);
+    expect(state['version'], 9);
     expect(state.containsKey('custom'), isFalse);
 
     // 把这个独立文件直接导入到另一台设备（空文件系统）即可还原主题。
@@ -164,7 +254,7 @@ void main() {
       isTrue,
     );
     final state = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(state['version'], 8);
+    expect(state['version'], 9);
     expect(state.containsKey('custom'), isFalse);
     controller.dispose();
   });
@@ -835,7 +925,7 @@ void main() {
 
     await controller.setQuickButtonVisible(false);
     final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 8);
+    expect(raw['version'], 9);
     expect(raw['overrides']['light']['accent']['color'], '#D97757');
     expect(raw['overrides']['light']['text'], isNull);
     controller.dispose();
@@ -913,7 +1003,7 @@ void main() {
     expect(reloaded.textRoleOverridesFor('light').length, 3);
 
     final raw = jsonDecode(files.files['/tmp/themes/themes.json']!) as Map;
-    expect(raw['version'], 8);
+    expect(raw['version'], 9);
     expect((raw['overrides']['light']['roles'] as Map)['heading'], '#B71C1C');
 
     controller.dispose();

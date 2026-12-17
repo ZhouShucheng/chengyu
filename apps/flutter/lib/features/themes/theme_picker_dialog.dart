@@ -7,14 +7,21 @@ import 'theme_controller.dart';
 /// 切换主题弹窗：一行筛选标签（内置 / 自定义 / 日间 / 夜间）+ 下方主题列表。
 ///
 /// 返回选中的主题 id；返回 `__default__` 表示改为跟随默认主题；取消返回 null。
-Future<String?> showThemePicker(BuildContext context, ThemeController theme) {
+/// 选择日间 / 夜间主题绑定时可自定义标题并隐藏「跟随默认」。
+Future<String?> showThemePicker(
+  BuildContext context,
+  ThemeController theme, {
+  String title = '切换主题',
+  bool allowFollowDefault = true,
+}) {
   return showPixelDialog<String>(
     context: context,
-    title: '切换主题',
+    title: title,
     body: (_) => _ThemePickerBody(theme: theme),
-    actions: const [
-      PixelDialogAction<String>(label: '跟随默认', value: '__default__'),
-      PixelDialogAction<String>(label: '取消'),
+    actions: [
+      if (allowFollowDefault)
+        const PixelDialogAction<String>(label: '跟随默认', value: '__default__'),
+      const PixelDialogAction<String>(label: '取消'),
     ],
   );
 }

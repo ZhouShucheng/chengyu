@@ -9,7 +9,7 @@ import 'theme_picker_dialog.dart';
 
 const String _askAiAction = '__ask_ai__';
 
-/// 主题设置页：当前主题、新建 / 导入 / 导出 / 删除。
+/// 主题设置页：跟随系统模式的日间 / 夜间主题、当前主题、新建 / 导入 / 导出 / 删除。
 ///
 /// 切换主题使用 [showThemePicker] 弹窗（含内置 / 自定义 / 日间 / 夜间筛选）。
 class ThemeSettingsPage extends StatefulWidget {
@@ -56,6 +56,28 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     } else {
       await widget.theme.select(picked);
     }
+  }
+
+  Future<void> _pickDayTheme() async {
+    final picked = await showThemePicker(
+      context,
+      widget.theme,
+      title: '选择日间主题',
+      allowFollowDefault: false,
+    );
+    if (picked == null || picked == '__default__') return;
+    await widget.theme.setDayTheme(picked);
+  }
+
+  Future<void> _pickNightTheme() async {
+    final picked = await showThemePicker(
+      context,
+      widget.theme,
+      title: '选择夜间主题',
+      allowFollowDefault: false,
+    );
+    if (picked == null || picked == '__default__') return;
+    await widget.theme.setNightTheme(picked);
   }
 
   Future<void> _createTheme() async {
@@ -111,8 +133,50 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
       _toast('内置主题不能删除');
       return;
     }
+    final confirmed = await showPixelDialog<bool>(
+      context: context,
+      title: '删除主题',
+      subtitle: '删除「${active.name}」？删除后无法恢复，主题包和本机设置会一并移除。',
+      actions: const [
+        PixelDialogAction<bool>(label: '取消'),
+        PixelDialogAction<bool>(label: '删除', value: true, danger: true),
+      ],
+    );
+    if (!mounted || confirmed != true) return;
     await widget.theme.uninstall(active.id);
+    if (!mounted) return;
     _toast('已删除「${active.name}」');
+  }
+
+  Widget _themeBindingRow(
+    ThemeTokens t, {
+    required Key key,
+    required String title,
+    required String value,
+    required VoidCallback onTap,
+    required bool last,
+  }) {
+    return PixelListTile(
+      last: last,
+      padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
+      child: PixelListRow(
+        key: key,
+        title: title,
+        onTap: onTap,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(value, style: t.type.body),
+            SizedBox(width: t.metrics.xs),
+            PixelIcon(
+              t.icons.expandMore,
+              size: t.metrics.icon,
+              color: t.colors.icon,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -123,13 +187,48 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     return PixelPage(
       child: PixelPageList(
         children: [
-          const PixelPageHeader(
-            title: '主题设置',
-            showBack: true,
-            subtitle: '当前主题可切换；主题按内置 / 自定义与日间 / 夜间分类。',
+          const PixelPageHeader(title: '主题设置', showBack: true),
+          SizedBox(height: t.metrics.lg),
+          PixelSectionTitle(
+            icon: t.icons.brightnessAuto,
+            text: '跟随系统模式',
+            accent: true,
+          ),
+          SizedBox(height: t.metrics.sm),
+          PixelPanel(
+            padding: EdgeInsets.symmetric(
+              horizontal: t.metrics.md,
+              vertical: t.metrics.xs,
+            ),
+            child: Column(
+              children: [
+                _themeBindingRow(
+                  t,
+                  key: const ValueKey('theme-day-theme-row'),
+                  title: '日间主题',
+                  value: widget.theme.dayTheme.name,
+                  onTap: _pickDayTheme,
+                  last: false,
+                ),
+                _themeBindingRow(
+                  t,
+                  key: const ValueKey('theme-night-theme-row'),
+                  title: '夜间主题',
+                  value: widget.theme.nightTheme.name,
+                  onTap: _pickNightTheme,
+                  last: true,
+                ),
+              ],
+            ),
           ),
           SizedBox(height: t.metrics.lg),
-          PixelSelect(value: active.name, onTap: _pickTheme),
+          Text('当前主题', style: t.type.label),
+          SizedBox(height: t.metrics.xs),
+          PixelSelect(
+            key: const ValueKey('theme-settings-current-theme'),
+            value: active.name,
+            onTap: _pickTheme,
+          ),
           SizedBox(height: t.metrics.xs),
           Text(
             [

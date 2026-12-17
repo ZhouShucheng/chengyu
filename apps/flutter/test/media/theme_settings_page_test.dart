@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,20 +33,121 @@ void main() {
     return controller;
   }
 
-  Finder inList(String name) =>
-      find.descendant(of: find.byType(PixelListRow), matching: find.text(name));
+  Finder inList(String name) => find.descendant(
+    of: find.byType(Dialog),
+    matching: find.descendant(
+      of: find.byType(PixelListRow),
+      matching: find.text(name),
+    ),
+  );
 
-  testWidgets('主题设置页只保留当前主题与操作', (tester) async {
+  testWidgets('主题设置页显示跟随系统模式的日间 / 夜间与当前主题及操作', (tester) async {
     final controller = await pumpPage(tester);
 
     expect(find.text('主题设置'), findsOneWidget);
+    expect(find.text('跟随系统模式'), findsOneWidget);
+    expect(find.text('日间主题'), findsOneWidget);
+    expect(find.text('夜间主题'), findsOneWidget);
+    expect(find.text('当前主题'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('theme-day-theme-row')),
+        matching: find.text('浅色'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('theme-night-theme-row')),
+        matching: find.text('深色'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('新建'), findsOneWidget);
     expect(find.text('导入'), findsOneWidget);
     expect(find.text('导出'), findsOneWidget);
     expect(find.text('删除'), findsOneWidget);
     // 筛选标签在切换弹窗里，不在设置页。
     expect(find.text('内置'), findsNothing);
-    expect(inList('浅色'), findsNothing);
+    controller.dispose();
+  });
+
+  testWidgets('日间 / 夜间主题可选择并更新当前默认解析', (tester) async {
+    final controller = await pumpPage(tester);
+
+    await tester.tap(find.byKey(const ValueKey('theme-day-theme-row')));
+    await tester.pumpAndSettle();
+    expect(find.text('选择日间主题'), findsOneWidget);
+    expect(find.text('跟随默认'), findsNothing);
+    await tester.tap(inList('像素（浅）'));
+    await tester.pumpAndSettle();
+    expect(controller.dayThemeId, 'pixel-light');
+    expect(controller.themeFor(Brightness.light).id, 'pixel-light');
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('theme-day-theme-row')),
+        matching: find.text('像素（浅）'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('theme-night-theme-row')));
+    await tester.pumpAndSettle();
+    expect(find.text('选择夜间主题'), findsOneWidget);
+    expect(find.text('跟随默认'), findsNothing);
+    await tester.tap(inList('浅色'));
+    await tester.pumpAndSettle();
+    expect(controller.nightThemeId, 'light');
+    expect(controller.themeFor(Brightness.dark).id, 'light');
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('theme-night-theme-row')),
+        matching: find.text('浅色'),
+      ),
+      findsOneWidget,
+    );
+    controller.dispose();
+  });
+
+  testWidgets('内置主题不能删除，不弹删除确认', (tester) async {
+    final controller = await pumpPage(tester);
+    expect(controller.currentId, 'light');
+
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(find.text('内置主题不能删除'), findsOneWidget);
+    expect(find.text('删除主题'), findsNothing);
+    expect(controller.themes.any((theme) => theme.id == 'light'), isTrue);
+    controller.dispose();
+  });
+
+  testWidgets('删除自定义主题需要二次确认，确认后才移除', (tester) async {
+    final controller = await pumpPage(tester);
+    final installed = await controller.installJson(jsonEncode(_paletteJson));
+    expect(installed.success, isTrue);
+    await tester.pumpAndSettle();
+    expect(controller.currentId, 'test-theme');
+
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除主题'), findsOneWidget);
+    await tester.tap(
+      find.descendant(of: find.byType(Dialog), matching: find.text('取消')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('删除主题'), findsNothing);
+    expect(controller.themes.any((theme) => theme.id == 'test-theme'), isTrue);
+
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除主题'), findsOneWidget);
+    await tester.tap(
+      find.descendant(of: find.byType(Dialog), matching: find.text('删除')),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.themes.any((theme) => theme.id == 'test-theme'), isFalse);
+    expect(controller.currentId, 'light');
+    expect(find.textContaining('已删除「测试主题」'), findsOneWidget);
     controller.dispose();
   });
 
@@ -321,6 +424,34 @@ void main() {
     controller.dispose();
   });
 }
+
+const _paletteJson = {
+  'version': 1,
+  'format': 'toolbox-theme',
+  'id': 'test-theme',
+  'name': '测试主题',
+  'mode': '夜间',
+  'colors': {
+    'page': '#000000',
+    'pageDot': '#111111',
+    'panel': '#161616',
+    'panelDot': '#1C1C1C',
+    'sunk': '#0A0A0A',
+    'sunkDot': '#121212',
+    'frame': '#777777',
+    'shade': '#222222',
+    'accent': '#00FFAA',
+    'accentDark': '#00DD99',
+    'success': '#00FF00',
+    'danger': '#FF5555',
+    'text': '#EEEEEE',
+    'muted': '#999999',
+    'label': '#CCCCCC',
+    'field': '#202020',
+    'fieldDot': '#262626',
+    'focus': '#00FFFF',
+  },
+};
 
 class _MemoryFiles implements AppFiles {
   final Map<String, String> files = {};

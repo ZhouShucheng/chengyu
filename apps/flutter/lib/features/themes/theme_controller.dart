@@ -130,6 +130,8 @@ class ThemeController extends ChangeNotifier {
 
   AppThemeMode _mode = AppThemeMode.system;
   String? _selectedId;
+  String _dayThemeId = defaultDayThemeId;
+  String _nightThemeId = defaultNightThemeId;
   bool _quickButtonVisible = true;
 
   /// 动画开关的显式设置：null 跟随系统，false 开启动画，true 关闭动画。
@@ -148,6 +150,23 @@ class ThemeController extends ChangeNotifier {
   /// 显式选中的主题 id；null 表示跟随「默认主题」模式。
   String? get selectedId => _selectedId;
 
+  /// 默认解析时日间使用的主题 id，默认「浅色」。
+  String get dayThemeId => _dayThemeId;
+
+  /// 默认解析时夜间使用的主题 id，默认「深色」。
+  String get nightThemeId => _nightThemeId;
+
+  /// 日间主题（无效时回落到默认浅色）。
+  AppTheme get dayTheme =>
+      _find(_dayThemeId) ?? _find(defaultDayThemeId) ?? _themes.first;
+
+  /// 夜间主题（无效时回落到默认深色）。
+  AppTheme get nightTheme =>
+      _find(_nightThemeId) ??
+      _find(defaultNightThemeId) ??
+      _find(defaultDayThemeId) ??
+      _themes.first;
+
   bool get quickButtonVisible => _quickButtonVisible;
 
   /// 动画开关的显式设置：null 跟随系统，false 开启动画，true 关闭动画。
@@ -159,7 +178,7 @@ class ThemeController extends ChangeNotifier {
 
   bool isBuiltIn(String id) => _builtIn.any((theme) => theme.id == id);
 
-  /// 当前生效主题：显式选择优先，否则按模式解析默认日 / 夜主题。
+  /// 当前生效主题：显式选择优先，否则按模式解析默认日 / 夜主题绑定。
   AppTheme themeFor(Brightness platformBrightness) {
     final selected = _selectedId == null ? null : _find(_selectedId!);
     if (selected != null) return selected;
@@ -168,9 +187,13 @@ class ThemeController extends ChangeNotifier {
       AppThemeMode.day => false,
       AppThemeMode.night => true,
     };
-    return _find(useNight ? defaultNightThemeId : defaultDayThemeId) ??
-        _find(defaultDayThemeId) ??
-        _themes.first;
+    if (useNight) {
+      return _find(_nightThemeId) ??
+          _find(defaultNightThemeId) ??
+          _find(defaultDayThemeId) ??
+          _themes.first;
+    }
+    return _find(_dayThemeId) ?? _find(defaultDayThemeId) ?? _themes.first;
   }
 
   /// 无平台上下文时的解析（默认日间）；主要用于导出与测试。
@@ -201,6 +224,14 @@ class ThemeController extends ChangeNotifier {
             }
           }
           _mode = AppThemeMode.parse(decoded['mode']);
+          final dayTheme = decoded['dayTheme'];
+          if (dayTheme is String && dayTheme.trim().isNotEmpty) {
+            _dayThemeId = dayTheme.trim();
+          }
+          final nightTheme = decoded['nightTheme'];
+          if (nightTheme is String && nightTheme.trim().isNotEmpty) {
+            _nightThemeId = nightTheme.trim();
+          }
           _quickButtonVisible = decoded['quickButton'] != false;
           _reduceMotionOverride = decoded['reduceMotion'] is bool
               ? decoded['reduceMotion'] as bool
@@ -313,11 +344,21 @@ class ThemeController extends ChangeNotifier {
         _resources[palette.id] ?? const ThemeResources(),
       );
     }
+    var needsPersist = migrated || hadLegacyCustom;
     if (_selectedId != null && _find(_selectedId!) == null) {
       _selectedId = null;
+      needsPersist = true;
+    }
+    if (_find(_dayThemeId) == null) {
+      _dayThemeId = defaultDayThemeId;
+      needsPersist = true;
+    }
+    if (_find(_nightThemeId) == null) {
+      _nightThemeId = defaultNightThemeId;
+      needsPersist = true;
     }
     if (!_disposed) notifyListeners();
-    if (migrated || hadLegacyCustom) await _persist();
+    if (needsPersist) await _persist();
   }
 
   Future<void> _loadThemeFiles() async {
@@ -355,6 +396,22 @@ class ThemeController extends ChangeNotifier {
     if (_mode == value && _selectedId == null) return;
     _mode = value;
     _selectedId = null;
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 设置默认解析的日间主题；不会改变显式选择的当前主题。
+  Future<void> setDayTheme(String id) async {
+    if (_find(id) == null || _dayThemeId == id) return;
+    _dayThemeId = id;
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 设置默认解析的夜间主题；不会改变显式选择的当前主题。
+  Future<void> setNightTheme(String id) async {
+    if (_find(id) == null || _nightThemeId == id) return;
+    _nightThemeId = id;
     notifyListeners();
     await _persist();
   }
@@ -730,6 +787,8 @@ class ThemeController extends ChangeNotifier {
     }
     _rebuildThemes();
     if (_selectedId == id) _selectedId = null;
+    if (_dayThemeId == id) _dayThemeId = defaultDayThemeId;
+    if (_nightThemeId == id) _nightThemeId = defaultNightThemeId;
     try {
       await Future.sync(() => onThemeUninstalled?.call(id));
     } catch (_) {
@@ -1275,9 +1334,11 @@ class ThemeController extends ChangeNotifier {
       await files.writeText(
         await _statePath(),
         jsonEncode({
-          'version': 8,
+          'version': 9,
           'mode': _mode.name,
           'selected': _selectedId,
+          'dayTheme': _dayThemeId,
+          'nightTheme': _nightThemeId,
           'quickButton': _quickButtonVisible,
           'reduceMotion': _reduceMotionOverride,
           'overrides': {
