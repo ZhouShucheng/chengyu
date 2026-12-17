@@ -142,10 +142,20 @@ void main() {
     await tester.longPress(find.byKey(const ValueKey('home-tile-parse')));
     await tester.pumpAndSettle();
     expect(data.store.editing, isTrue);
-    expect(find.text('完成'), findsOneWidget);
-    expect(find.text('重置'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-edit-toggle')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-reset-layout')), findsOneWidget);
     expect(find.text('尺寸'), findsOneWidget);
     expect(find.text('形状'), findsOneWidget);
+
+    // 尺寸与形状选项按多列排列，不再一项占满一行。
+    final size11 = tester.getCenter(find.text('1×1'));
+    final size41 = tester.getCenter(find.text('4×1'));
+    final size12 = tester.getCenter(find.text('1×2'));
+    expect(size11.dy, closeTo(size41.dy, 1.0));
+    expect(size12.dy, greaterThan(size11.dy));
+    final shapeRounded = tester.getCenter(find.text('圆角'));
+    final shapeCircle = tester.getCenter(find.text('圆形'));
+    expect(shapeRounded.dy, closeTo(shapeCircle.dy, 1.0));
 
     await tester.tap(find.text('圆形'));
     await tester.pumpAndSettle();
@@ -154,11 +164,11 @@ void main() {
       HomeTileShape.circle,
     );
 
-    await tester.tap(find.text('1×2'));
+    await tester.tap(find.text('3×3'));
     await tester.pumpAndSettle();
     expect(
       data.store.tiles.firstWhere((tile) => tile.id == 'parse').size,
-      HomeTileSize.tall,
+      HomeTileSize.threeByThree,
     );
 
     // 编辑态禁用左右滑动。
@@ -168,7 +178,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(currentPage(tester), 1);
 
-    await tester.tap(find.text('重置'));
+    await tester.tap(find.byKey(const ValueKey('home-reset-layout')));
     await tester.pumpAndSettle();
     final resetParse = data.store.tiles.firstWhere(
       (tile) => tile.id == 'parse',
@@ -176,10 +186,10 @@ void main() {
     expect(resetParse.size, HomeTileSize.wide);
     expect(resetParse.shape, HomeTileShape.rounded);
 
-    await tester.tap(find.text('完成'));
+    await tester.tap(find.byKey(const ValueKey('home-edit-toggle')));
     await tester.pumpAndSettle();
     expect(data.store.editing, isFalse);
-    expect(find.text('编辑'), findsOneWidget);
+    expect(find.text('尺寸'), findsNothing);
     data.store.dispose();
   });
 

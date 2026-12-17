@@ -42,75 +42,98 @@ class HomeOverviewPage extends StatelessWidget {
             ? null
             : modulesById[activeTile.id];
         return ListView(
-          padding: t.metrics.pagePadding,
+          padding: t.metrics.pagePadding.copyWith(top: t.metrics.md),
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (store.editing) ...[
-                  PixelButton(label: '重置', onTap: store.reset),
-                  SizedBox(width: t.metrics.sm),
-                ],
-                PixelButton(
-                  label: store.editing ? '完成' : '编辑',
-                  primary: store.editing,
-                  onTap: () => store.setEditing(!store.editing),
-                ),
-              ],
-            ),
             if (store.editing &&
                 activeTile != null &&
                 selectedModule != null) ...[
-              SizedBox(height: t.metrics.md),
               PixelPanel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(selectedModule.title, style: t.type.heading),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            selectedModule.title,
+                            style: t.type.heading,
+                          ),
+                        ),
+                        PixelIconButton(
+                          key: const ValueKey('home-reset-layout'),
+                          icon: t.icons.refresh,
+                          label: '重置布局',
+                          flat: true,
+                          onTap: store.reset,
+                        ),
+                      ],
+                    ),
                     SizedBox(height: t.metrics.sm),
                     Text('尺寸', style: t.type.label),
                     SizedBox(height: t.metrics.sm),
-                    Wrap(
-                      spacing: t.metrics.sm,
-                      runSpacing: t.metrics.sm,
-                      children: [
-                        for (final size in HomeTileSize.values)
-                          PixelButton(
-                            label: _sizeLabel(size),
-                            primary: activeTile.size == size,
-                            onTap: () => store.setSize(activeTile.id, size),
-                          ),
-                      ],
+                    _choiceGrid<HomeTileSize>(
+                      t,
+                      values: HomeTileSize.values,
+                      label: _sizeLabel,
+                      selected: (size) => activeTile.size == size,
+                      onTap: (size) => store.setSize(activeTile.id, size),
                     ),
                     SizedBox(height: t.metrics.md),
                     Text('形状', style: t.type.label),
                     SizedBox(height: t.metrics.sm),
-                    Wrap(
-                      spacing: t.metrics.sm,
-                      runSpacing: t.metrics.sm,
-                      children: [
-                        for (final shape in t.homeShapes)
-                          PixelButton(
-                            label: _shapeLabel(shape),
-                            primary:
-                                store.resolveShape(activeTile, t.homeShapes) ==
-                                shape,
-                            onTap: () => store.setShape(activeTile.id, shape),
-                          ),
-                      ],
+                    _choiceGrid<HomeTileShape>(
+                      t,
+                      values: t.homeShapes,
+                      label: _shapeLabel,
+                      selected: (shape) =>
+                          store.resolveShape(activeTile, t.homeShapes) == shape,
+                      onTap: (shape) => store.setShape(activeTile.id, shape),
                     ),
                   ],
                 ),
               ),
+              if (tiles.isNotEmpty) SizedBox(height: t.metrics.md),
             ],
             if (tiles.isNotEmpty) ...[
-              SizedBox(height: t.metrics.md),
+              if (!store.editing) SizedBox(height: t.metrics.sm),
               _grid(context, modulesById, tiles, selectedId),
             ],
           ],
         );
       },
     );
+  }
+
+  Widget _choiceGrid<T>(
+    ThemeTokens t, {
+    required List<T> values,
+    required String Function(T value) label,
+    required bool Function(T value) selected,
+    required void Function(T value) onTap,
+  }) {
+    const columns = 4;
+    final rows = <Widget>[];
+    for (var start = 0; start < values.length; start += columns) {
+      final cells = <Widget>[];
+      for (var offset = 0; offset < columns; offset += 1) {
+        final index = start + offset;
+        if (offset > 0) cells.add(SizedBox(width: t.metrics.sm));
+        cells.add(
+          Expanded(
+            child: index < values.length
+                ? PixelButton(
+                    label: label(values[index]),
+                    primary: selected(values[index]),
+                    onTap: () => onTap(values[index]),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        );
+      }
+      if (rows.isNotEmpty) rows.add(SizedBox(height: t.metrics.sm));
+      rows.add(Row(children: cells));
+    }
+    return Column(children: rows);
   }
 
   Widget _grid(
@@ -122,7 +145,7 @@ class HomeOverviewPage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final t = context.tokens;
-        const columns = 2;
+        const columns = 4;
         final gap = t.metrics.homeGridGap;
         final cellWidth =
             (constraints.maxWidth - gap * (columns - 1)) / columns;
@@ -264,8 +287,7 @@ class HomeOverviewPage extends StatelessWidget {
   Widget _tileContent(BuildContext context, HomeModule module, HomeTile tile) {
     final t = context.tokens;
     final icon = module.icon(t);
-    final wide =
-        tile.size == HomeTileSize.wide || tile.size == HomeTileSize.large;
+    final wide = tile.size.columns >= 2;
     final visual = wide
         ? Row(
             children: [
@@ -360,12 +382,7 @@ class _PressableTileState extends State<_PressableTile> {
   }
 }
 
-String _sizeLabel(HomeTileSize size) => switch (size) {
-  HomeTileSize.small => '1×1',
-  HomeTileSize.wide => '2×1',
-  HomeTileSize.tall => '1×2',
-  HomeTileSize.large => '2×2',
-};
+String _sizeLabel(HomeTileSize size) => '${size.columns}×${size.rows}';
 
 String _shapeLabel(HomeTileShape shape) => switch (shape) {
   HomeTileShape.rounded => '圆角',

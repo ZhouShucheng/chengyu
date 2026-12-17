@@ -126,7 +126,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.widget<ListView>(find.byType(ListView)).padding,
-      defaultTheme.tokens.metrics.pagePadding,
+      defaultTheme.tokens.metrics.pagePadding.copyWith(
+        top: defaultTheme.tokens.metrics.md,
+      ),
     );
 
     await tester.pumpWidget(

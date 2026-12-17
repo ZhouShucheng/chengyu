@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/core/home/home_tile.dart';
 
 void main() {
-  test('默认磁贴按 2 列自动排布', () {
+  test('默认磁贴按 4 列自动排布', () {
     const tiles = [
       HomeTile(id: 'parse', size: HomeTileSize.wide),
       HomeTile(id: 'music'),
@@ -19,10 +19,10 @@ void main() {
     expect(
       placements.map((p) => (p.tile.id, p.column, p.row, p.columns, p.rows)),
       [
-        ('parse', 0, 0, 2, 1),
-        ('music', 0, 1, 1, 1),
-        ('ledger', 1, 1, 1, 1),
-        ('notes', 0, 2, 2, 1),
+        ('parse', 0, 0, 4, 2),
+        ('music', 0, 2, 2, 2),
+        ('ledger', 2, 2, 2, 2),
+        ('notes', 0, 4, 4, 2),
       ],
     );
   });
@@ -38,13 +38,13 @@ void main() {
     final placements = packHomeGrid(tiles);
     final byId = {for (final p in placements) p.tile.id: p};
     expect((byId['small']!.column, byId['small']!.row), (0, 0));
-    expect((byId['tall']!.column, byId['tall']!.row), (1, 0));
-    // wide 从第 3 行开始，占满两列（tall 占住前两行右列）。
-    expect((byId['wide']!.column, byId['wide']!.row), (0, 2));
-    // large 排到下一行。
-    expect((byId['large']!.column, byId['large']!.row), (0, 3));
-    // last 自动补进第一行左侧空位。
-    expect((byId['last']!.column, byId['last']!.row), (0, 1));
+    expect((byId['tall']!.column, byId['tall']!.row), (2, 0));
+    // wide 从第 5 行开始，占满四列（tall 占住右侧两列四行）。
+    expect((byId['wide']!.column, byId['wide']!.row), (0, 4));
+    // large 排到 wide 之后。
+    expect((byId['large']!.column, byId['large']!.row), (0, 6));
+    // last 自动补进第 3 行左侧空位。
+    expect((byId['last']!.column, byId['last']!.row), (0, 2));
   });
 
   test('尺寸与形状解析、序列化与容错', () {
@@ -71,6 +71,24 @@ void main() {
       HomeTileShape.values.map((shape) => shape.id),
       containsAll(['rounded', 'cut', 'pill', 'circle']),
     );
+  });
+
+  test('旧尺寸名映射到 4×4 单位，并支持新尺寸 id', () {
+    expect(HomeTileSize.small.columns, 2);
+    expect(HomeTileSize.small.rows, 2);
+    expect(HomeTileSize.wide.columns, 4);
+    expect(HomeTileSize.wide.rows, 2);
+    expect(HomeTileSize.tall.columns, 2);
+    expect(HomeTileSize.tall.rows, 4);
+    expect(HomeTileSize.large.columns, 4);
+    expect(HomeTileSize.large.rows, 4);
+    expect(HomeTileSize.parse('small'), HomeTileSize.twoByTwo);
+    expect(HomeTileSize.parse('wide'), HomeTileSize.fourByTwo);
+    expect(HomeTileSize.parse('tall'), HomeTileSize.twoByFour);
+    expect(HomeTileSize.parse('large'), HomeTileSize.fourByFour);
+    expect(HomeTileSize.parse('3x3'), HomeTileSize.threeByThree);
+    expect(HomeTileSize.threeByThree.id, '3x3');
+    expect(HomeTileSize.values, hasLength(16));
   });
 
   test('列数非法时报错', () {

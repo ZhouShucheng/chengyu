@@ -284,6 +284,7 @@ class AppIcons {
       _icon('radio_button_checked', Icons.radio_button_checked);
   ThemeIcon get radioOff =>
       _icon('radio_button_unchecked', Icons.radio_button_unchecked);
+  ThemeIcon get refresh => _icon('refresh', Icons.refresh);
   ThemeIcon get remove => _icon('remove', Icons.remove);
   ThemeIcon get schedule => _icon('schedule', Icons.schedule);
   ThemeIcon get sd => _icon('sd_outlined', Icons.sd_outlined);

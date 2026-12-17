@@ -88,7 +88,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('top-tab-1')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('编辑'));
+      await tester.tap(find.byKey(const ValueKey('home-edit-toggle')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: '${theme.id} 首页编辑态渲染失败');
     }

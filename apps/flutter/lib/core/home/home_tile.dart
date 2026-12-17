@@ -1,21 +1,53 @@
-/// 首页磁贴尺寸：两列网格里的占格数。
+/// 首页磁贴尺寸：4×4 单位网格里的占格数。
+///
+/// 旧版本的四个名称继续作为兼容别名：旧 `small` 视觉上等于新 `2×2`，
+/// `wide` 等于 `4×2`，`tall` 等于 `2×4`，`large` 等于 `4×4`。
 enum HomeTileSize {
-  small(columns: 1, rows: 1),
-  wide(columns: 2, rows: 1),
-  tall(columns: 1, rows: 2),
-  large(columns: 2, rows: 2);
+  oneByOne(columns: 1, rows: 1),
+  twoByOne(columns: 2, rows: 1),
+  threeByOne(columns: 3, rows: 1),
+  fourByOne(columns: 4, rows: 1),
+  oneByTwo(columns: 1, rows: 2),
+  twoByTwo(columns: 2, rows: 2),
+  threeByTwo(columns: 3, rows: 2),
+  fourByTwo(columns: 4, rows: 2),
+  oneByThree(columns: 1, rows: 3),
+  twoByThree(columns: 2, rows: 3),
+  threeByThree(columns: 3, rows: 3),
+  fourByThree(columns: 4, rows: 3),
+  oneByFour(columns: 1, rows: 4),
+  twoByFour(columns: 2, rows: 4),
+  threeByFour(columns: 3, rows: 4),
+  fourByFour(columns: 4, rows: 4);
 
   const HomeTileSize({required this.columns, required this.rows});
 
   final int columns;
   final int rows;
 
-  String get id => name;
+  /// 旧版 2×2 网格里的尺寸名，映射到等价的 4×4 单位尺寸。
+  static const HomeTileSize small = twoByTwo;
+  static const HomeTileSize wide = fourByTwo;
+  static const HomeTileSize tall = twoByFour;
+  static const HomeTileSize large = fourByFour;
+
+  String get id =>
+      '$columns'
+      'x'
+      '$rows';
 
   static HomeTileSize? parse(Object? raw) {
     final value = '${raw ?? ''}'.trim();
+    final legacy = switch (value) {
+      'small' => small,
+      'wide' => wide,
+      'tall' => tall,
+      'large' => large,
+      _ => null,
+    };
+    if (legacy != null) return legacy;
     for (final size in values) {
-      if (size.name == value) return size;
+      if (size.id == value || size.name == value) return size;
     }
     return null;
   }
@@ -96,7 +128,7 @@ class HomeGridPlacement {
 }
 
 /// 按给定顺序把磁贴自动排进网格：每张从头扫描第一个能放下的位置。
-List<HomeGridPlacement> packHomeGrid(List<HomeTile> tiles, {int columns = 2}) {
+List<HomeGridPlacement> packHomeGrid(List<HomeTile> tiles, {int columns = 4}) {
   if (columns < 1) throw ArgumentError.value(columns, 'columns', '必须大于 0');
   final occupied = <(int, int)>{};
   final placements = <HomeGridPlacement>[];
