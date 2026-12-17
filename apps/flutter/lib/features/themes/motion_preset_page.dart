@@ -206,7 +206,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   Future<void> _createPreset() async {
     final name = await showPixelTextInputDialog(
       context: context,
-      title: '自定义动画',
+      title: '新建动画预设',
       subtitle: '复制当前预设的全部事件动画效果',
       label: '名称',
       hint: '输入预设名称',

@@ -53,6 +53,7 @@ void main() {
 
     await tester.tap(headerAction('自定义动画'));
     await tester.pumpAndSettle();
+    expect(find.text('新建动画预设'), findsOneWidget);
     expect(find.text('复制当前预设的全部事件动画效果'), findsOneWidget);
     await tester.tap(dialogText('取消'));
     await tester.pumpAndSettle();
@@ -89,6 +90,7 @@ void main() {
     // 新建只生成未保存草稿，保存前不会出现在 store，也不会改动全局预设。
     await tester.tap(find.byKey(const ValueKey('motion-preset-create')));
     await tester.pumpAndSettle();
+    expect(find.text('新建动画预设'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Claude 经典');
     await tester.tap(find.text('创建'));
     await tester.pumpAndSettle();
@@ -306,6 +308,7 @@ void main() {
     expect(find.byKey(const ValueKey('motion-more-create')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('motion-more-create')));
     await tester.pumpAndSettle();
+    expect(find.text('新建动画预设'), findsOneWidget);
     expect(find.text('复制当前预设的全部事件动画效果'), findsOneWidget);
     await tester.tap(dialogText('取消'));
     await tester.pumpAndSettle();
