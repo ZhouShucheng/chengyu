@@ -1,5 +1,5 @@
 /* 轻量 service worker：应用壳预缓存 + 页面网络优先 + 静态资源缓存优先 */
-const CACHE_NAME = 'toolbox-v7'
+const CACHE_NAME = 'chengyu-v8'
 
 const APP_SHELL = [
   './',

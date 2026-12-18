@@ -1,13 +1,13 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/files/app_files.dart';
-import 'package:toolbox_app/capabilities/sync/sync.dart';
-import 'package:toolbox_app/capabilities/vault/vault.dart';
-import 'package:toolbox_app/core/bookmarks/bookmarks.dart';
-import 'package:toolbox_app/features/bookmarks/bookmark_store.dart';
-import 'package:toolbox_app/features/settings/account_store.dart';
-import 'package:toolbox_app/features/settings/media_settings.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/sync/sync.dart';
+import 'package:chengyu_app/capabilities/vault/vault.dart';
+import 'package:chengyu_app/core/bookmarks/bookmarks.dart';
+import 'package:chengyu_app/features/bookmarks/bookmark_store.dart';
+import 'package:chengyu_app/features/settings/account_store.dart';
+import 'package:chengyu_app/features/settings/media_settings.dart';
 
 void main() {
   test('登录保存 Token，书签上传后拉取云端改动', () async {

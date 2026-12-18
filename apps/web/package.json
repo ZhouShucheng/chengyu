@@ -1,5 +1,5 @@
 {
-  "name": "json-toolbox",
+  "name": "chengyu-web",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -21,8 +21,8 @@
     "node": ">=22.18.0"
   },
   "dependencies": {
-    "@my-toolbox/media-core": "workspace:*",
-    "@my-toolbox/toolbox-core": "workspace:*",
+    "@chengyu/media-core": "workspace:*",
+    "@chengyu/core": "workspace:*",
     "fflate": "^0.8.3",
     "lucide-vue-next": "https://registry.npmjs.org/lucide-vue-next/-/lucide-vue-next-0.468.0.tgz",
     "pinia": "^3.0.3",

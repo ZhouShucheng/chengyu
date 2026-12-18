@@ -13,6 +13,6 @@
 ## 命令
 
 ```bash
-pnpm -C packages/toolbox-core typecheck
-pnpm -C packages/toolbox-core test
+pnpm -C packages/core typecheck
+pnpm -C packages/core test
 ```

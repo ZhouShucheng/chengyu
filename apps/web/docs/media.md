@@ -13,7 +13,7 @@
 1. 启动服务：
 
    ```bash
-   cd /root/projects/my-toolbox
+   cd /root/projects/chengyu
    pnpm start:api
    ```
 

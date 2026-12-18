@@ -1,6 +1,6 @@
 /// 书签树纯函数：模型、HTML 导入导出、搜索、排序与合并。
 ///
-/// 语义对齐 `packages/toolbox-core/src/bookmarks.ts`；不读写文件、不发请求。
+/// 语义对齐 `packages/core/src/bookmarks.ts`；不读写文件、不发请求。
 library;
 
 enum BookmarkSortMode { newest, oldest, title }

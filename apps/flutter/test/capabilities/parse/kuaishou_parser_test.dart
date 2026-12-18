@@ -1,11 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/parse/src/kuaishou/live.dart';
-import 'package:toolbox_app/capabilities/parse/src/kuaishou/share.dart';
-import 'package:toolbox_app/capabilities/parse/src/kuaishou/url.dart';
-import 'package:toolbox_app/capabilities/parse/src/models.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/audio.dart';
+import 'package:chengyu_app/capabilities/parse/src/kuaishou/live.dart';
+import 'package:chengyu_app/capabilities/parse/src/kuaishou/share.dart';
+import 'package:chengyu_app/capabilities/parse/src/kuaishou/url.dart';
+import 'package:chengyu_app/capabilities/parse/src/models.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/audio.dart';
 
 import 'test_support.dart';
 

@@ -1,5 +1,5 @@
 {
-  "name": "@my-toolbox/media-core",
+  "name": "@chengyu/media-core",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -16,7 +16,7 @@
     "node": ">=22.18.0"
   },
   "devDependencies": {
-    "@my-toolbox/contract": "workspace:*",
+    "@chengyu/contract": "workspace:*",
     "typescript": "~5.8.3"
   }
 }

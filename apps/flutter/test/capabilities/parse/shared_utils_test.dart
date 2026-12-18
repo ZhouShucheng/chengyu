@@ -1,14 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/parse/src/models.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/audio.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/codec.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/cover.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/filename.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/naming.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/plan.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/probe.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/quality.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/third_party.dart';
+import 'package:chengyu_app/capabilities/parse/src/models.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/audio.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/codec.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/cover.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/filename.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/naming.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/plan.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/probe.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/quality.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/third_party.dart';
 
 import 'test_support.dart';
 

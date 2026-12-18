@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/core/home/home_tile.dart';
+import 'package:chengyu_app/core/home/home_tile.dart';
 
 void main() {
   test('默认磁贴按 4 列自动排布', () {

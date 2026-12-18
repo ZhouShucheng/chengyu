@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/files/app_files.dart';
-import 'package:toolbox_app/core/media/cancel.dart';
-import 'package:toolbox_app/core/media/failure.dart';
-import 'package:toolbox_app/core/media/plan.dart';
-import 'package:toolbox_app/features/media/task.dart';
-import 'package:toolbox_app/features/media/task_sink.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/core/media/cancel.dart';
+import 'package:chengyu_app/core/media/failure.dart';
+import 'package:chengyu_app/core/media/plan.dart';
+import 'package:chengyu_app/features/media/task.dart';
+import 'package:chengyu_app/features/media/task_sink.dart';
 
 import '../support/fake_ios_files.dart';
 
@@ -159,13 +159,13 @@ void main() {
       history: _MemorySink(),
       sink: _MemoryTaskSink([persisted]),
       storage: storage,
-      downloadFolder: () => '工具箱',
+      downloadFolder: () => '成屿',
     );
     await store.init();
 
     expect(
       storage.cleanedOrphans.map((entry) => entry.$1),
-      containsAll(['工具箱', '我的视频']),
+      containsAll(['成屿', '我的视频']),
     );
     expect(
       storage.cleanedOrphans.every((entry) => entry.$2.contains(persisted.id)),
@@ -235,7 +235,7 @@ void main() {
   });
 
   test('新任务记录提交时的下载目录，已提交任务不随设置变化', () async {
-    var folder = '工具箱';
+    var folder = '成屿';
     final store = MediaTaskStore(
       runner: _FakeRunner((task, cancel, update) async {}),
       history: _MemorySink(),
@@ -244,7 +244,7 @@ void main() {
     final first = store.submit(_plan('第一个'), {0});
     folder = '我的视频/抖音';
     final second = store.submit(_plan('第二个'), {0});
-    expect(first.downloadFolder, '工具箱');
+    expect(first.downloadFolder, '成屿');
     expect(second.downloadFolder, '我的视频/抖音');
     store.dispose();
   });
@@ -379,10 +379,10 @@ class _MemoryFiles implements AppFiles {
   final List<String> deletedDirs = [];
 
   @override
-  Future<String> supportDir() async => '/tmp/toolbox-test';
+  Future<String> supportDir() async => '/tmp/chengyu-test';
 
   @override
-  Future<String> downloadsDir() async => '/tmp/toolbox-test/downloads';
+  Future<String> downloadsDir() async => '/tmp/chengyu-test/downloads';
 
   @override
   Future<String?> readText(String path) async => files[path];

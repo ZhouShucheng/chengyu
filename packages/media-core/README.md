@@ -30,7 +30,7 @@
 ## 使用
 
 ```ts
-import { HttpResolver } from '@my-toolbox/media-core'
+import { HttpResolver } from '@chengyu/media-core'
 
 const resolver = new HttpResolver({
   baseUrl: 'http://127.0.0.1:8787',

@@ -1,10 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/parse/src/baidu/share.dart';
-import 'package:toolbox_app/capabilities/parse/src/baidu/url.dart';
-import 'package:toolbox_app/capabilities/parse/src/models.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/audio.dart';
+import 'package:chengyu_app/capabilities/parse/src/baidu/share.dart';
+import 'package:chengyu_app/capabilities/parse/src/baidu/url.dart';
+import 'package:chengyu_app/capabilities/parse/src/models.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/audio.dart';
 
 String _pageHtml(Object payload, {String marker = 'window.jsonData'}) =>
     '<html><script>$marker = ${jsonEncode(payload)};</script></html>';

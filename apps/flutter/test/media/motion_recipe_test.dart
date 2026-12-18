@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/ui/ui.dart';
+import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
   const light = DeepseekLightTheme();
@@ -45,7 +45,7 @@ void main() {
     final palette = ThemePalette.fromJson({
       'id': 'custom',
       'name': '自定义',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'pageEnter': {
           'effect': 'scaleFade',
@@ -98,7 +98,7 @@ void main() {
     final parent = ThemePalette.fromJson({
       'id': 'parent',
       'name': '父主题',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'pageEnter': {'effect': 'scaleFade', 'tier': 'strong'},
         'itemRemoved': {'effect': 'dissolve'},
@@ -107,7 +107,7 @@ void main() {
     final palette = ThemePalette.fromJson({
       'id': 'child',
       'name': '子主题',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'itemRemoved': {'tier': 'soft'},
       },
@@ -400,7 +400,7 @@ void main() {
     final palette = ThemePalette.fromJson({
       'id': 'whitelist',
       'name': '白名单',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'progressUpdate': {'effect': 'split', 'tier': 'strong'},
         'buttonPress': {'effect': 'shatter'},
@@ -462,7 +462,7 @@ void main() {
     final palette = ThemePalette.fromJson({
       'id': 'legacy-preset',
       'name': '旧字段',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'itemRemoved': {
           'effect': 'shatter',
@@ -499,7 +499,7 @@ void main() {
     final palette = ThemePalette.fromJson({
       'id': 'new-effects',
       'name': '新效果',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'buttonPress': {
           'effect': 'press',
@@ -532,7 +532,7 @@ void main() {
     final disabled = ThemePalette.fromJson({
       'id': 'stars-off',
       'name': '关闭星点',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'backgroundMotion': {'stars': 24},
       'motionEffects': {
         'backgroundAmbient': {'effect': 'none'},
@@ -560,7 +560,7 @@ void main() {
     final palette = ThemePalette.fromJson({
       'id': 'new-wave',
       'name': '新增效果',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'progressUpdate': {
           'effect': 'runner',
@@ -610,7 +610,7 @@ void main() {
     final blocksPalette = ThemePalette.fromJson({
       'id': 'blocks',
       'name': '分段',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'progressUpdate': {
           'effect': 'blocks',
@@ -643,7 +643,7 @@ void main() {
     final palette = ThemePalette.fromJson({
       'id': 'fx',
       'name': '特效',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'itemRemoved': {
           'effect': 'shatter',

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/core/media/plan.dart';
-import 'package:toolbox_app/features/media/media_format.dart';
+import 'package:chengyu_app/core/media/plan.dart';
+import 'package:chengyu_app/features/media/media_format.dart';
 
 void main() {
   test('下载项说明保持一行', () {

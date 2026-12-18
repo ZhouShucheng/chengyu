@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mediaPlanErrors, validateMediaPlan } from '@my-toolbox/contract'
+import { mediaPlanErrors, validateMediaPlan } from '@chengyu/contract'
 import { HttpResolver, ResolverError, type MediaPlan } from '../src/index.ts'
 
 const plan: MediaPlan = {

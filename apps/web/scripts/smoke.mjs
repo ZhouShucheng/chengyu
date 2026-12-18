@@ -751,7 +751,7 @@ page.on('pageerror', (error) => consoleErrors.push(error.message))
 try {
   await page.goto(BASE_URL, { waitUntil: 'load' })
   await page.getByRole('heading', { name: '常用小工具，打开即用' }).waitFor()
-  assert((await page.title()) === '工具箱', `首页标题异常：${await page.title()}`)
+  assert((await page.title()) === '成屿', `首页标题异常：${await page.title()}`)
   const jsonCard = page.getByRole('link', { name: /JSON 格式化/ })
   const bookmarksCard = page.getByRole('link', { name: /书签管理/ })
   assert((await jsonCard.count()) === 1, '首页没有 JSON 工具卡片')

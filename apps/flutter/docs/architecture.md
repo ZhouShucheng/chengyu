@@ -29,16 +29,16 @@ export 'merge_stub.dart'
   if (dart.library.io) 'merge_io.dart';
 ```
 
-当前 `merge_io.dart` 通过 `toolbox/ffmpeg` 通道执行 Android 原生 ffmpeg；iOS 的 AVFoundation 实现到 Phase 6 再加，`merge_stub.dart` 返回不支持。**平台判断只允许出现在能力层。**
+当前 `merge_io.dart` 通过 `chengyu/ffmpeg` 通道执行 Android 原生 ffmpeg；iOS 的 AVFoundation 实现到 Phase 6 再加，`merge_stub.dart` 返回不支持。**平台判断只允许出现在能力层。**
 
 Android 原生层按职责拆分，`MainActivity` 只保留生命周期、FlutterEngine、通道注册与 Activity / 权限回调转发：
 
 ```text
 MainActivity.kt                 # 生命周期、注册通道、转发 Activity / 权限回调
-channels/FilesChannel.kt        # toolbox/files：保存到下载、SAF 文件 / 文件夹选择、权限
-channels/NotifyChannel.kt       # toolbox/notify → DownloadService / DownloadNotifierBridge
-channels/VaultChannel.kt        # toolbox/vault → VaultStore
-channels/FfmpegChannel.kt       # toolbox/ffmpeg → nativeLibraryDir/libffmpeg.so
+channels/FilesChannel.kt        # chengyu/files：保存到下载、SAF 文件 / 文件夹选择、权限
+channels/NotifyChannel.kt       # chengyu/notify → DownloadService / DownloadNotifierBridge
+channels/VaultChannel.kt        # chengyu/vault → VaultStore
+channels/FfmpegChannel.kt       # chengyu/ffmpeg → nativeLibraryDir/libffmpeg.so
 storage/PathPolicy.kt           # 纯 JDK 路径策略：目录规范化、SAF tree ID、允许路径、MIME
 DownloadService.kt / VaultStore.kt
 ```
@@ -237,14 +237,14 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 媒体下载目录保存为存储内的相对文件夹名（默认 `chengyu`；旧默认 `工具箱` 在读取设置时迁移，旧文件不移动），展示路径由 `DownloadStorage.displayPath` 提供；设置页仅在 `supportsFolderPicker` 为 true 时显示「选择文件夹」按钮（存 `media-settings.json` 的 `downloadFolder`）
 - `prepareWorkspace(folder)` 返回工作区根目录，任务在 `<工作区>/.tbx-<taskId>/` 下载 / 合流 / 抽轨；完成后 `publish` 发布单文件、`FolderDownloadStorage.publishFolder` 把多个成品放进下载目录里的同名文件夹（Android 优先同目录改名，同名自动加 ` (1)`）
 - 每个任务记录提交时的下载文件夹，修改设置只影响之后的新任务；暂停 / 恢复沿用原文件夹和隐藏任务子目录
-- Android 平台探测不允许直写或改名失败时，回退为应用私有目录下载 + `toolbox/files` 写 `MediaStore.Downloads` 复制，再删除副本；iOS 假实现测试（`test/support/fake_ios_files.dart`）保证共享层不依赖 Android 的公共 Download、`.tbx-` 路径前缀或文件夹选择器
+- Android 平台探测不允许直写或改名失败时，回退为应用私有目录下载 + `chengyu/files` 写 `MediaStore.Downloads` 复制，再删除副本；iOS 假实现测试（`test/support/fake_ios_files.dart`）保证共享层不依赖 Android 的公共 Download、`.tbx-` 路径前缀或文件夹选择器
 - 保存失败时保留工作目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败
 - 取消任务会删除整个 `<工作目录>/<taskId>/`（`.part` / `.parts` / `.tmp` / 抽轨产物）；已经成功改名到系统「下载」的完整文件保留，不删用户可见成果
 - 暂停不删除任务目录，下次继续从 `.part` / `.tmp` 断点恢复；取消暂停任务同样立即清理目录
 - 多图结果在图块上按显示尺寸解码（`cacheWidth`），图片不会占满 image cache；任务进度也不再触发解析页整页重建
 - 抽轨 / 合流通过 `nativeLibraryDir/libffmpeg.so` 执行；B 站 DASH 无论是否勾选音频，选中的视频都会自动合入音轨（未勾选音频时临时下载后合流，不额外输出音频文件）；失败时保留独立流并记警告
 - ffmpeg 构建保留默认组件（编解码 / 滤镜 / 解析器 / 容器），只关网络与采集层
-- 通知：`toolbox/notify` → Android `DownloadService` 前台服务；进度按 2% 节流，完成 / 暂停 / 失败都有通知；单色小图标，颜色取主题强调色
+- 通知：`chengyu/notify` → Android `DownloadService` 前台服务；进度按 2% 节流，完成 / 暂停 / 失败都有通知；单色小图标，颜色取主题强调色
 - 任务落盘：`tasks.json` 只保存进行中 / 暂停任务；启动时把进行中的任务转成暂停，清理不属于任何任务的临时目录
 
 ## 8. 书签 / JSON / 主题 / 账号

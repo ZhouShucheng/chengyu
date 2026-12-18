@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { ResolverError, type SyncEnvelope } from '@my-toolbox/media-core'
+import { ResolverError, type SyncEnvelope } from '@chengyu/media-core'
 import { useAuthStore } from './auth'
 import { useBookmarksStore } from './bookmarks'
 import {

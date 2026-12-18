@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -13,10 +13,10 @@ void main() {
   late List<Map<Object?, Object?>> nativeFolderCalls;
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  const channel = MethodChannel('toolbox/files');
+  const channel = MethodChannel('chengyu/files');
 
   setUp(() {
-    temp = Directory.systemTemp.createTempSync('toolbox-direct-');
+    temp = Directory.systemTemp.createTempSync('chengyu-direct-');
     nativeCopies = 0;
     nativeArgs = [];
     nativeFolderCalls = [];
@@ -58,7 +58,7 @@ void main() {
     final files = createAppFiles();
     final access = files as DownloadStorage;
 
-    expect(await access.prepareWorkspace('工具箱'), '${temp.path}/工具箱');
+    expect(await access.prepareWorkspace('成屿'), '${temp.path}/成屿');
     expect(await access.prepareWorkspace('我的视频/抖音'), '${temp.path}/我的视频/抖音');
     expect(await access.prepareWorkspace(''), temp.path);
     expect(Directory('${temp.path}/我的视频/抖音').existsSync(), isTrue);
@@ -68,36 +68,36 @@ void main() {
     mockChannel(publicDir: temp.path);
     final files = createAppFiles();
     final access = files as DownloadStorage;
-    final work = await access.prepareWorkspace('工具箱');
+    final work = await access.prepareWorkspace('成屿');
     final source = File('$work/.tbx-t1/0-video.mp4');
     source.parent.createSync(recursive: true);
     source.writeAsStringSync('video-bytes');
 
-    final saved = await access.publish(source.path, '视频.mp4', '工具箱');
+    final saved = await access.publish(source.path, '视频.mp4', '成屿');
 
-    expect(saved, 'Download/工具箱/视频.mp4');
-    expect(File('${temp.path}/工具箱/视频.mp4').readAsStringSync(), 'video-bytes');
+    expect(saved, 'Download/成屿/视频.mp4');
+    expect(File('${temp.path}/成屿/视频.mp4').readAsStringSync(), 'video-bytes');
     expect(source.existsSync(), isFalse);
     expect(nativeCopies, 0);
   });
 
   test('同名文件已存在时自动加序号，不覆盖旧文件', () async {
     mockChannel(publicDir: temp.path);
-    File('${temp.path}/工具箱/视频.mp4')
+    File('${temp.path}/成屿/视频.mp4')
       ..parent.createSync(recursive: true)
       ..writeAsStringSync('old');
     final files = createAppFiles();
     final access = files as DownloadStorage;
-    final work = await access.prepareWorkspace('工具箱');
+    final work = await access.prepareWorkspace('成屿');
     final source = File('$work/.tbx-t1/0-video.mp4');
     source.parent.createSync(recursive: true);
     source.writeAsStringSync('new');
 
-    final saved = await access.publish(source.path, '视频.mp4', '工具箱');
+    final saved = await access.publish(source.path, '视频.mp4', '成屿');
 
-    expect(saved, 'Download/工具箱/视频 (1).mp4');
-    expect(File('${temp.path}/工具箱/视频.mp4').readAsStringSync(), 'old');
-    expect(File('${temp.path}/工具箱/视频 (1).mp4').readAsStringSync(), 'new');
+    expect(saved, 'Download/成屿/视频 (1).mp4');
+    expect(File('${temp.path}/成屿/视频.mp4').readAsStringSync(), 'old');
+    expect(File('${temp.path}/成屿/视频 (1).mp4').readAsStringSync(), 'new');
     expect(nativeCopies, 0);
   });
 
@@ -105,15 +105,15 @@ void main() {
     mockChannel(publicDir: temp.path);
     final files = createAppFiles();
     final access = files as DownloadStorage;
-    final work = await access.prepareWorkspace('工具箱');
+    final work = await access.prepareWorkspace('成屿');
     final source = File('$work/.tbx-t1/0-a.mp4');
     source.parent.createSync(recursive: true);
     source.writeAsStringSync('safe');
 
-    final saved = await access.publish(source.path, '../逃逸.mp4', '工具箱');
+    final saved = await access.publish(source.path, '../逃逸.mp4', '成屿');
 
-    expect(saved, 'Download/工具箱/逃逸.mp4');
-    expect(File('${temp.path}/工具箱/逃逸.mp4').readAsStringSync(), 'safe');
+    expect(saved, 'Download/成屿/逃逸.mp4');
+    expect(File('${temp.path}/成屿/逃逸.mp4').readAsStringSync(), 'safe');
     expect(File('${temp.path}/逃逸.mp4').existsSync(), isFalse);
   });
 
@@ -136,7 +136,7 @@ void main() {
     final files = createAppFiles();
     final access = files as DownloadStorage;
     final folders = files as FolderDownloadStorage;
-    final work = await access.prepareWorkspace('工具箱');
+    final work = await access.prepareWorkspace('成屿');
     final video = File('$work/.tbx-t1/0-video.mp4')
       ..parent.createSync(recursive: true)
       ..writeAsStringSync('video-bytes');
@@ -144,7 +144,7 @@ void main() {
       ..writeAsStringSync('image-bytes');
 
     final saved = await folders.publishFolder(
-      folder: '工具箱',
+      folder: '成屿',
       folderName: '作品',
       files: [
         FolderDownloadFile(path: video.path, fileName: '作品.mp4'),
@@ -152,13 +152,10 @@ void main() {
       ],
     );
 
-    expect(saved, 'Download/工具箱/作品');
+    expect(saved, 'Download/成屿/作品');
+    expect(File('${temp.path}/成屿/作品/作品.mp4').readAsStringSync(), 'video-bytes');
     expect(
-      File('${temp.path}/工具箱/作品/作品.mp4').readAsStringSync(),
-      'video-bytes',
-    );
-    expect(
-      File('${temp.path}/工具箱/作品/作品_封面.jpg').readAsStringSync(),
+      File('${temp.path}/成屿/作品/作品_封面.jpg').readAsStringSync(),
       'image-bytes',
     );
     expect(video.existsSync(), isFalse);
@@ -169,23 +166,20 @@ void main() {
       ..parent.createSync(recursive: true)
       ..writeAsStringSync('new');
     final second = await folders.publishFolder(
-      folder: '工具箱',
+      folder: '成屿',
       folderName: '作品',
       files: [FolderDownloadFile(path: again.path, fileName: '作品.mp4')],
     );
-    expect(second, 'Download/工具箱/作品 (1)');
-    expect(
-      File('${temp.path}/工具箱/作品/作品.mp4').readAsStringSync(),
-      'video-bytes',
-    );
-    expect(File('${temp.path}/工具箱/作品 (1)/作品.mp4').readAsStringSync(), 'new');
+    expect(second, 'Download/成屿/作品 (1)');
+    expect(File('${temp.path}/成屿/作品/作品.mp4').readAsStringSync(), 'video-bytes');
+    expect(File('${temp.path}/成屿/作品 (1)/作品.mp4').readAsStringSync(), 'new');
   });
 
   test('无法直接建文件夹时回退原生把多个成品保存到同名文件夹', () async {
     mockChannel(publicDir: null);
     final files = createAppFiles();
     final folders = files as FolderDownloadStorage;
-    final privateRoot = Directory.systemTemp.createTempSync('toolbox-private-');
+    final privateRoot = Directory.systemTemp.createTempSync('chengyu-private-');
     addTearDown(() {
       if (privateRoot.existsSync()) privateRoot.deleteSync(recursive: true);
     });
@@ -195,7 +189,7 @@ void main() {
       ..writeAsStringSync('a');
 
     final saved = await folders.publishFolder(
-      folder: '工具箱',
+      folder: '成屿',
       folderName: '作品',
       files: [
         FolderDownloadFile(path: video.path, fileName: '视频.mp4'),
@@ -203,21 +197,22 @@ void main() {
       ],
     );
 
-    expect(saved, 'Download/工具箱/作品');
+    expect(saved, 'Download/成屿/作品');
     expect(nativeFolderCalls, hasLength(1));
     final args = nativeFolderCalls.single;
-    expect(args['folder'], '工具箱');
+    expect(args['folder'], '成屿');
     expect(args['folderName'], '作品');
     final rawFiles = args['files'] as List;
     expect(rawFiles, hasLength(2));
     expect((rawFiles[0] as Map)['fileName'], '视频.mp4');
   });
 
-  test('清理任务工作目录与启动孤儿目录', () async {
+  test('清理旧默认目录的任务工作目录、启动孤儿目录与旧 .toolbox', () async {
     mockChannel(publicDir: temp.path);
     final files = createAppFiles();
     final access = files as DownloadStorage;
-    final root = '${temp.path}/工具箱';
+    final folder = legacyDefaultDownloadFolder;
+    final root = '${temp.path}/$folder';
     for (final name in ['.tbx-old', '.tbx-keep']) {
       Directory('$root/$name').createSync(recursive: true);
     }
@@ -225,12 +220,12 @@ void main() {
     final legacy = Directory('${temp.path}/.toolbox/old')
       ..createSync(recursive: true);
 
-    await access.cleanupTaskWork('工具箱', 'keep');
+    await access.cleanupTaskWork(folder, 'keep');
     expect(Directory('$root/.tbx-keep').existsSync(), isFalse);
     expect(Directory('$root/其他目录').existsSync(), isTrue);
 
     Directory('$root/.tbx-old').createSync();
-    await access.cleanupOrphans('工具箱', {'keep'});
+    await access.cleanupOrphans(folder, {'keep'});
     expect(Directory('$root/.tbx-old').existsSync(), isFalse);
     expect(Directory('$root/其他目录').existsSync(), isTrue);
     expect(legacy.parent.existsSync(), isFalse);
@@ -239,7 +234,7 @@ void main() {
   test('Android 展示路径由能力层提供，不硬编码在共享层', () async {
     final storage = createDownloadStorage();
     expect(storage.supportsFolderPicker, isTrue);
-    expect(storage.displayPath('工具箱'), 'Download/工具箱/');
+    expect(storage.displayPath('成屿'), 'Download/成屿/');
     expect(storage.displayPath(''), 'Download/');
     expect(storage.displayPath('../逃逸'), 'Download/chengyu/');
   });
@@ -260,10 +255,10 @@ void main() {
     final files = createAppFiles();
     final access = files as DownloadStorage;
 
-    expect(await access.prepareWorkspace('工具箱'), '${temp.path}/工具箱');
+    expect(await access.prepareWorkspace('成屿'), '${temp.path}/成屿');
     expect(requests, 1);
 
-    expect(await access.prepareWorkspace('工具箱'), '${temp.path}/工具箱');
+    expect(await access.prepareWorkspace('成屿'), '${temp.path}/成屿');
     expect(requests, 1);
   });
 
@@ -281,8 +276,8 @@ void main() {
     final files = createAppFiles();
     final access = files as DownloadStorage;
 
-    expect(await access.prepareWorkspace('工具箱'), isNull);
-    expect(await access.prepareWorkspace('工具箱'), isNull);
+    expect(await access.prepareWorkspace('成屿'), isNull);
+    expect(await access.prepareWorkspace('成屿'), isNull);
     expect(requests, 1);
   });
 }

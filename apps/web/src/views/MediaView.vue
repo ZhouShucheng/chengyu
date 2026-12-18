@@ -14,7 +14,7 @@ import {
   WifiOff,
   X
 } from 'lucide-vue-next'
-import { HttpResolverApi, ResolverError } from '@my-toolbox/media-core'
+import { HttpResolverApi, ResolverError } from '@chengyu/media-core'
 import DirectMediaPanel from '../components/DirectMediaPanel.vue'
 import { useResolverStore } from '../stores/resolver'
 import {
@@ -51,7 +51,7 @@ const pasteNotice = ref('')
 let toastTimer: number | undefined
 let pasteTimer: number | undefined
 
-const START_COMMAND = 'cd /root/projects/my-toolbox && pnpm start:api'
+const START_COMMAND = 'cd /root/projects/chengyu && pnpm start:api'
 
 const QUALITY_OPTIONS = [
   { value: 0, label: '最高（平台最高档）' },

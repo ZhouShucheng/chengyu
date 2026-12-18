@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/probe/probe.dart';
+import 'package:chengyu_app/capabilities/probe/probe.dart';
 
 void main() {
   test('解析 PNG 宽高', () {

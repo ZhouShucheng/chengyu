@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://my-toolbox.local/schema/media-plan.schema.json",
+  "$id": "https://chengyu.local/schema/media-plan.schema.json",
   "title": "MediaPlan",
   "description": "解析服务返回给客户端的媒体下载计划。服务端只返回地址，不转发媒体字节。",
   "type": "object",

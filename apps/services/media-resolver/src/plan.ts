@@ -1,9 +1,4 @@
-import type {
-  MediaPlan,
-  MediaPlanAsset,
-  MediaPlanFormat,
-  MediaPlanLive
-} from '@my-toolbox/media-core'
+import type { MediaPlan, MediaPlanAsset, MediaPlanFormat, MediaPlanLive } from '@chengyu/media-core'
 import type { FileNameTemplates } from './filename.ts'
 import type { MediaHost } from './host.ts'
 import { nameMediaAssets } from './naming.ts'

@@ -93,7 +93,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
       context: context,
       title: '新建主题',
       subtitle: '粘贴主题 JSON；需要 id、name、colors，mode 为「日间」或「夜间」。',
-      hint: '{"version":1,"format":"toolbox-theme",…}',
+      hint: '{"version":1,"format":"chengyu-theme",…}',
       minLines: 6,
       maxLines: 10,
       confirmLabel: '导入',

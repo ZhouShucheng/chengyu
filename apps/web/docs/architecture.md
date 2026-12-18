@@ -43,7 +43,7 @@ index.html
 - `src/tools.ts`：工具注册表，首页卡片的数据源。
 - `src/router/index.ts`：hash 路由；未知路径重定向首页。
 - `src/views/`：首页和三个工具页（JSON、书签、视频直链）。
-- `src/utils/`：JSON、书签和回收站的纯函数来自 `@my-toolbox/toolbox-core`（这里只重导出），另有直链下载；`media.ts` 只重导出 `@my-toolbox/media-core`。
+- `src/utils/`：JSON、书签和回收站的纯函数来自 `@chengyu/core`（这里只重导出），另有直链下载；`media.ts` 只重导出 `@chengyu/media-core`。
 - `src/stores/`：书签树 / 回收站、书签云同步、账号、主题、解析服务地址 / Token / 画质，以及 localStorage 持久化。
 - `src/components/`：通用弹窗 `AppDialog.vue`、直链结果 `DirectMediaPanel.vue`，以及书签页的回收站弹窗 `BookmarkTrash.vue`。
 - `src/styles/main.css`：设计变量、布局、深色模式、响应式。
@@ -71,7 +71,7 @@ index.html
   - 只处理同源 `GET`。
 - `vite.config.ts` 的 `build.manifest` 输出 `dist/manifest.json`，供 SW 读取分块清单；`public/_headers` 给固定路径设置缓存头（`sw.js` / `index.html` 不缓存，`/assets/*` 长缓存）。
 - `src/main.ts` 只在 `import.meta.env.PROD` 注册 SW，开发环境不注册。
-- 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `toolbox-v7`）。
+- 改动应用壳 URL 或缓存策略时，**必须递增 `CACHE_NAME`**（当前 `chengyu-v8`）。
 - 导航请求用 `fetch(request, { cache: 'no-store' })` 绕过 HTTP 缓存；已安装页面检测到新 Service Worker 接管后自动刷新一次，避免发布后仍运行旧 bundle。
 - 视频直链服务默认同源：线上经 Pages `_worker.js` 转发到 Render，开发时 Vite 代理到 `127.0.0.1:8787`。SW 只处理同源 `GET`，不缓存解析接口响应。以后若在同源加 API，记得在 `sw.js` 里排除。
 - 解析服务默认走同源：Pages 的 `_worker.js` 把 `/api/*`、`/health` 转发到 Render，开发时 Vite `server.proxy` 转发到 `127.0.0.1:8787`。这样账号 Cookie 是第一方，不需要跨站 CORS。

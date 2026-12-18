@@ -1,21 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/app/app_shell.dart';
-import 'package:toolbox_app/capabilities/files/app_files.dart';
-import 'package:toolbox_app/features/themes/motion_preset_controller.dart';
-import 'package:toolbox_app/features/themes/motion_clip_editor_page.dart';
-import 'package:toolbox_app/features/themes/motion_clip_page.dart';
-import 'package:toolbox_app/features/themes/motion_preset_page.dart';
-import 'package:toolbox_app/ui/ui.dart';
-import 'package:toolbox_app/core/media/cancel.dart';
-import 'package:toolbox_app/core/media/plan.dart';
-import 'package:toolbox_app/features/media/parse_history_page.dart';
-import 'package:toolbox_app/features/media/media_result_card.dart';
-import 'package:toolbox_app/features/media/media_result_skeleton.dart';
-import 'package:toolbox_app/features/media/parse_session.dart';
-import 'package:toolbox_app/features/media/task.dart';
-import 'package:toolbox_app/features/media/tasks_page.dart';
+import 'package:chengyu_app/app/app_shell.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/features/themes/motion_preset_controller.dart';
+import 'package:chengyu_app/features/themes/motion_clip_editor_page.dart';
+import 'package:chengyu_app/features/themes/motion_clip_page.dart';
+import 'package:chengyu_app/features/themes/motion_preset_page.dart';
+import 'package:chengyu_app/ui/ui.dart';
+import 'package:chengyu_app/core/media/cancel.dart';
+import 'package:chengyu_app/core/media/plan.dart';
+import 'package:chengyu_app/features/media/parse_history_page.dart';
+import 'package:chengyu_app/features/media/media_result_card.dart';
+import 'package:chengyu_app/features/media/media_result_skeleton.dart';
+import 'package:chengyu_app/features/media/parse_session.dart';
+import 'package:chengyu_app/features/media/task.dart';
+import 'package:chengyu_app/features/media/tasks_page.dart';
 
 /// Spike C 的视觉基线：390×844，1x，像素主题。
 ///

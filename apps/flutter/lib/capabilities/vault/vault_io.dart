@@ -2,13 +2,13 @@ import 'package:flutter/services.dart';
 
 import 'vault_types.dart';
 
-/// Android 原生保险库通道：`toolbox/vault`。
+/// Android 原生保险库通道：`chengyu/vault`。
 ///
 /// 原生侧用 AndroidKeyStore 保管 AES 密钥，密文写进私有 SharedPreferences。
 class IoCredentialVault implements CredentialVault {
   const IoCredentialVault();
 
-  static const _channel = MethodChannel('toolbox/vault');
+  static const _channel = MethodChannel('chengyu/vault');
 
   @override
   bool get supported => true;

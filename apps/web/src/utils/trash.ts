@@ -1,1 +1,1 @@
-export * from '@my-toolbox/toolbox-core/trash'
+export * from '@chengyu/core/trash'

@@ -215,10 +215,10 @@ if (!capabilities.downloader.background) {
 | 存储根                       | 公共 `Download/`；默认文件夹 `chengyu`                                                                                                                                          | App Documents（通过「文件」App 可见）；默认文件夹 `chengyu`                       | 无应用目录                          |
 | `supportsFolderPicker`       | `true`                                                                                                                                                                          | `false`（设置页隐藏「选择文件夹」按钮）                                           | `false`                             |
 | `displayPath(folder)`        | 根 `Download/`；默认 `Download/chengyu/`；自定义 `Download/<folder>/`                                                                                                           | 根 `「文件」App/`；默认 `「文件」App/chengyu/`                                    | 根 `/`；文件夹 `<folder>/`          |
-| `pickFolder()`               | `toolbox/files.pickDownloadFolder`；只接受 Download 内的 primary 目录，取消返回 null                                                                                            | 返回 null                                                                         | 返回 null                           |
+| `pickFolder()`               | `chengyu/files.pickDownloadFolder`；只接受 Download 内的 primary 目录，取消返回 null                                                                                            | 返回 null                                                                         | 返回 null                           |
 | `prepareWorkspace(folder)`   | 优先 `Download/<folder>`（Android 11+ FUSE；Android 10 首次申请 `WRITE_EXTERNAL_STORAGE`）；不可直写时回退 `<support>/downloads`                                                | `Documents/<folder>`（空文件夹为 Documents 根）；无权限弹窗                       | 返回 null；任务报 `DOWNLOAD_FAILED` |
 | 任务工作目录                 | `<workspace>/.tbx-<taskId>/`；旧版应用私有 `<support>/downloads/<taskId>/` 仅兼容清理                                                                                           | `<workspace>/.tbx-<taskId>/`                                                      | 无                                  |
-| `publish(...)`               | 工作区在 `Download/<folder>` 时同目录改名并自动加 ` (1)`；否则回退 `toolbox/files.saveToDownloads` 写 `MediaStore.Downloads` 并带 `RELATIVE_PATH`；返回 `Download/...` 展示路径 | 同目录改名到 `Documents/<folder>/<文件名>`，同名加 ` (1)`，返回 `「文件」App/...` | 返回源路径                          |
+| `publish(...)`               | 工作区在 `Download/<folder>` 时同目录改名并自动加 ` (1)`；否则回退 `chengyu/files.saveToDownloads` 写 `MediaStore.Downloads` 并带 `RELATIVE_PATH`；返回 `Download/...` 展示路径 | 同目录改名到 `Documents/<folder>/<文件名>`，同名加 ` (1)`，返回 `「文件」App/...` | 返回源路径                          |
 | `cleanupTaskWork`            | 删除公共目录与私有目录里的 `.tbx-<taskId>/`，并兼容删除旧私有 `<taskId>/`                                                                                                       | 删除 `Documents/<folder>/.tbx-<taskId>/`                                          | 空操作                              |
 | `cleanupOrphans`             | 清理公共目录隐藏 `.tbx-*`（仅默认文件夹时顺带删旧 `Download/.toolbox/`）与私有目录孤儿（含旧 `<taskId>/`）                                                                      | 清理 Documents 下的孤儿 `.tbx-*`                                                  | 空操作                              |
 | `TaskNotifier.openDownloads` | 打开系统「下载」界面                                                                                                                                                            | no-op                                                                             | no-op                               |
@@ -229,7 +229,7 @@ iOS 尚未实现真实存储；`test/support/fake_ios_files.dart` 用 App Docume
 
 方法名与参数键在 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量里定义；Dart 侧由 `test/capabilities/native_channel_contract_test.dart` 锁定。Swift 以后实现同名通道时按此表遵守参数名、返回值和错误码（不影响业务层）。
 
-### `toolbox/files`
+### `chengyu/files`
 
 | 方法                           | 参数                                                  | 返回                                                                                | 错误码                                      |
 | ------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------- |
@@ -241,13 +241,13 @@ iOS 尚未实现真实存储；`test/support/fake_ios_files.dart` 用 App Docume
 | `pickFiles`                    | 无                                                    | `List<Map>`：`{name, data(Base64) / error}`；取消空列表；最多 20 个、批量合计 16 MB | `BUSY`、`PICK_FAILED`、`TOO_MANY_FILES`     |
 | `takeSharedFiles`              | 无                                                    | 同 `pickFiles`；只返回并清空尚未消费的分享 `content://` URI                         | `TOO_MANY_FILES`（超过 20 个时整批拒绝）    |
 
-### `toolbox/app`
+### `chengyu/app`
 
 | 方法               | 参数 | 返回 | 备注                                                |
 | ------------------ | ---- | ---- | --------------------------------------------------- |
 | `moveToBackground` | 无   | 无   | Android `Activity.moveTaskToBack(true)`；不结束进程 |
 
-### `toolbox/notify`
+### `chengyu/notify`
 
 | 方法                | 参数                                                               | 返回 | 备注 / 错误码                     |
 | ------------------- | ------------------------------------------------------------------ | ---- | --------------------------------- |
@@ -258,7 +258,7 @@ iOS 尚未实现真实存储；`test/support/fake_ios_files.dart` 用 App Docume
 | `stop`              | 无                                                                 | 无   | 停止前台服务                      |
 | `openDownloads`     | 无                                                                 | 无   | 打开系统下载界面；iOS / Web no-op |
 
-### `toolbox/vault`
+### `chengyu/vault`
 
 | 方法      | 参数                                | 返回                  | 错误码                                    |
 | --------- | ----------------------------------- | --------------------- | ----------------------------------------- |
@@ -266,10 +266,10 @@ iOS 尚未实现真实存储；`test/support/fake_ios_files.dart` 用 App Docume
 | `save`    | `platform: String`、`value: String` | 无                    | `BAD_ARGS`、`VAULT_FAILED`                |
 | `remove`  | `platform: String`                  | 无                    | `BAD_ARGS`、`VAULT_FAILED`（Dart 侧忽略） |
 
-### `toolbox/ffmpeg`
+### `chengyu/ffmpeg`
 
 | 方法  | 参数                 | 返回                          | 错误码                                                                     |
 | ----- | -------------------- | ----------------------------- | -------------------------------------------------------------------------- |
 | `run` | `args: List<String>` | `{code: int, output: String}` | `BAD_ARGS`、`FFMPEG_FAILED`（Dart 映射为 `MergeFailure('FFMPEG_FAILED')`） |
 
-Android 实现还会在 `toolbox/ffmpeg.run` 中拒绝任何参数里指向允许路径（应用私有目录 / 公共 Download 隐藏任务目录）之外的绝对路径；新平台实现必须保留同等边界检查。
+Android 实现还会在 `chengyu/ffmpeg.run` 中拒绝任何参数里指向允许路径（应用私有目录 / 公共 Download 隐藏任务目录）之外的绝对路径；新平台实现必须保留同等边界检查。

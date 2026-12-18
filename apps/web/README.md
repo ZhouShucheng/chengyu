@@ -1,4 +1,4 @@
-# 工具箱
+# 成屿
 
 > **冻结的旧 Web**：`apps/web` 只接受发版级修复，新功能在 `apps/flutter`。本文描述的是旧 Vue 实现，只作维护参考。
 
@@ -67,7 +67,7 @@
 1. 启动服务：
 
    ```bash
-   cd /root/projects/my-toolbox
+   cd /root/projects/chengyu
    pnpm start:api
    ```
 
@@ -244,15 +244,15 @@ apps/web/
 │   │   └── settings.ts       # 主题
 │   ├── styles/
 │   ├── utils/
-│   │   ├── bookmarks.ts      # 重导出 toolbox-core
-│   │   ├── bookmark-sync.ts  # 重导出 toolbox-core
+│   │   ├── bookmarks.ts      # 重导出 @chengyu/core
+│   │   ├── bookmark-sync.ts  # 重导出 @chengyu/core
 │   │   ├── clipboard.ts      # 复制链接
 │   │   ├── direct-download.ts # 直链 Blob / ZIP / 打开链接
 │   │   ├── edge-redirect.ts  # 调 Pages 边缘函数代跟 302
-│   │   ├── json.ts           # 重导出 toolbox-core
-│   │   ├── media.ts          # 重导出 @my-toolbox/media-core
+│   │   ├── json.ts           # 重导出 @chengyu/core
+│   │   ├── media.ts          # 重导出 @chengyu/media-core
 │   │   ├── resolver-config.ts # 默认解析地址
-│   │   └── trash.ts          # 重导出 toolbox-core
+│   │   └── trash.ts          # 重导出 @chengyu/core
 │   ├── views/
 │   │   ├── BookmarksView.vue # 书签管理页
 │   │   ├── HomeView.vue      # 首页工具卡片

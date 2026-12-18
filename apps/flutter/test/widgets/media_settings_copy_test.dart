@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/capabilities/files/app_files.dart';
-import 'package:toolbox_app/capabilities/vault/vault.dart';
-import 'package:toolbox_app/features/settings/media_settings.dart';
-import 'package:toolbox_app/features/settings/media_settings_panel.dart';
-import 'package:toolbox_app/ui/ui.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/vault/vault.dart';
+import 'package:chengyu_app/features/settings/media_settings.dart';
+import 'package:chengyu_app/features/settings/media_settings_panel.dart';
+import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
   testWidgets('解析设置只在帮助里保留用法提示', (tester) async {

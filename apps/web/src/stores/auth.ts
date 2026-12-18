@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { HttpResolverApi, type AuthUser } from '@my-toolbox/media-core'
+import { HttpResolverApi, type AuthUser } from '@chengyu/media-core'
 import { useResolverStore } from './resolver'
 
 const SESSION_HINT_KEY = 'toolbox:auth-hint'

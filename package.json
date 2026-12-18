@@ -1,5 +1,5 @@
 {
-  "name": "my-toolbox",
+  "name": "chengyu",
   "private": true,
   "type": "module",
   "version": "0.1.0",
@@ -14,8 +14,8 @@
     "build": "pnpm build:web",
     "build:web": "pnpm -C apps/web build",
     "preview": "pnpm -C apps/web preview",
-    "test": "pnpm -C apps/web test && pnpm -C apps/services/media-resolver test && pnpm -C packages/media-core test && pnpm -C packages/contract test && pnpm -C packages/toolbox-core test",
-    "typecheck": "pnpm -C apps/web type-check && pnpm -C apps/services/media-resolver typecheck && pnpm -C packages/media-core typecheck && pnpm -C packages/toolbox-core typecheck",
+    "test": "pnpm -C apps/web test && pnpm -C apps/services/media-resolver test && pnpm -C packages/media-core test && pnpm -C packages/contract test && pnpm -C packages/core test",
+    "typecheck": "pnpm -C apps/web type-check && pnpm -C apps/services/media-resolver typecheck && pnpm -C packages/media-core typecheck && pnpm -C packages/core typecheck",
     "lint": "pnpm -C apps/web lint && pnpm -C apps/services/media-resolver lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

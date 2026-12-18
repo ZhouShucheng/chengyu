@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/features/themes/motion_preview_page.dart';
-import 'package:toolbox_app/ui/ui.dart';
+import 'package:chengyu_app/features/themes/motion_preview_page.dart';
+import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
   Future<void> pumpPreview(
@@ -41,7 +41,7 @@ void main() {
     final palette = ThemePalette.fromJson({
       'id': 'preview-theme',
       'name': '预览主题',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'itemRemoved': {'effect': 'shatter', 'tier': 'strong'},
       },

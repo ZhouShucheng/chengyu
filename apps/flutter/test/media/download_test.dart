@@ -3,8 +3,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/download/download_io.dart';
-import 'package:toolbox_app/capabilities/download/download_types.dart';
+import 'package:chengyu_app/capabilities/download/download_io.dart';
+import 'package:chengyu_app/capabilities/download/download_types.dart';
 
 void main() {
   late HttpServer server;

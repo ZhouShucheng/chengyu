@@ -1,1 +1,1 @@
-export * from '@my-toolbox/media-core/media'
+export * from '@chengyu/media-core/media'

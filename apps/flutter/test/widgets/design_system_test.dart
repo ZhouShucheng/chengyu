@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/ui/ui.dart';
+import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
   group('令牌化护栏', () {

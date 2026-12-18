@@ -11,6 +11,12 @@ import '../theme_color_role.dart';
 import '../theme_icons.dart';
 import '../theme_resources.dart';
 
+/// 当前主题 JSON 写出的格式标识。
+const String themeJsonFormat = 'chengyu-theme';
+
+/// 旧版本主题 JSON 的格式标识；仅保留读取兼容。
+const String legacyThemeJsonFormat = 'toolbox-theme';
+
 /// 一套主题的色板与可调参数；内置主题和安装的 `.tooltheme` 共用这一层。
 ///
 /// 主题只能改这里的值，不能执行任意样式。颜色 / 字体 / 间距 / 圆角 / 动效 /
@@ -152,7 +158,7 @@ class ThemePalette {
 
   Map<String, dynamic> toJson() => {
     'version': 1,
-    'format': 'toolbox-theme',
+    'format': themeJsonFormat,
     'id': id,
     'name': name,
     'family': family,
@@ -206,7 +212,12 @@ class ThemePalette {
   /// [base] 非空时表示 `extends`：缺失的字段全部继承基础主题。
   static ThemePalette? fromJson(Object? raw, {ThemePalette? base}) {
     if (raw is! Map) return null;
-    if (raw['format'] != null && raw['format'] != 'toolbox-theme') return null;
+    final format = raw['format'];
+    if (format != null &&
+        format != themeJsonFormat &&
+        format != legacyThemeJsonFormat) {
+      return null;
+    }
     final colors = raw['colors'];
     if (colors != null && colors is! Map) return null;
 

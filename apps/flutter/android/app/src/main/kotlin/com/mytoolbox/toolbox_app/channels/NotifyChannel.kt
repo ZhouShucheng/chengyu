@@ -10,7 +10,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/** `toolbox/notify`：下载通知、前台服务与通知权限。 */
+/** `chengyu/notify`：下载通知、前台服务与通知权限。 */
 class NotifyChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private var channel: MethodChannel? = null
 
@@ -87,7 +87,7 @@ class NotifyChannel(private val activity: Activity) : MethodChannel.MethodCallHa
     }
 
     companion object {
-        const val CHANNEL = "toolbox/notify"
+        const val CHANNEL = "chengyu/notify"
 
         const val METHOD_REQUEST_PERMISSION = "requestPermission"
         const val METHOD_START = "start"

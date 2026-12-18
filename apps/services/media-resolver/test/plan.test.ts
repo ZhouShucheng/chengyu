@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mediaPlanErrors, validateMediaPlan } from '@my-toolbox/contract'
+import { mediaPlanErrors, validateMediaPlan } from '@chengyu/contract'
 import { config } from '../src/config.ts'
 import { DEFAULT_FILE_NAME_TEMPLATES } from '../src/filename.ts'
 import { nodeHost } from '../src/host-node.ts'

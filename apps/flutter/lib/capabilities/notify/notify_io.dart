@@ -2,13 +2,13 @@ import 'package:flutter/services.dart';
 
 import 'notify_types.dart';
 
-/// Android 原生通知通道：`toolbox/notify`。
+/// Android 原生通知通道：`chengyu/notify`。
 ///
 /// 原生侧维护单条下载通知和一个前台服务；队列并发为 1，所以只用一个通知 id。
 class IoTaskNotifier implements TaskNotifier {
   const IoTaskNotifier();
 
-  static const _channel = MethodChannel('toolbox/notify');
+  static const _channel = MethodChannel('chengyu/notify');
 
   /// 原生侧按 Java `Int` 读取；ARGB 可能超过 0x7FFFFFFF，这里转成有符号 32 位。
   static int? _signed(int? color) => color?.toSigned(32);

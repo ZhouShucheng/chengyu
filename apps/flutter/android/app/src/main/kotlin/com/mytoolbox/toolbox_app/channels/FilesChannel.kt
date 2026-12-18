@@ -22,7 +22,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * `toolbox/files`：写入系统「下载」、系统文件选择器、Download 内文件夹选择。
+ * `chengyu/files`：写入系统「下载」、系统文件选择器、Download 内文件夹选择。
  * 需要 Activity 结果的回调由 [onActivityResult] / [onRequestPermissionsResult] 转发进来。
  */
 class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
@@ -579,7 +579,7 @@ class FilesChannel(private val activity: Activity) : MethodChannel.MethodCallHan
     }
 
     companion object {
-        const val CHANNEL = "toolbox/files"
+        const val CHANNEL = "chengyu/files"
 
         const val METHOD_PUBLIC_DOWNLOADS_DIR = "publicDownloadsDir"
         const val METHOD_REQUEST_PUBLIC_DOWNLOADS_ACCESS = "requestPublicDownloadsAccess"

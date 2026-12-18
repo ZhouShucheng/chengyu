@@ -8,7 +8,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/** `toolbox/vault`：Android Keystore 加密保存平台凭据。 */
+/** `chengyu/vault`：Android Keystore 加密保存平台凭据。 */
 class VaultChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private val context = activity.applicationContext
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -78,7 +78,7 @@ class VaultChannel(private val activity: Activity) : MethodChannel.MethodCallHan
     }
 
     companion object {
-        const val CHANNEL = "toolbox/vault"
+        const val CHANNEL = "chengyu/vault"
 
         const val METHOD_LOAD_ALL = "loadAll"
         const val METHOD_SAVE = "save"

@@ -2,11 +2,11 @@ import 'package:flutter/services.dart';
 
 import 'merge_types.dart';
 
-/// 通过 `toolbox/ffmpeg` 通道执行 nativeLibraryDir 里的 ffmpeg。
+/// 通过 `chengyu/ffmpeg` 通道执行 nativeLibraryDir 里的 ffmpeg。
 class IoMediaMerger implements MediaMerger {
   const IoMediaMerger();
 
-  static const _channel = MethodChannel('toolbox/ffmpeg');
+  static const _channel = MethodChannel('chengyu/ffmpeg');
 
   @override
   bool get supported => true;

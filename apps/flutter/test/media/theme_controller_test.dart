@@ -6,14 +6,14 @@ import 'package:archive/archive.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/files/app_files.dart';
-import 'package:toolbox_app/ui/motion/effects/motion_effect_kind.dart';
-import 'package:toolbox_app/ui/motion/events/motion_event.dart';
-import 'package:toolbox_app/ui/theme/color_overrides.dart';
-import 'package:toolbox_app/ui/theme/theme_color_role.dart';
-import 'package:toolbox_app/ui/theme/themes/palette_theme.dart';
-import 'package:toolbox_app/ui/theme/themes/registry.dart';
-import 'package:toolbox_app/features/themes/theme_controller.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/ui/motion/effects/motion_effect_kind.dart';
+import 'package:chengyu_app/ui/motion/events/motion_event.dart';
+import 'package:chengyu_app/ui/theme/color_overrides.dart';
+import 'package:chengyu_app/ui/theme/theme_color_role.dart';
+import 'package:chengyu_app/ui/theme/themes/palette_theme.dart';
+import 'package:chengyu_app/ui/theme/themes/registry.dart';
+import 'package:chengyu_app/features/themes/theme_controller.dart';
 
 void main() {
   test('默认跟随系统：日间解析为浅色，夜间解析为深色', () async {
@@ -274,7 +274,7 @@ void main() {
       ) as Map;
       expect(json['id'], theme.id);
       expect(json['name'], theme.name);
-      expect(json['format'], 'toolbox-theme');
+      expect(json['format'], 'chengyu-theme');
       expect(json['colors'], isA<Map>());
       expect((json['motionEffects'] as Map).isNotEmpty, isTrue);
     }
@@ -328,6 +328,31 @@ void main() {
 
     final bad = await controller.installJson('{"id":"x"}');
     expect(bad.success, isFalse);
+    controller.dispose();
+  });
+
+  test('兼容导入旧 toolbox-theme 格式并统一改写为 chengyu-theme', () async {
+    final files = _MemoryFiles();
+    final controller = ThemeController(files: files);
+    await controller.init();
+    final legacy = {
+      ..._paletteJson,
+      'format': 'toolbox-theme',
+      'id': 'legacy-format',
+      'name': '旧格式主题',
+    };
+    final result = await controller.installJson(jsonEncode(legacy));
+    expect(result.success, isTrue, reason: result.message);
+    expect(controller.currentId, 'legacy-format');
+
+    final stored =
+        files.byteFiles['/tmp/themes/themes/legacy-format.tooltheme'];
+    expect(stored, isNotNull);
+    final archive = ZipDecoder().decodeBytes(stored!);
+    final storedJson = jsonDecode(
+      utf8.decode(archive.files.first.content as List<int>),
+    ) as Map;
+    expect(storedJson['format'], 'chengyu-theme');
     controller.dispose();
   });
 
@@ -402,7 +427,7 @@ void main() {
     await controller.init();
     final result = await controller.installJson(
       jsonEncode({
-        'format': 'toolbox-theme',
+        'format': 'chengyu-theme',
         'id': 'child',
         'name': '子主题',
         'extends': 'light',
@@ -422,7 +447,7 @@ void main() {
     await controller.init();
     final result = await controller.installJson(
       jsonEncode({
-        'format': 'toolbox-theme',
+        'format': 'chengyu-theme',
         'id': 'tweak',
         'name': '微调',
         'extends': 'dark',
@@ -458,7 +483,7 @@ void main() {
     await controller.init();
     final result = await controller.installJson(
       jsonEncode({
-        'format': 'toolbox-theme',
+        'format': 'chengyu-theme',
         'id': 'starfield',
         'name': '星空',
         'extends': 'dark',
@@ -499,7 +524,7 @@ void main() {
     await controller.init();
     await controller.installJson(
       jsonEncode({
-        'format': 'toolbox-theme',
+        'format': 'chengyu-theme',
         'id': 'static',
         'name': '静态',
         'extends': 'dark',
@@ -522,7 +547,7 @@ void main() {
     final zip = _zip({
       'theme.json': utf8.encode(
         jsonEncode({
-          'format': 'toolbox-theme',
+          'format': 'chengyu-theme',
           'id': 'resource-theme',
           'name': '资源主题',
           'extends': 'light',
@@ -566,7 +591,7 @@ void main() {
       _zip({
         'theme.json': utf8.encode(
           jsonEncode({
-            'format': 'toolbox-theme',
+            'format': 'chengyu-theme',
             'id': 'svg-theme',
             'name': 'SVG 主题',
             'extends': 'light',
@@ -612,7 +637,7 @@ void main() {
         _zip({
           'theme.json': utf8.encode(
             jsonEncode({
-              'format': 'toolbox-theme',
+              'format': 'chengyu-theme',
               'id': 'bad-svg',
               'name': '坏 SVG',
               'extends': 'light',
@@ -650,7 +675,7 @@ void main() {
       _zip({
         'theme.json': utf8.encode(
           jsonEncode({
-            'format': 'toolbox-theme',
+            'format': 'chengyu-theme',
             'id': 'svg-art',
             'name': 'SVG 背景',
             'extends': 'dark',
@@ -696,7 +721,7 @@ void main() {
         _zip({
           'theme.json': utf8.encode(
             jsonEncode({
-              'format': 'toolbox-theme',
+              'format': 'chengyu-theme',
               'id': 'bad-art',
               'name': '坏背景',
               'extends': 'dark',
@@ -723,7 +748,7 @@ void main() {
       _zip({
         'theme.json': utf8.encode(
           jsonEncode({
-            'format': 'toolbox-theme',
+            'format': 'chengyu-theme',
             'id': 'export-theme',
             'name': '导出资源',
             'extends': 'light',
@@ -1320,7 +1345,7 @@ const _colors = {
 
 const _paletteJson = {
   'version': 1,
-  'format': 'toolbox-theme',
+  'format': 'chengyu-theme',
   'id': 'test-theme',
   'name': '测试主题',
   'mode': '夜间',

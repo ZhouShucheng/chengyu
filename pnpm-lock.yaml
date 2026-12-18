@@ -38,14 +38,14 @@ importers:
       '@libsql/client':
         specifier: ^0.18.0
         version: 0.18.0
-      '@my-toolbox/media-core':
+      '@chengyu/media-core':
         specifier: workspace:*
         version: link:../../../packages/media-core
       fastify:
         specifier: ^5.2.0
         version: 5.12.8
     devDependencies:
-      '@my-toolbox/contract':
+      '@chengyu/contract':
         specifier: workspace:*
         version: link:../../../packages/contract
       esbuild:
@@ -54,12 +54,12 @@ importers:
 
   apps/web:
     dependencies:
-      '@my-toolbox/media-core':
+      '@chengyu/media-core':
         specifier: workspace:*
         version: link:../../packages/media-core
-      '@my-toolbox/toolbox-core':
+      '@chengyu/core':
         specifier: workspace:*
-        version: link:../../packages/toolbox-core
+        version: link:../../packages/core
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
@@ -121,14 +121,14 @@ importers:
 
   packages/media-core:
     devDependencies:
-      '@my-toolbox/contract':
+      '@chengyu/contract':
         specifier: workspace:*
         version: link:../contract
       typescript:
         specifier: ~5.8.3
         version: 5.8.3
 
-  packages/toolbox-core:
+  packages/core:
     devDependencies:
       typescript:
         specifier: ~5.8.3

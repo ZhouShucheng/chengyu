@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/ui/ui.dart';
+import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
   Future<BuildContext> pumpHost(
@@ -40,7 +40,7 @@ void main() {
     final palette = ThemePalette.fromJson({
       'id': 'custom',
       'name': '自定义',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'pageEnter': {'duration': 420},
         'pageExit': {'duration': 90},
@@ -154,7 +154,7 @@ void main() {
     final palette = ThemePalette.fromJson({
       'id': 'sheet',
       'name': '动作表',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'sheetOpen': {'duration': 360},
         'sheetClose': {'duration': 80},
@@ -263,7 +263,7 @@ void main() {
     final palette = ThemePalette.fromJson({
       'id': 'progress',
       'name': '进度',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'progressUpdate': {'duration': 400},
       },
@@ -349,7 +349,7 @@ void main() {
     final palette = ThemePalette.fromJson({
       'id': 'press',
       'name': '按压',
-      'format': 'toolbox-theme',
+      'format': 'chengyu-theme',
       'motionEffects': {
         'buttonPress': {'effect': 'press', 'tier': 'strong'},
       },
@@ -496,7 +496,7 @@ void main() {
       final palette = ThemePalette.fromJson({
         'id': 'ambient-${entry.key.key}',
         'name': '环境',
-        'format': 'toolbox-theme',
+        'format': 'chengyu-theme',
         'backgroundMotion': {
           'stars': 24,
           'colors': ['#FFFFFF', '#5CF8FF'],

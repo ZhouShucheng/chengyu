@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/core/home/home_tile.dart';
-import 'package:toolbox_app/ui/ui.dart';
+import 'package:chengyu_app/core/home/home_tile.dart';
+import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
   test('默认首页 token 与形状集合', () {

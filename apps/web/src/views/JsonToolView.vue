@@ -39,7 +39,7 @@ const OPTIONS_KEY = 'json-toolbox:json-options'
 const MAX_DRAFT = 512 * 1024
 
 const SAMPLE = `{
-  "name": "JSON 工具箱",
+  "name": "成屿",
   "version": "0.1.0",
   "private": true,
   "features": ["格式化", "压缩", "校验"],

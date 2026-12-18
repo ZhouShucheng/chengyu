@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/core/media/cancel.dart';
-import 'package:toolbox_app/features/media/parse_session.dart';
-import 'package:toolbox_app/features/media/task.dart';
+import 'package:chengyu_app/core/media/cancel.dart';
+import 'package:chengyu_app/features/media/parse_session.dart';
+import 'package:chengyu_app/features/media/task.dart';
 
 void main() {
   test('解析历史每页 50 条并支持加载更多、去重置顶与清空', () async {

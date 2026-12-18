@@ -88,7 +88,7 @@ await build({
   bundle: true,
   platform: 'neutral',
   format: 'iife',
-  globalName: 'ToolboxParse',
+  globalName: 'ChengyuParse',
   target: 'es2022',
   outfile: iifeFile,
   logLevel: 'silent'
@@ -146,12 +146,12 @@ const sample = {
     }
   ]
 }
-const named = sandbox.ToolboxParse.nameMediaAssets(
+const named = sandbox.ChengyuParse.nameMediaAssets(
   sample,
-  sandbox.ToolboxParse.DEFAULT_FILE_NAME_TEMPLATES
+  sandbox.ChengyuParse.DEFAULT_FILE_NAME_TEMPLATES
 )
 assert.ok(named.names.get(0))
-const coverName = sandbox.ToolboxParse.nameCoverFileName(sample)
+const coverName = sandbox.ChengyuParse.nameCoverFileName(sample)
 assert.ok(coverName?.endsWith('_封面.jpg'))
 
 console.log(

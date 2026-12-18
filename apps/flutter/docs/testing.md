@@ -12,7 +12,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 467 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
+当前 `flutter test` 共 468 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
 
 ## 2. Golden 基线
 
@@ -50,7 +50,7 @@
 - JSON：格式化 / 压缩 / 键排序 / 行列号 / 未闭合 / 非法转义 / Unicode / 数字校验
 - 主题：切换持久化、导出再导入、内置 id 冲突改为自定义、删除、损坏状态回退；
   日间 / 夜间主题默认浅色 / 深色、修改后按跟随系统与固定日 / 夜模式和明暗解析、无效绑定回落、删除绑定主题清理、旧状态缺省默认；
-  自定义主题按一个主题一个 `.tooltheme` 文件落盘与导入恢复、旧 v7 内嵌 custom 自动迁移、
+  自定义主题按一个主题一个 `.tooltheme` 文件落盘与导入恢复、旧 v7 内嵌 custom 自动迁移、旧 `toolbox-theme` 格式兼容读取并统一写为 `chengyu-theme`、
   仓库 `themes/` 下内置主题包文件可独立导入；
   `extends` 局部覆盖、`metrics` / `radii` / `motion` / `motionEffects` / `backgroundMotion` / `icons` / `iconTint` 覆盖、
   主题包资源（图标 / 背景 / 预览，位图与 SVG）导入、导出与重启恢复；
@@ -72,7 +72,7 @@
 - `media_format` 单测覆盖一行式下载项、图文音频项、封面复用图片尺寸 / 大小、DASH 默认只勾选视频（音频是额外下载项）、同名文件夹阈值；`test/widgets/media_result_card_test.dart` 覆盖封面点按放大预览并从弹窗下载、图文图片长按放大预览且不切换勾选
 - `PixelButton` 单测覆盖禁用态（无回调时变暗）
 - `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；同名文件夹的直写移动、重名加序号与原生回退有单测覆盖；`createZip` 作为通用归档工具保留单测
-- 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `toolbox/files`（含 `pickFiles` / `takeSharedFiles` 返回结构与 `TOO_MANY_FILES` 映射）/ `toolbox/notify` / `toolbox/app`（`moveToBackground`）/ `toolbox/vault` / `toolbox/ffmpeg` 的方法名、参数键与错误映射，对应 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移
+- 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `chengyu/files`（含 `pickFiles` / `takeSharedFiles` 返回结构与 `TOO_MANY_FILES` 映射）/ `chengyu/notify` / `chengyu/app`（`moveToBackground`）/ `chengyu/vault` / `chengyu/ffmpeg` 的方法名、参数键与错误映射，对应 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移
 - Android 原生纯逻辑：`android/app/src/test/kotlin/.../storage/PathPolicyTest.kt` 覆盖相对目录规范化与 `..` 拒绝、`.tbx-` 公共任务目录判定、允许路径策略、SAF authority + tree documentId 解析（不依赖 Android `Uri`）、MIME 映射；`MainActivity` 只做生命周期与回调转发，通道与策略拆在 `channels/`、`storage/`
 - 单测只用固定 HTML / JSON 样本
 - 解析器：`test/capabilities/parse/` 覆盖共享的模板 / 命名 / 计划映射 / 画质 / 编码 / 封面 / 直链探测 / 第三方回退，`DartParseEngine` 固定样本与错误码，抖音 / 快手 / B 站 / 百度 / 微博 URL、分享页 / 状态接口 / 组件接口、实况签名、DASH 选流、buvid 412 重试、B 站渐进式 `durl.size` 与 DASH `timelength × bandwidth` 文件体积、百度视频清晰度与竖屏分辨率 / 动态与资讯图文无水印原图 / 直链探测、微博视频清晰度与抽轨 / 图文最大原图 / Referer 请求头 / 短链展开，以及五平台完整解析链路
@@ -125,12 +125,12 @@ Web 超预算仍视为问题：先砍功能，不靠加包解决。
 - 主题：导入 `.tooltheme` → 覆盖 → 导出 → 删除；像素深 / 浅切换
 - 账号：登录、书签同步、冲突方向、Cookie 上传 / 拉取
 - 原生通道回归：
-  - `toolbox/files`：SAF 文件夹选择器选 Download 内目录 / 选 Download 外目录 / 取消；文件选择器选 JSON / HTML / 主题包，书签支持一次多选多个 HTML；取消返回空；其他 App 分享 HTML 到成屿可消费一次
+  - `chengyu/files`：SAF 文件夹选择器选 Download 内目录 / 选 Download 外目录 / 取消；文件选择器选 JSON / HTML / 主题包，书签支持一次多选多个 HTML；取消返回空；其他 App 分享 HTML 到成屿可消费一次
   - 存储：Android 10 首次下载权限弹窗（允许 / 拒绝各一次）、legacy 模式写入、Android 11+ FUSE 直写并在同目录把 `.tbx-<taskId>/` 成品改名发布、MediaStore 带子目录回退复制、启动清理孤儿 `.tbx-` 目录
-  - `toolbox/notify`：通知权限、后台上传通知进度、完成 / 失败通知、点开系统「下载」、停止前台服务
-  - `toolbox/app`：Android 根页面首次系统返回提示、第二次回到桌面且进程与页面状态保留
-  - `toolbox/vault`：保存平台 Cookie → 杀进程重开仍可读取 → 删除；卸载 / 清除数据后按空处理
-  - `toolbox/ffmpeg`：设置页自检 `-version`、DASH 合流、无损抽轨、越界路径被拒绝
+  - `chengyu/notify`：通知权限、后台上传通知进度、完成 / 失败通知、点开系统「下载」、停止前台服务
+  - `chengyu/app`：Android 根页面首次系统返回提示、第二次回到桌面且进程与页面状态保留
+  - `chengyu/vault`：保存平台 Cookie → 杀进程重开仍可读取 → 删除；卸载 / 清除数据后按空处理
+  - `chengyu/ffmpeg`：设置页自检 `-version`、DASH 合流、无损抽轨、越界路径被拒绝
 
 ## 7. 文档
 

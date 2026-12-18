@@ -1,6 +1,6 @@
 /// JSON 工具纯函数：本地校验、格式化、压缩与键排序。
 ///
-/// 语义对齐 `packages/toolbox-core/src/json.ts`；错误行列号来自自己的扫描器，
+/// 语义对齐 `packages/core/src/json.ts`；错误行列号来自自己的扫描器，
 /// 不依赖不同平台 JSON 实现的报错格式。
 library;
 

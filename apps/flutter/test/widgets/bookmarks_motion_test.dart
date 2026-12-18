@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/capabilities/files/app_files.dart';
-import 'package:toolbox_app/core/bookmarks/bookmarks.dart';
-import 'package:toolbox_app/features/bookmarks/bookmark_store.dart';
-import 'package:toolbox_app/features/bookmarks/bookmarks_page.dart';
-import 'package:toolbox_app/ui/ui.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/core/bookmarks/bookmarks.dart';
+import 'package:chengyu_app/features/bookmarks/bookmark_store.dart';
+import 'package:chengyu_app/features/bookmarks/bookmarks_page.dart';
+import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
   testWidgets('书签加入按 itemAdded 入场，删除按 itemRemoved 退场', (tester) async {

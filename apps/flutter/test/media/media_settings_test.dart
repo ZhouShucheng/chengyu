@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/files/app_files.dart';
-import 'package:toolbox_app/capabilities/vault/vault.dart';
-import 'package:toolbox_app/features/settings/media_settings.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/vault/vault.dart';
+import 'package:chengyu_app/features/settings/media_settings.dart';
 
 void main() {
   test('设置 JSON 只保存非敏感字段，Cookie 进保险库', () async {

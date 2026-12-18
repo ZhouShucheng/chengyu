@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/app/app_shell.dart';
-import 'package:toolbox_app/capabilities/files/app_files.dart';
-import 'package:toolbox_app/capabilities/system/system_navigation.dart';
-import 'package:toolbox_app/features/bookmarks/bookmark_store.dart';
-import 'package:toolbox_app/ui/ui.dart';
+import 'package:chengyu_app/app/app_shell.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/system/system_navigation.dart';
+import 'package:chengyu_app/features/bookmarks/bookmark_store.dart';
+import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
   const confirmText = '再返回一次回到桌面';

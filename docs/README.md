@@ -35,7 +35,7 @@
 - [`packages/AGENTS.md`](../packages/AGENTS.md)：共享包边界与命令
 - [`packages/contract/README.md`](../packages/contract/README.md)：`MediaPlan` 契约
 - [`packages/media-core/README.md`](../packages/media-core/README.md)：TypeScript 共享核心（Dart 语义参考）
-- [`packages/toolbox-core/README.md`](../packages/toolbox-core/README.md)：书签 / 回收站 / JSON 纯函数
+- [`packages/core/README.md`](../packages/core/README.md)：书签 / 回收站 / JSON 纯函数
 
 ## 跨目录专题
 

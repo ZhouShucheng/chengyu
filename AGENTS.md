@@ -10,7 +10,7 @@
 | `apps/services` | 解析服务集合；当前 `media-resolver`（Node / TypeScript，端口 8787） | [`apps/services/AGENTS.md`](apps/services/AGENTS.md)、[`media-resolver/AGENTS.md`](apps/services/media-resolver/AGENTS.md) |
 | `apps/web`      | 冻结的旧 Web PWA（Vue 3）；只做直链 + JSON / 书签，只接受发版级修复 | [`apps/web/AGENTS.md`](apps/web/AGENTS.md)                                                                                 |
 | `apps/ios`      | 归档占位，不在这里开发；iOS 由 Flutter Phase 6 交付                 | [`apps/ios/AGENTS.md`](apps/ios/AGENTS.md)                                                                                 |
-| `packages`      | 共享契约与纯函数：`contract` / `media-core` / `toolbox-core`        | [`packages/AGENTS.md`](packages/AGENTS.md)                                                                                 |
+| `packages`      | 共享契约与纯函数：`contract` / `media-core` / `core`                | [`packages/AGENTS.md`](packages/AGENTS.md)                                                                                 |
 | `docs`          | 文档索引、长期路线图、账号与同步等跨目录专题                        | [`docs/README.md`](docs/README.md)                                                                                         |
 
 - 总览与快速开始见 [`README.md`](README.md)；Flutter 阶段计划见 [`apps/flutter/docs/plan.md`](apps/flutter/docs/plan.md)。

@@ -1,13 +1,13 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/parse/src/douyin/direct.dart';
-import 'package:toolbox_app/capabilities/parse/src/douyin/format.dart';
-import 'package:toolbox_app/capabilities/parse/src/douyin/live.dart';
-import 'package:toolbox_app/capabilities/parse/src/douyin/share.dart';
-import 'package:toolbox_app/capabilities/parse/src/douyin/url.dart';
-import 'package:toolbox_app/capabilities/parse/src/models.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/audio.dart';
+import 'package:chengyu_app/capabilities/parse/src/douyin/direct.dart';
+import 'package:chengyu_app/capabilities/parse/src/douyin/format.dart';
+import 'package:chengyu_app/capabilities/parse/src/douyin/live.dart';
+import 'package:chengyu_app/capabilities/parse/src/douyin/share.dart';
+import 'package:chengyu_app/capabilities/parse/src/douyin/url.dart';
+import 'package:chengyu_app/capabilities/parse/src/models.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/audio.dart';
 
 import 'test_support.dart';
 

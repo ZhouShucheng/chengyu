@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/parse/src/models.dart';
-import 'package:toolbox_app/capabilities/parse/src/shared/audio.dart';
-import 'package:toolbox_app/capabilities/parse/src/weibo/share.dart';
-import 'package:toolbox_app/capabilities/parse/src/weibo/url.dart';
+import 'package:chengyu_app/capabilities/parse/src/models.dart';
+import 'package:chengyu_app/capabilities/parse/src/shared/audio.dart';
+import 'package:chengyu_app/capabilities/parse/src/weibo/share.dart';
+import 'package:chengyu_app/capabilities/parse/src/weibo/url.dart';
 
 Map<String, dynamic> _statusVideoPayload() => {
   'id': '5373174806220044',

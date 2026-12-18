@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/parse/src/bilibili/api.dart';
-import 'package:toolbox_app/capabilities/parse/src/bilibili/direct.dart';
-import 'package:toolbox_app/capabilities/parse/src/bilibili/resolve.dart';
-import 'package:toolbox_app/capabilities/parse/src/bilibili/url.dart';
+import 'package:chengyu_app/capabilities/parse/src/bilibili/api.dart';
+import 'package:chengyu_app/capabilities/parse/src/bilibili/direct.dart';
+import 'package:chengyu_app/capabilities/parse/src/bilibili/resolve.dart';
+import 'package:chengyu_app/capabilities/parse/src/bilibili/url.dart';
 
 DashStream _stream({
   int id = 1,

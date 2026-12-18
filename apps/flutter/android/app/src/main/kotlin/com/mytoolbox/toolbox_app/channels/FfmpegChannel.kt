@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
 import java.util.Timer
 import java.util.TimerTask
 
-/** `toolbox/ffmpeg`：执行 nativeLibraryDir 里的 ffmpeg（合流 / 抽轨 / 版本检查）。 */
+/** `chengyu/ffmpeg`：执行 nativeLibraryDir 里的 ffmpeg（合流 / 抽轨 / 版本检查）。 */
 class FfmpegChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private val context = activity.applicationContext
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -117,7 +117,7 @@ class FfmpegChannel(private val activity: Activity) : MethodChannel.MethodCallHa
     }
 
     companion object {
-        const val CHANNEL = "toolbox/ffmpeg"
+        const val CHANNEL = "chengyu/ffmpeg"
 
         const val METHOD_RUN = "run"
         const val ARG_ARGS = "args"

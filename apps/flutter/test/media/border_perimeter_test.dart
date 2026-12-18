@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/ui/motion/effects/border_perimeter.dart';
+import 'package:chengyu_app/ui/motion/effects/border_perimeter.dart';
 
 void main() {
   test('圆角矩形周长按直边与四段圆角弧计算并闭合', () {

@@ -15,7 +15,7 @@ import 'binary_files.dart';
 /// 根目录，下载、合流、打包都直接写公共下载目录里的隐藏任务子目录
 /// `.tbx-<taskId>/`；完成时同目录改名到下载目录，不再先落应用私有目录再复制。
 /// 环境不允许直写时自动回退到应用私有目录 + MediaStore 复制。
-const MethodChannel _channel = MethodChannel('toolbox/files');
+const MethodChannel _channel = MethodChannel('chengyu/files');
 
 class IoAppFiles
     implements

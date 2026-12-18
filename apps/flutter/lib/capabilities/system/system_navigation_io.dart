@@ -4,11 +4,11 @@ import 'package:flutter/services.dart';
 
 import 'system_navigation_types.dart';
 
-/// Android 原生通道：`toolbox/app` 把任务切到后台回到桌面。
+/// Android 原生通道：`chengyu/app` 把任务切到后台回到桌面。
 class IoSystemNavigation implements SystemNavigation {
   const IoSystemNavigation();
 
-  static const _channel = MethodChannel('toolbox/app');
+  static const _channel = MethodChannel('chengyu/app');
 
   @override
   bool get supportsDoubleBackToHome => Platform.isAndroid;

@@ -1,13 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/features/themes/theme_ai_prompt.dart';
-import 'package:toolbox_app/ui/motion/effects/motion_effect_kind.dart';
-import 'package:toolbox_app/ui/motion/events/motion_event.dart';
+import 'package:chengyu_app/features/themes/theme_ai_prompt.dart';
+import 'package:chengyu_app/ui/motion/effects/motion_effect_kind.dart';
+import 'package:chengyu_app/ui/motion/events/motion_event.dart';
 
 void main() {
   test('AI 主题提示词包含样式约束、必填颜色与完整动画白名单', () {
     final prompt = buildThemeAiPrompt();
     for (final token in const [
-      'toolbox-theme',
+      'chengyu-theme',
       '你是「成屿」App 的主题设计师',
       '```json',
       'FusionPixel',

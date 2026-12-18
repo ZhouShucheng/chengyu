@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/capabilities/files/app_files.dart';
-import 'package:toolbox_app/features/themes/motion_preset_controller.dart';
-import 'package:toolbox_app/features/themes/motion_preset_page.dart';
-import 'package:toolbox_app/ui/ui.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/features/themes/motion_preset_controller.dart';
+import 'package:chengyu_app/features/themes/motion_preset_page.dart';
+import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
   Finder headerAction(String label) => find.byWidgetPredicate(

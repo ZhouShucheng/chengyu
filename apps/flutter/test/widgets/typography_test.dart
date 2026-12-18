@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/ui/theme/color_overrides.dart';
-import 'package:toolbox_app/ui/theme/themes/palette_theme.dart';
-import 'package:toolbox_app/ui/theme/themes/registry.dart';
+import 'package:chengyu_app/ui/theme/color_overrides.dart';
+import 'package:chengyu_app/ui/theme/themes/palette_theme.dart';
+import 'package:chengyu_app/ui/theme/themes/registry.dart';
 
 void main() {
   const palettes = [

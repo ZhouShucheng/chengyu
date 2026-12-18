@@ -1,4 +1,4 @@
-import { DEFAULT_BASE_URL, normalizeBaseUrl } from '@my-toolbox/media-core/media'
+import { DEFAULT_BASE_URL, normalizeBaseUrl } from '@chengyu/media-core/media'
 
 /**
  * 默认走同源：线上由 Cloudflare Worker 把 /api/* 转发到解析服务，

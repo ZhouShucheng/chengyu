@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/files/app_files.dart';
-import 'package:toolbox_app/features/themes/motion_preset_controller.dart';
-import 'package:toolbox_app/features/themes/theme_controller.dart';
-import 'package:toolbox_app/ui/ui.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/features/themes/motion_preset_controller.dart';
+import 'package:chengyu_app/features/themes/theme_controller.dart';
+import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
   const theme = DeepseekLightTheme();
@@ -483,7 +483,7 @@ void main() {
 
 const _testThemeJson = {
   'version': 1,
-  'format': 'toolbox-theme',
+  'format': 'chengyu-theme',
   'id': 'test-theme',
   'name': '测试主题',
   'mode': '夜间',

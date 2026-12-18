@@ -33,7 +33,7 @@ String buildThemeAiPrompt() {
 
 【输出格式与必填字段】
 - 只生成 JSON，不要生成 Dart 代码或主题包文件；JSON 必须是合法对象，不要注释、不要尾逗号。
-- 顶层必须显式写出：version（固定 1）、format（固定 "toolbox-theme"）、id、"name"、mode（只能是 "日间" 或 "夜间"）、family、fontScale、flat、radius、border、shadow、cell、colors。
+- 顶层必须显式写出：version（固定 1）、format（固定 "chengyu-theme"）、id、"name"、mode（只能是 "日间" 或 "夜间"）、family、fontScale、flat、radius、border、shadow、cell、colors。
 - id 使用小写英文、数字和连字符；不要使用 light、dark、pixel-dark、pixel-light、svg-test。
 - 不要写 extends、font、background、preview、iconFiles；这是不依赖外部资源的纯 JSON 主题。
 - 严禁省略 family、flat 和 fontScale：App 未写 family 时默认像素字体 FusionPixel，未写 flat 时默认 false 会保留棋盘格和硬投影。

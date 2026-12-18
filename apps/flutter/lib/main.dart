@@ -14,17 +14,17 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   // 边到边：状态栏 / 导航栏透明，图标明暗由各主题的 AnnotatedRegion 决定。
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
-  runApp(const ToolboxApp());
+  runApp(const ChengyuApp());
 }
 
-class ToolboxApp extends StatefulWidget {
-  const ToolboxApp({super.key});
+class ChengyuApp extends StatefulWidget {
+  const ChengyuApp({super.key});
 
   @override
-  State<ToolboxApp> createState() => _ToolboxAppState();
+  State<ChengyuApp> createState() => _ChengyuAppState();
 }
 
-class _ToolboxAppState extends State<ToolboxApp> with WidgetsBindingObserver {
+class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final AppFiles _files;
   late final ThemeController _theme;
   late final MotionPresetStore _motionPresets;

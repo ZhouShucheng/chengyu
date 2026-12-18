@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/capabilities/files/app_files_io.dart';
+import 'package:chengyu_app/capabilities/files/app_files_io.dart';
 
 void main() {
   test('createZip 把多个文件写进一个 ZIP', () async {
-    final dir = await Directory.systemTemp.createTemp('toolbox-zip-');
+    final dir = await Directory.systemTemp.createTemp('chengyu-zip-');
     addTearDown(() => dir.delete(recursive: true));
     final first = File('${dir.path}/video.mp4')
       ..writeAsBytesSync(List.generate(2048, (index) => index % 251));

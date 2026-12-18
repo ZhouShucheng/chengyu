@@ -1,4 +1,4 @@
-# my-toolbox
+# 成屿（chengyu）
 
 自用的单仓项目。现役客户端是 **`apps/flutter`**：一套 Dart 代码覆盖 Android / iOS / Web，Android 优先。解析逻辑在 Flutter 内用 Dart 实现，语义与服务端 `apps/services/media-resolver` 的 TypeScript 适配器保持一致；Android / iOS 在设备本地解析与下载，媒体由设备直连平台 CDN。Flutter Web 计划走同源 `/api/direct`（Phase 7），当前只能预览 UI。
 
@@ -14,7 +14,7 @@
 | `apps/services/media-resolver` | 解析服务（端口 8787）：TypeScript 解析、直链、计划与完整下载                  |
 | `packages/contract`            | `MediaPlan` JSON Schema 与契约测试                                            |
 | `packages/media-core`          | TypeScript 契约类型、错误映射、格式化、解析客户端（Dart 语义参考）            |
-| `packages/toolbox-core`        | 书签树、回收站、JSON 纯函数（当前由旧 Web 使用）                              |
+| `packages/core`                | 书签树、回收站、JSON 纯函数（当前由旧 Web 使用）                              |
 | `docs`                         | 文档索引、路线图、账号与同步等跨目录专题                                      |
 
 ## 快速开始

@@ -1,1 +1,1 @@
-export * from '@my-toolbox/toolbox-core/bookmarks'
+export * from '@chengyu/core/bookmarks'

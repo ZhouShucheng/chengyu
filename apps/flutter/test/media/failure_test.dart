@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toolbox_app/core/media/failure.dart';
+import 'package:chengyu_app/core/media/failure.dart';
 
 void main() {
   test('错误码映射到动作与可重试', () {

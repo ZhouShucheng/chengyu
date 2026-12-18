@@ -16,7 +16,7 @@ class PathPolicyTest {
         assertEquals("downloads", PathPolicy.normalizeRelativeFolder(" downloads "))
         assertEquals("a/b/c", PathPolicy.normalizeRelativeFolder("a\\b\\c"))
         assertEquals("a/b", PathPolicy.normalizeRelativeFolder("/a//./b/"))
-        assertEquals("视频/工具箱", PathPolicy.normalizeRelativeFolder("./视频/工具箱/"))
+        assertEquals("视频/成屿", PathPolicy.normalizeRelativeFolder("./视频/成屿/"))
     }
 
     @Test

@@ -6,7 +6,7 @@
 
 ## 数据模型与存储
 
-- 数据模型是 `@my-toolbox/toolbox-core/bookmarks` 里的 `BookmarkFolder` / `BookmarkLink` 树（`src/utils/bookmarks.ts` 只重导出）；根节点 id 为 `root`，标题「全部书签」。
+- 数据模型是 `@chengyu/core/bookmarks` 里的 `BookmarkFolder` / `BookmarkLink` 树（`src/utils/bookmarks.ts` 只重导出）；根节点 id 为 `root`，标题「全部书签」。
 - 数组顺序就是存储和导出顺序；`normalizeFolderOrder` 在加载、导入和写入路径上保证每个文件夹内**先文件夹、后书签**，同类内部保持原有顺序。
 - localStorage 键：`json-toolbox:bookmarks`，保存 `{ version: 1, root }`；每个文件夹可带 `orders` 顺序记忆（见下文）。
 - 回收站单独存 `json-toolbox:bookmark-trash`，保存 `{ version: 1, retentionDays, entries }`；条目结构和生命周期见「回收站」。

@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toolbox_app/core/media/plan.dart';
-import 'package:toolbox_app/features/media/media_result_card.dart';
-import 'package:toolbox_app/ui/ui.dart';
+import 'package:chengyu_app/core/media/plan.dart';
+import 'package:chengyu_app/features/media/media_result_card.dart';
+import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
   Future<void> pumpCard(WidgetTester tester, MediaResultCard card) async {

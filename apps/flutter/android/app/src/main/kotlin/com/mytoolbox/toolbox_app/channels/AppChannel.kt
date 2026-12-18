@@ -5,7 +5,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/** `toolbox/app`：把任务切到后台回到桌面，不结束进程。 */
+/** `chengyu/app`：把任务切到后台回到桌面，不结束进程。 */
 class AppChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private var channel: MethodChannel? = null
 
@@ -31,7 +31,7 @@ class AppChannel(private val activity: Activity) : MethodChannel.MethodCallHandl
     }
 
     companion object {
-        const val CHANNEL = "toolbox/app"
+        const val CHANNEL = "chengyu/app"
         const val METHOD_MOVE_TO_BACKGROUND = "moveToBackground"
     }
 }
