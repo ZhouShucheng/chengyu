@@ -131,10 +131,9 @@ void main() {
     expect(pickVideo(photo!)?.url, 'https://v23-3.kwaicdn.com/avc-1080.mp4');
     expect(pickVideo(photo, 720)?.label, '720p');
     expect(pickVideo(photo, 480)?.label, '720p');
-    expect(
-      () => toResolvedMedia(photo, '3xq8t5ribufar4i', 480),
-      throwsA(isA<ParseAppError>()),
-    );
+    final low = toResolvedMedia(photo, '3xq8t5ribufar4i', 480);
+    expect(low.items, hasLength(3));
+    expect(low.qualityFallback, false);
     final fallback = toResolvedMedia(photo, '3xq8t5ribufar4i', 2160);
     expect(fallback.qualityFallback, true);
     expect(fallback.items[0].label, '1080p');
@@ -143,9 +142,17 @@ void main() {
     expect(resolved.kind, 'video');
     expect(resolved.durationMs, 9533);
     expect(resolved.cover, 'https://p6.a.yximgs.com/upic/cover.jpg');
-    expect(resolved.items[1].label, extractedAudioLabel);
-    expect(resolved.items[1].extractFromBase, resolved.items[0].fileNameBase);
-    expect(resolved.items[1].extractVideoSource, resolved.items[0].source);
+    expect(resolved.items, hasLength(3));
+    expect(resolved.items[0].label, '1080p');
+    expect(resolved.items[0].codec, 'avc');
+    expect(resolved.items[0].width, 1080);
+    expect(resolved.items[0].height, 1920);
+    expect(resolved.items[1].label, '720p');
+    expect(resolved.items[1].codec, 'hevc');
+    expect(resolved.items[2].index, 2);
+    expect(resolved.items[2].label, extractedAudioLabel);
+    expect(resolved.items[2].extractFromBase, resolved.items[0].fileNameBase);
+    expect(resolved.items[2].extractVideoSource, resolved.items[0].source);
   });
 
   test('图集、单图、直给音频与实况', () {

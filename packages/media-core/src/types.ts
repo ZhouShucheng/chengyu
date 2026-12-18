@@ -34,6 +34,8 @@ export interface MediaPlanAsset {
   width?: number
   height?: number
   codec?: string
+  /** 视频 / 音频码率（bps） */
+  bitrate?: number
   headers?: Record<string, string>
   /** 视频自带音轨；原生客户端可直接抽出音频 */
   hasAudio?: boolean
@@ -99,6 +101,6 @@ export interface ThirdPartyConfig {
 
 export interface PlanRequest {
   text: string
-  maxHeight?: 720 | 1080 | 2160
+  maxHeight?: 480 | 720 | 1080 | 2160
   fileNameTemplate?: FileNameTemplateInput
 }

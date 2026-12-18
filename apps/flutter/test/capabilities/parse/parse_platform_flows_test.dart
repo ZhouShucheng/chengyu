@@ -93,8 +93,12 @@ void main() {
     expect(plan.platform, 'douyin');
     expect(plan.kind, MediaPlanKind.video);
     expect(plan.format, 'progressive');
-    expect(plan.assets.length, 2);
-    final video = plan.assets.first;
+    expect(plan.assets.length, 4);
+    final videos = plan.assets
+        .where((asset) => asset.role == MediaAssetRole.video)
+        .toList();
+    expect(videos.map((asset) => asset.label), ['1080p', '720p', '540p']);
+    final video = videos.first;
     expect(video.role, MediaAssetRole.video);
     expect(video.label, '1080p');
     expect(video.url, 'https://v5-colda.douyinvod.com/video/tos/test.mp4');
@@ -105,6 +109,7 @@ void main() {
     expect(video.hasAudio, true);
     final audio = plan.assets.last;
     expect(audio.role, MediaAssetRole.audio);
+    expect(audio.index, 3);
     expect(audio.url, isNull);
     expect(audio.extractFromIndex, 0);
     expect(audio.fileName, endsWith('_音频.m4a'));
@@ -242,7 +247,7 @@ void main() {
       }
       if (uri.path.contains('/x/player/playurl')) {
         expect(uri.queryParameters['fnval'], '16');
-        expect(uri.queryParameters['qn'], '116');
+        expect(uri.queryParameters['qn'], '120');
         return jsonResponse(request.url, {
           'code': 0,
           'data': {
@@ -304,10 +309,16 @@ void main() {
     );
     expect(plan.format, 'dash');
     expect(plan.requiresMerge, true);
-    final video = plan.assets.first;
+    final videos = plan.assets
+        .where((asset) => asset.role == MediaAssetRole.video)
+        .toList();
+    expect(videos, hasLength(2));
+    final video = videos.first;
     expect(video.label, '1920×1080');
     expect(video.width, 1920);
     expect(video.height, 1080);
+    expect(video.codec, 'avc');
+    expect(video.bitrate, 1000);
     expect(video.url, 'https://upos-sz.bilivideo.com/video-1080.m4s');
     expect(video.backupUrls, [
       'https://upos-sz.bilivideo.com/video-1080-backup.m4s',
@@ -315,12 +326,155 @@ void main() {
     expect(video.headers['referer'], 'https://www.bilibili.com/');
     expect(video.hasAudio, false);
     expect(video.size, 7500);
+    final second = videos[1];
+    expect(second.label, '1280×720');
+    expect(second.codec, 'hevc');
+    expect(second.bitrate, 800);
+    expect(second.url, 'https://upos-sz.bilivideo.com/video-720.m4s');
+    expect(second.size, 6000);
     final audio = plan.assets.last;
     expect(audio.role, MediaAssetRole.audio);
+    expect(audio.index, 2);
     expect(audio.url, 'https://upos-sz.bilivideo.com/audio.m4s');
     expect(audio.extractFromIndex, isNull);
     expect(audio.size, 15000);
-    expect(plan.assets.length, 2);
+    expect(audio.codec, 'aac');
+    expect(audio.bitrate, 2000);
+    expect(plan.assets.length, 3);
+    await engine.close();
+  });
+
+  test('B 站 DASH 列出全部视频档位与音频流（AAC / E-AC-3 / FLAC）', () async {
+    final transport = FakeTransport((request) async {
+      final uri = Uri.parse(request.url);
+      if (uri.path.contains('/x/web-interface/view')) {
+        return jsonResponse(request.url, {
+          'code': 0,
+          'data': {
+            'bvid': 'BV1dashmulti',
+            'aid': 1,
+            'title': '多音轨视频',
+            'pic': 'https://i0.hdslb.com/cover.jpg',
+            'duration': 60,
+            'pubdate': 1700000000,
+            'owner': {'name': '作者'},
+            'pages': [
+              {
+                'cid': 456,
+                'duration': 60,
+                'dimension': {'width': 1920, 'height': 1080},
+              },
+            ],
+          },
+        });
+      }
+      if (uri.path.contains('/x/player/playurl')) {
+        expect(uri.queryParameters['fnval'], '16');
+        expect(uri.queryParameters['qn'], '120');
+        return jsonResponse(request.url, {
+          'code': 0,
+          'data': {
+            'timelength': 60000,
+            'dash': {
+              'video': [
+                {
+                  'id': 80,
+                  'base_url': 'https://upos-sz.bilivideo.com/v1080.m4s',
+                  'backup_url': <String>[],
+                  'bandwidth': 4000000,
+                  'width': 1920,
+                  'height': 1080,
+                  'codecid': 7,
+                },
+                {
+                  'id': 80,
+                  'base_url': 'https://upos-sz.bilivideo.com/v1080-hevc.m4s',
+                  'backup_url': <String>[],
+                  'bandwidth': 3000000,
+                  'width': 1920,
+                  'height': 1080,
+                  'codecid': 12,
+                },
+              ],
+              'audio': [
+                {
+                  'id': 30280,
+                  'base_url': 'https://upos-sz.bilivideo.com/a192.m4s',
+                  'backup_url': <String>[],
+                  'bandwidth': 192000,
+                  'codecs': 'mp4a.40.2',
+                  'mimeType': 'audio/mp4',
+                },
+                {
+                  'id': 30216,
+                  'base_url': 'https://upos-sz.bilivideo.com/a64.m4s',
+                  'backup_url': <String>[],
+                  'bandwidth': 64000,
+                  'codecs': 'mp4a.40.2',
+                  'mimeType': 'audio/mp4',
+                },
+              ],
+              'dolby': {
+                'audio': [
+                  {
+                    'id': 30250,
+                    'base_url': 'https://upos-sz.bilivideo.com/a-eac3.m4s',
+                    'backup_url': <String>[],
+                    'bandwidth': 448000,
+                    'codecs': 'ec-3',
+                    'mimeType': 'audio/mp4',
+                  },
+                ],
+              },
+              'flac': {
+                'audio': [
+                  {
+                    'id': 30251,
+                    'base_url': 'https://upos-sz.bilivideo.com/a-flac.m4s',
+                    'backup_url': <String>[],
+                    'bandwidth': 1500000,
+                    'codecs': 'fLaC',
+                    'mimeType': 'audio/mp4',
+                  },
+                ],
+              },
+            },
+          },
+        });
+      }
+      throw StateError('unexpected request: ${request.url}');
+    });
+    final engine = DartParseEngine(
+      transport: transport,
+      host: const ParseHostConfig(
+        credentials: {
+          'bilibili': {
+            'cookie': 'SESSDATA=abc',
+            'updatedAt': 0,
+            'source': 'file',
+          },
+        },
+      ),
+    );
+    final plan = await engine.resolve(
+      'https://www.bilibili.com/video/BV1dashmulti',
+    );
+    final videos = plan.assets
+        .where((asset) => asset.role == MediaAssetRole.video)
+        .toList();
+    final audios = plan.assets
+        .where((asset) => asset.role == MediaAssetRole.audio)
+        .toList();
+    expect(videos, hasLength(2));
+    expect(videos.map((asset) => asset.codec).toList(), ['avc', 'hevc']);
+    expect(audios, hasLength(4));
+    expect(audios.map((asset) => (asset.codec, asset.bitrate)).toList(), [
+      ('flac', 1500000),
+      ('eac3', 448000),
+      ('aac', 192000),
+      ('aac', 64000),
+    ]);
+    expect(audios.every((asset) => asset.extractFromIndex == null), isTrue);
     await engine.close();
   });
 
@@ -434,7 +588,7 @@ void main() {
     expect(plan.kind, MediaPlanKind.video);
     expect(plan.format, 'progressive');
     expect(plan.requiresMerge, false);
-    expect(plan.assets.length, 2);
+    expect(plan.assets.length, 3);
     final video = plan.assets.first;
     expect(video.role, MediaAssetRole.video);
     expect(video.label, '1080×1920');
@@ -450,8 +604,12 @@ void main() {
     expect(video.hasAudio, true);
     expect(video.fileName, startsWith('百度_穿紧身牛仔裤的小姐姐'));
     expect(video.fileName, endsWith('.mp4'));
+    final second = plan.assets[1];
+    expect(second.role, MediaAssetRole.video);
+    expect(second.label, '540×960');
     final audio = plan.assets.last;
     expect(audio.role, MediaAssetRole.audio);
+    expect(audio.index, 2);
     expect(audio.url, isNull);
     expect(audio.extractFromIndex, 0);
     expect(audio.unavailableReason, isNull);
@@ -581,7 +739,7 @@ void main() {
     expect(plan.kind, MediaPlanKind.video);
     expect(plan.format, 'progressive');
     expect(plan.requiresMerge, false);
-    expect(plan.assets.length, 2);
+    expect(plan.assets.length, 3);
     final video = plan.assets.first;
     expect(video.role, MediaAssetRole.video);
     expect(video.label, '720×1280');
@@ -595,8 +753,12 @@ void main() {
     expect(video.hasAudio, true);
     expect(video.fileName, startsWith('微博_烧妹嫣嫣的微博视频'));
     expect(video.fileName, endsWith('.mp4'));
+    final second = plan.assets[1];
+    expect(second.label, '540×960');
+    expect(second.url, startsWith('https://f.video.weibocdn.com/u0/sd.mp4?'));
     final audio = plan.assets.last;
     expect(audio.role, MediaAssetRole.audio);
+    expect(audio.index, 2);
     expect(audio.url, isNull);
     expect(audio.extractFromIndex, 0);
     expect(audio.headers['referer'], 'https://weibo.com/');

@@ -1,8 +1,7 @@
 import { DIRECT_AUDIO_LABEL, EXTRACTED_AUDIO_LABEL } from '../src/audio.ts'
 import { codecRank } from '../src/codec.ts'
-import { AppError } from '../src/errors.ts'
 import type { MediaSource, ResolvedMedia } from '../src/platform.ts'
-import { filterByMaxHeight, qualityRange, shortSide } from '../src/quality.ts'
+import { qualityRange, shortSide } from '../src/quality.ts'
 import { isKuaishouMediaHost, preferredImageUrl, safeBaseName } from './url.ts'
 
 export interface KuaishouCdn {
@@ -194,61 +193,84 @@ function pickCover(photo: KuaishouPhotoNode): string | undefined {
   return undefined
 }
 
-interface VideoChoice {
+export interface VideoChoice {
   url: string
   label: string
   availableMaxHeight?: number
   availableMinHeight?: number
+  width?: number
+  height?: number
+  codec?: string
+  size?: number
 }
 
-export function pickVideo(photo: KuaishouPhotoNode, maxHeight?: number): VideoChoice | null {
-  const representations: Array<KuaishouRepresentation & { url: string }> = []
-
-  for (const set of photo.manifest?.adaptationSet ?? []) {
-    for (const representation of set.representation ?? []) {
-      if (representation.hidden) continue
-      const url = firstAllowedMediaUrl([representation.url, ...(representation.backupUrl ?? [])])
-      if (!url) continue
-      representations.push({ ...representation, url })
-    }
-  }
-
-  const range = qualityRange(representations)
-  const availableMaxHeight = range?.max
-  const availableMinHeight = range?.min
-
-  const pool = filterByMaxHeight(representations, maxHeight)
-
-  pool.sort((left, right) => {
-    const bySide = shortSide(right) - shortSide(left)
-    if (bySide !== 0) return bySide
-
-    const byCodec = codecRank(left.videoCodec) - codecRank(right.videoCodec)
-    if (byCodec !== 0) return byCodec
-
-    return (right.fileSize ?? 0) - (left.fileSize ?? 0)
-  })
-
-  const best = pool[0]
-  if (best) {
-    return {
-      url: best.url,
-      label: best.qualityType?.trim() || dimensionLabel(best.width, best.height) || '视频',
-      availableMaxHeight,
-      availableMinHeight
-    }
-  }
-
+function fallbackVideoChoice(photo: KuaishouPhotoNode): VideoChoice | null {
   const fallback = firstAllowedMediaUrl([
     photo.photoUrl,
     ...(photo.mainMvUrls ?? []).map((item) => item.url)
   ])
   if (!fallback) return null
-
   return {
     url: fallback,
-    label: dimensionLabel(photo.width, photo.height) ?? '视频'
+    label: dimensionLabel(photo.width, photo.height) ?? '视频',
+    width: photo.width,
+    height: photo.height
   }
+}
+
+/** 列出 manifest 中的全部视频档位（含不同编码），按清晰度 / 编码优先级排序。 */
+export function collectVideoChoices(photo: KuaishouPhotoNode): VideoChoice[] {
+  const representations: Array<KuaishouRepresentation & { url: string }> = []
+  const seenUrls = new Set<string>()
+
+  for (const set of photo.manifest?.adaptationSet ?? []) {
+    for (const representation of set.representation ?? []) {
+      if (representation.hidden) continue
+      const url = firstAllowedMediaUrl([representation.url, ...(representation.backupUrl ?? [])])
+      if (!url || seenUrls.has(url)) continue
+      seenUrls.add(url)
+      representations.push({ ...representation, url })
+    }
+  }
+
+  if (representations.length === 0) {
+    const fallback = fallbackVideoChoice(photo)
+    return fallback ? [fallback] : []
+  }
+
+  const range = qualityRange(representations)
+  const sorted = [...representations].sort((left, right) => {
+    const bySide = shortSide(right) - shortSide(left)
+    if (bySide !== 0) return bySide
+    const byCodec = codecRank(left.videoCodec) - codecRank(right.videoCodec)
+    if (byCodec !== 0) return byCodec
+    return (right.fileSize ?? 0) - (left.fileSize ?? 0)
+  })
+
+  return sorted.map((item) => ({
+    url: item.url,
+    label: item.qualityType?.trim() || dimensionLabel(item.width, item.height) || '视频',
+    ...(range ? { availableMaxHeight: range.max, availableMinHeight: range.min } : {}),
+    ...(item.width !== undefined ? { width: item.width } : {}),
+    ...(item.height !== undefined ? { height: item.height } : {}),
+    ...(item.videoCodec ? { codec: item.videoCodec } : {}),
+    ...(item.fileSize !== undefined ? { size: item.fileSize } : {})
+  }))
+}
+
+export function pickVideo(photo: KuaishouPhotoNode, maxHeight?: number): VideoChoice | null {
+  const choices = collectVideoChoices(photo)
+  if (choices.length === 0) return null
+  if (!maxHeight || maxHeight <= 0) return choices[0] ?? null
+  const capped = choices.filter((choice) => {
+    const side = choice.width && choice.height ? shortSide(choice) : 0
+    return side > 0 && side <= maxHeight
+  })
+  if (capped.length > 0) return capped[0] ?? null
+  const known = choices.filter((choice) => choice.width && choice.height && shortSide(choice) > 0)
+  if (known.length === 0) return choices[0] ?? null
+  const minSide = Math.min(...known.map((choice) => shortSide(choice)))
+  return known.find((choice) => shortSide(choice) === minSide) ?? choices[0] ?? null
 }
 
 function atlasImageUrl(path: string, atlas: KuaishouAtlas | undefined): string | null {
@@ -345,11 +367,8 @@ export function toResolvedMedia(
     }
   }
 
-  const video = pickVideo(photo, maxHeight)
-  if (maxHeight && video?.availableMinHeight && video.availableMinHeight > maxHeight) {
-    throw new AppError('QUALITY_NOT_AVAILABLE', '没有这个低档位的画质，请选择更高档画质或默认', 422)
-  }
-  if (!video) {
+  const videos = collectVideoChoices(photo)
+  if (videos.length === 0) {
     return {
       platform: 'kuaishou',
       kind: 'video',
@@ -373,9 +392,36 @@ export function toResolvedMedia(
         ? photo.ext_params.video
         : undefined
 
-  const qualityFallback = Boolean(
-    maxHeight && video.availableMaxHeight && maxHeight > video.availableMaxHeight
-  )
+  let maxAvailable = 0
+  for (const item of videos) {
+    if (!item.width || !item.height) continue
+    const side = shortSide(item)
+    if (side > maxAvailable) maxAvailable = side
+  }
+  const qualityFallback = Boolean(maxHeight && maxAvailable > 0 && maxHeight > maxAvailable)
+
+  const first = videos[0]!
+  const items: MediaSource[] = videos.map((video, index) => ({
+    index,
+    kind: 'video',
+    label: video.label,
+    fileNameBase: baseName,
+    source: video.url,
+    ...(video.width !== undefined ? { width: video.width } : {}),
+    ...(video.height !== undefined ? { height: video.height } : {}),
+    ...(video.codec ? { codec: video.codec } : {}),
+    ...(video.size !== undefined ? { size: video.size } : {})
+  }))
+  items.push({
+    index: videos.length,
+    kind: 'audio',
+    label: directAudio ? DIRECT_AUDIO_LABEL : EXTRACTED_AUDIO_LABEL,
+    fileNameBase: `${baseName}_音频`,
+    source: directAudio ?? first.url,
+    ...(directAudio ? { audioDirect: true } : {}),
+    extractFromBase: baseName,
+    extractVideoSource: first.url
+  })
 
   return {
     platform: 'kuaishou',
@@ -387,24 +433,6 @@ export function toResolvedMedia(
     durationMs,
     publishedAt,
     qualityFallback,
-    items: [
-      {
-        index: 0,
-        kind: 'video',
-        label: video.label,
-        fileNameBase: baseName,
-        source: video.url
-      },
-      {
-        index: 1,
-        kind: 'audio',
-        label: directAudio ? DIRECT_AUDIO_LABEL : EXTRACTED_AUDIO_LABEL,
-        fileNameBase: `${baseName}_音频`,
-        source: directAudio ?? video.url,
-        ...(directAudio ? { audioDirect: true } : {}),
-        extractFromBase: baseName,
-        extractVideoSource: video.url
-      }
-    ]
+    items
   }
 }

@@ -656,7 +656,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           additionalProperties: false,
           properties: {
             text: { type: 'string', minLength: 1, maxLength: 2000 },
-            maxHeight: { type: 'integer', enum: [720, 1080, 2160] },
+            maxHeight: { type: 'integer', enum: [480, 720, 1080, 2160] },
             fileNameTemplate: {
               type: 'object',
               additionalProperties: false,
@@ -709,7 +709,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           additionalProperties: false,
           properties: {
             text: { type: 'string', minLength: 1, maxLength: 2000 },
-            maxHeight: { type: 'integer', enum: [720, 1080, 2160] },
+            maxHeight: { type: 'integer', enum: [480, 720, 1080, 2160] },
             fileNameTemplate: {
               type: 'object',
               additionalProperties: false,
@@ -762,7 +762,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           additionalProperties: false,
           properties: {
             text: { type: 'string', minLength: 1, maxLength: 2000 },
-            maxHeight: { type: 'integer', enum: [720, 1080, 2160] },
+            maxHeight: { type: 'integer', enum: [480, 720, 1080, 2160] },
             fileNameTemplate: {
               type: 'object',
               additionalProperties: false,

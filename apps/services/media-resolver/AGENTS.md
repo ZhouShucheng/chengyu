@@ -36,7 +36,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 - 抖音：`play` 接口的 302 没有 CORS，`douyin/direct.ts` 在服务端跟到最终 CDN；最终地址拒绝任何 Referer，前端必须用 `no-referrer`。媒体白名单包含 `bdcgslb.com` / `zjcdn.com`，下载器逐跳校验跳转域名。云端机房 IP 探测 CDN 可能失败：只要已经跟到 CDN，仍把 CDN 地址作为 `fetchUrl` 交给设备直接下载；连第一跳都失败时只给播放地址，由设备跟随跳转（Web 另有同源边缘函数代跟 302）。
 - 快手：CDN 地址可直接打开和 fetch；图片节点 `p6 / p17 / p24` 可能没有 CORS，`kuaishou/direct.ts` 会改用 `p3 / p2 / p1`。
-- B 站：`bilibili/direct.ts` 用 `fnval=1&platform=html5&high_quality=1` 取匿名 720P，节点轮换且只有部分带 CORS，最多重试 4 次；1080P DASH 不返回，只给 `notices`。
+- B 站：`bilibili/direct.ts` 用 `fnval=1&platform=html5&high_quality=1` 枚举匿名渐进式 `720P / 480P / 360P` 实际可用档位，节点轮换且只有部分带 CORS，最多重试 4 次；1080P 及以上 DASH 需要完整版合流，直链模式只给 `notices`。
 - 百度：媒体直链无需 Referer，视频与 `pics*.baidu.com` 图片带 `ACAO: *`；动态 / 图文原图在 `*.bdstatic.com` 无 CORS，直链模式改用带 CORS 的缩略图地址，计划 / 下载模式保留无水印原图并用原图作备用。
 - 微博：视频与图片 CDN 都要求 `Referer: https://weibo.com/` 且不返回 `ACAO: *`；`weibo/direct.ts` 探测时携带 `referer` + UA，计划模式补精确大小，直链模式只给 `openUrl` 并标 `REFERER_REQUIRED`。
 
@@ -66,7 +66,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 错误统一带 `action` / `retryable` / `hint`（`src/errors.ts`）；前端据此显示「去设置 / 配置 Cookie / 改画质 / 改文件名模板 / 重新解析」等按钮。新增细分错误码：`URL_EXPIRED`、`RATE_LIMITED`、`FFMPEG_FAILED`、`DISK_FULL`。
 
-音频作为额外 `kind: 'audio'` 条目提供，文件名 `<标题>_音频.m4a`。平台直给的标签为 `音频（AAC）`，无损抽轨的标签为 `音频（AAC_抽轨）`；直链下载失败降级到抽轨时标签也跟着改为抽轨。平台直给的音频流（快手 `soundTrack.audioUrls`、B 站 DASH `dash.audio`）按字节复制；抖音、B 站渐进式、百度和微博没有独立音频地址，用 `ffmpeg -vn -c:a copy` 从同任务已下载的视频无损抽轨，不重新编码。没有本地视频时才临时下载一次源视频，用完删除。无音轨或抽轨失败只影响音频行，不影响已下载的视频。
+音频作为 `kind: 'audio'` 条目提供（每平台至少一条默认随视频保存的音频，B 站 DASH 返回 `dash.audio` / `dash.dolby.audio` / `dash.flac.audio` 全部音轨），文件名 `<标题>_音频.m4a`。平台直给的标签为 `音频（AAC）`，无损抽轨的标签为 `音频（AAC_抽轨）`；直链下载失败降级到抽轨时标签也跟着改为抽轨。平台直给的音频流（快手 `soundTrack.audioUrls`、B 站 DASH）按字节复制；抖音、B 站渐进式、百度和微博没有独立音频地址，用 `ffmpeg -vn -c:a copy` 从同任务已下载的视频无损抽轨，不重新编码。没有本地视频时才临时下载一次源视频，用完删除。无音轨或抽轨失败只影响音频行，不影响已下载的视频。
 
 实况动图也带音频：每个 motion item 后面追加一个抽轨音频项；快手实况没有动图轨时，仍用 `soundTrack` / `ext_params.single.music` 的音频作为直链音频项。实况结果的 `durationMs` 取动图片段时长之和，不是背景音乐时长（抖音动图片段本身通常只有 2–3 秒，`music.duration` 可能是几十秒）。
 
@@ -80,7 +80,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 媒体标签与文件名：视频标签用 `ffprobe` 读取实际分辨率（如 `720×922`），不再使用请求的 ratio；视频文件名也改用实测分辨率；文件名用清洗后的作品标题开头（话题保留文字，如 `#辣妹穿搭` → `辣妹穿搭`），封面加 `_封面` 后缀。
 
-画质上限：`POST /api/resolve` 的 `maxHeight` 由 `src/quality.ts` 统一按画面短边筛选。所有可用档位都高于上限时报 `QUALITY_NOT_AVAILABLE`，不返回资源；上限高于平台最高档时返回最高档，并在结果的 `qualityNotice` 里给出提示。抖音按档位逐个探测并在失败时降档，快手 / B 站从一次性返回的档位列表里选最高。
+画质与音频档位：`/api/direct` 与 `/api/plan` 返回平台实际可用的全部视频档位与音频流，每个候选带 `width` / `height` / `codec` / `bitrate`（可选）；`maxHeight` 只影响默认选择与 `qualityFallback`，不在解析阶段过滤掉更高档位，也不因全部档位高于上限报错。`POST /api/resolve` 的任务默认选档由 `src/jobs.ts` 的 `selectForJob` 处理：按画面短边选不超过 `maxHeight` 的最高档（同分辨率 AVC > HEVC > AV1 > VP9 > VP8，再比码率 / 大小）；全部高于上限时选最低可用档；上限高于平台最高档时返回最高档并设 `qualityNotice`（`HIGHER_CAP_FALLBACK`）。抖音按 `1080p / 720p / 540p` 逐个探测，快手列出 manifest 全部 representation，B 站 DASH 用 `qn=120` 列全部流、匿名渐进式枚举 `qn=64/32/16`。
 
 文件名模板：`POST /api/resolve` 的 `fileNameTemplate` 由 `src/filename.ts` 校验和渲染，支持标题、作者、平台、类型、序号、清晰度标签、分辨率、下载日期时间、作品发布日期时间。最终改名在 `jobs.ts` 里等 `ffprobe` 测完分辨率后统一执行；标题过长优先截断标题，文件名主体最多 200 字节；重名自动加 `_2`。封面基础名固定为 `{platform}_{author}_{title}_{pubdate}` 再加 `_封面`，音频跟随视频模板主体加 `_音频`。`PUT /api/jobs/:id/file-names` 可对已完成任务立即重新命名，解析中的任务在完成时使用新模板。图文结果带 `archiveBase`（图片模板去掉序号），客户端用它命名同名下载文件夹（旧版为 ZIP 主体）。抖音 `create_time`、快手 `timestamp`、B 站 `pubdate` / `pub_ts`、微博 `created_at` / `real_date` 转为 `publishedAt`；快手缺失时发布时间字段为空。
 
@@ -89,7 +89,7 @@ test/                单元测试（固定样本，不访问真实平台）
 - 不需要账号 Cookie，也不需要浏览器。首次请求前用字节官方 `ttwid` 注册接口拿一个匿名访问 ID，缓存在 `apps/services/data/state/ttwid.json`，失效时自动重取一次。
 - 短链 `v.douyin.com/...` 用 302 `Location` 展开，逐跳校验域名。
 - 分享页 `https://m.douyin.com/share/{video|note|slides}/<id>` 的 `_ROUTER_DATA` 里有完整作品数据；`video/note/slides` 三种都试。
-- 视频下载用 `aweme.snssdk.com/aweme/v1/play/?video_id=<uri>&ratio=1080p|720p|540p`，从高到低尝试；返回 `video/mp4` 才算成功。
+- 视频下载用 `aweme.snssdk.com/aweme/v1/play/?video_id=<uri>&ratio=1080p|720p|540p`，从高到低尝试；返回 `video/mp4` 才算成功。直链 / 计划模式探测全部 3 个 ratio 并作为画质候选返回（探测失败时仍给播放地址由设备跟随跳转）。
 - 图文只用 `images[].url_list`（无水印）。`download_url_list` 带 `~tplv-dy-water-v2`，是水印图，禁止使用。
 - 实况动图：分享页只有静态图；真实动轨在 PC Web 详情接口 `aweme/v1/web/aweme/detail/`，匿名会被 Argus 拦截。用户配置 `DOUYIN_COOKIE`（需含 UIFID）后才能取，结果变成 `kind: live`。
 - 实况识别只看 Web 详情的 `images[].video` / `live_photo_type` / `clip_type`；**不要用图片 URL 模板判断**，普通图文也会带 `tplv-dy-lqen-new`。未配置凭据或详情请求失败时按普通图文处理，不显示实况提示。
@@ -101,7 +101,7 @@ test/                单元测试（固定样本，不访问真实平台）
 - **请求分享页必须带 `Accept: */*`**；带 `text/html` 时页面返回 200 但 `INIT_STATE` 是空对象。
 - `INIT_STATE` 顶层 key 被逐字符混淆，不按 key 取；递归查找带 `photoId` + `photoType` 的节点。
 - 短链 `v.kuaishou.com/...` 302 展开，逐跳校验域名；长链 `/short-video/<id>`、`/fw/photo/<id>` 直接取 ID。
-- 视频从 `manifest.adaptationSet[].representation[]` 按分辨率选，同分辨率优先 `avc`；`mainMvUrls[0]` 兜底。
+- 视频列出 `manifest.adaptationSet[].representation[]` 全部可用档位（分辨率 / 编码 / 大小，同分辨率优先 `avc`）；无 manifest 时用 `mainMvUrls[0]` / `photoUrl` 兜底。
 - 图集用 `ext_params.atlas.list[]` 拼 `cdnList` 里的 host；单图用 `coverUrls[0]`。
 - 实况动图：分享页只有静态图；匿名 GraphQL / REST 都要求验证码。用户配置 `KUAISHOU_COOKIE` 后调 `visionVideoDetail`，从 `photo.photoUrl` / `manifest` 取动轨；部分作品（如 `SINGLE_PICTURE`）平台返回 `status=208005` 且无 photo，按 `MOTION_NOT_FOUND` 降级。
 - GraphQL 查询必须使用网页实际字段，不要写 `mainMvUrls` / `atlas`，否则服务端返回 400 并被误判为凭据失效。
@@ -115,7 +115,7 @@ test/                单元测试（固定样本，不访问真实平台）
 - 带 `SESSDATA` 的 Cookie 原样发送，不混入匿名指纹：B 站把会话绑定在浏览器自己的 `buvid3` 上。
 - 匿名最多 480p；1080P DASH 需要有效 `SESSDATA`。
 - 视频：`x/web-interface/view` 取标题、封面、作者、分 P；链接带 `?p=` 时只解析该 P，默认第 1 P。
-- 匿名 `fnval=1` 给渐进式 MP4，最高 720p、单文件带音轨；保存 `BILIBILI_COOKIE`（含 `SESSDATA`）后改用 `fnval=16` DASH，按 `maxHeight` 用 `qn=120` / `116` / `74` 请求并取符合上限的最高分辨率，再用 `ffmpeg -c copy` 合流，失败回退渐进式。4K 需要账号本身有权限，否则平台回落到可用档。
+- 匿名渐进式用 `fnval=1` 枚举 `qn=64/32/16` 全部实际可用档位（720p / 480p / 360p，单文件带音轨）；保存 `BILIBILI_COOKIE`（含 `SESSDATA`）后改用 `fnval=16&qn=120` DASH，列出 `dash.video` 全部分辨率 / 编码与全部音频（AAC / E-AC-3 / FLAC）；客户端选档后用 `ffmpeg -c copy` 无损合流并同时保存一条独立音频文件，失败回退渐进式。4K / 高码率音轨需要账号本身有权限，否则平台回落到可用档。
 - DASH 只做无损封装；分段 `durl` 用 `ffmpeg -f concat -c copy` 拼接。主地址不可达时按官方 `backup_url` 依次重试。
 - 视频 CDN 必须带 `Referer: https://www.bilibili.com/`，只允许 `.bilivideo.com` / `.bilivideo.cn` / `.akamaized.net` / `.v.smtcdns.com` / `.edge.mountaintoys.cn`；图片只允许 `.hdslb.com`。B 站会在这些域名间轮换，`.bilivideo.com` 还可能 302 到 `.v.smtcdns.com`，白名单必须包含跳转目标。
 - 动态：`x/polymer/web-dynamic/v1/detail`；DRAW / OPUS 取图片，AV 转视频解析，FORWARD 读 `item.orig`；WORD / ARTICLE / 直播分享返回 `NO_MEDIA`。
@@ -126,7 +126,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 - 分享文案里的 `mr.baidu.com/r/...`、`ml.mbd.baidu.com/r/...` 短链 302 展开，逐跳只允许百度域名；最终页面是 `videoshare` / `videolanding`（视频）、`dtlandingshare`（动态图文）、`landingshare` / `baijiahao.baidu.com/s?id=...`（资讯 / 百家号图文）。
 - 页面数据在 HTML 内嵌的 `window.jsonData` 或 `global.jsonData` 里，是合法 JSON；按 `{}` 配对提取，不执行页面 JS。页面用移动端 UA 请求，不需要 Cookie。
-- 视频取 `videoInfo.clarityArr[]`（`url`、`videoSize` MiB、`vodVideoHW`）按画质上限过滤；竖屏用 `videoWidth < videoHeight` 把 `1920$$1080` 交换成 `1080×1920`。体积优先用直链探测 `Content-Range` 精确值，失败才用 `videoSize` 估算。MP4 自带 H.264 + AAC 音轨，额外音频项走抽轨。
+- 视频列出 `videoInfo.clarityArr[]`（`url`、`videoSize` MiB、`vodVideoHW`）全部清晰度与独立 `play_url`（按 URL 去重，不再按上限过滤）；竖屏用 `videoWidth < videoHeight` 把 `1920$$1080` 交换成 `1080×1920`。体积优先用直链探测 `Content-Range` 精确值，失败才用 `videoSize` 估算。MP4 自带 H.264 + AAC 音轨，额外音频项走抽轨。
 - 动态图文取 `content.dt.image_items[]`，资讯图文取 `pageInfo.content.imglist`（可能是数组或下标对象）。`*.bdstatic.com` 的原图地址去掉 `x-bce-process` query 得到干净原图（无水印、原分辨率），保留带 CORS 的 `pics*.baidu.com` 地址作为 `fallbackSources` / `backupUrls`；缺少原图高度时按缩略图比例推导标签尺寸。
 - 只用公开匿名数据；付费短剧 / 专栏、直播、无图片或无视频地址的作品返回 `NO_MEDIA`，不绕登录或付费墙。
 - 详情见 `docs/probe-baidu.md`。
@@ -135,7 +135,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 - 分享文案里的 `video.weibo.com/show?fid=...`、`h5.video.weibo.com/show/...`、`weibo.com/tv/show/...` 走视频组件接口；`weibo.com/<uid>/<mid 或 mblogid>`、`m.weibo.cn/status|detail/<id>`、`weibo.com/?layerid=...` 走状态接口；`t.cn` 短链 302 逐跳展开，只允许微博域名。
 - 视频组件接口 `POST h5.video.weibo.com/api/component?page=/show/<oid>` 必须带 `PAGE-REFERER: /show/<oid>`、`Referer` 与表单 `data=Component_Play_Playinfo`；状态接口 `GET m.weibo.cn/statuses/show?id=...` 带 `X-Requested-With: XMLHttpRequest` 与 `Referer: https://m.weibo.cn/`。都不需要账号 Cookie；返回 `ok: 0 / errno 20112 暂无查看权限` 时不绕过。
-- 视频取 `urls` 里所有清晰度，按 URL `template=宽x高` 解析实际分辨率，按短边过滤 `maxHeight`；协议相对地址补 `https:`。额外音频项走 `AUDIO_REQUIRES_FFMPEG` 抽轨。
+- 视频列出 `urls` 与 `stream_url` 全部不同分辨率（按 URL `template=宽x高` 解析实际分辨率并去重）；协议相对地址补 `https:`。额外音频项走 `AUDIO_REQUIRES_FFMPEG` 抽轨。
 - 官方视频 CDN MP4 可能已把「微博视频号 @作者」水印烧进画面（样本确认在像素里），公开接口没有干净源；按规则不做裁剪 / 像素去水印，直接下载官方源并保留原水印。
 - 图文取 `pics[].large.url`（`mw2000` 最大可用原图），`pics[].url`（`orj360`）作 `fallbackSources`；尺寸取 `large.geo`，缺失回退 `original`。图文不额外叠加水印。
 - 媒体白名单：`*.sinaimg.cn`、`*.weibocdn.com`；下载必须带 `Referer: https://weibo.com/`，否则 403。CDN 不返回 `ACAO: *`，浏览器只能打开页面，App 走 `/api/plan` 的 `headers` 本地直连下载。

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../ui/ui.dart';
 import 'media_settings.dart';
 
-/// 解析设置：画质上限、文件名模板、平台 Cookie、第三方兜底。
+/// 解析设置：默认画质、文件名模板、平台 Cookie、第三方兜底。
 ///
 /// Cookie 与第三方密钥只通过 [CredentialVault] 保存；输入框不会显示已保存的
 /// 明文，只提示「已配置」，重新输入才会覆盖。
@@ -93,7 +93,7 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
   Future<void> _saveQuality(int index) async {
     setState(() => _quality = index);
     await widget.store.setMaxHeight(_maxHeightFor(index));
-    _show('已保存画质上限');
+    _show('已保存默认画质');
   }
 
   Future<void> _saveTemplates() async {
@@ -164,9 +164,11 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('画质上限', style: t.type.label),
+                  Text('默认画质', style: t.type.label),
                   SizedBox(width: t.metrics.xs),
-                  PixelHelp(message: '平台没有对应档位时会自动降到可用档。'),
+                  PixelHelp(
+                    message: '解析后默认选中不超过此档的最高画质，可在结果卡中改选；平台没有对应档位时会自动选可用档。',
+                  ),
                 ],
               ),
               SizedBox(height: t.metrics.sm),

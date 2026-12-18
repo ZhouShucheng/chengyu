@@ -23,6 +23,10 @@ function sample(overrides = {}) {
         url: 'https://cdn.example.com/video.mp4',
         fetchUrl: null,
         size: 1024,
+        width: 1080,
+        height: 1920,
+        codec: 'avc',
+        bitrate: 2300000,
         hasAudio: true,
         headers: {}
       }
@@ -112,4 +116,33 @@ test('缺少必填字段或未知枚举值被拒绝', () => {
 
 test('未知字段被拒绝，避免客户端与契约漂移', () => {
   assert.equal(validate(sample({ unexpected: true })), false)
+})
+
+test('负数分辨率或码率被拒绝', () => {
+  const negativeWidth = sample({
+    assets: [
+      {
+        index: 0,
+        role: 'video',
+        label: '1080p',
+        fileName: 'x.mp4',
+        url: 'https://cdn.example.com/video.mp4',
+        width: -1
+      }
+    ]
+  })
+  assert.equal(validate(negativeWidth), false)
+  const negativeBitrate = sample({
+    assets: [
+      {
+        index: 0,
+        role: 'audio',
+        label: '音频',
+        fileName: 'a.m4a',
+        url: 'https://cdn.example.com/audio.m4a',
+        bitrate: -1
+      }
+    ]
+  })
+  assert.equal(validate(negativeBitrate), false)
 })

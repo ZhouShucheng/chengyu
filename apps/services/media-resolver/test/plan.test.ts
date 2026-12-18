@@ -4,6 +4,7 @@ import { mediaPlanErrors, validateMediaPlan } from '@chengyu/contract'
 import { config } from '../src/config.ts'
 import { DEFAULT_FILE_NAME_TEMPLATES } from '../src/filename.ts'
 import { nodeHost } from '../src/host-node.ts'
+import { selectForJob } from '../src/jobs.ts'
 import { toMediaPlan } from '../src/plan.ts'
 import type { ResolvedMedia } from '../src/platform.ts'
 
@@ -84,7 +85,11 @@ test('DASH 视频和音频分开，标记合流并带 B 站 Referer', () => {
         source: 'https://cdn.example.com/video.m4s',
         fallbackSources: ['https://cdn2.example.com/video.m4s'],
         audioSource: 'https://cdn.example.com/audio.m4s',
-        size: 4096
+        size: 4096,
+        width: 1920,
+        height: 1080,
+        codec: 'avc',
+        bitrate: 4_100_000
       },
       {
         index: 1,
@@ -93,7 +98,9 @@ test('DASH 视频和音频分开，标记合流并带 B 站 Referer', () => {
         fileNameBase: 'base_音频',
         source: 'https://cdn.example.com/audio.m4s',
         audioDirect: true,
-        size: 1024
+        size: 1024,
+        codec: 'aac',
+        bitrate: 162_000
       }
     ]
   }
@@ -113,8 +120,12 @@ test('DASH 视频和音频分开，标记合流并带 B 站 Referer', () => {
   })
   assert.equal(video?.width, 1920)
   assert.equal(video?.height, 1080)
+  assert.equal(video?.codec, 'avc')
+  assert.equal(video?.bitrate, 4_100_000)
   assert.equal(video?.size, 4096)
   assert.equal(audio?.size, 1024)
+  assert.equal(audio?.codec, 'aac')
+  assert.equal(audio?.bitrate, 162_000)
 
   assert.equal(audio?.url, 'https://cdn.example.com/audio.m4s')
   assert.equal(audio?.extractFromIndex, undefined)
@@ -222,4 +233,78 @@ test('实况计划保留格式、动图时长和可用性', () => {
   assert.equal(plan.live?.motionAvailable, true)
   assert.equal(plan.durationMs, 3000)
   assert.equal(plan.assets[1]?.extractFromIndex, 0)
+})
+
+test('完整下载任务按上限只选一个默认视频档位和最佳音频', () => {
+  const resolved: ResolvedMedia = {
+    platform: 'kuaishou',
+    kind: 'video',
+    title: '多档位',
+    items: [
+      {
+        index: 0,
+        kind: 'video',
+        label: '1080p',
+        fileNameBase: 'base',
+        source: 'https://cdn/1080.mp4',
+        width: 1080,
+        height: 1920,
+        codec: 'avc'
+      },
+      {
+        index: 1,
+        kind: 'video',
+        label: '720p',
+        fileNameBase: 'base',
+        source: 'https://cdn/720.mp4',
+        width: 720,
+        height: 1280,
+        codec: 'avc'
+      },
+      {
+        index: 2,
+        kind: 'video',
+        label: '480p',
+        fileNameBase: 'base',
+        source: 'https://cdn/480.mp4',
+        width: 480,
+        height: 854,
+        codec: 'avc'
+      },
+      {
+        index: 3,
+        kind: 'audio',
+        label: '音频（AAC）',
+        fileNameBase: 'base_音频',
+        source: 'https://cdn/a64.m4a',
+        codec: 'aac',
+        bitrate: 64_000,
+        audioDirect: true
+      },
+      {
+        index: 4,
+        kind: 'audio',
+        label: '音频（AAC）',
+        fileNameBase: 'base_音频',
+        source: 'https://cdn/a192.m4a',
+        codec: 'aac',
+        bitrate: 192_000,
+        audioDirect: true
+      }
+    ]
+  }
+  const selected = selectForJob(resolved, 720)
+  assert.deepEqual(
+    selected.items.map((item) => item.source),
+    ['https://cdn/720.mp4', 'https://cdn/a192.m4a']
+  )
+  const above = selectForJob(resolved, 2160)
+  assert.equal(above.items[0]?.source, 'https://cdn/1080.mp4')
+  assert.equal(above.qualityFallback, true)
+  const below = selectForJob(resolved, 360)
+  assert.deepEqual(
+    below.items.map((item) => item.source),
+    ['https://cdn/480.mp4', 'https://cdn/a192.m4a']
+  )
+  assert.equal(below.qualityFallback, undefined)
 })

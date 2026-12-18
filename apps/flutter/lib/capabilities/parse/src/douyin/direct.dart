@@ -3,86 +3,124 @@ import '../shared/probe.dart';
 import 'format.dart';
 import 'url.dart';
 
-const Map<String, int> _ratioHeights = {
-  '1080p': 1080,
-  '720p': 720,
-  '540p': 540,
-};
-
 final RegExp _httpRe = RegExp(r'^https?://', caseSensitive: false);
+
+MediaSource _videoVariant(
+  MediaSource original,
+  int index,
+  String ratio,
+  DirectInfo direct,
+) {
+  return MediaSource(
+    index: index,
+    kind: MediaKind.video,
+    label: ratio,
+    fileNameBase: original.fileNameBase,
+    source: original.source,
+    direct: direct,
+    allowedHost: original.allowedHost,
+    fallbackSources: original.fallbackSources,
+    segmentSources: original.segmentSources,
+    maxHeight: original.maxHeight,
+    size: original.size,
+    width: original.width,
+    height: original.height,
+    codec: original.codec,
+    bitrate: original.bitrate,
+  );
+}
 
 /// 抖音播放地址必须先由服务端跟到最终 CDN：
 /// 播放接口的 302 没有 CORS，浏览器无法直接 fetch；最终 CDN 带 ACAO *，
 /// 但它拒绝任何 Referer，前端要用 referrerPolicy: 'no-referrer'。
+///
+/// 同时探测 1080p / 720p / 540p 三个档位，把全部可用档位作为结果卡的画质选项。
 Future<void> enrichDouyinDirect(
   ResolvedMedia resolved,
   int? maxHeight,
   ParseAbortSignal signal,
   MediaHost host,
 ) async {
-  MediaSource? video;
-  for (final item in resolved.items) {
-    if (item.kind == MediaKind.video) {
-      video = item;
-      break;
-    }
-  }
-  if (video != null && !_httpRe.hasMatch(video.source)) {
-    var chosenHeight = 0;
-    var fallbackPlayUrl = '';
-    var fallbackRatio = '';
-    ({String ratio, String playUrl, String cdnUrl})? redirected;
-    for (final ratio in ratiosForMaxHeight(maxHeight)) {
-      final playUrl = ratioUrl(video.source, ratio);
-      if (fallbackPlayUrl.isEmpty) fallbackPlayUrl = playUrl;
-      if (fallbackRatio.isEmpty) fallbackRatio = ratio;
-      final probe = await probeDirectUrl(
-        playUrl,
+  final originalVideo = resolved.items
+      .where((item) => item.kind == MediaKind.video)
+      .firstOrNull;
+  final originalAudios = resolved.items
+      .where((item) => item.kind == MediaKind.audio)
+      .toList();
+
+  if (originalVideo != null && !_httpRe.hasMatch(originalVideo.source)) {
+    final probes = await mapLimit(
+      videoRatios,
+      3,
+      (ratio, _) => probeDirectUrl(
+        ratioUrl(originalVideo.source, ratio),
         signal: signal,
         headers: {'user-agent': host.userAgent},
         allowHost: isDouyinMediaHost,
         host: host,
-      );
-      if (!probe.ok || !(probe.contentType?.startsWith('video/') ?? false)) {
-        // 机房 IP 可能跟完了 302、却连不上 CDN 或拿不到大小；记下 CDN 地址，
-        // 让设备用自己的网络直接 fetch，比强制「打开」少一步。
-        if (redirected == null && probe.finalUrl != playUrl) {
-          redirected = (ratio: ratio, playUrl: playUrl, cdnUrl: probe.finalUrl);
-        }
-        continue;
-      }
+      ),
+    );
 
-      video.label = ratio;
+    final videos = <MediaSource>[];
+    var highestVerifiedHeight = 0;
+    for (var i = 0; i < videoRatios.length; i += 1) {
+      final ratio = videoRatios[i];
+      final playUrl = ratioUrl(originalVideo.source, ratio);
+      final probe = probes[i];
+      final verified =
+          probe.ok && (probe.contentType?.startsWith('video/') ?? false);
+      final redirected = probe.finalUrl != playUrl;
       final size = probe.size;
-      video.direct = DirectInfo(
+      final direct = DirectInfo(
         openUrl: playUrl,
-        fetchUrl: probe.fetchable ? probe.finalUrl : null,
-        size: size != null && size != 0 ? size : null,
+        fetchUrl: verified
+            ? (probe.fetchable ? probe.finalUrl : null)
+            : (redirected ? probe.finalUrl : null),
+        size: verified && size != null && size != 0 ? size : null,
       );
-      chosenHeight = _ratioHeights[ratio] ?? 0;
-      break;
-    }
-    // 云端机房 IP 可能无法探测抖音 CDN；仍把地址交给客户端，
-    // 由设备网络直接下载或跟随 302，避免整条计划没有可用地址。
-    if (video.direct == null && fallbackPlayUrl.isNotEmpty) {
-      final redirect = redirected;
-      if (redirect != null) {
-        video.label = redirect.ratio;
-        video.direct = DirectInfo(
-          openUrl: redirect.playUrl,
-          fetchUrl: redirect.cdnUrl,
-        );
-      } else {
-        video.label = fallbackRatio;
-        video.direct = DirectInfo(openUrl: fallbackPlayUrl);
+      if (verified) {
+        final height = ratioHeightFor(ratio);
+        if (height > highestVerifiedHeight) highestVerifiedHeight = height;
       }
+      videos.add(_videoVariant(originalVideo, i, ratio, direct));
     }
-    if (chosenHeight > 0 &&
+
+    if (highestVerifiedHeight > 0 &&
         maxHeight != null &&
         maxHeight != 0 &&
-        chosenHeight < maxHeight) {
+        highestVerifiedHeight < maxHeight) {
       resolved.qualityFallback = true;
     }
+
+    final rebuilt = <MediaSource>[...videos];
+    for (var i = 0; i < originalAudios.length; i += 1) {
+      final audio = originalAudios[i];
+      rebuilt.add(
+        MediaSource(
+          index: videos.length + i,
+          kind: MediaKind.audio,
+          label: audio.label,
+          fileNameBase: audio.fileNameBase,
+          source: audio.source,
+          direct: audio.direct,
+          allowedHost: audio.allowedHost,
+          fallbackSources: audio.fallbackSources,
+          audioSource: audio.audioSource,
+          audioFallbackSources: audio.audioFallbackSources,
+          segmentSources: audio.segmentSources,
+          audioDirect: audio.audioDirect,
+          extractFromBase: audio.extractFromBase,
+          extractVideoSource: audio.extractVideoSource,
+          maxHeight: audio.maxHeight,
+          size: audio.size,
+          width: audio.width,
+          height: audio.height,
+          codec: audio.codec,
+          bitrate: audio.bitrate,
+        ),
+      );
+    }
+    resolved.items = rebuilt;
   }
 
   final images = resolved.items

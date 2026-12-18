@@ -15,12 +15,20 @@ class VideoChoice {
     required this.label,
     this.availableMaxHeight,
     this.availableMinHeight,
+    this.width,
+    this.height,
+    this.codec,
+    this.size,
   });
 
   final String url;
   final String label;
   final int? availableMaxHeight;
   final int? availableMinHeight;
+  final int? width;
+  final int? height;
+  final String? codec;
+  final int? size;
 
   Object? operator [](String key) {
     return switch (key) {
@@ -214,8 +222,34 @@ class _KuaishouRepresentation {
   final String? qualityType;
 }
 
-VideoChoice? pickVideo(KuaishouPhotoNode photo, [int? maxHeight]) {
+VideoChoice? _fallbackVideoChoice(KuaishouPhotoNode photo) {
+  final mainMvUrls = <String?>[];
+  for (final item in asList(photo['mainMvUrls'])) {
+    final url = asMap(item)?['url'];
+    mainMvUrls.add(url is String ? url : null);
+  }
+  final fallback = _firstAllowedMediaUrl([
+    asStringOrNull(photo['photoUrl']),
+    ...mainMvUrls,
+  ]);
+  if (fallback == null) return null;
+  return VideoChoice(
+    url: fallback,
+    label:
+        _dimensionLabel(
+          asIntOrNull(photo['width']),
+          asIntOrNull(photo['height']),
+        ) ??
+        '视频',
+    width: asIntOrNull(photo['width']),
+    height: asIntOrNull(photo['height']),
+  );
+}
+
+/// 列出 manifest 中的全部视频档位（含不同编码），按清晰度 / 编码优先级排序。
+List<VideoChoice> collectVideoChoices(KuaishouPhotoNode photo) {
   final representations = <_KuaishouRepresentation>[];
+  final seenUrls = <String>{};
 
   final manifest = asMap(photo['manifest']);
   for (final setValue in asList(manifest?['adaptationSet'])) {
@@ -234,7 +268,7 @@ VideoChoice? pickVideo(KuaishouPhotoNode photo, [int? maxHeight]) {
         asStringOrNull(representation['url']),
         ...backupUrls,
       ]);
-      if (url == null) continue;
+      if (url == null || !seenUrls.add(url)) continue;
       representations.add(
         _KuaishouRepresentation(
           url: url,
@@ -249,67 +283,75 @@ VideoChoice? pickVideo(KuaishouPhotoNode photo, [int? maxHeight]) {
     }
   }
 
+  if (representations.isEmpty) {
+    final fallback = _fallbackVideoChoice(photo);
+    return fallback == null ? const [] : [fallback];
+  }
+
   final range = qualityRange([
     for (final item in representations)
       (width: item.width, height: item.height),
   ]);
-  final availableMaxHeight = range?.max;
-  final availableMinHeight = range?.min;
+  final sorted = [...representations]
+    ..sort((left, right) {
+      final bySide =
+          shortSide(width: right.width, height: right.height) -
+          shortSide(width: left.width, height: left.height);
+      if (bySide != 0) return bySide;
+      final byCodec = codecRank(left.videoCodec) - codecRank(right.videoCodec);
+      if (byCodec != 0) return byCodec;
+      final bySize = (right.fileSize ?? 0) - (left.fileSize ?? 0);
+      if (bySize != 0) return bySize;
+      return left.order - right.order;
+    });
 
-  final pool = filterByMaxHeight(
-    representations,
-    maxHeight,
-    (item) => (width: item.width, height: item.height),
-  );
+  return [
+    for (final item in sorted)
+      VideoChoice(
+        url: item.url,
+        label: (item.qualityType?.trim().isNotEmpty ?? false)
+            ? item.qualityType!.trim()
+            : (_dimensionLabel(item.width, item.height) ?? '视频'),
+        availableMaxHeight: range?.max,
+        availableMinHeight: range?.min,
+        width: item.width,
+        height: item.height,
+        codec: item.videoCodec,
+        size: item.fileSize,
+      ),
+  ];
+}
 
-  pool.sort((left, right) {
-    final bySide =
-        shortSide(width: right.width, height: right.height) -
-        shortSide(width: left.width, height: left.height);
-    if (bySide != 0) return bySide;
-
-    final byCodec = codecRank(left.videoCodec) - codecRank(right.videoCodec);
-    if (byCodec != 0) return byCodec;
-
-    final bySize = (right.fileSize ?? 0) - (left.fileSize ?? 0);
-    if (bySize != 0) return bySize;
-    return left.order - right.order;
-  });
-
-  if (pool.isNotEmpty) {
-    final best = pool.first;
-    final qualityType = best.qualityType?.trim();
-    final label = qualityType != null && qualityType.isNotEmpty
-        ? qualityType
-        : (_dimensionLabel(best.width, best.height) ?? '视频');
-    return VideoChoice(
-      url: best.url,
-      label: label,
-      availableMaxHeight: availableMaxHeight,
-      availableMinHeight: availableMinHeight,
-    );
+VideoChoice? pickVideo(KuaishouPhotoNode photo, [int? maxHeight]) {
+  final choices = collectVideoChoices(photo);
+  if (choices.isEmpty) return null;
+  if (maxHeight == null || maxHeight <= 0) return choices.first;
+  final capped = <VideoChoice>[];
+  for (final choice in choices) {
+    final side = choice.width != null && choice.height != null
+        ? shortSide(width: choice.width, height: choice.height)
+        : 0;
+    if (side > 0 && side <= maxHeight) capped.add(choice);
   }
-
-  final mainMvUrls = <String?>[];
-  for (final item in asList(photo['mainMvUrls'])) {
-    final url = asMap(item)?['url'];
-    mainMvUrls.add(url is String ? url : null);
+  if (capped.isNotEmpty) return capped.first;
+  final known = choices
+      .where(
+        (choice) =>
+            choice.width != null &&
+            choice.height != null &&
+            shortSide(width: choice.width, height: choice.height) > 0,
+      )
+      .toList();
+  if (known.isEmpty) return choices.first;
+  final minSide = known
+      .map((choice) => shortSide(width: choice.width, height: choice.height))
+      .reduce((a, b) => a < b ? a : b);
+  for (final choice in known) {
+    if (shortSide(width: choice.width, height: choice.height) == minSide) {
+      return choice;
+    }
   }
-  final fallback = _firstAllowedMediaUrl([
-    asStringOrNull(photo['photoUrl']),
-    ...mainMvUrls,
-  ]);
-  if (fallback == null) return null;
-
-  return VideoChoice(
-    url: fallback,
-    label:
-        _dimensionLabel(
-          asIntOrNull(photo['width']),
-          asIntOrNull(photo['height']),
-        ) ??
-        '视频',
-  );
+  return choices.first;
 }
 
 String? _atlasImageUrl(String path, Map<String, dynamic>? atlas) {
@@ -427,21 +469,8 @@ ResolvedMedia toResolvedMedia(
     }
   }
 
-  final video = pickVideo(photo, maxHeight);
-  final minHeight = video?.availableMinHeight;
-  if (maxHeight != null &&
-      maxHeight != 0 &&
-      video != null &&
-      minHeight != null &&
-      minHeight != 0 &&
-      minHeight > maxHeight) {
-    throw const ParseAppError(
-      'QUALITY_NOT_AVAILABLE',
-      '没有这个低档位的画质，请选择更高档画质或默认',
-      422,
-    );
-  }
-  if (video == null) {
+  final videos = collectVideoChoices(photo);
+  if (videos.isEmpty) {
     return ResolvedMedia(
       platform: 'kuaishou',
       kind: 'video',
@@ -469,13 +498,48 @@ ResolvedMedia toResolvedMedia(
     }
   }
 
-  final maxAvailable = video.availableMaxHeight;
+  final first = videos.first;
+  var maxAvailable = 0;
+  for (final item in videos) {
+    if (item.width == null || item.height == null) continue;
+    final side = shortSide(width: item.width, height: item.height);
+    if (side > maxAvailable) maxAvailable = side;
+  }
   final qualityFallback =
       maxHeight != null &&
       maxHeight != 0 &&
-      maxAvailable != null &&
-      maxAvailable != 0 &&
+      maxAvailable > 0 &&
       maxHeight > maxAvailable;
+
+  final items = <MediaSource>[];
+  for (var index = 0; index < videos.length; index += 1) {
+    final video = videos[index];
+    items.add(
+      MediaSource(
+        index: index,
+        kind: MediaKind.video,
+        label: video.label,
+        fileNameBase: baseName,
+        source: video.url,
+        width: video.width,
+        height: video.height,
+        codec: video.codec,
+        size: video.size,
+      ),
+    );
+  }
+  items.add(
+    MediaSource(
+      index: videos.length,
+      kind: MediaKind.audio,
+      label: directAudio != null ? directAudioLabel : extractedAudioLabel,
+      fileNameBase: '${baseName}_音频',
+      source: directAudio ?? first.url,
+      audioDirect: directAudio != null,
+      extractFromBase: baseName,
+      extractVideoSource: first.url,
+    ),
+  );
 
   return ResolvedMedia(
     platform: 'kuaishou',
@@ -487,24 +551,6 @@ ResolvedMedia toResolvedMedia(
     durationMs: durationMs,
     publishedAt: publishedAt,
     qualityFallback: qualityFallback,
-    items: [
-      MediaSource(
-        index: 0,
-        kind: MediaKind.video,
-        label: video.label,
-        fileNameBase: baseName,
-        source: video.url,
-      ),
-      MediaSource(
-        index: 1,
-        kind: MediaKind.audio,
-        label: directAudio != null ? directAudioLabel : extractedAudioLabel,
-        fileNameBase: '${baseName}_音频',
-        source: directAudio ?? video.url,
-        audioDirect: directAudio != null,
-        extractFromBase: baseName,
-        extractVideoSource: video.url,
-      ),
-    ],
+    items: items,
   );
 }

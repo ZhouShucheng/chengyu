@@ -105,6 +105,10 @@ void main() {
           'label': '1080p',
           'fileName': 'full.mp4',
           'size': 2048,
+          'width': 1080,
+          'height': 1920,
+          'codec': 'avc',
+          'bitrate': 2300000,
           'url': 'https://example.com/full.mp4',
           'fetchUrl': 'https://cdn.example.com/full.mp4',
           'reason': 'REFERER_REQUIRED',
@@ -134,6 +138,10 @@ void main() {
     expect(plan.assets.single.label, '1080p');
     expect(plan.assets.single.fileName, 'full.mp4');
     expect(plan.assets.single.size, 2048);
+    expect(plan.assets.single.width, 1080);
+    expect(plan.assets.single.height, 1920);
+    expect(plan.assets.single.codec, 'avc');
+    expect(plan.assets.single.bitrate, 2300000);
     expect(plan.assets.single.url, 'https://example.com/full.mp4');
     expect(plan.assets.single.fetchUrl, 'https://cdn.example.com/full.mp4');
     expect(plan.assets.single.unavailableReason, 'REFERER_REQUIRED');

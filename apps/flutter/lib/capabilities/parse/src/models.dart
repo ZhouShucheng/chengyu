@@ -55,6 +55,10 @@ class MediaSource {
     this.extractVideoSource,
     this.maxHeight,
     this.size,
+    this.width,
+    this.height,
+    this.codec,
+    this.bitrate,
   });
 
   int index;
@@ -75,6 +79,12 @@ class MediaSource {
   String? extractFromBase;
   String? extractVideoSource;
   int? maxHeight;
+
+  /// 分辨率 / 编码 / 码率（bps）；用于结果卡的选择器与默认档位。
+  int? width;
+  int? height;
+  String? codec;
+  int? bitrate;
 }
 
 class CoverCandidate {

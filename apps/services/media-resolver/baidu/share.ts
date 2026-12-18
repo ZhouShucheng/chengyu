@@ -2,7 +2,7 @@ import { EXTRACTED_AUDIO_LABEL } from '../src/audio.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
 import type { MediaSource, ResolvedMedia } from '../src/platform.ts'
-import { filterByMaxHeight, qualityRange, shortSide } from '../src/quality.ts'
+import { qualityRange, shortSide } from '../src/quality.ts'
 import { cleanOriginalImageUrl, isBaiduMediaHost, normalizeMediaUrl, safeBaseName } from './url.ts'
 
 type JsonRecord = Record<string, unknown>
@@ -184,16 +184,12 @@ function resolveVideo(data: JsonRecord, fallbackId: string, maxHeight?: number):
   }
 
   const range = qualityRange(choices)
-  if (maxHeight && range && range.min > maxHeight) {
-    throw new AppError('QUALITY_NOT_AVAILABLE', '没有这个低档位的画质，请选择更高档画质或默认', 422)
-  }
-  const pool = filterByMaxHeight(choices, maxHeight)
-  pool.sort((left, right) => {
+  choices.sort((left, right) => {
     const bySide = shortSide(right) - shortSide(left)
     if (bySide !== 0) return bySide
     return (right.size ?? 0) - (left.size ?? 0)
   })
-  const chosen = pool[0]
+  const chosen = choices[0]
   if (!chosen) throw new AppError('NO_MEDIA', '没有找到可下载的视频', 422)
 
   const title = asString(data.title) || asString(videoInfo.title) || `百度视频 ${fallbackId}`
@@ -206,6 +202,26 @@ function resolveVideo(data: JsonRecord, fallbackId: string, maxHeight?: number):
   const baseName = safeBaseName(title, `baidu_${fallbackId}`)
   const qualityFallback = Boolean(maxHeight && range && maxHeight > range.max)
 
+  const items: MediaSource[] = choices.map((choice, index) => ({
+    index,
+    kind: 'video',
+    label: choice.label,
+    fileNameBase: baseName,
+    source: choice.source,
+    ...(choice.size ? { size: choice.size } : {}),
+    ...(choice.width !== undefined ? { width: choice.width } : {}),
+    ...(choice.height !== undefined ? { height: choice.height } : {})
+  }))
+  items.push({
+    index: choices.length,
+    kind: 'audio',
+    label: EXTRACTED_AUDIO_LABEL,
+    fileNameBase: `${baseName}_音频`,
+    source: chosen.source,
+    extractFromBase: baseName,
+    extractVideoSource: chosen.source
+  })
+
   const resolved: ResolvedMedia = {
     platform: 'baidu',
     kind: 'video',
@@ -215,25 +231,7 @@ function resolveVideo(data: JsonRecord, fallbackId: string, maxHeight?: number):
     durationMs,
     publishedAt,
     qualityFallback,
-    items: [
-      {
-        index: 0,
-        kind: 'video',
-        label: chosen.label,
-        fileNameBase: baseName,
-        source: chosen.source,
-        ...(chosen.size ? { size: chosen.size } : {})
-      },
-      {
-        index: 1,
-        kind: 'audio',
-        label: EXTRACTED_AUDIO_LABEL,
-        fileNameBase: `${baseName}_音频`,
-        source: chosen.source,
-        extractFromBase: baseName,
-        extractVideoSource: chosen.source
-      }
-    ]
+    items
   }
 
   resolved.coverCandidates = buildCoverCandidates(resolved, `${baseName}_封面`, isBaiduMediaHost, {

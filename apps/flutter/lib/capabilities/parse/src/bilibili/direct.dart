@@ -107,3 +107,63 @@ Future<void> enrichBilibiliDirectImages(
     );
   }
 }
+
+/// 枚举渐进式可用档位（720p / 480p / 360p），每个档位挑一个可 fetch 或可打开的地址。
+/// 某些档位不可用时返回其余档位；全部失败返回空列表。
+Future<List<BilibiliDirectStream>> resolveBilibiliDirectStreams(
+  String bvid,
+  int cid,
+  ParseAbortSignal signal,
+  MediaHost host,
+) async {
+  const qns = [64, 32, 16];
+  final results = <BilibiliDirectStream>[];
+  final seenQualities = <int>{};
+  for (final qn in qns) {
+    BilibiliDirectStream? navigable;
+    for (var attempt = 0; attempt < 4; attempt += 1) {
+      ProgressiveResult progressive;
+      try {
+        progressive = await fetchProgressiveHtml5(bvid, cid, signal, host, qn);
+      } catch (_) {
+        if (signal.aborted) rethrow;
+        continue;
+      }
+      final probe = await _probeSegment(progressive, signal, host);
+      if (probe == null) continue;
+      final quality = progressive.quality > 0 ? progressive.quality : qn;
+      final stream = BilibiliDirectStream(
+        url: probe.finalUrl,
+        quality: quality,
+        probe: probe,
+      );
+      if (probe.fetchable) {
+        navigable = stream;
+        break;
+      }
+      navigable ??= stream;
+    }
+    if (navigable != null && seenQualities.add(navigable.quality)) {
+      results.add(navigable);
+    }
+  }
+  results.sort((left, right) {
+    final byHeight = _qnSide(right.quality) - _qnSide(left.quality);
+    return byHeight;
+  });
+  return results;
+}
+
+int _qnSide(int qn) {
+  const heights = {
+    16: 360,
+    32: 480,
+    64: 720,
+    74: 720,
+    80: 1080,
+    112: 1080,
+    116: 1080,
+    120: 2160,
+  };
+  return heights[qn] ?? 0;
+}

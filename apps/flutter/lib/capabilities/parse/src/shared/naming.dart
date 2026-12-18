@@ -119,7 +119,8 @@ NamedMediaAssets nameMediaAssets(
   final names = <int, String>{};
   var imageIndex = 0;
   var videoIndex = 0;
-  var lastVideoBase = '';
+  String? firstVideoBase;
+  final videoBaseBySource = <String, String>{};
 
   for (final media in resolved.items) {
     final isImage = media.kind == MediaKind.image;
@@ -138,13 +139,18 @@ NamedMediaAssets nameMediaAssets(
       extension,
     );
     if (media.kind == MediaKind.audio) {
-      final base = lastVideoBase.isNotEmpty
-          ? lastVideoBase
-          : _dropExtension(fileName, extension);
-      fileName =
-          '${truncateUtf8('${base}_音频', maxFileBaseBytes - extension.length)}$extension';
+      final sourceBase = media.extractFromBase != null
+          ? videoBaseBySource[media.extractFromBase!]
+          : null;
+      final base = sourceBase ?? firstVideoBase;
+      if (base != null && base.isNotEmpty) {
+        fileName =
+            '${truncateUtf8('${base}_音频', maxFileBaseBytes - extension.length)}$extension';
+      }
     } else if (media.kind != MediaKind.image) {
-      lastVideoBase = _dropExtension(fileName, extension);
+      final base = _dropExtension(fileName, extension);
+      firstVideoBase ??= base;
+      videoBaseBySource.putIfAbsent(media.fileNameBase, () => base);
     }
 
     names[media.index] = fileName;

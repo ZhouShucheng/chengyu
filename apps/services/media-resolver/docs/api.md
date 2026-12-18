@@ -108,7 +108,7 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 
 ## POST /api/direct
 
-只解析、不建任务、不落盘，用于「浏览器直连平台 CDN」的 Web 模式。请求体与 `/api/resolve` 相同：`text` 必填，可选 `maxHeight` 和 `fileNameTemplate`。
+只解析、不建任务、不落盘，用于「浏览器直连平台 CDN」的 Web 模式。请求体与 `/api/resolve` 相同：`text` 必填，可选 `maxHeight`（`480` / `720` / `1080` / `2160`）和 `fileNameTemplate`。返回平台实际可用的全部视频档位与音频项（`maxHeight` 只用于 `qualityFallback`，不裁剪候选）。
 
 直链模式强制匿名：忽略服务端 Cookie、第三方兜底和实况动图探测，不写临时文件，也不进入队列。
 
@@ -139,6 +139,20 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
       },
       {
         "index": 1,
+        "kind": "video",
+        "label": "720p",
+        "fileName": "抖音_示例作者_示例视频_20261204.mp4",
+        "url": "https://aweme.snssdk.com/aweme/v1/play/?...ratio=720p..."
+      },
+      {
+        "index": 2,
+        "kind": "video",
+        "label": "540p",
+        "fileName": "抖音_示例作者_示例视频_20261204.mp4",
+        "url": "https://aweme.snssdk.com/aweme/v1/play/?...ratio=540p..."
+      },
+      {
+        "index": 3,
         "kind": "audio",
         "label": "音频（AAC_抽轨）",
         "fileName": "抖音_示例作者_示例视频_20261204_音频.m4a",
@@ -154,14 +168,15 @@ Cookie 写入 `data/state/credentials.json`（权限 600），也可用 `DOUYIN_
 - `url`：新标签打开 / 浏览器播放器地址；不保证触发保存。
 - `fetchUrl`：响应带 `Access-Control-Allow-Origin: *` 的地址，前端可 `fetch` 成 Blob 再用 `a[download]` 保存；跨域直链的 `download` 属性本身无效。
 - `size`：服务端用 Range 探测到的总字节数。
+- `width` / `height` / `codec` / `bitrate`：可选，平台返回或解析器估算的分辨率、编码（如 `avc` / `hevc` / `aac` / `flac`）与码率（bps），用于客户端选择器展示与默认档位排序。
 - `reason`：没有地址时的原因：`NO_CORS`、`REFERER_REQUIRED`、`MERGE_REQUIRED`、`LOGIN_REQUIRED`、`AUDIO_REQUIRES_FFMPEG`、`MOTION_REQUIRES_COOKIE`。
 - `notices`：给前端的整条提示，例如 B 站 1080P 需要完整版软件。
 
 平台差异：
 
-- **抖音**：`source` 只是视频 URI，服务端把 `play` 接口的 302 跟到最终 CDN，只有最终地址带 CORS。这个 CDN 拒绝任何 Referer，前端 fetch 必须用 `referrerPolicy: 'no-referrer'`；新标签打开 `url` 时也要带 `rel="noreferrer"`。
-- **快手**：manifest 里选出的 CDN 地址可直接打开，也能跨域 fetch；音频是独立的 `.m4a`。
-- **B 站**：直链模式固定匿名 720P，调用 `playurl` 时带 `fnval=1&platform=html5&high_quality=1`，返回的地址不校验 Referer。CDN 节点会轮换，只有部分节点带 CORS，服务端会重试几次；拿不到 CORS 时只给 `url`。1080P 及以上是 DASH，`/api/direct` 不返回，结果里用 `notices` 提示完整版软件。
+- **抖音**：`source` 只是视频 URI，服务端探测 `1080p / 720p / 540p` 三个 ratio 并把 `play` 接口的 302 跟到最终 CDN，全部候选都列出；最终地址带 CORS 但拒绝任何 Referer，前端 fetch 必须用 `referrerPolicy: 'no-referrer'`，新标签打开 `url` 时也要带 `rel="noreferrer"`。探测失败的档位仍给播放地址，由设备跟随跳转。
+- **快手**：列出 manifest 全部可用档位（分辨率 / 编码 / 大小），CDN 地址可直接打开，也能跨域 fetch；音频是独立的 `.m4a`。
+- **B 站**：直链模式枚举匿名渐进式的实际可用档位（`qn=64/32/16`，通常为 720P / 480P / 360P），调用 `playurl` 时带 `fnval=1&platform=html5&high_quality=1`，返回的地址不校验 Referer。CDN 节点会轮换，只有部分节点带 CORS，服务端会重试几次；拿不到 CORS 时只给 `url`。1080P 及以上是 DASH，`/api/direct` 不返回，结果里用 `notices` 提示完整版软件。
 - **微博**：视频与图片 CDN 都校验 `Referer: https://weibo.com/`，不返回 `ACAO: *`；直链模式只返回 `url` 并标 `REFERER_REQUIRED`，由完整版 App 携带请求头本地下载（不代理媒体）。
 - **图片**：所有平台都返回原图 `url`；`fetchUrl` 仅在该节点允许跨域时出现。快手图片会自动尝试 `p3 / p2 / p1` 等带 CORS 的节点。
 
@@ -250,8 +265,9 @@ ALLOW_SERVER_DOWNLOAD=0
 - `fetchUrl`：只对浏览器有意义，允许跨域 `fetch` 的地址。
 - `backupUrls` / `segmentUrls`：备用地址和需要拼接的分段。
 - `headers`：下载时必须附加的请求头。B 站需要 `referer` + 桌面 `user-agent`（缺 UA 会 403）；快手需要 `referer` + UA；微博需要 `referer: https://weibo.com/` + UA；抖音、百度必须不带 `referer`。
+- `width` / `height` / `codec` / `bitrate`：可选，视频档位与音频格式的分辨率、编码和码率（bps），供结果卡「视频画质 / 音频格式」选择器展示与默认排序；旧任务缺失时按标签兼容。
 - `hasAudio`：视频自带音轨，原生客户端可以直接抽出音频。
-- `extractFromIndex`：音频项来自这个视频项，不单独下载。
+- `extractFromIndex`：音频项来自这个视频项，不单独下载（旧客户端可抽轨；新客户端按卡片选中视频动态选择源视频）。
 - `unavailableReason`：拿不到地址时的原因，含义与 `/api/direct` 的 `reason` 相同。
 - 抖音在云端探测 CDN 失败时仍会返回播放地址（`url`），但可能没有 `fetchUrl`；浏览器可直接打开，原生客户端跟随 302 下载。
 
@@ -285,26 +301,22 @@ ALLOW_SERVER_DOWNLOAD=0
 
 `text` 可以是完整分享文案、长链接、短链、分享页链接；服务端自己提取第一个受支持的平台 URL。抖音支持 `iesdouyin` 分享页，快手支持 `v.kuaishou.com`、`www.kuaishou.com/short-video/...`、`chenzhongtech.com/fw/photo/...` 等；B 站支持 `b23.tv`、`bili2233.cn`、`/video/BV...`、`/video/av...`、`t.bilibili.com/<id>`、`/opus/<id>`；百度支持 `mr.baidu.com/r/...`、`ml.mbd.baidu.com/r/...` 短链，`mbd.baidu.com/newspage/data/videoshare` / `videolanding`、`dtlandingshare`、`landingshare`，以及 `baijiahao.baidu.com/s?id=...`；微博支持 `t.cn/...` 短链，`video.weibo.com/show?fid=...`、`h5.video.weibo.com/show/...`、`weibo.com/tv/show/...`、`weibo.com/<uid>/<mid 或 mblogid>`、`m.weibo.cn/status|detail/<id>`、`weibo.com/?layerid=...`。
 
-可选 `maxHeight` 限制**主视频**高度，取值 `2160` / `1080` / `720`；不传表示取平台最高档。
+可选 `maxHeight` 决定**默认画质档位**，取值 `480` / `720` / `1080` / `2160`；不传表示选平台最高档。`/api/direct` 与 `/api/plan` 在所有情况下都返回全部视频档位与音频流；`/api/resolve` 只下载按该规则选出的一个默认视频档位与一条默认音频。
 
 ```json
 { "text": "https://v.douyin.com/xxxx/", "maxHeight": 720 }
 ```
 
-- 抖音按档位请求：`1080p` → `720p` → `540p`，上限 720 时从 `720p` 开始；会先探测各档是否可用
-- 快手过滤 `manifest` 里高于上限的档位，取剩余最高
-- B 站 DASH 按上限使用 `qn=120` / `116` / `74` 请求，再按画面短边过滤（竖屏视频取宽边）；4K 需要配置含 `SESSDATA` 且有 4K 权限的 Cookie，否则平台自然回落到可用的最高档
-- 百度过滤 `videoInfo.clarityArr` 里高于上限的档位，取剩余最高；竖屏视频把 `vodVideoHW` 交换成实际分辨率
-- 微博按 `urls` 里的 `template=宽x高` 取实际分辨率，按画面短边过滤后取最高；`maxHeight` 低于最低档报 `QUALITY_NOT_AVAILABLE`
-- 所有可用档位都高于上限时返回 `422 QUALITY_NOT_AVAILABLE`，不生成媒体文件，提示「没有这个低档位的画质，请选择更高档画质或默认」
-- 上限高于平台最高档时返回最高档，并在结果里带 `qualityNotice`：
+- 默认视频选档（`src/jobs.ts` 的 `selectForJob`，客户端 Dart `defaultVideoIndex` 同规则）：选不超过上限的最高档；同分辨率优先 AVC > HEVC > AV1 > VP9 > VP8，再比码率 / 大小；全部档位高于上限时选最低可用档，不再返回 `QUALITY_NOT_AVAILABLE`
+- 平台候选不再按上限丢弃：抖音列出 `1080p / 720p / 540p` 探测结果；快手列出 manifest 全部 representation；B 站带 `SESSDATA` 用 `fnval=16&qn=120` DASH 列出全部视频流与全部音频流（`dash.audio` + `dash.dolby.audio` + `dash.flac.audio`），匿名渐进式枚举 `qn=64/32/16` 全部档位；百度列出全部 `clarityArr` 与 `play_url`；微博按 `template=宽x高` 列出全部不同分辨率并去重
+- 默认音频选最佳格式（可直链优先，其次码率 / 大小），且视频自动同时保存这份音频；B 站 DASH 用所选音轨合流并另存音频文件
+- 上限高于平台最高档时选最高档，并在结果里带 `qualityFallback` / `qualityNotice`：
 
   ```json
   { "code": "HIGHER_CAP_FALLBACK", "maxHeight": 2160 }
   ```
 
-- 只影响主视频；封面、图片和实况动图不降档。改画质后需要重新解析
-- 同分辨率下优先选兼容性最好的编码：AVC > HEVC > AV1；快手 manifest 和 B 站 DASH 生效，抖音播放接口不暴露可选编码
+- 只影响主视频与默认选择；封面、图片和实况动图不降档。改画质后需要重新解析（`/api/plan` 客户端可在结果卡改选，无需重新解析）
 - 解析结果在内存里短时缓存（默认 5 分钟、最多 50 条），同一链接、同一画质上限、同一凭据和第三方配置下会复用；下载失败会主动清除缓存，重新解析即可拿到新签名直链。缓存不落盘、不记录完整链接
 
 可选 `fileNameTemplate` 自定义最终文件名，三个键分别对应视频、图片、实况：
@@ -517,36 +529,36 @@ ALLOW_SERVER_DOWNLOAD=0
 
 `action` 取值：`open-settings` / `open-cookie-settings` / `open-quality-settings` / `open-template-settings` / `retry` / `none`。`job.error` 使用同一结构。
 
-| code                       | HTTP      | 含义                                       |
-| -------------------------- | --------- | ------------------------------------------ |
-| `BAD_REQUEST`              | 400       | 参数不合法（空文本、超长、Range 非法）     |
-| `UNSUPPORTED_PLATFORM`     | 400       | 链接里没有支持的平台地址，或暂不支持该平台 |
-| `INVALID_URL`              | 400       | 有平台域名但提取不到作品 ID                |
-| `INVALID_TEMPLATE`         | 400       | 文件名模板为空、过长或含未知字段           |
-| `UNAUTHORIZED`             | 401       | Token / 会话缺失或错误                     |
-| `SERVER_DOWNLOAD_DISABLED` | 403       | 当前部署只提供直链解析                     |
-| `AUTH_DISABLED`            | 403 / 503 | 部署未开启账号功能                         |
-| `INVITE_INVALID`           | 403       | 邀请码无效、已用或当前不开放注册           |
-| `NOT_FOUND`                | 404       | 任务 / 文件不存在或已过期                  |
-| `NOT_READY`                | 409       | 文件还没下载完                             |
-| `EMAIL_TAKEN`              | 409       | 邮箱已注册                                 |
-| `SYNC_CONFLICT`            | 409       | 书签同步版本落后，需选择覆盖方向           |
-| `TOO_LARGE`                | 413       | 超过单文件上限                             |
-| `PAYLOAD_TOO_LARGE`        | 413       | 同步数据超过书签 1 MB / Cookie 64 KB       |
-| `RESOLVE_FAILED`           | 422       | 作品不存在 / 已删除 / 平台暂时不可用       |
-| `NO_MEDIA`                 | 422       | 解析成功但没有可下载媒体                   |
-| `QUALITY_NOT_AVAILABLE`    | 422       | 所有档位都高于所选画质上限                 |
-| `BUSY`                     | 429       | 队列满                                     |
-| `SHORTLINK_FAILED`         | 502       | 短链没有跳转或跳到非平台域名               |
-| `DOWNLOAD_FAILED`          | 502       | 媒体下载失败（网络、CDN 或返回内容异常）   |
-| `URL_EXPIRED`              | 422       | 媒体地址已过期或被 CDN 拒绝，需要重新解析  |
-| `RATE_LIMITED`             | 429       | 平台限流                                   |
-| `FFMPEG_FAILED`            | 502       | 合流 / 拼接 / 抽轨失败                     |
-| `DISK_FULL`                | 507       | 写入时磁盘空间不足                         |
-| `TTWID_FAILED`             | 502       | 获取匿名访问标识失败                       |
-| `TIMEOUT`                  | 504       | 平台响应超时                               |
-| `CANCELED`                 | —         | 任务被取消（事件流 / 轮询状态里出现）      |
-| `INTERNAL`                 | 500       | 服务内部错误                               |
+| code                       | HTTP      | 含义                                           |
+| -------------------------- | --------- | ---------------------------------------------- |
+| `BAD_REQUEST`              | 400       | 参数不合法（空文本、超长、Range 非法）         |
+| `UNSUPPORTED_PLATFORM`     | 400       | 链接里没有支持的平台地址，或暂不支持该平台     |
+| `INVALID_URL`              | 400       | 有平台域名但提取不到作品 ID                    |
+| `INVALID_TEMPLATE`         | 400       | 文件名模板为空、过长或含未知字段               |
+| `UNAUTHORIZED`             | 401       | Token / 会话缺失或错误                         |
+| `SERVER_DOWNLOAD_DISABLED` | 403       | 当前部署只提供直链解析                         |
+| `AUTH_DISABLED`            | 403 / 503 | 部署未开启账号功能                             |
+| `INVITE_INVALID`           | 403       | 邀请码无效、已用或当前不开放注册               |
+| `NOT_FOUND`                | 404       | 任务 / 文件不存在或已过期                      |
+| `NOT_READY`                | 409       | 文件还没下载完                                 |
+| `EMAIL_TAKEN`              | 409       | 邮箱已注册                                     |
+| `SYNC_CONFLICT`            | 409       | 书签同步版本落后，需选择覆盖方向               |
+| `TOO_LARGE`                | 413       | 超过单文件上限                                 |
+| `PAYLOAD_TOO_LARGE`        | 413       | 同步数据超过书签 1 MB / Cookie 64 KB           |
+| `RESOLVE_FAILED`           | 422       | 作品不存在 / 已删除 / 平台暂时不可用           |
+| `NO_MEDIA`                 | 422       | 解析成功但没有可下载媒体                       |
+| `QUALITY_NOT_AVAILABLE`    | 422       | 旧版画质下限错误；现默认选最低可用档，不再返回 |
+| `BUSY`                     | 429       | 队列满                                         |
+| `SHORTLINK_FAILED`         | 502       | 短链没有跳转或跳到非平台域名                   |
+| `DOWNLOAD_FAILED`          | 502       | 媒体下载失败（网络、CDN 或返回内容异常）       |
+| `URL_EXPIRED`              | 422       | 媒体地址已过期或被 CDN 拒绝，需要重新解析      |
+| `RATE_LIMITED`             | 429       | 平台限流                                       |
+| `FFMPEG_FAILED`            | 502       | 合流 / 拼接 / 抽轨失败                         |
+| `DISK_FULL`                | 507       | 写入时磁盘空间不足                             |
+| `TTWID_FAILED`             | 502       | 获取匿名访问标识失败                           |
+| `TIMEOUT`                  | 504       | 平台响应超时                                   |
+| `CANCELED`                 | —         | 任务被取消（事件流 / 轮询状态里出现）          |
+| `INTERNAL`                 | 500       | 服务内部错误                                   |
 
 ## 客户端建议
 

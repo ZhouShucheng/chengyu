@@ -102,17 +102,25 @@ Map<String, dynamic> _assetOf(
   final segments = (media.segmentSources ?? []).where(_isHttp).toList();
   if (segments.isNotEmpty) base['segmentUrls'] = segments;
 
-  if (media.kind == MediaKind.image) {
-    final dims = _dimensionsOf(media.label);
-    if (dims.width != null) base['width'] = dims.width;
-    if (dims.height != null) base['height'] = dims.height;
+  final dims = _dimensionsOf(media.label);
+  final width = media.width ?? dims.width;
+  final height = media.height ?? dims.height;
+  if (media.kind == MediaKind.image || media.kind == MediaKind.video) {
+    if (width != null) base['width'] = width;
+    if (height != null) base['height'] = height;
   }
-
   if (media.kind == MediaKind.video) {
-    final dims = _dimensionsOf(media.label);
-    if (dims.width != null) base['width'] = dims.width;
-    if (dims.height != null) base['height'] = dims.height;
     base['hasAudio'] = format != 'dash' && media.audioSource == null;
+  }
+  final codec =
+      media.codec ??
+      (media.kind == MediaKind.audio &&
+              media.label.toUpperCase().contains('AAC')
+          ? 'aac'
+          : null);
+  if (codec != null) base['codec'] = codec;
+  if (media.bitrate != null && media.bitrate! > 0) {
+    base['bitrate'] = media.bitrate;
   }
 
   if (media.kind == MediaKind.audio &&

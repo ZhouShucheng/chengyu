@@ -99,7 +99,8 @@ export function nameMediaAssets(
   const names = new Map<number, string>()
   let imageIndex = 0
   let videoIndex = 0
-  let lastVideoBase = ''
+  let firstVideoBase = ''
+  const videoBaseBySource = new Map<string, string>()
 
   for (const media of resolved.items) {
     const isImage = media.kind === 'image'
@@ -115,10 +116,19 @@ export function nameMediaAssets(
       extension
     )
     if (media.kind === 'audio') {
-      const base = lastVideoBase || fileName.replace(extension, '')
-      fileName = `${truncateUtf8(`${base}_音频`, MAX_FILE_BASE_BYTES - extension.length)}${extension}`
+      const sourceBase = media.extractFromBase
+        ? videoBaseBySource.get(media.extractFromBase)
+        : undefined
+      const base = sourceBase ?? firstVideoBase
+      if (base) {
+        fileName = `${truncateUtf8(`${base}_音频`, MAX_FILE_BASE_BYTES - extension.length)}${extension}`
+      }
     } else if (media.kind !== 'image') {
-      lastVideoBase = fileName.replace(extension, '')
+      const base = fileName.replace(extension, '')
+      firstVideoBase ||= base
+      if (!videoBaseBySource.has(media.fileNameBase)) {
+        videoBaseBySource.set(media.fileNameBase, base)
+      }
     }
 
     names.set(media.index, fileName)

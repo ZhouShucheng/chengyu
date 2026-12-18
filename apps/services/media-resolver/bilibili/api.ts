@@ -288,6 +288,9 @@ interface RawDashStream {
   width?: number
   height?: number
   codecid?: number
+  codecs?: string
+  mimeType?: string
+  mime_type?: string
 }
 
 export interface DashStream {
@@ -298,6 +301,8 @@ export interface DashStream {
   width: number
   height: number
   codecid: number
+  codecs?: string
+  mimeType?: string
 }
 
 export interface DashResult {
@@ -317,7 +322,11 @@ function toDashStream(stream: RawDashStream): DashStream | null {
     bandwidth: stream.bandwidth ?? 0,
     width: stream.width ?? 0,
     height: stream.height ?? 0,
-    codecid: stream.codecid ?? 0
+    codecid: stream.codecid ?? 0,
+    ...(stream.codecs ? { codecs: stream.codecs } : {}),
+    ...(stream.mimeType || stream.mime_type
+      ? { mimeType: stream.mimeType ?? stream.mime_type }
+      : {})
   }
 }
 
@@ -331,7 +340,12 @@ export async function fetchDash(
 ): Promise<DashResult> {
   const data = await getJson<{
     timelength?: number
-    dash?: { video?: RawDashStream[]; audio?: RawDashStream[] }
+    dash?: {
+      video?: RawDashStream[]
+      audio?: RawDashStream[]
+      dolby?: { audio?: RawDashStream[] }
+      flac?: { audio?: RawDashStream[] }
+    }
   }>(
     `/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=${qn}&fnval=16&fourk=1`,
     signal,
@@ -342,7 +356,11 @@ export async function fetchDash(
   const video = (data.dash?.video ?? [])
     .map(toDashStream)
     .filter((stream): stream is DashStream => stream !== null && stream.width > 0)
-  const audio = (data.dash?.audio ?? [])
+  const audio = [
+    ...(data.dash?.audio ?? []),
+    ...(data.dash?.dolby?.audio ?? []),
+    ...(data.dash?.flac?.audio ?? [])
+  ]
     .map(toDashStream)
     .filter((stream): stream is DashStream => stream !== null)
 

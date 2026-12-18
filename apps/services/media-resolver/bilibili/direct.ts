@@ -101,3 +101,55 @@ export async function enrichBilibiliDirectImages(
     }
   })
 }
+
+/** 枚举渐进式可用档位（720p / 480p / 360p），每个档位挑一个可 fetch 或可打开的地址。 */
+export async function resolveBilibiliDirectStreams(
+  bvid: string,
+  cid: number,
+  signal: AbortSignal,
+  host: MediaHost
+): Promise<BilibiliDirectStream[]> {
+  const results: BilibiliDirectStream[] = []
+  const seenQualities = new Set<number>()
+  for (const qn of [64, 32, 16]) {
+    let navigable: BilibiliDirectStream | null = null
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      let progressive: ProgressiveResult
+      try {
+        progressive = await fetchProgressiveHtml5(bvid, cid, signal, host, qn)
+      } catch (error) {
+        if (signal.aborted) throw error
+        continue
+      }
+      const probe = await probeSegment(progressive, signal, host)
+      if (!probe) continue
+      const quality = progressive.quality > 0 ? progressive.quality : qn
+      const stream: BilibiliDirectStream = {
+        url: probe.finalUrl,
+        quality,
+        probe
+      }
+      if (probe.fetchable) {
+        navigable = stream
+        break
+      }
+      navigable ??= stream
+    }
+    if (navigable && !seenQualities.has(navigable.quality)) {
+      seenQualities.add(navigable.quality)
+      results.push(navigable)
+    }
+  }
+  const heights: Record<number, number> = {
+    16: 360,
+    32: 480,
+    64: 720,
+    74: 720,
+    80: 1080,
+    112: 1080,
+    116: 1080,
+    120: 2160
+  }
+  results.sort((left, right) => (heights[right.quality] ?? 0) - (heights[left.quality] ?? 0))
+  return results
+}

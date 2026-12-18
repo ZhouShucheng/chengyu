@@ -26,6 +26,8 @@ import {
   resolutionOf
 } from './labels.ts'
 import { resolveCache, resolveCacheKey } from './resolve-cache.ts'
+import { codecRank } from './codec.ts'
+import { shortSide } from './quality.ts'
 import type {
   CoverSourceKind,
   LiveInfo,
@@ -507,6 +509,78 @@ export async function updateJobFileNameTemplate(
   emitJob(job)
 }
 
+function shortSideOfItem(item: ResolvedMedia['items'][number]): number {
+  const width = item.width ?? 0
+  const height = item.height ?? 0
+  if (width > 0 && height > 0) return shortSide({ width, height })
+  const dims = /(\d+)\s*[×x]\s*(\d+)/.exec(item.label)
+  if (dims) {
+    const w = Number(dims[1])
+    const h = Number(dims[2])
+    if (w > 0 && h > 0) return Math.min(w, h)
+  }
+  const p = /(\d{3,4})\s*[pP]/.exec(item.label)
+  if (p) return Number(p[1])
+  return 0
+}
+
+/**
+ * `/api/resolve` 完整下载仍按 `maxHeight` 选一个默认视频档位与一条音频，
+ * 仅用于旧客户端 / 本机下载；`/api/plan` 与 `/api/direct` 会返回全部候选。
+ */
+export function selectForJob(resolved: ResolvedMedia, maxHeight?: number): ResolvedMedia {
+  if (resolved.kind !== 'video') return resolved
+  const videos = resolved.items.filter((item) => item.kind === 'video')
+  if (videos.length === 0) return resolved
+  const sides = videos.map(shortSideOfItem).filter((side) => side > 0)
+  const maxAvailable = sides.length > 0 ? Math.max(...sides) : 0
+  const qualityFallback = Boolean(
+    resolved.qualityFallback ||
+    (maxHeight && maxHeight > 0 && maxAvailable > 0 && maxHeight > maxAvailable)
+  )
+  const known = videos.filter((item) => shortSideOfItem(item) > 0)
+  const capped =
+    maxHeight && maxHeight > 0 ? known.filter((item) => shortSideOfItem(item) <= maxHeight) : known
+  const pool = capped.length > 0 ? capped : known.length > 0 ? known : videos
+  // 全部档位都高于上限时默认选最低可用档；上限内的档位则选最高档。
+  const chooseLowest = Boolean(
+    maxHeight && maxHeight > 0 && capped.length === 0 && known.length > 0
+  )
+  const selectedVideo = [...pool].sort((left, right) => {
+    const leftSide = shortSideOfItem(left)
+    const rightSide = shortSideOfItem(right)
+    const bySide = chooseLowest ? leftSide - rightSide : rightSide - leftSide
+    if (bySide !== 0) return bySide
+    const byCodec = codecRank(left.codec) - codecRank(right.codec)
+    if (byCodec !== 0) return byCodec
+    const byBitrate = (right.bitrate ?? 0) - (left.bitrate ?? 0)
+    if (byBitrate !== 0) return byBitrate
+    const bySize = (right.size ?? 0) - (left.size ?? 0)
+    if (bySize !== 0) return bySize
+    return left.index - right.index
+  })[0]!
+  const audios = resolved.items.filter((item) => item.kind === 'audio')
+  const directAudios = audios.filter((item) => !item.extractFromBase || item.audioDirect)
+  const audioPool = directAudios.length > 0 ? directAudios : audios
+  const selectedAudio = [...audioPool].sort((left, right) => {
+    const byBitrate = (right.bitrate ?? 0) - (left.bitrate ?? 0)
+    if (byBitrate !== 0) return byBitrate
+    const bySize = (right.size ?? 0) - (left.size ?? 0)
+    if (bySize !== 0) return bySize
+    return left.index - right.index
+  })[0]
+  const keep = new Set<number>([
+    selectedVideo.index,
+    ...(selectedAudio ? [selectedAudio.index] : []),
+    ...resolved.items.filter((item) => item.kind === 'image').map((item) => item.index)
+  ])
+  return {
+    ...resolved,
+    ...(qualityFallback ? { qualityFallback: true } : {}),
+    items: resolved.items.filter((item) => keep.has(item.index))
+  }
+}
+
 async function runJob(job: JobRecord) {
   const signal = job.controller.signal
   let cacheKey: string | null = null
@@ -530,6 +604,7 @@ async function runJob(job: JobRecord) {
       )
       if (resolved.items.length > 0) resolveCache.set(cacheKey, resolved)
     }
+    resolved = selectForJob(resolved, job.maxHeight)
     if (resolved.items.length === 0) throw new AppError('NO_MEDIA', '没有找到可下载的内容', 422)
 
     job.resolved = resolved

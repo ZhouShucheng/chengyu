@@ -66,7 +66,7 @@ apps/services/
 - 实况动图的静态原图匿名可取；真实动轨需要用户主动提供本人 Cookie，服务端才调官方详情接口，拿不到时只保留静态图并给出提示。
 - 可选第三方解析 API 默认关闭；用户显式配置并确认隐私风险后，才在本地动图失败时作为最后兜底。
 - 不绕过登录、付费或 DRM；只处理公开可访问内容，仅个人使用。
-- B 站：匿名视频最高 720p；保存含 `SESSDATA` 的 Cookie 后取 1080p DASH，用 `ffmpeg -c copy` 无损合流。动态支持图文、视频分享和转发；纯文字 / 专栏返回无媒体。
+- B 站：匿名渐进式列出平台返回的全部可用档位；保存含 `SESSDATA` 的 Cookie 后取 DASH 全部视频 / 音频流，客户端改选后按所选音轨用 `ffmpeg -c copy` 无损合流并另存音频。动态支持图文、视频分享和转发；纯文字 / 专栏返回无媒体。
 - 平台改版导致失效时，先看 `apps/services/media-resolver/docs/probe-douyin.md` 或 `probe-kuaishou.md` 的排查顺序。
 
 开发约定见 [`AGENTS.md`](AGENTS.md)。

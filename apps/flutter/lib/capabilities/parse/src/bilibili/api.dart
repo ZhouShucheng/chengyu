@@ -447,6 +447,8 @@ class DashStream {
     this.width = 0,
     this.height = 0,
     this.codecid = 0,
+    this.codecs,
+    this.mimeType,
   });
 
   final int id;
@@ -456,6 +458,8 @@ class DashStream {
   final int width;
   final int height;
   final int codecid;
+  final String? codecs;
+  final String? mimeType;
 }
 
 class DashResult {
@@ -489,6 +493,8 @@ DashStream? _toDashStream(Object? raw) {
     width: asIntOrNull(map['width']) ?? 0,
     height: asIntOrNull(map['height']) ?? 0,
     codecid: asIntOrNull(map['codecid']) ?? 0,
+    codecs: asStringOrNull(map['codecs']),
+    mimeType: asStringOrNull(map['mimeType'] ?? map['mime_type']),
   );
 }
 
@@ -508,6 +514,8 @@ Future<DashResult> fetchDash(
   );
   final envelope = asMap(data) ?? const <String, dynamic>{};
   final dash = asMap(envelope['dash']);
+  final dolby = asMap(dash?['dolby']);
+  final flac = asMap(dash?['flac']);
 
   final video = <DashStream>[];
   for (final raw in asList(dash?['video'])) {
@@ -515,7 +523,11 @@ Future<DashResult> fetchDash(
     if (stream != null && stream.width > 0) video.add(stream);
   }
   final audio = <DashStream>[];
-  for (final raw in asList(dash?['audio'])) {
+  for (final raw in <Object?>[
+    ...asList(dash?['audio']),
+    ...asList(dolby?['audio']),
+    ...asList(flac?['audio']),
+  ]) {
     final stream = _toDashStream(raw);
     if (stream != null) audio.add(stream);
   }

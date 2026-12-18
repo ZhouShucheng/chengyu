@@ -20,7 +20,7 @@ export interface DouyinQualityPlan {
   tooLow: boolean
 }
 
-/** 根据探测到的可用档位和上限决定下载档位；全部高于上限时返回 tooLow */
+/** 根据探测到的可用档位和上限决定默认下载档位；全部高于上限时退回最低档。 */
 export function planDouyinQuality(
   available: readonly string[],
   maxHeight?: number
@@ -32,7 +32,7 @@ export function planDouyinQuality(
 
   const availableMaxHeight = ratioHeight(highest)
   if (ratioHeight(lowest) > maxHeight) {
-    return { ratios: [], availableMaxHeight, tooLow: true }
+    return { ratios: [lowest], availableMaxHeight, tooLow: true }
   }
   return {
     ratios: available.filter((ratio) => ratioHeight(ratio) <= maxHeight),

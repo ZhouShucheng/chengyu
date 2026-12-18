@@ -28,7 +28,7 @@
 
 - `title`、`duration`（秒）、`posterImage`、`width` / `height`
 - `play_url`：默认档 MP4
-- `clarityArr[]`：`url`、`videoSize`（MiB，保留 1 位小数）、`vodVideoHW`（`1920$$1080` 这类横向写法）、`key` / `name`
+- `clarityArr[]`：`url`、`videoSize`（MiB，保留 1 位小数）、`vodVideoHW`（`1920$$1080` 这类横向写法）、`key` / `name`；解析器列出全部清晰度与 `play_url`，客户端选择器可改选
 - `data.author.name`、`data.author.publish_time`（秒）
 - `data.videoWidth` / `data.videoHeight`：竖屏视频据此把 `vodVideoHW` 交换成实际 `1080×1920` / `720×1280`
 - 视频 CDN 支持 Range，返回 `video/mp4` 与 `Access-Control-Allow-Origin: *`；无需 Referer，无浏览器 UA 也能下载

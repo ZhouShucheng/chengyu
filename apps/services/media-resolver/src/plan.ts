@@ -94,14 +94,23 @@ function assetOf(
   const segments = (media.segmentSources ?? []).filter(isHttp)
   if (segments.length > 0) base.segmentUrls = segments
 
-  if (media.kind === 'image') {
-    Object.assign(base, dimensionsOf(media.label))
+  if (media.kind === 'image' || media.kind === 'video') {
+    const dims = dimensionsOf(media.label)
+    const width = media.width ?? dims.width
+    const height = media.height ?? dims.height
+    if (width !== undefined) Object.assign(base, { width })
+    if (height !== undefined) Object.assign(base, { height })
   }
 
   if (media.kind === 'video') {
-    Object.assign(base, dimensionsOf(media.label))
     base.hasAudio = format !== 'dash' && !media.audioSource
   }
+
+  const codec =
+    media.codec ??
+    (media.kind === 'audio' && media.label.toUpperCase().includes('AAC') ? 'aac' : undefined)
+  if (codec) base.codec = codec
+  if (media.bitrate !== undefined && media.bitrate > 0) base.bitrate = media.bitrate
 
   if (media.kind === 'audio' && media.extractFromBase && !media.audioDirect) {
     const from = extractIndex(resolved, media)

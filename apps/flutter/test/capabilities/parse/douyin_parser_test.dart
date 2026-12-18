@@ -8,6 +8,7 @@ import 'package:chengyu_app/capabilities/parse/src/douyin/share.dart';
 import 'package:chengyu_app/capabilities/parse/src/douyin/url.dart';
 import 'package:chengyu_app/capabilities/parse/src/models.dart';
 import 'package:chengyu_app/capabilities/parse/src/shared/audio.dart';
+import 'package:chengyu_app/capabilities/parse/parse_types.dart';
 
 import 'test_support.dart';
 
@@ -163,7 +164,7 @@ void main() {
     expect(ratiosForMaxHeight(720), ['720p', '540p']);
     final tooLow = planDouyinQuality(['1080p'], 720);
     expect(tooLow.tooLow, true);
-    expect(tooLow.ratios, isEmpty);
+    expect(tooLow.ratios, ['1080p']);
     expect(tooLow.availableMaxHeight, 1080);
     expect(planDouyinQuality(['1080p', '720p'], 720).ratios, ['720p']);
   });
@@ -206,6 +207,67 @@ void main() {
     expect(item.allowedHost, 'cdn.example.com');
   });
 
+  test('抖音最高档探测成功时按已探测最高档判断画质兜底', () async {
+    final transport = FakeTransport((request) async {
+      final uri = Uri.parse(request.url);
+      if (uri.host == 'aweme.snssdk.com') {
+        if (uri.queryParameters['ratio'] == '1080p') {
+          return ParseHttpResponse(
+            status: 302,
+            url: request.url,
+            headers: const {
+              'location': 'https://v5-colda.douyinvod.com/video/tos/1080.mp4',
+            },
+            body: '',
+          );
+        }
+        return textResponse(request.url, 'blocked', status: 403);
+      }
+      if (uri.host == 'v5-colda.douyinvod.com') {
+        return ParseHttpResponse(
+          status: 206,
+          url: request.url,
+          headers: const {
+            'content-type': 'video/mp4',
+            'content-range': 'bytes 0-0/123456',
+            'access-control-allow-origin': '*',
+          },
+          body: '',
+        );
+      }
+      throw StateError('unexpected ${request.url}');
+    });
+    final host = testHost(transport);
+    ResolvedMedia build() => ResolvedMedia(
+      platform: 'douyin',
+      kind: 'video',
+      title: '测试',
+      items: [
+        MediaSource(
+          index: 0,
+          kind: MediaKind.video,
+          label: '待下载',
+          fileNameBase: 'base',
+          source: 'video-id',
+        ),
+      ],
+    );
+    final resolved = build();
+    await enrichDouyinDirect(resolved, 1080, ParseAbortSignal(), host);
+    expect(resolved.items, hasLength(3));
+    expect(resolved.items[0].label, '1080p');
+    expect(
+      resolved.items[0].direct?.fetchUrl,
+      'https://v5-colda.douyinvod.com/video/tos/1080.mp4',
+    );
+    expect(resolved.items[0].direct?.size, 123456);
+    expect(resolved.qualityFallback, false);
+
+    final above = build();
+    await enrichDouyinDirect(above, 2160, ParseAbortSignal(), host);
+    expect(above.qualityFallback, true);
+  });
+
   test('抖音探测失败时仍返回播放地址与抽轨标记', () async {
     final transport = FakeTransport(
       (request) async => textResponse(request.url, 'blocked', status: 403),
@@ -234,8 +296,19 @@ void main() {
       ],
     );
     await enrichDouyinDirect(resolved, 1080, ParseAbortSignal(), host);
+    expect(resolved.items, hasLength(4));
+    expect(resolved.items.map((item) => item.label).toList(), [
+      '1080p',
+      '720p',
+      '540p',
+      '音频（AAC_抽轨）',
+    ]);
     expect(resolved.items[0].direct?.openUrl, contains('aweme/v1/play'));
+    expect(resolved.items[0].direct?.openUrl, contains('ratio=1080p'));
     expect(resolved.items[0].direct?.fetchUrl, isNull);
-    expect(resolved.items[1].direct?.reason, 'AUDIO_REQUIRES_FFMPEG');
+    expect(resolved.items[1].direct?.openUrl, contains('ratio=720p'));
+    expect(resolved.items[2].direct?.openUrl, contains('ratio=540p'));
+    expect(resolved.items[3].index, 3);
+    expect(resolved.items[3].direct?.reason, 'AUDIO_REQUIRES_FFMPEG');
   });
 }

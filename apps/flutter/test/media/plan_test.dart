@@ -24,6 +24,8 @@ const _valid = {
       'size': 1024,
       'width': 1280,
       'height': 720,
+      'codec': 'avc',
+      'bitrate': 1500000,
       'headers': {'referer': 'https://www.bilibili.com/'},
     },
     {
@@ -46,6 +48,8 @@ void main() {
     expect(plan.assets, hasLength(2));
     expect(plan.coverFileName, 'B站_作者_固定样本_20231114_封面.jpg');
     expect(plan.assets.first.headers['referer'], contains('bilibili'));
+    expect(plan.assets.first.codec, 'avc');
+    expect(plan.assets.first.bitrate, 1500000);
 
     final audio = plan.assets.last;
     expect(audio.needsExtract, isTrue);
@@ -63,6 +67,7 @@ void main() {
     expect(restored.assets, hasLength(2));
     expect(restored.assets.last.extractFromIndex, 0);
     expect(restored.assets.first.headers['referer'], contains('bilibili'));
+    expect(restored.assets.first.bitrate, 1500000);
   });
 
   test('拒绝未知版本与缺字段', () {

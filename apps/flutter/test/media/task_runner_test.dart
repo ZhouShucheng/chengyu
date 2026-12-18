@@ -108,6 +108,27 @@ void main() {
     expect(task.warnings, isEmpty);
   });
 
+  test('恢复抽轨任务时若视频已完成，会临时重取源视频并只补保存音频', () async {
+    final downloader = _FakeDownloader();
+    final merger = _FakeMerger();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = _task(selected: {0, 3});
+    task.completedIndices.add(0);
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests.map((request) => request.url), [
+      'https://cdn/video.mp4',
+    ]);
+    expect(merger.extracts, hasLength(1));
+    expect(task.files, ['Download/audio.m4a']);
+    expect(task.completedIndices, {0, 3});
+  });
+
   test('DASH 视频和音频都选时视频合流，音频作为额外文件单独保存', () async {
     final merger = _FakeMerger();
     final downloader = _FakeDownloader();
@@ -637,7 +658,199 @@ void main() {
       'Download/audio_片段_0m01s-0m03s.m4a',
     ]);
   });
+
+  test('多画质抽轨跟随卡片选中的视频档位', () async {
+    final downloader = _FakeDownloader();
+    final merger = _FakeMerger();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = MediaTask(
+      id: 'multi-extract',
+      plan: _multiExtractPlan(),
+      selectedIndices: const {1, 3},
+      createdAt: DateTime.now(),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests.map((request) => request.url), [
+      'https://cdn/v720.mp4',
+    ]);
+    expect(merger.extractInputs.single, contains('1-v720.mp4'));
+    expect(task.files, ['Download/v720.mp4', 'Download/audio.m4a']);
+    expect(task.completedIndices, {1, 3});
+  });
+
+  test('仅音频抽轨时用最高档视频临时下载并从其提取', () async {
+    final downloader = _FakeDownloader();
+    final merger = _FakeMerger();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = MediaTask(
+      id: 'audio-only-extract',
+      plan: _multiExtractPlan(),
+      selectedIndices: const {3},
+      createdAt: DateTime.now(),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests.map((request) => request.url), [
+      'https://cdn/v1080.mp4',
+    ]);
+    expect(merger.extractInputs.single, contains('0-v1080.mp4'));
+    expect(task.files, ['Download/audio.m4a']);
+    expect(task.completedIndices, {3});
+  });
+
+  test('DASH 多音轨用选中的音轨合流并同时保存音频', () async {
+    final downloader = _FakeDownloader();
+    final merger = _FakeMerger();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = MediaTask(
+      id: 'multi-dash',
+      plan: _multiDashPlan(),
+      selectedIndices: const {1, 3},
+      createdAt: DateTime.now(),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests.map((request) => request.url), [
+      'https://cdn/v720.m4s',
+      'https://cdn/a192.m4s',
+    ]);
+    expect(merger.mergeInputs.single.video, contains('1-v720.mp4'));
+    expect(merger.mergeInputs.single.audio, contains('3-a192.m4a'));
+    expect(task.files, ['Download/v720.mp4', 'Download/a192.m4a']);
+    expect(task.completedIndices, {1, 3});
+  });
+
+  test('DASH 仅音频时直接保存选中的音频格式，不触发合流', () async {
+    final downloader = _FakeDownloader();
+    final merger = _FakeMerger();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = MediaTask(
+      id: 'multi-dash-audio-only',
+      plan: _multiDashPlan(),
+      selectedIndices: const {3},
+      createdAt: DateTime.now(),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests.map((request) => request.url), [
+      'https://cdn/a192.m4s',
+    ]);
+    expect(merger.merges, isEmpty);
+    expect(task.files, ['Download/a192.m4a']);
+    expect(task.completedIndices, {3});
+  });
 }
+
+MediaPlan _multiExtractPlan() => const MediaPlan(
+  platform: 'douyin',
+  kind: MediaPlanKind.video,
+  title: '多画质抽轨',
+  format: 'progressive',
+  requiresMerge: false,
+  authRequired: false,
+  notices: [],
+  assets: [
+    MediaAsset(
+      index: 0,
+      role: MediaAssetRole.video,
+      label: '1080p',
+      fileName: 'v1080.mp4',
+      url: 'https://cdn/v1080.mp4',
+      width: 1080,
+      height: 1920,
+    ),
+    MediaAsset(
+      index: 1,
+      role: MediaAssetRole.video,
+      label: '720p',
+      fileName: 'v720.mp4',
+      url: 'https://cdn/v720.mp4',
+      width: 720,
+      height: 1280,
+    ),
+    MediaAsset(
+      index: 2,
+      role: MediaAssetRole.video,
+      label: '540p',
+      fileName: 'v540.mp4',
+      url: 'https://cdn/v540.mp4',
+      width: 540,
+      height: 960,
+    ),
+    MediaAsset(
+      index: 3,
+      role: MediaAssetRole.audio,
+      label: '音频（AAC_抽轨）',
+      fileName: 'audio.m4a',
+      extractFromIndex: 0,
+    ),
+  ],
+);
+
+MediaPlan _multiDashPlan() => const MediaPlan(
+  platform: 'bilibili',
+  kind: MediaPlanKind.video,
+  title: '多音轨 DASH',
+  format: 'dash',
+  requiresMerge: true,
+  authRequired: false,
+  notices: [],
+  assets: [
+    MediaAsset(
+      index: 0,
+      role: MediaAssetRole.video,
+      label: '1920×1080',
+      fileName: 'v1080.mp4',
+      url: 'https://cdn/v1080.m4s',
+    ),
+    MediaAsset(
+      index: 1,
+      role: MediaAssetRole.video,
+      label: '1280×720',
+      fileName: 'v720.mp4',
+      url: 'https://cdn/v720.m4s',
+    ),
+    MediaAsset(
+      index: 2,
+      role: MediaAssetRole.audio,
+      label: '音频（AAC）',
+      fileName: 'a64.m4a',
+      url: 'https://cdn/a64.m4s',
+      codec: 'aac',
+      bitrate: 64000,
+    ),
+    MediaAsset(
+      index: 3,
+      role: MediaAssetRole.audio,
+      label: '音频（AAC）',
+      fileName: 'a192.m4a',
+      url: 'https://cdn/a192.m4s',
+      codec: 'aac',
+      bitrate: 192000,
+    ),
+  ],
+);
 
 MediaTask _task({required Set<int> selected, bool cover = false}) {
   return MediaTask(
@@ -789,7 +1002,9 @@ class _FakeMerger implements MediaMerger {
   final bool supported;
   final bool failMerge;
   final List<String> extracts = [];
+  final List<String> extractInputs = [];
   final List<String> merges = [];
+  final List<({String video, String audio})> mergeInputs = [];
   void Function()? onMerge;
   void Function(String input, String output)? onTrim;
 
@@ -797,7 +1012,10 @@ class _FakeMerger implements MediaMerger {
   Future<void> extractAudio({
     required String video,
     required String output,
-  }) async => extracts.add(output);
+  }) async {
+    extractInputs.add(video);
+    extracts.add(output);
+  }
 
   @override
   Future<void> merge({
@@ -807,6 +1025,7 @@ class _FakeMerger implements MediaMerger {
   }) async {
     onMerge?.call();
     if (failMerge) throw const MergeFailure('FFMPEG_FAILED', 'boom');
+    mergeInputs.add((video: video, audio: audio));
     merges.add(output);
   }
 

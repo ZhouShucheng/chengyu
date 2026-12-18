@@ -24,6 +24,10 @@ test('直链结果保留地址、大小、原因和模板文件名', () => {
         label: '1080p',
         fileNameBase: 'video_base',
         source: 'video-id',
+        width: 1080,
+        height: 1920,
+        codec: 'avc',
+        bitrate: 2_300_000,
         direct: {
           openUrl: 'https://cdn.example.com/a.mp4',
           fetchUrl: 'https://cdn.example.com/a.mp4',
@@ -48,6 +52,10 @@ test('直链结果保留地址、大小、原因和模板文件名', () => {
   assert.equal(video?.size, 1234)
   assert.equal(video?.url, 'https://cdn.example.com/a.mp4')
   assert.equal(video?.fetchUrl, 'https://cdn.example.com/a.mp4')
+  assert.equal(video?.width, 1080)
+  assert.equal(video?.height, 1920)
+  assert.equal(video?.codec, 'avc')
+  assert.equal(video?.bitrate, 2_300_000)
   assert.match(video?.fileName ?? '', /测试视频/)
   assert.ok(video?.fileName.endsWith('.mp4'))
   assert.equal(audio?.reason, 'AUDIO_REQUIRES_FFMPEG')

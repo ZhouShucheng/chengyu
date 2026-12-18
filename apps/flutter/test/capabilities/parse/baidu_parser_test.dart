@@ -194,16 +194,27 @@ void main() {
     expect(resolved.durationMs, 10000);
     expect(resolved.cover, 'https://vd3.bdstatic.com/cover.jpg@f_auto');
     expect(resolved.qualityFallback, false);
-    expect(resolved.items.length, 2);
+    expect(resolved.items.length, 4);
+    expect(resolved.items.map((item) => item.label).toList(), [
+      '1080×1920',
+      '720×1280',
+      '540×960',
+      extractedAudioLabel,
+    ]);
     final video = resolved.items[0];
     expect(video.kind, MediaKind.video);
     expect(video.label, '1080×1920');
+    expect(video.width, 1080);
+    expect(video.height, 1920);
     expect(
       video.source,
       'https://vd2.bdstatic.com/mda/1080p.mp4?v_from_s=bdapp-resbox-hnb',
     );
     expect(video.size, (0.9 * 1024 * 1024).round());
-    final audio = resolved.items[1];
+    expect(resolved.items[1].label, '720×1280');
+    expect(resolved.items[2].label, '540×960');
+    final audio = resolved.items[3];
+    expect(audio.index, 3);
     expect(audio.kind, MediaKind.audio);
     expect(audio.label, extractedAudioLabel);
     expect(audio.extractFromBase, video.fileNameBase);
@@ -214,26 +225,20 @@ void main() {
     );
   });
 
-  test('百度视频画质上限、低档位不可用与高档位回落', () {
+  test('百度视频返回全部清晰度，画质上限只影响默认选中', () {
     final data = readBaiduData(_pageHtml(_videoPayload()))!;
     final capped = toResolvedMedia(data, fallbackId: 'sv_7559', maxHeight: 720);
-    expect(capped.items[0].label, '720×1280');
-    expect(
-      capped.items[0].source,
-      'https://vd2.bdstatic.com/mda/720p.mp4?v_from_s=bdapp-resbox-hnb',
-    );
+    expect(capped.items, hasLength(4));
+    expect(capped.items.map((item) => item.label).take(3), [
+      '1080×1920',
+      '720×1280',
+      '540×960',
+    ]);
     expect(capped.qualityFallback, false);
 
-    expect(
-      () => toResolvedMedia(data, fallbackId: 'sv_7559', maxHeight: 480),
-      throwsA(
-        isA<ParseAppError>().having(
-          (error) => error.code,
-          'code',
-          'QUALITY_NOT_AVAILABLE',
-        ),
-      ),
-    );
+    final low = toResolvedMedia(data, fallbackId: 'sv_7559', maxHeight: 480);
+    expect(low.items, hasLength(4));
+    expect(low.qualityFallback, false);
 
     final above = toResolvedMedia(data, fallbackId: 'sv_7559', maxHeight: 2160);
     expect(above.items[0].label, '1080×1920');

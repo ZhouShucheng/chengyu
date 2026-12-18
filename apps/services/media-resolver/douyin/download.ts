@@ -116,15 +116,8 @@ export async function downloadDouyinVideo(
     if (available.length === 0) throw new AppError('DOWNLOAD_FAILED', lastMessage)
 
     const plan = planDouyinQuality(available, maxHeight)
-    if (plan.tooLow) {
-      throw new AppError(
-        'QUALITY_NOT_AVAILABLE',
-        '没有这个低档位的画质，请选择更高档画质或默认',
-        422
-      )
-    }
     availableMaxHeight = plan.availableMaxHeight
-    ratios = plan.ratios
+    ratios = plan.ratios.length > 0 ? plan.ratios : [available[available.length - 1]!]
   }
 
   for (const ratio of ratios) {

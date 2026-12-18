@@ -133,7 +133,13 @@ class _MediaPageState extends State<MediaPage> {
       _lastPlan = plan;
       _selected
         ..clear()
-        ..addAll(defaultSelection(plan));
+        ..addAll(
+          defaultSelection(
+            plan,
+            maxHeight: _settings.settings.maxHeight,
+            audioExtraction: _tasks.runner.supportsAudioExtraction,
+          ),
+        );
       _coverSelected = false;
       _submitted = false;
     }
@@ -373,20 +379,37 @@ class _MediaPageState extends State<MediaPage> {
     });
   }
 
-  /// 顶部「全选 / 全不选」：控制所有可下载项，含封面。
-  void _toggleAll(MediaPlan plan, bool selected, bool audioExtraction) {
-    final assets = selectableAssets(plan, audioExtraction: audioExtraction);
+  void _selectVideo(MediaPlan plan, int? videoIndex) {
     setState(() {
-      _selected.clear();
-      if (selected) {
-        _selected.addAll(assets.map((asset) => asset.index));
-        _coverSelected = coverAssetFor(plan) != null;
-      } else {
-        _coverSelected = false;
+      for (final asset in videoVariants(plan)) {
+        _selected.remove(asset.index);
+      }
+      if (videoIndex != null) {
+        _selected.add(videoIndex);
+      }
+      if (_selectedAudioIndex(plan) == null) {
+        final audio = defaultAudioIndex(
+          plan,
+          audioExtraction: _tasks.runner.supportsAudioExtraction,
+        );
+        if (audio != null) _selected.add(audio);
       }
       _submitted = false;
     });
   }
+
+  void _selectAudio(MediaPlan plan, int audioIndex) {
+    setState(() {
+      for (final asset in audioVariants(plan)) {
+        _selected.remove(asset.index);
+      }
+      _selected.add(audioIndex);
+      _submitted = false;
+    });
+  }
+
+  int? _selectedAudioIndex(MediaPlan plan) =>
+      selectedAudioAsset(plan, _selected)?.index;
 
   void _openTasks() {
     Navigator.of(context)
@@ -512,11 +535,8 @@ class _MediaPageState extends State<MediaPage> {
                 _submitted = false;
               }),
               onSelectAllImages: _selectAllImages,
-              onToggleAll: (value) => _toggleAll(
-                _session.plan!,
-                value,
-                _tasks.runner.supportsAudioExtraction,
-              ),
+              onSelectVideo: (index) => _selectVideo(_session.plan!, index),
+              onSelectAudio: (index) => _selectAudio(_session.plan!, index),
               onDownload: _download,
               onClip: _openClip,
               onOpenTasks: _openTasks,

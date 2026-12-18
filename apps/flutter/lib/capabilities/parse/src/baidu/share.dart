@@ -220,29 +220,14 @@ ResolvedMedia _resolveVideo(
   final range = qualityRange([
     for (final choice in choices) (width: choice.width, height: choice.height),
   ]);
-  if (maxHeight != null &&
-      maxHeight > 0 &&
-      range != null &&
-      range.min > maxHeight) {
-    throw const ParseAppError(
-      'QUALITY_NOT_AVAILABLE',
-      '没有这个低档位的画质，请选择更高档画质或默认',
-      422,
-    );
-  }
-  final pool = filterByMaxHeight(
-    choices,
-    maxHeight,
-    (choice) => (width: choice.width, height: choice.height),
-  );
-  pool.sort((left, right) {
+  choices.sort((left, right) {
     final bySide =
         shortSide(width: right.width, height: right.height) -
         shortSide(width: left.width, height: left.height);
     if (bySide != 0) return bySide;
     return (right.size ?? 0) - (left.size ?? 0);
   });
-  final chosen = pool.first;
+  final chosen = choices.first;
 
   final titleText = _text(data['title']);
   final videoTitle = _text(videoInfo['title']);
@@ -264,7 +249,33 @@ ResolvedMedia _resolveVideo(
       maxHeight > 0 &&
       range != null &&
       maxHeight > range.max;
-  final chosenSize = chosen.size;
+  final items = <MediaSource>[];
+  for (var index = 0; index < choices.length; index += 1) {
+    final choice = choices[index];
+    items.add(
+      MediaSource(
+        index: index,
+        kind: MediaKind.video,
+        label: choice.label,
+        fileNameBase: baseName,
+        source: choice.source,
+        size: choice.size != null && choice.size! > 0 ? choice.size : null,
+        width: choice.width,
+        height: choice.height,
+      ),
+    );
+  }
+  items.add(
+    MediaSource(
+      index: choices.length,
+      kind: MediaKind.audio,
+      label: extractedAudioLabel,
+      fileNameBase: '${baseName}_音频',
+      source: chosen.source,
+      extractFromBase: baseName,
+      extractVideoSource: chosen.source,
+    ),
+  );
 
   final resolved = ResolvedMedia(
     platform: 'baidu',
@@ -275,25 +286,7 @@ ResolvedMedia _resolveVideo(
     durationMs: durationMs,
     publishedAt: publishedAt,
     qualityFallback: qualityFallback,
-    items: [
-      MediaSource(
-        index: 0,
-        kind: MediaKind.video,
-        label: chosen.label,
-        fileNameBase: baseName,
-        source: chosen.source,
-        size: chosenSize != null && chosenSize > 0 ? chosenSize : null,
-      ),
-      MediaSource(
-        index: 1,
-        kind: MediaKind.audio,
-        label: extractedAudioLabel,
-        fileNameBase: '${baseName}_音频',
-        source: chosen.source,
-        extractFromBase: baseName,
-        extractVideoSource: chosen.source,
-      ),
-    ],
+    items: items,
   );
   resolved.coverCandidates = buildCoverCandidates(
     resolved,

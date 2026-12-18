@@ -71,6 +71,7 @@
         "width": { "type": "integer", "minimum": 0 },
         "height": { "type": "integer", "minimum": 0 },
         "codec": { "type": "string" },
+        "bitrate": { "type": "number", "minimum": 0 },
         "headers": {
           "type": "object",
           "additionalProperties": { "type": "string" }

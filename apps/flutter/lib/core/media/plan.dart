@@ -134,6 +134,7 @@ class MediaAsset {
     this.width,
     this.height,
     this.codec,
+    this.bitrate,
     this.headers = const {},
     this.hasAudio = false,
     this.extractFromIndex,
@@ -152,6 +153,9 @@ class MediaAsset {
   final int? width;
   final int? height;
   final String? codec;
+
+  /// 视频 / 音频码率（bps）。
+  final int? bitrate;
   final Map<String, String> headers;
   final bool hasAudio;
   final int? extractFromIndex;
@@ -178,6 +182,7 @@ class MediaAsset {
     if (width != null) 'width': width,
     if (height != null) 'height': height,
     if (codec != null) 'codec': codec,
+    if (bitrate != null) 'bitrate': bitrate,
     if (headers.isNotEmpty) 'headers': headers,
     if (hasAudio) 'hasAudio': true,
     if (extractFromIndex != null) 'extractFromIndex': extractFromIndex,
@@ -203,6 +208,7 @@ class MediaAsset {
       width: _int(json['width']),
       height: _int(json['height']),
       codec: json['codec'] as String?,
+      bitrate: _int(json['bitrate']),
       headers: _stringMap(json['headers']),
       hasAudio: json['hasAudio'] == true,
       extractFromIndex: _int(json['extractFromIndex']),

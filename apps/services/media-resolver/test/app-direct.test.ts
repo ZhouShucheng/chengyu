@@ -57,7 +57,7 @@ test('/api/direct 只解析并返回直链，不创建任务', async () => {
       },
       payload: {
         text: 'mock-direct',
-        maxHeight: 1080,
+        maxHeight: 480,
         fileNameTemplate: { video: '{title}_{label}', images: '{title}_{index}' }
       }
     })

@@ -6,7 +6,8 @@ const Map<String, int> _ratioHeights = {
   '540p': 540,
 };
 
-int _ratioHeight(String ratio) => _ratioHeights[ratio] ?? 0;
+int ratioHeightFor(String ratio) => _ratioHeights[ratio] ?? 0;
+int _ratioHeight(String ratio) => ratioHeightFor(ratio);
 
 String ratioUrl(String uri, String ratio) {
   return 'https://aweme.snssdk.com/aweme/v1/play/?video_id=${Uri.encodeComponent(uri)}&ratio=$ratio&line=0';
@@ -24,7 +25,7 @@ class DouyinQualityPlan {
   final bool tooLow;
 }
 
-/// 根据探测到的可用档位和上限决定下载档位；全部高于上限时返回 tooLow
+/// 根据探测到的可用档位和上限决定默认下载档位；全部高于上限时退回最低档。
 DouyinQualityPlan planDouyinQuality(List<String> available, [int? maxHeight]) {
   if (maxHeight == null || maxHeight <= 0) {
     return DouyinQualityPlan(
@@ -41,7 +42,7 @@ DouyinQualityPlan planDouyinQuality(List<String> available, [int? maxHeight]) {
   final availableMaxHeight = _ratioHeight(highest);
   if (_ratioHeight(lowest) > maxHeight) {
     return DouyinQualityPlan(
-      ratios: const [],
+      ratios: [lowest],
       availableMaxHeight: availableMaxHeight,
       tooLow: true,
     );

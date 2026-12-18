@@ -176,7 +176,7 @@ void main() {
     ]);
   });
 
-  test('DASH 默认只勾选视频，音频是额外下载项', () {
+  test('默认选中视频与最佳音频格式', () {
     const plan = MediaPlan(
       platform: 'bilibili',
       kind: MediaPlanKind.video,
@@ -202,7 +202,7 @@ void main() {
         ),
       ],
     );
-    expect(defaultSelection(plan), {0});
+    expect(defaultSelection(plan), {0, 1});
 
     const progressive = MediaPlan(
       platform: 'bilibili',
@@ -229,7 +229,170 @@ void main() {
         ),
       ],
     );
-    expect(defaultSelection(progressive), {0});
+    expect(defaultSelection(progressive), {0, 1});
+    expect(defaultSelection(progressive, audioExtraction: false), {0});
+  });
+
+  test('设置画质只决定默认视频档位，卡片可改选其他档位', () {
+    const plan = MediaPlan(
+      platform: 'bilibili',
+      kind: MediaPlanKind.video,
+      title: '多档位示例',
+      format: 'dash',
+      requiresMerge: true,
+      authRequired: false,
+      notices: [],
+      assets: [
+        MediaAsset(
+          index: 0,
+          role: MediaAssetRole.video,
+          label: '1920×1080',
+          fileName: 'v1080.mp4',
+          url: 'https://cdn/1080.m4s',
+          width: 1920,
+          height: 1080,
+          codec: 'avc',
+          bitrate: 4000000,
+          size: 60000000,
+        ),
+        MediaAsset(
+          index: 1,
+          role: MediaAssetRole.video,
+          label: '1280×720',
+          fileName: 'v720.mp4',
+          url: 'https://cdn/720.m4s',
+          width: 1280,
+          height: 720,
+          codec: 'avc',
+          bitrate: 1500000,
+          size: 20000000,
+        ),
+        MediaAsset(
+          index: 2,
+          role: MediaAssetRole.video,
+          label: '640×480',
+          fileName: 'v480.mp4',
+          url: 'https://cdn/480.m4s',
+          width: 640,
+          height: 480,
+          codec: 'avc',
+          bitrate: 800000,
+          size: 10000000,
+        ),
+        MediaAsset(
+          index: 3,
+          role: MediaAssetRole.audio,
+          label: '音频（AAC）',
+          fileName: 'audio_64.m4a',
+          url: 'https://cdn/a64.m4s',
+          codec: 'aac',
+          bitrate: 64000,
+          size: 1000000,
+        ),
+        MediaAsset(
+          index: 4,
+          role: MediaAssetRole.audio,
+          label: '音频（AAC）',
+          fileName: 'audio_192.m4a',
+          url: 'https://cdn/a192.m4s',
+          codec: 'aac',
+          bitrate: 192000,
+          size: 2500000,
+        ),
+      ],
+    );
+    expect(defaultSelection(plan), {0, 4});
+    expect(defaultSelection(plan, maxHeight: 1080), {0, 4});
+    expect(defaultSelection(plan, maxHeight: 720), {1, 4});
+    expect(defaultSelection(plan, maxHeight: 480), {2, 4});
+    expect(defaultSelection(plan, maxHeight: 360), {2, 4});
+    expect(defaultVideoIndex(plan, maxHeight: 720), 1);
+    expect(defaultAudioIndex(plan, audioExtraction: true), 4);
+    expect(audioVariantSummary(plan.assets[4]), 'AAC · 192 kbps');
+    expect(videoVariantDetail(plan.assets[0]), 'H.264 · 4 Mbps · 57.2 MB');
+  });
+
+  test('同分辨率默认优先 H.264，音频抽轨只在支持提取时可选', () {
+    const plan = MediaPlan(
+      platform: 'kuaishou',
+      kind: MediaPlanKind.video,
+      title: '编码示例',
+      format: 'progressive',
+      requiresMerge: false,
+      authRequired: false,
+      notices: [],
+      assets: [
+        MediaAsset(
+          index: 0,
+          role: MediaAssetRole.video,
+          label: '1080p',
+          fileName: 'hevc.mp4',
+          url: 'https://cdn/hevc.mp4',
+          width: 1080,
+          height: 1920,
+          codec: 'hevc',
+        ),
+        MediaAsset(
+          index: 1,
+          role: MediaAssetRole.video,
+          label: '1080p',
+          fileName: 'avc.mp4',
+          url: 'https://cdn/avc.mp4',
+          width: 1080,
+          height: 1920,
+          codec: 'avc',
+        ),
+        MediaAsset(
+          index: 2,
+          role: MediaAssetRole.audio,
+          label: '音频（AAC_抽轨）',
+          fileName: 'audio.m4a',
+          extractFromIndex: 0,
+          codec: 'aac',
+        ),
+      ],
+    );
+    expect(defaultSelection(plan), {1, 2});
+    expect(defaultSelection(plan, audioExtraction: false), {1});
+    expect(selectableAudioVariants(plan, audioExtraction: false), isEmpty);
+    expect(selectableAudioVariants(plan, audioExtraction: true), hasLength(1));
+  });
+
+  test('视频画质 / 音频格式说明与文案', () {
+    expect(codecDisplayName('avc1.640028'), 'H.264');
+    expect(codecDisplayName('hevc'), 'H.265');
+    expect(codecDisplayName('mp4a.40.2'), 'AAC');
+    expect(bitrateLabel(4100000), '4.1 Mbps');
+    expect(bitrateLabel(162000), '162 kbps');
+    expect(bitrateLabel(null), '');
+    const video = MediaAsset(
+      index: 0,
+      role: MediaAssetRole.video,
+      label: '1080p',
+      fileName: 'v.mp4',
+      url: 'https://cdn/v.mp4',
+      size: 5 * 1024 * 1024,
+      width: 1080,
+      height: 1920,
+      codec: 'hevc',
+      bitrate: 2300000,
+    );
+    expect(videoVariantTitle(video), '1080p');
+    expect(videoVariantDetail(video), 'H.265 · 2.3 Mbps · 5 MB');
+    expect(videoVariantSummary(video), '1080p · H.265');
+    const audio = MediaAsset(
+      index: 1,
+      role: MediaAssetRole.audio,
+      label: '音频（AAC）',
+      fileName: 'a.m4a',
+      url: 'https://cdn/a.m4a',
+      size: 2 * 1024 * 1024,
+      codec: 'aac',
+      bitrate: 162000,
+    );
+    expect(audioVariantTitle(audio), 'AAC');
+    expect(audioVariantDetail(audio), '162 kbps · M4A · 2 MB');
+    expect(audioVariantSummary(audio), 'AAC · 162 kbps');
   });
 
   test('超过 2 个下载项才放进同名文件夹', () {

@@ -187,17 +187,18 @@ List<_VideoChoice> _collectVideoChoices(
 ) {
   final choices = <_VideoChoice>[];
   final seen = <String>{};
+  final seenResolutions = <String>{};
   void add(String? raw, [String? hint]) {
     final source = toWeiboMediaUrl(raw);
     if (source == null || seen.contains(source)) return;
     seen.add(source);
     final dims = _parseVideoDims(source, hint, orientation);
+    final resolution = _dimensionLabel(dims.width, dims.height);
+    if (resolution != null && !seenResolutions.add(resolution)) return;
     choices.add(
       _VideoChoice(
         source: source,
-        label:
-            _dimensionLabel(dims.width, dims.height) ??
-            (hint != null && hint.isNotEmpty ? hint : '视频'),
+        label: resolution ?? (hint != null && hint.isNotEmpty ? hint : '视频'),
         width: dims.width,
         height: dims.height,
       ),
@@ -239,29 +240,14 @@ ResolvedMedia _buildResolvedVideo({
   final range = qualityRange([
     for (final choice in choices) (width: choice.width, height: choice.height),
   ]);
-  if (maxHeight != null &&
-      maxHeight > 0 &&
-      range != null &&
-      range.min > maxHeight) {
-    throw const ParseAppError(
-      'QUALITY_NOT_AVAILABLE',
-      '没有这个低档位的画质，请选择更高档画质或默认',
-      422,
-    );
-  }
-  final pool = filterByMaxHeight(
-    choices,
-    maxHeight,
-    (choice) => (width: choice.width, height: choice.height),
-  );
-  pool.sort((left, right) {
+  choices.sort((left, right) {
     final bySide =
         shortSide(width: right.width, height: right.height) -
         shortSide(width: left.width, height: left.height);
     if (bySide != 0) return bySide;
     return right.source.compareTo(left.source);
   });
-  final chosen = pool.first;
+  final chosen = choices.first;
 
   final resolvedTitle = title.isNotEmpty ? title : '微博视频 $fallbackId';
   final baseName = safeBaseName(resolvedTitle, 'weibo_$fallbackId');
@@ -271,6 +257,33 @@ ResolvedMedia _buildResolvedVideo({
       range != null &&
       maxHeight > range.max;
   final cover = toWeiboMediaUrl(coverRaw);
+  final items = <MediaSource>[];
+  for (var index = 0; index < choices.length; index += 1) {
+    final choice = choices[index];
+    items.add(
+      MediaSource(
+        index: index,
+        kind: MediaKind.video,
+        label: choice.label,
+        fileNameBase: baseName,
+        source: choice.source,
+        width: choice.width,
+        height: choice.height,
+      ),
+    );
+  }
+  items.add(
+    MediaSource(
+      index: choices.length,
+      kind: MediaKind.audio,
+      label: extractedAudioLabel,
+      fileNameBase: '${baseName}_音频',
+      source: chosen.source,
+      extractFromBase: baseName,
+      extractVideoSource: chosen.source,
+    ),
+  );
+
   final resolved = ResolvedMedia(
     platform: 'weibo',
     kind: 'video',
@@ -281,24 +294,7 @@ ResolvedMedia _buildResolvedVideo({
     durationMs: durationMs,
     publishedAt: publishedAt,
     qualityFallback: qualityFallback,
-    items: [
-      MediaSource(
-        index: 0,
-        kind: MediaKind.video,
-        label: chosen.label,
-        fileNameBase: baseName,
-        source: chosen.source,
-      ),
-      MediaSource(
-        index: 1,
-        kind: MediaKind.audio,
-        label: extractedAudioLabel,
-        fileNameBase: '${baseName}_音频',
-        source: chosen.source,
-        extractFromBase: baseName,
-        extractVideoSource: chosen.source,
-      ),
-    ],
+    items: items,
   );
   resolved.coverCandidates = buildCoverCandidates(
     resolved,

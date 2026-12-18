@@ -111,12 +111,15 @@ test('微博视频状态选最高清晰度、保留抽轨音频与画质上限',
   assert.equal(resolved.durationMs, 15301)
   assert.equal(resolved.cover, 'https://wx2.sinaimg.cn/orj480/cover.jpg')
   assert.equal(resolved.qualityFallback, false)
-  assert.equal(resolved.items.length, 2)
+  assert.equal(resolved.items.length, 3)
+  assert.equal(resolved.items[0]?.label, '720×1280')
+  assert.equal(resolved.items[1]?.label, '540×960')
   const video = resolved.items[0]
   assert.equal(video?.kind, 'video')
   assert.equal(video?.label, '720×1280')
   assert.match(video?.source ?? '', /\/u0\/hd\.mp4\?/)
-  const audio = resolved.items[1]
+  const audio = resolved.items[2]
+  assert.equal(audio?.index, 2)
   assert.equal(audio?.kind, 'audio')
   assert.equal(audio?.label, '音频（AAC_抽轨）')
   assert.equal(audio?.extractFromBase, video?.fileNameBase)
@@ -124,18 +127,18 @@ test('微博视频状态选最高清晰度、保留抽轨音频与画质上限',
   assert.ok(resolved.coverCandidates?.some((item) => item.kind === 'origin'))
 
   const capped = resolveWeiboStatus(statusVideoPayload, 'weibo', { maxHeight: 540 })
-  assert.equal(capped.items[0]?.label, '540×960')
-  assert.match(capped.items[0]?.source ?? '', /\/u0\/sd\.mp4\?/)
+  assert.equal(capped.items.length, 3)
+  assert.equal(capped.items[0]?.label, '720×1280')
+  assert.equal(capped.items[1]?.label, '540×960')
   assert.equal(capped.qualityFallback, false)
 
   const above = resolveWeiboStatus(statusVideoPayload, 'weibo', { maxHeight: 2160 })
   assert.equal(above.items[0]?.label, '720×1280')
   assert.equal(above.qualityFallback, true)
 
-  assert.throws(
-    () => resolveWeiboStatus(statusVideoPayload, 'weibo', { maxHeight: 480 }),
-    (error: unknown) => (error as { code?: string }).code === 'QUALITY_NOT_AVAILABLE'
-  )
+  const below = resolveWeiboStatus(statusVideoPayload, 'weibo', { maxHeight: 480 })
+  assert.equal(below.items.length, 3)
+  assert.equal(below.qualityFallback, false)
 })
 
 test('微博组件视频页解析标题、作者、封面与多档清晰度', () => {
@@ -147,15 +150,19 @@ test('微博组件视频页解析标题、作者、封面与多档清晰度', ()
   assert.equal(resolved.publishedAt, 1796532881000)
   assert.equal(resolved.durationMs, 15301)
   assert.equal(resolved.cover, 'https://wx2.sinaimg.cn/orj480/cover.jpg')
+  assert.equal(resolved.items.length, 3)
   assert.equal(resolved.items[0]?.label, '720×1280')
   assert.equal(
     resolved.items[0]?.source,
     'https://f.video.weibocdn.com/u0/hd.mp4?label=mp4_720p&template=720x1280.24.0&ssig=a'
   )
-  assert.equal(resolved.items[1]?.kind, 'audio')
+  assert.equal(resolved.items[1]?.label, '540×960')
+  assert.equal(resolved.items[2]?.kind, 'audio')
 
   const capped = resolveWeiboVideoInfo(componentPayload, '5373110698836036', { maxHeight: 540 })
-  assert.equal(capped.items[0]?.label, '540×960')
+  assert.equal(capped.items.length, 3)
+  assert.equal(capped.items[0]?.label, '720×1280')
+  assert.equal(capped.items[1]?.label, '540×960')
 })
 
 test('微博图文取最大尺寸原图、保留缩略图备用地址并支持转发回退', () => {
@@ -328,9 +335,11 @@ test('微博计划映射添加 Referer 请求头，短链和接口链路可解�
     )
     assert.match(compReq?.body ?? '', /Component_Play_Playinfo/)
     const videoPlan = toMediaPlan(video, DEFAULT_FILE_NAME_TEMPLATES, nodeHost)
-    assert.equal(videoPlan.assets.length, 2)
-    assert.equal(videoPlan.assets[1]?.url, null)
-    assert.equal(videoPlan.assets[1]?.extractFromIndex, 0)
+    assert.equal(videoPlan.assets.length, 3)
+    assert.equal(videoPlan.assets[0]?.role, 'video')
+    assert.equal(videoPlan.assets[1]?.role, 'video')
+    assert.equal(videoPlan.assets[2]?.url, null)
+    assert.equal(videoPlan.assets[2]?.extractFromIndex, 0)
     assert.deepEqual(videoPlan.assets[0]?.headers, {
       referer: 'https://weibo.com/',
       'user-agent': nodeHost.userAgent

@@ -54,6 +54,11 @@ export interface MediaSource {
   extractVideoSource?: string
   /** 画质上限，仅主视频使用；缺省不限制 */
   maxHeight?: number
+  /** 分辨率 / 编码 / 码率（bps）；用于结果卡选择器与默认档位 */
+  width?: number
+  height?: number
+  codec?: string
+  bitrate?: number
 }
 
 export type CoverSourceKind = 'origin' | 'frame' | 'thumb'

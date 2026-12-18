@@ -19,7 +19,8 @@ class MediaResultCard extends StatelessWidget {
     required this.onToggle,
     required this.onCoverChanged,
     required this.onSelectAllImages,
-    required this.onToggleAll,
+    required this.onSelectVideo,
+    required this.onSelectAudio,
     required this.onDownload,
     required this.onOpenTasks,
     required this.onDownloadCover,
@@ -43,7 +44,10 @@ class MediaResultCard extends StatelessWidget {
   final void Function(int index, bool value) onToggle;
   final ValueChanged<bool> onCoverChanged;
   final void Function(List<MediaAsset> images, bool selected) onSelectAllImages;
-  final ValueChanged<bool> onToggleAll;
+
+  /// 选择视频画质；null 表示「仅音频」（不下载视频）。
+  final ValueChanged<int?> onSelectVideo;
+  final ValueChanged<int> onSelectAudio;
   final VoidCallback onDownload;
   final VoidCallback onOpenTasks;
   final ValueChanged<MediaAsset> onDownloadCover;
@@ -70,8 +74,23 @@ class MediaResultCard extends StatelessWidget {
         .length;
     final selectedCount =
         selectedAssets + (coverSelected && cover != null ? 1 : 0);
-    final totalSelectable = selectable.length + (cover == null ? 0 : 1);
-    final allSelected = totalSelectable > 0 && selectedCount == totalSelectable;
+    final useSelectors = plan.kind == MediaPlanKind.video && videos.isNotEmpty;
+    final audioChoices = selectableAudioVariants(
+      plan,
+      audioExtraction: audioExtraction,
+    );
+    final selectedVideo = selectedVideoAsset(plan, selected);
+    final selectedAudio =
+        selectedAudioAsset(plan, selected) ??
+        (audioChoices.isEmpty ? null : audioChoices.first);
+    final videoNote = selectedVideo == null ? null : _assetNote(selectedVideo);
+    final audioNote = selectedAudio == null ? null : _assetNote(selectedAudio);
+    final videoSummary = selectedVideo == null
+        ? (audioChoices.isEmpty ? '无可用视频' : '仅音频')
+        : _withNote(videoVariantSummary(selectedVideo), videoNote);
+    final audioSummary = selectedAudio == null
+        ? '无可用音频'
+        : _withNote(audioVariantSummary(selectedAudio), audioNote);
     final clipEligible =
         clipSupported &&
         plan.kind != MediaPlanKind.live &&
@@ -178,11 +197,44 @@ class MediaResultCard extends StatelessWidget {
           if (plan.requiresMerge) ...[
             SizedBox(height: t.metrics.sm),
             Text(
-              audioExtraction ? '视频会自动合入音频；音频是额外下载项。' : '当前平台不支持合流，会保存两条独立流。',
+              audioExtraction
+                  ? '视频会自动合入音频；音频会同时单独保存一份。'
+                  : '当前平台不支持合流，会保存两条独立流。',
               style: t.type.caption.copyWith(color: t.colors.label),
             ),
           ],
           const PixelDivider(),
+          if (useSelectors) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _VariantSelectorField(
+                    fieldKey: const ValueKey('media-video-select'),
+                    label: '视频画质',
+                    value: videoSummary,
+                    onTap: busy
+                        ? null
+                        : () => _pickVideo(context, audioChoices),
+                  ),
+                ),
+                if (audioChoices.isNotEmpty) ...[
+                  SizedBox(width: t.metrics.sm),
+                  Expanded(
+                    child: _VariantSelectorField(
+                      fieldKey: const ValueKey('media-audio-select'),
+                      label: '音频格式',
+                      value: audioSummary,
+                      onTap: busy
+                          ? null
+                          : () => _pickAudio(context, audioChoices),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            SizedBox(height: t.metrics.md),
+          ],
           Row(
             children: [
               Expanded(
@@ -196,17 +248,7 @@ class MediaResultCard extends StatelessWidget {
               if (submitted)
                 PixelButton(label: '查看任务', onTap: onOpenTasks)
               else ...[
-                SizedBox(
-                  width: t.metrics.selectAllButton,
-                  child: PixelButton(
-                    label: allSelected ? '全不选' : '全选',
-                    onTap: totalSelectable == 0 || busy
-                        ? null
-                        : () => onToggleAll(!allSelected),
-                  ),
-                ),
                 if (clipEligible) ...[
-                  SizedBox(width: t.metrics.sm),
                   Opacity(
                     opacity: canClip ? 1 : t.metrics.disabledOpacity,
                     child: PixelIconButton(
@@ -215,8 +257,8 @@ class MediaResultCard extends StatelessWidget {
                       onTap: canClip ? onClip : null,
                     ),
                   ),
+                  SizedBox(width: t.metrics.sm),
                 ],
-                SizedBox(width: t.metrics.sm),
                 PixelButton(
                   label: busy ? '保存中…' : '下载',
                   primary: true,
@@ -225,7 +267,7 @@ class MediaResultCard extends StatelessWidget {
               ],
             ],
           ),
-          if (videos.isNotEmpty) ...[
+          if (!useSelectors && videos.isNotEmpty) ...[
             SizedBox(height: t.metrics.md),
             for (final asset in videos)
               _AssetRow(
@@ -237,7 +279,7 @@ class MediaResultCard extends StatelessWidget {
                     : (value) => onToggle(asset.index, value),
               ),
           ],
-          if (audios.isNotEmpty) ...[
+          if (!useSelectors && audios.isNotEmpty) ...[
             SizedBox(height: t.metrics.md),
             for (final asset in audios)
               _AssetRow(
@@ -316,6 +358,65 @@ class MediaResultCard extends StatelessWidget {
     );
   }
 
+  Future<void> _pickVideo(
+    BuildContext context,
+    List<MediaAsset> audioChoices,
+  ) async {
+    const audioOnlyValue = -1;
+    final options = <PixelChoiceOption<int>>[
+      if (audioChoices.isNotEmpty)
+        PixelChoiceOption(
+          value: audioOnlyValue,
+          title: '仅音频',
+          detail: '不下载视频，只保存所选音频',
+          selected: selectedVideoAsset(plan, selected) == null,
+        ),
+      for (final asset in videoVariants(plan))
+        PixelChoiceOption(
+          value: asset.index,
+          title: videoVariantTitle(asset),
+          detail: _withNote(videoVariantDetail(asset), _assetNote(asset)),
+          selected: selectedVideoAsset(plan, selected)?.index == asset.index,
+          enabled: asset.downloadUrl != null,
+        ),
+    ];
+    final picked = await showPixelChoiceDialog<int>(
+      context: context,
+      title: '选择视频画质',
+      options: options,
+    );
+    if (picked == null) return;
+    onSelectVideo(picked == audioOnlyValue ? null : picked);
+  }
+
+  Future<void> _pickAudio(
+    BuildContext context,
+    List<MediaAsset> audioChoices,
+  ) async {
+    final current = selectedAudioAsset(plan, selected);
+    final picked = await showPixelChoiceDialog<int>(
+      context: context,
+      title: '选择音频格式',
+      options: [
+        for (final asset in audioChoices)
+          PixelChoiceOption(
+            value: asset.index,
+            title: audioVariantTitle(asset),
+            detail: _withNote(audioVariantDetail(asset), _assetNote(asset)),
+            selected: current?.index == asset.index,
+          ),
+      ],
+    );
+    if (picked == null) return;
+    onSelectAudio(picked);
+  }
+
+  static String _withNote(String summary, String? note) {
+    if (note == null || note.isEmpty) return summary;
+    if (summary.isEmpty) return note;
+    return '$summary · $note';
+  }
+
   String? _assetNote(MediaAsset asset) {
     if (asset.needsExtract && !audioExtraction) return '当前平台不支持';
     if (!browserDownloads) return null;
@@ -334,6 +435,33 @@ class MediaResultCard extends StatelessWidget {
     if (asset.downloadUrl == null) return '当前不可用';
     if (asset.fetchUrl == null) return '将打开链接';
     return null;
+  }
+}
+
+class _VariantSelectorField extends StatelessWidget {
+  const _VariantSelectorField({
+    this.fieldKey,
+    required this.label,
+    required this.value,
+    this.onTap,
+  });
+
+  final Key? fieldKey;
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: t.type.caption),
+        SizedBox(height: t.metrics.xs),
+        PixelSelect(key: fieldKey, value: value, onTap: onTap),
+      ],
+    );
   }
 }
 

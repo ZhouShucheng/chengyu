@@ -61,7 +61,7 @@ User-Agent: <移动端 Chrome UA>
 - CDN 的 `Access-Control-Allow-Origin` 只回显 `https://weibo.com`，不返回 `*`；浏览器跨域 fetch 不可用
 - 官方 CDN MP4 右上角已烧录「微博视频号 @作者」水印（下载后 ffmpeg 抽帧确认是画面像素，不是播放器叠加层）；公开接口只返回这条水印流，没有发现干净源。按项目规则不做裁剪 / 像素处理；其他视频是否带烧录水印取决于平台输出
 - 额外音频项走 `ffmpeg -vn -c:a copy` 无损抽轨
-- `maxHeight` 按实际分辨率短边筛选；上限高于最高档时返回最高档并设 `qualityFallback`，低于最低档报 `QUALITY_NOT_AVAILABLE`
+- 解析器列出 `urls` / `stream_url` 所有不同分辨率（按 `template=宽x高` 解析并去重）；`maxHeight` 只决定默认档位，全部高于上限时选最低可用档，上限高于最高档时设 `qualityFallback`
 
 ### 图文
 

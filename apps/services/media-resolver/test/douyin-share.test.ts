@@ -138,10 +138,10 @@ test('画质上限传给抖音视频与抽轨音频条目', () => {
   assert.equal(resolved.items[1]?.maxHeight, 720)
 })
 
-test('抖音可用档位全部高于上限时标记 tooLow', () => {
+test('抖音可用档位全部高于上限时标记 tooLow 并退回最低档', () => {
   const plan = planDouyinQuality(['1080p'], 720)
   assert.equal(plan.tooLow, true)
-  assert.deepEqual(plan.ratios, [])
+  assert.deepEqual(plan.ratios, ['1080p'])
   assert.equal(plan.availableMaxHeight, 1080)
 })
 

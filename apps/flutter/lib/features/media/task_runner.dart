@@ -103,8 +103,9 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
 
     final videoIds = videos.map((asset) => asset.index).toSet();
     final extraSources = <MediaAsset>[];
+    final extractSourceIndices = <int, int>{};
     for (final audio in extractAudios) {
-      final sourceIndex = audio.extractFromIndex;
+      final sourceIndex = _extractionSourceIndex(task, audio);
       if (sourceIndex == null) {
         _warnOnce(task, '「${audio.label}」缺少视频来源，已跳过。');
         continue;
@@ -114,25 +115,29 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         _warnOnce(task, '「${audio.label}」找不到对应视频，已跳过。');
         continue;
       }
+      extractSourceIndices[audio.index] = sourceIndex;
+      // 源视频若已保存完成（例如暂停发生在视频写完之后），抽轨仍需临时
+      // 再取一份源文件，但不会再把它重复计入完成项 / 保存输出。
       if (!videoIds.contains(sourceIndex) &&
-          !task.completedIndices.contains(sourceIndex) &&
           !extraSources.any((asset) => asset.index == sourceIndex)) {
         extraSources.add(source);
       }
     }
 
-    // DASH 的视频流本身没有音轨：只要选了视频，就自动临时下载对应音频用于合流；
-    // 音频项是否勾选只决定是否额外保存一份独立音频文件。
+    // DASH 的视频流本身没有音轨：优先用卡片选中的音频格式合流；
+    // 未选音频（旧任务 / 仅视频）时自动用最高码率音轨临时合入。
     MediaAsset? mergeAudioAsset;
     if (task.plan.requiresMerge && videos.isNotEmpty) {
       for (final asset in task.plan.assets) {
-        if (asset.role == MediaAssetRole.audio &&
+        if (task.selectedIndices.contains(asset.index) &&
+            asset.role == MediaAssetRole.audio &&
             !asset.needsExtract &&
             asset.downloadUrl != null) {
           mergeAudioAsset = asset;
           break;
         }
       }
+      mergeAudioAsset ??= _firstDirectAudio(task.plan);
       if (mergeAudioAsset != null &&
           !directAudios.any((asset) => asset.index == mergeAudioAsset!.index) &&
           !extraSources.any((asset) => asset.index == mergeAudioAsset!.index)) {
@@ -277,7 +282,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
 
       for (final audio in extractAudios) {
         cancel.throwIfCanceled();
-        final sourceIndex = audio.extractFromIndex;
+        final sourceIndex = extractSourceIndices[audio.index];
         final source = sourceIndex == null ? null : temps[sourceIndex];
         if (source == null) {
           _warnOnce(task, '「${audio.label}」缺少视频文件，已跳过抽轨。');
@@ -720,6 +725,38 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
 
   void _warnOnce(MediaTask task, String message) {
     if (!task.warnings.contains(message)) task.warnings.add(message);
+  }
+
+  /// 抽轨音频跟随卡片选中的视频画质；未选视频（仅音频）时用最高档视频作临时来源。
+  int? _extractionSourceIndex(MediaTask task, MediaAsset audio) {
+    if (task.plan.kind == MediaPlanKind.video) {
+      for (final asset in task.plan.assets) {
+        if (asset.role == MediaAssetRole.video &&
+            task.selectedIndices.contains(asset.index)) {
+          return asset.index;
+        }
+      }
+      for (final asset in task.plan.assets) {
+        if (asset.role == MediaAssetRole.video && asset.downloadUrl != null) {
+          return asset.index;
+        }
+      }
+      for (final asset in task.plan.assets) {
+        if (asset.role == MediaAssetRole.video) return asset.index;
+      }
+    }
+    return audio.extractFromIndex;
+  }
+
+  static MediaAsset? _firstDirectAudio(MediaPlan plan) {
+    for (final asset in plan.assets) {
+      if (asset.role == MediaAssetRole.audio &&
+          !asset.needsExtract &&
+          asset.downloadUrl != null) {
+        return asset;
+      }
+    }
+    return null;
   }
 
   static MediaAsset? _assetAt(MediaPlan plan, int index) {

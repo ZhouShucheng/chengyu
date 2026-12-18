@@ -10,6 +10,8 @@
 
 Android 的 Phase 2–4 能力已落地；Web 能力层已实现并通过构建与单测（浏览器真机 / 设备验收待补），iOS 的「计划」项按 Phase 6 补。
 
+结果卡展示平台返回的全部视频画质与音频格式：Android 由本地 Dart 解析器与 ffmpeg 支持全部视频档位、抽轨音频、DASH 多音轨合流并单独保存所选音频与「仅音频」。Web 没有 ffmpeg，只列 `/api/direct` 返回的直接可保存 / 打开的渐进式视频档位，隐藏音频格式选择器、抽轨与「仅音频」。
+
 | 能力                    | Android                                                                                                    | iOS                                      | Web                                        | 降级行为                                                                  |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------- |
 | 解析                    | 已实现：本地 Dart 解析器                                                                                   | 计划：同一份 Dart 解析器                 | 已实现：同源 `/api/direct`                 | Web 只返回直链，合流 / 抽轨 / 实况探测留 App                              |
@@ -209,7 +211,7 @@ if (!capabilities.downloader.background) {
 
 ## 4. Web 细节（已实现）
 
-- 解析：同源 `POST /api/direct`，请求带同源 Cookie；`DirectApiParseEngine` 把 `DirectResult` 映射为 `MediaPlan`，保留错误码、超时与取消；不加载本地 Dart 解析器或本地 JS 引擎
+- 解析：同源 `POST /api/direct`，请求带同源 Cookie；`DirectApiParseEngine` 把 `DirectResult` 映射为 `MediaPlan`，保留错误码、超时与取消及全部视频档位 / 宽高 / 编码 / 码率（音频抽轨项在 Web 不可选）；不加载本地 Dart 解析器或本地 JS 引擎
 - 持久化：`WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（不可用时 IndexedDB，再不行会话内存），保存设置、书签 / 回收站、JSON 草稿、主题状态 / `.tooltheme` / 字体背景、任务与历史
 - 历史：Web 的 `LocalDatabase` 返回 null，解析 / 下载历史继续用 JSON sink；暂不引入 `sqflite_common_ffi_web`
 - 下载：Web 直接保存模式，`BrowserDownloader` 对可跨域 `fetchUrl` 且 ≤64 MB 的资源 fetch 成 Blob 后用 `<a download>` 保存；已知 / 实际超过 64 MB 或只有 `url` 的资源新标签打开（`rel=noreferrer noopener`）；抖音 play 地址可经同源 `/api/edge-redirect` 跟 302；多张可跨域图片支持打包 ZIP；结果卡标注「将打开链接」与不可保存原因。没有后台任务、暂停续传、合流 / 抽轨或通知；大文件不进内存

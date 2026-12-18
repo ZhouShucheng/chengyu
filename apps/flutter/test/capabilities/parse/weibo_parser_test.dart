@@ -211,12 +211,15 @@ void main() {
     expect(resolved.durationMs, 15301);
     expect(resolved.cover, 'https://wx2.sinaimg.cn/orj480/cover.jpg');
     expect(resolved.qualityFallback, false);
-    expect(resolved.items.length, 2);
+    expect(resolved.items.length, 3);
+    expect(resolved.items[0].label, '720×1280');
+    expect(resolved.items[1].label, '540×960');
     final video = resolved.items[0];
     expect(video.kind, MediaKind.video);
     expect(video.label, '720×1280');
     expect(video.source, contains('/u0/hd.mp4?'));
-    final audio = resolved.items[1];
+    final audio = resolved.items[2];
+    expect(audio.index, 2);
     expect(audio.kind, MediaKind.audio);
     expect(audio.label, extractedAudioLabel);
     expect(audio.extractFromBase, video.fileNameBase);
@@ -227,24 +230,20 @@ void main() {
     );
 
     final capped = resolveWeiboStatus(_statusVideoPayload(), maxHeight: 540);
-    expect(capped.items[0].label, '540×960');
-    expect(capped.items[0].source, contains('/u0/sd.mp4?'));
+    expect(capped.items.length, 3);
+    expect(capped.items.map((item) => item.label).take(2), [
+      '720×1280',
+      '540×960',
+    ]);
     expect(capped.qualityFallback, false);
 
     final above = resolveWeiboStatus(_statusVideoPayload(), maxHeight: 2160);
     expect(above.items[0].label, '720×1280');
     expect(above.qualityFallback, true);
 
-    expect(
-      () => resolveWeiboStatus(_statusVideoPayload(), maxHeight: 480),
-      throwsA(
-        isA<ParseAppError>().having(
-          (error) => error.code,
-          'code',
-          'QUALITY_NOT_AVAILABLE',
-        ),
-      ),
-    );
+    final below = resolveWeiboStatus(_statusVideoPayload(), maxHeight: 480);
+    expect(below.items.length, 3);
+    expect(below.qualityFallback, false);
   });
 
   test('微博组件视频页解析标题、作者、封面与多档清晰度', () {
@@ -259,19 +258,23 @@ void main() {
     expect(resolved.publishedAt, 1796532881000);
     expect(resolved.durationMs, 15301);
     expect(resolved.cover, 'https://wx2.sinaimg.cn/orj480/cover.jpg');
+    expect(resolved.items.length, 3);
     expect(resolved.items[0].label, '720×1280');
     expect(
       resolved.items[0].source,
       'https://f.video.weibocdn.com/u0/hd.mp4?label=mp4_720p&template=720x1280.24.0&ssig=a',
     );
-    expect(resolved.items[1].kind, MediaKind.audio);
+    expect(resolved.items[1].label, '540×960');
+    expect(resolved.items[2].kind, MediaKind.audio);
 
     final capped = resolveWeiboVideoInfo(
       _componentPayload(),
       fallbackId: '5373110698836036',
       maxHeight: 540,
     );
-    expect(capped.items[0].label, '540×960');
+    expect(capped.items.length, 3);
+    expect(capped.items[0].label, '720×1280');
+    expect(capped.items[1].label, '540×960');
   });
 
   test('微博图文取最大尺寸原图、保留缩略图备用地址并支持转发回退', () {

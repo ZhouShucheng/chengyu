@@ -126,13 +126,17 @@ test('画质上限低于所有档位时取最低档，不直接失败', () => {
   assert.equal(video?.label, '720p')
 })
 
-test('快手所有档位都高于上限时解析失败', () => {
+test('快手所有档位都高于上限时仍返回全部档位', () => {
   const photo = readPhoto(shareHtml(videoState))
   assert.ok(photo)
-  assert.throws(() => toResolvedMedia(photo, '3xq8t5ribufar4i', 480), /没有这个低档位/)
+  const resolved = toResolvedMedia(photo, '3xq8t5ribufar4i', 480)
+  assert.equal(resolved.items.length, 3)
+  assert.equal(resolved.items[0]?.label, '1080p')
+  assert.equal(resolved.items[1]?.label, '720p')
+  assert.equal(resolved.qualityFallback, false)
 })
 
-test('快手上限高于所有档位时返回最高档并标记兜底', () => {
+test('快手上限高于所有档位时返回全部档位并标记兜底', () => {
   const photo = readPhoto(shareHtml(videoState))
   assert.ok(photo)
   const resolved = toResolvedMedia(photo, '3xq8t5ribufar4i', 2160)
@@ -141,7 +145,8 @@ test('快手上限高于所有档位时返回最高档并标记兜底', () => {
 
   const exact = toResolvedMedia(photo, '3xq8t5ribufar4i', 720)
   assert.equal(exact.qualityFallback, false)
-  assert.equal(exact.items[0]?.label, '720p')
+  assert.equal(exact.items[0]?.label, '1080p')
+  assert.equal(exact.items[1]?.label, '720p')
 })
 
 test('没有 manifest 时退回 mainMvUrls', () => {
@@ -210,13 +215,19 @@ test('视频映射为可下载媒体', () => {
   assert.equal(resolved.author, '作者甲')
   assert.equal(resolved.durationMs, 9533)
   assert.equal(resolved.cover, 'https://p6.a.yximgs.com/upic/cover.jpg')
-  assert.equal(resolved.items.length, 2)
+  assert.equal(resolved.items.length, 3)
   assert.equal(resolved.items[0]?.source, 'https://v23-3.kwaicdn.com/avc-1080.mp4')
   assert.equal(resolved.items[0]?.label, '1080p')
-  assert.equal(resolved.items[1]?.kind, 'audio')
-  assert.equal(resolved.items[1]?.label, '音频（AAC_抽轨）')
-  assert.equal(resolved.items[1]?.extractFromBase, resolved.items[0]?.fileNameBase)
-  assert.equal(resolved.items[1]?.fileNameBase, `${resolved.items[0]?.fileNameBase}_音频`)
+  assert.equal(resolved.items[0]?.codec, 'avc')
+  assert.equal(resolved.items[0]?.width, 1080)
+  assert.equal(resolved.items[0]?.height, 1920)
+  assert.equal(resolved.items[1]?.label, '720p')
+  assert.equal(resolved.items[1]?.codec, 'hevc')
+  assert.equal(resolved.items[2]?.index, 2)
+  assert.equal(resolved.items[2]?.kind, 'audio')
+  assert.equal(resolved.items[2]?.label, '音频（AAC_抽轨）')
+  assert.equal(resolved.items[2]?.extractFromBase, resolved.items[0]?.fileNameBase)
+  assert.equal(resolved.items[2]?.fileNameBase, `${resolved.items[0]?.fileNameBase}_音频`)
 })
 
 test('有声轨时音频走平台直链', () => {

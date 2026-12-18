@@ -668,7 +668,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MediaSettingsPage), findsOneWidget);
-    expect(find.text('画质上限'), findsOneWidget);
+    expect(find.text('默认画质'), findsOneWidget);
     expect(find.text('文件名模板'), findsOneWidget);
 
     e.account.dispose();

@@ -2,7 +2,7 @@ import { EXTRACTED_AUDIO_LABEL } from '../src/audio.ts'
 import { buildCoverCandidates } from '../src/cover.ts'
 import { AppError } from '../src/errors.ts'
 import type { MediaSource, ResolvedMedia } from '../src/platform.ts'
-import { filterByMaxHeight, qualityRange, shortSide } from '../src/quality.ts'
+import { qualityRange, shortSide } from '../src/quality.ts'
 import { isWeiboMediaHost, safeBaseName, toWeiboMediaUrl } from './url.ts'
 
 type JsonRecord = Record<string, unknown>
@@ -171,14 +171,18 @@ function collectVideoChoices(
 ): VideoChoice[] {
   const choices: VideoChoice[] = []
   const seen = new Set<string>()
+  const seenResolutions = new Set<string>()
   const add = (raw: string | undefined, hint?: string) => {
     const source = toWeiboMediaUrl(raw)
     if (!source || seen.has(source)) return
     seen.add(source)
     const dims = parseVideoDims(source, hint, orientation)
+    const resolution = dimensionLabel(dims.width, dims.height)
+    if (resolution && seenResolutions.has(resolution)) return
+    if (resolution) seenResolutions.add(resolution)
     choices.push({
       source,
-      label: dimensionLabel(dims.width, dims.height) ?? (hint || '视频'),
+      label: resolution ?? (hint || '视频'),
       width: dims.width,
       height: dims.height
     })
@@ -216,16 +220,12 @@ function buildResolvedVideo(input: ResolvedVideoInput): ResolvedMedia {
   }
 
   const range = qualityRange(choices)
-  if (input.maxHeight && range && range.min > input.maxHeight) {
-    throw new AppError('QUALITY_NOT_AVAILABLE', '没有这个低档位的画质，请选择更高档画质或默认', 422)
-  }
-  const pool = filterByMaxHeight(choices, input.maxHeight)
-  pool.sort((left, right) => {
+  choices.sort((left, right) => {
     const bySide = shortSide(right) - shortSide(left)
     if (bySide !== 0) return bySide
     return right.source.localeCompare(left.source)
   })
-  const chosen = pool[0]
+  const chosen = choices[0]
   if (!chosen) throw new AppError('NO_MEDIA', '没有找到可下载的视频', 422)
 
   const title = input.title || `微博视频 ${input.fallbackId}`
@@ -234,6 +234,25 @@ function buildResolvedVideo(input: ResolvedVideoInput): ResolvedMedia {
     input.maxHeight && input.maxHeight > 0 && range && input.maxHeight > range.max
   )
   const cover = toWeiboMediaUrl(input.coverRaw) ?? undefined
+  const items: MediaSource[] = choices.map((choice, index) => ({
+    index,
+    kind: 'video',
+    label: choice.label,
+    fileNameBase: baseName,
+    source: choice.source,
+    ...(choice.width !== undefined ? { width: choice.width } : {}),
+    ...(choice.height !== undefined ? { height: choice.height } : {})
+  }))
+  items.push({
+    index: choices.length,
+    kind: 'audio',
+    label: EXTRACTED_AUDIO_LABEL,
+    fileNameBase: `${baseName}_音频`,
+    source: chosen.source,
+    extractFromBase: baseName,
+    extractVideoSource: chosen.source
+  })
+
   const resolved: ResolvedMedia = {
     platform: 'weibo',
     kind: 'video',
@@ -244,24 +263,7 @@ function buildResolvedVideo(input: ResolvedVideoInput): ResolvedMedia {
     ...(input.durationMs ? { durationMs: input.durationMs } : {}),
     ...(input.publishedAt ? { publishedAt: input.publishedAt } : {}),
     qualityFallback,
-    items: [
-      {
-        index: 0,
-        kind: 'video',
-        label: chosen.label,
-        fileNameBase: baseName,
-        source: chosen.source
-      },
-      {
-        index: 1,
-        kind: 'audio',
-        label: EXTRACTED_AUDIO_LABEL,
-        fileNameBase: `${baseName}_音频`,
-        source: chosen.source,
-        extractFromBase: baseName,
-        extractVideoSource: chosen.source
-      }
-    ]
+    items
   }
   resolved.coverCandidates = buildCoverCandidates(resolved, `${baseName}_封面`, isWeiboMediaHost, {
     origins: cover ? [cover] : []

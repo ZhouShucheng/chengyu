@@ -2,7 +2,7 @@
 
 记录当前运行环境、已验证项与仍然存在的风险；阶段与验收见 `plan.md`，能力是否可用以 `capabilities.md` 为准。
 
-当前：Phase 4 基本完成，Phase 7 Web 核心能力已实现（已通过本地 Playwright Chromium 冒烟，待真机实测）；解析后端保留单仓并完成目录、构建与部署隔离；Android 解析器已改为 Dart（`lib/capabilities/parse/src/`），设置页自检三段（Dart 解析器 / 固定样本解析链路 / ffmpeg）已实现；只下载其中一段（Dart 本机 Range 代理 + ffmpeg 无损裁剪，失败回退完整下载后裁剪；Web 隐藏）；golden 21 张。
+当前：Phase 4 基本完成，Phase 7 Web 核心能力已实现（已通过本地 Playwright Chromium 冒烟，待真机实测）；解析后端保留单仓并完成目录、构建与部署隔离；Android 解析器已改为 Dart（`lib/capabilities/parse/src/`），设置页自检三段（Dart 解析器 / 固定样本解析链路 / ffmpeg）已实现；结果卡支持平台全部视频画质 / 音频格式选择（默认随视频保存最佳音频并支持仅音频，设置仅决定默认选中，卡片改选优先）；只下载其中一段（Dart 本机 Range 代理 + ffmpeg 无损裁剪，失败回退完整下载后裁剪；Web 隐藏）；golden 22 张。
 
 ## 环境
 
@@ -20,7 +20,7 @@
 
 - 五平台（抖音 / 快手 / B 站 / 百度 / 微博）解析器与共享逻辑（模板、命名、`MediaPlan` 映射、画质、编码、封面、直链探测、第三方回退）都在 `lib/capabilities/parse/src/`，纯 Dart，不 import `dart:io`
 - 网络由 `ParseTransport` 注入（设备用 `IoParseTransport` / `dart:io HttpClient`），哈希用 `crypto`，状态与凭据经 `ParseHost` 快照注入
-- 固定样本测试覆盖抖音 / 快手 / B 站 / 百度 / 微博链接与分享页 / 状态接口 / 视频组件接口、实况签名、DASH 选流、buvid 412 重试、百度清晰度 / 图文原图与直链、微博清晰度 / 最大原图 / Referer 请求头、五平台完整解析链路与错误码，见 `test/capabilities/parse/`
+- 固定样本测试覆盖抖音 / 快手 / B 站 / 百度 / 微博链接与分享页 / 状态接口 / 视频组件接口、实况签名、多档位视频与多音轨（含 B 站 DASH 的 E-AC-3 / FLAC）、buvid 412 重试、百度清晰度 / 图文原图与直链、微博清晰度 / 最大原图 / Referer 请求头、五平台完整解析链路与错误码，见 `test/capabilities/parse/`
 - 设置页自检的「固定样本解析链路」注入 `_FixtureTransport`，不访问外网
 
 ### 2. 服务端 TypeScript 解析器
@@ -51,7 +51,7 @@ headless Chromium 在本机跑 Flutter Web 会丢 WebGL 上下文（`CONTEXT_LOS
 - 软件光栅化，不需要 GPU / 浏览器，390×844、1x
 - 字体用 `FontLoader` 显式加载（像素字体 + MaterialIcons，否则图标渲染成方框）
 - 像素主题的观感：抖动底、2px 描边、角落括角、硬投影、点阵字、黄色强调色
-- 当前 21 张 golden 覆盖主要页面、可裁剪结果卡、片段弹窗与主题色面板
+- 当前 22 张 golden 覆盖主要页面、多档位结果卡、画质选择弹层、片段弹窗与主题色面板
 
 ## 解析验证分层
 
@@ -82,6 +82,7 @@ headless Chromium 在本机跑 Flutter Web 会丢 WebGL 上下文（`CONTEXT_LOS
 7. 旧 Vue Web 已移除，源码在 `backup/2026-12-18-pre-vue-removal`；Cloudflare Pages 项目为 `chengyu`，旧 Pages 站点不再使用；账号会话 Cookie 为 `chengyu_sid`，Render 服务为 `chengyu-resolver`，旧版命名兼容已全部移除（见 ADR-0054）。
 8. 微博公开接口只提供官方媒体源：视频 MP4 可能已烧录「微博视频号」水印，客户端直接下载官方源、不做裁剪或像素去水印；图文取官方最大可用原图。
 9. 只下载其中一段只作用于视频 / 音频，实况动图暂不参与；支持 Range 的地址由 Dart 回环代理按需读取后 ffmpeg 无损复制，服务器不支持 Range 时自动回退完整下载后裁剪。Web 隐藏该入口（不引入 `ffmpeg.wasm`）；iOS Phase 6 复用同一套 Dart 逻辑并实现 AVFoundation `trim`。
+10. 结果卡展示平台实际返回的全部视频档位与音频流，不转码、不伪造格式；默认画质只决定初始选中（全部高于上限时选最低可用档，不报错），卡片改选覆盖设置。每次下载视频都同时保存一份音频（DASH 用所选音轨合流并另存）；Web 无 ffmpeg，隐藏抽轨 / 仅音频并只列可直接保存的渐进式画质。
 
 ## 对计划的影响（已落实）
 

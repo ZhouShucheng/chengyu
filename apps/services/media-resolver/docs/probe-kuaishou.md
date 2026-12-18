@@ -61,7 +61,7 @@ window.INIT_STATE = {"tusjoh.0sftu0{...":{"result":1,...},"...":{"result":1,"pho
 - `manifest.adaptationSet[].representation[]`：按分辨率/码率给出多档，`videoCodec` 可能是 `avc` 或 `hevc`，`qualityType` 形如 `720p`。
 - `mainMvUrls[]`：默认播放地址，作为兜底。
 
-选择策略：按 `height` 从高到低；同分辨率优先 `avc`，再比 `fileSize`；都没有时退回 `mainMvUrls[0]`。
+选择策略：解析器列出 manifest 全部可用档位（分辨率 / 编码 / 大小）；默认档位按高度优先、同分辨率优先 `avc` 再比 `fileSize`，全部高于设置上限时选最低可用档；没有 manifest 时退回 `mainMvUrls[0]` / `photoUrl`。
 
 实测作品 `3xq8t5ribufar4i` 只有 720p，avc 文件 2.7 MB，下载后是正常 mp4。
 

@@ -7,9 +7,9 @@ import type { MediaSource, ResolvedMedia, ResolveOptions } from '../src/platform
 import {
   BILIBILI_DIRECT_NOTICE,
   enrichBilibiliDirectImages,
-  resolveBilibiliDirectStream
+  resolveBilibiliDirectStreams
 } from './direct.ts'
-import { filterByMaxHeight, qualityRange, shortSide } from '../src/quality.ts'
+import { filterByMaxHeight, shortSide } from '../src/quality.ts'
 import {
   fetchDash,
   fetchDynamic,
@@ -34,7 +34,7 @@ function dimensionLabel(item: { width?: number; height?: number } | undefined) {
   return `${item.width}×${item.height}`
 }
 
-// 下载完成前用请求档位做占位，完成后 jobs.ts 会用 ffprobe 的实测分辨率覆盖
+// 下载完成前用请求档位做占位，完成后用实测分辨率覆盖
 function qualityLabel(qn: number) {
   const labels: Record<number, string> = {
     16: '360p',
@@ -70,6 +70,41 @@ function estimateDashSize(bandwidth: number, durationMs?: number): number | unde
   return bytes > 0 ? bytes : undefined
 }
 
+function videoCodecOf(stream: DashStream): string | undefined {
+  if (stream.codecid === 7) return 'avc'
+  if (stream.codecid === 12) return 'hevc'
+  if (stream.codecid === 13) return 'av1'
+  const raw = (stream.codecs ?? '').toLowerCase()
+  if (raw.startsWith('avc') || raw.startsWith('h264')) return 'avc'
+  if (raw.startsWith('hev') || raw.startsWith('hvc') || raw.startsWith('h265')) return 'hevc'
+  if (raw.startsWith('av01') || raw.startsWith('av1')) return 'av1'
+  return undefined
+}
+
+function audioCodecOf(stream: DashStream): string {
+  const raw = `${stream.codecs ?? ''} ${stream.mimeType ?? ''}`.toLowerCase()
+  if (raw.includes('flac')) return 'flac'
+  if (raw.includes('ec-3') || raw.includes('eac3')) return 'eac3'
+  if (raw.includes('ac-3') || raw.includes('ac3')) return 'ac3'
+  if (raw.includes('opus')) return 'opus'
+  return 'aac'
+}
+
+function dimensionsForSide(
+  side: number,
+  refWidth?: number,
+  refHeight?: number
+): { width: number; height: number } {
+  if (side <= 0) return { width: 0, height: 0 }
+  const width = refWidth ?? 0
+  const height = refHeight ?? 0
+  if (width > 0 && height > 0) {
+    if (height > width) return { width: side, height: Math.round((side * height) / width) }
+    return { width: Math.round((side * width) / height), height: side }
+  }
+  return { width: Math.round((side * 16) / 9), height: side }
+}
+
 export function pickDashVideo(streams: DashStream[], maxHeight?: number): DashStream | null {
   const usable = streams.filter((stream) => stream.baseUrl && stream.width > 0 && stream.height > 0)
   if (usable.length === 0) return null
@@ -91,16 +126,6 @@ export function pickDashVideo(streams: DashStream[], maxHeight?: number): DashSt
       return right.bandwidth - left.bandwidth
     })[0] ?? null
   )
-}
-
-function dashQn(maxHeight?: number) {
-  if (!maxHeight || maxHeight >= 2160) return 120
-  if (maxHeight >= 1080) return 116
-  return 74
-}
-
-function progressiveQn(maxHeight?: number) {
-  return maxHeight && maxHeight <= 720 ? 64 : 80
 }
 
 export function pickDashAudio(streams: DashStream[]): DashStream | null {
@@ -130,6 +155,154 @@ export function collectDynamicImages(major: DynamicMajor | undefined): DynamicIm
   return images
 }
 
+function buildDashMedia(
+  dash: Awaited<ReturnType<typeof fetchDash>>,
+  baseName: string,
+  durationMs?: number
+): MediaSource[] | null {
+  const seenVideos = new Set<string>()
+  const videos = dash.video
+    .filter((stream) => stream.baseUrl && stream.width > 0 && stream.height > 0)
+    .filter((stream) => {
+      const key = normalizeMediaUrl(stream.baseUrl)
+      if (seenVideos.has(key)) return false
+      seenVideos.add(key)
+      return true
+    })
+    .sort((left, right) => {
+      const bySide = shortSide(right) - shortSide(left)
+      if (bySide !== 0) return bySide
+      const byQuality = right.id - left.id
+      if (byQuality !== 0) return byQuality
+      const byCodec = bilibiliCodecRank(left.codecid) - bilibiliCodecRank(right.codecid)
+      if (byCodec !== 0) return byCodec
+      return right.bandwidth - left.bandwidth
+    })
+  if (videos.length === 0) return null
+
+  const seenAudios = new Set<string>()
+  const audios = dash.audio
+    .filter((stream) => stream.baseUrl)
+    .filter((stream) => {
+      const key = normalizeMediaUrl(stream.baseUrl)
+      if (seenAudios.has(key)) return false
+      seenAudios.add(key)
+      return true
+    })
+    .sort((left, right) => right.bandwidth - left.bandwidth)
+  if (audios.length === 0) return null
+
+  const dashDurationMs = dash.timelengthMs ?? durationMs
+  const defaultAudio = audios[0]!
+  const defaultAudioUrl = normalizeMediaUrl(defaultAudio.baseUrl)
+  const items: MediaSource[] = []
+  videos.forEach((stream, index) => {
+    items.push({
+      index,
+      kind: 'video',
+      label: `${stream.width}×${stream.height}`,
+      fileNameBase: baseName,
+      source: normalizeMediaUrl(stream.baseUrl),
+      ...(stream.backupUrls.length
+        ? { fallbackSources: stream.backupUrls.map(normalizeMediaUrl) }
+        : {}),
+      audioSource: defaultAudioUrl,
+      ...(defaultAudio.backupUrls.length
+        ? { audioFallbackSources: defaultAudio.backupUrls.map(normalizeMediaUrl) }
+        : {}),
+      ...(estimateDashSize(stream.bandwidth, dashDurationMs)
+        ? { size: estimateDashSize(stream.bandwidth, dashDurationMs) }
+        : {}),
+      width: stream.width,
+      height: stream.height,
+      ...(videoCodecOf(stream) ? { codec: videoCodecOf(stream) } : {}),
+      ...(stream.bandwidth > 0 ? { bitrate: stream.bandwidth } : {})
+    })
+  })
+  audios.forEach((stream, offset) => {
+    const size = estimateDashSize(stream.bandwidth, dashDurationMs)
+    items.push({
+      index: videos.length + offset,
+      kind: 'audio',
+      label: DIRECT_AUDIO_LABEL,
+      fileNameBase: `${baseName}_音频`,
+      source: normalizeMediaUrl(stream.baseUrl),
+      ...(stream.backupUrls.length
+        ? { fallbackSources: stream.backupUrls.map(normalizeMediaUrl) }
+        : {}),
+      audioDirect: true,
+      ...(size ? { size } : {}),
+      codec: audioCodecOf(stream),
+      ...(stream.bandwidth > 0 ? { bitrate: stream.bandwidth } : {})
+    })
+  })
+  return items
+}
+
+async function buildProgressiveVariants(
+  bvid: string,
+  cid: number,
+  baseName: string,
+  signal: AbortSignal,
+  host: MediaHost,
+  refWidth?: number,
+  refHeight?: number
+): Promise<MediaSource[]> {
+  const byQuality = new Map<number, Awaited<ReturnType<typeof fetchProgressive>>>()
+  let firstError: unknown
+  for (const qn of [64, 32, 16]) {
+    try {
+      const result = await fetchProgressive(bvid, cid, signal, host, qn)
+      const quality = result.quality > 0 ? result.quality : qn
+      if (!byQuality.has(quality)) byQuality.set(quality, result)
+    } catch (error) {
+      if (signal.aborted) throw error
+      firstError ??= error
+    }
+  }
+  if (byQuality.size === 0 && firstError) throw firstError
+  const entries = [...byQuality.entries()].sort((left, right) => right[0] - left[0])
+  const items: MediaSource[] = []
+  for (const [quality, progressive] of entries) {
+    const primary = progressive.segments[0]
+    if (!primary) continue
+    const totalSize = progressive.segments.reduce((sum, segment) => sum + (segment.size ?? 0), 0)
+    const side = qnHeight(quality) > 0 ? qnHeight(quality) : qnHeight(progressive.quality)
+    const dims = dimensionsForSide(side, refWidth, refHeight)
+    items.push({
+      index: items.length,
+      kind: 'video',
+      label: qualityLabel(quality > 0 ? quality : progressive.quality),
+      fileNameBase: baseName,
+      source: normalizeMediaUrl(primary.url),
+      ...(primary.backups.length
+        ? { fallbackSources: primary.backups.map(normalizeMediaUrl) }
+        : {}),
+      ...(progressive.segments.length > 1
+        ? { segmentSources: progressive.segments.map((segment) => normalizeMediaUrl(segment.url)) }
+        : {}),
+      ...(totalSize > 0 ? { size: totalSize } : {}),
+      ...(dims.width > 0 ? { width: dims.width } : {}),
+      ...(dims.height > 0 ? { height: dims.height } : {})
+    })
+  }
+  if (items.length === 0) return []
+  const first = entries[0]?.[1].segments[0]
+  if (first) {
+    items.push({
+      index: items.length,
+      kind: 'audio',
+      label: EXTRACTED_AUDIO_LABEL,
+      fileNameBase: `${baseName}_音频`,
+      source: normalizeMediaUrl(first.url),
+      ...(first.backups.length ? { fallbackSources: first.backups.map(normalizeMediaUrl) } : {}),
+      extractFromBase: baseName,
+      extractVideoSource: normalizeMediaUrl(first.url)
+    })
+  }
+  return items
+}
+
 async function resolveVideo(
   target: Extract<BilibiliTarget, { kind: 'video' }>,
   dynamicText: string | undefined,
@@ -154,155 +327,102 @@ async function resolveVideo(
   const cover = view.pic ? normalizeMediaUrl(view.pic) : undefined
   const baseName = safeBaseName(title, `bilibili_${view.bvid}`)
   const durationMs = view.duration > 0 ? view.duration * 1000 : undefined
+  const refWidth = page?.dimension?.width ?? view.dimension?.width
+  const refHeight = page?.dimension?.height ?? view.dimension?.height
 
-  let item: MediaSource | null = null
-  let audioItem: MediaSource | null = null
-  let qualityFallback = false
-  let dashQualityTooLow = false
+  let items: MediaSource[] | null = null
   if (direct) {
-    const stream = await resolveBilibiliDirectStream(view.bvid, cid, maxHeight, signal, host)
-    if (stream) {
-      const height = qnHeight(stream.quality)
-      qualityFallback = Boolean(maxHeight && height > 0 && maxHeight > height)
-      item = {
-        index: 0,
-        kind: 'video',
-        label: qualityLabel(stream.quality),
-        fileNameBase: baseName,
-        source: stream.url,
-        direct: {
-          openUrl: stream.url,
-          ...(stream.probe.fetchable ? { fetchUrl: stream.url } : {}),
-          ...(stream.probe.size ? { size: stream.probe.size } : {})
+    const streams = await resolveBilibiliDirectStreams(view.bvid, cid, signal, host)
+    if (streams.length > 0) {
+      const videos: MediaSource[] = streams.map((stream, index) => {
+        const side = qnHeight(stream.quality)
+        const dims = dimensionsForSide(side, refWidth, refHeight)
+        return {
+          index,
+          kind: 'video',
+          label: qualityLabel(stream.quality),
+          fileNameBase: baseName,
+          source: stream.url,
+          direct: {
+            openUrl: stream.url,
+            ...(stream.probe.fetchable ? { fetchUrl: stream.url } : {}),
+            ...(stream.probe.size ? { size: stream.probe.size } : {})
+          },
+          ...(dims.width > 0 ? { width: dims.width } : {}),
+          ...(dims.height > 0 ? { height: dims.height } : {})
         }
-      }
-      audioItem = {
-        index: 1,
+      })
+      const firstUrl = streams[0]!.url
+      videos.push({
+        index: videos.length,
         kind: 'audio',
         label: EXTRACTED_AUDIO_LABEL,
         fileNameBase: `${baseName}_音频`,
-        source: stream.url,
+        source: firstUrl,
         direct: { reason: 'AUDIO_REQUIRES_FFMPEG' },
-        extractFromBase: baseName
-      }
+        extractFromBase: baseName,
+        extractVideoSource: firstUrl
+      })
+      items = videos
     } else {
-      item = {
-        index: 0,
-        kind: 'video',
-        label: '720p',
-        fileNameBase: baseName,
-        source: '',
-        direct: { reason: 'REFERER_REQUIRED' }
-      }
-      audioItem = {
-        index: 1,
-        kind: 'audio',
-        label: EXTRACTED_AUDIO_LABEL,
-        fileNameBase: `${baseName}_音频`,
-        source: '',
-        direct: { reason: 'AUDIO_REQUIRES_FFMPEG' },
-        extractFromBase: baseName
+      items = [
+        {
+          index: 0,
+          kind: 'video',
+          label: '720p',
+          fileNameBase: baseName,
+          source: '',
+          direct: { reason: 'REFERER_REQUIRED' }
+        },
+        {
+          index: 1,
+          kind: 'audio',
+          label: EXTRACTED_AUDIO_LABEL,
+          fileNameBase: `${baseName}_音频`,
+          source: '',
+          direct: { reason: 'AUDIO_REQUIRES_FFMPEG' },
+          extractFromBase: baseName
+        }
+      ]
+    }
+  } else {
+    if (credential) {
+      try {
+        const dash = await fetchDash(view.bvid, cid, signal, host, credential.cookie, 120)
+        const dashItems = buildDashMedia(dash, baseName, durationMs)
+        if (dashItems) items = dashItems
+      } catch (error) {
+        if (signal.aborted) throw error
       }
     }
-  } else if (credential) {
-    try {
-      const dash = await fetchDash(
+    if (!items) {
+      const progressive = await buildProgressiveVariants(
         view.bvid,
         cid,
+        baseName,
         signal,
         host,
-        credential.cookie,
-        dashQn(maxHeight)
+        refWidth,
+        refHeight
       )
-      const usable = dash.video.filter(
-        (stream) => stream.baseUrl && stream.width > 0 && stream.height > 0
-      )
-      const range = qualityRange(usable)
-      if (maxHeight && range && range.min > maxHeight) {
-        dashQualityTooLow = true
-      } else {
-        const video = pickDashVideo(usable, maxHeight)
-        const audio = pickDashAudio(dash.audio)
-        if (video && audio) {
-          qualityFallback = Boolean(maxHeight && range && maxHeight > range.max)
-          const dashDurationMs = dash.timelengthMs ?? durationMs
-          const videoSize = estimateDashSize(video.bandwidth, dashDurationMs)
-          const audioSize = estimateDashSize(audio.bandwidth, dashDurationMs)
-          item = {
-            index: 0,
-            kind: 'video',
-            label: `${video.width}×${video.height}`,
-            fileNameBase: baseName,
-            source: normalizeMediaUrl(video.baseUrl),
-            ...(video.backupUrls.length
-              ? { fallbackSources: video.backupUrls.map(normalizeMediaUrl) }
-              : {}),
-            audioSource: normalizeMediaUrl(audio.baseUrl),
-            ...(audio.backupUrls.length
-              ? { audioFallbackSources: audio.backupUrls.map(normalizeMediaUrl) }
-              : {}),
-            ...(videoSize ? { size: videoSize } : {})
-          }
-          audioItem = {
-            index: 1,
-            kind: 'audio',
-            label: DIRECT_AUDIO_LABEL,
-            fileNameBase: `${baseName}_音频`,
-            source: normalizeMediaUrl(audio.baseUrl),
-            ...(audio.backupUrls.length
-              ? { fallbackSources: audio.backupUrls.map(normalizeMediaUrl) }
-              : {}),
-            audioDirect: true,
-            ...(audioSize ? { size: audioSize } : {})
-          }
-        }
-      }
-    } catch (error) {
-      if (signal.aborted) throw error
+      if (progressive.length > 0) items = progressive
     }
   }
 
-  if (dashQualityTooLow) {
-    throw new AppError('QUALITY_NOT_AVAILABLE', '没有这个低档位的画质，请选择更高档画质或默认', 422)
+  if (!items || items.length === 0) {
+    throw new AppError('RESOLVE_FAILED', '没有找到视频流', 422)
   }
 
-  if (!item && !direct) {
-    const progressive = await fetchProgressive(
-      view.bvid,
-      cid,
-      signal,
-      host,
-      progressiveQn(maxHeight)
-    )
-    const primary = progressive.segments[0]
-    const height = qnHeight(progressive.quality)
-    const totalSize = progressive.segments.reduce((sum, segment) => sum + (segment.size ?? 0), 0)
-    qualityFallback = Boolean(maxHeight && height > 0 && maxHeight > height)
-    item = {
-      index: 0,
-      kind: 'video',
-      label: qualityLabel(progressive.quality),
-      fileNameBase: baseName,
-      source: normalizeMediaUrl(primary.url),
-      ...(primary.backups.length
-        ? { fallbackSources: primary.backups.map(normalizeMediaUrl) }
-        : {}),
-      ...(progressive.segments.length > 1
-        ? { segmentSources: progressive.segments.map((segment) => normalizeMediaUrl(segment.url)) }
-        : {}),
-      ...(totalSize > 0 ? { size: totalSize } : {})
-    }
-    audioItem = {
-      index: 1,
-      kind: 'audio',
-      label: EXTRACTED_AUDIO_LABEL,
-      fileNameBase: `${baseName}_音频`,
-      source: normalizeMediaUrl(primary.url),
-      extractFromBase: baseName
-    }
+  let maxAvailable = 0
+  for (const item of items) {
+    if (item.kind !== 'video') continue
+    const width = item.width ?? 0
+    const height = item.height ?? 0
+    if (width <= 0 || height <= 0) continue
+    const side = Math.min(width, height)
+    if (side > maxAvailable) maxAvailable = side
   }
-
-  if (!item) throw new AppError('RESOLVE_FAILED', '没有找到视频流', 422)
+  const qualityFallback = Boolean(maxHeight && maxAvailable > 0 && maxHeight > maxAvailable)
 
   const resolved: ResolvedMedia = {
     platform: 'bilibili',
@@ -314,7 +434,7 @@ async function resolveVideo(
     durationMs,
     publishedAt: view.pubdate && view.pubdate > 0 ? view.pubdate * 1000 : undefined,
     qualityFallback,
-    items: audioItem ? [item, audioItem] : [item]
+    items
   }
 
   resolved.coverCandidates = buildCoverCandidates(

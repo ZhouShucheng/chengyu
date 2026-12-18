@@ -36,6 +36,74 @@ const _samplePlan = MediaPlan(
   ],
 );
 
+const _multiPlan = MediaPlan(
+  platform: 'kuaishou',
+  kind: MediaPlanKind.video,
+  title: '多档位示例',
+  format: 'progressive',
+  requiresMerge: false,
+  authRequired: false,
+  notices: [],
+  assets: [
+    MediaAsset(
+      index: 0,
+      role: MediaAssetRole.video,
+      label: '1080p',
+      fileName: 'v1080.mp4',
+      url: 'https://example.com/v1080.mp4',
+      width: 1080,
+      height: 1920,
+      codec: 'avc',
+      bitrate: 2300000,
+      size: 5 * 1024 * 1024,
+    ),
+    MediaAsset(
+      index: 1,
+      role: MediaAssetRole.video,
+      label: '720p',
+      fileName: 'v720.mp4',
+      url: 'https://example.com/v720.mp4',
+      width: 720,
+      height: 1280,
+      codec: 'avc',
+      bitrate: 1200000,
+      size: 3 * 1024 * 1024,
+    ),
+    MediaAsset(
+      index: 2,
+      role: MediaAssetRole.video,
+      label: '480p',
+      fileName: 'v480.mp4',
+      url: 'https://example.com/v480.mp4',
+      width: 480,
+      height: 854,
+      codec: 'avc',
+      bitrate: 700000,
+      size: 2 * 1024 * 1024,
+    ),
+    MediaAsset(
+      index: 3,
+      role: MediaAssetRole.audio,
+      label: '音频（AAC）',
+      fileName: 'audio64.m4a',
+      url: 'https://example.com/a64.m4a',
+      codec: 'aac',
+      bitrate: 64000,
+      size: 1024 * 1024,
+    ),
+    MediaAsset(
+      index: 4,
+      role: MediaAssetRole.audio,
+      label: '音频（AAC）',
+      fileName: 'audio192.m4a',
+      url: 'https://example.com/a192.m4a',
+      codec: 'aac',
+      bitrate: 192000,
+      size: 2560 * 1024,
+    ),
+  ],
+);
+
 void main() {
   Future<MediaSettingsStore> buildSettings() async {
     final store = MediaSettingsStore(
@@ -191,6 +259,61 @@ void main() {
     expect(downloader.calls.single.openUrl, 'https://example.com/sample.mp4');
     expect(downloader.calls.single.fetchUrl, isNull);
     expect(find.textContaining('已打开 1 个链接'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    settings.dispose();
+  });
+
+  testWidgets('设置画质只决定默认选中项，卡片改选优先级更高且保留图片全选', (tester) async {
+    final settings = await buildSettings();
+    await settings.setMaxHeight(720);
+    await pumpMedia(
+      tester,
+      settings: settings,
+      engine: _CompletedParseEngine(_multiPlan),
+    );
+
+    await startParse(tester);
+    await tester.pump();
+
+    expect(find.text('视频画质'), findsOneWidget);
+    expect(find.text('音频格式'), findsOneWidget);
+    expect(find.text('720p · H.264'), findsOneWidget);
+    expect(find.text('AAC · 192 kbps'), findsOneWidget);
+    expect(find.text('已选 2 项'), findsOneWidget);
+    expect(find.text('全选'), findsNothing);
+    expect(find.text('全不选'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('media-video-select')));
+    await tester.pumpAndSettle();
+    expect(find.text('选择视频画质'), findsOneWidget);
+    await tester.tap(find.text('480p'));
+    await tester.pumpAndSettle();
+    expect(find.text('480p · H.264'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-audio-select')));
+    await tester.pumpAndSettle();
+    expect(find.text('选择音频格式'), findsOneWidget);
+    await tester.tap(find.textContaining('64 kbps · M4A'));
+    await tester.pumpAndSettle();
+    expect(find.text('AAC · 64 kbps'), findsOneWidget);
+
+    // 解析后修改设置不覆盖卡片里已经手动改选的档位。
+    await settings.setMaxHeight(1080);
+    await tester.pump();
+    expect(find.text('480p · H.264'), findsOneWidget);
+    expect(find.text('AAC · 64 kbps'), findsOneWidget);
+
+    // 切回仅音频后下载按钮仍可用（只保存所选音频）。
+    await tester.tap(find.byKey(const ValueKey('media-video-select')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仅音频').last);
+    await tester.pumpAndSettle();
+    expect(find.text('仅音频'), findsOneWidget);
+    expect(find.text('已选 1 项'), findsOneWidget);
+    await tester.tap(find.widgetWithText(PixelButton, '下载'));
+    await tester.pump();
+    expect(find.text('已加入下载任务'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     settings.dispose();

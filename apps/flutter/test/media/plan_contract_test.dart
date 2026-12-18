@@ -42,6 +42,7 @@ Map<String, dynamic> _fullPlanJson() => {
       'width': 1920,
       'height': 1080,
       'codec': 'avc1',
+      'bitrate': 1200000,
       'headers': {'referer': 'https://www.bilibili.com/'},
       'hasAudio': true,
       'extractFromIndex': 0,

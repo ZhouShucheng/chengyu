@@ -147,13 +147,22 @@ test('百度视频选最高清晰度、按竖屏修正分辨率并保留抽轨�
   assert.equal(resolved.durationMs, 10000)
   assert.equal(resolved.cover, 'https://vd3.bdstatic.com/cover.jpg@f_auto')
   assert.equal(resolved.qualityFallback, false)
-  assert.equal(resolved.items.length, 2)
+  assert.equal(resolved.items.length, 4)
+  assert.deepEqual(
+    resolved.items.map((item) => item.label),
+    ['1080×1920', '720×1280', '540×960', '音频（AAC_抽轨）']
+  )
   const video = resolved.items[0]
   assert.equal(video?.kind, 'video')
   assert.equal(video?.label, '1080×1920')
+  assert.equal(video?.width, 1080)
+  assert.equal(video?.height, 1920)
   assert.equal(video?.source, 'https://vd2.bdstatic.com/mda/1080p.mp4?v_from_s=bdapp-resbox-hnb')
   assert.equal(video?.size, Math.round(0.9 * 1024 * 1024))
-  const audio = resolved.items[1]
+  assert.equal(resolved.items[1]?.label, '720×1280')
+  assert.equal(resolved.items[2]?.label, '540×960')
+  const audio = resolved.items[3]
+  assert.equal(audio?.index, 3)
   assert.equal(audio?.kind, 'audio')
   assert.equal(audio?.label, '音频（AAC_抽轨）')
   assert.equal(audio?.extractFromBase, video?.fileNameBase)
@@ -161,21 +170,20 @@ test('百度视频选最高清晰度、按竖屏修正分辨率并保留抽轨�
   assert.ok(resolved.coverCandidates?.some((item) => item.kind === 'origin'))
 })
 
-test('百度视频画质上限、低档位不可用与高档位回落', () => {
+test('百度视频返回全部清晰度，画质上限只影响默认选中', () => {
   const data = readBaiduData(pageHtml(videoPayload))
   assert.ok(data)
   const capped = toResolvedMedia(data, 'sv_7559', { maxHeight: 720 })
-  assert.equal(capped.items[0]?.label, '720×1280')
-  assert.equal(
-    capped.items[0]?.source,
-    'https://vd2.bdstatic.com/mda/720p.mp4?v_from_s=bdapp-resbox-hnb'
+  assert.equal(capped.items.length, 4)
+  assert.deepEqual(
+    capped.items.slice(0, 3).map((item) => item.label),
+    ['1080×1920', '720×1280', '540×960']
   )
   assert.equal(capped.qualityFallback, false)
 
-  assert.throws(
-    () => toResolvedMedia(data, 'sv_7559', { maxHeight: 480 }),
-    (error: unknown) => (error as { code?: string }).code === 'QUALITY_NOT_AVAILABLE'
-  )
+  const low = toResolvedMedia(data, 'sv_7559', { maxHeight: 480 })
+  assert.equal(low.items.length, 4)
+  assert.equal(low.qualityFallback, false)
 
   const above = toResolvedMedia(data, 'sv_7559', { maxHeight: 2160 })
   assert.equal(above.items[0]?.label, '1080×1920')

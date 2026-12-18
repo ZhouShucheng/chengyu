@@ -28,7 +28,7 @@
 
 ### Flutter
 
-- Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项（含 B 站音视频体积 / 音频自动合入视频 / 图片与封面预览）、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析 / 下载历史、下载目录设置、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置、书签 / 回收站 / JSON、4 套内置主题（含默认日夜）、`.tooltheme`、主题尺寸 / 圆角 / 动效（含背景星点）/ 图标与资源（均含 SVG）、可插拔 UI 动画与自定义预设、账号与书签 / Cookie 同步、删除账号与级联清理、固定签名 APK。
+- Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项（全部视频画质 / 音频格式选择器，默认随视频同时保存最佳音频并支持仅音频；设置仅决定默认选中，卡片改选优先；图片整组全选与封面预览）、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析 / 下载历史、下载目录设置、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置、书签 / 回收站 / JSON、4 套内置主题（含默认日夜）、`.tooltheme`、主题尺寸 / 圆角 / 动效（含背景星点）/ 图标与资源（均含 SVG）、可插拔 UI 动画与自定义预设、账号与书签 / Cookie 同步、删除账号与级联清理、固定签名 APK。
 - Web（Phase 7）核心已实现并完成本地 Playwright Chromium 冒烟：同源 `/api/direct` 解析、浏览器虚拟文件层（OPFS / IndexedDB / 内存回退）、`BrowserDownloader` 直接保存 / 新标签打开、同源 Cookie 账号同步、自定义 PWA Service Worker（首次安装预缓存入口 / `main.dart.js` / CanvasKit / 字体）与 Cloudflare Pages 发布工作流（项目 `chengyu`，<https://chengyu-9of.pages.dev>）。
 - 详见 `apps/flutter/docs/plan.md`。
 

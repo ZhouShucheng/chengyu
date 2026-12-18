@@ -218,7 +218,8 @@ void main() {
             onToggle: (_, _) {},
             onCoverChanged: (_) {},
             onSelectAllImages: (_, _) {},
-            onToggleAll: (_) {},
+            onSelectVideo: (_) {},
+            onSelectAudio: (_) {},
             onDownload: () {},
             onOpenTasks: () {},
             onDownloadCover: (_) {},
@@ -247,7 +248,8 @@ void main() {
             onToggle: (_, _) {},
             onCoverChanged: (_) {},
             onSelectAllImages: (_, _) {},
-            onToggleAll: (_) {},
+            onSelectVideo: (_) {},
+            onSelectAudio: (_) {},
             onDownload: () {},
             onOpenTasks: () {},
             onDownloadCover: (_) {},
@@ -270,7 +272,7 @@ void main() {
           child: MediaResultCard(
             plan: _clipPlan,
             audioExtraction: true,
-            selected: const {0, 1},
+            selected: const {0, 3},
             coverSelected: false,
             submitted: false,
             clipSupported: true,
@@ -278,7 +280,8 @@ void main() {
             onToggle: (_, _) {},
             onCoverChanged: (_) {},
             onSelectAllImages: (_, _) {},
-            onToggleAll: (_) {},
+            onSelectVideo: (_) {},
+            onSelectAudio: (_) {},
             onDownload: () {},
             onOpenTasks: () {},
             onDownloadCover: (_) {},
@@ -289,6 +292,54 @@ void main() {
     await expectLater(
       find.byType(MediaResultCard),
       matchesGoldenFile('goldens/media_result_clip.png'),
+    );
+  });
+
+  testWidgets('选择视频画质弹层', (tester) async {
+    await renderPage(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) => PixelButton(
+            label: '打开画质',
+            onTap: () {
+              showPixelChoiceDialog<int>(
+                context: context,
+                title: '选择视频画质',
+                options: const [
+                  PixelChoiceOption(
+                    value: 0,
+                    title: '1080p',
+                    detail: 'H.264 · 4.1 Mbps · 67.4 MB',
+                    selected: true,
+                  ),
+                  PixelChoiceOption(
+                    value: 1,
+                    title: '720p',
+                    detail: 'H.264 · 1.5 Mbps · 24.5 MB',
+                  ),
+                  PixelChoiceOption(
+                    value: 2,
+                    title: '480p',
+                    detail: 'H.264 · 794 kbps · 13 MB',
+                  ),
+                  PixelChoiceOption(
+                    value: -1,
+                    title: '仅音频',
+                    detail: '不下载视频，只保存所选音频',
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开画质'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(Dialog),
+      matchesGoldenFile('goldens/media_choice_dialog.png'),
     );
   });
 
@@ -512,17 +563,57 @@ const _clipPlan = MediaPlan(
       index: 0,
       role: MediaAssetRole.video,
       label: '1080p',
-      fileName: '示例视频作品.mp4',
-      url: 'https://cdn.example.com/video.mp4',
+      fileName: '示例视频作品_1080p.mp4',
+      url: 'https://cdn.example.com/video1080.mp4',
       size: 18 * 1024 * 1024,
+      width: 1080,
+      height: 1920,
+      codec: 'avc',
+      bitrate: 2300000,
     ),
     MediaAsset(
       index: 1,
+      role: MediaAssetRole.video,
+      label: '720p',
+      fileName: '示例视频作品_720p.mp4',
+      url: 'https://cdn.example.com/video720.mp4',
+      size: 9 * 1024 * 1024,
+      width: 720,
+      height: 1280,
+      codec: 'avc',
+      bitrate: 1200000,
+    ),
+    MediaAsset(
+      index: 2,
+      role: MediaAssetRole.video,
+      label: '480p',
+      fileName: '示例视频作品_480p.mp4',
+      url: 'https://cdn.example.com/video480.mp4',
+      size: 4 * 1024 * 1024,
+      width: 480,
+      height: 854,
+      codec: 'avc',
+      bitrate: 600000,
+    ),
+    MediaAsset(
+      index: 3,
       role: MediaAssetRole.audio,
       label: '音频（AAC）',
       fileName: '示例视频作品_音频.m4a',
-      url: 'https://cdn.example.com/audio.m4a',
+      url: 'https://cdn.example.com/audio192.m4a',
       size: 2 * 1024 * 1024,
+      codec: 'aac',
+      bitrate: 192000,
+    ),
+    MediaAsset(
+      index: 4,
+      role: MediaAssetRole.audio,
+      label: '音频（AAC）',
+      fileName: '示例视频作品_音频_64k.m4a',
+      url: 'https://cdn.example.com/audio64.m4a',
+      size: 700 * 1024,
+      codec: 'aac',
+      bitrate: 64000,
     ),
   ],
 );

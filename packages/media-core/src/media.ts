@@ -75,6 +75,10 @@ export interface DirectItem {
   label: string
   fileName: string
   size?: number
+  width?: number
+  height?: number
+  codec?: string
+  bitrate?: number
   url?: string
   fetchUrl?: string
   reason?: DirectReason

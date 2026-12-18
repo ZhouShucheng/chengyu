@@ -28,7 +28,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('画质上限'), findsOneWidget);
+    expect(find.text('默认画质'), findsOneWidget);
     expect(find.text('平台 Cookie'), findsOneWidget);
     expect(find.text('启用第三方解析兜底'), findsOneWidget);
 
@@ -41,7 +41,7 @@ void main() {
         .map((help) => help.message)
         .toList();
     expect(helps, hasLength(3));
-    expect(helps, contains('平台没有对应档位时会自动降到可用档。'));
+    expect(helps, contains('解析后默认选中不超过此档的最高画质，可在结果卡中改选；平台没有对应档位时会自动选可用档。'));
     expect(
       helps.any((text) => text.contains('Android Keystore 加密保存，不进日志')),
       isTrue,
@@ -75,7 +75,7 @@ void main() {
     expect(find.text('平台 Cookie'), findsNothing);
     expect(find.text('启用第三方解析兜底'), findsNothing);
     expect(find.textContaining('当前平台不支持安全存储'), findsOneWidget);
-    expect(find.text('画质上限'), findsOneWidget);
+    expect(find.text('默认画质'), findsOneWidget);
     store.dispose();
   });
 }

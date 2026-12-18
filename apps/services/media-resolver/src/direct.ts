@@ -9,6 +9,10 @@ export interface PublicDirectItem {
   label: string
   fileName: string
   size?: number
+  width?: number
+  height?: number
+  codec?: string
+  bitrate?: number
   /** 新标签打开 / 播放器地址 */
   url?: string
   /** 允许跨域 fetch 的地址，可保存为文件 */
@@ -164,12 +168,19 @@ export function toPublicDirectResult(
   const named = nameMediaAssets(resolved, templates)
   const items = resolved.items.map((media) => {
     const fileName = named.names.get(media.index) ?? `${media.fileNameBase}.bin`
+    const codec =
+      media.codec ??
+      (media.kind === 'audio' && media.label.toUpperCase().includes('AAC') ? 'aac' : undefined)
     const item: PublicDirectItem = {
       index: media.index,
       kind: media.kind,
       label: media.label,
       fileName,
       ...(media.direct?.size ? { size: media.direct.size } : {}),
+      ...(media.width && media.width > 0 ? { width: media.width } : {}),
+      ...(media.height && media.height > 0 ? { height: media.height } : {}),
+      ...(codec ? { codec } : {}),
+      ...(media.bitrate && media.bitrate > 0 ? { bitrate: media.bitrate } : {}),
       ...(openUrlOf(media) ? { url: openUrlOf(media) } : {}),
       ...(fetchUrlOf(media) ? { fetchUrl: fetchUrlOf(media) } : {}),
       ...(reasonOf(media) ? { reason: reasonOf(media) } : {})

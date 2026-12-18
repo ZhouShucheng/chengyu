@@ -428,3 +428,91 @@ class _PixelSheetRoute<T> extends RawDialogRoute<T> {
   @override
   Duration get reverseTransitionDuration => reverseDuration;
 }
+
+/// 结果卡 / 设置页通用的单选列表项。
+class PixelChoiceOption<T> {
+  const PixelChoiceOption({
+    required this.value,
+    required this.title,
+    this.detail,
+    this.selected = false,
+    this.enabled = true,
+  });
+
+  final T value;
+  final String title;
+  final String? detail;
+  final bool selected;
+  final bool enabled;
+}
+
+/// 统一样式的单选列表对话框：标题 + 可滚动的选项列表，当前项打勾。
+Future<T?> showPixelChoiceDialog<T>({
+  required BuildContext context,
+  required String title,
+  required List<PixelChoiceOption<T>> options,
+  String? subtitle,
+}) {
+  return showPixelDialog<T>(
+    context: context,
+    title: title,
+    subtitle: subtitle,
+    actions: [PixelDialogAction<T>(label: '取消')],
+    body: (dialogContext) {
+      final t = dialogContext.tokens;
+      return ListView.separated(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        itemCount: options.length,
+        separatorBuilder: (_, _) =>
+            Container(height: t.metrics.border / 2, color: t.colors.divider),
+        itemBuilder: (_, index) {
+          final option = options[index];
+          return Opacity(
+            opacity: option.enabled ? 1 : t.metrics.disabledOpacity,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: option.enabled
+                  ? () => Navigator.of(dialogContext).pop(option.value)
+                  : null,
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            option.title,
+                            style: option.selected
+                                ? t.type.body.copyWith(color: t.colors.accent)
+                                : t.type.body,
+                          ),
+                          if (option.detail != null &&
+                              option.detail!.isNotEmpty) ...[
+                            SizedBox(height: t.metrics.xs),
+                            Text(option.detail!, style: t.type.caption),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (option.selected) ...[
+                      SizedBox(width: t.metrics.sm),
+                      PixelIcon(
+                        t.icons.check,
+                        size: t.metrics.icon,
+                        color: t.colors.accent,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
