@@ -249,6 +249,7 @@ class _AppShellState extends State<AppShell>
     showPixelToast(
       context,
       '再返回一次回到桌面',
+      placement: PixelToastPlacement.center,
       animation: const PixelToastAnimation(holdDuration: _doubleBackWindow),
     );
   }

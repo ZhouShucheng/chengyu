@@ -213,6 +213,36 @@ void main() {
     expect(toast.bottom, closeTo(800 - margin, 1.0));
   });
 
+  testWidgets('居中落点显示在屏幕中间并优先于锚点', (tester) async {
+    final anchorKey = GlobalKey();
+    final host = await pumpHost(
+      tester,
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 80),
+          child: SizedBox(
+            key: anchorKey,
+            width: 160,
+            height: 40,
+            child: const ColoredBox(color: Colors.black),
+          ),
+        ),
+      ),
+    );
+    showPixelToast(
+      host,
+      '居中提示',
+      anchorKey: anchorKey,
+      placement: PixelToastPlacement.center,
+    );
+    await tester.pumpAndSettle();
+
+    final toast = tester.getRect(find.byType(PixelToast));
+    expect(toast.center.dx, closeTo(200, 1.0));
+    expect(toast.center.dy, closeTo(400, 1.0));
+  });
+
   testWidgets('自定义动画配方与停留时长生效，减少动画时保持可见', (tester) async {
     final host = await pumpHost(tester);
     showPixelToast(

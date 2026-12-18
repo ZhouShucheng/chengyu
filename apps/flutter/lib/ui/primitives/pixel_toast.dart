@@ -50,6 +50,9 @@ class PixelToastAnimation {
   final Duration? holdDuration;
 }
 
+/// 无锚点轻提示的默认落点；显式居中优先于锚点。
+enum PixelToastPlacement { bottom, center }
+
 /// 通用轻提示原子组件：只负责气泡本身的外观与内容，不绑定浮层定位。
 ///
 /// 默认样式来自主题 token，可通过 [style] 覆盖；需要自动消失和就近定位时
@@ -148,8 +151,8 @@ class PixelToast extends StatelessWidget {
 /// 统一样式的轻提示；页面不要自己拼 SnackBar。
 ///
 /// 有锚点时贴近锚点行显示：优先在下方居中，空间不足时翻到上方，并夹在安全区
-/// 内；没有锚点或锚点失效时回落到屏幕底部居中。动画读取 `toastShow` 配方，
-/// 停留时长、减少动画由 `MotionScope` 决定；同一时间只保留一条。
+/// 内；没有锚点或锚点失效时按 [placement] 回落到屏幕底部或屏幕中间。动画读取
+/// `toastShow` 配方，停留时长、减少动画由 `MotionScope` 决定；同一时间只保留一条。
 OverlayEntry? _activeToastEntry;
 
 /// 立即收起当前轻提示（例如确认窗口已重置）。
@@ -166,6 +169,7 @@ void showPixelToast(
   BuildContext? anchorContext,
   PixelToastStyle? style,
   PixelToastAnimation? animation,
+  PixelToastPlacement placement = PixelToastPlacement.bottom,
 }) {
   final overlay = Overlay.maybeOf(context);
   if (overlay == null) return;
@@ -182,6 +186,7 @@ void showPixelToast(
       style: style,
       animation: animation ?? const PixelToastAnimation(),
       anchor: anchor,
+      placement: placement,
       onDismiss: () {
         if (_activeToastEntry == entry) _activeToastEntry = null;
         if (entry.mounted) entry.remove();
@@ -222,6 +227,7 @@ class _PixelToastLayer extends StatelessWidget {
     required this.style,
     required this.animation,
     required this.anchor,
+    required this.placement,
     required this.onDismiss,
   });
 
@@ -229,6 +235,7 @@ class _PixelToastLayer extends StatelessWidget {
   final PixelToastStyle? style;
   final PixelToastAnimation animation;
   final Rect? anchor;
+  final PixelToastPlacement placement;
   final VoidCallback onDismiss;
 
   @override
@@ -249,6 +256,7 @@ class _PixelToastLayer extends StatelessWidget {
         child: CustomSingleChildLayout(
           delegate: _PixelToastLayout(
             anchor: anchor,
+            placement: placement,
             safe: safe,
             gap: t.metrics.sm,
           ),
@@ -268,11 +276,13 @@ class _PixelToastLayer extends StatelessWidget {
 class _PixelToastLayout extends SingleChildLayoutDelegate {
   const _PixelToastLayout({
     required this.anchor,
+    required this.placement,
     required this.safe,
     required this.gap,
   });
 
   final Rect? anchor;
+  final PixelToastPlacement placement;
   final EdgeInsets safe;
   final double gap;
 
@@ -300,6 +310,10 @@ class _PixelToastLayout extends SingleChildLayoutDelegate {
     }
 
     final fallbackX = clampX(left + (right - left - childSize.width) / 2);
+    if (placement == PixelToastPlacement.center) {
+      final centerY = clampY(top + (bottom - top - childSize.height) / 2);
+      return Offset(fallbackX, centerY);
+    }
     final fallbackY = clampY(bottom - childSize.height);
     final anchor = this.anchor;
     final screen = Offset.zero & size;
@@ -327,5 +341,8 @@ class _PixelToastLayout extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(covariant _PixelToastLayout old) =>
-      old.anchor != anchor || old.safe != safe || old.gap != gap;
+      old.anchor != anchor ||
+      old.placement != placement ||
+      old.safe != safe ||
+      old.gap != gap;
 }

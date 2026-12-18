@@ -135,6 +135,9 @@ void main() {
     // 书签根目录第一次提示，第二次才回到桌面。
     await pressSystemBack(tester);
     expect(find.text(confirmText), findsOneWidget);
+    final toast = tester.getRect(find.byType(PixelToast));
+    expect(toast.center.dx, closeTo(195, 1.0));
+    expect(toast.center.dy, closeTo(422, 1.0));
     expect(navigation.moveCount, 0);
     await pressSystemBack(tester);
     expect(navigation.moveCount, 1);

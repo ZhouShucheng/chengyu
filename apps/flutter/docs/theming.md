@@ -181,7 +181,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | `showPixelPopover` / `showPixelPopoverMenu` / `showPixelColorPopover` | 贴着控件弹出的浮层、锚定菜单与取色器，不遮挡当前页                            |
 | `showPixelActionSheet`                                                | 底部动作表                                                                    |
 | `PixelToast` / `PixelToastStyle` / `PixelToastAnimation`              | 通用轻提示原子组件（默认主题 token，可覆盖样式与动画）                        |
-| `showPixelToast`                                                      | 就近定位的轻提示宿主（有锚点贴操作行，无锚点回落底部）                        |
+| `showPixelToast`                                                      | 就近定位的轻提示宿主（有锚点贴操作行，无锚点回落底部或居中）                  |
 | `PixelTabBar` / `PixelFloatingButton`                                 | 底部标签栏、右下角悬浮按钮                                                    |
 | `PixelMenuButton` / `PixelTopTabs`                                    | 三条递减横线菜单按钮、横向可滑动模块标题栏                                    |
 | `PixelDrawer`                                                         | 左侧滑出侧边栏（遮罩 + 滑入面板 + drawer slots）                              |
@@ -191,7 +191,8 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 默认样式全部来自主题 token，可用 `PixelToastStyle` 逐项覆盖背景 / 前景 / 描边 / 圆角 /
 内边距 / 文字 / 最大宽度 / 投影。`showPixelToast(context, message, anchorKey: ...)`
 负责定位、动画与自动消失：传入 `anchorKey` 或 `anchorContext` 时在操作行正下方居中显示，
-空间不足翻到上方，始终夹在安全区；没有锚点或锚点失效时回落到屏幕底部居中。
+空间不足翻到上方，始终夹在安全区；没有锚点或锚点失效时按 `placement` 回落到屏幕底部
+居中（默认）或屏幕中间（`PixelToastPlacement.center`，优先于锚点）。
 `PixelToastAnimation` 可用 `recipe` 覆盖 `toastShow` 配方、用 `holdDuration` 覆盖停留
 时长，仍受 `MotionScope` 减少动画与预览倍速限制；同一时间只保留一条提示。
 
