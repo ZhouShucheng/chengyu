@@ -43,4 +43,4 @@ Flutter Web 解析走同源 `/api/direct`，本地 `flutter run -d web-server` �
 - 书签与 JSON 数据默认只在本机处理；账号同步由用户自愿开启。
 - 下载只做字节流复制，不转码、不二次有损压缩；平台源本身可能是压缩 / 转码版本。
 - release 侧载包固定用仓库内 `android/app/debug.keystore` 签名；APK 由 CI 构建，交付规则见 `apps/flutter/AGENTS.md`。
-- 远程仓库为 GitHub `ZhouShucheng/chengyu`；只在用户明确要求时 push。
+- 远程仓库为 GitHub `ZhouShucheng/chengyu`；每轮修改或新功能收尾时固定 push `main` 与 `feat/flutter-rewrite` 并等 CI 构建 APK，只交付最新的 `chengyu-flutter-arm64.apk`。

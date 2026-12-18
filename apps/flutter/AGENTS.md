@@ -219,3 +219,14 @@ flutter build web            # 护栏：共享层不许混入平台 API
 
 改 UI 追加：golden 对比 + 真机（或 CI APK）安装验证。
 文档在 Phase 收尾统一更新一次，记录当前状态，不写变更日志。
+
+## 每轮收尾约定（必须执行）
+
+每轮对话完成修改或新功能后，最后一个环节固定为：
+
+1. 完成对应验证并在本地提交
+2. push `main` 和 `feat/flutter-rewrite`（两分支同步同一提交）
+3. 等 GitHub Actions 的 FFmpeg / split APK 构建通过
+4. 只把最新 `chengyu-flutter-arm64.apk` 复制到 `/storage/emulated/0/Download/OpenCode/`，保留旧版回退 APK，不附加其他 ABI 或额外版本文件
+
+这是长期约定，无需用户每轮再提醒。

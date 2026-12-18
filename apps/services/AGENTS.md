@@ -8,7 +8,7 @@
 - 平台相关的解析代码放在服务目录下、以平台命名的子目录里，例如 `apps/services/media-resolver/douyin/`。加平台不改其他平台目录。
 - 文档只在任务收尾更新一次；记录当前状态，不写变更日志。
 - 提交前在仓库根跑：`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test`。
-- 远程仓库为 GitHub `ZhouShucheng/chengyu`；只在用户明确要求时 push。
+- 远程仓库为 GitHub `ZhouShucheng/chengyu`；每轮修改或新功能收尾时固定 push `main` 与 `feat/flutter-rewrite` 并等 CI 构建 APK，不要新建仓库。
 - 解析与下载分离：适配器只做解析，网络、哈希、小状态读写通过 `src/host.ts` 的 `MediaHost` 注入；不要在新代码里直接 `import 'node:*'`。下载、合流、临时文件留在宿主侧（Node 或 Flutter 能力层）。Flutter 客户端在 `apps/flutter/lib/capabilities/parse/src/` 有同语义 Dart 解析器，两边用固定样本对齐；**不使用 WebView**。
 
 ## 关键规则
