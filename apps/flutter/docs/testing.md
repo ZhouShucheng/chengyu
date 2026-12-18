@@ -8,15 +8,15 @@
 | 解析内核    | `flutter test` + 设备自检                   | 五平台固定样本、直链探测、命名 / 计划映射、状态快照                 |
 | Widget 测试 | `flutter test`                              | 交互、表单、降级分支                                                |
 | 原生纯逻辑  | JUnit（`./gradlew :app:testDebugUnitTest`） | 路径策略、`..` 拒绝、SAF 树 ID 解析、MIME 映射                      |
-| Golden      | `flutter test --update-goldens`             | 当前 19 张；新页面 / 主题按需增加                                   |
+| Golden      | `flutter test --update-goldens`             | 当前 21 张；新页面 / 主题按需增加                                   |
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 482 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
+当前 `flutter test` 共 505 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 208 个测试。
 
 ## 2. Golden 基线
 
-- 当前：19 张（书签 / 设置 / 工具 / 首页 / 首页编辑态 / 侧边栏（含错峰折叠）/ 占位页 / 解析 / 解析结果视频版 / 解析结果图文版 / 解析结果轮廓 / 下载任务 / 解析历史 / 自定义动画 / 特殊位置动画 / 拼装编辑页 / 主题色面板 / 轻提示原子组件），在 `test/golden/goldens/`
+- 当前：21 张（书签 / 设置 / 工具 / 首页 / 首页编辑态 / 侧边栏（含错峰折叠）/ 占位页 / 解析 / 解析结果视频版 / 解析结果图文版 / 解析结果可裁剪视频 / 只下载其中一段弹窗 / 解析结果轮廓 / 下载任务 / 解析历史 / 自定义动画 / 特殊位置动画 / 拼装编辑页 / 主题色面板 / 轻提示原子组件），在 `test/golden/goldens/`
 - 4 套内置主题已落地；golden 只跑像素（深）页面；浅色 / 深色依赖系统字体，用真机检查，不做 golden
 - 字体必须用 `FontLoader` 显式加载，否则图标和点阵字都会退化成方框
 - 本机没有 GPU，headless Chromium 跑 Flutter Web 会丢 WebGL 上下文并回退 CPU 渲染，只用于 Playwright 功能冒烟，不用于像素对比；视觉基线一律走 golden
@@ -45,6 +45,7 @@
   非法脚本 / 外部引用 / DOCTYPE 整包拒绝
 - 主题系统层：`test/widgets/material_theme_test.dart` 校验 Material 明暗 /
   ColorScheme 映射、`onAccent` 对比度、状态栏 / 导航栏样式与键盘明暗
+- 分段下载：`test/media/clip_test.dart` 校验片段范围 JSON、时间格式化与文件名片段后缀；`test/capabilities/clip_proxy_test.dart` 校验本机 Range 代理探测 `Content-Range`、仅监听回环与一次性令牌、按请求 Range 转发并透传字节 / 请求头、服务器不支持 Range、主地址失败切换备用地址与取消等待中的探测；`test/capabilities/clip_ffmpeg_test.dart` 在存在本机 ffmpeg 时生成 60 秒样本并经代理从 45 秒起裁剪 1.5 秒，断言真实 ffmpeg 用 `-recv_buffer_size 65536` 跳转到片段附近 Range、总读取字节小于文件一半且产物非空（无 ffmpeg 的环境自动跳过）；`test/media/task_runner_test.dart` 校验代理裁剪不触发完整下载、代理失败回退完整下载后裁剪并记警告、DASH 视频 / 音频同范围裁剪后合流、抽轨从裁剪后视频提取、片段文件名后缀与隐藏临时输出；`test/widgets/media_clip_dialog_test.dart` 校验默认覆盖总时长、起止秒校验、超总时长 / 分秒 0–59 校验、动态摘要与超过一小时 / 时长未知时显示小时输入；`test/widgets/media_result_card_test.dart` 校验「下载」文案、剪刀位于全选与下载之间、仅已选视频 / 音频且平台支持非实况时可用、未勾选 / 平台不支持 / 实况隐藏；`test/media/task_store_test.dart` 校验任务 `clip` JSON 往返
 - 下载：分块 `.tmp` 断点续传、取消清理下载器临时文件与任务目录、暂停保留分块且不误切换备用地址、主地址网络异常时回退备用地址、主地址卡住时错峰探测立即改用备用地址且全部失败统一抛 `DownloadFailure`、只选视频时 DASH 自动临时下载音频并合流、音频单独勾选时额外保存独立文件、DASH 合流 / 保存完成前进度不会提前到 100%；`test/media/app_files_download_test.dart` 用临时目录与模拟原生通道校验公共下载子目录准备（默认 / 嵌套 / 根目录）、成品同目录改名不复制、同名自动加 ` (1)`、文件名路径分隔符不逃逸、首次下载前申请 Android 10 旧存储权限、拒绝后同会话不重复弹窗、清理任务隐藏目录 / 启动孤儿目录、不能直写时回退 `MediaStore` 复制并带子目录；`test/media/task_runner_test.dart` 校验任务按提交时的下载文件夹在隐藏任务子目录工作并发布、假 iOS 存储在 App Documents 工作区下载并发布到「文件」App 路径、无工作区平台明确报 `DOWNLOAD_FAILED`；`test/media/task_store_test.dart` 校验下载目录随任务落盘并用假 iOS 存储验证启动孤儿清理与取消任务清理；`test/media/media_settings_test.dart` 与 `settings_page_test.dart` 校验下载目录默认值（`chengyu`）、自定义、恢复默认与防止路径逃逸，以及假 iOS 存储展示「文件」App 路径并隐藏「选择文件夹」按钮；`test/support/fake_ios_files.dart` 是不支持文件夹选择器、没有公共 Download 直写的假 iOS `AppFiles + DownloadStorage`
 - 书签：HTML 嵌套导入、同名合并、重复跳过、批量多文件汇总新增 / 跨文件去重 / 读取或识别失败文件、导出往返、搜索、移动守卫、回收站恢复 / 过期、显式顺序与自然排序、JSON 往返；`test/widgets/bookmarks_import_test.dart` 校验多选导入结果弹窗与失败文件名、多文件全部失败弹导入失败、取消不弹结果、超限提示、单文件保留页内提示，以及 `AppShell` 消费分享 HTML 后切到书签页（冷启动、回到前台再次分享、无法识别时导入失败弹窗）；`test/widgets/bookmarks_menu_test.dart` 校验顶部「更多」、导入来源选择与单条书签「更多操作」都以锚定菜单贴着对应按钮弹出（底部条目自动向上翻转）、点外部关闭，并且回收站 / 重命名动作正常执行；`test/widgets/app_system_back_test.dart` 校验系统返回在书签页按浮层 / 搜索 / 批量管理 / 上级目录的优先级回退，四个底部标签根页面第一次在屏幕中间提示「再返回一次回到桌面」、第二次回到桌面，以及触碰屏幕立即收起提示并取消本次确认、超时重置、切换标签重置、抽屉先关闭
 - JSON：格式化 / 压缩 / 键排序 / 行列号 / 未闭合 / 非法转义 / Unicode / 数字校验
@@ -70,7 +71,7 @@
   `test/media/theme_settings_page_test.dart` 校验默认关闭、预设选择、字体色自动调整、恢复默认与按主题切换
 - 账号：登录、书签 push / pull、冲突方向、Cookie 上传 / 拉取 / 清理、退出不删本机数据；Web Cookie 会话测试覆盖登录不落盘 Token、重启从 `restoreSession` 恢复、登录态与 Cookie 同步能力分离
 - Web 能力与降级：`test/capabilities/parse/direct_plan_test.dart` 覆盖 `/api/direct` 结果映射（视频 / 图文 / 实况、`fetchUrl` / `url` / 原因 / 提示 / 封面字段）、请求参数、错误体 / 非法响应 / 网络错误 / 超时 / 取消；`test/widgets/media_page_test.dart` 覆盖浏览器模式隐藏下载任务入口并直接保存或打开资源；`test/widgets/media_result_card_test.dart` 覆盖「将打开链接」提示与保存中禁用；`test/widgets/media_settings_copy_test.dart` 覆盖不支持安全存储时隐藏 Cookie / 第三方录入；`settings_page_test.dart` 覆盖 Web 隐藏后台并发与下载目录设置；`test/capabilities/pwa_shell_test.dart` 锁定 `web/sw.js` 首次安装预缓存 `main.dart.js` / CanvasKit / 字体等离线关键资源，以及自定义 `flutter_bootstrap.js` 不注册 Flutter 默认 SW。另用 Playwright MCP headless Chromium + 本地 stub 服务做过运行时冒烟：首次打开后离线重载可启动应用壳、OPFS 持久化、禁用 OPFS 后 IndexedDB 回退、禁用 OPFS + IndexedDB 后内存回退、同源 `/api/direct`（登录 Cookie）、1 KB Blob 保存、70 MB 新标签打开、HttpOnly `chengyu_sid` 登录与重载恢复；Android Chrome / iOS Safari 真机与真实平台链接仍待上线前实测
-- `media_format` 单测覆盖一行式下载项、图文音频项、封面复用图片尺寸 / 大小、DASH 默认只勾选视频（音频是额外下载项）、同名文件夹阈值；`test/widgets/media_result_card_test.dart` 覆盖封面点按放大预览并从弹窗下载、图文图片长按放大预览且不切换勾选
+- `media_format` 单测覆盖一行式下载项、图文音频项、封面复用图片尺寸 / 大小、DASH 默认只勾选视频（音频是额外下载项）、同名文件夹阈值；`test/widgets/media_result_card_test.dart` 覆盖封面点按放大预览并从弹窗下载、图文图片长按放大预览且不切换勾选、剪刀按钮顺序 / 禁用 / 隐藏与「下载」文案
 - `PixelButton` 单测覆盖禁用态（无回调时变暗）
 - `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；同名文件夹的直写移动、重名加序号与原生回退有单测覆盖；`createZip` 作为通用归档工具保留单测
 - 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `chengyu/files`（含 `pickFiles` / `takeSharedFiles` 返回结构与 `TOO_MANY_FILES` 映射）/ `chengyu/notify` / `chengyu/app`（`moveToBackground`）/ `chengyu/vault` / `chengyu/ffmpeg` 的方法名、参数键与错误映射，对应 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移
@@ -125,6 +126,7 @@ Web 超预算仍视为问题：先砍功能，不靠加包解决。当前为支�
 - 解析设置：画质上限、文件名模板、B 站 Cookie（验证 DASH 合流）、第三方兜底开关
 - 书签：单选 / 多选文件导入、从文件管理器分享 HTML 到成屿（冷启动与已运行切回）、顶部「更多」/ 导入来源 / 单条「更多操作」就近弹出、系统返回逐级回退目录、搜索、批量移动 / 删除、回收站恢复、拖拽排序
 - 系统返回：首页 / 书签 / 工具 / 设置根页面第一次返回提示、第二次滑回桌面（任务切后台且状态保留），浮层 / 对话框 / 设置子页保持正常单次返回，切换标签后重新确认
+- 解析结果卡：剪刀打开「只下载其中一段」→ 输入起止时间 → 下载这一段；确认只下载片段字节（任务卡显示片段范围、文件名带 `_片段_` 后缀），服务器不支持 Range 时观察回退完整下载后裁剪的警告，图片 / 封面不受影响
 - 主题：导入 `.tooltheme` → 覆盖 → 导出 → 删除；像素深 / 浅切换
 - 账号：登录、书签同步、冲突方向、Cookie 上传 / 拉取
 - 原生通道回归：
@@ -133,7 +135,7 @@ Web 超预算仍视为问题：先砍功能，不靠加包解决。当前为支�
   - `chengyu/notify`：通知权限、后台上传通知进度、完成 / 失败通知、点开系统「下载」、停止前台服务
   - `chengyu/app`：Android 根页面首次系统返回提示、第二次回到桌面且进程与页面状态保留
   - `chengyu/vault`：保存平台 Cookie → 杀进程重开仍可读取 → 删除；卸载 / 清除数据后按空处理
-  - `chengyu/ffmpeg`：设置页自检 `-version`、DASH 合流、无损抽轨、越界路径被拒绝
+  - `chengyu/ffmpeg`：设置页自检 `-version`、DASH 合流、无损抽轨、只下载其中一段（代理 Range 读取 + `-c copy` 裁剪、不支持 Range 时回退完整下载后裁剪、非回环 URL 被拒绝）
 
 ## 7. 文档
 

@@ -2,7 +2,7 @@
 
 记录当前运行环境、已验证项与仍然存在的风险；阶段与验收见 `plan.md`，能力是否可用以 `capabilities.md` 为准。
 
-当前：Phase 4 基本完成，Phase 7 Web 核心能力已实现（已通过本地 Playwright Chromium 冒烟，待真机实测）；解析后端保留单仓并完成目录、构建与部署隔离；Android 解析器已改为 Dart（`lib/capabilities/parse/src/`），设置页自检三段（Dart 解析器 / 固定样本解析链路 / ffmpeg）已实现；golden 19 张。
+当前：Phase 4 基本完成，Phase 7 Web 核心能力已实现（已通过本地 Playwright Chromium 冒烟，待真机实测）；解析后端保留单仓并完成目录、构建与部署隔离；Android 解析器已改为 Dart（`lib/capabilities/parse/src/`），设置页自检三段（Dart 解析器 / 固定样本解析链路 / ffmpeg）已实现；只下载其中一段（Dart 本机 Range 代理 + ffmpeg 无损裁剪，失败回退完整下载后裁剪；Web 隐藏）；golden 21 张。
 
 ## 环境
 
@@ -51,7 +51,7 @@ headless Chromium 在本机跑 Flutter Web 会丢 WebGL 上下文（`CONTEXT_LOS
 - 软件光栅化，不需要 GPU / 浏览器，390×844、1x
 - 字体用 `FontLoader` 显式加载（像素字体 + MaterialIcons，否则图标渲染成方框）
 - 像素主题的观感：抖动底、2px 描边、角落括角、硬投影、点阵字、黄色强调色
-- 当前 19 张 golden 覆盖主要页面与主题色面板
+- 当前 21 张 golden 覆盖主要页面、可裁剪结果卡、片段弹窗与主题色面板
 
 ## 解析验证分层
 
@@ -63,13 +63,13 @@ headless Chromium 在本机跑 Flutter Web 会丢 WebGL 上下文（`CONTEXT_LOS
 
 ## 仍未验证
 
-| 项                   | 为什么没验                                                                                                                                                                              | 计划           |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| 五平台真实链接回归   | 常规测试只用固定样本，不访问真实平台                                                                                                                                                    | 发版前真机回归 |
-| ffmpeg 合流 / 抽轨   | 已实现（nativeLibraryDir 执行），设置页自检可验证                                                                                                                                       | 真机回归       |
-| iOS 解析             | Phase 6 复用 Dart 解析器                                                                                                                                                                | Phase 6        |
-| Web 真机验收         | 本地 Playwright Chromium 冒烟已通过（离线重载、OPFS / IndexedDB / 内存回退、同源解析、Blob 下载 / 新标签打开、Cookie 登录恢复）；Android Chrome / iOS Safari 真机与真实平台链接尚未实测 | 上线前实测     |
-| Android 原生存储流程 | FUSE 直写 / SAF 选择器 / Android 10 权限依赖真机                                                                                                                                        | 真机回归       |
+| 项                            | 为什么没验                                                                                                                                                                              | 计划           |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 五平台真实链接回归            | 常规测试只用固定样本，不访问真实平台                                                                                                                                                    | 发版前真机回归 |
+| ffmpeg 合流 / 抽轨 / 片段裁剪 | 已实现（nativeLibraryDir 执行），设置页自检可验证；片段真机验证待做                                                                                                                     | 真机回归       |
+| iOS 解析                      | Phase 6 复用 Dart 解析器                                                                                                                                                                | Phase 6        |
+| Web 真机验收                  | 本地 Playwright Chromium 冒烟已通过（离线重载、OPFS / IndexedDB / 内存回退、同源解析、Blob 下载 / 新标签打开、Cookie 登录恢复）；Android Chrome / iOS Safari 真机与真实平台链接尚未实测 | 上线前实测     |
+| Android 原生存储流程          | FUSE 直写 / SAF 选择器 / Android 10 权限依赖真机                                                                                                                                        | 真机回归       |
 
 ## 已知约束
 
@@ -81,6 +81,7 @@ headless Chromium 在本机跑 Flutter Web 会丢 WebGL 上下文（`CONTEXT_LOS
 6. Web 构建本地携带 CanvasKit，Flutter 引擎基线使首屏 gzip 高于此前 2 MB 观察线；CI 报告体积并在改动时说明原因。
 7. 旧 Vue Web 已移除，源码在 `backup/2026-12-18-pre-vue-removal`；Cloudflare Pages 项目为 `chengyu`，旧 Pages 站点不再使用；账号会话 Cookie 为 `chengyu_sid`，Render 服务为 `chengyu-resolver`，旧版命名兼容已全部移除（见 ADR-0054）。
 8. 微博公开接口只提供官方媒体源：视频 MP4 可能已烧录「微博视频号」水印，客户端直接下载官方源、不做裁剪或像素去水印；图文取官方最大可用原图。
+9. 只下载其中一段只作用于视频 / 音频，实况动图暂不参与；支持 Range 的地址由 Dart 回环代理按需读取后 ffmpeg 无损复制，服务器不支持 Range 时自动回退完整下载后裁剪。Web 隐藏该入口（不引入 `ffmpeg.wasm`）；iOS Phase 6 复用同一套 Dart 逻辑并实现 AVFoundation `trim`。
 
 ## 对计划的影响（已落实）
 

@@ -7,7 +7,7 @@
 --disable-ffprobe
 --disable-avdevice
 --disable-postproc
---disable-network
+# 保留网络协议仅用于读取 Dart 在本机回环启动的 Range 代理；FfmpegChannel 只放行 127.0.0.1。
 --disable-iconv
 --disable-zlib
 --disable-bzlib

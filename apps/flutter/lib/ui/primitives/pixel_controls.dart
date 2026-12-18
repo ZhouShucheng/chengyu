@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'pixel_icon.dart';
@@ -354,6 +355,8 @@ class PixelTextField extends StatelessWidget {
     this.autofocus = false,
     this.verticalAlignTop = false,
     this.focusNode,
+    this.textAlign,
+    this.inputFormatters,
   });
 
   final TextEditingController controller;
@@ -370,6 +373,8 @@ class PixelTextField extends StatelessWidget {
   final FocusNode? focusNode;
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
+  final TextAlign? textAlign;
+  final List<TextInputFormatter>? inputFormatters;
 
   @override
   Widget build(BuildContext context) {
@@ -386,6 +391,8 @@ class PixelTextField extends StatelessWidget {
         minLines: minLines,
         maxLines: maxLines,
         keyboardType: keyboardType,
+        inputFormatters: inputFormatters,
+        textAlign: textAlign ?? TextAlign.start,
         // 键盘明暗跟随主题，避免深色主题弹出浅色键盘。
         keyboardAppearance: AppThemeScope.of(context).kind == ThemeKind.night
             ? Brightness.dark

@@ -45,9 +45,13 @@ void main() {
 
     expect(find.text('封面预览'), findsOneWidget);
     expect(find.byType(InteractiveViewer), findsOneWidget);
-    expect(find.text('下载'), findsOneWidget);
+    final dialogDownload = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.text('下载'),
+    );
+    expect(dialogDownload, findsOneWidget);
 
-    await tester.tap(find.text('下载'));
+    await tester.tap(dialogDownload);
     await tester.pumpAndSettle();
 
     expect(downloaded?.url, _videoPlan.cover);
@@ -109,6 +113,97 @@ void main() {
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
     expect(find.text('图片预览'), findsNothing);
+  });
+
+  testWidgets('下载按钮改名，剪刀按钮位于全选与下载之间并触发回调', (tester) async {
+    var clipped = 0;
+    await pumpCard(
+      tester,
+      MediaResultCard(
+        plan: _videoPlan,
+        audioExtraction: true,
+        selected: const {0},
+        coverSelected: false,
+        submitted: false,
+        clipSupported: true,
+        onClip: () => clipped += 1,
+        onToggle: (_, _) {},
+        onCoverChanged: (_) {},
+        onSelectAllImages: (_, _) {},
+        onToggleAll: (_) {},
+        onDownload: () {},
+        onOpenTasks: () {},
+        onDownloadCover: (_) {},
+      ),
+    );
+
+    expect(find.text('开始下载'), findsNothing);
+    final selectAll = find.widgetWithText(PixelButton, '全选');
+    final clip = find.byWidgetPredicate(
+      (widget) => widget is PixelIconButton && widget.label == '只下载其中一段',
+    );
+    final download = find.widgetWithText(PixelButton, '下载');
+    expect(selectAll, findsOneWidget);
+    expect(clip, findsOneWidget);
+    expect(download, findsOneWidget);
+    expect(tester.getCenter(selectAll).dx, lessThan(tester.getCenter(clip).dx));
+    expect(tester.getCenter(clip).dx, lessThan(tester.getCenter(download).dx));
+
+    await tester.tap(clip);
+    expect(clipped, 1);
+  });
+
+  testWidgets('未选视频或音频时剪刀按钮禁用，不支持的平台隐藏', (tester) async {
+    await pumpCard(
+      tester,
+      MediaResultCard(
+        plan: _videoPlan,
+        audioExtraction: true,
+        selected: const {},
+        coverSelected: false,
+        submitted: false,
+        clipSupported: true,
+        onClip: () {},
+        onToggle: (_, _) {},
+        onCoverChanged: (_) {},
+        onSelectAllImages: (_, _) {},
+        onToggleAll: (_) {},
+        onDownload: () {},
+        onOpenTasks: () {},
+        onDownloadCover: (_) {},
+      ),
+    );
+    final clip = find.byWidgetPredicate(
+      (widget) => widget is PixelIconButton && widget.label == '只下载其中一段',
+    );
+    expect(clip, findsOneWidget);
+    expect(tester.widget<PixelIconButton>(clip).onTap, isNull);
+
+    await pumpCard(
+      tester,
+      MediaResultCard(
+        plan: _videoPlan,
+        audioExtraction: true,
+        selected: const {0},
+        coverSelected: false,
+        submitted: false,
+        clipSupported: false,
+        onClip: () {},
+        onToggle: (_, _) {},
+        onCoverChanged: (_) {},
+        onSelectAllImages: (_, _) {},
+        onToggleAll: (_) {},
+        onDownload: () {},
+        onOpenTasks: () {},
+        onDownloadCover: (_) {},
+      ),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is PixelIconButton && widget.label == '只下载其中一段',
+      ),
+      findsNothing,
+    );
   });
 }
 

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
+import 'package:chengyu_app/core/media/clip.dart';
 import 'package:chengyu_app/core/media/failure.dart';
 import 'package:chengyu_app/core/media/plan.dart';
 import 'package:chengyu_app/features/media/task.dart';
@@ -216,6 +217,7 @@ void main() {
             selectedCover: true,
             createdAt: DateTime.parse('2026-12-12T08:00:00.000'),
             downloadFolder: '我的视频',
+            clip: const MediaClip(startMs: 1000, endMs: 5000),
           )
           ..completedIndices.add(0)
           ..files.add('Download/a.mp4')
@@ -232,6 +234,8 @@ void main() {
     expect(restored.phase, TaskPhase.downloading);
     expect(restored.createdAt, task.createdAt);
     expect(restored.downloadFolder, '我的视频');
+    expect(restored.clip?.startMs, 1000);
+    expect(restored.clip?.endMs, 5000);
   });
 
   test('新任务记录提交时的下载目录，已提交任务不随设置变化', () async {
@@ -323,6 +327,9 @@ Future<void> _wait(bool Function() predicate) async {
 class _FakeRunner implements MediaTaskRunner {
   @override
   bool get supportsAudioExtraction => true;
+
+  @override
+  bool get supportsClip => true;
 
   _FakeRunner(this.body);
 

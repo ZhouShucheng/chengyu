@@ -23,9 +23,11 @@ class MediaResultCard extends StatelessWidget {
     required this.onDownload,
     required this.onOpenTasks,
     required this.onDownloadCover,
+    this.onClip,
     this.coverInfo,
     this.browserDownloads = false,
     this.busy = false,
+    this.clipSupported = false,
   });
 
   final MediaPlan plan;
@@ -34,6 +36,7 @@ class MediaResultCard extends StatelessWidget {
   /// Web 直存模式：`fetchUrl` 缺失的资源会改为新标签打开，入口文案相应降级。
   final bool browserDownloads;
   final bool busy;
+  final bool clipSupported;
   final Set<int> selected;
   final bool coverSelected;
   final bool submitted;
@@ -44,6 +47,7 @@ class MediaResultCard extends StatelessWidget {
   final VoidCallback onDownload;
   final VoidCallback onOpenTasks;
   final ValueChanged<MediaAsset> onDownloadCover;
+  final VoidCallback? onClip;
   final CoverInfo? coverInfo;
 
   @override
@@ -68,6 +72,23 @@ class MediaResultCard extends StatelessWidget {
         selectedAssets + (coverSelected && cover != null ? 1 : 0);
     final totalSelectable = selectable.length + (cover == null ? 0 : 1);
     final allSelected = totalSelectable > 0 && selectedCount == totalSelectable;
+    final clipEligible =
+        clipSupported &&
+        plan.kind != MediaPlanKind.live &&
+        selectable.any(
+          (asset) =>
+              asset.role == MediaAssetRole.video ||
+              asset.role == MediaAssetRole.audio,
+        );
+    final canClip =
+        onClip != null &&
+        !busy &&
+        selectable.any(
+          (asset) =>
+              (asset.role == MediaAssetRole.video ||
+                  asset.role == MediaAssetRole.audio) &&
+              selected.contains(asset.index),
+        );
 
     final selectableImages = images
         .where((image) => image.downloadUrl != null)
@@ -184,9 +205,20 @@ class MediaResultCard extends StatelessWidget {
                         : () => onToggleAll(!allSelected),
                   ),
                 ),
+                if (clipEligible) ...[
+                  SizedBox(width: t.metrics.sm),
+                  Opacity(
+                    opacity: canClip ? 1 : t.metrics.disabledOpacity,
+                    child: PixelIconButton(
+                      icon: t.icons.cut,
+                      label: '只下载其中一段',
+                      onTap: canClip ? onClip : null,
+                    ),
+                  ),
+                ],
                 SizedBox(width: t.metrics.sm),
                 PixelButton(
-                  label: busy ? '保存中…' : '开始下载',
+                  label: busy ? '保存中…' : '下载',
                   primary: true,
                   onTap: selectedCount == 0 || busy ? null : onDownload,
                 ),

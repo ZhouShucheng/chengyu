@@ -847,3 +847,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 不移动现有目录，不新建后端仓库。
 
 **后果**：改契约、服务端与 Dart 客户端可以在同一次提交内完成并一起验证；Flutter 或文档改动不再触发 Render 重建。`apps/flutter/docs/compatibility.md` 等文档里的「后端拆分」待办由本 ADR 关闭。
+
+## ADR-0056 只下载其中一段：Dart 本机 Range 代理 + 原生无损裁剪
+
+**背景**：用户希望在解析结果卡上只下载视频 / 音频的一段时间，并尽量只读取片段字节，而不是先把完整视频下载到设备再裁剪；同时要求尽量用一套 Dart 代码覆盖 Android / iOS，Web 不引入 `ffmpeg.wasm`，暂停 / 重启恢复和已有合流 / 抽轨流程不能退化。
+
+**决定**：
+
+- **入口与模型**：结果卡把「开始下载」改为「下载」，在「全选」与「下载」之间加剪刀按钮（`AppIcons.cut`）；仅当平台支持分段、非实况动图且已勾选视频 / 音频项时显示并可用。点击打开「只下载其中一段」弹窗：总时长、开始 / 结束的时 / 分 / 秒输入、`将下载 m:ss ~ m:ss，共 m:ss` 摘要、画质不变 / 开头可能提前几秒的提示、校验顺序与总时长 / 分秒范围、`取消` / `下载这一段`。新增纯 Dart `MediaClip`（`startMs` / `endMs`）、`clipClock*` 与 `clipFileName`；任务持久化可选 `clip`，文件名在扩展名前插入 `_片段_<start>-<end>`（如 `_片段_1m23s-2m05s`），任务卡显示片段范围。只作用于视频 / 音频下载项，图片与封面完整下载，实况动图暂不参与。
+- **共享 Dart 网络层**：新增 `capabilities/clip/` 的 `ClipRangeProxy` / `ClipProxySession` / `ClipSource` 与 `IoClipRangeProxy`。先用 `Range: bytes=0-0` + `Content-Range` 探测主地址与备用地址是否支持 Range 并取得总大小；再在 `127.0.0.1` 随机端口启动一次性 32 位 hex 路径令牌的本机 HTTP Range 代理，将 ffmpeg / AVFoundation 的 Range 请求按需转发到已解析的媒体地址并透传平台请求头，支持 `Accept-Ranges` / `HEAD` / `416`、容量上限、取消与已转发字节进度。上游按 256 KB（测试可调小）分块请求，完整读完块后把连接还给 `HttpClient` 复用，提前断开时销毁上游 socket；只监听回环地址，令牌路径不匹配返回 404，不代理任意 URL，也不经服务端中转媒体字节。Web / stub 返回 `supported = false`。
+- **平台裁剪能力**：`MediaMerger` 增加 `trim({input, output, startMs, endMs})`。Android 通过现有 `chengyu/ffmpeg` 执行 `-ss <start> -i <input> -t <duration> -map 0:v:0? -map 0:a:0? -sn -dn -c copy -avoid_negative_ts make_zero -movflags +faststart`（无损复制，不转码）；iOS Phase 6 用 AVFoundation 实现同一接口，Dart 代理 / 模型 / 任务 / 弹窗直接复用。`third_party/ffmpeg/configure.args` 移除 `--disable-network`，FFmpeg 构建保留默认组件与回环 HTTP 协议（不启用 TLS / 外部地址）；`FfmpegChannel.kt` 只放行匹配 `http://127.0.0.1:<port>/clip/<32位hex>/input.<ext>` 的 URL。`trim` 对 HTTP(S) 输入传 `-recv_buffer_size 65536`：设备默认 TCP 接收缓冲（实测可达数 MB）会让 ffmpeg 把片段前的 seek 当作顺序读取并丢弃，缩小接收缓冲后 ffmpeg 直接发起 Range 跳转。`-recv_buffer_size` 只对 HTTP 输入添加，本地文件回退裁剪不传，避免不识别该协议选项。
+- **任务编排与回退**：`MediaTaskRunner` 新增 `supportsClip`。视频 / 音频经本机代理交给 `trim`，裁剪结果先写隐藏临时名 `.trim-<index>-<fileName>`，避免进程中断遗留半截文件被恢复逻辑当作完整下载项复用；DASH 视频 / 音频分别裁同一范围后合流，抽轨音频从裁剪后的源视频提取，封面 / 图片仍走普通下载。代理探测失败、服务器不支持 Range、ffmpeg 读代理失败或裁剪失败时，自动回退为完整下载后用同一 `trim` 在本地裁剪并记任务警告；取消 / 暂停明确抛出 `CanceledException`，不误触发回退。任务进度包含代理转发字节（按计划时长与体积估算片段大小并夹取 0.95），完成 / 保存步骤与既有流程一致。
+- **Web 与测试**：Web 不引入 `ffmpeg.wasm`，结果卡隐藏剪刀；不新增 Dart 依赖。新增 `clip_test` / `clip_proxy_test` / `clip_ffmpeg_test`（真实 ffmpeg + 本机代理：生成 60 秒样本、从 45 秒起裁 1.5 秒，断言上游请求范围跳到片段附近且总请求字节小于文件一半）/ `media_clip_dialog_test`，任务执行器测试覆盖直接裁剪、回退与 DASH / 抽轨同范围，结果卡测试覆盖按钮位置与禁用 / 隐藏；golden 增加「解析结果（可裁剪视频）」与「只下载其中一段弹窗」并更新结果卡文案基线。
+
+**后果**：支持的服务器上片段下载只读取头部与目标 Range 附近字节（FFmpeg 短距离 seek 受接收缓冲与分块预读影响会有少量额外字节，最坏回退为完整下载后裁剪），所有网络、进度、取消与 UI 逻辑留在共享 Dart；Android 仅增加 ffmpeg 裁剪调用与网络编入，iOS 以后只需实现 `trim` 平台能力。FFmpeg 重新编译后的原生库体积变化由 CI `apk` job 报告，不引入额外运行库；Web 入口按能力隐藏。

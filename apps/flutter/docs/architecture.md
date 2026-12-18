@@ -29,7 +29,7 @@ export 'merge_stub.dart'
   if (dart.library.io) 'merge_io.dart';
 ```
 
-当前 `merge_io.dart` 通过 `chengyu/ffmpeg` 通道执行 Android 原生 ffmpeg；iOS 的 AVFoundation 实现到 Phase 6 再加，`merge_stub.dart` 返回不支持。**平台判断只允许出现在能力层。**
+当前 `merge_io.dart` 通过 `chengyu/ffmpeg` 通道执行 Android 原生 ffmpeg；iOS 的 AVFoundation 实现到 Phase 6 再加，`merge_stub.dart` 返回不支持。分段下载另有纯 Dart 能力 `capabilities/clip/`：`range_proxy_io.dart` 用 `dart:io` 在本机回环启动一次性令牌 Range 代理（Android / iOS 共用），Web / stub 返回 `supported = false`；网络、进度、取消都在 Dart 层，只有最终无损裁剪调用 `MediaMerger.trim` 的平台实现。**平台判断只允许出现在能力层。**
 
 Android 原生层按职责拆分，`MainActivity` 只保留生命周期、FlutterEngine、通道注册与 Activity / 权限回调转发：
 
@@ -109,7 +109,7 @@ Web 端另有 `parse_engine_web.dart` / `direct_plan.dart`：不走 `ParseHost`�
 
 1. `ParseSession` 只负责 `输入 → MediaPlan`，结果展示标题、作者、封面、类型、资源列表
 2. 用户在结果卡片里选择视频 / 图片（单选、多选）/ 音频 / 封面
-3. 下载项每项一行（`视频 · 1080p · 4.8 MB`、`封面 · 1696×2560 · 600 KB`）；B 站渐进式用 `durl.size`、DASH 用 `timelength × bandwidth` 计算视频 / 音频体积；「已选 n 项 / 全选 / 开始下载」在第一个下载项之前
+3. 下载项每项一行（`视频 · 1080p · 4.8 MB`、`封面 · 1696×2560 · 600 KB`）；B 站渐进式用 `durl.size`、DASH 用 `timelength × bandwidth` 计算视频 / 音频体积；操作行在第一个下载项之前，依次为「已选 n 项 / 全选 / 剪刀（只下载其中一段）/ 下载」，剪刀只在平台支持、非实况且已勾选视频 / 音频时可用
 4. 封面尺寸 / 大小不在 MediaPlan 里：解析完成后 `CoverProbe` 只读图片开头 64 KB，从 `Content-Range` / `Content-Length` 和文件头拿到大小与宽高
 5. 「全选」控制所有可下载项（含封面），全部选中后变为「全不选」；图片分组的勾选框单独控制全选 / 全不选
 6. 视频 / 图文 / 实况都可以有音频项；音频是额外下载选项，默认不勾选，抽轨音频只在 ffmpeg 可用时可勾选。B 站 DASH 只选视频时，任务会自动临时下载音频并合入视频；勾选音频则额外保存独立音频文件
@@ -117,6 +117,7 @@ Web 端另有 `parse_engine_web.dart` / `direct_plan.dart`：不走 `ParseHost`�
 8. 任务支持暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复换新的 token 并从已完成资源之后继续
 9. 下载项超过 2 个时（封面算一项）放进下载目录里的同名文件夹（文件夹名与旧 ZIP 主体一致，不含扩展名）；建文件夹或发布失败时退回逐个文件保存
 10. 点按结果卡封面缩略图打开放大预览弹窗，并可从弹窗直接下载封面；长按图文图片打开放大预览弹窗，不改变图片勾选状态
+11. 只下载其中一段：点剪刀打开时间范围弹窗，显示视频总时长、开始 / 结束的时 / 分 / 秒输入、`将下载 m:ss ~ m:ss，共 m:ss` 摘要与画质不变 / 开头可能提前几秒提示，校验顺序、总时长与分秒范围 0–59；确认后 `MediaTaskStore.submit(..., clip:)` 创建带 `clip` 的任务并持久化。任务执行器只对视频 / 音频项生效（图片与封面完整下载，实况动图暂不参与）：`ClipRangeProxy` 探测并启动本机回环代理，`MediaMerger.trim` 通过 ffmpeg `-ss <start> -i <loopback> -t <duration> -c copy` 只读取所需 Range 并无损封装；DASH 的视频 / 音频流分别裁同一范围后合流，抽轨音频从裁剪后的源视频提取。代理探测失败、服务器不支持 Range 或 ffmpeg 读取失败时，自动回退为完整下载后用同一 `trim` 裁剪并记任务警告；取消 / 暂停不误触发回退。片段文件名在扩展名前加 `_片段_<start>-<end>`，任务卡显示片段范围；裁剪结果先写隐藏临时名，防止进程中断留下半截文件被恢复复用。Web 隐藏剪刀且不引入 ffmpeg.wasm；iOS Phase 6 复用同一套 Dart 代理 / 模型 / 任务，仅把 `trim` 接到 AVFoundation 导出
 
 解析历史与下载历史存入本地 SQLite：`<support>/chengyu.db` 的 `parse_history` / `media_history` 表，按时间倒序每页 50 条，列表底部「加载更多」；首次建库导入旧版 `parse-history.json` / `media-history.json`，旧 JSON 保留作备份但不再重复导入；数据库打开失败或 Web（无 SQLite 能力）退回原 JSON sink。任务落盘仍用 `tasks.json`。
 
@@ -203,7 +204,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   parse-history.json       # 旧版解析历史（建库后只作备份；数据库不可用 / Web 时回退使用）
   media-history.json       # 旧版下载历史（同上）
   home-layout.json         # 首页磁贴顺序 / 尺寸 / 形状与编辑入口（v1：editMethods[] / tiles[]）
-  tasks.json               # 未结束任务：计划 / 选择 / 进度 / .part 检查点
+  tasks.json               # 未结束任务：计划 / 选择 / 进度 / 片段范围 / .part 检查点
   media-settings.json      # 画质上限、文件名模板、第三方地址、下载目录
   account.json             # 服务地址、邮箱、rev、同步时间（不含 Token / Cookie）
   bookmarks.json           # 书签树 { version: 1, sort, root }
@@ -249,7 +250,8 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 暂停不删除任务目录，下次继续从 `.part` / `.tmp` 断点恢复；取消暂停任务同样立即清理目录
 - 多图结果在图块上按显示尺寸解码（`cacheWidth`），图片不会占满 image cache；任务进度也不再触发解析页整页重建
 - 抽轨 / 合流通过 `nativeLibraryDir/libffmpeg.so` 执行；B 站 DASH 无论是否勾选音频，选中的视频都会自动合入音轨（未勾选音频时临时下载后合流，不额外输出音频文件）；失败时保留独立流并记警告
-- ffmpeg 构建保留默认组件（编解码 / 滤镜 / 解析器 / 容器），只关网络与采集层
+- 只下载其中一段：`MediaTask.clip` 随任务持久化，仅视频 / 音频项走 `ClipRangeProxy` + `MediaMerger.trim`，图片 / 封面不受影响；`trim` 对回环 HTTP 输入传 `-recv_buffer_size 65536` 以触发 Range 跳转，失败回退完整下载后裁剪并记警告；片段输出先写到隐藏 `.trim-*` 临时名，完成后作为任务临时成品参与合流 / 抽轨 / 保存
+- ffmpeg 构建保留默认组件（编解码 / 滤镜 / 解析器 / 容器）与回环 HTTP 网络协议（不启用 TLS / 外部地址），`FfmpegChannel` 只放行匹配本地 Range 代理格式的 URL；采集层关闭
 - 通知：`chengyu/notify` → Android `DownloadService` 前台服务；进度按 2% 节流，完成 / 暂停 / 失败都有通知；单色小图标，颜色取主题强调色
 - 任务落盘：`tasks.json` 只保存进行中 / 暂停任务；启动时把进行中的任务转成暂停，清理不属于任何任务的临时目录
 

@@ -4,7 +4,7 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ## 当前状态
 
-- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史（SQLite `chengyu.db`，分页加载）、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、解析设置、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与可配置日间 / 夜间主题绑定、可拖动快捷主题悬浮按钮、`.tooltheme` / 主题色预设 / 删除二次确认、可插拔 UI 动画与按主题绑定动画预设的自定义预设（首个虚拟预设「主题默认」）、主题色预设（只读「主题默认」+ 三套组合内置（暖霞 / 青岚 / 暮紫）/ 自定义全局预设按主题绑定）、就近锚点轻提示原子组件、特殊位置动画（统一「应用位置」列表：默认卡片打开 / 单卡覆盖 / 三横线侧边栏 / 解析中卡片 / 按钮按下，卡片打开含卡片动作与页面进入，解析中卡片含呼吸 + 边框流光 / 流光扫过 / 扫描线循环成品，各两套以上内置拼装、编辑页顶部草稿预览、新建拼装复制调参、就近选择浮层与白名单拼装）、账号资料 / 密码 / 删除账号 / 书签与 Cookie 同步、首页模块容器（底部首页 / 书签 / 工具 / 设置，顶部笔记 / 首页 / 解析 / 音乐 / 记账 + 4×4 单位可编辑磁贴、可多选首页编辑入口（显示图标 / 下拉编辑 / 长按编辑）+ 空壳侧边栏插槽）与固定签名 APK。Web（Phase 7）核心能力已实现：同源 `/api/direct` 解析、浏览器虚拟文件层（OPFS / IndexedDB / 内存回退）、`BrowserDownloader` 直接保存 / 新标签 / 图片 ZIP、同源 Cookie 账号同步、PWA 自定义 Service Worker（首次安装预缓存入口 / `main.dart.js` / 本地 CanvasKit / 字体）与 Cloudflare Pages 发布工作流（项目 `chengyu`）；已通过本地 Playwright Chromium 冒烟（离线重载、OPFS / IndexedDB / 内存回退、同源解析与下载、Cookie 登录恢复）。
+- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史（SQLite `chengyu.db`，分页加载）、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、只下载其中一段（视频 / 音频片段：Dart 本机 Range 代理按需读取 + ffmpeg 无损复制，服务器不支持 Range 时回退完整下载后裁剪；Web 隐藏入口）、解析设置、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与可配置日间 / 夜间主题绑定、可拖动快捷主题悬浮按钮、`.tooltheme` / 主题色预设 / 删除二次确认、可插拔 UI 动画与按主题绑定动画预设的自定义预设（首个虚拟预设「主题默认」）、主题色预设（只读「主题默认」+ 三套组合内置（暖霞 / 青岚 / 暮紫）/ 自定义全局预设按主题绑定）、就近锚点轻提示原子组件、特殊位置动画（统一「应用位置」列表：默认卡片打开 / 单卡覆盖 / 三横线侧边栏 / 解析中卡片 / 按钮按下，卡片打开含卡片动作与页面进入，解析中卡片含呼吸 + 边框流光 / 流光扫过 / 扫描线循环成品，各两套以上内置拼装、编辑页顶部草稿预览、新建拼装复制调参、就近选择浮层与白名单拼装）、账号资料 / 密码 / 删除账号 / 书签与 Cookie 同步、首页模块容器（底部首页 / 书签 / 工具 / 设置，顶部笔记 / 首页 / 解析 / 音乐 / 记账 + 4×4 单位可编辑磁贴、可多选首页编辑入口（显示图标 / 下拉编辑 / 长按编辑）+ 空壳侧边栏插槽）与固定签名 APK。Web（Phase 7）核心能力已实现：同源 `/api/direct` 解析、浏览器虚拟文件层（OPFS / IndexedDB / 内存回退）、`BrowserDownloader` 直接保存 / 新标签 / 图片 ZIP、同源 Cookie 账号同步、PWA 自定义 Service Worker（首次安装预缓存入口 / `main.dart.js` / 本地 CanvasKit / 字体）与 Cloudflare Pages 发布工作流（项目 `chengyu`）；已通过本地 Playwright Chromium 冒烟（离线重载、OPFS / IndexedDB / 内存回退、同源解析与下载、Cookie 登录恢复）。
 - 待做：真机回归；iOS 在 Phase 6；Web 真机（Android Chrome / iOS Safari）验收。解析后端保留在同一仓库的 `apps/services/media-resolver`，与 Flutter 客户端按目录、依赖与部署隔离；完整能力与阶段见 `docs/plan.md`、`docs/architecture.md`、`docs/capabilities.md`。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；旧 Vue Web 已移除，源码在 `backup/2026-12-18-pre-vue-removal`；`apps/services` 仍是现役解析后端。
 
@@ -88,12 +88,13 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ## 语言与平台能力选择（Dart 优先，原生按需）
 
-默认共享层优先 Dart；平台能力按需用原生语言，优先成熟插件；不要为了「纯 Dart」重复造轮子，也不要把平台代码散落到页面。这条是通用判断，本项目的硬约束（禁止 WebView / 本地 JS 引擎、平台差异只在能力层）优先。
+**本项目是 Flutter 跨平台框架：代码优先用 Dart 写，尽量用一套 Dart 代码实现各端通用能力；确实无法用 Dart 实现时才用其他语言（Android Kotlin / Java，iOS Swift / ObjC）。** 平台 API / 系统集成 / 原生 SDK / 性能敏感边界按需用原生语言，优先成熟插件；不要为了「纯 Dart」重复造轮子，也不要把平台代码散落到页面。这条是长期规则，也是通用判断；本项目的硬约束（禁止 WebView / 本地 JS 引擎、平台差异只在能力层）优先。
 
 - **优先 Dart**：UI 布局与交互、路由、状态管理、业务逻辑、数据模型、校验、网络请求 / 缓存 / 序列化、与平台无关的算法和流程编排，以及 Android / iOS / Web 共享的代码。
 - **按需原生（Android Kotlin / Java，iOS Swift / ObjC）**：平台 API（后台服务、通知、传感器、文件与存储、剪贴板、深链等）、系统集成（Widget、App Shortcuts、Share Extension、后台任务等）、硬件 / 厂商能力、只有原生 SDK 的第三方能力、性能敏感边界（音视频编解码、图像处理、加密、大计算量）。统一经 `lib/capabilities/` 的抽象接口 + 插件 / Platform Channel / FFI 接入，平台差异仍然只能出现在能力层。
 - **插件优先**：按上面的依赖体积规则评估；维护良好的成熟插件直接用，不手写 Kotlin / Swift，也不在 Dart 里重造平台能力。Web 的平台差异用条件导入 / `dart:js_interop`；当前 Flutter Web 只走同源 `/api/direct`，不加载本地解析器。
 - **不教条化**：稳定的轻量 JS / 跨端逻辑如果桥接成本明显更低可以桥接，但本项目已经将平台解析器（现覆盖抖音 / 快手 / B 站 / 百度 / 微博）迁为 Dart，并明确禁止本地 JS 引擎和 WebView；高频、大数据不要走 MethodChannel，必要时用 FFI、原生实现或放到后端。
+- **当前例子**：分段下载的时间范围模型、弹窗、本机 Range 代理、进度 / 取消 / 任务编排全部是共享 Dart；只有最终无损裁剪调用 `MediaMerger.trim` 的平台实现（Android 当前为 ffmpeg，iOS Phase 6 计划用 AVFoundation）。
 
 ## 结构
 
@@ -108,7 +109,7 @@ lib/
     components/    # 组合组件：页面骨架、列表行、对话框、标签栏
     slots/         # AppSlot / AppUiSlots
   features/        # home / media / bookmarks / json / settings / themes（禁止平台判断）
-  capabilities/    # download / merge / notify / vault / files / parse / probe / sync / storage
+  capabilities/    # clip / download / merge / notify / vault / files / parse / probe / sync / storage
                     # parse/src 下是纯 Dart 的五平台解析器与命名 / 计划映射
 third_party/
   ffmpeg/          # ffmpeg：版本 / 组件配置 / 构建 / 产物（README 为唯一说明）

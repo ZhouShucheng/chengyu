@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/media/clip.dart';
 import '../../ui/ui.dart';
 import 'media_format.dart';
 import 'task.dart';
@@ -223,7 +224,8 @@ class _TaskCard extends StatelessWidget {
           SizedBox(height: t.metrics.xs),
           Text(
             '${platformLabel(task.plan.platform)} · ${kindLabel(task.plan.kind.name)} · ${task.selectedIndices.length} 项'
-            '${task.selectedCover ? ' · 封面' : ''}',
+            '${task.selectedCover ? ' · 封面' : ''}'
+            '${task.clip == null ? '' : ' · 片段 ${clipClock(task.clip!.startMs)}–${clipClock(task.clip!.endMs)}'}',
             style: t.type.caption,
           ),
           SizedBox(height: t.metrics.md),

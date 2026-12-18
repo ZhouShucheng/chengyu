@@ -1,7 +1,9 @@
+import '../../capabilities/clip/clip.dart';
 import '../../capabilities/download/download.dart';
 import '../../capabilities/download/download_types.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/merge/merge.dart';
+import '../../core/media/clip.dart';
 import '../../core/media/failure.dart';
 import '../../core/media/plan.dart';
 import 'media_format.dart';
@@ -14,15 +16,18 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     AppFiles? files,
     DownloadStorage? storage,
     MediaMerger? merger,
+    ClipRangeProxy? clipProxy,
   }) : _downloader = downloader ?? createDownloader(),
        _files = files ?? createAppFiles(),
        _storage = _resolveStorage(files, storage),
-       _merger = merger ?? createMediaMerger();
+       _merger = merger ?? createMediaMerger(),
+       _clipProxy = clipProxy ?? createClipRangeProxy();
 
   final Downloader _downloader;
   final AppFiles _files;
   final DownloadStorage _storage;
   final MediaMerger _merger;
+  final ClipRangeProxy _clipProxy;
 
   static DownloadStorage _resolveStorage(
     AppFiles? files,
@@ -36,6 +41,9 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
 
   @override
   bool get supportsAudioExtraction => _merger.supported;
+
+  @override
+  bool get supportsClip => _merger.supported && _clipProxy.supported;
 
   /// ffmpeg 合流 / 抽轨串行执行：下载可以并发，CPU 密集步骤不并发抢资源。
   static Future<void> _mergeTail = Future<void>.value();
@@ -209,19 +217,46 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         advance();
         return temp;
       }
-      final result = await _download(
-        asset,
-        target,
-        cancel: cancel,
-        onProgress: (received, size) {
-          final fraction = size > 0 ? received / size : 0.0;
-          updateProgress((done + fraction) / total);
-        },
-      );
+      final clip = task.clip;
+      final appliesClip =
+          clip != null &&
+          (asset.role == MediaAssetRole.video ||
+              asset.role == MediaAssetRole.audio);
+      final result = appliesClip
+          ? await _downloadClipped(
+              task,
+              asset,
+              clip,
+              dir: dir,
+              cancel: cancel,
+              onProgress: (received, size) {
+                final fraction = size > 0
+                    ? (received / size).clamp(0.0, 0.95)
+                    : 0.0;
+                updateProgress((done + fraction) / total);
+              },
+            )
+          : await _download(
+              asset,
+              target,
+              cancel: cancel,
+              onProgress: (received, size) {
+                final fraction = size > 0 ? received / size : 0.0;
+                updateProgress((done + fraction) / total);
+              },
+            );
       final temp = _TempFile(result.path, asset.fileName, result.bytes);
       temps[asset.index] = temp;
       advance();
       return temp;
+    }
+
+    String outputName(MediaAsset asset) {
+      final clip = task.clip;
+      if (clip == null || asset.role == MediaAssetRole.image) {
+        return asset.fileName;
+      }
+      return clipFileName(asset.fileName, clip);
     }
 
     try {
@@ -259,7 +294,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
             _Output(
               index: audio.index,
               path: output,
-              fileName: audio.fileName,
+              fileName: outputName(audio),
               bytes: 0,
             ),
           );
@@ -294,7 +329,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
                 _Output(
                   index: video.index,
                   path: output,
-                  fileName: video.fileName,
+                  fileName: outputName(video),
                   bytes: temp.bytes + audioTemp.bytes,
                 ),
               );
@@ -317,7 +352,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
           _Output(
             index: video.index,
             path: temp.path,
-            fileName: video.fileName,
+            fileName: outputName(video),
             bytes: temp.bytes,
           ),
         );
@@ -336,7 +371,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
           _Output(
             index: audio.index,
             path: temp.path,
-            fileName: audio.fileName,
+            fileName: outputName(audio),
             bytes: temp.bytes,
           ),
         );
@@ -443,6 +478,162 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         action: actionFor(failure.code),
         retryable: failure.retryable,
       );
+    }
+  }
+
+  /// 裁剪结果写到隐藏临时名：即使进程在 ffmpeg 写入途中被杀，也不会被恢复逻辑
+  /// 当作完整下载项复用；成功后才交给任务作为临时成品。
+  static String _trimOutputPath(MediaAsset asset, String dir) =>
+      '$dir/.trim-${asset.index}-${asset.fileName}';
+
+  Future<DownloadResult> _downloadClipped(
+    MediaTask task,
+    MediaAsset asset,
+    MediaClip clip, {
+    required String dir,
+    required CancelToken cancel,
+    required void Function(int received, int total) onProgress,
+  }) async {
+    if (!supportsClip) {
+      throw const MediaFailure(
+        code: 'FFMPEG_FAILED',
+        message: '当前平台不支持分段下载',
+        action: FailureAction.none,
+        retryable: false,
+      );
+    }
+    final output = _trimOutputPath(asset, dir);
+    final expected = _estimateClipBytes(asset, clip, task.plan.durationMs);
+    ClipProxySession? session;
+    try {
+      cancel.throwIfCanceled();
+      await _deleteQuietly(output);
+      session = await _clipProxy.open(
+        source: ClipSource(
+          url: asset.downloadUrl!,
+          backupUrls: asset.backupUrls,
+          headers: asset.headers,
+          fileName: asset.fileName,
+        ),
+        cancel: cancel,
+        onBytes: (bytes) => onProgress(bytes, expected ?? 0),
+      );
+      cancel.throwIfCanceled();
+      await _serialized(
+        () => _merger.trim(
+          input: session!.url.toString(),
+          output: output,
+          startMs: clip.startMs,
+          endMs: clip.endMs,
+        ),
+      );
+      cancel.throwIfCanceled();
+      final bytes = await _files.fileSize(output) ?? 0;
+      if (bytes <= 0) {
+        throw const MergeFailure('FFMPEG_FAILED', '片段生成失败');
+      }
+      return DownloadResult(path: output, bytes: bytes);
+    } on CanceledException catch (error) {
+      await _deleteQuietly(output);
+      throw CanceledException(paused: error.paused);
+    } on MergeFailure {
+      await _deleteQuietly(output);
+      if (cancel.isStopped) {
+        throw CanceledException(paused: cancel.isPaused);
+      }
+      _warnOnce(task, '当前媒体无法直接读取片段，已改为完整下载后裁剪。');
+    } catch (_) {
+      await _deleteQuietly(output);
+      if (cancel.isStopped) {
+        throw CanceledException(paused: cancel.isPaused);
+      }
+      _warnOnce(task, '当前媒体不支持分段读取，已改为完整下载后裁剪。');
+    } finally {
+      await session?.close().catchError((_) {});
+    }
+    return _downloadFullThenTrim(
+      asset,
+      clip,
+      dir: dir,
+      cancel: cancel,
+      onProgress: onProgress,
+    );
+  }
+
+  Future<DownloadResult> _downloadFullThenTrim(
+    MediaAsset asset,
+    MediaClip clip, {
+    required String dir,
+    required CancelToken cancel,
+    required void Function(int received, int total) onProgress,
+  }) async {
+    final raw = '$dir/${asset.index}-${asset.fileName}.full';
+    final output = _trimOutputPath(asset, dir);
+    var rawBytes = await _files.fileSize(raw);
+    if (rawBytes == null || rawBytes <= 0) {
+      final downloaded = await _download(
+        asset,
+        raw,
+        cancel: cancel,
+        onProgress: onProgress,
+      );
+      rawBytes = downloaded.bytes;
+      cancel.throwIfCanceled();
+    }
+    await _deleteQuietly(output);
+    try {
+      await _serialized(
+        () => _merger.trim(
+          input: raw,
+          output: output,
+          startMs: clip.startMs,
+          endMs: clip.endMs,
+        ),
+      );
+    } on MergeFailure {
+      await _deleteQuietly(output);
+      if (cancel.isStopped) {
+        throw CanceledException(paused: cancel.isPaused);
+      }
+      throw const MediaFailure(
+        code: 'FFMPEG_FAILED',
+        message: '片段裁剪失败',
+        action: FailureAction.retry,
+        retryable: true,
+      );
+    }
+    cancel.throwIfCanceled();
+    await _deleteQuietly(raw);
+    final bytes = await _files.fileSize(output) ?? 0;
+    if (bytes <= 0) {
+      throw const MediaFailure(
+        code: 'FFMPEG_FAILED',
+        message: '片段生成失败',
+        action: FailureAction.retry,
+        retryable: true,
+      );
+    }
+    return DownloadResult(path: output, bytes: bytes);
+  }
+
+  static int? _estimateClipBytes(
+    MediaAsset asset,
+    MediaClip clip,
+    int? planDurationMs,
+  ) {
+    final size = asset.size;
+    if (size == null || size <= 0) return null;
+    if (planDurationMs == null || planDurationMs <= 0) return null;
+    final ratio = (clip.durationMs / planDurationMs).clamp(0.0, 1.0);
+    final value = (size * ratio).round();
+    return value < 1 ? 1 : (value > size ? size : value);
+  }
+
+  Future<void> _deleteQuietly(String path) async {
+    try {
+      await _files.deleteFile(path);
+    } catch (_) {
+      // 清理临时文件失败不影响主流程
     }
   }
 

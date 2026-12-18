@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/notify/notify.dart';
 import '../../core/media/cancel.dart';
+import '../../core/media/clip.dart';
 import '../../core/media/failure.dart';
 import '../../core/media/plan.dart';
 import 'task_sink.dart';
@@ -21,11 +22,21 @@ class MediaTask {
     required this.createdAt,
     this.selectedCover = false,
     this.downloadFolder = defaultDownloadFolder,
+    this.clip,
   });
 
   factory MediaTask.fromJson(Map<String, dynamic> json) {
     final rawPlan = json['plan'];
     if (rawPlan is! Map) throw const FormatException('任务缺少 plan');
+    final rawClip = json['clip'];
+    MediaClip? clip;
+    if (rawClip is Map) {
+      try {
+        clip = MediaClip.fromJson(rawClip.cast<String, dynamic>());
+      } catch (_) {
+        clip = null;
+      }
+    }
     final task = MediaTask(
       id: '${json['id']}',
       plan: MediaPlan.fromJson(rawPlan.cast<String, dynamic>()),
@@ -35,6 +46,7 @@ class MediaTask {
       downloadFolder: normalizeDownloadFolder(
         '${json['downloadFolder'] ?? defaultDownloadFolder}',
       ),
+      clip: clip,
     );
     task.completedIndices.addAll(_intSet(json['completedIndices']));
     task.files.addAll(_stringList(json['files']));
@@ -63,6 +75,9 @@ class MediaTask {
 
   /// 本任务提交时的下载目录（存储内的相对文件夹名）；恢复任务沿用提交时的目录。
   final String downloadFolder;
+
+  /// 只下载视频 / 音频的这个时间段；null 表示完整下载。
+  final MediaClip? clip;
 
   final List<String> files = [];
 
@@ -103,6 +118,7 @@ class MediaTask {
     'selectedCover': selectedCover,
     'createdAt': createdAt.toIso8601String(),
     'downloadFolder': downloadFolder,
+    if (clip != null) 'clip': clip!.toJson(),
     'completedIndices': completedIndices.toList()..sort(),
     'files': files,
     'warnings': warnings,
@@ -135,6 +151,9 @@ List<String> _stringList(Object? value) {
 abstract interface class MediaTaskRunner {
   /// 是否能做抽轨 / 合流（Web 与未打包 ffmpeg 时为 false）。
   bool get supportsAudioExtraction;
+
+  /// 是否支持视频 / 音频片段下载。
+  bool get supportsClip;
 
   Future<void> run(
     MediaTask task, {
@@ -340,6 +359,7 @@ class MediaTaskStore extends ChangeNotifier {
     MediaPlan plan,
     Set<int> selectedIndices, {
     bool cover = false,
+    MediaClip? clip,
   }) {
     final now = DateTime.now();
     final task = MediaTask(
@@ -351,6 +371,7 @@ class MediaTaskStore extends ChangeNotifier {
       downloadFolder: normalizeDownloadFolder(
         downloadFolder?.call() ?? defaultDownloadFolder,
       ),
+      clip: clip,
     );
     tasks.insert(0, task);
     _notify();

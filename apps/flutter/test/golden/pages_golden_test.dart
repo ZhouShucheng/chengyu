@@ -11,6 +11,7 @@ import 'package:chengyu_app/ui/ui.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/core/media/plan.dart';
 import 'package:chengyu_app/features/media/parse_history_page.dart';
+import 'package:chengyu_app/features/media/media_clip_dialog.dart';
 import 'package:chengyu_app/features/media/media_result_card.dart';
 import 'package:chengyu_app/features/media/media_result_skeleton.dart';
 import 'package:chengyu_app/features/media/parse_session.dart';
@@ -212,6 +213,8 @@ void main() {
             selected: const {0, 2, 3},
             coverSelected: false,
             submitted: false,
+            clipSupported: true,
+            onClip: () {},
             onToggle: (_, _) {},
             onCoverChanged: (_) {},
             onSelectAllImages: (_, _) {},
@@ -255,6 +258,70 @@ void main() {
     await expectLater(
       find.byType(MediaResultCard),
       matchesGoldenFile('goldens/media_result_images.png'),
+    );
+  });
+
+  testWidgets('解析结果（可裁剪视频）', (tester) async {
+    await renderPage(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          padding: defaultTheme.tokens.metrics.pagePadding,
+          child: MediaResultCard(
+            plan: _clipPlan,
+            audioExtraction: true,
+            selected: const {0, 1},
+            coverSelected: false,
+            submitted: false,
+            clipSupported: true,
+            onClip: () {},
+            onToggle: (_, _) {},
+            onCoverChanged: (_) {},
+            onSelectAllImages: (_, _) {},
+            onToggleAll: (_) {},
+            onDownload: () {},
+            onOpenTasks: () {},
+            onDownloadCover: (_) {},
+          ),
+        ),
+      ),
+    );
+    await expectLater(
+      find.byType(MediaResultCard),
+      matchesGoldenFile('goldens/media_result_clip.png'),
+    );
+  });
+
+  testWidgets('只下载其中一段弹窗', (tester) async {
+    await renderPage(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) => PixelButton(
+            label: '打开片段',
+            onTap: () {
+              showMediaClipDialog(
+                context,
+                durationMs: 137000,
+                media: const [
+                  MediaAsset(
+                    index: 0,
+                    role: MediaAssetRole.video,
+                    label: '1080P',
+                    fileName: '示例.mp4',
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开片段'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(Dialog),
+      matchesGoldenFile('goldens/media_clip_dialog.png'),
     );
   });
 
@@ -429,6 +496,37 @@ void main() {
   });
 }
 
+const _clipPlan = MediaPlan(
+  platform: 'bilibili',
+  kind: MediaPlanKind.video,
+  title: '示例视频作品',
+  format: 'progressive',
+  requiresMerge: false,
+  authRequired: false,
+  notices: [],
+  cover: 'https://i0.hdslb.com/cover.jpg',
+  durationMs: 137000,
+  author: '示例作者',
+  assets: [
+    MediaAsset(
+      index: 0,
+      role: MediaAssetRole.video,
+      label: '1080p',
+      fileName: '示例视频作品.mp4',
+      url: 'https://cdn.example.com/video.mp4',
+      size: 18 * 1024 * 1024,
+    ),
+    MediaAsset(
+      index: 1,
+      role: MediaAssetRole.audio,
+      label: '音频（AAC）',
+      fileName: '示例视频作品_音频.m4a',
+      url: 'https://cdn.example.com/audio.m4a',
+      size: 2 * 1024 * 1024,
+    ),
+  ],
+);
+
 const _samplePlan = MediaPlan(
   platform: 'bilibili',
   kind: MediaPlanKind.video,
@@ -574,6 +672,9 @@ const _imagesPlan = MediaPlan(
 class _NoopRunner implements MediaTaskRunner {
   @override
   bool get supportsAudioExtraction => true;
+
+  @override
+  bool get supportsClip => true;
 
   @override
   Future<void> run(

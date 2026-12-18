@@ -12,6 +12,7 @@ import '../../capabilities/vault/vault.dart';
 import '../../core/media/plan.dart';
 import '../../ui/ui.dart';
 import 'history_storage.dart';
+import 'media_clip_dialog.dart';
 import 'media_format.dart';
 import 'media_result_card.dart';
 import 'media_result_skeleton.dart';
@@ -195,6 +196,32 @@ class _MediaPageState extends State<MediaPage> {
       return;
     }
     _tasks.submit(plan, _selected, cover: _coverSelected);
+    setState(() => _submitted = true);
+  }
+
+  Future<void> _openClip() async {
+    final plan = _session.plan;
+    if (plan == null || _browserMode || !_tasks.runner.supportsClip) return;
+    final media =
+        selectableAssets(
+              plan,
+              audioExtraction: _tasks.runner.supportsAudioExtraction,
+            )
+            .where(
+              (asset) =>
+                  (asset.role == MediaAssetRole.video ||
+                      asset.role == MediaAssetRole.audio) &&
+                  _selected.contains(asset.index),
+            )
+            .toList(growable: false);
+    if (media.isEmpty) return;
+    final clip = await showMediaClipDialog(
+      context,
+      durationMs: plan.durationMs,
+      media: media,
+    );
+    if (clip == null || !mounted || !identical(_session.plan, plan)) return;
+    _tasks.submit(plan, _selected, cover: _coverSelected, clip: clip);
     setState(() => _submitted = true);
   }
 
@@ -491,9 +518,11 @@ class _MediaPageState extends State<MediaPage> {
                 _tasks.runner.supportsAudioExtraction,
               ),
               onDownload: _download,
+              onClip: _openClip,
               onOpenTasks: _openTasks,
               onDownloadCover: (_) => _downloadCover(),
               browserDownloads: _browserMode,
+              clipSupported: !_browserMode && _tasks.runner.supportsClip,
               busy: _browserBusy,
             ),
           ),

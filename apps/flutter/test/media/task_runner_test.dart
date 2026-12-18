@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:chengyu_app/capabilities/clip/clip.dart';
 import 'package:chengyu_app/capabilities/download/download_types.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/merge/merge.dart';
+import 'package:chengyu_app/core/media/clip.dart';
 import 'package:chengyu_app/core/media/failure.dart';
 import 'package:chengyu_app/core/media/plan.dart';
 import 'package:chengyu_app/features/media/task.dart';
@@ -504,6 +506,137 @@ void main() {
     expect(task.files, hasLength(3));
     expect(task.warnings.single, contains('保存到同名文件夹失败'));
   });
+
+  test('片段任务直接通过本地代理裁剪，不下载完整视频', () async {
+    final files = _FakeFiles();
+    final downloader = _FakeDownloader();
+    final merger = _FakeMerger()
+      ..onTrim = ((_, output) => files.fileSizes[output] = 420);
+    final proxy = _FakeClipProxy();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: files,
+      merger: merger,
+      clipProxy: proxy,
+    );
+    final task = MediaTask(
+      id: 'clip-1',
+      plan: _plan(),
+      selectedIndices: const {0},
+      createdAt: DateTime.now(),
+      clip: const MediaClip(startMs: 1000, endMs: 5000),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(proxy.sources.single.url, 'https://cdn/video.mp4');
+    expect(downloader.requests, isEmpty);
+    final trim = merger.trims.single;
+    expect(trim.input, proxy.sessionUri.toString());
+    expect(trim.startMs, 1000);
+    expect(trim.endMs, 5000);
+    expect(task.files, ['Download/video_片段_0m01s-0m05s.mp4']);
+    expect(task.completedIndices, {0});
+    expect(task.progress, 1);
+    expect(proxy.closed, 1);
+  });
+
+  test('本地代理不可用时回退为完整下载后裁剪并提示', () async {
+    final files = _FakeFiles();
+    final downloader = _FakeDownloader();
+    final proxy = _FakeClipProxy(failOpen: true);
+    final merger = _FakeMerger()
+      ..onTrim = ((_, output) => files.fileSizes[output] = 500);
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: files,
+      merger: merger,
+      clipProxy: proxy,
+    );
+    final task = MediaTask(
+      id: 'clip-fallback',
+      plan: _plan(),
+      selectedIndices: const {0},
+      createdAt: DateTime.now(),
+      clip: const MediaClip(startMs: 1000, endMs: 5000),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(proxy.sources, hasLength(1));
+    expect(downloader.requests, hasLength(1));
+    final rawPath = downloader.requests.single.targetPath;
+    expect(rawPath, endsWith('0-video.mp4.full'));
+    expect(merger.trims.single.input, rawPath);
+    expect(merger.trims.single.startMs, 1000);
+    expect(files.deleted, contains(rawPath));
+    expect(task.files, ['Download/video_片段_0m01s-0m05s.mp4']);
+    expect(task.warnings.any((item) => item.contains('完整下载后裁剪')), isTrue);
+  });
+
+  test('DASH 视频、音频与抽轨使用同一片段范围', () async {
+    final files = _FakeFiles();
+    final merger = _FakeMerger()
+      ..onTrim = ((_, output) => files.fileSizes[output] = 500);
+    final proxy = _FakeClipProxy();
+    final runner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: files,
+      merger: merger,
+      clipProxy: proxy,
+    );
+    const clip = MediaClip(startMs: 1000, endMs: 3000);
+    final dashTask = MediaTask(
+      id: 'clip-dash',
+      plan: _mergePlan(),
+      selectedIndices: const {0, 1},
+      createdAt: DateTime.now(),
+      clip: clip,
+    );
+    await runner.run(dashTask, cancel: dashTask.cancel, onUpdate: () {});
+    expect(proxy.sources.map((item) => item.url), [
+      'https://cdn/video.m4s',
+      'https://cdn/audio.m4s',
+    ]);
+    expect(merger.trims, hasLength(2));
+    expect(merger.trims.every((item) => item.startMs == 1000), isTrue);
+    expect(merger.trims.every((item) => item.endMs == 3000), isTrue);
+    expect(merger.merges, hasLength(1));
+    expect(dashTask.files, [
+      'Download/video_片段_0m01s-0m03s.mp4',
+      'Download/audio_片段_0m01s-0m03s.m4a',
+    ]);
+
+    final extractFiles = _FakeFiles();
+    final extractMerger = _FakeMerger()
+      ..onTrim = ((_, output) => extractFiles.fileSizes[output] = 500);
+    final extractProxy = _FakeClipProxy();
+    final extractRunner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: extractFiles,
+      merger: extractMerger,
+      clipProxy: extractProxy,
+    );
+    final extractTask = MediaTask(
+      id: 'clip-extract',
+      plan: _plan(),
+      selectedIndices: const {0, 3},
+      createdAt: DateTime.now(),
+      clip: clip,
+    );
+    await extractRunner.run(
+      extractTask,
+      cancel: extractTask.cancel,
+      onUpdate: () {},
+    );
+    expect(extractProxy.sources, hasLength(1));
+    expect(extractMerger.trims, hasLength(1));
+    expect(extractMerger.extracts, hasLength(1));
+    expect(extractTask.files, [
+      'Download/video_片段_0m01s-0m03s.mp4',
+      'Download/audio_片段_0m01s-0m03s.m4a',
+    ]);
+  });
 }
 
 MediaTask _task({required Set<int> selected, bool cover = false}) {
@@ -658,6 +791,7 @@ class _FakeMerger implements MediaMerger {
   final List<String> extracts = [];
   final List<String> merges = [];
   void Function()? onMerge;
+  void Function(String input, String output)? onTrim;
 
   @override
   Future<void> extractAudio({
@@ -676,8 +810,54 @@ class _FakeMerger implements MediaMerger {
     merges.add(output);
   }
 
+  final List<({String input, String output, int startMs, int endMs})> trims =
+      [];
+  bool failTrim = false;
+
+  @override
+  Future<void> trim({
+    required String input,
+    required String output,
+    required int startMs,
+    required int endMs,
+  }) async {
+    if (failTrim) throw const MergeFailure('FFMPEG_FAILED', 'trim boom');
+    trims.add((input: input, output: output, startMs: startMs, endMs: endMs));
+    onTrim?.call(input, output);
+  }
+
   @override
   Future<String> version() async => 'ffmpeg version test';
+}
+
+class _FakeClipProxy implements ClipRangeProxy {
+  _FakeClipProxy({this.failOpen = false});
+
+  final bool failOpen;
+  final List<ClipSource> sources = [];
+  final Uri sessionUri = Uri.parse(
+    'http://127.0.0.1:43000/clip/fake-token/input.mp4',
+  );
+  int closed = 0;
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<ClipProxySession> open({
+    required ClipSource source,
+    required CancelToken cancel,
+    required void Function(int bytes) onBytes,
+  }) async {
+    sources.add(source);
+    if (failOpen) throw const ClipProxyUnsupported('不支持 Range');
+    onBytes(100);
+    return ClipProxySession(
+      url: sessionUri,
+      totalBytes: 1000,
+      close: () async => closed += 1,
+    );
+  }
 }
 
 class _FakeFiles implements AppFiles, DownloadStorage, FolderDownloadStorage {

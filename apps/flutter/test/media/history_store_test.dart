@@ -173,6 +173,9 @@ class _NoopRunner implements MediaTaskRunner {
   bool get supportsAudioExtraction => true;
 
   @override
+  bool get supportsClip => true;
+
+  @override
   Future<void> run(
     MediaTask task, {
     required CancelToken cancel,

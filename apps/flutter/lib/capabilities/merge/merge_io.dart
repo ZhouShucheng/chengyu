@@ -63,6 +63,43 @@ class IoMediaMerger implements MediaMerger {
       ]);
 
   @override
+  Future<void> trim({
+    required String input,
+    required String output,
+    required int startMs,
+    required int endMs,
+  }) {
+    final start = (startMs / 1000).toStringAsFixed(3);
+    final duration = ((endMs - startMs) / 1000).toStringAsFixed(3);
+    final remote = input.startsWith('http://') || input.startsWith('https://');
+    return _run([
+      '-y',
+      // 回环代理按小块提供 Range；缩小 TCP 接收缓冲，避免 ffmpeg 把
+      // 「短距离 seek」当成顺序读并丢弃前面的字节。
+      if (remote) ...['-recv_buffer_size', '65536'],
+      '-ss',
+      start,
+      '-i',
+      input,
+      '-t',
+      duration,
+      '-map',
+      '0:v:0?',
+      '-map',
+      '0:a:0?',
+      '-sn',
+      '-dn',
+      '-c',
+      'copy',
+      '-avoid_negative_ts',
+      'make_zero',
+      '-movflags',
+      '+faststart',
+      output,
+    ]);
+  }
+
+  @override
   Future<String> version() async {
     final result = await _invoke(const ['-version']);
     final code = (result['code'] as num?)?.toInt() ?? -1;

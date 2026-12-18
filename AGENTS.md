@@ -17,7 +17,7 @@
 ## 跨目录规则
 
 - **客户端边界**：新功能一律做在 `apps/flutter`（Android / iOS / Web 都在这里）；旧 Vue Web 已移除，不恢复第二套 Vue 页面。
-- **语言与平台能力（Flutter）**：共享层优先 Dart；平台 API / 系统集成 / 原生 SDK / 性能敏感边界按需用原生语言（Android Kotlin / Java，iOS Swift / ObjC），通过成熟插件或 `lib/capabilities/` 抽象接入；不要为「纯 Dart」重复造平台能力。详细决策见 [`apps/flutter/AGENTS.md`](apps/flutter/AGENTS.md)。
+- **语言与平台能力（Flutter）**：**代码优先用 Dart 写，尽量用一套共享 Dart 代码覆盖 Android / iOS / Web 的通用能力；确实无法用 Dart 实现时才用其他语言**（Android Kotlin / Java，iOS Swift / ObjC）。平台 API / 系统集成 / 原生 SDK / 性能敏感边界通过成熟插件或 `lib/capabilities/` 抽象接入；不要为「纯 Dart」重复造平台能力，也不要把原生代码散落到页面。详细决策见 [`apps/flutter/AGENTS.md`](apps/flutter/AGENTS.md)。
 - **客户端禁止 WebView / 本地 JS 引擎**：Flutter Android / iOS 解析走设备本地 Dart 解析器（`lib/capabilities/parse/src/`）；Flutter Web 走同源 `/api/direct`，不加载本地解析器。解析语义与服务端 TypeScript 适配器保持一致，平台改版时两侧同步修改并跑固定样本。
 - **媒体字节不中转**：服务端 / 云端只返回 JSON / `MediaPlan` / 直链，媒体由设备直连平台 CDN；仅本机 / 云端 Node 的完整下载模式（`/api/resolve`）会在服务端落盘。
 - **接口契约同步**：改 `MediaPlan` / 接口必须一起改 `packages/contract` schema、`packages/media-core/src/types.ts`、服务端 `src/plan.ts`、`apps/services/media-resolver/docs/api.md`、Dart `lib/core/media/plan.dart`；影响 `/api/direct` 时再同步 `apps/flutter/lib/capabilities/parse/direct_plan.dart`。

@@ -182,7 +182,7 @@ void main() {
     );
     expect(find.textContaining('将打开链接'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(PixelButton, '开始下载'));
+    await tester.tap(find.widgetWithText(PixelButton, '下载'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 

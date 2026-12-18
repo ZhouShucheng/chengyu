@@ -76,6 +76,7 @@ class FfmpegChannel(private val activity: Activity) : MethodChannel.MethodCallHa
                 }
                 continue
             }
+            if (LoopbackClipUrl.matches(arg)) continue
             if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(arg)) {
                 throw SecurityException("不允许的协议")
             }
@@ -118,6 +119,11 @@ class FfmpegChannel(private val activity: Activity) : MethodChannel.MethodCallHa
 
     companion object {
         const val CHANNEL = "chengyu/ffmpeg"
+
+        /** 只允许 Dart 本地 Range 代理的一次性回环地址。 */
+        private val LoopbackClipUrl = Regex(
+            "^http://127\\.0\\.0\\.1:[0-9]{1,5}/clip/[a-f0-9]{32}/input\\.[a-z0-9]{1,8}$",
+        )
 
         const val METHOD_RUN = "run"
         const val ARG_ARGS = "args"

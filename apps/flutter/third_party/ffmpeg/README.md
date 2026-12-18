@@ -12,16 +12,17 @@ App 里所有与 ffmpeg 相关的东西都收在这个目录：**版本、裁剪
 
 见 `configure.args`。核心是：
 
-| 能力                    | 是否保留 | 说明                                       |
-| ----------------------- | -------- | ------------------------------------------ |
-| 合流（视频轨 + 音频轨） | ✅       | `-c copy`                                  |
-| 抽音频（无损）          | ✅       | `-vn -c:a copy` → m4a                      |
-| 分段拼接                | ✅       | `concat` 解复用器                          |
-| 编码 / 转码             | ✅       | 默认组件保留，后续多媒体功能可直接用       |
-| 滤镜 / 缩放             | ✅       | 默认组件保留                               |
-| 网络协议                | ❌       | 媒体先由 Dart 下载到本地                   |
-| ffprobe                 | ❌       | 分辨率 / 时长改用 `MediaMetadataRetriever` |
-| 封面抽帧                | ✅       | 后续可用 `-frames:v 1`；当前优先平台封面   |
+| 能力                    | 是否保留 | 说明                                                                |
+| ----------------------- | -------- | ------------------------------------------------------------------- |
+| 合流（视频轨 + 音频轨） | ✅       | `-c copy`                                                           |
+| 抽音频（无损）          | ✅       | `-vn -c:a copy` → m4a                                               |
+| 分段拼接                | ✅       | `concat` 解复用器                                                   |
+| 分段裁剪                | ✅       | `-ss` + `-t` + `-c copy`，无损复制                                  |
+| 编码 / 转码             | ✅       | 默认组件保留，后续多媒体功能可直接用                                |
+| 滤镜 / 缩放             | ✅       | 默认组件保留                                                        |
+| 网络协议                | ⚠️       | 仅本机回环 HTTP，供 Dart Range 代理读取片段；无 TLS、不直连外部地址 |
+| ffprobe                 | ❌       | 分辨率 / 时长改用 `MediaMetadataRetriever`                          |
+| 封面抽帧                | ✅       | 后续可用 `-frames:v 1`；当前优先平台封面                            |
 
 实测（FFmpeg 7.1.1 + NDK 26.1）：arm64-v8a `libffmpeg.so` **14 MB**（未压缩）；release APK **arm64 17.0 MB / armv7 15.6 MB**。原生库用 `useLegacyPackaging` 压缩进 APK，安装时解压到 `nativeLibraryDir`。
 
@@ -56,7 +57,8 @@ apps/flutter/third_party/ffmpeg/build.sh arm64-v8a armeabi-v7a
 - 产物命名为 `libffmpeg.so`，放在 `jniLibs/<abi>/`
 - Android 不能从应用数据目录执行二进制；从 `applicationInfo.nativeLibraryDir` 直接 exec（API 29+ 允许）
 - 命令由原生层拼装并执行，**不接收任意用户输入作为参数**
-- 只处理 `filesDir` 下的临时文件
+- 只处理 `filesDir` / 下载目录下的临时文件；网络输入只放行 Dart 本地回环 Range 代理地址（`http://127.0.0.1:<port>/clip/<token>/input.<ext>`），不允许直连外部域名
+- `MediaMerger.trim` 对回环 HTTP 输入传 `-recv_buffer_size 65536`，避免 ffmpeg 将片段前的短 seek 当作顺序读取；该选项只对 HTTP 协议输入生效，本地文件裁剪不传
 
 ## 许可
 

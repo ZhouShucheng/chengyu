@@ -217,6 +217,7 @@ class AppIcons {
   ThemeIcon get chevronRight => _icon('chevron_right', Icons.chevron_right);
   ThemeIcon get close => _icon('close', Icons.close);
   ThemeIcon get contentPaste => _icon('content_paste', Icons.content_paste);
+  ThemeIcon get cut => _icon('cut', Icons.content_cut);
   ThemeIcon get createFolder =>
       _icon('create_new_folder_outlined', Icons.create_new_folder_outlined);
   ThemeIcon get darkMode =>

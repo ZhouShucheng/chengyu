@@ -1,6 +1,6 @@
 # Flutter 执行计划
 
-> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出（文件多选与 Android HTML 分享导入）/ 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`；文字五级层级见 `typography.md`）、主题四层能力（系统层 / 资源层 / 动效层 / 细粒度层：Material 明暗与系统栏、字体 / 背景 / 预览 / 图标（位图与 SVG）、motion、backgroundMotion、metrics / radii / icons / extends）、主题色预设（只读「主题默认」主题内置配色 + 三套强调色与字体色组合内置预设（暖霞 / 青岚 / 暮紫）+ 自定义全局预设、旧版本地覆盖自动迁移、按主题绑定、草稿编辑实时预览、HSV 取色、自动派生与对比度保护、导出保持作者原色）、可插拔 UI 动画配方（`motionEffects`：26 个事件全部接入、事件驱动类型与效果白名单、效果库含撕开 / 粉碎 / 溶解 / 抖动 / 进度填充 / 小人跑 / 分段填充 / 按压 / 压扁 / 下沉 / 抬起 / 倾斜 / 上浮 / 星点 / 雨滴 / 光点 / 回弹、档位与白名单参数、步进帧数、动画开关（跟随系统 / 开启 / 关闭）、两个通用内置预设（轻简 / 灵动）、首个虚拟预设「主题默认」、一预设一文件的自定义预设与五套主题内置动画、特殊位置动画库（统一「应用位置」列表：默认卡片打开 / 单卡覆盖 / 三横线侧边栏 / 解析中卡片 / 按钮按下，卡片打开包含卡片按下动作与页面进入、解析中卡片内置呼吸（整卡明暗 + 边框流光）/ 边框流光 / 流光扫过 / 扫描线循环成品，各两套以上内置拼装、新建拼装复制调参与白名单效果拼装、主题 / 预设持久化），见 `motion.md`）、解析页解析中轮廓卡持续循环动画、Dart 解析器（五平台移植，无本地 JS 运行时）、下载并发与下载目录设置、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步 / 删除账号与级联清理、设置页全量。Phase 7 Web 核心能力已实现（同源 `/api/direct`、浏览器虚拟文件、BrowserDownloader、同源 Cookie 账号同步、自定义 PWA Service Worker / 部署工作流）。剩余：真机回归、iOS Phase 6、Web 真机（Android Chrome / iOS Safari）实测；解析后端保留在同仓 `apps/services/media-resolver`，按目录、构建与部署隔离。
+> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出（文件多选与 Android HTML 分享导入）/ 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`；文字五级层级见 `typography.md`）、主题四层能力（系统层 / 资源层 / 动效层 / 细粒度层：Material 明暗与系统栏、字体 / 背景 / 预览 / 图标（位图与 SVG）、motion、backgroundMotion、metrics / radii / icons / extends）、主题色预设（只读「主题默认」主题内置配色 + 三套强调色与字体色组合内置预设（暖霞 / 青岚 / 暮紫）+ 自定义全局预设、旧版本地覆盖自动迁移、按主题绑定、草稿编辑实时预览、HSV 取色、自动派生与对比度保护、导出保持作者原色）、可插拔 UI 动画配方（`motionEffects`：26 个事件全部接入、事件驱动类型与效果白名单、效果库含撕开 / 粉碎 / 溶解 / 抖动 / 进度填充 / 小人跑 / 分段填充 / 按压 / 压扁 / 下沉 / 抬起 / 倾斜 / 上浮 / 星点 / 雨滴 / 光点 / 回弹、档位与白名单参数、步进帧数、动画开关（跟随系统 / 开启 / 关闭）、两个通用内置预设（轻简 / 灵动）、首个虚拟预设「主题默认」、一预设一文件的自定义预设与五套主题内置动画、特殊位置动画库（统一「应用位置」列表：默认卡片打开 / 单卡覆盖 / 三横线侧边栏 / 解析中卡片 / 按钮按下，卡片打开包含卡片按下动作与页面进入、解析中卡片内置呼吸（整卡明暗 + 边框流光）/ 边框流光 / 流光扫过 / 扫描线循环成品，各两套以上内置拼装、新建拼装复制调参与白名单效果拼装、主题 / 预设持久化），见 `motion.md`）、解析页解析中轮廓卡持续循环动画、Dart 解析器（五平台移植，无本地 JS 运行时）、下载并发与下载目录设置、只下载其中一段（视频 / 音频片段：Dart 本机 Range 代理按需读取 + ffmpeg 无损复制；不支持 Range 回退完整下载后裁剪；Web 隐藏入口）、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步 / 删除账号与级联清理、设置页全量。Phase 7 Web 核心能力已实现（同源 `/api/direct`、浏览器虚拟文件、BrowserDownloader、同源 Cookie 账号同步、自定义 PWA Service Worker / 部署工作流）。剩余：真机回归、iOS Phase 6、Web 真机（Android Chrome / iOS Safari）实测；解析后端保留在同仓 `apps/services/media-resolver`，按目录、构建与部署隔离。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标
@@ -70,7 +70,7 @@
 2. 进行中 / 已暂停任务落盘到 `<support>/tasks.json`，重启后转暂停、可继续；启动时清理孤立任务目录；分块下载保留 `.tmp`，暂停后从断点继续
    2.1 下载并发可调（默认 2，范围 1–4），ffmpeg 步骤串行
 3. 解析设置：画质上限、文件名模板、平台 Cookie（Keystore）、第三方兜底；设置页与解析页共享
-4. 下载项选择与同名文件夹、封面命名、抽轨、合流的单元测试与 golden
+4. 下载项选择与同名文件夹、封面命名、抽轨、合流、只下载其中一段（结果卡剪刀 + 时间范围弹窗；视频 / 音频片段按需 Range 读取并 `-c copy` 无损裁剪，失败回退完整下载后裁剪；片段名后缀 / 任务持久化 / 任务卡范围；Web 隐藏入口）、单元测试与 golden
 5. 固定签名 APK，可覆盖安装
 
 **Phase 2 剩余**：五个平台真实链接的真机回归（含配置 `SESSDATA` 的 B 站 DASH、百度视频 / 图文、微博视频 / 图文）。
@@ -120,7 +120,7 @@
 ### Phase 6 · iOS（2–3 周，需 macOS runner）
 
 - 复用同一份 Dart 解析器与 `ParseHost` / `ParseTransport`，不需要 JS 运行时或桥
-- `MediaMerger` 的 AVFoundation 实现（合流 / 抽轨 / 封面）
+- `MediaMerger` 的 AVFoundation 实现（合流 / 抽轨 / 片段裁剪 `trim` / 封面）；分段下载的 Dart 代理、模型、任务编排与弹窗直接复用 Android 实现
 - 后台下载（URLSession）、通知、Keychain
 - TestFlight 内测
 
@@ -131,7 +131,7 @@
 - 以 Android Flutter 页面、交互与主题为唯一基准构建 Flutter Web；平台差异全部收在 `lib/capabilities/` 条件导出实现
 - 解析：`DirectApiParseEngine` 调同源 `/api/direct`，`direct_plan.dart` 映射为 `MediaPlan`，带同源 Cookie；不加载本地 Dart 解析器、不使用 WebView / 本地 JS 引擎
 - 持久化：`WebAppFiles` 把 `/app/...` 映射到 OPFS → IndexedDB → 会话内存，承载设置、书签 / 回收站、JSON 草稿、主题包与资源、任务与 JSON 历史
-- 下载：`BrowserDownloader` 直接保存（可跨域 `fetchUrl` 且 ≤64 MB 用 Blob + `<a download>`；大文件 / 只有 `url` 新标签 `noreferrer` 打开；抖音 play 地址走同源 `/api/edge-redirect`；多图可打包 ZIP）；Web 隐藏后台任务入口，结果卡标注「将打开链接」与不可保存原因，保存时禁用按钮；设置页隐藏并发与下载目录并说明直接保存；没有合流 / 抽轨 / 通知 / 断点续传
+- 下载：`BrowserDownloader` 直接保存（可跨域 `fetchUrl` 且 ≤64 MB 用 Blob + `<a download>`；大文件 / 只有 `url` 新标签 `noreferrer` 打开；抖音 play 地址走同源 `/api/edge-redirect`；多图可打包 ZIP）；Web 隐藏后台任务入口，结果卡标注「将打开链接」与不可保存原因，保存时禁用按钮；分段下载在 Web 隐藏剪刀（不引入 ffmpeg.wasm）；设置页隐藏并发与下载目录并说明直接保存；没有合流 / 抽轨 / 通知 / 断点续传
 - 账号：`CookieSyncApi` 使用同源 HttpOnly Cookie，`AccountStore` 支持 Cookie 会话恢复不落盘 Token，登录框在 Cookie 平台隐藏服务地址；平台 Cookie / 第三方录入隐藏，Cookie 同步仅保留 App
 - PWA：自定义 `web/sw.js`（首次安装即预缓存入口、`main.dart.js`、本地 CanvasKit 与字体等离线关键资源；入口网络优先、静态 SWR、旧缓存清理）+ `web/flutter_bootstrap.js`（不注册 Flutter 已废弃的默认 SW，沿用旧 `/sw.js` 路径）+ `web/index.html` / `manifest.json` / `_headers` / `_worker.js`；构建用 `--no-web-resources-cdn` 本地携带 CanvasKit
 - 部署：`.github/workflows/deploy-web.yml` 构建 Flutter Web 并首次自动创建 Cloudflare Pages 项目 `chengyu` 后部署；CI 构建使用本地 CanvasKit 并报告体积
