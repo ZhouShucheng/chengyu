@@ -6,10 +6,6 @@ dist
 **/dist
 apps/services/data
 apps/services/.tools
-apps/android/build
-apps/android/app/src/main/assets
-apps/android/app/src/main/jniLibs
-apps/android/cpp
-apps/ios
+apps/flutter
 *.log
 *.tsbuildinfo

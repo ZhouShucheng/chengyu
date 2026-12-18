@@ -44,8 +44,3 @@
 ## 已移除的旧实现
 
 旧 Vue Web（`apps/web`）与仅由它使用的 `packages/core` 已移除，源码保留在 `backup/2026-12-18-pre-vue-removal` 分支与 Git 历史中；旧 Android 客户端备份在 `backup/2026-12-11`。
-
-## 归档占位：iOS
-
-- [`apps/ios/AGENTS.md`](../apps/ios/AGENTS.md)：归档说明与 Flutter iOS 计划入口
-- [`apps/ios/README.md`](../apps/ios/README.md)：归档占位说明

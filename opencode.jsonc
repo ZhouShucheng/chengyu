@@ -2,7 +2,6 @@
   "$schema": "https://opencode.ai/config.json",
   "instructions": [
     "apps/flutter/AGENTS.md",
-    "apps/ios/AGENTS.md",
     "packages/AGENTS.md",
     "apps/services/AGENTS.md",
     "apps/services/media-resolver/AGENTS.md"

@@ -8,7 +8,6 @@
 | --------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `apps/flutter`  | 现役客户端：Flutter 3.50.3，Android 优先，随后 iOS / Web            | [`apps/flutter/AGENTS.md`](apps/flutter/AGENTS.md)、[`apps/flutter/README.md`](apps/flutter/README.md)                     |
 | `apps/services` | 解析服务集合；当前 `media-resolver`（Node / TypeScript，端口 8787） | [`apps/services/AGENTS.md`](apps/services/AGENTS.md)、[`media-resolver/AGENTS.md`](apps/services/media-resolver/AGENTS.md) |
-| `apps/ios`      | 归档占位，不在这里开发；iOS 由 Flutter Phase 6 交付                 | [`apps/ios/AGENTS.md`](apps/ios/AGENTS.md)                                                                                 |
 | `packages`      | 共享契约与类型：`contract` / `media-core`                           | [`packages/AGENTS.md`](packages/AGENTS.md)                                                                                 |
 | `docs`          | 文档索引、长期路线图、账号与同步等跨目录专题                        | [`docs/README.md`](docs/README.md)                                                                                         |
 
@@ -17,7 +16,7 @@
 
 ## 跨目录规则
 
-- **客户端边界**：新功能一律做在 `apps/flutter`；旧 Vue Web 已移除，不恢复第二套 Vue 页面；`apps/ios` 只保留归档说明。
+- **客户端边界**：新功能一律做在 `apps/flutter`（Android / iOS / Web 都在这里）；旧 Vue Web 已移除，不恢复第二套 Vue 页面。
 - **语言与平台能力（Flutter）**：共享层优先 Dart；平台 API / 系统集成 / 原生 SDK / 性能敏感边界按需用原生语言（Android Kotlin / Java，iOS Swift / ObjC），通过成熟插件或 `lib/capabilities/` 抽象接入；不要为「纯 Dart」重复造平台能力。详细决策见 [`apps/flutter/AGENTS.md`](apps/flutter/AGENTS.md)。
 - **客户端禁止 WebView / 本地 JS 引擎**：Flutter Android / iOS 解析走设备本地 Dart 解析器（`lib/capabilities/parse/src/`）；Flutter Web 走同源 `/api/direct`，不加载本地解析器。解析语义与服务端 TypeScript 适配器保持一致，平台改版时两侧同步修改并跑固定样本。
 - **媒体字节不中转**：服务端 / 云端只返回 JSON / `MediaPlan` / 直链，媒体由设备直连平台 CDN；仅本机 / 云端 Node 的完整下载模式（`/api/resolve`）会在服务端落盘。
