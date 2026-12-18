@@ -756,6 +756,19 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 对外显示名统一为「成屿」：`MaterialApp.title`、Android launcher / 分享目标 `android:label`、iOS `CFBundleDisplayName`、Web `<title>` / `apple-mobile-web-app-title` / PWA manifest 的 `name` 与 `short_name`，以及主题 AI 提示词和 JSON 示例中的应用名；pubspec / Web 描述同步更新
 - 默认下载目录改为拼音 `chengyu`（Android 为 `Download/chengyu/`，iOS 计划为 `「文件」App/chengyu/`）；`media-settings.json` 中旧默认 `工具箱` 在读取时自动迁移到新默认，用户已选自定义目录、任务已记录的目录与旧 `Download/工具箱/` 中已下载文件均不移动 / 不改写；旧 `.toolbox` 临时目录兼容清理保留
 - 内部标识保持不变：Dart 包名 `toolbox_app`、applicationId `com.mytoolbox.toolbox_app`、原生通道 `toolbox/*`、数据库 `toolbox.db`、主题格式标识 `toolbox-theme`、`.toolbox` 临时目录与既有签名，确保覆盖安装与数据连续
-- 本轮不更换桌面图标；同步更新测试与 Flutter 文档
+- 本轮不更换桌面图标（后续图标设计见 ADR-0050）；同步更新测试与 Flutter 文档
 
 **后果**：桌面与系统分享入口显示新名字「成屿」，默认下载路径变为纯英文 `Download/chengyu/`；旧安装可直接覆盖升级，旧设置与旧下载不丢失，后续改名只需要改显示层与文案。
+
+## ADR-0050 应用图标改为「小岛播放键」
+
+**背景**：应用改名为「成屿」后仍使用 Flutter 模板默认图标，既不能体现「屿」，也不体现影音与多工具收纳能力；需要一套统一的品牌图标并覆盖各平台启动器与 PWA。
+
+**决定**：
+
+- 主图标采用「小岛播放键」：深海蓝绿径向渐变底（`#1D5E67 → #082228`），奶油色层叠台地与浅沙色阶梯岛体（带克制的切角 / 像素阶梯），岛心珊瑚橙圆角播放三角，右上珊瑚色圆日兼硬币意象，底部两道浅青海浪线（`#54B9B1` / `#2F8587`）；不放文字或更多功能小图标，图标为固定品牌视觉，不随主题切换
+- Android：替换各密度 `ic_launcher.png`，新增 `mipmap-anydpi-v26/ic_launcher.xml`（背景、前景、单色）及对应密度的 `ic_launcher_background` / `ic_launcher_foreground` / `ic_launcher_monochrome`；前景与单色内容按 108dp 画布中央 72dp 可视区留安全边距，单色层保留岛屿、海浪、圆日并以透明镂空播放三角
+- iOS：替换 `AppIcon.appiconset` 全部尺寸，不透明无 alpha；Web / PWA：替换 favicon、192 / 512 普通与 maskable 图标，`manifest.json` 的默认蓝色 `theme_color` / `background_color` 改为品牌海色 `#0E3A42` / `#0A2930`
+- 不改包名、签名、显示名、下载目录与业务代码；同步更新文档；预览图交付到 `Download/OpenCode/`
+
+**后果**：桌面、系统分享选择器与 PWA 安装入口都显示统一的「成屿」品牌图标；小尺寸下仍能辨认小岛、播放三角与海浪，Android 13+ 支持单色主题图标。
