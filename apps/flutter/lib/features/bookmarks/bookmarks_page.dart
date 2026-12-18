@@ -22,8 +22,10 @@ class BookmarksPage extends StatefulWidget {
 
 class _BookmarksPageState extends State<BookmarksPage> {
   final GlobalKey _headerKey = GlobalKey();
+  final GlobalKey _moreAnchorKey = GlobalKey();
   final GlobalKey _manageRowKey = GlobalKey();
   final Map<String, GlobalKey> _rowKeys = {};
+  final Map<String, GlobalKey> _actionAnchorKeys = {};
   late final AppFiles _files;
   final _search = TextEditingController();
   String _folderId = 'root';
@@ -64,6 +66,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 
   GlobalKey _rowKey(String id) => _rowKeys.putIfAbsent(id, GlobalKey.new);
+
+  GlobalKey _actionAnchorKey(String id) =>
+      _actionAnchorKeys.putIfAbsent(id, GlobalKey.new);
 
   void _onStoreChanged() {
     if (!mounted) return;
@@ -553,6 +558,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
               PixelHeaderAction(
                 icon: context.tokens.icons.moreHorizontal,
                 label: '更多',
+                anchorKey: _moreAnchorKey,
                 onTap: _showMore,
               ),
             ],
@@ -843,42 +849,47 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 
   Widget _menuButton(BookmarkNode node) {
-    return PixelIconButton(
-      icon: context.tokens.icons.more,
-      label: '更多操作',
-      accent: false,
-      flat: true,
-      onTap: () => _showActions(node),
+    return KeyedSubtree(
+      key: _actionAnchorKey(node.id),
+      child: PixelIconButton(
+        icon: context.tokens.icons.more,
+        label: '更多操作',
+        accent: false,
+        flat: true,
+        onTap: () => _showActions(node),
+      ),
     );
   }
 
   Future<void> _showActions(BookmarkNode node) async {
-    final action = await showPixelActionSheet<String>(
+    final action = await showPixelPopoverMenu<String>(
       context: context,
+      anchorKey: _actionAnchorKey(node.id),
+      barrierLabel: '更多操作',
       actions: [
         if (node is BookmarkFolder)
-          PixelSheetAction(
+          PixelPopoverAction(
             icon: context.tokens.icons.folderOpen,
             label: '打开',
             value: 'open',
           ),
         if (node is BookmarkLink)
-          PixelSheetAction(
+          PixelPopoverAction(
             icon: context.tokens.icons.link,
             label: '复制链接',
             value: 'copy',
           ),
-        PixelSheetAction(
+        PixelPopoverAction(
           icon: context.tokens.icons.edit,
           label: '重命名',
           value: 'rename',
         ),
-        PixelSheetAction(
+        PixelPopoverAction(
           icon: context.tokens.icons.move,
           label: '移动到…',
           value: 'move',
         ),
-        PixelSheetAction(
+        PixelPopoverAction(
           icon: context.tokens.icons.delete,
           label: '删除',
           value: 'delete',
@@ -903,20 +914,22 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 
   Future<void> _showMore() async {
-    final action = await showPixelActionSheet<String>(
+    final action = await showPixelPopoverMenu<String>(
       context: context,
+      anchorKey: _moreAnchorKey,
+      barrierLabel: '更多',
       actions: [
-        PixelSheetAction(
+        PixelPopoverAction(
           icon: context.tokens.icons.fileUpload,
           label: '导入 HTML 书签',
           value: 'import',
         ),
-        PixelSheetAction(
+        PixelPopoverAction(
           icon: context.tokens.icons.fileDownload,
           label: '导出 HTML 书签',
           value: 'export',
         ),
-        PixelSheetAction(
+        PixelPopoverAction(
           icon: context.tokens.icons.deleteSweep,
           label: '回收站',
           value: 'trash',

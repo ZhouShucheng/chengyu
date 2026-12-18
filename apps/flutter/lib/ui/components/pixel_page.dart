@@ -65,6 +65,7 @@ class PixelHeaderAction {
     required this.label,
     this.badge = 0,
     this.onTap,
+    this.anchorKey,
   });
 
   final ThemeIcon icon;
@@ -73,6 +74,9 @@ class PixelHeaderAction {
   /// 大于 0 时在右上角显示计数角标（例如未完成下载数）。
   final int badge;
   final VoidCallback? onTap;
+
+  /// 可选锚点：需要以该按钮为锚弹出浮层时传入。
+  final GlobalKey? anchorKey;
 }
 
 /// 方形图标按钮：标题栏动作、返回键共用。
@@ -142,11 +146,14 @@ class PixelPageHeader extends StatelessWidget {
             ],
             for (var index = 0; index < actions.length; index += 1) ...[
               if (index > 0) SizedBox(width: t.metrics.sm),
-              PixelIconButton(
-                icon: actions[index].icon,
-                label: actions[index].label,
-                badge: actions[index].badge,
-                onTap: actions[index].onTap,
+              KeyedSubtree(
+                key: actions[index].anchorKey,
+                child: PixelIconButton(
+                  icon: actions[index].icon,
+                  label: actions[index].label,
+                  badge: actions[index].badge,
+                  onTap: actions[index].onTap,
+                ),
               ),
             ],
             if (trailing != null) ...[SizedBox(width: t.metrics.sm), trailing!],

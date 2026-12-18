@@ -3,7 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../motion/events/motion_event.dart';
 import '../motion/runtime/motion_scope.dart';
 import '../motion/runtime/motion_transition.dart';
+import '../primitives/pixel_icon.dart';
+import '../primitives/pixel_panel.dart';
 import '../theme/app_theme.dart';
+import '../theme/theme_icons.dart';
 
 /// 贴着某个控件弹出的浮层。
 ///
@@ -47,6 +50,81 @@ Future<T?> showPixelPopover<T>({
         );
       },
     ),
+  );
+}
+
+/// 锚定菜单的一行；选择后关闭浮层并返回 [value]。
+class PixelPopoverAction<T> {
+  const PixelPopoverAction({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.danger = false,
+  });
+
+  final ThemeIcon icon;
+  final String label;
+  final T value;
+  final bool danger;
+}
+
+/// 统一样式的锚定菜单：贴着触发按钮弹出，点外部 / 返回关闭。
+Future<T?> showPixelPopoverMenu<T>({
+  required BuildContext context,
+  required GlobalKey anchorKey,
+  required List<PixelPopoverAction<T>> actions,
+  String? barrierLabel,
+}) {
+  return showPixelPopover<T>(
+    context: context,
+    anchorKey: anchorKey,
+    barrierLabel: barrierLabel,
+    builder: (popoverContext) {
+      final t = popoverContext.tokens;
+      return PixelPanel(
+        key: const ValueKey('pixel-popover-menu'),
+        padding: EdgeInsets.symmetric(vertical: t.metrics.xs),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final action in actions)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(popoverContext).pop(action.value),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: t.metrics.lg,
+                      vertical: t.metrics.md - 2,
+                    ),
+                    child: Row(
+                      children: [
+                        PixelIcon(
+                          action.icon,
+                          size: t.metrics.icon,
+                          color: action.danger
+                              ? t.colors.danger
+                              : t.colors.icon,
+                        ),
+                        SizedBox(width: t.metrics.md),
+                        Expanded(
+                          child: Text(
+                            action.label,
+                            style: action.danger
+                                ? t.type.body.copyWith(color: t.colors.danger)
+                                : t.type.body,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
   );
 }
 
