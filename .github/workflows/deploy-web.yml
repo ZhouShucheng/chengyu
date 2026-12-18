@@ -56,11 +56,22 @@ jobs:
           echo "main.dart.js gzip: $(gzip -c build/web/main.dart.js | wc -c) bytes"
           echo "canvaskit.wasm gzip: $(gzip -c build/web/canvaskit/canvaskit.wasm | wc -c) bytes"
 
+      - name: Ensure Pages project exists
+        # Direct Upload 项目由 wrangler 在本步骤创建；已存在时 create 会返回非零，忽略并交由下一步部署校验。
+        run: >-
+          npx --yes wrangler@4.171.0 pages project create chengyu
+          --production-branch main || true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+          CI: '1'
+
       - name: Deploy to Cloudflare Pages
-        # 继续使用旧 Web 的 Pages 项目与域名，同源 Cookie 与旧 localStorage 迁移可无缝衔接
+        # 部署到 Flutter Web 专用 Pages 项目 chengyu；/api/* 仍由 build/web/_worker.js 同源转发到 Render
         run: >-
           npx --yes wrangler@4.171.0 pages deploy ./build/web
-          --project-name my-toolbox --branch main --commit-dirty=true
+          --project-name chengyu --branch main --commit-dirty=true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
