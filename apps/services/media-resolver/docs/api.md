@@ -1,6 +1,6 @@
 # media-resolver 接口
 
-Base URL：本机 `http://127.0.0.1:8787`（只监听本机）；云端 `https://my-toolbox-resolver.onrender.com`，Web 经 Pages Worker 同源代理访问。
+Base URL：本机 `http://127.0.0.1:8787`（只监听本机）；云端 `https://my-toolbox-resolver.onrender.com`，Flutter Web 经 Cloudflare Pages 项目 `chengyu` 的 Worker 同源代理访问。
 
 本机部署除公开路由外都需要：
 
@@ -41,7 +41,7 @@ Token 首次启动生成到 `apps/services/data/token.txt`，权限 `600`。
 }
 ```
 
-`appMode` 在解析服务里固定为 false；Flutter Android / iOS 在设备本地解析，不调用这里。`appDownloadUrl` 是旧 Web 上「下载完整版 App」按钮的链接。
+`appMode` 在解析服务里固定为 false；Flutter Android / iOS 在设备本地解析，不调用这里。`appDownloadUrl` 是历史旧 Web「下载完整版 App」按钮的兼容字段。
 
 `serverDownload` 为 `false` 时，`/api/resolve` 和 `/api/jobs/*` 全部返回 `403 SERVER_DOWNLOAD_DISABLED`，部署只提供直链解析；由 `ALLOW_SERVER_DOWNLOAD=0` 控制。
 

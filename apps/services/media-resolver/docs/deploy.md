@@ -29,7 +29,7 @@ DIRECT_TIMEOUT_MS=45000
 
 首次启动会在 `$DATA_DIR/token.txt` 生成 Token（权限 600）。所有 `/api/*` 都需要 `Authorization: Bearer <token>`；`/health` 不需要。不要把 Token 提交到 git 或写进前端仓库。
 
-旧 Web 在「视频直链 → 设置」里手填 Token；Flutter Android / iOS 默认在设备本地解析，不调用这个服务；Flutter Web 走同源 `/api/direct`。
+Flutter Android / iOS 默认在设备本地解析，不调用这个服务；Flutter Web 走 Cloudflare Pages 同源 `/api/direct`，由 Worker 代理访问。
 
 ## CORS
 
@@ -119,7 +119,7 @@ node apps/services/media-resolver/scripts/verify-bilibili.mjs \
 - B 站：匿名请求先取 `/x/frontend/finger/spi` 的 `buvid3` / `buvid4` 指纹（缓存 6 小时），412 时刷新重试；带 `SESSDATA` 的 Cookie 原样发送，不混匿名指纹。云端可返回 1920×1080 DASH；Cookie 过期后回落到匿名 480p。
 - 抖音：云端探测 CDN 可能失败，但会返回播放地址；手机跟随 302 后 206。
 - 快手：视频 / 音频直链从手机探测均 206。
-- 公网 Web：`https://my-toolbox-dm8.pages.dev`。Render 的 `ALLOWED_ORIGINS` 与 `DIRECT_PROBE_ORIGIN` 均为该域名，CORS 预检返回 `access-control-allow-origin`；改环境变量后需要触发一次部署才会生效。
+- 公网 Web：Cloudflare Pages 项目 `chengyu`（首次部署由 Actions 创建，域名 `chengyu*.pages.dev` 以 Cloudflare 分配为准）。Render 的 `ALLOWED_ORIGINS` 与 `DIRECT_PROBE_ORIGIN` 应设为该新域名；改环境变量后需要触发一次部署才会生效。
 
 ## 账号与同步（`AUTH_ENABLED`）
 
@@ -172,12 +172,12 @@ LOGIN_RATE_LIMIT_PER_MINUTE=10
 | `RESOLVE_TIMEOUT_MS`          | `25000`                 | 解析（非直链）超时                                  |
 | `DIRECT_TIMEOUT_MS`           | `45000`                 | 直链解析超时                                        |
 | `DOWNLOAD_TIMEOUT_MS`         | `600000`                | 单次媒体下载超时                                    |
-| `DIRECT_PROBE_ORIGIN`         | `http://127.0.0.1:5173` | 探测 CORS 时发送的 Origin                           |
+| `DIRECT_PROBE_ORIGIN`         | `http://127.0.0.1:5199` | 探测 CORS 时发送的 Origin                           |
 | `ALLOW_SERVER_DOWNLOAD`       | 开启                    | `0` 关闭完整下载，只留直链                          |
 | `FFMPEG_PATH`                 | `ffmpeg`                | Node 宿主使用的 ffmpeg 路径                         |
 | `FFPROBE_PATH`                | `ffprobe`               | 读取实际分辨率                                      |
-| `APP_DOWNLOAD_URL`            | 空                      | Web「下载完整版 App」按钮链接                       |
-| `ALLOWED_ORIGINS`             | 4173 / 5173 的本地地址  | CORS 白名单；只列实际 Web 域名                      |
+| `APP_DOWNLOAD_URL`            | 空                      | 历史兼容字段（旧 Web 已移除）                       |
+| `ALLOWED_ORIGINS`             | 5199 的本地地址         | CORS 白名单；只列实际 Web 域名                      |
 | `DOUYIN_COOKIE`               | 空                      | 抖音实况动图凭据，覆盖文件                          |
 | `KUAISHOU_COOKIE`             | 空                      | 快手实况动图凭据，覆盖文件                          |
 | `BILIBILI_COOKIE`             | 空                      | B 站 1080p 凭据，覆盖文件                           |

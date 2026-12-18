@@ -1,6 +1,6 @@
 # AGENTS.md
 
-面向接手本仓库的 AI agent。这是**解析服务集合**（单仓的 `apps/services/`），当前有抖音 / 快手 / B 站 / 百度 / 微博媒体解析（`media-resolver`）。现役客户端是 `apps/flutter`（Android / iOS / Web，Android 优先；iOS 在 Phase 6，Web 核心已实现、待浏览器验收），旧 Web `apps/web` 已冻结、只做直链。
+面向接手本仓库的 AI agent。这是**解析服务集合**（单仓的 `apps/services/`），当前有抖音 / 快手 / B 站 / 百度 / 微博媒体解析（`media-resolver`）。现役客户端是 `apps/flutter`（Android / iOS / Web，Android 优先；iOS 在 Phase 6，Web 核心已实现、已通过本地 Chromium 冒烟、待真机验收）；旧 Vue Web 已移除。
 
 ## 维护规则
 
@@ -49,12 +49,12 @@ pnpm -C apps/services/media-resolver lint
 
 ## 服务清单
 
-| 服务           | 目录                           | 端口 | 说明                                                                                       |
-| -------------- | ------------------------------ | ---- | ------------------------------------------------------------------------------------------ |
-| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站 / 百度 / 微博视频与图文解析、直链、计划、下载，供 Flutter / 旧 Web 调用 |
+| 服务           | 目录                           | 端口 | 说明                                                                              |
+| -------------- | ------------------------------ | ---- | --------------------------------------------------------------------------------- |
+| media-resolver | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站 / 百度 / 微博视频与图文解析、直链、计划、下载，供 Flutter 调用 |
 
 ## 前端对接
 
-- 客户端目录：`apps/flutter`（现役）；旧 Web：`apps/web`（冻结）。
-- 接口契约在 `apps/services/media-resolver/docs/api.md`；影响 `/api/direct` 的改动才同步 `apps/web/docs/media.md`。
+- 客户端目录：`apps/flutter`（唯一现役客户端）。
+- 接口契约在 `apps/services/media-resolver/docs/api.md`；影响 `/api/direct` 的改动同时同步 `apps/flutter/lib/capabilities/parse/direct_plan.dart` 与客户端文档。
 - 客户端只拿到任务状态和下载链接，不接触平台 Cookie 或临时文件路径。

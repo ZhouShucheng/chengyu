@@ -1,7 +1,7 @@
 # 账号与数据同步
 
-- 状态：后端已上线（云端 `AUTH_ENABLED=1`，Turso Singapore）。旧 Web 已接入登录与书签同步；Flutter 客户端已接入登录、账号资料、修改密码、书签同步与 Cookie 同步（Android）。
-- 目标：小规模多用户注册登录；旧 Web 与 Flutter 客户端共用账号；同步**书签**和**平台 Cookie**；继续跑在免费额度上。
+- 状态：后端已上线（云端 `AUTH_ENABLED=1`，Turso Singapore）。Flutter 客户端已接入登录、账号资料、修改密码、书签同步与 Cookie 同步（Android / iOS 走 Bearer，Web 走同源 Cookie）。
+- 目标：小规模多用户注册登录；Flutter 各端共用账号；同步**书签**和**平台 Cookie**；继续跑在免费额度上。
 - 相关：[roadmap.md](roadmap.md)、[deploy.md](../apps/services/media-resolver/docs/deploy.md)、[media-core](../packages/media-core/README.md)
 
 ## 1. 已确认的决策
@@ -16,10 +16,10 @@
 ## 2. 架构
 
 ```text
-旧 Web PWA（Cloudflare Pages）
+Flutter Web（Cloudflare Pages 项目 chengyu）
   /api/*  ──► Cloudflare Worker 同源代理 ──► Render Fastify
                                               ├─ auth   账号 / 会话
-Flutter Web（已接入）                          ├─ sync   书签 / Cookie
+                                              ├─ sync   书签 / Cookie
                                               ├─ media  现有解析核心
 Flutter Android / iOS                         └─ adapters 抖音 / 快手 / B 站 / 百度 / 微博
   本地解析 / 下载（Dart 解析器 + ffmpeg）             │
@@ -32,7 +32,7 @@ Flutter Android / iOS                         └─ adapters 抖音 / 快手 / 
 - `/api/edge-redirect` 保持在 Worker 本地，不转发。
 - 转发保留 `Authorization`、`Cookie`，并把响应里的 `Set-Cookie` 原样透传。
 - Web 因此是同源请求：不需要 CORS，Cookie 是第一方。
-- Flutter Android / iOS 走 Bearer + 保险库；Flutter Web（CookieSyncApi）与旧 Web 一样走同源 HttpOnly Cookie，不把 Token 写进浏览器存储，启动时通过 `/api/auth/me` 恢复会话。
+- Flutter Android / iOS 走 Bearer + 保险库；Flutter Web（CookieSyncApi）走同源 HttpOnly Cookie，不把 Token 写进浏览器存储，启动时通过 `/api/auth/me` 恢复会话。
 
 ## 3. 身份与会话
 
@@ -120,7 +120,7 @@ PUT /api/sync/bookmarks            → { baseRev, data }
    baseRev 落后：409，返回服务端当前副本
 ```
 
-- 旧 Web 以 localStorage 为主数据源，改动后防抖（约 1.5 秒）推送；Flutter 客户端改成本机文件（Web 为 OPFS / IndexedDB 虚拟文件）+ 同样的 `rev` 乐观锁。
+- Flutter 客户端以本机文件为主数据源（Web 为 OPFS / IndexedDB 虚拟文件），改动后防抖（约 1.5 秒）推送，使用 `rev` 乐观锁。
 - 409 时提示“另一台设备有更新”，提供“用本机覆盖 / 用云端覆盖”两个按钮。
 - 不做 CRDT、不做字段级合并、不需要墓碑。
 
@@ -163,16 +163,16 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 
 ## 7. 环境变量
 
-| 变量                  | 说明                                                         |
-| --------------------- | ------------------------------------------------------------ |
-| `AUTH_ENABLED`        | `1` 开启账号；本机 / App 本地模式保持 0                      |
-| `TURSO_DATABASE_URL`  | `libsql://...`                                               |
-| `TURSO_AUTH_TOKEN`    | Turso 访问令牌                                               |
-| `INVITE_CODES`        | 逗号分隔的邀请码                                             |
-| `SESSION_TTL_DAYS`    | 默认 30                                                      |
-| `SYNC_ENCRYPTION_KEY` | 32 字节 base64，AES-256-GCM                                  |
-| `TRUST_PROXY`         | `1` 时信任 `CF-Connecting-IP` / `X-Forwarded-For` 做限流     |
-| `ALLOWED_ORIGINS`     | 旧 Web / Flutter Web 的域名与本地开发地址；不包含旧 App 端口 |
+| 变量                  | 说明                                                     |
+| --------------------- | -------------------------------------------------------- |
+| `AUTH_ENABLED`        | `1` 开启账号；本机 / App 本地模式保持 0                  |
+| `TURSO_DATABASE_URL`  | `libsql://...`                                           |
+| `TURSO_AUTH_TOKEN`    | Turso 访问令牌                                           |
+| `INVITE_CODES`        | 逗号分隔的邀请码                                         |
+| `SESSION_TTL_DAYS`    | 默认 30                                                  |
+| `SYNC_ENCRYPTION_KEY` | 32 字节 base64，AES-256-GCM                              |
+| `TRUST_PROXY`         | `1` 时信任 `CF-Connecting-IP` / `X-Forwarded-For` 做限流 |
+| `ALLOWED_ORIGINS`     | Flutter Web 的域名与本地开发地址；不包含旧 App 端口      |
 
 ## 8. 安全与隐私
 
@@ -194,11 +194,10 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 - Flutter App 登录带 `client: "app"`；拿到 Bearer 后存本机安全存储。
 - Flutter 设置页「账号」子页展示账号名、绑定邮箱、绑定电话，可修改资料、修改密码、切换登录和退出登录；设置页「同步与备份」子页承载书签同步与平台 Cookie 同步。
 
-**Web 书签同步**（`apps/web/src/stores/bookmark-sync.ts`）
+**Flutter Web 同步**（已接入）
 
-- 默认关闭。开启时：云端为空直接上传本机；云端已有书签且本机非空，先让用户选择「用云端覆盖本机 / 用本机覆盖云端」。
-- 本机每次成功写入 localStorage 后 1.5 秒防抖 PUT；服务端返回 409 就拉取云端版本，弹窗让用户选择，取消可「暂不同步」。
-- 版本号、开关和最近同步时间存在 `json-toolbox:bookmark-sync`；退出账号不会删除云端副本。
+- 使用 `CookieSyncApi` 走同源 HttpOnly Cookie，会话由服务端 `toolbox_sid` 持有，不写进 localStorage / OPFS 或 `account.json`。
+- 书签写入 OPFS / IndexedDB 虚拟文件后 1.5 秒防抖上传，与 Flutter App 共用 `{ version: 1, root }` 文档、`rev` 乐观锁和冲突方向选择；平台 Cookie 同步仍仅对 App 开放。
 
 **Flutter 书签同步**（已接入）
 
@@ -215,7 +214,7 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 
 1. **Worker 免费额度**：10 万请求/天，个人使用远低于上限；代理会增加几十毫秒延迟。
 2. **`Set-Cookie` 透传**：必须用 `getSetCookie()` 处理多条，否则登录状态会丢。
-3. **App 跨站**：Flutter Android / iOS 用 Bearer，不依赖 Cookie；Flutter Web 与旧 Web 走同源 Cookie。不要再为旧 App 的 `18787` 端口加白名单。
+3. **App 跨站**：Flutter Android / iOS 用 Bearer，不依赖 Cookie；Flutter Web 走同源 Cookie。不要再为旧 App 的 `18787` 端口加白名单。
 4. **Turso 冷启动 / 网络**：跨区访问有延迟，放在 Singapore。
 5. **服务端可解密 Cookie**：本期接受的取舍；以后需要更强隔离再做端到端加密（客户端持钥）。
 6. **没有域名**：暂时依赖 Worker 同源代理；有域名后可以改成 `www` + `api` 同站，减少一层转发。

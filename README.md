@@ -1,20 +1,18 @@
 # 成屿（chengyu）
 
-自用的单仓项目。现役客户端是 **`apps/flutter`**：一套 Dart 代码覆盖 Android / iOS / Web，Android 优先。解析逻辑在 Android / iOS 用 Flutter 内的 Dart 实现，语义与服务端 `apps/services/media-resolver` 的 TypeScript 适配器保持一致；设备本地解析与下载，媒体由设备直连平台 CDN。Flutter Web 复用同一套 Flutter 页面与主题，解析走同源 `/api/direct`，数据存浏览器虚拟文件层（OPFS / IndexedDB）并迁移旧 Web localStorage，下载由浏览器直接保存或新标签打开。
+自用的单仓项目。现役客户端是 **`apps/flutter`**：一套 Dart 代码覆盖 Android / iOS / Web，Android 优先。解析逻辑在 Android / iOS 用 Flutter 内的 Dart 实现，语义与服务端 `apps/services/media-resolver` 的 TypeScript 适配器保持一致；设备本地解析与下载，媒体由设备直连平台 CDN。Flutter Web 复用同一套 Flutter 页面与主题，解析走同源 `/api/direct`，数据存浏览器虚拟文件层（OPFS / IndexedDB 并兼容旧 Web localStorage 键），下载由浏览器直接保存或新标签打开。
 
-旧的 Vue Web PWA 仍在线（<https://my-toolbox-dm8.pages.dev>），但已冻结，只做直链和 JSON / 书签，只接受发版级修复；Web 发布工作流已切换为 Flutter Web 构建同一 Pages 项目，旧 Vue 代码等浏览器验收后退役。旧 Android 客户端源码已移除，备份在 `backup/2026-12-11`。
+旧 Vue Web 与旧 Android 客户端源码已移除，分别备份在 `backup/2026-12-18-pre-vue-removal` 与 `backup/2026-12-11`。Cloudflare Pages 发布项目为 `chengyu`，由 `.github/workflows/deploy-web.yml` 首次运行时自动创建并部署 Flutter Web。
 
 ## 目录
 
 | 目录                           | 说明                                                                          |
 | ------------------------------ | ----------------------------------------------------------------------------- |
 | `apps/flutter`                 | 现役客户端：Dart / Android / iOS / Web；当前能力与计划见其 `README` / `docs/` |
-| `apps/web`                     | 冻结的旧 Web PWA：直链 + JSON / 书签，只接受发版级修复                        |
 | `apps/ios`                     | 归档占位；iOS 由 Flutter Phase 6 交付，不在这里开发                           |
 | `apps/services/media-resolver` | 解析服务（端口 8787）：TypeScript 解析、直链、计划与完整下载                  |
 | `packages/contract`            | `MediaPlan` JSON Schema 与契约测试                                            |
 | `packages/media-core`          | TypeScript 契约类型、错误映射、格式化、解析客户端（Dart 语义参考）            |
-| `packages/core`                | 书签树、回收站、JSON 纯函数（当前由旧 Web 使用）                              |
 | `docs`                         | 文档索引、路线图、账号与同步等跨目录专题                                      |
 
 ## 快速开始
@@ -31,7 +29,7 @@ flutter pub get
 flutter run -d web-server --web-port 5199
 ```
 
-Flutter Web 解析走同源 `/api/direct`，本地 `flutter run -d web-server` 没有同源代理时只适合预览界面；完整 Web 预览 / 部署由 Cloudflare Pages Worker 代理 `/api/*` 与 `/api/edge-redirect`。旧 Web 开发服务器用 `pnpm dev:web`（5173）。
+Flutter Web 解析走同源 `/api/direct`，本地 `flutter run -d web-server` 没有同源代理时只适合预览界面；线上由 Cloudflare Pages 项目 `chengyu` 的 Worker（`apps/flutter/web/_worker.js`）代理 `/api/*` 与 `/api/edge-redirect`。
 
 ## 文档入口
 

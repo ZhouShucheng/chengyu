@@ -35,24 +35,15 @@
 - [`packages/AGENTS.md`](../packages/AGENTS.md)：共享包边界与命令
 - [`packages/contract/README.md`](../packages/contract/README.md)：`MediaPlan` 契约
 - [`packages/media-core/README.md`](../packages/media-core/README.md)：TypeScript 共享核心（Dart 语义参考）
-- [`packages/core/README.md`](../packages/core/README.md)：书签 / 回收站 / JSON 纯函数
 
 ## 跨目录专题
 
 - [`accounts-sync.md`](accounts-sync.md)：账号、会话、邀请码、书签与 Cookie 同步（后端已上线，Flutter 已接入）
 - [`roadmap.md`](roadmap.md)：当前架构与长期方向
 
-## 冻结的旧 Web（只作历史参考）
+## 已移除的旧实现
 
-这些文档描述的是 `apps/web` 的 Vue 实现，只用于发版级维护；新功能不要照这里做。
-
-- [`apps/web/AGENTS.md`](../apps/web/AGENTS.md)：冻结说明与发版级检查
-- [`apps/web/README.md`](../apps/web/README.md)：旧 Web 功能说明
-- [`apps/web/docs/architecture.md`](../apps/web/docs/architecture.md)：旧 Web 启动流程、路由、PWA、样式
-- [`apps/web/docs/bookmarks.md`](../apps/web/docs/bookmarks.md)：旧 Web 书签
-- [`apps/web/docs/json-tool.md`](../apps/web/docs/json-tool.md)：旧 Web JSON 工具
-- [`apps/web/docs/media.md`](../apps/web/docs/media.md)：旧 Web 视频直链
-- [`apps/web/docs/testing.md`](../apps/web/docs/testing.md)：旧 Web 测试与 Playwright 冒烟
+旧 Vue Web（`apps/web`）与仅由它使用的 `packages/core` 已移除，源码保留在 `backup/2026-12-18-pre-vue-removal` 分支与 Git 历史中；旧 Android 客户端备份在 `backup/2026-12-11`。
 
 ## 归档占位：iOS
 

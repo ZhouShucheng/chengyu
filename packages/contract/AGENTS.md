@@ -4,7 +4,7 @@
 
 ## 规则
 
-- 改字段必须同时改：`schema/media-plan.schema.json`、`packages/media-core/src/types.ts`、服务端 `src/plan.ts` / `/api/plan`、Dart `apps/flutter/lib/core/media/plan.dart`、`apps/services/media-resolver/docs/api.md`；影响 `/api/direct` 时再同步 `apps/web/docs/media.md`。
+- 改字段必须同时改：`schema/media-plan.schema.json`、`packages/media-core/src/types.ts`、服务端 `src/plan.ts` / `/api/plan`、Dart `apps/flutter/lib/core/media/plan.dart`、`apps/services/media-resolver/docs/api.md`；影响 `/api/direct` 时再同步 `apps/flutter/lib/capabilities/parse/direct_plan.dart`。
 - 兼容优先：新增可选字段，不复用旧字段表达新含义；破坏性变更必须升 `planVersion`。
 - `fetchUrl` 只用于浏览器；Flutter 原生客户端只读 `url` / `headers`。
 - 文件名（`assets[].fileName`、`coverFileName`、`archiveBase`）由服务端生成，客户端不再实现模板。

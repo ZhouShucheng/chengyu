@@ -156,7 +156,7 @@ PixelIcon(t.icons.check, size: t.metrics.iconSmall, color: t.colors.onAccent),
 | SVG 格式                        | 仅静态子集；不支持滤镜 / 文字 / 动画 / 外部引用；图标 ≤256 KB，背景 / 预览 ≤1 MB                                                                                        |
 | 字体行高 / 字重 / 字距          | 由 `AppType` 统一推导，不能按文本角色单独覆盖                                                                                                                           |
 | 同名字体族                      | 两个主题使用同一 `family` 时只加载第一份；主题应使用唯一名称                                                                                                            |
-| 主题资源持久化                  | Web 没有应用目录时只在当前会话有效（Phase 7 处理）                                                                                                                      |
+| 主题资源持久化                  | Web 使用虚拟文件层（OPFS / IndexedDB / 会话内存）持久化主题资源；存储不可用时降级为只在当前会话有效                                                                     |
 | 取色器 HSV 渐变色               | 内容色，不是界面样式；`PixelColorPicker` 固定绘制，不随主题改                                                                                                           |
 | 元素级 CSS / 样式注入           | 永久禁止                                                                                                                                                                |
 | 布局结构                        | 永久禁止由主题改变                                                                                                                                                      |

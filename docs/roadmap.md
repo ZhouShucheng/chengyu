@@ -4,18 +4,17 @@
 
 ## 1. 当前架构
 
-| 入口            | 解析在哪                       | 下载 / 合流            | 状态                     |
-| --------------- | ------------------------------ | ---------------------- | ------------------------ |
-| Flutter Android | 设备本地 Dart 解析器           | Dart 分块下载 + ffmpeg | 现役，Phase 4 基本完成   |
-| Flutter iOS     | 设备本地 Dart 解析器           | 计划 AVFoundation      | Phase 6，未开始          |
-| Flutter Web     | 同源 `/api/direct`             | 浏览器保存 / 新标签    | 核心已实现，待浏览器验收 |
-| 旧 Web          | 云端 / 本机 Node               | 浏览器下载             | 冻结，只修发版问题       |
-| 本机 / 云端服务 | `apps/services/media-resolver` | Node 分块下载 + ffmpeg | 在线                     |
+| 入口            | 解析在哪                       | 下载 / 合流            | 状态                   |
+| --------------- | ------------------------------ | ---------------------- | ---------------------- |
+| Flutter Android | 设备本地 Dart 解析器           | Dart 分块下载 + ffmpeg | 现役，Phase 4 基本完成 |
+| Flutter iOS     | 设备本地 Dart 解析器           | 计划 AVFoundation      | Phase 6，未开始        |
+| Flutter Web     | 同源 `/api/direct`             | 浏览器保存 / 新标签    | 核心已实现，待真机验收 |
+| 本机 / 云端服务 | `apps/services/media-resolver` | Node 分块下载 + ffmpeg | 在线                   |
 
-- 服务端 / 旧 Web / 云端使用 TypeScript 解析适配器；Flutter Android / iOS 使用同语义的 Dart 解析器，两侧用固定样本保持一致，**不用 WebView / 本地 JS 运行时**。
+- 服务端 / 云端使用 TypeScript 解析适配器；Flutter Android / iOS 使用同语义的 Dart 解析器，两侧用固定样本保持一致，**不用 WebView / 本地 JS 运行时**。
 - Android 不再有 WebView、本地 HTTP 静态服务或 Node 运行时；旧实现已移除。
 - 服务器只返回 JSON / 直链，不代理媒体字节。
-- 解析服务同时支撑：旧 Web 与 Flutter Web 的 `/api/direct`、Flutter 的 `/api/plan`（可选）、旧 App 的 `/api/resolve`（历史接口）。
+- 解析服务同时支撑：Flutter Web 的 `/api/direct`、Flutter 的 `/api/plan`（可选）、历史旧 App 的 `/api/resolve`。
 - 契约 `MediaPlan` 是统一下载计划；新增字段（如 `coverFileName`）必须同步 schema、TypeScript 类型、服务端、Dart 模型。
 
 ## 2. 已完成
@@ -27,22 +26,24 @@
 - 账号与同步后端：邀请码注册、scrypt 密码、会话 Cookie / Bearer、书签同步、平台 Cookie 加密同步。
 - 云端部署：Render + Turso；`ALLOW_SERVER_DOWNLOAD=0` 时只保留直链与计划。
 
-### 旧 Web
-
-- 直链解析、JSON 工具、书签管理、PWA、账号与书签同步；线上 `https://my-toolbox-dm8.pages.dev`。
-- 已冻结：新功能不做，只修发版级问题。
-
 ### Flutter
 
 - Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项（含 B 站音视频体积 / 音频自动合入视频 / 图片与封面预览）、任务（暂停 / 恢复 / 落盘）、通知与前台服务、解析 / 下载历史、下载目录设置、保存到系统下载、ffmpeg 合流 / 抽轨、>2 项 ZIP、解析设置、书签 / 回收站 / JSON、4 套内置主题（含默认日夜）、`.tooltheme`、主题尺寸 / 圆角 / 动效（含背景星点）/ 图标与资源（均含 SVG）、可插拔 UI 动画与自定义预设、账号与书签 / Cookie 同步、固定签名 APK。
+- Web（Phase 7）核心已实现并完成本地 Playwright Chromium 冒烟：同源 `/api/direct` 解析、浏览器虚拟文件层（OPFS / IndexedDB / 内存回退）、`BrowserDownloader` 直接保存 / 新标签打开、同源 Cookie 账号同步、自定义 PWA Service Worker（首次安装预缓存入口 / `main.dart.js` / CanvasKit / 字体）与 Cloudflare Pages 发布工作流（项目 `chengyu`）。
 - 详见 `apps/flutter/docs/plan.md`。
+
+### 已移除的旧实现
+
+- 旧 Android 客户端已移除，源码备份在 `backup/2026-12-11`。
+- 旧 Vue Web（`apps/web`）与 `packages/core` 已移除，源码备份在 `backup/2026-12-18-pre-vue-removal`；原 `my-toolbox` Pages 项目退役，新站点为独立 origin，不继承旧站数据。
 
 ## 3. 剩余方向
 
 1. **Flutter 真机回归**：五个平台、通知 / 前台服务、任务恢复、B 站 DASH、音频合流、下载目录、书签导入导出、主题切换与日夜默认、账号同步。
 2. **Flutter Phase 4 收尾**：删除账号与级联清理。
 3. **Flutter Phase 5**：旧数据迁移、parity、覆盖安装验收、发布。
-4. **Flutter Phase 6 / 7**：iOS（同语义 Dart 解析器 + AVFoundation）、Web（同源 `/api/direct`、PWA）。
+4. **Flutter Phase 6**：iOS（同语义 Dart 解析器 + AVFoundation）。
+5. **Web 真机验收与后端拆分**：在 Android Chrome / iOS Safari 真机验收 PWA；随后把 `media-resolver` 后端迁出为独立仓库 / 部署，把当前仓库收敛为纯 Flutter 客户端。
 
 ## 4. 长期原则
 
@@ -52,7 +53,7 @@
 - 本机优先：解析、下载、历史、凭据默认留在设备。
 - 云端只作为可选兜底；原始分享链接离开设备前必须让用户明确同意。
 - 契约优先：字段变更三端一起改，新增可选字段不破坏旧客户端。
-- 旧 Web 冻结；Flutter 是唯一在演进的前端，Web 发布工作流已切到 Flutter Web，旧 Vue 待浏览器验收后退役。
+- Flutter 是唯一前端；旧 Vue Web 不再维护，Pages 发布项目为 `chengyu`。
 
 ## 5. 相关文档
 

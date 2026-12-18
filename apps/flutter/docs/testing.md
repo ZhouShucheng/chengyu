@@ -103,7 +103,7 @@ Trigger：push 到 `main` / `feat/flutter-rewrite`，以及改了 `apps/flutter`
 
 本机不跑 Gradle。APK 从 CI 下载；签名固定为仓库内 `android/app/debug.keystore`，后续版本可直接覆盖安装。
 
-Web 发布工作流 `.github/workflows/deploy-web.yml` 在 push `main` 且改动 `apps/flutter/**` 或手动触发时跑 format / analyze / test / `flutter build web --release --no-web-resources-cdn`，打印 `main.dart.js` 与 `canvaskit.wasm` 的 gzip 体积后部署到原 Cloudflare Pages 项目 `my-toolbox`；同源 `/api/*` 与 `/api/edge-redirect` 由 `apps/flutter/web/_worker.js` 提供。
+Web 发布工作流 `.github/workflows/deploy-web.yml` 在 push `main` 且改动 `apps/flutter/**` 或手动触发时跑 format / analyze / test / `flutter build web --release --no-web-resources-cdn`，打印 `main.dart.js` 与 `canvaskit.wasm` 的 gzip 体积后首次自动创建并部署到 Cloudflare Pages 项目 `chengyu`；同源 `/api/*` 与 `/api/edge-redirect` 由 `apps/flutter/web/_worker.js` 提供。
 
 ## 5. 体积检查
 

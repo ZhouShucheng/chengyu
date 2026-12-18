@@ -25,7 +25,7 @@ export const config = {
   resolveCacheMax: clamp(Number(process.env.RESOLVE_CACHE_MAX ?? 50), 0, 200),
   resolveTimeoutMs: Number(process.env.RESOLVE_TIMEOUT_MS ?? 25_000),
   directTimeoutMs: Number(process.env.DIRECT_TIMEOUT_MS ?? 45_000),
-  directProbeOrigin: process.env.DIRECT_PROBE_ORIGIN ?? 'http://127.0.0.1:5173',
+  directProbeOrigin: process.env.DIRECT_PROBE_ORIGIN ?? 'http://127.0.0.1:5199',
   allowServerDownload:
     process.env.ALLOW_SERVER_DOWNLOAD !== '0' && process.env.ALLOW_SERVER_DOWNLOAD !== 'false',
   appMode: false,
@@ -54,11 +54,7 @@ export const config = {
 }
 
 export const allowedOrigins = new Set(
-  (
-    process.env.ALLOWED_ORIGINS ??
-    'http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:5173,http://localhost:5173,' +
-      'http://127.0.0.1:4174,http://localhost:4174,http://127.0.0.1:5174,http://localhost:5174'
-  )
+  (process.env.ALLOWED_ORIGINS ?? 'http://127.0.0.1:5199,http://localhost:5199')
     .split(',')
     .map((item) => item.trim())
     .filter(Boolean)

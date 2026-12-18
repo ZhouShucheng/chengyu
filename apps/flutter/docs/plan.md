@@ -1,6 +1,6 @@
 # Flutter 执行计划
 
-> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出（文件多选与 Android HTML 分享导入）/ 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`；文字五级层级见 `typography.md`）、主题四层能力（系统层 / 资源层 / 动效层 / 细粒度层：Material 明暗与系统栏、字体 / 背景 / 预览 / 图标（位图与 SVG）、motion、backgroundMotion、metrics / radii / icons / extends）、主题色预设（只读「主题默认」主题内置配色 + 三套强调色与字体色组合内置预设（暖霞 / 青岚 / 暮紫）+ 自定义全局预设、旧版本地覆盖自动迁移、按主题绑定、草稿编辑实时预览、HSV 取色、自动派生与对比度保护、导出保持作者原色）、可插拔 UI 动画配方（`motionEffects`：26 个事件全部接入、事件驱动类型与效果白名单、效果库含撕开 / 粉碎 / 溶解 / 抖动 / 进度填充 / 小人跑 / 分段填充 / 按压 / 压扁 / 下沉 / 抬起 / 倾斜 / 上浮 / 星点 / 雨滴 / 光点 / 回弹、档位与白名单参数、步进帧数、动画开关（跟随系统 / 开启 / 关闭）、两个通用内置预设（轻简 / 灵动）、首个虚拟预设「主题默认」、一预设一文件的自定义预设与五套主题内置动画、特殊位置动画库（统一「应用位置」列表：默认卡片打开 / 单卡覆盖 / 三横线侧边栏 / 解析中卡片 / 按钮按下，卡片打开包含卡片按下动作与页面进入、解析中卡片内置呼吸（整卡明暗 + 边框流光）/ 边框流光 / 流光扫过 / 扫描线循环成品，各两套以上内置拼装、新建拼装复制调参与白名单效果拼装、主题 / 预设持久化），见 `motion.md`）、解析页解析中轮廓卡持续循环动画、Dart 解析器（五平台移植，无本地 JS 运行时）、下载并发与下载目录设置、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。Phase 7 Web 核心能力已实现（同源 `/api/direct`、浏览器虚拟文件、旧 localStorage 迁移、BrowserDownloader、同源 Cookie 账号同步、自定义 PWA Service Worker / 部署工作流）。剩余：真机回归、删除账号与级联清理、iOS Phase 6、Web 真机（Android Chrome / iOS Safari）实测与旧 Vue / 后端的纯 Flutter 仓库收口。
+> 状态：Phase 0 / 2 / 3 已完成（Android 优先），Phase 4 基本完成。Phase 2 已落地通知 + 前台服务、任务持久化、解析设置、B 站 DASH 配置入口；Phase 3 已落地书签树 / 回收站 / HTML 导入导出（文件多选与 Android HTML 分享导入）/ 搜索 / 拖拽排序 / 批量操作、JSON 工具；Phase 4 已落地浅色 / 深色 / 像素深 / 浅 4 套内置主题（浅色、深色仿 DeepSeek，分别为默认日间 / 夜间主题）、UI 设计系统（组件 + 令牌 + 插槽，规则见 `theme-rules.md`；文字五级层级见 `typography.md`）、主题四层能力（系统层 / 资源层 / 动效层 / 细粒度层：Material 明暗与系统栏、字体 / 背景 / 预览 / 图标（位图与 SVG）、motion、backgroundMotion、metrics / radii / icons / extends）、主题色预设（只读「主题默认」主题内置配色 + 三套强调色与字体色组合内置预设（暖霞 / 青岚 / 暮紫）+ 自定义全局预设、旧版本地覆盖自动迁移、按主题绑定、草稿编辑实时预览、HSV 取色、自动派生与对比度保护、导出保持作者原色）、可插拔 UI 动画配方（`motionEffects`：26 个事件全部接入、事件驱动类型与效果白名单、效果库含撕开 / 粉碎 / 溶解 / 抖动 / 进度填充 / 小人跑 / 分段填充 / 按压 / 压扁 / 下沉 / 抬起 / 倾斜 / 上浮 / 星点 / 雨滴 / 光点 / 回弹、档位与白名单参数、步进帧数、动画开关（跟随系统 / 开启 / 关闭）、两个通用内置预设（轻简 / 灵动）、首个虚拟预设「主题默认」、一预设一文件的自定义预设与五套主题内置动画、特殊位置动画库（统一「应用位置」列表：默认卡片打开 / 单卡覆盖 / 三横线侧边栏 / 解析中卡片 / 按钮按下，卡片打开包含卡片按下动作与页面进入、解析中卡片内置呼吸（整卡明暗 + 边框流光）/ 边框流光 / 流光扫过 / 扫描线循环成品，各两套以上内置拼装、新建拼装复制调参与白名单效果拼装、主题 / 预设持久化），见 `motion.md`）、解析页解析中轮廓卡持续循环动画、Dart 解析器（五平台移植，无本地 JS 运行时）、下载并发与下载目录设置、`.tooltheme` 导入 / 导出 / 删除、账号与书签 / Cookie 同步、设置页全量。Phase 7 Web 核心能力已实现（同源 `/api/direct`、浏览器虚拟文件、旧 localStorage 迁移、BrowserDownloader、同源 Cookie 账号同步、自定义 PWA Service Worker / 部署工作流）。剩余：真机回归、删除账号与级联清理、iOS Phase 6、Web 真机（Android Chrome / iOS Safari）实测与解析后端拆分（纯 Flutter 仓库收口）。
 > 相关：`architecture.md`（怎么搭）、`capabilities.md`（三端差异）、`theming.md`（主题降级）、`decisions.md`（为什么这么选）。
 
 ## 1. 目标
@@ -15,7 +15,7 @@
 - 不重写服务端的 Node / TypeScript 适配器；Flutter 客户端维护同语义 Dart 移植，平台改版时两侧同步
 - 不改造 Node 服务的部署形态；接口只做向后兼容的小增补（例如可选的 `coverFileName`）
 - 不做桌面端（只保留能力层结构）
-- 不为了重写而冻结用户明确要求的新功能；新功能只落在 `apps/flutter`，不回填已冻结的旧 Web
+- 不为了重写而冻结用户明确要求的新功能；新功能只落在 `apps/flutter`，旧 Vue Web 已移除，不再维护第二套页面
 - 不追求「三端能力完全一致」：Web 天然没有后台下载与本地合流
 
 ## 3. 不可协商的约束
@@ -110,12 +110,12 @@
 
 ### Phase 5 · 数据迁移 + Android 验收（1 周）· 发布点
 
-- 迁移输入：旧 Web 导出的书签 / JSON / 设置文件（只读兼容，不依赖旧运行时代码）
+- 迁移输入：历史旧 Web 导出的书签 / JSON / 设置文件（只读兼容，不依赖旧运行时代码）
 - parity 清单逐项打勾（见第 8 节）
 - 重出 golden 基线
 - CI 出 `--split-per-abi` APK，固定 `android/app/debug.keystore` 签名以支持覆盖安装，并复制到 `/storage/emulated/0/Download/OpenCode/`
 
-**退出标准**：覆盖安装成功、可迁移的数据不丢、视觉与设计系统一致、体积达标；旧 Web 继续冻结。
+**退出标准**：覆盖安装成功、可迁移的数据不丢、视觉与设计系统一致、体积达标；旧 Vue Web 已移除。
 
 ### Phase 6 · iOS（2–3 周，需 macOS runner）
 
@@ -130,11 +130,11 @@
 
 - 以 Android Flutter 页面、交互与主题为唯一基准构建 Flutter Web；平台差异全部收在 `lib/capabilities/` 条件导出实现
 - 解析：`DirectApiParseEngine` 调同源 `/api/direct`，`direct_plan.dart` 映射为 `MediaPlan`，带同源 Cookie 并兼容旧 `toolbox:resolver` Token；不加载本地 Dart 解析器、不使用 WebView / 本地 JS 引擎
-- 持久化：`WebAppFiles` 把 `/app/...` 映射到 OPFS → IndexedDB → 会话内存，承载设置、书签 / 回收站、JSON 草稿、主题包与资源、任务与 JSON 历史；首次启动只读迁移旧 Web 的 `json-toolbox:*` localStorage 键，旧键保留
+- 持久化：`WebAppFiles` 把 `/app/...` 映射到 OPFS → IndexedDB → 会话内存，承载设置、书签 / 回收站、JSON 草稿、主题包与资源、任务与 JSON 历史；兼容读取历史旧 Web 的 `json-toolbox:*` localStorage 键（新 `chengyu` Pages 站点为独立 origin，不承接旧站数据；迁移逻辑保留）
 - 下载：`BrowserDownloader` 直接保存（可跨域 `fetchUrl` 且 ≤64 MB 用 Blob + `<a download>`；大文件 / 只有 `url` 新标签 `noreferrer` 打开；抖音 play 地址走同源 `/api/edge-redirect`；多图可打包 ZIP）；Web 隐藏后台任务入口，结果卡标注「将打开链接」与不可保存原因，保存时禁用按钮；设置页隐藏并发与下载目录并说明直接保存；没有合流 / 抽轨 / 通知 / 断点续传
 - 账号：`CookieSyncApi` 使用同源 HttpOnly Cookie，`AccountStore` 支持 Cookie 会话恢复不落盘 Token，登录框在 Cookie 平台隐藏服务地址；平台 Cookie / 第三方录入隐藏，Cookie 同步仅保留 App
 - PWA：自定义 `web/sw.js`（首次安装即预缓存入口、`main.dart.js`、本地 CanvasKit 与字体等离线关键资源；入口网络优先、静态 SWR、旧缓存清理）+ `web/flutter_bootstrap.js`（不注册 Flutter 已废弃的默认 SW，沿用旧 `/sw.js` 路径）+ `web/index.html` / `manifest.json` / `_headers` / `_worker.js`；构建用 `--no-web-resources-cdn` 本地携带 CanvasKit
-- 部署：`.github/workflows/deploy-web.yml` 改为构建 Flutter Web 并部署到原 Cloudflare Pages 项目 `my-toolbox`，保留同源 Cookie 与旧 localStorage 迁移；CI 构建也改用本地 CanvasKit 并报告体积
+- 部署：`.github/workflows/deploy-web.yml` 构建 Flutter Web 并首次自动创建 Cloudflare Pages 项目 `chengyu` 后部署；CI 构建使用本地 CanvasKit 并报告体积
 
 **本地浏览器冒烟（已通过）**：
 
@@ -145,7 +145,7 @@
 **待完成**：
 
 - 在 Android Chrome、iOS Safari 与桌面设备实测安装 PWA、离线打开、真实平台 `/api/direct` 解析、下载 / 打开链接、账号同步、持久化与旧 localStorage 迁移
-- 真机验收后再删除旧 Vue Web、旧 Web 专用 TS 共享包与旧发布配置，把解析后端拆为独立仓库 / 部署，完成纯 Flutter 客户端仓库收口
+- 把 `media-resolver` 解析后端拆为独立仓库 / 部署，完成纯 Flutter 客户端仓库收口
 - 若后续历史数据需要 SQL 分页性能，再单独决策接入 `sqflite_common_ffi_web`
 
 **退出标准**：PWA 可安装、离线可打开应用壳、直链可复制 / 保存；浏览器实测通过；Flutter 引擎使首屏 gzip 高于此前 2 MB 观察线，需在 CI 体积报告中持续观察并说明原因。
@@ -164,7 +164,7 @@
 
 ## 6. 变更控制
 
-- **新功能只进 Flutter**：`apps/flutter` 是唯一移动客户端；`apps/web` 冻结，只接受发版级修复
+- **客户端边界**：`apps/flutter` 是唯一客户端；旧 Vue Web 已移除，不恢复第二套前端
 - **单点决策**：Phase 0 未过不进入 Phase 1；Phase 5 未过不发布
 - **依赖变更**：≤2 MB 直接用并在提交说明写用途；>2 MB 先确认；同步更新 `docs/decisions.md`
 - **计划变更**：只改本文件，并在 `decisions.md` 追加一条 ADR

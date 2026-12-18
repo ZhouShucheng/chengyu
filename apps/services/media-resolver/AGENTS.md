@@ -1,6 +1,6 @@
 # media-resolver
 
-抖音、快手、B 站、百度、微博视频 / 图文解析与下载服务。旧 Web 与 Flutter Web 用 `POST /api/direct` 取浏览器可用直链；Flutter Android / iOS 用 `POST /api/plan` 取 `MediaPlan`（也可选云端兜底），本地完成解析与下载；`POST /api/resolve` 用于本机 / 旧 App 的完整下载、合流和抽音频。
+抖音、快手、B 站、百度、微博视频 / 图文解析与下载服务。Flutter Web 用 `POST /api/direct` 取浏览器可用直链；Flutter Android / iOS 用 `POST /api/plan` 取 `MediaPlan`（也可选云端兜底），本地完成解析与下载；`POST /api/resolve` 用于本机 / 旧 App 的完整下载、合流和抽音频。
 
 ## 结构
 
@@ -44,7 +44,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 ## 计划模式（`/api/plan`）
 
-`POST /api/plan` 返回 Flutter / 旧 Web 共用的 `MediaPlan`，请求体与 `/api/direct` 相同。`ResolveOptions.plan` 为 true 时：
+`POST /api/plan` 返回 Flutter 客户端的 `MediaPlan`，请求体与 `/api/direct` 相同。`ResolveOptions.plan` 为 true 时：
 
 - 不建任务、不落盘、不由服务端转发媒体字节；`ALLOW_SERVER_DOWNLOAD=0` 时仍可用。
 - 允许读取平台凭据：B 站有 `SESSDATA` 时返回 DASH 视频 + 音频；抖音 / 快手可以做实况探测。

@@ -168,7 +168,7 @@ abstract interface class ParseStateStore {
 
 `CoverProbe` 在解析完成后异步读封面开头 64 KB：总大小来自 `Content-Range` / `Content-Length`，宽高从 JPEG / PNG / GIF / WebP 文件头解析；失败返回 null，界面只显示已有字段。Web 端图片没有 CORS，使用 stub 不探测。
 
-`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与通用 `createZip`。Web 的 `WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（优先）/ IndexedDB（回退）/ 会话内存，并实现 `BinaryAppFiles`、`MultiFilePicker`（`<input type=file>`，最多 20 个）、`SharedFileSource`（空列表）与无操作 `DownloadStorage`；旧 Web 的 localStorage 数据在首次启动时由 `legacy_web_migration.dart` 只读迁移。可选能力 `MultiFilePicker` 让系统文件选择器一次返回多个文件，`SharedFileSource` 消费其他 App 分享进来的 HTML 文件（Android 由 `MainActivity` 接收 `SEND` / `SEND_MULTIPLE`，按次消费不落盘）；两者都返回带文件名与读取错误的 `PickedFile`，不支持时分别退回 `pickFile` / 空列表。`LocalDatabase` 是本地 SQLite 能力：Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/toolbox.db`，功能层只写 SQL 并自行用 `PRAGMA user_version` 做迁移；Web 工厂返回 null，解析 / 下载历史退回 JSON sink，设置 / 主题 / 书签 / 账号 / 未完成任务仍用 JSON 文件。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `chengyu`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。可选的 `FolderDownloadStorage.publishFolder` 把多个成品放进 `<folder>/<同名文件夹>/`（Android 直写移动，失败或私有工作区时由 `saveFolderToDownloads` 走 MediaStore 回退），不支持的能力层可退回逐个 `publish`。Web 没有真实应用目录，`prepareWorkspace` 返回 null；Web 媒体下载不上任务队列，由 `BrowserDownloader` 直接处理。
+`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与通用 `createZip`。Web 的 `WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（优先）/ IndexedDB（回退）/ 会话内存，并实现 `BinaryAppFiles`、`MultiFilePicker`（`<input type=file>`，最多 20 个）、`SharedFileSource`（空列表）与无操作 `DownloadStorage`；历史旧 Web 的 localStorage 键在首次启动时由 `legacy_web_migration.dart` 只读迁移兼容。可选能力 `MultiFilePicker` 让系统文件选择器一次返回多个文件，`SharedFileSource` 消费其他 App 分享进来的 HTML 文件（Android 由 `MainActivity` 接收 `SEND` / `SEND_MULTIPLE`，按次消费不落盘）；两者都返回带文件名与读取错误的 `PickedFile`，不支持时分别退回 `pickFile` / 空列表。`LocalDatabase` 是本地 SQLite 能力：Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/toolbox.db`，功能层只写 SQL 并自行用 `PRAGMA user_version` 做迁移；Web 工厂返回 null，解析 / 下载历史退回 JSON sink，设置 / 主题 / 书签 / 账号 / 未完成任务仍用 JSON 文件。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `chengyu`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。可选的 `FolderDownloadStorage.publishFolder` 把多个成品放进 `<folder>/<同名文件夹>/`（Android 直写移动，失败或私有工作区时由 `saveFolderToDownloads` 走 MediaStore 回退），不支持的能力层可退回逐个 `publish`。Web 没有真实应用目录，`prepareWorkspace` 返回 null；Web 媒体下载不上任务队列，由 `BrowserDownloader` 直接处理。
 
 ## 3. 降级规则
 
@@ -192,12 +192,12 @@ if (!capabilities.downloader.background) {
 ## 4. Web 细节（已实现）
 
 - 解析：同源 `POST /api/direct`，请求带同源 Cookie 并兼容旧 `toolbox:resolver` 里的 Token；`DirectApiParseEngine` 把 `DirectResult` 映射为 `MediaPlan`，保留错误码、超时与取消；不加载本地 Dart 解析器或本地 JS 引擎
-- 持久化：`WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（不可用时 IndexedDB，再不行会话内存），保存设置、书签 / 回收站、JSON 草稿、主题状态 / `.tooltheme` / 字体背景、任务与历史；首次启动一次性迁移旧 Web localStorage 的 `json-toolbox:*`（书签、排序、回收站、草稿、主题模式），旧键保留
+- 持久化：`WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（不可用时 IndexedDB，再不行会话内存），保存设置、书签 / 回收站、JSON 草稿、主题状态 / `.tooltheme` / 字体背景、任务与历史；兼容读取历史旧 Web localStorage 的 `json-toolbox:*`（书签、排序、回收站、草稿、主题模式；新 `chengyu` Pages 站点为独立 origin，不承接旧站数据），旧键保留
 - 历史：Web 的 `LocalDatabase` 返回 null，解析 / 下载历史继续用 JSON sink；暂不引入 `sqflite_common_ffi_web`
 - 下载：Web 直接保存模式，`BrowserDownloader` 对可跨域 `fetchUrl` 且 ≤64 MB 的资源 fetch 成 Blob 后用 `<a download>` 保存；已知 / 实际超过 64 MB 或只有 `url` 的资源新标签打开（`rel=noreferrer noopener`）；抖音 play 地址可经同源 `/api/edge-redirect` 跟 302；多张可跨域图片支持打包 ZIP；结果卡标注「将打开链接」与不可保存原因。没有后台任务、暂停续传、合流 / 抽轨或通知；大文件不进内存
 - 账号：同源 HttpOnly Cookie 会话（`toolbox_sid`），`CookieSyncApi` 的请求带 `credentials: include`，不把 Token 写入浏览器存储；平台 Cookie 与第三方兜底录入隐藏，Cookie 同步按钮禁用
 - 主题：主题包字体与资源存虚拟文件；不可用时降级为会话内 `FontLoader`
-- PWA：自定义 `web/sw.js` 预缓存应用壳、入口网络优先、静态资源 stale-while-revalidate、激活时清理旧缓存；自定义 `web/flutter_bootstrap.js` 不注册 Flutter 已废弃的默认 SW（沿用旧 Web 的 `/sw.js` 路径平滑升级）；`web/_worker.js` 负责同源 `/api/*` 代理与 `/api/edge-redirect`；`web/_headers` 让入口文件 `no-cache`
+- PWA：自定义 `web/sw.js` 预缓存应用壳、入口网络优先、静态资源 stale-while-revalidate、激活时清理旧缓存；自定义 `web/flutter_bootstrap.js` 不注册 Flutter 已废弃的默认 SW（使用 `/sw.js` 路径）；`web/_worker.js` 负责同源 `/api/*` 代理与 `/api/edge-redirect`；`web/_headers` 让入口文件 `no-cache`
 - 构建：`flutter build web --release --no-web-resources-cdn` 把 CanvasKit 放本地以支持离线；CI 报告 Web 体积。Flutter 引擎（JS + 本地 CanvasKit wasm）使首屏 gzip 高于此前 2 MB 观察线，需要持续观察并在改动时报告原因
 
 ## 5. 权限

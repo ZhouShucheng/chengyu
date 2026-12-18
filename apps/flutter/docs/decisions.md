@@ -806,3 +806,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **后续收口**：浏览器与真机验收通过后删除旧 Vue Web、旧 Web 专用 TS 共享包与旧发布配置，把解析后端迁出为独立仓库 / 部署，只保留 Flutter 客户端与必要的同源 Web 部署配置；届时再评估是否接入 `sqflite_common_ffi_web`。
 
 **后果**：Web 与 Android 共用同一套 Flutter 业务与界面，仅能力层保留平台实现；旧线上用户在原域名升级后可保留登录态并迁移书签、草稿与主题模式。Web 暂不支持的下载任务队列、合流 / 抽轨、后台通知、平台 Cookie 保险库与本地 SQLite 均有明确降级；Flutter 引擎（CanvasKit 本地 wasm + JS）使首屏 gzip 高于此前 2 MB 观察线，需在 CI 体积报告中持续观察并按需优化，但不再靠引入第二套前端规避。
+
+## ADR-0053 迁移 Cloudflare Pages 到 chengyu 并移除旧 Vue Web
+
+**背景**：Flutter Web 已通过本地 Playwright Chromium 冒烟，用户确认旧 Pages 站点不需要保留数据，希望 Cloudflare Pages 项目也从 `my-toolbox` 迁移到 `chengyu`，并彻底退休旧 Vue Web 与只服务于它的 TypeScript 包。
+
+**决定**：
+
+- **Pages 项目迁移**：Cloudflare Pages 新建 Direct Upload 项目 `chengyu`，`.github/workflows/deploy-web.yml` 在部署前自动执行 `wrangler pages project create chengyu --production-branch main`（已存在则忽略），再部署 `build/web` 到 `chengyu`。旧 `my-toolbox` 项目不再部署，待新站验证后由用户在 Cloudflare 控制台删除。
+- **放弃旧站数据**：新 Pages 站点是独立 origin，不迁移旧 `my-toolbox-dm8.pages.dev` 的 Cookie / localStorage；旧 Web localStorage 键兼容读取代码仍保留在 Flutter Web 中，但不再承担旧域名在线升级。
+- **移除旧 Vue Web**：删除 `apps/web/` 与 `packages/core/`，清理根 `package.json` 旧脚本、`pnpm-workspace.yaml`、lockfile、`.github/workflows/ci.yml`、Dockerfile、`.prettierignore`、`opencode.jsonc` 及文档里的旧 Vue 入口。旧源码保留在 `backup/2026-12-18-pre-vue-removal` 分支与 Git 历史。
+- **后端保持不变**：`apps/services/media-resolver`、`packages/contract`、`packages/media-core`、`/api/direct`、Render 服务名 `my-toolbox-resolver` 与 `_worker.js` 默认代理地址不变；Render 的 `ALLOWED_ORIGINS` 与 `DIRECT_PROBE_ORIGIN` 需在新 Pages 域名确定后更新为新域名。解析服务端默认本地 CORS 来源更新为 Flutter Web 的 `5199` 端口。
+- **后续收口**：本轮只完成旧 Vue 退役与 Pages 项目迁移；`media-resolver` 及其 TS 契约包后续再拆到独立后端仓库，届时把当前仓库收敛为纯 Flutter 客户端。
+
+**后果**：Cloudflare Pages 项目与最终站点统一到 `chengyu`，旧域名和数据不保留；仓库只保留一套 Flutter Web 实现，Node 解析后端在拆分前仍与 Flutter 同仓维护。ADR-0051 / ADR-0052 中关于旧 Pages 项目 `my-toolbox`、旧 Web 域名及旧 Web 暂留仓库的兼容约定由本 ADR 取代。

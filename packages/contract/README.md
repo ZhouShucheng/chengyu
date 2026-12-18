@@ -1,6 +1,6 @@
 # MediaPlan 契约
 
-解析服务与客户端（Flutter Android / iOS / Web、旧 Web）之间的唯一数据契约。服务端只返回 JSON 和直链，不转发媒体字节。
+解析服务与 Flutter 客户端（Android / iOS / Web）之间的唯一数据契约。服务端只返回 JSON 和直链，不转发媒体字节。
 
 ## 文件
 

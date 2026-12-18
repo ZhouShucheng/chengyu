@@ -15,7 +15,7 @@ function fakeHost() {
     bilibiliUserAgent: 'test-bilibili-ua',
     resolveTimeoutMs: 25_000,
     directTimeoutMs: 45_000,
-    directProbeOrigin: 'http://127.0.0.1:5173',
+    directProbeOrigin: 'http://127.0.0.1:5199',
     state: {
       get: () => null,
       set: () => undefined

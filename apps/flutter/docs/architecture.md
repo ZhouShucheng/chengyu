@@ -65,7 +65,7 @@ Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B
 - `shared/`：文件名模板、命名、`MediaPlan` 映射、画质筛选、编码优先级、封面候选、第三方回退
 - `host.dart` / `models.dart`：`MediaHost` 宿主接口、请求响应模型、取消 / 超时信号
 
-这些文件不 import `dart:io` 或 Flutter；网络、hash、状态与凭据由能力层注入。Node 服务端、旧 Web 与云端仍运行 `media-resolver` 的 TypeScript 解析器，两侧用同一套固定样本与错误码保持行为一致；平台接口改版时需要同步修改两侧。
+这些文件不 import `dart:io` 或 Flutter；网络、hash、状态与凭据由能力层注入。Node 服务端与云端仍运行 `media-resolver` 的 TypeScript 解析器，两侧用同一套固定样本与错误码保持行为一致；平台接口改版时需要同步修改两侧。
 
 ### 3.2 宿主与网络
 
@@ -120,7 +120,7 @@ Web 端另有 `parse_engine_web.dart` / `direct_plan.dart`：不走 `ParseHost`�
 
 解析历史与下载历史存入本地 SQLite：`<support>/toolbox.db` 的 `parse_history` / `media_history` 表，按时间倒序每页 50 条，列表底部「加载更多」；首次建库导入旧版 `parse-history.json` / `media-history.json`，旧 JSON 保留作备份但不再重复导入；数据库打开失败或 Web（无 SQLite 能力）退回原 JSON sink。任务落盘仍用 `tasks.json`。
 
-Web 没有真实应用目录：`WebAppFiles` 把 `/app/...` 映射到 OPFS（不可用时 IndexedDB，再不行会话内存），承载设置、书签 / 回收站、JSON 草稿、主题包与资源、任务与历史；旧 Web localStorage 的 `json-toolbox:*` 在首次启动时只读迁移（旧键保留）。Web 媒体下载不进入任务队列，由 `BrowserDownloader` 直接 fetch 成 Blob 保存（≤64 MB）或新标签打开（大文件 / 只有开放地址 / 跨域受限），结果卡隐藏任务入口并说明降级；设置页隐藏后台并发与下载目录。
+Web 没有真实应用目录：`WebAppFiles` 把 `/app/...` 映射到 OPFS（不可用时 IndexedDB，再不行会话内存），承载设置、书签 / 回收站、JSON 草稿、主题包与资源、任务与历史；历史旧 Web localStorage 的 `json-toolbox:*` 键仍由迁移模块只读兼容（新 `chengyu` Pages 站点为独立 origin，不承接旧站数据；旧键保留）。Web 媒体下载不进入任务队列，由 `BrowserDownloader` 直接 fetch 成 Blob 保存（≤64 MB）或新标签打开（大文件 / 只有开放地址 / 跨域受限），结果卡隐藏任务入口并说明降级；设置页隐藏后台并发与下载目录。
 
 ## 4. 状态管理
 

@@ -1,14 +1,14 @@
 # media-resolver 服务
 
-本仓的 `apps/services/` 是解析服务集合，当前只有 `media-resolver`：抖音 / 快手 / B 站 / 百度 / 微博视频与图文解析、直链、下载，供 Flutter 客户端、旧 Web 和云端调用。服务端使用 Node 运行 TypeScript 解析器；Flutter Android / iOS 使用 `apps/flutter/lib/capabilities/parse/src/` 的同语义 Dart 解析器（固定样本对齐）；**不使用 WebView**。本机运行时只监听 `127.0.0.1`；云端部署时仍只返回 JSON / 直链，不代理媒体字节。
+本仓的 `apps/services/` 是解析服务集合，当前只有 `media-resolver`：抖音 / 快手 / B 站 / 百度 / 微博视频与图文解析、直链、下载，供 Flutter 客户端和云端调用。服务端使用 Node 运行 TypeScript 解析器；Flutter Android / iOS 使用 `apps/flutter/lib/capabilities/parse/src/` 的同语义 Dart 解析器（固定样本对齐）；**不使用 WebView**。本机运行时只监听 `127.0.0.1`；云端部署时仍只返回 JSON / 直链，不代理媒体字节。
 
-`/api/direct` 只解析并返回浏览器可用的直链，`/api/plan` 返回 Flutter / 旧 Web 共用的 `MediaPlan`，`/api/resolve` 建任务完成下载、合流和抽音频；`ALLOW_SERVER_DOWNLOAD=0` 可关闭完整下载，只保留直链和计划。
+`/api/direct` 只解析并返回浏览器可用的直链，`/api/plan` 返回 Flutter 客户端的 `MediaPlan`，`/api/resolve` 建任务完成下载、合流和抽音频；`ALLOW_SERVER_DOWNLOAD=0` 可关闭完整下载，只保留直链和计划。
 
 ## 服务
 
-| 服务             | 目录                           | 端口 | 说明                                                                                 |
-| ---------------- | ------------------------------ | ---- | ------------------------------------------------------------------------------------ |
-| `media-resolver` | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站 / 百度 / 微博视频与图文解析、直链、下载，供 Flutter / 旧 Web 调用 |
+| 服务             | 目录                           | 端口 | 说明                                                                        |
+| ---------------- | ------------------------------ | ---- | --------------------------------------------------------------------------- |
+| `media-resolver` | `apps/services/media-resolver` | 8787 | 抖音 / 快手 / B 站 / 百度 / 微博视频与图文解析、直链、下载，供 Flutter 调用 |
 
 ## 快速开始
 
@@ -19,7 +19,7 @@ pnpm install
 pnpm start:api
 ```
 
-启动后会打印 Token，并写入 `apps/services/data/token.txt`。旧 Web 的「视频直链 → 设置」里填入地址 `http://127.0.0.1:8787` 和这个 Token；Flutter Android / iOS 在设备本地跑 Dart 解析器，不调用这个服务；Flutter Web 通过同源 `/api/direct` 代理访问这个服务（线上由 Cloudflare Pages Worker 转发）。
+启动后会打印 Token，并写入 `apps/services/data/token.txt`。Flutter Android / iOS 在设备本地跑 Dart 解析器，不调用这个服务；Flutter Web 通过同源 `/api/direct` 代理访问这个服务（线上由 Cloudflare Pages 项目 `chengyu` 的 Worker 转发）。
 
 常用命令（在仓库根）：
 

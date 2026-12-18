@@ -14,7 +14,7 @@ class ParseHostConfig {
         '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     this.resolveTimeoutMs = 25000,
     this.directTimeoutMs = 45000,
-    this.directProbeOrigin = 'http://127.0.0.1:5173',
+    this.directProbeOrigin = 'http://127.0.0.1:5199',
     this.credentials = const {},
     this.thirdParty,
   });

@@ -8,8 +8,6 @@ WORKDIR /app
 
 # 只复制 workspace 元数据，先装依赖，利用 Docker 层缓存
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY apps/web/package.json apps/web/package.json
-COPY apps/android/ui/package.json apps/android/ui/package.json
 COPY apps/services/media-resolver/package.json apps/services/media-resolver/package.json
 COPY packages/contract/package.json packages/contract/package.json
 COPY packages/media-core/package.json packages/media-core/package.json

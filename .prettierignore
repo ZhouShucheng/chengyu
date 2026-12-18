@@ -3,8 +3,6 @@ dist
 dist-ssr
 coverage
 pnpm-lock.yaml
-apps/web/public/icons
-apps/web/public/apple-touch-icon.png
 apps/services/data
 apps/services/.tools
 
