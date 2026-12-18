@@ -207,18 +207,16 @@ void main() {
     expect((rawFiles[0] as Map)['fileName'], '视频.mp4');
   });
 
-  test('清理旧默认目录的任务工作目录、启动孤儿目录与旧 .toolbox', () async {
+  test('清理任务工作目录与启动孤儿目录', () async {
     mockChannel(publicDir: temp.path);
     final files = createAppFiles();
     final access = files as DownloadStorage;
-    final folder = legacyDefaultDownloadFolder;
+    const folder = 'chengyu';
     final root = '${temp.path}/$folder';
     for (final name in ['.tbx-old', '.tbx-keep']) {
       Directory('$root/$name').createSync(recursive: true);
     }
     Directory('$root/其他目录').createSync(recursive: true);
-    final legacy = Directory('${temp.path}/.toolbox/old')
-      ..createSync(recursive: true);
 
     await access.cleanupTaskWork(folder, 'keep');
     expect(Directory('$root/.tbx-keep').existsSync(), isFalse);
@@ -228,7 +226,6 @@ void main() {
     await access.cleanupOrphans(folder, {'keep'});
     expect(Directory('$root/.tbx-old').existsSync(), isFalse);
     expect(Directory('$root/其他目录').existsSync(), isTrue);
-    expect(legacy.parent.existsSync(), isFalse);
   });
 
   test('Android 展示路径由能力层提供，不硬编码在共享层', () async {

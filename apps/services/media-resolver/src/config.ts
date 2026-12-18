@@ -37,7 +37,7 @@ export const config = {
     .map((item) => item.trim())
     .filter(Boolean),
   sessionTtlMs: clamp(Number(process.env.SESSION_TTL_DAYS ?? 30), 1, 365) * 24 * 60 * 60 * 1000,
-  sessionCookie: process.env.SESSION_COOKIE?.trim() || 'toolbox_sid',
+  sessionCookie: process.env.SESSION_COOKIE?.trim() || 'chengyu_sid',
   cookieSecure: process.env.COOKIE_SECURE !== '0' && process.env.COOKIE_SECURE !== 'false',
   loginRateLimitPerMinute: clamp(Number(process.env.LOGIN_RATE_LIMIT_PER_MINUTE ?? 10), 0, 1000),
   trustProxy: process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true',

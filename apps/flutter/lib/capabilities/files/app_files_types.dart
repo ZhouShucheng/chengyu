@@ -1,9 +1,6 @@
 /// 媒体下载的默认目录（存储内的相对文件夹名）。
 const String defaultDownloadFolder = 'chengyu';
 
-/// 旧版本默认下载目录；仅用于设置迁移与旧临时目录兼容清理。
-const String legacyDefaultDownloadFolder = '工具箱';
-
 /// 规范化存储内相对文件夹路径：去掉空段 / `.`，拒绝 `..` 并回退默认目录。
 String normalizeDownloadFolder(String raw) {
   final cleaned = raw.trim().replaceAll('\\', '/');

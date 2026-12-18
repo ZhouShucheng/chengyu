@@ -1,4 +1,4 @@
-package com.mytoolbox.toolbox_app.storage
+package com.chengyu.app.storage
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,7 +54,7 @@ class PathPolicyTest {
 
         assertFalse(PathPolicy.isPublicTaskWork(downloads, downloads))
         assertFalse(PathPolicy.isPublicTaskWork("$downloads/视频/file.mp4", downloads))
-        assertFalse(PathPolicy.isPublicTaskWork("$downloads/.toolbox/file", downloads))
+        assertFalse(PathPolicy.isPublicTaskWork("$downloads/.hidden/file", downloads))
         assertFalse(PathPolicy.isPublicTaskWork("$downloads-other/视频/.tbx-1/file", downloads))
         assertFalse(PathPolicy.isPublicTaskWork("/data/user/0/app/files/.tbx-1", downloads))
     }

@@ -104,7 +104,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 - 未结束任务写 `<support>/tasks.json`，启动时把 `downloading` 转成 `paused`，让用户继续；不静默续跑
 - 临时目录按 `<taskId>` 隔离，启动时清理不属于任何已恢复任务的目录
-- Android 用 Kotlin `DownloadService` + `Notification.Builder` 直接实现前台服务与通知，Dart 通过 `toolbox/notify` 驱动
+- Android 用 Kotlin `DownloadService` + `Notification.Builder` 直接实现前台服务与通知，Dart 通过 `chengyu/notify` 驱动
 - 不引入 `flutter_local_notifications`：只需要一条下载通知，原生实现更可控、无额外插件体积
 
 **代价**：iOS / Web 需要各自实现通知；目前走无操作桩。
@@ -466,7 +466,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **决定**：
 
-- 新增平台能力 `LocalDatabase`（`lib/capabilities/storage/`），Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/toolbox.db`；Web 没有本地 SQLite，工厂返回 null 并退回原 JSON sink
+- 新增平台能力 `LocalDatabase`（`lib/capabilities/storage/`），Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/chengyu.db`；Web 没有本地 SQLite，工厂返回 null 并退回原 JSON sink
 - 表结构由 `PRAGMA user_version` 管理；当前 schema v1 建 `parse_history`（`input` 主键 + 索引）、`media_history`（自增 id + 索引）
 - 首次建库在事务内导入旧版 `parse-history.json` / `media-history.json`（保留字段与顺序），旧 JSON 留作备份但不删除；版本号只升一次，清空历史后重启也不会重新导入
 - 移除 50 条硬限制：两个 store 每次读取 50 条，列表底部「加载更多」按 offset 继续取；解析历史按 input 去重后置顶，下载历史追加在前
@@ -708,7 +708,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **决定**：
 
-- 在 `toolbox/files` 增加可选能力 `MultiFilePicker.pickFiles` 与 `SharedFileSource.takeSharedFiles`，返回带文件名与读取错误的 `PickedFile`；现有 `pickFile` 保持不变，不支持多选的平台退回单选
+- 在 `chengyu/files` 增加可选能力 `MultiFilePicker.pickFiles` 与 `SharedFileSource.takeSharedFiles`，返回带文件名与读取错误的 `PickedFile`；现有 `pickFile` 保持不变，不支持多选的平台退回单选
 - Android 多选复用 `ACTION_OPEN_DOCUMENT` + `EXTRA_ALLOW_MULTIPLE`，从 `ClipData` / `data` 提取 URI；单批最多 20 个文件、批量合计 16 MB，单文件读取失败或超限只标记该文件失败，不阻断其他文件
 - 成屿注册为 `text/html` / `application/xhtml+xml` 的 `ACTION_SEND` 与 `ACTION_SEND_MULTIPLE` 分享目标，只接收 `content://` 临时授权 URI，不注册为 HTML 打开方式；`MainActivity` 在冷启动和 `onNewIntent` 时暂存 URI，由 `takeSharedFiles` 消费一次，Flutter 在书签加载完成与 App 回到前台时拉取
 - 书签导入新增批量汇总：逐个文件解码并调用 `BookmarkStore.importHtml`，跨文件继续按同名文件夹合并、重复书签跳过，单个失败不影响其他文件；单文件成功沿用原有轻提示，多文件 / 有失败文件时弹「导入结果」列出新增、重复与失败文件名，分享导入始终弹结果（全部失败为「导入失败」）
@@ -740,7 +740,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 - `BookmarksPageState.handleSystemBack` 按优先级处理返回：关闭搜索 → 退出批量管理 → 返回上一级文件夹；已在书签根目录时返回 false 交给外层
 - `AppShell` 用单个 `PopScope` 统一分发系统返回：抽屉打开先关抽屉 → 书签标签交给 `BookmarksPageState` → 根页面二次返回确认；浮层、对话框与设置子页由各自路由先消费返回
-- 新增系统能力 `SystemNavigation`：Android 实现 `supportsDoubleBackToHome = true`，`moveToBackground` 通过 `toolbox/app` 调用 `Activity.moveTaskToBack(true)` 把任务切到后台（不结束进程、不丢页面状态）；Web / iOS 使用不支持实现并保持系统默认返回
+- 新增系统能力 `SystemNavigation`：Android 实现 `supportsDoubleBackToHome = true`，`moveToBackground` 通过 `chengyu/app` 调用 `Activity.moveTaskToBack(true)` 把任务切到后台（不结束进程、不丢页面状态）；Web / iOS 使用不支持实现并保持系统默认返回
 - Android 根页面第一次系统返回在屏幕中间弹出复用轻提示「再返回一次回到桌面」并进入 2 秒确认窗口；窗口内第二次返回才切到后台；触碰屏幕会立即收起提示并取消本次确认（下一次返回重新提示），超时、切换底部标签、打开抽屉、路线离开根页面或前后台变化也会重置确认并收起提示
 - 仅 Android 启用根页面返回拦截，避免影响 Web 浏览器后退；`dismissPixelToast` 支持在取消确认时立即收起轻提示；`showPixelToast` 新增 `PixelToastPlacement.bottom / center`，返回确认使用居中落点，其他轻提示保持原回落规则
 - 同步更新原生通道契约、Widget 测试与文档
@@ -749,13 +749,13 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 ## ADR-0049 应用显示名改为「成屿」，默认下载目录改为拼音 `chengyu`
 
-**背景**：应用原显示名与仓库代号都是通用的「工具箱」，缺少辨识度，也与开发者的个人名字没有联系；默认下载目录使用中文「工具箱」，与新显示名不一致。
+**背景**：应用原显示名与仓库代号都是通用名称，缺少辨识度，也与开发者的个人名字没有联系；默认下载目录使用中文通用名，与新显示名不一致。
 
 **决定**：
 
 - 对外显示名统一为「成屿」：`MaterialApp.title`、Android launcher / 分享目标 `android:label`、iOS `CFBundleDisplayName`、Web `<title>` / `apple-mobile-web-app-title` / PWA manifest 的 `name` 与 `short_name`，以及主题 AI 提示词和 JSON 示例中的应用名；pubspec / Web 描述同步更新
-- 默认下载目录改为拼音 `chengyu`（Android 为 `Download/chengyu/`，iOS 计划为 `「文件」App/chengyu/`）；`media-settings.json` 中旧默认 `工具箱` 在读取时自动迁移到新默认，用户已选自定义目录、任务已记录的目录与旧 `Download/工具箱/` 中已下载文件均不移动 / 不改写；旧 `.toolbox` 临时目录兼容清理保留
-- 内部标识保持不变：Dart 包名 `toolbox_app`、applicationId `com.mytoolbox.toolbox_app`、原生通道 `toolbox/*`、数据库 `toolbox.db`、主题格式标识 `toolbox-theme`、`.toolbox` 临时目录与既有签名，确保覆盖安装与数据连续
+- 默认下载目录改为拼音 `chengyu`（Android 为 `Download/chengyu/`，iOS 计划为 `「文件」App/chengyu/`）；当时在读取旧默认目录时做过静默迁移，并保留过旧临时目录兼容清理，这些兼容逻辑已由 ADR-0054 移除
+- 内部标识当时暂保持不变（Dart 包名、applicationId、原生通道、数据库、主题格式标识、临时目录与既有签名），这些旧标识已由 ADR-0054 全部改为 `chengyu` 命名
 - 本轮不更换桌面图标（后续图标设计见 ADR-0050）；同步更新测试与 Flutter 文档
 
 **后果**：桌面与系统分享入口显示新名字「成屿」，默认下载路径变为纯英文 `Download/chengyu/`；旧安装可直接覆盖升级，旧设置与旧下载不丢失，后续改名只需要改显示层与文案。
@@ -773,17 +773,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **后果**：桌面、系统分享选择器与 PWA 安装入口都显示统一的「成屿」品牌图标；小尺寸下仍能辨认小岛、播放三角与海浪，Android 13+ 支持单色主题图标。
 
-## ADR-0051 清理旧工具箱内部命名并迁移到 `chengyu` 根目录
+## ADR-0051 清理旧内部命名并迁移到 `chengyu` 根目录
 
-**背景**：应用显示名与默认下载目录已改为「成屿」/ `chengyu`（ADR-0049），但 Dart 包名、类名、原生通道、主题格式标识、monorepo 包名、旧 Web 显示文案与本地根目录仍沿用 `toolbox` / `my-toolbox`，与新名称不一致。
+**背景**：应用显示名与默认下载目录已改为「成屿」/ `chengyu`（ADR-0049），但 Dart 包名、类名、原生通道、主题格式标识、monorepo 包名、旧 Web 显示文案与本地根目录仍沿用旧名，与新名称不一致。
 
 **决定**：
 
-- Flutter：Dart 包名改为 `chengyu_app`，应用根组件改为 `ChengyuApp`；原生通道改为 `chengyu/files`、`chengyu/notify`、`chengyu/vault`、`chengyu/ffmpeg`、`chengyu/app`（Dart、Kotlin、通道契约测试与文档同步）；主题 JSON 写出 `chengyu-theme`，继续兼容读取旧 `toolbox-theme`，仓库内置 `.tooltheme` 与新导出统一写 `chengyu-theme`；普通测试夹具中的旧名一并清理
-- Monorepo：根包名改为 `chengyu`，工作区 scope 改为 `@chengyu/*`；`packages/toolbox-core` 改为 `packages/core`（`@chengyu/core`），同步脚本、import、lockfile 与文档；服务端解析 bundle 检查全局名改为 `ChengyuParse`；`MediaPlan` schema 的 `$id` 改为 `https://chengyu.local/schema/media-plan.schema.json`
+- Flutter：Dart 包名改为 `chengyu_app`，应用根组件改为 `ChengyuApp`；原生通道改为 `chengyu/files`、`chengyu/notify`、`chengyu/vault`、`chengyu/ffmpeg`、`chengyu/app`（Dart、Kotlin、通道契约测试与文档同步）；主题 JSON 写出 `chengyu-theme`，当时继续兼容读取旧主题格式（兼容逻辑已由 ADR-0054 移除），仓库内置 `.tooltheme` 与新导出统一写 `chengyu-theme`；普通测试夹具中的旧名一并清理
+- Monorepo：根包名改为 `chengyu`，工作区 scope 改为 `@chengyu/*`；原共享核心包迁移为 `packages/core`（`@chengyu/core`），同步脚本、import、lockfile 与文档；服务端解析 bundle 检查全局名改为 `ChengyuParse`；`MediaPlan` schema 的 `$id` 改为 `https://chengyu.local/schema/media-plan.schema.json`
 - 冻结旧 Web：显示文案、页面标题与 manifest 名称改为「成屿」，包名改为 `chengyu-web`，`CACHE_NAME` 升至 `chengyu-v8`；localStorage 键、线上地址、Cloudflare Pages / Render 项目名与部署配置保持不动
-- 本地工作目录从 `/root/projects/my-toolbox` 直接移动到 `/root/projects/chengyu`（不保留旧目录）；推送前旧版本保留在 GitHub 历史与备份分支中
-- 兼容保留：Android applicationId / namespace `com.mytoolbox.toolbox_app`、Kotlin 包路径、侧载签名、iOS bundle id `com.mytoolbox.toolboxApp` 与 `CFBundleName`、`toolbox.db`、`toolbox_vault` / `toolbox-vault-key`、`legacyDefaultDownloadFolder = '工具箱'` 与旧 `.toolbox` 清理、`.tbx-` / `.tooltheme`、旧 `toolbox-theme` 读取、`toolbox_sid` Cookie、旧 Web 的 `json-toolbox:*` / `toolbox:*` 存储键、Pages / Render 地址与项目名、旧 `my-toolbox.apk` 回退包及 APK 交付命名
+- 本地工作目录直接移动到 `/root/projects/chengyu`（不保留旧目录）；推送前旧版本保留在 GitHub 历史与备份分支中
+- 兼容保留：当时保留的旧 Android / iOS 包名、Kotlin 包路径、侧载签名、数据库、保险库、下载目录迁移、旧临时目录清理、`.tbx-` / `.tooltheme`、旧主题格式读取、会话 Cookie、旧 Web 存储键、Pages / Render 地址与项目名及 APK 交付命名；除 `.tbx-` / `.tooltheme` 与侧载签名外，其余旧标识与兼容逻辑均已由 ADR-0054 改名或移除
 - GitHub 仓库迁移到 `ZhouShucheng/chengyu`，旧版本保留在 GitHub 历史与备份分支中；新仓库的 `main` 与 `feat/flutter-rewrite` 同步最新代码
 
 **后果**：覆盖安装、历史数据、旧主题包、旧 Web 本地数据与线上入口继续保持兼容；代码、主题格式、文档与本地根目录统一到「成屿」/ `chengyu`。ADR-0049 中关于内部标识保持不变的约定由本 ADR 更新，兼容项以上述保留清单为准。
@@ -795,28 +795,42 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 **决定**：
 
 - **单一 Flutter 客户端**：Web 作为 `apps/flutter` 的 Flutter Web 构建复用同一套页面、主题、书签 / JSON / 设置 / 账号逻辑与 `lib/capabilities/` 接口；平台差异只加在能力层的条件导出实现里，`features` / `core` 不做平台判断。旧 Vue Web 暂留仓库并冻结，仅作为旧 localStorage 键参考、线上回滚与切换前备份，新功能与修复只进 Flutter。
-- **Web 解析**：新增 `DirectApiParseEngine`（`parse_engine_web.dart` + 纯 Dart `direct_plan.dart`）调用同源 `POST /api/direct`，请求带同源 Cookie 并兼容读取旧 `toolbox:resolver` 里的 Token，响应 `DirectResult` 映射为现有 `MediaPlan`；错误码、超时、取消语义与 Android 一致。不加载本地 Dart 解析器、不引入 WebView 或本地 JS 解析引擎。
+- **Web 解析**：新增 `DirectApiParseEngine`（`parse_engine_web.dart` + 纯 Dart `direct_plan.dart`）调用同源 `POST /api/direct`，请求带同源 Cookie（首版曾兼容旧本地 Token 键，已由 ADR-0054 移除），响应 `DirectResult` 映射为现有 `MediaPlan`；错误码、超时、取消语义与 Android 一致。不加载本地 Dart 解析器、不引入 WebView 或本地 JS 解析引擎。
 - **Web 持久化**：`WebAppFiles` 提供虚拟 `/app/...` 路径，实现 `AppFiles` / `BinaryAppFiles` / `DownloadStorage` / `MultiFilePicker` / `SharedFileSource`；优先 OPFS，浏览器不支持或无权限时回退 IndexedDB，再回退会话内存。设置、书签、回收站、JSON 草稿、主题状态 / `.tooltheme` / 字体背景资源、任务与解析历史都走同一虚拟文件层；主题字体与二进制继续存文件而不塞进 SQLite。首版不引入 `sqflite_common_ffi_web`，`LocalDatabase` 在 Web 继续返回 null，解析 / 下载历史使用现有 JSON sink（`parse-history.json` / `media-history.json`）。
-- **旧 Web 数据迁移**：首次启动读取旧 localStorage 键 `json-toolbox:bookmarks`、`json-toolbox:bookmark-sort-mode`、`json-toolbox:bookmark-trash`、`json-toolbox:draft`、`json-toolbox:theme`，把旧 `addDate` / `lastModified` 转换为 Flutter 的 `createdAt` / `updatedAt` 并写入对应虚拟文件；目标文件已存在或旧数据损坏时跳过，旧键保留，迁移标记为 `chengyu:legacy-migration-v1`。
+- **旧 Web 数据迁移**：首版曾在首次启动读取旧 localStorage 键并转换为 Flutter 虚拟文件格式（`addDate` / `lastModified` 转换为 `createdAt` / `updatedAt`，旧键保留，迁移标记为 `chengyu:legacy-migration-v1`）；该兼容逻辑已由 ADR-0054 移除，新 Pages 站点为独立 origin，不承接旧站数据。
 - **Web 下载**：新增 `BrowserDownloader` 能力。Web 上隐藏后台下载任务入口，点击「开始下载」直接由浏览器处理：有 `fetchUrl` 且大小不超过 64 MB 的资源 fetch 成 Blob 后 `<a download>` 保存；已知 / 实际超过 64 MB 或只有 `url` 的资源新标签打开（`rel=noreferrer noopener`）；抖音 play 地址没有 CORS 时先请求同源 `/api/edge-redirect` 跟一次 302；多张可跨域图片支持打包 ZIP；结果卡标注「将打开链接」与不可保存原因，并在保存中禁用按钮。设置页隐藏下载并发 / 下载目录并说明直接保存；不提供后台下载、暂停续传、合流 / 抽轨、通知或文件夹选择。
-- **Web 账号与同步**：新增 `CookieSyncApi` 使用同源 `fetch` + `credentials: include`、`client: 'web'`，不把 Token 写入 localStorage / OPFS；`SyncApi` 增加 `supported` / `cookieSession` / `defaultBaseUrl` / `restoreSession`，`AccountStore` 支持 Cookie 会话恢复与跳过保险库持久化，登录框在 Cookie 平台隐藏服务地址；同源注册 / 登录仍由服务端设置 HttpOnly `toolbox_sid`。平台 Cookie 与第三方密钥仍只存原生保险库，Web 隐藏相关录入并禁用 Cookie 同步。
+- **Web 账号与同步**：新增 `CookieSyncApi` 使用同源 `fetch` + `credentials: include`、`client: 'web'`，不把 Token 写入 localStorage / OPFS；`SyncApi` 增加 `supported` / `cookieSession` / `defaultBaseUrl` / `restoreSession`，`AccountStore` 支持 Cookie 会话恢复与跳过保险库持久化，登录框在 Cookie 平台隐藏服务地址；同源注册 / 登录仍由服务端设置 HttpOnly 会话 Cookie（现为 `chengyu_sid`）。平台 Cookie 与第三方密钥仍只存原生保险库，Web 隐藏相关录入并禁用 Cookie 同步。
 - **依赖**：把原本作为传递依赖的 `web`（`package:web` + `dart:js_interop`）列为直接依赖，用于浏览器 fetch / OPFS / IndexedDB / Blob / 文件选择 / localStorage 绑定；纯 Dart 绑定，APK 不打包且无新增体积。没有新增 WebView、UI 组件库或本地 JS 引擎。
-- **PWA 与部署**：Flutter 3.50 生成的 `flutter_service_worker.js` 已变为注销桩，因此提供自定义 `web/sw.js`（应用壳预缓存、入口网络优先、静态资源 stale-while-revalidate、清理旧缓存）与自定义 `web/flutter_bootstrap.js`（不注册 Flutter 旧 SW），沿用旧 Web 的 `/sw.js` 路径实现平滑接管；`web/_worker.js` 继续负责同源 `/api/*` 转发与 `/api/edge-redirect`；`web/manifest.json` 补齐 id / scope / lang；构建使用 `--no-web-resources-cdn` 将 CanvasKit 放在本地以支持离线，并同步生成体积报告。`.github/workflows/deploy-web.yml` 切换为构建 Flutter Web 并部署到原 Cloudflare Pages 项目 `my-toolbox`（域名不变），保留同源 Cookie 与旧数据迁移。
-- **兼容保留**：Pages / Render 线上地址与项目名、`toolbox_sid` Cookie、旧 Web localStorage 键、Android / iOS 包名与签名、`toolbox.db`、保险库、旧默认目录迁移、`.tooltheme`、旧 `toolbox-theme` 读取、APK 交付命名与备份分支不变。
+- **PWA 与部署**：Flutter 3.50 生成的 `flutter_service_worker.js` 已变为注销桩，因此提供自定义 `web/sw.js`（应用壳预缓存、入口网络优先、静态资源 stale-while-revalidate、清理旧缓存）与自定义 `web/flutter_bootstrap.js`（不注册 Flutter 旧 SW），沿用旧 Web 的 `/sw.js` 路径实现平滑接管；`web/_worker.js` 继续负责同源 `/api/*` 转发与 `/api/edge-redirect`；`web/manifest.json` 补齐 id / scope / lang；构建使用 `--no-web-resources-cdn` 将 CanvasKit 放在本地以支持离线，并同步生成体积报告。`.github/workflows/deploy-web.yml` 切换为构建 Flutter Web 并部署到原 Cloudflare Pages 项目（域名不变，当时保留同源 Cookie 与旧数据迁移；后续迁移见 ADR-0053）。
+- **兼容保留**：当时保留的 Pages / Render 线上地址与项目名、会话 Cookie、旧 Web localStorage 键、Android / iOS 包名与签名、数据库、保险库、旧默认目录迁移、`.tooltheme`、旧主题格式读取、APK 交付命名与备份分支；线上与兼容项已由 ADR-0053 / ADR-0054 更新或移除。
 - **后续收口**：浏览器与真机验收通过后删除旧 Vue Web、旧 Web 专用 TS 共享包与旧发布配置，把解析后端迁出为独立仓库 / 部署，只保留 Flutter 客户端与必要的同源 Web 部署配置；届时再评估是否接入 `sqflite_common_ffi_web`。
 
 **后果**：Web 与 Android 共用同一套 Flutter 业务与界面，仅能力层保留平台实现；旧线上用户在原域名升级后可保留登录态并迁移书签、草稿与主题模式。Web 暂不支持的下载任务队列、合流 / 抽轨、后台通知、平台 Cookie 保险库与本地 SQLite 均有明确降级；Flutter 引擎（CanvasKit 本地 wasm + JS）使首屏 gzip 高于此前 2 MB 观察线，需在 CI 体积报告中持续观察并按需优化，但不再靠引入第二套前端规避。
 
 ## ADR-0053 迁移 Cloudflare Pages 到 chengyu 并移除旧 Vue Web
 
-**背景**：Flutter Web 已通过本地 Playwright Chromium 冒烟，用户确认旧 Pages 站点不需要保留数据，希望 Cloudflare Pages 项目也从 `my-toolbox` 迁移到 `chengyu`，并彻底退休旧 Vue Web 与只服务于它的 TypeScript 包。
+**背景**：Flutter Web 已通过本地 Playwright Chromium 冒烟，用户确认旧 Pages 站点不需要保留数据，希望 Cloudflare Pages 项目也迁移到 `chengyu`，并彻底退休旧 Vue Web 与只服务于它的 TypeScript 包。
 
 **决定**：
 
-- **Pages 项目迁移**：Cloudflare Pages 新建 Direct Upload 项目 `chengyu`，`.github/workflows/deploy-web.yml` 在部署前自动执行 `wrangler pages project create chengyu --production-branch main`（已存在则忽略），再部署 `build/web` 到 `chengyu`。旧 `my-toolbox` 项目不再部署，并在新站验证后删除；新站地址为 `https://chengyu-9of.pages.dev`。
-- **放弃旧站数据**：新 Pages 站点是独立 origin，不迁移旧 `my-toolbox-dm8.pages.dev` 的 Cookie / localStorage；旧 Web localStorage 键兼容读取代码仍保留在 Flutter Web 中，但不再承担旧域名在线升级。
+- **Pages 项目迁移**：Cloudflare Pages 新建 Direct Upload 项目 `chengyu`，`.github/workflows/deploy-web.yml` 在部署前自动执行 `wrangler pages project create chengyu --production-branch main`（已存在则忽略），再部署 `build/web` 到 `chengyu`。旧 Pages 项目不再部署，并在新站验证后删除；新站地址为 `https://chengyu-9of.pages.dev`。
+- **放弃旧站数据**：新 Pages 站点是独立 origin，不迁移旧站点域名的 Cookie / localStorage；当时保留的旧 Web localStorage 兼容读取代码已由 ADR-0054 移除。
 - **移除旧 Vue Web**：删除 `apps/web/` 与 `packages/core/`，清理根 `package.json` 旧脚本、`pnpm-workspace.yaml`、lockfile、`.github/workflows/ci.yml`、Dockerfile、`.prettierignore`、`opencode.jsonc` 及文档里的旧 Vue 入口。旧源码保留在 `backup/2026-12-18-pre-vue-removal` 分支与 Git 历史。
-- **后端保持不变**：`apps/services/media-resolver`、`packages/contract`、`packages/media-core`、`/api/direct`、Render 服务名 `my-toolbox-resolver` 与 `_worker.js` 默认代理地址不变；Render 的 `ALLOWED_ORIGINS` 与 `DIRECT_PROBE_ORIGIN` 已更新为 `https://chengyu-9of.pages.dev`。解析服务端默认本地 CORS 来源更新为 Flutter Web 的 `5199` 端口。
+- **后端当时保持不变**：`apps/services/media-resolver`、`packages/contract`、`packages/media-core`、`/api/direct`、Render 服务名与 `_worker.js` 默认代理地址不变（服务名与代理地址已由 ADR-0054 更新为 `chengyu-resolver`）；Render 的 `ALLOWED_ORIGINS` 与 `DIRECT_PROBE_ORIGIN` 已更新为 `https://chengyu-9of.pages.dev`。解析服务端默认本地 CORS 来源更新为 Flutter Web 的 `5199` 端口。
 - **后续收口**：本轮只完成旧 Vue 退役与 Pages 项目迁移；`media-resolver` 及其 TS 契约包后续再拆到独立后端仓库，届时把当前仓库收敛为纯 Flutter 客户端。
 
-**后果**：Cloudflare Pages 项目与最终站点统一到 `chengyu`，旧域名和数据不保留；仓库只保留一套 Flutter Web 实现，Node 解析后端在拆分前仍与 Flutter 同仓维护。ADR-0051 / ADR-0052 中关于旧 Pages 项目 `my-toolbox`、旧 Web 域名及旧 Web 暂留仓库的兼容约定由本 ADR 取代。
+**后果**：Cloudflare Pages 项目与最终站点统一到 `chengyu`，旧域名和数据不保留；仓库只保留一套 Flutter Web 实现，Node 解析后端在拆分前仍与 Flutter 同仓维护。ADR-0051 / ADR-0052 中关于旧 Pages 项目、旧 Web 域名及旧 Web 暂留仓库的兼容约定由本 ADR 取代。
+
+## ADR-0054 全面改用「成屿」/ `chengyu` 命名并移除旧命名兼容
+
+**背景**：ADR-0049 / ADR-0051 曾为覆盖安装与历史数据保留一批旧品牌内部标识、兼容键和线上服务名。用户确认当前应用没有需要保留的本地数据，决定把外部可见旧名与内部兼容标识全部改为「成屿」/ `chengyu`。
+
+**决定**：
+
+- **应用标识**：Android `namespace` / `applicationId` 与 Kotlin 包路径改为 `com.chengyu.app`，下载服务 action 同步更新；iOS bundle id 改为 `com.chengyu.app`（测试 target 为 `com.chengyu.app.RunnerTests`），`CFBundleName` 改为 `chengyu_app`；显示名仍为「成屿」，侧载签名沿用同一把 key。
+- **本地数据**：本地 SQLite 数据库改为 `chengyu.db`；保险库 SharedPreferences 名与 Keystore 别名改为 `chengyu_vault` / `chengyu-vault-key`。
+- **服务端与部署**：会话 Cookie 默认名改为 `chengyu_sid`（可由 `SESSION_COOKIE` 覆盖）；Render 服务更名为 `chengyu-resolver`，访问地址为 `https://chengyu-resolver.onrender.com`；Cloudflare Worker 回退地址、`render.yaml` 与服务文档同步。
+- **移除旧命名兼容**：删除旧默认下载目录迁移、旧临时目录清理、旧主题格式读取、旧 Web localStorage 迁移与旧本地解析 Token 读取（含对应迁移模块、测试与文档），并移除 Service Worker 中旧缓存前缀清理逻辑。
+- **交付与文档**：APK 交付命名改为 `chengyu-flutter-arm64.apk` / `chengyu-flutter-<abi>.apk`；文档示例路径、IDE 工程文件名与历史 ADR 中的旧品牌字面名称统一改写为当前命名或描述性表述；Git 历史与备份分支保持原样。
+
+**后果**：代码、配置、文档与线上服务标识统一到「成屿」/ `chengyu`。新 Android / iOS 包名与旧版不互通，需要先卸载旧版再安装；旧本地数据与旧登录会话不迁移，云端账号数据不受影响；备份分支与 Git 历史仍保留旧版本源码。

@@ -5,7 +5,7 @@ import 'local_database_types.dart';
 /// Android / iOS 使用系统自带 SQLite（sqflite）；不打包额外 native 库。
 LocalDatabase? createLocalDatabase({
   required Future<String> Function() directory,
-  String fileName = 'toolbox.db',
+  String fileName = 'chengyu.db',
 }) => _SqfliteLocalDatabase(directory: directory, fileName: fileName);
 
 class _SqfliteLocalDatabase implements LocalDatabase {

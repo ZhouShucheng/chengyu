@@ -95,7 +95,7 @@ async function resolve(target) {
   return { ok: false, reason: 'TOO_MANY_REDIRECTS' }
 }
 
-const RESOLVER_FALLBACK = 'https://my-toolbox-resolver.onrender.com'
+const RESOLVER_FALLBACK = 'https://chengyu-resolver.onrender.com'
 
 /**
  * 同源代理：浏览器只访问 pages.dev，Cookie 是第一方；Worker 把 /api/* 和

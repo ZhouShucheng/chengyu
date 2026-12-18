@@ -60,7 +60,7 @@ test('注册成功并写入会话 Cookie', async () => {
   assert.equal(result.statusCode, 200)
   assert.equal(result.json.user?.email, 'first@example.com')
   assert.ok(result.json.token)
-  assert.match(result.cookie, /^toolbox_sid=/)
+  assert.match(result.cookie, /^chengyu_sid=/)
 })
 
 test('重复邮箱返回 409', async () => {

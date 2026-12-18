@@ -331,28 +331,20 @@ void main() {
     controller.dispose();
   });
 
-  test('兼容导入旧 toolbox-theme 格式并统一改写为 chengyu-theme', () async {
+  test('拒绝未知主题格式并保持当前主题', () async {
     final files = _MemoryFiles();
     final controller = ThemeController(files: files);
     await controller.init();
-    final legacy = {
+    final before = controller.currentId;
+    final unknown = {
       ..._paletteJson,
-      'format': 'toolbox-theme',
-      'id': 'legacy-format',
-      'name': '旧格式主题',
+      'format': 'other-theme',
+      'id': 'unknown-format',
+      'name': '未知格式主题',
     };
-    final result = await controller.installJson(jsonEncode(legacy));
-    expect(result.success, isTrue, reason: result.message);
-    expect(controller.currentId, 'legacy-format');
-
-    final stored =
-        files.byteFiles['/tmp/themes/themes/legacy-format.tooltheme'];
-    expect(stored, isNotNull);
-    final archive = ZipDecoder().decodeBytes(stored!);
-    final storedJson = jsonDecode(
-      utf8.decode(archive.files.first.content as List<int>),
-    ) as Map;
-    expect(storedJson['format'], 'chengyu-theme');
+    final result = await controller.installJson(jsonEncode(unknown));
+    expect(result.success, isFalse);
+    expect(controller.currentId, before);
     controller.dispose();
   });
 

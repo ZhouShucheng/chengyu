@@ -83,12 +83,7 @@ void main() {
     expect(reloaded.settings.downloadFolder, '我的视频/抖音');
   });
 
-  test('旧默认下载目录迁移到 chengyu，自定义目录保持不变', () {
-    expect(
-      MediaSettings.fromJson({'downloadFolder': legacyDefaultDownloadFolder})
-          .downloadFolder,
-      defaultDownloadFolder,
-    );
+  test('下载目录读取自定义值，缺省回退 chengyu', () {
     expect(
       MediaSettings.fromJson({'downloadFolder': '我的视频/抖音'}).downloadFolder,
       '我的视频/抖音',

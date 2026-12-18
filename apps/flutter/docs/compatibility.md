@@ -33,14 +33,14 @@
 
 - `flutter analyze`：0 issue
 - `flutter build web --release --no-web-resources-cdn`：通过（共享层护栏确保没有混入 `dart:io`；本地携带 CanvasKit，PWA 可离线打开应用壳）
-- Flutter Web 能力层：`WebAppFiles`（OPFS → IndexedDB → 内存虚拟文件，含历史旧 Web localStorage 键兼容）、`DirectApiParseEngine`（同源 `/api/direct`）、`BrowserDownloader`（Blob / 新标签 / 抖音 edge-redirect / 图片 ZIP）、`CookieSyncApi`（同源 Cookie）与自定义 `sw.js` / `flutter_bootstrap.js` 已落地，单测与 widget 测试覆盖映射、迁移与降级 UI
+- Flutter Web 能力层：`WebAppFiles`（OPFS → IndexedDB → 内存虚拟文件，）、`DirectApiParseEngine`（同源 `/api/direct`）、`BrowserDownloader`（Blob / 新标签 / 抖音 edge-redirect / 图片 ZIP）、`CookieSyncApi`（同源 Cookie）与自定义 `sw.js` / `flutter_bootstrap.js` 已落地，单测与 widget 测试覆盖映射、迁移与降级 UI
 - 本机 `flutter run -d web-server` 可作为唯一预览方式
 
 ## 关键修正：Web 不做本地解析
 
 浏览器直连平台分享页 / 接口会被 CORS 拦掉（多数平台不返回 `Access-Control-Allow-Origin`），因此需要同源 `/api/direct` 代理。
 
-- Web 的 `ParseEngine` 是 HTTP 客户端，调同源 `/api/direct`（`DirectApiParseEngine` + `direct_plan.dart` 映射为 `MediaPlan`），请求带同源 Cookie 并兼容旧 `toolbox:resolver` Token
+- Web 的 `ParseEngine` 是 HTTP 客户端，调同源 `/api/direct`（`DirectApiParseEngine` + `direct_plan.dart` 映射为 `MediaPlan`），请求带同源 Cookie
 - Android / iOS 使用本地 Dart 解析器，共用 `lib/capabilities/parse/` 的同一份实现
 - Web 不加载本地 Dart 解析器，也不引入浏览器 JS 解析脚本；PWA 使用 `web/sw.js` 路径
 
@@ -63,14 +63,14 @@ headless Chromium 在本机跑 Flutter Web 会丢 WebGL 上下文（`CONTEXT_LOS
 
 ## 仍未验证
 
-| 项                   | 为什么没验                                                                                                                                                                                                    | 计划           |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| 五平台真实链接回归   | 常规测试只用固定样本，不访问真实平台                                                                                                                                                                          | 发版前真机回归 |
-| ffmpeg 合流 / 抽轨   | 已实现（nativeLibraryDir 执行），设置页自检可验证                                                                                                                                                             | 真机回归       |
-| iOS 解析             | Phase 6 复用 Dart 解析器                                                                                                                                                                                      | Phase 6        |
-| Web 真机验收         | 本地 Playwright Chromium 冒烟已通过（离线重载、OPFS / IndexedDB / 内存回退、同源解析、Blob 下载 / 新标签打开、Cookie 登录恢复、旧 localStorage 迁移）；Android Chrome / iOS Safari 真机与真实平台链接尚未实测 | 上线前实测     |
-| 解析后端拆分         | 旧 Vue Web 与 `packages/core` 已移除并备份到 `backup/2026-12-18-pre-vue-removal`；`media-resolver` 与 TS 契约包暂留，待迁出为独立后端仓库                                                                     | 后续阶段       |
-| Android 原生存储流程 | FUSE 直写 / SAF 选择器 / Android 10 权限依赖真机                                                                                                                                                              | 真机回归       |
+| 项                   | 为什么没验                                                                                                                                                                              | 计划           |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 五平台真实链接回归   | 常规测试只用固定样本，不访问真实平台                                                                                                                                                    | 发版前真机回归 |
+| ffmpeg 合流 / 抽轨   | 已实现（nativeLibraryDir 执行），设置页自检可验证                                                                                                                                       | 真机回归       |
+| iOS 解析             | Phase 6 复用 Dart 解析器                                                                                                                                                                | Phase 6        |
+| Web 真机验收         | 本地 Playwright Chromium 冒烟已通过（离线重载、OPFS / IndexedDB / 内存回退、同源解析、Blob 下载 / 新标签打开、Cookie 登录恢复）；Android Chrome / iOS Safari 真机与真实平台链接尚未实测 | 上线前实测     |
+| 解析后端拆分         | 旧 Vue Web 与 `packages/core` 已移除并备份到 `backup/2026-12-18-pre-vue-removal`；`media-resolver` 与 TS 契约包暂留，待迁出为独立后端仓库                                               | 后续阶段       |
+| Android 原生存储流程 | FUSE 直写 / SAF 选择器 / Android 10 权限依赖真机                                                                                                                                        | 真机回归       |
 
 ## 已知约束
 
@@ -80,7 +80,7 @@ headless Chromium 在本机跑 Flutter Web 会丢 WebGL 上下文（`CONTEXT_LOS
 4. 不用 WebView，也不引入本地 JS 引擎；客户端解析逻辑保持在 Dart 中。
 5. 浏览器存储（OPFS / IndexedDB）可能被用户清理或系统回收，Web 数据必须保留导入 / 导出备份；Web 暂不引入 `sqflite_common_ffi_web`，历史继续 JSON sink。
 6. Web 构建本地携带 CanvasKit，Flutter 引擎基线使首屏 gzip 高于此前 2 MB 观察线；CI 报告体积并在改动时说明原因。
-7. 旧 Vue Web 已移除，源码在 `backup/2026-12-18-pre-vue-removal`；Cloudflare Pages 项目为 `chengyu`，旧 `my-toolbox` 站点不再使用；旧 localStorage 键兼容读取保留，`toolbox_sid` Cookie 名与 Render 服务 `my-toolbox-resolver` 保持兼容。
+7. 旧 Vue Web 已移除，源码在 `backup/2026-12-18-pre-vue-removal`；Cloudflare Pages 项目为 `chengyu`，旧 Pages 站点不再使用；账号会话 Cookie 为 `chengyu_sid`，Render 服务为 `chengyu-resolver`，旧版命名兼容已全部移除（见 ADR-0054）。
 8. 微博公开接口只提供官方媒体源：视频 MP4 可能已烧录「微博视频号」水印，客户端直接下载官方源、不做裁剪或像素去水印；图文取官方最大可用原图。
 
 ## 对计划的影响（已落实）

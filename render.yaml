@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: my-toolbox-resolver
+    name: chengyu-resolver
     runtime: docker
     plan: free
     region: singapore

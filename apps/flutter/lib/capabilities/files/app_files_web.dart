@@ -6,7 +6,6 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:web/web.dart';
 
-import '../web/legacy_web_migration.dart';
 import '../web/opfs_interop.dart';
 import '../web/web_dom.dart';
 import 'app_files_types.dart';
@@ -17,9 +16,7 @@ import 'binary_files.dart';
 ///
 /// - 文档、主题包、资源、历史和设置都按虚拟路径保存，业务层仍按 `/app/...` 拼路径
 /// - 优先 OPFS，不支持或不可用时回退 IndexedDB，再不行保持会话内内存
-/// - 旧 Web 的 localStorage 数据在首次启动时只读迁移，旧键保留便于回滚
 const String _virtualAppRoot = '/app';
-const String _legacyMigrationMarker = 'chengyu:legacy-migration-v1';
 const int _maxBatchFiles = 20;
 
 abstract interface class _FileStore {
@@ -44,7 +41,6 @@ class WebAppFiles
   static final WebAppFiles _shared = WebAppFiles._();
 
   Future<_FileStore>? _storeFuture;
-  bool _legacyHintRead = false;
 
   Future<_FileStore> _store() => _storeFuture ??= _initStore();
 
@@ -59,11 +55,6 @@ class WebAppFiles
       } catch (_) {
         store = _MemoryStore();
       }
-    }
-    try {
-      await _migrateLegacyLocalStorage(store);
-    } catch (_) {
-      // 迁移失败不阻塞新站点启动，旧键保留待下次重试
     }
     try {
       await window.navigator.storage.persist().toDart;
@@ -269,42 +260,6 @@ class WebAppFiles
 
   @override
   Future<void> cleanupOrphans(String folder, Set<String> keepIds) async {}
-
-  // ---------------------------------------------------------------------------
-  // 旧 Web localStorage 迁移
-
-  Future<void> _migrateLegacyLocalStorage(_FileStore store) async {
-    if (_legacyHintRead) return;
-    _legacyHintRead = true;
-    if (readWebLocalStorage(_legacyMigrationMarker) != null) return;
-    final legacy = <String, String?>{
-      legacyBookmarksKey: readWebLocalStorage(legacyBookmarksKey),
-      legacyBookmarkSortKey: readWebLocalStorage(legacyBookmarkSortKey),
-      legacyBookmarkTrashKey: readWebLocalStorage(legacyBookmarkTrashKey),
-      legacyJsonDraftKey: readWebLocalStorage(legacyJsonDraftKey),
-      legacyThemeKey: readWebLocalStorage(legacyThemeKey),
-    };
-    final migrated = buildLegacyWebMigrationFiles(legacy);
-    for (final entry in migrated.entries) {
-      await _writeIfMissing(
-        store,
-        '$_virtualAppRoot/${entry.key}',
-        entry.value,
-      );
-    }
-    writeWebLocalStorage(_legacyMigrationMarker, '1');
-  }
-
-  Future<bool> _writeIfMissing(
-    _FileStore store,
-    String path,
-    String content,
-  ) async {
-    final normalized = normalizePath(path);
-    if (await store.read(normalized) != null) return false;
-    await store.write(normalized, utf8.encode(content));
-    return true;
-  }
 
   String? _safeFileName(String fileName) {
     final raw = fileName.replaceAll('\\', '/').split('/').last.trim();

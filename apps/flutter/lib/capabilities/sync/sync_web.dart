@@ -4,7 +4,7 @@ import 'dart:convert';
 import '../web/web_http.dart';
 import 'sync_types.dart';
 
-/// Web 端账号与同步：使用同源 HttpOnly Cookie（`toolbox_sid`），不把会话 Token
+/// Web 端账号与同步：使用同源 HttpOnly Cookie（`chengyu_sid`），不把会话 Token
 /// 写进 localStorage / OPFS。业务层仍按同一套 SyncApi 接口调用。
 class CookieSyncApi implements SyncApi {
   const CookieSyncApi();

@@ -49,7 +49,7 @@ Flutter Android / iOS                         └─ adapters 抖音 / 快手 / 
 
 - 登录成功生成 32 字节随机 Token，库里只存 SHA-256 摘要。
 - 有效期 30 天（`SESSION_TTL_DAYS`），过期后需要重新登录，不做滑动续期。
-- Web：响应写 `toolbox_sid` Cookie，`HttpOnly; Secure; SameSite=Lax; Path=/`，不设 `Domain`（由 pages.dev 自己持有）。
+- Web：响应写 `chengyu_sid` Cookie，`HttpOnly; Secure; SameSite=Lax; Path=/`，不设 `Domain`（由 pages.dev 自己持有）。
 - Flutter Android / iOS：同一个 Token 作为 `Authorization: Bearer` 返回。
 - 服务端鉴权同时接受 Cookie 和 Bearer，都解析到同一会话。
 
@@ -190,13 +190,13 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 **账号**
 
 - `src/db.ts` 启动时幂等建表，并为旧库补齐 `users.name` / `users.phone`；`src/auth/` 负责 scrypt 密码、会话 Cookie / Bearer、邀请码、登录限流、账号资料和修改密码。
-- Web 用 `toolbox_sid` Cookie，登录请求经 Pages Worker 同源转发，`Set-Cookie` 原样透传。
+- Web 用 `chengyu_sid` Cookie，登录请求经 Pages Worker 同源转发，`Set-Cookie` 原样透传。
 - Flutter App 登录带 `client: "app"`；拿到 Bearer 后存本机安全存储。
 - Flutter 设置页「账号」子页展示账号名、绑定邮箱、绑定电话，可修改资料、修改密码、切换登录和退出登录；设置页「同步与备份」子页承载书签同步与平台 Cookie 同步。
 
 **Flutter Web 同步**（已接入）
 
-- 使用 `CookieSyncApi` 走同源 HttpOnly Cookie，会话由服务端 `toolbox_sid` 持有，不写进 localStorage / OPFS 或 `account.json`。
+- 使用 `CookieSyncApi` 走同源 HttpOnly Cookie，会话由服务端 `chengyu_sid` 持有，不写进 localStorage / OPFS 或 `account.json`。
 - 书签写入 OPFS / IndexedDB 虚拟文件后 1.5 秒防抖上传，与 Flutter App 共用 `{ version: 1, root }` 文档、`rev` 乐观锁和冲突方向选择；平台 Cookie 同步仍仅对 App 开放。
 
 **Flutter 书签同步**（已接入）

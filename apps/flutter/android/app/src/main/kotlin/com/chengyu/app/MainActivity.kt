@@ -1,12 +1,12 @@
-package com.mytoolbox.toolbox_app
+package com.chengyu.app
 
 import android.content.Intent
 import android.os.Bundle
-import com.mytoolbox.toolbox_app.channels.AppChannel
-import com.mytoolbox.toolbox_app.channels.FfmpegChannel
-import com.mytoolbox.toolbox_app.channels.FilesChannel
-import com.mytoolbox.toolbox_app.channels.NotifyChannel
-import com.mytoolbox.toolbox_app.channels.VaultChannel
+import com.chengyu.app.channels.AppChannel
+import com.chengyu.app.channels.FfmpegChannel
+import com.chengyu.app.channels.FilesChannel
+import com.chengyu.app.channels.NotifyChannel
+import com.chengyu.app.channels.VaultChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 

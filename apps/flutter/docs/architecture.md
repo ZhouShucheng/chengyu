@@ -57,7 +57,7 @@ DownloadService.kt / VaultStore.kt
 | iOS     | 计划：同一份 Dart 解析器 | Phase 6 直接复用，不需要 JS 桥                                                           |
 | Web     | 同源 `/api/direct`       | 平台接口无 CORS，`DirectApiParseEngine` 调同源代理并映射为 `MediaPlan`；不加载本地解析器 |
 
-> 平台分享页 / 接口大多不返回 `Access-Control-Allow-Origin`，浏览器直连不可靠。Android / iOS 用本地 Dart 解析器；Web 端用 HTTP 客户端调用同源 `/api/direct`，请求带同源 Cookie 并兼容旧 `toolbox:resolver` 的 Token；`direct_plan.dart` 把 `DirectResult` 映射成现有 `MediaPlan`，错误码 / 超时 / 取消语义与设备版一致。
+> 平台分享页 / 接口大多不返回 `Access-Control-Allow-Origin`，浏览器直连不可靠。Android / iOS 用本地 Dart 解析器；Web 端用 HTTP 客户端调用同源 `/api/direct`，请求带同源 Cookie；`direct_plan.dart` 把 `DirectResult` 映射成现有 `MediaPlan`，错误码 / 超时 / 取消语义与设备版一致。
 
 Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B 站 / 百度 / 微博）解析语义的 Dart 移植，纯解析代码位于 `lib/capabilities/parse/src/`：
 
@@ -118,9 +118,9 @@ Web 端另有 `parse_engine_web.dart` / `direct_plan.dart`：不走 `ParseHost`�
 9. 下载项超过 2 个时（封面算一项）放进下载目录里的同名文件夹（文件夹名与旧 ZIP 主体一致，不含扩展名）；建文件夹或发布失败时退回逐个文件保存
 10. 点按结果卡封面缩略图打开放大预览弹窗，并可从弹窗直接下载封面；长按图文图片打开放大预览弹窗，不改变图片勾选状态
 
-解析历史与下载历史存入本地 SQLite：`<support>/toolbox.db` 的 `parse_history` / `media_history` 表，按时间倒序每页 50 条，列表底部「加载更多」；首次建库导入旧版 `parse-history.json` / `media-history.json`，旧 JSON 保留作备份但不再重复导入；数据库打开失败或 Web（无 SQLite 能力）退回原 JSON sink。任务落盘仍用 `tasks.json`。
+解析历史与下载历史存入本地 SQLite：`<support>/chengyu.db` 的 `parse_history` / `media_history` 表，按时间倒序每页 50 条，列表底部「加载更多」；首次建库导入旧版 `parse-history.json` / `media-history.json`，旧 JSON 保留作备份但不再重复导入；数据库打开失败或 Web（无 SQLite 能力）退回原 JSON sink。任务落盘仍用 `tasks.json`。
 
-Web 没有真实应用目录：`WebAppFiles` 把 `/app/...` 映射到 OPFS（不可用时 IndexedDB，再不行会话内存），承载设置、书签 / 回收站、JSON 草稿、主题包与资源、任务与历史；历史旧 Web localStorage 的 `json-toolbox:*` 键仍由迁移模块只读兼容（新 `chengyu` Pages 站点为独立 origin，不承接旧站数据；旧键保留）。Web 媒体下载不进入任务队列，由 `BrowserDownloader` 直接 fetch 成 Blob 保存（≤64 MB）或新标签打开（大文件 / 只有开放地址 / 跨域受限），结果卡隐藏任务入口并说明降级；设置页隐藏后台并发与下载目录。
+Web 没有真实应用目录：`WebAppFiles` 把 `/app/...` 映射到 OPFS（不可用时 IndexedDB，再不行会话内存），承载设置、书签 / 回收站、JSON 草稿、主题包与资源、任务与历史。Web 媒体下载不进入任务队列，由 `BrowserDownloader` 直接 fetch 成 Blob 保存（≤64 MB）或新标签打开（大文件 / 只有开放地址 / 跨域受限），结果卡隐藏任务入口并说明降级；设置页隐藏后台并发与下载目录。
 
 ## 4. 状态管理
 
@@ -199,7 +199,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 
 ```text
 <appSupport>/              # path_provider 给出的应用目录
-  toolbox.db               # 本地 SQLite（sqflite 系统 SQLite）：parse_history / media_history，PRAGMA user_version 管理迁移
+  chengyu.db               # 本地 SQLite（sqflite 系统 SQLite）：parse_history / media_history，PRAGMA user_version 管理迁移
   parse-history.json       # 旧版解析历史（建库后只作备份；数据库不可用 / Web 时回退使用）
   media-history.json       # 旧版下载历史（同上）
   home-layout.json         # 首页磁贴顺序 / 尺寸 / 形状与编辑入口（v1：editMethods[] / tiles[]）
@@ -226,7 +226,7 @@ Android 11+（以及已授予旧存储权限的 Android 10）的下载工作目�
 隐藏任务子目录 `<下载目录>/.tbx-<taskId>/`（默认 `<下载目录>` 为 `Download/chengyu/`）：
 下载、合流、抽轨、同名文件夹发布都直接写公共下载目录，完成时同文件系统改名到下载目录，不再复制
 字节，任务结束或取消后删除隐藏子目录；直写探测失败时自动回退到应用私有目录 +
-`MediaStore` 复制。旧版本的 `Download/.toolbox/` 与私有 `<taskId>/` 目录会在启动清理时删除。
+`MediaStore` 复制。应用私有目录里旧的无前缀 `<taskId>/` 任务目录会在启动清理时删除。
 
 凭据不进这里：平台 Cookie、第三方密钥、账号 Token 都走 `capabilities/vault`，
 Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落盘。
@@ -237,10 +237,10 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 任务只下载用户选中的资源；解析在 `ParseSession` 里先完成
 - 暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复时换新的 token 并从已完成资源之后继续
 - 进度按「下载资源 + 抽轨 / 合流 + 保存」步骤计，单资源下载内再按字节；合流与保存完成前不会提前到 100%；通知按 1% 节流
-- 终态（成功 / 失败 / 取消）写入 `toolbox.db` 的 `media_history` 表（最新在前，按 50 条分页）；不再限制 50 条
+- 终态（成功 / 失败 / 取消）写入 `chengyu.db` 的 `media_history` 表（最新在前，按 50 条分页）；不再限制 50 条
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点；主地址失败或迟迟无响应时错峰探测备用 CDN 地址并选用先可用的地址（主地址成功前不会访问备用地址）
 - 单文件上限 512 MB（与服务端 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
-- 媒体下载目录保存为存储内的相对文件夹名（默认 `chengyu`；旧默认 `工具箱` 在读取设置时迁移，旧文件不移动），展示路径由 `DownloadStorage.displayPath` 提供；设置页仅在 `supportsFolderPicker` 为 true 时显示「选择文件夹」按钮（存 `media-settings.json` 的 `downloadFolder`）
+- 媒体下载目录保存为存储内的相对文件夹名（默认 `chengyu`），展示路径由 `DownloadStorage.displayPath` 提供；设置页仅在 `supportsFolderPicker` 为 true 时显示「选择文件夹」按钮（存 `media-settings.json` 的 `downloadFolder`）
 - `prepareWorkspace(folder)` 返回工作区根目录，任务在 `<工作区>/.tbx-<taskId>/` 下载 / 合流 / 抽轨；完成后 `publish` 发布单文件、`FolderDownloadStorage.publishFolder` 把多个成品放进下载目录里的同名文件夹（Android 优先同目录改名，同名自动加 ` (1)`）
 - 每个任务记录提交时的下载文件夹，修改设置只影响之后的新任务；暂停 / 恢复沿用原文件夹和隐藏任务子目录
 - Android 平台探测不允许直写或改名失败时，回退为应用私有目录下载 + `chengyu/files` 写 `MediaStore.Downloads` 复制，再删除副本；iOS 假实现测试（`test/support/fake_ios_files.dart`）保证共享层不依赖 Android 的公共 Download、`.tbx-` 路径前缀或文件夹选择器

@@ -14,9 +14,6 @@ import '../theme_resources.dart';
 /// 当前主题 JSON 写出的格式标识。
 const String themeJsonFormat = 'chengyu-theme';
 
-/// 旧版本主题 JSON 的格式标识；仅保留读取兼容。
-const String legacyThemeJsonFormat = 'toolbox-theme';
-
 /// 一套主题的色板与可调参数；内置主题和安装的 `.tooltheme` 共用这一层。
 ///
 /// 主题只能改这里的值，不能执行任意样式。颜色 / 字体 / 间距 / 圆角 / 动效 /
@@ -213,9 +210,7 @@ class ThemePalette {
   static ThemePalette? fromJson(Object? raw, {ThemePalette? base}) {
     if (raw is! Map) return null;
     final format = raw['format'];
-    if (format != null &&
-        format != themeJsonFormat &&
-        format != legacyThemeJsonFormat) {
+    if (format != null && format != themeJsonFormat) {
       return null;
     }
     final colors = raw['colors'];

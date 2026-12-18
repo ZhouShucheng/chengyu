@@ -4,7 +4,7 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ## 当前状态
 
-- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史（SQLite `toolbox.db`，分页加载）、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、解析设置、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与可配置日间 / 夜间主题绑定、可拖动快捷主题悬浮按钮、`.tooltheme` / 主题色预设 / 删除二次确认、可插拔 UI 动画与按主题绑定动画预设的自定义预设（首个虚拟预设「主题默认」）、主题色预设（只读「主题默认」+ 三套组合内置（暖霞 / 青岚 / 暮紫）/ 自定义全局预设按主题绑定）、就近锚点轻提示原子组件、特殊位置动画（统一「应用位置」列表：默认卡片打开 / 单卡覆盖 / 三横线侧边栏 / 解析中卡片 / 按钮按下，卡片打开含卡片动作与页面进入，解析中卡片含呼吸 + 边框流光 / 流光扫过 / 扫描线循环成品，各两套以上内置拼装、编辑页顶部草稿预览、新建拼装复制调参、就近选择浮层与白名单拼装）、账号资料 / 密码 / 书签与 Cookie 同步、首页模块容器（底部首页 / 书签 / 工具 / 设置，顶部笔记 / 首页 / 解析 / 音乐 / 记账 + 4×4 单位可编辑磁贴、可多选首页编辑入口（显示图标 / 下拉编辑 / 长按编辑）+ 空壳侧边栏插槽）与固定签名 APK。Web（Phase 7）核心能力已实现：同源 `/api/direct` 解析、浏览器虚拟文件层（OPFS / IndexedDB / 内存 + 旧 Web localStorage 迁移）、`BrowserDownloader` 直接保存 / 新标签 / 图片 ZIP、同源 Cookie 账号同步、PWA 自定义 Service Worker（首次安装预缓存入口 / `main.dart.js` / 本地 CanvasKit / 字体）与 Cloudflare Pages 发布工作流（项目 `chengyu`）；已通过本地 Playwright Chromium 冒烟（离线重载、OPFS / IndexedDB / 内存回退、同源解析与下载、Cookie 登录恢复、旧数据迁移）。
+- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史（SQLite `chengyu.db`，分页加载）、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、解析设置、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与可配置日间 / 夜间主题绑定、可拖动快捷主题悬浮按钮、`.tooltheme` / 主题色预设 / 删除二次确认、可插拔 UI 动画与按主题绑定动画预设的自定义预设（首个虚拟预设「主题默认」）、主题色预设（只读「主题默认」+ 三套组合内置（暖霞 / 青岚 / 暮紫）/ 自定义全局预设按主题绑定）、就近锚点轻提示原子组件、特殊位置动画（统一「应用位置」列表：默认卡片打开 / 单卡覆盖 / 三横线侧边栏 / 解析中卡片 / 按钮按下，卡片打开含卡片动作与页面进入，解析中卡片含呼吸 + 边框流光 / 流光扫过 / 扫描线循环成品，各两套以上内置拼装、编辑页顶部草稿预览、新建拼装复制调参、就近选择浮层与白名单拼装）、账号资料 / 密码 / 书签与 Cookie 同步、首页模块容器（底部首页 / 书签 / 工具 / 设置，顶部笔记 / 首页 / 解析 / 音乐 / 记账 + 4×4 单位可编辑磁贴、可多选首页编辑入口（显示图标 / 下拉编辑 / 长按编辑）+ 空壳侧边栏插槽）与固定签名 APK。Web（Phase 7）核心能力已实现：同源 `/api/direct` 解析、浏览器虚拟文件层（OPFS / IndexedDB / 内存回退）、`BrowserDownloader` 直接保存 / 新标签 / 图片 ZIP、同源 Cookie 账号同步、PWA 自定义 Service Worker（首次安装预缓存入口 / `main.dart.js` / 本地 CanvasKit / 字体）与 Cloudflare Pages 发布工作流（项目 `chengyu`）；已通过本地 Playwright Chromium 冒烟（离线重载、OPFS / IndexedDB / 内存回退、同源解析与下载、Cookie 登录恢复）。
 - 待做：真机回归、删除账号与级联清理；iOS 在 Phase 6；Web 真机（Android Chrome / iOS Safari）验收与纯 Flutter 仓库收口（解析后端拆分）。完整能力与阶段见 `docs/plan.md`、`docs/architecture.md`、`docs/capabilities.md`。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；旧 Vue Web 已移除，源码在 `backup/2026-12-18-pre-vue-removal`；`apps/services` 仍是现役解析后端。
 
@@ -129,15 +129,15 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 
 ### 当前依赖
 
-| 依赖            | 用途                                                                                                                                         |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `material_ui`   | Material 官方包                                                                                                                              |
-| `crypto`        | md5 / sha256                                                                                                                                 |
-| `archive`       | `.tooltheme` zip 读写                                                                                                                        |
-| `path_provider` | 应用目录                                                                                                                                     |
-| `flutter_svg`   | 主题包 SVG 资源                                                                                                                              |
-| `sqflite`       | 解析 / 下载历史本地 SQLite（系统 SQLite，无额外 native 库）                                                                                  |
-| `web`           | 浏览器能力层的 `package:web` / `dart:js_interop` 绑定（fetch / OPFS / IndexedDB / Blob / 文件选择 / localStorage；原为传递依赖，不进入 APK） |
+| 依赖            | 用途                                                                                                                          |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `material_ui`   | Material 官方包                                                                                                               |
+| `crypto`        | md5 / sha256                                                                                                                  |
+| `archive`       | `.tooltheme` zip 读写                                                                                                         |
+| `path_provider` | 应用目录                                                                                                                      |
+| `flutter_svg`   | 主题包 SVG 资源                                                                                                               |
+| `sqflite`       | 解析 / 下载历史本地 SQLite（系统 SQLite，无额外 native 库）                                                                   |
+| `web`           | 浏览器能力层的 `package:web` / `dart:js_interop` 绑定（fetch / OPFS / IndexedDB / Blob / 文件选择；原为传递依赖，不进入 APK） |
 
 `sqflite_common_ffi` 只在 `dev_dependencies` 用于宿主机 SQLite 单测，不进入 APK。
 
@@ -163,12 +163,12 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 
 规则：
 
-- 主包（arm64）固定命名 `my-toolbox-flutter-arm64.apk`，始终放最新一份
-- 需要回溯时另存 `my-toolbox-flutter-arm64-<短提交>.apk`
-- 其它 ABI 按需命名 `my-toolbox-flutter-<abi>.apk`
-- **不要覆盖旧的 `my-toolbox.apk`**（Vue 版回退包）
+- 主包（arm64）固定命名 `chengyu-flutter-arm64.apk`，始终放最新一份
+- 需要回溯时另存 `chengyu-flutter-arm64-<短提交>.apk`
+- 其它 ABI 按需命名 `chengyu-flutter-<abi>.apk`
+- **不要覆盖旧版回退 APK**（已有的旧版客户端安装包保持原样）
 - CI 产物在 Actions 的 `flutter-apk` artifact 里；下载后复制，不要把 APK 提交进仓库
-- 覆盖安装前确认 `applicationId` 与签名一致（当前 `com.mytoolbox.toolbox_app`）
+- 安装前确认 `applicationId` 与签名一致（当前 `com.chengyu.app`）；新包名与旧版不互通，需先卸载旧版再安装
 - release 侧载包固定用仓库内 `android/app/debug.keystore` 签名：本地与 CI 同一把 key，后续版本可直接覆盖安装
 - 这把 key 只用于侧载，不用于应用商店；不要换成每次临时生成的新 key
 

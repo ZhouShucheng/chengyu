@@ -99,10 +99,7 @@ class MediaSettings {
       thirdPartyUrl: '${json['thirdPartyUrl'] ?? ''}',
       downloadConcurrency: ((json['downloadConcurrency'] as num?)?.toInt() ?? 2)
           .clamp(1, 4),
-      // 重命名前的默认目录静默迁到新默认；用户自定义目录保持不变。
-      downloadFolder: savedFolder == legacyDefaultDownloadFolder
-          ? defaultDownloadFolder
-          : savedFolder,
+      downloadFolder: savedFolder,
     );
   }
 

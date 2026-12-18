@@ -490,7 +490,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 | 预览图   | `preview`         | `.png` / `.webp` / `.jpg` / `.svg`          |
 | 图标资源 | `iconFiles`       | `icons/<默认图标名>.png / webp / jpg / svg` |
 
-`format` 当前写出 `chengyu-theme`；导入仍兼容旧主题包的 `toolbox-theme`，落盘与重新导出统一写 `chengyu-theme`。
+`format` 写出并只接受 `chengyu-theme`；未知格式的主题包会被拒绝。
 
 ```json
 {

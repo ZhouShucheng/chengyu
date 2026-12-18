@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mytoolbox.toolbox_app"
+    namespace = "com.chengyu.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.mytoolbox.toolbox_app"
+        applicationId = "com.chengyu.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // 最低 Android 10（API 29）：存储只需 MediaStore，通知渠道（26+）天然存在。

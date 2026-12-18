@@ -1,4 +1,4 @@
-package com.mytoolbox.toolbox_app
+package com.chengyu.app
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -119,8 +119,8 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        private const val ACTION_START = "com.mytoolbox.toolbox_app.DOWNLOAD_START"
-        private const val ACTION_STOP = "com.mytoolbox.toolbox_app.DOWNLOAD_STOP"
+        private const val ACTION_START = "com.chengyu.app.DOWNLOAD_START"
+        private const val ACTION_STOP = "com.chengyu.app.DOWNLOAD_STOP"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_TEXT = "text"
         private const val EXTRA_PROGRESS = "progress"

@@ -7,7 +7,7 @@ import 'task.dart';
 
 /// 解析 / 下载历史的本地 SQLite 存储。
 ///
-/// 数据库文件是 `<support>/toolbox.db`，表结构由 `PRAGMA user_version`
+/// 数据库文件是 `<support>/chengyu.db`，表结构由 `PRAGMA user_version`
 /// 管理；首次建库时把旧的 `parse-history.json` / `media-history.json`
 /// 导入数据库，旧 JSON 保留作备份但不再重复导入（即使清空历史）。
 /// 数据库不可用时两个 sink 各自退回原 JSON sink。

@@ -10,7 +10,7 @@ PORT=8787
 ALLOW_SERVER_DOWNLOAD=0      # 关闭 /api/resolve 和 /api/jobs/*，服务器零媒体流量
 ALLOWED_ORIGINS=https://web.example.com
 RATE_LIMIT_PER_MINUTE=60     # 每 IP 每分钟请求数，0 表示关闭
-DATA_DIR=/srv/my-toolbox/data
+DATA_DIR=/srv/chengyu/data
 DIRECT_TIMEOUT_MS=45000
 ```
 
@@ -115,7 +115,7 @@ node apps/services/media-resolver/scripts/verify-bilibili.mjs \
 
 - 仓库：GitHub `ZhouShucheng/chengyu`，`main`。
 - 本机：`127.0.0.1:8787`，B 站 1080P DASH 视频 / 音频 206。
-- Render Free：`https://my-toolbox-resolver.onrender.com`，`/health` 200，`ALLOW_SERVER_DOWNLOAD=0`。
+- Render Free 服务名 `chengyu-resolver`：`https://chengyu-resolver.onrender.com`，`/health` 200，`ALLOW_SERVER_DOWNLOAD=0`。
 - B 站：匿名请求先取 `/x/frontend/finger/spi` 的 `buvid3` / `buvid4` 指纹（缓存 6 小时），412 时刷新重试；带 `SESSDATA` 的 Cookie 原样发送，不混匿名指纹。云端可返回 1920×1080 DASH；Cookie 过期后回落到匿名 480p。
 - 抖音：云端探测 CDN 可能失败，但会返回播放地址；手机跟随 302 后 206。
 - 快手：视频 / 音频直链从手机探测均 206。
@@ -136,7 +136,7 @@ LOGIN_RATE_LIMIT_PER_MINUTE=10
 ```
 
 - 启动时幂等建表（`users` / `sessions` / `invites` / `user_data`），并把邀请码补进库。
-- Web 走 Pages Worker 同源代理，会话是 `toolbox_sid` Cookie；App 用 `client: "app"` 登录拿 Bearer。
+- Web 走 Pages Worker 同源代理，会话是 `chengyu_sid` Cookie；App 用 `client: "app"` 登录拿 Bearer。
 - 改环境变量后仍要手动触发一次部署才会生效。
 - 当前状态：Render 已开启 `AUTH_ENABLED`，数据库为 Turso（Singapore）；邀请码与 `SYNC_ENCRYPTION_KEY` 只放在 Render 环境变量。
 - 线上已验证：邀请码注册、Cookie 会话、`/api/auth/me`、书签 PUT / GET 与 409、App Bearer 下的 Cookie 加密存取与删除。
@@ -154,7 +154,7 @@ LOGIN_RATE_LIMIT_PER_MINUTE=10
 | `TURSO_AUTH_TOKEN`            | 空                      | Turso 访问令牌                                      |
 | `INVITE_CODES`                | 空                      | 逗号分隔的注册邀请码                                |
 | `SESSION_TTL_DAYS`            | `30`                    | 会话有效期                                          |
-| `SESSION_COOKIE`              | `toolbox_sid`           | 会话 Cookie 名                                      |
+| `SESSION_COOKIE`              | `chengyu_sid`           | 会话 Cookie 名                                      |
 | `COOKIE_SECURE`               | 开                      | `0` 时允许 http 调试                                |
 | `SYNC_ENCRYPTION_KEY`         | 空                      | 32 字节 base64，Cookie 同步用的 AES-256-GCM 密钥    |
 | `TRUST_PROXY`                 | 关                      | `1` 时信任 `CF-Connecting-IP` / `X-Forwarded-For`   |

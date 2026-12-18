@@ -1,6 +1,6 @@
 # media-resolver 接口
 
-Base URL：本机 `http://127.0.0.1:8787`（只监听本机）；云端 `https://my-toolbox-resolver.onrender.com`，Flutter Web 经 Cloudflare Pages 项目 `chengyu` 的 Worker 同源代理访问。
+Base URL：本机 `http://127.0.0.1:8787`（只监听本机）；云端 `https://chengyu-resolver.onrender.com`，Flutter Web 经 Cloudflare Pages 项目 `chengyu` 的 Worker 同源代理访问。
 
 本机部署除公开路由外都需要：
 

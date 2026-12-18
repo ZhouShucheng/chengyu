@@ -21,7 +21,7 @@ Android 的 Phase 2–4 能力已落地；Web 能力层已实现并通过构建�
 | 下载目录选择      | 已实现：系统文件夹选择器，仅 Download 内目录                 | 不支持（隐藏按钮）                 | 不支持                                  | 隐藏目录与并发设置，保留直接保存说明         |
 | 通知              | 已实现：前台服务 + 进度 / 完成                               | 计划                               | 不支持                                  | 无通知，界面内提示                           |
 | 凭据              | 已实现：AndroidKeyStore AES-GCM                              | 计划：Keychain                     | 不提供（隐藏录入）                      | 提示当前平台不支持安全存储                   |
-| 本地 SQLite       | 已实现：sqflite（系统 SQLite），历史库 `toolbox.db`          | 计划：sqflite                      | 不提供                                  | 虚拟文件层持久化 JSON 历史                   |
+| 本地 SQLite       | 已实现：sqflite（系统 SQLite），历史库 `chengyu.db`          | 计划：sqflite                      | 不提供                                  | 虚拟文件层持久化 JSON 历史                   |
 | 文件选择          | 已实现：SAF（单选 / 多选 / 文件夹）+ HTML 分享目标           | 计划：UIDocumentPicker             | 已实现：`<input type=file>`（多选 ≤20） | 取消时返回空；不支持分享来源                 |
 | 账号 / 同步       | 已实现：Bearer + 书签 / Cookie                               | 计划：Bearer                       | 已实现：同源 HttpOnly Cookie            | Web 仅书签同步；平台 Cookie 同步仅 App       |
 | 主题包字体        | 主题色板 + 系统 / 内置像素字体                               | 计划                               | 已实现：虚拟文件层 + FontLoader         | 存储不可用时降级为会话内有效                 |
@@ -168,7 +168,7 @@ abstract interface class ParseStateStore {
 
 `CoverProbe` 在解析完成后异步读封面开头 64 KB：总大小来自 `Content-Range` / `Content-Length`，宽高从 JPEG / PNG / GIF / WebP 文件头解析；失败返回 null，界面只显示已有字段。Web 端图片没有 CORS，使用 stub 不探测。
 
-`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与通用 `createZip`。Web 的 `WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（优先）/ IndexedDB（回退）/ 会话内存，并实现 `BinaryAppFiles`、`MultiFilePicker`（`<input type=file>`，最多 20 个）、`SharedFileSource`（空列表）与无操作 `DownloadStorage`；历史旧 Web 的 localStorage 键在首次启动时由 `legacy_web_migration.dart` 只读迁移兼容。可选能力 `MultiFilePicker` 让系统文件选择器一次返回多个文件，`SharedFileSource` 消费其他 App 分享进来的 HTML 文件（Android 由 `MainActivity` 接收 `SEND` / `SEND_MULTIPLE`，按次消费不落盘）；两者都返回带文件名与读取错误的 `PickedFile`，不支持时分别退回 `pickFile` / 空列表。`LocalDatabase` 是本地 SQLite 能力：Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/toolbox.db`，功能层只写 SQL 并自行用 `PRAGMA user_version` 做迁移；Web 工厂返回 null，解析 / 下载历史退回 JSON sink，设置 / 主题 / 书签 / 账号 / 未完成任务仍用 JSON 文件。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `chengyu`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。可选的 `FolderDownloadStorage.publishFolder` 把多个成品放进 `<folder>/<同名文件夹>/`（Android 直写移动，失败或私有工作区时由 `saveFolderToDownloads` 走 MediaStore 回退），不支持的能力层可退回逐个 `publish`。Web 没有真实应用目录，`prepareWorkspace` 返回 null；Web 媒体下载不上任务队列，由 `BrowserDownloader` 直接处理。
+`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与通用 `createZip`。Web 的 `WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（优先）/ IndexedDB（回退）/ 会话内存，并实现 `BinaryAppFiles`、`MultiFilePicker`（`<input type=file>`，最多 20 个）、`SharedFileSource`（空列表）与无操作 `DownloadStorage`。可选能力 `MultiFilePicker` 让系统文件选择器一次返回多个文件，`SharedFileSource` 消费其他 App 分享进来的 HTML 文件（Android 由 `MainActivity` 接收 `SEND` / `SEND_MULTIPLE`，按次消费不落盘）；两者都返回带文件名与读取错误的 `PickedFile`，不支持时分别退回 `pickFile` / 空列表。`LocalDatabase` 是本地 SQLite 能力：Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/chengyu.db`，功能层只写 SQL 并自行用 `PRAGMA user_version` 做迁移；Web 工厂返回 null，解析 / 下载历史退回 JSON sink，设置 / 主题 / 书签 / 账号 / 未完成任务仍用 JSON 文件。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `chengyu`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。可选的 `FolderDownloadStorage.publishFolder` 把多个成品放进 `<folder>/<同名文件夹>/`（Android 直写移动，失败或私有工作区时由 `saveFolderToDownloads` 走 MediaStore 回退），不支持的能力层可退回逐个 `publish`。Web 没有真实应用目录，`prepareWorkspace` 返回 null；Web 媒体下载不上任务队列，由 `BrowserDownloader` 直接处理。
 
 ## 3. 降级规则
 
@@ -191,11 +191,11 @@ if (!capabilities.downloader.background) {
 
 ## 4. Web 细节（已实现）
 
-- 解析：同源 `POST /api/direct`，请求带同源 Cookie 并兼容旧 `toolbox:resolver` 里的 Token；`DirectApiParseEngine` 把 `DirectResult` 映射为 `MediaPlan`，保留错误码、超时与取消；不加载本地 Dart 解析器或本地 JS 引擎
-- 持久化：`WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（不可用时 IndexedDB，再不行会话内存），保存设置、书签 / 回收站、JSON 草稿、主题状态 / `.tooltheme` / 字体背景、任务与历史；兼容读取历史旧 Web localStorage 的 `json-toolbox:*`（书签、排序、回收站、草稿、主题模式；新 `chengyu` Pages 站点为独立 origin，不承接旧站数据），旧键保留
+- 解析：同源 `POST /api/direct`，请求带同源 Cookie；`DirectApiParseEngine` 把 `DirectResult` 映射为 `MediaPlan`，保留错误码、超时与取消；不加载本地 Dart 解析器或本地 JS 引擎
+- 持久化：`WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（不可用时 IndexedDB，再不行会话内存），保存设置、书签 / 回收站、JSON 草稿、主题状态 / `.tooltheme` / 字体背景、任务与历史
 - 历史：Web 的 `LocalDatabase` 返回 null，解析 / 下载历史继续用 JSON sink；暂不引入 `sqflite_common_ffi_web`
 - 下载：Web 直接保存模式，`BrowserDownloader` 对可跨域 `fetchUrl` 且 ≤64 MB 的资源 fetch 成 Blob 后用 `<a download>` 保存；已知 / 实际超过 64 MB 或只有 `url` 的资源新标签打开（`rel=noreferrer noopener`）；抖音 play 地址可经同源 `/api/edge-redirect` 跟 302；多张可跨域图片支持打包 ZIP；结果卡标注「将打开链接」与不可保存原因。没有后台任务、暂停续传、合流 / 抽轨或通知；大文件不进内存
-- 账号：同源 HttpOnly Cookie 会话（`toolbox_sid`），`CookieSyncApi` 的请求带 `credentials: include`，不把 Token 写入浏览器存储；平台 Cookie 与第三方兜底录入隐藏，Cookie 同步按钮禁用
+- 账号：同源 HttpOnly Cookie 会话（`chengyu_sid`），`CookieSyncApi` 的请求带 `credentials: include`，不把 Token 写入浏览器存储；平台 Cookie 与第三方兜底录入隐藏，Cookie 同步按钮禁用
 - 主题：主题包字体与资源存虚拟文件；不可用时降级为会话内 `FontLoader`
 - PWA：自定义 `web/sw.js` 预缓存应用壳、入口网络优先、静态资源 stale-while-revalidate、激活时清理旧缓存；自定义 `web/flutter_bootstrap.js` 不注册 Flutter 已废弃的默认 SW（使用 `/sw.js` 路径）；`web/_worker.js` 负责同源 `/api/*` 代理与 `/api/edge-redirect`；`web/_headers` 让入口文件 `no-cache`
 - 构建：`flutter build web --release --no-web-resources-cdn` 把 CanvasKit 放本地以支持离线；CI 报告 Web 体积。Flutter 引擎（JS + 本地 CanvasKit wasm）使首屏 gzip 高于此前 2 MB 观察线，需要持续观察并在改动时报告原因
@@ -225,7 +225,7 @@ if (!capabilities.downloader.background) {
 | 任务工作目录                 | `<workspace>/.tbx-<taskId>/`；旧版应用私有 `<support>/downloads/<taskId>/` 仅兼容清理                                                                                           | `<workspace>/.tbx-<taskId>/`                                                      | 无                                               |
 | `publish(...)`               | 工作区在 `Download/<folder>` 时同目录改名并自动加 ` (1)`；否则回退 `chengyu/files.saveToDownloads` 写 `MediaStore.Downloads` 并带 `RELATIVE_PATH`；返回 `Download/...` 展示路径 | 同目录改名到 `Documents/<folder>/<文件名>`，同名加 ` (1)`，返回 `「文件」App/...` | 返回源路径                                       |
 | `cleanupTaskWork`            | 删除公共目录与私有目录里的 `.tbx-<taskId>/`，并兼容删除旧私有 `<taskId>/`                                                                                                       | 删除 `Documents/<folder>/.tbx-<taskId>/`                                          | 空操作                                           |
-| `cleanupOrphans`             | 清理公共目录隐藏 `.tbx-*`（仅默认文件夹时顺带删旧 `Download/.toolbox/`）与私有目录孤儿（含旧 `<taskId>/`）                                                                      | 清理 Documents 下的孤儿 `.tbx-*`                                                  | 空操作                                           |
+| `cleanupOrphans`             | 清理公共目录隐藏 `.tbx-*` 与私有目录孤儿（含旧 `<taskId>/`）                                                                                                                    | 清理 Documents 下的孤儿 `.tbx-*`                                                  | 空操作                                           |
 | `TaskNotifier.openDownloads` | 打开系统「下载」界面                                                                                                                                                            | no-op                                                                             | no-op                                            |
 
 iOS 尚未实现真实存储；`test/support/fake_ios_files.dart` 用 App Documents 根、无文件夹选择器、无公共 Download 直写的假实现，跑任务队列、取消清理、任务执行器与设置页测试，保证共享层不混入 Android 假设。iOS Swift / Dart 实现只需满足同一 `DownloadStorage` 契约，不修改 `features/` 业务。Web 媒体不进入任务执行器，直接由 `BrowserDownloader` 保存或打开；浏览器的虚拟文件层只承载应用文档 / 主题 / 历史等数据。

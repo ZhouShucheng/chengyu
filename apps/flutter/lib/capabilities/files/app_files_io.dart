@@ -310,16 +310,6 @@ class IoAppFiles
     final normalized = normalizeDownloadFolder(folder);
     final root = await _publicDownloadsRoot();
     if (root != null) {
-      if (normalized == defaultDownloadFolder ||
-          normalized == legacyDefaultDownloadFolder) {
-        // 旧版本把任务临时目录放在 Download/.toolbox；升级后不再使用，直接清掉。
-        try {
-          final legacy = Directory('$root/.toolbox');
-          if (await legacy.exists()) await legacy.delete(recursive: true);
-        } catch (_) {
-          // 清理失败不影响启动
-        }
-      }
       final base = normalized.isEmpty ? root : '$root/$normalized';
       await _cleanupTaskDirs(Directory(base), keepIds);
     }

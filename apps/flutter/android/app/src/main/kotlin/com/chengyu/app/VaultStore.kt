@@ -1,4 +1,4 @@
-package com.mytoolbox.toolbox_app
+package com.chengyu.app
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -17,8 +17,8 @@ import javax.crypto.spec.GCMParameterSpec
  * SharedPreferences。卸载或清除数据后密文无法解密，读取时按空处理。
  */
 object VaultStore {
-    private const val PREFS = "toolbox_vault"
-    private const val KEY_ALIAS = "toolbox-vault-key"
+    private const val PREFS = "chengyu_vault"
+    private const val KEY_ALIAS = "chengyu-vault-key"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
     private fun prefs(context: Context) =

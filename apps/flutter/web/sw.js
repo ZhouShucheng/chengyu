@@ -66,10 +66,7 @@ self.addEventListener('activate', (event) => {
           keys
             .filter(
               (key) =>
-                key !== CACHE_NAME &&
-                (key.startsWith(CACHE_PREFIX) ||
-                  key.startsWith('chengyu-v') ||
-                  key.startsWith('toolbox-'))
+                key !== CACHE_NAME && (key.startsWith(CACHE_PREFIX) || key.startsWith('chengyu-v'))
             )
             .map((key) => caches.delete(key))
         )

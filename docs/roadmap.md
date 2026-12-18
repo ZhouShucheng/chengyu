@@ -35,7 +35,7 @@
 ### 已移除的旧实现
 
 - 旧 Android 客户端已移除，源码备份在 `backup/2026-12-11`。
-- 旧 Vue Web（`apps/web`）与 `packages/core` 已移除，源码备份在 `backup/2026-12-18-pre-vue-removal`；原 `my-toolbox` Pages 项目退役，新站点为独立 origin，不继承旧站数据。
+- 旧 Vue Web（`apps/web`）与 `packages/core` 已移除，源码备份在 `backup/2026-12-18-pre-vue-removal`；原 Pages 项目已退役，新站点为独立 origin，不继承旧站数据。
 
 ## 3. 剩余方向
 

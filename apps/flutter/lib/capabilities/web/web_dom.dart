@@ -48,19 +48,3 @@ void openExternalUrl(String url) {
   anchor.click();
   anchor.remove();
 }
-
-String? readWebLocalStorage(String key) {
-  try {
-    return window.localStorage.getItem(key);
-  } catch (_) {
-    return null;
-  }
-}
-
-void writeWebLocalStorage(String key, String value) {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch (_) {
-    // 隐私模式 / 存储已满时忽略
-  }
-}
