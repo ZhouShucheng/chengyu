@@ -3,7 +3,25 @@ name: CI
 on:
   push:
     branches: [main]
+    paths:
+      - 'apps/services/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.prettierrc.json'
+      - '.prettierignore'
+      - '.github/workflows/ci.yml'
   pull_request:
+    paths:
+      - 'apps/services/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.prettierrc.json'
+      - '.prettierignore'
+      - '.github/workflows/ci.yml'
   workflow_dispatch:
 
 concurrency:

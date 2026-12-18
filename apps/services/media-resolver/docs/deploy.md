@@ -83,6 +83,14 @@ ALLOWED_ORIGINS=https://web.example.com,https://www.example.com
 
 注意：Render 免费实例的磁盘是临时的，`credentials.json` 会丢；B 站 Cookie 用 `BILIBILI_COOKIE` 环境变量，不要依赖文件。
 
+## 单仓构建与部署隔离
+
+仓库采用单仓结构：Flutter 客户端在 `apps/flutter`，解析后端在 `apps/services/media-resolver`，共享契约与 TS 类型在 `packages/contract` / `packages/media-core`。不拆分后端仓库，前后端通过目录、构建与部署隔离：
+
+- `apps/services/media-resolver/Dockerfile` 只拷贝后端与共享包，根 `.dockerignore` 排除 `apps/flutter`。
+- 根 `render.yaml` 与线上 `chengyu-resolver` 服务的 `buildFilter.paths` 只监听 `apps/services/media-resolver/**`、`packages/contract/**`、`packages/media-core/**`、`package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`render.yaml`；Flutter 或文档提交不会触发自动部署（Render 部署记录显示 skipped）。
+- 根 `.github/workflows/ci.yml` 只监听后端、共享包与根构建文件；Web 部署只监听 `apps/flutter/**`。
+
 ## 反向代理
 
 - 必须 HTTPS（PWA Service Worker 和浏览器安全策略要求）。

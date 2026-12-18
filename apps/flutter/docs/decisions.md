@@ -803,7 +803,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **依赖**：把原本作为传递依赖的 `web`（`package:web` + `dart:js_interop`）列为直接依赖，用于浏览器 fetch / OPFS / IndexedDB / Blob / 文件选择 / localStorage 绑定；纯 Dart 绑定，APK 不打包且无新增体积。没有新增 WebView、UI 组件库或本地 JS 引擎。
 - **PWA 与部署**：Flutter 3.50 生成的 `flutter_service_worker.js` 已变为注销桩，因此提供自定义 `web/sw.js`（应用壳预缓存、入口网络优先、静态资源 stale-while-revalidate、清理旧缓存）与自定义 `web/flutter_bootstrap.js`（不注册 Flutter 旧 SW），沿用旧 Web 的 `/sw.js` 路径实现平滑接管；`web/_worker.js` 继续负责同源 `/api/*` 转发与 `/api/edge-redirect`；`web/manifest.json` 补齐 id / scope / lang；构建使用 `--no-web-resources-cdn` 将 CanvasKit 放在本地以支持离线，并同步生成体积报告。`.github/workflows/deploy-web.yml` 切换为构建 Flutter Web 并部署到原 Cloudflare Pages 项目（域名不变，当时保留同源 Cookie 与旧数据迁移；后续迁移见 ADR-0053）。
 - **兼容保留**：当时保留的 Pages / Render 线上地址与项目名、会话 Cookie、旧 Web localStorage 键、Android / iOS 包名与签名、数据库、保险库、旧默认目录迁移、`.tooltheme`、旧主题格式读取、APK 交付命名与备份分支；线上与兼容项已由 ADR-0053 / ADR-0054 更新或移除。
-- **后续收口**：浏览器与真机验收通过后删除旧 Vue Web、旧 Web 专用 TS 共享包与旧发布配置，把解析后端迁出为独立仓库 / 部署，只保留 Flutter 客户端与必要的同源 Web 部署配置；届时再评估是否接入 `sqflite_common_ffi_web`。
+- **后续收口**：浏览器与真机验收通过后删除旧 Vue Web、旧 Web 专用 TS 共享包与旧发布配置，把解析后端迁出为独立仓库 / 部署，只保留 Flutter 客户端与必要的同源 Web 部署配置；届时再评估是否接入 `sqflite_common_ffi_web`（解析后端拆分方向已由 ADR-0055 改为保留单仓）。
 
 **后果**：Web 与 Android 共用同一套 Flutter 业务与界面，仅能力层保留平台实现；旧线上用户在原域名升级后可保留登录态并迁移书签、草稿与主题模式。Web 暂不支持的下载任务队列、合流 / 抽轨、后台通知、平台 Cookie 保险库与本地 SQLite 均有明确降级；Flutter 引擎（CanvasKit 本地 wasm + JS）使首屏 gzip 高于此前 2 MB 观察线，需在 CI 体积报告中持续观察并按需优化，但不再靠引入第二套前端规避。
 
@@ -817,9 +817,9 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **放弃旧站数据**：新 Pages 站点是独立 origin，不迁移旧站点域名的 Cookie / localStorage；当时保留的旧 Web localStorage 兼容读取代码已由 ADR-0054 移除。
 - **移除旧 Vue Web**：删除 `apps/web/` 与 `packages/core/`，清理根 `package.json` 旧脚本、`pnpm-workspace.yaml`、lockfile、`.github/workflows/ci.yml`、Dockerfile、`.prettierignore`、`opencode.jsonc` 及文档里的旧 Vue 入口。旧源码保留在 `backup/2026-12-18-pre-vue-removal` 分支与 Git 历史。
 - **后端当时保持不变**：`apps/services/media-resolver`、`packages/contract`、`packages/media-core`、`/api/direct`、Render 服务名与 `_worker.js` 默认代理地址不变（服务名与代理地址已由 ADR-0054 更新为 `chengyu-resolver`）；Render 的 `ALLOWED_ORIGINS` 与 `DIRECT_PROBE_ORIGIN` 已更新为 `https://chengyu-9of.pages.dev`。解析服务端默认本地 CORS 来源更新为 Flutter Web 的 `5199` 端口。
-- **后续收口**：本轮只完成旧 Vue 退役与 Pages 项目迁移；`media-resolver` 及其 TS 契约包后续再拆到独立后端仓库，届时把当前仓库收敛为纯 Flutter 客户端。
+- **后续收口**：本轮只完成旧 Vue 退役与 Pages 项目迁移；`media-resolver` 及其 TS 契约包后续再拆到独立后端仓库，届时把当前仓库收敛为纯 Flutter 客户端（该方向已由 ADR-0055 改为保留单仓，目录、构建与部署隔离）。
 
-**后果**：Cloudflare Pages 项目与最终站点统一到 `chengyu`，旧域名和数据不保留；仓库只保留一套 Flutter Web 实现，Node 解析后端在拆分前仍与 Flutter 同仓维护。ADR-0051 / ADR-0052 中关于旧 Pages 项目、旧 Web 域名及旧 Web 暂留仓库的兼容约定由本 ADR 取代。
+**后果**：Cloudflare Pages 项目与最终站点统一到 `chengyu`，旧域名和数据不保留；仓库只保留一套 Flutter Web 实现，Node 解析后端仍与 Flutter 同仓维护（拆分方向已由 ADR-0055 取消）。ADR-0051 / ADR-0052 中关于旧 Pages 项目、旧 Web 域名及旧 Web 暂留仓库的兼容约定由本 ADR 取代。
 
 ## ADR-0054 全面改用「成屿」/ `chengyu` 命名并移除旧命名兼容
 
@@ -834,3 +834,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **交付与文档**：APK 交付命名改为 `chengyu-flutter-arm64.apk` / `chengyu-flutter-<abi>.apk`；文档示例路径、IDE 工程文件名与历史 ADR 中的旧品牌字面名称统一改写为当前命名或描述性表述；Git 历史与备份分支保持原样。
 
 **后果**：代码、配置、文档与线上服务标识统一到「成屿」/ `chengyu`。新 Android / iOS 包名与旧版不互通，需要先卸载旧版再安装；旧本地数据与旧登录会话不迁移，云端账号数据不受影响；备份分支与 Git 历史仍保留旧版本源码。
+
+## ADR-0055 保留单仓，不拆分后端仓库
+
+**背景**：旧 Vue Web 与旧 Android 客户端退役后，仓库只剩 Flutter 客户端（`apps/flutter`，一套代码覆盖 Android / iOS / Web）、解析服务（`apps/services/media-resolver`）与共享契约包（`packages/contract`、`packages/media-core`）。ADR-0052 / ADR-0053 曾计划把解析后端迁出为独立仓库，把当前仓库收敛为纯 Flutter 客户端；但所有端本来就在同一仓库，拆分会增加跨仓库契约同步、发布版本与 CI 协调成本。
+
+**决定**：
+
+- 保留单一 monorepo（GitHub `ZhouShucheng/chengyu`）：前端在 `apps/flutter`，后端在 `apps/services/media-resolver`，共享契约与 TS 类型在 `packages/contract` / `packages/media-core`，各自维护自己的文档；客户端不 import 后端源码，后端不依赖 Flutter，只通过 HTTP JSON 与 `MediaPlan` 契约对齐。
+- 构建隔离：`.dockerignore` 排除 `apps/flutter`，`apps/services/media-resolver/Dockerfile` 只拷贝后端与共享包；`render.yaml` 与线上 Render 服务配置 `buildFilter`，仅在 `apps/services/media-resolver/**`、`packages/contract/**`、`packages/media-core/**` 或根构建文件变更时自动部署。
+- CI 隔离：根 `.github/workflows/ci.yml` 只监听后端、共享包与根构建文件；`deploy-web.yml` 只监听 `apps/flutter/**`；Flutter 工作流保留解析器语义相关的后端与契约路径，用于两侧同步校验。
+- 不移动现有目录，不新建后端仓库。
+
+**后果**：改契约、服务端与 Dart 客户端可以在同一次提交内完成并一起验证；Flutter 或文档改动不再触发 Render 重建。`apps/flutter/docs/compatibility.md` 等文档里的「后端拆分」待办由本 ADR 关闭。

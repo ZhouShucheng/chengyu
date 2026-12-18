@@ -43,7 +43,7 @@
 2. **Flutter Phase 4 收尾**：删除账号与级联清理。
 3. **Flutter Phase 5**：旧数据迁移、parity、覆盖安装验收、发布。
 4. **Flutter Phase 6**：iOS（同语义 Dart 解析器 + AVFoundation）。
-5. **Web 真机验收与后端拆分**：在 Android Chrome / iOS Safari 真机验收 PWA；随后把 `media-resolver` 后端迁出为独立仓库 / 部署，把当前仓库收敛为纯 Flutter 客户端。
+5. **Web 真机验收**：在 Android Chrome / iOS Safari 真机验收 PWA。解析后端与 Flutter 客户端保留在同一仓库的不同目录下（`apps/flutter` 与 `apps/services/media-resolver`），按目录、构建与部署隔离统一管理。
 
 ## 4. 长期原则
 
@@ -54,6 +54,7 @@
 - 云端只作为可选兜底；原始分享链接离开设备前必须让用户明确同意。
 - 契约优先：字段变更三端一起改，新增可选字段不破坏旧客户端。
 - Flutter 是唯一前端；旧 Vue Web 不再维护，Pages 发布项目为 `chengyu`。
+- 单仓统一管理：客户端与解析后端分目录维护，不互相引用源码，只通过 HTTP JSON 与 `MediaPlan` 契约对齐；CI 与部署按路径隔离。
 
 ## 5. 相关文档
 

@@ -8,6 +8,16 @@ services:
     dockerContext: .
     healthCheckPath: /health
     autoDeploy: true
+    buildFilter:
+      paths:
+        - apps/services/media-resolver/**
+        - packages/contract/**
+        - packages/media-core/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - render.yaml
+      ignoredPaths: []
     envVars:
       - key: ALLOW_SERVER_DOWNLOAD
         value: '0'

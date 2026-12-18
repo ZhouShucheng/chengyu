@@ -2,7 +2,7 @@
 
 记录当前运行环境、已验证项与仍然存在的风险；阶段与验收见 `plan.md`，能力是否可用以 `capabilities.md` 为准。
 
-当前：Phase 4 基本完成，Phase 7 Web 核心能力已实现（已通过本地 Playwright Chromium 冒烟，待真机实测与后端拆分收口）；Android 解析器已改为 Dart（`lib/capabilities/parse/src/`），设置页自检三段（Dart 解析器 / 固定样本解析链路 / ffmpeg）已实现；golden 19 张。
+当前：Phase 4 基本完成，Phase 7 Web 核心能力已实现（已通过本地 Playwright Chromium 冒烟，待真机实测）；解析后端保留单仓并完成目录、构建与部署隔离；Android 解析器已改为 Dart（`lib/capabilities/parse/src/`），设置页自检三段（Dart 解析器 / 固定样本解析链路 / ffmpeg）已实现；golden 19 张。
 
 ## 环境
 
@@ -69,7 +69,6 @@ headless Chromium 在本机跑 Flutter Web 会丢 WebGL 上下文（`CONTEXT_LOS
 | ffmpeg 合流 / 抽轨   | 已实现（nativeLibraryDir 执行），设置页自检可验证                                                                                                                                       | 真机回归       |
 | iOS 解析             | Phase 6 复用 Dart 解析器                                                                                                                                                                | Phase 6        |
 | Web 真机验收         | 本地 Playwright Chromium 冒烟已通过（离线重载、OPFS / IndexedDB / 内存回退、同源解析、Blob 下载 / 新标签打开、Cookie 登录恢复）；Android Chrome / iOS Safari 真机与真实平台链接尚未实测 | 上线前实测     |
-| 解析后端拆分         | 旧 Vue Web 与 `packages/core` 已移除并备份到 `backup/2026-12-18-pre-vue-removal`；`media-resolver` 与 TS 契约包暂留，待迁出为独立后端仓库                                               | 后续阶段       |
 | Android 原生存储流程 | FUSE 直写 / SAF 选择器 / Android 10 权限依赖真机                                                                                                                                        | 真机回归       |
 
 ## 已知约束
