@@ -2,7 +2,7 @@
 
 记录当前运行环境、已验证项与仍然存在的风险；阶段与验收见 `plan.md`，能力是否可用以 `capabilities.md` 为准。
 
-当前：Phase 4 基本完成，Phase 7 Web 核心能力已实现（待浏览器 / 设备实测与旧 Web 退役收口）；Android 解析器已改为 Dart（`lib/capabilities/parse/src/`），设置页自检三段（Dart 解析器 / 固定样本解析链路 / ffmpeg）已实现；golden 19 张。
+当前：Phase 4 基本完成，Phase 7 Web 核心能力已实现（已通过本地 Playwright Chromium 冒烟，待真机实测与旧 Web 退役收口）；Android 解析器已改为 Dart（`lib/capabilities/parse/src/`），设置页自检三段（Dart 解析器 / 固定样本解析链路 / ffmpeg）已实现；golden 19 张。
 
 ## 环境
 
@@ -46,12 +46,12 @@
 
 ## 视觉验证
 
-headless Chromium 在本机跑 Flutter Web 会反复丢 WebGL 上下文（`CONTEXT_LOST_WEBGL`），截图全白，浏览器截图不可用。改用 `flutter test` 的 golden：
+headless Chromium 在本机跑 Flutter Web 会丢 WebGL 上下文（`CONTEXT_LOST_WEBGL`）并回退 CPU 渲染；Playwright MCP 仍可加载应用、交互与截图做功能冒烟，但较慢且不适合作为像素基线。视觉基线继续用 `flutter test` 的 golden：
 
 - 软件光栅化，不需要 GPU / 浏览器，390×844、1x
 - 字体用 `FontLoader` 显式加载（像素字体 + MaterialIcons，否则图标渲染成方框）
 - 像素主题的观感：抖动底、2px 描边、角落括角、硬投影、点阵字、黄色强调色
-- 当前 10 张 golden 覆盖主要页面与主题色面板
+- 当前 19 张 golden 覆盖主要页面与主题色面板
 
 ## 解析验证分层
 
@@ -63,14 +63,14 @@ headless Chromium 在本机跑 Flutter Web 会反复丢 WebGL 上下文（`CONTE
 
 ## 仍未验证
 
-| 项                     | 为什么没验                                                                                              | 计划           |
-| ---------------------- | ------------------------------------------------------------------------------------------------------- | -------------- |
-| 五平台真实链接回归     | 常规测试只用固定样本，不访问真实平台                                                                    | 发版前真机回归 |
-| ffmpeg 合流 / 抽轨     | 已实现（nativeLibraryDir 执行），设置页自检可验证                                                       | 真机回归       |
-| iOS 解析               | Phase 6 复用 Dart 解析器                                                                                | Phase 6        |
-| Web 真实浏览器验收     | `/api/direct`、下载、离线 PWA、持久化、账号 Cookie、旧 localStorage 迁移尚未在 Chrome / Safari 真机实测 | 上线前实测     |
-| 旧 Web 退役 / 后端拆分 | 旧 Vue 与 TS 共享包暂留；解析后端拆分与仓库收口待验收后执行                                             | 后续阶段       |
-| Android 原生存储流程   | FUSE 直写 / SAF 选择器 / Android 10 权限依赖真机                                                        | 真机回归       |
+| 项                     | 为什么没验                                                                                                                                                                                                    | 计划           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 五平台真实链接回归     | 常规测试只用固定样本，不访问真实平台                                                                                                                                                                          | 发版前真机回归 |
+| ffmpeg 合流 / 抽轨     | 已实现（nativeLibraryDir 执行），设置页自检可验证                                                                                                                                                             | 真机回归       |
+| iOS 解析               | Phase 6 复用 Dart 解析器                                                                                                                                                                                      | Phase 6        |
+| Web 真机验收           | 本地 Playwright Chromium 冒烟已通过（离线重载、OPFS / IndexedDB / 内存回退、同源解析、Blob 下载 / 新标签打开、Cookie 登录恢复、旧 localStorage 迁移）；Android Chrome / iOS Safari 真机与真实平台链接尚未实测 | 上线前实测     |
+| 旧 Web 退役 / 后端拆分 | 旧 Vue 与 TS 共享包暂留；解析后端拆分与仓库收口待验收后执行                                                                                                                                                   | 后续阶段       |
+| Android 原生存储流程   | FUSE 直写 / SAF 选择器 / Android 10 权限依赖真机                                                                                                                                                              | 真机回归       |
 
 ## 已知约束
 

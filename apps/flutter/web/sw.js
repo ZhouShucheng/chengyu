@@ -1,17 +1,34 @@
 /* 成屿 PWA：应用壳预缓存 + 入口网络优先 + 静态资源缓存优先 */
 const CACHE_PREFIX = 'chengyu-flutter-'
-const CACHE_NAME = 'chengyu-flutter-v1'
+const CACHE_NAME = 'chengyu-flutter-v2'
 
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
   './flutter_bootstrap.js',
+  './flutter.js',
+  './main.dart.js',
+  './version.json',
   './favicon.png',
   './icons/Icon-192.png',
   './icons/Icon-512.png',
   './icons/Icon-maskable-192.png',
-  './icons/Icon-maskable-512.png'
+  './icons/Icon-maskable-512.png',
+  './canvaskit/canvaskit.js',
+  './canvaskit/canvaskit.wasm',
+  './canvaskit/chromium/canvaskit.js',
+  './canvaskit/chromium/canvaskit.wasm',
+  './assets/AssetManifest.bin',
+  './assets/AssetManifest.bin.json',
+  './assets/FontManifest.json',
+  './assets/NOTICES',
+  './assets/fonts/MaterialIcons-Regular.otf',
+  './assets/fonts/fallback/Roboto-Regular.ttf',
+  './assets/assets/fonts/fusion-pixel-12px-proportional-sc.ttf',
+  './assets/shaders/ink_sparkle.frag',
+  './assets/shaders/stretch_effect.frag',
+  './assets/packages/material_ui/shaders/ink_sparkle.frag'
 ]
 
 const NETWORK_FIRST = new Set([
