@@ -297,91 +297,98 @@ class _AppShellState extends State<AppShell>
         if (didPop) return;
         _handleSystemBack();
       },
-      child: Scaffold(
-        backgroundColor: t.colors.page,
-        body: Stack(
-          children: [
-            const Positioned.fill(child: CheckerBackground()),
-            SafeArea(
-              bottom: false,
-              child: Column(
-                children: [
-                  Expanded(
-                    child: MotionReplay(
-                      event: MotionEvent.tabSwitch,
-                      trigger: _index,
-                      child: IndexedStack(
-                        index: _index,
-                        children: [
-                          HomeHub(
-                            modules: _homeCatalog.modules,
-                            layoutStore: _homeLayout,
-                          ),
-                          BookmarksPage(
-                            key: _bookmarksKey,
-                            store: _bookmarks,
-                            files: _files,
-                          ),
-                          const ToolsPage(),
-                          SettingsPage(
-                            settings: _settings,
-                            theme: _theme,
-                            account: _account,
-                            homeLayout: _homeLayout,
-                            files: _files,
-                            motionPresets: _motionPresets,
-                            active: _index == 3,
-                          ),
-                        ],
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) {
+          if (_exitArmed) _resetExitConfirmation();
+        },
+        child: Scaffold(
+          backgroundColor: t.colors.page,
+          body: Stack(
+            children: [
+              const Positioned.fill(child: CheckerBackground()),
+              SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: MotionReplay(
+                        event: MotionEvent.tabSwitch,
+                        trigger: _index,
+                        child: IndexedStack(
+                          index: _index,
+                          children: [
+                            HomeHub(
+                              modules: _homeCatalog.modules,
+                              layoutStore: _homeLayout,
+                            ),
+                            BookmarksPage(
+                              key: _bookmarksKey,
+                              store: _bookmarks,
+                              files: _files,
+                            ),
+                            const ToolsPage(),
+                            SettingsPage(
+                              settings: _settings,
+                              theme: _theme,
+                              account: _account,
+                              homeLayout: _homeLayout,
+                              files: _files,
+                              motionPresets: _motionPresets,
+                              active: _index == 3,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  PixelTabBar(
-                    items: tabs,
-                    index: _index,
-                    onChanged: _selectTab,
-                  ),
-                ],
+                    PixelTabBar(
+                      items: tabs,
+                      index: _index,
+                      onChanged: _selectTab,
+                    ),
+                  ],
+                ),
               ),
-            ),
-            if (_index != 3 && _theme.quickButtonVisible)
-              Positioned.fill(child: _QuickThemeButtonLayer(theme: _theme)),
-            PixelDrawer(
-              open: _drawerOpen,
-              animation: _drawerController,
-              clip: drawerClip,
-              onClose: _closeDrawer,
-            ),
-            if (_index == 0)
-              Positioned.fill(
-                child: SafeArea(
-                  bottom: false,
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        left: t.metrics.sm,
-                        top: menuTop,
-                      ),
-                      child: AnimatedBuilder(
-                        animation: _drawerController,
-                        builder: (context, _) => PixelMenuButton(
-                          key: const ValueKey('open-menu'),
-                          label: _drawerOpen ? '关闭菜单' : '打开菜单',
-                          morph: drawerClip.menuMorph ?? MotionMenuMorph.foldX,
-                          progress: motionClipProgress(
-                            drawerClip,
-                            t.motion,
-                            _drawerController.value,
+              if (_index != 3 && _theme.quickButtonVisible)
+                Positioned.fill(child: _QuickThemeButtonLayer(theme: _theme)),
+              PixelDrawer(
+                open: _drawerOpen,
+                animation: _drawerController,
+                clip: drawerClip,
+                onClose: _closeDrawer,
+              ),
+              if (_index == 0)
+                Positioned.fill(
+                  child: SafeArea(
+                    bottom: false,
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          left: t.metrics.sm,
+                          top: menuTop,
+                        ),
+                        child: AnimatedBuilder(
+                          animation: _drawerController,
+                          builder: (context, _) => PixelMenuButton(
+                            key: const ValueKey('open-menu'),
+                            label: _drawerOpen ? '关闭菜单' : '打开菜单',
+                            morph:
+                                drawerClip.menuMorph ?? MotionMenuMorph.foldX,
+                            progress: motionClipProgress(
+                              drawerClip,
+                              t.motion,
+                              _drawerController.value,
+                            ),
+                            onTap: _drawerOpen ? _closeDrawer : _openDrawer,
                           ),
-                          onTap: _drawerOpen ? _closeDrawer : _openDrawer,
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

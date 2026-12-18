@@ -200,6 +200,29 @@ void main() {
     expect(navigation.moveCount, 1);
   });
 
+  testWidgets('触碰屏幕会立即收起返回提示并取消本次确认', (tester) async {
+    final navigation = _FakeSystemNavigation();
+    await pumpShell(tester, files: _FakeFiles(), navigation: navigation);
+
+    await pressSystemBack(tester);
+    expect(find.text(confirmText), findsOneWidget);
+    expect(navigation.moveCount, 0);
+
+    final gesture = await tester.startGesture(const Offset(12, 420));
+    await tester.pump();
+    expect(find.text(confirmText), findsNothing);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(navigation.moveCount, 0);
+
+    // 触碰后确认已取消，下一次返回需要重新提示。
+    await pressSystemBack(tester);
+    expect(find.text(confirmText), findsOneWidget);
+    expect(navigation.moveCount, 0);
+    await pressSystemBack(tester);
+    expect(navigation.moveCount, 1);
+  });
+
   testWidgets('抽屉打开时系统返回先关闭抽屉，不触发退出确认', (tester) async {
     final navigation = _FakeSystemNavigation();
     await pumpShell(tester, files: _FakeFiles(), navigation: navigation);

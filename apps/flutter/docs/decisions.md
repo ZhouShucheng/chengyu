@@ -741,7 +741,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - `BookmarksPageState.handleSystemBack` 按优先级处理返回：关闭搜索 → 退出批量管理 → 返回上一级文件夹；已在书签根目录时返回 false 交给外层
 - `AppShell` 用单个 `PopScope` 统一分发系统返回：抽屉打开先关抽屉 → 书签标签交给 `BookmarksPageState` → 根页面二次返回确认；浮层、对话框与设置子页由各自路由先消费返回
 - 新增系统能力 `SystemNavigation`：Android 实现 `supportsDoubleBackToHome = true`，`moveToBackground` 通过 `toolbox/app` 调用 `Activity.moveTaskToBack(true)` 把任务切到后台（不结束进程、不丢页面状态）；Web / iOS 使用不支持实现并保持系统默认返回
-- Android 根页面第一次系统返回在屏幕中间弹出复用轻提示「再返回一次回到桌面」并进入 2 秒确认窗口；窗口内第二次返回才切到后台；超时、切换底部标签、打开抽屉、路线离开根页面或前后台变化都会重置确认并收起提示
+- Android 根页面第一次系统返回在屏幕中间弹出复用轻提示「再返回一次回到桌面」并进入 2 秒确认窗口；窗口内第二次返回才切到后台；触碰屏幕会立即收起提示并取消本次确认（下一次返回重新提示），超时、切换底部标签、打开抽屉、路线离开根页面或前后台变化也会重置确认并收起提示
 - 仅 Android 启用根页面返回拦截，避免影响 Web 浏览器后退；`dismissPixelToast` 支持在取消确认时立即收起轻提示；`showPixelToast` 新增 `PixelToastPlacement.bottom / center`，返回确认使用居中落点，其他轻提示保持原回落规则
 - 同步更新原生通道契约、Widget 测试与文档
 
