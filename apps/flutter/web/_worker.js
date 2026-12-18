@@ -95,15 +95,58 @@ async function resolve(target) {
   return { ok: false, reason: 'TOO_MANY_REDIRECTS' }
 }
 
-const RESOLVER_FALLBACK = 'https://chengyu-resolver.onrender.com'
-
 /**
  * 同源代理：浏览器只访问 pages.dev，Cookie 是第一方；Worker 把 /api/* 和
  * /health 转发到解析服务。静态资源仍由 env.ASSETS 提供。
+ *
+ * 后端地址从部署环境变量 RESOLVER_BASE_URL 读取，代码里不写死任何解析服务域名。
  */
 async function proxyToResolver(request, env) {
+  if (!env.RESOLVER_BASE_URL) {
+    return json(
+      {
+        error: {
+          code: 'RESOLVER_NOT_CONFIGURED',
+          message: '解析服务地址未配置',
+          action: 'none',
+          retryable: false
+        }
+      },
+      500
+    )
+  }
+
+  let target
+  try {
+    target = new URL(env.RESOLVER_BASE_URL)
+  } catch {
+    return json(
+      {
+        error: {
+          code: 'RESOLVER_NOT_CONFIGURED',
+          message: '解析服务地址无效',
+          action: 'none',
+          retryable: false
+        }
+      },
+      500
+    )
+  }
+  if (target.protocol !== 'https:' && target.protocol !== 'http:') {
+    return json(
+      {
+        error: {
+          code: 'RESOLVER_NOT_CONFIGURED',
+          message: '解析服务地址无效',
+          action: 'none',
+          retryable: false
+        }
+      },
+      500
+    )
+  }
+
   const incoming = new URL(request.url)
-  const target = new URL(env.RESOLVER_BASE_URL || RESOLVER_FALLBACK)
   target.pathname = incoming.pathname
   target.search = incoming.search
 

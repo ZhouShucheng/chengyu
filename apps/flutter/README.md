@@ -32,4 +32,4 @@ Web 端复用同一套 Flutter 页面与能力接口：解析调同源 `/api/dir
 flutter run -d web-server --web-port 5199
 ```
 
-用手机浏览器打开 `http://127.0.0.1:5199` 预览界面；解析需要同源 `/api/*` 代理（线上由 Cloudflare Pages 项目 `chengyu` 的 `web/_worker.js` 提供）。APK 由 CI 构建。
+用手机浏览器打开 `http://127.0.0.1:5199` 预览界面；解析需要同源 `/api/*` 代理（线上由 Cloudflare Pages 项目 `chengyu` 的 `web/_worker.js` 提供，后端地址从 Pages 环境变量 `RESOLVER_BASE_URL` 读取）。APK 由 CI 构建。

@@ -91,6 +91,10 @@ ALLOWED_ORIGINS=https://web.example.com,https://www.example.com
 - 根 `render.yaml` 与线上 `chengyu-resolver` 服务保留 `buildFilter.paths`（`apps/services/media-resolver/**`、`packages/contract/**`、`packages/media-core/**`、`package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`render.yaml`）；Render 自身的自动部署关闭。
 - 根 `.github/workflows/ci.yml` 只监听后端、共享包与根构建文件，在 `main` 上质量门通过后使用仓库 secret `RENDER_API_KEY` 调用 Render API 触发后端部署；Flutter 或文档提交不会触发后端部署。Web 部署工作流只监听 `apps/flutter/**`。
 
+## Cloudflare Pages 代理
+
+Flutter Web 的 `/api/*` 与 `/health` 由 `apps/flutter/web/_worker.js` 同源转发到解析服务。Worker 从 Cloudflare Pages 项目环境变量 `RESOLVER_BASE_URL` 读取后端地址，production / preview 都需要配置（例如 `https://chengyu-resolver.onrender.com`）；未配置或地址无效时返回 500 `RESOLVER_NOT_CONFIGURED`，前端代码与 Worker 里不写死后端域名。
+
 ## 反向代理
 
 - 必须 HTTPS（PWA Service Worker 和浏览器安全策略要求）。

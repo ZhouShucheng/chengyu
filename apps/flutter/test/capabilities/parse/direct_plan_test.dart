@@ -84,6 +84,61 @@ void main() {
     expect(audio.unavailableReason, 'AUDIO_REQUIRES_FFMPEG');
   });
 
+  test('DirectResult 全部字段映射到 MediaPlan', () {
+    final plan = mediaPlanFromDirectResult({
+      'platform': 'douyin',
+      'kind': 'live',
+      'title': '全字段样本',
+      'desc': '描述',
+      'author': '作者',
+      'cover': 'https://example.com/cover.jpg',
+      'durationMs': 3210,
+      'publishedAt': 1700000000000,
+      'live': {'detected': true, 'motionAvailable': true, 'provider': 'local'},
+      'qualityFallback': true,
+      'archiveBase': '抖音_作者_全字段样本',
+      'notices': ['提示一', '提示二'],
+      'items': [
+        {
+          'index': 0,
+          'kind': 'video',
+          'label': '1080p',
+          'fileName': 'full.mp4',
+          'size': 2048,
+          'url': 'https://example.com/full.mp4',
+          'fetchUrl': 'https://cdn.example.com/full.mp4',
+          'reason': 'REFERER_REQUIRED',
+        },
+      ],
+    });
+
+    expect(plan.platform, 'douyin');
+    expect(plan.kind, MediaPlanKind.live);
+    expect(plan.format, MediaPlanFormat.live);
+    expect(plan.title, '全字段样本');
+    expect(plan.desc, '描述');
+    expect(plan.author, '作者');
+    expect(plan.cover, 'https://example.com/cover.jpg');
+    expect(plan.durationMs, 3210);
+    expect(plan.publishedAt, 1700000000000);
+    expect(plan.live, {
+      'detected': true,
+      'motionAvailable': true,
+      'provider': 'local',
+    });
+    expect(plan.qualityFallback, isTrue);
+    expect(plan.archiveBase, '抖音_作者_全字段样本');
+    expect(plan.notices, ['提示一', '提示二']);
+    expect(plan.assets.single.index, 0);
+    expect(plan.assets.single.role, MediaAssetRole.video);
+    expect(plan.assets.single.label, '1080p');
+    expect(plan.assets.single.fileName, 'full.mp4');
+    expect(plan.assets.single.size, 2048);
+    expect(plan.assets.single.url, 'https://example.com/full.mp4');
+    expect(plan.assets.single.fetchUrl, 'https://cdn.example.com/full.mp4');
+    expect(plan.assets.single.unavailableReason, 'REFERER_REQUIRED');
+  });
+
   test('图文与实况保留对应格式和封面信息', () {
     final images = mediaPlanFromDirectResult({
       'platform': 'kuaishou',

@@ -34,4 +34,11 @@ void main() {
     expect(index, contains("register('sw.js')"));
     expect(index, contains('flutter_bootstrap.js'));
   });
+
+  test('Pages Worker 从部署环境读取解析服务地址，不写死后端域名', () {
+    final worker = File('web/_worker.js').readAsStringSync();
+    expect(worker, contains('env.RESOLVER_BASE_URL'));
+    expect(worker, isNot(contains('onrender.com')));
+    expect(worker, isNot(contains('RESOLVER_FALLBACK')));
+  });
 }

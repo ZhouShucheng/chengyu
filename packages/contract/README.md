@@ -29,6 +29,8 @@ pnpm -C packages/contract test
 
 `validateMediaPlan(plan)` 是唯一入口：服务端 `plan.test.ts` 用它校验真实 `/api/plan` 映射结果，`packages/media-core` 用它校验客户端示例。不要各写一份 Ajv 配置。
 
+字段一致性由两侧自动化检查：`packages/media-core/test/schema-parity.test.ts` 用 TypeScript 编译器 API 对比 `types.ts` 与 schema 的字段、必填项和枚举；`apps/flutter/test/media/plan_contract_test.dart` 用全字段样本对比 schema 与 Dart `MediaPlan` 的 fromJson / toJson 字段及枚举。改 schema 后记得同步让这些测试通过。
+
 ## 相关
 
 - 接口说明：`apps/services/media-resolver/docs/api.md`
