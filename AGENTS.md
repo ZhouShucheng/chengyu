@@ -25,7 +25,7 @@
 - **接口契约同步**：改 `MediaPlan` / 接口必须一起改 `packages/contract` schema、`packages/media-core/src/types.ts`、服务端 `src/plan.ts`、`apps/services/media-resolver/docs/api.md`、Dart `lib/core/media/plan.dart`；影响 `/api/direct` 时再同步 `apps/web/docs/media.md`。
 - **服务目录**：每个服务一个目录 `apps/services/<name>/`，端口从 [`apps/services/docs/ports.md`](apps/services/docs/ports.md) 领取；平台解析代码放在服务目录下以平台命名的子目录里（`douyin/`、`kuaishou/`、`bilibili/`），加平台不改其他平台目录。
 - **主题与 UI 组件**：三端通用原则是组件化 + 令牌化 + 插槽；具体强制规则见 [`apps/flutter/docs/theme-rules.md`](apps/flutter/docs/theme-rules.md)（Flutter）与 [`apps/web/AGENTS.md`](apps/web/AGENTS.md)（旧 Web）。
-- **只做本地提交**：远程仓库为 GitHub `ZhouShucheng/my-toolbox`；只有用户明确要求时才 `git push`，不要新建仓库。
+- **只做本地提交**：远程仓库为 GitHub `ZhouShucheng/chengyu`；只有用户明确要求时才 `git push`，不要新建仓库。
 - **文档维护**：文档在任务收尾统一更新一次，记录当前状态，不写变更日志；纯讨论 / 调研不改文档。文档按目录分层：根文档只留入口与跨目录约定，子目录规范写进对应 `AGENTS.md`，细节写进对应 `docs/`，不要在父级重复。
 
 ## 环境

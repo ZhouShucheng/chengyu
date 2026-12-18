@@ -66,7 +66,7 @@ ALLOWED_ORIGINS=https://web.example.com,https://www.example.com
 
 仓库根已有 `render.yaml` 和 `apps/services/media-resolver/Dockerfile`。
 
-1. Render Dashboard → **New** → **Blueprint**，选择仓库 `ZhouShucheng/my-toolbox`；或 **New → Web Service → Docker**。
+1. Render Dashboard → **New** → **Blueprint**，选择仓库 `ZhouShucheng/chengyu`；或 **New → Web Service → Docker**。
    - Dockerfile：`apps/services/media-resolver/Dockerfile`
    - Docker context：仓库根
    - Plan：Free
@@ -113,7 +113,7 @@ node apps/services/media-resolver/scripts/verify-bilibili.mjs \
 
 ## 当前状态
 
-- 仓库：GitHub `ZhouShucheng/my-toolbox`，`main`。
+- 仓库：GitHub `ZhouShucheng/chengyu`，`main`。
 - 本机：`127.0.0.1:8787`，B 站 1080P DASH 视频 / 音频 206。
 - Render Free：`https://my-toolbox-resolver.onrender.com`，`/health` 200，`ALLOW_SERVER_DOWNLOAD=0`。
 - B 站：匿名请求先取 `/x/frontend/finger/spi` 的 `buvid3` / `buvid4` 指纹（缓存 6 小时），412 时刷新重试；带 `SESSDATA` 的 Cookie 原样发送，不混匿名指纹。云端可返回 1920×1080 DASH；Cookie 过期后回落到匿名 480p。

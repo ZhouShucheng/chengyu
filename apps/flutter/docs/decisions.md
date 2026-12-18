@@ -783,6 +783,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - Monorepo：根包名改为 `chengyu`，工作区 scope 改为 `@chengyu/*`；`packages/toolbox-core` 改为 `packages/core`（`@chengyu/core`），同步脚本、import、lockfile 与文档；服务端解析 bundle 检查全局名改为 `ChengyuParse`；`MediaPlan` schema 的 `$id` 改为 `https://chengyu.local/schema/media-plan.schema.json`
 - 冻结旧 Web：显示文案、页面标题与 manifest 名称改为「成屿」，包名改为 `chengyu-web`，`CACHE_NAME` 升至 `chengyu-v8`；localStorage 键、线上地址、Cloudflare Pages / Render 项目名与部署配置保持不动
 - 本地工作目录从 `/root/projects/my-toolbox` 直接移动到 `/root/projects/chengyu`（不保留旧目录）；推送前旧版本保留在 GitHub 历史与备份分支中
-- 兼容保留：Android applicationId / namespace `com.mytoolbox.toolbox_app`、Kotlin 包路径、侧载签名、iOS bundle id `com.mytoolbox.toolboxApp` 与 `CFBundleName`、`toolbox.db`、`toolbox_vault` / `toolbox-vault-key`、`legacyDefaultDownloadFolder = '工具箱'` 与旧 `.toolbox` 清理、`.tbx-` / `.tooltheme`、旧 `toolbox-theme` 读取、`toolbox_sid` Cookie、旧 Web 的 `json-toolbox:*` / `toolbox:*` 存储键、GitHub 远程 `ZhouShucheng/my-toolbox`、Pages / Render 地址与项目名、旧 `my-toolbox.apk` 回退包及 APK 交付命名
+- 兼容保留：Android applicationId / namespace `com.mytoolbox.toolbox_app`、Kotlin 包路径、侧载签名、iOS bundle id `com.mytoolbox.toolboxApp` 与 `CFBundleName`、`toolbox.db`、`toolbox_vault` / `toolbox-vault-key`、`legacyDefaultDownloadFolder = '工具箱'` 与旧 `.toolbox` 清理、`.tbx-` / `.tooltheme`、旧 `toolbox-theme` 读取、`toolbox_sid` Cookie、旧 Web 的 `json-toolbox:*` / `toolbox:*` 存储键、Pages / Render 地址与项目名、旧 `my-toolbox.apk` 回退包及 APK 交付命名
+- GitHub 仓库迁移到 `ZhouShucheng/chengyu`，旧版本保留在 GitHub 历史与备份分支中；新仓库的 `main` 与 `feat/flutter-rewrite` 同步最新代码
 
 **后果**：覆盖安装、历史数据、旧主题包、旧 Web 本地数据与线上入口继续保持兼容；代码、主题格式、文档与本地根目录统一到「成屿」/ `chengyu`。ADR-0049 中关于内部标识保持不变的约定由本 ADR 更新，兼容项以上述保留清单为准。
