@@ -119,7 +119,7 @@ node apps/services/media-resolver/scripts/verify-bilibili.mjs \
 - B 站：匿名请求先取 `/x/frontend/finger/spi` 的 `buvid3` / `buvid4` 指纹（缓存 6 小时），412 时刷新重试；带 `SESSDATA` 的 Cookie 原样发送，不混匿名指纹。云端可返回 1920×1080 DASH；Cookie 过期后回落到匿名 480p。
 - 抖音：云端探测 CDN 可能失败，但会返回播放地址；手机跟随 302 后 206。
 - 快手：视频 / 音频直链从手机探测均 206。
-- 公网 Web：Cloudflare Pages 项目 `chengyu`（首次部署由 Actions 创建，域名 `chengyu*.pages.dev` 以 Cloudflare 分配为准）。Render 的 `ALLOWED_ORIGINS` 与 `DIRECT_PROBE_ORIGIN` 应设为该新域名；改环境变量后需要触发一次部署才会生效。
+- 公网 Web：`https://chengyu-9of.pages.dev`（Cloudflare Pages 项目 `chengyu`，首次部署由 Actions 自动创建）。Render 的 `ALLOWED_ORIGINS` 与 `DIRECT_PROBE_ORIGIN` 均为该域名，CORS 预检返回 `access-control-allow-origin`；改环境变量后需要触发一次部署才会生效。
 
 ## 账号与同步（`AUTH_ENABLED`）
 
