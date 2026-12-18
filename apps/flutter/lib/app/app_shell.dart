@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../capabilities/files/app_files.dart';
 import '../capabilities/sync/sync.dart';
+import '../capabilities/system/system_navigation.dart';
 import '../capabilities/vault/vault.dart';
 import '../ui/ui.dart';
 import '../features/bookmarks/bookmark_import.dart';
@@ -28,6 +29,7 @@ class AppShell extends StatefulWidget {
     this.theme,
     this.motionPresets,
     this.files,
+    this.systemNavigation,
   });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
@@ -42,13 +44,21 @@ class AppShell extends StatefulWidget {
   /// 文件能力由根节点注入；单独渲染或测试时替换默认原生实现。
   final AppFiles? files;
 
+  /// 系统返回 / 回到桌面能力；单独渲染或测试时替换默认原生实现。
+  final SystemNavigation? systemNavigation;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  static const _doubleBackWindow = Duration(seconds: 2);
+
   late int _index;
+  final GlobalKey<BookmarksPageState> _bookmarksKey =
+      GlobalKey<BookmarksPageState>();
+  late final SystemNavigation _systemNavigation;
   late final AppFiles _files;
   late final MediaSettingsStore _settings;
   late final BookmarkStore _bookmarks;
@@ -63,6 +73,8 @@ class _AppShellState extends State<AppShell>
   late final HomeLayoutStore _homeLayout;
   late final AnimationController _drawerController;
   bool _drawerOpen = false;
+  bool _exitArmed = false;
+  Timer? _exitTimer;
 
   @override
   void initState() {
@@ -77,6 +89,7 @@ class _AppShellState extends State<AppShell>
         : widget.initialIndex;
     WidgetsBinding.instance.addObserver(this);
     _files = widget.files ?? createAppFiles();
+    _systemNavigation = widget.systemNavigation ?? createSystemNavigation();
     _ownsTheme = widget.theme == null;
     _theme = widget.theme ?? ThemeController(files: _files);
     if (_ownsTheme) unawaited(_theme.init());
@@ -114,6 +127,7 @@ class _AppShellState extends State<AppShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _resetExitConfirmation();
     if (state == AppLifecycleState.resumed) {
       unawaited(_drainIncomingShares());
     }
@@ -146,6 +160,8 @@ class _AppShellState extends State<AppShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _exitTimer?.cancel();
+    _exitTimer = null;
     _drawerController.dispose();
     _homeLayout.dispose();
     _settings.dispose();
@@ -158,6 +174,7 @@ class _AppShellState extends State<AppShell>
 
   void _setDrawerOpen(bool value) {
     if (_drawerOpen == value) return;
+    if (value) _resetExitConfirmation();
     final clip = effectiveOperationClip(context, MotionOperation.drawerToggle);
     final duration = motionClipDurationFor(context, clip);
     setState(() => _drawerOpen = value);
@@ -176,6 +193,7 @@ class _AppShellState extends State<AppShell>
   void _closeDrawer() => _setDrawerOpen(false);
 
   void _selectTab(int value) {
+    _resetExitConfirmation();
     if (_homeLayout.editing) _homeLayout.setEditing(false);
     if (_drawerOpen) {
       _drawerController
@@ -188,9 +206,62 @@ class _AppShellState extends State<AppShell>
     });
   }
 
+  void _resetExitConfirmation({bool dismissToast = true}) {
+    _exitTimer?.cancel();
+    _exitTimer = null;
+    final wasArmed = _exitArmed;
+    _exitArmed = false;
+    if (dismissToast && wasArmed) dismissPixelToast();
+  }
+
+  void _handleSystemBack() {
+    if (_drawerOpen) {
+      _resetExitConfirmation();
+      _closeDrawer();
+      return;
+    }
+    if (_index == 1) {
+      final handled = _bookmarksKey.currentState?.handleSystemBack() ?? false;
+      if (handled) {
+        _resetExitConfirmation();
+        return;
+      }
+    }
+    _handleRootSystemBack();
+  }
+
+  void _handleRootSystemBack() {
+    if (!_systemNavigation.supportsDoubleBackToHome) {
+      _resetExitConfirmation();
+      return;
+    }
+    if (_exitArmed) {
+      _resetExitConfirmation();
+      unawaited(_systemNavigation.moveToBackground());
+      return;
+    }
+    _exitArmed = true;
+    _exitTimer?.cancel();
+    _exitTimer = Timer(_doubleBackWindow, () {
+      _exitTimer = null;
+      _exitArmed = false;
+    });
+    showPixelToast(
+      context,
+      '再返回一次回到桌面',
+      animation: const PixelToastAnimation(holdDuration: _doubleBackWindow),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    if (!routeCurrent && (_exitArmed || _exitTimer != null)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _resetExitConfirmation();
+      });
+    }
     final themeId = AppThemeScope.of(context).id;
     final tabs = [
       PixelTabItem(icon: t.icons.home, label: '首页'),
@@ -218,10 +289,12 @@ class _AppShellState extends State<AppShell>
               t.metrics.homeTabIndicatorHeight) /
           2,
     );
+    final interceptSystemBack = _systemNavigation.supportsDoubleBackToHome;
     return PopScope<Object?>(
-      canPop: !_drawerOpen,
+      canPop: !interceptSystemBack && !_drawerOpen,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && _drawerOpen) _closeDrawer();
+        if (didPop) return;
+        _handleSystemBack();
       },
       child: Scaffold(
         backgroundColor: t.colors.page,
@@ -243,7 +316,11 @@ class _AppShellState extends State<AppShell>
                             modules: _homeCatalog.modules,
                             layoutStore: _homeLayout,
                           ),
-                          BookmarksPage(store: _bookmarks, files: _files),
+                          BookmarksPage(
+                            key: _bookmarksKey,
+                            store: _bookmarks,
+                            files: _files,
+                          ),
                           const ToolsPage(),
                           SettingsPage(
                             settings: _settings,

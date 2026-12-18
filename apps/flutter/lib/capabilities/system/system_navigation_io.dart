@@ -1,0 +1,26 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+import 'system_navigation_types.dart';
+
+/// Android 原生通道：`toolbox/app` 把任务切到后台回到桌面。
+class IoSystemNavigation implements SystemNavigation {
+  const IoSystemNavigation();
+
+  static const _channel = MethodChannel('toolbox/app');
+
+  @override
+  bool get supportsDoubleBackToHome => Platform.isAndroid;
+
+  @override
+  Future<void> moveToBackground() async {
+    try {
+      await _channel.invokeMethod<void>('moveToBackground');
+    } catch (_) {
+      // 原生不支持时忽略，不影响当前页面
+    }
+  }
+}
+
+SystemNavigation createSystemNavigation() => const IoSystemNavigation();

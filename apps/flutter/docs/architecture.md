@@ -173,6 +173,7 @@ Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B
   已保存形状在主题不支持时显示回退到第一个可用形状但不覆盖用户偏好
 - 侧边栏由三横线按钮打开，当前为空壳 + `AppSlot.drawerHeader` / `drawerBody` /
   `drawerFooter` 插槽；遮罩 / 关闭按钮 / 返回键关闭，不预放菜单项
+- 系统返回由 `AppShell` 的 `PopScope` 统一分发：抽屉打开先关抽屉；书签页按搜索 → 批量管理 → 上一级文件夹回退；其余情况（已在根页面）在 Android 第一次弹出「再返回一次回到桌面」轻提示，2 秒内第二次经 `SystemNavigation.moveToBackground` 把任务切到后台。浮层、对话框与设置子页由各自路由先消费返回；非 Android 平台不拦截系统返回
 
 ## 5. 错误模型
 

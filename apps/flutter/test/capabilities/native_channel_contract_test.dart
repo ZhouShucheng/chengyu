@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toolbox_app/capabilities/files/app_files.dart';
 import 'package:toolbox_app/capabilities/merge/merge.dart';
 import 'package:toolbox_app/capabilities/notify/notify.dart';
+import 'package:toolbox_app/capabilities/system/system_navigation.dart';
 import 'package:toolbox_app/capabilities/vault/vault.dart';
 
 /// Dart ↔ Kotlin 通道契约：通道名、方法名与参数键必须和
@@ -19,12 +20,14 @@ void main() {
   const notifyChannel = MethodChannel('toolbox/notify');
   const vaultChannel = MethodChannel('toolbox/vault');
   const ffmpegChannel = MethodChannel('toolbox/ffmpeg');
+  const appChannel = MethodChannel('toolbox/app');
 
   tearDown(() {
     messenger.setMockMethodCallHandler(filesChannel, null);
     messenger.setMockMethodCallHandler(notifyChannel, null);
     messenger.setMockMethodCallHandler(vaultChannel, null);
     messenger.setMockMethodCallHandler(ffmpegChannel, null);
+    messenger.setMockMethodCallHandler(appChannel, null);
   });
 
   test('toolbox/files 通道与 DownloadStorage 契约', () async {
@@ -206,6 +209,17 @@ void main() {
       'ok': true,
       'color': color.toSigned(32),
     });
+  });
+
+  test('toolbox/app 通道方法名', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(appChannel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    final navigation = createSystemNavigation();
+    await navigation.moveToBackground();
+    expect(calls.map((call) => call.method), ['moveToBackground']);
   });
 
   test('toolbox/vault 方法名与参数键', () async {

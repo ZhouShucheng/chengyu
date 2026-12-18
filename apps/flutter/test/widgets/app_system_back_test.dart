@@ -1,0 +1,268 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:toolbox_app/app/app_shell.dart';
+import 'package:toolbox_app/capabilities/files/app_files.dart';
+import 'package:toolbox_app/capabilities/system/system_navigation.dart';
+import 'package:toolbox_app/features/bookmarks/bookmark_store.dart';
+import 'package:toolbox_app/ui/ui.dart';
+
+void main() {
+  const confirmText = '再返回一次回到桌面';
+
+  Future<void> pressSystemBack(WidgetTester tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    await messenger.handlePlatformMessage(
+      SystemChannels.navigation.name,
+      SystemChannels.navigation.codec.encodeMethodCall(
+        const MethodCall('popRoute'),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pumpShell(
+    WidgetTester tester, {
+    required _FakeFiles files,
+    required _FakeSystemNavigation navigation,
+    int initialIndex = 0,
+  }) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots(const []),
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: AppShell(
+                initialIndex: initialIndex,
+                files: files,
+                systemNavigation: navigation,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> seedNestedBookmarks(_FakeFiles files) async {
+    final store = BookmarkStore(
+      sink: JsonBookmarkSink(files),
+      trashSink: JsonBookmarkTrashSink(files),
+    );
+    await store.init();
+    final dev = store.addFolder('root', '开发')!;
+    final flutter = store.addFolder(dev.id, 'Flutter')!;
+    store.addBookmark(flutter.id, '深层书签', 'https://flutter.dev');
+    store.addBookmark(dev.id, '开发书签', 'https://dev.example');
+    await store.sink.save(store.root, store.sortMode);
+    store.dispose();
+  }
+
+  testWidgets('书签页系统返回按弹层、搜索、管理与文件夹层级回退，根目录才确认退出', (tester) async {
+    final files = _FakeFiles();
+    await seedNestedBookmarks(files);
+    final navigation = _FakeSystemNavigation();
+    await pumpShell(
+      tester,
+      files: files,
+      navigation: navigation,
+      initialIndex: 1,
+    );
+
+    expect(find.text('开发'), findsOneWidget);
+    await tester.tap(find.text('开发'));
+    await tester.pumpAndSettle();
+    expect(find.text('Flutter'), findsOneWidget);
+    expect(find.text('开发书签'), findsOneWidget);
+
+    // 浮层打开时系统返回先关闭浮层，不切换目录。
+    final more = find.byWidgetPredicate(
+      (widget) => widget is PixelIconButton && widget.label == '更多',
+    );
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pixel-popover-menu')), findsOneWidget);
+    await pressSystemBack(tester);
+    expect(find.byKey(const ValueKey('pixel-popover-menu')), findsNothing);
+    expect(find.text('开发书签'), findsOneWidget);
+    expect(navigation.moveCount, 0);
+
+    await tester.tap(find.text('Flutter'));
+    await tester.pumpAndSettle();
+    expect(find.text('深层书签'), findsOneWidget);
+
+    // 搜索打开时返回先退出搜索，仍留在当前文件夹。
+    final search = find.byWidgetPredicate(
+      (widget) => widget is PixelIconButton && widget.label == '搜索',
+    );
+    await tester.tap(search);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '深层');
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    await pressSystemBack(tester);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('深层书签'), findsOneWidget);
+    expect(navigation.moveCount, 0);
+
+    // 逐级返回上一级文件夹。
+    await pressSystemBack(tester);
+    expect(find.text('开发书签'), findsOneWidget);
+    expect(find.text('深层书签'), findsNothing);
+    await pressSystemBack(tester);
+    expect(find.text('开发'), findsOneWidget);
+    expect(find.text('开发书签'), findsNothing);
+
+    // 批量管理模式下返回先退出管理，不退出应用。
+    await tester.tap(find.text('管理'));
+    await tester.pumpAndSettle();
+    expect(find.text('完成'), findsOneWidget);
+    await pressSystemBack(tester);
+    expect(find.text('管理'), findsOneWidget);
+    expect(find.text('完成'), findsNothing);
+    expect(navigation.moveCount, 0);
+
+    // 书签根目录第一次提示，第二次才回到桌面。
+    await pressSystemBack(tester);
+    expect(find.text(confirmText), findsOneWidget);
+    expect(navigation.moveCount, 0);
+    await pressSystemBack(tester);
+    expect(navigation.moveCount, 1);
+    expect(find.text(confirmText), findsNothing);
+  });
+
+  for (final (tab, label) in [(0, '首页'), (1, '书签'), (2, '工具'), (3, '设置')]) {
+    testWidgets('$label 根页面系统返回第一次提示，第二次回到桌面', (tester) async {
+      final navigation = _FakeSystemNavigation();
+      await pumpShell(
+        tester,
+        files: _FakeFiles(),
+        navigation: navigation,
+        initialIndex: tab,
+      );
+
+      await pressSystemBack(tester);
+      expect(find.text(confirmText), findsOneWidget);
+      expect(navigation.moveCount, 0);
+
+      await pressSystemBack(tester);
+      expect(navigation.moveCount, 1);
+      expect(find.text(confirmText), findsNothing);
+    });
+  }
+
+  testWidgets('返回确认超时后再次返回会重新提示', (tester) async {
+    final navigation = _FakeSystemNavigation();
+    await pumpShell(tester, files: _FakeFiles(), navigation: navigation);
+
+    await pressSystemBack(tester);
+    expect(find.text(confirmText), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2100));
+    await tester.pumpAndSettle();
+    expect(find.text(confirmText), findsNothing);
+
+    await pressSystemBack(tester);
+    expect(find.text(confirmText), findsOneWidget);
+    expect(navigation.moveCount, 0);
+    await pressSystemBack(tester);
+    expect(navigation.moveCount, 1);
+  });
+
+  testWidgets('切换底部标签会取消上一次返回确认', (tester) async {
+    final navigation = _FakeSystemNavigation();
+    await pumpShell(tester, files: _FakeFiles(), navigation: navigation);
+
+    await pressSystemBack(tester);
+    expect(find.text(confirmText), findsOneWidget);
+    final tabBar = find.byType(PixelTabBar);
+    await tester.tap(find.descendant(of: tabBar, matching: find.text('书签')));
+    await tester.pumpAndSettle();
+    expect(find.text(confirmText), findsNothing);
+    expect(tester.widget<PixelTabBar>(tabBar).index, 1);
+
+    await pressSystemBack(tester);
+    expect(find.text(confirmText), findsOneWidget);
+    expect(navigation.moveCount, 0);
+    await pressSystemBack(tester);
+    expect(navigation.moveCount, 1);
+  });
+
+  testWidgets('抽屉打开时系统返回先关闭抽屉，不触发退出确认', (tester) async {
+    final navigation = _FakeSystemNavigation();
+    await pumpShell(tester, files: _FakeFiles(), navigation: navigation);
+
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<PixelDrawer>(find.byType(PixelDrawer)).open, isTrue);
+
+    await pressSystemBack(tester);
+    expect(tester.widget<PixelDrawer>(find.byType(PixelDrawer)).open, isFalse);
+    expect(find.text(confirmText), findsNothing);
+    expect(navigation.moveCount, 0);
+  });
+}
+
+class _FakeSystemNavigation implements SystemNavigation {
+  int moveCount = 0;
+
+  @override
+  bool get supportsDoubleBackToHome => true;
+
+  @override
+  Future<void> moveToBackground() async {
+    moveCount += 1;
+  }
+}
+
+class _FakeFiles implements AppFiles {
+  final Map<String, String> texts = {};
+
+  @override
+  Future<String> supportDir() async => '/tmp/app-system-back';
+
+  @override
+  Future<String> downloadsDir() async => '/tmp/app-system-back/downloads';
+
+  @override
+  Future<String?> readText(String path) async => texts[path];
+
+  @override
+  Future<void> writeText(String path, String content) async {
+    texts[path] = content;
+  }
+
+  @override
+  Future<void> writeBytes(String path, List<int> bytes) async {}
+
+  @override
+  Future<List<int>?> pickFile() async => null;
+
+  @override
+  Future<String> saveToDownloads(String sourcePath, String fileName) async =>
+      sourcePath;
+
+  @override
+  Future<void> deleteFile(String path) async {}
+
+  @override
+  Future<int?> fileSize(String path) async => null;
+
+  @override
+  Future<List<String>> listSubdirs(String path) async => const [];
+
+  @override
+  Future<void> deleteDir(String path) async {}
+
+  @override
+  Future<void> createZip(String zipPath, Map<String, String> entries) async {}
+}

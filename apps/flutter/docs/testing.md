@@ -12,7 +12,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 454 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
+当前 `flutter test` 共 464 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
 
 ## 2. Golden 基线
 
@@ -46,7 +46,7 @@
 - 主题系统层：`test/widgets/material_theme_test.dart` 校验 Material 明暗 /
   ColorScheme 映射、`onAccent` 对比度、状态栏 / 导航栏样式与键盘明暗
 - 下载：分块 `.tmp` 断点续传、取消清理下载器临时文件与任务目录、暂停保留分块且不误切换备用地址、主地址网络异常时回退备用地址、主地址卡住时错峰探测立即改用备用地址且全部失败统一抛 `DownloadFailure`、只选视频时 DASH 自动临时下载音频并合流、音频单独勾选时额外保存独立文件、DASH 合流 / 保存完成前进度不会提前到 100%；`test/media/app_files_download_test.dart` 用临时目录与模拟原生通道校验公共下载子目录准备（默认 / 嵌套 / 根目录）、成品同目录改名不复制、同名自动加 ` (1)`、文件名路径分隔符不逃逸、首次下载前申请 Android 10 旧存储权限、拒绝后同会话不重复弹窗、清理任务隐藏目录 / 启动孤儿目录 / 旧 `.toolbox`、不能直写时回退 `MediaStore` 复制并带子目录；`test/media/task_runner_test.dart` 校验任务按提交时的下载文件夹在隐藏任务子目录工作并发布、假 iOS 存储在 App Documents 工作区下载并发布到「文件」App 路径、无工作区平台明确报 `DOWNLOAD_FAILED`；`test/media/task_store_test.dart` 校验下载目录随任务落盘并用假 iOS 存储验证启动孤儿清理与取消任务清理；`test/media/media_settings_test.dart` 与 `settings_page_test.dart` 校验下载目录默认值、自定义、恢复默认与防止路径逃逸，以及假 iOS 存储展示「文件」App 路径并隐藏「选择文件夹」按钮；`test/support/fake_ios_files.dart` 是不支持文件夹选择器、没有公共 Download 直写的假 iOS `AppFiles + DownloadStorage`
-- 书签：HTML 嵌套导入、同名合并、重复跳过、批量多文件汇总新增 / 跨文件去重 / 读取或识别失败文件、导出往返、搜索、移动守卫、回收站恢复 / 过期、显式顺序与自然排序、JSON 往返；`test/widgets/bookmarks_import_test.dart` 校验多选导入结果弹窗与失败文件名、多文件全部失败弹导入失败、取消不弹结果、超限提示、单文件保留页内提示，以及 `AppShell` 消费分享 HTML 后切到书签页（冷启动、回到前台再次分享、无法识别时导入失败弹窗）；`test/widgets/bookmarks_menu_test.dart` 校验顶部「更多」与单条书签「更多操作」都以锚定菜单贴着对应按钮弹出（底部条目自动向上翻转）、点外部关闭，并且回收站 / 重命名动作正常执行
+- 书签：HTML 嵌套导入、同名合并、重复跳过、批量多文件汇总新增 / 跨文件去重 / 读取或识别失败文件、导出往返、搜索、移动守卫、回收站恢复 / 过期、显式顺序与自然排序、JSON 往返；`test/widgets/bookmarks_import_test.dart` 校验多选导入结果弹窗与失败文件名、多文件全部失败弹导入失败、取消不弹结果、超限提示、单文件保留页内提示，以及 `AppShell` 消费分享 HTML 后切到书签页（冷启动、回到前台再次分享、无法识别时导入失败弹窗）；`test/widgets/bookmarks_menu_test.dart` 校验顶部「更多」、导入来源选择与单条书签「更多操作」都以锚定菜单贴着对应按钮弹出（底部条目自动向上翻转）、点外部关闭，并且回收站 / 重命名动作正常执行；`test/widgets/app_system_back_test.dart` 校验系统返回在书签页按浮层 / 搜索 / 批量管理 / 上级目录的优先级回退，四个底部标签根页面第一次提示「再返回一次回到桌面」、第二次回到桌面，以及超时重置、切换标签重置、抽屉先关闭
 - JSON：格式化 / 压缩 / 键排序 / 行列号 / 未闭合 / 非法转义 / Unicode / 数字校验
 - 主题：切换持久化、导出再导入、内置 id 冲突改为自定义、删除、损坏状态回退；
   日间 / 夜间主题默认浅色 / 深色、修改后按跟随系统与固定日 / 夜模式和明暗解析、无效绑定回落、删除绑定主题清理、旧状态缺省默认；
@@ -72,7 +72,7 @@
 - `media_format` 单测覆盖一行式下载项、图文音频项、封面复用图片尺寸 / 大小、DASH 默认只勾选视频（音频是额外下载项）、同名文件夹阈值；`test/widgets/media_result_card_test.dart` 覆盖封面点按放大预览并从弹窗下载、图文图片长按放大预览且不切换勾选
 - `PixelButton` 单测覆盖禁用态（无回调时变暗）
 - `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；同名文件夹的直写移动、重名加序号与原生回退有单测覆盖；`createZip` 作为通用归档工具保留单测
-- 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `toolbox/files`（含 `pickFiles` / `takeSharedFiles` 返回结构与 `TOO_MANY_FILES` 映射）/ `toolbox/notify` / `toolbox/vault` / `toolbox/ffmpeg` 的方法名、参数键与错误映射，对应 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移
+- 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `toolbox/files`（含 `pickFiles` / `takeSharedFiles` 返回结构与 `TOO_MANY_FILES` 映射）/ `toolbox/notify` / `toolbox/app`（`moveToBackground`）/ `toolbox/vault` / `toolbox/ffmpeg` 的方法名、参数键与错误映射，对应 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移
 - Android 原生纯逻辑：`android/app/src/test/kotlin/.../storage/PathPolicyTest.kt` 覆盖相对目录规范化与 `..` 拒绝、`.tbx-` 公共任务目录判定、允许路径策略、SAF authority + tree documentId 解析（不依赖 Android `Uri`）、MIME 映射；`MainActivity` 只做生命周期与回调转发，通道与策略拆在 `channels/`、`storage/`
 - 单测只用固定 HTML / JSON 样本
 - 解析器：`test/capabilities/parse/` 覆盖共享的模板 / 命名 / 计划映射 / 画质 / 编码 / 封面 / 直链探测 / 第三方回退，`DartParseEngine` 固定样本与错误码，抖音 / 快手 / B 站 / 百度 / 微博 URL、分享页 / 状态接口 / 组件接口、实况签名、DASH 选流、buvid 412 重试、B 站渐进式 `durl.size` 与 DASH `timelength × bandwidth` 文件体积、百度视频清晰度与竖屏分辨率 / 动态与资讯图文无水印原图 / 直链探测、微博视频清晰度与抽轨 / 图文最大原图 / Referer 请求头 / 短链展开，以及五平台完整解析链路
@@ -120,13 +120,15 @@ Web 超预算仍视为问题：先砍功能，不靠加包解决。
 - 五个平台各一条视频链接与图文链接：解析 → 下载 → 合流 / 抽轨 → 保存
 - 下载时切后台 / 锁屏，通知仍更新；暂停后杀进程，重开能继续
 - 解析设置：画质上限、文件名模板、B 站 Cookie（验证 DASH 合流）、第三方兜底开关
-- 书签：单选 / 多选文件导入、从文件管理器分享 HTML 到工具箱（冷启动与已运行切回）、顶部「更多」与单条「更多操作」就近弹出、搜索、批量移动 / 删除、回收站恢复、拖拽排序
+- 书签：单选 / 多选文件导入、从文件管理器分享 HTML 到工具箱（冷启动与已运行切回）、顶部「更多」/ 导入来源 / 单条「更多操作」就近弹出、系统返回逐级回退目录、搜索、批量移动 / 删除、回收站恢复、拖拽排序
+- 系统返回：首页 / 书签 / 工具 / 设置根页面第一次返回提示、第二次滑回桌面（任务切后台且状态保留），浮层 / 对话框 / 设置子页保持正常单次返回，切换标签后重新确认
 - 主题：导入 `.tooltheme` → 覆盖 → 导出 → 删除；像素深 / 浅切换
 - 账号：登录、书签同步、冲突方向、Cookie 上传 / 拉取
 - 原生通道回归：
   - `toolbox/files`：SAF 文件夹选择器选 Download 内目录 / 选 Download 外目录 / 取消；文件选择器选 JSON / HTML / 主题包，书签支持一次多选多个 HTML；取消返回空；其他 App 分享 HTML 到工具箱可消费一次
   - 存储：Android 10 首次下载权限弹窗（允许 / 拒绝各一次）、legacy 模式写入、Android 11+ FUSE 直写并在同目录把 `.tbx-<taskId>/` 成品改名发布、MediaStore 带子目录回退复制、启动清理孤儿 `.tbx-` 目录
   - `toolbox/notify`：通知权限、后台上传通知进度、完成 / 失败通知、点开系统「下载」、停止前台服务
+  - `toolbox/app`：Android 根页面首次系统返回提示、第二次回到桌面且进程与页面状态保留
   - `toolbox/vault`：保存平台 Cookie → 杀进程重开仍可读取 → 删除；卸载 / 清除数据后按空处理
   - `toolbox/ffmpeg`：设置页自检 `-version`、DASH 合流、无损抽轨、越界路径被拒绝
 

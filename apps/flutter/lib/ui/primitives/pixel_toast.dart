@@ -152,6 +152,13 @@ class PixelToast extends StatelessWidget {
 /// 停留时长、减少动画由 `MotionScope` 决定；同一时间只保留一条。
 OverlayEntry? _activeToastEntry;
 
+/// 立即收起当前轻提示（例如确认窗口已重置）。
+void dismissPixelToast() {
+  final entry = _activeToastEntry;
+  _activeToastEntry = null;
+  if (entry != null && entry.mounted) entry.remove();
+}
+
 void showPixelToast(
   BuildContext context,
   String message, {
@@ -167,9 +174,7 @@ void showPixelToast(
     anchorKey: anchorKey,
     anchorContext: anchorContext,
   );
-  final previous = _activeToastEntry;
-  _activeToastEntry = null;
-  if (previous != null && previous.mounted) previous.remove();
+  dismissPixelToast();
   late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (_) => _PixelToastLayer(

@@ -2,6 +2,7 @@ package com.mytoolbox.toolbox_app
 
 import android.content.Intent
 import android.os.Bundle
+import com.mytoolbox.toolbox_app.channels.AppChannel
 import com.mytoolbox.toolbox_app.channels.FfmpegChannel
 import com.mytoolbox.toolbox_app.channels.FilesChannel
 import com.mytoolbox.toolbox_app.channels.NotifyChannel
@@ -18,6 +19,7 @@ class MainActivity : FlutterActivity() {
     private var notifyChannel: NotifyChannel? = null
     private var vaultChannel: VaultChannel? = null
     private var ffmpegChannel: FfmpegChannel? = null
+    private var appChannel: AppChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,6 +33,7 @@ class MainActivity : FlutterActivity() {
         notifyChannel = NotifyChannel(this).also { it.register(messenger) }
         vaultChannel = VaultChannel(this).also { it.register(messenger) }
         ffmpegChannel = FfmpegChannel(this).also { it.register(messenger) }
+        appChannel = AppChannel(this).also { it.register(messenger) }
         filesChannel?.acceptShareIntent(intent)
     }
 
@@ -59,10 +62,12 @@ class MainActivity : FlutterActivity() {
         notifyChannel?.dispose()
         vaultChannel?.dispose()
         ffmpegChannel?.dispose()
+        appChannel?.dispose()
         filesChannel = null
         notifyChannel = null
         vaultChannel = null
         ffmpegChannel = null
+        appChannel = null
         super.onDestroy()
     }
 }

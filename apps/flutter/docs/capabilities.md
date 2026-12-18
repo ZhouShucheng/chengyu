@@ -10,22 +10,23 @@
 
 Android 的 Phase 2–4 能力已落地；iOS / Web 的「计划」项按 Phase 6 / 7 补。
 
-| 能力            | Android                                             | iOS                                | Web                       | 降级行为                       |
-| --------------- | --------------------------------------------------- | ---------------------------------- | ------------------------- | ------------------------------ |
-| 解析            | 已实现：本地 Dart 解析器                            | 计划：同一份 Dart 解析器           | 计划：同源 `/api/direct`  | Web 解析 Phase 7 才接入        |
-| HTTP            | 已实现：`dart:io HttpClient`                        | 计划：同                           | 计划：编译为 fetch        | 无                             |
-| 后台下载        | 已实现：分块 / 断点 + 前台服务                      | 计划：URLSession 后台              | 不支持                    | 只做前台单流；离开页面即停     |
-| 断点续传        | 已实现                                              | 计划                               | 不支持                    | 隐藏续传入口                   |
-| 合流 / 抽轨     | 已实现：ffmpeg（默认组件）                          | 计划：AVFoundation                 | 不支持                    | 隐藏「下载并合并」，引导新标签 |
-| 保存到相册/下载 | 已实现：公共 Download 直写 / MediaStore 回退        | 计划：App Documents（「文件」App） | 计划：浏览器下载          | 平台原生行为                   |
-| 下载目录选择    | 已实现：系统文件夹选择器，仅 Download 内目录        | 不支持（隐藏按钮）                 | 不支持                    | 保留「恢复默认」               |
-| 通知            | 已实现：前台服务 + 进度 / 完成                      | 计划                               | 不支持                    | 无通知，界面内提示             |
-| 凭据            | 已实现：AndroidKeyStore AES-GCM                     | 计划：Keychain                     | 不提供                    | 提示「凭据仅本机保存」         |
-| 本地 SQLite     | 已实现：sqflite（系统 SQLite），历史库 `toolbox.db` | 计划：sqflite                      | 不提供                    | 历史退回 JSON 存储 / 空列表    |
-| 文件选择        | 已实现：SAF（单选 / 多选 / 文件夹）+ HTML 分享目标  | 计划：UIDocumentPicker             | 计划：`<input type=file>` | 取消时返回空                   |
-| 账号 / 同步     | 已实现：Bearer + 书签 / Cookie                      | 计划：Bearer                       | 计划：同源 Cookie         | Web 同步在 Phase 7             |
-| 主题包字体      | 主题色板 + 系统 / 内置像素字体                      | 计划                               | 计划                      | 会话内有效                     |
-| 剪贴板          | 已实现                                              | 计划                               | 计划：Clipboard API       | 无                             |
+| 能力              | Android                                                      | iOS                                | Web                       | 降级行为                       |
+| ----------------- | ------------------------------------------------------------ | ---------------------------------- | ------------------------- | ------------------------------ |
+| 解析              | 已实现：本地 Dart 解析器                                     | 计划：同一份 Dart 解析器           | 计划：同源 `/api/direct`  | Web 解析 Phase 7 才接入        |
+| HTTP              | 已实现：`dart:io HttpClient`                                 | 计划：同                           | 计划：编译为 fetch        | 无                             |
+| 后台下载          | 已实现：分块 / 断点 + 前台服务                               | 计划：URLSession 后台              | 不支持                    | 只做前台单流；离开页面即停     |
+| 断点续传          | 已实现                                                       | 计划                               | 不支持                    | 隐藏续传入口                   |
+| 合流 / 抽轨       | 已实现：ffmpeg（默认组件）                                   | 计划：AVFoundation                 | 不支持                    | 隐藏「下载并合并」，引导新标签 |
+| 保存到相册/下载   | 已实现：公共 Download 直写 / MediaStore 回退                 | 计划：App Documents（「文件」App） | 计划：浏览器下载          | 平台原生行为                   |
+| 下载目录选择      | 已实现：系统文件夹选择器，仅 Download 内目录                 | 不支持（隐藏按钮）                 | 不支持                    | 保留「恢复默认」               |
+| 通知              | 已实现：前台服务 + 进度 / 完成                               | 计划                               | 不支持                    | 无通知，界面内提示             |
+| 凭据              | 已实现：AndroidKeyStore AES-GCM                              | 计划：Keychain                     | 不提供                    | 提示「凭据仅本机保存」         |
+| 本地 SQLite       | 已实现：sqflite（系统 SQLite），历史库 `toolbox.db`          | 计划：sqflite                      | 不提供                    | 历史退回 JSON 存储 / 空列表    |
+| 文件选择          | 已实现：SAF（单选 / 多选 / 文件夹）+ HTML 分享目标           | 计划：UIDocumentPicker             | 计划：`<input type=file>` | 取消时返回空                   |
+| 账号 / 同步       | 已实现：Bearer + 书签 / Cookie                               | 计划：Bearer                       | 计划：同源 Cookie         | Web 同步在 Phase 7             |
+| 主题包字体        | 主题色板 + 系统 / 内置像素字体                               | 计划                               | 计划                      | 会话内有效                     |
+| 剪贴板            | 已实现                                                       | 计划                               | 计划：Clipboard API       | 无                             |
+| 系统返回 / 回桌面 | 已实现：书签目录逐级回退 + 根页面二次确认后 `moveTaskToBack` | 计划：保持系统默认                 | 保持浏览器后退            | 不支持平台不拦截               |
 
 ## 2. 接口
 
@@ -118,6 +119,11 @@ abstract interface class MultiFilePicker {
 
 abstract interface class SharedFileSource {
   Future<List<PickedFile>> takeSharedFiles();
+}
+
+abstract interface class SystemNavigation {
+  bool get supportsDoubleBackToHome;
+  Future<void> moveToBackground();
 }
 
 abstract interface class SqlExecutor {
@@ -234,6 +240,12 @@ iOS 尚未实现真实存储；`test/support/fake_ios_files.dart` 用 App Docume
 | `pickFile`                     | 无                                                    | `String?`：Base64 文件内容；取消 `null`；上限 32 MB                                 | `BUSY`、`PICK_FAILED`                       |
 | `pickFiles`                    | 无                                                    | `List<Map>`：`{name, data(Base64) / error}`；取消空列表；最多 20 个、批量合计 16 MB | `BUSY`、`PICK_FAILED`、`TOO_MANY_FILES`     |
 | `takeSharedFiles`              | 无                                                    | 同 `pickFiles`；只返回并清空尚未消费的分享 `content://` URI                         | `TOO_MANY_FILES`（超过 20 个时整批拒绝）    |
+
+### `toolbox/app`
+
+| 方法               | 参数 | 返回 | 备注                                                |
+| ------------------ | ---- | ---- | --------------------------------------------------- |
+| `moveToBackground` | 无   | 无   | Android `Activity.moveTaskToBack(true)`；不结束进程 |
 
 ### `toolbox/notify`
 

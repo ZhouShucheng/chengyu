@@ -93,6 +93,26 @@ void main() {
     store.dispose();
   });
 
+  testWidgets('导入来源菜单同样贴着顶部更多按钮弹出', (tester) async {
+    final store = await pumpBookmarksPage(tester);
+    await tester.tap(moreButton());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('导入 HTML 书签'));
+    await tester.pumpAndSettle();
+
+    final menu = find.byKey(menuKey);
+    expect(menu, findsOneWidget);
+    expect(find.text('粘贴 HTML'), findsOneWidget);
+    expect(find.text('选择 HTML 文件（可多选）'), findsOneWidget);
+    expectAnchored(tester.getRect(menu), tester.getRect(moreButton()));
+    expect(tester.getRect(menu).bottom, lessThan(844 / 2));
+
+    await tester.tapAt(const Offset(4, 400));
+    await tester.pumpAndSettle();
+    expect(find.byKey(menuKey), findsNothing);
+    store.dispose();
+  });
+
   testWidgets('单条书签更多操作贴着行尾按钮弹出，动作仍正常执行', (tester) async {
     final store = await pumpBookmarksPage(tester, bookmarkCount: 2);
     final node = store.childrenOf('root').first;

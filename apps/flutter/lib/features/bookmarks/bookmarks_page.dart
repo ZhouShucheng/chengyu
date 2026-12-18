@@ -17,10 +17,10 @@ class BookmarksPage extends StatefulWidget {
   final AppFiles? files;
 
   @override
-  State<BookmarksPage> createState() => _BookmarksPageState();
+  State<BookmarksPage> createState() => BookmarksPageState();
 }
 
-class _BookmarksPageState extends State<BookmarksPage> {
+class BookmarksPageState extends State<BookmarksPage> {
   final GlobalKey _headerKey = GlobalKey();
   final GlobalKey _moreAnchorKey = GlobalKey();
   final GlobalKey _manageRowKey = GlobalKey();
@@ -109,6 +109,35 @@ class _BookmarksPageState extends State<BookmarksPage> {
       _settleTicks.clear();
       _knownIds = widget.store.childrenOf(id).map((node) => node.id).toSet();
     });
+  }
+
+  /// 处理系统返回：搜索 → 批量管理 → 返回上一级文件夹。
+  ///
+  /// 返回 false 表示已到书签根目录，交由外层继续处理。
+  bool handleSystemBack() {
+    if (!mounted) return false;
+    if (_searching || _query.trim().isNotEmpty) {
+      setState(() {
+        _searching = false;
+        _query = '';
+        _search.clear();
+        _leaving.clear();
+      });
+      return true;
+    }
+    if (_managing) {
+      setState(() {
+        _managing = false;
+        _selected.clear();
+      });
+      return true;
+    }
+    if (_folderId != 'root') {
+      final parent = findParent(widget.store.root, _folderId);
+      _openFolder(parent?.id ?? 'root');
+      return true;
+    }
+    return false;
   }
 
   Future<void> _addFolder() async {
@@ -384,15 +413,17 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 
   Future<void> _import() async {
-    final source = await showPixelActionSheet<String>(
+    final source = await showPixelPopoverMenu<String>(
       context: context,
+      anchorKey: _moreAnchorKey,
+      barrierLabel: '导入书签',
       actions: [
-        PixelSheetAction(
+        PixelPopoverAction(
           icon: context.tokens.icons.contentPaste,
           label: '粘贴 HTML',
           value: 'paste',
         ),
-        PixelSheetAction(
+        PixelPopoverAction(
           icon: context.tokens.icons.fileOpen,
           label: '选择 HTML 文件（可多选）',
           value: 'file',
