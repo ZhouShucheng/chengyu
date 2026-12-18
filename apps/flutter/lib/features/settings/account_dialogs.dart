@@ -183,6 +183,113 @@ class _AccountFieldFormState extends State<_AccountFieldForm> {
   }
 }
 
+/// 删除账号：输入当前密码确认，成功后关闭并返回 `true`。
+Future<bool> showAccountDeleteDialog(
+  BuildContext context,
+  AccountStore account,
+) async {
+  final result = await showPixelDialog<bool>(
+    context: context,
+    title: '删除账号',
+    subtitle: '删除账号后无法恢复，云端书签与同步数据会被一并删除；本机数据不受影响。',
+    body: (_) => _AccountDeleteForm(account: account),
+  );
+  return result == true;
+}
+
+class _AccountDeleteForm extends StatefulWidget {
+  const _AccountDeleteForm({required this.account});
+
+  final AccountStore account;
+
+  @override
+  State<_AccountDeleteForm> createState() => _AccountDeleteFormState();
+}
+
+class _AccountDeleteFormState extends State<_AccountDeleteForm> {
+  final _password = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    if (_saving) return;
+    if (_password.text.isEmpty) {
+      setState(() => _error = '请输入当前密码');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final ok = await widget.account.deleteAccount(_password.text);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _error = widget.account.message ?? '删除失败';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('当前密码', style: t.type.label),
+          SizedBox(height: t.metrics.xs),
+          PixelTextField(controller: _password, hint: '输入当前密码', obscure: true),
+          if (_error != null) ...[
+            SizedBox(height: t.metrics.sm),
+            MotionReplay(
+              playOnMount: true,
+              event: MotionEvent.submitFail,
+              trigger: _error,
+              child: Text(
+                _error!,
+                style: t.type.caption.copyWith(color: t.colors.danger),
+              ),
+            ),
+          ],
+          SizedBox(height: t.metrics.md),
+          Row(
+            children: [
+              Expanded(
+                child: PixelButton(
+                  label: '取消',
+                  expanded: true,
+                  onTap: _saving
+                      ? null
+                      : () => Navigator.of(context).pop(false),
+                ),
+              ),
+              SizedBox(width: t.metrics.md),
+              Expanded(
+                child: PixelButton(
+                  label: _saving ? '删除中…' : '确认删除',
+                  danger: true,
+                  expanded: true,
+                  onTap: _saving ? null : _delete,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 修改密码：校验当前密码与两次新密码。
 Future<bool> showAccountPasswordDialog(
   BuildContext context,

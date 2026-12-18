@@ -1,6 +1,6 @@
 # 账号与数据同步
 
-- 状态：后端已上线（云端 `AUTH_ENABLED=1`，Turso Singapore）。Flutter 客户端已接入登录、账号资料、修改密码、书签同步与 Cookie 同步（Android / iOS 走 Bearer，Web 走同源 Cookie）。
+- 状态：后端已上线（云端 `AUTH_ENABLED=1`，Turso Singapore）。Flutter 客户端已接入登录、账号资料、修改密码、删除账号、书签同步与 Cookie 同步（Android / iOS 走 Bearer，Web 走同源 Cookie）。
 - 目标：小规模多用户注册登录；Flutter 各端共用账号；同步**书签**和**平台 Cookie**；继续跑在免费额度上。
 - 相关：[roadmap.md](roadmap.md)、[deploy.md](../apps/services/media-resolver/docs/deploy.md)、[media-core](../packages/media-core/README.md)
 
@@ -44,6 +44,7 @@ Flutter Android / iOS                         └─ adapters 抖音 / 快手 / 
 - 邮箱不验证，仅做格式检查与唯一性约束。
 - `PUT /api/auth/profile` 修改账号名、邮箱与电话；改邮箱需要当前密码，且新邮箱不能已被占用。
 - `POST /api/auth/password` 修改密码，需要当前密码；新密码同样按 8–200 位校验。
+- `DELETE /api/auth/account` 删除账号：需要有效会话与当前密码；密码错误返回 `401` 并计入登录失败限流。成功后在同一事务中删除该用户全部会话、同步数据（`bookmarks` / `credentials`），解除邀请码的 `used_by` / `used_at` 绑定并删除用户记录，返回 `204` 且清空 `chengyu_sid` Cookie。客户端只清登录态，本机书签、设置与平台 Cookie 保留。
 
 ### 会话
 
@@ -148,6 +149,7 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 | `/api/auth/me`                                         | GET                | 会话                     | Web / Flutter  |
 | `/api/auth/profile`                                    | PUT                | 会话；改邮箱需当前密码   | Flutter        |
 | `/api/auth/password`                                   | POST               | 会话；需当前密码         | Flutter        |
+| `/api/auth/account`                                    | DELETE             | 会话；需当前密码         | Web / Flutter  |
 | `/api/sync/bookmarks`                                  | GET / PUT          | 会话                     | Web / Flutter  |
 | `/api/sync/credentials`                                | GET / PUT / DELETE | 会话                     | 仅 Flutter App |
 | `/api/direct` `/api/plan` `/api/resolve` `/api/jobs/*` | 现有               | 会话（云端）或本地 Token | Web / Flutter  |
@@ -179,20 +181,20 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 - 登录接口单独限流（默认每 IP 每分钟 10 次），避免爆破。
 - 代理后限流不能再用 TCP 对端地址：优先 `CF-Connecting-IP`（由 Worker 写入），其次 `X-Forwarded-For`，两者都缺失才回落到连接地址。
 - Cookie 会话的写接口校验 `Origin` 是否为 Web 域名，配合 `SameSite=Lax` 防 CSRF；Bearer 请求不需要。
-- 修改绑定邮箱和修改密码都要求当前密码；邮箱仍只做格式与唯一性检查，不做验证邮件。
+- 修改绑定邮箱、修改密码和删除账号都要求当前密码；邮箱仍只做格式与唯一性检查，不做验证邮件。
 - 绑定电话只接受中国大陆 11 位手机号；保存时剥掉可选的 `+86` / `86` 前缀并统一存 11 位，不发送短信验证码，也不能用于登录或找回密码。
 - Cookie 同步必须显式开启，删除云端副本的入口要明显。
-- 删除账号时要级联删除 `sessions`、`user_data`。
+- 删除账号在一个事务内级联删除 `sessions`、`user_data`，解除 `invites` 绑定并删除 `users` 记录；其他账号与本机数据不受影响。
 - 备份先用 Turso 自带能力；需要定时导出时再加到 Cloudflare R2。
 
 ## 9. 当前实现
 
 **账号**
 
-- `src/db.ts` 启动时幂等建表，并为旧库补齐 `users.name` / `users.phone`；`src/auth/` 负责 scrypt 密码、会话 Cookie / Bearer、邀请码、登录限流、账号资料和修改密码。
+- `src/db.ts` 启动时幂等建表，并为旧库补齐 `users.name` / `users.phone`；`src/auth/` 负责 scrypt 密码、会话 Cookie / Bearer、邀请码、登录限流、账号资料、修改密码和删除账号级联清理。
 - Web 用 `chengyu_sid` Cookie，登录请求经 Pages Worker 同源转发，`Set-Cookie` 原样透传。
 - Flutter App 登录带 `client: "app"`；拿到 Bearer 后存本机安全存储。
-- Flutter 设置页「账号」子页展示账号名、绑定邮箱、绑定电话，可修改资料、修改密码、切换登录和退出登录；设置页「同步与备份」子页承载书签同步与平台 Cookie 同步。
+- Flutter 设置页「账号」子页展示账号名、绑定邮箱、绑定电话，可修改资料、修改密码、切换登录、退出登录和删除账号；删除账号需输入当前密码确认，成功后返回设置页并保留本机数据。设置页「同步与备份」子页承载书签同步与平台 Cookie 同步。
 
 **Flutter Web 同步**（已接入）
 
@@ -220,13 +222,7 @@ PUT /api/sync/bookmarks            → { baseRev, data }
 6. **没有域名**：暂时依赖 Worker 同源代理；有域名后可以改成 `www` + `api` 同站，减少一层转发。
 7. **Render 休眠**：登录和同步同样受冷启动影响，已接受。
 
-## 11. 待做与不做
-
-**待做**
-
-- 删除账号与级联清理。
-
-**明确不做**
+## 11. 明确不做
 
 - 不拆 API Gateway、不拆 BFF、不做微服务。
 - 不做邮箱验证、短信验证、找回密码、第三方登录；电话只作为联系资料保存。

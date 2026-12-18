@@ -6,7 +6,7 @@ import 'account_dialogs.dart';
 import 'account_format.dart';
 import 'account_store.dart';
 
-/// 已登录后的账号子页面：账号名、绑定邮箱 / 电话、修改密码、切换登录与退出。
+/// 已登录后的账号子页面：账号名、绑定邮箱 / 电话、修改密码、切换登录、退出与删除账号。
 class AccountPage extends StatelessWidget {
   AccountPage({super.key, required this.account});
 
@@ -46,6 +46,11 @@ class AccountPage extends StatelessWidget {
   Future<void> _logout(BuildContext context) async {
     await account.logout();
     if (context.mounted) Navigator.of(context).maybePop();
+  }
+
+  Future<void> _deleteAccount(BuildContext context) async {
+    final deleted = await showAccountDeleteDialog(context, account);
+    if (deleted && context.mounted) Navigator.of(context).maybePop();
   }
 
   @override
@@ -140,6 +145,15 @@ class AccountPage extends StatelessWidget {
                         danger: true,
                         expanded: true,
                         onTap: account.busy ? null : () => _logout(context),
+                      ),
+                      SizedBox(height: t.metrics.sm),
+                      PixelButton(
+                        label: '删除账号',
+                        danger: true,
+                        expanded: true,
+                        onTap: account.busy
+                            ? null
+                            : () => _deleteAccount(context),
                       ),
                     ],
                   ),

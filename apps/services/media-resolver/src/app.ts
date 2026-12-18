@@ -11,6 +11,7 @@ import {
   clearedSessionCookie,
   cookieValue,
   createSession,
+  deleteAccount,
   deleteOtherSessions,
   deleteSession,
   loginUser,
@@ -317,6 +318,30 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       }
       const scope = request.body.client === 'app' ? 'app' : 'web'
       return startSession(user, request.headers['user-agent'], reply, scope)
+    }
+  )
+
+  app.delete<{ Body: { currentPassword: string } }>(
+    '/api/auth/account',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['currentPassword'],
+          additionalProperties: false,
+          properties: {
+            currentPassword: { type: 'string', minLength: 1, maxLength: 200 }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      assertAuthEnabled()
+      const user = await requireSessionUser(request)
+      limitLoginAttempts(`delete:${clientIp(request.headers, request.ip)}`)
+      await deleteAccount(user.id, request.body.currentPassword)
+      reply.header('set-cookie', clearedSessionCookie())
+      return reply.code(204).send()
     }
   )
 

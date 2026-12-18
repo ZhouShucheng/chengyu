@@ -189,3 +189,35 @@ export async function changePassword(
     args: [passwordHash, userId]
   })
 }
+
+/** 校验当前密码后事务级联删除账号、全部会话、同步数据，并释放邀请码绑定。 */
+export async function deleteAccount(userId: string, currentPassword: string): Promise<void> {
+  const db = await database()
+  const result = await db.execute({
+    sql: 'SELECT password_hash FROM users WHERE id = ?',
+    args: [userId]
+  })
+  const row = result.rows[0]
+  if (!row) {
+    throw new AppError('UNAUTHORIZED', '账号不存在', 401)
+  }
+  const ok = await verifyPassword(currentPassword, String(row.password_hash))
+  if (!ok) {
+    throw new AppError('UNAUTHORIZED', '当前密码不正确', 401)
+  }
+
+  const tx = await db.transaction('write')
+  try {
+    await tx.execute({ sql: 'DELETE FROM sessions WHERE user_id = ?', args: [userId] })
+    await tx.execute({ sql: 'DELETE FROM user_data WHERE user_id = ?', args: [userId] })
+    await tx.execute({
+      sql: 'UPDATE invites SET used_by = NULL, used_at = NULL WHERE used_by = ?',
+      args: [userId]
+    })
+    await tx.execute({ sql: 'DELETE FROM users WHERE id = ?', args: [userId] })
+    await tx.commit()
+  } catch (error) {
+    await tx.rollback().catch(() => undefined)
+    throw error
+  }
+}

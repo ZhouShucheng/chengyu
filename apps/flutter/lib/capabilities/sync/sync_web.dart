@@ -124,6 +124,20 @@ class CookieSyncApi implements SyncApi {
   }
 
   @override
+  Future<void> deleteAccount({
+    required String baseUrl,
+    required String token,
+    required String currentPassword,
+  }) async {
+    await _send(
+      baseUrl,
+      '/api/auth/account',
+      method: 'DELETE',
+      body: {'currentPassword': currentPassword},
+    );
+  }
+
+  @override
   Future<SyncEnvelope> fetchBookmarks({
     required String baseUrl,
     required String token,

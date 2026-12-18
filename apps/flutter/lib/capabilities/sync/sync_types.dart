@@ -106,6 +106,12 @@ abstract interface class SyncApi {
     required String newPassword,
   });
 
+  Future<void> deleteAccount({
+    required String baseUrl,
+    required String token,
+    required String currentPassword,
+  });
+
   Future<SyncEnvelope> fetchBookmarks({
     required String baseUrl,
     required String token,
@@ -191,6 +197,13 @@ class UnsupportedSyncApi implements SyncApi {
     required String token,
     required String currentPassword,
     required String newPassword,
+  }) async => throw _failure;
+
+  @override
+  Future<void> deleteAccount({
+    required String baseUrl,
+    required String token,
+    required String currentPassword,
   }) async => throw _failure;
 
   @override

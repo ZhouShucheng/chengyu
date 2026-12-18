@@ -13,7 +13,7 @@ declare module 'fastify' {
 export type { AuthUser }
 export type { UserIdentity } from './session.ts'
 export { createSession, deleteOtherSessions, deleteSession, findSession } from './session.ts'
-export { loginUser, registerUser, updateProfile, changePassword } from './users.ts'
+export { loginUser, registerUser, updateProfile, changePassword, deleteAccount } from './users.ts'
 export type { ProfileInput } from './users.ts'
 
 export function bearerOf(header: string | undefined): string {

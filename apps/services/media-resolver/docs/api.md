@@ -497,7 +497,7 @@ ALLOW_SERVER_DOWNLOAD=0
 
 ## 账号与同步
 
-`/api/auth/*`（register / login / logout / me / profile / password）与 `/api/sync/*`（bookmarks / credentials）的请求、加密和 409 规则见 [`docs/accounts-sync.md`](../../../../docs/accounts-sync.md)。这里只列与媒体相关的接口。
+`/api/auth/*`（register / login / logout / me / profile / password / account）与 `/api/sync/*`（bookmarks / credentials）的请求、加密、删除账号级联清理和 409 规则见 [`docs/accounts-sync.md`](../../../../docs/accounts-sync.md)。这里只列与媒体相关的接口。
 
 ## 错误码
 

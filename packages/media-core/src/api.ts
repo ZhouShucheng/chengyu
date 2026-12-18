@@ -107,6 +107,7 @@ export interface ResolverApi {
   me(): Promise<AuthUser>
   updateProfile(input: ProfileInput): Promise<AuthUser>
   changePassword(input: { currentPassword: string; newPassword: string }): Promise<void>
+  deleteAccount(input: { currentPassword: string }): Promise<void>
   syncBookmarks(): Promise<SyncEnvelope<unknown>>
   saveBookmarks(input: { baseRev: number; data: unknown }): Promise<SyncWriteResult>
   syncCredentials(): Promise<SyncEnvelope<Record<string, string>>>
@@ -344,6 +345,15 @@ export class HttpResolverApi implements ResolverApi {
     return this.request<void>(
       '/api/auth/password',
       { method: 'POST', body: JSON.stringify(input) },
+      undefined,
+      30_000
+    )
+  }
+
+  deleteAccount(input: { currentPassword: string }): Promise<void> {
+    return this.request<void>(
+      '/api/auth/account',
+      { method: 'DELETE', body: JSON.stringify(input) },
       undefined,
       30_000
     )

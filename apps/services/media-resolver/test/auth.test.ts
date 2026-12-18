@@ -8,13 +8,13 @@ const dataDir = await mkdtemp(join(tmpdir(), 'media-auth-'))
 process.env.DATA_DIR = dataDir
 process.env.AUTH_ENABLED = '1'
 process.env.TURSO_DATABASE_URL = `file:${join(dataDir, 'auth.db')}`
-process.env.INVITE_CODES = 'invite-one,invite-two,invite-three'
+process.env.INVITE_CODES = 'invite-one,invite-two,invite-three,invite-delete'
 process.env.RESOLVER_TOKEN = 'machine-token'
 process.env.COOKIE_SECURE = '0'
 process.env.LOGIN_RATE_LIMIT_PER_MINUTE = '0'
 
 const { buildServer } = await import('../src/app.ts')
-const { closeDatabase, migrate } = await import('../src/db.ts')
+const { closeDatabase, database, migrate } = await import('../src/db.ts')
 
 await migrate()
 const app = buildServer({ token: 'machine-token', adapters: [] })
@@ -335,4 +335,150 @@ test('登出后会话失效并清空 Cookie', async () => {
 
   const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } })
   assert.equal(me.statusCode, 401)
+})
+
+test('删除账号需要有效会话与当前密码，失败时保留账号和同步数据', async () => {
+  const registration = await register('delete@example.com', 'invite-delete')
+  assert.equal(registration.statusCode, 200)
+  const cookie = registration.cookie
+
+  const appLogin = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: 'delete@example.com', password: 'password123', client: 'app' }
+  })
+  assert.equal(appLogin.statusCode, 200)
+  const appToken = appLogin.json().token as string
+  assert.ok(appToken)
+
+  const saved = await app.inject({
+    method: 'PUT',
+    url: '/api/sync/bookmarks',
+    headers: { cookie },
+    payload: { baseRev: 0, data: { items: [{ id: 'delete-me' }] } }
+  })
+  assert.equal(saved.statusCode, 200)
+
+  const anonymous = await app.inject({
+    method: 'DELETE',
+    url: '/api/auth/account',
+    payload: { currentPassword: 'password123' }
+  })
+  assert.equal(anonymous.statusCode, 401)
+
+  const machine = await app.inject({
+    method: 'DELETE',
+    url: '/api/auth/account',
+    headers: { authorization: 'Bearer machine-token' },
+    payload: { currentPassword: 'password123' }
+  })
+  assert.equal(machine.statusCode, 401)
+
+  const wrong = await app.inject({
+    method: 'DELETE',
+    url: '/api/auth/account',
+    headers: { authorization: `Bearer ${appToken}` },
+    payload: { currentPassword: 'wrong-password' }
+  })
+  assert.equal(wrong.statusCode, 401)
+  assert.equal(wrong.json().error?.code, 'UNAUTHORIZED')
+  assert.equal(wrong.headers['set-cookie'], undefined)
+
+  const me = await app.inject({
+    method: 'GET',
+    url: '/api/auth/me',
+    headers: { cookie }
+  })
+  assert.equal(me.statusCode, 200)
+
+  const db = await database()
+  const user = await db.execute({
+    sql: 'SELECT id FROM users WHERE email = ?',
+    args: ['delete@example.com']
+  })
+  const userId = String(user.rows[0]?.id ?? '')
+  assert.ok(userId)
+  const counts = await db.execute({
+    sql: `SELECT
+            (SELECT COUNT(*) FROM sessions WHERE user_id = ?) AS sessions,
+            (SELECT COUNT(*) FROM user_data WHERE user_id = ?) AS data`,
+    args: [userId, userId]
+  })
+  assert.ok(Number(counts.rows[0]?.sessions) >= 2)
+  assert.equal(Number(counts.rows[0]?.data), 1)
+})
+
+test('删除账号级联清理会话、同步数据与邀请码绑定，并清空 Cookie', async () => {
+  const db = await database()
+  const before = await db.execute({
+    sql: 'SELECT id FROM users WHERE email = ?',
+    args: ['delete@example.com']
+  })
+  const userId = String(before.rows[0]?.id ?? '')
+  assert.ok(userId)
+
+  const webLogin = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: 'delete@example.com', password: 'password123' }
+  })
+  const cookie = cookieOf(webLogin)
+  assert.ok(cookie)
+  const appLogin = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: 'delete@example.com', password: 'password123', client: 'app' }
+  })
+  const appToken = appLogin.json().token as string
+  assert.ok(appToken)
+
+  const deleted = await app.inject({
+    method: 'DELETE',
+    url: '/api/auth/account',
+    headers: { cookie },
+    payload: { currentPassword: 'password123' }
+  })
+  assert.equal(deleted.statusCode, 204)
+  const setCookie = String(deleted.headers['set-cookie'] ?? '')
+  assert.match(setCookie, /^chengyu_sid=;/)
+  assert.match(setCookie, /Max-Age=0/)
+
+  for (const headers of [{ cookie }, { authorization: `Bearer ${appToken}` }]) {
+    const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers })
+    assert.equal(me.statusCode, 401)
+  }
+  const loginAfter = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: 'delete@example.com', password: 'password123' }
+  })
+  assert.equal(loginAfter.statusCode, 401)
+
+  const counts = await db.execute({
+    sql: `SELECT
+            (SELECT COUNT(*) FROM users WHERE id = ?) AS users,
+            (SELECT COUNT(*) FROM sessions WHERE user_id = ?) AS sessions,
+            (SELECT COUNT(*) FROM user_data WHERE user_id = ?) AS data`,
+    args: [userId, userId, userId]
+  })
+  assert.equal(Number(counts.rows[0]?.users), 0)
+  assert.equal(Number(counts.rows[0]?.sessions), 0)
+  assert.equal(Number(counts.rows[0]?.data), 0)
+
+  const invite = await db.execute({
+    sql: 'SELECT used_by, used_at FROM invites WHERE code = ?',
+    args: ['invite-delete']
+  })
+  assert.equal(invite.rows[0]?.used_by, null)
+  assert.equal(invite.rows[0]?.used_at, null)
+
+  const otherLogin = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: 'first@example.com', password: 'password123' }
+  })
+  assert.equal(otherLogin.statusCode, 200)
+
+  const again = await register('delete@example.com', 'invite-delete')
+  assert.equal(again.statusCode, 200)
 })

@@ -102,6 +102,17 @@ test('错误响应映射为 ResolverError', async () => {
   })
 })
 
+test('删除账号走 DELETE /api/auth/account 并携带当前密码', async () => {
+  const client = api(null)
+  await client.deleteAccount({ currentPassword: 'password123' })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0]?.url, 'http://127.0.0.1:8787/api/auth/account')
+  assert.equal(calls[0]?.init?.method, 'DELETE')
+  assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), {
+    currentPassword: 'password123'
+  })
+})
+
 test('mediaUrl 保留签名查询参数并附加文件名', () => {
   const client = api({})
   assert.equal(

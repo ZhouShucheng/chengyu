@@ -289,6 +289,53 @@ class AccountStore extends ChangeNotifier {
     }
   }
 
+  /// 删除云端账号并清理本机登录态；本机书签、设置与平台 Cookie 保留。
+  Future<bool> deleteAccount(String currentPassword) async {
+    final current = token;
+    if (current == null) {
+      _fail('请先登录');
+      return false;
+    }
+    busy = true;
+    message = null;
+    notifyListeners();
+    try {
+      await api.deleteAccount(
+        baseUrl: baseUrl,
+        token: current,
+        currentPassword: currentPassword,
+      );
+      _pushTimer?.cancel();
+      _pushTimer = null;
+      try {
+        await vault.remove(tokenKey);
+      } catch (_) {
+        // 服务端账号已删除；本机安全存储清理失败不阻断退出登录态
+      }
+      token = null;
+      email = null;
+      name = null;
+      phone = null;
+      rev = 0;
+      credentialRev = 0;
+      credentialSync = false;
+      lastSyncAt = null;
+      conflict = null;
+      await _persist();
+      _ok('账号已删除，本机数据保留');
+      return true;
+    } on SyncFailure catch (failure) {
+      _fail(failure.message);
+      return false;
+    } catch (error) {
+      _fail('删除失败：$error');
+      return false;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
   void _onBookmarksChanged() {
     if (!signedIn || !autoSync || rev == 0 || conflict != null) return;
     _pushTimer?.cancel();

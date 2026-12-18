@@ -80,6 +80,48 @@ void main() {
     expect(env.bookmarks.root.children, hasLength(1));
   });
 
+  test('删除账号清空登录态与本机 Token，保留书签、设置和平台 Cookie', () async {
+    final env = await _env();
+    await env.account.login('a@example.com', 'password');
+    env.bookmarks.addFolder('root', '保留');
+    await env.settings.saveCookie('bilibili', 'SESSDATA=local');
+    await env.vault.save('douyin', 'douyin=local');
+    env.account.rev = 3;
+    env.account.credentialRev = 2;
+    env.account.credentialSync = true;
+    env.account.lastSyncAt = DateTime.now();
+
+    expect(await env.account.deleteAccount('password'), isTrue);
+    expect(env.account.signedIn, isFalse);
+    expect(env.account.email, isNull);
+    expect(env.account.rev, 0);
+    expect(env.account.credentialRev, 0);
+    expect(env.account.credentialSync, isFalse);
+    expect(env.account.lastSyncAt, isNull);
+    expect(env.api.deletedToken, 'token-app');
+    expect(env.api.deletedPassword, 'password');
+    expect(env.vault.values.containsKey(AccountStore.tokenKey), isFalse);
+    expect(env.vault.values['douyin'], 'douyin=local');
+    expect(env.settings.settings.cookies['bilibili'], 'SESSDATA=local');
+    expect(env.bookmarks.root.children, hasLength(1));
+    expect(env.account.message, '账号已删除，本机数据保留');
+  });
+
+  test('删除账号密码错误保留登录态与本机 Token', () async {
+    final env = await _env();
+    await env.account.login('a@example.com', 'password');
+    env.api.deleteFailure = const SyncFailure(
+      code: 'UNAUTHORIZED',
+      message: '当前密码不正确',
+      status: 401,
+    );
+
+    expect(await env.account.deleteAccount('wrong-password'), isFalse);
+    expect(env.account.signedIn, isTrue);
+    expect(env.vault.values[AccountStore.tokenKey], 'token-app');
+    expect(env.account.message, '当前密码不正确');
+  });
+
   test('Cookie 会话平台的登录不落盘 Token，重启时从服务端恢复会话', () async {
     final files = _MemoryFiles();
     final vault = _FakeVault(supported: false);
@@ -129,8 +171,10 @@ void main() {
     expect(restored.email, 'a@example.com');
     expect(restored.name, '云端用户');
 
-    await restored.logout();
+    expect(await restored.deleteAccount('password'), isTrue);
     expect(restored.signedIn, isFalse);
+    expect(restored.email, isNull);
+    expect(vault.values.containsKey(AccountStore.tokenKey), isFalse);
     expect(await restored.uploadCredentials(), isFalse);
     expect(await restored.pullCredentials(), isFalse);
     account.dispose();
@@ -224,6 +268,9 @@ class _FakeSync implements SyncApi {
   int remoteRev = 0;
   Object? remoteData;
   Map<String, String> remoteCredentials = {};
+  SyncFailure? deleteFailure;
+  String? deletedToken;
+  String? deletedPassword;
 
   @override
   bool get supported => true;
@@ -290,6 +337,18 @@ class _FakeSync implements SyncApi {
     required String currentPassword,
     required String newPassword,
   }) async {}
+
+  @override
+  Future<void> deleteAccount({
+    required String baseUrl,
+    required String token,
+    required String currentPassword,
+  }) async {
+    final failure = deleteFailure;
+    if (failure != null) throw failure;
+    deletedToken = token;
+    deletedPassword = currentPassword;
+  }
 
   @override
   Future<SyncEnvelope> fetchBookmarks({

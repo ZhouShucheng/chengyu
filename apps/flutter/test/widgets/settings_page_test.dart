@@ -168,12 +168,58 @@ void main() {
     expect(find.text('绑定电话'), findsOneWidget);
     expect(find.text('修改密码'), findsOneWidget);
     expect(find.text('切换登录'), findsOneWidget);
+    expect(find.text('删除账号'), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+      find.widgetWithText(PixelButton, '退出登录'),
+      200,
+    );
     await tester.tap(find.widgetWithText(PixelButton, '退出登录'));
     await tester.pumpAndSettle();
 
     expect(e.account.signedIn, isFalse);
     expect(find.byType(AccountPage), findsNothing);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('删除账号需输入当前密码确认，成功后返回设置页', (tester) async {
+    final e = await env(signedIn: true);
+    await pumpSettings(tester, e);
+    await tester.tap(find.text('账号'));
+    await tester.pumpAndSettle();
+
+    final deleteButton = find.widgetWithText(PixelButton, '删除账号');
+    await tester.scrollUntilVisible(deleteButton, 200);
+    await tester.ensureVisible(deleteButton);
+    await tester.pumpAndSettle();
+    await tester.tap(deleteButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('删除账号后无法恢复，云端书签与同步数据会被一并删除；本机数据不受影响。'), findsOneWidget);
+    await tester.tap(find.widgetWithText(PixelButton, '确认删除'));
+    await tester.pumpAndSettle();
+    expect(find.text('请输入当前密码'), findsOneWidget);
+    expect(e.account.signedIn, isTrue);
+
+    await tester.enterText(find.byType(TextField).last, 'wrong-password');
+    await tester.tap(find.widgetWithText(PixelButton, '确认删除'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(Dialog), matching: find.text('当前密码不正确')),
+      findsOneWidget,
+    );
+    expect(e.account.signedIn, isTrue);
+    expect(find.byType(AccountPage), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, 'password');
+    await tester.tap(find.widgetWithText(PixelButton, '确认删除'));
+    await tester.pumpAndSettle();
+    expect(e.account.signedIn, isFalse);
+    expect(find.byType(AccountPage), findsNothing);
+    expect(find.byType(SettingsPage), findsOneWidget);
 
     e.account.dispose();
     e.settings.dispose();
@@ -716,6 +762,21 @@ class _FakeSync implements SyncApi {
     required String currentPassword,
     required String newPassword,
   }) async {}
+
+  @override
+  Future<void> deleteAccount({
+    required String baseUrl,
+    required String token,
+    required String currentPassword,
+  }) async {
+    if (currentPassword != 'password') {
+      throw const SyncFailure(
+        code: 'UNAUTHORIZED',
+        message: '当前密码不正确',
+        status: 401,
+      );
+    }
+  }
 
   @override
   Future<SyncEnvelope> fetchBookmarks({
