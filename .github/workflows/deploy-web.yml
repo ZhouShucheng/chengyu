@@ -27,6 +27,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          # 部署只跑 flutter pub get / npx wrangler；不安装 pnpm，关闭 setup-node v5 的自动包管理器缓存探测
+          package-manager-cache: false
 
       - uses: subosito/flutter-action@v2
         with:
