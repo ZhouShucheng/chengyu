@@ -9,6 +9,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
+      - 'render.yaml'
       - '.prettierrc.json'
       - '.prettierignore'
       - '.github/workflows/ci.yml'
@@ -19,6 +20,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
+      - 'render.yaml'
       - '.prettierrc.json'
       - '.prettierignore'
       - '.github/workflows/ci.yml'
@@ -63,3 +65,21 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+  deploy:
+    needs: quality
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render deploy
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          response=$(curl -fsS -X POST \
+            "https://api.render.com/v1/services/srv-dcih16jl550s738u33cg/deploys" \
+            -H "Authorization: Bearer ${RENDER_API_KEY}" \
+            -H "Accept: application/json" \
+            -H "Content-Type: application/json" \
+            -d '{"clearCache":"do_not_clear"}')
+          deploy_id=$(printf '%s' "$response" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id", "unknown"))')
+          echo "Triggered Render deploy: ${deploy_id}"

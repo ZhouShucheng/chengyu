@@ -842,8 +842,8 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 **决定**：
 
 - 保留单一 monorepo（GitHub `ZhouShucheng/chengyu`）：前端在 `apps/flutter`，后端在 `apps/services/media-resolver`，共享契约与 TS 类型在 `packages/contract` / `packages/media-core`，各自维护自己的文档；客户端不 import 后端源码，后端不依赖 Flutter，只通过 HTTP JSON 与 `MediaPlan` 契约对齐。
-- 构建隔离：`.dockerignore` 排除 `apps/flutter`，`apps/services/media-resolver/Dockerfile` 只拷贝后端与共享包；`render.yaml` 与线上 Render 服务配置 `buildFilter`，仅在 `apps/services/media-resolver/**`、`packages/contract/**`、`packages/media-core/**` 或根构建文件变更时自动部署。
-- CI 隔离：根 `.github/workflows/ci.yml` 只监听后端、共享包与根构建文件；`deploy-web.yml` 只监听 `apps/flutter/**`；Flutter 工作流保留解析器语义相关的后端与契约路径，用于两侧同步校验。
+- 构建隔离：`.dockerignore` 排除 `apps/flutter`，`apps/services/media-resolver/Dockerfile` 只拷贝后端与共享包；`render.yaml` 与线上 Render 服务配置 `buildFilter`（范围仅后端、共享包与根构建文件），Render 自动部署关闭。
+- CI 隔离与部署触发：根 `.github/workflows/ci.yml` 只监听后端、共享包与根构建文件，在 `main` 上质量门通过后使用仓库 secret `RENDER_API_KEY` 调用 Render API 触发后端部署；`deploy-web.yml` 只监听 `apps/flutter/**`；Flutter 工作流保留解析器语义相关的后端与契约路径，用于两侧同步校验。
 - 不移动现有目录，不新建后端仓库。
 
 **后果**：改契约、服务端与 Dart 客户端可以在同一次提交内完成并一起验证；Flutter 或文档改动不再触发 Render 重建。`apps/flutter/docs/compatibility.md` 等文档里的「后端拆分」待办由本 ADR 关闭。

@@ -88,8 +88,8 @@ ALLOWED_ORIGINS=https://web.example.com,https://www.example.com
 仓库采用单仓结构：Flutter 客户端在 `apps/flutter`，解析后端在 `apps/services/media-resolver`，共享契约与 TS 类型在 `packages/contract` / `packages/media-core`。不拆分后端仓库，前后端通过目录、构建与部署隔离：
 
 - `apps/services/media-resolver/Dockerfile` 只拷贝后端与共享包，根 `.dockerignore` 排除 `apps/flutter`。
-- 根 `render.yaml` 与线上 `chengyu-resolver` 服务的 `buildFilter.paths` 只监听 `apps/services/media-resolver/**`、`packages/contract/**`、`packages/media-core/**`、`package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`render.yaml`；Flutter 或文档提交不会触发自动部署（Render 部署记录显示 skipped）。
-- 根 `.github/workflows/ci.yml` 只监听后端、共享包与根构建文件；Web 部署只监听 `apps/flutter/**`。
+- 根 `render.yaml` 与线上 `chengyu-resolver` 服务保留 `buildFilter.paths`（`apps/services/media-resolver/**`、`packages/contract/**`、`packages/media-core/**`、`package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`render.yaml`）；Render 自身的自动部署关闭。
+- 根 `.github/workflows/ci.yml` 只监听后端、共享包与根构建文件，在 `main` 上质量门通过后使用仓库 secret `RENDER_API_KEY` 调用 Render API 触发后端部署；Flutter 或文档提交不会触发后端部署。Web 部署工作流只监听 `apps/flutter/**`。
 
 ## 反向代理
 
