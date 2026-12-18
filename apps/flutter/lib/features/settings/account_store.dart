@@ -23,6 +23,7 @@ class AccountStore extends ChangeNotifier {
   });
 
   static const tokenKey = 'account-token';
+  static const _cookieSessionMarker = 'cookie-session';
 
   final AppFiles files;
   final CredentialVault vault;
@@ -47,7 +48,9 @@ class AccountStore extends ChangeNotifier {
   Timer? _pushTimer;
   bool _disposed = false;
 
-  bool get supported => vault.supported;
+  bool get supported => api.supported;
+  bool get cookieSession => api.cookieSession;
+  bool get credentialSyncSupported => vault.supported;
   bool get signedIn => token != null && token!.isNotEmpty;
   String get statusMessage => message ?? (signedIn ? '已登录 $email' : '未登录');
 
@@ -68,11 +71,34 @@ class AccountStore extends ChangeNotifier {
           lastSyncAt = DateTime.tryParse('${decoded['lastSyncAt'] ?? ''}');
         }
       }
-      final values = await vault.loadAll();
-      token = values[tokenKey];
-      if (token == null || token!.isEmpty) token = null;
     } catch (_) {
-      // 状态损坏时按未登录处理；Token 仍可能从保险库恢复
+      // 状态损坏时按未登录处理；后续仍会尝试恢复会话
+    }
+    if (baseUrl.trim().isEmpty) baseUrl = api.defaultBaseUrl;
+    if (api.cookieSession) {
+      // Web 会话在 HttpOnly Cookie 里，重启后向同源服务确认是否仍然登录。
+      try {
+        final user = await api.restoreSession(baseUrl: baseUrl);
+        if (user != null) {
+          token = _cookieSessionMarker;
+          email = user.email;
+          name = user.name ?? name;
+          phone = user.phone ?? phone;
+        } else {
+          token = null;
+        }
+      } catch (_) {
+        token = null;
+      }
+    } else {
+      try {
+        final values = await vault.loadAll();
+        token = values[tokenKey];
+        if (token == null || token!.isEmpty) token = null;
+      } catch (_) {
+        // 保险库不可用时仍可匿名浏览本机数据
+        token = null;
+      }
     }
     bookmarks.onChanged = _onBookmarksChanged;
     if (!_disposed) notifyListeners();
@@ -84,7 +110,14 @@ class AccountStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _ensureBaseUrl() {
+    if (baseUrl.trim().isEmpty && api.cookieSession) {
+      baseUrl = api.defaultBaseUrl;
+    }
+  }
+
   Future<bool> login(String value, String password) async {
+    _ensureBaseUrl();
     if (baseUrl.isEmpty) {
       _fail('请先填写服务地址');
       return false;
@@ -100,6 +133,7 @@ class AccountStore extends ChangeNotifier {
     String password,
     String inviteCode,
   ) async {
+    _ensureBaseUrl();
     if (baseUrl.isEmpty) {
       _fail('请先填写服务地址');
       return false;
@@ -120,11 +154,15 @@ class AccountStore extends ChangeNotifier {
     notifyListeners();
     try {
       final session = await action();
-      token = session.token ?? token;
+      if (api.cookieSession) {
+        token = _cookieSessionMarker;
+      } else {
+        token = session.token ?? token;
+        if (token != null) await vault.save(tokenKey, token!);
+      }
       email = session.user.email;
       name = session.user.name;
       phone = session.user.phone;
-      if (token != null) await vault.save(tokenKey, token!);
       rev = 0;
       lastSyncAt = null;
       conflict = null;
@@ -411,6 +449,10 @@ class AccountStore extends ChangeNotifier {
   Future<bool> uploadCredentials() async {
     final current = token;
     if (current == null) return false;
+    if (!vault.supported) {
+      _fail('当前平台不支持安全存储，Cookie 同步不可用');
+      return false;
+    }
     busy = true;
     notifyListeners();
     try {
@@ -446,6 +488,10 @@ class AccountStore extends ChangeNotifier {
   Future<bool> pullCredentials() async {
     final current = token;
     if (current == null) return false;
+    if (!vault.supported) {
+      _fail('当前平台不支持安全存储，Cookie 同步不可用');
+      return false;
+    }
     busy = true;
     notifyListeners();
     try {

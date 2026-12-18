@@ -186,11 +186,11 @@ pnpm icons
 
 线上地址 <https://my-toolbox-dm8.pages.dev>，已配置自动部署：
 
-1. `.github/workflows/deploy-web.yml` 在 push `main` 且改动 `apps/web` / `packages` 时，先跑质量门（format / lint / typecheck / test），再构建并上传 Cloudflare Pages。
+1. `.github/workflows/deploy-web.yml` 已切换为构建并发布 Flutter Web（`apps/flutter`）；旧 Vue Web 冻结，不再随 push 自动发布。
 2. 凭据用仓库 Secrets `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`，不要写进仓库。
-3. Pages 项目名 `my-toolbox`；`public/_worker.js` 把 `/api/*` 和 `/health` 同源转发到 `RESOLVER_BASE_URL`（默认 Render）。
+3. Pages 项目名 `my-toolbox`；`apps/flutter/web/_worker.js`（由本目录 `public/_worker.js` 复制）把 `/api/*` 和 `/health` 同源转发到 `RESOLVER_BASE_URL`（默认 Render），并保留 `/api/edge-redirect`。
 
-手动兜底：
+仅在需要回滚旧 Vue Web 时手动构建并覆盖线上产物（会替换同源新前端）：
 
 ```bash
 cd apps/web

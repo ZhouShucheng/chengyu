@@ -19,7 +19,7 @@
 旧 Web PWA（Cloudflare Pages）
   /api/*  ──► Cloudflare Worker 同源代理 ──► Render Fastify
                                               ├─ auth   账号 / 会话
-Flutter Web（Phase 7）                        ├─ sync   书签 / Cookie
+Flutter Web（已接入）                          ├─ sync   书签 / Cookie
                                               ├─ media  现有解析核心
 Flutter Android / iOS                         └─ adapters 抖音 / 快手 / B 站 / 百度 / 微博
   本地解析 / 下载（Dart 解析器 + ffmpeg）             │
@@ -32,7 +32,7 @@ Flutter Android / iOS                         └─ adapters 抖音 / 快手 / 
 - `/api/edge-redirect` 保持在 Worker 本地，不转发。
 - 转发保留 `Authorization`、`Cookie`，并把响应里的 `Set-Cookie` 原样透传。
 - Web 因此是同源请求：不需要 CORS，Cookie 是第一方。
-- Flutter Android / iOS 走 Bearer；Flutter Web（Phase 7）与旧 Web 一样走同源 Cookie。
+- Flutter Android / iOS 走 Bearer + 保险库；Flutter Web（CookieSyncApi）与旧 Web 一样走同源 HttpOnly Cookie，不把 Token 写进浏览器存储，启动时通过 `/api/auth/me` 恢复会话。
 
 ## 3. 身份与会话
 
@@ -120,7 +120,7 @@ PUT /api/sync/bookmarks            → { baseRev, data }
    baseRev 落后：409，返回服务端当前副本
 ```
 
-- 旧 Web 以 localStorage 为主数据源，改动后防抖（约 1.5 秒）推送；Flutter 客户端 Phase 4 接入时改成本机文件 + 同样的 `rev` 乐观锁。
+- 旧 Web 以 localStorage 为主数据源，改动后防抖（约 1.5 秒）推送；Flutter 客户端改成本机文件（Web 为 OPFS / IndexedDB 虚拟文件）+ 同样的 `rev` 乐观锁。
 - 409 时提示“另一台设备有更新”，提供“用本机覆盖 / 用云端覆盖”两个按钮。
 - 不做 CRDT、不做字段级合并、不需要墓碑。
 

@@ -1,6 +1,6 @@
 # media-resolver
 
-抖音、快手、B 站、百度、微博视频 / 图文解析与下载服务。旧 Web 用 `POST /api/direct` 取浏览器可用直链（Flutter Web 计划 Phase 7 接入）；Flutter Android / iOS 用 `POST /api/plan` 取 `MediaPlan`（也可选云端兜底），本地完成解析与下载；`POST /api/resolve` 用于本机 / 旧 App 的完整下载、合流和抽音频。
+抖音、快手、B 站、百度、微博视频 / 图文解析与下载服务。旧 Web 与 Flutter Web 用 `POST /api/direct` 取浏览器可用直链；Flutter Android / iOS 用 `POST /api/plan` 取 `MediaPlan`（也可选云端兜底），本地完成解析与下载；`POST /api/resolve` 用于本机 / 旧 App 的完整下载、合流和抽音频。
 
 ## 结构
 

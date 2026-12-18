@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:chengyu_app/capabilities/download/browser_download.dart';
+import 'package:chengyu_app/capabilities/download/download_types.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/sync/sync.dart';
 import 'package:chengyu_app/capabilities/vault/vault.dart';
@@ -85,6 +87,7 @@ void main() {
     })
     e, {
     Size size = const Size(390, 844),
+    BrowserDownloader? browserDownloader,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -100,6 +103,7 @@ void main() {
               account: e.account,
               homeLayout: e.homeLayout,
               files: e.files,
+              browserDownloader: browserDownloader,
             ),
           ),
         ),
@@ -520,6 +524,24 @@ void main() {
     e.theme.dispose();
   });
 
+  testWidgets('浏览器直接保存模式隐藏后台并发与下载目录设置', (tester) async {
+    final e = await env();
+    await pumpSettings(
+      tester,
+      e,
+      browserDownloader: const _BrowserDownloaderStub(),
+    );
+
+    await tester.scrollUntilVisible(find.text('下载'), 240);
+    expect(find.text('同时下载任务数，建议 2'), findsNothing);
+    expect(find.text('下载目录'), findsNothing);
+    expect(find.textContaining('当前平台直接保存文件'), findsOneWidget);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
   testWidgets('假 iOS 存储：展示「文件」App 路径并隐藏文件夹选择按钮', (tester) async {
     final e = await env(files: FakeIosFiles());
     await pumpSettings(tester, e);
@@ -609,7 +631,47 @@ void main() {
   });
 }
 
+class _BrowserDownloaderStub implements BrowserDownloader {
+  const _BrowserDownloaderStub();
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<BrowserSaveOutcome> saveOrOpen({
+    required String fileName,
+    String? fetchUrl,
+    String? openUrl,
+    int? size,
+    DownloadProgress? onProgress,
+    CancelToken? cancel,
+  }) async => BrowserSaveOutcome.saved;
+
+  @override
+  Future<void> saveZip({
+    required String fileName,
+    required List<BrowserZipItem> items,
+    void Function(int done, int total)? onProgress,
+    CancelToken? cancel,
+  }) async {}
+
+  @override
+  Future<void> openUrl(String url) async {}
+}
+
 class _FakeSync implements SyncApi {
+  @override
+  bool get supported => true;
+
+  @override
+  bool get cookieSession => false;
+
+  @override
+  String get defaultBaseUrl => '';
+
+  @override
+  Future<SyncUser?> restoreSession({required String baseUrl}) async => null;
+
   @override
   Future<SyncSession> login({
     required String baseUrl,

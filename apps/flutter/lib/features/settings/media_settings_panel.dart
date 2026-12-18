@@ -199,14 +199,19 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
                 alignment: Alignment.centerRight,
                 child: PixelButton(label: '保存模板', onTap: _saveTemplates),
               ),
-              SizedBox(height: t.metrics.md + 2),
-              const PixelDivider(spacing: false),
-              SizedBox(height: t.metrics.md + 2),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('平台 Cookie', style: t.type.label),
-                  if (widget.store.vaultSupported) ...[
+              if (!widget.store.vaultSupported) ...[
+                SizedBox(height: t.metrics.md + 2),
+                const PixelDivider(spacing: false),
+                SizedBox(height: t.metrics.md + 2),
+                Text('当前平台不支持安全存储，Cookie 与第三方兜底不可用。', style: t.type.caption),
+              ] else ...[
+                SizedBox(height: t.metrics.md + 2),
+                const PixelDivider(spacing: false),
+                SizedBox(height: t.metrics.md + 2),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('平台 Cookie', style: t.type.label),
                     SizedBox(width: t.metrics.xs),
                     PixelHelp(
                       message:
@@ -214,103 +219,93 @@ class _MediaSettingsPanelState extends State<MediaSettingsPanel> {
                           'B 站用于 1080p 及以上画质；Android Keystore 加密保存，不进日志。',
                     ),
                   ],
-                ],
-              ),
-              if (!widget.store.vaultSupported) ...[
-                SizedBox(height: t.metrics.xs),
-                Text('当前平台不支持安全存储，Cookie 输入会保持禁用。', style: t.type.caption),
-              ],
-              for (final platform in _platforms) ...[
-                SizedBox(height: t.metrics.md - 2),
-                Row(
-                  children: [
-                    Expanded(child: Text(platform.label, style: t.type.body)),
-                    if (settings.cookies[platform.id]?.isNotEmpty ?? false)
-                      Text(
-                        '已配置',
-                        style: t.type.caption.copyWith(color: t.colors.success),
+                ),
+                for (final platform in _platforms) ...[
+                  SizedBox(height: t.metrics.md - 2),
+                  Row(
+                    children: [
+                      Expanded(child: Text(platform.label, style: t.type.body)),
+                      if (settings.cookies[platform.id]?.isNotEmpty ?? false)
+                        Text(
+                          '已配置',
+                          style: t.type.caption.copyWith(
+                            color: t.colors.success,
+                          ),
+                        ),
+                    ],
+                  ),
+                  SizedBox(height: t.metrics.xs),
+                  PixelTextField(
+                    controller: _cookieControllers[platform.id]!,
+                    hint: settings.cookies[platform.id]?.isNotEmpty ?? false
+                        ? '已保存，输入新值可覆盖'
+                        : '粘贴 Cookie',
+                    obscure: true,
+                  ),
+                  SizedBox(height: t.metrics.xs),
+                  Row(
+                    children: [
+                      PixelButton(
+                        label: '保存',
+                        onTap: () => _saveCookie(platform.id),
                       ),
+                      SizedBox(width: t.metrics.sm),
+                      PixelButton(
+                        label: '清除',
+                        onTap: () => _clearCookie(platform.id),
+                      ),
+                    ],
+                  ),
+                ],
+                SizedBox(height: t.metrics.md + 2),
+                const PixelDivider(spacing: false),
+                SizedBox(height: t.metrics.md + 2),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PixelCheckbox(
+                      checked: settings.thirdPartyEnabled,
+                      label: '启用第三方解析兜底',
+                      labelStyle: t.type.label,
+                      expandLabel: false,
+                      onChanged: _saveThirdParty,
+                    ),
+                    SizedBox(width: t.metrics.xs),
+                    PixelHelp(
+                      message:
+                          '启用后，本地解析失败时原始分享链接会发送到你配置的第三方服务；'
+                          '只作为最后兜底，不自动过验证码。',
+                    ),
                   ],
                 ),
+                SizedBox(height: t.metrics.sm),
+                Text('接口地址', style: t.type.label),
                 SizedBox(height: t.metrics.xs),
                 PixelTextField(
-                  controller: _cookieControllers[platform.id]!,
-                  hint: settings.cookies[platform.id]?.isNotEmpty ?? false
-                      ? '已保存，输入新值可覆盖'
-                      : '粘贴 Cookie',
+                  controller: _thirdUrl,
+                  hint: 'https://example.com/api/resolve',
+                  keyboardType: TextInputType.url,
+                ),
+                SizedBox(height: t.metrics.sm),
+                Text('接口密钥', style: t.type.label),
+                SizedBox(height: t.metrics.xs),
+                PixelTextField(
+                  controller: _thirdKey,
+                  hint: settings.thirdPartyKey.isNotEmpty
+                      ? '已保存密钥，留空保持不变'
+                      : 'Bearer 密钥',
                   obscure: true,
                 ),
-                SizedBox(height: t.metrics.xs),
-                Row(
-                  children: [
-                    PixelButton(
-                      label: '保存',
-                      onTap: widget.store.vaultSupported
-                          ? () => _saveCookie(platform.id)
-                          : null,
-                    ),
-                    SizedBox(width: t.metrics.sm),
-                    PixelButton(
-                      label: '清除',
-                      onTap: widget.store.vaultSupported
-                          ? () => _clearCookie(platform.id)
-                          : null,
-                    ),
-                  ],
+                SizedBox(height: t.metrics.md),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: PixelButton(
+                    label: '保存兜底设置',
+                    primary: settings.thirdPartyEnabled,
+                    onTap: () => _saveThirdParty(settings.thirdPartyEnabled),
+                  ),
                 ),
               ],
-              SizedBox(height: t.metrics.md + 2),
-              const PixelDivider(spacing: false),
-              SizedBox(height: t.metrics.md + 2),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PixelCheckbox(
-                    checked: settings.thirdPartyEnabled,
-                    label: '启用第三方解析兜底',
-                    labelStyle: t.type.label,
-                    expandLabel: false,
-                    onChanged: widget.store.vaultSupported
-                        ? _saveThirdParty
-                        : (_) {},
-                  ),
-                  SizedBox(width: t.metrics.xs),
-                  PixelHelp(
-                    message:
-                        '启用后，本地解析失败时原始分享链接会发送到你配置的第三方服务；'
-                        '只作为最后兜底，不自动过验证码。',
-                  ),
-                ],
-              ),
-              SizedBox(height: t.metrics.sm),
-              Text('接口地址', style: t.type.label),
-              SizedBox(height: t.metrics.xs),
-              PixelTextField(
-                controller: _thirdUrl,
-                hint: 'https://example.com/api/resolve',
-                keyboardType: TextInputType.url,
-              ),
-              SizedBox(height: t.metrics.sm),
-              Text('接口密钥', style: t.type.label),
-              SizedBox(height: t.metrics.xs),
-              PixelTextField(
-                controller: _thirdKey,
-                hint: settings.thirdPartyKey.isNotEmpty
-                    ? '已保存密钥，留空保持不变'
-                    : 'Bearer 密钥',
-                obscure: true,
-              ),
-              SizedBox(height: t.metrics.md),
-              Align(
-                alignment: Alignment.centerRight,
-                child: PixelButton(
-                  label: '保存兜底设置',
-                  primary: settings.thirdPartyEnabled,
-                  onTap: widget.store.vaultSupported
-                      ? () => _saveThirdParty(settings.thirdPartyEnabled)
-                      : null,
-                ),
-              ),
               if (_message != null) ...[
                 SizedBox(height: t.metrics.sm),
                 Text(

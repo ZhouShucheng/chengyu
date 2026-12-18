@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../capabilities/download/browser_download.dart';
+import '../../capabilities/download/download_types.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/notify/notify.dart';
 import '../../capabilities/parse/parse_engine.dart';
@@ -23,13 +25,21 @@ import '../settings/media_settings.dart';
 
 /// 解析页：先解析出作品信息，再由用户选择要下载的资源。
 class MediaPage extends StatefulWidget {
-  const MediaPage({super.key, this.settings, this.engine});
+  const MediaPage({
+    super.key,
+    this.settings,
+    this.engine,
+    this.browserDownloader,
+  });
 
   /// 由 AppShell 注入，设置页与解析页共享同一份解析设置。
   final MediaSettingsStore? settings;
 
   /// 可注入解析引擎（测试 / 嵌入）；为空时使用设备本地 Dart 解析器。
   final ParseEngine? engine;
+
+  /// 可注入浏览器直接下载能力（Web / 测试）；原生平台默认无操作。
+  final BrowserDownloader? browserDownloader;
 
   @override
   State<MediaPage> createState() => _MediaPageState();
@@ -47,12 +57,17 @@ class _MediaPageState extends State<MediaPage> {
   late final MediaSettingsStore _settings;
   late final bool _ownsSettings;
   late final ParseSession _session;
+  late final BrowserDownloader _browserDownloader;
 
   final Set<int> _selected = {};
   bool _coverSelected = false;
   bool _submitted = false;
+  bool _browserBusy = false;
+  CancelToken? _browserCancel;
   MediaPlan? _lastPlan;
   int _lastUnfinished = 0;
+
+  bool get _browserMode => _browserDownloader.supported;
 
   @override
   void initState() {
@@ -70,6 +85,7 @@ class _MediaPageState extends State<MediaPage> {
     _engine =
         widget.engine ??
         createParseEngine(hostProvider: () => _settings.settings.hostConfig());
+    _browserDownloader = widget.browserDownloader ?? createBrowserDownloader();
     final history = createMediaHistorySinks(_files);
     _parseHistory = ParseHistoryStore(history.parse)..init();
     _tasks = MediaTaskStore(
@@ -94,6 +110,7 @@ class _MediaPageState extends State<MediaPage> {
 
   @override
   void dispose() {
+    _browserCancel?.cancel();
     _session
       ..removeListener(_onSessionChanged)
       ..dispose();
@@ -173,6 +190,10 @@ class _MediaPageState extends State<MediaPage> {
     final plan = _session.plan;
     if (plan == null) return;
     if (_selected.isEmpty && !_coverSelected) return;
+    if (_browserMode) {
+      unawaited(_downloadInBrowser());
+      return;
+    }
     _tasks.submit(plan, _selected, cover: _coverSelected);
     setState(() => _submitted = true);
   }
@@ -180,8 +201,124 @@ class _MediaPageState extends State<MediaPage> {
   void _downloadCover() {
     final plan = _session.plan;
     if (plan == null || coverAssetFor(plan) == null) return;
+    if (_browserMode) {
+      final cover = coverAssetFor(plan);
+      if (cover != null) {
+        unawaited(_downloadCoverInBrowser(plan, cover));
+      }
+      return;
+    }
     _tasks.submit(plan, const <int>{}, cover: true);
     showPixelToast(context, '封面已加入下载任务', anchorKey: _resultKey);
+  }
+
+  Future<void> _downloadInBrowser() async {
+    final plan = _session.plan;
+    if (plan == null || _browserBusy) return;
+    final assets = <MediaAsset>[
+      for (final asset in plan.assets)
+        if (_selected.contains(asset.index) && asset.downloadUrl != null) asset,
+    ];
+    if (_coverSelected) {
+      final cover = coverAssetFor(plan);
+      if (cover != null) assets.add(cover);
+    }
+    if (assets.isEmpty) return;
+    final selectable = selectableAssets(
+      plan,
+      audioExtraction: _tasks.runner.supportsAudioExtraction,
+    );
+    final allSelected =
+        selectable.isNotEmpty &&
+        _selected.length == selectable.length &&
+        !_coverSelected;
+    await _runBrowserDownload(plan, assets, allSelected: allSelected);
+  }
+
+  Future<void> _downloadCoverInBrowser(MediaPlan plan, MediaAsset cover) async {
+    if (_browserBusy) return;
+    await _runBrowserDownload(plan, [cover], allSelected: false);
+  }
+
+  Future<void> _runBrowserDownload(
+    MediaPlan plan,
+    List<MediaAsset> assets, {
+    required bool allSelected,
+  }) async {
+    if (assets.isEmpty) return;
+    final cancel = CancelToken();
+    setState(() {
+      _browserBusy = true;
+      _browserCancel = cancel;
+    });
+    var saved = 0;
+    var opened = 0;
+    try {
+      final zipImages =
+          assets.length > 1 &&
+          assets.every(
+            (asset) =>
+                asset.role == MediaAssetRole.image && asset.fetchUrl != null,
+          );
+      if (zipImages) {
+        final base = bundleFolderBase(plan);
+        final name = '$base${allSelected ? '' : '_选中'}.zip';
+        await _browserDownloader.saveZip(
+          fileName: name,
+          items: [
+            for (final asset in assets)
+              BrowserZipItem(
+                fileName: asset.fileName,
+                fetchUrl: asset.fetchUrl,
+                openUrl: asset.url,
+                size: asset.size,
+              ),
+          ],
+          cancel: cancel,
+        );
+        saved += assets.length;
+      } else {
+        for (final asset in assets) {
+          if (cancel.isCanceled) throw const CanceledException();
+          final outcome = await _browserDownloader.saveOrOpen(
+            fileName: asset.fileName,
+            fetchUrl: asset.fetchUrl,
+            openUrl: asset.url,
+            size: asset.size,
+            cancel: cancel,
+          );
+          switch (outcome) {
+            case BrowserSaveOutcome.saved:
+              saved += 1;
+            case BrowserSaveOutcome.opened:
+              opened += 1;
+          }
+        }
+      }
+      if (!mounted) return;
+      final message = switch ((saved, opened)) {
+        (final s, 0) => '已保存 $s 个文件',
+        (0, final o) => '已打开 $o 个链接',
+        (final s, final o) => '已保存 $s 个文件，已打开 $o 个链接',
+      };
+      showPixelToast(context, message, anchorKey: _resultKey);
+    } on DownloadFailure catch (failure) {
+      if (!mounted) return;
+      showPixelToast(context, failure.message, anchorKey: _resultKey);
+    } on CanceledException {
+      if (!mounted) return;
+      showPixelToast(context, '已取消下载', anchorKey: _resultKey);
+    } catch (_) {
+      if (!mounted) return;
+      showPixelToast(context, '保存失败，请稍后重试', anchorKey: _resultKey);
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (identical(_browserCancel, cancel)) _browserCancel = null;
+          _browserBusy = false;
+        });
+      }
+    }
   }
 
   void _toggle(int index, bool value) {
@@ -257,13 +394,15 @@ class _MediaPageState extends State<MediaPage> {
                 style: t.type.caption,
               ),
             ),
-            SizedBox(width: t.metrics.sm),
-            PixelIconButton(
-              icon: t.icons.downloading,
-              label: '下载任务',
-              badge: _tasks.unfinishedCount,
-              onTap: _openTasks,
-            ),
+            if (!_browserMode) ...[
+              SizedBox(width: t.metrics.sm),
+              PixelIconButton(
+                icon: t.icons.downloading,
+                label: '下载任务',
+                badge: _tasks.unfinishedCount,
+                onTap: _openTasks,
+              ),
+            ],
             SizedBox(width: t.metrics.sm),
             PixelIconButton(
               icon: t.icons.history,
@@ -354,6 +493,8 @@ class _MediaPageState extends State<MediaPage> {
               onDownload: _download,
               onOpenTasks: _openTasks,
               onDownloadCover: (_) => _downloadCover(),
+              browserDownloads: _browserMode,
+              busy: _browserBusy,
             ),
           ),
         ],

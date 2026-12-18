@@ -39,6 +39,7 @@ dependencies:
   path_provider: ^2.1.6
   flutter_svg: ^2.6.0
   sqflite: ^2.4.7
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:

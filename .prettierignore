@@ -11,3 +11,6 @@ apps/services/.tools
 # Flutter 构建产物
 apps/flutter/build
 apps/flutter/.dart_tool
+
+# Flutter bootstrap 占位符不能被 Prettier 改写
+apps/flutter/web/flutter_bootstrap.js

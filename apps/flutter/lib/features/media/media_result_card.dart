@@ -24,10 +24,16 @@ class MediaResultCard extends StatelessWidget {
     required this.onOpenTasks,
     required this.onDownloadCover,
     this.coverInfo,
+    this.browserDownloads = false,
+    this.busy = false,
   });
 
   final MediaPlan plan;
   final bool audioExtraction;
+
+  /// Web 直存模式：`fetchUrl` 缺失的资源会改为新标签打开，入口文案相应降级。
+  final bool browserDownloads;
+  final bool busy;
   final Set<int> selected;
   final bool coverSelected;
   final bool submitted;
@@ -173,16 +179,16 @@ class MediaResultCard extends StatelessWidget {
                   width: t.metrics.selectAllButton,
                   child: PixelButton(
                     label: allSelected ? '全不选' : '全选',
-                    onTap: totalSelectable == 0
+                    onTap: totalSelectable == 0 || busy
                         ? null
                         : () => onToggleAll(!allSelected),
                   ),
                 ),
                 SizedBox(width: t.metrics.sm),
                 PixelButton(
-                  label: '开始下载',
+                  label: busy ? '保存中…' : '开始下载',
                   primary: true,
-                  onTap: selectedCount == 0 ? null : onDownload,
+                  onTap: selectedCount == 0 || busy ? null : onDownload,
                 ),
               ],
             ],
@@ -193,6 +199,7 @@ class MediaResultCard extends StatelessWidget {
               _AssetRow(
                 asset: asset,
                 selected: selected.contains(asset.index),
+                note: _assetNote(asset),
                 onChanged: asset.downloadUrl == null
                     ? null
                     : (value) => onToggle(asset.index, value),
@@ -204,7 +211,7 @@ class MediaResultCard extends StatelessWidget {
               _AssetRow(
                 asset: asset,
                 selected: selected.contains(asset.index),
-                note: asset.needsExtract && !audioExtraction ? '当前平台不支持' : null,
+                note: _assetNote(asset),
                 onChanged:
                     (asset.downloadUrl == null &&
                         !(asset.needsExtract && audioExtraction))
@@ -263,6 +270,7 @@ class MediaResultCard extends StatelessWidget {
             _AssetRow(
               asset: cover,
               selected: coverSelected,
+              note: _assetNote(cover),
               onChanged: onCoverChanged,
             ),
           ],
@@ -274,6 +282,26 @@ class MediaResultCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String? _assetNote(MediaAsset asset) {
+    if (asset.needsExtract && !audioExtraction) return '当前平台不支持';
+    if (!browserDownloads) return null;
+    final reason = asset.unavailableReason;
+    if (reason != null) {
+      return switch (reason) {
+        'MERGE_REQUIRED' ||
+        'AUDIO_REQUIRES_FFMPEG' ||
+        'MOTION_REQUIRES_COOKIE' => '当前平台不支持',
+        'REFERER_REQUIRED' => '当前平台不能直接保存',
+        'NO_CORS' => '可打开链接',
+        'LOGIN_REQUIRED' => '需要登录',
+        _ => asset.downloadUrl == null ? '当前不可用' : '将打开链接',
+      };
+    }
+    if (asset.downloadUrl == null) return '当前不可用';
+    if (asset.fetchUrl == null) return '将打开链接';
+    return null;
   }
 }
 

@@ -4,11 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'apps/web/**'
-      - 'packages/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
+      - 'apps/flutter/**'
       - '.github/workflows/deploy-web.yml'
   workflow_dispatch:
 
@@ -20,63 +16,50 @@ permissions:
   contents: read
 
 jobs:
-  quality:
+  deploy:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/flutter
     steps:
       - uses: actions/checkout@v5
-
-      # 版本从根 package.json 的 packageManager 读取，避免版本冲突
-      - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: pnpm
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: flutter pub get
 
-      # 解析服务的音频抽轨与封面抽帧用例需要 ffmpeg
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Format
+        run: dart format --output=none --set-exit-if-changed .
 
-      - name: Format check
-        run: pnpm format:check
-
-      - name: Lint check
-        run: pnpm lint
-
-      - name: Type check
-        run: pnpm typecheck
+      - name: Analyze
+        run: flutter analyze
 
       - name: Test
-        run: pnpm test
-
-  deploy:
-    needs: quality
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-
-      # 版本从根 package.json 的 packageManager 读取，避免版本冲突
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: flutter test
 
       - name: Build Web
-        # 默认同源：/api/* 由 Pages Worker 转发，Cookie 是第一方
-        run: pnpm build:web
+        # 本地携带 CanvasKit，PWA 离线时可打开应用壳；/api/* 由 Pages Worker 同源转发
+        run: flutter build web --release --no-web-resources-cdn
+
+      - name: Report Web size
+        run: |
+          du -sh build/web
+          echo "main.dart.js gzip: $(gzip -c build/web/main.dart.js | wc -c) bytes"
+          echo "canvaskit.wasm gzip: $(gzip -c build/web/canvaskit/canvaskit.wasm | wc -c) bytes"
 
       - name: Deploy to Cloudflare Pages
-        working-directory: apps/web
+        # 继续使用旧 Web 的 Pages 项目与域名，同源 Cookie 与旧 localStorage 迁移可无缝衔接
         run: >-
-          npx --yes wrangler@4.171.0 pages deploy ./dist
+          npx --yes wrangler@4.171.0 pages deploy ./build/web
           --project-name my-toolbox --branch main --commit-dirty=true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

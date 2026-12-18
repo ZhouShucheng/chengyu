@@ -13,6 +13,18 @@ class HttpSyncApi implements SyncApi {
   static const _maxResponseBytes = 4 * 1024 * 1024;
 
   @override
+  bool get supported => true;
+
+  @override
+  bool get cookieSession => false;
+
+  @override
+  String get defaultBaseUrl => '';
+
+  @override
+  Future<SyncUser?> restoreSession({required String baseUrl}) async => null;
+
+  @override
   Future<SyncSession> register({
     required String baseUrl,
     required String email,

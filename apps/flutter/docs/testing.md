@@ -12,7 +12,7 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 468 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
+当前 `flutter test` 共 480 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 206 个测试。
 
 ## 2. Golden 基线
 
@@ -68,7 +68,8 @@
 - 快捷主题按钮：`test/widgets/quick_button_test.dart` 校验按钮悬浮显示、点击循环主题、长按拖动到目标位置、松手保存并在新控制器中恢复、越界拖动仍完整留在安全内容区
 - 主题色 UI：`test/widgets/pixel_color_picker_test.dart` 校验十六进制、拖动取色与对话框返回值；
   `test/media/theme_settings_page_test.dart` 校验默认关闭、预设选择、字体色自动调整、恢复默认与按主题切换
-- 账号：登录、书签 push / pull、冲突方向、Cookie 上传 / 拉取 / 清理、退出不删本机数据
+- 账号：登录、书签 push / pull、冲突方向、Cookie 上传 / 拉取 / 清理、退出不删本机数据；Web Cookie 会话测试覆盖登录不落盘 Token、重启从 `restoreSession` 恢复、登录态与 Cookie 同步能力分离
+- Web 能力与降级：`test/capabilities/parse/direct_plan_test.dart` 覆盖 `/api/direct` 结果映射（视频 / 图文 / 实况、`fetchUrl` / `url` / 原因 / 提示 / 封面字段）、请求参数、错误体 / 非法响应 / 网络错误 / 超时 / 取消；`test/capabilities/web_migration_test.dart` 覆盖旧 Web 书签（`addDate`→`createdAt`）、回收站、草稿、主题模式转换、损坏旧数据忽略并能被 Flutter `parseStoredBookmarks` 读取；`test/widgets/media_page_test.dart` 覆盖浏览器模式隐藏下载任务入口并直接保存或打开资源；`test/widgets/media_result_card_test.dart` 覆盖「将打开链接」提示与保存中禁用；`test/widgets/media_settings_copy_test.dart` 覆盖不支持安全存储时隐藏 Cookie / 第三方录入；`settings_page_test.dart` 覆盖 Web 隐藏后台并发与下载目录设置
 - `media_format` 单测覆盖一行式下载项、图文音频项、封面复用图片尺寸 / 大小、DASH 默认只勾选视频（音频是额外下载项）、同名文件夹阈值；`test/widgets/media_result_card_test.dart` 覆盖封面点按放大预览并从弹窗下载、图文图片长按放大预览且不切换勾选
 - `PixelButton` 单测覆盖禁用态（无回调时变暗）
 - `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；同名文件夹的直写移动、重名加序号与原生回退有单测覆盖；`createZip` 作为通用归档工具保留单测
@@ -88,7 +89,7 @@
 
 | Job       | Runner | 内容                                                                                                                                                                                    |
 | --------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `quality` | Linux  | `dart format --set-exit-if-changed`、`flutter analyze`、`flutter test`、`flutter build web --release`（共享层护栏）                                                                     |
+| `quality` | Linux  | `dart format --set-exit-if-changed`、`flutter analyze`、`flutter test`、`flutter build web --release --no-web-resources-cdn`（共享层护栏 + 本地 CanvasKit）                             |
 | `ffmpeg`  | Linux  | NDK 交叉编译 ffmpeg（默认组件），按 `version.txt + configure.args + build.sh` 哈希缓存，上传产物                                                                                        |
 | `apk`     | Linux  | 依赖 `ffmpeg`，JDK 17 + Android SDK，`flutter build apk --release --split-per-abi` 后跑 `./gradlew :app:testDebugUnitTest`（Flutter 构建会补齐未入库的 gradle wrapper），打印并上传 APK |
 
@@ -102,6 +103,8 @@ Trigger：push 到 `main` / `feat/flutter-rewrite`，以及改了 `apps/flutter`
 
 本机不跑 Gradle。APK 从 CI 下载；签名固定为仓库内 `android/app/debug.keystore`，后续版本可直接覆盖安装。
 
+Web 发布工作流 `.github/workflows/deploy-web.yml` 在 push `main` 且改动 `apps/flutter/**` 或手动触发时跑 format / analyze / test / `flutter build web --release --no-web-resources-cdn`，打印 `main.dart.js` 与 `canvaskit.wasm` 的 gzip 体积后部署到原 Cloudflare Pages 项目 `my-toolbox`；同源 `/api/*` 与 `/api/edge-redirect` 由 `apps/flutter/web/_worker.js` 提供。
+
 ## 5. 体积检查
 
 ```text
@@ -109,7 +112,7 @@ apk  各 ABI  每次报告；不设硬上限，单次 +5 MB 或较上一版 +20%
 web  gzip   ≤ 2 MB（首屏观察线）
 ```
 
-Web 超预算仍视为问题：先砍功能，不靠加包解决。
+Web 超预算仍视为问题：先砍功能，不靠加包解决。当前为支持离线 PWA 使用本地 CanvasKit，Flutter 引擎基线（`main.dart.js` + `canvaskit.wasm`）的 gzip 体积高于 2 MB 观察线，CI 会打印实测值，改动 Web 依赖或渲染配置时需说明变化原因。
 
 ## 6. 真机验收
 

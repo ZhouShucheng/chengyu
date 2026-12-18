@@ -33,7 +33,12 @@ class SyncBackupPage extends StatelessWidget {
                       value: account.baseUrl.isEmpty ? '未设置' : account.baseUrl,
                     ),
                     SizedBox(height: t.metrics.xs),
-                    Text('更换服务地址请先退出账号，再重新登录。', style: t.type.caption),
+                    Text(
+                      account.cookieSession
+                          ? '使用当前站点的登录状态。'
+                          : '更换服务地址请先退出账号，再重新登录。',
+                      style: t.type.caption,
+                    ),
                   ],
                 ),
               ),
@@ -109,13 +114,13 @@ class SyncBackupPage extends StatelessWidget {
                         checked: account.credentialSync,
                         label: '允许把平台 Cookie 同步到云端',
                         labelStyle: t.type.label,
-                        onChanged: account.supported
+                        onChanged: account.credentialSyncSupported
                             ? account.setCredentialSync
                             : (_) {},
                       ),
                       SizedBox(height: t.metrics.xs),
                       Text(
-                        account.supported
+                        account.credentialSyncSupported
                             ? '默认关闭；开启后平台 Cookie 会离开设备并保存到云端。'
                             : '当前平台不支持安全存储，Cookie 同步不可用。',
                         style: t.type.caption,
@@ -127,7 +132,9 @@ class SyncBackupPage extends StatelessWidget {
                             child: PixelButton(
                               label: '上传本机 Cookie',
                               expanded: true,
-                              onTap: account.supported && !account.busy
+                              onTap:
+                                  account.credentialSyncSupported &&
+                                      !account.busy
                                   ? account.uploadCredentials
                                   : null,
                             ),
@@ -137,7 +144,9 @@ class SyncBackupPage extends StatelessWidget {
                             child: PixelButton(
                               label: '拉取云端',
                               expanded: true,
-                              onTap: account.supported && !account.busy
+                              onTap:
+                                  account.credentialSyncSupported &&
+                                      !account.busy
                                   ? account.pullCredentials
                                   : null,
                             ),
@@ -149,7 +158,8 @@ class SyncBackupPage extends StatelessWidget {
                         alignment: Alignment.centerRight,
                         child: PixelButton(
                           label: '删除云端 Cookie 副本',
-                          onTap: account.supported && !account.busy
+                          onTap:
+                              account.credentialSyncSupported && !account.busy
                               ? account.clearCloudCredentials
                               : null,
                         ),

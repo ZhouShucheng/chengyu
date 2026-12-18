@@ -50,6 +50,50 @@ void main() {
 
     store.dispose();
   });
+
+  testWidgets('不支持安全存储时隐藏 Cookie 与第三方兜底录入', (tester) async {
+    final store = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(_MemoryFiles()),
+      vault: const _UnsupportedVault(),
+    );
+    await store.init();
+
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: defaultTheme,
+        child: MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MediaSettingsPanel(store: store),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('平台 Cookie'), findsNothing);
+    expect(find.text('启用第三方解析兜底'), findsNothing);
+    expect(find.textContaining('当前平台不支持安全存储'), findsOneWidget);
+    expect(find.text('画质上限'), findsOneWidget);
+    store.dispose();
+  });
+}
+
+class _UnsupportedVault implements CredentialVault {
+  const _UnsupportedVault();
+
+  @override
+  bool get supported => false;
+
+  @override
+  Future<Map<String, String>> loadAll() async => const {};
+
+  @override
+  Future<void> save(String platform, String value) async {}
+
+  @override
+  Future<void> remove(String platform) async {}
 }
 
 class _FakeVault implements CredentialVault {

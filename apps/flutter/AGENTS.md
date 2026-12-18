@@ -4,8 +4,8 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ## 当前状态
 
-- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史（SQLite `toolbox.db`，分页加载）、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、解析设置、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与可配置日间 / 夜间主题绑定、可拖动快捷主题悬浮按钮、`.tooltheme` / 主题色预设 / 删除二次确认、可插拔 UI 动画与按主题绑定动画预设的自定义预设（首个虚拟预设「主题默认」）、主题色预设（只读「主题默认」+ 三套组合内置（暖霞 / 青岚 / 暮紫）/ 自定义全局预设按主题绑定）、就近锚点轻提示原子组件、特殊位置动画（统一「应用位置」列表：默认卡片打开 / 单卡覆盖 / 三横线侧边栏 / 解析中卡片 / 按钮按下，卡片打开含卡片动作与页面进入，解析中卡片含呼吸 + 边框流光 / 流光扫过 / 扫描线循环成品，各两套以上内置拼装、编辑页顶部草稿预览、新建拼装复制调参、就近选择浮层与白名单拼装）、账号资料 / 密码 / 书签与 Cookie 同步、首页模块容器（底部首页 / 书签 / 工具 / 设置，顶部笔记 / 首页 / 解析 / 音乐 / 记账 + 4×4 单位可编辑磁贴、可多选首页编辑入口（显示图标 / 下拉编辑 / 长按编辑）+ 空壳侧边栏插槽）与固定签名 APK。
-- 待做：真机回归、删除账号与级联清理；iOS / Web 在 Phase 6 / 7。完整能力与阶段见 `docs/plan.md`、`docs/architecture.md`、`docs/capabilities.md`。
+- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史（SQLite `toolbox.db`，分页加载）、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、解析设置、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与可配置日间 / 夜间主题绑定、可拖动快捷主题悬浮按钮、`.tooltheme` / 主题色预设 / 删除二次确认、可插拔 UI 动画与按主题绑定动画预设的自定义预设（首个虚拟预设「主题默认」）、主题色预设（只读「主题默认」+ 三套组合内置（暖霞 / 青岚 / 暮紫）/ 自定义全局预设按主题绑定）、就近锚点轻提示原子组件、特殊位置动画（统一「应用位置」列表：默认卡片打开 / 单卡覆盖 / 三横线侧边栏 / 解析中卡片 / 按钮按下，卡片打开含卡片动作与页面进入，解析中卡片含呼吸 + 边框流光 / 流光扫过 / 扫描线循环成品，各两套以上内置拼装、编辑页顶部草稿预览、新建拼装复制调参、就近选择浮层与白名单拼装）、账号资料 / 密码 / 书签与 Cookie 同步、首页模块容器（底部首页 / 书签 / 工具 / 设置，顶部笔记 / 首页 / 解析 / 音乐 / 记账 + 4×4 单位可编辑磁贴、可多选首页编辑入口（显示图标 / 下拉编辑 / 长按编辑）+ 空壳侧边栏插槽）与固定签名 APK。Web（Phase 7）核心能力已实现：同源 `/api/direct` 解析、浏览器虚拟文件层（OPFS / IndexedDB / 内存 + 旧 Web localStorage 迁移）、`BrowserDownloader` 直接保存 / 新标签 / 图片 ZIP、同源 Cookie 账号同步、PWA 自定义 Service Worker 与 Cloudflare Pages 发布工作流。
+- 待做：真机回归、删除账号与级联清理；iOS 在 Phase 6；Web 浏览器 / 设备实测、旧 Vue Web 退役与纯 Flutter 仓库收口。完整能力与阶段见 `docs/plan.md`、`docs/architecture.md`、`docs/capabilities.md`。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；`apps/web` 冻结、只做发版级修复；`apps/services` 仍是现役解析后端。
 
 ## 硬约束（不可协商）
@@ -15,7 +15,7 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 不引入 `webview_flutter` / `flutter_inappwebview`；不用隐藏 WebView 执行 JS；不嵌 HTML 渲染任何界面。
 
 - Android / iOS：解析走本地 Dart 解析器（`lib/capabilities/parse/src/`），不引入本地 JS 引擎或 WebView
-- Web（Phase 7 计划）：平台接口没有 CORS，**不加载本地解析器**；解析走同源 `/api/direct`。当前 `ParseEngine` 是「不支持」桩，Web 只用于 UI 预览与构建护栏
+- Web：平台接口没有 CORS，**不加载本地解析器**；解析走同源 `/api/direct`（`DirectApiParseEngine` 映射为 `MediaPlan`），不引入 WebView 或本地 JS 解析引擎
 - 平台改版时 Dart 解析器要与 `apps/services/media-resolver` 的 TypeScript 解析器同步修改，固定样本测试两套都要过
 
 ### 2. 依赖要报批
@@ -129,14 +129,15 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 
 ### 当前依赖
 
-| 依赖            | 用途                                                        |
-| --------------- | ----------------------------------------------------------- |
-| `material_ui`   | Material 官方包                                             |
-| `crypto`        | md5 / sha256                                                |
-| `archive`       | `.tooltheme` zip 读写                                       |
-| `path_provider` | 应用目录                                                    |
-| `flutter_svg`   | 主题包 SVG 资源                                             |
-| `sqflite`       | 解析 / 下载历史本地 SQLite（系统 SQLite，无额外 native 库） |
+| 依赖            | 用途                                                                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `material_ui`   | Material 官方包                                                                                                                              |
+| `crypto`        | md5 / sha256                                                                                                                                 |
+| `archive`       | `.tooltheme` zip 读写                                                                                                                        |
+| `path_provider` | 应用目录                                                                                                                                     |
+| `flutter_svg`   | 主题包 SVG 资源                                                                                                                              |
+| `sqflite`       | 解析 / 下载历史本地 SQLite（系统 SQLite，无额外 native 库）                                                                                  |
+| `web`           | 浏览器能力层的 `package:web` / `dart:js_interop` 绑定（fetch / OPFS / IndexedDB / Blob / 文件选择 / localStorage；原为传递依赖，不进入 APK） |
 
 `sqflite_common_ffi` 只在 `dev_dependencies` 用于宿主机 SQLite 单测，不进入 APK。
 
@@ -148,7 +149,7 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 
 - CI 的 `apk` job 每次报告各 ABI 体积
 - 单次增加 5 MB 以上、或比上一版大 20% 以上，要在提交说明里写原因
-- Web 首屏（JS + wasm，gzip）仍以 2 MB 为观察线
+- Web 首屏（JS + wasm，gzip）仍以 2 MB 为观察线；当前为离线 PWA 本地携带 CanvasKit，Flutter 引擎基线的 gzip 会高于该观察线，CI 报告实测值，改动时需说明原因
 
 新增依赖的体积门槛见上面的「依赖策略」：超过 2 MB 先问。
 

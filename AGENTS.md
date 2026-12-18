@@ -20,7 +20,7 @@
 
 - **活跃 / 冻结边界**：新功能一律做在 `apps/flutter`；`apps/web` 只接受发版级修复（安全 / 构建 / 部署 / 线上故障），不要恢复它已移除的下载 / Cookie / 任务队列功能；`apps/ios` 只保留归档说明。
 - **语言与平台能力（Flutter）**：共享层优先 Dart；平台 API / 系统集成 / 原生 SDK / 性能敏感边界按需用原生语言（Android Kotlin / Java，iOS Swift / ObjC），通过成熟插件或 `lib/capabilities/` 抽象接入；不要为「纯 Dart」重复造平台能力。详细决策见 [`apps/flutter/AGENTS.md`](apps/flutter/AGENTS.md)。
-- **客户端禁止 WebView / 本地 JS 引擎**：Flutter Android / iOS 解析走设备本地 Dart 解析器（`lib/capabilities/parse/src/`）；Flutter Web 计划走同源 `/api/direct`，不加载本地解析器。解析语义与服务端 TypeScript 适配器保持一致，平台改版时两侧同步修改并跑固定样本。
+- **客户端禁止 WebView / 本地 JS 引擎**：Flutter Android / iOS 解析走设备本地 Dart 解析器（`lib/capabilities/parse/src/`）；Flutter Web 走同源 `/api/direct`，不加载本地解析器。解析语义与服务端 TypeScript 适配器保持一致，平台改版时两侧同步修改并跑固定样本。
 - **媒体字节不中转**：服务端 / 云端只返回 JSON / `MediaPlan` / 直链，媒体由设备直连平台 CDN；仅本机 Node / 旧 App 的 `/api/resolve` 会在服务端落盘。
 - **接口契约同步**：改 `MediaPlan` / 接口必须一起改 `packages/contract` schema、`packages/media-core/src/types.ts`、服务端 `src/plan.ts`、`apps/services/media-resolver/docs/api.md`、Dart `lib/core/media/plan.dart`；影响 `/api/direct` 时再同步 `apps/web/docs/media.md`。
 - **服务目录**：每个服务一个目录 `apps/services/<name>/`，端口从 [`apps/services/docs/ports.md`](apps/services/docs/ports.md) 领取；平台解析代码放在服务目录下以平台命名的子目录里（`douyin/`、`kuaishou/`、`bilibili/`），加平台不改其他平台目录。
@@ -50,4 +50,4 @@ NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
 
 - `.github/workflows/flutter.yml`：Flutter quality / Web 构建、ffmpeg 构建、split APK。
 - `.github/workflows/ci.yml`：TypeScript / 旧 Web 的质量门。
-- `.github/workflows/deploy-web.yml`：旧 Web 发布（质量门通过后）。
+- `.github/workflows/deploy-web.yml`：Flutter Web 发布（format / analyze / test / build 后部署到原 Cloudflare Pages 项目 `my-toolbox`）。

@@ -787,3 +787,22 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - GitHub 仓库迁移到 `ZhouShucheng/chengyu`，旧版本保留在 GitHub 历史与备份分支中；新仓库的 `main` 与 `feat/flutter-rewrite` 同步最新代码
 
 **后果**：覆盖安装、历史数据、旧主题包、旧 Web 本地数据与线上入口继续保持兼容；代码、主题格式、文档与本地根目录统一到「成屿」/ `chengyu`。ADR-0049 中关于内部标识保持不变的约定由本 ADR 更新，兼容项以上述保留清单为准。
+
+## ADR-0052 用 Flutter Web 重写旧 Vue Web，客户端收敛为纯 Flutter
+
+**背景**：旧 Vue Web（`apps/web`）与 Android Flutter 客户端是两套独立前端；用户希望仓库只长期保留一套客户端代码，Web 端由 `apps/flutter` 直接构建，交互、页面与主题以 Android Flutter 版为基准，而不是继续维护旧 Vue 页面。浏览器直连平台分享页 / 接口会被 CORS 拦截，Web 解析仍需同源 `/api/direct`；旧 Web 已积累的账号 Cookie、书签、主题模式等本地数据与线上入口也需要平滑衔接。
+
+**决定**：
+
+- **单一 Flutter 客户端**：Web 作为 `apps/flutter` 的 Flutter Web 构建复用同一套页面、主题、书签 / JSON / 设置 / 账号逻辑与 `lib/capabilities/` 接口；平台差异只加在能力层的条件导出实现里，`features` / `core` 不做平台判断。旧 Vue Web 暂留仓库并冻结，仅作为旧 localStorage 键参考、线上回滚与切换前备份，新功能与修复只进 Flutter。
+- **Web 解析**：新增 `DirectApiParseEngine`（`parse_engine_web.dart` + 纯 Dart `direct_plan.dart`）调用同源 `POST /api/direct`，请求带同源 Cookie 并兼容读取旧 `toolbox:resolver` 里的 Token，响应 `DirectResult` 映射为现有 `MediaPlan`；错误码、超时、取消语义与 Android 一致。不加载本地 Dart 解析器、不引入 WebView 或本地 JS 解析引擎。
+- **Web 持久化**：`WebAppFiles` 提供虚拟 `/app/...` 路径，实现 `AppFiles` / `BinaryAppFiles` / `DownloadStorage` / `MultiFilePicker` / `SharedFileSource`；优先 OPFS，浏览器不支持或无权限时回退 IndexedDB，再回退会话内存。设置、书签、回收站、JSON 草稿、主题状态 / `.tooltheme` / 字体背景资源、任务与解析历史都走同一虚拟文件层；主题字体与二进制继续存文件而不塞进 SQLite。首版不引入 `sqflite_common_ffi_web`，`LocalDatabase` 在 Web 继续返回 null，解析 / 下载历史使用现有 JSON sink（`parse-history.json` / `media-history.json`）。
+- **旧 Web 数据迁移**：首次启动读取旧 localStorage 键 `json-toolbox:bookmarks`、`json-toolbox:bookmark-sort-mode`、`json-toolbox:bookmark-trash`、`json-toolbox:draft`、`json-toolbox:theme`，把旧 `addDate` / `lastModified` 转换为 Flutter 的 `createdAt` / `updatedAt` 并写入对应虚拟文件；目标文件已存在或旧数据损坏时跳过，旧键保留，迁移标记为 `chengyu:legacy-migration-v1`。
+- **Web 下载**：新增 `BrowserDownloader` 能力。Web 上隐藏后台下载任务入口，点击「开始下载」直接由浏览器处理：有 `fetchUrl` 且大小不超过 64 MB 的资源 fetch 成 Blob 后 `<a download>` 保存；已知 / 实际超过 64 MB 或只有 `url` 的资源新标签打开（`rel=noreferrer noopener`）；抖音 play 地址没有 CORS 时先请求同源 `/api/edge-redirect` 跟一次 302；多张可跨域图片支持打包 ZIP；结果卡标注「将打开链接」与不可保存原因，并在保存中禁用按钮。设置页隐藏下载并发 / 下载目录并说明直接保存；不提供后台下载、暂停续传、合流 / 抽轨、通知或文件夹选择。
+- **Web 账号与同步**：新增 `CookieSyncApi` 使用同源 `fetch` + `credentials: include`、`client: 'web'`，不把 Token 写入 localStorage / OPFS；`SyncApi` 增加 `supported` / `cookieSession` / `defaultBaseUrl` / `restoreSession`，`AccountStore` 支持 Cookie 会话恢复与跳过保险库持久化，登录框在 Cookie 平台隐藏服务地址；同源注册 / 登录仍由服务端设置 HttpOnly `toolbox_sid`。平台 Cookie 与第三方密钥仍只存原生保险库，Web 隐藏相关录入并禁用 Cookie 同步。
+- **依赖**：把原本作为传递依赖的 `web`（`package:web` + `dart:js_interop`）列为直接依赖，用于浏览器 fetch / OPFS / IndexedDB / Blob / 文件选择 / localStorage 绑定；纯 Dart 绑定，APK 不打包且无新增体积。没有新增 WebView、UI 组件库或本地 JS 引擎。
+- **PWA 与部署**：Flutter 3.50 生成的 `flutter_service_worker.js` 已变为注销桩，因此提供自定义 `web/sw.js`（应用壳预缓存、入口网络优先、静态资源 stale-while-revalidate、清理旧缓存）与自定义 `web/flutter_bootstrap.js`（不注册 Flutter 旧 SW），沿用旧 Web 的 `/sw.js` 路径实现平滑接管；`web/_worker.js` 继续负责同源 `/api/*` 转发与 `/api/edge-redirect`；`web/manifest.json` 补齐 id / scope / lang；构建使用 `--no-web-resources-cdn` 将 CanvasKit 放在本地以支持离线，并同步生成体积报告。`.github/workflows/deploy-web.yml` 切换为构建 Flutter Web 并部署到原 Cloudflare Pages 项目 `my-toolbox`（域名不变），保留同源 Cookie 与旧数据迁移。
+- **兼容保留**：Pages / Render 线上地址与项目名、`toolbox_sid` Cookie、旧 Web localStorage 键、Android / iOS 包名与签名、`toolbox.db`、保险库、旧默认目录迁移、`.tooltheme`、旧 `toolbox-theme` 读取、APK 交付命名与备份分支不变。
+- **后续收口**：浏览器与真机验收通过后删除旧 Vue Web、旧 Web 专用 TS 共享包与旧发布配置，把解析后端迁出为独立仓库 / 部署，只保留 Flutter 客户端与必要的同源 Web 部署配置；届时再评估是否接入 `sqflite_common_ffi_web`。
+
+**后果**：Web 与 Android 共用同一套 Flutter 业务与界面，仅能力层保留平台实现；旧线上用户在原域名升级后可保留登录态并迁移书签、草稿与主题模式。Web 暂不支持的下载任务队列、合流 / 抽轨、后台通知、平台 Cookie 保险库与本地 SQLite 均有明确降级；Flutter 引擎（CanvasKit 本地 wasm + JS）使首屏 gzip 高于此前 2 MB 观察线，需在 CI 体积报告中持续观察并按需优化，但不再靠引入第二套前端规避。

@@ -51,13 +51,13 @@ DownloadService.kt / VaultStore.kt
 
 ### 3.1 谁在哪里跑
 
-| 平台    | 引擎                     | 方式                                                              |
-| ------- | ------------------------ | ----------------------------------------------------------------- |
-| Android | 本地 Dart 解析器         | `lib/capabilities/parse/src/`，随 APK 编译                        |
-| iOS     | 计划：同一份 Dart 解析器 | Phase 6 直接复用，不需要 JS 桥                                    |
-| Web     | 计划：`/api/direct`      | 平台接口无 CORS，走同源代理，不加载本地解析器；当前为「不支持」桩 |
+| 平台    | 引擎                     | 方式                                                                                     |
+| ------- | ------------------------ | ---------------------------------------------------------------------------------------- |
+| Android | 本地 Dart 解析器         | `lib/capabilities/parse/src/`，随 APK 编译                                               |
+| iOS     | 计划：同一份 Dart 解析器 | Phase 6 直接复用，不需要 JS 桥                                                           |
+| Web     | 同源 `/api/direct`       | 平台接口无 CORS，`DirectApiParseEngine` 调同源代理并映射为 `MediaPlan`；不加载本地解析器 |
 
-> 平台分享页 / 接口大多不返回 `Access-Control-Allow-Origin`，浏览器直连不可靠。Android / iOS 用本地 Dart 解析器；Web 端计划用 HTTP 客户端调用同源 `/api/direct`（Phase 7），当前 `ParseEngine` 是「不支持」桩。
+> 平台分享页 / 接口大多不返回 `Access-Control-Allow-Origin`，浏览器直连不可靠。Android / iOS 用本地 Dart 解析器；Web 端用 HTTP 客户端调用同源 `/api/direct`，请求带同源 Cookie 并兼容旧 `toolbox:resolver` 的 Token；`direct_plan.dart` 把 `DirectResult` 映射成现有 `MediaPlan`，错误码 / 超时 / 取消语义与设备版一致。
 
 Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B 站 / 百度 / 微博）解析语义的 Dart 移植，纯解析代码位于 `lib/capabilities/parse/src/`：
 
@@ -75,6 +75,8 @@ Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B
 2. 用 `ParseTransport` 发请求：设备上是 `IoParseTransport`（`dart:io HttpClient`，单响应上限 8 MB），测试与自检可注入假传输
 3. 校验文件名模板，调用 `parseInput` 选择平台解析器，再用 `toMediaPlan` 生成 `MediaPlan`
 4. 成功后把 `ParseHost` 的内存状态（如抖音 `ttwid`、B 站 `buvid`）写回 `ParseStateStore`
+
+Web 端另有 `parse_engine_web.dart` / `direct_plan.dart`：不走 `ParseHost`，只调用同源 `/api/direct` 并把返回的直链结果映射为 `MediaPlan`（`format` 为 `progressive` / `image` / `live`，`requiresMerge` 为 false）；不加载本地 Dart 解析器，也不引入 WebView 或本地 JS 引擎。
 
 `ParseHost` 实现 `MediaHost`：
 
@@ -117,6 +119,8 @@ Dart 解析器是 `apps/services/media-resolver` 五平台（抖音 / 快手 / B
 10. 点按结果卡封面缩略图打开放大预览弹窗，并可从弹窗直接下载封面；长按图文图片打开放大预览弹窗，不改变图片勾选状态
 
 解析历史与下载历史存入本地 SQLite：`<support>/toolbox.db` 的 `parse_history` / `media_history` 表，按时间倒序每页 50 条，列表底部「加载更多」；首次建库导入旧版 `parse-history.json` / `media-history.json`，旧 JSON 保留作备份但不再重复导入；数据库打开失败或 Web（无 SQLite 能力）退回原 JSON sink。任务落盘仍用 `tasks.json`。
+
+Web 没有真实应用目录：`WebAppFiles` 把 `/app/...` 映射到 OPFS（不可用时 IndexedDB，再不行会话内存），承载设置、书签 / 回收站、JSON 草稿、主题包与资源、任务与历史；旧 Web localStorage 的 `json-toolbox:*` 在首次启动时只读迁移（旧键保留）。Web 媒体下载不进入任务队列，由 `BrowserDownloader` 直接 fetch 成 Blob 保存（≤64 MB）或新标签打开（大文件 / 只有开放地址 / 跨域受限），结果卡隐藏任务入口并说明降级；设置页隐藏后台并发与下载目录。
 
 ## 4. 状态管理
 
@@ -214,7 +218,9 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   downloads/.tbx-<taskId>/ # Android 回退模式下的下载产物与 .part / .part.json 检查点（旧版为 downloads/<taskId>/，启动时兼容清理）
 ```
 
-下载存储走平台中立的 `DownloadStorage`（见 `capabilities.md` 第 6 节）。共享层只传相对文件夹名并调用 `prepareWorkspace` / `publish` / `cleanupTaskWork` / `cleanupOrphans` / `displayPath`，不拼接 `Download/...` 路径；Android 实现是公共 Download 直写 + `MediaStore` 回退，iOS 计划是 App Documents（「文件」App）。
+下载存储走平台中立的 `DownloadStorage`（见 `capabilities.md` 第 6 节）。共享层只传相对文件夹名并调用 `prepareWorkspace` / `publish` / `cleanupTaskWork` / `cleanupOrphans` / `displayPath`，不拼接 `Download/...` 路径；Android 实现是公共 Download 直写 + `MediaStore` 回退，iOS 计划是 App Documents（「文件」App），Web 的 `DownloadStorage` 为兼容空实现、媒体由 `BrowserDownloader` 直接保存。
+
+Web PWA 资源放在 `web/`：`index.html` 注册 `sw.js`（应用壳预缓存 / 入口网络优先 / 静态资源 stale-while-revalidate / 清理旧缓存），`flutter_bootstrap.js` 自定义加载且不注册 Flutter 已废弃的默认 SW，`_worker.js` 负责同源 `/api/*` 与 `/api/edge-redirect`，`_headers` 让入口文件 `no-cache`；构建加 `--no-web-resources-cdn` 把 CanvasKit 放本地以支持离线。
 
 Android 11+（以及已授予旧存储权限的 Android 10）的下载工作目录是所选下载目录里的
 隐藏任务子目录 `<下载目录>/.tbx-<taskId>/`（默认 `<下载目录>` 为 `Download/chengyu/`）：
@@ -268,7 +274,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
   自定义主题在 `<support>/themes/` 按「一个主题一个 `.tooltheme` 文件」保存，导入文件即
   生成/覆盖一个主题；应用状态仍写 `themes.json`（v11，含日间 / 夜间主题绑定与快捷按钮位置，无内嵌 custom 与 overrides）
 - 账号：`AccountStore` 管理登录态与 rev；Token 进保险库；书签整份文档同步，Cookie 同步只对 App 开放
-- 同步请求走 `capabilities/sync` 的 `SyncApi`（Android / iOS 用 `HttpClient` + Bearer；Web 为不支持桩）
+- 同步请求走 `capabilities/sync` 的 `SyncApi`：Android / iOS 用 `HttpClient` + Bearer + 保险库 Token；Web 用 `CookieSyncApi` 调同源接口 + `credentials: include`，会话在 HttpOnly Cookie，`restoreSession` 在启动时确认登录态，不把 Token 存进浏览器
 
 ## 9. 数据契约
 

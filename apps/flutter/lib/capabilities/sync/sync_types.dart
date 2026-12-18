@@ -63,6 +63,18 @@ class SyncFailure implements Exception {
 }
 
 abstract interface class SyncApi {
+  /// 当前平台是否支持账号与同步。
+  bool get supported;
+
+  /// 是否使用同源 HttpOnly Cookie 会话（Web）；原生平台使用 Bearer Token。
+  bool get cookieSession;
+
+  /// 未配置服务地址时的默认地址；Web 为当前站点，原生为空串。
+  String get defaultBaseUrl;
+
+  /// 已登录时恢复会话（Web 通过同源 Cookie 向服务端确认）；不支持或未登录返回 null。
+  Future<SyncUser?> restoreSession({required String baseUrl});
+
   Future<SyncSession> register({
     required String baseUrl,
     required String email,
@@ -130,6 +142,18 @@ class UnsupportedSyncApi implements SyncApi {
 
   SyncFailure get _failure =>
       const SyncFailure(code: 'UNSUPPORTED_PLATFORM', message: '当前平台不支持账号同步');
+
+  @override
+  bool get supported => false;
+
+  @override
+  bool get cookieSession => false;
+
+  @override
+  String get defaultBaseUrl => '';
+
+  @override
+  Future<SyncUser?> restoreSession({required String baseUrl}) async => null;
 
   @override
   Future<SyncSession> register({

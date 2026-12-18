@@ -4,18 +4,18 @@
 
 ## 1. 当前架构
 
-| 入口            | 解析在哪                       | 下载 / 合流            | 状态                   |
-| --------------- | ------------------------------ | ---------------------- | ---------------------- |
-| Flutter Android | 设备本地 Dart 解析器           | Dart 分块下载 + ffmpeg | 现役，Phase 4 基本完成 |
-| Flutter iOS     | 设备本地 Dart 解析器           | 计划 AVFoundation      | Phase 6，未开始        |
-| Flutter Web     | 计划：同源 `/api/direct`       | 浏览器下载             | Phase 7，未开始        |
-| 旧 Web          | 云端 / 本机 Node               | 浏览器下载             | 冻结，只修发版问题     |
-| 本机 / 云端服务 | `apps/services/media-resolver` | Node 分块下载 + ffmpeg | 在线                   |
+| 入口            | 解析在哪                       | 下载 / 合流            | 状态                     |
+| --------------- | ------------------------------ | ---------------------- | ------------------------ |
+| Flutter Android | 设备本地 Dart 解析器           | Dart 分块下载 + ffmpeg | 现役，Phase 4 基本完成   |
+| Flutter iOS     | 设备本地 Dart 解析器           | 计划 AVFoundation      | Phase 6，未开始          |
+| Flutter Web     | 同源 `/api/direct`             | 浏览器保存 / 新标签    | 核心已实现，待浏览器验收 |
+| 旧 Web          | 云端 / 本机 Node               | 浏览器下载             | 冻结，只修发版问题       |
+| 本机 / 云端服务 | `apps/services/media-resolver` | Node 分块下载 + ffmpeg | 在线                     |
 
 - 服务端 / 旧 Web / 云端使用 TypeScript 解析适配器；Flutter Android / iOS 使用同语义的 Dart 解析器，两侧用固定样本保持一致，**不用 WebView / 本地 JS 运行时**。
 - Android 不再有 WebView、本地 HTTP 静态服务或 Node 运行时；旧实现已移除。
 - 服务器只返回 JSON / 直链，不代理媒体字节。
-- 解析服务同时支撑：旧 Web 的 `/api/direct`、Flutter 的 `/api/plan`（可选）、旧 App 的 `/api/resolve`（历史接口）；Flutter Web 的 `/api/direct` 在 Phase 7 接入。
+- 解析服务同时支撑：旧 Web 与 Flutter Web 的 `/api/direct`、Flutter 的 `/api/plan`（可选）、旧 App 的 `/api/resolve`（历史接口）。
 - 契约 `MediaPlan` 是统一下载计划；新增字段（如 `coverFileName`）必须同步 schema、TypeScript 类型、服务端、Dart 模型。
 
 ## 2. 已完成
@@ -52,7 +52,7 @@
 - 本机优先：解析、下载、历史、凭据默认留在设备。
 - 云端只作为可选兜底；原始分享链接离开设备前必须让用户明确同意。
 - 契约优先：字段变更三端一起改，新增可选字段不破坏旧客户端。
-- 旧 Web 冻结；Flutter 是唯一在演进的前端。
+- 旧 Web 冻结；Flutter 是唯一在演进的前端，Web 发布工作流已切到 Flutter Web，旧 Vue 待浏览器验收后退役。
 
 ## 5. 相关文档
 

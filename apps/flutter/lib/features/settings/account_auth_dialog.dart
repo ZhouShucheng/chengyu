@@ -16,7 +16,9 @@ Future<bool> showAccountAuthDialog(
     title: switchAccount ? '切换登录' : '登录 / 注册',
     subtitle: switchAccount
         ? '登录另一个账号；本机数据保留，云端数据按账号分开。'
-        : '登录后可同步书签与平台 Cookie。',
+        : account.credentialSyncSupported
+        ? '登录后可同步书签与平台 Cookie。'
+        : '登录后可同步书签。',
     body: (_) =>
         _AccountAuthForm(account: account, switchAccount: switchAccount),
   );
@@ -54,7 +56,9 @@ class _AccountAuthFormState extends State<_AccountAuthForm> {
   Future<void> _submit() async {
     if (widget.account.busy) return;
     FocusScope.of(context).unfocus();
-    await widget.account.setBaseUrl(_baseUrl.text);
+    if (!widget.account.cookieSession) {
+      await widget.account.setBaseUrl(_baseUrl.text);
+    }
     final ok = _register
         ? await widget.account.register(
             _email.text,
@@ -94,14 +98,16 @@ class _AccountAuthFormState extends State<_AccountAuthForm> {
                     : (index) => setState(() => _register = index == 1),
               ),
               SizedBox(height: t.metrics.md),
-              Text('服务地址', style: t.type.label),
-              SizedBox(height: t.metrics.xs),
-              PixelTextField(
-                controller: _baseUrl,
-                hint: 'https://your-resolver.example.com',
-                keyboardType: TextInputType.url,
-              ),
-              SizedBox(height: t.metrics.sm),
+              if (!account.cookieSession) ...[
+                Text('服务地址', style: t.type.label),
+                SizedBox(height: t.metrics.xs),
+                PixelTextField(
+                  controller: _baseUrl,
+                  hint: 'https://your-resolver.example.com',
+                  keyboardType: TextInputType.url,
+                ),
+                SizedBox(height: t.metrics.sm),
+              ],
               Text('邮箱', style: t.type.label),
               SizedBox(height: t.metrics.xs),
               PixelTextField(

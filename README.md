@@ -1,8 +1,8 @@
 # 成屿（chengyu）
 
-自用的单仓项目。现役客户端是 **`apps/flutter`**：一套 Dart 代码覆盖 Android / iOS / Web，Android 优先。解析逻辑在 Flutter 内用 Dart 实现，语义与服务端 `apps/services/media-resolver` 的 TypeScript 适配器保持一致；Android / iOS 在设备本地解析与下载，媒体由设备直连平台 CDN。Flutter Web 计划走同源 `/api/direct`（Phase 7），当前只能预览 UI。
+自用的单仓项目。现役客户端是 **`apps/flutter`**：一套 Dart 代码覆盖 Android / iOS / Web，Android 优先。解析逻辑在 Android / iOS 用 Flutter 内的 Dart 实现，语义与服务端 `apps/services/media-resolver` 的 TypeScript 适配器保持一致；设备本地解析与下载，媒体由设备直连平台 CDN。Flutter Web 复用同一套 Flutter 页面与主题，解析走同源 `/api/direct`，数据存浏览器虚拟文件层（OPFS / IndexedDB）并迁移旧 Web localStorage，下载由浏览器直接保存或新标签打开。
 
-旧的 Vue Web PWA 仍在线（<https://my-toolbox-dm8.pages.dev>），但已冻结，只做直链和 JSON / 书签，只接受发版级修复。旧 Android 客户端源码已移除，备份在 `backup/2026-12-11`。
+旧的 Vue Web PWA 仍在线（<https://my-toolbox-dm8.pages.dev>），但已冻结，只做直链和 JSON / 书签，只接受发版级修复；Web 发布工作流已切换为 Flutter Web 构建同一 Pages 项目，旧 Vue 代码等浏览器验收后退役。旧 Android 客户端源码已移除，备份在 `backup/2026-12-11`。
 
 ## 目录
 
@@ -31,7 +31,7 @@ flutter pub get
 flutter run -d web-server --web-port 5199
 ```
 
-Flutter Web 的解析（同源 `/api/direct`）计划在 Phase 7 接入，当前解析会返回「不支持」。旧 Web 开发服务器用 `pnpm dev:web`（5173）。
+Flutter Web 解析走同源 `/api/direct`，本地 `flutter run -d web-server` 没有同源代理时只适合预览界面；完整 Web 预览 / 部署由 Cloudflare Pages Worker 代理 `/api/*` 与 `/api/edge-redirect`。旧 Web 开发服务器用 `pnpm dev:web`（5173）。
 
 ## 文档入口
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../capabilities/download/browser_download.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/parse/self_test.dart';
 import '../../core/home/home_edit_method.dart';
@@ -31,6 +32,7 @@ class SettingsPage extends StatefulWidget {
     this.files,
     this.storage,
     this.motionPresets,
+    this.browserDownloader,
     this.active = true,
   });
 
@@ -41,6 +43,7 @@ class SettingsPage extends StatefulWidget {
   final AppFiles? files;
   final DownloadStorage? storage;
   final MotionPresetStore? motionPresets;
+  final BrowserDownloader? browserDownloader;
 
   /// 设置页是否是当前底部标签；切回来时把强调图标重置到第一行。
   final bool active;
@@ -53,6 +56,7 @@ class _SettingsPageState extends State<SettingsPage> {
   final GlobalKey _downloadActionsKey = GlobalKey();
   late final AppFiles _files;
   late final DownloadStorage _storage;
+  late final BrowserDownloader _browserDownloader;
   late final MotionPresetStore _motionPresets;
   late final bool _ownsMotionPresets;
   bool _testing = false;
@@ -68,6 +72,7 @@ class _SettingsPageState extends State<SettingsPage> {
         (_files is DownloadStorage
             ? _files as DownloadStorage
             : createDownloadStorage());
+    _browserDownloader = widget.browserDownloader ?? createBrowserDownloader();
     _ownsMotionPresets = widget.motionPresets == null;
     _motionPresets = widget.motionPresets ?? MotionPresetStore(files: _files);
     if (_ownsMotionPresets) unawaited(_motionPresets.init());
@@ -340,6 +345,25 @@ class _SettingsPageState extends State<SettingsPage> {
           ListenableBuilder(
             listenable: widget.settings,
             builder: (context, _) {
+              if (_browserDownloader.supported) {
+                return PixelPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Transform.translate(
+                        offset: Offset(-titleShift, 0),
+                        child: PixelSectionTitle(
+                          icon: t.icons.download,
+                          text: '下载',
+                          accent: _accented == 4,
+                        ),
+                      ),
+                      SizedBox(height: t.metrics.md),
+                      Text('当前平台直接保存文件；大文件会打开链接。', style: t.type.caption),
+                    ],
+                  ),
+                );
+              }
               final concurrency = widget.settings.settings.downloadConcurrency;
               final folder = normalizeDownloadFolder(
                 widget.settings.settings.downloadFolder,
@@ -457,7 +481,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 SizedBox(height: t.metrics.md),
                 Text(
-                  '三段自检都在设备本地完成，不访问外网：Dart 解析器、固定样本解析链路、ffmpeg 原生执行。',
+                  _browserDownloader.supported
+                      ? '运行解析自检，确认当前平台的解析能力可用。'
+                      : '三段自检都在设备本地完成，不访问外网：Dart 解析器、固定样本解析链路、ffmpeg 原生执行。',
                   style: t.type.caption,
                 ),
                 SizedBox(height: t.metrics.md + 2),

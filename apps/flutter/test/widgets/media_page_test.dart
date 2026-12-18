@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:chengyu_app/capabilities/download/browser_download.dart';
+import 'package:chengyu_app/capabilities/download/download_types.dart';
 import 'package:chengyu_app/capabilities/parse/parse_engine.dart';
 import 'package:chengyu_app/capabilities/vault/vault.dart';
-import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/core/media/failure.dart';
 import 'package:chengyu_app/core/media/plan.dart';
 import 'package:chengyu_app/features/media/media_page.dart';
@@ -60,6 +61,7 @@ void main() {
     WidgetTester tester, {
     required MediaSettingsStore settings,
     required ParseEngine engine,
+    BrowserDownloader? browserDownloader,
     MotionPreset? preset,
     bool reduceMotion = false,
   }) async {
@@ -75,7 +77,11 @@ void main() {
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             home: Scaffold(
-              body: MediaPage(settings: settings, engine: engine),
+              body: MediaPage(
+                settings: settings,
+                engine: engine,
+                browserDownloader: browserDownloader,
+              ),
             ),
           ),
         ),
@@ -151,6 +157,41 @@ void main() {
       findsNothing,
     );
     expect(find.byType(MotionLoop), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    settings.dispose();
+  });
+
+  testWidgets('浏览器模式隐藏下载任务入口并直接保存或打开所选资源', (tester) async {
+    final settings = await buildSettings();
+    final downloader = _FakeBrowserDownloader();
+    await pumpMedia(
+      tester,
+      settings: settings,
+      engine: _CompletedParseEngine(_samplePlan),
+      browserDownloader: downloader,
+    );
+
+    await startParse(tester);
+    await tester.pump();
+    expect(find.byType(MediaResultCard), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is PixelIconButton && widget.label == '下载任务',
+      ),
+      findsNothing,
+    );
+    expect(find.textContaining('将打开链接'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(PixelButton, '开始下载'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(downloader.calls, hasLength(1));
+    expect(downloader.calls.single.fileName, 'sample.mp4');
+    expect(downloader.calls.single.openUrl, 'https://example.com/sample.mp4');
+    expect(downloader.calls.single.fetchUrl, isNull);
+    expect(find.textContaining('已打开 1 个链接'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox());
     settings.dispose();
   });
@@ -241,6 +282,61 @@ class _PendingParseEngine implements ParseEngine {
 
   @override
   Future<void> close() async {}
+}
+
+class _CompletedParseEngine implements ParseEngine {
+  _CompletedParseEngine(this.plan);
+
+  final MediaPlan plan;
+
+  @override
+  Future<MediaPlan> resolve(
+    String input, {
+    ParseOptions options = const ParseOptions(),
+    CancelToken? cancel,
+  }) async => plan;
+
+  @override
+  Future<void> close() async {}
+}
+
+class _FakeBrowserDownloader implements BrowserDownloader {
+  final List<({String fileName, String? fetchUrl, String? openUrl, int? size})>
+  calls = [];
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<BrowserSaveOutcome> saveOrOpen({
+    required String fileName,
+    String? fetchUrl,
+    String? openUrl,
+    int? size,
+    DownloadProgress? onProgress,
+    CancelToken? cancel,
+  }) async {
+    calls.add((
+      fileName: fileName,
+      fetchUrl: fetchUrl,
+      openUrl: openUrl,
+      size: size,
+    ));
+    return fetchUrl == null
+        ? BrowserSaveOutcome.opened
+        : BrowserSaveOutcome.saved;
+  }
+
+  @override
+  Future<void> saveZip({
+    required String fileName,
+    required List<BrowserZipItem> items,
+    void Function(int done, int total)? onProgress,
+    CancelToken? cancel,
+  }) async {}
+
+  @override
+  Future<void> openUrl(String url) async {}
 }
 
 class _FakeVault implements CredentialVault {

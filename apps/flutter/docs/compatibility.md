@@ -2,7 +2,7 @@
 
 记录当前运行环境、已验证项与仍然存在的风险；阶段与验收见 `plan.md`，能力是否可用以 `capabilities.md` 为准。
 
-当前：Phase 4 基本完成；Android 解析器已改为 Dart（`lib/capabilities/parse/src/`），设置页自检三段（Dart 解析器 / 固定样本解析链路 / ffmpeg）已实现；golden 10 张。
+当前：Phase 4 基本完成，Phase 7 Web 核心能力已实现（待浏览器 / 设备实测与旧 Web 退役收口）；Android 解析器已改为 Dart（`lib/capabilities/parse/src/`），设置页自检三段（Dart 解析器 / 固定样本解析链路 / ffmpeg）已实现；golden 19 张。
 
 ## 环境
 
@@ -32,16 +32,17 @@
 ### 3. 工具链
 
 - `flutter analyze`：0 issue
-- `flutter build web`：通过（共享层护栏，确保没有混入 `dart:io`）
+- `flutter build web --release --no-web-resources-cdn`：通过（共享层护栏确保没有混入 `dart:io`；本地携带 CanvasKit，PWA 可离线打开应用壳）
+- Flutter Web 能力层：`WebAppFiles`（OPFS → IndexedDB → 内存虚拟文件，含旧 Web localStorage 迁移）、`DirectApiParseEngine`（同源 `/api/direct`）、`BrowserDownloader`（Blob / 新标签 / 抖音 edge-redirect / 图片 ZIP）、`CookieSyncApi`（同源 Cookie）与自定义 `sw.js` / `flutter_bootstrap.js` 已落地，单测与 widget 测试覆盖映射、迁移与降级 UI
 - 本机 `flutter run -d web-server` 可作为唯一预览方式
 
 ## 关键修正：Web 不做本地解析
 
 浏览器直连平台分享页 / 接口会被 CORS 拦掉（多数平台不返回 `Access-Control-Allow-Origin`），因此需要同源 `/api/direct` 代理。
 
-- Web 的 `ParseEngine` 计划是 **HTTP 客户端**，调同源 `/api/direct`；当前仍是「不支持」桩，Phase 7 接入
+- Web 的 `ParseEngine` 是 HTTP 客户端，调同源 `/api/direct`（`DirectApiParseEngine` + `direct_plan.dart` 映射为 `MediaPlan`），请求带同源 Cookie 并兼容旧 `toolbox:resolver` Token
 - Android / iOS 使用本地 Dart 解析器，共用 `lib/capabilities/parse/` 的同一份实现
-- Web 不加载本地 Dart 解析器，也不引入浏览器 JS 脚本
+- Web 不加载本地 Dart 解析器，也不引入浏览器 JS 解析脚本；旧 Web 的 `sw.js` 路径由新 PWA (`web/sw.js`) 接管
 
 ## 视觉验证
 
@@ -62,12 +63,14 @@ headless Chromium 在本机跑 Flutter Web 会反复丢 WebGL 上下文（`CONTE
 
 ## 仍未验证
 
-| 项                   | 为什么没验                                             | 计划           |
-| -------------------- | ------------------------------------------------------ | -------------- |
-| 五平台真实链接回归   | 常规测试只用固定样本，不访问真实平台                   | 发版前真机回归 |
-| ffmpeg 合流 / 抽轨   | 已实现（nativeLibraryDir 执行），设置页自检可验证      | 真机回归       |
-| iOS / Web 解析       | Phase 6 复用 Dart 解析器；Phase 7 Web 走 `/api/direct` | Phase 6 / 7    |
-| Android 原生存储流程 | FUSE 直写 / SAF 选择器 / Android 10 权限依赖真机       | 真机回归       |
+| 项                     | 为什么没验                                                                                              | 计划           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- | -------------- |
+| 五平台真实链接回归     | 常规测试只用固定样本，不访问真实平台                                                                    | 发版前真机回归 |
+| ffmpeg 合流 / 抽轨     | 已实现（nativeLibraryDir 执行），设置页自检可验证                                                       | 真机回归       |
+| iOS 解析               | Phase 6 复用 Dart 解析器                                                                                | Phase 6        |
+| Web 真实浏览器验收     | `/api/direct`、下载、离线 PWA、持久化、账号 Cookie、旧 localStorage 迁移尚未在 Chrome / Safari 真机实测 | 上线前实测     |
+| 旧 Web 退役 / 后端拆分 | 旧 Vue 与 TS 共享包暂留；解析后端拆分与仓库收口待验收后执行                                             | 后续阶段       |
+| Android 原生存储流程   | FUSE 直写 / SAF 选择器 / Android 10 权限依赖真机                                                        | 真机回归       |
 
 ## 已知约束
 
@@ -75,7 +78,10 @@ headless Chromium 在本机跑 Flutter Web 会反复丢 WebGL 上下文（`CONTE
 2. 官方 Flutter 没有 linux-arm64 安装包；本机是用 git tag + 局部 fetch 装的，升级时重复同一流程。
 3. Android 最低支持 **API 29（Android 10）**；更老的系统不安装。Android 11+ 通过 FUSE 直写所选公共下载目录（默认 `Download/chengyu/`）里的 `.tbx-<taskId>/` 再改名；Android 10 首次下载时申请旧存储权限，不可直写时回退 `MediaStore` 复制。
 4. 不用 WebView，也不引入本地 JS 引擎；客户端解析逻辑保持在 Dart 中。
-5. 微博公开接口只提供官方媒体源：视频 MP4 可能已烧录「微博视频号」水印，客户端直接下载官方源、不做裁剪或像素去水印；图文取官方最大可用原图。
+5. 浏览器存储（OPFS / IndexedDB）可能被用户清理或系统回收，Web 数据必须保留导入 / 导出备份；Web 暂不引入 `sqflite_common_ffi_web`，历史继续 JSON sink。
+6. Web 构建本地携带 CanvasKit，Flutter 引擎基线使首屏 gzip 高于此前 2 MB 观察线；CI 报告体积并在改动时说明原因。
+7. 旧 Vue Web 仍冻结保留在仓库中，尚未删除；旧 localStorage 键、`toolbox_sid` Cookie、Pages / Render 线上地址与项目名保持兼容。
+8. 微博公开接口只提供官方媒体源：视频 MP4 可能已烧录「微博视频号」水印，客户端直接下载官方源、不做裁剪或像素去水印；图文取官方最大可用原图。
 
 ## 对计划的影响（已落实）
 

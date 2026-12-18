@@ -80,6 +80,63 @@ void main() {
     expect(env.bookmarks.root.children, hasLength(1));
   });
 
+  test('Cookie 会话平台的登录不落盘 Token，重启时从服务端恢复会话', () async {
+    final files = _MemoryFiles();
+    final vault = _FakeVault(supported: false);
+    final settings = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(files),
+      vault: vault,
+    );
+    await settings.init();
+    final bookmarks = BookmarkStore(
+      sink: _MemoryBookmarkSink(),
+      trashSink: _MemoryTrashSink(),
+    );
+    await bookmarks.init();
+    final api = _CookieFakeSync();
+    final account = AccountStore(
+      files: files,
+      vault: vault,
+      api: api,
+      bookmarks: bookmarks,
+      settings: settings,
+    );
+    await account.init();
+    expect(account.supported, isTrue);
+    expect(account.cookieSession, isTrue);
+    expect(account.credentialSyncSupported, isFalse);
+    expect(account.baseUrl, 'https://web.example.com');
+
+    expect(await account.login('a@example.com', 'password'), isTrue);
+    expect(account.signedIn, isTrue);
+    expect(vault.values.containsKey(AccountStore.tokenKey), isFalse);
+
+    final restored = AccountStore(
+      files: files,
+      vault: vault,
+      api: _CookieFakeSync()
+        ..restoredUser = const SyncUser(
+          id: 'u1',
+          email: 'a@example.com',
+          name: '云端用户',
+          scope: 'web',
+        ),
+      bookmarks: bookmarks,
+      settings: settings,
+    );
+    await restored.init();
+    expect(restored.signedIn, isTrue);
+    expect(restored.email, 'a@example.com');
+    expect(restored.name, '云端用户');
+
+    await restored.logout();
+    expect(restored.signedIn, isFalse);
+    expect(await restored.uploadCredentials(), isFalse);
+    expect(await restored.pullCredentials(), isFalse);
+    account.dispose();
+    restored.dispose();
+  });
+
   test('账号资料与密码修改更新本地状态', () async {
     final env = await _env();
     await env.account.login('a@example.com', 'password');
@@ -167,6 +224,18 @@ class _FakeSync implements SyncApi {
   int remoteRev = 0;
   Object? remoteData;
   Map<String, String> remoteCredentials = {};
+
+  @override
+  bool get supported => true;
+
+  @override
+  bool get cookieSession => false;
+
+  @override
+  String get defaultBaseUrl => '';
+
+  @override
+  Future<SyncUser?> restoreSession({required String baseUrl}) async => null;
 
   @override
   Future<SyncSession> login({
@@ -274,11 +343,35 @@ class _FakeSync implements SyncApi {
   }
 }
 
-class _FakeVault implements CredentialVault {
-  final Map<String, String> values = {};
+class _CookieFakeSync extends _FakeSync {
+  SyncUser? restoredUser;
 
   @override
-  bool get supported => true;
+  bool get cookieSession => true;
+
+  @override
+  String get defaultBaseUrl => 'https://web.example.com';
+
+  @override
+  Future<SyncUser?> restoreSession({required String baseUrl}) async =>
+      restoredUser;
+
+  @override
+  Future<SyncSession> login({
+    required String baseUrl,
+    required String email,
+    required String password,
+  }) async => SyncSession(
+    user: SyncUser(id: 'u1', email: email, scope: 'web'),
+  );
+}
+
+class _FakeVault implements CredentialVault {
+  _FakeVault({this.supported = true});
+
+  final Map<String, String> values = {};
+  @override
+  final bool supported;
 
   @override
   Future<Map<String, String>> loadAll() async => Map.of(values);

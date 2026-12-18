@@ -19,7 +19,7 @@ pnpm install
 pnpm start:api
 ```
 
-启动后会打印 Token，并写入 `apps/services/data/token.txt`。旧 Web 的「视频直链 → 设置」里填入地址 `http://127.0.0.1:8787` 和这个 Token；Flutter Android / iOS 在设备本地跑 Dart 解析器，不调用这个服务；Flutter Web 的同源 `/api/direct` 计划 Phase 7 接入。
+启动后会打印 Token，并写入 `apps/services/data/token.txt`。旧 Web 的「视频直链 → 设置」里填入地址 `http://127.0.0.1:8787` 和这个 Token；Flutter Android / iOS 在设备本地跑 Dart 解析器，不调用这个服务；Flutter Web 通过同源 `/api/direct` 代理访问这个服务（线上由 Cloudflare Pages Worker 转发）。
 
 常用命令（在仓库根）：
 

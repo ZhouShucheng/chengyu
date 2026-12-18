@@ -54,6 +54,31 @@ void main() {
     expect(find.text('封面预览'), findsNothing);
   });
 
+  testWidgets('浏览器直存模式提示只能打开的资源，并在保存时禁用按钮', (tester) async {
+    await pumpCard(
+      tester,
+      MediaResultCard(
+        plan: _videoPlan,
+        audioExtraction: false,
+        selected: const {0},
+        coverSelected: false,
+        submitted: false,
+        browserDownloads: true,
+        busy: true,
+        onToggle: (_, _) {},
+        onCoverChanged: (_) {},
+        onSelectAllImages: (_, _) {},
+        onToggleAll: (_) {},
+        onDownload: () {},
+        onOpenTasks: () {},
+        onDownloadCover: (_) {},
+      ),
+    );
+
+    expect(find.textContaining('将打开链接'), findsNWidgets(3));
+    expect(find.text('保存中…'), findsOneWidget);
+  });
+
   testWidgets('长按图文图片打开预览弹窗且不切换勾选', (tester) async {
     var toggles = 0;
     await pumpCard(
