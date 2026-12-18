@@ -73,7 +73,7 @@ headless Chromium 在本机跑 Flutter Web 会反复丢 WebGL 上下文（`CONTE
 
 1. Dart 客户端解析器与 TypeScript 服务端解析器是两份实现：平台改版、错误文案或命名规则变更需要同步两侧，并分别通过固定样本测试。
 2. 官方 Flutter 没有 linux-arm64 安装包；本机是用 git tag + 局部 fetch 装的，升级时重复同一流程。
-3. Android 最低支持 **API 29（Android 10）**；更老的系统不安装。Android 11+ 通过 FUSE 直写所选公共下载目录（默认 `Download/工具箱/`）里的 `.tbx-<taskId>/` 再改名；Android 10 首次下载时申请旧存储权限，不可直写时回退 `MediaStore` 复制。
+3. Android 最低支持 **API 29（Android 10）**；更老的系统不安装。Android 11+ 通过 FUSE 直写所选公共下载目录（默认 `Download/chengyu/`）里的 `.tbx-<taskId>/` 再改名；Android 10 首次下载时申请旧存储权限，不可直写时回退 `MediaStore` 复制。
 4. 不用 WebView，也不引入本地 JS 引擎；客户端解析逻辑保持在 Dart 中。
 5. 微博公开接口只提供官方媒体源：视频 MP4 可能已烧录「微博视频号」水印，客户端直接下载官方源、不做裁剪或像素去水印；图文取官方最大可用原图。
 

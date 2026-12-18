@@ -38,7 +38,7 @@ class MediaSettings {
   /// 同时执行的下载任务数（1–4）；默认 2。
   final int downloadConcurrency;
 
-  /// 媒体下载目录（存储内的相对文件夹名）；默认 `工具箱`。
+  /// 媒体下载目录（存储内的相对文件夹名）；默认 `chengyu`。
   final String downloadFolder;
 
   bool get hasCustomTemplates =>
@@ -87,6 +87,9 @@ class MediaSettings {
   };
 
   factory MediaSettings.fromJson(Map<String, dynamic> json) {
+    final savedFolder = json['downloadFolder'] is String
+        ? normalizeDownloadFolder(json['downloadFolder'] as String)
+        : defaultDownloadFolder;
     return MediaSettings(
       maxHeight: (json['maxHeight'] as num?)?.toInt(),
       videoTemplate: '${json['videoTemplate'] ?? ''}',
@@ -96,9 +99,10 @@ class MediaSettings {
       thirdPartyUrl: '${json['thirdPartyUrl'] ?? ''}',
       downloadConcurrency: ((json['downloadConcurrency'] as num?)?.toInt() ?? 2)
           .clamp(1, 4),
-      downloadFolder: json['downloadFolder'] is String
-          ? normalizeDownloadFolder(json['downloadFolder'] as String)
-          : defaultDownloadFolder,
+      // 重命名前的默认目录静默迁到新默认；用户自定义目录保持不变。
+      downloadFolder: savedFolder == legacyDefaultDownloadFolder
+          ? defaultDownloadFolder
+          : savedFolder,
     );
   }
 

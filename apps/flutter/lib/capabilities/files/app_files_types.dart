@@ -1,5 +1,8 @@
 /// 媒体下载的默认目录（存储内的相对文件夹名）。
-const String defaultDownloadFolder = '工具箱';
+const String defaultDownloadFolder = 'chengyu';
+
+/// 旧版本默认下载目录；仅用于设置迁移与旧临时目录兼容清理。
+const String legacyDefaultDownloadFolder = '工具箱';
 
 /// 规范化存储内相对文件夹路径：去掉空段 / `.`，拒绝 `..` 并回退默认目录。
 String normalizeDownloadFolder(String raw) {
@@ -20,14 +23,14 @@ String taskWorkDirName(String taskId) => '.tbx-$taskId';
 /// 平台中立的下载存储：准备任务工作区、发布成品、清理临时目录，并按平台
 /// 习惯展示下载路径。
 ///
-/// `folder` 是存储内的相对文件夹名（空串表示存储根，默认 `工具箱`），由
+/// `folder` 是存储内的相对文件夹名（空串表示存储根，默认 `chengyu`），由
 /// [normalizeDownloadFolder] 规范化；共享层不假设它位于某个系统公共目录。
 abstract interface class DownloadStorage {
   /// 是否支持让用户选择不同的下载文件夹。
   bool get supportsFolderPicker;
 
-  /// 给用户看的目录路径，如 Android 的 `Download/工具箱/` 或 iOS 的
-  /// `「文件」App/工具箱/`。
+  /// 给用户看的目录路径，如 Android 的 `Download/chengyu/` 或 iOS 的
+  /// `「文件」App/chengyu/`。
   String displayPath(String folder);
 
   /// 调起系统文件夹选择器；返回相对文件夹名（`''` 表示根），取消或不支持返回 null。

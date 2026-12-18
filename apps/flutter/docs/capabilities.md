@@ -2,7 +2,7 @@
 
 一份 UI 代码，但**不是一份能力**。差异全部收敛到 `lib/capabilities/`，`features` 只调接口。
 
-**Android 最低 API 29（Android 10）**：Android 11+ 直接写所选公共下载目录（默认 `Download/工具箱/`）里的隐藏任务子目录 `.tbx-<taskId>/`（FUSE），完成时改名到下载目录；Android 10 首次下载时申请旧存储权限，不可直写时回退 `MediaStore` 复制；下载目录可用系统文件夹选择器改为 Download 内的其他文件夹；通知渠道（26+）天然存在。
+**Android 最低 API 29（Android 10）**：Android 11+ 直接写所选公共下载目录（默认 `Download/chengyu/`）里的隐藏任务子目录 `.tbx-<taskId>/`（FUSE），完成时改名到下载目录；Android 10 首次下载时申请旧存储权限，不可直写时回退 `MediaStore` 复制；下载目录可用系统文件夹选择器改为 Download 内的其他文件夹；通知渠道（26+）天然存在。
 
 媒体下载存储通过平台中立的 `DownloadStorage` 接入：Android 使用公共 Download 直写 / `MediaStore` 回退，iOS 计划使用 App Documents（可暴露到「文件」App），Web 不支持应用内下载。共享层只保存相对文件夹名，不拼接 `Download/...` 路径或写 Android 文案。
 
@@ -166,7 +166,7 @@ abstract interface class ParseStateStore {
 
 `CoverProbe` 在解析完成后异步读封面开头 64 KB：总大小来自 `Content-Range` / `Content-Length`，宽高从 JPEG / PNG / GIF / WebP 文件头解析；失败返回 null，界面只显示已有字段。Web 端图片没有 CORS，使用 stub 不探测。
 
-`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与通用 `createZip`。可选能力 `MultiFilePicker` 让系统文件选择器一次返回多个文件，`SharedFileSource` 消费其他 App 分享进来的 HTML 文件（Android 由 `MainActivity` 接收 `SEND` / `SEND_MULTIPLE`，按次消费不落盘）；两者都返回带文件名与读取错误的 `PickedFile`，不支持时分别退回 `pickFile` / 空列表。`LocalDatabase` 是本地 SQLite 能力：Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/toolbox.db`，功能层只写 SQL 并自行用 `PRAGMA user_version` 做迁移；Web 工厂返回 null，解析 / 下载历史退回 JSON sink，设置 / 主题 / 书签 / 账号 / 未完成任务仍用 JSON 文件。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `工具箱`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。可选的 `FolderDownloadStorage.publishFolder` 把多个成品放进 `<folder>/<同名文件夹>/`（Android 直写移动，失败或私有工作区时由 `saveFolderToDownloads` 走 MediaStore 回退），不支持的能力层可退回逐个 `publish`。Web 没有应用目录，`prepareWorkspace` 返回 null。
+`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与通用 `createZip`。可选能力 `MultiFilePicker` 让系统文件选择器一次返回多个文件，`SharedFileSource` 消费其他 App 分享进来的 HTML 文件（Android 由 `MainActivity` 接收 `SEND` / `SEND_MULTIPLE`，按次消费不落盘）；两者都返回带文件名与读取错误的 `PickedFile`，不支持时分别退回 `pickFile` / 空列表。`LocalDatabase` 是本地 SQLite 能力：Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/toolbox.db`，功能层只写 SQL 并自行用 `PRAGMA user_version` 做迁移；Web 工厂返回 null，解析 / 下载历史退回 JSON sink，设置 / 主题 / 书签 / 账号 / 未完成任务仍用 JSON 文件。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `chengyu`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。可选的 `FolderDownloadStorage.publishFolder` 把多个成品放进 `<folder>/<同名文件夹>/`（Android 直写移动，失败或私有工作区时由 `saveFolderToDownloads` 走 MediaStore 回退），不支持的能力层可退回逐个 `publish`。Web 没有应用目录，`prepareWorkspace` 返回 null。
 
 ## 3. 降级规则
 
@@ -212,9 +212,9 @@ if (!capabilities.downloader.background) {
 
 | 行为                         | Android（已实现）                                                                                                                                                               | iOS（计划）                                                                       | Web（当前桩）                       |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------- |
-| 存储根                       | 公共 `Download/`；默认文件夹 `工具箱`                                                                                                                                           | App Documents（通过「文件」App 可见）；默认文件夹 `工具箱`                        | 无应用目录                          |
+| 存储根                       | 公共 `Download/`；默认文件夹 `chengyu`                                                                                                                                          | App Documents（通过「文件」App 可见）；默认文件夹 `chengyu`                       | 无应用目录                          |
 | `supportsFolderPicker`       | `true`                                                                                                                                                                          | `false`（设置页隐藏「选择文件夹」按钮）                                           | `false`                             |
-| `displayPath(folder)`        | 根 `Download/`；默认 `Download/工具箱/`；自定义 `Download/<folder>/`                                                                                                            | 根 `「文件」App/`；默认 `「文件」App/工具箱/`                                     | 根 `/`；文件夹 `<folder>/`          |
+| `displayPath(folder)`        | 根 `Download/`；默认 `Download/chengyu/`；自定义 `Download/<folder>/`                                                                                                           | 根 `「文件」App/`；默认 `「文件」App/chengyu/`                                    | 根 `/`；文件夹 `<folder>/`          |
 | `pickFolder()`               | `toolbox/files.pickDownloadFolder`；只接受 Download 内的 primary 目录，取消返回 null                                                                                            | 返回 null                                                                         | 返回 null                           |
 | `prepareWorkspace(folder)`   | 优先 `Download/<folder>`（Android 11+ FUSE；Android 10 首次申请 `WRITE_EXTERNAL_STORAGE`）；不可直写时回退 `<support>/downloads`                                                | `Documents/<folder>`（空文件夹为 Documents 根）；无权限弹窗                       | 返回 null；任务报 `DOWNLOAD_FAILED` |
 | 任务工作目录                 | `<workspace>/.tbx-<taskId>/`；旧版应用私有 `<support>/downloads/<taskId>/` 仅兼容清理                                                                                           | `<workspace>/.tbx-<taskId>/`                                                      | 无                                  |

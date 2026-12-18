@@ -704,18 +704,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 ## ADR-0046 书签多选与 HTML 分享导入
 
-**背景**：Android 不允许普通应用读取其他浏览器 App 的私有书签数据，也没有统一的系统书签接口；书签页原先只能通过系统文件选择器导入单个浏览器导出的 HTML。每次从不同浏览器导出后都要回到工具箱手动找文件，导入入口也缺少多文件汇总。
+**背景**：Android 不允许普通应用读取其他浏览器 App 的私有书签数据，也没有统一的系统书签接口；书签页原先只能通过系统文件选择器导入单个浏览器导出的 HTML。每次从不同浏览器导出后都要回到成屿手动找文件，导入入口也缺少多文件汇总。
 
 **决定**：
 
 - 在 `toolbox/files` 增加可选能力 `MultiFilePicker.pickFiles` 与 `SharedFileSource.takeSharedFiles`，返回带文件名与读取错误的 `PickedFile`；现有 `pickFile` 保持不变，不支持多选的平台退回单选
 - Android 多选复用 `ACTION_OPEN_DOCUMENT` + `EXTRA_ALLOW_MULTIPLE`，从 `ClipData` / `data` 提取 URI；单批最多 20 个文件、批量合计 16 MB，单文件读取失败或超限只标记该文件失败，不阻断其他文件
-- 工具箱注册为 `text/html` / `application/xhtml+xml` 的 `ACTION_SEND` 与 `ACTION_SEND_MULTIPLE` 分享目标，只接收 `content://` 临时授权 URI，不注册为 HTML 打开方式；`MainActivity` 在冷启动和 `onNewIntent` 时暂存 URI，由 `takeSharedFiles` 消费一次，Flutter 在书签加载完成与 App 回到前台时拉取
+- 成屿注册为 `text/html` / `application/xhtml+xml` 的 `ACTION_SEND` 与 `ACTION_SEND_MULTIPLE` 分享目标，只接收 `content://` 临时授权 URI，不注册为 HTML 打开方式；`MainActivity` 在冷启动和 `onNewIntent` 时暂存 URI，由 `takeSharedFiles` 消费一次，Flutter 在书签加载完成与 App 回到前台时拉取
 - 书签导入新增批量汇总：逐个文件解码并调用 `BookmarkStore.importHtml`，跨文件继续按同名文件夹合并、重复书签跳过，单个失败不影响其他文件；单文件成功沿用原有轻提示，多文件 / 有失败文件时弹「导入结果」列出新增、重复与失败文件名，分享导入始终弹结果（全部失败为「导入失败」）
 - 不新增存储权限，不读取其他 App 私有目录；不引入 WebView / HTML 渲染，导入仍只解析 Netscape HTML 数据
 - 同步更新通道契约、单元 / Widget 测试与文档
 
-**后果**：用户可以一次选择多个浏览器导出的 HTML，或在文件管理器把 HTML 直接分享到工具箱并看到汇总结果；受 Android 沙箱限制，仍然需要浏览器自身支持导出 HTML，不能静默抓取所有浏览器书签。
+**后果**：用户可以一次选择多个浏览器导出的 HTML，或在文件管理器把 HTML 直接分享到成屿并看到汇总结果；受 Android 沙箱限制，仍然需要浏览器自身支持导出 HTML，不能静默抓取所有浏览器书签。
 
 ## ADR-0047 书签「更多」菜单改为锚定浮层
 
@@ -746,3 +746,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 同步更新原生通道契约、Widget 测试与文档
 
 **后果**：安卓系统返回手势可逐级退出书签目录，所有底部标签在根页面都需要连续两次返回才离开应用，减少误触；第二次返回只是切到后台，返回应用时仍停留在原页面和状态。
+
+## ADR-0049 应用显示名改为「成屿」，默认下载目录改为拼音 `chengyu`
+
+**背景**：应用原显示名与仓库代号都是通用的「工具箱」，缺少辨识度，也与开发者的个人名字没有联系；默认下载目录使用中文「工具箱」，与新显示名不一致。
+
+**决定**：
+
+- 对外显示名统一为「成屿」：`MaterialApp.title`、Android launcher / 分享目标 `android:label`、iOS `CFBundleDisplayName`、Web `<title>` / `apple-mobile-web-app-title` / PWA manifest 的 `name` 与 `short_name`，以及主题 AI 提示词和 JSON 示例中的应用名；pubspec / Web 描述同步更新
+- 默认下载目录改为拼音 `chengyu`（Android 为 `Download/chengyu/`，iOS 计划为 `「文件」App/chengyu/`）；`media-settings.json` 中旧默认 `工具箱` 在读取时自动迁移到新默认，用户已选自定义目录、任务已记录的目录与旧 `Download/工具箱/` 中已下载文件均不移动 / 不改写；旧 `.toolbox` 临时目录兼容清理保留
+- 内部标识保持不变：Dart 包名 `toolbox_app`、applicationId `com.mytoolbox.toolbox_app`、原生通道 `toolbox/*`、数据库 `toolbox.db`、主题格式标识 `toolbox-theme`、`.toolbox` 临时目录与既有签名，确保覆盖安装与数据连续
+- 本轮不更换桌面图标；同步更新测试与 Flutter 文档
+
+**后果**：桌面与系统分享入口显示新名字「成屿」，默认下载路径变为纯英文 `Download/chengyu/`；旧安装可直接覆盖升级，旧设置与旧下载不丢失，后续改名只需要改显示层与文案。

@@ -370,7 +370,7 @@ void main() {
       'audio.m4a',
       'image.jpg',
     ]);
-    expect(task.files, ['Download/工具箱/固定样本']);
+    expect(task.files, ['Download/chengyu/固定样本']);
     expect(task.completedIndices, {0, 1, 2});
   });
 
@@ -406,7 +406,7 @@ void main() {
       'audio.m4a',
       '固定样本_封面.jpg',
     ]);
-    expect(task.files, ['Download/工具箱/固定样本']);
+    expect(task.files, ['Download/chengyu/固定样本']);
     expect(task.coverCompleted, isTrue);
     expect(task.completedIndices, {0, 3});
   });

@@ -8,6 +8,7 @@ void main() {
     final prompt = buildThemeAiPrompt();
     for (final token in const [
       'toolbox-theme',
+      '你是「成屿」App 的主题设计师',
       '```json',
       'FusionPixel',
       'sans-serif',

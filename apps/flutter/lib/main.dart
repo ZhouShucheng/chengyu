@@ -118,7 +118,7 @@ class _App extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = AppThemeScope.of(context);
     return MaterialApp(
-      title: '工具箱',
+      title: '成屿',
       debugShowCheckedModeBanner: false,
       // Material 自带组件（文本选择 / 滚动条 / 键盘 / SnackBar）跟随主题明暗。
       theme: buildMaterialTheme(active),

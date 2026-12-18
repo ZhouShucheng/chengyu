@@ -20,7 +20,7 @@ class JsonPage extends StatefulWidget {
 
 class _JsonPageState extends State<JsonPage> {
   static const _sample =
-      '{"name":"工具箱","ok":true,"tools":["解析","书签","JSON"],'
+      '{"name":"成屿","ok":true,"tools":["解析","书签","JSON"],'
       '"meta":{"version":1,"offline":true}}';
 
   late final AppFiles _files;

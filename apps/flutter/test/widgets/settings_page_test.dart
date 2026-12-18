@@ -502,7 +502,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('选择文件夹'), 240);
     await tester.ensureVisible(find.text('选择文件夹'));
     await tester.pumpAndSettle();
-    expect(find.text('Download/工具箱/'), findsOneWidget);
+    expect(find.text('Download/chengyu/'), findsOneWidget);
 
     await tester.tap(find.text('选择文件夹'));
     await tester.pumpAndSettle();
@@ -513,7 +513,7 @@ void main() {
     await tester.tap(find.text('恢复默认'));
     await tester.pumpAndSettle();
     expect(e.settings.settings.downloadFolder, defaultDownloadFolder);
-    expect(find.text('Download/工具箱/'), findsOneWidget);
+    expect(find.text('Download/chengyu/'), findsOneWidget);
 
     e.account.dispose();
     e.settings.dispose();
@@ -525,11 +525,11 @@ void main() {
     await pumpSettings(tester, e);
 
     await tester.scrollUntilVisible(find.text('下载目录'), 240);
-    expect(find.text('「文件」App/工具箱/'), findsOneWidget);
+    expect(find.text('「文件」App/chengyu/'), findsOneWidget);
     expect(find.textContaining('Download/'), findsNothing);
     expect(find.text('选择文件夹'), findsNothing);
     expect(find.text('恢复默认'), findsOneWidget);
-    expect(find.text('Download/工具箱/'), findsNothing);
+    expect(find.text('Download/chengyu/'), findsNothing);
 
     e.account.dispose();
     e.settings.dispose();

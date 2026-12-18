@@ -82,7 +82,7 @@
 - 书签树 / 回收站 / JSON 纯函数移植到 Dart（`lib/core/bookmarks`、`lib/core/json`）
 - 文件夹导航、新建 / 重命名 / 移动 / 删除、搜索、三种排序与每种排序的显式顺序、拖拽排序
 - 批量选择 / 移动 / 删除、回收站恢复 / 永久删除 / 清空 / 到期清理
-- 浏览器 Netscape HTML 导入（单个 / 多选文件、粘贴、Android 分享 HTML 到工具箱）、同名文件夹合并、重复书签跳过；导出 HTML 到系统「下载」
+- 浏览器 Netscape HTML 导入（单个 / 多选文件、粘贴、Android 分享 HTML 到成屿）、同名文件夹合并、重复书签跳过；导出 HTML 到系统「下载」
 - JSON 校验 / 格式化 / 压缩 / 键排序 / 文件导入 / 剪贴板 / 本机草稿
 - 云同步客户端由 Phase 4 的 `AccountStore` 接入
 

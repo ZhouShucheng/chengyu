@@ -1,5 +1,5 @@
 name: toolbox_app
-description: '跨平台工具箱：解析、下载、书签、JSON、主题包。'
+description: '成屿：跨平台个人工具集，解析、下载、播放、书签、JSON、主题包。'
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

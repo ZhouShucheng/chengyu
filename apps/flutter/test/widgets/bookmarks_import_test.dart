@@ -196,7 +196,7 @@ void main() {
     store.dispose();
   });
 
-  testWidgets('分享书签 HTML 到工具箱后冷启动自动导入并切到书签页', (tester) async {
+  testWidgets('分享书签 HTML 到成屿后冷启动自动导入并切到书签页', (tester) async {
     final files = _FakeFiles()
       ..shared = [PickedFile(name: '浏览器.html', bytes: utf8.encode(_firstHtml))];
     await pumpShell(tester, files);

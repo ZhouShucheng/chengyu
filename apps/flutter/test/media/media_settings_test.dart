@@ -55,11 +55,11 @@ void main() {
     expect(vault.values.containsKey('bilibili'), isFalse);
   });
 
-  test('下载目录默认工具箱，可自定义并持久化，拒绝路径逃逸', () async {
+  test('下载目录默认 chengyu，可自定义并持久化，拒绝路径逃逸', () async {
     const defaults = MediaSettings();
     expect(defaults.downloadFolder, defaultDownloadFolder);
     final storage = createDownloadStorage();
-    expect(storage.displayPath(defaults.downloadFolder), 'Download/工具箱/');
+    expect(storage.displayPath(defaults.downloadFolder), 'Download/chengyu/');
     expect(normalizeDownloadFolder(' 我的视频/抖音 '), '我的视频/抖音');
     expect(normalizeDownloadFolder(''), '');
     expect(normalizeDownloadFolder('../外面'), defaultDownloadFolder);
@@ -81,6 +81,19 @@ void main() {
     );
     await reloaded.init();
     expect(reloaded.settings.downloadFolder, '我的视频/抖音');
+  });
+
+  test('旧默认下载目录迁移到 chengyu，自定义目录保持不变', () {
+    expect(
+      MediaSettings.fromJson({'downloadFolder': legacyDefaultDownloadFolder})
+          .downloadFolder,
+      defaultDownloadFolder,
+    );
+    expect(
+      MediaSettings.fromJson({'downloadFolder': '我的视频/抖音'}).downloadFolder,
+      '我的视频/抖音',
+    );
+    expect(MediaSettings.fromJson({}).downloadFolder, defaultDownloadFolder);
   });
 
   test('模板为空时不传给解析引擎', () {

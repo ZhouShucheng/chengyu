@@ -217,7 +217,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 下载存储走平台中立的 `DownloadStorage`（见 `capabilities.md` 第 6 节）。共享层只传相对文件夹名并调用 `prepareWorkspace` / `publish` / `cleanupTaskWork` / `cleanupOrphans` / `displayPath`，不拼接 `Download/...` 路径；Android 实现是公共 Download 直写 + `MediaStore` 回退，iOS 计划是 App Documents（「文件」App）。
 
 Android 11+（以及已授予旧存储权限的 Android 10）的下载工作目录是所选下载目录里的
-隐藏任务子目录 `<下载目录>/.tbx-<taskId>/`（默认 `<下载目录>` 为 `Download/工具箱/`）：
+隐藏任务子目录 `<下载目录>/.tbx-<taskId>/`（默认 `<下载目录>` 为 `Download/chengyu/`）：
 下载、合流、抽轨、同名文件夹发布都直接写公共下载目录，完成时同文件系统改名到下载目录，不再复制
 字节，任务结束或取消后删除隐藏子目录；直写探测失败时自动回退到应用私有目录 +
 `MediaStore` 复制。旧版本的 `Download/.toolbox/` 与私有 `<taskId>/` 目录会在启动清理时删除。
@@ -234,7 +234,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 终态（成功 / 失败 / 取消）写入 `toolbox.db` 的 `media_history` 表（最新在前，按 50 条分页）；不再限制 50 条
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点；主地址失败或迟迟无响应时错峰探测备用 CDN 地址并选用先可用的地址（主地址成功前不会访问备用地址）
 - 单文件上限 512 MB（与服务端 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
-- 媒体下载目录保存为存储内的相对文件夹名（默认 `工具箱`），展示路径由 `DownloadStorage.displayPath` 提供；设置页仅在 `supportsFolderPicker` 为 true 时显示「选择文件夹」按钮（存 `media-settings.json` 的 `downloadFolder`）
+- 媒体下载目录保存为存储内的相对文件夹名（默认 `chengyu`；旧默认 `工具箱` 在读取设置时迁移，旧文件不移动），展示路径由 `DownloadStorage.displayPath` 提供；设置页仅在 `supportsFolderPicker` 为 true 时显示「选择文件夹」按钮（存 `media-settings.json` 的 `downloadFolder`）
 - `prepareWorkspace(folder)` 返回工作区根目录，任务在 `<工作区>/.tbx-<taskId>/` 下载 / 合流 / 抽轨；完成后 `publish` 发布单文件、`FolderDownloadStorage.publishFolder` 把多个成品放进下载目录里的同名文件夹（Android 优先同目录改名，同名自动加 ` (1)`）
 - 每个任务记录提交时的下载文件夹，修改设置只影响之后的新任务；暂停 / 恢复沿用原文件夹和隐藏任务子目录
 - Android 平台探测不允许直写或改名失败时，回退为应用私有目录下载 + `toolbox/files` 写 `MediaStore.Downloads` 复制，再删除副本；iOS 假实现测试（`test/support/fake_ios_files.dart`）保证共享层不依赖 Android 的公共 Download、`.tbx-` 路径前缀或文件夹选择器

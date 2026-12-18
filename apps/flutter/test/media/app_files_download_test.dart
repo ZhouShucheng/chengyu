@@ -241,7 +241,7 @@ void main() {
     expect(storage.supportsFolderPicker, isTrue);
     expect(storage.displayPath('工具箱'), 'Download/工具箱/');
     expect(storage.displayPath(''), 'Download/');
-    expect(storage.displayPath('../逃逸'), 'Download/工具箱/');
+    expect(storage.displayPath('../逃逸'), 'Download/chengyu/');
   });
 
   test('首次下载前申请直写权限，授权后可用', () async {
