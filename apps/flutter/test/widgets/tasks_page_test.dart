@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/core/media/plan.dart';
@@ -10,6 +11,11 @@ import 'package:chengyu_app/features/media/media_viewer_page.dart';
 import 'package:chengyu_app/features/media/playable.dart';
 import 'package:chengyu_app/features/media/task.dart';
 import 'package:chengyu_app/features/media/tasks_page.dart';
+import 'package:chengyu_app/features/music/music_player_page.dart';
+import 'package:chengyu_app/features/music/music_progress_store.dart';
+import 'package:chengyu_app/features/music/music_session.dart';
+import 'package:chengyu_app/features/music/music_session_store.dart';
+import 'package:chengyu_app/features/music/music_track.dart';
 import 'package:chengyu_app/features/player/video_player_page.dart';
 import 'package:chengyu_app/features/player/video_progress_store.dart';
 import 'package:chengyu_app/ui/ui.dart';
@@ -49,10 +55,21 @@ Future<void> _pumpTasks(
   WidgetTester tester,
   MediaTaskStore store, {
   PlaybackEngine? playback,
+  MusicPlaybackSession? musicSession,
+  VoidCallback? onVideoPlaybackStarted,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  final session =
+      musicSession ??
+      MusicPlaybackSession(
+        engine: playback ?? _FakePlaybackEngine(),
+        progressStore: MemoryMusicProgressStore(),
+        sessionStore: MemoryMusicSessionStore(),
+        audioFocus: const NoopAudioFocusService(),
+      );
+  if (musicSession == null) addTearDown(session.dispose);
   await tester.pumpWidget(
     MotionScope(
       reduceMotion: true,
@@ -66,6 +83,8 @@ Future<void> _pumpTasks(
               store: store,
               playback: playback,
               progressStore: MemoryVideoProgressStore(),
+              musicSession: session,
+              onVideoPlaybackStarted: onVideoPlaybackStarted,
             ),
           ),
         ),
@@ -158,17 +177,17 @@ void main() {
     expect(find.byType(TasksPage), findsOneWidget);
 
     await openButton('音频');
-    expect(find.byType(MediaViewerPage), findsOneWidget);
-    expect(
-      tester
-          .widget<MediaViewerPage>(find.byType(MediaViewerPage))
-          .items
-          .map((item) => item.kind),
-      [MediaPlayableKind.audio],
+    expect(find.byType(MusicPlayerPage), findsOneWidget);
+    final musicPage = tester.widget<MusicPlayerPage>(
+      find.byType(MusicPlayerPage),
     );
+    expect(musicPage.session.queue.map((track) => track.fileName), ['音频.m4a']);
+    expect(musicPage.session.currentTrack?.title, '少爷又在玩贴纸');
+    expect(musicPage.session.currentTrack?.artist, '寻找有缘人');
     expect(engine.audioLocations, ['/a.m4a']);
-    await tester.tap(_iconButton('返回'));
+    await tester.tap(find.byKey(const ValueKey('music-collapse')));
     await tester.pumpAndSettle();
+    expect(find.byType(TasksPage), findsOneWidget);
 
     await openButton('图片');
     expect(find.byType(MediaViewerPage), findsOneWidget);
@@ -190,6 +209,69 @@ void main() {
       find.byType(VideoPlayerPage),
     );
     expect(defaultPage.items.map((item) => item.title), ['视频.mp4']);
+  });
+
+  testWidgets('下载历史音频按钮用任务内全部音频替换队列并打开播放器；视频开始播放时暂停音乐', (tester) async {
+    final engine = _FakePlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    await session.playQueue([
+      const MusicTrack(
+        title: '正在播放',
+        location: DownloadLocation.file('/old.m4a'),
+      ),
+    ], startIndex: 0);
+    expect(session.playing, isTrue);
+
+    final store = MediaTaskStore(
+      runner: _NoopRunner(),
+      history: _NullHistory(),
+    );
+    addTearDown(store.dispose);
+    store.entries.add(
+      _doneEntry(
+        title: '多音频作品',
+        author: '作者',
+        playables: [
+          _playable(MediaPlayableKind.audio, '音频一.m4a', '/a1.m4a'),
+          _playable(MediaPlayableKind.audio, '音频二.m4a', '/a2.m4a'),
+          _playable(MediaPlayableKind.video, '视频.mp4', '/v.mp4'),
+        ],
+      ),
+    );
+    await _pumpTasks(
+      tester,
+      store,
+      playback: engine,
+      musicSession: session,
+      onVideoPlaybackStarted: () => session.pause(),
+    );
+
+    await tester.tap(find.widgetWithText(PixelButton, '音频'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsOneWidget);
+    expect(session.queue.map((track) => track.fileName), [
+      '音频一.m4a',
+      '音频二.m4a',
+    ]);
+    expect(session.currentTrack?.fileName, '音频一.m4a');
+    expect(session.currentTrack?.title, '多音频作品');
+    expect(engine.audioLocations.last, '/a1.m4a');
+    expect(engine.audioLocations, contains('/old.m4a'));
+
+    await tester.tap(find.byKey(const ValueKey('music-collapse')));
+    await tester.pumpAndSettle();
+    expect(session.playing, isTrue);
+    await tester.tap(find.widgetWithText(PixelButton, '视频'));
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoPlayerPage), findsOneWidget);
+    expect(session.playing, isFalse);
+    expect(session.currentTrack?.fileName, '音频一.m4a');
   });
 
   testWidgets('类型按钮只显示已下载的类型，旧记录和失败 / 取消记录不显示', (tester) async {

@@ -33,6 +33,7 @@ class VideoPlayerPage extends StatefulWidget {
     this.system,
     this.progressStore,
     this.autoPlayNext = true,
+    this.onPlaybackStarted,
   });
 
   final List<VideoPlayerItem> items;
@@ -41,6 +42,9 @@ class VideoPlayerPage extends StatefulWidget {
   final PlayerSystem? system;
   final VideoProgressStore? progressStore;
   final bool autoPlayNext;
+
+  /// 视频开始播放时通知外部（例如暂停全局音乐会话）；不耦合具体播放器。
+  final VoidCallback? onPlaybackStarted;
 
   @override
   State<VideoPlayerPage> createState() => _VideoPlayerPageState();
@@ -311,6 +315,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       }
       if (!mounted || token != _loadToken) return;
       await controller.play();
+      widget.onPlaybackStarted?.call();
       if (!mounted || token != _loadToken) return;
       setState(() {});
       _scheduleHide();
@@ -391,6 +396,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       } else {
         if (controller.completed) _completedHandled = false;
         await controller.play();
+        widget.onPlaybackStarted?.call();
         if (!mounted) return;
         setState(() => _controlsVisible = true);
         _scheduleHide();

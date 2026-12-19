@@ -527,6 +527,15 @@ class MediaTaskStore extends ChangeNotifier {
     }
   }
 
+  /// 音乐页需要完整的下载历史来汇总全部音频；循环加载剩余分页。
+  Future<void> loadAllHistory() async {
+    while (!_disposed && _hasMoreHistory) {
+      final before = entries.length;
+      await loadMoreHistory();
+      if (_disposed || entries.length == before) break;
+    }
+  }
+
   /// 打开系统「下载」；由任务页的按钮调用。
   Future<void> openDownloads() => notifier.openDownloads();
 

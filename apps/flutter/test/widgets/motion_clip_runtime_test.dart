@@ -360,7 +360,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 40));
     final musicPage = find.ancestor(
-      of: find.text('音乐即将推出'),
+      of: find.text('还没有下载音频。'),
       matching: find.byWidgetPredicate(
         (widget) =>
             widget is MotionReplay &&

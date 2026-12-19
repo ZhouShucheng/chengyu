@@ -179,11 +179,23 @@ class _AudioPlaybackController extends MediaPlaybackController {
   Duration get duration => _player.duration ?? Duration.zero;
 
   @override
+  double get speed => _player.speed;
+
+  @override
+  bool get buffering =>
+      _player.processingState == ProcessingState.loading ||
+      _player.processingState == ProcessingState.buffering;
+
+  @override
+  bool get completed => _player.processingState == ProcessingState.completed;
+
+  @override
   Future<void> play() async {
     if (_player.processingState == ProcessingState.completed) {
       await _player.seek(Duration.zero);
     }
-    await _player.play();
+    // just_audio 的 play() 会等到暂停 / 播完才完成，这里不阻塞调用方。
+    unawaited(_player.play());
     if (!_closed) notifyListeners();
   }
 
@@ -196,6 +208,18 @@ class _AudioPlaybackController extends MediaPlaybackController {
   @override
   Future<void> seek(Duration position) async {
     await _player.seek(position);
+    if (!_closed) notifyListeners();
+  }
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    await _player.setSpeed(speed.clamp(0.5, 2.0).toDouble());
+    if (!_closed) notifyListeners();
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    await _player.setVolume(volume.clamp(0.0, 1.0).toDouble());
     if (!_closed) notifyListeners();
   }
 

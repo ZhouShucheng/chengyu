@@ -1,0 +1,162 @@
+import '../../capabilities/files/app_files.dart';
+
+/// 循环模式：顺序播放 / 列表循环 / 单曲循环。
+enum MusicRepeatMode { off, all, one }
+
+extension MusicRepeatModeLabel on MusicRepeatMode {
+  String get label => switch (this) {
+    MusicRepeatMode.off => '顺序播放',
+    MusicRepeatMode.all => '列表循环',
+    MusicRepeatMode.one => '单曲循环',
+  };
+
+  MusicRepeatMode get next => switch (this) {
+    MusicRepeatMode.off => MusicRepeatMode.all,
+    MusicRepeatMode.all => MusicRepeatMode.one,
+    MusicRepeatMode.one => MusicRepeatMode.off,
+  };
+}
+
+/// 公共音乐播放器接收的一条曲目；不依赖下载历史、任务或本地音乐库。
+class MusicTrack {
+  const MusicTrack({
+    required this.title,
+    required this.location,
+    this.artist,
+    this.source,
+    this.fileName,
+    this.duration,
+    this.cover,
+    this.coverHeaders = const {},
+  });
+
+  final String title;
+  final DownloadLocation location;
+  final String? artist;
+
+  /// 来源展示名（例如「抖音」「下载音频」）；可为空。
+  final String? source;
+
+  /// 实际文件名（用于曲目信息）；可为空。
+  final String? fileName;
+
+  final Duration? duration;
+  final String? cover;
+  final Map<String, String> coverHeaders;
+
+  /// 播放进度 key：同一路径 / URI 在不同来源之间共享位置。
+  String get progressKey => '${location.kind.name}:${location.value}';
+
+  String get displayTitle {
+    final value = title.trim();
+    if (value.isNotEmpty) return value;
+    final name = fileName?.trim() ?? '';
+    if (name.isNotEmpty) return _stripExtension(name);
+    final raw = location.value;
+    final slash = raw.contains('/') ? raw.lastIndexOf('/') : -1;
+    final tail = slash >= 0 ? raw.substring(slash + 1) : raw;
+    final cleaned = _stripExtension(tail).trim();
+    return cleaned.isEmpty ? '未命名音频' : cleaned;
+  }
+
+  String get displayArtist {
+    final value = artist?.trim() ?? '';
+    return value.isEmpty ? '未知作者' : value;
+  }
+
+  String get displaySource => source?.trim() ?? '';
+
+  String get displayFileName {
+    final name = fileName?.trim() ?? '';
+    if (name.isNotEmpty) return name;
+    final raw = location.value;
+    if (location.isContentUri) {
+      final slash = raw.lastIndexOf('/');
+      final tail = slash >= 0 ? raw.substring(slash + 1) : raw;
+      return tail.isEmpty ? raw : tail;
+    }
+    final slash = raw.lastIndexOf('/');
+    final tail = slash >= 0 ? raw.substring(slash + 1) : raw;
+    return tail.isEmpty ? raw : tail;
+  }
+
+  String get secondaryLine {
+    final platform = displaySource;
+    return platform.isEmpty ? displayArtist : '$displayArtist · $platform';
+  }
+
+  MusicTrack copyWith({
+    String? title,
+    DownloadLocation? location,
+    String? artist,
+    String? source,
+    String? fileName,
+    Duration? duration,
+    String? cover,
+    Map<String, String>? coverHeaders,
+  }) => MusicTrack(
+    title: title ?? this.title,
+    location: location ?? this.location,
+    artist: artist ?? this.artist,
+    source: source ?? this.source,
+    fileName: fileName ?? this.fileName,
+    duration: duration ?? this.duration,
+    cover: cover ?? this.cover,
+    coverHeaders: coverHeaders ?? this.coverHeaders,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'location': location.toJson(),
+    if ((artist ?? '').isNotEmpty) 'artist': artist,
+    if ((source ?? '').isNotEmpty) 'source': source,
+    if ((fileName ?? '').isNotEmpty) 'fileName': fileName,
+    if (duration != null) 'durationMs': duration!.inMilliseconds,
+    if ((cover ?? '').isNotEmpty) 'cover': cover,
+    if (coverHeaders.isNotEmpty) 'coverHeaders': coverHeaders,
+  };
+
+  factory MusicTrack.fromJson(Map<String, dynamic> json) {
+    final rawLocation = json['location'];
+    if (rawLocation is! Map) {
+      throw const FormatException('缺少曲目位置');
+    }
+    final title = json['title'];
+    final artist = json['artist'];
+    final source = json['source'];
+    final fileName = json['fileName'];
+    final durationMs = json['durationMs'];
+    final cover = json['cover'];
+    final rawHeaders = json['coverHeaders'];
+    return MusicTrack(
+      title: title is String ? title : '',
+      location: DownloadLocation.fromJson(rawLocation.cast<String, dynamic>()),
+      artist: artist is String && artist.isNotEmpty ? artist : null,
+      source: source is String && source.isNotEmpty ? source : null,
+      fileName: fileName is String && fileName.isNotEmpty ? fileName : null,
+      duration: durationMs is num && durationMs > 0
+          ? Duration(milliseconds: durationMs.toInt())
+          : null,
+      cover: cover is String && cover.isNotEmpty ? cover : null,
+      coverHeaders: rawHeaders is Map
+          ? {
+              for (final entry in rawHeaders.entries)
+                if (entry.key is String && entry.value is String)
+                  entry.key as String: entry.value as String,
+            }
+          : const {},
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is MusicTrack && other.progressKey == progressKey;
+
+  @override
+  int get hashCode => progressKey.hashCode;
+}
+
+String _stripExtension(String name) {
+  final dot = name.lastIndexOf('.');
+  return dot > 0 ? name.substring(0, dot) : name;
+}

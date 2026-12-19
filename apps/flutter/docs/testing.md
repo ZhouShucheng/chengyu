@@ -8,15 +8,15 @@
 | 解析内核    | `flutter test` + 设备自检                   | 五平台固定样本、直链探测、命名 / 计划映射、状态快照                 |
 | Widget 测试 | `flutter test`                              | 交互、表单、降级分支                                                |
 | 原生纯逻辑  | JUnit（`./gradlew :app:testDebugUnitTest`） | 路径策略、`..` 拒绝、SAF 树 ID 解析、MIME 映射                      |
-| Golden      | `flutter test --update-goldens`             | 当前 26 张；新页面 / 主题按需增加                                   |
+| Golden      | `flutter test --update-goldens`             | 当前 29 张；新页面 / 主题按需增加                                   |
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 573 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 215 个测试（共享包另含 `packages/media-core` 12 个与 `packages/contract` 6 个）。
+当前 `flutter test` 共 601 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 215 个测试（共享包另含 `packages/media-core` 12 个与 `packages/contract` 6 个）。
 
 ## 2. Golden 基线
 
-- 当前：26 张（书签 / 设置 / 工具 / 首页 / 首页编辑态 / 侧边栏（含错峰折叠）/ 占位页 / 解析 / 解析结果视频版 / 解析结果图文版 / 解析结果可裁剪视频 / 选择视频画质弹层 / 只下载其中一段弹窗 / 解析结果轮廓 / 下载任务 / 解析历史 / 媒体查看器 / 视频播放器（竖屏）/ 视频播放器（横屏）/ 本地视频库 / 自定义动画 / 特殊位置动画 / 拼装编辑页 / 主题色面板 / 轻提示原子组件），在 `test/golden/goldens/`
+- 当前：29 张（书签 / 设置 / 工具 / 首页 / 首页编辑态 / 侧边栏（含错峰折叠）/ 占位页 / 解析 / 解析结果视频版 / 解析结果图文版 / 解析结果可裁剪视频 / 选择视频画质弹层 / 只下载其中一段弹窗 / 解析结果轮廓 / 下载任务 / 解析历史 / 媒体查看器 / 音乐播放器 / 迷你播放条 / 下载音频列表 / 视频播放器（竖屏）/ 视频播放器（横屏）/ 本地视频库 / 自定义动画 / 特殊位置动画 / 拼装编辑页 / 主题色面板 / 轻提示原子组件），在 `test/golden/goldens/`
 - 4 套内置主题已落地；golden 只跑像素（深）页面；浅色 / 深色依赖系统字体，用真机检查，不做 golden
 - 字体必须用 `FontLoader` 显式加载，否则图标和点阵字都会退化成方框
 - 本机没有 GPU，headless Chromium 跑 Flutter Web 会丢 WebGL 上下文并回退 CPU 渲染，只用于 Playwright 功能冒烟，不用于像素对比；视觉基线一律走 golden
@@ -49,7 +49,7 @@
 - 下载：分块 `.tmp` 断点续传、取消清理下载器临时文件与任务目录、暂停保留分块且不误切换备用地址、主地址网络异常时回退备用地址、主地址卡住时错峰探测立即改用备用地址且全部失败统一抛 `DownloadFailure`、只选视频时 DASH 自动按音频选择器所选音轨（旧任务取最高码率）临时下载并合流且不另存音频、勾选音频下载项时 DASH 所选音轨合流并另存独立文件、音频下载项默认不勾选、多档位 / 仅勾选音频 / DASH 仅音频、未勾选视频时按所选视频档位临时抽轨、DASH 合流 / 保存完成前进度不会提前到 100%；`test/media/app_files_download_test.dart` 用临时目录与模拟原生通道校验公共下载子目录准备（默认 / 嵌套 / 根目录）、成品同目录改名不复制、同名自动加 ` (1)`、同名文件夹内重名追加 `_2`、文件名路径分隔符不逃逸、首次下载前申请 Android 10 旧存储权限、拒绝后同会话不重复弹窗、清理任务隐藏目录 / 启动孤儿目录、不能直写时回退 `MediaStore` 复制并带子目录；`test/media/task_runner_test.dart` 校验任务按提交时的下载文件夹在隐藏任务子目录工作并发布、假 iOS 存储在 App Documents 工作区下载并发布到「文件」App 路径、无工作区平台明确报 `DOWNLOAD_FAILED`；`test/media/task_store_test.dart` 校验下载目录随任务落盘并用假 iOS 存储验证启动孤儿清理与取消任务清理；`test/media/media_settings_test.dart` 与 `settings_page_test.dart` 校验下载目录默认值（`chengyu`）、自定义、恢复默认与防止路径逃逸，以及假 iOS 存储展示「文件」App 路径并隐藏「选择文件夹」按钮；`test/support/fake_ios_files.dart` 是不支持文件夹选择器、没有公共 Download 直写的假 iOS `AppFiles + DownloadStorage`
 - 书签：HTML 嵌套导入、同名合并、重复跳过、批量多文件汇总新增 / 跨文件去重 / 读取或识别失败文件、导出往返、搜索、移动守卫、回收站恢复 / 过期、显式顺序与自然排序、JSON 往返；`test/widgets/bookmarks_import_test.dart` 校验多选导入结果弹窗与失败文件名、多文件全部失败弹导入失败、取消不弹结果、超限提示、单文件保留页内提示，以及 `AppShell` 消费分享 HTML 后切到书签页（冷启动、回到前台再次分享、无法识别时导入失败弹窗）；`test/widgets/bookmarks_menu_test.dart` 校验顶部「更多」、导入来源选择与单条书签「更多操作」都以锚定菜单贴着对应按钮弹出（底部条目自动向上翻转）、点外部关闭，并且回收站 / 重命名动作正常执行；`test/widgets/app_system_back_test.dart` 校验系统返回在书签页按浮层 / 搜索 / 批量管理 / 上级目录的优先级回退，四个底部标签根页面第一次在屏幕中间提示「再返回一次回到桌面」、第二次回到桌面，以及触碰屏幕立即收起提示并取消本次确认、超时重置、切换标签重置、抽屉先关闭
 - JSON：格式化 / 压缩 / 键排序 / 行列号 / 未闭合 / 非法转义 / Unicode / 数字校验
-- 主题：切换持久化、导出再导入、内置 id 冲突改为自定义、删除、损坏状态回退；
+- 主题：切换持久化、导出再导入、内置 id 冲突改为自定义、删除、损坏状态回退（播放器 token `AppPlayerTokens` 由视频与音乐共用，图标 token 增加随机 / 循环 / 单曲循环 / 上一首 / 下一首）；
   日间 / 夜间主题默认浅色 / 深色、修改后按跟随系统与固定日 / 夜模式和明暗解析、无效绑定回落、删除绑定主题清理、旧状态缺省默认；
   自定义主题按一个主题一个 `.tooltheme` 文件落盘与导入恢复、旧 v7 内嵌 custom 自动迁移、主题格式标识统一写为 `chengyu-theme`、
   仓库 `themes/` 下内置主题包文件可独立导入；
@@ -76,8 +76,13 @@
   - `test/widgets/video_player_page_test.dart` 校验打开自动播放、播放中 3 秒自动隐藏 / 点击显隐、暂停保持控件、进度条拖动、双击左右 ±10 秒、锁定与解锁、倍速面板、长按临时 2x、画面比例面板、左右滑调进度、左右半屏上下滑调亮度 / 音量、续播提示、播完自动下一项、更多面板文件信息 / 屏幕方向 / 播放队列与队列切换、文件缺失重试与切后台暂停。
   - `test/widgets/video_library_page_test.dart` 校验权限拒绝提示与授权后加载、2 列网格缩略图与时长、搜索 / 排序 / 刷新、长按文件信息、点击视频把当前列表作为队列传给 `VideoPlayerPage` 并在返回后重新扫描、不支持平台空态。
   - `test/media/video_progress_store_test.dart` 校验播放位置按来源 key 持久化到 `video-progress.json`、重开读取、清除，以及损坏 JSON / 缺字段条目容错。
-  - `test/widgets/media_viewer_page_test.dart` 校验独立音频播放、缺失重试与切后台暂停、多图左右滑动同步页码、图片缺失占位、历史点击视频跳转公共播放器而旧记录 / 失败记录不可点；`test/widgets/tasks_page_test.dart` 校验任务卡共享解析结果头部、统计为不带边框 / 底色的 L5 小字、`图片` / `音频` / `视频` 类型按钮只按已下载类型显示（顺序 图片 / 音频 / 视频）且按钮组贴卡片右边缘、点击类型按钮只把该类型成品传给查看器（视频进 `VideoPlayerPage`，音频 / 图片进 `MediaViewerPage`）、卡片空白区域打开默认类型、12 张图片计入 12 个文件、文件夹任务按实际成品数显示、旧记录与失败 / 取消记录无类型按钮、进行中 / 已暂停卡片保留进度与暂停 / 继续 / 取消。
-  - `test/capabilities/native_channel_contract_test.dart` 覆盖 `chengyu/player_system`（亮度 / 音量）与 `chengyu/video_library`（权限 / 扫描 / 缩略图）以及原有 files / notify / vault / ffmpeg 通道；`test/golden/pages_golden_test.dart` 覆盖媒体查看器、视频播放器竖屏 / 横屏、本地视频库、首页新模块与下载任务页 golden；`test/media/app_files_download_test.dart` 覆盖直写真实路径、同名文件实际文件名、MediaStore content URI、文件夹去重名与逐文件 URI
+  - `test/widgets/media_viewer_page_test.dart` 校验音频 / 视频项不再由媒体查看器播放并提示使用对应播放器、多图左右滑动同步页码、图片缺失占位；`test/widgets/tasks_page_test.dart` 校验任务卡共享解析结果头部、统计为不带边框 / 底色的 L5 小字、`图片` / `音频` / `视频` 类型按钮只按已下载类型显示（顺序 图片 / 音频 / 视频）且按钮组贴卡片右边缘、点击类型按钮只把该类型成品传给对应播放器（视频进 `VideoPlayerPage`，音频用任务内全部音频替换会话队列并打开 `MusicPlayerPage`，图片进 `MediaViewerPage`）、视频开始播放时暂停音乐、卡片空白区域打开默认类型、12 张图片计入 12 个文件、文件夹任务按实际成品数显示、旧记录与失败 / 取消记录无类型按钮、进行中 / 已暂停卡片保留进度与暂停 / 继续 / 取消。
+  - `test/capabilities/native_channel_contract_test.dart` 覆盖 `chengyu/player_system`（亮度 / 音量）与 `chengyu/video_library`（权限 / 扫描 / 缩略图）以及原有 files / notify / vault / ffmpeg 通道；`test/golden/pages_golden_test.dart` 覆盖媒体查看器、音乐播放器 / 迷你播放条 / 下载音频列表、视频播放器竖屏 / 横屏、本地视频库、首页新模块与下载任务页 golden；`test/media/app_files_download_test.dart` 覆盖直写真实路径、同名文件实际文件名、MediaStore content URI、文件夹去重名与逐文件 URI
+- 公共音乐播放器、下载音频列表与音频焦点：
+  - `test/media/music_stores_test.dart` 校验 `music-progress.json` 按来源 key 读写 / 清除与损坏文件容错、`music-session.json` 保存队列 / 位置 / 模式 / 随机前顺序并可恢复、`MusicTrack` 文件名回退与未知作者及 JSON 往返。
+  - `test/media/music_session_test.dart` 校验打开自动播放 / 续播提示 / 播完自动下一首并清除进度、上一首 3 秒规则、顺序 / 列表循环 / 单曲循环 / 播完重播、随机保留当前曲与关闭恢复顺序、队列下一首播放 / 移除 / 重排 / 跳转、倍速与暂停进度落盘 / 冷启动恢复为暂停态 / 关闭播放清理会话但保留进度、缺失曲目主动报错重试与自动连播跳过提示、音频焦点临时暂停恢复 / duck 压低恢复 / 永久丢失 / 拔出耳机 / 切后台暂停、空队列下一首播放。
+  - `test/widgets/music_player_page_test.dart` 校验全屏页曲目信息 / 进度拖动 / 暂停播放 / 上下首、随机 / 循环切换、倍速面板、队列面板完整队列 / 当前不可移除 / 待播拖动 / 下一首播放 / 移除 / 点击跳转、更多面板曲目信息与关闭播放、续播提示 / 缺失错误态重试、收起与系统返回 / 下滑收起并继续播放。
+  - `test/widgets/downloaded_music_page_test.dart` 校验下载音频列表顺序 / 历史快照元数据 / 未知作者 / 旧与失败记录忽略、点击以当前列表为队列播放并留在列表、行尾「⋮」下一首播放、空态；`test/widgets/mini_music_player_test.dart` 校验迷你条提示 / 播放暂停 / 下一首 / 点击展开、根级浮层在二级页显示并在全屏播放器与弹窗时隐藏、`AppShell` 底部导航上方常驻迷你条并可打开全屏播放器；`test/widgets/music_integration_test.dart` 校验首页音乐模块 / 磁贴在支持播放的平台显示并可进入下载音频列表、不支持平台隐藏；`test/support/fake_music_playback.dart` 提供可控播放控制器 / 引擎与音频焦点假实现。
 - `PixelButton` 单测覆盖禁用态（无回调时变暗）
 - `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；同名文件夹的直写移动、重名加序号与原生回退有单测覆盖；`createZip` 作为通用归档工具保留单测
 - 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `chengyu/files`（含 `pickFiles` / `takeSharedFiles` 返回结构与 `TOO_MANY_FILES` 映射）/ `chengyu/notify` / `chengyu/app`（`moveToBackground`）/ `chengyu/vault` / `chengyu/ffmpeg` / `chengyu/player_system` / `chengyu/video_library` 的方法名、参数键与错误映射，对应 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移

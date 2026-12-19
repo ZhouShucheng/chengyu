@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/app/app_shell.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/capabilities/player_system/player_system.dart';
 import 'package:chengyu_app/capabilities/video_library/video_library.dart';
@@ -26,6 +29,15 @@ import 'package:chengyu_app/features/media/media_result_skeleton.dart';
 import 'package:chengyu_app/features/media/parse_session.dart';
 import 'package:chengyu_app/features/media/task.dart';
 import 'package:chengyu_app/features/media/tasks_page.dart';
+import 'package:chengyu_app/features/music/downloaded_music_page.dart';
+import 'package:chengyu_app/features/music/mini_music_player.dart';
+import 'package:chengyu_app/features/music/music_player_page.dart';
+import 'package:chengyu_app/features/music/music_progress_store.dart';
+import 'package:chengyu_app/features/music/music_session.dart';
+import 'package:chengyu_app/features/music/music_session_store.dart';
+import 'package:chengyu_app/features/music/music_track.dart';
+
+import '../support/fake_music_playback.dart';
 
 /// Spike C 的视觉基线：390×844，1x，像素主题。
 ///
@@ -466,7 +478,13 @@ void main() {
   });
 
   testWidgets('媒体查看器', (tester) async {
-    final engine = _GoldenPlaybackEngine();
+    final engine = _GoldenPlaybackEngine(
+      images: {
+        '/tmp/示例图片.png': base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        ),
+      },
+    );
     await renderPage(
       tester,
       MediaViewerPage(
@@ -474,9 +492,9 @@ void main() {
         engine: engine,
         items: const [
           MediaPlayable(
-            kind: MediaPlayableKind.audio,
-            name: '示例音频.m4a',
-            location: DownloadLocation.file('/tmp/示例音频.m4a'),
+            kind: MediaPlayableKind.image,
+            name: '示例图片.png',
+            location: DownloadLocation.file('/tmp/示例图片.png'),
           ),
         ],
       ),
@@ -485,6 +503,149 @@ void main() {
     await expectLater(
       find.byType(MediaViewerPage),
       matchesGoldenFile('goldens/media_viewer.png'),
+    );
+  });
+
+  testWidgets('音乐播放器', (tester) async {
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    await session.playQueue([
+      const MusicTrack(
+        title: '示例音频',
+        location: DownloadLocation.file('/tmp/示例音频.m4a'),
+        artist: '示例作者',
+        source: '抖音',
+        fileName: '示例音频_音频.m4a',
+        duration: Duration(minutes: 3),
+      ),
+      const MusicTrack(
+        title: '下一首音频',
+        location: DownloadLocation.file('/tmp/下一首音频.m4a'),
+        artist: '示例作者',
+        source: '抖音',
+        fileName: '下一首音频_音频.m4a',
+        duration: Duration(minutes: 2),
+      ),
+    ], startIndex: 0);
+    engine.opened['/tmp/示例音频.m4a']!.setPosition(const Duration(seconds: 42));
+    addTearDown(session.dispose);
+    await renderPage(tester, MusicPlayerPage(session: session));
+    await expectLater(
+      find.byType(MusicPlayerPage),
+      matchesGoldenFile('goldens/music_player.png'),
+    );
+  });
+
+  testWidgets('迷你播放条', (tester) async {
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    await session.playQueue([
+      const MusicTrack(
+        title: '示例音频',
+        location: DownloadLocation.file('/tmp/示例音频.m4a'),
+        artist: '示例作者',
+        source: '抖音',
+        fileName: '示例音频_音频.m4a',
+        duration: Duration(minutes: 3),
+      ),
+    ], startIndex: 0);
+    engine.opened['/tmp/示例音频.m4a']!.setPosition(const Duration(seconds: 42));
+    addTearDown(session.dispose);
+    await renderPage(
+      tester,
+      PixelPage(
+        child: Column(
+          children: [
+            Expanded(
+              child: Center(
+                child: Text('示例页面', style: defaultTheme.tokens.type.body),
+              ),
+            ),
+            MusicMiniPlayer(session: session, onOpen: () {}),
+          ],
+        ),
+      ),
+    );
+    await expectLater(
+      find.byType(PixelPage),
+      matchesGoldenFile('goldens/music_mini_player.png'),
+    );
+  });
+
+  testWidgets('下载音频列表', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    final store = MediaTaskStore(
+      runner: _NoopRunner(),
+      history: _NullMediaHistory(),
+    );
+    addTearDown(session.dispose);
+    addTearDown(store.dispose);
+    store.entries.addAll([
+      MediaHistoryEntry(
+        title: '示例音频作品',
+        platform: 'douyin',
+        kind: 'video',
+        state: TaskPhase.done,
+        createdAt: DateTime(2026, 12, 19, 10),
+        files: 1,
+        bytes: 1024,
+        author: '示例作者',
+        durationMs: 125000,
+        playables: const [
+          MediaPlayable(
+            kind: MediaPlayableKind.audio,
+            name: '示例音频作品_音频.m4a',
+            location: DownloadLocation.file('/tmp/示例音频作品_音频.m4a'),
+          ),
+        ],
+      ),
+      MediaHistoryEntry(
+        title: '另一条音频',
+        platform: 'bilibili',
+        kind: 'video',
+        state: TaskPhase.done,
+        createdAt: DateTime(2026, 12, 18, 10),
+        files: 1,
+        bytes: 1024,
+        playables: const [
+          MediaPlayable(
+            kind: MediaPlayableKind.audio,
+            name: '另一条音频_音频.m4a',
+            location: DownloadLocation.file('/tmp/另一条音频_音频.m4a'),
+          ),
+        ],
+      ),
+    ]);
+    await renderPage(
+      tester,
+      Scaffold(
+        body: DownloadedMusicPage(tasks: store, session: session),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(DownloadedMusicPage),
+      matchesGoldenFile('goldens/music_library.png'),
     );
   });
 
@@ -969,6 +1130,10 @@ class _GoldenPlayerSystem implements PlayerSystem {
 }
 
 class _GoldenPlaybackEngine implements PlaybackEngine {
+  _GoldenPlaybackEngine({this.images = const {}});
+
+  final Map<String, Uint8List> images;
+
   @override
   bool get supported => true;
 
@@ -981,7 +1146,8 @@ class _GoldenPlaybackEngine implements PlaybackEngine {
       _GoldenPlaybackController();
 
   @override
-  Future<Uint8List?> loadImage(DownloadLocation location) async => null;
+  Future<Uint8List?> loadImage(DownloadLocation location) async =>
+      images[location.value];
 }
 
 class _GoldenPlaybackController extends MediaPlaybackController {

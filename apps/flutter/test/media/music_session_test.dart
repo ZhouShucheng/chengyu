@@ -1,0 +1,338 @@
+import 'dart:math';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
+import 'package:chengyu_app/features/music/music_progress_store.dart';
+import 'package:chengyu_app/features/music/music_session.dart';
+import 'package:chengyu_app/features/music/music_session_store.dart';
+import 'package:chengyu_app/features/music/music_track.dart';
+
+import '../support/fake_ios_files.dart';
+import '../support/fake_music_playback.dart';
+
+MusicTrack _track(String name, String path) => MusicTrack(
+  title: name,
+  location: DownloadLocation.file(path),
+  artist: '作者',
+  fileName: '$name.m4a',
+  duration: const Duration(minutes: 1),
+);
+
+Future<void> _settle() async {
+  for (var i = 0; i < 12; i += 1) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
+MusicPlaybackSession _session(
+  FakeMusicPlaybackEngine engine, {
+  MusicProgressStore? progress,
+  MusicSessionStore? store,
+  AudioFocusService? focus,
+  Random? random,
+}) {
+  return MusicPlaybackSession(
+    engine: engine,
+    progressStore: progress ?? MemoryMusicProgressStore(),
+    sessionStore: store ?? MemoryMusicSessionStore(),
+    audioFocus: focus ?? const NoopAudioFocusService(),
+    random: random ?? Random(1),
+  );
+}
+
+void main() {
+  test('打开队列自动播放，有进度时续播并提示，播完自动下一首', () async {
+    final engine = FakeMusicPlaybackEngine();
+    final progress = MemoryMusicProgressStore()
+      ..positions['file:/a.m4a'] = const Duration(seconds: 12);
+    final session = _session(engine, progress: progress);
+    addTearDown(session.dispose);
+
+    await session.playQueue([
+      _track('第一首', '/a.m4a'),
+      _track('第二首', '/b.m4a'),
+    ], startIndex: 0);
+    final first = engine.opened['/a.m4a']!;
+    expect(first.playCalls, 1);
+    expect(first.seeks.last, const Duration(seconds: 12));
+    expect(session.playing, isTrue);
+    expect(session.index, 0);
+    expect(session.notice, '已从 00:12 继续');
+
+    first.complete();
+    await _settle();
+    final second = engine.opened['/b.m4a']!;
+    expect(second.playCalls, 1);
+    expect(session.index, 1);
+    expect(session.playing, isTrue);
+    expect(session.error, isNull);
+    await session.flush();
+    expect(progress.positions.containsKey('file:/a.m4a'), isFalse);
+  });
+
+  test('上一首 3 秒规则、循环模式与播完后重新播放', () async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    addTearDown(session.dispose);
+    await session.playQueue([
+      _track('A', '/a.m4a'),
+      _track('B', '/b.m4a'),
+    ], startIndex: 0);
+    final a = engine.opened['/a.m4a']!;
+    await session.skipNext();
+    final b = engine.opened['/b.m4a']!;
+    expect(session.index, 1);
+    b.setPosition(const Duration(seconds: 1));
+    await session.skipPrevious();
+    expect(session.index, 0);
+    final a2 = engine.opened['/a.m4a']!;
+    expect(a2.playCalls, 1);
+    a2.setPosition(const Duration(seconds: 4));
+    await session.skipPrevious();
+    expect(session.index, 0);
+    expect(a2.seeks.last, Duration.zero);
+    expect(a, isNot(same(a2)));
+
+    // 列表循环：最后一首手动下一首回到第一首。
+    await session.playQueue([
+      _track('A', '/a.m4a'),
+      _track('B', '/b.m4a'),
+    ], startIndex: 1);
+    session.setRepeatMode(MusicRepeatMode.all);
+    await session.skipNext();
+    expect(session.index, 0);
+
+    // 单曲循环：自动播完重播当前曲。
+    session.setRepeatMode(MusicRepeatMode.one);
+    final current = engine.opened['/a.m4a']!;
+    final playsBefore = current.playCalls;
+    current.complete();
+    await _settle();
+    expect(session.index, 0);
+    expect(current.playCalls, greaterThan(playsBefore));
+    expect(current.seeks.last, Duration.zero);
+
+    // 顺序播放到最后一首：停在末尾暂停，再点播放从头开始。
+    session.setRepeatMode(MusicRepeatMode.off);
+    await session.playQueue([
+      _track('A', '/a.m4a'),
+      _track('B', '/b.m4a'),
+    ], startIndex: 1);
+    final last = engine.opened['/b.m4a']!;
+    last.complete();
+    await _settle();
+    expect(session.index, 1);
+    expect(session.playing, isFalse);
+    expect(session.error, isNull);
+    await session.play();
+    expect(last.seeks.last, Duration.zero);
+    expect(last.playCalls, 2);
+    expect(session.playing, isTrue);
+  });
+
+  test('随机播放保留当前曲，关闭后恢复原队列顺序', () async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine, random: Random(7));
+    addTearDown(session.dispose);
+    final tracks = [
+      _track('A', '/a.m4a'),
+      _track('B', '/b.m4a'),
+      _track('C', '/c.m4a'),
+      _track('D', '/d.m4a'),
+    ];
+    await session.playQueue(tracks, startIndex: 1);
+    session.toggleShuffle();
+    expect(session.shuffle, isTrue);
+    expect(session.currentTrack, tracks[1]);
+    expect(session.index, 0);
+    expect(session.queue.length, 4);
+    expect(
+      session.queue.map((track) => track.title).toSet(),
+      tracks.map((track) => track.title).toSet(),
+    );
+    session.toggleShuffle();
+    expect(session.shuffle, isFalse);
+    expect(session.queue.map((track) => track.title), ['A', 'B', 'C', 'D']);
+    expect(session.index, 1);
+  });
+
+  test('队列支持下一首播放、移除、重排与跳转', () async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    addTearDown(session.dispose);
+    final a = _track('A', '/a.m4a');
+    final b = _track('B', '/b.m4a');
+    final c = _track('C', '/c.m4a');
+    final d = _track('D', '/d.m4a');
+    final e = _track('E', '/e.m4a');
+    await session.playQueue([a, b, c, d], startIndex: 0);
+    await session.playNext(d);
+    expect(session.queue.map((track) => track.title), ['A', 'D', 'B', 'C']);
+    session.removeAt(0);
+    expect(session.queue.first, a);
+    session.removeAt(2);
+    expect(session.queue.map((track) => track.title), ['A', 'D', 'C']);
+    session.reorderUpcoming(2, 1);
+    expect(session.queue.map((track) => track.title), ['A', 'C', 'D']);
+    session.reorderUpcoming(0, 2);
+    expect(session.queue.map((track) => track.title), ['A', 'C', 'D']);
+    await session.playNext(e);
+    expect(session.queue.map((track) => track.title), ['A', 'E', 'C', 'D']);
+    await session.jumpTo(2);
+    expect(session.index, 2);
+    expect(session.currentTrack, c);
+    expect(engine.opened['/c.m4a']!.playCalls, 1);
+  });
+
+  test('倍速、暂停进度、会话快照持久化与冷启动恢复为暂停态', () async {
+    final files = FakeIosFiles();
+    final progress = JsonMusicProgressStore(files: files);
+    final store = JsonMusicSessionStore(files: files);
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine, progress: progress, store: store);
+    final tracks = [_track('A', '/a.m4a'), _track('B', '/b.m4a')];
+    await session.playQueue(tracks, startIndex: 0);
+    await session.setSpeed(1.5);
+    session.setRepeatMode(MusicRepeatMode.all);
+    final controller = engine.opened['/a.m4a']!;
+    expect(controller.speedCalls.last, 1.5);
+    controller.setPosition(const Duration(seconds: 25));
+    await session.pause();
+    await session.flush();
+    final saved = await store.load();
+    expect(saved?.queue.length, 2);
+    expect(saved?.index, 0);
+    expect(saved?.speed, 1.5);
+    expect(saved?.repeatMode, MusicRepeatMode.all);
+    expect(saved?.position, const Duration(seconds: 25));
+    expect(await progress.load('file:/a.m4a'), const Duration(seconds: 25));
+    session.dispose();
+
+    final engine2 = FakeMusicPlaybackEngine();
+    final restored = _session(engine2, progress: progress, store: store);
+    addTearDown(restored.dispose);
+    await restored.init();
+    final restoredController = engine2.opened['/a.m4a']!;
+    expect(restored.queue.length, 2);
+    expect(restored.index, 0);
+    expect(restored.speed, 1.5);
+    expect(restored.repeatMode, MusicRepeatMode.all);
+    expect(restored.playing, isFalse);
+    expect(restoredController.playCalls, 0);
+    expect(restoredController.seeks.last, const Duration(seconds: 25));
+    expect(restored.position, const Duration(seconds: 25));
+    expect(restored.notice, isNull);
+
+    await restored.close();
+    expect(restored.hasTrack, isFalse);
+    expect(await store.load(), isNull);
+    expect(await progress.load('file:/a.m4a'), const Duration(seconds: 25));
+  });
+
+  test('缺失曲目主动打开显示错误可重试，自动连播跳过缺失曲目并提示', () async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    addTearDown(session.dispose);
+    final a = _track('A', '/a.m4a');
+    final b = _track('B', '/b.m4a');
+    final c = _track('C', '/c.m4a');
+
+    engine.failLocations.add('/b.m4a');
+    await session.playQueue([a, b], startIndex: 0);
+    await session.skipNext();
+    expect(session.index, 1);
+    expect(session.error, '文件已不存在或无法打开');
+    expect(session.playing, isFalse);
+    engine.failLocations.remove('/b.m4a');
+    await session.retry();
+    expect(session.error, isNull);
+    expect(session.playing, isTrue);
+    expect(engine.opened['/b.m4a']!.playCalls, 1);
+
+    engine.failLocations
+      ..clear()
+      ..add('/b.m4a');
+    await session.playQueue([a, b, c], startIndex: 0);
+    engine.opened['/a.m4a']!.complete();
+    await _settle();
+    expect(session.index, 2);
+    expect(session.error, isNull);
+    expect(session.playing, isTrue);
+    expect(engine.opened['/c.m4a']!.playCalls, 1);
+    expect(session.notice, '已跳过 1 首不可播放的曲目');
+    expect(session.queue.length, 3);
+
+    engine.failLocations
+      ..clear()
+      ..addAll(['/b.m4a', '/c.m4a']);
+    await session.playQueue([a, b, c], startIndex: 0);
+    engine.opened['/a.m4a']!.complete();
+    await _settle();
+    expect(session.index, 1);
+    expect(session.error, '文件已不存在或无法打开');
+    expect(session.notice, '已跳过 2 首不可播放的曲目');
+  });
+
+  test('音频焦点打断、暂时压低、拔出耳机与切后台处理', () async {
+    final engine = FakeMusicPlaybackEngine();
+    final focus = FakeAudioFocusService();
+    final session = _session(engine, focus: focus);
+    addTearDown(() async {
+      session.dispose();
+      await focus.dispose();
+    });
+    await session.playQueue([
+      _track('A', '/a.m4a'),
+      _track('B', '/b.m4a'),
+    ], startIndex: 0);
+    final controller = engine.opened['/a.m4a']!;
+    expect(session.playing, isTrue);
+
+    focus.interrupt(PlaybackInterruptionKind.pause);
+    await _settle();
+    expect(session.playing, isFalse);
+    expect(controller.pauseCalls, 1);
+    focus.interrupt(PlaybackInterruptionKind.pause, begin: false);
+    await _settle();
+    expect(session.playing, isTrue);
+
+    focus.interrupt(PlaybackInterruptionKind.duck);
+    await _settle();
+    expect(controller.volumeCalls.last, 0.25);
+    expect(session.playing, isTrue);
+    focus.interrupt(PlaybackInterruptionKind.duck, begin: false);
+    await _settle();
+    expect(controller.volumeCalls.last, 1.0);
+
+    focus.noisy();
+    await _settle();
+    expect(session.playing, isFalse);
+    await session.play();
+    expect(session.playing, isTrue);
+
+    focus.interrupt(PlaybackInterruptionKind.unknown);
+    await _settle();
+    expect(session.playing, isFalse);
+    focus.interrupt(PlaybackInterruptionKind.pause, begin: false);
+    await _settle();
+    expect(session.playing, isFalse);
+
+    await session.play();
+    expect(session.playing, isTrue);
+    session.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await _settle();
+    expect(session.playing, isFalse);
+  });
+
+  test('空队列下一首播放直接开始播放', () async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    addTearDown(session.dispose);
+    await session.playNext(_track('A', '/a.m4a'));
+    expect(session.currentTrack?.title, 'A');
+    expect(session.playing, isTrue);
+    expect(session.index, 0);
+  });
+}

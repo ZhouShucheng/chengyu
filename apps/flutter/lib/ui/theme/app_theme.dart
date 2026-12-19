@@ -48,7 +48,7 @@ class ThemeTokens {
   final AppMetrics metrics;
   final AppPatterns patterns;
 
-  /// 沉浸式视频播放器浮层与视频库卡片的专属视觉 token。
+  /// 沉浸式视频 / 音乐播放器浮层与媒体库卡片的专属视觉 token。
   final AppPlayerTokens player;
 
   /// 当前主题允许首页磁贴使用的形状集合。
@@ -158,7 +158,7 @@ class AppPlayerTokens {
     required this.error,
   });
 
-  /// 视频舞台背景。
+  /// 播放器舞台背景（视频 / 音乐共用）。
   final Color background;
 
   /// 顶部 / 底部渐变遮罩。

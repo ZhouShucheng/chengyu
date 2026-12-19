@@ -955,7 +955,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **决定**：
 
-- **公共播放器**：新增 `features/player/`，`VideoPlayerPage` 只接收通用 `VideoPlayerItem` 列表与 `PlaybackEngine` / `PlayerSystem` / `VideoProgressStore`，不依赖任务、下载历史或视频库模型。下载历史视频和本地视频库都通过它播放；`MediaViewerPage` 仅保留音频 / 图片查看。
+- **公共播放器**：新增 `features/player/`，`VideoPlayerPage` 只接收通用 `VideoPlayerItem` 列表与 `PlaybackEngine` / `PlayerSystem` / `VideoProgressStore`，不依赖任务、下载历史或视频库模型。下载历史视频和本地视频库都通过它播放；`MediaViewerPage` 随后改为仅保留图片查看（音频迁至公共音乐播放器，见 ADR-0064）。
 - **播放器体验**：`PixelMediaStage` 全屏舞台 + 默认深色半透明 `AppPlayerTokens` 浮层；顶部返回 / 标题 / 更多，中央播放暂停与队列上一项 / 下一项，底部进度条 / 时间 / 倍速 / 画面比例 / 锁定；更多面板放文件信息、屏幕方向（自动 / 竖屏 / 横屏）与播放队列。播放中 3 秒自动隐藏，暂停 / 手势 / 面板保持显示；锁定只保留解锁入口。手势支持单击显隐、双击左右 ±10 秒、左右滑动调进度、左半屏上下亮度、右半屏上下音量、长按临时 2x；倍速 `0.5x–2.0x`；画面比例适应屏幕 / 填充裁剪 / 原始比例 / 16:9 / 4:3；打开自动播放，续播提示 `已从 mm:ss 继续`（接近结尾 / 已播完从头），播完自动下一项。
 - **本地视频库**：新增 `features/video_library/` 与 `capabilities/video_library/`，Android 通过 MediaStore 读取系统视频（Android 13+ `READ_MEDIA_VIDEO`，Android 10–12 `READ_EXTERNAL_STORAGE`，Android 14+ 兼容部分授权），只读、不删除 / 不重命名；2 列缩略图网格 + 搜索 + 时间 / 名称 / 时长 / 大小排序 + 刷新 / 下拉刷新 + 文件信息。首页新增「本地视频」模块与默认磁贴，点击时把当前筛选排序列表作为播放器队列。Web / 不支持平台隐藏模块与磁贴。
 - **能力层**：`MediaPlaybackController` 增加倍速、音量、缓冲与完成状态；新增 `capabilities/player_system`（`chengyu/player_system` 窗口亮度与系统媒体音量）与 `capabilities/video_library`（`chengyu/video_library` 权限 / 扫描 / 缩略图）；`VideoLibraryChannel`、`PlayerSystemChannel` 在 `MainActivity` 注册并转发权限回调；Android Manifest 新增视频读取权限。不新增第三方依赖。
@@ -963,3 +963,19 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增 `video_player_page_test.dart`、`video_library_page_test.dart`、`video_progress_store_test.dart` 与通道契约测试；更新任务卡 / 历史入口、首页、媒体查看器测试与 golden（新增竖屏 / 横屏播放器与本地视频库，更新首页 / 媒体查看器）；更新架构、能力矩阵、主题、测试、兼容性、计划、AGENTS 与 ADR 文档。
 
 **后果**：视频播放器与下载历史解耦，后续视频来源只需传入通用视频列表即可复用；播放器具备主流本地播放器的核心体验，但字幕、音轨、画中画、后台音频与进度条缩略图预览仍留待二期。本地视频库首版只支持 Android 系统媒体库，iOS 到 Phase 6 接同一接口，Web 不提供入口。
+
+## ADR-0064 公共音乐播放器与下载音频列表
+
+**背景**：下载音频此前由页面内的 `MediaViewerPage` 播放，没有全局播放状态、队列、循环 / 随机、续播与跨页面持续播放；用户希望按主流音乐播放器重做，并把播放器抽成不依赖下载历史的公共组件，后续可接更多音源与功能（歌词、歌单、本地音乐库、后台播放等）。
+
+**决定**：
+
+- **公共播放器边界**：新增 `features/music/`。`MusicTrack` 只包含标题、位置、作者、来源、文件名、时长、封面与 headers，不依赖媒体任务模型；`MusicPlaybackSession` 是应用内全局会话（队列、当前曲、循环 / 随机、倍速、续播、持久化、音频焦点、生命周期），不依赖任何页面；`MusicPlayerPage` 与 `MusicMiniPlayer` 只观察和操作会话。下载历史通过 `features/media/audio_tracks.dart` 把音频成品适配成 `MusicTrack`。
+- **会话与持久化**：`<support>/music-progress.json` 保存逐曲进度（key 为 `file:` / `contentUri:` + 位置），`<support>/music-session.json` 保存队列 / 当前索引 / 位置 / 循环 / 随机 / 倍速 / 随机前原队列（暂停态冷启动恢复，不自动出声）；进度规则与视频一致（有记录续播并提示「已从 mm:ss 继续」，剩余不足 5 秒或播完从头，播完清除该曲进度）。「关闭播放」清空会话与快照并移除迷你条，保留逐曲进度。播放进度与队列变更串行落盘，读写失败静默降级。
+- **播放行为**：打开自动播放；上一首在当前曲超过 3 秒时先回到开头；顺序 / 列表循环 / 单曲循环与独立随机开关；随机开启保留当前曲并打乱其余队列，关闭恢复原顺序；队列支持下一首播放、移除（当前曲不可移除）、待播重排与点选跳转；倍速 `0.5x–2.0x`；缺失曲目在用户主动打开 / 手动切歌时显示错误并可重试，自动连播时跳过并轻提示，整队不可播停在错误态；播完后再点播放从当前曲 0 秒开始。
+- **UI**：全屏播放页使用 `PixelMediaStage`、竖屏锁定（退出恢复）、顶部收起 / 来源 / 更多、大封面与主题化占位、标题与作者 / 来源、可拖动进度条与时间、随机 / 上一首 / 播放暂停 / 下一首 / 循环、底部倍速 / 队列 / 更多；面板含倍速档位、完整队列（当前高亮、待播拖动 / 下一首播放 / 移除）与曲目信息 / 关闭播放；左上收起、下滑收起、系统返回都保持播放。迷你播放条显示封面、标题、提示 / 作者、播放暂停、下一首与细进度条，根级 `MusicOverlayHost` 在二级页面浮在底部并让出安全区，在根路由由 `AppShell` 放在底部导航上方；`PixelMediaStage` 通过 `MediaStageScope` 隐藏迷你条，弹窗 / 底部动作表通过 `AppRouteTracker` 隐藏。页面全部视觉走现有 `ThemeTokens.player`（`AppPlayerTokens`）与 `icons`，不新增独立主题组；新增随机 / 循环 / 单曲循环 / 上一首 / 下一首图标 token。V1 不做歌词入口、视频式半屏手势、滑走迷你条关闭。
+- **首页与下载历史入口**：首页「音乐」模块改为 `DownloadedMusicPage`，汇总已完成历史记录中的音频成品（历史快照元数据、旧记录回退文件名、未知作者 / 主题占位封面兜底），点击以当前可见列表为队列播放并留在列表，行尾「⋮」提供下一首播放；`PlaybackEngine.supported == false`（Web / 桌面）时隐藏模块与磁贴。下载历史点「音频」按钮（或默认音频的卡片）用该任务全部音频替换队列、从第一首开始播放并打开全屏播放页；`MediaViewerPage` 只处理图片，不再播放音频。
+- **能力与联动**：复用 `PlaybackEngine.openAudio` / `just_audio`，补全音频控制器的倍速、音量、缓冲、完成状态与非阻塞 `play()`；`capabilities/playback/audio_focus*.dart` 封装 `audio_session`（直接声明已在 `just_audio` 中传递携带的依赖，无新增原生包），处理短暂打断暂停后恢复 / duck 压低恢复、永久丢失焦点与耳机拔出暂停；切后台 / 锁屏暂停，回前台保留位置。`VideoPlayerPage` 增加可选的 `onPlaybackStarted` 回调，`AppShell` 用它暂停音乐会话且视频结束后不自动恢复。`MediaTaskStore` 提升到 `AppShell` 共享给解析页与音乐页，并增加加载全部分页供下载音频列表汇总。
+- **测试与文档**：新增 `music_stores_test.dart`、`music_session_test.dart`、`music_player_page_test.dart`、`downloaded_music_page_test.dart`、`mini_music_player_test.dart`、`music_integration_test.dart`；重写 `media_viewer_page_test.dart` 为图片查看，更新 `tasks_page_test.dart` 与音频入口 / 视频暂停音乐测试；golden 新增音乐播放器、迷你播放条、下载音频列表并更新媒体查看器，共 29 张；同步架构、能力矩阵、主题、测试、兼容性、计划与 AGENTS 文档。
+
+**后果**：音乐播放器与下载历史、任务和视频播放器解耦，后续新增音源只需提供 `MusicTrack`；应用内播放、队列、续播、迷你条与视频互斥完整可用，但后台播放 / 通知栏 / 锁屏 / 蓝牙线控、歌词、睡眠定时器、均衡器、收藏 / 歌单、本地系统音乐库、在线音源与无缝播放仍留二期。

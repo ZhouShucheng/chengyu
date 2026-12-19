@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +7,8 @@ import '../../capabilities/playback/playback.dart';
 import '../../ui/ui.dart';
 import 'playable.dart';
 
-/// 下载历史里音频 / 图片成品的查看器；视频成品由公共 `VideoPlayerPage` 负责。
+/// 下载历史里图片成品的查看器；视频由公共 `VideoPlayerPage`、音频由公共
+/// 音乐播放器负责。
 class MediaViewerPage extends StatefulWidget {
   const MediaViewerPage({
     super.key,
@@ -27,161 +27,32 @@ class MediaViewerPage extends StatefulWidget {
   State<MediaViewerPage> createState() => _MediaViewerPageState();
 }
 
-class _MediaViewerPageState extends State<MediaViewerPage>
-    with WidgetsBindingObserver {
+class _MediaViewerPageState extends State<MediaViewerPage> {
   late final PlaybackEngine _engine;
-  MediaPlaybackController? _controller;
   PageController? _imagePageController;
   final Map<int, Future<Uint8List?>> _imageFutures = {};
   int _index = 0;
-  int _loadToken = 0;
-  bool _loading = false;
-  double? _dragValue;
-  String? _error;
 
   List<int> get _imageIndices => [
     for (var index = 0; index < widget.items.length; index += 1)
       if (widget.items[index].kind == MediaPlayableKind.image) index,
   ];
 
-  /// 同一类型有多个音频时显示上一个 / 下一个；图片交给 PageView 翻页。
-  bool get _showPager {
-    if (widget.items.length < 2) return false;
-    final kind = widget.items.first.kind;
-    return kind != MediaPlayableKind.image &&
-        widget.items.every((item) => item.kind == kind);
-  }
-
   @override
   void initState() {
     super.initState();
     _engine = widget.engine ?? createPlaybackEngine();
-    WidgetsBinding.instance.addObserver(this);
-    if (widget.items.isNotEmpty) {
-      if (widget.items.first.kind == MediaPlayableKind.image) {
-        _imagePageController = PageController();
-      } else {
-        unawaited(_activate(0, initial: true));
-      }
+    final images = _imageIndices;
+    if (images.isNotEmpty) {
+      _index = images.first;
+      _imagePageController = PageController();
     }
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _loadToken += 1;
-    final controller = _controller;
-    _controller = null;
-    if (controller != null) {
-      controller.removeListener(_onControllerChanged);
-      unawaited(controller.close());
-    }
-    final pageController = _imagePageController;
-    _imagePageController = null;
-    pageController?.dispose();
+    _imagePageController?.dispose();
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.inactive &&
-        state != AppLifecycleState.paused &&
-        state != AppLifecycleState.hidden) {
-      return;
-    }
-    final controller = _controller;
-    if (controller != null && controller.playing) {
-      unawaited(controller.pause());
-    }
-  }
-
-  void _onControllerChanged() {
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _releaseController() async {
-    final controller = _controller;
-    _controller = null;
-    if (controller == null) return;
-    controller.removeListener(_onControllerChanged);
-    try {
-      await controller.close();
-    } catch (_) {
-      // 释放失败不影响切换到下一个成品
-    }
-  }
-
-  Future<void> _activate(int index, {bool initial = false}) async {
-    if (index < 0 || index >= widget.items.length) return;
-    final token = ++_loadToken;
-    final item = widget.items[index];
-    final isImage = item.kind == MediaPlayableKind.image;
-
-    void apply(VoidCallback update) {
-      if (initial) {
-        update();
-      } else if (mounted) {
-        setState(update);
-      }
-    }
-
-    apply(() {
-      _index = index;
-      _loading = !isImage;
-      _error = null;
-      _dragValue = null;
-    });
-
-    if (isImage) {
-      _pruneImageCache(index);
-      final imagePage = _imageIndices.indexOf(index);
-      final current = _imagePageController;
-      if (current == null) {
-        _imagePageController = PageController(
-          initialPage: imagePage < 0 ? 0 : imagePage,
-        );
-      } else if (current.hasClients) {
-        final page = current.page?.round() ?? imagePage;
-        if (imagePage >= 0 && page != imagePage) {
-          current.jumpToPage(imagePage);
-        }
-      }
-    } else {
-      _imageFutures.clear();
-      final pageController = _imagePageController;
-      _imagePageController = null;
-      if (pageController != null) {
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => pageController.dispose(),
-        );
-      }
-    }
-
-    await _releaseController();
-    if (!mounted || token != _loadToken) return;
-    if (isImage) {
-      if (mounted && !initial) setState(() {});
-      return;
-    }
-
-    try {
-      final controller = await _engine.openAudio(item.location);
-      if (!mounted || token != _loadToken) {
-        unawaited(controller.close());
-        return;
-      }
-      controller.addListener(_onControllerChanged);
-      setState(() {
-        _controller = controller;
-        _loading = false;
-      });
-    } catch (_) {
-      if (!mounted || token != _loadToken) return;
-      setState(() {
-        _loading = false;
-        _error = '文件已不存在或无法打开';
-      });
-    }
   }
 
   Future<Uint8List?> _imageFuture(int index, DownloadLocation location) {
@@ -204,39 +75,13 @@ class _MediaViewerPageState extends State<MediaViewerPage>
     _imageFutures.removeWhere((key, _) => !keep.contains(key));
   }
 
-  Future<void> _togglePlay(MediaPlaybackController controller) async {
-    try {
-      if (controller.playing) {
-        await controller.pause();
-      } else {
-        await controller.play();
-      }
-    } catch (_) {
-      await _releaseController();
-      if (!mounted) return;
-      setState(() => _error = '文件已不存在或无法打开');
-    }
-  }
-
-  Future<void> _commitSeek(MediaPlaybackController controller) async {
-    final fraction = _dragValue;
-    if (fraction == null) return;
-    final target = Duration(
-      milliseconds: (controller.duration.inMilliseconds * fraction).round(),
-    );
-    try {
-      await controller.seek(target);
-    } catch (_) {
-      // seek 失败时保持原播放位置
-    }
-    if (mounted) setState(() => _dragValue = null);
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final items = widget.items;
-    final item = items.isEmpty ? null : items[_index];
+    final images = _imageIndices;
+    final currentItem = widget.items.isEmpty
+        ? null
+        : widget.items[_index.clamp(0, widget.items.length - 1)];
     return PixelPage(
       child: Padding(
         padding: t.metrics.pagePadding,
@@ -245,14 +90,14 @@ class _MediaViewerPageState extends State<MediaViewerPage>
           children: [
             PixelPageHeader(title: widget.title, showBack: true),
             SizedBox(height: t.metrics.md),
-            if (_showPager) ...[
-              _buildItemPager(context),
-              SizedBox(height: t.metrics.md),
-            ],
             Expanded(
-              child: item == null
-                  ? _buildMessage(context, '没有可播放的文件。')
-                  : _buildContent(context, item),
+              child: images.isEmpty
+                  ? _buildMessage(context, switch (currentItem?.kind) {
+                      MediaPlayableKind.audio => '请使用音乐播放器打开。',
+                      MediaPlayableKind.video => '请使用视频播放器打开。',
+                      _ => '没有可查看的图片。',
+                    })
+                  : _buildImageGallery(context),
             ),
           ],
         ),
@@ -260,48 +105,7 @@ class _MediaViewerPageState extends State<MediaViewerPage>
     );
   }
 
-  Widget _buildItemPager(BuildContext context) {
-    final t = context.tokens;
-    return Row(
-      children: [
-        PixelIconButton(
-          icon: t.icons.chevronLeft,
-          label: '上一项',
-          onTap: _index > 0 ? () => unawaited(_activate(_index - 1)) : null,
-        ),
-        Expanded(
-          child: Text(
-            '${_index + 1} / ${widget.items.length}',
-            textAlign: TextAlign.center,
-            style: t.type.caption,
-          ),
-        ),
-        PixelIconButton(
-          icon: t.icons.chevronRight,
-          label: '下一项',
-          onTap: _index < widget.items.length - 1
-              ? () => unawaited(_activate(_index + 1))
-              : null,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildContent(BuildContext context, MediaPlayable item) {
-    if (item.kind == MediaPlayableKind.image) {
-      return _buildImageGallery(context);
-    }
-    if (item.kind == MediaPlayableKind.video) {
-      return _buildMessage(context, '请使用视频播放器打开。');
-    }
-    return _buildPlayer(context, item);
-  }
-
-  Widget _buildMessage(
-    BuildContext context,
-    String message, {
-    bool retry = false,
-  }) {
+  Widget _buildMessage(BuildContext context, String message) {
     final t = context.tokens;
     return Center(
       child: Column(
@@ -310,14 +114,6 @@ class _MediaViewerPageState extends State<MediaViewerPage>
           PixelIcon(t.icons.error, size: t.metrics.icon, color: t.colors.icon),
           SizedBox(height: t.metrics.sm),
           Text(message, style: t.type.caption, textAlign: TextAlign.center),
-          if (retry) ...[
-            SizedBox(height: t.metrics.md),
-            PixelButton(
-              label: '重试',
-              primary: true,
-              onTap: () => unawaited(_activate(_index)),
-            ),
-          ],
         ],
       ),
     );
@@ -336,7 +132,10 @@ class _MediaViewerPageState extends State<MediaViewerPage>
       itemCount: indices.length,
       onPageChanged: (page) {
         final itemIndex = indices[page];
-        if (itemIndex != _index) unawaited(_activate(itemIndex));
+        if (itemIndex != _index) {
+          setState(() => _index = itemIndex);
+          _pruneImageCache(itemIndex);
+        }
       },
       itemBuilder: (context, page) {
         final itemIndex = indices[page];
@@ -380,108 +179,4 @@ class _MediaViewerPageState extends State<MediaViewerPage>
       },
     );
   }
-
-  Widget _buildPlayer(BuildContext context, MediaPlayable item) {
-    final t = context.tokens;
-    if (_loading) {
-      return Center(
-        child: PixelIcon(
-          t.icons.music,
-          size: t.metrics.icon,
-          color: t.colors.icon,
-        ),
-      );
-    }
-    final controller = _controller;
-    if (_error != null || controller == null) {
-      return _buildMessage(context, _error ?? '文件已不存在或无法打开', retry: true);
-    }
-    final controls = _buildControls(context, controller);
-    return Column(
-      children: [
-        Expanded(
-          child: Center(
-            child: PixelPanel(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PixelIcon(
-                    t.icons.music,
-                    size: t.metrics.icon,
-                    color: t.colors.accent,
-                  ),
-                  SizedBox(height: t.metrics.sm),
-                  Text(
-                    item.name,
-                    style: t.type.body,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        SizedBox(height: t.metrics.md),
-        controls,
-      ],
-    );
-  }
-
-  Widget _buildControls(
-    BuildContext context,
-    MediaPlaybackController controller,
-  ) {
-    final t = context.tokens;
-    final duration = controller.duration;
-    final position = controller.position;
-    final totalMs = duration.inMilliseconds;
-    final progress = totalMs > 0
-        ? (position.inMilliseconds / totalMs).clamp(0.0, 1.0)
-        : 0.0;
-    final drag = _dragValue;
-    final shownProgress = drag ?? progress;
-    final shownPosition = drag != null && totalMs > 0
-        ? Duration(milliseconds: (totalMs * drag).round())
-        : position;
-    return Column(
-      children: [
-        Row(
-          children: [
-            PixelIconButton(
-              icon: controller.playing ? t.icons.pause : t.icons.play,
-              label: controller.playing ? '暂停' : '播放',
-              onTap: () => unawaited(_togglePlay(controller)),
-            ),
-            SizedBox(width: t.metrics.sm),
-            Expanded(
-              child: Text(
-                '${_formatClock(shownPosition)} / ${_formatClock(duration)}',
-                style: t.type.caption,
-              ),
-            ),
-          ],
-        ),
-        SizedBox(height: t.metrics.xs),
-        PixelSlider(
-          value: shownProgress,
-          semanticLabel: '播放进度',
-          onChanged: (value) => setState(() => _dragValue = value),
-          onChangeEnd: () => unawaited(_commitSeek(controller)),
-        ),
-      ],
-    );
-  }
-}
-
-String _formatClock(Duration duration) {
-  final total = duration.isNegative ? 0 : duration.inSeconds;
-  final hours = total ~/ 3600;
-  final minutes = (total % 3600) ~/ 60;
-  final seconds = total % 60;
-  String pad(int value) => value.toString().padLeft(2, '0');
-  return hours > 0
-      ? '$hours:${pad(minutes)}:${pad(seconds)}'
-      : '${pad(minutes)}:${pad(seconds)}';
 }

@@ -1,0 +1,65 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../ui/ui.dart';
+import 'music_track.dart';
+
+/// 音乐播放器内的封面：网络封面 + 主题化音符占位，不参与动态取色。
+class MusicArtwork extends StatelessWidget {
+  const MusicArtwork({
+    super.key,
+    required this.track,
+    this.size,
+    this.radius,
+    this.fit = BoxFit.cover,
+  });
+
+  final MusicTrack track;
+  final double? size;
+  final BorderRadius? radius;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final corner = radius ?? t.metrics.thumbRadius ?? BorderRadius.zero;
+    final placeholder = Container(
+      color: t.player.surfaceAlt,
+      alignment: Alignment.center,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final side = constraints.biggest.shortestSide;
+          return PixelIcon(
+            t.icons.music,
+            size: side.isFinite && side > 0 ? side * 0.4 : t.metrics.icon * 2,
+            color: t.player.muted,
+          );
+        },
+      ),
+    );
+    final cover = track.cover?.trim() ?? '';
+    final Widget child = cover.isEmpty
+        ? placeholder
+        : Image.network(
+            cover,
+            headers: track.coverHeaders,
+            fit: fit,
+            gaplessPlayback: true,
+            loadingBuilder: (context, child, progress) =>
+                progress == null ? child : placeholder,
+            errorBuilder: (_, _, _) => placeholder,
+          );
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: t.metrics.radiusThumb > 0 || radius != null
+          ? Clip.antiAlias
+          : Clip.none,
+      decoration: BoxDecoration(
+        color: t.player.surfaceAlt,
+        borderRadius: corner,
+        border: Border.all(color: t.player.track, width: t.metrics.border / 2),
+      ),
+      child: child,
+    );
+  }
+}

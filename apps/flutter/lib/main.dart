@@ -4,8 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app_extensions.dart';
+import 'app/app_route_tracker.dart';
 import 'app/app_shell.dart';
 import 'capabilities/files/app_files.dart';
+import 'capabilities/playback/playback.dart';
+import 'features/music/music_overlay_host.dart';
+import 'features/music/music_progress_store.dart';
+import 'features/music/music_session.dart';
+import 'features/music/music_session_store.dart';
 import 'features/themes/motion_preset_controller.dart';
 import 'features/themes/theme_controller.dart';
 import 'ui/ui.dart';
@@ -28,6 +34,10 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final AppFiles _files;
   late final ThemeController _theme;
   late final MotionPresetStore _motionPresets;
+  late final PlaybackEngine _playback;
+  late final MusicPlaybackSession _musicSession;
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final AppRouteTracker _routeTracker = AppRouteTracker();
   bool _motionReady = false;
   Brightness _platformBrightness =
       WidgetsBinding.instance.platformDispatcher.platformBrightness;
@@ -37,6 +47,13 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _files = createAppFiles();
+    _playback = createPlaybackEngine();
+    _musicSession = MusicPlaybackSession(
+      engine: _playback,
+      progressStore: JsonMusicProgressStore(files: _files),
+      sessionStore: JsonMusicSessionStore(files: _files),
+    );
+    unawaited(_musicSession.init());
     _motionPresets = MotionPresetStore(files: _files);
     _theme = ThemeController(
       files: _files,
@@ -87,6 +104,8 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _theme.removeListener(_syncMotionTheme);
+    _musicSession.dispose();
+    _routeTracker.dispose();
     _motionPresets.dispose();
     _theme.dispose();
     super.dispose();
@@ -101,7 +120,14 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
         // 主题只给 token；功能模块通过插槽追加 UI。
         child: AppUiScope(
           slots: buildAppUiSlots(),
-          child: _App(theme: _theme, motionPresets: _motionPresets),
+          child: _App(
+            theme: _theme,
+            motionPresets: _motionPresets,
+            playback: _playback,
+            musicSession: _musicSession,
+            navigatorKey: _navigatorKey,
+            routeTracker: _routeTracker,
+          ),
         ),
       ),
     );
@@ -109,10 +135,21 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
 }
 
 class _App extends StatelessWidget {
-  const _App({required this.theme, required this.motionPresets});
+  const _App({
+    required this.theme,
+    required this.motionPresets,
+    required this.playback,
+    required this.musicSession,
+    required this.navigatorKey,
+    required this.routeTracker,
+  });
 
   final ThemeController theme;
   final MotionPresetStore motionPresets;
+  final PlaybackEngine playback;
+  final MusicPlaybackSession musicSession;
+  final GlobalKey<NavigatorState> navigatorKey;
+  final AppRouteTracker routeTracker;
 
   @override
   Widget build(BuildContext context) {
@@ -120,6 +157,8 @@ class _App extends StatelessWidget {
     return MaterialApp(
       title: '成屿',
       debugShowCheckedModeBanner: false,
+      navigatorKey: navigatorKey,
+      navigatorObservers: [routeTracker],
       // Material 自带组件（文本选择 / 滚动条 / 键盘 / SnackBar）跟随主题明暗。
       theme: buildMaterialTheme(active),
       // 状态栏 / 导航栏图标明暗跟随主题；「减少动画」默认跟随系统，手动设置优先。
@@ -132,11 +171,21 @@ class _App extends StatelessWidget {
           preset: motionPresets.activePreset,
           child: AnnotatedRegion<SystemUiOverlayStyle>(
             value: systemUiOverlayStyleFor(active),
-            child: child ?? const SizedBox.shrink(),
+            child: MusicOverlayHost(
+              session: musicSession,
+              navigatorKey: navigatorKey,
+              routeTracker: routeTracker,
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         );
       },
-      home: AppShell(theme: theme, motionPresets: motionPresets),
+      home: AppShell(
+        theme: theme,
+        motionPresets: motionPresets,
+        playback: playback,
+        musicSession: musicSession,
+      ),
     );
   }
 }

@@ -6,9 +6,12 @@ import '../../capabilities/playback/playback.dart';
 import '../../capabilities/player_system/player_system.dart';
 import '../../core/media/clip.dart';
 import '../../ui/ui.dart';
+import '../music/music_navigation.dart';
+import '../music/music_session.dart';
 import '../player/video_player_models.dart';
 import '../player/video_player_page.dart';
 import '../player/video_progress_store.dart';
+import 'audio_tracks.dart';
 import 'media_format.dart';
 import 'media_summary_header.dart';
 import 'media_viewer_page.dart';
@@ -23,6 +26,8 @@ class TasksPage extends StatefulWidget {
     this.playback,
     this.playerSystem,
     this.progressStore,
+    this.musicSession,
+    this.onVideoPlaybackStarted,
   });
 
   final MediaTaskStore store;
@@ -36,6 +41,12 @@ class TasksPage extends StatefulWidget {
   /// 可注入播放位置存储（下载历史与视频库共用同一 key）。
   final VideoProgressStore? progressStore;
 
+  /// 公共音乐会话；由 AppShell 注入，独立测试未提供时临时自建。
+  final MusicPlaybackSession? musicSession;
+
+  /// 视频开始播放时通知外部（暂停全局音乐会话）。
+  final VoidCallback? onVideoPlaybackStarted;
+
   @override
   State<TasksPage> createState() => _TasksPageState();
 }
@@ -43,8 +54,25 @@ class TasksPage extends StatefulWidget {
 class _TasksPageState extends State<TasksPage> {
   int _nextGhostId = 0;
   final List<({int id, int index, MediaHistoryEntry entry})> _leaving = [];
+  late final MusicPlaybackSession _musicSession;
+  late final bool _ownsMusicSession;
 
   MediaTaskStore get store => widget.store;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsMusicSession = widget.musicSession == null;
+    _musicSession =
+        widget.musicSession ??
+        MusicPlaybackSession(engine: widget.playback ?? createPlaybackEngine());
+  }
+
+  @override
+  void dispose() {
+    if (_ownsMusicSession) _musicSession.dispose();
+    super.dispose();
+  }
 
   void _clearHistory() {
     final entries = store.entries;
@@ -231,10 +259,18 @@ class _TasksPageState extends State<TasksPage> {
               engine: widget.playback,
               system: widget.playerSystem,
               progressStore: widget.progressStore,
+              onPlaybackStarted: widget.onVideoPlaybackStarted,
             ),
           ),
         ),
       );
+      return;
+    }
+    if (selectedKind == MediaPlayableKind.audio) {
+      final tracks = musicTracksFromHistoryEntry(entry);
+      if (tracks.isEmpty) return;
+      unawaited(_musicSession.playQueue(tracks, startIndex: 0));
+      unawaited(openMusicPlayer(context, _musicSession));
       return;
     }
     unawaited(

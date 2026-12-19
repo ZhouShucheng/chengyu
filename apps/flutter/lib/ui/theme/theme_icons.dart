@@ -42,8 +42,13 @@ const Map<String, IconData> themeIconCatalog = {
   'lock': Icons.lock,
   'lock_open': Icons.lock_open,
   'playlist_play': Icons.playlist_play,
+  'repeat': Icons.repeat,
+  'repeat_one': Icons.repeat_one,
   'replay_10': Icons.replay_10,
   'screen_rotation': Icons.screen_rotation,
+  'shuffle': Icons.shuffle,
+  'skip_next': Icons.skip_next,
+  'skip_previous': Icons.skip_previous,
   'speed': Icons.speed,
   'volume_off': Icons.volume_off,
   'volume_up': Icons.volume_up,
@@ -310,6 +315,8 @@ class AppIcons {
       _icon('radio_button_unchecked', Icons.radio_button_unchecked);
   ThemeIcon get refresh => _icon('refresh', Icons.refresh);
   ThemeIcon get remove => _icon('remove', Icons.remove);
+  ThemeIcon get repeat => _icon('repeat', Icons.repeat);
+  ThemeIcon get repeatOne => _icon('repeat_one', Icons.repeat_one);
   ThemeIcon get replay10 => _icon('replay_10', Icons.replay_10);
   ThemeIcon get schedule => _icon('schedule', Icons.schedule);
   ThemeIcon get screenRotation =>
@@ -317,6 +324,9 @@ class AppIcons {
   ThemeIcon get sd => _icon('sd_outlined', Icons.sd_outlined);
   ThemeIcon get search => _icon('search', Icons.search);
   ThemeIcon get shield => _icon('shield', Icons.shield);
+  ThemeIcon get shuffle => _icon('shuffle', Icons.shuffle);
+  ThemeIcon get skipNext => _icon('skip_next', Icons.skip_next);
+  ThemeIcon get skipPrevious => _icon('skip_previous', Icons.skip_previous);
   ThemeIcon get sort => _icon('sort_by_alpha', Icons.sort_by_alpha);
   ThemeIcon get speed => _icon('speed', Icons.speed);
   ThemeIcon get tune => _icon('tune', Icons.tune);

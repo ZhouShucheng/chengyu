@@ -1,0 +1,286 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
+import 'package:chengyu_app/features/music/music_navigation.dart';
+import 'package:chengyu_app/features/music/music_player_page.dart';
+import 'package:chengyu_app/features/music/music_progress_store.dart';
+import 'package:chengyu_app/features/music/music_session.dart';
+import 'package:chengyu_app/features/music/music_session_store.dart';
+import 'package:chengyu_app/features/music/music_track.dart';
+import 'package:chengyu_app/ui/ui.dart';
+
+import '../support/fake_music_playback.dart';
+
+MusicTrack _track(
+  String name,
+  String path, {
+  String? artist = '作者甲',
+  String? source = '抖音',
+  Duration duration = const Duration(minutes: 1),
+}) => MusicTrack(
+  title: name,
+  location: DownloadLocation.file(path),
+  artist: artist,
+  source: source,
+  fileName: '$name.m4a',
+  duration: duration,
+);
+
+MusicPlaybackSession _session(
+  FakeMusicPlaybackEngine engine, {
+  MemoryMusicProgressStore? progress,
+  MemoryMusicSessionStore? store,
+}) {
+  final session = MusicPlaybackSession(
+    engine: engine,
+    progressStore: progress ?? MemoryMusicProgressStore(),
+    sessionStore: store ?? MemoryMusicSessionStore(),
+    audioFocus: const NoopAudioFocusService(),
+  );
+  addTearDown(session.dispose);
+  return session;
+}
+
+Future<void> _pump(WidgetTester tester, Widget home) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MotionScope(
+      reduceMotion: true,
+      child: AppThemeScope(
+        theme: defaultTheme,
+        child: AppUiScope(
+          slots: AppUiSlots.empty,
+          child: MaterialApp(debugShowCheckedModeBanner: false, home: home),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+}
+
+void main() {
+  testWidgets('全屏播放页展示曲目信息与控制，支持暂停播放、进度拖动与上下首', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([
+      _track('第一首', '/a.m4a'),
+      _track('第二首', '/b.m4a', artist: '作者乙'),
+    ], startIndex: 0);
+    await _pump(tester, MusicPlayerPage(session: session));
+
+    expect(find.text('正在播放'), findsOneWidget);
+    expect(find.text('抖音'), findsOneWidget);
+    expect(find.text('第一首'), findsOneWidget);
+    expect(find.text('作者甲 · 抖音'), findsOneWidget);
+    expect(find.text('00:00'), findsOneWidget);
+    expect(find.text('01:00'), findsOneWidget);
+    expect(find.text('1.0x'), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-shuffle')), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-repeat')), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-queue')), findsOneWidget);
+
+    final first = engine.opened['/a.m4a']!;
+    await tester.tap(find.byKey(const ValueKey('music-play')));
+    await tester.pump();
+    expect(first.pauseCalls, 1);
+    expect(session.playing, isFalse);
+    await tester.tap(find.byKey(const ValueKey('music-play')));
+    await tester.pump();
+    expect(first.playCalls, 2);
+    expect(session.playing, isTrue);
+
+    final progress = find.byKey(const ValueKey('music-progress'));
+    await tester.tapAt(tester.getCenter(progress));
+    await tester.pump();
+    expect(first.seeks.last, const Duration(seconds: 30));
+    expect(find.text('00:30'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('music-next')));
+    await tester.pump();
+    expect(session.index, 1);
+    expect(find.text('第二首'), findsOneWidget);
+    expect(find.text('作者乙 · 抖音'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('music-prev')));
+    await tester.pump();
+    expect(session.index, 0);
+    expect(find.text('第一首'), findsOneWidget);
+  });
+
+  testWidgets('随机、循环切换与倍速面板', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([
+      _track('第一首', '/a.m4a'),
+      _track('第二首', '/b.m4a'),
+    ], startIndex: 0);
+    await _pump(tester, MusicPlayerPage(session: session));
+
+    await tester.tap(find.byKey(const ValueKey('music-shuffle')));
+    await tester.pump();
+    expect(session.shuffle, isTrue);
+    await tester.tap(find.byKey(const ValueKey('music-repeat')));
+    await tester.pump();
+    expect(session.repeatMode, MusicRepeatMode.all);
+    await tester.tap(find.byKey(const ValueKey('music-repeat')));
+    await tester.pump();
+    expect(session.repeatMode, MusicRepeatMode.one);
+    await tester.tap(find.byKey(const ValueKey('music-repeat')));
+    await tester.pump();
+    expect(session.repeatMode, MusicRepeatMode.off);
+
+    await tester.tap(find.byKey(const ValueKey('music-speed')));
+    await tester.pump();
+    expect(find.text('播放速度'), findsOneWidget);
+    expect(find.text('0.5x'), findsOneWidget);
+    expect(find.text('2.0x'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('music-speed-1.5x')));
+    await tester.pump();
+    expect(session.speed, 1.5);
+    expect(engine.opened['/a.m4a']!.speedCalls.last, 1.5);
+    expect(find.text('播放速度'), findsNothing);
+    expect(find.text('1.5x'), findsOneWidget);
+  });
+
+  testWidgets('队列面板展示完整队列，支持下一首播放、移除与点击跳转', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([
+      _track('第一首', '/a.m4a'),
+      _track('第二首', '/b.m4a'),
+      _track('第三首', '/c.m4a'),
+    ], startIndex: 0);
+    await _pump(tester, MusicPlayerPage(session: session));
+
+    await tester.tap(find.byKey(const ValueKey('music-queue')));
+    await tester.pump();
+    expect(find.text('播放队列'), findsOneWidget);
+    expect(find.byType(ReorderableDragStartListener), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('music-queue-more-0')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('music-queue-more-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('下一首播放'), findsOneWidget);
+    expect(find.text('移除'), findsOneWidget);
+    await tester.tap(find.text('下一首播放'));
+    await tester.pumpAndSettle();
+    expect(session.queue.map((track) => track.title), ['第一首', '第三首', '第二首']);
+
+    await tester.tap(find.byKey(const ValueKey('music-queue-more-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('移除'));
+    await tester.pumpAndSettle();
+    expect(session.queue.map((track) => track.title), ['第一首', '第三首']);
+
+    await tester.tap(find.byKey(const ValueKey('music-queue-file:/c.m4a')));
+    await tester.pump();
+    expect(session.index, 1);
+    expect(session.currentTrack?.title, '第三首');
+    expect(find.text('播放队列'), findsNothing);
+    expect(engine.opened['/c.m4a']!.playCalls, 1);
+  });
+
+  testWidgets('更多面板展示曲目信息，关闭播放清空会话', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final store = MemoryMusicSessionStore();
+    final session = _session(engine, store: store);
+    await session.playQueue([_track('第一首', '/a.m4a')], startIndex: 0);
+    await _pump(tester, MusicPlayerPage(session: session));
+
+    await tester.tap(find.byKey(const ValueKey('music-more')));
+    await tester.pump();
+    expect(find.text('曲目信息'), findsOneWidget);
+    expect(find.text('标题'), findsOneWidget);
+    expect(find.text('作者'), findsOneWidget);
+    expect(find.text('平台'), findsOneWidget);
+    expect(find.text('文件名'), findsOneWidget);
+    expect(find.text('时长'), findsOneWidget);
+    expect(find.text('第一首.m4a'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('music-close-playback')));
+    await tester.pumpAndSettle();
+    expect(session.hasTrack, isFalse);
+    expect(await store.load(), isNull);
+    expect(engine.opened['/a.m4a']!.closed, isTrue);
+  });
+
+  testWidgets('续播提示、文件缺失错误态与重试', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final progress = MemoryMusicProgressStore()
+      ..positions['file:/a.m4a'] = const Duration(seconds: 12);
+    final session = _session(engine, progress: progress);
+    await session.playQueue([_track('第一首', '/a.m4a')], startIndex: 0);
+    await _pump(tester, MusicPlayerPage(session: session));
+    expect(find.text('已从 00:12 继续'), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-notice')), findsOneWidget);
+    expect(engine.opened['/a.m4a']!.seeks.last, const Duration(seconds: 12));
+
+    final engine2 = FakeMusicPlaybackEngine()..failLocations.add('/b.m4a');
+    final session2 = _session(engine2);
+    await session2.playQueue([
+      _track('A', '/a.m4a'),
+      _track('B', '/b.m4a'),
+    ], startIndex: 0);
+    await session2.skipNext();
+    await tester.pumpAndSettle();
+    // 重新渲染到同一个测试树中验证错误态。
+    await _pump(tester, MusicPlayerPage(session: session2));
+    expect(find.text('文件已不存在或无法打开'), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-retry')), findsOneWidget);
+    expect(find.text('正在播放'), findsOneWidget);
+
+    engine2.failLocations.remove('/b.m4a');
+    await tester.tap(find.byKey(const ValueKey('music-retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('文件已不存在或无法打开'), findsNothing);
+    expect(find.text('B'), findsOneWidget);
+    expect(engine2.opened['/b.m4a']!.playCalls, 1);
+  });
+
+  testWidgets('收起播放页后继续播放，面板打开时系统返回先关闭面板', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([_track('第一首', '/a.m4a')], startIndex: 0);
+    await _pump(
+      tester,
+      Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: PixelButton(
+              label: '打开播放器',
+              onTap: () => openMusicPlayer(context, session),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开播放器'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('music-queue')));
+    await tester.pump();
+    expect(find.text('播放队列'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('播放队列'), findsNothing);
+    expect(find.byType(MusicPlayerPage), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('music-collapse')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsNothing);
+    expect(session.playing, isTrue);
+
+    // 重新打开后向下滑也能收起并继续播放。
+    await tester.tap(find.text('打开播放器'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsOneWidget);
+    await tester.drag(find.text('第一首'), const Offset(0, 220));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsNothing);
+    expect(session.playing, isTrue);
+  });
+}

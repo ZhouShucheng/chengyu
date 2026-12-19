@@ -13,6 +13,7 @@ import '../../capabilities/player_system/player_system.dart';
 import '../../capabilities/vault/vault.dart';
 import '../../core/media/plan.dart';
 import '../../ui/ui.dart';
+import '../music/music_session.dart';
 import '../player/video_progress_store.dart';
 import 'history_storage.dart';
 import 'media_clip_dialog.dart';
@@ -37,6 +38,9 @@ class MediaPage extends StatefulWidget {
     this.playback,
     this.playerSystem,
     this.progressStore,
+    this.tasks,
+    this.musicSession,
+    this.onVideoPlaybackStarted,
   });
 
   /// 由 AppShell 注入，设置页与解析页共享同一份解析设置。
@@ -53,6 +57,13 @@ class MediaPage extends StatefulWidget {
   final PlayerSystem? playerSystem;
   final VideoProgressStore? progressStore;
 
+  /// 下载任务存储与音乐会话；由 AppShell 注入后与音乐页共享。
+  final MediaTaskStore? tasks;
+  final MusicPlaybackSession? musicSession;
+
+  /// 视频开始播放时通知外部（暂停全局音乐会话）。
+  final VoidCallback? onVideoPlaybackStarted;
+
   @override
   State<MediaPage> createState() => _MediaPageState();
 }
@@ -66,6 +77,7 @@ class _MediaPageState extends State<MediaPage> {
   late final ParseEngine _engine;
   late final ParseHistoryStore _parseHistory;
   late final MediaTaskStore _tasks;
+  late final bool _ownsTasks;
   late final MediaSettingsStore _settings;
   late final bool _ownsSettings;
   late final ParseSession _session;
@@ -102,15 +114,18 @@ class _MediaPageState extends State<MediaPage> {
     _browserDownloader = widget.browserDownloader ?? createBrowserDownloader();
     final history = createMediaHistorySinks(_files);
     _parseHistory = ParseHistoryStore(history.parse)..init();
-    _tasks = MediaTaskStore(
-      runner: DefaultMediaTaskRunner(files: _files, storage: _storage),
-      history: history.media,
-      sink: JsonMediaTaskSink(_files),
-      storage: _storage,
-      downloadFolder: () => _settings.settings.downloadFolder,
-      notifier: createTaskNotifier(),
-      concurrency: _settings.settings.downloadConcurrency,
-    )..init();
+    _ownsTasks = widget.tasks == null;
+    _tasks =
+        widget.tasks ??
+        (MediaTaskStore(
+          runner: DefaultMediaTaskRunner(files: _files, storage: _storage),
+          history: history.media,
+          sink: JsonMediaTaskSink(_files),
+          storage: _storage,
+          downloadFolder: () => _settings.settings.downloadFolder,
+          notifier: createTaskNotifier(),
+          concurrency: _settings.settings.downloadConcurrency,
+        )..init());
     _settings.addListener(_onSettingsChanged);
     _session = ParseSession(engine: _engine, history: _parseHistory)
       ..addListener(_onSessionChanged);
@@ -128,9 +143,8 @@ class _MediaPageState extends State<MediaPage> {
     _session
       ..removeListener(_onSessionChanged)
       ..dispose();
-    _tasks
-      ..removeListener(_onStoreChanged)
-      ..dispose();
+    _tasks.removeListener(_onStoreChanged);
+    if (_ownsTasks) _tasks.dispose();
     _parseHistory.dispose();
     _settings.removeListener(_onSettingsChanged);
     if (_ownsSettings) _settings.dispose();
@@ -450,6 +464,8 @@ class _MediaPageState extends State<MediaPage> {
           playback: widget.playback,
           playerSystem: widget.playerSystem,
           progressStore: widget.progressStore,
+          musicSession: widget.musicSession,
+          onVideoPlaybackStarted: widget.onVideoPlaybackStarted,
         ),
       ),
     );

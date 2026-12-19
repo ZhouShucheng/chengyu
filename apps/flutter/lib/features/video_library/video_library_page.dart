@@ -31,12 +31,16 @@ class LocalVideoLibraryPage extends StatefulWidget {
     required this.playback,
     required this.playerSystem,
     required this.progressStore,
+    this.onVideoPlaybackStarted,
   });
 
   final VideoLibrary library;
   final PlaybackEngine playback;
   final PlayerSystem playerSystem;
   final VideoProgressStore progressStore;
+
+  /// 视频开始播放时通知外部（例如暂停全局音乐会话）。
+  final VoidCallback? onVideoPlaybackStarted;
 
   @override
   State<LocalVideoLibraryPage> createState() => _LocalVideoLibraryPageState();
@@ -220,6 +224,7 @@ class _LocalVideoLibraryPageState extends State<LocalVideoLibraryPage>
           engine: widget.playback,
           system: widget.playerSystem,
           progressStore: widget.progressStore,
+          onPlaybackStarted: widget.onVideoPlaybackStarted,
         ),
       ),
     );

@@ -30,11 +30,88 @@ class PixelPage extends StatelessWidget {
   }
 }
 
+/// 全屏舞台占位控制器：根级浮层（如迷你播放器）在舞台打开时隐藏。
+class MediaStageController extends ChangeNotifier {
+  int _active = 0;
+  bool _notifyScheduled = false;
+  bool _disposed = false;
+
+  bool get active => _active > 0;
+
+  void _notifySoon() {
+    if (_notifyScheduled || _disposed) return;
+    _notifyScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _notifyScheduled = false;
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  void register() {
+    _active += 1;
+    _notifySoon();
+  }
+
+  void unregister() {
+    if (_active <= 0) return;
+    _active -= 1;
+    _notifySoon();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// 向页面提供 [MediaStageController]；未挂载时全屏舞台照常工作。
+class MediaStageScope extends InheritedWidget {
+  const MediaStageScope({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
+
+  final MediaStageController controller;
+
+  static MediaStageController? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MediaStageScope>()?.controller;
+
+  @override
+  bool updateShouldNotify(MediaStageScope oldWidget) =>
+      controller != oldWidget.controller;
+}
+
 /// 沉浸式播放器舞台：纯色背景、不套普通页面棋盘格与标题栏。
-class PixelMediaStage extends StatelessWidget {
+class PixelMediaStage extends StatefulWidget {
   const PixelMediaStage({super.key, required this.child});
 
   final Widget child;
+
+  @override
+  State<PixelMediaStage> createState() => _PixelMediaStageState();
+}
+
+class _PixelMediaStageState extends State<PixelMediaStage> {
+  MediaStageController? _controller;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = MediaStageScope.maybeOf(context);
+    if (identical(next, _controller)) return;
+    _controller?.unregister();
+    _controller = next;
+    _controller?.register();
+  }
+
+  @override
+  void dispose() {
+    _controller?.unregister();
+    _controller = null;
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +119,7 @@ class PixelMediaStage extends StatelessWidget {
     return Scaffold(
       backgroundColor: t.player.background,
       resizeToAvoidBottomInset: false,
-      body: child,
+      body: widget.child,
     );
   }
 }

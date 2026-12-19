@@ -1,0 +1,931 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/widgets.dart';
+
+import '../../capabilities/playback/audio_focus.dart';
+import '../../capabilities/playback/playback.dart';
+import 'music_format.dart';
+import 'music_progress_store.dart';
+import 'music_session_store.dart';
+import 'music_track.dart';
+
+const _resumeThreshold = Duration(seconds: 5);
+const _progressTick = Duration(seconds: 5);
+const _noticeDelay = Duration(milliseconds: 2500);
+
+class _ProgressPayload {
+  const _ProgressPayload({
+    required this.key,
+    required this.clear,
+    this.position = Duration.zero,
+    this.duration = Duration.zero,
+  });
+
+  final String key;
+  final bool clear;
+  final Duration position;
+  final Duration duration;
+}
+
+/// 应用内全局音乐播放会话：队列、播放状态、循环 / 随机、倍速、续播与持久化。
+///
+/// 不依赖任何页面或下载历史；页面只观察状态并调用控制方法。
+class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
+  MusicPlaybackSession({
+    required this.engine,
+    MusicProgressStore? progressStore,
+    MusicSessionStore? sessionStore,
+    AudioFocusService? audioFocus,
+    Random? random,
+  }) : _progress = progressStore ?? JsonMusicProgressStore(),
+       _store = sessionStore ?? JsonMusicSessionStore(),
+       _focus = audioFocus ?? createAudioFocusService(),
+       _random = random ?? Random() {
+    _attachLifecycle();
+  }
+
+  final PlaybackEngine engine;
+  final MusicProgressStore _progress;
+  final MusicSessionStore _store;
+  final AudioFocusService _focus;
+  final Random _random;
+
+  final List<MusicTrack> _queue = [];
+  int _index = 0;
+
+  /// 开启随机前的原队列与当前下标；关闭随机时恢复。
+  List<MusicTrack>? _originalQueue;
+  int? _originalIndex;
+
+  MediaPlaybackController? _controller;
+  int _token = 0;
+  bool _loading = false;
+  String? _error;
+  double _speed = 1.0;
+  MusicRepeatMode _repeatMode = MusicRepeatMode.off;
+  bool _shuffle = false;
+  bool _completedHandled = false;
+  Duration _lastPosition = Duration.zero;
+  String? _notice;
+  bool _disposed = false;
+
+  Timer? _saveTimer;
+  Timer? _progressTimer;
+  Timer? _noticeTimer;
+  Future<void> _ioChain = Future<void>.value();
+
+  StreamSubscription<PlaybackInterruption>? _interruptionSub;
+  StreamSubscription<void>? _noisySub;
+  bool _observerAttached = false;
+  bool _resumeAfterInterruption = false;
+  bool _ducked = false;
+
+  // ---- 状态读取 ----
+
+  List<MusicTrack> get queue => List.unmodifiable(_queue);
+
+  int get index => _index;
+
+  bool get hasTrack => _queue.isNotEmpty;
+
+  MusicTrack? get currentTrack {
+    if (_queue.isEmpty) return null;
+    final safe = _index.clamp(0, _queue.length - 1);
+    return _queue[safe];
+  }
+
+  bool get loading => _loading;
+
+  String? get error => _error;
+
+  String? get notice => _notice;
+
+  bool get playing => _controller?.playing ?? false;
+
+  bool get buffering => _controller?.buffering ?? false;
+
+  Duration get position => _controller?.position ?? _lastPosition;
+
+  Duration get duration {
+    final current = _controller?.duration;
+    if (current != null && current > Duration.zero) return current;
+    return currentTrack?.duration ?? Duration.zero;
+  }
+
+  double get speed => _speed;
+
+  MusicRepeatMode get repeatMode => _repeatMode;
+
+  bool get shuffle => _shuffle;
+
+  // ---- 生命周期与音频焦点 ----
+
+  void _attachLifecycle() {
+    try {
+      WidgetsBinding.instance.addObserver(this);
+      _observerAttached = true;
+    } catch (_) {
+      // 纯 Dart 环境没有 WidgetsBinding
+    }
+    unawaited(_focus.configure());
+    _interruptionSub = _focus.interruptions.listen(_onInterruption);
+    _noisySub = _focus.becomingNoisy.listen((_) {
+      if (playing) unawaited(pause());
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.inactive &&
+        state != AppLifecycleState.paused &&
+        state != AppLifecycleState.hidden) {
+      return;
+    }
+    if (playing) unawaited(pause());
+  }
+
+  void _onInterruption(PlaybackInterruption event) {
+    if (_disposed) return;
+    if (event.begin) {
+      switch (event.kind) {
+        case PlaybackInterruptionKind.duck:
+          if (playing) {
+            _ducked = true;
+            unawaited(_applyDuck(true));
+          }
+        case PlaybackInterruptionKind.pause:
+          if (playing) {
+            _resumeAfterInterruption = true;
+            unawaited(_pauseInternal(keepInterruptionFlag: true));
+          }
+        case PlaybackInterruptionKind.unknown:
+          // 永久失去音频焦点：暂停且不自动恢复。
+          _resumeAfterInterruption = false;
+          if (playing) unawaited(_pauseInternal());
+      }
+      return;
+    }
+    switch (event.kind) {
+      case PlaybackInterruptionKind.duck:
+        if (_ducked) {
+          _ducked = false;
+          unawaited(_applyDuck(false));
+        }
+      case PlaybackInterruptionKind.pause:
+        if (_resumeAfterInterruption && hasTrack && !_disposed) {
+          _resumeAfterInterruption = false;
+          unawaited(play());
+        }
+      case PlaybackInterruptionKind.unknown:
+        _resumeAfterInterruption = false;
+    }
+  }
+
+  Future<void> _applyDuck(bool ducked) async {
+    final controller = _controller;
+    if (controller == null) return;
+    try {
+      await controller.setVolume(ducked ? 0.25 : 1.0);
+    } catch (_) {
+      // 平台不支持音量时不强求
+    }
+  }
+
+  // ---- 初始化恢复 ----
+
+  /// 读取上次会话快照，恢复为暂停态并停在保存的位置，不自动出声。
+  Future<void> init() async {
+    if (_disposed || _queue.isNotEmpty) return;
+    final snapshot = await _store.load();
+    if (_disposed || snapshot == null || _queue.isNotEmpty) return;
+    _queue
+      ..clear()
+      ..addAll(snapshot.queue);
+    _index = snapshot.index.clamp(0, _queue.length - 1);
+    _speed = snapshot.speed;
+    _repeatMode = snapshot.repeatMode;
+    _shuffle = snapshot.shuffle;
+    if (_shuffle && snapshot.originalQueue != null) {
+      _originalQueue = List<MusicTrack>.of(snapshot.originalQueue!);
+      _originalIndex = snapshot.originalIndex;
+    } else {
+      _originalQueue = null;
+      _originalIndex = null;
+    }
+    _lastPosition = snapshot.position;
+    notifyListeners();
+    await _openCandidates(
+      [_index],
+      autoPlay: false,
+      startPosition: snapshot.position,
+      showResumeNotice: false,
+      persistPrevious: false,
+    );
+  }
+
+  // ---- 队列操作 ----
+
+  Future<void> playQueue(
+    List<MusicTrack> tracks, {
+    int startIndex = 0,
+    bool autoPlay = true,
+  }) async {
+    if (_disposed || tracks.isEmpty) return;
+    final source = List<MusicTrack>.of(tracks);
+    final selected = startIndex.clamp(0, source.length - 1);
+    final oldPayload = _captureProgress();
+    if (oldPayload != null) _enqueuePayload(oldPayload);
+    _cancelSaveTimer();
+    _clearNotice();
+
+    final selectedTrack = source[selected];
+    _queue.clear();
+    if (_shuffle) {
+      _originalQueue = List<MusicTrack>.of(source);
+      _originalIndex = selected;
+      final rest = List<MusicTrack>.of(source)..removeAt(selected);
+      rest.shuffle(_random);
+      _queue
+        ..add(selectedTrack)
+        ..addAll(rest);
+      _index = 0;
+    } else {
+      _originalQueue = null;
+      _originalIndex = null;
+      _queue.addAll(source);
+      _index = selected;
+    }
+    _error = null;
+    _loading = false;
+    _lastPosition = Duration.zero;
+    _completedHandled = false;
+    notifyListeners();
+    await _openCandidates(
+      [_index],
+      autoPlay: autoPlay,
+      showResumeNotice: true,
+      persistPrevious: false,
+    );
+  }
+
+  /// 把曲目插到当前曲目后面；没有当前队列时直接开始播放。
+  Future<void> playNext(MusicTrack track) async {
+    if (_disposed) return;
+    if (_queue.isEmpty) {
+      await playQueue([track], startIndex: 0);
+      return;
+    }
+    final current = currentTrack;
+    if (current == track) return;
+    final existing = _queue.indexOf(track);
+    if (existing >= 0) {
+      if (existing == _index) return;
+      _queue.removeAt(existing);
+      if (existing < _index) _index -= 1;
+      _queue.insert(_index + 1, track);
+    } else {
+      _queue.insert(_index + 1, track);
+    }
+    if (_shuffle && _originalQueue != null) {
+      _originalQueue!.removeWhere((item) => item == track);
+      final currentAt = _originalQueue!.indexOf(current!);
+      if (currentAt >= 0) {
+        _originalQueue!.insert(currentAt + 1, track);
+      } else {
+        _originalQueue!.insert(0, track);
+      }
+    }
+    _persistNow();
+    notifyListeners();
+  }
+
+  void removeAt(int index) {
+    if (_disposed || index < 0 || index >= _queue.length) return;
+    if (index == _index) return; // 当前曲不可移除
+    final removed = _queue.removeAt(index);
+    if (index < _index) _index -= 1;
+    if (_shuffle && _originalQueue != null) {
+      _originalQueue!.removeWhere((item) => item == removed);
+      if (_originalQueue!.isEmpty) {
+        _originalQueue = null;
+        _originalIndex = null;
+      }
+    }
+    _persistNow();
+    notifyListeners();
+  }
+
+  /// 调整待播曲目顺序；[newIndex] 是移除旧项后要插入的最终位置。
+  void reorderUpcoming(int oldIndex, int newIndex) {
+    if (_disposed || oldIndex <= _index || oldIndex >= _queue.length) return;
+    var target = newIndex;
+    final maxIndex = _queue.length - 1;
+    if (target <= _index) target = _index + 1;
+    if (target > maxIndex) target = maxIndex;
+    if (target == oldIndex) return;
+    final track = _queue.removeAt(oldIndex);
+    _queue.insert(target, track);
+    _persistNow();
+    notifyListeners();
+  }
+
+  // ---- 播放控制 ----
+
+  Future<void> togglePlay() async {
+    if (playing) {
+      await pause();
+    } else {
+      await play();
+    }
+  }
+
+  Future<void> play() async {
+    if (_disposed) return;
+    final controller = _controller;
+    if (controller == null) {
+      if (_error != null) await retry();
+      return;
+    }
+    try {
+      if (controller.completed) {
+        await controller.seek(Duration.zero);
+        _lastPosition = Duration.zero;
+      }
+      _completedHandled = false;
+      await controller.play();
+    } catch (_) {
+      _setFailure();
+      return;
+    }
+    _resumeAfterInterruption = false;
+    notifyListeners();
+    _persistNow();
+  }
+
+  Future<void> pause() => _pauseInternal();
+
+  Future<void> _pauseInternal({bool keepInterruptionFlag = false}) async {
+    if (_disposed) return;
+    final controller = _controller;
+    if (controller == null) return;
+    try {
+      await controller.pause();
+    } catch (_) {
+      // 暂停失败保持当前状态
+    }
+    if (!keepInterruptionFlag) _resumeAfterInterruption = false;
+    notifyListeners();
+    await _persistNow();
+  }
+
+  Future<void> seek(Duration target) async {
+    if (_disposed) return;
+    final controller = _controller;
+    if (controller == null) return;
+    final total = duration;
+    var ms = target.inMilliseconds;
+    if (ms < 0) ms = 0;
+    if (total > Duration.zero && ms > total.inMilliseconds) {
+      ms = total.inMilliseconds;
+    }
+    final clamped = Duration(milliseconds: ms);
+    try {
+      await controller.seek(clamped);
+      _completedHandled = false;
+      _lastPosition = clamped;
+    } catch (_) {
+      return;
+    }
+    if (clamped <= Duration.zero) {
+      final track = currentTrack;
+      if (track != null) {
+        _enqueuePayload(_ProgressPayload(key: track.progressKey, clear: true));
+      }
+    }
+    notifyListeners();
+    await _persistNow();
+  }
+
+  Future<void> skipNext() async {
+    if (_disposed || _queue.isEmpty) return;
+    if (_index < _queue.length - 1) {
+      await _openCandidates([_index + 1], autoPlay: true);
+      return;
+    }
+    if (_repeatMode != MusicRepeatMode.off && _queue.isNotEmpty) {
+      await _openCandidates([0], autoPlay: true);
+    }
+  }
+
+  Future<void> skipPrevious() async {
+    if (_disposed || _queue.isEmpty) return;
+    final controller = _controller;
+    if (controller != null &&
+        !controller.completed &&
+        controller.position > const Duration(seconds: 3)) {
+      await seek(Duration.zero);
+      return;
+    }
+    if (_index > 0) {
+      await _openCandidates([_index - 1], autoPlay: true);
+      return;
+    }
+    if (_repeatMode != MusicRepeatMode.off && _queue.length > 1) {
+      await _openCandidates([_queue.length - 1], autoPlay: true);
+      return;
+    }
+    await seek(Duration.zero);
+  }
+
+  Future<void> jumpTo(int index) async {
+    if (_disposed || index < 0 || index >= _queue.length) return;
+    if (index == _index && _controller != null && _error == null) return;
+    await _openCandidates([index], autoPlay: true);
+  }
+
+  Future<void> retry() async {
+    if (_disposed || _queue.isEmpty) return;
+    await _openCandidates([_index], autoPlay: true);
+  }
+
+  Future<void> setSpeed(double value) async {
+    final speed = value.clamp(0.5, 2.0).toDouble();
+    _speed = speed;
+    final controller = _controller;
+    if (controller != null) {
+      try {
+        await controller.setSpeed(speed);
+      } catch (_) {
+        // 平台不支持倍速时保留偏好
+      }
+    }
+    _persistNow();
+    notifyListeners();
+  }
+
+  void cycleRepeatMode() {
+    _repeatMode = _repeatMode.next;
+    _persistNow();
+    notifyListeners();
+  }
+
+  void setRepeatMode(MusicRepeatMode mode) {
+    if (_repeatMode == mode) return;
+    _repeatMode = mode;
+    _persistNow();
+    notifyListeners();
+  }
+
+  void toggleShuffle() {
+    if (_queue.isNotEmpty) {
+      if (!_shuffle) {
+        final current = currentTrack!;
+        _originalQueue = List<MusicTrack>.of(_queue);
+        _originalIndex = _index;
+        final rest = <MusicTrack>[];
+        for (var i = 0; i < _queue.length; i += 1) {
+          if (i != _index) rest.add(_queue[i]);
+        }
+        rest.shuffle(_random);
+        _queue
+          ..clear()
+          ..add(current)
+          ..addAll(rest);
+        _index = 0;
+        _shuffle = true;
+      } else {
+        _shuffle = false;
+        final original = _originalQueue;
+        if (original != null && original.isNotEmpty) {
+          final current = currentTrack;
+          var found = current == null ? -1 : original.indexOf(current);
+          if (found < 0) {
+            found = (_originalIndex ?? 0).clamp(0, original.length - 1);
+          }
+          _queue
+            ..clear()
+            ..addAll(original);
+          _index = found;
+        }
+        _originalQueue = null;
+        _originalIndex = null;
+      }
+    } else {
+      _shuffle = !_shuffle;
+    }
+    _persistNow();
+    notifyListeners();
+  }
+
+  /// 关闭播放：保存当前进度、清空会话队列并移除持久化快照。
+  Future<void> close() async {
+    if (_disposed) return;
+    final payload = _captureProgress();
+    if (payload != null) _enqueuePayload(payload);
+    _cancelSaveTimer();
+    _progressTimer?.cancel();
+    _progressTimer = null;
+    _noticeTimer?.cancel();
+    _noticeTimer = null;
+    _notice = null;
+    final token = ++_token;
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) {
+      controller.removeListener(_onControllerChanged);
+      try {
+        await controller.close();
+      } catch (_) {
+        // 释放失败不影响关闭
+      }
+    }
+    if (_disposed || token != _token) return;
+    _queue.clear();
+    _index = 0;
+    _originalQueue = null;
+    _originalIndex = null;
+    _error = null;
+    _loading = false;
+    _completedHandled = false;
+    _lastPosition = Duration.zero;
+    _resumeAfterInterruption = false;
+    await _ioChain;
+    try {
+      await _store.clear();
+    } catch (_) {
+      // 清空失败不阻塞界面
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  /// 等待当前排队中的读写完成（测试与切换场景使用）。
+  Future<void> flush() => _ioChain;
+
+  // ---- 内部实现 ----
+
+  Future<void> _openCandidates(
+    List<int> candidates, {
+    required bool autoPlay,
+    bool showSkipNotice = false,
+    Duration? startPosition,
+    bool showResumeNotice = true,
+    bool persistPrevious = true,
+  }) async {
+    if (_disposed || candidates.isEmpty) return;
+    final token = ++_token;
+    _clearNotice();
+    final oldController = _controller;
+    if (persistPrevious && oldController != null) {
+      final payload = _captureProgress(oldController, currentTrack);
+      if (payload != null) _enqueuePayload(payload);
+    }
+    _controller = null;
+    if (oldController != null) {
+      oldController.removeListener(_onControllerChanged);
+      try {
+        await oldController.close();
+      } catch (_) {
+        // 释放旧播放器失败不影响切换
+      }
+    }
+    if (_disposed || token != _token) return;
+
+    _progressTimer?.cancel();
+    _progressTimer = null;
+    var skipped = 0;
+    for (final candidate in candidates) {
+      if (_disposed || token != _token) return;
+      if (candidate < 0 || candidate >= _queue.length) continue;
+      _index = candidate;
+      _loading = true;
+      _error = null;
+      _completedHandled = false;
+      _lastPosition = Duration.zero;
+      notifyListeners();
+
+      final track = _queue[candidate];
+      MediaPlaybackController controller;
+      try {
+        controller = await engine.openAudio(track.location);
+      } catch (_) {
+        skipped += 1;
+        continue;
+      }
+      if (_disposed || token != _token) {
+        unawaited(controller.close());
+        return;
+      }
+      controller.addListener(_onControllerChanged);
+      if ((_speed - 1.0).abs() > 0.0001) {
+        try {
+          await controller.setSpeed(_speed);
+        } catch (_) {
+          // 平台不支持倍速时保持 1x
+        }
+      }
+      if (_disposed || token != _token) return;
+      final saved = startPosition ?? await _progress.load(track.progressKey);
+      if (_disposed || token != _token) return;
+      final total = controller.duration;
+      if (saved != null &&
+          saved > Duration.zero &&
+          total > Duration.zero &&
+          saved < total - _resumeThreshold) {
+        try {
+          await controller.seek(saved);
+          _lastPosition = saved;
+          if (showResumeNotice && !_disposed && token == _token) {
+            _showNotice('已从 ${formatMusicClock(saved)} 继续');
+          }
+        } catch (_) {
+          // 续播失败时从头开始
+        }
+      } else if (saved != null &&
+          total > Duration.zero &&
+          saved >= total - _resumeThreshold) {
+        _enqueuePayload(_ProgressPayload(key: track.progressKey, clear: true));
+      }
+      if (_disposed || token != _token) return;
+      _controller = controller;
+      _loading = false;
+      _error = null;
+      _lastPosition = controller.position;
+      if (autoPlay) {
+        try {
+          await controller.play();
+          _completedHandled = false;
+        } catch (_) {
+          _controller = null;
+          controller.removeListener(_onControllerChanged);
+          try {
+            await controller.close();
+          } catch (_) {
+            // 忽略
+          }
+          skipped += 1;
+          continue;
+        }
+      }
+      if (_disposed || token != _token) return;
+      if (skipped > 0 && showSkipNotice) {
+        _showNotice('已跳过 $skipped 首不可播放的曲目');
+      }
+      notifyListeners();
+      _startProgressTimer();
+      _persistNow();
+      return;
+    }
+
+    if (_disposed || token != _token) return;
+    _index = candidates.first.clamp(0, _queue.length - 1);
+    _controller = null;
+    _loading = false;
+    _error = '文件已不存在或无法打开';
+    _lastPosition = Duration.zero;
+    if (skipped > 0 && showSkipNotice) {
+      _showNotice('已跳过 $skipped 首不可播放的曲目');
+    }
+    notifyListeners();
+    _persistNow();
+  }
+
+  void _onControllerChanged() {
+    if (_disposed) return;
+    final controller = _controller;
+    if (controller == null) return;
+    _lastPosition = controller.position;
+    if (controller.completed && !_completedHandled) {
+      _completedHandled = true;
+      unawaited(_handleCompletion());
+    }
+    notifyListeners();
+  }
+
+  Future<void> _handleCompletion() async {
+    if (_disposed || _queue.isEmpty) return;
+    final track = currentTrack;
+    if (track != null) {
+      _enqueuePayload(_ProgressPayload(key: track.progressKey, clear: true));
+    }
+    if (_repeatMode == MusicRepeatMode.one) {
+      final controller = _controller;
+      if (controller == null) return;
+      try {
+        await controller.seek(Duration.zero);
+        _lastPosition = Duration.zero;
+        _completedHandled = false;
+        await controller.play();
+      } catch (_) {
+        _setFailure();
+        return;
+      }
+      notifyListeners();
+      _persistNow();
+      return;
+    }
+    final candidates = <int>[];
+    for (var i = _index + 1; i < _queue.length; i += 1) {
+      candidates.add(i);
+    }
+    if (_repeatMode == MusicRepeatMode.all) {
+      for (var i = 0; i < _index; i += 1) {
+        candidates.add(i);
+      }
+      if (candidates.isEmpty && _queue.length == 1) {
+        final controller = _controller;
+        if (controller != null) {
+          try {
+            await controller.seek(Duration.zero);
+            _lastPosition = Duration.zero;
+            _completedHandled = false;
+            await controller.play();
+          } catch (_) {
+            _setFailure();
+            return;
+          }
+          notifyListeners();
+          _persistNow();
+          return;
+        }
+      }
+    }
+    if (candidates.isEmpty) {
+      // 顺序播放到最后一首：停在末尾并暂停。
+      notifyListeners();
+      _persistNow();
+      return;
+    }
+    await _openCandidates(
+      candidates,
+      autoPlay: true,
+      showSkipNotice: true,
+      showResumeNotice: true,
+    );
+  }
+
+  void _setFailure() {
+    _loading = false;
+    _error = '文件已不存在或无法打开';
+    notifyListeners();
+  }
+
+  _ProgressPayload? _captureProgress([
+    MediaPlaybackController? controllerOverride,
+    MusicTrack? trackOverride,
+  ]) {
+    final controller = controllerOverride ?? _controller;
+    final track = trackOverride ?? currentTrack;
+    if (controller == null || track == null) return null;
+    final total = controller.duration;
+    if (total <= Duration.zero) return null;
+    final current = controller.position;
+    if (controller.completed ||
+        (current > Duration.zero && current >= total - _resumeThreshold)) {
+      return _ProgressPayload(key: track.progressKey, clear: true);
+    }
+    if (current <= Duration.zero) return null;
+    return _ProgressPayload(
+      key: track.progressKey,
+      clear: false,
+      position: current,
+      duration: total,
+    );
+  }
+
+  MusicSessionSnapshot? _buildSnapshot() {
+    if (_queue.isEmpty) return null;
+    return MusicSessionSnapshot(
+      queue: List<MusicTrack>.of(_queue),
+      index: _index.clamp(0, _queue.length - 1),
+      position: _lastPosition,
+      speed: _speed,
+      repeatMode: _repeatMode,
+      shuffle: _shuffle,
+      originalQueue: _originalQueue == null
+          ? null
+          : List<MusicTrack>.of(_originalQueue!),
+      originalIndex: _originalIndex,
+    );
+  }
+
+  void _enqueuePayload(_ProgressPayload payload) {
+    _ioChain = _ioChain
+        .then((_) async {
+          try {
+            if (payload.clear) {
+              await _progress.clear(payload.key);
+            } else {
+              await _progress.save(
+                payload.key,
+                payload.position,
+                payload.duration,
+              );
+            }
+          } catch (_) {
+            // 单次进度写入失败不影响后续
+          }
+        })
+        .catchError((_) {});
+  }
+
+  Future<void> _persistNow() {
+    _cancelSaveTimer();
+    if (_disposed || _queue.isEmpty) return _ioChain;
+    final payload = _captureProgress();
+    final snapshot = _buildSnapshot();
+    _ioChain = _ioChain
+        .then((_) async {
+          try {
+            if (payload != null) {
+              if (payload.clear) {
+                await _progress.clear(payload.key);
+              } else {
+                await _progress.save(
+                  payload.key,
+                  payload.position,
+                  payload.duration,
+                );
+              }
+            }
+          } catch (_) {
+            // 忽略单次写入失败
+          }
+          if (snapshot != null) {
+            try {
+              await _store.save(snapshot);
+            } catch (_) {
+              // 忽略单次写入失败
+            }
+          }
+        })
+        .catchError((_) {});
+    return _ioChain;
+  }
+
+  void _cancelSaveTimer() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+  }
+
+  void _startProgressTimer() {
+    _progressTimer?.cancel();
+    _progressTimer = Timer.periodic(_progressTick, (_) {
+      if (_disposed) return;
+      final controller = _controller;
+      if (controller != null && controller.playing) {
+        _persistNow();
+      }
+    });
+  }
+
+  void _clearNotice() {
+    _noticeTimer?.cancel();
+    _noticeTimer = null;
+    _notice = null;
+  }
+
+  void _showNotice(String text) {
+    if (_disposed) return;
+    _notice = text;
+    _noticeTimer?.cancel();
+    _noticeTimer = Timer(_noticeDelay, () {
+      if (_disposed) return;
+      _notice = null;
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _token += 1;
+    _cancelSaveTimer();
+    _progressTimer?.cancel();
+    _noticeTimer?.cancel();
+    if (_observerAttached) {
+      try {
+        WidgetsBinding.instance.removeObserver(this);
+      } catch (_) {
+        // 忽略
+      }
+    }
+    unawaited(_interruptionSub?.cancel());
+    unawaited(_noisySub?.cancel());
+    unawaited(_focus.dispose());
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) {
+      controller.removeListener(_onControllerChanged);
+      unawaited(controller.close());
+    }
+    super.dispose();
+  }
+}

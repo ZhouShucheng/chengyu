@@ -1,15 +1,26 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../capabilities/files/app_files.dart';
+import '../capabilities/notify/notify.dart';
 import '../capabilities/playback/playback.dart';
 import '../capabilities/player_system/player_system.dart';
 import '../capabilities/sync/sync.dart';
 import '../capabilities/system/system_navigation.dart';
 import '../capabilities/vault/vault.dart';
 import '../capabilities/video_library/video_library.dart';
+import '../features/media/history_storage.dart';
+import '../features/media/task.dart';
+import '../features/media/task_runner.dart';
+import '../features/media/task_sink.dart';
+import '../features/music/mini_music_player.dart';
+import '../features/music/music_navigation.dart';
+import '../features/music/music_progress_store.dart';
+import '../features/music/music_session.dart';
+import '../features/music/music_session_store.dart';
 import '../features/player/video_progress_store.dart';
 import '../ui/ui.dart';
 import '../features/bookmarks/bookmark_import.dart';
@@ -38,6 +49,8 @@ class AppShell extends StatefulWidget {
     this.playback,
     this.playerSystem,
     this.videoProgressStore,
+    this.mediaTasks,
+    this.musicSession,
   });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
@@ -61,6 +74,10 @@ class AppShell extends StatefulWidget {
   final PlayerSystem? playerSystem;
   final VideoProgressStore? videoProgressStore;
 
+  /// 下载任务存储与全局音乐会话；生产环境由根节点注入，独立渲染时自建。
+  final MediaTaskStore? mediaTasks;
+  final MusicPlaybackSession? musicSession;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -78,6 +95,11 @@ class _AppShellState extends State<AppShell>
   late final PlaybackEngine _playback;
   late final PlayerSystem _playerSystem;
   late final VideoProgressStore _videoProgressStore;
+  late final MediaTaskStore _mediaTasks;
+  late final bool _ownsMediaTasks;
+  late final MusicPlaybackSession _musicSession;
+  late final bool _ownsMusicSession;
+  late final ValueNotifier<bool> _hasMusicTrack;
   late final MediaSettingsStore _settings;
   late final BookmarkStore _bookmarks;
   late final AccountStore _account;
@@ -113,6 +135,20 @@ class _AppShellState extends State<AppShell>
     _playerSystem = widget.playerSystem ?? createPlayerSystem();
     _videoProgressStore =
         widget.videoProgressStore ?? JsonVideoProgressStore(files: _files);
+    _ownsMusicSession = widget.musicSession == null;
+    if (widget.musicSession != null) {
+      _musicSession = widget.musicSession!;
+    } else {
+      final session = MusicPlaybackSession(
+        engine: _playback,
+        progressStore: JsonMusicProgressStore(files: _files),
+        sessionStore: JsonMusicSessionStore(files: _files),
+      );
+      _musicSession = session;
+      unawaited(session.init());
+    }
+    _hasMusicTrack = ValueNotifier<bool>(_musicSession.hasTrack);
+    _musicSession.addListener(_onMusicSessionChanged);
     _ownsTheme = widget.theme == null;
     _theme = widget.theme ?? ThemeController(files: _files);
     if (_ownsTheme) unawaited(_theme.init());
@@ -125,12 +161,33 @@ class _AppShellState extends State<AppShell>
       vault: vault,
     );
     unawaited(_settings.init());
+    _ownsMediaTasks = widget.mediaTasks == null;
+    if (widget.mediaTasks != null) {
+      _mediaTasks = widget.mediaTasks!;
+    } else {
+      final history = createMediaHistorySinks(_files);
+      final storage = _files is DownloadStorage
+          ? _files as DownloadStorage
+          : createDownloadStorage();
+      _mediaTasks = MediaTaskStore(
+        runner: DefaultMediaTaskRunner(files: _files, storage: storage),
+        history: history.media,
+        sink: JsonMediaTaskSink(_files),
+        storage: storage,
+        downloadFolder: () => _settings.settings.downloadFolder,
+        notifier: createTaskNotifier(),
+        concurrency: _settings.settings.downloadConcurrency,
+      )..init();
+    }
     _homeCatalog = buildHomeModuleCatalog(
       settings: _settings,
       videoLibrary: _videoLibrary,
       playback: _playback,
       playerSystem: _playerSystem,
       progressStore: _videoProgressStore,
+      tasks: _mediaTasks,
+      musicSession: _musicSession,
+      onVideoPlaybackStarted: () => unawaited(_musicSession.pause()),
     );
     _homeLayout = HomeLayoutStore(
       sink: JsonHomeLayoutSink(_files),
@@ -152,6 +209,11 @@ class _AppShellState extends State<AppShell>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_drainIncomingShares());
     });
+  }
+
+  void _onMusicSessionChanged() {
+    final hasTrack = _musicSession.hasTrack;
+    if (_hasMusicTrack.value != hasTrack) _hasMusicTrack.value = hasTrack;
   }
 
   @override
@@ -194,6 +256,10 @@ class _AppShellState extends State<AppShell>
     _drawerController.dispose();
     _homeLayout.dispose();
     _settings.dispose();
+    _musicSession.removeListener(_onMusicSessionChanged);
+    _hasMusicTrack.dispose();
+    if (_ownsMediaTasks) _mediaTasks.dispose();
+    if (_ownsMusicSession) _musicSession.dispose();
     _bookmarks.dispose();
     _account.dispose();
     if (_ownsMotionPresets) _motionPresets.dispose();
@@ -370,6 +436,14 @@ class _AppShellState extends State<AppShell>
                         ),
                       ),
                     ),
+                    ListenableBuilder(
+                      listenable: _musicSession,
+                      builder: (context, _) => MusicMiniPlayer(
+                        session: _musicSession,
+                        onOpen: () =>
+                            unawaited(openMusicPlayer(context, _musicSession)),
+                      ),
+                    ),
                     PixelTabBar(
                       items: tabs,
                       index: _index,
@@ -379,7 +453,12 @@ class _AppShellState extends State<AppShell>
                 ),
               ),
               if (_index != 3 && _theme.quickButtonVisible)
-                Positioned.fill(child: _QuickThemeButtonLayer(theme: _theme)),
+                Positioned.fill(
+                  child: _QuickThemeButtonLayer(
+                    theme: _theme,
+                    hasMusicTrack: _hasMusicTrack,
+                  ),
+                ),
               PixelDrawer(
                 open: _drawerOpen,
                 animation: _drawerController,
@@ -425,9 +504,13 @@ class _AppShellState extends State<AppShell>
 }
 
 class _QuickThemeButtonLayer extends StatefulWidget {
-  const _QuickThemeButtonLayer({required this.theme});
+  const _QuickThemeButtonLayer({
+    required this.theme,
+    required this.hasMusicTrack,
+  });
 
   final ThemeController theme;
+  final ValueListenable<bool> hasMusicTrack;
 
   @override
   State<_QuickThemeButtonLayer> createState() => _QuickThemeButtonLayerState();
@@ -507,39 +590,46 @@ class _QuickThemeButtonLayerState extends State<_QuickThemeButtonLayer> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final padding = MediaQuery.paddingOf(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = constraints.biggest;
-        final button = t.metrics.quickButton;
-        final side = t.metrics.md + 2;
-        _left = side;
-        _right = math.max(_left, size.width - side - button);
-        _top = padding.top + side;
-        _bottom = math.max(
-          _top,
-          size.height -
-              (t.metrics.tabBarHeight + padding.bottom + t.metrics.lg) -
-              button,
-        );
-        final offset = _buttonOffset(_position);
-        return Stack(
-          key: _layerKey,
-          children: [
-            Positioned(
-              left: offset.dx,
-              top: offset.dy,
-              child: PixelFloatingButton(
-                icon: t.icons.palette,
-                label: '切换主题，当前 ${widget.theme.current.name}；长按可拖动',
-                onTap: _cycle,
-                onLongPressStart: _onLongPressStart,
-                onLongPressMoveUpdate: _onLongPressMoveUpdate,
-                onLongPressEnd: _onLongPressEnd,
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.hasMusicTrack,
+      builder: (context, hasMusic, _) => LayoutBuilder(
+        builder: (context, constraints) {
+          final size = constraints.biggest;
+          final button = t.metrics.quickButton;
+          final side = t.metrics.md + 2;
+          final miniHeight = hasMusic ? MusicMiniPlayer.barHeight(t) : 0.0;
+          _left = side;
+          _right = math.max(_left, size.width - side - button);
+          _top = padding.top + side;
+          _bottom = math.max(
+            _top,
+            size.height -
+                (t.metrics.tabBarHeight +
+                    padding.bottom +
+                    t.metrics.lg +
+                    miniHeight) -
+                button,
+          );
+          final offset = _buttonOffset(_position);
+          return Stack(
+            key: _layerKey,
+            children: [
+              Positioned(
+                left: offset.dx,
+                top: offset.dy,
+                child: PixelFloatingButton(
+                  icon: t.icons.palette,
+                  label: '切换主题，当前 ${widget.theme.current.name}；长按可拖动',
+                  onTap: _cycle,
+                  onLongPressStart: _onLongPressStart,
+                  onLongPressMoveUpdate: _onLongPressMoveUpdate,
+                  onLongPressEnd: _onLongPressEnd,
+                ),
               ),
-            ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 }
