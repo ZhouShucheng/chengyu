@@ -12,24 +12,25 @@ Android 的 Phase 2–4 能力已落地；Web 能力层已实现并通过构建�
 
 结果卡展示平台返回的全部视频画质与音频格式：Android 由本地 Dart 解析器与 ffmpeg 支持全部视频档位、抽轨音频、DASH 多音轨合流；视频与音频下载项各自勾选，只有勾选才会下载，选择器只控制对应下载项的类型。默认勾选视频（视频自动带音轨）与图片，音频下载项默认不勾选，勾选后另存所选音频格式。Web 没有 ffmpeg：抽轨音频不可选、隐藏抽轨项，只列 `/api/direct` 返回可直接保存 / 打开的渐进式档位与直链音频。
 
-| 能力                    | Android                                                                                                    | iOS                                      | Web                                        | 降级行为                                                                  |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------- |
-| 解析                    | 已实现：本地 Dart 解析器                                                                                   | 计划：同一份 Dart 解析器                 | 已实现：同源 `/api/direct`                 | Web 只返回直链，合流 / 抽轨 / 实况探测留 App                              |
-| HTTP                    | 已实现：`dart:io HttpClient`                                                                               | 计划：同                                 | 已实现：浏览器 `fetch`                     | 无                                                                        |
-| 后台下载                | 已实现：分块 / 断点 + 前台服务                                                                             | 计划：URLSession 后台                    | 不支持                                     | 只做浏览器前台保存；离开页面即停                                          |
-| 断点续传                | 已实现                                                                                                     | 计划                                     | 不支持                                     | 隐藏续传入口                                                              |
-| 分段下载（视频 / 音频） | 已实现：Dart 本机 Range 代理 + ffmpeg `-ss` / `-t` `-c copy` 无损裁剪；服务器不支持 Range 时完整下载后裁剪 | 计划：同一 Dart 代理 + AVFoundation 导出 | 不支持（隐藏剪刀入口，不引入 ffmpeg.wasm） | 代理 / Range 不可用时自动回退完整下载后本地裁剪并提示；任务卡显示片段范围 |
-| 合流 / 抽轨             | 已实现：ffmpeg（默认组件）                                                                                 | 计划：AVFoundation                       | 不支持                                     | 隐藏「下载并合并」，引导新标签                                            |
-| 保存到相册/下载         | 已实现：公共 Download 直写 / MediaStore 回退                                                               | 计划：App Documents（「文件」App）       | 已实现：Blob 下载 / 新标签打开             | 大文件或仅开放地址时由浏览器接管                                          |
-| 下载目录选择            | 已实现：系统文件夹选择器，仅 Download 内目录                                                               | 不支持（隐藏按钮）                       | 不支持                                     | 隐藏目录与并发设置，保留直接保存说明                                      |
-| 通知                    | 已实现：前台服务 + 进度 / 完成                                                                             | 计划                                     | 不支持                                     | 无通知，界面内提示                                                        |
-| 凭据                    | 已实现：AndroidKeyStore AES-GCM                                                                            | 计划：Keychain                           | 不提供（隐藏录入）                         | 提示当前平台不支持安全存储                                                |
-| 本地 SQLite             | 已实现：sqflite（系统 SQLite），历史库 `chengyu.db`                                                        | 计划：sqflite                            | 不提供                                     | 虚拟文件层持久化 JSON 历史                                                |
-| 文件选择                | 已实现：SAF（单选 / 多选 / 文件夹）+ HTML 分享目标                                                         | 计划：UIDocumentPicker                   | 已实现：`<input type=file>`（多选 ≤20）    | 取消时返回空；不支持分享来源                                              |
-| 账号 / 同步             | 已实现：Bearer + 书签 / Cookie                                                                             | 计划：Bearer                             | 已实现：同源 HttpOnly Cookie               | Web 仅书签同步；平台 Cookie 同步仅 App                                    |
-| 主题包字体              | 主题色板 + 系统 / 内置像素字体                                                                             | 计划                                     | 已实现：虚拟文件层 + FontLoader            | 存储不可用时降级为会话内有效                                              |
-| 剪贴板                  | 已实现                                                                                                     | 计划                                     | 已实现：Clipboard API                      | 无权限时手动粘贴                                                          |
-| 系统返回 / 回桌面       | 已实现：书签目录逐级回退 + 根页面二次确认后 `moveTaskToBack`                                               | 计划：保持系统默认                       | 保持浏览器后退                             | 不支持平台不拦截                                                          |
+| 能力                    | Android                                                                                                               | iOS                                      | Web                                        | 降级行为                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------- |
+| 解析                    | 已实现：本地 Dart 解析器                                                                                              | 计划：同一份 Dart 解析器                 | 已实现：同源 `/api/direct`                 | Web 只返回直链，合流 / 抽轨 / 实况探测留 App                              |
+| HTTP                    | 已实现：`dart:io HttpClient`                                                                                          | 计划：同                                 | 已实现：浏览器 `fetch`                     | 无                                                                        |
+| 后台下载                | 已实现：分块 / 断点 + 前台服务                                                                                        | 计划：URLSession 后台                    | 不支持                                     | 只做浏览器前台保存；离开页面即停                                          |
+| 断点续传                | 已实现                                                                                                                | 计划                                     | 不支持                                     | 隐藏续传入口                                                              |
+| 分段下载（视频 / 音频） | 已实现：Dart 本机 Range 代理 + ffmpeg `-ss` / `-t` `-c copy` 无损裁剪；服务器不支持 Range 时完整下载后裁剪            | 计划：同一 Dart 代理 + AVFoundation 导出 | 不支持（隐藏剪刀入口，不引入 ffmpeg.wasm） | 代理 / Range 不可用时自动回退完整下载后本地裁剪并提示；任务卡显示片段范围 |
+| 合流 / 抽轨             | 已实现：ffmpeg（默认组件）                                                                                            | 计划：AVFoundation                       | 不支持                                     | 隐藏「下载并合并」，引导新标签                                            |
+| 保存到相册/下载         | 已实现：公共 Download 直写 / MediaStore 回退                                                                          | 计划：App Documents（「文件」App）       | 已实现：Blob 下载 / 新标签打开             | 大文件或仅开放地址时由浏览器接管                                          |
+| 下载历史回放            | 已实现：`video_player` + `just_audio`（Media3 / ExoPlayer）+ 本地图片解码；读取自有文件路径或 MediaStore `content://` | 计划：同一份 Dart 能力，插件接 AVPlayer  | 不支持（浏览器下载的文件无法读回）         | 旧记录 / 无保存位置不显示播放入口；文件被移动或删除时提示并可重试         |
+| 下载目录选择            | 已实现：系统文件夹选择器，仅 Download 内目录                                                                          | 不支持（隐藏按钮）                       | 不支持                                     | 隐藏目录与并发设置，保留直接保存说明                                      |
+| 通知                    | 已实现：前台服务 + 进度 / 完成                                                                                        | 计划                                     | 不支持                                     | 无通知，界面内提示                                                        |
+| 凭据                    | 已实现：AndroidKeyStore AES-GCM                                                                                       | 计划：Keychain                           | 不提供（隐藏录入）                         | 提示当前平台不支持安全存储                                                |
+| 本地 SQLite             | 已实现：sqflite（系统 SQLite），历史库 `chengyu.db`                                                                   | 计划：sqflite                            | 不提供                                     | 虚拟文件层持久化 JSON 历史                                                |
+| 文件选择                | 已实现：SAF（单选 / 多选 / 文件夹）+ HTML 分享目标                                                                    | 计划：UIDocumentPicker                   | 已实现：`<input type=file>`（多选 ≤20）    | 取消时返回空；不支持分享来源                                              |
+| 账号 / 同步             | 已实现：Bearer + 书签 / Cookie                                                                                        | 计划：Bearer                             | 已实现：同源 HttpOnly Cookie               | Web 仅书签同步；平台 Cookie 同步仅 App                                    |
+| 主题包字体              | 主题色板 + 系统 / 内置像素字体                                                                                        | 计划                                     | 已实现：虚拟文件层 + FontLoader            | 存储不可用时降级为会话内有效                                              |
+| 剪贴板                  | 已实现                                                                                                                | 计划                                     | 已实现：Clipboard API                      | 无权限时手动粘贴                                                          |
+| 系统返回 / 回桌面       | 已实现：书签目录逐级回退 + 根页面二次确认后 `moveTaskToBack`                                                          | 计划：保持系统默认                       | 保持浏览器后退                             | 不支持平台不拦截                                                          |
 
 ## 2. 接口
 
@@ -51,6 +52,55 @@ abstract interface class DownloadStorage {
   Future<String> publish(String sourcePath, String fileName, String folder);
   Future<void> cleanupTaskWork(String folder, String taskId);
   Future<void> cleanupOrphans(String folder, Set<String> keepIds);
+}
+
+enum DownloadLocationKind { file, contentUri }
+
+class DownloadLocation {
+  final DownloadLocationKind kind;
+  final String value; // 真实文件路径或 Android MediaStore content:// URI
+}
+
+class SavedDownloadFile {
+  final String fileName;
+  final DownloadLocation location;
+}
+
+class SavedDownload {
+  final String displayPath;
+  final List<SavedDownloadFile> files;
+}
+
+abstract interface class PlayableDownloadStorage {
+  Future<SavedDownload> publishPlayable(
+    String sourcePath,
+    String fileName,
+    String folder,
+  );
+  Future<SavedDownload?> publishPlayableFolder({
+    required String folder,
+    required String folderName,
+    required List<FolderDownloadFile> files,
+  });
+}
+
+abstract class MediaPlaybackController extends ChangeNotifier {
+  bool get playing;
+  Duration get position;
+  Duration get duration;
+  double? get aspectRatio;
+  Widget buildVideoView(BuildContext context);
+  Future<void> play();
+  Future<void> pause();
+  Future<void> seek(Duration position);
+  Future<void> close();
+}
+
+abstract interface class PlaybackEngine {
+  bool get supported;
+  Future<MediaPlaybackController> openVideo(DownloadLocation location);
+  Future<MediaPlaybackController> openAudio(DownloadLocation location);
+  Future<Uint8List?> loadImage(DownloadLocation location);
 }
 
 abstract interface class MediaMerger {
@@ -188,7 +238,7 @@ abstract interface class ParseStateStore {
 
 `ClipRangeProxy` 是分段下载的网络层能力（`capabilities/clip/`）：先用 `Range: bytes=0-0` + `Content-Range` 探测地址与总大小（主地址失败继续试备用地址），再在 `127.0.0.1` 随机端口启动一次性令牌路径 `/clip/<32位hex>/input.<ext>` 的本机 HTTP Range 代理，把 ffmpeg / AVFoundation 的 Range 请求按需转发到已解析的媒体地址并透传平台请求头，支持 `CancelToken` 取消与已传字节进度；只监听回环地址，路径令牌不匹配返回 404。服务器不支持 Range（返回 200）时抛 `ClipProxyUnsupported`，由任务执行器回退完整下载后本地裁剪。Android ffmpeg 因此保留网络协议，但 `FfmpegChannel` 只放行匹配该回环代理格式的 URL；`trim` 对回环 HTTP 输入带 `-recv_buffer_size 65536`，让 ffmpeg 直接发起 Range 跳转而不是按默认接收缓冲顺序读并丢弃片段前字节。片段任务只作用于视频 / 音频项，图片与封面完整下载；文件名在扩展名前插入 `_片段_<start>-<end>`（如 `_片段_1m23s-2m05s`），`MediaTask` 持久化 `clip` 供暂停 / 重启恢复与任务卡显示范围。
 
-`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与通用 `createZip`。Web 的 `WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（优先）/ IndexedDB（回退）/ 会话内存，并实现 `BinaryAppFiles`、`MultiFilePicker`（`<input type=file>`，最多 20 个）、`SharedFileSource`（空列表）与无操作 `DownloadStorage`。可选能力 `MultiFilePicker` 让系统文件选择器一次返回多个文件，`SharedFileSource` 消费其他 App 分享进来的 HTML 文件（Android 由 `MainActivity` 接收 `SEND` / `SEND_MULTIPLE`，按次消费不落盘）；两者都返回带文件名与读取错误的 `PickedFile`，不支持时分别退回 `pickFile` / 空列表。`LocalDatabase` 是本地 SQLite 能力：Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/chengyu.db`，功能层只写 SQL 并自行用 `PRAGMA user_version` 做迁移；Web 工厂返回 null，解析 / 下载历史退回 JSON sink，设置 / 主题 / 书签 / 账号 / 未完成任务仍用 JSON 文件。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `chengyu`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。可选的 `FolderDownloadStorage.publishFolder` 把多个成品放进 `<folder>/<同名文件夹>/`（Android 直写移动，失败或私有工作区时由 `saveFolderToDownloads` 走 MediaStore 回退；同批成品文件名重复会自动追加 `_2`、`_3` 不覆盖），不支持的能力层可退回逐个 `publish`。Web 没有真实应用目录，`prepareWorkspace` 返回 null；Web 媒体下载不上任务队列，由 `BrowserDownloader` 直接处理。
+`AppFiles` 覆盖应用目录、文本原子写、单文件选择、保存到平台对外位置（书签 HTML / 主题包等）与通用 `createZip`。Web 的 `WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（优先）/ IndexedDB（回退）/ 会话内存，并实现 `BinaryAppFiles`、`MultiFilePicker`（`<input type=file>`，最多 20 个）、`SharedFileSource`（空列表）与无操作 `DownloadStorage`。可选能力 `MultiFilePicker` 让系统文件选择器一次返回多个文件，`SharedFileSource` 消费其他 App 分享进来的 HTML 文件（Android 由 `MainActivity` 接收 `SEND` / `SEND_MULTIPLE`，按次消费不落盘）；两者都返回带文件名与读取错误的 `PickedFile`，不支持时分别退回 `pickFile` / 空列表。`LocalDatabase` 是本地 SQLite 能力：Android / iOS 用 `sqflite` 系统 SQLite，数据库文件 `<support>/chengyu.db`，功能层只写 SQL 并自行用 `PRAGMA user_version` 做迁移；Web 工厂返回 null，解析 / 下载历史退回 JSON sink，设置 / 主题 / 书签 / 账号 / 未完成任务仍用 JSON 文件。`DownloadStorage` 单独描述媒体下载存储：`folder` 是相对文件夹名（空串表示存储根，默认 `chengyu`），由共享层 `normalizeDownloadFolder` 规范化；`displayPath`、`supportsFolderPicker`、工作区准备、成品发布与清理都由能力层决定。可选的 `FolderDownloadStorage.publishFolder` 把多个成品放进 `<folder>/<同名文件夹>/`（Android 直写移动，失败或私有工作区时由 `saveFolderToDownloads` 走 MediaStore 回退；同批成品文件名重复会自动追加 `_2`、`_3` 不覆盖），不支持的能力层可退回逐个 `publish`。可选的 `PlayableDownloadStorage` 在发布时额外返回每个成品的实际访问位置：Android 直写返回真实文件路径，MediaStore 回退返回 `content://media/...` URI；文件夹发布按传入顺序返回去重后的实际文件名与位置。`PlaybackEngine` 是回放能力：`playback_io.dart` 用 `video_player` / `just_audio` 打开文件路径或 MediaStore URI 并读取图片字节，`playback_stub.dart` 不支持；页面只通过 `MediaPlaybackController` 获取时长 / 进度 / 播放状态、渲染视频画面与控制播放。Web 没有真实应用目录，`prepareWorkspace` 返回 null；Web 媒体下载不上任务队列，由 `BrowserDownloader` 直接处理，也不保存本地播放位置。
 
 ## 3. 降级规则
 
@@ -212,7 +262,7 @@ if (!capabilities.downloader.background) {
 ## 4. Web 细节（已实现）
 
 - 解析：同源 `POST /api/direct`，请求带同源 Cookie；`DirectApiParseEngine` 把 `DirectResult` 映射为 `MediaPlan`，保留错误码、超时与取消及全部视频档位 / 宽高 / 编码 / 码率（音频抽轨项在 Web 不可选）；不加载本地 Dart 解析器或本地 JS 引擎
-- 持久化：`WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（不可用时 IndexedDB，再不行会话内存），保存设置、书签 / 回收站、JSON 草稿、主题状态 / `.tooltheme` / 字体背景、任务与历史
+- 持久化：`WebAppFiles` 把 `/app/...` 虚拟路径映射到 OPFS（不可用时 IndexedDB，再不行会话内存），保存设置、书签 / 回收站、JSON 草稿、主题状态 / `.tooltheme` / 字体背景、任务与历史；历史里的可回放位置不写入，查看器入口在 Web 不可用（`playback_stub` 不支持）
 - 历史：Web 的 `LocalDatabase` 返回 null，解析 / 下载历史继续用 JSON sink；暂不引入 `sqflite_common_ffi_web`
 - 下载：Web 直接保存模式，`BrowserDownloader` 对可跨域 `fetchUrl` 且 ≤64 MB 的资源 fetch 成 Blob 后用 `<a download>` 保存；已知 / 实际超过 64 MB 或只有 `url` 的资源新标签打开（`rel=noreferrer noopener`）；抖音 play 地址可经同源 `/api/edge-redirect` 跟 302；多张可跨域图片支持打包 ZIP；结果卡标注「将打开链接」与不可保存原因。没有后台任务、暂停续传、合流 / 抽轨或通知；大文件不进内存
 - 账号：同源 HttpOnly Cookie 会话（`chengyu_sid`），`CookieSyncApi` 的请求带 `credentials: include`，不把 Token 写入浏览器存储；平台 Cookie 与第三方兜底录入隐藏，Cookie 同步按钮禁用
@@ -222,12 +272,13 @@ if (!capabilities.downloader.background) {
 
 ## 5. 权限
 
-| 能力     | Android                                                                                                                                          | iOS            |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
-| 通知     | `POST_NOTIFICATIONS`（13+）                                                                                                                      | 请求授权       |
-| 前台服务 | `FOREGROUND_SERVICE_DATA_SYNC`                                                                                                                   | 不需要         |
-| 保存文件 | Android 11+ 不需要；Android 10 首次下载时申请 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=29`）；选择下载文件夹走系统选择器，仅支持 Download 内目录 | 不需要（分享） |
-| 分享导入 | 不新增权限：`text/html` / `application/xhtml+xml` 的 `SEND` / `SEND_MULTIPLE` 只接收 `content://` 临时授权 URI                                   | 不需要         |
+| 能力         | Android                                                                                                                                          | iOS                               |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| 通知         | `POST_NOTIFICATIONS`（13+）                                                                                                                      | 请求授权                          |
+| 前台服务     | `FOREGROUND_SERVICE_DATA_SYNC`                                                                                                                   | 不需要                            |
+| 保存文件     | Android 11+ 不需要；Android 10 首次下载时申请 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=29`）；选择下载文件夹走系统选择器，仅支持 Download 内目录 | 不需要（分享）                    |
+| 下载历史回放 | 不新增权限：只读本应用保存到下载目录的文件（自有路径或 MediaStore URI）；文件被移动 / 删除时提示                                                 | 计划：读取 App Documents 自有文件 |
+| 分享导入     | 不新增权限：`text/html` / `application/xhtml+xml` 的 `SEND` / `SEND_MULTIPLE` 只接收 `content://` 临时授权 URI                                   | 不需要                            |
 
 权限申请只在**用户触发对应动作**时发起，不在启动时批量弹窗。
 
@@ -244,6 +295,7 @@ if (!capabilities.downloader.background) {
 | `prepareWorkspace(folder)`   | 优先 `Download/<folder>`（Android 11+ FUSE；Android 10 首次申请 `WRITE_EXTERNAL_STORAGE`）；不可直写时回退 `<support>/downloads`                                                | `Documents/<folder>`（空文件夹为 Documents 根）；无权限弹窗                       | 返回 null；Web 媒体由 BrowserDownloader 直接保存 |
 | 任务工作目录                 | `<workspace>/.tbx-<taskId>/`；旧版应用私有 `<support>/downloads/<taskId>/` 仅兼容清理                                                                                           | `<workspace>/.tbx-<taskId>/`                                                      | 无                                               |
 | `publish(...)`               | 工作区在 `Download/<folder>` 时同目录改名并自动加 ` (1)`；否则回退 `chengyu/files.saveToDownloads` 写 `MediaStore.Downloads` 并带 `RELATIVE_PATH`；返回 `Download/...` 展示路径 | 同目录改名到 `Documents/<folder>/<文件名>`，同名加 ` (1)`，返回 `「文件」App/...` | 返回源路径                                       |
+| `PlayableDownloadStorage`    | 直写返回真实文件绝对路径；`MediaStore` 回退调用 `saveToDownloadsDetailed` / `saveFolderToDownloadsDetailed` 取得每个成品的 `content://` URI；文件夹成品按顺序记录               | 计划：返回 Documents 下的真实文件路径                                             | 不实现（无本地可回放位置）                       |
 | `cleanupTaskWork`            | 删除公共目录与私有目录里的 `.tbx-<taskId>/`，并兼容删除旧私有 `<taskId>/`                                                                                                       | 删除 `Documents/<folder>/.tbx-<taskId>/`                                          | 空操作                                           |
 | `cleanupOrphans`             | 清理公共目录隐藏 `.tbx-*` 与私有目录孤儿（含旧 `<taskId>/`）                                                                                                                    | 清理 Documents 下的孤儿 `.tbx-*`                                                  | 空操作                                           |
 | `TaskNotifier.openDownloads` | 打开系统「下载」界面                                                                                                                                                            | no-op                                                                             | no-op                                            |
@@ -256,15 +308,19 @@ iOS 尚未实现真实存储；`test/support/fake_ios_files.dart` 用 App Docume
 
 ### `chengyu/files`
 
-| 方法                           | 参数                                                  | 返回                                                                                | 错误码                                      |
-| ------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------- |
-| `publicDownloadsDir`           | 无                                                    | `String`：公共 Download 绝对路径                                                    | 无                                          |
-| `requestPublicDownloadsAccess` | 无                                                    | `bool`：是否已获得直写权限                                                          | 无（内部异常按失败处理；Android 10 弹权限） |
-| `pickDownloadFolder`           | 无                                                    | `String?`：相对 Download 文件夹（`""` 为根）；取消 `null`                           | `BUSY`、`PICK_FAILED`、`UNSUPPORTED_DIR`    |
-| `saveToDownloads`              | `path: String`、`fileName: String`、`folder?: String` | `String`：保存后的展示路径（如 `Download/<folder>/<name>`）                         | `BAD_ARGS`、`SAVE_FAILED`                   |
-| `pickFile`                     | 无                                                    | `String?`：Base64 文件内容；取消 `null`；上限 32 MB                                 | `BUSY`、`PICK_FAILED`                       |
-| `pickFiles`                    | 无                                                    | `List<Map>`：`{name, data(Base64) / error}`；取消空列表；最多 20 个、批量合计 16 MB | `BUSY`、`PICK_FAILED`、`TOO_MANY_FILES`     |
-| `takeSharedFiles`              | 无                                                    | 同 `pickFiles`；只返回并清空尚未消费的分享 `content://` URI                         | `TOO_MANY_FILES`（超过 20 个时整批拒绝）    |
+| 方法                            | 参数                                                                | 返回                                                                                   | 错误码                                      |
+| ------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `publicDownloadsDir`            | 无                                                                  | `String`：公共 Download 绝对路径                                                       | 无                                          |
+| `requestPublicDownloadsAccess`  | 无                                                                  | `bool`：是否已获得直写权限                                                             | 无（内部异常按失败处理；Android 10 弹权限） |
+| `pickDownloadFolder`            | 无                                                                  | `String?`：相对 Download 文件夹（`""` 为根）；取消 `null`                              | `BUSY`、`PICK_FAILED`、`UNSUPPORTED_DIR`    |
+| `saveToDownloads`               | `path: String`、`fileName: String`、`folder?: String`               | `String`：保存后的展示路径（如 `Download/<folder>/<name>`）                            | `BAD_ARGS`、`SAVE_FAILED`                   |
+| `saveToDownloadsDetailed`       | 同 `saveToDownloads`                                                | `Map`：`{displayPath, files: [{fileName, uri}]}`；`uri` 为 MediaStore `content://` URI | `BAD_ARGS`、`SAVE_FAILED`                   |
+| `saveFolderToDownloads`         | `folder: String`、`folderName: String`、`files: [{path, fileName}]` | `String`：同名文件夹展示路径                                                           | `BAD_ARGS`、`SAVE_FAILED`                   |
+| `saveFolderToDownloadsDetailed` | 同 `saveFolderToDownloads`                                          | `Map`：`{displayPath, files: [{fileName, uri}]}`，按传入顺序返回实际文件名与 URI       | `BAD_ARGS`、`SAVE_FAILED`                   |
+| `readMediaBytes`                | `uri: String`（仅 `content://media/...`）                           | `Uint8List`：读取媒体字节（图片回放用），上限 64 MB                                    | `BAD_ARGS`、`READ_FAILED`                   |
+| `pickFile`                      | 无                                                                  | `String?`：Base64 文件内容；取消 `null`；上限 32 MB                                    | `BUSY`、`PICK_FAILED`                       |
+| `pickFiles`                     | 无                                                                  | `List<Map>`：`{name, data(Base64) / error}`；取消空列表；最多 20 个、批量合计 16 MB    | `BUSY`、`PICK_FAILED`、`TOO_MANY_FILES`     |
+| `takeSharedFiles`               | 无                                                                  | 同 `pickFiles`；只返回并清空尚未消费的分享 `content://` URI                            | `TOO_MANY_FILES`（超过 20 个时整批拒绝）    |
 
 ### `chengyu/app`
 

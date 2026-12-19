@@ -11,6 +11,7 @@ void main() {
   late int nativeCopies;
   late List<Map<Object?, Object?>> nativeArgs;
   late List<Map<Object?, Object?>> nativeFolderCalls;
+  late List<Map<Object?, Object?>> detailedNativeCalls;
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const channel = MethodChannel('chengyu/files');
@@ -20,6 +21,7 @@ void main() {
     nativeCopies = 0;
     nativeArgs = [];
     nativeFolderCalls = [];
+    detailedNativeCalls = [];
   });
 
   tearDown(() {
@@ -27,9 +29,23 @@ void main() {
     if (temp.existsSync()) temp.deleteSync(recursive: true);
   });
 
-  void mockChannel({required String? publicDir}) {
+  void mockChannel({required String? publicDir, bool detailedNative = false}) {
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'publicDownloadsDir') return publicDir;
+      if (call.method == 'saveToDownloadsDetailed' && detailedNative) {
+        final args = (call.arguments as Map).cast<Object?, Object?>();
+        detailedNativeCalls.add(args);
+        final folder = args['folder'] as String?;
+        final name = args['fileName'];
+        return {
+          'displayPath': folder == null || folder.isEmpty
+              ? 'Download/$name'
+              : 'Download/$folder/$name',
+          'files': [
+            {'fileName': name, 'uri': 'content://media/external/file/77'},
+          ],
+        };
+      }
       if (call.method == 'saveToDownloads') {
         nativeCopies += 1;
         final args = call.arguments as Map;
@@ -39,6 +55,25 @@ void main() {
         return folder == null || folder.isEmpty
             ? 'Download/$name'
             : 'Download/$folder/$name';
+      }
+      if (call.method == 'saveFolderToDownloadsDetailed' && detailedNative) {
+        final args = (call.arguments as Map).cast<Object?, Object?>();
+        detailedNativeCalls.add(args);
+        final folder = args['folder'] as String?;
+        final name = args['folderName'];
+        final files = args['files'] as List;
+        return {
+          'displayPath': folder == null || folder.isEmpty
+              ? 'Download/$name'
+              : 'Download/$folder/$name',
+          'files': [
+            for (var index = 0; index < files.length; index += 1)
+              {
+                'fileName': (files[index] as Map)['fileName'],
+                'uri': 'content://media/external/file/${100 + index}',
+              },
+          ],
+        };
       }
       if (call.method == 'saveFolderToDownloads') {
         final args = (call.arguments as Map).cast<Object?, Object?>();
@@ -231,6 +266,113 @@ void main() {
     final rawFiles = args['files'] as List;
     expect(rawFiles, hasLength(2));
     expect((rawFiles[0] as Map)['fileName'], '视频.mp4');
+  });
+
+  test('发布可播放位置：直接改名返回真实路径和实际文件名', () async {
+    mockChannel(publicDir: temp.path);
+    File('${temp.path}/成屿/视频.mp4')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('old');
+    final files = createAppFiles();
+    final work = await (files as DownloadStorage).prepareWorkspace('成屿');
+    final source = File('$work/.tbx-t1/0-video.mp4')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('new');
+
+    final saved = await (files as PlayableDownloadStorage).publishPlayable(
+      source.path,
+      '视频.mp4',
+      '成屿',
+    );
+
+    expect(saved.displayPath, 'Download/成屿/视频 (1).mp4');
+    expect(saved.files, hasLength(1));
+    expect(saved.files.single.fileName, '视频 (1).mp4');
+    expect(saved.files.single.location.kind, DownloadLocationKind.file);
+    expect(saved.files.single.location.value, '${temp.path}/成屿/视频 (1).mp4');
+  });
+
+  test('文件夹发布可播放位置：返回去重后的真实文件名与实际路径', () async {
+    mockChannel(publicDir: temp.path);
+    final files = createAppFiles();
+    final work = await (files as DownloadStorage).prepareWorkspace('成屿');
+    final first = File('$work/.tbx-t2/0-first.jpg')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('first');
+    final second = File('$work/.tbx-t2/1-second.jpg')
+      ..writeAsStringSync('second');
+
+    final saved = await (files as PlayableDownloadStorage)
+        .publishPlayableFolder(
+          folder: '成屿',
+          folderName: '重复',
+          files: [
+            FolderDownloadFile(path: first.path, fileName: 'same.jpg'),
+            FolderDownloadFile(path: second.path, fileName: 'same.jpg'),
+          ],
+        );
+
+    expect(saved, isNotNull);
+    expect(saved!.displayPath, 'Download/成屿/重复');
+    expect(saved.files.map((file) => file.fileName), [
+      'same.jpg',
+      'same_2.jpg',
+    ]);
+    expect(saved.files.every((file) => !file.location.isContentUri), isTrue);
+    expect(saved.files.first.location.value, '${temp.path}/成屿/重复/same.jpg');
+    expect(saved.files.last.location.value, '${temp.path}/成屿/重复/same_2.jpg');
+  });
+
+  test('回退 MediaStore 时返回 content URI 位置', () async {
+    mockChannel(publicDir: temp.path, detailedNative: true);
+    final files = createAppFiles();
+    final source = File('${temp.path}/private-0-video.mp4')
+      ..writeAsStringSync('copy');
+
+    final saved = await (files as PlayableDownloadStorage).publishPlayable(
+      source.path,
+      'video.mp4',
+      '我的视频',
+    );
+
+    expect(saved.displayPath, 'Download/我的视频/video.mp4');
+    expect(saved.files.single.fileName, 'video.mp4');
+    expect(saved.files.single.location.kind, DownloadLocationKind.contentUri);
+    expect(
+      saved.files.single.location.value,
+      'content://media/external/file/77',
+    );
+    expect(detailedNativeCalls, hasLength(1));
+    expect(detailedNativeCalls.single['folder'], '我的视频');
+  });
+
+  test('文件夹回退 MediaStore 时返回每个成品的 content URI', () async {
+    mockChannel(publicDir: null, detailedNative: true);
+    final files = createAppFiles();
+    final privateRoot = Directory.systemTemp.createTempSync('chengyu-private-');
+    addTearDown(() {
+      if (privateRoot.existsSync()) privateRoot.deleteSync(recursive: true);
+    });
+    final video = File('${privateRoot.path}/0-video.mp4')
+      ..writeAsStringSync('v');
+    final audio = File('${privateRoot.path}/1-audio.m4a')
+      ..writeAsStringSync('a');
+
+    final saved = await (files as PlayableDownloadStorage)
+        .publishPlayableFolder(
+          folder: '成屿',
+          folderName: '作品',
+          files: [
+            FolderDownloadFile(path: video.path, fileName: '视频.mp4'),
+            FolderDownloadFile(path: audio.path, fileName: '音频.m4a'),
+          ],
+        );
+
+    expect(saved!.displayPath, 'Download/成屿/作品');
+    expect(saved.files.map((file) => file.fileName), ['视频.mp4', '音频.m4a']);
+    expect(saved.files[0].location.kind, DownloadLocationKind.contentUri);
+    expect(saved.files[0].location.value, 'content://media/external/file/100');
+    expect(saved.files[1].location.value, 'content://media/external/file/101');
   });
 
   test('清理任务工作目录与启动孤儿目录', () async {

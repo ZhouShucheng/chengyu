@@ -2,16 +2,21 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../capabilities/playback/playback.dart';
 import '../../core/media/clip.dart';
 import '../../ui/ui.dart';
 import 'media_format.dart';
+import 'media_viewer_page.dart';
 import 'task.dart';
 
 /// 下载任务页：正在下载 / 已暂停 / 已完成。
 class TasksPage extends StatefulWidget {
-  const TasksPage({super.key, required this.store});
+  const TasksPage({super.key, required this.store, this.playback});
 
   final MediaTaskStore store;
+
+  /// 可注入播放能力（测试）；为空时使用当前平台的默认实现。
+  final PlaybackEngine? playback;
 
   @override
   State<TasksPage> createState() => _TasksPageState();
@@ -133,6 +138,7 @@ class _TasksPageState extends State<TasksPage> {
                                     PixelListTile(
                                       last: index == entries.length - 1,
                                       child: _entryRow(
+                                        context,
                                         entries[index],
                                         index == entries.length - 1,
                                       ),
@@ -169,8 +175,16 @@ class _TasksPageState extends State<TasksPage> {
     );
   }
 
-  Widget _entryRow(({MediaHistoryEntry entry, int? ghostId}) item, bool last) {
-    final row = _HistoryRow(entry: item.entry);
+  Widget _entryRow(
+    BuildContext context,
+    ({MediaHistoryEntry entry, int? ghostId}) item,
+    bool last,
+  ) {
+    final entry = item.entry;
+    final row = _HistoryRow(
+      entry: entry,
+      onTap: entry.canPlay ? () => _openViewer(context, entry) : null,
+    );
     final ghostId = item.ghostId;
     if (ghostId == null) return row;
     return PixelMotionExit(
@@ -178,6 +192,20 @@ class _TasksPageState extends State<TasksPage> {
       event: MotionEvent.itemRemoved,
       onDone: () => _onGhostDone(ghostId),
       child: row,
+    );
+  }
+
+  void _openViewer(BuildContext context, MediaHistoryEntry entry) {
+    if (!entry.canPlay) return;
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => MediaViewerPage(
+          title: entry.title.isEmpty ? '未命名' : entry.title,
+          items: entry.playables,
+          engine: widget.playback,
+        ),
+      ),
     );
   }
 }
@@ -284,9 +312,10 @@ class _TaskCard extends StatelessWidget {
 }
 
 class _HistoryRow extends StatelessWidget {
-  const _HistoryRow({required this.entry});
+  const _HistoryRow({required this.entry, this.onTap});
 
   final MediaHistoryEntry entry;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -297,6 +326,17 @@ class _HistoryRow extends StatelessWidget {
       iconColor: ok ? t.colors.success : t.colors.danger,
       title: entry.title.isEmpty ? '未命名' : entry.title,
       titleMaxLines: 2,
+      onTap: onTap,
+      trailing: onTap == null
+          ? null
+          : Padding(
+              padding: EdgeInsets.only(left: t.metrics.sm),
+              child: PixelIcon(
+                t.icons.play,
+                size: t.metrics.iconSmall + 2,
+                color: t.colors.accent,
+              ),
+            ),
       subtitle: [
         platformLabel(entry.platform),
         '${entry.files} 个文件',

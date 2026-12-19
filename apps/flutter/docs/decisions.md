@@ -903,3 +903,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与交付**：Dart 与 TS 各补超长标题、同分辨率多图、封面 / 音频后缀、自定义模板去重测试；Flutter 补同批输出重名与存储层同名文件夹去重测试。无 UI / golden 变化，不新增依赖、不改契约；提交后按固定流程推送两分支、等 CI 并只更新 arm64 APK。
 
 **后果**：超长标题作品的多张图片会保留各自的 `_{resolution}_{index}` 后缀并能全部下载；即使自定义文件名模板或旧任务产生重名成品，也不会互相覆盖。文件名仍控制在 200 字节以内，标题优先截断，模板其余字段尽量完整保留。
+
+## ADR-0060 下载历史点击回放：平台播放插件 + 历史保存位置
+
+**背景**：下载历史此前只记录标题、平台、文件数与大小，任务里的“已保存路径”也只是展示文案；用户点击已完成记录无法打开对应的视频、图片或音频。需要在应用内提供回放，同时遵守禁止 WebView、平台差异只进能力层与插件体积规则；用户选择应用内插件播放，而不是调起系统外部播放器或内置 libmpv 等大引擎。
+
+**决定**：
+
+- **播放能力**：新增 `capabilities/playback/`（`PlaybackEngine` / `MediaPlaybackController`，按 `playback_io.dart` / `playback_stub.dart` 条件导出）。视频用 `video_player`（Android Media3 / ExoPlayer，iOS AVPlayer），音频用 `just_audio`；图片直接用 Flutter 本地解码，Android MediaStore 图片经 `chengyu/files.readMediaBytes` 读取字节。页面不 import 插件，播放器 UI、进度条与视频画面容器由 Flutter 自绘；不使用 ffmpeg、WebView 或本地 JS 引擎做播放，不引入 `media_kit` / libmpv。Web 的 `playback_stub` 返回不支持。
+- **保存位置**：新增可选能力 `PlayableDownloadStorage.publishPlayable` / `publishPlayableFolder` 与 `DownloadLocation`（真实文件路径或 Android MediaStore `content://` URI）。`IoAppFiles` 直写成功时返回改名后的真实绝对路径与实际文件名；回退 `MediaStore` 时通过新增原生方法 `saveToDownloadsDetailed` / `saveFolderToDownloadsDetailed` 返回每个成品的 `content://` URI；文件夹成品按输出顺序记录。`MediaTask.playables` 随任务落盘，完成时写入 `MediaHistoryEntry.playables`；SQLite `media_history` 升到 schema v2，新增可空 `playables` 列，版本 1 库用 `ALTER TABLE` 迁移且不重新导入旧 JSON；旧记录 / 反序列化失败条目忽略。
+- **查看器**：下载历史里已完成且 `canPlay`（`playables` 非空）的行可点击进入 `MediaViewerPage`，行尾显示播放图标；旧记录、失败记录与 Web 保持不可点。查看器支持多图 `PageView` 左右滑动与双指缩放、视频播放 / 暂停 / 拖动 / 全屏（沉浸式系统栏）、音频播放 / 暂停 / 拖动，多成品时顶部用 `PixelChoiceChip` 切换；同一时间只保留一个播放控制器，离开页面或切后台暂停并释放，文件被移动 / 删除时显示“文件已不存在或无法打开”并可重试。新增 `PixelSlider` 与 `PixelChoiceChip` 原子组件、`pause` / `fullscreen` / `fullscreenExit` 主题图标，均走 token。
+- **测试与交付**：新增查看器 widget 测试、媒体查看器 golden、存储与原生通道可播放位置测试、任务 / 历史 JSON 往返与 SQLite v1→v2 迁移测试；新增依赖 `video_player` 与 `just_audio`，APK / Web 体积变化由 CI 报告。Android 不新增存储权限；文件位置只在安装期内由本应用读取。
+
+**后果**：升级后新完成的下载任务可从历史直接回放视频、图片与独立音频，旧记录因没有保存位置仍不可回放，Web 不提供回放入口；若用户在文件管理器移动或删除成品，查看器会提示缺失而不是崩溃。APK 体积因 Media3 / ExoPlayer 库有所增加（CI 实测），但解码复用系统 / 平台播放器，不额外打包 libmpv 或转码器。

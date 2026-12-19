@@ -1,0 +1,202 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:video_player/video_player.dart';
+
+import '../files/app_files.dart';
+import 'playback_types.dart';
+
+const MethodChannel _filesChannel = MethodChannel('chengyu/files');
+
+/// 原生平台播放实现：视频走 video_player（Android Media3 / iOS AVPlayer），
+/// 音频走 just_audio（Android Media3 / iOS AVPlayer）。
+class IoPlaybackEngine implements PlaybackEngine {
+  const IoPlaybackEngine();
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<MediaPlaybackController> openVideo(DownloadLocation location) async {
+    final VideoPlayerController inner;
+    switch (location.kind) {
+      case DownloadLocationKind.file:
+        final file = File(location.value);
+        if (!await file.exists()) {
+          throw StateError('视频文件不存在');
+        }
+        inner = VideoPlayerController.file(file);
+      case DownloadLocationKind.contentUri:
+        inner = VideoPlayerController.contentUri(Uri.parse(location.value));
+    }
+    try {
+      await inner.initialize();
+    } catch (_) {
+      try {
+        await inner.dispose();
+      } catch (_) {
+        // 初始化失败的控制器释放失败不影响错误上报
+      }
+      rethrow;
+    }
+    return _VideoPlaybackController(inner);
+  }
+
+  @override
+  Future<MediaPlaybackController> openAudio(DownloadLocation location) async {
+    final player = AudioPlayer();
+    try {
+      final AudioSource source;
+      switch (location.kind) {
+        case DownloadLocationKind.file:
+          final file = File(location.value);
+          if (!await file.exists()) {
+            throw StateError('音频文件不存在');
+          }
+          source = AudioSource.file(file.path);
+        case DownloadLocationKind.contentUri:
+          source = AudioSource.uri(Uri.parse(location.value));
+      }
+      await player.setAudioSource(source);
+    } catch (_) {
+      try {
+        await player.dispose();
+      } catch (_) {
+        // 初始化失败的播放器释放失败不影响错误上报
+      }
+      rethrow;
+    }
+    return _AudioPlaybackController(player);
+  }
+
+  @override
+  Future<Uint8List?> loadImage(DownloadLocation location) async {
+    try {
+      if (!location.isContentUri) {
+        final file = File(location.value);
+        if (!await file.exists()) return null;
+        return await file.readAsBytes();
+      }
+      return await _filesChannel.invokeMethod<Uint8List>('readMediaBytes', {
+        'uri': location.value,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+class _VideoPlaybackController extends MediaPlaybackController {
+  _VideoPlaybackController(this._inner) {
+    _inner.addListener(_onChanged);
+  }
+
+  final VideoPlayerController _inner;
+
+  void _onChanged() => notifyListeners();
+
+  @override
+  bool get playing => _inner.value.isPlaying;
+
+  @override
+  Duration get position => _inner.value.position;
+
+  @override
+  Duration get duration => _inner.value.duration;
+
+  @override
+  double? get aspectRatio => _inner.value.aspectRatio;
+
+  @override
+  Widget buildVideoView(BuildContext context) => VideoPlayer(_inner);
+
+  @override
+  Future<void> play() async {
+    final value = _inner.value;
+    if (value.duration > Duration.zero && value.position >= value.duration) {
+      await _inner.seekTo(Duration.zero);
+    }
+    await _inner.play();
+  }
+
+  @override
+  Future<void> pause() => _inner.pause();
+
+  @override
+  Future<void> seek(Duration position) => _inner.seekTo(position);
+
+  @override
+  Future<void> close() async {
+    _inner.removeListener(_onChanged);
+    try {
+      await _inner.dispose();
+    } finally {
+      dispose();
+    }
+  }
+}
+
+class _AudioPlaybackController extends MediaPlaybackController {
+  _AudioPlaybackController(this._player) {
+    _subscriptions.addAll([
+      _player.playerStateStream.listen((_) => notifyListeners()),
+      _player.positionStream.listen((_) => notifyListeners()),
+      _player.durationStream.listen((_) => notifyListeners()),
+    ]);
+  }
+
+  final AudioPlayer _player;
+  final List<StreamSubscription<dynamic>> _subscriptions = [];
+  bool _closed = false;
+
+  @override
+  bool get playing =>
+      _player.playing && _player.processingState != ProcessingState.completed;
+
+  @override
+  Duration get position => _player.position;
+
+  @override
+  Duration get duration => _player.duration ?? Duration.zero;
+
+  @override
+  Future<void> play() async {
+    if (_player.processingState == ProcessingState.completed) {
+      await _player.seek(Duration.zero);
+    }
+    await _player.play();
+    if (!_closed) notifyListeners();
+  }
+
+  @override
+  Future<void> pause() async {
+    await _player.pause();
+    if (!_closed) notifyListeners();
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    await _player.seek(position);
+    if (!_closed) notifyListeners();
+  }
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+    _subscriptions.clear();
+    try {
+      await _player.dispose();
+    } finally {
+      dispose();
+    }
+  }
+}
+
+PlaybackEngine createPlaybackEngine() => const IoPlaybackEngine();

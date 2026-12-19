@@ -7,6 +7,7 @@ import '../../core/media/clip.dart';
 import '../../core/media/failure.dart';
 import '../../core/media/plan.dart';
 import 'media_format.dart';
+import 'playable.dart';
 import 'task.dart';
 
 /// 生产实现：下载用户选中的资源，必要时抽轨 / 合流，完成后发布到平台的下载存储。
@@ -306,6 +307,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
               path: output,
               fileName: outputName(audio),
               bytes: 0,
+              kind: MediaPlayableKind.audio,
             ),
           );
         } on MergeFailure catch (error) {
@@ -341,6 +343,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
                   path: output,
                   fileName: outputName(video),
                   bytes: temp.bytes + audioTemp.bytes,
+                  kind: MediaPlayableKind.video,
                 ),
               );
               mergedAudio.add(mergeAudio.index);
@@ -364,6 +367,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
             path: temp.path,
             fileName: outputName(video),
             bytes: temp.bytes,
+            kind: MediaPlayableKind.video,
           ),
         );
         if (task.plan.requiresMerge && !_merger.supported) {
@@ -383,6 +387,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
             path: temp.path,
             fileName: outputName(audio),
             bytes: temp.bytes,
+            kind: MediaPlayableKind.audio,
           ),
         );
       }
@@ -396,6 +401,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
             path: temp.path,
             fileName: image.fileName,
             bytes: temp.bytes,
+            kind: MediaPlayableKind.image,
           ),
         );
       }
@@ -411,6 +417,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
             path: temp.path,
             fileName: cover.fileName,
             bytes: temp.bytes,
+            kind: MediaPlayableKind.image,
           ),
         );
       }
@@ -648,8 +655,10 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
   }
 
   Future<void> _saveOutput(MediaTask task, _Output output) async {
-    final saved = await _saveAndDelete(task, output.path, output.fileName);
-    task.files.add(saved);
+    final saved = await _saveAndDelete(task, output);
+    task.files.add(saved.displayPath);
+    final playable = saved.playable;
+    if (playable != null) task.playables.add(playable);
     task.bytes += output.bytes;
     if (output.index < 0) {
       task.coverCompleted = true;
@@ -664,31 +673,58 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     List<_Output> outputs,
     CancelToken cancel,
   ) async {
+    final playableStorage = _storage is PlayableDownloadStorage
+        ? _storage as PlayableDownloadStorage
+        : null;
     final folderStorage = _storage is FolderDownloadStorage
         ? _storage as FolderDownloadStorage
         : null;
-    if (folderStorage == null) return false;
+    if (playableStorage == null && folderStorage == null) return false;
     try {
       cancel.throwIfCanceled();
       final fileNames = uniqueOutputFileNames(
         outputs.map((output) => output.fileName),
       );
-      final saved = await folderStorage.publishFolder(
-        folder: task.downloadFolder,
-        folderName: bundleFolderBase(task.plan),
-        files: [
-          for (var index = 0; index < outputs.length; index += 1)
-            FolderDownloadFile(
-              path: outputs[index].path,
-              fileName: fileNames[index],
-            ),
-        ],
-      );
-      if (saved == null || saved.isEmpty) {
+      final files = [
+        for (var index = 0; index < outputs.length; index += 1)
+          FolderDownloadFile(
+            path: outputs[index].path,
+            fileName: fileNames[index],
+          ),
+      ];
+      SavedDownload? saved;
+      if (playableStorage != null) {
+        saved = await playableStorage.publishPlayableFolder(
+          folder: task.downloadFolder,
+          folderName: bundleFolderBase(task.plan),
+          files: files,
+        );
+      } else {
+        final displayPath = await folderStorage!.publishFolder(
+          folder: task.downloadFolder,
+          folderName: bundleFolderBase(task.plan),
+          files: files,
+        );
+        if (displayPath != null && displayPath.isNotEmpty) {
+          saved = SavedDownload(displayPath: displayPath);
+        }
+      }
+      if (saved == null || saved.displayPath.isEmpty) {
         _warnOnce(task, '保存到同名文件夹失败，已改为单独保存');
         return false;
       }
-      task.files.add(saved);
+      task.files.add(saved.displayPath);
+      for (var index = 0; index < outputs.length; index += 1) {
+        if (index >= saved.files.length) break;
+        final file = saved.files[index];
+        task.playables.add(
+          MediaPlayable(
+            kind: outputs[index].kind,
+            name: file.fileName,
+            location: file.location,
+          ),
+        );
+      }
       var bytes = 0;
       var hasCover = false;
       for (final output in outputs) {
@@ -710,28 +746,45 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     }
   }
 
-  Future<String> _saveAndDelete(
+  Future<({String displayPath, MediaPlayable? playable})> _saveAndDelete(
     MediaTask task,
-    String path,
-    String fileName,
+    _Output output,
   ) async {
+    final path = output.path;
     try {
-      final saved = await _publish(task, path, fileName);
-      if (saved != path) await _files.deleteFile(path);
-      return saved;
+      final folder = normalizeDownloadFolder(task.downloadFolder);
+      final SavedDownload saved;
+      final storage = _storage;
+      final playableStorage = storage is PlayableDownloadStorage
+          ? storage as PlayableDownloadStorage
+          : null;
+      if (playableStorage != null) {
+        saved = await playableStorage.publishPlayable(
+          path,
+          output.fileName,
+          folder,
+        );
+      } else {
+        saved = SavedDownload(
+          displayPath: await storage.publish(path, output.fileName, folder),
+        );
+      }
+      if (saved.displayPath != path) await _files.deleteFile(path);
+      MediaPlayable? playable;
+      if (saved.files.isNotEmpty) {
+        final file = saved.files.first;
+        playable = MediaPlayable(
+          kind: output.kind,
+          name: file.fileName,
+          location: file.location,
+        );
+      }
+      return (displayPath: saved.displayPath, playable: playable);
     } catch (error) {
       // 保存失败时保留工作目录副本，至少文件还在
       task.warnings.add('保存文件失败：$error');
-      return path;
+      return (displayPath: path, playable: null);
     }
-  }
-
-  Future<String> _publish(MediaTask task, String path, String fileName) async {
-    return _storage.publish(
-      path,
-      fileName,
-      normalizeDownloadFolder(task.downloadFolder),
-    );
   }
 
   void _warnOnce(MediaTask task, String message) {
@@ -833,10 +886,12 @@ class _Output {
     required this.path,
     required this.fileName,
     required this.bytes,
+    required this.kind,
   });
 
   final int index;
   final String path;
   final String fileName;
   final int bytes;
+  final MediaPlayableKind kind;
 }

@@ -48,7 +48,7 @@
 - 目录骨架、路由、四 tab Shell（`IndexedStack` 保活）已完成
 - `ThemeTokens`（colors / type / metrics / patterns / motion）已完成；Phase 4 内置浅色、深色（仿 DeepSeek）、像素（深）、像素（浅）四套主题
 - 通用组件：按钮、输入框、面板、复选框、分段控件、背景纹理已落地；弹窗 / Toast / 空状态 / 加载态按页面需要补
-- `lib/capabilities/` 接口与 Android 实现已落地（download / merge / files / parse / probe）；Web 实现已落地（web AppFiles / DirectApiParseEngine / BrowserDownloader / CookieSyncApi 与降级 stub），iOS 实现按 Phase 6 补
+- `lib/capabilities/` 接口与 Android 实现已落地（download / merge / files / parse / playback / probe）；Web 实现已落地（web AppFiles / DirectApiParseEngine / BrowserDownloader / CookieSyncApi 与降级 stub，playback 不支持），iOS 实现按 Phase 6 补
 - 存储层：JSON 文件读写、目录规划、原子写已完成；本地 SQLite 能力 `LocalDatabase`（`sqflite`）已接入解析 / 下载历史
 - 主题包模型与 `.tooltheme` 导入 / 导出已在 Phase 4 完成
 
@@ -62,7 +62,7 @@
 - `MediaMerger` 接口 + ffmpeg 实现（合流 / 抽轨；封面与分辨率用 `MediaMetadataRetriever`）。ffmpeg 保留默认组件，不再逐个裁剪 API
 - 解析结果选择面板：展示平台返回的全部视频画质与音频格式（视频画质 / 音频格式两个单选弹窗只控制视频 / 音频下载项的类型，不控制是否下载），下方保留视频与音频独立下载项复选框，只有勾选才会下载；默认按设置档位勾选视频、音频下载项默认不勾选，勾选视频时自动保证视频带音轨；图片分组全选 + 单图勾选（顶部无全选按钮）；超过 2 个下载项放进下载目录里的同名文件夹
 - Android 原生层：保存到 Downloads、前台服务、通知进度与完成通知已完成；通道按 `channels/` 拆分，`PathPolicy` 有 JVM 单测，Dart 通道契约测试已接 CI
-- 历史记录：解析 / 下载历史已迁到本地 SQLite（`chengyu.db`，首次建库导入旧 JSON，按 50 条分页 +「加载更多」），进行中 / 暂停任务继续用 `tasks.json` 持久化
+- 历史记录：解析 / 下载历史已迁到本地 SQLite（`chengyu.db`，首次建库导入旧 JSON，按 50 条分页 +「加载更多」；`media_history` v2 保存可回放位置，已完成记录点击进入图片 / 视频 / 音频查看器，旧记录与 Web 不提供），进行中 / 暂停任务继续用 `tasks.json` 持久化
 
 **Phase 2 已落地**：
 
@@ -70,7 +70,7 @@
 2. 进行中 / 已暂停任务落盘到 `<support>/tasks.json`，重启后转暂停、可继续；启动时清理孤立任务目录；分块下载保留 `.tmp`，暂停后从断点继续
    2.1 下载并发可调（默认 2，范围 1–4），ffmpeg 步骤串行
 3. 解析设置：默认画质（仅决定默认选中，卡片改选优先；全部档位高于上限时选最低可用档）、文件名模板、平台 Cookie（Keystore）、第三方兜底；设置页与解析页共享
-4. 全部画质 / 音频格式选择与视频 / 音频独立下载项勾选（DASH 按所选音轨合流，音频下载项勾选时另存音频）、同名文件夹、封面命名、抽轨、合流、只下载其中一段（结果卡剪刀 + 时间范围弹窗；视频 / 音频片段按需 Range 读取并 `-c copy` 无损裁剪，失败回退完整下载后裁剪；片段名后缀 / 任务持久化 / 任务卡范围；Web 隐藏入口）、单元测试与 golden
+4. 全部画质 / 音频格式选择与视频 / 音频独立下载项勾选（DASH 按所选音轨合流，音频下载项勾选时另存音频）、同名文件夹、封面命名、抽轨、合流、只下载其中一段（结果卡剪刀 + 时间范围弹窗；视频 / 音频片段按需 Range 读取并 `-c copy` 无损裁剪，失败回退完整下载后裁剪；片段名后缀 / 任务持久化 / 任务卡范围；Web 隐藏入口）、下载历史点击回放（已完成且有保存位置的任务可看图片 / 视频 / 音频，平台播放插件 + 自绘界面）、单元测试与 golden
 5. 固定签名 APK，可覆盖安装
 
 **Phase 2 剩余**：五个平台真实链接的真机回归（含配置 `SESSDATA` 的 B 站 DASH、百度视频 / 图文、微博视频 / 图文）。

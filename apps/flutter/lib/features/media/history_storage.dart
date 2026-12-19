@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/storage/local_database.dart';
 import 'parse_session.dart';
+import 'playable.dart';
 import 'task.dart';
 
 /// 解析 / 下载历史的本地 SQLite 存储。
@@ -14,7 +15,7 @@ import 'task.dart';
 class MediaHistoryDatabase {
   MediaHistoryDatabase({required this.files, required this.db});
 
-  static const schemaVersion = 1;
+  static const schemaVersion = 2;
 
   final AppFiles files;
   final LocalDatabase db;
@@ -29,7 +30,8 @@ class MediaHistoryDatabase {
         : (versionRows.first.values.first as num?)?.toInt() ?? 0;
     if (version >= schemaVersion) return;
     await db.transaction((txn) async {
-      await txn.execute('''
+      if (version < 1) {
+        await txn.execute('''
 CREATE TABLE IF NOT EXISTS parse_history (
   input TEXT PRIMARY KEY NOT NULL,
   title TEXT NOT NULL,
@@ -40,11 +42,11 @@ CREATE TABLE IF NOT EXISTS parse_history (
   cover_headers TEXT NOT NULL
 )
 ''');
-      await txn.execute('''
+        await txn.execute('''
 CREATE INDEX IF NOT EXISTS idx_parse_history_at
   ON parse_history (parsed_at DESC, input ASC)
 ''');
-      await txn.execute('''
+        await txn.execute('''
 CREATE TABLE IF NOT EXISTS media_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
@@ -53,14 +55,20 @@ CREATE TABLE IF NOT EXISTS media_history (
   state TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   files INTEGER NOT NULL,
-  bytes INTEGER NOT NULL
+  bytes INTEGER NOT NULL,
+  playables TEXT
 )
 ''');
-      await txn.execute('''
+        await txn.execute('''
 CREATE INDEX IF NOT EXISTS idx_media_history_created
   ON media_history (created_at DESC, id DESC)
 ''');
-      await _importLegacyJson(txn);
+        await _importLegacyJson(txn);
+      } else if (version < 2) {
+        await txn.execute(
+          'ALTER TABLE media_history ADD COLUMN playables TEXT',
+        );
+      }
       await txn.execute('PRAGMA user_version = $schemaVersion');
     });
   }
@@ -130,8 +138,8 @@ Future<void> _upsertParseEntry(SqlExecutor db, ParseHistoryEntry entry) =>
 Future<void> _insertMediaEntry(SqlExecutor db, MediaHistoryEntry entry) =>
     db.execute(
       'INSERT INTO media_history '
-      '(title, platform, kind, state, created_at, files, bytes) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?)',
+      '(title, platform, kind, state, created_at, files, bytes, playables) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [
         entry.title,
         entry.platform,
@@ -140,6 +148,9 @@ Future<void> _insertMediaEntry(SqlExecutor db, MediaHistoryEntry entry) =>
         entry.createdAt.millisecondsSinceEpoch,
         entry.files,
         entry.bytes,
+        entry.playables.isEmpty
+            ? null
+            : jsonEncode(entry.playables.map((item) => item.toJson()).toList()),
       ],
     );
 
@@ -254,8 +265,8 @@ class SqliteMediaHistorySink implements MediaHistorySink {
     if (offset < 0 || limit <= 0) return const [];
     try {
       final rows = await database.db.query(
-        'SELECT title, platform, kind, state, created_at, files, bytes '
-        'FROM media_history ORDER BY id DESC LIMIT ? OFFSET ?',
+        'SELECT title, platform, kind, state, created_at, files, bytes, '
+        'playables FROM media_history ORDER BY id DESC LIMIT ? OFFSET ?',
         [limit, offset],
       );
       return [for (final row in rows) _mediaEntryFromRow(row)];
@@ -340,6 +351,15 @@ ParseHistoryEntry _parseEntryFromRow(Map<String, Object?> row) {
 
 MediaHistoryEntry _mediaEntryFromRow(Map<String, Object?> row) {
   final millis = (row['created_at'] as num?)?.toInt() ?? 0;
+  Object? rawPlayables;
+  final encoded = row['playables'];
+  if (encoded is String && encoded.isNotEmpty) {
+    try {
+      rawPlayables = jsonDecode(encoded);
+    } catch (_) {
+      rawPlayables = null;
+    }
+  }
   return MediaHistoryEntry(
     title: row['title'] as String? ?? '',
     platform: row['platform'] as String? ?? '',
@@ -351,5 +371,6 @@ MediaHistoryEntry _mediaEntryFromRow(Map<String, Object?> row) {
     createdAt: DateTime.fromMillisecondsSinceEpoch(millis),
     files: (row['files'] as num?)?.toInt() ?? 0,
     bytes: (row['bytes'] as num?)?.toInt() ?? 0,
+    playables: mediaPlayablesFromJson(rawPlayables),
   );
 }

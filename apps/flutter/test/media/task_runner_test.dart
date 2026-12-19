@@ -6,6 +6,7 @@ import 'package:chengyu_app/capabilities/merge/merge.dart';
 import 'package:chengyu_app/core/media/clip.dart';
 import 'package:chengyu_app/core/media/failure.dart';
 import 'package:chengyu_app/core/media/plan.dart';
+import 'package:chengyu_app/features/media/playable.dart';
 import 'package:chengyu_app/features/media/task.dart';
 import 'package:chengyu_app/features/media/task_runner.dart';
 
@@ -31,6 +32,57 @@ void main() {
     expect(files.deleted, hasLength(2));
     expect(task.progress, 1);
     expect(task.warnings, isEmpty);
+    expect(task.playables, isEmpty);
+  });
+
+  test('发布时记录单个成品的可访问位置', () async {
+    final files = _PlayableFiles();
+    final runner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: files,
+      merger: _FakeMerger(),
+    );
+    final task = _task(selected: {0});
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(task.files, ['Download/video.mp4']);
+    expect(task.playables, hasLength(1));
+    final playable = task.playables.single;
+    expect(playable.kind, MediaPlayableKind.video);
+    expect(playable.name, 'video.mp4');
+    expect(playable.location.kind, DownloadLocationKind.file);
+    expect(playable.location.value, '/downloads/video.mp4');
+  });
+
+  test('文件夹发布时按顺序记录视频 / 音频 / 图片位置', () async {
+    final files = _PlayableFiles();
+    final runner = DefaultMediaTaskRunner(
+      downloader: _FakeDownloader(),
+      files: files,
+      merger: _FakeMerger(),
+    );
+    final task = _task(selected: {0, 1, 2});
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(task.files, hasLength(1));
+    expect(task.files.single, startsWith('Download/'));
+    expect(task.playables.map((item) => item.kind), [
+      MediaPlayableKind.video,
+      MediaPlayableKind.audio,
+      MediaPlayableKind.image,
+    ]);
+    expect(task.playables.map((item) => item.name), [
+      'video.mp4',
+      'audio.m4a',
+      'image.jpg',
+    ]);
+    expect(task.playables.map((item) => item.location.value), [
+      '/downloads/固定样本/video.mp4',
+      '/downloads/固定样本/audio.m4a',
+      '/downloads/固定样本/image.jpg',
+    ]);
   });
 
   test('平台不支持抽轨时跳过并提示', () async {
@@ -1313,6 +1365,50 @@ class _FakeFiles implements AppFiles, DownloadStorage, FolderDownloadStorage {
     final prefix = normalized.isEmpty ? 'Download/' : 'Download/$normalized/';
     folders[folderName] = {for (final file in files) file.fileName: file.path};
     return '$prefix$folderName';
+  }
+}
+
+class _PlayableFiles extends _FakeFiles implements PlayableDownloadStorage {
+  @override
+  Future<SavedDownload> publishPlayable(
+    String sourcePath,
+    String fileName,
+    String folder,
+  ) async {
+    if (failSave) throw StateError('磁盘已满');
+    return SavedDownload(
+      displayPath: 'Download/$fileName',
+      files: [
+        SavedDownloadFile(
+          fileName: fileName,
+          location: DownloadLocation.file('/downloads/$fileName'),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<SavedDownload?> publishPlayableFolder({
+    required String folder,
+    required String folderName,
+    required List<FolderDownloadFile> files,
+  }) async {
+    if (failFolder) throw StateError('保存文件夹失败');
+    final normalized = normalizeDownloadFolder(folder);
+    final prefix = normalized.isEmpty ? 'Download/' : 'Download/$normalized/';
+    folders[folderName] = {for (final file in files) file.fileName: file.path};
+    return SavedDownload(
+      displayPath: '$prefix$folderName',
+      files: [
+        for (final file in files)
+          SavedDownloadFile(
+            fileName: file.fileName,
+            location: DownloadLocation.file(
+              '/downloads/$folderName/${file.fileName}',
+            ),
+          ),
+      ],
+    );
   }
 }
 

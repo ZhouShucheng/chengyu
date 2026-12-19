@@ -9,6 +9,7 @@ import '../../core/media/cancel.dart';
 import '../../core/media/clip.dart';
 import '../../core/media/failure.dart';
 import '../../core/media/plan.dart';
+import 'playable.dart';
 import 'task_sink.dart';
 
 enum TaskPhase { queued, downloading, paused, done, failed, canceled }
@@ -54,6 +55,7 @@ class MediaTask {
     );
     task.completedIndices.addAll(_intSet(json['completedIndices']));
     task.files.addAll(_stringList(json['files']));
+    task.playables.addAll(mediaPlayablesFromJson(json['playables']));
     task.warnings.addAll(_stringList(json['warnings']));
     task.phase = TaskPhase.values.firstWhere(
       (value) => value.name == json['phase'],
@@ -89,6 +91,9 @@ class MediaTask {
   final int? audioVariantIndex;
 
   final List<String> files = [];
+
+  /// 已保存成品的位置与类型；完成后写入下载历史用于回放。
+  final List<MediaPlayable> playables = [];
 
   /// 已完成的资源下标；暂停后恢复时跳过它们。
   final Set<int> completedIndices = {};
@@ -132,6 +137,8 @@ class MediaTask {
     if (audioVariantIndex != null) 'audioVariantIndex': audioVariantIndex,
     'completedIndices': completedIndices.toList()..sort(),
     'files': files,
+    if (playables.isNotEmpty)
+      'playables': playables.map((item) => item.toJson()).toList(),
     'warnings': warnings,
     'phase': phase.name,
     'progress': progress,
@@ -182,6 +189,7 @@ class MediaHistoryEntry {
     required this.createdAt,
     this.files = 0,
     this.bytes = 0,
+    this.playables = const [],
   });
 
   final String title;
@@ -192,6 +200,11 @@ class MediaHistoryEntry {
   final int files;
   final int bytes;
 
+  /// 已保存文件的位置；旧记录或当前平台不支持时为空。
+  final List<MediaPlayable> playables;
+
+  bool get canPlay => state == TaskPhase.done && playables.isNotEmpty;
+
   Map<String, dynamic> toJson() => {
     'title': title,
     'platform': platform,
@@ -200,6 +213,8 @@ class MediaHistoryEntry {
     'at': createdAt.toIso8601String(),
     'files': files,
     'bytes': bytes,
+    if (playables.isNotEmpty)
+      'playables': playables.map((item) => item.toJson()).toList(),
   };
 
   factory MediaHistoryEntry.fromJson(Map<String, dynamic> json) {
@@ -214,6 +229,7 @@ class MediaHistoryEntry {
       createdAt: DateTime.tryParse('${json['at'] ?? ''}') ?? DateTime.now(),
       files: (json['files'] as num?)?.toInt() ?? 0,
       bytes: (json['bytes'] as num?)?.toInt() ?? 0,
+      playables: mediaPlayablesFromJson(json['playables']),
     );
   }
 }
@@ -652,6 +668,7 @@ class MediaTaskStore extends ChangeNotifier {
       createdAt: task.createdAt,
       files: task.files.length,
       bytes: task.bytes,
+      playables: List.unmodifiable(task.playables),
     );
     entries.insert(0, entry);
     unawaited(history.add(entry));

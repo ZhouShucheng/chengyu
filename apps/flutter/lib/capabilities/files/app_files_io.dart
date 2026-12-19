@@ -23,6 +23,7 @@ class IoAppFiles
         BinaryAppFiles,
         DownloadStorage,
         FolderDownloadStorage,
+        PlayableDownloadStorage,
         MultiFilePicker,
         SharedFileSource {
   String? _support;
@@ -137,6 +138,13 @@ class IoAppFiles
     String sourcePath,
     String fileName,
     String folder,
+  ) async => (await publishPlayable(sourcePath, fileName, folder)).displayPath;
+
+  @override
+  Future<SavedDownload> publishPlayable(
+    String sourcePath,
+    String fileName,
+    String folder,
   ) async {
     final normalized = normalizeDownloadFolder(folder);
     final root = await _publicDownloadsRoot();
@@ -154,7 +162,15 @@ class IoAppFiles
         if (moved != null) return moved;
       }
     }
-    return _nativeSave(sourcePath, fileName, normalized);
+    final detailed = await _nativeSaveDetailed(
+      sourcePath,
+      fileName,
+      normalized,
+    );
+    if (detailed != null) return detailed;
+    return SavedDownload(
+      displayPath: await _nativeSave(sourcePath, fileName, normalized),
+    );
   }
 
   String? _safeFolderName(String value) {
@@ -169,6 +185,20 @@ class IoAppFiles
 
   @override
   Future<String?> publishFolder({
+    required String folder,
+    required String folderName,
+    required List<FolderDownloadFile> files,
+  }) async {
+    final saved = await publishPlayableFolder(
+      folder: folder,
+      folderName: folderName,
+      files: files,
+    );
+    return saved?.displayPath;
+  }
+
+  @override
+  Future<SavedDownload?> publishPlayableFolder({
     required String folder,
     required String folderName,
     required List<FolderDownloadFile> files,
@@ -199,7 +229,14 @@ class IoAppFiles
       );
       if (saved != null) return saved;
     }
-    return _nativeSaveFolder(normalized, safeName, entries);
+    final detailed = await _nativeSaveFolderDetailed(
+      normalized,
+      safeName,
+      entries,
+    );
+    if (detailed != null) return detailed;
+    final saved = await _nativeSaveFolder(normalized, safeName, entries);
+    return saved == null ? null : SavedDownload(displayPath: saved);
   }
 
   String _uniqueFolderEntryName(String fileName, Set<String> used) {
@@ -215,7 +252,7 @@ class IoAppFiles
     }
   }
 
-  Future<String?> _publishFolderDirect(
+  Future<SavedDownload?> _publishFolderDirect(
     String base,
     String normalized,
     String folderName,
@@ -247,7 +284,16 @@ class IoAppFiles
           }
           published.add((source: entry.source, target: target, moved: moved));
         }
-        return '$prefix$candidate';
+        return SavedDownload(
+          displayPath: '$prefix$candidate',
+          files: [
+            for (final entry in entries)
+              SavedDownloadFile(
+                fileName: entry.name,
+                location: DownloadLocation.file('${dir.path}/${entry.name}'),
+              ),
+          ],
+        );
       } catch (_) {
         for (final item in published.reversed) {
           try {
@@ -279,6 +325,29 @@ class IoAppFiles
     }
   }
 
+  Future<SavedDownload?> _nativeSaveFolderDetailed(
+    String folder,
+    String folderName,
+    List<({File source, String name})> entries,
+  ) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'saveFolderToDownloadsDetailed',
+        {
+          'folder': folder,
+          'folderName': folderName,
+          'files': [
+            for (final entry in entries)
+              {'path': entry.source.path, 'fileName': entry.name},
+          ],
+        },
+      );
+      return _parseSavedDownload(raw);
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   Future<String?> _nativeSaveFolder(
     String folder,
     String folderName,
@@ -302,6 +371,53 @@ class IoAppFiles
     } catch (_) {
       return null;
     }
+  }
+
+  Future<SavedDownload?> _nativeSaveDetailed(
+    String sourcePath,
+    String fileName,
+    String normalized,
+  ) async {
+    try {
+      final args = <String, String>{
+        'path': sourcePath,
+        'fileName': fileName,
+        'folder': normalized,
+      };
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'saveToDownloadsDetailed',
+        args,
+      );
+      return _parseSavedDownload(raw);
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  SavedDownload? _parseSavedDownload(Map<Object?, Object?>? raw) {
+    if (raw == null) return null;
+    final display = raw['displayPath'];
+    if (display is! String || display.isEmpty) return null;
+    final files = <SavedDownloadFile>[];
+    final rawFiles = raw['files'];
+    if (rawFiles is List) {
+      for (final item in rawFiles) {
+        if (item is! Map) continue;
+        final fileName = item['fileName'];
+        final uri = item['uri'];
+        if (fileName is! String || fileName.isEmpty) continue;
+        if (uri is! String || uri.isEmpty) continue;
+        files.add(
+          SavedDownloadFile(
+            fileName: fileName,
+            location: uri.startsWith('content://')
+                ? DownloadLocation.contentUri(uri)
+                : DownloadLocation.file(uri),
+          ),
+        );
+      }
+    }
+    return SavedDownload(displayPath: display, files: files);
   }
 
   @override
@@ -409,7 +525,7 @@ class IoAppFiles
   }
 
   /// 工作目录和下载目录在同一个文件系统：直接改名发布，不复制字节。
-  Future<String?> _moveIntoDirectory(
+  Future<SavedDownload?> _moveIntoDirectory(
     File source,
     String targetDir,
     String fileName,
@@ -431,7 +547,15 @@ class IoAppFiles
       }
       try {
         await source.rename(target.path);
-        return '$prefix$name';
+        return SavedDownload(
+          displayPath: '$prefix$name',
+          files: [
+            SavedDownloadFile(
+              fileName: name,
+              location: DownloadLocation.file(target.path),
+            ),
+          ],
+        );
       } catch (_) {
         // 目标可能属于其他应用或系统不允许覆盖：试下一个可用名字；
         // 全部失败时由调用方回退到 MediaStore 复制。

@@ -4,7 +4,7 @@ Flutter 客户端，Android 优先，随后 iOS 与 Web。**不承载旧 Vue 工
 
 ## 当前状态
 
-- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项（结果卡展示全部视频画质与音频格式，保留视频 / 音频独立勾选下载项与上方类型选择器，选择器只改类型不改勾选；默认勾选视频与图片，音频下载项默认不勾选但勾选视频时保证带音轨；保留图片整组全选与单图选择，顶部无全选按钮）、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史（SQLite `chengyu.db`，分页加载）、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、只下载其中一段（视频 / 音频片段：Dart 本机 Range 代理按需读取 + ffmpeg 无损复制，服务器不支持 Range 时回退完整下载后裁剪；Web 隐藏入口）、解析设置（默认画质仅决定默认选中，卡片改选优先）、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与可配置日间 / 夜间主题绑定、可拖动快捷主题悬浮按钮、`.tooltheme` / 主题色预设 / 删除二次确认、可插拔 UI 动画与按主题绑定动画预设的自定义预设（首个虚拟预设「主题默认」）、主题色预设（只读「主题默认」+ 三套组合内置（暖霞 / 青岚 / 暮紫）/ 自定义全局预设按主题绑定）、就近锚点轻提示原子组件、特殊位置动画（统一「应用位置」列表：默认卡片打开 / 单卡覆盖 / 三横线侧边栏 / 解析中卡片 / 按钮按下，卡片打开含卡片动作与页面进入，解析中卡片含呼吸 + 边框流光 / 流光扫过 / 扫描线循环成品，各两套以上内置拼装、编辑页顶部草稿预览、新建拼装复制调参、就近选择浮层与白名单拼装）、账号资料 / 密码 / 删除账号 / 书签与 Cookie 同步、首页模块容器（底部首页 / 书签 / 工具 / 设置，顶部笔记 / 首页 / 解析 / 音乐 / 记账 + 4×4 单位可编辑磁贴、可多选首页编辑入口（显示图标 / 下拉编辑 / 长按编辑）+ 空壳侧边栏插槽）与固定签名 APK。Web（Phase 7）核心能力已实现：同源 `/api/direct` 解析、浏览器虚拟文件层（OPFS / IndexedDB / 内存回退）、`BrowserDownloader` 直接保存 / 新标签 / 图片 ZIP、同源 Cookie 账号同步、PWA 自定义 Service Worker（首次安装预缓存入口 / `main.dart.js` / 本地 CanvasKit / 字体）与 Cloudflare Pages 发布工作流（项目 `chengyu`）；已通过本地 Playwright Chromium 冒烟（离线重载、OPFS / IndexedDB / 内存回退、同源解析与下载、Cookie 登录恢复）。
+- Flutter 3.50.3，Android 优先；Phase 0 / 2 / 3 已完成，Phase 4 基本完成：本地 Dart 五平台解析器（抖音 / 快手 / B 站 / 百度 / 微博）、选择下载项（结果卡展示全部视频画质与音频格式，保留视频 / 音频独立勾选下载项与上方类型选择器，选择器只改类型不改勾选；默认勾选视频与图片，音频下载项默认不勾选但勾选视频时保证带音轨；保留图片整组全选与单图选择，顶部无全选按钮）、任务（暂停 / 恢复 / 重启恢复）、通知与前台服务、解析 / 下载历史（SQLite `chengyu.db`，分页加载；已完成且有保存位置的下载记录可点击打开查看器回放图片 / 视频 / 音频，旧记录与 Web 不提供）、保存到系统下载、下载目录设置、ffmpeg 合流 / 抽轨、只下载其中一段（视频 / 音频片段：Dart 本机 Range 代理按需读取 + ffmpeg 无损复制，服务器不支持 Range 时回退完整下载后裁剪；Web 隐藏入口）、解析设置（默认画质仅决定默认选中，卡片改选优先）、书签 / 回收站 / HTML 导入导出 / 搜索 / 拖拽排序、JSON 工具、4 套内置主题与可配置日间 / 夜间主题绑定、可拖动快捷主题悬浮按钮、`.tooltheme` / 主题色预设 / 删除二次确认、可插拔 UI 动画与按主题绑定动画预设的自定义预设（首个虚拟预设「主题默认」）、主题色预设（只读「主题默认」+ 三套组合内置（暖霞 / 青岚 / 暮紫）/ 自定义全局预设按主题绑定）、就近锚点轻提示原子组件、特殊位置动画（统一「应用位置」列表：默认卡片打开 / 单卡覆盖 / 三横线侧边栏 / 解析中卡片 / 按钮按下，卡片打开含卡片动作与页面进入，解析中卡片含呼吸 + 边框流光 / 流光扫过 / 扫描线循环成品，各两套以上内置拼装、编辑页顶部草稿预览、新建拼装复制调参、就近选择浮层与白名单拼装）、账号资料 / 密码 / 删除账号 / 书签与 Cookie 同步、首页模块容器（底部首页 / 书签 / 工具 / 设置，顶部笔记 / 首页 / 解析 / 音乐 / 记账 + 4×4 单位可编辑磁贴、可多选首页编辑入口（显示图标 / 下拉编辑 / 长按编辑）+ 空壳侧边栏插槽）与固定签名 APK。Web（Phase 7）核心能力已实现：同源 `/api/direct` 解析、浏览器虚拟文件层（OPFS / IndexedDB / 内存回退）、`BrowserDownloader` 直接保存 / 新标签 / 图片 ZIP、同源 Cookie 账号同步、PWA 自定义 Service Worker（首次安装预缓存入口 / `main.dart.js` / 本地 CanvasKit / 字体）与 Cloudflare Pages 发布工作流（项目 `chengyu`）；已通过本地 Playwright Chromium 冒烟（离线重载、OPFS / IndexedDB / 内存回退、同源解析与下载、Cookie 登录恢复）。
 - 待做：真机回归；iOS 在 Phase 6；Web 真机（Android Chrome / iOS Safari）验收。解析后端保留在同一仓库的 `apps/services/media-resolver`，与 Flutter 客户端按目录、依赖与部署隔离；完整能力与阶段见 `docs/plan.md`、`docs/architecture.md`、`docs/capabilities.md`。
 - 旧 Android 客户端已移除，源码在 `backup/2026-12-11`；旧 Vue Web 已移除，源码在 `backup/2026-12-18-pre-vue-removal`；`apps/services` 仍是现役解析后端。
 
@@ -109,7 +109,7 @@ lib/
     components/    # 组合组件：页面骨架、列表行、对话框、标签栏
     slots/         # AppSlot / AppUiSlots
   features/        # home / media / bookmarks / json / settings / themes（禁止平台判断）
-  capabilities/    # clip / download / merge / notify / vault / files / parse / probe / sync / storage
+  capabilities/    # clip / download / files / merge / notify / parse / playback / probe / storage / sync / vault
                     # parse/src 下是纯 Dart 的五平台解析器与命名 / 计划映射
 third_party/
   ffmpeg/          # ffmpeg：版本 / 组件配置 / 构建 / 产物（README 为唯一说明）
@@ -138,6 +138,8 @@ docs/              # 计划、架构、能力矩阵、主题、测试、决策
 | `path_provider` | 应用目录                                                                                                                      |
 | `flutter_svg`   | 主题包 SVG 资源                                                                                                               |
 | `sqflite`       | 解析 / 下载历史本地 SQLite（系统 SQLite，无额外 native 库）                                                                   |
+| `video_player`  | 下载历史回放：视频播放（Android Media3 / ExoPlayer、iOS AVPlayer，Web 不启用播放入口；界面自绘）                              |
+| `just_audio`    | 下载历史回放：音频播放与音频焦点（Android 与 `video_player` 共用 Media3 / ExoPlayer，iOS AVPlayer）                           |
 | `web`           | 浏览器能力层的 `package:web` / `dart:js_interop` 绑定（fetch / OPFS / IndexedDB / Blob / 文件选择；原为传递依赖，不进入 APK） |
 
 `sqflite_common_ffi` 只在 `dev_dependencies` 用于宿主机 SQLite 单测，不进入 APK。

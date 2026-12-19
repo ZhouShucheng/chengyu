@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/merge/merge.dart';
 import 'package:chengyu_app/capabilities/notify/notify.dart';
+import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/capabilities/system/system_navigation.dart';
 import 'package:chengyu_app/capabilities/vault/vault.dart';
 
@@ -146,6 +147,7 @@ void main() {
     expect(saved, 'Download/成屿/作品');
     expect(calls.map((call) => call.method), [
       'publicDownloadsDir',
+      'saveFolderToDownloadsDetailed',
       'saveFolderToDownloads',
     ]);
     expect(calls.last.arguments, {
@@ -155,6 +157,76 @@ void main() {
         {'path': '/tmp/a.mp4', 'fileName': '视频.mp4'},
       ],
     });
+  });
+
+  test('chengyu/files 可播放位置与图片读取契约', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(filesChannel, (call) async {
+      calls.add(call);
+      switch (call.method) {
+        case 'publicDownloadsDir':
+          return '/dev/null/chengyu';
+        case 'saveToDownloadsDetailed':
+          return {
+            'displayPath': 'Download/成屿/a.mp4',
+            'files': [
+              {'fileName': 'a.mp4', 'uri': 'content://media/external/file/7'},
+            ],
+          };
+        case 'saveFolderToDownloadsDetailed':
+          return {
+            'displayPath': 'Download/成屿/作品',
+            'files': [
+              {'fileName': '图.jpg', 'uri': 'content://media/external/file/9'},
+            ],
+          };
+        case 'readMediaBytes':
+          return Uint8List.fromList([1, 2, 3]);
+      }
+      return null;
+    });
+
+    final files = createAppFiles();
+    final playable = files as PlayableDownloadStorage;
+    final single = await playable.publishPlayable('/tmp/a.mp4', 'a.mp4', '成屿');
+    expect(single.displayPath, 'Download/成屿/a.mp4');
+    expect(single.files.single.location.kind, DownloadLocationKind.contentUri);
+    expect(
+      single.files.single.location.value,
+      'content://media/external/file/7',
+    );
+
+    final folder = await playable.publishPlayableFolder(
+      folder: '成屿',
+      folderName: '作品',
+      files: const [FolderDownloadFile(path: '/tmp/a.jpg', fileName: '图.jpg')],
+    );
+    expect(folder!.displayPath, 'Download/成屿/作品');
+    expect(folder.files.single.fileName, '图.jpg');
+    expect(
+      folder.files.single.location.value,
+      'content://media/external/file/9',
+    );
+
+    final engine = createPlaybackEngine();
+    expect(engine.supported, isTrue);
+    final bytes = await engine.loadImage(
+      const DownloadLocation.contentUri('content://media/external/file/9'),
+    );
+    expect(bytes, [1, 2, 3]);
+    final readCall = calls.firstWhere(
+      (call) => call.method == 'readMediaBytes',
+    );
+    expect(readCall.arguments, {'uri': 'content://media/external/file/9'});
+    expect(
+      calls.map((call) => call.method),
+      containsAll([
+        'publicDownloadsDir',
+        'saveToDownloadsDetailed',
+        'saveFolderToDownloadsDetailed',
+        'readMediaBytes',
+      ]),
+    );
   });
 
   test('chengyu/notify 方法名与参数键', () async {

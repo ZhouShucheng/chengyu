@@ -62,6 +62,8 @@ const Map<String, IconData> themeIconCatalog = {
   'file_upload_outlined': Icons.file_upload_outlined,
   'folder_open': Icons.folder_open,
   'folder_outlined': Icons.folder_outlined,
+  'fullscreen': Icons.fullscreen,
+  'fullscreen_exit': Icons.fullscreen_exit,
   'handyman_outlined': Icons.handyman_outlined,
   'hd_outlined': Icons.hd_outlined,
   'health_and_safety_outlined': Icons.health_and_safety_outlined,
@@ -248,6 +250,9 @@ class AppIcons {
       _icon('file_upload_outlined', Icons.file_upload_outlined);
   ThemeIcon get folder => _icon('folder_outlined', Icons.folder_outlined);
   ThemeIcon get folderOpen => _icon('folder_open', Icons.folder_open);
+  ThemeIcon get fullscreen => _icon('fullscreen', Icons.fullscreen);
+  ThemeIcon get fullscreenExit =>
+      _icon('fullscreen_exit', Icons.fullscreen_exit);
   ThemeIcon get handyman => _icon('handyman_outlined', Icons.handyman_outlined);
   ThemeIcon get hd => _icon('hd_outlined', Icons.hd_outlined);
   ThemeIcon get health =>
@@ -277,6 +282,7 @@ class AppIcons {
   ThemeIcon get moreHorizontal => _icon('more_horiz', Icons.more_horiz);
   ThemeIcon get movie => _icon('movie_outlined', Icons.movie_outlined);
   ThemeIcon get palette => _icon('palette_outlined', Icons.palette_outlined);
+  ThemeIcon get pause => _icon('pause', Icons.pause);
   ThemeIcon get person => _icon('person_outline', Icons.person_outline);
   ThemeIcon get phone => _icon('phone_outlined', Icons.phone_outlined);
   ThemeIcon get play => _icon('play_arrow', Icons.play_arrow);

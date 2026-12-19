@@ -173,7 +173,9 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | `PixelSkeleton` / `PixelSkeletonBlock`                                   | 循环骨架容器（按解析中卡片成品播放）与占位块（读主题色 / 动效，遵循减少动画） |
 | `PixelSelectableTile`                                                    | 可选中的方形瓦片（图片网格）                                                  |
 | `PixelBadge` / `PixelChip` / `PixelIconBox`                              | 小徽标、标签、方形图标框                                                      |
+| `PixelChoiceChip`                                                        | 可选中的小标签（媒体查看器成品切换等，选中时强调色描边）                      |
 | `PixelProgressBar`                                                       | 下载进度条                                                                    |
+| `PixelSlider`                                                            | 可拖动进度条（视频 / 音频拖动定位，范围内 0–1）                               |
 | `PixelEmptyState`                                                        | 空状态（图标 + 文案 + 动作 + 插槽）                                           |
 | `PixelMessageCard`                                                       | 信息 / 成功 / 失败提示卡                                                      |
 | `showPixelDialog` / `showPixelTextInputDialog` / `showPixelChoiceDialog` | 对话框、文字输入对话框与统一单选列表弹窗（`PixelChoiceOption`）               |

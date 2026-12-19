@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_common_ffi.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/storage/local_database.dart';
 import 'package:chengyu_app/features/media/history_storage.dart';
 import 'package:chengyu_app/features/media/parse_session.dart';
+import 'package:chengyu_app/features/media/playable.dart';
 import 'package:chengyu_app/features/media/task.dart';
 
 import '../support/fake_ios_files.dart';
@@ -122,13 +124,35 @@ void main() {
         createdAt: DateTime(2026, 12, 16, 12, 30),
         files: 1,
         bytes: 100,
+        playables: const [
+          MediaPlayable(
+            kind: MediaPlayableKind.video,
+            name: '最新下载.mp4',
+            location: DownloadLocation.file('/storage/Download/最新下载.mp4'),
+          ),
+          MediaPlayable(
+            kind: MediaPlayableKind.audio,
+            name: '最新下载_音频.m4a',
+            location: DownloadLocation.contentUri(
+              'content://media/external/file/42',
+            ),
+          ),
+        ],
       ),
     );
-    expect((await mediaSink.load()).map((entry) => entry.title), [
-      '最新下载',
-      '最近下载',
-      '更早下载',
-    ]);
+    final updatedMedia = await mediaSink.load();
+    expect(updatedMedia.map((entry) => entry.title), ['最新下载', '最近下载', '更早下载']);
+    expect(updatedMedia.first.playables, hasLength(2));
+    expect(updatedMedia.first.playables.first.kind, MediaPlayableKind.video);
+    expect(
+      updatedMedia.first.playables.first.location.value,
+      '/storage/Download/最新下载.mp4',
+    );
+    expect(
+      updatedMedia.first.playables.last.location.kind,
+      DownloadLocationKind.contentUri,
+    );
+    expect(updatedMedia[1].playables, isEmpty);
 
     // 清空后重启不会从旧 JSON 重复导入。
     await parseSink.clear();
@@ -148,8 +172,94 @@ void main() {
     expect(await reopenedParse.load(), isEmpty);
     expect(await reopenedMedia.load(), isEmpty);
     final versionRows = await reopened.query('PRAGMA user_version');
-    expect(versionRows.single.values.first, 1);
+    expect(versionRows.single.values.first, 2);
     await reopened.close();
+  });
+
+  test('版本 1 历史库升级到版本 2，保留旧记录且不重复导入 JSON', () async {
+    final files = _TempFiles(temp.path);
+    final dbPath = '${temp.path}/chengyu.db';
+    final legacy = await databaseFactory.openDatabase(dbPath);
+    await legacy.execute('''
+CREATE TABLE parse_history (
+  input TEXT PRIMARY KEY NOT NULL,
+  title TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  parsed_at INTEGER NOT NULL,
+  cover TEXT,
+  cover_headers TEXT NOT NULL
+)
+''');
+    await legacy.execute('''
+CREATE TABLE media_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  state TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  files INTEGER NOT NULL,
+  bytes INTEGER NOT NULL
+)
+''');
+    await legacy.insert('media_history', {
+      'title': '旧库记录',
+      'platform': 'douyin',
+      'kind': 'video',
+      'state': 'done',
+      'created_at': DateTime(2026, 12, 10, 8).millisecondsSinceEpoch,
+      'files': 1,
+      'bytes': 123,
+    });
+    await legacy.execute('PRAGMA user_version = 1');
+    await legacy.close();
+    files.files['${temp.path}/media-history.json'] = jsonEncode({
+      'version': 1,
+      'entries': [
+        {
+          'title': '旧 JSON 不应再次导入',
+          'platform': 'douyin',
+          'kind': 'video',
+          'state': 'done',
+          'at': '2026-12-09T08:00:00.000',
+          'files': 1,
+          'bytes': 1,
+        },
+      ],
+    });
+
+    final db = createLocalDatabase(directory: files.supportDir)!;
+    final database = MediaHistoryDatabase(files: files, db: db);
+    final mediaSink = SqliteMediaHistorySink(files: files, database: database);
+    final entries = await mediaSink.load();
+    expect(entries.map((entry) => entry.title), ['旧库记录']);
+    expect(entries.single.playables, isEmpty);
+
+    await mediaSink.add(
+      MediaHistoryEntry(
+        title: '升级后记录',
+        platform: 'bilibili',
+        kind: 'images',
+        state: TaskPhase.done,
+        createdAt: DateTime(2026, 12, 16, 10),
+        files: 2,
+        bytes: 2,
+        playables: const [
+          MediaPlayable(
+            kind: MediaPlayableKind.image,
+            name: '图1.jpg',
+            location: DownloadLocation.file('/storage/Download/图1.jpg'),
+          ),
+        ],
+      ),
+    );
+    final loaded = await mediaSink.load();
+    expect(loaded.map((entry) => entry.title), ['升级后记录', '旧库记录']);
+    expect(loaded.first.playables.single.name, '图1.jpg');
+    final versionRows = await db.query('PRAGMA user_version');
+    expect(versionRows.single.values.first, 2);
+    await db.close();
   });
 
   test('SQLite 历史支持超过一页的分页读取', () async {

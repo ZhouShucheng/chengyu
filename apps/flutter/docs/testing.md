@@ -8,15 +8,15 @@
 | 解析内核    | `flutter test` + 设备自检                   | 五平台固定样本、直链探测、命名 / 计划映射、状态快照                 |
 | Widget 测试 | `flutter test`                              | 交互、表单、降级分支                                                |
 | 原生纯逻辑  | JUnit（`./gradlew :app:testDebugUnitTest`） | 路径策略、`..` 拒绝、SAF 树 ID 解析、MIME 映射                      |
-| Golden      | `flutter test --update-goldens`             | 当前 22 张；新页面 / 主题按需增加                                   |
+| Golden      | `flutter test --update-goldens`             | 当前 23 张；新页面 / 主题按需增加                                   |
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 533 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 215 个测试（共享包另含 `packages/media-core` 12 个与 `packages/contract` 6 个）。
+当前 `flutter test` 共 549 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 215 个测试（共享包另含 `packages/media-core` 12 个与 `packages/contract` 6 个）。
 
 ## 2. Golden 基线
 
-- 当前：22 张（书签 / 设置 / 工具 / 首页 / 首页编辑态 / 侧边栏（含错峰折叠）/ 占位页 / 解析 / 解析结果视频版 / 解析结果图文版 / 解析结果可裁剪视频 / 选择视频画质弹层 / 只下载其中一段弹窗 / 解析结果轮廓 / 下载任务 / 解析历史 / 自定义动画 / 特殊位置动画 / 拼装编辑页 / 主题色面板 / 轻提示原子组件），在 `test/golden/goldens/`
+- 当前：23 张（书签 / 设置 / 工具 / 首页 / 首页编辑态 / 侧边栏（含错峰折叠）/ 占位页 / 解析 / 解析结果视频版 / 解析结果图文版 / 解析结果可裁剪视频 / 选择视频画质弹层 / 只下载其中一段弹窗 / 解析结果轮廓 / 下载任务 / 解析历史 / 媒体查看器 / 自定义动画 / 特殊位置动画 / 拼装编辑页 / 主题色面板 / 轻提示原子组件），在 `test/golden/goldens/`
 - 4 套内置主题已落地；golden 只跑像素（深）页面；浅色 / 深色依赖系统字体，用真机检查，不做 golden
 - 字体必须用 `FontLoader` 显式加载，否则图标和点阵字都会退化成方框
 - 本机没有 GPU，headless Chromium 跑 Flutter Web 会丢 WebGL 上下文并回退 CPU 渲染，只用于 Playwright 功能冒烟，不用于像素对比；视觉基线一律走 golden
@@ -28,9 +28,9 @@
 
 - 下载器与 `IoParseTransport` 单测用本地 `HttpServer`（支持 Range / 重定向 / Set-Cookie），不依赖平台
 - `MediaTaskStore` 单测用假 runner、内存历史与内存任务落盘，覆盖成功 / 失败 / 取消 / 暂停与恢复 / 队列并发 1 / JSON 往返 / 重启后恢复为暂停；清理路径通过 `DownloadStorage` 注入假 iOS 实现
-- 历史 SQLite：`test/media/history_storage_test.dart` 在宿主机用 `sqflite_common_ffi` 校验首次建库导入旧 JSON（字段 / 顺序保留）、跨页查询、更新与清空、重启不重复导入，以及数据库不可用时退回 JSON sink；`test/media/history_store_test.dart` 校验解析 / 下载历史每页 50 条、加载更多、解析去重置顶、删除与清空
+- 历史 SQLite：`test/media/history_storage_test.dart` 在宿主机用 `sqflite_common_ffi` 校验首次建库导入旧 JSON（字段 / 顺序保留）、跨页查询、更新与清空、重启不重复导入、版本 1 库升级到版本 2（新增 `playables` 列、保留旧记录、不重导旧 JSON）、可播放条目往返，以及数据库不可用时退回 JSON sink；`test/media/history_store_test.dart` 校验解析 / 下载历史每页 50 条、加载更多、解析去重置顶、删除与清空；`test/media/task_store_test.dart` 校验任务 / 历史里可播放位置 JSON 往返、损坏条目忽略与旧记录兼容
 - 首页导航与磁贴：`test/home/home_layout_test.dart` 校验 4×4 单位网格自动排布、旧尺寸名迁移、16 种尺寸 / 形状解析与容错；`test/home/home_layout_store_test.dart` 校验 `home-layout.json` 往返（含编辑入口）、损坏 / 未知值回退、新模块合并、尺寸 / 形状 / 拖拽排序 / 重置、入口多选与最后一项不可取消；`test/widgets/home_hub_test.dart` 校验顶部模块顺序与点击 / 左右滑动切页、解析页与占位页切换、默认仅显示透明底铅笔、长按默认不进入 / 开启后进入并选中、下拉默认关闭 / 开启后隐藏铅笔且短内容可下拉超过阈值进入、编辑态完成按钮始终存在并禁用滑动、尺寸与形状四列选项、重置、拖拽排序、侧边栏插槽；`test/media/home_theme_test.dart` 校验首页 token、旧主题包缺省 `homeShapes`、非法数组拒绝与 `extends` 继承；`test/widgets/theme_render_test.dart` 在四套内置主题下渲染首页、编辑态、解析模块、占位页与侧边栏
-- `DefaultMediaTaskRunner` 单测覆盖选中资源、抽轨跳过、封面、保存失败降级、暂停保留分块、取消清理、>2 项同名文件夹、同批成品重名去重与发布失败回退；也跑在假 iOS 存储与无工作区桩上
+- `DefaultMediaTaskRunner` 单测覆盖选中资源、抽轨跳过、封面、保存失败降级、暂停保留分块、取消清理、>2 项同名文件夹、同批成品重名去重与发布失败回退；也跑在假 iOS 存储与无工作区桩上；实现 `PlayableDownloadStorage` 时记录单个成品与文件夹成品的视频 / 音频 / 图片位置（顺序与文件名）
 - 设计系统护栏：`test/widgets/design_system_test.dart` 静态扫描 `features` 与
   `ui/motion`、`ui/primitives`、`ui/components`、`ui/slots`（`ui/theme` 除外），禁止写死颜色 /
   字号 / 间距 / 动效时长 / `Icons.x`，禁止页面自拼 `Scaffold`；同时校验 UI 分层
@@ -72,6 +72,7 @@
 - 账号：登录、书签 push / pull、冲突方向、Cookie 上传 / 拉取 / 清理、退出不删本机数据；Web Cookie 会话测试覆盖登录不落盘 Token、重启从 `restoreSession` 恢复、登录态与 Cookie 同步能力分离
 - Web 能力与降级：`test/capabilities/parse/direct_plan_test.dart` 覆盖 `/api/direct` 结果映射（视频 / 图文 / 实况、`fetchUrl` / `url` / 原因 / 提示 / 封面字段）、请求参数、错误体 / 非法响应 / 网络错误 / 超时 / 取消；`test/widgets/media_page_test.dart` 覆盖浏览器模式隐藏下载任务入口并直接保存或打开资源；`test/widgets/media_result_card_test.dart` 覆盖「将打开链接」提示与保存中禁用；`test/widgets/media_settings_copy_test.dart` 覆盖不支持安全存储时隐藏 Cookie / 第三方录入；`settings_page_test.dart` 覆盖 Web 隐藏后台并发与下载目录设置；`test/capabilities/pwa_shell_test.dart` 锁定 `web/sw.js` 首次安装预缓存 `main.dart.js` / CanvasKit / 字体等离线关键资源，以及自定义 `flutter_bootstrap.js` 不注册 Flutter 默认 SW。另用 Playwright MCP headless Chromium + 本地 stub 服务做过运行时冒烟：首次打开后离线重载可启动应用壳、OPFS 持久化、禁用 OPFS 后 IndexedDB 回退、禁用 OPFS + IndexedDB 后内存回退、同源 `/api/direct`（登录 Cookie）、1 KB Blob 保存、70 MB 新标签打开、HttpOnly `chengyu_sid` 登录与重载恢复；Android Chrome / iOS Safari 真机与真实平台链接仍待上线前实测
 - `media_format` 单测覆盖一行式下载项、图文音频项、封面复用图片尺寸 / 大小、默认勾选视频与图片（音频下载项默认不勾选但默认指向最佳格式）、默认视频档位（设置上限、同分辨率编码优先、全部高于上限选最低档）、Web 抽轨音频不可选、同批输出重名追加序号与同名文件夹阈值；`test/widgets/media_result_card_test.dart` 覆盖封面点按放大预览并从弹窗下载、图文图片长按放大预览且不切换勾选、顶部无全选但保留图片整组全选 / 单图勾选、选择器列表 / 回调且只改类型不改勾选、视频与音频下载项独立勾选、剪刀按钮顺序 / 禁用 / 隐藏与「下载」文案；`test/widgets/media_page_test.dart` 校验设置默认画质只决定初始视频档位、卡片改选只改类型并记住未勾选格式、视频与音频下载项独立勾选、取消全部下载项后下载按钮禁用，以及解析后自动下载验证
+- 下载历史回放：`test/widgets/media_viewer_page_test.dart` 校验视频播放 / 暂停、拖动进度、切换独立音频并释放旧控制器、文件缺失错误与重试、切后台暂停、多图左右滑动同步当前图片、图片缺失占位、点击已完成且有位置的历史行打开查看器而旧记录 / 失败记录不可点；`test/golden/pages_golden_test.dart` 新增「媒体查看器」golden；`test/capabilities/native_channel_contract_test.dart` 覆盖 `saveToDownloadsDetailed`、`saveFolderToDownloadsDetailed`、`readMediaBytes` 及 `PlaybackEngine.loadImage`；`test/media/app_files_download_test.dart` 覆盖直写真实路径、同名文件实际文件名、MediaStore content URI、文件夹去重名与逐文件 URI
 - `PixelButton` 单测覆盖禁用态（无回调时变暗）
 - `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；同名文件夹的直写移动、重名加序号与原生回退有单测覆盖；`createZip` 作为通用归档工具保留单测
 - 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `chengyu/files`（含 `pickFiles` / `takeSharedFiles` 返回结构与 `TOO_MANY_FILES` 映射）/ `chengyu/notify` / `chengyu/app`（`moveToBackground`）/ `chengyu/vault` / `chengyu/ffmpeg` 的方法名、参数键与错误映射，对应 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移
@@ -130,7 +131,7 @@ Web 超预算仍视为问题：先砍功能，不靠加包解决。当前为支�
 - 主题：导入 `.tooltheme` → 覆盖 → 导出 → 删除；像素深 / 浅切换
 - 账号：登录、书签同步、冲突方向、Cookie 上传 / 拉取
 - 原生通道回归：
-  - `chengyu/files`：SAF 文件夹选择器选 Download 内目录 / 选 Download 外目录 / 取消；文件选择器选 JSON / HTML / 主题包，书签支持一次多选多个 HTML；取消返回空；其他 App 分享 HTML 到成屿可消费一次
+  - `chengyu/files`：SAF 文件夹选择器选 Download 内目录 / 选 Download 外目录 / 取消；文件选择器选 JSON / HTML / 主题包，书签支持一次多选多个 HTML；取消返回空；其他 App 分享 HTML 到成屿可消费一次；下载历史回放：已完成的视频、独立音频、多图与封面任务点击进入查看器，验证播放 / 暂停 / 拖动 / 全屏 / 切后台暂停 / 图片翻页缩放，删除或移动已保存文件后提示可重试，旧历史记录不显示播放入口，Android 10 回退 MediaStore 时可正常回放 content URI
   - 存储：Android 10 首次下载权限弹窗（允许 / 拒绝各一次）、legacy 模式写入、Android 11+ FUSE 直写并在同目录把 `.tbx-<taskId>/` 成品改名发布、MediaStore 带子目录回退复制、启动清理孤儿 `.tbx-` 目录
   - `chengyu/notify`：通知权限、后台上传通知进度、完成 / 失败通知、点开系统「下载」、停止前台服务
   - `chengyu/app`：Android 根页面首次系统返回提示、第二次回到桌面且进程与页面状态保留

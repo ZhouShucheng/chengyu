@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/app/app_shell.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/playback/playback.dart';
+import 'package:chengyu_app/features/media/media_viewer_page.dart';
+import 'package:chengyu_app/features/media/playable.dart';
 import 'package:chengyu_app/features/themes/motion_preset_controller.dart';
 import 'package:chengyu_app/features/themes/motion_clip_editor_page.dart';
 import 'package:chengyu_app/features/themes/motion_clip_page.dart';
@@ -428,6 +431,34 @@ void main() {
     );
   });
 
+  testWidgets('媒体查看器', (tester) async {
+    final engine = _GoldenPlaybackEngine();
+    await renderPage(
+      tester,
+      MediaViewerPage(
+        title: '示例作品',
+        engine: engine,
+        items: const [
+          MediaPlayable(
+            kind: MediaPlayableKind.video,
+            name: '示例视频.mp4',
+            location: DownloadLocation.file('/tmp/示例视频.mp4'),
+          ),
+          MediaPlayable(
+            kind: MediaPlayableKind.audio,
+            name: '示例音频.m4a',
+            location: DownloadLocation.file('/tmp/示例音频.m4a'),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MediaViewerPage),
+      matchesGoldenFile('goldens/media_viewer.png'),
+    );
+  });
+
   testWidgets('自定义动画页', (tester) async {
     final store = MotionPresetStore(files: _GoldenFiles());
     await store.init();
@@ -760,6 +791,65 @@ const _imagesPlan = MediaPlan(
     ),
   ],
 );
+
+class _GoldenPlaybackEngine implements PlaybackEngine {
+  @override
+  bool get supported => true;
+
+  @override
+  Future<MediaPlaybackController> openVideo(DownloadLocation location) async =>
+      _GoldenPlaybackController();
+
+  @override
+  Future<MediaPlaybackController> openAudio(DownloadLocation location) async =>
+      _GoldenPlaybackController();
+
+  @override
+  Future<Uint8List?> loadImage(DownloadLocation location) async => null;
+}
+
+class _GoldenPlaybackController extends MediaPlaybackController {
+  @override
+  double? get aspectRatio => 16 / 9;
+
+  @override
+  bool get playing => false;
+
+  @override
+  Duration get position => Duration.zero;
+
+  @override
+  Duration get duration => const Duration(seconds: 60);
+
+  @override
+  Widget buildVideoView(BuildContext context) {
+    final t = context.tokens;
+    return ColoredBox(
+      color: t.colors.sunk,
+      child: Center(
+        child: PixelIcon(
+          t.icons.movie,
+          size: t.metrics.icon,
+          color: t.colors.icon,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<void> play() async {}
+
+  @override
+  Future<void> pause() async {}
+
+  @override
+  Future<void> seek(Duration position) async {}
+
+  @override
+  Future<void> close() async {
+    dispose();
+  }
+}
 
 class _NoopRunner implements MediaTaskRunner {
   @override

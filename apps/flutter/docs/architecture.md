@@ -29,13 +29,15 @@ export 'merge_stub.dart'
   if (dart.library.io) 'merge_io.dart';
 ```
 
-当前 `merge_io.dart` 通过 `chengyu/ffmpeg` 通道执行 Android 原生 ffmpeg；iOS 的 AVFoundation 实现到 Phase 6 再加，`merge_stub.dart` 返回不支持。分段下载另有纯 Dart 能力 `capabilities/clip/`：`range_proxy_io.dart` 用 `dart:io` 在本机回环启动一次性令牌 Range 代理（Android / iOS 共用），Web / stub 返回 `supported = false`；网络、进度、取消都在 Dart 层，只有最终无损裁剪调用 `MediaMerger.trim` 的平台实现。**平台判断只允许出现在能力层。**
+当前 `merge_io.dart` 通过 `chengyu/ffmpeg` 通道执行 Android 原生 ffmpeg；iOS 的 AVFoundation 实现到 Phase 6 再加，`merge_stub.dart` 返回不支持。分段下载另有纯 Dart 能力 `capabilities/clip/`：`range_proxy_io.dart` 用 `dart:io` 在本机回环启动一次性令牌 Range 代理（Android / iOS 共用），Web / stub 返回 `supported = false`；网络、进度、取消都在 Dart 层，只有最终无损裁剪调用 `MediaMerger.trim` 的平台实现。
+
+下载历史回放由 `capabilities/playback/` 提供：`PlaybackEngine` / `MediaPlaybackController` 收敛平台播放器与图片读取。`playback_io.dart` 用 `video_player`（Android Media3 / ExoPlayer、iOS AVPlayer）与 `just_audio`（音频播放 / 音频焦点）打开已保存文件路径或 Android MediaStore `content://`，图片直接读文件或经 `chengyu/files.readMediaBytes` 读取 MediaStore 字节；`playback_stub.dart` 不支持。页面只通过抽象控制器渲染视频画面、读取状态与控制播放，不直接 import 插件；不使用 ffmpeg 或 WebView 做播放。**平台判断只允许出现在能力层。**
 
 Android 原生层按职责拆分，`MainActivity` 只保留生命周期、FlutterEngine、通道注册与 Activity / 权限回调转发：
 
 ```text
 MainActivity.kt                 # 生命周期、注册通道、转发 Activity / 权限回调
-channels/FilesChannel.kt        # chengyu/files：保存到下载、SAF 文件 / 文件夹选择、权限
+channels/FilesChannel.kt        # chengyu/files：保存到下载（含可播放位置 / MediaStore URI）、读取媒体字节、SAF 文件 / 文件夹选择、权限
 channels/NotifyChannel.kt       # chengyu/notify → DownloadService / DownloadNotifierBridge
 channels/VaultChannel.kt        # chengyu/vault → VaultStore
 channels/FfmpegChannel.kt       # chengyu/ffmpeg → nativeLibraryDir/libffmpeg.so
@@ -118,8 +120,9 @@ Web 端另有 `parse_engine_web.dart` / `direct_plan.dart`：不走 `ParseHost`�
 9. 下载项超过 2 个时（封面算一项）放进下载目录里的同名文件夹（文件夹名与旧 ZIP 主体一致，不含扩展名）；同批输出文件名重复时追加 `_2`、`_3` 避免互相覆盖，建文件夹或发布失败时退回逐个文件保存
 10. 点按结果卡封面缩略图打开放大预览弹窗，并可从弹窗直接下载封面；长按图文图片打开放大预览弹窗，不改变图片勾选状态
 11. 只下载其中一段：点剪刀打开时间范围弹窗，显示视频总时长、开始 / 结束的时 / 分 / 秒输入、`将下载 m:ss ~ m:ss，共 m:ss` 摘要与画质不变 / 开头可能提前几秒提示，校验顺序、总时长与分秒范围 0–59；确认后 `MediaTaskStore.submit(..., clip:)` 创建带 `clip` 的任务并持久化。任务执行器只对视频 / 音频项生效（图片与封面完整下载，实况动图暂不参与）：`ClipRangeProxy` 探测并启动本机回环代理，`MediaMerger.trim` 通过 ffmpeg `-ss <start> -i <loopback> -t <duration> -c copy` 只读取所需 Range 并无损封装；DASH 的视频 / 音频流分别裁同一范围后合流，抽轨音频从裁剪后的源视频提取。代理探测失败、服务器不支持 Range 或 ffmpeg 读取失败时，自动回退为完整下载后用同一 `trim` 裁剪并记任务警告；取消 / 暂停不误触发回退。片段文件名在扩展名前加 `_片段_<start>-<end>`，任务卡显示片段范围；裁剪结果先写隐藏临时名，防止进程中断留下半截文件被恢复复用。Web 隐藏剪刀且不引入 ffmpeg.wasm；iOS Phase 6 复用同一套 Dart 代理 / 模型 / 任务，仅把 `trim` 接到 AVFoundation 导出
+12. 下载历史回放：任务执行器发布成品时，若存储实现 `PlayableDownloadStorage`，记录每个成品的类型、实际文件名与 `DownloadLocation`（Android 直写为真实文件路径，MediaStore 回退为 `content://` URI）；文件夹发布按输出顺序记录每个文件。`MediaTask.playables` 随任务落盘，完成时写入 `media_history.playables`（SQLite schema v2 新增可空列，旧库 ALTER 迁移且不重导旧 JSON；旧记录为空）。点击已完成且 `canPlay` 的历史行进入 `MediaViewerPage`：多图 `PageView` 左右滑动 + 双指缩放，视频播放 / 暂停 / 拖动 / 全屏，音频播放 / 暂停 / 拖动，多成品顶部切换；同一时间只保留一个控制器，离开页面或切后台暂停并释放，文件缺失提示并可重试；旧记录、失败记录与 Web 不显示播放入口
 
-解析历史与下载历史存入本地 SQLite：`<support>/chengyu.db` 的 `parse_history` / `media_history` 表，按时间倒序每页 50 条，列表底部「加载更多」；首次建库导入旧版 `parse-history.json` / `media-history.json`，旧 JSON 保留作备份但不再重复导入；数据库打开失败或 Web（无 SQLite 能力）退回原 JSON sink。任务落盘仍用 `tasks.json`。
+解析历史与下载历史存入本地 SQLite：`<support>/chengyu.db` 的 `parse_history` / `media_history` 表（`media_history` schema v2 含 `playables` JSON 列），按时间倒序每页 50 条，列表底部「加载更多」；首次建库导入旧版 `parse-history.json` / `media-history.json`，旧 JSON 保留作备份但不再重复导入；数据库打开失败或 Web（无 SQLite 能力）退回原 JSON sink。任务落盘仍用 `tasks.json`。
 
 Web 没有真实应用目录：`WebAppFiles` 把 `/app/...` 映射到 OPFS（不可用时 IndexedDB，再不行会话内存），承载设置、书签 / 回收站、JSON 草稿、主题包与资源、任务与历史。Web 媒体下载不进入任务队列，由 `BrowserDownloader` 直接 fetch 成 Blob 保存（≤64 MB）或新标签打开（大文件 / 只有开放地址 / 跨域受限），结果卡隐藏任务入口并说明降级；设置页隐藏后台并发与下载目录。
 
@@ -139,8 +142,8 @@ Web 没有真实应用目录：`WebAppFiles` 把 `/app/...` 映射到 OPFS（不
 - `lib/ui/theme/` 定义 `ThemeTokens`（`colors` / `type` / `metrics` / `patterns` /
   `motion` / `icons` / `homeShapes`），内置主题与 `.tooltheme` 都只是它的值；主题包资源
   （字体 / 背景 / 预览图 / 图标位图）由 `ThemeResources` 承载
-- `lib/ui/primitives/` 是原子组件：面板、按钮、输入、复选框、缩略图、进度条、图标按钮、
-  骨架占位、三横线菜单按钮
+- `lib/ui/primitives/` 是原子组件：面板、按钮、输入、复选框、缩略图、进度条、可拖动进度条
+  `PixelSlider`、可选标签 `PixelChoiceChip`、图标按钮、骨架占位、三横线菜单按钮
 - `lib/ui/components/` 是组合组件：页面骨架、页头、列表行、空状态、提示卡、对话框、
   底部动作表、标签栏、顶部模块标题栏、侧边栏、首页磁贴
 - `lib/ui/slots/` 定义 `AppSlot` / `AppUiSlots`；`lib/ui/ui.dart` 是功能层的唯一入口
@@ -200,7 +203,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 
 ```text
 <appSupport>/              # path_provider 给出的应用目录
-  chengyu.db               # 本地 SQLite（sqflite 系统 SQLite）：parse_history / media_history，PRAGMA user_version 管理迁移
+  chengyu.db               # 本地 SQLite（sqflite 系统 SQLite）：parse_history / media_history（v2 含 playables），PRAGMA user_version 管理迁移
   parse-history.json       # 旧版解析历史（建库后只作备份；数据库不可用 / Web 时回退使用）
   media-history.json       # 旧版下载历史（同上）
   home-layout.json         # 首页磁贴顺序 / 尺寸 / 形状与编辑入口（v1：editMethods[] / tiles[]）
@@ -242,7 +245,8 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点；主地址失败或迟迟无响应时错峰探测备用 CDN 地址并选用先可用的地址（主地址成功前不会访问备用地址）
 - 单文件上限 512 MB（与服务端 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 媒体下载目录保存为存储内的相对文件夹名（默认 `chengyu`），展示路径由 `DownloadStorage.displayPath` 提供；设置页仅在 `supportsFolderPicker` 为 true 时显示「选择文件夹」按钮（存 `media-settings.json` 的 `downloadFolder`）
-- `prepareWorkspace(folder)` 返回工作区根目录，任务在 `<工作区>/.tbx-<taskId>/` 下载 / 合流 / 抽轨；完成后 `publish` 发布单文件、`FolderDownloadStorage.publishFolder` 把多个成品放进下载目录里的同名文件夹（Android 优先同目录改名；与已有文件重名加 ` (1)`，同批成品重名追加 `_2`、`_3`）
+- `prepareWorkspace(folder)` 返回工作区根目录，任务在 `<工作区>/.tbx-<taskId>/` 下载 / 合流 / 抽轨；完成后 `publish` 发布单文件、`FolderDownloadStorage.publishFolder` 把多个成品放进下载目录里的同名文件夹（Android 优先同目录改名；与已有文件重名加 ` (1)`，同批成品重名追加 `_2`、`_3`）；`PlayableDownloadStorage.publishPlayable` / `publishPlayableFolder` 额外返回实际路径或 MediaStore `content://` URI，任务完成时写入历史供查看器回放
+- 下载历史里已完成且 `canPlay` 的记录可点击打开 `MediaViewerPage`：图片左右翻页与缩放、视频 / 音频播放控制与全屏、多成品切换；旧记录 / 失败记录 / Web 无播放入口；文件被移动或删除时提示“文件已不存在或无法打开”并可重试
 - 每个任务记录提交时的下载文件夹，修改设置只影响之后的新任务；暂停 / 恢复沿用原文件夹和隐藏任务子目录
 - Android 平台探测不允许直写或改名失败时，回退为应用私有目录下载 + `chengyu/files` 写 `MediaStore.Downloads` 复制，再删除副本；iOS 假实现测试（`test/support/fake_ios_files.dart`）保证共享层不依赖 Android 的公共 Download、`.tbx-` 路径前缀或文件夹选择器
 - 保存失败时保留工作目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败

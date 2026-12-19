@@ -55,6 +55,71 @@ class FolderDownloadFile {
   final String fileName;
 }
 
+/// 已发布到下载目录的媒体位置：应用可读的文件路径，或 Android MediaStore URI。
+enum DownloadLocationKind { file, contentUri }
+
+class DownloadLocation {
+  const DownloadLocation.file(this.value) : kind = DownloadLocationKind.file;
+
+  const DownloadLocation.contentUri(this.value)
+    : kind = DownloadLocationKind.contentUri;
+
+  const DownloadLocation({required this.kind, required this.value});
+
+  final DownloadLocationKind kind;
+  final String value;
+
+  bool get isContentUri => kind == DownloadLocationKind.contentUri;
+
+  Map<String, dynamic> toJson() => {'kind': kind.name, 'value': value};
+
+  factory DownloadLocation.fromJson(Map<String, dynamic> json) {
+    final value = json['value'];
+    if (value is! String || value.isEmpty) {
+      throw const FormatException('缺少文件位置');
+    }
+    final kind = switch (json['kind']) {
+      'file' => DownloadLocationKind.file,
+      'contentUri' => DownloadLocationKind.contentUri,
+      final other => throw FormatException('未知的文件位置类型: $other'),
+    };
+    return DownloadLocation(kind: kind, value: value);
+  }
+}
+
+/// 已发布文件的实际名称与可播放位置。
+class SavedDownloadFile {
+  const SavedDownloadFile({required this.fileName, required this.location});
+
+  final String fileName;
+  final DownloadLocation location;
+}
+
+/// 一次发布的结果：展示用路径 + 每个成品可访问的位置（顺序与传入一致）。
+class SavedDownload {
+  const SavedDownload({required this.displayPath, this.files = const []});
+
+  final String displayPath;
+  final List<SavedDownloadFile> files;
+}
+
+/// 可选能力：发布成品时同时返回可播放位置（文件路径 / MediaStore URI）。
+///
+/// 不实现该接口的存储仍可正常下载，只是历史记录里不会保存播放位置。
+abstract interface class PlayableDownloadStorage {
+  Future<SavedDownload> publishPlayable(
+    String sourcePath,
+    String fileName,
+    String folder,
+  );
+
+  Future<SavedDownload?> publishPlayableFolder({
+    required String folder,
+    required String folderName,
+    required List<FolderDownloadFile> files,
+  });
+}
+
 /// 可选的下载存储能力：把多个成品一次放进下载目录里的同名文件夹。
 abstract interface class FolderDownloadStorage {
   /// 在 `<folder>/<folderName>/` 下创建文件夹并放入全部文件，返回展示路径；

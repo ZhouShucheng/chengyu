@@ -4,6 +4,7 @@ import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/core/media/clip.dart';
 import 'package:chengyu_app/core/media/failure.dart';
 import 'package:chengyu_app/core/media/plan.dart';
+import 'package:chengyu_app/features/media/playable.dart';
 import 'package:chengyu_app/features/media/task.dart';
 import 'package:chengyu_app/features/media/task_sink.dart';
 
@@ -15,6 +16,13 @@ void main() {
     final store = MediaTaskStore(
       runner: _FakeRunner((task, cancel, update) async {
         task.files.add('/tmp/a.mp4');
+        task.playables.add(
+          const MediaPlayable(
+            kind: MediaPlayableKind.video,
+            name: 'a.mp4',
+            location: DownloadLocation.file('/tmp/a.mp4'),
+          ),
+        );
         task.bytes = 100;
         update();
       }),
@@ -32,6 +40,8 @@ void main() {
     expect(sink.entries.single.title, '固定样本');
     expect(sink.entries.single.state, TaskPhase.done);
     expect(sink.entries.single.bytes, 100);
+    expect(sink.entries.single.canPlay, isTrue);
+    expect(sink.entries.single.playables.single.name, 'a.mp4');
     store.dispose();
   });
 
@@ -268,6 +278,38 @@ void main() {
     final restored = MediaTask.fromJson(_taskJson('旧任务'));
     expect(restored.videoVariantIndex, isNull);
     expect(restored.audioVariantIndex, isNull);
+    expect(restored.playables, isEmpty);
+  });
+
+  test('任务 JSON 往返保留可回放位置', () {
+    final task =
+        MediaTask(
+            id: 't-playable',
+            plan: _plan('可回放'),
+            selectedIndices: {0},
+            createdAt: DateTime(2026, 12, 12, 8),
+          )
+          ..playables.add(
+            const MediaPlayable(
+              kind: MediaPlayableKind.image,
+              name: '图.webp',
+              location: DownloadLocation.contentUri(
+                'content://media/external/file/9',
+              ),
+            ),
+          );
+    final restored = MediaTask.fromJson(task.toJson());
+    expect(restored.playables, hasLength(1));
+    expect(restored.playables.single.kind, MediaPlayableKind.image);
+    expect(restored.playables.single.name, '图.webp');
+    expect(
+      restored.playables.single.location.kind,
+      DownloadLocationKind.contentUri,
+    );
+    expect(
+      restored.playables.single.location.value,
+      'content://media/external/file/9',
+    );
   });
 
   test('新任务记录提交时的下载目录，已提交任务不随设置变化', () async {
@@ -296,6 +338,18 @@ void main() {
       createdAt: DateTime.parse('2026-12-12T08:00:00.000'),
       files: 2,
       bytes: 2048,
+      playables: const [
+        MediaPlayable(
+          kind: MediaPlayableKind.video,
+          name: '固定样本.mp4',
+          location: DownloadLocation.file('/storage/Download/固定样本.mp4'),
+        ),
+        MediaPlayable(
+          kind: MediaPlayableKind.audio,
+          name: '固定样本_音频.m4a',
+          location: DownloadLocation.file('/storage/Download/固定样本_音频.m4a'),
+        ),
+      ],
     );
     await sink.add(entry);
 
@@ -306,6 +360,41 @@ void main() {
     expect(loaded.single.files, 2);
     expect(loaded.single.bytes, 2048);
     expect(loaded.single.createdAt, entry.createdAt);
+    expect(loaded.single.playables, hasLength(2));
+    expect(loaded.single.playables.last.kind, MediaPlayableKind.audio);
+    expect(
+      loaded.single.playables.last.location.value,
+      '/storage/Download/固定样本_音频.m4a',
+    );
+  });
+
+  test('历史记录忽略损坏的可回放条目', () {
+    final entry = MediaHistoryEntry.fromJson({
+      'title': '损坏记录',
+      'platform': 'bilibili',
+      'kind': 'video',
+      'state': 'done',
+      'at': '2026-12-12T08:00:00.000',
+      'files': 1,
+      'bytes': 1,
+      'playables': [
+        {
+          'kind': 'video',
+          'name': 'ok.mp4',
+          'location': {'kind': 'file', 'value': '/a.mp4'},
+        },
+        {
+          'kind': 'unknown',
+          'name': 'bad.mp4',
+          'location': {'kind': 'file', 'value': '/b.mp4'},
+        },
+        {'kind': 'video', 'name': 'nolocation.mp4'},
+        'not-a-map',
+      ],
+    });
+    expect(entry.playables, hasLength(1));
+    expect(entry.playables.single.name, 'ok.mp4');
+    expect(entry.canPlay, isTrue);
   });
 }
 

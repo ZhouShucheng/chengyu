@@ -557,6 +557,170 @@ class _PixelButtonState extends State<PixelButton> {
   }
 }
 
+/// 可拖动进度条：视频 / 音频拖动定位；数值范围 0–1。
+///
+/// 拖动过程只回调 [onChanged]，松手后回调 [onChangeEnd]；禁用时整体变暗且不响应。
+class PixelSlider extends StatelessWidget {
+  const PixelSlider({
+    super.key,
+    required this.value,
+    this.onChanged,
+    this.onChangeEnd,
+    this.semanticLabel,
+  });
+
+  final double value;
+  final ValueChanged<double>? onChanged;
+  final VoidCallback? onChangeEnd;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final enabled = onChanged != null;
+    final clamped = value.clamp(0.0, 1.0).toDouble();
+    final thumb = t.metrics.md;
+    return Semantics(
+      slider: true,
+      label: semanticLabel,
+      value: '${(clamped * 100).round()}%',
+      child: SizedBox(
+        width: double.infinity,
+        height: t.metrics.buttonHeight,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            void update(Offset local) {
+              if (!enabled || width <= 0) return;
+              onChanged?.call((local.dx / width).clamp(0.0, 1.0));
+            }
+
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: enabled
+                  ? (details) {
+                      update(details.localPosition);
+                      onChangeEnd?.call();
+                    }
+                  : null,
+              onHorizontalDragStart: enabled
+                  ? (details) => update(details.localPosition)
+                  : null,
+              onHorizontalDragUpdate: enabled
+                  ? (details) => update(details.localPosition)
+                  : null,
+              onHorizontalDragEnd: enabled ? (_) => onChangeEnd?.call() : null,
+              child: Opacity(
+                opacity: enabled ? 1 : t.metrics.disabledOpacity,
+                child: Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    Container(
+                      height: t.metrics.progressHeight,
+                      decoration: BoxDecoration(
+                        color: t.colors.sunk,
+                        borderRadius: t.metrics.borderRadiusScaled(0.35),
+                        border: Border.all(
+                          color: t.colors.frame,
+                          width: t.metrics.border / 2,
+                        ),
+                      ),
+                    ),
+                    FractionallySizedBox(
+                      widthFactor: clamped,
+                      child: Container(
+                        height: t.metrics.progressHeight,
+                        decoration: BoxDecoration(
+                          color: t.colors.accent,
+                          borderRadius: t.metrics.borderRadiusScaled(0.35),
+                        ),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment(clamped * 2 - 1, 0),
+                      child: Container(
+                        width: thumb,
+                        height: thumb,
+                        decoration: BoxDecoration(
+                          color: t.colors.accent,
+                          borderRadius: t.metrics.chipRadius,
+                          border: Border.all(
+                            color: t.colors.page,
+                            width: t.metrics.border,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// 可选中的小标签：媒体查看器里的成品切换等。
+class PixelChoiceChip extends StatelessWidget {
+  const PixelChoiceChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    this.onTap,
+  });
+
+  final ThemeIcon icon;
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          height: t.metrics.buttonHeight,
+          padding: EdgeInsets.symmetric(horizontal: t.metrics.sm),
+          decoration: BoxDecoration(
+            color: selected ? t.colors.shade : t.colors.panel,
+            borderRadius: t.metrics.chipRadius,
+            border: Border.all(
+              color: selected ? t.colors.accent : t.colors.frame,
+              width: t.metrics.border,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PixelIcon(
+                icon,
+                size: t.metrics.iconSmall,
+                color: selected ? t.colors.text : t.colors.icon,
+              ),
+              SizedBox(width: t.metrics.iconGap),
+              Text(
+                label,
+                style: t.type.body.copyWith(
+                  color: selected ? t.colors.text : t.colors.label,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 小标签：格式化 / 压缩 / 校验。
 class PixelChip extends StatelessWidget {
   const PixelChip({super.key, required this.label});
