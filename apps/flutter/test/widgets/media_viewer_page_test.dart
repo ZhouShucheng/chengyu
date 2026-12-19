@@ -56,47 +56,64 @@ Finder _iconButton(String label) => find.byWidgetPredicate(
 );
 
 void main() {
-  testWidgets('视频播放、拖动进度并切换到独立音频', (tester) async {
+  testWidgets('视频播放、拖动进度并在同类型视频间切换', (tester) async {
     final engine = _FakePlaybackEngine();
-    final video = _playable(MediaPlayableKind.video, '视频.mp4', '/v.mp4');
-    final audio = _playable(MediaPlayableKind.audio, '音频.mp4', '/a.m4a');
+    final first = _playable(MediaPlayableKind.video, '视频 1.mp4', '/v1.mp4');
+    final second = _playable(MediaPlayableKind.video, '视频 2.mp4', '/v2.mp4');
 
-    await _pumpViewer(tester, items: [video, audio], engine: engine);
+    await _pumpViewer(tester, items: [first, second], engine: engine);
     await tester.pumpAndSettle();
 
+    expect(find.byType(PixelChoiceChip), findsNothing);
+    expect(find.text('1 / 2'), findsOneWidget);
     expect(find.byKey(const ValueKey('fake-video-view')), findsOneWidget);
     expect(find.text('00:00 / 01:00'), findsOneWidget);
-    final videoController = engine.opened['/v.mp4']!;
-    expect(videoController.playCalls, 0);
+    final firstController = engine.opened['/v1.mp4']!;
+    expect(firstController.playCalls, 0);
 
     await tester.tap(_iconButton('播放'));
     await tester.pump();
-    expect(videoController.playCalls, 1);
-    expect(videoController.playing, isTrue);
+    expect(firstController.playCalls, 1);
+    expect(firstController.playing, isTrue);
     expect(_iconButton('暂停'), findsOneWidget);
 
     final slider = tester.getRect(find.byType(PixelSlider));
     await tester.tapAt(slider.center);
     await tester.pump();
-    expect(videoController.seeks.last, const Duration(seconds: 30));
+    expect(firstController.seeks.last, const Duration(seconds: 30));
     expect(find.text('00:30 / 01:00'), findsOneWidget);
 
-    await tester.tap(find.text('音频'));
+    await tester.tap(_iconButton('下一项'));
     await tester.pumpAndSettle();
-    expect(videoController.closed, isTrue);
-    final audioController = engine.opened['/a.m4a'];
-    expect(audioController, isNotNull);
-    expect(find.text('音频.mp4'), findsOneWidget);
+    expect(firstController.closed, isTrue);
+    expect(engine.opened['/v2.mp4'], isNotNull);
+    expect(find.text('2 / 2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('fake-video-view')), findsOneWidget);
 
+    final secondController = engine.opened['/v2.mp4']!;
+    await tester.tap(_iconButton('上一项'));
+    await tester.pumpAndSettle();
+    expect(secondController.closed, isTrue);
+    expect(find.text('1 / 2'), findsOneWidget);
+    expect(engine.opened['/v1.mp4'], isNot(same(firstController)));
+    expect(find.byKey(const ValueKey('fake-video-view')), findsOneWidget);
+  });
+
+  testWidgets('独立音频单类型播放，不显示视频或图片选项', (tester) async {
+    final engine = _FakePlaybackEngine();
+    final audio = _playable(MediaPlayableKind.audio, '音频.mp4', '/a.m4a');
+
+    await _pumpViewer(tester, items: [audio], engine: engine);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PixelChoiceChip), findsNothing);
+    expect(find.text('音频.mp4'), findsOneWidget);
+    expect(find.byKey(const ValueKey('fake-video-view')), findsNothing);
+    final controller = engine.opened['/a.m4a']!;
     await tester.tap(_iconButton('播放'));
     await tester.pump();
-    expect(audioController!.playCalls, 1);
-    expect(audioController.playing, isTrue);
-
-    await tester.tap(find.text('视频'));
-    await tester.pumpAndSettle();
-    expect(audioController.closed, isTrue);
-    expect(find.byKey(const ValueKey('fake-video-view')), findsOneWidget);
+    expect(controller.playCalls, 1);
+    expect(controller.playing, isTrue);
   });
 
   testWidgets('文件缺失时提示并可重试，切后台暂停播放', (tester) async {
@@ -139,20 +156,16 @@ void main() {
     await _pumpViewer(tester, items: [first, second], engine: engine);
     await tester.pumpAndSettle();
 
-    final chips = find.byType(PixelChoiceChip);
-    expect(chips, findsNWidgets(2));
-    expect(tester.widget<PixelChoiceChip>(chips.at(0)).selected, isTrue);
-    expect(tester.widget<PixelChoiceChip>(chips.at(1)).selected, isFalse);
+    expect(find.byType(PixelChoiceChip), findsNothing);
+    expect(find.text('1 / 2'), findsNothing);
+    final pager = find.byKey(const ValueKey('media-image-pager'));
+    expect(pager, findsOneWidget);
+    expect(tester.widget<PageView>(pager).controller?.page, closeTo(0, 0.001));
 
-    await tester.drag(
-      find.byKey(const ValueKey('media-image-pager')),
-      const Offset(-300, 0),
-    );
+    await tester.drag(pager, const Offset(-300, 0));
     await tester.pumpAndSettle();
 
-    expect(tester.widget<PixelChoiceChip>(chips.at(0)).selected, isFalse);
-    expect(tester.widget<PixelChoiceChip>(chips.at(1)).selected, isTrue);
-    expect(find.text('图片 2'), findsOneWidget);
+    expect(tester.widget<PageView>(pager).controller?.page, closeTo(1, 0.001));
   });
 
   testWidgets('图片缺失时显示错误占位', (tester) async {

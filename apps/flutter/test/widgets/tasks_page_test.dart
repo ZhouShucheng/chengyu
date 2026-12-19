@@ -103,6 +103,18 @@ void main() {
     expect(find.text('抖音'), findsOneWidget);
     expect(find.text('00:15'), findsOneWidget);
     expect(find.text('3 个文件 · 2.7 MB'), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text('3 个文件 · 2.7 MB'),
+        matching: find.byType(PixelWell),
+      ),
+      findsNothing,
+    );
+    final stats = tester.widget<Text>(find.text('3 个文件 · 2.7 MB'));
+    expect(
+      stats.style?.fontSize,
+      lessThan(defaultTheme.tokens.type.button.fontSize!),
+    );
 
     final historyButtons = [
       for (final button in tester.widgetList<PixelButton>(
@@ -120,18 +132,25 @@ void main() {
 
     await openAndBack('视频');
     expect(
-      tester.widget<MediaViewerPage>(find.byType(MediaViewerPage)).initialIndex,
-      0,
+      tester
+          .widget<MediaViewerPage>(find.byType(MediaViewerPage))
+          .items
+          .map((item) => item.kind),
+      [MediaPlayableKind.video],
     );
     expect(engine.videoLocations, ['/v.mp4']);
+    expect(find.byType(PixelChoiceChip), findsNothing);
     await tester.tap(_iconButton('返回'));
     await tester.pumpAndSettle();
     expect(find.byType(TasksPage), findsOneWidget);
 
     await openAndBack('音频');
     expect(
-      tester.widget<MediaViewerPage>(find.byType(MediaViewerPage)).initialIndex,
-      1,
+      tester
+          .widget<MediaViewerPage>(find.byType(MediaViewerPage))
+          .items
+          .map((item) => item.kind),
+      [MediaPlayableKind.audio],
     );
     expect(engine.audioLocations, ['/a.m4a']);
     await tester.tap(_iconButton('返回'));
@@ -139,8 +158,11 @@ void main() {
 
     await openAndBack('图片');
     expect(
-      tester.widget<MediaViewerPage>(find.byType(MediaViewerPage)).initialIndex,
-      2,
+      tester
+          .widget<MediaViewerPage>(find.byType(MediaViewerPage))
+          .items
+          .map((item) => item.kind),
+      [MediaPlayableKind.image],
     );
     expect(engine.imageLocations, ['/cover.jpg']);
     await tester.tap(_iconButton('返回'));
@@ -150,8 +172,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MediaViewerPage), findsOneWidget);
     expect(
-      tester.widget<MediaViewerPage>(find.byType(MediaViewerPage)).initialIndex,
-      0,
+      tester
+          .widget<MediaViewerPage>(find.byType(MediaViewerPage))
+          .items
+          .map((item) => item.kind),
+      [MediaPlayableKind.video],
     );
   });
 

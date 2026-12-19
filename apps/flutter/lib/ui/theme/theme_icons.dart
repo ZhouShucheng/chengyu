@@ -216,6 +216,7 @@ class AppIcons {
   ThemeIcon get check => _icon('check', Icons.check);
   ThemeIcon get checkCircle =>
       _icon('check_circle_outline', Icons.check_circle_outline);
+  ThemeIcon get chevronLeft => _icon('chevron_left', Icons.chevron_left);
   ThemeIcon get chevronRight => _icon('chevron_right', Icons.chevron_right);
   ThemeIcon get close => _icon('close', Icons.close);
   ThemeIcon get contentPaste => _icon('content_paste', Icons.content_paste);

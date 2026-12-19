@@ -195,18 +195,18 @@ class _TasksPageState extends State<TasksPage> {
     MediaPlayableKind? kind,
   }) {
     if (!entry.canPlay) return;
-    var initialIndex = 0;
-    if (kind != null) {
-      final found = entry.playables.indexWhere((item) => item.kind == kind);
-      if (found >= 0) initialIndex = found;
-    }
+    final selectedKind = kind ?? entry.playables.first.kind;
+    final items = [
+      for (final item in entry.playables)
+        if (item.kind == selectedKind) item,
+    ];
+    if (items.isEmpty) return;
     Navigator.of(context).push(
       pixelRoute<void>(
         context,
         (_) => MediaViewerPage(
           title: entry.title.isEmpty ? '未命名' : entry.title,
-          items: entry.playables,
-          initialIndex: initialIndex,
+          items: items,
           engine: widget.playback,
         ),
       ),
@@ -401,12 +401,11 @@ class _DownloadFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final stats = PixelWell(
-      padding: EdgeInsets.symmetric(
-        horizontal: t.metrics.md,
-        vertical: t.metrics.xs,
-      ),
-      child: Text('$files 个文件 · ${formatBytes(bytes)}', style: t.type.body),
+    final stats = Text(
+      '$files 个文件 · ${formatBytes(bytes)}',
+      style: t.type.caption.copyWith(color: t.colors.label),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
     if (actions.isEmpty) {
       return Align(alignment: Alignment.centerLeft, child: stats);
@@ -414,9 +413,7 @@ class _DownloadFooter extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Flexible(
-          child: Align(alignment: Alignment.centerLeft, child: stats),
-        ),
+        Flexible(child: stats),
         for (var index = 0; index < actions.length; index += 1) ...[
           SizedBox(width: t.metrics.sm),
           actions[index],

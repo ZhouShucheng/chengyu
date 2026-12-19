@@ -464,11 +464,6 @@ void main() {
             name: '示例视频.mp4',
             location: DownloadLocation.file('/tmp/示例视频.mp4'),
           ),
-          MediaPlayable(
-            kind: MediaPlayableKind.audio,
-            name: '示例音频.m4a',
-            location: DownloadLocation.file('/tmp/示例音频.m4a'),
-          ),
         ],
       ),
     );

@@ -14,15 +14,13 @@ class MediaViewerPage extends StatefulWidget {
     super.key,
     required this.title,
     required this.items,
-    this.initialIndex = 0,
     this.engine,
   });
 
   final String title;
-  final List<MediaPlayable> items;
 
-  /// 初始定位到的成品下标；类型按钮用它直接打开对应类型。
-  final int initialIndex;
+  /// 同一类型的成品列表；任务卡的类型按钮会先筛选再传入。
+  final List<MediaPlayable> items;
   final PlaybackEngine? engine;
 
   @override
@@ -47,7 +45,13 @@ class _MediaViewerPageState extends State<MediaViewerPage>
       if (widget.items[index].kind == MediaPlayableKind.image) index,
   ];
 
-  bool get _hasMultiple => widget.items.length > 1;
+  /// 同一类型有多个视频 / 音频时显示上一个 / 下一个；图片交给 PageView 翻页。
+  bool get _showPager {
+    if (widget.items.length < 2) return false;
+    final kind = widget.items.first.kind;
+    return kind != MediaPlayableKind.image &&
+        widget.items.every((item) => item.kind == kind);
+  }
 
   @override
   void initState() {
@@ -55,15 +59,10 @@ class _MediaViewerPageState extends State<MediaViewerPage>
     _engine = widget.engine ?? createPlaybackEngine();
     WidgetsBinding.instance.addObserver(this);
     if (widget.items.isNotEmpty) {
-      _index = widget.initialIndex.clamp(0, widget.items.length - 1);
-      final initial = widget.items[_index];
-      if (initial.kind == MediaPlayableKind.image) {
-        final imagePage = _imageIndices.indexOf(_index);
-        _imagePageController = PageController(
-          initialPage: imagePage < 0 ? 0 : imagePage,
-        );
+      if (widget.items.first.kind == MediaPlayableKind.image) {
+        _imagePageController = PageController();
       } else {
-        unawaited(_activate(_index, initial: true));
+        unawaited(_activate(0, initial: true));
       }
     }
   }
@@ -256,20 +255,6 @@ class _MediaViewerPageState extends State<MediaViewerPage>
     }
   }
 
-  String _itemLabel(int index, Map<MediaPlayableKind, int> totals) {
-    final item = widget.items[index];
-    final position = widget.items
-        .take(index + 1)
-        .where((entry) => entry.kind == item.kind)
-        .length;
-    final base = switch (item.kind) {
-      MediaPlayableKind.video => '视频',
-      MediaPlayableKind.audio => '音频',
-      MediaPlayableKind.image => '图片',
-    };
-    return (totals[item.kind] ?? 0) > 1 ? '$base $position' : base;
-  }
-
   ThemeIcon _itemIcon(MediaPlayableKind kind) {
     final icons = context.tokens.icons;
     return switch (kind) {
@@ -283,10 +268,6 @@ class _MediaViewerPageState extends State<MediaViewerPage>
   Widget build(BuildContext context) {
     final t = context.tokens;
     final items = widget.items;
-    final totals = <MediaPlayableKind, int>{};
-    for (final item in items) {
-      totals[item.kind] = (totals[item.kind] ?? 0) + 1;
-    }
     final item = items.isEmpty ? null : items[_index];
     return PixelPage(
       child: Padding(
@@ -296,26 +277,11 @@ class _MediaViewerPageState extends State<MediaViewerPage>
           children: [
             if (!_fullscreen)
               PixelPageHeader(title: widget.title, showBack: true),
-            if (!_fullscreen && _hasMultiple) ...[
-              SizedBox(height: t.metrics.md),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (var index = 0; index < items.length; index += 1) ...[
-                      if (index > 0) SizedBox(width: t.metrics.sm),
-                      PixelChoiceChip(
-                        icon: _itemIcon(items[index].kind),
-                        label: _itemLabel(index, totals),
-                        selected: index == _index,
-                        onTap: () => unawaited(_activate(index)),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
             if (!_fullscreen) SizedBox(height: t.metrics.md),
+            if (!_fullscreen && _showPager) ...[
+              _buildItemPager(context),
+              SizedBox(height: t.metrics.md),
+            ],
             Expanded(
               child: item == null
                   ? _buildMessage(context, '没有可播放的文件。')
@@ -324,6 +290,33 @@ class _MediaViewerPageState extends State<MediaViewerPage>
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildItemPager(BuildContext context) {
+    final t = context.tokens;
+    return Row(
+      children: [
+        PixelIconButton(
+          icon: t.icons.chevronLeft,
+          label: '上一项',
+          onTap: _index > 0 ? () => unawaited(_activate(_index - 1)) : null,
+        ),
+        Expanded(
+          child: Text(
+            '${_index + 1} / ${widget.items.length}',
+            textAlign: TextAlign.center,
+            style: t.type.caption,
+          ),
+        ),
+        PixelIconButton(
+          icon: t.icons.chevronRight,
+          label: '下一项',
+          onTap: _index < widget.items.length - 1
+              ? () => unawaited(_activate(_index + 1))
+              : null,
+        ),
+      ],
     );
   }
 
