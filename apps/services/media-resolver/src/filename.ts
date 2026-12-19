@@ -190,31 +190,38 @@ function cleanFields(fields: FileNameFields): FileNameFields {
 }
 
 /** 渲染文件名主体（不含扩展名），标题过长时优先截断标题，保留模板其余部分 */
-export function renderFileNameBase(template: string, input: FileNameFields): string {
+export function renderFileNameBase(
+  template: string,
+  input: FileNameFields,
+  maxBytes = MAX_FILE_BASE_BYTES
+): string {
   const fields = cleanFields(input)
   const full = sanitizeBase(renderRaw(template, fields))
-  if (byteLength(full) <= MAX_FILE_BASE_BYTES) return full
+  if (byteLength(full) <= maxBytes) return full
 
   const slots = (template.match(/\{title\}/g) ?? []).length
   if (slots > 0) {
     const withoutTitle = sanitizeBase(renderRaw(template, { ...fields, title: '' }))
-    const available = MAX_FILE_BASE_BYTES - byteLength(withoutTitle)
-    if (available > 0) {
+    let available = maxBytes - byteLength(withoutTitle)
+    while (available > 0) {
       const truncatedTitle = truncateUtf8(fields.title, Math.floor(available / slots))
       const candidate = sanitizeBase(renderRaw(template, { ...fields, title: truncatedTitle }))
-      if (candidate && byteLength(candidate) <= MAX_FILE_BASE_BYTES) return candidate
-      return truncateUtf8(candidate, MAX_FILE_BASE_BYTES)
+      const bytes = byteLength(candidate)
+      if (candidate && bytes <= maxBytes) return candidate
+      const excess = bytes - maxBytes
+      available -= excess > 0 ? excess : 1
     }
   }
 
-  return truncateUtf8(full, MAX_FILE_BASE_BYTES)
+  return truncateUtf8(full, maxBytes)
 }
 
-export function renderCoverFileNameBase(fields: FileNameFields): string {
-  const base = sanitizeBase(
-    renderRaw(COVER_FILE_TEMPLATE.replace('_封面', ''), cleanFields(fields))
-  )
-  return truncateUtf8(base, MAX_FILE_BASE_BYTES - 7)
+export function renderCoverFileNameBase(
+  fields: FileNameFields,
+  maxBytes = MAX_FILE_BASE_BYTES - 7
+): string {
+  const template = COVER_FILE_TEMPLATE.replace('_封面', '')
+  return renderFileNameBase(template, fields, maxBytes)
 }
 
 export function dateTimeParts(timestamp: number): { date: string; time: string } {

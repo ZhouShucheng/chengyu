@@ -8,6 +8,7 @@ import { AppError, type ErrorAction } from './errors.ts'
 import { nodeHost } from './host-node.ts'
 import { config, paths } from './config.ts'
 import {
+  byteLength,
   dateTimeParts,
   DEFAULT_FILE_NAME_TEMPLATES,
   MAX_FILE_BASE_BYTES,
@@ -350,13 +351,15 @@ async function renameMediaFile(
   base: string,
   ext: string
 ): Promise<string> {
-  const trimmed = truncateUtf8(base, MAX_FILE_BASE_BYTES)
+  const maxBase = MAX_FILE_BASE_BYTES - byteLength(ext)
+  const trimmed = truncateUtf8(base, maxBase)
   if (!trimmed) return baseWithoutExtension(media.fileName)
 
   let candidate = `${trimmed}${ext}`
   let counter = 2
   while (candidate !== media.fileName && (await fileExists(job.dir, candidate))) {
-    candidate = `${truncateUtf8(trimmed, MAX_FILE_BASE_BYTES - 4)}_${counter}${ext}`
+    const suffix = `_${counter}`
+    candidate = `${truncateUtf8(trimmed, maxBase - byteLength(suffix))}${suffix}${ext}`
     counter += 1
     if (counter > 999) break
   }
@@ -424,7 +427,9 @@ async function applyFileNameTemplates(job: JobRecord) {
     if (media.kind === 'audio') {
       const audioBaseSource = lastVideoBase || previousBase
       if (!audioBaseSource) continue
-      const audioBase = truncateUtf8(`${audioBaseSource}_音频`, MAX_FILE_BASE_BYTES)
+      const suffix = '_音频'
+      const maxBase = MAX_FILE_BASE_BYTES - byteLength(ext)
+      const audioBase = `${truncateUtf8(audioBaseSource, maxBase - byteLength(suffix))}${suffix}`
       await renameMediaFile(job, media, audioBase, ext)
       continue
     }
@@ -439,7 +444,8 @@ async function applyFileNameTemplates(job: JobRecord) {
         : templates.video
     const rendered = renderFileNameBase(
       template,
-      namingFields(context, media, isImage ? imageIndex : videoIndex, resolutionOf(media.label))
+      namingFields(context, media, isImage ? imageIndex : videoIndex, resolutionOf(media.label)),
+      MAX_FILE_BASE_BYTES - byteLength(ext)
     )
     if (!rendered) continue
     previousBase = await renameMediaFile(job, media, rendered, ext)
@@ -475,15 +481,20 @@ async function applyCoverFileName(job: JobRecord) {
     title: resolved.title,
     author: resolved.author
   }
-  const base = renderCoverFileNameBase(namingFields(context, source, 1, resolutionOf(source.label)))
+  const ext = extensionOf(cover.fileName)
+  const maxBase = MAX_FILE_BASE_BYTES - byteLength(ext)
+  const base = renderCoverFileNameBase(
+    namingFields(context, source, 1, resolutionOf(source.label)),
+    maxBase - byteLength('_封面')
+  )
   if (!base) return
 
-  const ext = extensionOf(cover.fileName)
-  const trimmed = truncateUtf8(`${base}_封面`, MAX_FILE_BASE_BYTES)
+  const trimmed = truncateUtf8(`${base}_封面`, maxBase)
   let candidate = `${trimmed}${ext}`
   let counter = 2
   while (candidate !== cover.fileName && (await fileExists(job.dir, candidate))) {
-    candidate = `${truncateUtf8(trimmed, MAX_FILE_BASE_BYTES - 4)}_${counter}${ext}`
+    const suffix = `_${counter}`
+    candidate = `${truncateUtf8(trimmed, maxBase - byteLength(suffix))}${suffix}${ext}`
     counter += 1
     if (counter > 999) break
   }

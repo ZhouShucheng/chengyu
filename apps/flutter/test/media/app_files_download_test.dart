@@ -175,6 +175,32 @@ void main() {
     expect(File('${temp.path}/成屿/作品 (1)/作品.mp4').readAsStringSync(), 'new');
   });
 
+  test('同名文件夹内重复文件名自动去重不覆盖', () async {
+    mockChannel(publicDir: temp.path);
+    final files = createAppFiles();
+    final access = files as DownloadStorage;
+    final folders = files as FolderDownloadStorage;
+    final work = await access.prepareWorkspace('成屿');
+    final first = File('$work/.tbx-t-dup/0-first.jpg')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('first');
+    final second = File('$work/.tbx-t-dup/1-second.jpg')
+      ..writeAsStringSync('second');
+
+    final saved = await folders.publishFolder(
+      folder: '成屿',
+      folderName: '重复',
+      files: [
+        FolderDownloadFile(path: first.path, fileName: 'same.jpg'),
+        FolderDownloadFile(path: second.path, fileName: 'same.jpg'),
+      ],
+    );
+
+    expect(saved, 'Download/成屿/重复');
+    expect(File('${temp.path}/成屿/重复/same.jpg').readAsStringSync(), 'first');
+    expect(File('${temp.path}/成屿/重复/same_2.jpg').readAsStringSync(), 'second');
+  });
+
   test('无法直接建文件夹时回退原生把多个成品保存到同名文件夹', () async {
     mockChannel(publicDir: null);
     final files = createAppFiles();

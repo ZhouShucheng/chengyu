@@ -178,10 +178,14 @@ class IoAppFiles
     final safeName = _safeFolderName(folderName);
     if (safeName == null) return null;
     final entries = <({File source, String name})>[];
+    final usedNames = <String>{};
     for (final item in files) {
-      final name = _safeDownloadName(item.fileName);
-      if (name == null) return null;
-      entries.add((source: File(item.path), name: name));
+      final rawName = _safeDownloadName(item.fileName);
+      if (rawName == null) return null;
+      entries.add((
+        source: File(item.path),
+        name: _uniqueFolderEntryName(rawName, usedNames),
+      ));
     }
 
     final root = await _publicDownloadsRoot();
@@ -196,6 +200,19 @@ class IoAppFiles
       if (saved != null) return saved;
     }
     return _nativeSaveFolder(normalized, safeName, entries);
+  }
+
+  String _uniqueFolderEntryName(String fileName, Set<String> used) {
+    if (used.add(fileName)) return fileName;
+    final dot = fileName.lastIndexOf('.');
+    final base = dot > 0 ? fileName.substring(0, dot) : fileName;
+    final ext = dot > 0 ? fileName.substring(dot) : '';
+    var counter = 2;
+    while (true) {
+      final candidate = '${base}_$counter$ext';
+      if (used.add(candidate)) return candidate;
+      counter += 1;
+    }
   }
 
   Future<String?> _publishFolderDirect(

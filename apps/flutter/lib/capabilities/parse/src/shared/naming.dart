@@ -69,15 +69,33 @@ String _fileNameFor(
       : context.kind == '实况'
       ? templates.live
       : templates.video;
+  final maxBase = maxFileBaseBytes - byteLength(extension);
   final base = renderFileNameBase(
     template,
     _namingFields(context, media, index),
+    maxBytes: maxBase,
   );
   final cleaned = truncateUtf8(
     base.isNotEmpty ? base : media.fileNameBase,
-    maxFileBaseBytes - extension.length,
+    maxBase,
   );
   return '${cleaned.isNotEmpty ? cleaned : media.fileNameBase}$extension';
+}
+
+String _dedupeFileName(String fileName, Set<String> used) {
+  if (used.add(fileName)) return fileName;
+  final dot = fileName.lastIndexOf('.');
+  final base = dot > 0 ? fileName.substring(0, dot) : fileName;
+  final ext = dot > 0 ? fileName.substring(dot) : '';
+  final maxBase = maxFileBaseBytes - byteLength(ext);
+  var counter = 2;
+  while (true) {
+    final suffix = '_$counter';
+    final candidate =
+        '${truncateUtf8(base, maxBase - byteLength(suffix))}$suffix$ext';
+    if (used.add(candidate)) return candidate;
+    counter += 1;
+  }
 }
 
 class NamedMediaAssets {
@@ -117,6 +135,7 @@ NamedMediaAssets nameMediaAssets(
   );
 
   final names = <int, String>{};
+  final usedNames = <String>{};
   var imageIndex = 0;
   var videoIndex = 0;
   String? firstVideoBase;
@@ -144,10 +163,16 @@ NamedMediaAssets nameMediaAssets(
           : null;
       final base = sourceBase ?? firstVideoBase;
       if (base != null && base.isNotEmpty) {
-        fileName =
-            '${truncateUtf8('${base}_音频', maxFileBaseBytes - extension.length)}$extension';
+        const suffix = '_音频';
+        final maxBase = maxFileBaseBytes - byteLength(extension);
+        final trimmedBase = truncateUtf8(base, maxBase - byteLength(suffix));
+        fileName = '$trimmedBase$suffix$extension';
       }
-    } else if (media.kind != MediaKind.image) {
+    }
+
+    fileName = _dedupeFileName(fileName, usedNames);
+
+    if (media.kind != MediaKind.image && media.kind != MediaKind.audio) {
       final base = _dropExtension(fileName, extension);
       firstVideoBase ??= base;
       videoBaseBySource.putIfAbsent(media.fileNameBase, () => base);
@@ -166,11 +191,14 @@ NamedMediaAssets nameMediaAssets(
         )
       : null;
 
-  final coverFileName = resolved.cover != null && resolved.cover!.isNotEmpty
-      ? resolved.kind == 'images' && archiveBase != null
-            ? '${truncateUtf8('${archiveBase}_封面', maxFileBaseBytes - _imageExtension(resolved.cover).length)}${_imageExtension(resolved.cover)}'
+  var coverFileName = resolved.cover != null && resolved.cover!.isNotEmpty
+      ? resolved.kind == 'images' && firstItem != null
+            ? _imageCoverName(templates, context, firstItem, resolved.cover!)
             : _coverNameFor(context, resolved)
       : null;
+  if (coverFileName != null) {
+    coverFileName = _dedupeFileName(coverFileName, usedNames);
+  }
 
   return NamedMediaAssets(
     names: names,
@@ -180,6 +208,23 @@ NamedMediaAssets nameMediaAssets(
 }
 
 String? _nonEmptyOrNull(String value) => value.isEmpty ? null : value;
+
+String? _imageCoverName(
+  FileNameTemplates templates,
+  _NamingContext context,
+  MediaSource firstItem,
+  String coverUrl,
+) {
+  final extension = _imageExtension(coverUrl);
+  final maxBase = maxFileBaseBytes - byteLength('_封面') - byteLength(extension);
+  final base = renderFileNameBase(
+    templates.images,
+    _namingFields(context, firstItem, null),
+    maxBytes: maxBase,
+  );
+  if (base.isEmpty) return null;
+  return '${base}_封面$extension';
+}
 
 String? _coverNameFor(_NamingContext context, ResolvedMedia resolved) {
   final cover = resolved.cover;
@@ -193,10 +238,13 @@ String? _coverNameFor(_NamingContext context, ResolvedMedia resolved) {
   }
   source ??= resolved.items.isEmpty ? null : resolved.items.first;
   if (source == null) return null;
-  final base = renderCoverFileNameBase(_namingFields(context, source, 1));
-  if (base.isEmpty) return null;
   final extension = _imageExtension(cover);
-  return '${truncateUtf8('${base}_封面', maxFileBaseBytes - extension.length)}$extension';
+  final base = renderCoverFileNameBase(
+    _namingFields(context, source, 1),
+    maxBytes: maxFileBaseBytes - byteLength('_封面') - byteLength(extension),
+  );
+  if (base.isEmpty) return null;
+  return '${base}_封面$extension';
 }
 
 String? nameCoverFileName(ResolvedMedia resolved, {DateTime? now}) {

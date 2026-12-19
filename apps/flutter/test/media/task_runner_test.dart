@@ -513,6 +513,33 @@ void main() {
     );
   });
 
+  test('同名文件夹内重复文件名自动追加序号', () async {
+    final files = _FakeFiles();
+    final downloader = _FakeDownloader();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: files,
+      merger: _FakeMerger(),
+    );
+    final task = MediaTask(
+      id: 't-dup-images',
+      plan: _duplicateImagePlan(),
+      selectedIndices: const {0, 1, 2},
+      createdAt: DateTime.now(),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests, hasLength(3));
+    expect(files.folders['重复图片']?.keys.toList(), [
+      'picture.jpg',
+      'picture_2.jpg',
+      'picture_3.jpg',
+    ]);
+    expect(task.files, ['Download/chengyu/重复图片']);
+    expect(task.completedIndices, {0, 1, 2});
+  });
+
   test('保存同名文件夹失败时退回逐个文件保存', () async {
     final files = _FakeFiles()..failFolder = true;
     final runner = DefaultMediaTaskRunner(
@@ -930,6 +957,39 @@ MediaPlan _multiDashPlan() => const MediaPlan(
       url: 'https://cdn/a192.m4s',
       codec: 'aac',
       bitrate: 192000,
+    ),
+  ],
+);
+
+MediaPlan _duplicateImagePlan() => const MediaPlan(
+  platform: 'douyin',
+  kind: MediaPlanKind.images,
+  title: '重复图片',
+  format: 'image',
+  requiresMerge: false,
+  authRequired: false,
+  notices: [],
+  assets: [
+    MediaAsset(
+      index: 0,
+      role: MediaAssetRole.image,
+      label: '1080×1920',
+      fileName: 'picture.jpg',
+      url: 'https://cdn/image1.jpg',
+    ),
+    MediaAsset(
+      index: 1,
+      role: MediaAssetRole.image,
+      label: '1080×1920',
+      fileName: 'picture.jpg',
+      url: 'https://cdn/image2.jpg',
+    ),
+    MediaAsset(
+      index: 2,
+      role: MediaAssetRole.image,
+      label: '1080×1920',
+      fileName: 'picture.jpg',
+      url: 'https://cdn/image3.jpg',
     ),
   ],
 );

@@ -264,37 +264,44 @@ FileNameFields _cleanFields(FileNameFields fields) {
   );
 }
 
-String renderFileNameBase(String template, FileNameFields input) {
+String renderFileNameBase(
+  String template,
+  FileNameFields input, {
+  int maxBytes = maxFileBaseBytes,
+}) {
   final fields = _cleanFields(input);
   final full = _sanitizeBase(_renderRaw(template, fields));
-  if (byteLength(full) <= maxFileBaseBytes) return full;
+  if (byteLength(full) <= maxBytes) return full;
 
   final slots = RegExp(r'\{title\}').allMatches(template).length;
   if (slots > 0) {
     final withoutTitle = _sanitizeBase(
       _renderRaw(template, fields.copyWith(title: '')),
     );
-    final available = maxFileBaseBytes - byteLength(withoutTitle);
-    if (available > 0) {
+    var available = maxBytes - byteLength(withoutTitle);
+    while (available > 0) {
       final truncatedTitle = truncateUtf8(fields.title, available ~/ slots);
       final candidate = _sanitizeBase(
         _renderRaw(template, fields.copyWith(title: truncatedTitle)),
       );
-      if (candidate.isNotEmpty && byteLength(candidate) <= maxFileBaseBytes) {
+      final bytes = byteLength(candidate);
+      if (candidate.isNotEmpty && bytes <= maxBytes) {
         return candidate;
       }
-      return truncateUtf8(candidate, maxFileBaseBytes);
+      final excess = bytes - maxBytes;
+      available -= excess > 0 ? excess : 1;
     }
   }
 
-  return truncateUtf8(full, maxFileBaseBytes);
+  return truncateUtf8(full, maxBytes);
 }
 
-String renderCoverFileNameBase(FileNameFields fields) {
-  final base = _sanitizeBase(
-    _renderRaw(coverFileTemplate.replaceFirst('_封面', ''), _cleanFields(fields)),
-  );
-  return truncateUtf8(base, maxFileBaseBytes - 7);
+String renderCoverFileNameBase(
+  FileNameFields fields, {
+  int maxBytes = maxFileBaseBytes - 7,
+}) {
+  final template = coverFileTemplate.replaceFirst('_封面', '');
+  return renderFileNameBase(template, fields, maxBytes: maxBytes);
 }
 
 ({String date, String time}) dateTimeParts(int timestamp) {

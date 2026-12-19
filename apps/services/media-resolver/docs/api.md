@@ -334,7 +334,7 @@ ALLOW_SERVER_DOWNLOAD=0
 
 支持字段：`{title}` `{author}` `{platform}` `{kind}` `{index}` `{label}` `{resolution}` `{date}` `{time}` `{pubdate}` `{pubtime}`。`{date}` / `{time}` 是本次解析完成时间，`{pubdate}` / `{pubtime}` 是作品发布时间；作品没有发布时间时对应字段为空，多余分隔符会自动折叠。未知字段返回 `400 INVALID_TEMPLATE`。
 
-文件名主体最多 200 字节；标题过长时优先截断标题，保留日期、分辨率、序号等后缀。封面基础名固定为 `{platform}_{author}_{title}_{pubdate}`，再加 `_封面`；音频跟随对应视频模板主体加 `_音频`。
+文件名主体最多 200 字节（含扩展名）；标题过长时优先截断标题，并为扩展名、`_封面`、`_音频` 预留空间，保留日期、分辨率、序号等后缀；同一计划内重名自动追加 `_2`、`_3`。封面基础名固定为 `{platform}_{author}_{title}_{pubdate}`，再加 `_封面`；音频跟随对应视频模板主体加 `_音频`。
 
 响应 `202`：
 

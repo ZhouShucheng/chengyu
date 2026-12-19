@@ -82,7 +82,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 画质与音频档位：`/api/direct` 与 `/api/plan` 返回平台实际可用的全部视频档位与音频流，每个候选带 `width` / `height` / `codec` / `bitrate`（可选）；`maxHeight` 只影响默认选择与 `qualityFallback`，不在解析阶段过滤掉更高档位，也不因全部档位高于上限报错。`POST /api/resolve` 的任务默认选档由 `src/jobs.ts` 的 `selectForJob` 处理：按画面短边选不超过 `maxHeight` 的最高档（同分辨率 AVC > HEVC > AV1 > VP9 > VP8，再比码率 / 大小）；全部高于上限时选最低可用档；上限高于平台最高档时返回最高档并设 `qualityNotice`（`HIGHER_CAP_FALLBACK`）。抖音按 `1080p / 720p / 540p` 逐个探测，快手列出 manifest 全部 representation，B 站 DASH 用 `qn=120` 列全部流、匿名渐进式枚举 `qn=64/32/16`。
 
-文件名模板：`POST /api/resolve` 的 `fileNameTemplate` 由 `src/filename.ts` 校验和渲染，支持标题、作者、平台、类型、序号、清晰度标签、分辨率、下载日期时间、作品发布日期时间。最终改名在 `jobs.ts` 里等 `ffprobe` 测完分辨率后统一执行；标题过长优先截断标题，文件名主体最多 200 字节；重名自动加 `_2`。封面基础名固定为 `{platform}_{author}_{title}_{pubdate}` 再加 `_封面`，音频跟随视频模板主体加 `_音频`。`PUT /api/jobs/:id/file-names` 可对已完成任务立即重新命名，解析中的任务在完成时使用新模板。图文结果带 `archiveBase`（图片模板去掉序号），客户端用它命名同名下载文件夹（旧版为 ZIP 主体）。抖音 `create_time`、快手 `timestamp`、B 站 `pubdate` / `pub_ts`、微博 `created_at` / `real_date` 转为 `publishedAt`；快手缺失时发布时间字段为空。
+文件名模板：`POST /api/resolve` 的 `fileNameTemplate` 由 `src/filename.ts` 校验和渲染，支持标题、作者、平台、类型、序号、清晰度标签、分辨率、下载日期时间、作品发布日期时间。最终改名在 `jobs.ts` 里等 `ffprobe` 测完分辨率后统一执行；标题过长优先截断标题并为扩展名 / `_封面` / `_音频` 预留空间，保留日期、分辨率、序号等后缀，文件名主体最多 200 字节；同一计划内以及最终改名时重名都自动加 `_2`、`_3`。封面基础名固定为 `{platform}_{author}_{title}_{pubdate}` 再加 `_封面`，音频跟随视频模板主体加 `_音频`。`PUT /api/jobs/:id/file-names` 可对已完成任务立即重新命名，解析中的任务在完成时使用新模板。图文结果带 `archiveBase`（图片模板去掉序号），客户端用它命名同名下载文件夹（旧版为 ZIP 主体）。抖音 `create_time`、快手 `timestamp`、B 站 `pubdate` / `pub_ts`、微博 `created_at` / `real_date` 转为 `publishedAt`；快手缺失时发布时间字段为空。
 
 ## 平台实现要点（抖音）
 

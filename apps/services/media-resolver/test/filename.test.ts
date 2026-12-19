@@ -83,6 +83,25 @@ test('超长标题优先截断标题，保留后面的分辨率和日期', () =>
   assert.ok(base.endsWith('_20261120_1080×1920'))
 })
 
+test('超长标题按最大字节数截断，保留扩展名与封面后缀预算', () => {
+  const maxImageBase = MAX_FILE_BASE_BYTES - Buffer.byteLength('.jpg', 'utf8')
+  const imageBase = renderFileNameBase(
+    DEFAULT_FILE_NAME_TEMPLATES.images,
+    { ...fields, kind: '图文', title: '超长标题'.repeat(60) },
+    maxImageBase
+  )
+  assert.ok(Buffer.byteLength(imageBase, 'utf8') <= maxImageBase)
+  assert.ok(imageBase.endsWith('_20261120_1080×1920_1'))
+
+  const maxCoverBase = MAX_FILE_BASE_BYTES - 7 - Buffer.byteLength('.jpg', 'utf8')
+  const coverBase = renderCoverFileNameBase(
+    { ...fields, title: '超长标题'.repeat(60) },
+    maxCoverBase
+  )
+  assert.ok(Buffer.byteLength(coverBase, 'utf8') <= maxCoverBase)
+  assert.ok(coverBase.endsWith('_20261120'))
+})
+
 test('非法字符被替换，首尾分隔符被清理', () => {
   assert.equal(
     renderFileNameBase('{title}_{author}', {

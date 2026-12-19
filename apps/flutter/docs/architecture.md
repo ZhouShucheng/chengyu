@@ -115,7 +115,7 @@ Web 端另有 `parse_engine_web.dart` / `direct_plan.dart`：不走 `ParseHost`�
 6. 默认选择与下载项：设置里的默认画质上限只决定初始视频档位——选不超过上限的最高档，同分辨率优先 AVC > HEVC > AV1 > VP9 > VP8（再比码率 / 大小），全部档位高于上限时选最低可用档；解析完成默认勾选该视频项与图片，音频下载项默认不勾选，音频格式选择器默认指向最佳格式（可直链优先，其次码率 / 大小）。视频画质 / 音频格式选择器只改对应下载项的下载类型：已勾选时替换所选资源索引并保持勾选，未勾选时只记住选择；卡片改选覆盖设置默认，改选后不再被设置更新覆盖。只有勾选的下载项才会下载；勾选视频时视频必须带音轨——渐进式自带音轨，B 站 DASH 自动用音频格式选择器当前音轨临时合流（音频下载项未勾选时不另存独立音频）；勾选音频下载项时才额外保存所选音频格式（抽轨平台从当前所选视频档位提取，视频未勾选时临时下载该档位且不保存视频）；旧任务 / 未记录选择时 DASH 合流取最高码率音轨（不另存）。Web 没有 ffmpeg：隐藏抽轨音频 / 合流 / 仅音频，只列可直接保存 / 打开的渐进式档位与直链音频
 7. `MediaTaskStore.submit(plan, selectedIndices, cover:, clip:, videoVariantIndex:, audioVariantIndex:)` 创建下载任务（选择器当前索引随任务落盘，供下载项未勾选时 DASH 合流 / 抽轨源视频使用；旧任务缺字段时回退），队列并发按设置
 8. 任务支持暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复换新的 token 并从已完成资源之后继续
-9. 下载项超过 2 个时（封面算一项）放进下载目录里的同名文件夹（文件夹名与旧 ZIP 主体一致，不含扩展名）；建文件夹或发布失败时退回逐个文件保存
+9. 下载项超过 2 个时（封面算一项）放进下载目录里的同名文件夹（文件夹名与旧 ZIP 主体一致，不含扩展名）；同批输出文件名重复时追加 `_2`、`_3` 避免互相覆盖，建文件夹或发布失败时退回逐个文件保存
 10. 点按结果卡封面缩略图打开放大预览弹窗，并可从弹窗直接下载封面；长按图文图片打开放大预览弹窗，不改变图片勾选状态
 11. 只下载其中一段：点剪刀打开时间范围弹窗，显示视频总时长、开始 / 结束的时 / 分 / 秒输入、`将下载 m:ss ~ m:ss，共 m:ss` 摘要与画质不变 / 开头可能提前几秒提示，校验顺序、总时长与分秒范围 0–59；确认后 `MediaTaskStore.submit(..., clip:)` 创建带 `clip` 的任务并持久化。任务执行器只对视频 / 音频项生效（图片与封面完整下载，实况动图暂不参与）：`ClipRangeProxy` 探测并启动本机回环代理，`MediaMerger.trim` 通过 ffmpeg `-ss <start> -i <loopback> -t <duration> -c copy` 只读取所需 Range 并无损封装；DASH 的视频 / 音频流分别裁同一范围后合流，抽轨音频从裁剪后的源视频提取。代理探测失败、服务器不支持 Range 或 ffmpeg 读取失败时，自动回退为完整下载后用同一 `trim` 裁剪并记任务警告；取消 / 暂停不误触发回退。片段文件名在扩展名前加 `_片段_<start>-<end>`，任务卡显示片段范围；裁剪结果先写隐藏临时名，防止进程中断留下半截文件被恢复复用。Web 隐藏剪刀且不引入 ffmpeg.wasm；iOS Phase 6 复用同一套 Dart 代理 / 模型 / 任务，仅把 `trim` 接到 AVFoundation 导出
 
@@ -242,7 +242,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点；主地址失败或迟迟无响应时错峰探测备用 CDN 地址并选用先可用的地址（主地址成功前不会访问备用地址）
 - 单文件上限 512 MB（与服务端 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 媒体下载目录保存为存储内的相对文件夹名（默认 `chengyu`），展示路径由 `DownloadStorage.displayPath` 提供；设置页仅在 `supportsFolderPicker` 为 true 时显示「选择文件夹」按钮（存 `media-settings.json` 的 `downloadFolder`）
-- `prepareWorkspace(folder)` 返回工作区根目录，任务在 `<工作区>/.tbx-<taskId>/` 下载 / 合流 / 抽轨；完成后 `publish` 发布单文件、`FolderDownloadStorage.publishFolder` 把多个成品放进下载目录里的同名文件夹（Android 优先同目录改名，同名自动加 ` (1)`）
+- `prepareWorkspace(folder)` 返回工作区根目录，任务在 `<工作区>/.tbx-<taskId>/` 下载 / 合流 / 抽轨；完成后 `publish` 发布单文件、`FolderDownloadStorage.publishFolder` 把多个成品放进下载目录里的同名文件夹（Android 优先同目录改名；与已有文件重名加 ` (1)`，同批成品重名追加 `_2`、`_3`）
 - 每个任务记录提交时的下载文件夹，修改设置只影响之后的新任务；暂停 / 恢复沿用原文件夹和隐藏任务子目录
 - Android 平台探测不允许直写或改名失败时，回退为应用私有目录下载 + `chengyu/files` 写 `MediaStore.Downloads` 复制，再删除副本；iOS 假实现测试（`test/support/fake_ios_files.dart`）保证共享层不依赖 Android 的公共 Download、`.tbx-` 路径前缀或文件夹选择器
 - 保存失败时保留工作目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败

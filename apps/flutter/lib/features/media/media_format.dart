@@ -329,6 +329,31 @@ String assetSummary(MediaAsset asset, {String? note}) {
 /// 超过 2 个下载项时放进下载目录里的同名文件夹。
 bool shouldSaveAsFolder(int itemCount) => itemCount > 2;
 
+/// 同一批输出的文件名重复时追加 `_2`、`_3`，避免放进同名文件夹时互相覆盖。
+List<String> uniqueOutputFileNames(Iterable<String> fileNames) {
+  final used = <String>{};
+  final result = <String>[];
+  for (final fileName in fileNames) {
+    var name = fileName;
+    if (!used.add(name)) {
+      final dot = fileName.lastIndexOf('.');
+      final base = dot > 0 ? fileName.substring(0, dot) : fileName;
+      final extension = dot > 0 ? fileName.substring(dot) : '';
+      var counter = 2;
+      while (true) {
+        final candidate = '${base}_$counter$extension';
+        if (used.add(candidate)) {
+          name = candidate;
+          break;
+        }
+        counter += 1;
+      }
+    }
+    result.add(name);
+  }
+  return result;
+}
+
 /// 同名文件夹 / 打包目录的主体：图文用服务端给的 `archiveBase`，其余用标题。
 String bundleFolderBase(MediaPlan plan) =>
     safeFileBase(plan.archiveBase ?? plan.title);

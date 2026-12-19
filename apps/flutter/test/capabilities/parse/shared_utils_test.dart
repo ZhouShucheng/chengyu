@@ -82,6 +82,24 @@ void main() {
       expect(base, endsWith('_20261120_1080×1920'));
     });
 
+    test('超长标题按扩展名预留预算，保留序号与封面后缀', () {
+      final coverBase = renderCoverFileNameBase(
+        fields.copyWith(title: '超长标题' * 60),
+      );
+      expect(byteLength(coverBase), lessThanOrEqualTo(maxFileBaseBytes - 7));
+      expect(coverBase, endsWith('_20261120'));
+      final imageBase = renderFileNameBase(
+        defaultFileNameTemplates.images,
+        fields.copyWith(kind: '图文', title: '超长标题' * 60),
+        maxBytes: maxFileBaseBytes - '.jpg'.length,
+      );
+      expect(
+        byteLength(imageBase),
+        lessThanOrEqualTo(maxFileBaseBytes - '.jpg'.length),
+      );
+      expect(imageBase, endsWith('_20261120_1080×1920_1'));
+    });
+
     test('非法字符、未知字段与默认封面名', () {
       expect(
         renderFileNameBase(
@@ -276,6 +294,109 @@ void main() {
       expect((video['headers'] as Map)['referer'], 'https://www.bilibili.com/');
       expect((video['headers'] as Map)['user-agent'], host.bilibiliUserAgent);
       expect((assets[1] as Map).containsKey('extractFromIndex'), false);
+    });
+
+    test('超长标题的多张同分辨率图片保留序号且不重名', () {
+      final resolved = ResolvedMedia(
+        platform: 'douyin',
+        kind: 'images',
+        title: '西安出发岗什卡3天2夜，打卡人生第一座雪。' * 30,
+        author: '小驴爱旅游',
+        publishedAt: DateTime.utc(2026, 12, 17).millisecondsSinceEpoch,
+        cover: 'https://cdn.example.com/cover.jpg',
+        items: [
+          for (var i = 0; i < 4; i += 1)
+            MediaSource(
+              index: i,
+              kind: MediaKind.image,
+              label: '1344×1792',
+              fileNameBase: 'image_${i + 1}',
+              source: 'https://cdn.example.com/${i + 1}.jpg',
+            ),
+        ],
+      );
+      final named = nameMediaAssets(
+        resolved,
+        defaultFileNameTemplates,
+        now: DateTime(2026, 12, 19, 12),
+      );
+      final names = [for (var i = 0; i < 4; i += 1) named.names[i]!];
+      expect(names.toSet(), hasLength(4));
+      for (var i = 0; i < names.length; i += 1) {
+        expect(byteLength(names[i]), lessThanOrEqualTo(maxFileBaseBytes));
+        expect(names[i], endsWith('_1344×1792_${i + 1}.jpg'));
+      }
+      expect(named.coverFileName, isNotNull);
+      expect(
+        byteLength(named.coverFileName!),
+        lessThanOrEqualTo(maxFileBaseBytes),
+      );
+      expect(named.coverFileName, endsWith('_封面.jpg'));
+    });
+
+    test('自定义模板缺少序号时自动去重', () {
+      final resolved = ResolvedMedia(
+        platform: 'douyin',
+        kind: 'images',
+        title: '重复图片',
+        items: [
+          for (var i = 0; i < 3; i += 1)
+            MediaSource(
+              index: i,
+              kind: MediaKind.image,
+              label: '1080×1920',
+              fileNameBase: 'image_${i + 1}',
+              source: 'https://cdn.example.com/${i + 1}.jpg',
+            ),
+        ],
+      );
+      final named = nameMediaAssets(
+        resolved,
+        defaultFileNameTemplates.copyWith(images: '{title}'),
+        now: DateTime(2026, 12, 19, 12),
+      );
+      expect(
+        [named.names[0], named.names[1], named.names[2]],
+        ['重复图片.jpg', '重复图片_2.jpg', '重复图片_3.jpg'],
+      );
+    });
+
+    test('超长标题的视频与抽轨音频保留后缀', () {
+      final resolved = ResolvedMedia(
+        platform: 'douyin',
+        kind: 'video',
+        title: '超长标题' * 60,
+        author: '作者',
+        publishedAt: DateTime.utc(2026, 12, 17).millisecondsSinceEpoch,
+        cover: 'https://cdn.example.com/cover.jpg',
+        items: [
+          MediaSource(
+            index: 0,
+            kind: MediaKind.video,
+            label: '1080×1920',
+            fileNameBase: 'base',
+            source: 'video-id',
+          ),
+          MediaSource(
+            index: 1,
+            kind: MediaKind.audio,
+            label: extractedAudioLabel,
+            fileNameBase: 'base_音频',
+            source: 'video-id',
+            extractFromBase: 'base',
+          ),
+        ],
+      );
+      final named = nameMediaAssets(
+        resolved,
+        defaultFileNameTemplates,
+        now: DateTime(2026, 12, 19, 12),
+      );
+      expect(named.names[0], endsWith('_1080×1920.mp4'));
+      expect(byteLength(named.names[0]!), lessThanOrEqualTo(maxFileBaseBytes));
+      expect(named.names[1], endsWith('_音频.m4a'));
+      expect(byteLength(named.names[1]!), lessThanOrEqualTo(maxFileBaseBytes));
+      expect(named.coverFileName, endsWith('_封面.jpg'));
     });
 
     test('图文 archiveBase 与实况追加', () {

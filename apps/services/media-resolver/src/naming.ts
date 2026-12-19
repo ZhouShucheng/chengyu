@@ -1,4 +1,5 @@
 import {
+  byteLength,
   dateTimeParts,
   MAX_FILE_BASE_BYTES,
   renderCoverFileNameBase,
@@ -65,9 +66,31 @@ function fileNameFor(
       : context.kind === '实况'
         ? templates.live
         : templates.video
-  const base = renderFileNameBase(template, namingFields(context, media, index))
-  const cleaned = truncateUtf8(base || media.fileNameBase, MAX_FILE_BASE_BYTES - extension.length)
+  const maxBase = MAX_FILE_BASE_BYTES - byteLength(extension)
+  const base = renderFileNameBase(template, namingFields(context, media, index), maxBase)
+  const cleaned = truncateUtf8(base || media.fileNameBase, maxBase)
   return `${cleaned || media.fileNameBase}${extension}`
+}
+
+function dedupeFileName(fileName: string, used: Set<string>): string {
+  if (!used.has(fileName)) {
+    used.add(fileName)
+    return fileName
+  }
+  const dot = fileName.lastIndexOf('.')
+  const base = dot > 0 ? fileName.slice(0, dot) : fileName
+  const ext = dot > 0 ? fileName.slice(dot) : ''
+  const maxBase = MAX_FILE_BASE_BYTES - byteLength(ext)
+  let counter = 2
+  while (true) {
+    const suffix = `_${counter}`
+    const candidate = `${truncateUtf8(base, maxBase - byteLength(suffix))}${suffix}${ext}`
+    if (!used.has(candidate)) {
+      used.add(candidate)
+      return candidate
+    }
+    counter += 1
+  }
 }
 
 export interface NamedMediaAssets {
@@ -97,6 +120,7 @@ export function nameMediaAssets(
   }
 
   const names = new Map<number, string>()
+  const usedNames = new Set<string>()
   let imageIndex = 0
   let videoIndex = 0
   let firstVideoBase = ''
@@ -121,9 +145,16 @@ export function nameMediaAssets(
         : undefined
       const base = sourceBase ?? firstVideoBase
       if (base) {
-        fileName = `${truncateUtf8(`${base}_音频`, MAX_FILE_BASE_BYTES - extension.length)}${extension}`
+        const suffix = '_音频'
+        const maxBase = MAX_FILE_BASE_BYTES - byteLength(extension)
+        const trimmedBase = truncateUtf8(base, maxBase - byteLength(suffix))
+        fileName = `${trimmedBase}${suffix}${extension}`
       }
-    } else if (media.kind !== 'image') {
+    }
+
+    fileName = dedupeFileName(fileName, usedNames)
+
+    if (media.kind !== 'image' && media.kind !== 'audio') {
       const base = fileName.replace(extension, '')
       firstVideoBase ||= base
       if (!videoBaseBySource.has(media.fileNameBase)) {
@@ -140,13 +171,30 @@ export function nameMediaAssets(
       ? renderFileNameBase(templates.images, namingFields(context, firstItem, undefined)) || null
       : null
 
-  const coverFileName = resolved.cover
-    ? resolved.kind === 'images' && archiveBase
-      ? `${truncateUtf8(`${archiveBase}_封面`, MAX_FILE_BASE_BYTES - imageExtension(resolved.cover).length)}${imageExtension(resolved.cover)}`
+  let coverFileName = resolved.cover
+    ? resolved.kind === 'images' && firstItem
+      ? imageCoverName(templates, context, firstItem, resolved.cover)
       : coverNameFor(context, resolved)
     : null
+  if (coverFileName) coverFileName = dedupeFileName(coverFileName, usedNames)
 
   return { names, archiveBase, coverFileName }
+}
+
+function imageCoverName(
+  templates: FileNameTemplates,
+  context: NamingContext,
+  firstItem: MediaSource,
+  coverUrl: string
+): string | null {
+  const extension = imageExtension(coverUrl)
+  const maxBase = MAX_FILE_BASE_BYTES - byteLength('_封面') - byteLength(extension)
+  const base = renderFileNameBase(
+    templates.images,
+    namingFields(context, firstItem, undefined),
+    maxBase
+  )
+  return base ? `${base}_封面${extension}` : null
 }
 
 /** 视频 / 实况的封面名，使用与服务端下载一致的模板。 */
@@ -154,10 +202,13 @@ function coverNameFor(context: NamingContext, resolved: ResolvedMedia): string |
   if (!resolved.cover) return null
   const source = resolved.items.find((media) => media.kind === 'video') ?? resolved.items[0]
   if (!source) return null
-  const base = renderCoverFileNameBase(namingFields(context, source, 1))
-  if (!base) return null
   const extension = imageExtension(resolved.cover)
-  return `${truncateUtf8(`${base}_封面`, MAX_FILE_BASE_BYTES - extension.length)}${extension}`
+  const base = renderCoverFileNameBase(
+    namingFields(context, source, 1),
+    MAX_FILE_BASE_BYTES - byteLength('_封面') - byteLength(extension)
+  )
+  if (!base) return null
+  return `${base}_封面${extension}`
 }
 
 /** 封面文件名；纯视频 / 实况结果才有，图文返回 null。 */

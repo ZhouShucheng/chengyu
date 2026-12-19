@@ -402,4 +402,18 @@ void main() {
     expect(shouldSaveAsFolder(2), isFalse);
     expect(shouldSaveAsFolder(3), isTrue);
   });
+
+  test('同一批输出文件名重复时追加序号并保留扩展名', () {
+    expect(uniqueOutputFileNames(['a.jpg', 'a.jpg', 'a.jpg']), [
+      'a.jpg',
+      'a_2.jpg',
+      'a_3.jpg',
+    ]);
+    expect(uniqueOutputFileNames(['a.jpg', 'a_2.jpg', 'a.jpg']), [
+      'a.jpg',
+      'a_2.jpg',
+      'a_3.jpg',
+    ]);
+    expect(uniqueOutputFileNames(['clip', 'clip']), ['clip', 'clip_2']);
+  });
 }

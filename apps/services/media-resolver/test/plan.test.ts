@@ -201,6 +201,59 @@ test('图文生成图片项和 archiveBase', () => {
   assert.equal(plan.coverFileName, `${plan.archiveBase}_封面.jpg`)
 })
 
+test('超长标题的多张同分辨率图片保留序号且不重名', () => {
+  const resolved: ResolvedMedia = {
+    platform: 'douyin',
+    kind: 'images',
+    title: '西安出发岗什卡3天2夜，打卡人生第一座雪。'.repeat(30),
+    author: '小驴爱旅游',
+    publishedAt: Date.UTC(2026, 11, 17),
+    cover: 'https://cdn.example.com/cover.jpg',
+    items: [1, 2, 3, 4].map((index) => ({
+      index: index - 1,
+      kind: 'image' as const,
+      label: '1344×1792',
+      fileNameBase: `image_${index}`,
+      source: `https://cdn.example.com/${index}.jpg`
+    }))
+  }
+
+  const plan = planned(resolved)
+  const names = plan.assets.map((asset) => asset.fileName)
+  assert.equal(new Set(names).size, 4)
+  names.forEach((name, index) => {
+    assert.ok(Buffer.byteLength(name, 'utf8') <= 200)
+    assert.ok(name.endsWith(`_1344×1792_${index + 1}.jpg`))
+  })
+  assert.ok(plan.coverFileName?.endsWith('_封面.jpg'))
+  assert.ok(Buffer.byteLength(plan.coverFileName ?? '', 'utf8') <= 200)
+})
+
+test('自定义图片模板缺少序号时自动去重', () => {
+  const resolved: ResolvedMedia = {
+    platform: 'douyin',
+    kind: 'images',
+    title: '重复图片',
+    items: [1, 2, 3].map((index) => ({
+      index: index - 1,
+      kind: 'image' as const,
+      label: '1080×1920',
+      fileNameBase: `image_${index}`,
+      source: `https://cdn.example.com/${index}.jpg`
+    }))
+  }
+
+  const plan = toMediaPlan(
+    resolved,
+    { ...DEFAULT_FILE_NAME_TEMPLATES, images: '{title}' },
+    nodeHost
+  )
+  assert.deepEqual(
+    plan.assets.map((asset) => asset.fileName),
+    ['重复图片.jpg', '重复图片_2.jpg', '重复图片_3.jpg']
+  )
+})
+
 test('实况计划保留格式、动图时长和可用性', () => {
   const resolved: ResolvedMedia = {
     platform: 'douyin',

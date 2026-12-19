@@ -670,12 +670,18 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     if (folderStorage == null) return false;
     try {
       cancel.throwIfCanceled();
+      final fileNames = uniqueOutputFileNames(
+        outputs.map((output) => output.fileName),
+      );
       final saved = await folderStorage.publishFolder(
         folder: task.downloadFolder,
         folderName: bundleFolderBase(task.plan),
         files: [
-          for (final output in outputs)
-            FolderDownloadFile(path: output.path, fileName: output.fileName),
+          for (var index = 0; index < outputs.length; index += 1)
+            FolderDownloadFile(
+              path: outputs[index].path,
+              fileName: fileNames[index],
+            ),
         ],
       );
       if (saved == null || saved.isEmpty) {
