@@ -4,6 +4,7 @@ import '../../capabilities/probe/probe_types.dart';
 import '../../core/media/plan.dart';
 import '../../ui/ui.dart';
 import 'media_format.dart';
+import 'media_summary_header.dart';
 
 /// 解析结果卡：作品信息 + 下载项选择。
 ///
@@ -71,7 +72,6 @@ class MediaResultCard extends StatelessWidget {
         .where((asset) => asset.role == MediaAssetRole.audio)
         .toList(growable: false);
     final cover = coverAssetFor(plan, info: coverInfo);
-    final duration = formatDuration(plan.durationMs);
     final selectable = selectableAssets(plan, audioExtraction: audioExtraction);
     final selectedAssets = selectable
         .where((asset) => selected.contains(asset.index))
@@ -144,67 +144,27 @@ class MediaResultCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PixelThumb(
-                url: plan.cover,
-                headers: imageHeadersFor(plan),
-                size: t.metrics.coverThumb,
-                cacheWidth:
-                    (t.metrics.coverThumb *
-                            MediaQuery.devicePixelRatioOf(context))
-                        .round(),
-                onTap: cover == null
-                    ? null
-                    : () {
-                        final url = cover.downloadUrl;
-                        if (url == null) return;
-                        showPixelImagePreview(
-                          context: context,
-                          url: url,
-                          headers: cover.headers,
-                          title: '封面预览',
-                          onDownload: () => onDownloadCover(cover),
-                        );
-                      },
-              ),
-              SizedBox(width: t.metrics.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: t.metrics.sm,
-                      runSpacing: t.metrics.xs,
-                      children: [
-                        PixelBadge(
-                          label: kindLabel(plan.kind.name),
-                          icon: t.icons.movie,
-                        ),
-                        PixelBadge(
-                          label: platformLabel(plan.platform),
-                          icon: t.icons.public,
-                        ),
-                        if (duration.isNotEmpty)
-                          PixelBadge(label: duration, icon: t.icons.schedule),
-                      ],
-                    ),
-                    SizedBox(height: t.metrics.sm),
-                    Text(
-                      plan.title,
-                      style: t.type.heading,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if ((plan.author ?? '').isNotEmpty) ...[
-                      SizedBox(height: t.metrics.xs),
-                      Text(plan.author!, style: t.type.caption),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+          MediaSummaryHeader(
+            cover: plan.cover,
+            coverHeaders: imageHeadersFor(plan),
+            kind: plan.kind.name,
+            platform: plan.platform,
+            durationMs: plan.durationMs,
+            title: plan.title,
+            author: plan.author,
+            onCoverTap: cover == null
+                ? null
+                : () {
+                    final url = cover.downloadUrl;
+                    if (url == null) return;
+                    showPixelImagePreview(
+                      context: context,
+                      url: url,
+                      headers: cover.headers,
+                      title: '封面预览',
+                      onDownload: () => onDownloadCover(cover),
+                    );
+                  },
           ),
           if (plan.notices.isNotEmpty) ...[
             SizedBox(height: t.metrics.md),

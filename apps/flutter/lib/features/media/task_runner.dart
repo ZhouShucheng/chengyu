@@ -660,6 +660,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     final playable = saved.playable;
     if (playable != null) task.playables.add(playable);
     task.bytes += output.bytes;
+    task.savedFiles += 1;
     if (output.index < 0) {
       task.coverCompleted = true;
       return;
@@ -736,6 +737,7 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
         task.completedIndices.add(output.index);
       }
       task.bytes += bytes;
+      task.savedFiles += outputs.length;
       if (hasCover) task.coverCompleted = true;
       return true;
     } on CanceledException {

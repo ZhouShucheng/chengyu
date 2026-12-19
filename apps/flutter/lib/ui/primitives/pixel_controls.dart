@@ -471,6 +471,7 @@ class PixelButton extends StatefulWidget {
     this.primary = false,
     this.danger = false,
     this.expanded = false,
+    this.compact = false,
     this.onTap,
     this.motionId,
   });
@@ -481,6 +482,9 @@ class PixelButton extends StatefulWidget {
   /// 危险动作：描边与文字用 `colors.danger`，不填强调色底。
   final bool danger;
   final bool expanded;
+
+  /// 紧凑按钮：水平内边距收窄，用于卡片底部的类型切换等短标签。
+  final bool compact;
   final VoidCallback? onTap;
 
   /// 具名控件锚点：设置专属按压动画时只影响该按钮。
@@ -514,7 +518,9 @@ class _PixelButtonState extends State<PixelButton> {
       behavior: HitTestBehavior.opaque,
       child: Container(
         height: t.metrics.buttonHeight,
-        padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.compact ? t.metrics.md : t.metrics.lg,
+        ),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: t.metrics.buttonRadius,

@@ -411,17 +411,37 @@ void main() {
         ..phase = TaskPhase.paused
         ..progress = 0.42
         ..files.add('Download/示例作品.mp4')
+        ..savedFiles = 1
         ..bytes = 8 * 1024 * 1024,
     );
     store.entries.add(
       MediaHistoryEntry(
         title: '示例作品',
-        platform: 'bilibili',
+        platform: 'douyin',
         kind: 'video',
         state: TaskPhase.done,
         createdAt: DateTime(2026, 12, 12, 7, 10),
-        files: 1,
-        bytes: 1024 * 1024,
+        files: 3,
+        bytes: 2831155,
+        author: '示例作者',
+        durationMs: 15000,
+        playables: const [
+          MediaPlayable(
+            kind: MediaPlayableKind.video,
+            name: '示例视频.mp4',
+            location: DownloadLocation.file('/tmp/示例视频.mp4'),
+          ),
+          MediaPlayable(
+            kind: MediaPlayableKind.audio,
+            name: '示例音频.m4a',
+            location: DownloadLocation.file('/tmp/示例音频.m4a'),
+          ),
+          MediaPlayable(
+            kind: MediaPlayableKind.image,
+            name: '示例封面.jpg',
+            location: DownloadLocation.file('/tmp/示例封面.jpg'),
+          ),
+        ],
       ),
     );
     await renderPage(tester, TasksPage(store: store));

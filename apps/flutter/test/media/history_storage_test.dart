@@ -122,8 +122,12 @@ void main() {
         kind: 'video',
         state: TaskPhase.done,
         createdAt: DateTime(2026, 12, 16, 12, 30),
-        files: 1,
+        files: 2,
         bytes: 100,
+        author: '示例作者',
+        durationMs: 15000,
+        cover: 'https://i0.hdslb.com/cover.jpg',
+        coverHeaders: const {'referer': 'https://www.bilibili.com/'},
         playables: const [
           MediaPlayable(
             kind: MediaPlayableKind.video,
@@ -152,7 +156,16 @@ void main() {
       updatedMedia.first.playables.last.location.kind,
       DownloadLocationKind.contentUri,
     );
+    expect(updatedMedia.first.author, '示例作者');
+    expect(updatedMedia.first.durationMs, 15000);
+    expect(updatedMedia.first.cover, 'https://i0.hdslb.com/cover.jpg');
+    expect(updatedMedia.first.coverHeaders, {
+      'referer': 'https://www.bilibili.com/',
+    });
     expect(updatedMedia[1].playables, isEmpty);
+    expect(updatedMedia[1].author, isNull);
+    expect(updatedMedia[1].durationMs, isNull);
+    expect(updatedMedia[1].cover, isNull);
 
     // 清空后重启不会从旧 JSON 重复导入。
     await parseSink.clear();
@@ -172,11 +185,11 @@ void main() {
     expect(await reopenedParse.load(), isEmpty);
     expect(await reopenedMedia.load(), isEmpty);
     final versionRows = await reopened.query('PRAGMA user_version');
-    expect(versionRows.single.values.first, 2);
+    expect(versionRows.single.values.first, 3);
     await reopened.close();
   });
 
-  test('版本 1 历史库升级到版本 2，保留旧记录且不重复导入 JSON', () async {
+  test('版本 1 历史库升级到版本 3，保留旧记录且不重复导入 JSON', () async {
     final files = _TempFiles(temp.path);
     final dbPath = '${temp.path}/chengyu.db';
     final legacy = await databaseFactory.openDatabase(dbPath);
@@ -245,6 +258,10 @@ CREATE TABLE media_history (
         createdAt: DateTime(2026, 12, 16, 10),
         files: 2,
         bytes: 2,
+        author: '升级作者',
+        durationMs: 8000,
+        cover: 'https://i0.hdslb.com/upgrade.jpg',
+        coverHeaders: const {'referer': 'https://www.bilibili.com/'},
         playables: const [
           MediaPlayable(
             kind: MediaPlayableKind.image,
@@ -257,8 +274,75 @@ CREATE TABLE media_history (
     final loaded = await mediaSink.load();
     expect(loaded.map((entry) => entry.title), ['升级后记录', '旧库记录']);
     expect(loaded.first.playables.single.name, '图1.jpg');
+    expect(loaded.first.author, '升级作者');
+    expect(loaded.first.durationMs, 8000);
+    expect(loaded.first.cover, 'https://i0.hdslb.com/upgrade.jpg');
+    expect(loaded.first.coverHeaders, {'referer': 'https://www.bilibili.com/'});
+    expect(loaded.last.author, isNull);
     final versionRows = await db.query('PRAGMA user_version');
-    expect(versionRows.single.values.first, 2);
+    expect(versionRows.single.values.first, 3);
+    await db.close();
+  });
+
+  test('版本 2 历史库升级到版本 3，保留可播放位置并补头部快照列', () async {
+    final files = _TempFiles(temp.path);
+    final dbPath = '${temp.path}/chengyu.db';
+    final legacy = await databaseFactory.openDatabase(dbPath);
+    await legacy.execute('''
+CREATE TABLE parse_history (
+  input TEXT PRIMARY KEY NOT NULL,
+  title TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  parsed_at INTEGER NOT NULL,
+  cover TEXT,
+  cover_headers TEXT NOT NULL
+)
+''');
+    await legacy.execute('''
+CREATE TABLE media_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  state TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  files INTEGER NOT NULL,
+  bytes INTEGER NOT NULL,
+  playables TEXT
+)
+''');
+    await legacy.insert('media_history', {
+      'title': '版本二记录',
+      'platform': 'douyin',
+      'kind': 'video',
+      'state': 'done',
+      'created_at': DateTime(2026, 12, 17, 8).millisecondsSinceEpoch,
+      'files': 1,
+      'bytes': 456,
+      'playables': jsonEncode([
+        MediaPlayable(
+          kind: MediaPlayableKind.video,
+          name: '旧视频.mp4',
+          location: const DownloadLocation.file('/storage/Download/旧视频.mp4'),
+        ).toJson(),
+      ]),
+    });
+    await legacy.execute('PRAGMA user_version = 2');
+    await legacy.close();
+
+    final db = createLocalDatabase(directory: files.supportDir)!;
+    final database = MediaHistoryDatabase(files: files, db: db);
+    final mediaSink = SqliteMediaHistorySink(files: files, database: database);
+    final entries = await mediaSink.load();
+    expect(entries.map((entry) => entry.title), ['版本二记录']);
+    expect(entries.single.playables.single.name, '旧视频.mp4');
+    expect(entries.single.author, isNull);
+    expect(entries.single.durationMs, isNull);
+    expect(entries.single.cover, isNull);
+    expect(entries.single.coverHeaders, isEmpty);
+    final versionRows = await db.query('PRAGMA user_version');
+    expect(versionRows.single.values.first, 3);
     await db.close();
   });
 

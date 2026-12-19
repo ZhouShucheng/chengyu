@@ -15,7 +15,7 @@ import 'task.dart';
 class MediaHistoryDatabase {
   MediaHistoryDatabase({required this.files, required this.db});
 
-  static const schemaVersion = 2;
+  static const schemaVersion = 3;
 
   final AppFiles files;
   final LocalDatabase db;
@@ -56,7 +56,11 @@ CREATE TABLE IF NOT EXISTS media_history (
   created_at INTEGER NOT NULL,
   files INTEGER NOT NULL,
   bytes INTEGER NOT NULL,
-  playables TEXT
+  playables TEXT,
+  author TEXT,
+  duration_ms INTEGER,
+  cover TEXT,
+  cover_headers TEXT
 )
 ''');
         await txn.execute('''
@@ -64,10 +68,22 @@ CREATE INDEX IF NOT EXISTS idx_media_history_created
   ON media_history (created_at DESC, id DESC)
 ''');
         await _importLegacyJson(txn);
-      } else if (version < 2) {
-        await txn.execute(
-          'ALTER TABLE media_history ADD COLUMN playables TEXT',
-        );
+      } else {
+        if (version < 2) {
+          await txn.execute(
+            'ALTER TABLE media_history ADD COLUMN playables TEXT',
+          );
+        }
+        if (version < 3) {
+          await txn.execute('ALTER TABLE media_history ADD COLUMN author TEXT');
+          await txn.execute(
+            'ALTER TABLE media_history ADD COLUMN duration_ms INTEGER',
+          );
+          await txn.execute('ALTER TABLE media_history ADD COLUMN cover TEXT');
+          await txn.execute(
+            'ALTER TABLE media_history ADD COLUMN cover_headers TEXT',
+          );
+        }
       }
       await txn.execute('PRAGMA user_version = $schemaVersion');
     });
@@ -138,8 +154,9 @@ Future<void> _upsertParseEntry(SqlExecutor db, ParseHistoryEntry entry) =>
 Future<void> _insertMediaEntry(SqlExecutor db, MediaHistoryEntry entry) =>
     db.execute(
       'INSERT INTO media_history '
-      '(title, platform, kind, state, created_at, files, bytes, playables) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      '(title, platform, kind, state, created_at, files, bytes, playables, '
+      'author, duration_ms, cover, cover_headers) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         entry.title,
         entry.platform,
@@ -151,6 +168,10 @@ Future<void> _insertMediaEntry(SqlExecutor db, MediaHistoryEntry entry) =>
         entry.playables.isEmpty
             ? null
             : jsonEncode(entry.playables.map((item) => item.toJson()).toList()),
+        entry.author,
+        entry.durationMs,
+        entry.cover,
+        entry.coverHeaders.isEmpty ? null : jsonEncode(entry.coverHeaders),
       ],
     );
 
@@ -266,7 +287,8 @@ class SqliteMediaHistorySink implements MediaHistorySink {
     try {
       final rows = await database.db.query(
         'SELECT title, platform, kind, state, created_at, files, bytes, '
-        'playables FROM media_history ORDER BY id DESC LIMIT ? OFFSET ?',
+        'playables, author, duration_ms, cover, cover_headers '
+        'FROM media_history ORDER BY id DESC LIMIT ? OFFSET ?',
         [limit, offset],
       );
       return [for (final row in rows) _mediaEntryFromRow(row)];
@@ -320,23 +342,23 @@ class SqliteMediaHistorySink implements MediaHistorySink {
   );
 }
 
-ParseHistoryEntry _parseEntryFromRow(Map<String, Object?> row) {
-  var headers = const <String, String>{};
-  final rawHeaders = row['cover_headers'];
-  if (rawHeaders is String && rawHeaders.isNotEmpty) {
-    try {
-      final decoded = jsonDecode(rawHeaders);
-      if (decoded is Map) {
-        headers = {
-          for (final entry in decoded.entries)
-            if (entry.key is String && entry.value is String)
-              entry.key as String: entry.value as String,
-        };
-      }
-    } catch (_) {
-      // 封面请求头损坏时按无请求头处理
-    }
+Map<String, String> _decodeCoverHeaders(Object? rawHeaders) {
+  if (rawHeaders is! String || rawHeaders.isEmpty) return const {};
+  try {
+    final decoded = jsonDecode(rawHeaders);
+    if (decoded is! Map) return const {};
+    return {
+      for (final entry in decoded.entries)
+        if (entry.key is String && entry.value is String)
+          entry.key as String: entry.value as String,
+    };
+  } catch (_) {
+    // 封面请求头损坏时按无请求头处理
+    return const {};
   }
+}
+
+ParseHistoryEntry _parseEntryFromRow(Map<String, Object?> row) {
   final millis = (row['parsed_at'] as num?)?.toInt() ?? 0;
   return ParseHistoryEntry(
     input: row['input'] as String? ?? '',
@@ -345,7 +367,7 @@ ParseHistoryEntry _parseEntryFromRow(Map<String, Object?> row) {
     kind: row['kind'] as String? ?? '',
     at: DateTime.fromMillisecondsSinceEpoch(millis),
     cover: row['cover'] as String?,
-    coverHeaders: headers,
+    coverHeaders: _decodeCoverHeaders(row['cover_headers']),
   );
 }
 
@@ -360,6 +382,8 @@ MediaHistoryEntry _mediaEntryFromRow(Map<String, Object?> row) {
       rawPlayables = null;
     }
   }
+  final author = row['author'];
+  final cover = row['cover'];
   return MediaHistoryEntry(
     title: row['title'] as String? ?? '',
     platform: row['platform'] as String? ?? '',
@@ -372,5 +396,9 @@ MediaHistoryEntry _mediaEntryFromRow(Map<String, Object?> row) {
     files: (row['files'] as num?)?.toInt() ?? 0,
     bytes: (row['bytes'] as num?)?.toInt() ?? 0,
     playables: mediaPlayablesFromJson(rawPlayables),
+    author: author is String && author.isNotEmpty ? author : null,
+    durationMs: (row['duration_ms'] as num?)?.toInt(),
+    cover: cover is String && cover.isNotEmpty ? cover : null,
+    coverHeaders: _decodeCoverHeaders(row['cover_headers']),
   );
 }

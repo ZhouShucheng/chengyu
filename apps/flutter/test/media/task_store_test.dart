@@ -234,6 +234,7 @@ void main() {
           ..completedIndices.add(0)
           ..files.add('Download/a.mp4')
           ..bytes = 42
+          ..savedFiles = 1
           ..phase = TaskPhase.downloading
           ..progress = 0.5;
     final restored = MediaTask.fromJson(task.toJson());
@@ -243,6 +244,8 @@ void main() {
     expect(restored.completedIndices, {0});
     expect(restored.files.single, 'Download/a.mp4');
     expect(restored.bytes, 42);
+    expect(restored.savedFiles, 1);
+    expect(restored.downloadedFileCount, 1);
     expect(restored.phase, TaskPhase.downloading);
     expect(restored.createdAt, task.createdAt);
     expect(restored.downloadFolder, '我的视频');
@@ -312,6 +315,74 @@ void main() {
     );
   });
 
+  test('任务完成时把头部快照与实际文件数写入历史', () async {
+    final sink = _MemorySink();
+    final plan = const MediaPlan(
+      platform: 'douyin',
+      kind: MediaPlanKind.video,
+      title: '示例视频',
+      format: 'progressive',
+      requiresMerge: false,
+      authRequired: false,
+      notices: [],
+      author: '示例作者',
+      cover: 'https://p3.douyinpic.com/cover.jpg',
+      durationMs: 15000,
+      assets: [
+        MediaAsset(
+          index: 0,
+          role: MediaAssetRole.video,
+          label: '1080p',
+          fileName: '视频.mp4',
+          url: 'https://cdn/video.mp4',
+        ),
+      ],
+    );
+    final store = MediaTaskStore(
+      runner: _FakeRunner((task, cancel, update) async {
+        task.files.add('Download/示例视频');
+        task.playables.addAll(const [
+          MediaPlayable(
+            kind: MediaPlayableKind.video,
+            name: '视频.mp4',
+            location: DownloadLocation.file('/storage/Download/示例/视频.mp4'),
+          ),
+          MediaPlayable(
+            kind: MediaPlayableKind.audio,
+            name: '音频.m4a',
+            location: DownloadLocation.file('/storage/Download/示例/音频.m4a'),
+          ),
+          MediaPlayable(
+            kind: MediaPlayableKind.image,
+            name: '封面.jpg',
+            location: DownloadLocation.file('/storage/Download/示例/封面.jpg'),
+          ),
+        ]);
+        task.savedFiles = 3;
+        task.bytes = 2831155;
+        update();
+      }),
+      history: sink,
+    );
+    await store.init();
+
+    final task = store.submit(plan, {0});
+    await _wait(() => task.finished);
+
+    final entry = sink.entries.single;
+    expect(entry.title, '示例视频');
+    expect(entry.platform, 'douyin');
+    expect(entry.kind, 'video');
+    expect(entry.files, 3);
+    expect(entry.downloadedFileCount, 3);
+    expect(entry.bytes, 2831155);
+    expect(entry.author, '示例作者');
+    expect(entry.durationMs, 15000);
+    expect(entry.cover, 'https://p3.douyinpic.com/cover.jpg');
+    expect(entry.playables, hasLength(3));
+    store.dispose();
+  });
+
   test('新任务记录提交时的下载目录，已提交任务不随设置变化', () async {
     var folder = '成屿';
     final store = MediaTaskStore(
@@ -338,6 +409,10 @@ void main() {
       createdAt: DateTime.parse('2026-12-12T08:00:00.000'),
       files: 2,
       bytes: 2048,
+      author: '示例作者',
+      durationMs: 15000,
+      cover: 'https://i0.hdslb.com/cover.jpg',
+      coverHeaders: const {'referer': 'https://www.bilibili.com/'},
       playables: const [
         MediaPlayable(
           kind: MediaPlayableKind.video,
@@ -360,6 +435,13 @@ void main() {
     expect(loaded.single.files, 2);
     expect(loaded.single.bytes, 2048);
     expect(loaded.single.createdAt, entry.createdAt);
+    expect(loaded.single.author, '示例作者');
+    expect(loaded.single.durationMs, 15000);
+    expect(loaded.single.cover, 'https://i0.hdslb.com/cover.jpg');
+    expect(loaded.single.coverHeaders, {
+      'referer': 'https://www.bilibili.com/',
+    });
+    expect(loaded.single.downloadedFileCount, 2);
     expect(loaded.single.playables, hasLength(2));
     expect(loaded.single.playables.last.kind, MediaPlayableKind.audio);
     expect(
@@ -395,6 +477,29 @@ void main() {
     expect(entry.playables, hasLength(1));
     expect(entry.playables.single.name, 'ok.mp4');
     expect(entry.canPlay, isTrue);
+    expect(entry.author, isNull);
+    expect(entry.durationMs, isNull);
+    expect(entry.cover, isNull);
+    expect(entry.coverHeaders, isEmpty);
+    final folderEntry = MediaHistoryEntry.fromJson({
+      'title': '文件夹任务',
+      'platform': 'douyin',
+      'kind': 'images',
+      'state': 'done',
+      'at': '2026-12-12T08:00:00.000',
+      'files': 1,
+      'bytes': 300,
+      'playables': [
+        for (var index = 0; index < 12; index += 1)
+          {
+            'kind': 'image',
+            'name': '图$index.jpg',
+            'location': {'kind': 'file', 'value': '/图$index.jpg'},
+          },
+      ],
+    });
+    expect(folderEntry.files, 1);
+    expect(folderEntry.downloadedFileCount, 12);
   });
 }
 

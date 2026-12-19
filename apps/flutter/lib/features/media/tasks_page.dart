@@ -6,7 +6,9 @@ import '../../capabilities/playback/playback.dart';
 import '../../core/media/clip.dart';
 import '../../ui/ui.dart';
 import 'media_format.dart';
+import 'media_summary_header.dart';
 import 'media_viewer_page.dart';
+import 'playable.dart';
 import 'task.dart';
 
 /// 下载任务页：正在下载 / 已暂停 / 已完成。
@@ -127,25 +129,15 @@ class _TasksPageState extends State<TasksPage> {
                               ],
                             ),
                             SizedBox(height: t.metrics.md),
-                            PixelPanel(
-                              child: Column(
-                                children: [
-                                  for (
-                                    var index = 0;
-                                    index < entries.length;
-                                    index += 1
-                                  )
-                                    PixelListTile(
-                                      last: index == entries.length - 1,
-                                      child: _entryRow(
-                                        context,
-                                        entries[index],
-                                        index == entries.length - 1,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
+                            for (
+                              var index = 0;
+                              index < entries.length;
+                              index += 1
+                            ) ...[
+                              _entryRow(context, entries[index]),
+                              if (index != entries.length - 1)
+                                SizedBox(height: t.metrics.md + 2),
+                            ],
                             if (store.hasMoreHistory) ...[
                               SizedBox(height: t.metrics.md),
                               Align(
@@ -178,31 +170,43 @@ class _TasksPageState extends State<TasksPage> {
   Widget _entryRow(
     BuildContext context,
     ({MediaHistoryEntry entry, int? ghostId}) item,
-    bool last,
   ) {
     final entry = item.entry;
-    final row = _HistoryRow(
+    final card = _HistoryCard(
       entry: entry,
       onTap: entry.canPlay ? () => _openViewer(context, entry) : null,
+      onOpenKind: entry.canPlay
+          ? (kind) => _openViewer(context, entry, kind: kind)
+          : null,
     );
     final ghostId = item.ghostId;
-    if (ghostId == null) return row;
+    if (ghostId == null) return card;
     return PixelMotionExit(
       key: ValueKey('tasks-history-exit-$ghostId'),
       event: MotionEvent.itemRemoved,
       onDone: () => _onGhostDone(ghostId),
-      child: row,
+      child: card,
     );
   }
 
-  void _openViewer(BuildContext context, MediaHistoryEntry entry) {
+  void _openViewer(
+    BuildContext context,
+    MediaHistoryEntry entry, {
+    MediaPlayableKind? kind,
+  }) {
     if (!entry.canPlay) return;
+    var initialIndex = 0;
+    if (kind != null) {
+      final found = entry.playables.indexWhere((item) => item.kind == kind);
+      if (found >= 0) initialIndex = found;
+    }
     Navigator.of(context).push(
       pixelRoute<void>(
         context,
         (_) => MediaViewerPage(
           title: entry.title.isEmpty ? '未命名' : entry.title,
           items: entry.playables,
+          initialIndex: initialIndex,
           engine: widget.playback,
         ),
       ),
@@ -241,25 +245,28 @@ class _TaskCard extends StatelessWidget {
     return PixelPanel(
       tone: tone,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            task.displayTitle,
-            style: t.type.heading,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          SizedBox(height: t.metrics.xs),
-          Text(
-            '${platformLabel(task.plan.platform)} · ${kindLabel(task.plan.kind.name)} · ${task.selectedIndices.length} 项'
-            '${task.selectedCover ? ' · 封面' : ''}'
-            '${task.clip == null ? '' : ' · 片段 ${clipClock(task.clip!.startMs)}–${clipClock(task.clip!.endMs)}'}',
-            style: t.type.caption,
+          MediaSummaryHeader(
+            cover: task.plan.cover,
+            coverHeaders: imageHeadersFor(task.plan),
+            kind: task.plan.kind.name,
+            platform: task.plan.platform,
+            durationMs: task.plan.durationMs,
+            title: task.displayTitle,
+            author: task.plan.author,
           ),
           SizedBox(height: t.metrics.md),
           PixelProgressBar(value: task.progress),
           SizedBox(height: t.metrics.sm),
           Text(_phaseLine(task), style: t.type.caption.copyWith(color: color)),
+          if (task.clip != null) ...[
+            SizedBox(height: t.metrics.xs),
+            Text(
+              '片段 ${clipClock(task.clip!.startMs)}–${clipClock(task.clip!.endMs)}',
+              style: t.type.caption.copyWith(color: t.colors.label),
+            ),
+          ],
           if (task.errorHint != null) ...[
             SizedBox(height: t.metrics.xs),
             Text(
@@ -274,13 +281,9 @@ class _TaskCard extends StatelessWidget {
               style: t.type.caption.copyWith(color: t.colors.label),
             ),
           ],
-          if (task.files.isNotEmpty) ...[
-            SizedBox(height: t.metrics.sm),
-            Text(
-              '已保存 ${task.files.length} 个文件 · ${formatBytes(task.bytes)}',
-              style: t.type.caption.copyWith(color: t.colors.success),
-            ),
-            for (final file in task.files) Text(file, style: t.type.caption),
+          if (task.downloadedFileCount > 0) ...[
+            SizedBox(height: t.metrics.md),
+            _DownloadFooter(files: task.downloadedFileCount, bytes: task.bytes),
           ],
           SizedBox(height: t.metrics.md),
           Row(
@@ -311,38 +314,120 @@ class _TaskCard extends StatelessWidget {
   };
 }
 
-class _HistoryRow extends StatelessWidget {
-  const _HistoryRow({required this.entry, this.onTap});
+class _HistoryCard extends StatelessWidget {
+  const _HistoryCard({required this.entry, this.onTap, this.onOpenKind});
 
   final MediaHistoryEntry entry;
   final VoidCallback? onTap;
+  final ValueChanged<MediaPlayableKind>? onOpenKind;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final ok = entry.state == TaskPhase.done;
-    return PixelListRow(
-      icon: ok ? t.icons.checkCircle : t.icons.error,
-      iconColor: ok ? t.colors.success : t.colors.danger,
-      title: entry.title.isEmpty ? '未命名' : entry.title,
-      titleMaxLines: 2,
+    final status = switch (entry.state) {
+      TaskPhase.failed => ('失败', t.colors.danger),
+      TaskPhase.canceled => ('已取消', t.colors.label),
+      _ => null,
+    };
+    final actions = <Widget>[];
+    if (entry.canPlay && onOpenKind != null) {
+      final present = {for (final item in entry.playables) item.kind};
+      for (final kind in const [
+        MediaPlayableKind.image,
+        MediaPlayableKind.audio,
+        MediaPlayableKind.video,
+      ]) {
+        if (!present.contains(kind)) continue;
+        actions.add(
+          PixelButton(
+            label: _playableKindLabel(kind),
+            compact: true,
+            onTap: () => onOpenKind!(kind),
+          ),
+        );
+      }
+    }
+    final showFooter =
+        entry.state == TaskPhase.done || entry.downloadedFileCount > 0;
+    return GestureDetector(
       onTap: onTap,
-      trailing: onTap == null
-          ? null
-          : Padding(
-              padding: EdgeInsets.only(left: t.metrics.sm),
-              child: PixelIcon(
-                t.icons.play,
-                size: t.metrics.iconSmall + 2,
-                color: t.colors.accent,
-              ),
+      behavior: HitTestBehavior.opaque,
+      child: PixelPanel(
+        tone: entry.state == TaskPhase.failed
+            ? PixelPanelTone.danger
+            : PixelPanelTone.neutral,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MediaSummaryHeader(
+              cover: entry.cover,
+              coverHeaders: entry.coverHeaders,
+              kind: entry.kind,
+              platform: entry.platform,
+              durationMs: entry.durationMs,
+              title: entry.title.isEmpty ? '未命名' : entry.title,
+              author: entry.author,
             ),
-      subtitle: [
-        platformLabel(entry.platform),
-        '${entry.files} 个文件',
-        formatBytes(entry.bytes),
-        formatTime(entry.createdAt),
-      ].join(' · '),
+            if (status != null) ...[
+              SizedBox(height: t.metrics.sm),
+              Text(status.$1, style: t.type.caption.copyWith(color: status.$2)),
+            ],
+            if (showFooter) ...[
+              SizedBox(height: t.metrics.md),
+              _DownloadFooter(
+                files: entry.downloadedFileCount,
+                bytes: entry.bytes,
+                actions: actions,
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
+
+class _DownloadFooter extends StatelessWidget {
+  const _DownloadFooter({
+    required this.files,
+    required this.bytes,
+    this.actions = const [],
+  });
+
+  final int files;
+  final int bytes;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final stats = PixelWell(
+      padding: EdgeInsets.symmetric(
+        horizontal: t.metrics.md,
+        vertical: t.metrics.xs,
+      ),
+      child: Text('$files 个文件 · ${formatBytes(bytes)}', style: t.type.body),
+    );
+    if (actions.isEmpty) {
+      return Align(alignment: Alignment.centerLeft, child: stats);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Flexible(
+          child: Align(alignment: Alignment.centerLeft, child: stats),
+        ),
+        for (var index = 0; index < actions.length; index += 1) ...[
+          SizedBox(width: t.metrics.sm),
+          actions[index],
+        ],
+      ],
+    );
+  }
+}
+
+String _playableKindLabel(MediaPlayableKind kind) => switch (kind) {
+  MediaPlayableKind.image => '图片',
+  MediaPlayableKind.audio => '音频',
+  MediaPlayableKind.video => '视频',
+};

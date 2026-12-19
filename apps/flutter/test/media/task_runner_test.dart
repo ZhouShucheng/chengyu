@@ -53,6 +53,8 @@ void main() {
     expect(playable.name, 'video.mp4');
     expect(playable.location.kind, DownloadLocationKind.file);
     expect(playable.location.value, '/downloads/video.mp4');
+    expect(task.savedFiles, 1);
+    expect(task.downloadedFileCount, 1);
   });
 
   test('文件夹发布时按顺序记录视频 / 音频 / 图片位置', () async {
@@ -83,6 +85,9 @@ void main() {
       '/downloads/固定样本/audio.m4a',
       '/downloads/固定样本/image.jpg',
     ]);
+    expect(task.files, hasLength(1));
+    expect(task.savedFiles, 3);
+    expect(task.downloadedFileCount, 3);
   });
 
   test('平台不支持抽轨时跳过并提示', () async {
@@ -446,6 +451,8 @@ void main() {
       'image.jpg',
     ]);
     expect(task.files, ['Download/chengyu/固定样本']);
+    expect(task.savedFiles, 3);
+    expect(task.downloadedFileCount, 3);
     expect(task.completedIndices, {0, 1, 2});
   });
 
@@ -589,6 +596,8 @@ void main() {
       'picture_3.jpg',
     ]);
     expect(task.files, ['Download/chengyu/重复图片']);
+    expect(task.savedFiles, 3);
+    expect(task.downloadedFileCount, 3);
     expect(task.completedIndices, {0, 1, 2});
   });
 

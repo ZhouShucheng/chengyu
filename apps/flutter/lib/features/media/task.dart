@@ -9,6 +9,7 @@ import '../../core/media/cancel.dart';
 import '../../core/media/clip.dart';
 import '../../core/media/failure.dart';
 import '../../core/media/plan.dart';
+import 'media_format.dart';
 import 'playable.dart';
 import 'task_sink.dart';
 
@@ -64,6 +65,7 @@ class MediaTask {
     task.progress = (json['progress'] as num?)?.toDouble() ?? 0;
     task.expectedFiles = (json['expectedFiles'] as num?)?.toInt() ?? 0;
     task.bytes = (json['bytes'] as num?)?.toInt() ?? 0;
+    task.savedFiles = (json['savedFiles'] as num?)?.toInt() ?? 0;
     task.coverCompleted = json['coverCompleted'] == true;
     task.errorCode = json['errorCode'] as String?;
     task.errorMessage = json['errorMessage'] as String?;
@@ -103,6 +105,9 @@ class MediaTask {
   double progress = 0;
   int expectedFiles = 0;
   int bytes = 0;
+
+  /// 已发布成品数量（文件夹里的每个成品各算一个）。
+  int savedFiles = 0;
   bool coverCompleted = false;
   String? errorCode;
   String? errorMessage;
@@ -121,6 +126,13 @@ class MediaTask {
   bool get paused => phase == TaskPhase.paused;
 
   String get displayTitle => plan.title.isNotEmpty ? plan.title : '未命名作品';
+
+  /// 已下载文件数：一个视频 / 音频 / 图片各算一个文件。
+  int get downloadedFileCount {
+    if (savedFiles > 0) return savedFiles;
+    if (playables.isNotEmpty) return playables.length;
+    return files.length;
+  }
 
   /// 只持久化未结束的任务；已完成 / 失败 / 取消由历史记录表达。
   bool get persisted => active || paused;
@@ -144,6 +156,7 @@ class MediaTask {
     'progress': progress,
     'expectedFiles': expectedFiles,
     'bytes': bytes,
+    if (savedFiles > 0) 'savedFiles': savedFiles,
     'coverCompleted': coverCompleted,
     if (errorCode != null) 'errorCode': errorCode,
     if (errorMessage != null) 'errorMessage': errorMessage,
@@ -190,6 +203,10 @@ class MediaHistoryEntry {
     this.files = 0,
     this.bytes = 0,
     this.playables = const [],
+    this.author,
+    this.durationMs,
+    this.cover,
+    this.coverHeaders = const {},
   });
 
   final String title;
@@ -203,7 +220,17 @@ class MediaHistoryEntry {
   /// 已保存文件的位置；旧记录或当前平台不支持时为空。
   final List<MediaPlayable> playables;
 
+  /// 解析结果卡头部的快照；旧记录没有这些字段。
+  final String? author;
+  final int? durationMs;
+  final String? cover;
+  final Map<String, String> coverHeaders;
+
   bool get canPlay => state == TaskPhase.done && playables.isNotEmpty;
+
+  /// 已下载文件数：旧记录没有逐项位置时回退到保存的文件数。
+  int get downloadedFileCount =>
+      playables.isNotEmpty ? playables.length : files;
 
   Map<String, dynamic> toJson() => {
     'title': title,
@@ -215,9 +242,16 @@ class MediaHistoryEntry {
     'bytes': bytes,
     if (playables.isNotEmpty)
       'playables': playables.map((item) => item.toJson()).toList(),
+    if ((author ?? '').isNotEmpty) 'author': author,
+    if (durationMs != null) 'durationMs': durationMs,
+    if ((cover ?? '').isNotEmpty) 'cover': cover,
+    if (coverHeaders.isNotEmpty) 'coverHeaders': coverHeaders,
   };
 
   factory MediaHistoryEntry.fromJson(Map<String, dynamic> json) {
+    final rawHeaders = json['coverHeaders'];
+    final author = json['author'];
+    final cover = json['cover'];
     return MediaHistoryEntry(
       title: '${json['title'] ?? ''}',
       platform: '${json['platform'] ?? ''}',
@@ -230,6 +264,16 @@ class MediaHistoryEntry {
       files: (json['files'] as num?)?.toInt() ?? 0,
       bytes: (json['bytes'] as num?)?.toInt() ?? 0,
       playables: mediaPlayablesFromJson(json['playables']),
+      author: author is String && author.isNotEmpty ? author : null,
+      durationMs: (json['durationMs'] as num?)?.toInt(),
+      cover: cover is String && cover.isNotEmpty ? cover : null,
+      coverHeaders: rawHeaders is Map
+          ? {
+              for (final entry in rawHeaders.entries)
+                if (entry.key is String && entry.value is String)
+                  entry.key as String: entry.value as String,
+            }
+          : const {},
     );
   }
 }
@@ -660,15 +704,20 @@ class MediaTaskStore extends ChangeNotifier {
   void _record(MediaTask task) {
     if (_disposed || task.phase == TaskPhase.paused) return;
     final plan = task.plan;
+    final headers = imageHeadersFor(plan);
     final entry = MediaHistoryEntry(
       title: plan.title.isNotEmpty ? plan.title : task.displayTitle,
       platform: plan.platform,
       kind: plan.kind.name,
       state: task.phase,
       createdAt: task.createdAt,
-      files: task.files.length,
+      files: task.downloadedFileCount,
       bytes: task.bytes,
       playables: List.unmodifiable(task.playables),
+      author: plan.author,
+      durationMs: plan.durationMs,
+      cover: plan.cover,
+      coverHeaders: headers.isEmpty ? const {} : Map.unmodifiable(headers),
     );
     entries.insert(0, entry);
     unawaited(history.add(entry));

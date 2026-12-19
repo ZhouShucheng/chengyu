@@ -14,11 +14,15 @@ class MediaViewerPage extends StatefulWidget {
     super.key,
     required this.title,
     required this.items,
+    this.initialIndex = 0,
     this.engine,
   });
 
   final String title;
   final List<MediaPlayable> items;
+
+  /// 初始定位到的成品下标；类型按钮用它直接打开对应类型。
+  final int initialIndex;
   final PlaybackEngine? engine;
 
   @override
@@ -51,11 +55,15 @@ class _MediaViewerPageState extends State<MediaViewerPage>
     _engine = widget.engine ?? createPlaybackEngine();
     WidgetsBinding.instance.addObserver(this);
     if (widget.items.isNotEmpty) {
-      final first = widget.items.first;
-      if (first.kind == MediaPlayableKind.image) {
-        _imagePageController = PageController();
+      _index = widget.initialIndex.clamp(0, widget.items.length - 1);
+      final initial = widget.items[_index];
+      if (initial.kind == MediaPlayableKind.image) {
+        final imagePage = _imageIndices.indexOf(_index);
+        _imagePageController = PageController(
+          initialPage: imagePage < 0 ? 0 : imagePage,
+        );
       } else {
-        unawaited(_activate(0, initial: true));
+        unawaited(_activate(_index, initial: true));
       }
     }
   }

@@ -120,9 +120,9 @@ Web 端另有 `parse_engine_web.dart` / `direct_plan.dart`：不走 `ParseHost`�
 9. 下载项超过 2 个时（封面算一项）放进下载目录里的同名文件夹（文件夹名与旧 ZIP 主体一致，不含扩展名）；同批输出文件名重复时追加 `_2`、`_3` 避免互相覆盖，建文件夹或发布失败时退回逐个文件保存
 10. 点按结果卡封面缩略图打开放大预览弹窗，并可从弹窗直接下载封面；长按图文图片打开放大预览弹窗，不改变图片勾选状态
 11. 只下载其中一段：点剪刀打开时间范围弹窗，显示视频总时长、开始 / 结束的时 / 分 / 秒输入、`将下载 m:ss ~ m:ss，共 m:ss` 摘要与画质不变 / 开头可能提前几秒提示，校验顺序、总时长与分秒范围 0–59；确认后 `MediaTaskStore.submit(..., clip:)` 创建带 `clip` 的任务并持久化。任务执行器只对视频 / 音频项生效（图片与封面完整下载，实况动图暂不参与）：`ClipRangeProxy` 探测并启动本机回环代理，`MediaMerger.trim` 通过 ffmpeg `-ss <start> -i <loopback> -t <duration> -c copy` 只读取所需 Range 并无损封装；DASH 的视频 / 音频流分别裁同一范围后合流，抽轨音频从裁剪后的源视频提取。代理探测失败、服务器不支持 Range 或 ffmpeg 读取失败时，自动回退为完整下载后用同一 `trim` 裁剪并记任务警告；取消 / 暂停不误触发回退。片段文件名在扩展名前加 `_片段_<start>-<end>`，任务卡显示片段范围；裁剪结果先写隐藏临时名，防止进程中断留下半截文件被恢复复用。Web 隐藏剪刀且不引入 ffmpeg.wasm；iOS Phase 6 复用同一套 Dart 代理 / 模型 / 任务，仅把 `trim` 接到 AVFoundation 导出
-12. 下载历史回放：任务执行器发布成品时，若存储实现 `PlayableDownloadStorage`，记录每个成品的类型、实际文件名与 `DownloadLocation`（Android 直写为真实文件路径，MediaStore 回退为 `content://` URI）；文件夹发布按输出顺序记录每个文件。`MediaTask.playables` 随任务落盘，完成时写入 `media_history.playables`（SQLite schema v2 新增可空列，旧库 ALTER 迁移且不重导旧 JSON；旧记录为空）。点击已完成且 `canPlay` 的历史行进入 `MediaViewerPage`：多图 `PageView` 左右滑动 + 双指缩放，视频播放 / 暂停 / 拖动 / 全屏，音频播放 / 暂停 / 拖动，多成品顶部切换；同一时间只保留一个控制器，离开页面或切后台暂停并释放，文件缺失提示并可重试；旧记录、失败记录与 Web 不显示播放入口
+12. 下载历史与任务卡：解析结果卡的头部抽成共享 `MediaSummaryHeader`（封面、类型 / 平台 / 时长徽标、标题、作者），解析结果卡、进行中 / 已暂停任务卡与已完成 / 失败 / 取消历史卡统一使用。任务完成时把作品头部快照（`author` / `durationMs` / `cover` / `coverHeaders`）写入 `MediaHistoryEntry`；`media_history` schema v3 新增可空列，旧 v1 / v2 库逐级 `ALTER TABLE` 迁移且不重导旧 JSON，旧记录以占位封面 / 无作者时长兜底。任务执行器发布成品时，若存储实现 `PlayableDownloadStorage`，记录每个成品的类型、实际文件名与 `DownloadLocation`（Android 直写为真实文件路径，MediaStore 回退为 `content://` URI）；文件夹发布按输出顺序记录每个文件，`MediaTask.savedFiles` / `MediaHistoryEntry.downloadedFileCount` 按「一个视频 / 音频 / 图片各算一个文件」统计实际成品数（修正文件夹只显示 1 个文件的问题）。已完成历史卡改为独立 `PixelPanel`：头部下方左侧显示 `N 个文件 · X MB`，右侧只显示已下载类型的 `图片` / `音频` / `视频` 紧凑按钮；点击类型按钮打开 `MediaViewerPage` 并定位到该类型第一项，点击卡片其他区域打开默认首项。进行中 / 已暂停卡保留进度、状态、片段范围与暂停 / 继续 / 取消；失败 / 取消卡保留状态提示与已有统计，不显示类型按钮。查看器支持多图 `PageView` 左右滑动 + 双指缩放、视频播放 / 暂停 / 拖动 / 全屏、音频播放 / 暂停 / 拖动、多成品顶部切换；同一时间只保留一个控制器，离开页面或切后台暂停并释放，文件缺失提示并可重试；旧记录、失败记录与 Web 不显示播放入口
 
-解析历史与下载历史存入本地 SQLite：`<support>/chengyu.db` 的 `parse_history` / `media_history` 表（`media_history` schema v2 含 `playables` JSON 列），按时间倒序每页 50 条，列表底部「加载更多」；首次建库导入旧版 `parse-history.json` / `media-history.json`，旧 JSON 保留作备份但不再重复导入；数据库打开失败或 Web（无 SQLite 能力）退回原 JSON sink。任务落盘仍用 `tasks.json`。
+解析历史与下载历史存入本地 SQLite：`<support>/chengyu.db` 的 `parse_history` / `media_history` 表（`media_history` schema v3 含 `playables`、`author`、`duration_ms`、`cover`、`cover_headers` 列），按时间倒序每页 50 条，列表底部「加载更多」；首次建库导入旧版 `parse-history.json` / `media-history.json`，旧 JSON 保留作备份但不再重复导入；数据库打开失败或 Web（无 SQLite 能力）退回原 JSON sink。任务落盘仍用 `tasks.json`。
 
 Web 没有真实应用目录：`WebAppFiles` 把 `/app/...` 映射到 OPFS（不可用时 IndexedDB，再不行会话内存），承载设置、书签 / 回收站、JSON 草稿、主题包与资源、任务与历史。Web 媒体下载不进入任务队列，由 `BrowserDownloader` 直接 fetch 成 Blob 保存（≤64 MB）或新标签打开（大文件 / 只有开放地址 / 跨域受限），结果卡隐藏任务入口并说明降级；设置页隐藏后台并发与下载目录。
 
@@ -203,7 +203,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
 
 ```text
 <appSupport>/              # path_provider 给出的应用目录
-  chengyu.db               # 本地 SQLite（sqflite 系统 SQLite）：parse_history / media_history（v2 含 playables），PRAGMA user_version 管理迁移
+  chengyu.db               # 本地 SQLite（sqflite 系统 SQLite）：parse_history / media_history（v3 含头部快照与 playables），PRAGMA user_version 管理迁移
   parse-history.json       # 旧版解析历史（建库后只作备份；数据库不可用 / Web 时回退使用）
   media-history.json       # 旧版下载历史（同上）
   home-layout.json         # 首页磁贴顺序 / 尺寸 / 形状与编辑入口（v1：editMethods[] / tiles[]）
@@ -241,12 +241,12 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 任务只下载用户选中的资源；解析在 `ParseSession` 里先完成
 - 暂停 / 继续：`CancelToken.pause()` 保留 `.part`，恢复时换新的 token 并从已完成资源之后继续
 - 进度按「下载资源 + 抽轨 / 合流 + 保存」步骤计，单资源下载内再按字节；合流与保存完成前不会提前到 100%；通知按 1% 节流
-- 终态（成功 / 失败 / 取消）写入 `chengyu.db` 的 `media_history` 表（最新在前，按 50 条分页）；不再限制 50 条
+- 终态（成功 / 失败 / 取消）写入 `chengyu.db` 的 `media_history` 表（最新在前，按 50 条分页；v3 保存作品头部快照与可回放位置）；一个视频 / 音频 / 图片各算一个文件，文件夹任务按内部实际成品数统计；不再限制 50 条
 - 下载沿用 `Downloader`：大于阈值用 Range 分块（4 路），否则单流；写 `.part` 检查点；主地址失败或迟迟无响应时错峰探测备用 CDN 地址并选用先可用的地址（主地址成功前不会访问备用地址）
 - 单文件上限 512 MB（与服务端 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 媒体下载目录保存为存储内的相对文件夹名（默认 `chengyu`），展示路径由 `DownloadStorage.displayPath` 提供；设置页仅在 `supportsFolderPicker` 为 true 时显示「选择文件夹」按钮（存 `media-settings.json` 的 `downloadFolder`）
 - `prepareWorkspace(folder)` 返回工作区根目录，任务在 `<工作区>/.tbx-<taskId>/` 下载 / 合流 / 抽轨；完成后 `publish` 发布单文件、`FolderDownloadStorage.publishFolder` 把多个成品放进下载目录里的同名文件夹（Android 优先同目录改名；与已有文件重名加 ` (1)`，同批成品重名追加 `_2`、`_3`）；`PlayableDownloadStorage.publishPlayable` / `publishPlayableFolder` 额外返回实际路径或 MediaStore `content://` URI，任务完成时写入历史供查看器回放
-- 下载历史里已完成且 `canPlay` 的记录可点击打开 `MediaViewerPage`：图片左右翻页与缩放、视频 / 音频播放控制与全屏、多成品切换；旧记录 / 失败记录 / Web 无播放入口；文件被移动或删除时提示“文件已不存在或无法打开”并可重试
+- 下载任务卡统一使用解析结果卡的共享头部：进行中 / 已暂停保留进度与暂停 / 继续 / 取消；已完成卡底部左侧显示实际文件数与体积，右侧只显示已下载类型的 `图片` / `音频` / `视频` 按钮（点击打开 `MediaViewerPage` 对应类型第一项）；失败 / 取消卡显示状态与已有统计、不显示类型按钮；旧记录用占位封面兜底，Web 无播放入口；文件被移动或删除时提示“文件已不存在或无法打开”并可重试
 - 每个任务记录提交时的下载文件夹，修改设置只影响之后的新任务；暂停 / 恢复沿用原文件夹和隐藏任务子目录
 - Android 平台探测不允许直写或改名失败时，回退为应用私有目录下载 + `chengyu/files` 写 `MediaStore.Downloads` 复制，再删除副本；iOS 假实现测试（`test/support/fake_ios_files.dart`）保证共享层不依赖 Android 的公共 Download、`.tbx-` 路径前缀或文件夹选择器
 - 保存失败时保留工作目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败
