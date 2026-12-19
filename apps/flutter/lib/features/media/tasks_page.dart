@@ -413,7 +413,7 @@ class _DownloadFooter extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Flexible(child: stats),
+        Expanded(child: stats),
         for (var index = 0; index < actions.length; index += 1) ...[
           SizedBox(width: t.metrics.sm),
           actions[index],

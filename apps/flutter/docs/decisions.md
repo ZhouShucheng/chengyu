@@ -942,7 +942,7 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 **决定**：
 
-- **底部统计**：`_DownloadFooter` 去掉 `PixelWell`，只保留一个左对齐 `Text`；样式用 `t.type.caption`（按钮 `t.type.button` 的下一级 L5），颜色用 `t.colors.label`，单行显示 `N 个文件 · X MB`，不加边框、底色或按钮内边距。进行中 / 已完成 / 失败 / 取消卡片共用。
+- **底部统计**：`_DownloadFooter` 去掉 `PixelWell`，只保留一个左对齐 `Text`；样式用 `t.type.caption`（按钮 `t.type.button` 的下一级 L5），颜色用 `t.colors.label`，单行显示 `N 个文件 · X MB`，不加边框、底色或按钮内边距。进行中 / 已完成 / 失败 / 取消卡片共用。有类型按钮时统计占左侧剩余宽度，按钮组整体贴卡片右边缘（`视频` 靠最右，`音频` / `图片` 依次向左），不再紧跟统计文字。
 - **类型过滤**：任务卡点击 `图片` / `音频` / `视频` 按钮时，先按 `kind` 筛选 `playables`，只把同类型成品传给 `MediaViewerPage`；卡片空白区域仍打开默认首项所属类型。`MediaViewerPage` 移除 `initialIndex`，不再依赖完整列表定位。
 - **查看器**：删除顶部跨类型 `PixelChoiceChip` 切换条；多图继续用 `PageView` 左右滑动 + 双指缩放，同一类型有多个视频 / 音频时显示紧凑的「上一项 / 下一项」和 `1 / N` 计数。查看器只接收单一类型列表，旧记录 / 失败 / 取消仍不提供入口。
 - **测试与文档**：更新 `tasks_page_test.dart` 与 `media_viewer_page_test.dart`，覆盖统计纯文本 / 字号、类型过滤、无跨类型选项、同类型多视频切换与多图翻页；更新 `tasks.png` / `media_viewer.png` golden，并同步架构、测试、兼容性、计划与 AGENTS 文档。

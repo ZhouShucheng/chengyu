@@ -124,6 +124,16 @@ void main() {
     ];
     expect(historyButtons, ['图片', '音频', '视频']);
 
+    final panelRect = tester.getRect(find.byType(PixelPanel));
+    final videoRect = tester.getRect(find.widgetWithText(PixelButton, '视频'));
+    expect(
+      videoRect.right,
+      closeTo(
+        panelRect.right - defaultTheme.tokens.metrics.panelPadding.right,
+        3,
+      ),
+    );
+
     Future<void> openAndBack(String label) async {
       await tester.tap(find.widgetWithText(PixelButton, label));
       await tester.pumpAndSettle();
