@@ -23,6 +23,8 @@ class MediaTask {
     this.selectedCover = false,
     this.downloadFolder = defaultDownloadFolder,
     this.clip,
+    this.videoVariantIndex,
+    this.audioVariantIndex,
   });
 
   factory MediaTask.fromJson(Map<String, dynamic> json) {
@@ -47,6 +49,8 @@ class MediaTask {
         '${json['downloadFolder'] ?? defaultDownloadFolder}',
       ),
       clip: clip,
+      videoVariantIndex: (json['videoVariantIndex'] as num?)?.toInt(),
+      audioVariantIndex: (json['audioVariantIndex'] as num?)?.toInt(),
     );
     task.completedIndices.addAll(_intSet(json['completedIndices']));
     task.files.addAll(_stringList(json['files']));
@@ -78,6 +82,11 @@ class MediaTask {
 
   /// 只下载视频 / 音频的这个时间段；null 表示完整下载。
   final MediaClip? clip;
+
+  /// 结果卡「视频画质 / 音频格式」当前选择的资源下标；对应下载项未勾选时，
+  /// 仍用于 DASH 合流音轨与抽轨源视频的选择。
+  final int? videoVariantIndex;
+  final int? audioVariantIndex;
 
   final List<String> files = [];
 
@@ -119,6 +128,8 @@ class MediaTask {
     'createdAt': createdAt.toIso8601String(),
     'downloadFolder': downloadFolder,
     if (clip != null) 'clip': clip!.toJson(),
+    if (videoVariantIndex != null) 'videoVariantIndex': videoVariantIndex,
+    if (audioVariantIndex != null) 'audioVariantIndex': audioVariantIndex,
     'completedIndices': completedIndices.toList()..sort(),
     'files': files,
     'warnings': warnings,
@@ -360,6 +371,8 @@ class MediaTaskStore extends ChangeNotifier {
     Set<int> selectedIndices, {
     bool cover = false,
     MediaClip? clip,
+    int? videoVariantIndex,
+    int? audioVariantIndex,
   }) {
     final now = DateTime.now();
     final task = MediaTask(
@@ -372,6 +385,8 @@ class MediaTaskStore extends ChangeNotifier {
         downloadFolder?.call() ?? defaultDownloadFolder,
       ),
       clip: clip,
+      videoVariantIndex: videoVariantIndex,
+      audioVariantIndex: audioVariantIndex,
     );
     tasks.insert(0, task);
     _notify();

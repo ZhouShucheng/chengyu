@@ -61,6 +61,8 @@ class _MediaPageState extends State<MediaPage> {
   late final BrowserDownloader _browserDownloader;
 
   final Set<int> _selected = {};
+  int? _videoVariantIndex;
+  int? _audioVariantIndex;
   bool _coverSelected = false;
   bool _submitted = false;
   bool _browserBusy = false;
@@ -131,14 +133,18 @@ class _MediaPageState extends State<MediaPage> {
     final plan = _session.plan;
     if (plan != null && !identical(plan, _lastPlan)) {
       _lastPlan = plan;
+      _videoVariantIndex = defaultVideoIndex(
+        plan,
+        maxHeight: _settings.settings.maxHeight,
+      );
+      _audioVariantIndex = defaultAudioIndex(
+        plan,
+        audioExtraction: _tasks.runner.supportsAudioExtraction,
+      );
       _selected
         ..clear()
         ..addAll(
-          defaultSelection(
-            plan,
-            maxHeight: _settings.settings.maxHeight,
-            audioExtraction: _tasks.runner.supportsAudioExtraction,
-          ),
+          defaultSelection(plan, maxHeight: _settings.settings.maxHeight),
         );
       _coverSelected = false;
       _submitted = false;
@@ -177,6 +183,8 @@ class _MediaPageState extends State<MediaPage> {
     _inputFocus.unfocus();
     _lastPlan = null;
     _selected.clear();
+    _videoVariantIndex = null;
+    _audioVariantIndex = null;
     _coverSelected = false;
     _submitted = false;
     final settings = _settings.settings;
@@ -201,7 +209,13 @@ class _MediaPageState extends State<MediaPage> {
       unawaited(_downloadInBrowser());
       return;
     }
-    _tasks.submit(plan, _selected, cover: _coverSelected);
+    _tasks.submit(
+      plan,
+      _selected,
+      cover: _coverSelected,
+      videoVariantIndex: _videoVariantIndex,
+      audioVariantIndex: _audioVariantIndex,
+    );
     setState(() => _submitted = true);
   }
 
@@ -227,7 +241,14 @@ class _MediaPageState extends State<MediaPage> {
       media: media,
     );
     if (clip == null || !mounted || !identical(_session.plan, plan)) return;
-    _tasks.submit(plan, _selected, cover: _coverSelected, clip: clip);
+    _tasks.submit(
+      plan,
+      _selected,
+      cover: _coverSelected,
+      clip: clip,
+      videoVariantIndex: _videoVariantIndex,
+      audioVariantIndex: _audioVariantIndex,
+    );
     setState(() => _submitted = true);
   }
 
@@ -241,7 +262,13 @@ class _MediaPageState extends State<MediaPage> {
       }
       return;
     }
-    _tasks.submit(plan, const <int>{}, cover: true);
+    _tasks.submit(
+      plan,
+      const <int>{},
+      cover: true,
+      videoVariantIndex: _videoVariantIndex,
+      audioVariantIndex: _audioVariantIndex,
+    );
     showPixelToast(context, '封面已加入下载任务', anchorKey: _resultKey);
   }
 
@@ -379,37 +406,29 @@ class _MediaPageState extends State<MediaPage> {
     });
   }
 
-  void _selectVideo(MediaPlan plan, int? videoIndex) {
+  void _selectVideo(MediaPlan plan, int videoIndex) {
     setState(() {
+      final checked = selectedVideoAsset(plan, _selected) != null;
       for (final asset in videoVariants(plan)) {
         _selected.remove(asset.index);
       }
-      if (videoIndex != null) {
-        _selected.add(videoIndex);
-      }
-      if (_selectedAudioIndex(plan) == null) {
-        final audio = defaultAudioIndex(
-          plan,
-          audioExtraction: _tasks.runner.supportsAudioExtraction,
-        );
-        if (audio != null) _selected.add(audio);
-      }
+      _videoVariantIndex = videoIndex;
+      if (checked) _selected.add(videoIndex);
       _submitted = false;
     });
   }
 
   void _selectAudio(MediaPlan plan, int audioIndex) {
     setState(() {
+      final checked = selectedAudioAsset(plan, _selected) != null;
       for (final asset in audioVariants(plan)) {
         _selected.remove(asset.index);
       }
-      _selected.add(audioIndex);
+      _audioVariantIndex = audioIndex;
+      if (checked) _selected.add(audioIndex);
       _submitted = false;
     });
   }
-
-  int? _selectedAudioIndex(MediaPlan plan) =>
-      selectedAudioAsset(plan, _selected)?.index;
 
   void _openTasks() {
     Navigator.of(context)
@@ -527,6 +546,8 @@ class _MediaPageState extends State<MediaPage> {
               coverInfo: _session.coverInfo,
               audioExtraction: _tasks.runner.supportsAudioExtraction,
               selected: _selected,
+              videoVariantIndex: _videoVariantIndex,
+              audioVariantIndex: _audioVariantIndex,
               coverSelected: _coverSelected,
               submitted: _submitted,
               onToggle: _toggle,

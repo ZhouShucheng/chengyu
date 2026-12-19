@@ -28,6 +28,8 @@ void main() {
         plan: _videoPlan,
         audioExtraction: true,
         selected: const {0},
+        videoVariantIndex: 0,
+        audioVariantIndex: 1,
         coverSelected: false,
         submitted: false,
         onToggle: (_, _) {},
@@ -66,6 +68,8 @@ void main() {
         plan: _videoPlan,
         audioExtraction: false,
         selected: const {0},
+        videoVariantIndex: 0,
+        audioVariantIndex: 1,
         coverSelected: false,
         submitted: false,
         browserDownloads: true,
@@ -93,6 +97,8 @@ void main() {
         plan: _imagesPlan,
         audioExtraction: true,
         selected: const {0},
+        videoVariantIndex: null,
+        audioVariantIndex: null,
         coverSelected: false,
         submitted: false,
         onToggle: (_, _) => toggles += 1,
@@ -126,6 +132,8 @@ void main() {
         plan: _videoPlan,
         audioExtraction: true,
         selected: const {0},
+        videoVariantIndex: 0,
+        audioVariantIndex: 1,
         coverSelected: false,
         submitted: false,
         clipSupported: true,
@@ -160,25 +168,24 @@ void main() {
     expect(clipped, 1);
   });
 
-  testWidgets('视频画质与音频格式选择器列出全部选项并可改选 / 选仅音频', (tester) async {
-    var pickedVideoSet = false;
+  testWidgets('视频画质与音频格式选择器列出全部选项，只改类型不改变勾选', (tester) async {
     int? pickedVideo;
     int? pickedAudio;
+    var toggles = 0;
     await pumpCard(
       tester,
       MediaResultCard(
         plan: _multiVariantPlan,
         audioExtraction: true,
-        selected: const {0, 3},
+        selected: const {0},
+        videoVariantIndex: 0,
+        audioVariantIndex: 4,
         coverSelected: false,
         submitted: false,
-        onToggle: (_, _) {},
+        onToggle: (_, _) => toggles += 1,
         onCoverChanged: (_) {},
         onSelectAllImages: (_, _) {},
-        onSelectVideo: (index) {
-          pickedVideoSet = true;
-          pickedVideo = index;
-        },
+        onSelectVideo: (index) => pickedVideo = index,
         onSelectAudio: (index) => pickedAudio = index,
         onDownload: () {},
         onOpenTasks: () {},
@@ -187,20 +194,27 @@ void main() {
     );
 
     expect(find.text('1080p · H.265'), findsOneWidget);
-    expect(find.text('AAC · 64 kbps'), findsOneWidget);
-    expect(find.text('1080p · 2.3 Mbps · 5 MB'), findsNothing);
+    expect(find.text('AAC · 192 kbps'), findsOneWidget);
+    expect(find.text('视频 · 1080p · 5 MB'), findsOneWidget);
+    expect(find.text('音频（AAC） · 2.5 MB'), findsOneWidget);
+    final checks = tester
+        .widgetList<PixelCheckbox>(find.byType(PixelCheckbox))
+        .toList();
+    expect(checks, hasLength(2));
+    expect(checks[0].checked, isTrue);
+    expect(checks[1].checked, isFalse);
 
     await tester.tap(find.byKey(const ValueKey('media-video-select')));
     await tester.pumpAndSettle();
     expect(find.text('选择视频画质'), findsOneWidget);
     expect(find.text('1080p'), findsOneWidget);
     expect(find.text('720p'), findsOneWidget);
-    expect(find.text('仅音频'), findsWidgets);
+    expect(find.text('仅音频'), findsNothing);
     expect(find.textContaining('H.265 · 2.3 Mbps'), findsOneWidget);
     await tester.tap(find.text('720p'));
     await tester.pumpAndSettle();
-    expect(pickedVideoSet, isTrue);
     expect(pickedVideo, 1);
+    expect(toggles, 0);
 
     await tester.tap(find.byKey(const ValueKey('media-audio-select')));
     await tester.pumpAndSettle();
@@ -210,13 +224,48 @@ void main() {
     await tester.tap(find.textContaining('192 kbps · M4A'));
     await tester.pumpAndSettle();
     expect(pickedAudio, 4);
+    expect(toggles, 0);
+  });
 
-    await tester.tap(find.byKey(const ValueKey('media-video-select')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('仅音频').last);
-    await tester.pumpAndSettle();
-    expect(pickedVideoSet, isTrue);
-    expect(pickedVideo, isNull);
+  testWidgets('视频与音频下载项各自勾选，未勾选音频时仍显示所选格式', (tester) async {
+    final toggles = <(int, bool)>[];
+    await pumpCard(
+      tester,
+      MediaResultCard(
+        plan: _multiVariantPlan,
+        audioExtraction: true,
+        selected: const {4},
+        videoVariantIndex: 0,
+        audioVariantIndex: 4,
+        coverSelected: false,
+        submitted: false,
+        onToggle: (index, value) => toggles.add((index, value)),
+        onCoverChanged: (_) {},
+        onSelectAllImages: (_, _) {},
+        onSelectVideo: (_) {},
+        onSelectAudio: (_) {},
+        onDownload: () {},
+        onOpenTasks: () {},
+        onDownloadCover: (_) {},
+      ),
+    );
+
+    expect(find.text('视频 · 1080p · 5 MB'), findsOneWidget);
+    expect(find.text('音频（AAC） · 2.5 MB'), findsOneWidget);
+    final checks = tester
+        .widgetList<PixelCheckbox>(find.byType(PixelCheckbox))
+        .toList();
+    expect(checks, hasLength(2));
+    expect(checks[0].checked, isFalse);
+    expect(checks[1].checked, isTrue);
+
+    await tester.tap(find.text('视频 · 1080p · 5 MB'));
+    await tester.pump();
+    expect(toggles.last, (0, true));
+
+    await tester.tap(find.text('音频（AAC） · 2.5 MB'));
+    await tester.pump();
+    expect(toggles.last, (4, false));
   });
 
   testWidgets('图文保留图片整组全选复选框与单张图片勾选', (tester) async {
@@ -228,6 +277,8 @@ void main() {
         plan: _multiImagePlan,
         audioExtraction: true,
         selected: const {0},
+        videoVariantIndex: null,
+        audioVariantIndex: null,
         coverSelected: false,
         submitted: false,
         onToggle: (index, _) => toggles.add(index),
@@ -257,6 +308,8 @@ void main() {
         plan: _videoPlan,
         audioExtraction: true,
         selected: const {},
+        videoVariantIndex: 0,
+        audioVariantIndex: 1,
         coverSelected: false,
         submitted: false,
         clipSupported: true,
@@ -283,6 +336,8 @@ void main() {
         plan: _videoPlan,
         audioExtraction: true,
         selected: const {0},
+        videoVariantIndex: 0,
+        audioVariantIndex: 1,
         coverSelected: false,
         submitted: false,
         clipSupported: false,

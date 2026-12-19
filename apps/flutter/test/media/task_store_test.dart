@@ -218,6 +218,8 @@ void main() {
             createdAt: DateTime.parse('2026-12-12T08:00:00.000'),
             downloadFolder: '我的视频',
             clip: const MediaClip(startMs: 1000, endMs: 5000),
+            videoVariantIndex: 1,
+            audioVariantIndex: 2,
           )
           ..completedIndices.add(0)
           ..files.add('Download/a.mp4')
@@ -236,6 +238,36 @@ void main() {
     expect(restored.downloadFolder, '我的视频');
     expect(restored.clip?.startMs, 1000);
     expect(restored.clip?.endMs, 5000);
+    expect(restored.videoVariantIndex, 1);
+    expect(restored.audioVariantIndex, 2);
+  });
+
+  test('任务记录卡片当前选择的视频画质与音频格式', () async {
+    final store = MediaTaskStore(
+      runner: _FakeRunner((task, cancel, update) async {}),
+      history: _MemorySink(),
+    );
+    await store.init();
+
+    final task = store.submit(
+      _plan('变体样本'),
+      {0},
+      videoVariantIndex: 1,
+      audioVariantIndex: 2,
+    );
+    expect(task.videoVariantIndex, 1);
+    expect(task.audioVariantIndex, 2);
+    final restored = MediaTask.fromJson(task.toJson());
+    expect(restored.videoVariantIndex, 1);
+    expect(restored.audioVariantIndex, 2);
+    await _wait(() => task.finished);
+    store.dispose();
+  });
+
+  test('旧任务 JSON 没有画质 / 格式选择字段时保持为空', () {
+    final restored = MediaTask.fromJson(_taskJson('旧任务'));
+    expect(restored.videoVariantIndex, isNull);
+    expect(restored.audioVariantIndex, isNull);
   });
 
   test('新任务记录提交时的下载目录，已提交任务不随设置变化', () async {

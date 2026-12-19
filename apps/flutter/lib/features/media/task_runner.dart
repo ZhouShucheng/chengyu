@@ -125,7 +125,8 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     }
 
     // DASH 的视频流本身没有音轨：优先用卡片选中的音频格式合流；
-    // 未选音频（旧任务 / 仅视频）时自动用最高码率音轨临时合入。
+    // 音频下载项未勾选时仍合入音频格式选择器当前选中的音轨，旧任务没有
+    // 选择记录时取最高码率音轨；只有勾选音频下载项才额外保存独立音频。
     MediaAsset? mergeAudioAsset;
     if (task.plan.requiresMerge && videos.isNotEmpty) {
       for (final asset in task.plan.assets) {
@@ -137,7 +138,11 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
           break;
         }
       }
-      mergeAudioAsset ??= _firstDirectAudio(task.plan);
+      mergeAudioAsset ??= _preferredDirectAudio(
+        task.plan,
+        task.audioVariantIndex,
+      );
+      mergeAudioAsset ??= _bestDirectAudio(task.plan);
       if (mergeAudioAsset != null &&
           !directAudios.any((asset) => asset.index == mergeAudioAsset!.index) &&
           !extraSources.any((asset) => asset.index == mergeAudioAsset!.index)) {
@@ -727,13 +732,24 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     if (!task.warnings.contains(message)) task.warnings.add(message);
   }
 
-  /// 抽轨音频跟随卡片选中的视频画质；未选视频（仅音频）时用最高档视频作临时来源。
+  /// 抽轨音频跟随卡片选中的视频画质；未勾选视频时用视频画质选择器当前
+  /// 指向的档位临时下载，缺失时退回最高可用视频。
   int? _extractionSourceIndex(MediaTask task, MediaAsset audio) {
     if (task.plan.kind == MediaPlanKind.video) {
       for (final asset in task.plan.assets) {
         if (asset.role == MediaAssetRole.video &&
             task.selectedIndices.contains(asset.index)) {
           return asset.index;
+        }
+      }
+      final preferred = task.videoVariantIndex;
+      if (preferred != null) {
+        for (final asset in task.plan.assets) {
+          if (asset.index == preferred &&
+              asset.role == MediaAssetRole.video &&
+              asset.downloadUrl != null) {
+            return asset.index;
+          }
         }
       }
       for (final asset in task.plan.assets) {
@@ -748,15 +764,39 @@ class DefaultMediaTaskRunner implements MediaTaskRunner {
     return audio.extractFromIndex;
   }
 
-  static MediaAsset? _firstDirectAudio(MediaPlan plan) {
+  static MediaAsset? _preferredDirectAudio(MediaPlan plan, int? index) {
+    if (index == null) return null;
     for (final asset in plan.assets) {
-      if (asset.role == MediaAssetRole.audio &&
+      if (asset.index == index &&
+          asset.role == MediaAssetRole.audio &&
           !asset.needsExtract &&
           asset.downloadUrl != null) {
         return asset;
       }
     }
     return null;
+  }
+
+  static MediaAsset? _bestDirectAudio(MediaPlan plan) {
+    MediaAsset? best;
+    for (final asset in plan.assets) {
+      if (asset.role != MediaAssetRole.audio ||
+          asset.needsExtract ||
+          asset.downloadUrl == null) {
+        continue;
+      }
+      if (best == null) {
+        best = asset;
+        continue;
+      }
+      final bitrate = asset.bitrate ?? 0;
+      final bestBitrate = best.bitrate ?? 0;
+      if (bitrate > bestBitrate ||
+          (bitrate == bestBitrate && (asset.size ?? 0) > (best.size ?? 0))) {
+        best = asset;
+      }
+    }
+    return best;
   }
 
   static MediaAsset? _assetAt(MediaPlan plan, int index) {

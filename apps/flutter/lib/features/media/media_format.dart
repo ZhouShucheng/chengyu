@@ -57,13 +57,10 @@ String formatDuration(int? ms) {
       : '${pad(minutes)}:${pad(seconds)}';
 }
 
-/// 默认勾选：视频按画质上限选默认档位，音频默认选中最佳格式并随视频保存；
-/// 图片全部勾选；实况保持原有逐项选择（视频 / 图片，不默认勾选音频）。
-Set<int> defaultSelection(
-  MediaPlan plan, {
-  int? maxHeight,
-  bool audioExtraction = true,
-}) {
+/// 默认勾选：视频按画质上限选默认档位、图片全部勾选；音频是独立下载项，
+/// 默认不勾选（音频格式选择器仍默认指向最佳格式）；实况保持原有逐项选择
+/// （视频 / 图片，不默认勾选音频）。
+Set<int> defaultSelection(MediaPlan plan, {int? maxHeight}) {
   final result = <int>{};
   if (plan.kind == MediaPlanKind.live) {
     for (final asset in plan.assets) {
@@ -78,8 +75,6 @@ Set<int> defaultSelection(
   if (plan.kind == MediaPlanKind.video) {
     final video = defaultVideoIndex(plan, maxHeight: maxHeight);
     if (video != null) result.add(video);
-    final audio = defaultAudioIndex(plan, audioExtraction: audioExtraction);
-    if (audio != null) result.add(audio);
   }
   for (final asset in plan.assets) {
     if (asset.role == MediaAssetRole.image && asset.downloadUrl != null) {

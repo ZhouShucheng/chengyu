@@ -138,6 +138,7 @@ void main() {
       1,
       2,
     ]);
+    expect(defaultSelection(plan), {0});
   });
 
   test('抽轨音频只在支持 ffmpeg 时可勾选', () {
@@ -176,7 +177,7 @@ void main() {
     ]);
   });
 
-  test('默认选中视频与最佳音频格式', () {
+  test('默认勾选视频与图片，音频下载项默认不勾选但仍有最佳格式', () {
     const plan = MediaPlan(
       platform: 'bilibili',
       kind: MediaPlanKind.video,
@@ -202,7 +203,7 @@ void main() {
         ),
       ],
     );
-    expect(defaultSelection(plan), {0, 1});
+    expect(defaultSelection(plan), {0});
 
     const progressive = MediaPlan(
       platform: 'bilibili',
@@ -229,8 +230,9 @@ void main() {
         ),
       ],
     );
-    expect(defaultSelection(progressive), {0, 1});
-    expect(defaultSelection(progressive, audioExtraction: false), {0});
+    expect(defaultSelection(progressive), {0});
+    expect(defaultAudioIndex(progressive, audioExtraction: true), 1);
+    expect(defaultAudioIndex(progressive, audioExtraction: false), isNull);
   });
 
   test('设置画质只决定默认视频档位，卡片可改选其他档位', () {
@@ -301,11 +303,11 @@ void main() {
         ),
       ],
     );
-    expect(defaultSelection(plan), {0, 4});
-    expect(defaultSelection(plan, maxHeight: 1080), {0, 4});
-    expect(defaultSelection(plan, maxHeight: 720), {1, 4});
-    expect(defaultSelection(plan, maxHeight: 480), {2, 4});
-    expect(defaultSelection(plan, maxHeight: 360), {2, 4});
+    expect(defaultSelection(plan), {0});
+    expect(defaultSelection(plan, maxHeight: 1080), {0});
+    expect(defaultSelection(plan, maxHeight: 720), {1});
+    expect(defaultSelection(plan, maxHeight: 480), {2});
+    expect(defaultSelection(plan, maxHeight: 360), {2});
     expect(defaultVideoIndex(plan, maxHeight: 720), 1);
     expect(defaultAudioIndex(plan, audioExtraction: true), 4);
     expect(audioVariantSummary(plan.assets[4]), 'AAC · 192 kbps');
@@ -352,8 +354,9 @@ void main() {
         ),
       ],
     );
-    expect(defaultSelection(plan), {1, 2});
-    expect(defaultSelection(plan, audioExtraction: false), {1});
+    expect(defaultSelection(plan), {1});
+    expect(defaultAudioIndex(plan, audioExtraction: true), 2);
+    expect(defaultAudioIndex(plan, audioExtraction: false), isNull);
     expect(selectableAudioVariants(plan, audioExtraction: false), isEmpty);
     expect(selectableAudioVariants(plan, audioExtraction: true), hasLength(1));
   });

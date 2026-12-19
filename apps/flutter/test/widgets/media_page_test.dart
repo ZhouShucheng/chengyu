@@ -264,7 +264,7 @@ void main() {
     settings.dispose();
   });
 
-  testWidgets('设置画质只决定默认选中项，卡片改选优先级更高且保留图片全选', (tester) async {
+  testWidgets('设置画质只决定默认视频档位，视频与音频下载项独立勾选', (tester) async {
     final settings = await buildSettings();
     await settings.setMaxHeight(720);
     await pumpMedia(
@@ -280,16 +280,28 @@ void main() {
     expect(find.text('音频格式'), findsOneWidget);
     expect(find.text('720p · H.264'), findsOneWidget);
     expect(find.text('AAC · 192 kbps'), findsOneWidget);
-    expect(find.text('已选 2 项'), findsOneWidget);
+    expect(find.text('视频 · 720p · 3 MB'), findsOneWidget);
+    expect(find.text('音频（AAC） · 2.5 MB'), findsOneWidget);
+    expect(find.text('已选 1 项'), findsOneWidget);
     expect(find.text('全选'), findsNothing);
     expect(find.text('全不选'), findsNothing);
+
+    var checks = tester
+        .widgetList<PixelCheckbox>(find.byType(PixelCheckbox))
+        .toList();
+    expect(checks, hasLength(2));
+    expect(checks[0].checked, isTrue);
+    expect(checks[1].checked, isFalse);
 
     await tester.tap(find.byKey(const ValueKey('media-video-select')));
     await tester.pumpAndSettle();
     expect(find.text('选择视频画质'), findsOneWidget);
+    expect(find.text('仅音频'), findsNothing);
     await tester.tap(find.text('480p'));
     await tester.pumpAndSettle();
     expect(find.text('480p · H.264'), findsOneWidget);
+    expect(find.text('视频 · 480p · 2 MB'), findsOneWidget);
+    expect(find.text('已选 1 项'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('media-audio-select')));
     await tester.pumpAndSettle();
@@ -297,6 +309,8 @@ void main() {
     await tester.tap(find.textContaining('64 kbps · M4A'));
     await tester.pumpAndSettle();
     expect(find.text('AAC · 64 kbps'), findsOneWidget);
+    expect(find.text('音频（AAC） · 1 MB'), findsOneWidget);
+    expect(find.text('已选 1 项'), findsOneWidget);
 
     // 解析后修改设置不覆盖卡片里已经手动改选的档位。
     await settings.setMaxHeight(1080);
@@ -304,16 +318,55 @@ void main() {
     expect(find.text('480p · H.264'), findsOneWidget);
     expect(find.text('AAC · 64 kbps'), findsOneWidget);
 
-    // 切回仅音频后下载按钮仍可用（只保存所选音频）。
-    await tester.tap(find.byKey(const ValueKey('media-video-select')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('仅音频').last);
-    await tester.pumpAndSettle();
-    expect(find.text('仅音频'), findsOneWidget);
+    // 勾选音频下载项才额外选中当前 64 kbps 音轨。
+    await tester.tap(find.text('音频（AAC） · 1 MB'));
+    await tester.pump();
+    expect(find.text('已选 2 项'), findsOneWidget);
+    checks = tester
+        .widgetList<PixelCheckbox>(find.byType(PixelCheckbox))
+        .toList();
+    expect(checks[0].checked, isTrue);
+    expect(checks[1].checked, isTrue);
+
+    // 取消视频下载项后只剩音频，仍可下载。
+    await tester.tap(find.text('视频 · 480p · 2 MB'));
+    await tester.pump();
     expect(find.text('已选 1 项'), findsOneWidget);
+    expect(find.text('480p · H.264'), findsOneWidget);
+    expect(find.text('AAC · 64 kbps'), findsOneWidget);
+    checks = tester
+        .widgetList<PixelCheckbox>(find.byType(PixelCheckbox))
+        .toList();
+    expect(checks[0].checked, isFalse);
+    expect(checks[1].checked, isTrue);
+
     await tester.tap(find.widgetWithText(PixelButton, '下载'));
     await tester.pump();
     expect(find.text('已加入下载任务'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    settings.dispose();
+  });
+
+  testWidgets('视频与音频下载项都取消后下载按钮禁用', (tester) async {
+    final settings = await buildSettings();
+    await pumpMedia(
+      tester,
+      settings: settings,
+      engine: _CompletedParseEngine(_multiPlan),
+    );
+
+    await startParse(tester);
+    await tester.pump();
+    expect(find.text('已选 1 项'), findsOneWidget);
+
+    await tester.tap(find.text('视频 · 1080p · 5 MB'));
+    await tester.pump();
+    expect(find.text('已选 0 项'), findsOneWidget);
+    final download = tester.widget<PixelButton>(
+      find.widgetWithText(PixelButton, '下载'),
+    );
+    expect(download.onTap, isNull);
 
     await tester.pumpWidget(const SizedBox());
     settings.dispose();

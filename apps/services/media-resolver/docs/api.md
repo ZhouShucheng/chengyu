@@ -267,7 +267,7 @@ ALLOW_SERVER_DOWNLOAD=0
 - `headers`：下载时必须附加的请求头。B 站需要 `referer` + 桌面 `user-agent`（缺 UA 会 403）；快手需要 `referer` + UA；微博需要 `referer: https://weibo.com/` + UA；抖音、百度必须不带 `referer`。
 - `width` / `height` / `codec` / `bitrate`：可选，视频档位与音频格式的分辨率、编码和码率（bps），供结果卡「视频画质 / 音频格式」选择器展示与默认排序；旧任务缺失时按标签兼容。
 - `hasAudio`：视频自带音轨，原生客户端可以直接抽出音频。
-- `extractFromIndex`：音频项来自这个视频项，不单独下载（旧客户端可抽轨；新客户端按卡片选中视频动态选择源视频）。
+- `extractFromIndex`：音频项来自这个视频项，不单独下载（旧客户端可抽轨；新客户端按卡片所选视频档位 / 视频未勾选时的画质选择器当前档位动态选择源视频）。
 - `unavailableReason`：拿不到地址时的原因，含义与 `/api/direct` 的 `reason` 相同。
 - 抖音在云端探测 CDN 失败时仍会返回播放地址（`url`），但可能没有 `fetchUrl`；浏览器可直接打开，原生客户端跟随 302 下载。
 

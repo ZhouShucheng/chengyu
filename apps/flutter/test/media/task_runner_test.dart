@@ -709,6 +709,62 @@ void main() {
     expect(task.completedIndices, {3});
   });
 
+  test('未勾选音频时 DASH 合流仍使用音频格式选择器所选音轨', () async {
+    final downloader = _FakeDownloader();
+    final merger = _FakeMerger();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = MediaTask(
+      id: 'multi-dash-video-only',
+      plan: _multiDashPlan(),
+      selectedIndices: const {1},
+      videoVariantIndex: 1,
+      audioVariantIndex: 3,
+      createdAt: DateTime.now(),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests.map((request) => request.url), [
+      'https://cdn/v720.m4s',
+      'https://cdn/a192.m4s',
+    ]);
+    expect(merger.mergeInputs.single.video, contains('1-v720.mp4'));
+    expect(merger.mergeInputs.single.audio, contains('3-a192.m4a'));
+    expect(task.files, ['Download/v720.mp4']);
+    expect(task.completedIndices, {1});
+    expect(task.warnings, isEmpty);
+  });
+
+  test('旧任务未记录音频选择时 DASH 合流取最高码率音轨', () async {
+    final downloader = _FakeDownloader();
+    final merger = _FakeMerger();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = MediaTask(
+      id: 'multi-dash-legacy',
+      plan: _multiDashPlan(),
+      selectedIndices: const {1},
+      createdAt: DateTime.now(),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests.map((request) => request.url), [
+      'https://cdn/v720.m4s',
+      'https://cdn/a192.m4s',
+    ]);
+    expect(merger.mergeInputs.single.audio, contains('3-a192.m4a'));
+    expect(task.files, ['Download/v720.mp4']);
+    expect(task.completedIndices, {1});
+  });
+
   test('DASH 多音轨用选中的音轨合流并同时保存音频', () async {
     final downloader = _FakeDownloader();
     final merger = _FakeMerger();
@@ -734,6 +790,32 @@ void main() {
     expect(merger.mergeInputs.single.audio, contains('3-a192.m4a'));
     expect(task.files, ['Download/v720.mp4', 'Download/a192.m4a']);
     expect(task.completedIndices, {1, 3});
+  });
+
+  test('未勾选视频时抽轨按视频画质选择器所选档位临时下载', () async {
+    final downloader = _FakeDownloader();
+    final merger = _FakeMerger();
+    final runner = DefaultMediaTaskRunner(
+      downloader: downloader,
+      files: _FakeFiles(),
+      merger: merger,
+    );
+    final task = MediaTask(
+      id: 'audio-only-extract-preferred',
+      plan: _multiExtractPlan(),
+      selectedIndices: const {3},
+      videoVariantIndex: 1,
+      createdAt: DateTime.now(),
+    );
+
+    await runner.run(task, cancel: task.cancel, onUpdate: () {});
+
+    expect(downloader.requests.map((request) => request.url), [
+      'https://cdn/v720.mp4',
+    ]);
+    expect(merger.extractInputs.single, contains('1-v720.mp4'));
+    expect(task.files, ['Download/audio.m4a']);
+    expect(task.completedIndices, {3});
   });
 
   test('DASH 仅音频时直接保存选中的音频格式，不触发合流', () async {

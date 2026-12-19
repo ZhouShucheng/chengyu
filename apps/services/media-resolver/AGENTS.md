@@ -66,7 +66,7 @@ test/                单元测试（固定样本，不访问真实平台）
 
 错误统一带 `action` / `retryable` / `hint`（`src/errors.ts`）；前端据此显示「去设置 / 配置 Cookie / 改画质 / 改文件名模板 / 重新解析」等按钮。新增细分错误码：`URL_EXPIRED`、`RATE_LIMITED`、`FFMPEG_FAILED`、`DISK_FULL`。
 
-音频作为 `kind: 'audio'` 条目提供（每平台至少一条默认随视频保存的音频，B 站 DASH 返回 `dash.audio` / `dash.dolby.audio` / `dash.flac.audio` 全部音轨），文件名 `<标题>_音频.m4a`。平台直给的标签为 `音频（AAC）`，无损抽轨的标签为 `音频（AAC_抽轨）`；直链下载失败降级到抽轨时标签也跟着改为抽轨。平台直给的音频流（快手 `soundTrack.audioUrls`、B 站 DASH）按字节复制；抖音、B 站渐进式、百度和微博没有独立音频地址，用 `ffmpeg -vn -c:a copy` 从同任务已下载的视频无损抽轨，不重新编码。没有本地视频时才临时下载一次源视频，用完删除。无音轨或抽轨失败只影响音频行，不影响已下载的视频。
+音频作为 `kind: 'audio'` 条目提供（每平台至少一条音频条目，B 站 DASH 返回 `dash.audio` / `dash.dolby.audio` / `dash.flac.audio` 全部音轨），文件名 `<标题>_音频.m4a`。客户端结果卡中视频与音频是独立下载项，勾选视频时 DASH 会自动临时合入音轨，仅勾选音频下载项才另存独立音频文件。平台直给的标签为 `音频（AAC）`，无损抽轨的标签为 `音频（AAC_抽轨）`；直链下载失败降级到抽轨时标签也跟着改为抽轨。平台直给的音频流（快手 `soundTrack.audioUrls`、B 站 DASH）按字节复制；抖音、B 站渐进式、百度和微博没有独立音频地址，用 `ffmpeg -vn -c:a copy` 从同任务已下载的视频无损抽轨，不重新编码。没有本地视频时才临时下载一次源视频，用完删除。无音轨或抽轨失败只影响音频行，不影响已下载的视频。
 
 实况动图也带音频：每个 motion item 后面追加一个抽轨音频项；快手实况没有动图轨时，仍用 `soundTrack` / `ext_params.single.music` 的音频作为直链音频项。实况结果的 `durationMs` 取动图片段时长之和，不是背景音乐时长（抖音动图片段本身通常只有 2–3 秒，`music.duration` 可能是几十秒）。
 
@@ -115,7 +115,7 @@ test/                单元测试（固定样本，不访问真实平台）
 - 带 `SESSDATA` 的 Cookie 原样发送，不混入匿名指纹：B 站把会话绑定在浏览器自己的 `buvid3` 上。
 - 匿名最多 480p；1080P DASH 需要有效 `SESSDATA`。
 - 视频：`x/web-interface/view` 取标题、封面、作者、分 P；链接带 `?p=` 时只解析该 P，默认第 1 P。
-- 匿名渐进式用 `fnval=1` 枚举 `qn=64/32/16` 全部实际可用档位（720p / 480p / 360p，单文件带音轨）；保存 `BILIBILI_COOKIE`（含 `SESSDATA`）后改用 `fnval=16&qn=120` DASH，列出 `dash.video` 全部分辨率 / 编码与全部音频（AAC / E-AC-3 / FLAC）；客户端选档后用 `ffmpeg -c copy` 无损合流并同时保存一条独立音频文件，失败回退渐进式。4K / 高码率音轨需要账号本身有权限，否则平台回落到可用档。
+- 匿名渐进式用 `fnval=1` 枚举 `qn=64/32/16` 全部实际可用档位（720p / 480p / 360p，单文件带音轨）；保存 `BILIBILI_COOKIE`（含 `SESSDATA`）后改用 `fnval=16&qn=120` DASH，列出 `dash.video` 全部分辨率 / 编码与全部音频（AAC / E-AC-3 / FLAC）；客户端选档后用 `ffmpeg -c copy` 无损合流（音频下载项勾选时另存一条独立音频文件），失败回退渐进式。4K / 高码率音轨需要账号本身有权限，否则平台回落到可用档。
 - DASH 只做无损封装；分段 `durl` 用 `ffmpeg -f concat -c copy` 拼接。主地址不可达时按官方 `backup_url` 依次重试。
 - 视频 CDN 必须带 `Referer: https://www.bilibili.com/`，只允许 `.bilivideo.com` / `.bilivideo.cn` / `.akamaized.net` / `.v.smtcdns.com` / `.edge.mountaintoys.cn`；图片只允许 `.hdslb.com`。B 站会在这些域名间轮换，`.bilivideo.com` 还可能 302 到 `.v.smtcdns.com`，白名单必须包含跳转目标。
 - 动态：`x/polymer/web-dynamic/v1/detail`；DRAW / OPUS 取图片，AV 转视频解析，FORWARD 读 `item.orig`；WORD / ARTICLE / 直播分享返回 `NO_MEDIA`。

@@ -14,6 +14,8 @@ class MediaResultCard extends StatelessWidget {
     required this.plan,
     required this.audioExtraction,
     required this.selected,
+    required this.videoVariantIndex,
+    required this.audioVariantIndex,
     required this.coverSelected,
     required this.submitted,
     required this.onToggle,
@@ -39,14 +41,16 @@ class MediaResultCard extends StatelessWidget {
   final bool busy;
   final bool clipSupported;
   final Set<int> selected;
+  final int? videoVariantIndex;
+  final int? audioVariantIndex;
   final bool coverSelected;
   final bool submitted;
   final void Function(int index, bool value) onToggle;
   final ValueChanged<bool> onCoverChanged;
   final void Function(List<MediaAsset> images, bool selected) onSelectAllImages;
 
-  /// 选择视频画质；null 表示「仅音频」（不下载视频）。
-  final ValueChanged<int?> onSelectVideo;
+  /// 选择视频画质 / 音频格式：只改下载项的类型，不改变是否勾选。
+  final ValueChanged<int> onSelectVideo;
   final ValueChanged<int> onSelectAudio;
   final VoidCallback onDownload;
   final VoidCallback onOpenTasks;
@@ -75,22 +79,38 @@ class MediaResultCard extends StatelessWidget {
     final selectedCount =
         selectedAssets + (coverSelected && cover != null ? 1 : 0);
     final useSelectors = plan.kind == MediaPlanKind.video && videos.isNotEmpty;
+    final videoChoices = videoVariants(plan);
     final audioChoices = selectableAudioVariants(
       plan,
       audioExtraction: audioExtraction,
     );
-    final selectedVideo = selectedVideoAsset(plan, selected);
-    final selectedAudio =
-        selectedAudioAsset(plan, selected) ??
-        (audioChoices.isEmpty ? null : audioChoices.first);
-    final videoNote = selectedVideo == null ? null : _assetNote(selectedVideo);
-    final audioNote = selectedAudio == null ? null : _assetNote(selectedAudio);
-    final videoSummary = selectedVideo == null
-        ? (audioChoices.isEmpty ? '无可用视频' : '仅音频')
-        : _withNote(videoVariantSummary(selectedVideo), videoNote);
-    final audioSummary = selectedAudio == null
+    final videoAsset = useSelectors
+        ? _resolveVariant(
+            videoChoices,
+            videoVariantIndex,
+            selectedVideoAsset(plan, selected),
+          )
+        : null;
+    final audioAsset = useSelectors
+        ? _resolveAudioVariant(
+            audioChoices,
+            audioVariants(plan),
+            audioVariantIndex,
+            selectedAudioAsset(plan, selected),
+          )
+        : null;
+    final videoNote = videoAsset == null ? null : _assetNote(videoAsset);
+    final audioNote = audioAsset == null ? null : _assetNote(audioAsset);
+    final videoSummary = videoAsset == null
+        ? '无可用视频'
+        : videoVariantSummary(videoAsset);
+    final audioSummary = audioAsset == null
         ? '无可用音频'
-        : _withNote(audioVariantSummary(selectedAudio), audioNote);
+        : audioVariantSummary(audioAsset);
+    final videoChecked =
+        videoAsset != null && selected.contains(videoAsset.index);
+    final audioChecked =
+        audioAsset != null && selected.contains(audioAsset.index);
     final clipEligible =
         clipSupported &&
         plan.kind != MediaPlanKind.live &&
@@ -197,9 +217,7 @@ class MediaResultCard extends StatelessWidget {
           if (plan.requiresMerge) ...[
             SizedBox(height: t.metrics.sm),
             Text(
-              audioExtraction
-                  ? '视频会自动合入音频；音频会同时单独保存一份。'
-                  : '当前平台不支持合流，会保存两条独立流。',
+              audioExtraction ? '视频会自动合入音频；音频是额外下载项。' : '当前平台不支持合流，会保存两条独立流。',
               style: t.type.caption.copyWith(color: t.colors.label),
             ),
           ],
@@ -213,9 +231,7 @@ class MediaResultCard extends StatelessWidget {
                     fieldKey: const ValueKey('media-video-select'),
                     label: '视频画质',
                     value: videoSummary,
-                    onTap: busy
-                        ? null
-                        : () => _pickVideo(context, audioChoices),
+                    onTap: busy ? null : () => _pickVideo(context, videoAsset),
                   ),
                 ),
                 if (audioChoices.isNotEmpty) ...[
@@ -227,7 +243,7 @@ class MediaResultCard extends StatelessWidget {
                       value: audioSummary,
                       onTap: busy
                           ? null
-                          : () => _pickAudio(context, audioChoices),
+                          : () => _pickAudio(context, audioAsset, audioChoices),
                     ),
                   ),
                 ],
@@ -267,6 +283,29 @@ class MediaResultCard extends StatelessWidget {
               ],
             ],
           ),
+          if (useSelectors && (videoAsset != null || audioAsset != null)) ...[
+            SizedBox(height: t.metrics.md),
+            if (videoAsset != null)
+              _AssetRow(
+                asset: videoAsset,
+                selected: videoChecked,
+                note: videoNote,
+                onChanged: videoAsset.downloadUrl == null
+                    ? null
+                    : (value) => onToggle(videoAsset.index, value),
+              ),
+            if (audioAsset != null)
+              _AssetRow(
+                asset: audioAsset,
+                selected: audioChecked,
+                note: audioNote,
+                onChanged:
+                    (audioAsset.downloadUrl == null &&
+                        !(audioAsset.needsExtract && audioExtraction))
+                    ? null
+                    : (value) => onToggle(audioAsset.index, value),
+              ),
+          ],
           if (!useSelectors && videos.isNotEmpty) ...[
             SizedBox(height: t.metrics.md),
             for (final asset in videos)
@@ -358,42 +397,30 @@ class MediaResultCard extends StatelessWidget {
     );
   }
 
-  Future<void> _pickVideo(
-    BuildContext context,
-    List<MediaAsset> audioChoices,
-  ) async {
-    const audioOnlyValue = -1;
-    final options = <PixelChoiceOption<int>>[
-      if (audioChoices.isNotEmpty)
-        PixelChoiceOption(
-          value: audioOnlyValue,
-          title: '仅音频',
-          detail: '不下载视频，只保存所选音频',
-          selected: selectedVideoAsset(plan, selected) == null,
-        ),
-      for (final asset in videoVariants(plan))
-        PixelChoiceOption(
-          value: asset.index,
-          title: videoVariantTitle(asset),
-          detail: _withNote(videoVariantDetail(asset), _assetNote(asset)),
-          selected: selectedVideoAsset(plan, selected)?.index == asset.index,
-          enabled: asset.downloadUrl != null,
-        ),
-    ];
+  Future<void> _pickVideo(BuildContext context, MediaAsset? current) async {
     final picked = await showPixelChoiceDialog<int>(
       context: context,
       title: '选择视频画质',
-      options: options,
+      options: [
+        for (final asset in videoVariants(plan))
+          PixelChoiceOption(
+            value: asset.index,
+            title: videoVariantTitle(asset),
+            detail: _withNote(videoVariantDetail(asset), _assetNote(asset)),
+            selected: current?.index == asset.index,
+            enabled: asset.downloadUrl != null,
+          ),
+      ],
     );
     if (picked == null) return;
-    onSelectVideo(picked == audioOnlyValue ? null : picked);
+    onSelectVideo(picked);
   }
 
   Future<void> _pickAudio(
     BuildContext context,
+    MediaAsset? current,
     List<MediaAsset> audioChoices,
   ) async {
-    final current = selectedAudioAsset(plan, selected);
     final picked = await showPixelChoiceDialog<int>(
       context: context,
       title: '选择音频格式',
@@ -409,6 +436,39 @@ class MediaResultCard extends StatelessWidget {
     );
     if (picked == null) return;
     onSelectAudio(picked);
+  }
+
+  static MediaAsset? _resolveVariant(
+    List<MediaAsset> choices,
+    int? preferred,
+    MediaAsset? selectedAsset,
+  ) {
+    for (final asset in choices) {
+      if (asset.index == preferred) return asset;
+    }
+    if (selectedAsset != null &&
+        choices.any((asset) => asset.index == selectedAsset.index)) {
+      return selectedAsset;
+    }
+    return choices.isEmpty ? null : choices.first;
+  }
+
+  static MediaAsset? _resolveAudioVariant(
+    List<MediaAsset> selectableChoices,
+    List<MediaAsset> allChoices,
+    int? preferred,
+    MediaAsset? selectedAsset,
+  ) {
+    final selected = _resolveVariant(
+      selectableChoices,
+      preferred,
+      selectedAsset,
+    );
+    if (selected != null) return selected;
+    for (final asset in allChoices) {
+      if (asset.index == preferred) return asset;
+    }
+    return allChoices.isEmpty ? null : allChoices.first;
   }
 
   static String _withNote(String summary, String? note) {
