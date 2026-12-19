@@ -8,19 +8,19 @@
 | 解析内核    | `flutter test` + 设备自检                   | 五平台固定样本、直链探测、命名 / 计划映射、状态快照                 |
 | Widget 测试 | `flutter test`                              | 交互、表单、降级分支                                                |
 | 原生纯逻辑  | JUnit（`./gradlew :app:testDebugUnitTest`） | 路径策略、`..` 拒绝、SAF 树 ID 解析、MIME 映射                      |
-| Golden      | `flutter test --update-goldens`             | 当前 23 张；新页面 / 主题按需增加                                   |
+| Golden      | `flutter test --update-goldens`             | 当前 26 张；新页面 / 主题按需增加                                   |
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 555 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 215 个测试（共享包另含 `packages/media-core` 12 个与 `packages/contract` 6 个）。
+当前 `flutter test` 共 573 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 215 个测试（共享包另含 `packages/media-core` 12 个与 `packages/contract` 6 个）。
 
 ## 2. Golden 基线
 
-- 当前：23 张（书签 / 设置 / 工具 / 首页 / 首页编辑态 / 侧边栏（含错峰折叠）/ 占位页 / 解析 / 解析结果视频版 / 解析结果图文版 / 解析结果可裁剪视频 / 选择视频画质弹层 / 只下载其中一段弹窗 / 解析结果轮廓 / 下载任务 / 解析历史 / 媒体查看器 / 自定义动画 / 特殊位置动画 / 拼装编辑页 / 主题色面板 / 轻提示原子组件），在 `test/golden/goldens/`
+- 当前：26 张（书签 / 设置 / 工具 / 首页 / 首页编辑态 / 侧边栏（含错峰折叠）/ 占位页 / 解析 / 解析结果视频版 / 解析结果图文版 / 解析结果可裁剪视频 / 选择视频画质弹层 / 只下载其中一段弹窗 / 解析结果轮廓 / 下载任务 / 解析历史 / 媒体查看器 / 视频播放器（竖屏）/ 视频播放器（横屏）/ 本地视频库 / 自定义动画 / 特殊位置动画 / 拼装编辑页 / 主题色面板 / 轻提示原子组件），在 `test/golden/goldens/`
 - 4 套内置主题已落地；golden 只跑像素（深）页面；浅色 / 深色依赖系统字体，用真机检查，不做 golden
 - 字体必须用 `FontLoader` 显式加载，否则图标和点阵字都会退化成方框
 - 本机没有 GPU，headless Chromium 跑 Flutter Web 会丢 WebGL 上下文并回退 CPU 渲染，只用于 Playwright 功能冒烟，不用于像素对比；视觉基线一律走 golden
-- 页面 golden 固定 `390×844`；主题色面板用 `390×2400` 展示全部分级行；`devicePixelRatio: 1`，固定字体加载完成后再截；统一包在 `MotionScope(reduceMotion: true)` 下只拍静态帧，不锁动画中间帧
+- 页面 golden 固定 `390×844`（视频播放器横屏用 `844×390`）；主题色面板用 `390×2400` 展示全部分级行；`devicePixelRatio: 1`，固定字体加载完成后再截；统一包在 `MotionScope(reduceMotion: true)` 下只拍静态帧，不锁动画中间帧
 - 对比阈值：像素差异 ≤ 0.1% 视为抗锯齿噪声
 - 更新流程：`flutter test --update-goldens` → **人工看图** → 提交
 
@@ -72,10 +72,15 @@
 - 账号：登录、书签 push / pull、冲突方向、Cookie 上传 / 拉取 / 清理、退出不删本机数据；Web Cookie 会话测试覆盖登录不落盘 Token、重启从 `restoreSession` 恢复、登录态与 Cookie 同步能力分离
 - Web 能力与降级：`test/capabilities/parse/direct_plan_test.dart` 覆盖 `/api/direct` 结果映射（视频 / 图文 / 实况、`fetchUrl` / `url` / 原因 / 提示 / 封面字段）、请求参数、错误体 / 非法响应 / 网络错误 / 超时 / 取消；`test/widgets/media_page_test.dart` 覆盖浏览器模式隐藏下载任务入口并直接保存或打开资源；`test/widgets/media_result_card_test.dart` 覆盖「将打开链接」提示与保存中禁用；`test/widgets/media_settings_copy_test.dart` 覆盖不支持安全存储时隐藏 Cookie / 第三方录入；`settings_page_test.dart` 覆盖 Web 隐藏后台并发与下载目录设置；`test/capabilities/pwa_shell_test.dart` 锁定 `web/sw.js` 首次安装预缓存 `main.dart.js` / CanvasKit / 字体等离线关键资源，以及自定义 `flutter_bootstrap.js` 不注册 Flutter 默认 SW。另用 Playwright MCP headless Chromium + 本地 stub 服务做过运行时冒烟：首次打开后离线重载可启动应用壳、OPFS 持久化、禁用 OPFS 后 IndexedDB 回退、禁用 OPFS + IndexedDB 后内存回退、同源 `/api/direct`（登录 Cookie）、1 KB Blob 保存、70 MB 新标签打开、HttpOnly `chengyu_sid` 登录与重载恢复；Android Chrome / iOS Safari 真机与真实平台链接仍待上线前实测
 - `media_format` 单测覆盖一行式下载项、图文音频项、封面复用图片尺寸 / 大小、默认勾选视频与图片（音频下载项默认不勾选但默认指向最佳格式）、默认视频档位（设置上限、同分辨率编码优先、全部高于上限选最低档）、Web 抽轨音频不可选、同批输出重名追加序号与同名文件夹阈值；`test/widgets/media_result_card_test.dart` 覆盖封面点按放大预览并从弹窗下载、图文图片长按放大预览且不切换勾选、顶部无全选但保留图片整组全选 / 单图勾选、选择器列表 / 回调且只改类型不改勾选、视频与音频下载项独立勾选、剪刀按钮顺序 / 禁用 / 隐藏与「下载」文案；`test/widgets/media_page_test.dart` 校验设置默认画质只决定初始视频档位、卡片改选只改类型并记住未勾选格式、视频与音频下载项独立勾选、取消全部下载项后下载按钮禁用，以及解析后自动下载验证
-- 下载历史回放与任务卡：`test/widgets/media_viewer_page_test.dart` 校验单类型视频播放 / 暂停、拖动进度、同类型多视频「上一项 / 下一项」切换并释放旧控制器、独立音频播放、文件缺失错误与重试、切后台暂停、多图左右滑动同步页码、图片缺失占位、查看器不出现跨类型 `PixelChoiceChip`、点击已完成且有位置的历史行打开查看器而旧记录 / 失败记录不可点；`test/widgets/tasks_page_test.dart` 校验任务卡共享解析结果头部、统计为不带边框 / 底色的 L5 小字、`图片` / `音频` / `视频` 类型按钮只按已下载类型显示（顺序 图片 / 音频 / 视频）且按钮组贴卡片右边缘、点击类型按钮只把该类型成品传给查看器、卡片空白区域打开默认类型、12 张图片计入 12 个文件、文件夹任务按实际成品数显示、旧记录与失败 / 取消记录无类型按钮、进行中 / 已暂停卡片保留进度与暂停 / 继续 / 取消；`test/golden/pages_golden_test.dart` 覆盖「媒体查看器」与更新后的「下载任务页」golden；`test/capabilities/native_channel_contract_test.dart` 覆盖 `saveToDownloadsDetailed`、`saveFolderToDownloadsDetailed`、`readMediaBytes` 及 `PlaybackEngine.loadImage`；`test/media/app_files_download_test.dart` 覆盖直写真实路径、同名文件实际文件名、MediaStore content URI、文件夹去重名与逐文件 URI
+- 公共视频播放器、本地视频库与任务卡：
+  - `test/widgets/video_player_page_test.dart` 校验打开自动播放、播放中 3 秒自动隐藏 / 点击显隐、暂停保持控件、进度条拖动、双击左右 ±10 秒、锁定与解锁、倍速面板、长按临时 2x、画面比例面板、左右滑调进度、左右半屏上下滑调亮度 / 音量、续播提示、播完自动下一项、更多面板文件信息 / 屏幕方向 / 播放队列与队列切换、文件缺失重试与切后台暂停。
+  - `test/widgets/video_library_page_test.dart` 校验权限拒绝提示与授权后加载、2 列网格缩略图与时长、搜索 / 排序 / 刷新、长按文件信息、点击视频把当前列表作为队列传给 `VideoPlayerPage` 并在返回后重新扫描、不支持平台空态。
+  - `test/media/video_progress_store_test.dart` 校验播放位置按来源 key 持久化到 `video-progress.json`、重开读取、清除，以及损坏 JSON / 缺字段条目容错。
+  - `test/widgets/media_viewer_page_test.dart` 校验独立音频播放、缺失重试与切后台暂停、多图左右滑动同步页码、图片缺失占位、历史点击视频跳转公共播放器而旧记录 / 失败记录不可点；`test/widgets/tasks_page_test.dart` 校验任务卡共享解析结果头部、统计为不带边框 / 底色的 L5 小字、`图片` / `音频` / `视频` 类型按钮只按已下载类型显示（顺序 图片 / 音频 / 视频）且按钮组贴卡片右边缘、点击类型按钮只把该类型成品传给查看器（视频进 `VideoPlayerPage`，音频 / 图片进 `MediaViewerPage`）、卡片空白区域打开默认类型、12 张图片计入 12 个文件、文件夹任务按实际成品数显示、旧记录与失败 / 取消记录无类型按钮、进行中 / 已暂停卡片保留进度与暂停 / 继续 / 取消。
+  - `test/capabilities/native_channel_contract_test.dart` 覆盖 `chengyu/player_system`（亮度 / 音量）与 `chengyu/video_library`（权限 / 扫描 / 缩略图）以及原有 files / notify / vault / ffmpeg 通道；`test/golden/pages_golden_test.dart` 覆盖媒体查看器、视频播放器竖屏 / 横屏、本地视频库、首页新模块与下载任务页 golden；`test/media/app_files_download_test.dart` 覆盖直写真实路径、同名文件实际文件名、MediaStore content URI、文件夹去重名与逐文件 URI
 - `PixelButton` 单测覆盖禁用态（无回调时变暗）
 - `CoverProbe` 单测用合成文件头覆盖 PNG / JPEG / GIF / WebP 宽高解析；同名文件夹的直写移动、重名加序号与原生回退有单测覆盖；`createZip` 作为通用归档工具保留单测
-- 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `chengyu/files`（含 `pickFiles` / `takeSharedFiles` 返回结构与 `TOO_MANY_FILES` 映射）/ `chengyu/notify` / `chengyu/app`（`moveToBackground`）/ `chengyu/vault` / `chengyu/ffmpeg` 的方法名、参数键与错误映射，对应 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移
+- 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `chengyu/files`（含 `pickFiles` / `takeSharedFiles` 返回结构与 `TOO_MANY_FILES` 映射）/ `chengyu/notify` / `chengyu/app`（`moveToBackground`）/ `chengyu/vault` / `chengyu/ffmpeg` / `chengyu/player_system` / `chengyu/video_library` 的方法名、参数键与错误映射，对应 Kotlin 各通道的 `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移
 - Android 原生纯逻辑：`android/app/src/test/kotlin/.../storage/PathPolicyTest.kt` 覆盖相对目录规范化与 `..` 拒绝、`.tbx-` 公共任务目录判定、允许路径策略、SAF authority + tree documentId 解析（不依赖 Android `Uri`）、MIME 映射；`MainActivity` 只做生命周期与回调转发，通道与策略拆在 `channels/`、`storage/`
 - 单测只用固定 HTML / JSON 样本
 - 解析器：`test/capabilities/parse/` 覆盖共享的模板 / 命名 / 计划映射 / 画质 / 编码 / 封面 / 直链探测 / 第三方回退（含超长标题按扩展名与封面后缀预留预算、保留图片序号不重名、自定义模板缺少序号时自动去重、视频 / 抽轨音频后缀保留），`DartParseEngine` 固定样本与错误码，抖音 / 快手 / B 站 / 百度 / 微博 URL、分享页 / 状态接口 / 组件接口、实况签名、buvid 412 重试、五平台完整解析链路与全部档位 / 音轨：抖音 1080 / 720 / 540 三档、快手 manifest 全部 representation、B 站渐进式 720 / 480 / 360 与 DASH `qn=120` 全部视频 / 音频（含 E-AC-3 / FLAC 音轨，`timelength × bandwidth` 体积）、百度全部清晰度 + `play_url` 与竖屏分辨率 / 动态与资讯图文无水印原图 / 直链探测、微博按分辨率去重全列视频与抽轨 / 图文最大原图 / Referer 请求头 / 短链展开，以及 MediaPlan 宽高 / codec / bitrate 映射

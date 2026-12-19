@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/files/app_files.dart';
@@ -8,7 +8,7 @@ import '../../capabilities/playback/playback.dart';
 import '../../ui/ui.dart';
 import 'playable.dart';
 
-/// 下载历史里单个任务成品的查看器：图片翻页、视频播放、音频播放。
+/// 下载历史里音频 / 图片成品的查看器；视频成品由公共 `VideoPlayerPage` 负责。
 class MediaViewerPage extends StatefulWidget {
   const MediaViewerPage({
     super.key,
@@ -36,7 +36,6 @@ class _MediaViewerPageState extends State<MediaViewerPage>
   int _index = 0;
   int _loadToken = 0;
   bool _loading = false;
-  bool _fullscreen = false;
   double? _dragValue;
   String? _error;
 
@@ -45,7 +44,7 @@ class _MediaViewerPageState extends State<MediaViewerPage>
       if (widget.items[index].kind == MediaPlayableKind.image) index,
   ];
 
-  /// 同一类型有多个视频 / 音频时显示上一个 / 下一个；图片交给 PageView 翻页。
+  /// 同一类型有多个音频时显示上一个 / 下一个；图片交给 PageView 翻页。
   bool get _showPager {
     if (widget.items.length < 2) return false;
     final kind = widget.items.first.kind;
@@ -80,9 +79,6 @@ class _MediaViewerPageState extends State<MediaViewerPage>
     final pageController = _imagePageController;
     _imagePageController = null;
     pageController?.dispose();
-    if (_fullscreen) {
-      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
-    }
     super.dispose();
   }
 
@@ -129,10 +125,6 @@ class _MediaViewerPageState extends State<MediaViewerPage>
       }
     }
 
-    if (_fullscreen && item.kind != MediaPlayableKind.video) {
-      _fullscreen = false;
-      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
-    }
     apply(() {
       _index = index;
       _loading = !isImage;
@@ -173,10 +165,7 @@ class _MediaViewerPageState extends State<MediaViewerPage>
     }
 
     try {
-      final MediaPlaybackController controller =
-          item.kind == MediaPlayableKind.video
-          ? await _engine.openVideo(item.location)
-          : await _engine.openAudio(item.location);
+      final controller = await _engine.openAudio(item.location);
       if (!mounted || token != _loadToken) {
         unawaited(controller.close());
         return;
@@ -243,27 +232,6 @@ class _MediaViewerPageState extends State<MediaViewerPage>
     if (mounted) setState(() => _dragValue = null);
   }
 
-  Future<void> _setFullscreen(bool value) async {
-    if (!mounted) return;
-    setState(() => _fullscreen = value);
-    try {
-      await SystemChrome.setEnabledSystemUIMode(
-        value ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
-      );
-    } catch (_) {
-      // 系统不支持沉浸式时保持当前系统栏
-    }
-  }
-
-  ThemeIcon _itemIcon(MediaPlayableKind kind) {
-    final icons = context.tokens.icons;
-    return switch (kind) {
-      MediaPlayableKind.video => icons.movie,
-      MediaPlayableKind.audio => icons.music,
-      MediaPlayableKind.image => icons.image,
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -271,14 +239,13 @@ class _MediaViewerPageState extends State<MediaViewerPage>
     final item = items.isEmpty ? null : items[_index];
     return PixelPage(
       child: Padding(
-        padding: _fullscreen ? EdgeInsets.zero : t.metrics.pagePadding,
+        padding: t.metrics.pagePadding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!_fullscreen)
-              PixelPageHeader(title: widget.title, showBack: true),
-            if (!_fullscreen) SizedBox(height: t.metrics.md),
-            if (!_fullscreen && _showPager) ...[
+            PixelPageHeader(title: widget.title, showBack: true),
+            SizedBox(height: t.metrics.md),
+            if (_showPager) ...[
               _buildItemPager(context),
               SizedBox(height: t.metrics.md),
             ],
@@ -323,6 +290,9 @@ class _MediaViewerPageState extends State<MediaViewerPage>
   Widget _buildContent(BuildContext context, MediaPlayable item) {
     if (item.kind == MediaPlayableKind.image) {
       return _buildImageGallery(context);
+    }
+    if (item.kind == MediaPlayableKind.video) {
+      return _buildMessage(context, '请使用视频播放器打开。');
     }
     return _buildPlayer(context, item);
   }
@@ -416,7 +386,7 @@ class _MediaViewerPageState extends State<MediaViewerPage>
     if (_loading) {
       return Center(
         child: PixelIcon(
-          _itemIcon(item.kind),
+          t.icons.music,
           size: t.metrics.icon,
           color: t.colors.icon,
         ),
@@ -427,35 +397,6 @@ class _MediaViewerPageState extends State<MediaViewerPage>
       return _buildMessage(context, _error ?? '文件已不存在或无法打开', retry: true);
     }
     final controls = _buildControls(context, controller);
-    if (item.kind == MediaPlayableKind.video) {
-      return Column(
-        children: [
-          Expanded(
-            child: Center(
-              child: AspectRatio(
-                aspectRatio: controller.aspectRatio ?? 1,
-                child: Container(
-                  clipBehavior: t.metrics.radiusThumb > 0
-                      ? Clip.antiAlias
-                      : Clip.none,
-                  decoration: BoxDecoration(
-                    color: t.colors.sunk,
-                    borderRadius: t.metrics.thumbRadius,
-                    border: Border.all(
-                      color: t.colors.frame,
-                      width: t.metrics.border,
-                    ),
-                  ),
-                  child: controller.buildVideoView(context),
-                ),
-              ),
-            ),
-          ),
-          SizedBox(height: t.metrics.md),
-          controls,
-        ],
-      );
-    }
     return Column(
       children: [
         Expanded(
@@ -520,12 +461,6 @@ class _MediaViewerPageState extends State<MediaViewerPage>
                 style: t.type.caption,
               ),
             ),
-            if (widget.items[_index].kind == MediaPlayableKind.video)
-              PixelIconButton(
-                icon: _fullscreen ? t.icons.fullscreenExit : t.icons.fullscreen,
-                label: _fullscreen ? '退出全屏' : '全屏',
-                onTap: () => unawaited(_setFullscreen(!_fullscreen)),
-              ),
           ],
         ),
         SizedBox(height: t.metrics.xs),

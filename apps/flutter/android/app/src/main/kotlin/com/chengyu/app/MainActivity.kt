@@ -6,7 +6,9 @@ import com.chengyu.app.channels.AppChannel
 import com.chengyu.app.channels.FfmpegChannel
 import com.chengyu.app.channels.FilesChannel
 import com.chengyu.app.channels.NotifyChannel
+import com.chengyu.app.channels.PlayerSystemChannel
 import com.chengyu.app.channels.VaultChannel
+import com.chengyu.app.channels.VideoLibraryChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
@@ -20,6 +22,8 @@ class MainActivity : FlutterActivity() {
     private var vaultChannel: VaultChannel? = null
     private var ffmpegChannel: FfmpegChannel? = null
     private var appChannel: AppChannel? = null
+    private var videoLibraryChannel: VideoLibraryChannel? = null
+    private var playerSystemChannel: PlayerSystemChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,6 +38,8 @@ class MainActivity : FlutterActivity() {
         vaultChannel = VaultChannel(this).also { it.register(messenger) }
         ffmpegChannel = FfmpegChannel(this).also { it.register(messenger) }
         appChannel = AppChannel(this).also { it.register(messenger) }
+        videoLibraryChannel = VideoLibraryChannel(this).also { it.register(messenger) }
+        playerSystemChannel = PlayerSystemChannel(this).also { it.register(messenger) }
         filesChannel?.acceptShareIntent(intent)
     }
 
@@ -54,6 +60,7 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (videoLibraryChannel?.onRequestPermissionsResult(requestCode) == true) return
         filesChannel?.onRequestPermissionsResult(requestCode, grantResults)
     }
 
@@ -63,11 +70,15 @@ class MainActivity : FlutterActivity() {
         vaultChannel?.dispose()
         ffmpegChannel?.dispose()
         appChannel?.dispose()
+        videoLibraryChannel?.dispose()
+        playerSystemChannel?.dispose()
         filesChannel = null
         notifyChannel = null
         vaultChannel = null
         ffmpegChannel = null
         appChannel = null
+        videoLibraryChannel = null
+        playerSystemChannel = null
         super.onDestroy()
     }
 }

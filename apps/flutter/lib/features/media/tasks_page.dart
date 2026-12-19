@@ -3,8 +3,12 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/playback/playback.dart';
+import '../../capabilities/player_system/player_system.dart';
 import '../../core/media/clip.dart';
 import '../../ui/ui.dart';
+import '../player/video_player_models.dart';
+import '../player/video_player_page.dart';
+import '../player/video_progress_store.dart';
 import 'media_format.dart';
 import 'media_summary_header.dart';
 import 'media_viewer_page.dart';
@@ -13,12 +17,24 @@ import 'task.dart';
 
 /// 下载任务页：正在下载 / 已暂停 / 已完成。
 class TasksPage extends StatefulWidget {
-  const TasksPage({super.key, required this.store, this.playback});
+  const TasksPage({
+    super.key,
+    required this.store,
+    this.playback,
+    this.playerSystem,
+    this.progressStore,
+  });
 
   final MediaTaskStore store;
 
   /// 可注入播放能力（测试）；为空时使用当前平台的默认实现。
   final PlaybackEngine? playback;
+
+  /// 可注入播放器系统能力（亮度 / 音量手势）。
+  final PlayerSystem? playerSystem;
+
+  /// 可注入播放位置存储（下载历史与视频库共用同一 key）。
+  final VideoProgressStore? progressStore;
 
   @override
   State<TasksPage> createState() => _TasksPageState();
@@ -201,13 +217,35 @@ class _TasksPageState extends State<TasksPage> {
         if (item.kind == selectedKind) item,
     ];
     if (items.isEmpty) return;
-    Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) => MediaViewerPage(
-          title: entry.title.isEmpty ? '未命名' : entry.title,
-          items: items,
-          engine: widget.playback,
+    if (selectedKind == MediaPlayableKind.video) {
+      final playItems = [
+        for (final item in items)
+          VideoPlayerItem(title: item.name, location: item.location),
+      ];
+      unawaited(
+        Navigator.of(context).push(
+          pixelRoute<void>(
+            context,
+            (_) => VideoPlayerPage(
+              items: playItems,
+              engine: widget.playback,
+              system: widget.playerSystem,
+              progressStore: widget.progressStore,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    unawaited(
+      Navigator.of(context).push(
+        pixelRoute<void>(
+          context,
+          (_) => MediaViewerPage(
+            title: entry.title.isEmpty ? '未命名' : entry.title,
+            items: items,
+            engine: widget.playback,
+          ),
         ),
       ),
     );

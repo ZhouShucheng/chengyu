@@ -948,3 +948,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：更新 `tasks_page_test.dart` 与 `media_viewer_page_test.dart`，覆盖统计纯文本 / 字号、类型过滤、无跨类型选项、同类型多视频切换与多图翻页；更新 `tasks.png` / `media_viewer.png` golden，并同步架构、测试、兼容性、计划与 AGENTS 文档。
 
 **后果**：底部统计回到辅助信息层级，不再与右侧按钮争夺视觉重量；类型按钮的语义变成“只看这一类”，查看器不再出现混合类型切换。同类型多视频 / 音频仍可逐项切换，多图仍可滑动，不新增依赖或存储字段。
+
+## ADR-0063 公共沉浸式视频播放器与独立本地视频库
+
+**背景**：用户对下载历史里原有视频查看器（普通页面标题栏 + 视频卡片框 + 常驻控制栏）的 UI 和功能不满意，希望按主流本地视频播放器的体验重做：沉浸式画面、自动隐藏浮层、手势、倍速、锁屏、画面比例、方向自适应、队列与续播；同时希望做一个独立的本地视频库，播放器抽成公共组件，不再与下载历史耦合。
+
+**决定**：
+
+- **公共播放器**：新增 `features/player/`，`VideoPlayerPage` 只接收通用 `VideoPlayerItem` 列表与 `PlaybackEngine` / `PlayerSystem` / `VideoProgressStore`，不依赖任务、下载历史或视频库模型。下载历史视频和本地视频库都通过它播放；`MediaViewerPage` 仅保留音频 / 图片查看。
+- **播放器体验**：`PixelMediaStage` 全屏舞台 + 默认深色半透明 `AppPlayerTokens` 浮层；顶部返回 / 标题 / 更多，中央播放暂停与队列上一项 / 下一项，底部进度条 / 时间 / 倍速 / 画面比例 / 锁定；更多面板放文件信息、屏幕方向（自动 / 竖屏 / 横屏）与播放队列。播放中 3 秒自动隐藏，暂停 / 手势 / 面板保持显示；锁定只保留解锁入口。手势支持单击显隐、双击左右 ±10 秒、左右滑动调进度、左半屏上下亮度、右半屏上下音量、长按临时 2x；倍速 `0.5x–2.0x`；画面比例适应屏幕 / 填充裁剪 / 原始比例 / 16:9 / 4:3；打开自动播放，续播提示 `已从 mm:ss 继续`（接近结尾 / 已播完从头），播完自动下一项。
+- **本地视频库**：新增 `features/video_library/` 与 `capabilities/video_library/`，Android 通过 MediaStore 读取系统视频（Android 13+ `READ_MEDIA_VIDEO`，Android 10–12 `READ_EXTERNAL_STORAGE`，Android 14+ 兼容部分授权），只读、不删除 / 不重命名；2 列缩略图网格 + 搜索 + 时间 / 名称 / 时长 / 大小排序 + 刷新 / 下拉刷新 + 文件信息。首页新增「本地视频」模块与默认磁贴，点击时把当前筛选排序列表作为播放器队列。Web / 不支持平台隐藏模块与磁贴。
+- **能力层**：`MediaPlaybackController` 增加倍速、音量、缓冲与完成状态；新增 `capabilities/player_system`（`chengyu/player_system` 窗口亮度与系统媒体音量）与 `capabilities/video_library`（`chengyu/video_library` 权限 / 扫描 / 缩略图）；`VideoLibraryChannel`、`PlayerSystemChannel` 在 `MainActivity` 注册并转发权限回调；Android Manifest 新增视频读取权限。不新增第三方依赖。
+- **数据与主题**：播放位置存 `<support>/video-progress.json`（来源 key → 位置 / 时长），下载历史与视频库按同一位置 key 共享续播；新增 `ThemeTokens.player`（`AppPlayerTokens`），默认深色半透明，主题包可通过 `colors` 的 `player*` 额外键覆盖，`playerPlayed` 缺省跟随强调色；新增锁 / 解锁 / 倍速 / 画面比例 / 旋转 / 音量 / 亮度 / 回退 10 秒 / 前进 10 秒图标，全部走 `ThemeTokens.icons`。
+- **测试与文档**：新增 `video_player_page_test.dart`、`video_library_page_test.dart`、`video_progress_store_test.dart` 与通道契约测试；更新任务卡 / 历史入口、首页、媒体查看器测试与 golden（新增竖屏 / 横屏播放器与本地视频库，更新首页 / 媒体查看器）；更新架构、能力矩阵、主题、测试、兼容性、计划、AGENTS 与 ADR 文档。
+
+**后果**：视频播放器与下载历史解耦，后续视频来源只需传入通用视频列表即可复用；播放器具备主流本地播放器的核心体验，但字幕、音轨、画中画、后台音频与进度条缩略图预览仍留待二期。本地视频库首版只支持 Android 系统媒体库，iOS 到 Phase 6 接同一接口，Web 不提供入口。

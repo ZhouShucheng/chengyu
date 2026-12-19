@@ -111,6 +111,15 @@ class _VideoPlaybackController extends MediaPlaybackController {
   double? get aspectRatio => _inner.value.aspectRatio;
 
   @override
+  double get speed => _inner.value.playbackSpeed;
+
+  @override
+  bool get buffering => _inner.value.isBuffering;
+
+  @override
+  bool get completed => _inner.value.isCompleted;
+
+  @override
   Widget buildVideoView(BuildContext context) => VideoPlayer(_inner);
 
   @override
@@ -127,6 +136,13 @@ class _VideoPlaybackController extends MediaPlaybackController {
 
   @override
   Future<void> seek(Duration position) => _inner.seekTo(position);
+
+  @override
+  Future<void> setSpeed(double speed) => _inner.setPlaybackSpeed(speed);
+
+  @override
+  Future<void> setVolume(double volume) =>
+      _inner.setVolume(volume.clamp(0.0, 1.0).toDouble());
 
   @override
   Future<void> close() async {

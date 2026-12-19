@@ -8,9 +8,12 @@ import '../../capabilities/download/download_types.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/notify/notify.dart';
 import '../../capabilities/parse/parse_engine.dart';
+import '../../capabilities/playback/playback.dart';
+import '../../capabilities/player_system/player_system.dart';
 import '../../capabilities/vault/vault.dart';
 import '../../core/media/plan.dart';
 import '../../ui/ui.dart';
+import '../player/video_progress_store.dart';
 import 'history_storage.dart';
 import 'media_clip_dialog.dart';
 import 'media_format.dart';
@@ -31,6 +34,9 @@ class MediaPage extends StatefulWidget {
     this.settings,
     this.engine,
     this.browserDownloader,
+    this.playback,
+    this.playerSystem,
+    this.progressStore,
   });
 
   /// 由 AppShell 注入，设置页与解析页共享同一份解析设置。
@@ -41,6 +47,11 @@ class MediaPage extends StatefulWidget {
 
   /// 可注入浏览器直接下载能力（Web / 测试）；原生平台默认无操作。
   final BrowserDownloader? browserDownloader;
+
+  /// 视频播放公共能力；由 AppShell 注入后与本地视频库共享。
+  final PlaybackEngine? playback;
+  final PlayerSystem? playerSystem;
+  final VideoProgressStore? progressStore;
 
   @override
   State<MediaPage> createState() => _MediaPageState();
@@ -431,8 +442,17 @@ class _MediaPageState extends State<MediaPage> {
   }
 
   void _openTasks() {
-    Navigator.of(context)
-        .push(pixelRoute<void>(context, (_) => TasksPage(store: _tasks)));
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => TasksPage(
+          store: _tasks,
+          playback: widget.playback,
+          playerSystem: widget.playerSystem,
+          progressStore: widget.progressStore,
+        ),
+      ),
+    );
   }
 
   Future<void> _openHistory() async {

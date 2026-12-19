@@ -38,6 +38,7 @@ class ThemeTokens {
     required this.patterns,
     required this.motion,
     required this.icons,
+    required this.player,
     required this.homeShapes,
     this.backgroundMotion,
   });
@@ -46,6 +47,9 @@ class ThemeTokens {
   final AppType type;
   final AppMetrics metrics;
   final AppPatterns patterns;
+
+  /// 沉浸式视频播放器浮层与视频库卡片的专属视觉 token。
+  final AppPlayerTokens player;
 
   /// 当前主题允许首页磁贴使用的形状集合。
   final List<HomeTileShape> homeShapes;
@@ -133,6 +137,51 @@ class AppColors {
   Color get onAccent => accent.computeLuminance() > 0.5
       ? const Color(0xFF000000)
       : const Color(0xFFFFFFFF);
+}
+
+/// 播放器专属 token：默认深色半透明浮层，可由主题包的 `colors` 额外键覆盖。
+class AppPlayerTokens {
+  const AppPlayerTokens({
+    required this.background,
+    required this.topScrim,
+    required this.bottomScrim,
+    required this.surface,
+    required this.surfaceAlt,
+    required this.sheet,
+    required this.foreground,
+    required this.muted,
+    required this.track,
+    required this.played,
+    required this.thumb,
+    required this.hudBackground,
+    required this.hudForeground,
+    required this.error,
+  });
+
+  /// 视频舞台背景。
+  final Color background;
+
+  /// 顶部 / 底部渐变遮罩。
+  final Color topScrim;
+  final Color bottomScrim;
+
+  /// 浮层按钮 / 中央按钮 / 面板底色。
+  final Color surface;
+  final Color surfaceAlt;
+  final Color sheet;
+
+  final Color foreground;
+  final Color muted;
+
+  /// 进度条轨道 / 已播放段 / 滑块。
+  final Color track;
+  final Color played;
+  final Color thumb;
+
+  /// 手势 / 续播 HUD。
+  final Color hudBackground;
+  final Color hudForeground;
+  final Color error;
 }
 
 class AppType {
@@ -652,6 +701,22 @@ class _DefaultTheme implements AppTheme {
       toast: Duration(seconds: 3),
     ),
     icons: AppIcons.defaults,
+    player: AppPlayerTokens(
+      background: Color(0xFF000000),
+      topScrim: Color(0xCC000000),
+      bottomScrim: Color(0xE6000000),
+      surface: Color(0xCC0B0B12),
+      surfaceAlt: Color(0xFF20202E),
+      sheet: Color(0xF214141D),
+      foreground: Color(0xFFFFFFFF),
+      muted: Color(0xFFC8C8D8),
+      track: Color(0x55FFFFFF),
+      played: Color(0xFFFFD23F),
+      thumb: Color(0xFFFFFFFF),
+      hudBackground: Color(0xB3000000),
+      hudForeground: Color(0xFFFFFFFF),
+      error: Color(0xFFFF8A8F),
+    ),
     homeShapes: defaultHomeTileShapes,
   );
 }

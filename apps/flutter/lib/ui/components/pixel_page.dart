@@ -30,6 +30,23 @@ class PixelPage extends StatelessWidget {
   }
 }
 
+/// 沉浸式播放器舞台：纯色背景、不套普通页面棋盘格与标题栏。
+class PixelMediaStage extends StatelessWidget {
+  const PixelMediaStage({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Scaffold(
+      backgroundColor: t.player.background,
+      resizeToAvoidBottomInset: false,
+      body: child,
+    );
+  }
+}
+
 /// 带统一页面内边距的滚动列表。
 
 /// 带统一页面内边距的滚动列表。

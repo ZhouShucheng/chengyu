@@ -35,7 +35,18 @@ const Map<String, IconData> themeIconCatalog = {
   'add_link': Icons.add_link,
   'animation': Icons.animation,
   'arrow_back': Icons.arrow_back,
+  'aspect_ratio': Icons.aspect_ratio,
   'auto_awesome': Icons.auto_awesome,
+  'brightness_6': Icons.brightness_6,
+  'forward_10': Icons.forward_10,
+  'lock': Icons.lock,
+  'lock_open': Icons.lock_open,
+  'playlist_play': Icons.playlist_play,
+  'replay_10': Icons.replay_10,
+  'screen_rotation': Icons.screen_rotation,
+  'speed': Icons.speed,
+  'volume_off': Icons.volume_off,
+  'volume_up': Icons.volume_up,
   'bookmark_border': Icons.bookmark_border,
   'bookmarks_outlined': Icons.bookmarks_outlined,
   'brightness_auto_outlined': Icons.brightness_auto_outlined,
@@ -134,7 +145,6 @@ const Map<String, IconData> themeIconCatalog = {
   'info': Icons.info,
   'language': Icons.language,
   'list': Icons.list,
-  'lock': Icons.lock,
   'mail_outline': Icons.mail_outline,
   'menu': Icons.menu,
   'nights_stay': Icons.nights_stay,
@@ -204,7 +214,9 @@ class AppIcons {
   ThemeIcon get addLink => _icon('add_link', Icons.add_link);
   ThemeIcon get animation => _icon('animation', Icons.animation);
   ThemeIcon get arrowBack => _icon('arrow_back', Icons.arrow_back);
+  ThemeIcon get aspectRatio => _icon('aspect_ratio', Icons.aspect_ratio);
   ThemeIcon get autoAwesome => _icon('auto_awesome', Icons.auto_awesome);
+  ThemeIcon get brightness => _icon('brightness_6', Icons.brightness_6);
   ThemeIcon get backup => _icon('backup', Icons.backup);
   ThemeIcon get bookmark => _icon('bookmark_border', Icons.bookmark_border);
   ThemeIcon get bookmarks =>
@@ -251,6 +263,7 @@ class AppIcons {
       _icon('file_upload_outlined', Icons.file_upload_outlined);
   ThemeIcon get folder => _icon('folder_outlined', Icons.folder_outlined);
   ThemeIcon get folderOpen => _icon('folder_open', Icons.folder_open);
+  ThemeIcon get forward10 => _icon('forward_10', Icons.forward_10);
   ThemeIcon get fullscreen => _icon('fullscreen', Icons.fullscreen);
   ThemeIcon get fullscreenExit =>
       _icon('fullscreen_exit', Icons.fullscreen_exit);
@@ -274,6 +287,8 @@ class AppIcons {
   ThemeIcon get lightMode =>
       _icon('light_mode_outlined', Icons.light_mode_outlined);
   ThemeIcon get link => _icon('link', Icons.link);
+  ThemeIcon get lock => _icon('lock', Icons.lock);
+  ThemeIcon get lockOpen => _icon('lock_open', Icons.lock_open);
   ThemeIcon get looks1 => _icon('looks_one_outlined', Icons.looks_one_outlined);
   ThemeIcon get looks2 => _icon('looks_two_outlined', Icons.looks_two_outlined);
   ThemeIcon get looks3 => _icon('looks_3_outlined', Icons.looks_3_outlined);
@@ -287,6 +302,7 @@ class AppIcons {
   ThemeIcon get person => _icon('person_outline', Icons.person_outline);
   ThemeIcon get phone => _icon('phone_outlined', Icons.phone_outlined);
   ThemeIcon get play => _icon('play_arrow', Icons.play_arrow);
+  ThemeIcon get playlist => _icon('playlist_play', Icons.playlist_play);
   ThemeIcon get public => _icon('public', Icons.public);
   ThemeIcon get radioOn =>
       _icon('radio_button_checked', Icons.radio_button_checked);
@@ -294,10 +310,16 @@ class AppIcons {
       _icon('radio_button_unchecked', Icons.radio_button_unchecked);
   ThemeIcon get refresh => _icon('refresh', Icons.refresh);
   ThemeIcon get remove => _icon('remove', Icons.remove);
+  ThemeIcon get replay10 => _icon('replay_10', Icons.replay_10);
   ThemeIcon get schedule => _icon('schedule', Icons.schedule);
+  ThemeIcon get screenRotation =>
+      _icon('screen_rotation', Icons.screen_rotation);
   ThemeIcon get sd => _icon('sd_outlined', Icons.sd_outlined);
   ThemeIcon get search => _icon('search', Icons.search);
   ThemeIcon get shield => _icon('shield', Icons.shield);
   ThemeIcon get sort => _icon('sort_by_alpha', Icons.sort_by_alpha);
+  ThemeIcon get speed => _icon('speed', Icons.speed);
   ThemeIcon get tune => _icon('tune', Icons.tune);
+  ThemeIcon get volumeOff => _icon('volume_off', Icons.volume_off);
+  ThemeIcon get volumeUp => _icon('volume_up', Icons.volume_up);
 }

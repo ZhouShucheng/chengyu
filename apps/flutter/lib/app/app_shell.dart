@@ -4,9 +4,13 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../capabilities/files/app_files.dart';
+import '../capabilities/playback/playback.dart';
+import '../capabilities/player_system/player_system.dart';
 import '../capabilities/sync/sync.dart';
 import '../capabilities/system/system_navigation.dart';
 import '../capabilities/vault/vault.dart';
+import '../capabilities/video_library/video_library.dart';
+import '../features/player/video_progress_store.dart';
 import '../ui/ui.dart';
 import '../features/bookmarks/bookmark_import.dart';
 import '../features/bookmarks/bookmark_store.dart';
@@ -30,6 +34,10 @@ class AppShell extends StatefulWidget {
     this.motionPresets,
     this.files,
     this.systemNavigation,
+    this.videoLibrary,
+    this.playback,
+    this.playerSystem,
+    this.videoProgressStore,
   });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
@@ -47,6 +55,12 @@ class AppShell extends StatefulWidget {
   /// 系统返回 / 回到桌面能力；单独渲染或测试时替换默认原生实现。
   final SystemNavigation? systemNavigation;
 
+  /// 本地视频库、公共播放能力与播放进度；测试可注入。
+  final VideoLibrary? videoLibrary;
+  final PlaybackEngine? playback;
+  final PlayerSystem? playerSystem;
+  final VideoProgressStore? videoProgressStore;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -60,6 +74,10 @@ class _AppShellState extends State<AppShell>
       GlobalKey<BookmarksPageState>();
   late final SystemNavigation _systemNavigation;
   late final AppFiles _files;
+  late final VideoLibrary _videoLibrary;
+  late final PlaybackEngine _playback;
+  late final PlayerSystem _playerSystem;
+  late final VideoProgressStore _videoProgressStore;
   late final MediaSettingsStore _settings;
   late final BookmarkStore _bookmarks;
   late final AccountStore _account;
@@ -90,6 +108,11 @@ class _AppShellState extends State<AppShell>
     WidgetsBinding.instance.addObserver(this);
     _files = widget.files ?? createAppFiles();
     _systemNavigation = widget.systemNavigation ?? createSystemNavigation();
+    _videoLibrary = widget.videoLibrary ?? createVideoLibrary();
+    _playback = widget.playback ?? createPlaybackEngine();
+    _playerSystem = widget.playerSystem ?? createPlayerSystem();
+    _videoProgressStore =
+        widget.videoProgressStore ?? JsonVideoProgressStore(files: _files);
     _ownsTheme = widget.theme == null;
     _theme = widget.theme ?? ThemeController(files: _files);
     if (_ownsTheme) unawaited(_theme.init());
@@ -102,7 +125,13 @@ class _AppShellState extends State<AppShell>
       vault: vault,
     );
     unawaited(_settings.init());
-    _homeCatalog = buildHomeModuleCatalog(settings: _settings);
+    _homeCatalog = buildHomeModuleCatalog(
+      settings: _settings,
+      videoLibrary: _videoLibrary,
+      playback: _playback,
+      playerSystem: _playerSystem,
+      progressStore: _videoProgressStore,
+    );
     _homeLayout = HomeLayoutStore(
       sink: JsonHomeLayoutSink(_files),
       defaults: _homeCatalog.defaultTiles,

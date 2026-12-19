@@ -1,13 +1,19 @@
+import '../capabilities/playback/playback.dart';
+import '../capabilities/player_system/player_system.dart';
+import '../capabilities/video_library/video_library.dart';
 import '../core/home/home_tile.dart';
 import '../features/home/coming_soon_page.dart';
 import '../features/home/home_module.dart';
 import '../features/home/home_overview_page.dart';
 import '../features/media/media_page.dart';
+import '../features/player/video_progress_store.dart';
 import '../features/settings/media_settings.dart';
+import '../features/video_library/video_library_page.dart';
 import '../ui/ui.dart';
 
-/// 首页模块的组合根：顶部顺序为 笔记 / 首页 / 解析 / 音乐 / 记账，
-/// 首页磁贴默认顺序为 解析 / 音乐 / 记账 / 笔记。
+/// 首页模块的组合根：顶部顺序为 笔记 / 首页 / 解析 / 本地视频 / 音乐 / 记账，
+/// 首页磁贴默认顺序为 解析 / 本地视频 / 音乐 / 记账 / 笔记。
+/// 不支持系统媒体库的平台（Web / 桌面）不展示本地视频模块与磁贴。
 class HomeModuleCatalog {
   const HomeModuleCatalog({
     required this.modules,
@@ -22,7 +28,12 @@ class HomeModuleCatalog {
 
 HomeModuleCatalog buildHomeModuleCatalog({
   required MediaSettingsStore settings,
+  required VideoLibrary videoLibrary,
+  required PlaybackEngine playback,
+  required PlayerSystem playerSystem,
+  required VideoProgressStore progressStore,
 }) {
+  final showLocalVideo = videoLibrary.supported;
   final modules = <HomeModule>[
     HomeModule(
       id: 'notes',
@@ -45,8 +56,25 @@ HomeModuleCatalog buildHomeModuleCatalog({
       id: 'parse',
       title: '解析',
       icon: (tokens) => tokens.icons.link,
-      builder: (context, scope) => MediaPage(settings: settings),
+      builder: (context, scope) => MediaPage(
+        settings: settings,
+        playback: playback,
+        playerSystem: playerSystem,
+        progressStore: progressStore,
+      ),
     ),
+    if (showLocalVideo)
+      HomeModule(
+        id: 'local_video',
+        title: '本地视频',
+        icon: (tokens) => tokens.icons.movie,
+        builder: (context, scope) => LocalVideoLibraryPage(
+          library: videoLibrary,
+          playback: playback,
+          playerSystem: playerSystem,
+          progressStore: progressStore,
+        ),
+      ),
     HomeModule(
       id: 'music',
       title: '音乐',
@@ -62,11 +90,12 @@ HomeModuleCatalog buildHomeModuleCatalog({
           ComingSoonPage(title: '记账', icon: context.tokens.icons.ledger),
     ),
   ];
-  const defaultTiles = <HomeTile>[
-    HomeTile(id: 'parse', size: HomeTileSize.wide),
-    HomeTile(id: 'music'),
-    HomeTile(id: 'ledger', shape: HomeTileShape.cut),
-    HomeTile(id: 'notes', size: HomeTileSize.wide),
+  final defaultTiles = <HomeTile>[
+    const HomeTile(id: 'parse', size: HomeTileSize.wide),
+    if (showLocalVideo) const HomeTile(id: 'local_video'),
+    const HomeTile(id: 'music'),
+    const HomeTile(id: 'ledger', shape: HomeTileShape.cut),
+    const HomeTile(id: 'notes', size: HomeTileSize.wide),
   ];
   return HomeModuleCatalog(
     modules: List.unmodifiable(modules),

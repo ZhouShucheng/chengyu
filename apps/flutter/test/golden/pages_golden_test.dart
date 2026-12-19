@@ -4,8 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/app/app_shell.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
+import 'package:chengyu_app/capabilities/player_system/player_system.dart';
+import 'package:chengyu_app/capabilities/video_library/video_library.dart';
 import 'package:chengyu_app/features/media/media_viewer_page.dart';
 import 'package:chengyu_app/features/media/playable.dart';
+import 'package:chengyu_app/features/player/video_player_models.dart';
+import 'package:chengyu_app/features/player/video_player_page.dart';
+import 'package:chengyu_app/features/player/video_progress_store.dart';
+import 'package:chengyu_app/features/video_library/video_library_page.dart';
 import 'package:chengyu_app/features/themes/motion_preset_controller.dart';
 import 'package:chengyu_app/features/themes/motion_clip_editor_page.dart';
 import 'package:chengyu_app/features/themes/motion_clip_page.dart';
@@ -37,8 +43,12 @@ void main() {
     await Future.wait([pixel.load(), icons.load()]);
   });
 
-  Future<void> renderPage(WidgetTester tester, Widget page) async {
-    tester.view.physicalSize = const Size(390, 844);
+  Future<void> renderPage(
+    WidgetTester tester,
+    Widget page, {
+    Size size = const Size(390, 844),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -83,7 +93,11 @@ void main() {
               scaffoldBackgroundColor: tokens.colors.page,
               splashFactory: NoSplash.splashFactory,
             ),
-            home: AppShell(initialIndex: tab),
+            home: AppShell(
+              initialIndex: tab,
+              videoLibrary: const _GoldenVideoLibrary(),
+              videoProgressStore: MemoryVideoProgressStore(),
+            ),
           ),
         ),
       ),
@@ -460,9 +474,9 @@ void main() {
         engine: engine,
         items: const [
           MediaPlayable(
-            kind: MediaPlayableKind.video,
-            name: '示例视频.mp4',
-            location: DownloadLocation.file('/tmp/示例视频.mp4'),
+            kind: MediaPlayableKind.audio,
+            name: '示例音频.m4a',
+            location: DownloadLocation.file('/tmp/示例音频.m4a'),
           ),
         ],
       ),
@@ -471,6 +485,72 @@ void main() {
     await expectLater(
       find.byType(MediaViewerPage),
       matchesGoldenFile('goldens/media_viewer.png'),
+    );
+  });
+
+  testWidgets('视频播放器（竖屏）', (tester) async {
+    await renderPage(
+      tester,
+      VideoPlayerPage(
+        engine: _GoldenPlaybackEngine(),
+        progressStore: MemoryVideoProgressStore(),
+        items: const [
+          VideoPlayerItem(
+            title: '示例视频一',
+            location: DownloadLocation.file('/tmp/示例视频一.mp4'),
+          ),
+          VideoPlayerItem(
+            title: '示例视频二',
+            location: DownloadLocation.file('/tmp/示例视频二.mp4'),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(VideoPlayerPage),
+      matchesGoldenFile('goldens/video_player_portrait.png'),
+    );
+  });
+
+  testWidgets('视频播放器（横屏）', (tester) async {
+    await renderPage(
+      tester,
+      VideoPlayerPage(
+        engine: _GoldenPlaybackEngine(),
+        progressStore: MemoryVideoProgressStore(),
+        items: const [
+          VideoPlayerItem(
+            title: '示例视频一',
+            location: DownloadLocation.file('/tmp/示例视频一.mp4'),
+          ),
+        ],
+      ),
+      size: const Size(844, 390),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(VideoPlayerPage),
+      matchesGoldenFile('goldens/video_player_landscape.png'),
+    );
+  });
+
+  testWidgets('本地视频库', (tester) async {
+    await renderPage(
+      tester,
+      Scaffold(
+        body: LocalVideoLibraryPage(
+          library: const _GoldenVideoLibrary(),
+          playback: _GoldenPlaybackEngine(),
+          playerSystem: const _GoldenPlayerSystem(),
+          progressStore: MemoryVideoProgressStore(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(LocalVideoLibraryPage),
+      matchesGoldenFile('goldens/video_library.png'),
     );
   });
 
@@ -806,6 +886,87 @@ const _imagesPlan = MediaPlan(
     ),
   ],
 );
+
+class _GoldenVideoLibrary implements VideoLibrary {
+  const _GoldenVideoLibrary();
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<VideoLibraryPermission> permissionStatus() async =>
+      VideoLibraryPermission.granted;
+
+  @override
+  Future<VideoLibraryPermission> requestPermission() async =>
+      VideoLibraryPermission.granted;
+
+  @override
+  Future<void> openSettings() async {}
+
+  @override
+  Future<List<LocalVideoItem>> listVideos() async => [
+    LocalVideoItem(
+      id: '1',
+      uri: 'content://media/external/video/media/1',
+      name: '海边旅行.mp4',
+      duration: const Duration(minutes: 2, seconds: 5),
+      sizeBytes: 12 * 1024 * 1024,
+      width: 1920,
+      height: 1080,
+      modifiedAt: DateTime(2026, 12, 18, 10),
+      folder: 'Download/chengyu/',
+    ),
+    LocalVideoItem(
+      id: '2',
+      uri: 'content://media/external/video/media/2',
+      name: '周末记录.mp4',
+      duration: const Duration(seconds: 48),
+      sizeBytes: 3 * 1024 * 1024,
+      width: 1080,
+      height: 1920,
+      modifiedAt: DateTime(2026, 12, 17, 20),
+      folder: 'Download/chengyu/',
+    ),
+    LocalVideoItem(
+      id: '3',
+      uri: 'content://media/external/video/media/3',
+      name: '演示片段.mp4',
+      duration: const Duration(seconds: 15),
+      sizeBytes: 900 * 1024,
+      width: 1280,
+      height: 720,
+      modifiedAt: DateTime(2026, 12, 16, 9),
+      folder: 'Movies/',
+    ),
+  ];
+
+  @override
+  Future<Uint8List?> loadThumbnail(
+    String uri, {
+    int width = 320,
+    int height = 320,
+  }) async => null;
+}
+
+class _GoldenPlayerSystem implements PlayerSystem {
+  const _GoldenPlayerSystem();
+
+  @override
+  Future<double> getBrightness() async => 0.5;
+
+  @override
+  Future<void> setBrightness(double value) async {}
+
+  @override
+  Future<void> resetBrightness() async {}
+
+  @override
+  Future<double> getVolume() async => 0.5;
+
+  @override
+  Future<void> setVolume(double value) async {}
+}
 
 class _GoldenPlaybackEngine implements PlaybackEngine {
   @override

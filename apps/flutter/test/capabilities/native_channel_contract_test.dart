@@ -6,8 +6,11 @@ import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/merge/merge.dart';
 import 'package:chengyu_app/capabilities/notify/notify.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
+import 'package:chengyu_app/capabilities/player_system/player_system.dart';
 import 'package:chengyu_app/capabilities/system/system_navigation.dart';
 import 'package:chengyu_app/capabilities/vault/vault.dart';
+import 'package:chengyu_app/capabilities/video_library/video_library_io.dart';
+import 'package:chengyu_app/capabilities/video_library/video_library_types.dart';
 
 /// Dart ↔ Kotlin 通道契约：通道名、方法名与参数键必须和
 /// `android/app/src/main/kotlin/.../channels/*Channel.kt` 里的常量一致。
@@ -22,6 +25,8 @@ void main() {
   const vaultChannel = MethodChannel('chengyu/vault');
   const ffmpegChannel = MethodChannel('chengyu/ffmpeg');
   const appChannel = MethodChannel('chengyu/app');
+  const playerSystemChannel = MethodChannel('chengyu/player_system');
+  const videoLibraryChannel = MethodChannel('chengyu/video_library');
 
   tearDown(() {
     messenger.setMockMethodCallHandler(filesChannel, null);
@@ -29,6 +34,8 @@ void main() {
     messenger.setMockMethodCallHandler(vaultChannel, null);
     messenger.setMockMethodCallHandler(ffmpegChannel, null);
     messenger.setMockMethodCallHandler(appChannel, null);
+    messenger.setMockMethodCallHandler(playerSystemChannel, null);
+    messenger.setMockMethodCallHandler(videoLibraryChannel, null);
   });
 
   test('chengyu/files 通道与 DownloadStorage 契约', () async {
@@ -357,5 +364,94 @@ void main() {
       '/tmp/out.m4a',
     ]);
     expect((calls[2].arguments as Map)['args'], ['-version']);
+  });
+
+  test('chengyu/player_system 亮度与音量契约', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(playerSystemChannel, (call) async {
+      calls.add(call);
+      if (call.method == 'getBrightness') return 0.25;
+      if (call.method == 'getVolume') return 0.75;
+      return null;
+    });
+    final system = createPlayerSystem();
+    expect(await system.getBrightness(), 0.25);
+    await system.setBrightness(0.6);
+    await system.resetBrightness();
+    expect(await system.getVolume(), 0.75);
+    await system.setVolume(0.4);
+
+    expect(calls.map((call) => call.method), [
+      'getBrightness',
+      'setBrightness',
+      'resetBrightness',
+      'getVolume',
+      'setVolume',
+    ]);
+    expect(calls[1].arguments, {'value': 0.6});
+    expect(calls[4].arguments, {'value': 0.4});
+  });
+
+  test('chengyu/video_library 权限、扫描、缩略图契约', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(videoLibraryChannel, (call) async {
+      calls.add(call);
+      switch (call.method) {
+        case 'status':
+          return 'denied';
+        case 'requestPermission':
+          return 'limited';
+        case 'listVideos':
+          return [
+            {
+              'id': '42',
+              'uri': 'content://media/external/video/media/42',
+              'name': '演示视频.mp4',
+              'durationMs': 65000,
+              'sizeBytes': 2048,
+              'width': 1920,
+              'height': 1080,
+              'modifiedAt': 1790000000,
+              'folder': 'Download/chengyu/',
+            },
+          ];
+        case 'loadThumbnail':
+          return Uint8List.fromList([1, 2, 3]);
+      }
+      return null;
+    });
+    const library = ChannelVideoLibrary(supportedOverride: true);
+    expect(await library.permissionStatus(), VideoLibraryPermission.denied);
+    expect(await library.requestPermission(), VideoLibraryPermission.limited);
+    final items = await library.listVideos();
+    expect(items.single.id, '42');
+    expect(items.single.title, '演示视频');
+    expect(items.single.duration, const Duration(seconds: 65));
+    expect(items.single.sizeBytes, 2048);
+    expect(items.single.width, 1920);
+    expect(items.single.folder, 'Download/chengyu/');
+    expect(items.single.modifiedAt.millisecondsSinceEpoch, 1790000000000);
+    expect(
+      await library.loadThumbnail(
+        'content://media/external/video/media/42',
+        width: 200,
+        height: 200,
+      ),
+      [1, 2, 3],
+    );
+    await library.openSettings();
+
+    expect(calls.map((call) => call.method), [
+      'status',
+      'requestPermission',
+      'listVideos',
+      'loadThumbnail',
+      'openSettings',
+    ]);
+    expect(calls[3].arguments, {
+      'uri': 'content://media/external/video/media/42',
+      'width': 200,
+      'height': 200,
+    });
   });
 }

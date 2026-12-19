@@ -10,6 +10,8 @@ import 'package:chengyu_app/features/media/media_viewer_page.dart';
 import 'package:chengyu_app/features/media/playable.dart';
 import 'package:chengyu_app/features/media/task.dart';
 import 'package:chengyu_app/features/media/tasks_page.dart';
+import 'package:chengyu_app/features/player/video_player_page.dart';
+import 'package:chengyu_app/features/player/video_progress_store.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 MediaPlayable _playable(MediaPlayableKind kind, String name, String location) =>
@@ -56,49 +58,6 @@ Finder _iconButton(String label) => find.byWidgetPredicate(
 );
 
 void main() {
-  testWidgets('视频播放、拖动进度并在同类型视频间切换', (tester) async {
-    final engine = _FakePlaybackEngine();
-    final first = _playable(MediaPlayableKind.video, '视频 1.mp4', '/v1.mp4');
-    final second = _playable(MediaPlayableKind.video, '视频 2.mp4', '/v2.mp4');
-
-    await _pumpViewer(tester, items: [first, second], engine: engine);
-    await tester.pumpAndSettle();
-
-    expect(find.byType(PixelChoiceChip), findsNothing);
-    expect(find.text('1 / 2'), findsOneWidget);
-    expect(find.byKey(const ValueKey('fake-video-view')), findsOneWidget);
-    expect(find.text('00:00 / 01:00'), findsOneWidget);
-    final firstController = engine.opened['/v1.mp4']!;
-    expect(firstController.playCalls, 0);
-
-    await tester.tap(_iconButton('播放'));
-    await tester.pump();
-    expect(firstController.playCalls, 1);
-    expect(firstController.playing, isTrue);
-    expect(_iconButton('暂停'), findsOneWidget);
-
-    final slider = tester.getRect(find.byType(PixelSlider));
-    await tester.tapAt(slider.center);
-    await tester.pump();
-    expect(firstController.seeks.last, const Duration(seconds: 30));
-    expect(find.text('00:30 / 01:00'), findsOneWidget);
-
-    await tester.tap(_iconButton('下一项'));
-    await tester.pumpAndSettle();
-    expect(firstController.closed, isTrue);
-    expect(engine.opened['/v2.mp4'], isNotNull);
-    expect(find.text('2 / 2'), findsOneWidget);
-    expect(find.byKey(const ValueKey('fake-video-view')), findsOneWidget);
-
-    final secondController = engine.opened['/v2.mp4']!;
-    await tester.tap(_iconButton('上一项'));
-    await tester.pumpAndSettle();
-    expect(secondController.closed, isTrue);
-    expect(find.text('1 / 2'), findsOneWidget);
-    expect(engine.opened['/v1.mp4'], isNot(same(firstController)));
-    expect(find.byKey(const ValueKey('fake-video-view')), findsOneWidget);
-  });
-
   testWidgets('独立音频单类型播放，不显示视频或图片选项', (tester) async {
     final engine = _FakePlaybackEngine();
     final audio = _playable(MediaPlayableKind.audio, '音频.mp4', '/a.m4a');
@@ -116,21 +75,21 @@ void main() {
     expect(controller.playing, isTrue);
   });
 
-  testWidgets('文件缺失时提示并可重试，切后台暂停播放', (tester) async {
+  testWidgets('音频缺失时提示并可重试，切后台暂停播放', (tester) async {
     final engine = _FakePlaybackEngine();
-    final video = _playable(MediaPlayableKind.video, '缺失.mp4', '/missing.mp4');
-    engine.failLocations.add('/missing.mp4');
+    final audio = _playable(MediaPlayableKind.audio, '缺失.mp3', '/missing.mp3');
+    engine.failLocations.add('/missing.mp3');
 
-    await _pumpViewer(tester, items: [video], engine: engine);
+    await _pumpViewer(tester, items: [audio], engine: engine);
     await tester.pumpAndSettle();
     expect(find.text('文件已不存在或无法打开'), findsOneWidget);
 
     engine.failLocations.clear();
     await tester.tap(find.widgetWithText(PixelButton, '重试'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('fake-video-view')), findsOneWidget);
+    expect(find.text('缺失.mp3'), findsOneWidget);
 
-    final controller = engine.opened['/missing.mp4']!;
+    final controller = engine.opened['/missing.mp3']!;
     await tester.tap(_iconButton('播放'));
     await tester.pump();
     expect(controller.playing, isTrue);
@@ -217,25 +176,34 @@ void main() {
       ),
     ]);
 
-    await _pump(tester, TasksPage(store: store, playback: engine));
+    await _pump(
+      tester,
+      TasksPage(
+        store: store,
+        playback: engine,
+        progressStore: MemoryVideoProgressStore(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('可播放作品'));
     await tester.pumpAndSettle();
-    expect(find.byType(MediaViewerPage), findsOneWidget);
+    expect(find.byType(VideoPlayerPage), findsOneWidget);
     expect(engine.opened['/v.mp4'], isNotNull);
 
-    await tester.tap(_iconButton('返回'));
+    await tester.tap(find.byKey(const ValueKey('player-back')));
     await tester.pumpAndSettle();
-    expect(find.byType(MediaViewerPage), findsNothing);
+    expect(find.byType(VideoPlayerPage), findsNothing);
 
     await tester.tap(find.text('旧记录'));
     await tester.pumpAndSettle();
     expect(find.byType(MediaViewerPage), findsNothing);
+    expect(find.byType(VideoPlayerPage), findsNothing);
 
     await tester.tap(find.text('失败记录'));
     await tester.pumpAndSettle();
     expect(find.byType(MediaViewerPage), findsNothing);
+    expect(find.byType(VideoPlayerPage), findsNothing);
     expect(store.entries.first.canPlay, isTrue);
     expect(store.entries[1].canPlay, isFalse);
     expect(store.entries[2].canPlay, isFalse);

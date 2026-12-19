@@ -262,6 +262,20 @@ class ThemePalette {
         'selection',
         'scrollbar',
         'divider',
+        'playerBackground',
+        'playerTopScrim',
+        'playerBottomScrim',
+        'playerSurface',
+        'playerSurfaceAlt',
+        'playerSheet',
+        'playerForeground',
+        'playerMuted',
+        'playerTrack',
+        'playerPlayed',
+        'playerThumb',
+        'playerHud',
+        'playerHudForeground',
+        'playerError',
       ]) {
         final value = colors is Map ? colors[key] : null;
         if (value is String) {
@@ -856,6 +870,29 @@ ThemeTokens buildTokens(
       resources.iconBytes,
       svgBytes: resources.iconSvgBytes,
       tint: palette.iconTint,
+    ),
+    player: AppPlayerTokens(
+      background:
+          palette.extraColors['playerBackground'] ?? const Color(0xFF000000),
+      topScrim:
+          palette.extraColors['playerTopScrim'] ?? const Color(0xCC000000),
+      bottomScrim:
+          palette.extraColors['playerBottomScrim'] ?? const Color(0xE6000000),
+      surface: palette.extraColors['playerSurface'] ?? const Color(0xCC0B0B12),
+      surfaceAlt:
+          palette.extraColors['playerSurfaceAlt'] ?? const Color(0xFF20202E),
+      sheet: palette.extraColors['playerSheet'] ?? const Color(0xF214141D),
+      foreground:
+          palette.extraColors['playerForeground'] ?? const Color(0xFFFFFFFF),
+      muted: palette.extraColors['playerMuted'] ?? const Color(0xFFC8C8D8),
+      track: palette.extraColors['playerTrack'] ?? const Color(0x55FFFFFF),
+      played: palette.extraColors['playerPlayed'] ?? accent,
+      thumb: palette.extraColors['playerThumb'] ?? const Color(0xFFFFFFFF),
+      hudBackground:
+          palette.extraColors['playerHud'] ?? const Color(0xB3000000),
+      hudForeground:
+          palette.extraColors['playerHudForeground'] ?? const Color(0xFFFFFFFF),
+      error: palette.extraColors['playerError'] ?? const Color(0xFFFF8A8F),
     ),
     homeShapes: List.unmodifiable(
       palette.homeShapes.isEmpty ? defaultHomeTileShapes : palette.homeShapes,

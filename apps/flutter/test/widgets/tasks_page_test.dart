@@ -10,6 +10,8 @@ import 'package:chengyu_app/features/media/media_viewer_page.dart';
 import 'package:chengyu_app/features/media/playable.dart';
 import 'package:chengyu_app/features/media/task.dart';
 import 'package:chengyu_app/features/media/tasks_page.dart';
+import 'package:chengyu_app/features/player/video_player_page.dart';
+import 'package:chengyu_app/features/player/video_progress_store.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 MediaPlayable _playable(MediaPlayableKind kind, String name, String location) =>
@@ -60,7 +62,11 @@ Future<void> _pumpTasks(
           slots: AppUiSlots.empty,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            home: TasksPage(store: store, playback: playback),
+            home: TasksPage(
+              store: store,
+              playback: playback,
+              progressStore: MemoryVideoProgressStore(),
+            ),
           ),
         ),
       ),
@@ -134,27 +140,25 @@ void main() {
       ),
     );
 
-    Future<void> openAndBack(String label) async {
+    Future<void> openButton(String label) async {
       await tester.tap(find.widgetWithText(PixelButton, label));
       await tester.pumpAndSettle();
-      expect(find.byType(MediaViewerPage), findsOneWidget);
     }
 
-    await openAndBack('视频');
-    expect(
-      tester
-          .widget<MediaViewerPage>(find.byType(MediaViewerPage))
-          .items
-          .map((item) => item.kind),
-      [MediaPlayableKind.video],
+    await openButton('视频');
+    expect(find.byType(VideoPlayerPage), findsOneWidget);
+    final videoPage = tester.widget<VideoPlayerPage>(
+      find.byType(VideoPlayerPage),
     );
+    expect(videoPage.items.map((item) => item.title), ['视频.mp4']);
     expect(engine.videoLocations, ['/v.mp4']);
     expect(find.byType(PixelChoiceChip), findsNothing);
-    await tester.tap(_iconButton('返回'));
+    await tester.tap(find.byKey(const ValueKey('player-back')));
     await tester.pumpAndSettle();
     expect(find.byType(TasksPage), findsOneWidget);
 
-    await openAndBack('音频');
+    await openButton('音频');
+    expect(find.byType(MediaViewerPage), findsOneWidget);
     expect(
       tester
           .widget<MediaViewerPage>(find.byType(MediaViewerPage))
@@ -166,7 +170,8 @@ void main() {
     await tester.tap(_iconButton('返回'));
     await tester.pumpAndSettle();
 
-    await openAndBack('图片');
+    await openButton('图片');
+    expect(find.byType(MediaViewerPage), findsOneWidget);
     expect(
       tester
           .widget<MediaViewerPage>(find.byType(MediaViewerPage))
@@ -180,14 +185,11 @@ void main() {
 
     await tester.tap(find.text('少爷又在玩贴纸'));
     await tester.pumpAndSettle();
-    expect(find.byType(MediaViewerPage), findsOneWidget);
-    expect(
-      tester
-          .widget<MediaViewerPage>(find.byType(MediaViewerPage))
-          .items
-          .map((item) => item.kind),
-      [MediaPlayableKind.video],
+    expect(find.byType(VideoPlayerPage), findsOneWidget);
+    final defaultPage = tester.widget<VideoPlayerPage>(
+      find.byType(VideoPlayerPage),
     );
+    expect(defaultPage.items.map((item) => item.title), ['视频.mp4']);
   });
 
   testWidgets('类型按钮只显示已下载的类型，旧记录和失败 / 取消记录不显示', (tester) async {
@@ -245,9 +247,11 @@ void main() {
     await tester.tap(find.text('旧记录'));
     await tester.pumpAndSettle();
     expect(find.byType(MediaViewerPage), findsNothing);
+    expect(find.byType(VideoPlayerPage), findsNothing);
     await tester.tap(find.text('失败记录'));
     await tester.pumpAndSettle();
     expect(find.byType(MediaViewerPage), findsNothing);
+    expect(find.byType(VideoPlayerPage), findsNothing);
   });
 
   testWidgets('进行中 / 已暂停任务卡使用统一头部并保留进度与操作', (tester) async {

@@ -12,27 +12,49 @@ Android 的 Phase 2–4 能力已落地；Web 能力层已实现并通过构建�
 
 结果卡展示平台返回的全部视频画质与音频格式：Android 由本地 Dart 解析器与 ffmpeg 支持全部视频档位、抽轨音频、DASH 多音轨合流；视频与音频下载项各自勾选，只有勾选才会下载，选择器只控制对应下载项的类型。默认勾选视频（视频自动带音轨）与图片，音频下载项默认不勾选，勾选后另存所选音频格式。Web 没有 ffmpeg：抽轨音频不可选、隐藏抽轨项，只列 `/api/direct` 返回可直接保存 / 打开的渐进式档位与直链音频。
 
-| 能力                    | Android                                                                                                               | iOS                                      | Web                                        | 降级行为                                                                  |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------- |
-| 解析                    | 已实现：本地 Dart 解析器                                                                                              | 计划：同一份 Dart 解析器                 | 已实现：同源 `/api/direct`                 | Web 只返回直链，合流 / 抽轨 / 实况探测留 App                              |
-| HTTP                    | 已实现：`dart:io HttpClient`                                                                                          | 计划：同                                 | 已实现：浏览器 `fetch`                     | 无                                                                        |
-| 后台下载                | 已实现：分块 / 断点 + 前台服务                                                                                        | 计划：URLSession 后台                    | 不支持                                     | 只做浏览器前台保存；离开页面即停                                          |
-| 断点续传                | 已实现                                                                                                                | 计划                                     | 不支持                                     | 隐藏续传入口                                                              |
-| 分段下载（视频 / 音频） | 已实现：Dart 本机 Range 代理 + ffmpeg `-ss` / `-t` `-c copy` 无损裁剪；服务器不支持 Range 时完整下载后裁剪            | 计划：同一 Dart 代理 + AVFoundation 导出 | 不支持（隐藏剪刀入口，不引入 ffmpeg.wasm） | 代理 / Range 不可用时自动回退完整下载后本地裁剪并提示；任务卡显示片段范围 |
-| 合流 / 抽轨             | 已实现：ffmpeg（默认组件）                                                                                            | 计划：AVFoundation                       | 不支持                                     | 隐藏「下载并合并」，引导新标签                                            |
-| 保存到相册/下载         | 已实现：公共 Download 直写 / MediaStore 回退                                                                          | 计划：App Documents（「文件」App）       | 已实现：Blob 下载 / 新标签打开             | 大文件或仅开放地址时由浏览器接管                                          |
-| 下载历史回放            | 已实现：`video_player` + `just_audio`（Media3 / ExoPlayer）+ 本地图片解码；读取自有文件路径或 MediaStore `content://` | 计划：同一份 Dart 能力，插件接 AVPlayer  | 不支持（浏览器下载的文件无法读回）         | 旧记录 / 无保存位置不显示播放入口；文件被移动或删除时提示并可重试         |
-| 下载目录选择            | 已实现：系统文件夹选择器，仅 Download 内目录                                                                          | 不支持（隐藏按钮）                       | 不支持                                     | 隐藏目录与并发设置，保留直接保存说明                                      |
-| 通知                    | 已实现：前台服务 + 进度 / 完成                                                                                        | 计划                                     | 不支持                                     | 无通知，界面内提示                                                        |
-| 凭据                    | 已实现：AndroidKeyStore AES-GCM                                                                                       | 计划：Keychain                           | 不提供（隐藏录入）                         | 提示当前平台不支持安全存储                                                |
-| 本地 SQLite             | 已实现：sqflite（系统 SQLite），历史库 `chengyu.db`                                                                   | 计划：sqflite                            | 不提供                                     | 虚拟文件层持久化 JSON 历史                                                |
-| 文件选择                | 已实现：SAF（单选 / 多选 / 文件夹）+ HTML 分享目标                                                                    | 计划：UIDocumentPicker                   | 已实现：`<input type=file>`（多选 ≤20）    | 取消时返回空；不支持分享来源                                              |
-| 账号 / 同步             | 已实现：Bearer + 书签 / Cookie                                                                                        | 计划：Bearer                             | 已实现：同源 HttpOnly Cookie               | Web 仅书签同步；平台 Cookie 同步仅 App                                    |
-| 主题包字体              | 主题色板 + 系统 / 内置像素字体                                                                                        | 计划                                     | 已实现：虚拟文件层 + FontLoader            | 存储不可用时降级为会话内有效                                              |
-| 剪贴板                  | 已实现                                                                                                                | 计划                                     | 已实现：Clipboard API                      | 无权限时手动粘贴                                                          |
-| 系统返回 / 回桌面       | 已实现：书签目录逐级回退 + 根页面二次确认后 `moveTaskToBack`                                                          | 计划：保持系统默认                       | 保持浏览器后退                             | 不支持平台不拦截                                                          |
+| 能力                    | Android                                                                                                                                 | iOS                                                  | Web                                        | 降级行为                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------- |
+| 解析                    | 已实现：本地 Dart 解析器                                                                                                                | 计划：同一份 Dart 解析器                             | 已实现：同源 `/api/direct`                 | Web 只返回直链，合流 / 抽轨 / 实况探测留 App                              |
+| HTTP                    | 已实现：`dart:io HttpClient`                                                                                                            | 计划：同                                             | 已实现：浏览器 `fetch`                     | 无                                                                        |
+| 后台下载                | 已实现：分块 / 断点 + 前台服务                                                                                                          | 计划：URLSession 后台                                | 不支持                                     | 只做浏览器前台保存；离开页面即停                                          |
+| 断点续传                | 已实现                                                                                                                                  | 计划                                                 | 不支持                                     | 隐藏续传入口                                                              |
+| 分段下载（视频 / 音频） | 已实现：Dart 本机 Range 代理 + ffmpeg `-ss` / `-t` `-c copy` 无损裁剪；服务器不支持 Range 时完整下载后裁剪                              | 计划：同一 Dart 代理 + AVFoundation 导出             | 不支持（隐藏剪刀入口，不引入 ffmpeg.wasm） | 代理 / Range 不可用时自动回退完整下载后本地裁剪并提示；任务卡显示片段范围 |
+| 合流 / 抽轨             | 已实现：ffmpeg（默认组件）                                                                                                              | 计划：AVFoundation                                   | 不支持                                     | 隐藏「下载并合并」，引导新标签                                            |
+| 保存到相册/下载         | 已实现：公共 Download 直写 / MediaStore 回退                                                                                            | 计划：App Documents（「文件」App）                   | 已实现：Blob 下载 / 新标签打开             | 大文件或仅开放地址时由浏览器接管                                          |
+| 下载历史回放            | 已实现：`video_player` + `just_audio`（Media3 / ExoPlayer）+ 本地图片解码；读取自有文件路径或 MediaStore `content://`                   | 计划：同一份 Dart 能力，插件接 AVPlayer              | 不支持（浏览器下载的文件无法读回）         | 旧记录 / 无保存位置不显示播放入口；文件被移动或删除时提示并可重试         |
+| 公共视频播放器          | 已实现：沉浸式浮层 / 手势 / 倍速 / 画面比例 / 方向自适应 / 锁屏 / 队列 / 自动下一项 / 本地续播；下载历史与视频库共用                    | 计划：复用同一 `VideoPlayerPage` 与 `PlaybackEngine` | 不启用（无本地回放）                       | 控件自动隐藏、暂停 / 手势 / 面板时保持显示；文件缺失可重试                |
+| 本地视频库              | 已实现：MediaStore 视频扫描、Android 13+ `READ_MEDIA_VIDEO` / 10–12 `READ_EXTERNAL_STORAGE`、Android 14+ 部分授权、缩略图、只读文件信息 | 计划：同一接口接系统媒体库                           | 不支持（隐藏首页模块与磁贴）               | 权限拒绝显示说明 / 去授权 / 打开设置；无视频显示空态；只读不删除 / 重命名 |
+| 播放器系统手势          | 已实现：`chengyu/player_system` 窗口亮度与系统媒体音量                                                                                  | 计划：同一接口接系统亮度 / 音量                      | 不支持                                     | 通道缺失时静默保持默认值                                                  |
+| 下载目录选择            | 已实现：系统文件夹选择器，仅 Download 内目录                                                                                            | 不支持（隐藏按钮）                                   | 不支持                                     | 隐藏目录与并发设置，保留直接保存说明                                      |
+| 通知                    | 已实现：前台服务 + 进度 / 完成                                                                                                          | 计划                                                 | 不支持                                     | 无通知，界面内提示                                                        |
+| 凭据                    | 已实现：AndroidKeyStore AES-GCM                                                                                                         | 计划：Keychain                                       | 不提供（隐藏录入）                         | 提示当前平台不支持安全存储                                                |
+| 本地 SQLite             | 已实现：sqflite（系统 SQLite），历史库 `chengyu.db`                                                                                     | 计划：sqflite                                        | 不提供                                     | 虚拟文件层持久化 JSON 历史                                                |
+| 文件选择                | 已实现：SAF（单选 / 多选 / 文件夹）+ HTML 分享目标                                                                                      | 计划：UIDocumentPicker                               | 已实现：`<input type=file>`（多选 ≤20）    | 取消时返回空；不支持分享来源                                              |
+| 账号 / 同步             | 已实现：Bearer + 书签 / Cookie                                                                                                          | 计划：Bearer                                         | 已实现：同源 HttpOnly Cookie               | Web 仅书签同步；平台 Cookie 同步仅 App                                    |
+| 主题包字体              | 主题色板 + 系统 / 内置像素字体                                                                                                          | 计划                                                 | 已实现：虚拟文件层 + FontLoader            | 存储不可用时降级为会话内有效                                              |
+| 剪贴板                  | 已实现                                                                                                                                  | 计划                                                 | 已实现：Clipboard API                      | 无权限时手动粘贴                                                          |
+| 系统返回 / 回桌面       | 已实现：书签目录逐级回退 + 根页面二次确认后 `moveTaskToBack`                                                                            | 计划：保持系统默认                                   | 保持浏览器后退                             | 不支持平台不拦截                                                          |
 
 ## 2. 接口
+
+```dart
+abstract interface class VideoLibrary {
+  bool get supported;
+  Future<VideoLibraryPermission> permissionStatus();
+  Future<VideoLibraryPermission> requestPermission();
+  Future<void> openSettings();
+  Future<List<LocalVideoItem>> listVideos();
+  Future<Uint8List?> loadThumbnail(String uri, {int width = 320, int height = 320});
+}
+
+abstract interface class PlayerSystem {
+  Future<double> getBrightness();
+  Future<void> setBrightness(double value);
+  Future<void> resetBrightness();
+  Future<double> getVolume();
+  Future<void> setVolume(double value);
+}
+```
 
 ```dart
 abstract interface class Downloader {
