@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../ui/ui.dart';
-import 'music_session.dart';
-import 'music_track.dart';
-import 'music_track_tile.dart';
+import '../../../ui/ui.dart';
+import '../session/music_session.dart';
+import '../session/music_track.dart';
+import '../widgets/music_track_tile.dart';
 
 /// 最近播放：按播放时间倒序展示最近成功播放过的曲目，可清空记录。
 class RecentMusicPage extends StatelessWidget {

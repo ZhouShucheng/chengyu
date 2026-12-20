@@ -2,14 +2,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../capabilities/music_library/music_library.dart';
-import '../../ui/ui.dart';
-import '../media/task.dart';
-import 'music_library_controller.dart';
-import 'music_session.dart';
-import 'music_sources.dart';
-import 'music_track.dart';
-import 'music_track_tile.dart';
+import '../../../capabilities/music_library/music_library.dart';
+import '../../../ui/ui.dart';
+import '../../media/task.dart';
+import '../session/music_library_controller.dart';
+import '../session/music_session.dart';
+import '../session/music_sources.dart';
+import '../session/music_track.dart';
+import '../widgets/music_track_tile.dart';
 
 /// 音乐搜索：在已下载音频与本地音乐中按标题 / 作者 / 来源 / 文件夹过滤，
 /// 按文件去重并优先保留已下载条目。

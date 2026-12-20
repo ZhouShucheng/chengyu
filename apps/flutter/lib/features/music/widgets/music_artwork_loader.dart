@@ -2,7 +2,7 @@ import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
-import '../../capabilities/music_library/music_library.dart';
+import '../../../capabilities/music_library/music_library.dart';
 
 /// 本地音乐内嵌封面在 `MusicTrack.cover` 里的前缀；
 /// 后面跟音频的 `content://` 地址。

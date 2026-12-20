@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import '../../capabilities/files/app_files.dart';
-import '../../capabilities/music_library/music_library.dart';
+import '../../../capabilities/files/app_files.dart';
+import '../../../capabilities/music_library/music_library.dart';
 
 /// 本地音乐来源模式：全部音乐（系统媒体库）或指定文件夹（SAF 目录树）。
 enum MusicLibraryMode { all, folders }

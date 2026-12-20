@@ -4,10 +4,10 @@ import 'package:chengyu_app/app/app_shell.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/features/media/task.dart';
-import 'package:chengyu_app/features/music/music_home_page.dart';
-import 'package:chengyu_app/features/music/music_progress_store.dart';
-import 'package:chengyu_app/features/music/music_session.dart';
-import 'package:chengyu_app/features/music/music_session_store.dart';
+import 'package:chengyu_app/features/music/pages/music_home_page.dart';
+import 'package:chengyu_app/features/music/session/music_progress_store.dart';
+import 'package:chengyu_app/features/music/session/music_session.dart';
+import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 import '../support/fake_ios_files.dart';

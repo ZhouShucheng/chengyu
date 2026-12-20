@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../ui/ui.dart';
+import '../../../ui/ui.dart';
 import 'music_artwork.dart';
-import 'music_track.dart';
+import '../session/music_track.dart';
 
 /// 公共曲目行：封面 + 标题 + 副标题，可选尾部时长与「更多」按钮，
 /// 当前播放曲目用 `music.accentSoft` 浅底与强调色标题高亮。

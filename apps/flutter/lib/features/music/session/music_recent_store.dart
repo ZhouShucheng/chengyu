@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../../capabilities/files/app_files.dart';
+import '../../../capabilities/files/app_files.dart';
 import 'music_track.dart';
 
 /// 最近播放记录存储：按播放时间倒序保存最近成功播放的曲目。

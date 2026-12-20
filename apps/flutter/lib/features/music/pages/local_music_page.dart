@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../capabilities/music_library/music_library.dart';
-import '../../ui/ui.dart';
-import 'music_library_controller.dart';
-import 'music_library_store.dart';
-import 'music_session.dart';
-import 'music_sources.dart';
-import 'music_track_tile.dart';
+import '../../../capabilities/music_library/music_library.dart';
+import '../../../ui/ui.dart';
+import '../session/music_library_controller.dart';
+import '../session/music_library_store.dart';
+import '../session/music_session.dart';
+import '../session/music_sources.dart';
+import '../widgets/music_track_tile.dart';
 
 enum _LocalSort { name, artist, duration, modified }
 

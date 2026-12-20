@@ -1,8 +1,8 @@
-import '../../capabilities/files/app_files.dart';
-import '../../capabilities/music_library/music_library.dart';
-import '../media/audio_tracks.dart';
-import '../media/task.dart';
-import 'music_artwork_loader.dart';
+import '../../../capabilities/files/app_files.dart';
+import '../../../capabilities/music_library/music_library.dart';
+import '../../media/audio_tracks.dart';
+import '../../media/task.dart';
+import '../widgets/music_artwork_loader.dart';
 import 'music_track.dart';
 
 /// 汇总下载历史里的音频成品（供首页计数、搜索与已下载列表共用）。

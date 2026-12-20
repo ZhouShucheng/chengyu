@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/app_route_tracker.dart';
-import '../../ui/ui.dart';
+import '../../../app/app_route_tracker.dart';
+import '../../../ui/ui.dart';
 import 'mini_music_player.dart';
-import 'music_navigation.dart';
-import 'music_session.dart';
+import '../player/music_navigation.dart';
+import '../session/music_session.dart';
 
 /// 根级音乐浮层：在全屏舞台、弹窗之外，为二级页面提供迷你播放条。
 ///

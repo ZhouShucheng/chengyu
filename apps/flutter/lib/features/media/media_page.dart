@@ -13,7 +13,7 @@ import '../../capabilities/player_system/player_system.dart';
 import '../../capabilities/vault/vault.dart';
 import '../../core/media/plan.dart';
 import '../../ui/ui.dart';
-import '../music/music_session.dart';
+import '../music/session/music_session.dart';
 import '../player/video_progress_store.dart';
 import 'history_storage.dart';
 import 'media_clip_dialog.dart';

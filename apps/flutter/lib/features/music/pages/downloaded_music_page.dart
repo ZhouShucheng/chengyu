@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../ui/ui.dart';
-import '../media/task.dart';
-import 'music_format.dart';
-import 'music_session.dart';
-import 'music_sources.dart';
-import 'music_track.dart';
+import '../../../ui/ui.dart';
+import '../../media/task.dart';
+import '../session/music_format.dart';
+import '../session/music_session.dart';
+import '../session/music_sources.dart';
+import '../session/music_track.dart';
 
 /// 已下载音乐：汇总下载历史里的音频成品，点击以当前列表为队列播放。
 class DownloadedMusicPage extends StatefulWidget {

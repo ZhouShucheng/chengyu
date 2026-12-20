@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../ui/ui.dart';
+import '../../../ui/ui.dart';
 import 'music_player_page.dart';
-import 'music_session.dart';
+import '../session/music_session.dart';
 
 /// 打开公共全屏音乐播放器；返回时播放继续。
 Future<void> openMusicPlayer(

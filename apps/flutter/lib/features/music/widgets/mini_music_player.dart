@@ -3,9 +3,9 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../ui/ui.dart';
+import '../../../ui/ui.dart';
 import 'music_artwork.dart';
-import 'music_session.dart';
+import '../session/music_session.dart';
 
 /// 全局迷你播放条：跟随主题浅 / 深色的圆角卡片，显示封面、标题、提示 / 作者、
 /// 播放暂停、下一首与细进度条。

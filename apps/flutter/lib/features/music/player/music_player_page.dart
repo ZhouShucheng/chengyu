@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../ui/ui.dart';
-import 'music_format.dart';
-import 'music_session.dart';
-import 'music_track.dart';
-import 'music_turntable.dart';
+import '../../../ui/ui.dart';
+import '../session/music_format.dart';
+import '../session/music_session.dart';
+import '../session/music_track.dart';
+import 'classic/music_turntable.dart';
 
 enum _MusicPanel { queue, more }
 

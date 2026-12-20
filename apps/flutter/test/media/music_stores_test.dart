@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
-import 'package:chengyu_app/features/music/music_progress_store.dart';
-import 'package:chengyu_app/features/music/music_session_store.dart';
-import 'package:chengyu_app/features/music/music_track.dart';
+import 'package:chengyu_app/features/music/session/music_progress_store.dart';
+import 'package:chengyu_app/features/music/session/music_session_store.dart';
+import 'package:chengyu_app/features/music/session/music_track.dart';
 
 import '../support/fake_ios_files.dart';
 

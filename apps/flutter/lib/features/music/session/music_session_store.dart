@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../../capabilities/files/app_files.dart';
+import '../../../capabilities/files/app_files.dart';
 import 'music_track.dart';
 
 /// 全局音乐会话快照：重启后恢复上次队列与播放位置（暂停态）。

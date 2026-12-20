@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../ui/ui.dart';
-import 'music_artwork.dart';
-import 'music_track.dart';
+import '../../../../ui/ui.dart';
+import '../../widgets/music_artwork.dart';
+import '../../session/music_track.dart';
 
 /// 音乐播放页中心的黑胶唱机：唱片中心嵌封面，播放时缓慢旋转；
 /// 减少动画或暂停时静止，唱臂固定。

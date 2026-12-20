@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import '../../capabilities/files/app_files.dart';
+import '../../../capabilities/files/app_files.dart';
 
 /// 音乐播放进度存储：按曲目来源 key（file:/contentUri:）保存位置。
 abstract interface class MusicProgressStore {

@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
-import 'package:chengyu_app/features/music/music_progress_store.dart';
-import 'package:chengyu_app/features/music/music_recent_store.dart';
-import 'package:chengyu_app/features/music/music_session.dart';
-import 'package:chengyu_app/features/music/music_session_store.dart';
-import 'package:chengyu_app/features/music/music_track.dart';
+import 'package:chengyu_app/features/music/session/music_progress_store.dart';
+import 'package:chengyu_app/features/music/session/music_recent_store.dart';
+import 'package:chengyu_app/features/music/session/music_session.dart';
+import 'package:chengyu_app/features/music/session/music_session_store.dart';
+import 'package:chengyu_app/features/music/session/music_track.dart';
 
 import '../support/fake_ios_files.dart';
 import '../support/fake_music_playback.dart';

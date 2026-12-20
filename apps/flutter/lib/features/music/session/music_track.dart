@@ -1,4 +1,4 @@
-import '../../capabilities/files/app_files.dart';
+import '../../../capabilities/files/app_files.dart';
 
 /// 循环模式：顺序播放 / 列表循环 / 单曲循环。
 enum MusicRepeatMode { off, all, one }

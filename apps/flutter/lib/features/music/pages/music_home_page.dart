@@ -2,19 +2,19 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../capabilities/playback/playback.dart';
-import '../../capabilities/player_system/player_system.dart';
-import '../../ui/ui.dart';
-import '../media/task.dart';
-import '../media/tasks_page.dart';
-import '../player/video_progress_store.dart';
+import '../../../capabilities/playback/playback.dart';
+import '../../../capabilities/player_system/player_system.dart';
+import '../../../ui/ui.dart';
+import '../../media/task.dart';
+import '../../media/tasks_page.dart';
+import '../../player/video_progress_store.dart';
 import 'downloaded_music_page.dart';
 import 'local_music_page.dart';
-import 'music_library_controller.dart';
+import '../session/music_library_controller.dart';
 import 'music_search_page.dart';
-import 'music_session.dart';
-import 'music_sources.dart';
-import 'music_track.dart';
+import '../session/music_session.dart';
+import '../session/music_sources.dart';
+import '../session/music_track.dart';
 import 'recent_music_page.dart';
 
 /// 首页「音乐」模块：仿 MusicFree 的音乐首页。

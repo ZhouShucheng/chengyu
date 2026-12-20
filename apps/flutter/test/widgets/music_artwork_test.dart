@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
-import 'package:chengyu_app/features/music/music_artwork.dart';
-import 'package:chengyu_app/features/music/music_artwork_loader.dart';
-import 'package:chengyu_app/features/music/music_track.dart';
+import 'package:chengyu_app/features/music/widgets/music_artwork.dart';
+import 'package:chengyu_app/features/music/widgets/music_artwork_loader.dart';
+import 'package:chengyu_app/features/music/session/music_track.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 const _uri = 'content://media/external/audio/media/1';

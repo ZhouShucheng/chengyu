@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
-import '../../ui/ui.dart';
+import '../../../ui/ui.dart';
 import 'music_artwork_loader.dart';
-import 'music_track.dart';
+import '../session/music_track.dart';
 
 /// 音乐封面：网络封面 / 本地内嵌封面 + 主题化音符占位，不参与动态取色。
 ///

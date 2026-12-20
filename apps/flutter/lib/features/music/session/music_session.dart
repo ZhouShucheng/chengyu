@@ -3,8 +3,8 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
-import '../../capabilities/playback/audio_focus.dart';
-import '../../capabilities/playback/playback.dart';
+import '../../../capabilities/playback/audio_focus.dart';
+import '../../../capabilities/playback/playback.dart';
 import 'music_format.dart';
 import 'music_progress_store.dart';
 import 'music_recent_store.dart';

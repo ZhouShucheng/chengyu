@@ -1,4 +1,4 @@
-import '../music/music_track.dart';
+import '../music/session/music_track.dart';
 import 'media_format.dart';
 import 'playable.dart';
 import 'task.dart';
