@@ -144,7 +144,12 @@ class PixelToast extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             child: constrained,
           );
-    return Semantics(liveRegion: true, child: tappable);
+    // 浮层插在 Navigator 的 Overlay 里，没有 Scaffold / Material 祖先；
+    // 自带透明 Material，避免 Text 继承 MaterialApp 的调试文本样式（黄色双下划线）。
+    return Semantics(
+      liveRegion: true,
+      child: Material(type: MaterialType.transparency, child: tappable),
+    );
   }
 }
 

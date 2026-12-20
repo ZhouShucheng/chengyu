@@ -178,6 +178,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
     expect(find.text('第一首'), findsOneWidget);
+    // 浮层不在 Scaffold 内，不能继承 MaterialApp 的黄色双下划线调试样式。
+    final titleStyle = tester
+        .widget<RichText>(
+          find.descendant(
+            of: find.text('第一首'),
+            matching: find.byType(RichText),
+          ),
+        )
+        .text
+        .style;
+    expect(titleStyle?.decoration, anyOf(isNull, TextDecoration.none));
 
     await tester.tap(find.byKey(const ValueKey('music-mini-player')));
     await tester.pumpAndSettle();

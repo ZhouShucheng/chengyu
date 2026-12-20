@@ -174,12 +174,14 @@ class MusicMiniPlayer extends StatelessWidget {
             ],
           ),
         );
+        // 根级浮层不在 Scaffold / Material 里，缺少 Material 祖先时 Text 会继承
+        // MaterialApp 的调试文本样式（红色 / 黄色双下划线 / w900），这里自带一层透明 Material。
         return Padding(
           padding: EdgeInsets.symmetric(
             horizontal: t.metrics.sm,
             vertical: t.metrics.xs,
           ),
-          child: card,
+          child: Material(type: MaterialType.transparency, child: card),
         );
       },
     );

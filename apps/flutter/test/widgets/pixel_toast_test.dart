@@ -123,6 +123,22 @@ void main() {
     expect(constrained.constraints.maxWidth, 180);
   });
 
+  testWidgets('浮层轻提示不继承 MaterialApp 的调试文本样式', (tester) async {
+    final host = await pumpHost(tester);
+    showPixelToast(host, '已保存');
+    await tester.pumpAndSettle();
+    final style = tester
+        .widget<RichText>(
+          find.descendant(
+            of: find.byType(PixelToast),
+            matching: find.byType(RichText),
+          ),
+        )
+        .text
+        .style;
+    expect(style?.decoration, anyOf(isNull, TextDecoration.none));
+  });
+
   testWidgets('有锚点时在操作行下方居中显示', (tester) async {
     final anchorKey = GlobalKey();
     final host = await pumpHost(
