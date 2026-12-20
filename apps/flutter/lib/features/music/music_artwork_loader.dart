@@ -24,20 +24,28 @@ class MusicArtworkCache {
 
   static MusicLibrary get _defaultLibrary => _library ??= createMusicLibrary();
 
+  /// 是否已经知道该曲目的封面结果（包括没有封面）。
+  static bool contains(String uri) => _cache.containsKey(uri);
+
+  /// 同步读取已缓存的封面字节；没有封面或尚未加载时返回 null。
+  static Uint8List? peek(String uri) => _cache[uri];
+
   static Future<Uint8List?> load(String uri) {
-    final override = loaderOverride;
-    if (override != null) return override(uri);
     if (_cache.containsKey(uri)) return Future.value(_cache[uri]);
     final pending = _pending[uri];
     if (pending != null) return pending;
     final future = () async {
       Uint8List? bytes;
       try {
-        bytes = await _defaultLibrary.loadArtwork(uri);
+        final override = loaderOverride;
+        bytes = override != null
+            ? await override(uri)
+            : await _defaultLibrary.loadArtwork(uri);
       } catch (_) {
         bytes = null;
       }
       _pending.remove(uri);
+      _cache.remove(uri);
       _cache[uri] = bytes;
       while (_cache.length > _maxEntries) {
         _cache.remove(_cache.keys.first);

@@ -259,6 +259,7 @@ void main() {
     );
     addTearDown(controller.dispose);
     final loadedUris = <String>[];
+    MusicArtworkCache.resetForTest();
     MusicArtworkCache.loaderOverride = (uri) async {
       loadedUris.add(uri);
       return base64Decode(
@@ -269,6 +270,9 @@ void main() {
 
     await _pump(tester, controller, session);
     expect(loadedUris, contains('content://media/external/audio/media/1'));
+    expect(find.byType(Image), findsOneWidget);
+    await _frames(tester);
+    expect(loadedUris, ['content://media/external/audio/media/1']);
     expect(find.byType(Image), findsOneWidget);
   });
 
