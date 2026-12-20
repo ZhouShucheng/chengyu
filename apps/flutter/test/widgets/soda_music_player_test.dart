@@ -122,6 +122,65 @@ void main() {
     expect(session.playing, isTrue);
   });
 
+  testWidgets('仿汽水全屏页局部封面取色，切回经典立即恢复主题', (tester) async {
+    MusicCoverColorCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    const green = Color(0xFF22AA55);
+    MusicCoverColorCache.loaderOverride = (_) async => green;
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([
+      _track('第一首', '/a.m4a', cover: 'https://example.com/a.jpg'),
+    ], startIndex: 0);
+    final mode = _mode(MusicPlayerMode.soda);
+    await _pump(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+    );
+    await tester.pumpAndSettle();
+    final tinted = coverTintedTheme(defaultTheme, green);
+    expect(
+      tester
+          .element(find.byKey(const ValueKey('soda-feed')))
+          .tokens
+          .colors
+          .page,
+      tinted.tokens.colors.page,
+    );
+    expect(
+      tester
+          .element(find.byKey(const ValueKey('soda-feed')))
+          .tokens
+          .colors
+          .page,
+      isNot(defaultTheme.tokens.colors.page),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('soda-mode-toggle')));
+    await tester.pumpAndSettle();
+    expect(mode.mode, MusicPlayerMode.classic);
+    expect(
+      tester
+          .element(find.byKey(const ValueKey('music-turntable')))
+          .tokens
+          .colors
+          .page,
+      defaultTheme.tokens.colors.page,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('music-mode-toggle')));
+    await tester.pumpAndSettle();
+    expect(mode.mode, MusicPlayerMode.soda);
+    expect(
+      tester
+          .element(find.byKey(const ValueKey('soda-feed')))
+          .tokens
+          .colors
+          .page,
+      tinted.tokens.colors.page,
+    );
+  });
+
   testWidgets('仿汽水竖向滑动切歌，到边界回弹并遵循四态播放模式', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _session(engine);

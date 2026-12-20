@@ -30,6 +30,7 @@ import '../features/music/session/music_recent_store.dart';
 import '../features/music/session/music_session.dart';
 import '../features/music/session/music_session_store.dart';
 import '../features/music/widgets/mini_music_player.dart';
+import '../features/music/widgets/music_cover_theme.dart';
 import '../features/player/video_progress_store.dart';
 import '../ui/ui.dart';
 import '../features/bookmarks/bookmark_import.dart';
@@ -473,29 +474,39 @@ class _AppShellState extends State<AppShell>
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
-    final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
-    if (!routeCurrent && (_exitArmed || _exitTimer != null)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _resetExitConfirmation();
-      });
-    }
-    final themeId = AppThemeScope.of(context).id;
-    final tabs = [
-      PixelTabItem(icon: t.icons.home, label: '首页'),
-      PixelTabItem(icon: t.icons.bookmark, label: '书签'),
-      if (_showMusic) PixelTabItem(icon: t.icons.music, label: '音乐'),
-      PixelTabItem(icon: t.icons.handyman, label: '工具'),
-      PixelTabItem(icon: t.icons.tune, label: '设置'),
-    ];
-    return MotionReplay(
-      event: MotionEvent.themeSwitch,
-      trigger: themeId,
-      child: _shell(context, t, tabs),
+    return MusicCoverTheme(
+      session: _musicSession,
+      enabled: _onSodaMusicTab,
+      child: Builder(
+        builder: (context) {
+          final t = context.tokens;
+          final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
+          if (!routeCurrent && (_exitArmed || _exitTimer != null)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _resetExitConfirmation();
+            });
+          }
+          final themeId = AppThemeScope.of(context).id;
+          final tabs = [
+            PixelTabItem(icon: t.icons.home, label: '首页'),
+            PixelTabItem(icon: t.icons.bookmark, label: '书签'),
+            if (_showMusic) PixelTabItem(icon: t.icons.music, label: '音乐'),
+            PixelTabItem(icon: t.icons.handyman, label: '工具'),
+            PixelTabItem(icon: t.icons.tune, label: '设置'),
+          ];
+          return MotionReplay(
+            event: MotionEvent.themeSwitch,
+            trigger: themeId,
+            child: _shell(context, t, tabs),
+          );
+        },
+      ),
     );
   }
 
   Widget _shell(BuildContext context, ThemeTokens t, List<PixelTabItem> tabs) {
+    final sodaTab = _onSodaMusicTab;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     final drawerClip = effectiveOperationClip(
       context,
       MotionOperation.drawerToggle,
@@ -509,6 +520,32 @@ class _AppShellState extends State<AppShell>
           2,
     );
     final interceptSystemBack = _systemNavigation.supportsDoubleBackToHome;
+    final tabsStack = MotionReplay(
+      event: MotionEvent.tabSwitch,
+      trigger: _index,
+      child: IndexedStack(
+        index: _index,
+        children: [
+          HomeHub(
+            modules: _homeCatalog.modules,
+            layoutStore: _homeLayout,
+            onOpenExternalModule: _handleHomeExternalModule,
+          ),
+          BookmarksPage(key: _bookmarksKey, store: _bookmarks, files: _files),
+          if (_showMusic) _buildMusicTab(),
+          const ToolsPage(),
+          SettingsPage(
+            settings: _settings,
+            theme: _theme,
+            account: _account,
+            homeLayout: _homeLayout,
+            files: _files,
+            motionPresets: _motionPresets,
+            active: _index == _settingsTab,
+          ),
+        ],
+      ),
+    );
     return PopScope<Object?>(
       canPop: !interceptSystemBack && !_drawerOpen,
       onPopInvokedWithResult: (didPop, result) {
@@ -523,77 +560,36 @@ class _AppShellState extends State<AppShell>
         child: Scaffold(
           backgroundColor: t.colors.page,
           body: Stack(
+            fit: StackFit.expand,
             children: [
-              const Positioned.fill(child: CheckerBackground()),
-              SafeArea(
-                bottom: false,
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: MotionReplay(
-                        event: MotionEvent.tabSwitch,
-                        trigger: _index,
-                        child: IndexedStack(
-                          index: _index,
-                          children: [
-                            HomeHub(
-                              modules: _homeCatalog.modules,
-                              layoutStore: _homeLayout,
-                              onOpenExternalModule: _handleHomeExternalModule,
-                            ),
-                            BookmarksPage(
-                              key: _bookmarksKey,
-                              store: _bookmarks,
-                              files: _files,
-                            ),
-                            if (_showMusic) _buildMusicTab(),
-                            const ToolsPage(),
-                            SettingsPage(
-                              settings: _settings,
-                              theme: _theme,
-                              account: _account,
-                              homeLayout: _homeLayout,
-                              files: _files,
-                              motionPresets: _motionPresets,
-                              active: _index == _settingsTab,
-                            ),
-                          ],
-                        ),
+              if (!sodaTab) const Positioned.fill(child: CheckerBackground()),
+              Positioned.fill(
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _hasMusicTrack,
+                  builder: (context, hasTrack, _) {
+                    // 仿汽水音乐 tab 整屏铺满，底部 tab 栏透明悬浮在其上；
+                    // 普通页面仍为顶部安全区 + 底部迷你条 / tab 栏留白。
+                    final reserve = sodaTab
+                        ? 0.0
+                        : t.metrics.tabBarHeight +
+                              t.metrics.border +
+                              bottomInset +
+                              (hasTrack ? MusicMiniPlayer.heightFor(t) : 0.0);
+                    return SafeArea(
+                      top: !sodaTab,
+                      bottom: false,
+                      left: !sodaTab,
+                      right: !sodaTab,
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: reserve),
+                        child: tabsStack,
                       ),
-                    ),
-                    ListenableBuilder(
-                      listenable: Listenable.merge([
-                        _musicSession,
-                        _musicPlayerMode,
-                      ]),
-                      builder: (context, _) {
-                        if (_onSodaMusicTab) return const SizedBox.shrink();
-                        return MusicMiniPlayer(
-                          session: _musicSession,
-                          onOpen: () => unawaited(
-                            openMusicPlayer(
-                              context,
-                              _musicSession,
-                              modeController: _musicPlayerMode,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    PixelTabBar(
-                      items: tabs,
-                      index: _index,
-                      onChanged: _selectTab,
-                      overrides: {
-                        if (_onSodaMusicTab && _musicTab >= 0)
-                          _musicTab: _SodaTabPlayButton(session: _musicSession),
-                      },
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
               if (_index != _settingsTab &&
-                  !_onSodaMusicTab &&
+                  !sodaTab &&
                   _theme.quickButtonVisible)
                 Positioned.fill(
                   child: _QuickThemeButtonLayer(
@@ -601,6 +597,54 @@ class _AppShellState extends State<AppShell>
                     hasMusicTrack: _hasMusicTrack,
                   ),
                 ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([
+                    _musicSession,
+                    _musicPlayerMode,
+                  ]),
+                  builder: (context, _) {
+                    if (sodaTab) {
+                      return PixelTabBar(
+                        items: tabs,
+                        index: _index,
+                        onChanged: _selectTab,
+                        overlay: true,
+                        overrides: {
+                          if (_musicTab >= 0)
+                            _musicTab: _SodaTabPlayButton(
+                              session: _musicSession,
+                            ),
+                        },
+                      );
+                    }
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_musicSession.hasTrack)
+                          MusicMiniPlayer(
+                            session: _musicSession,
+                            onOpen: () => unawaited(
+                              openMusicPlayer(
+                                context,
+                                _musicSession,
+                                modeController: _musicPlayerMode,
+                              ),
+                            ),
+                          ),
+                        PixelTabBar(
+                          items: tabs,
+                          index: _index,
+                          onChanged: _selectTab,
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
               PixelDrawer(
                 open: _drawerOpen,
                 animation: _drawerController,

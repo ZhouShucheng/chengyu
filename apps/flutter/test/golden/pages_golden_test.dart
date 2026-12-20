@@ -770,7 +770,6 @@ void main() {
     await renderPage(
       tester,
       MusicPlayerPage(session: session, modeController: mode),
-      theme: coverTintedTheme(defaultTheme, green),
     );
     await tester.pumpAndSettle();
     await expectLater(
@@ -814,13 +813,12 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final tinted = coverTintedTheme(defaultTheme, green);
-    final tokens = tinted.tokens;
+    final tokens = defaultTheme.tokens;
     await tester.pumpWidget(
       MotionScope(
         reduceMotion: true,
         child: AppThemeScope(
-          theme: tinted,
+          theme: defaultTheme,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: ThemeData(

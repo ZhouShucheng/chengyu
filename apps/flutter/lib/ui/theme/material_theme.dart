@@ -53,17 +53,26 @@ ThemeData buildMaterialTheme(AppTheme theme) {
 /// 状态栏 / 导航栏跟随主题；由 `MaterialApp.builder` 里的 `AnnotatedRegion` 应用。
 ///
 /// 只读 [ThemeKind] 与 `metrics`，不引入平台判断；Android / iOS 各自读取其中字段。
-SystemUiOverlayStyle systemUiOverlayStyleFor(AppTheme theme) {
+SystemUiOverlayStyle systemUiOverlayStyleFor(
+  AppTheme theme, {
+  bool transparentNavigationBar = false,
+}) {
   final t = theme.tokens;
   final dark = theme.kind == ThemeKind.night;
+  final navigationBarColor = transparentNavigationBar
+      ? Colors.transparent
+      : t.colors.page;
   return SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
     statusBarBrightness: dark ? Brightness.dark : Brightness.light,
-    systemNavigationBarColor: t.colors.page,
-    systemNavigationBarDividerColor: t.colors.page,
+    systemNavigationBarColor: navigationBarColor,
+    systemNavigationBarDividerColor: navigationBarColor,
     systemNavigationBarIconBrightness: dark
         ? Brightness.light
         : Brightness.dark,
+    systemNavigationBarContrastEnforced: transparentNavigationBar
+        ? false
+        : null,
   );
 }

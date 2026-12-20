@@ -21,6 +21,7 @@ class PixelTabBar extends StatelessWidget {
     required this.index,
     required this.onChanged,
     this.overrides = const {},
+    this.overlay = false,
   });
 
   final List<PixelTabItem> items;
@@ -30,10 +31,16 @@ class PixelTabBar extends StatelessWidget {
   /// 按下标替换某个标签的渲染（例如仿汽水音乐在音乐 tab 上把中间项换成播放键）。
   final Map<int, Widget> overrides;
 
+  /// 透明悬浮在整屏封面背景上：无边框、无阴影、无面板底色与棋盘格，
+  /// 选中态不加胶囊（仿汽水音乐「音乐」tab 使用）。
+  final bool overlay;
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final pattern = t.patterns.panel;
+    final selectedColor = overlay ? t.soda.foreground : t.colors.accent;
+    final unselectedColor = overlay ? t.soda.muted : t.colors.label;
     final content = Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       child: SizedBox(
@@ -53,7 +60,7 @@ class PixelTabBar extends StatelessWidget {
                               horizontal: t.metrics.md,
                               vertical: t.metrics.xs - 1,
                             ),
-                            decoration: i == index
+                            decoration: !overlay && i == index
                                 ? (t.metrics.flat
                                       ? BoxDecoration(
                                           color: t.colors.shade,
@@ -77,8 +84,10 @@ class PixelTabBar extends StatelessWidget {
                                   items[i].icon,
                                   size: t.metrics.icon + 2,
                                   color: i == index
-                                      ? t.colors.accent
-                                      : t.colors.icon,
+                                      ? selectedColor
+                                      : (overlay
+                                            ? unselectedColor
+                                            : t.colors.icon),
                                 ),
                                 SizedBox(height: t.metrics.xs / 2),
                                 Text(
@@ -86,8 +95,8 @@ class PixelTabBar extends StatelessWidget {
                                   style: t.type.button.copyWith(
                                     fontSize: t.type.micro.fontSize,
                                     color: i == index
-                                        ? t.colors.accent
-                                        : t.colors.label,
+                                        ? selectedColor
+                                        : unselectedColor,
                                   ),
                                 ),
                               ],
@@ -100,6 +109,7 @@ class PixelTabBar extends StatelessWidget {
         ),
       ),
     );
+    if (overlay) return content;
     return Container(
       decoration: BoxDecoration(
         color: t.metrics.flat ? t.colors.panel : null,

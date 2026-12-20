@@ -1,0 +1,118 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../ui/ui.dart';
+import '../session/music_cover_color.dart';
+import '../session/music_session.dart';
+
+/// 仅给仿汽水音乐播放器 / 「音乐」tab 局部套用封面取色主题。
+///
+/// 外层根主题保持不变，其它 tab、二级页与全局弹窗仍由用户主题控制；
+/// 关闭或切回经典模式时立即回到外层主题。无封面 / 取色失败时回退主题
+/// `soda` 配色，并保持透明系统导航栏让页面背景整屏延伸。
+class MusicCoverTheme extends StatefulWidget {
+  const MusicCoverTheme({
+    super.key,
+    required this.session,
+    required this.enabled,
+    required this.child,
+  });
+
+  final MusicPlaybackSession session;
+
+  /// true 表示当前处于仿汽水音乐播放器（tab 或全屏页）。
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<MusicCoverTheme> createState() => _MusicCoverThemeState();
+}
+
+class _MusicCoverThemeState extends State<MusicCoverTheme> {
+  Color? _cover;
+  String? _key;
+  int _seq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.session.addListener(_onSessionChanged);
+    _sync(notify: false);
+  }
+
+  @override
+  void didUpdateWidget(covariant MusicCoverTheme oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session != widget.session) {
+      oldWidget.session.removeListener(_onSessionChanged);
+      widget.session.addListener(_onSessionChanged);
+    }
+    if (oldWidget.session != widget.session ||
+        oldWidget.enabled != widget.enabled) {
+      _sync(notify: false);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_onSessionChanged);
+    super.dispose();
+  }
+
+  void _onSessionChanged() => _sync(notify: true);
+
+  void _sync({required bool notify}) {
+    final track = widget.enabled ? widget.session.currentTrack : null;
+    if (track == null || (track.cover?.trim() ?? '').isEmpty) {
+      _seq += 1;
+      _key = null;
+      if (_cover != null) {
+        if (notify) {
+          setState(() => _cover = null);
+        } else {
+          _cover = null;
+        }
+      }
+      return;
+    }
+    final key = '${track.progressKey}|${track.cover ?? ''}';
+    if (key == _key) return;
+    _key = key;
+    final seq = ++_seq;
+    if (MusicCoverColorCache.contains(track)) {
+      final cached = MusicCoverColorCache.peek(track);
+      if (_cover != cached) {
+        if (notify) {
+          setState(() => _cover = cached);
+        } else {
+          _cover = cached;
+        }
+      }
+      return;
+    }
+    // 新曲目取色完成前沿用上一首的配色，避免先闪回主题原色。
+    unawaited(
+      MusicCoverColorCache.load(track).then((color) {
+        if (!mounted || seq != _seq) return;
+        setState(() => _cover = color);
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) return widget.child;
+    final base = AppThemeScope.of(context);
+    final cover = _cover;
+    final active = cover == null ? base : coverTintedTheme(base, cover);
+    return AppThemeScope(
+      theme: active,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: systemUiOverlayStyleFor(active, transparentNavigationBar: true),
+        child: Theme(data: buildMaterialTheme(active), child: widget.child),
+      ),
+    );
+  }
+}

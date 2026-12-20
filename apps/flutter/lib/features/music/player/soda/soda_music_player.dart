@@ -248,7 +248,12 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
   double _chromeBottomHeight(ThemeTokens t) {
     final progress =
         t.metrics.buttonHeight + t.metrics.xs + _captionLineHeight(t);
-    if (widget.embedded) return progress + t.metrics.xs;
+    if (widget.embedded) {
+      return progress +
+          t.metrics.xs +
+          t.metrics.tabBarHeight +
+          t.metrics.border;
+    }
     return progress + t.metrics.sm + t.metrics.buttonHeight * 2 + t.metrics.md;
   }
 
@@ -257,17 +262,26 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     final t = context.tokens;
     final track = session.currentTrack;
     if (track == null) {
+      final bottomReserve = widget.embedded
+          ? t.metrics.tabBarHeight +
+                t.metrics.border +
+                MediaQuery.paddingOf(context).bottom
+          : 0.0;
       return Stack(
         fit: StackFit.expand,
         children: [
           MusicPlayerBackdrop(palette: widget.palette),
           SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildTopBar(context),
-                Expanded(child: _buildEmpty(context)),
-              ],
+            bottom: !widget.embedded,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: bottomReserve),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildTopBar(context),
+                  Expanded(child: _buildEmpty(context)),
+                ],
+              ),
             ),
           ),
         ],
@@ -334,21 +348,28 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
           bottom: 0,
           child: SafeArea(
             top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildProgress(context),
-                if (!widget.embedded)
-                  Padding(
-                    padding: EdgeInsets.only(
-                      top: t.metrics.sm,
-                      bottom: t.metrics.md,
-                    ),
-                    child: _buildPlayButton(context),
-                  )
-                else
-                  SizedBox(height: t.metrics.xs),
-              ],
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: widget.embedded
+                    ? t.metrics.tabBarHeight + t.metrics.border
+                    : 0,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildProgress(context),
+                  if (!widget.embedded)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        top: t.metrics.sm,
+                        bottom: t.metrics.md,
+                      ),
+                      child: _buildPlayButton(context),
+                    )
+                  else
+                    SizedBox(height: t.metrics.xs),
+                ],
+              ),
             ),
           ),
         ),

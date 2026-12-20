@@ -11,6 +11,7 @@ import 'package:chengyu_app/features/music/pages/music_home_page.dart';
 import 'package:chengyu_app/features/music/pages/music_search_page.dart';
 import 'package:chengyu_app/features/music/player/music_player_page.dart';
 import 'package:chengyu_app/features/music/player/music_player_stage.dart';
+import 'package:chengyu_app/features/music/session/music_cover_color.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
 import 'package:chengyu_app/features/music/session/music_player_mode.dart';
@@ -31,9 +32,11 @@ Future<void> _pumpShell(
   required MusicPlaybackSession session,
   MusicPlayerModeController? mode,
   MusicLibraryController? library,
+  FakeViewPadding? padding,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
+  if (padding != null) tester.view.padding = padding;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MotionScope(
@@ -191,6 +194,169 @@ void main() {
     expect(find.byKey(const ValueKey('soda-feed')), findsOneWidget);
   });
 
+  testWidgets('仿汽水音乐封面取色只在音乐 tab 与全屏 page 生效，且整屏滑动铺满', (tester) async {
+    MusicCoverColorCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    const green = Color(0xFF22AA55);
+    MusicCoverColorCache.loaderOverride = (_) async => green;
+    final engine = FakeMusicPlaybackEngine();
+    final session = _newSession(engine);
+    await session.playQueue([
+      const MusicTrack(
+        title: '第一首',
+        location: DownloadLocation.file('/a.m4a'),
+        artist: '作者甲',
+        source: '抖音',
+        cover: 'https://example.com/a.jpg',
+      ),
+    ], startIndex: 0);
+    final tasks = _newTasks();
+    final mode = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(),
+      initial: MusicPlayerMode.soda,
+    );
+    addTearDown(mode.dispose);
+    await _pumpShell(
+      tester,
+      engine: engine,
+      tasks: tasks,
+      session: session,
+      mode: mode,
+      padding: const FakeViewPadding(top: 24, bottom: 16),
+    );
+    final tinted = coverTintedTheme(defaultTheme, green);
+    expect(
+      tester.element(find.byType(PixelTabBar)).tokens.colors.page,
+      defaultTheme.tokens.colors.page,
+    );
+
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
+    await tester.pumpAndSettle();
+    final feed = find.byKey(const ValueKey('soda-feed'));
+    expect(feed, findsOneWidget);
+    // 封面取色只在仿汽水音乐 tab 内生效。
+    expect(tester.element(feed).tokens.colors.page, tinted.tokens.colors.page);
+    // 页面与背景画满整个屏幕，不留在顶部栏 / tab 栏之间（即使有系统栏 padding）。
+    const screen = Rect.fromLTWH(0, 0, 390, 844);
+    expect(tester.getRect(feed), screen);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('soda-page-bg-file:/a.m4a'))),
+      screen,
+    );
+    expect(
+      tester.widget<PixelTabBar>(find.byType(PixelTabBar)).overlay,
+      isTrue,
+    );
+    final tabBarRect = tester.getRect(find.byType(PixelTabBar));
+    expect(
+      tester.getRect(find.byKey(const ValueKey('soda-progress'))).bottom,
+      lessThanOrEqualTo(tabBarRect.top),
+    );
+
+    // 切到其它 tab 后恢复主题原配色，普通 tab 栏恢复。
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('首页')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.element(find.byType(PixelTabBar)).tokens.colors.page,
+      defaultTheme.tokens.colors.page,
+    );
+    expect(
+      tester.widget<PixelTabBar>(find.byType(PixelTabBar)).overlay,
+      isFalse,
+    );
+    expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
+
+    // 从其它 tab 打开的全屏仿汽水播放页使用封面取色，返回后恢复主题。
+    await tester.tap(find.byKey(const ValueKey('music-mini-player')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsOneWidget);
+    expect(
+      tester
+          .element(find.byKey(const ValueKey('soda-feed')))
+          .tokens
+          .colors
+          .page,
+      tinted.tokens.colors.page,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(
+      tester.element(find.byType(PixelTabBar)).tokens.colors.page,
+      defaultTheme.tokens.colors.page,
+    );
+
+    // 从音乐 tab 进入的二级页仍由主题控制。
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('soda-library')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicHomePage), findsOneWidget);
+    expect(
+      tester.element(find.byType(MusicHomePage)).tokens.colors.page,
+      defaultTheme.tokens.colors.page,
+    );
+  });
+
+  testWidgets('仿汽水音乐 tab 无封面回退主题配色，切回经典恢复普通 tab 栏', (tester) async {
+    MusicCoverColorCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    MusicCoverColorCache.loaderOverride = (_) async => null;
+    final engine = FakeMusicPlaybackEngine();
+    final session = _newSession(engine);
+    await session.playQueue([
+      const MusicTrack(
+        title: '无封面',
+        location: DownloadLocation.file('/a.m4a'),
+        artist: '作者甲',
+        source: '抖音',
+        cover: 'https://example.com/missing.jpg',
+      ),
+    ], startIndex: 0);
+    final tasks = _newTasks();
+    final mode = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(),
+      initial: MusicPlayerMode.soda,
+    );
+    addTearDown(mode.dispose);
+    await _pumpShell(
+      tester,
+      engine: engine,
+      tasks: tasks,
+      session: session,
+      mode: mode,
+    );
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
+    await tester.pumpAndSettle();
+    final feed = find.byKey(const ValueKey('soda-feed'));
+    expect(feed, findsOneWidget);
+    expect(
+      tester.element(feed).tokens.colors.page,
+      defaultTheme.tokens.colors.page,
+    );
+    expect(
+      tester.widget<PixelTabBar>(find.byType(PixelTabBar)).overlay,
+      isTrue,
+    );
+    expect(tester.getRect(feed), const Rect.fromLTWH(0, 0, 390, 844));
+
+    await tester.tap(find.byKey(const ValueKey('soda-mode-toggle')));
+    await tester.pumpAndSettle();
+    expect(mode.mode, MusicPlayerMode.classic);
+    expect(find.byType(MusicHomePage), findsOneWidget);
+    expect(
+      tester.widget<PixelTabBar>(find.byType(PixelTabBar)).overlay,
+      isFalse,
+    );
+  });
+
   testWidgets('仿汽水音乐 tab 空态提供本地音乐与已下载入口，顶栏进音乐库与搜索', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _newSession(engine);
@@ -219,6 +385,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('soda-empty-title')), findsOneWidget);
+    expect(
+      tester
+          .element(find.byKey(const ValueKey('soda-empty-title')))
+          .tokens
+          .colors
+          .page,
+      defaultTheme.tokens.colors.page,
+    );
     expect(find.byKey(const ValueKey('soda-empty-local')), findsOneWidget);
     expect(find.byKey(const ValueKey('soda-empty-downloaded')), findsOneWidget);
 

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/ui.dart';
 import '../session/music_player_mode.dart';
 import '../session/music_session.dart';
+import '../widgets/music_cover_theme.dart';
 import 'music_player_stage.dart';
 import 'shared/music_player_style.dart';
 
@@ -73,13 +74,21 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     final scope = MusicPlayerModeScope.maybeOf(context);
     final modeController = widget.modeController ?? scope;
     Widget buildStage(bool soda) {
-      final palette = musicPlayerPaletteFor(context.tokens, soda: soda);
-      return PixelMediaStage(
-        background: palette.background,
-        child: MusicPlayerStage(
-          session: widget.session,
-          modeController: modeController,
-          onCollapse: () => Navigator.of(context).maybePop(),
+      return MusicCoverTheme(
+        session: widget.session,
+        enabled: soda,
+        child: Builder(
+          builder: (context) {
+            final palette = musicPlayerPaletteFor(context.tokens, soda: soda);
+            return PixelMediaStage(
+              background: palette.background,
+              child: MusicPlayerStage(
+                session: widget.session,
+                modeController: modeController,
+                onCollapse: () => Navigator.of(context).maybePop(),
+              ),
+            );
+          },
         ),
       );
     }

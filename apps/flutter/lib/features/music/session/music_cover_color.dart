@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../widgets/music_artwork_loader.dart';
 import 'music_track.dart';
 
-/// 从曲目封面图提取主色，用于仿汽水音乐模式的整 app 配色与整页背景。
+/// 从曲目封面图提取主色，用于仿汽水音乐 tab / 全屏播放器的局部配色与整页背景。
 ///
 /// 只做内存缓存，不落盘、不打印封面地址；失败或无封面返回 null，
 /// 由调用方回退主题 `soda` 令牌。
