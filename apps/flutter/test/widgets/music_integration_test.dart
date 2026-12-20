@@ -303,6 +303,95 @@ void main() {
     );
   });
 
+  testWidgets('仿汽水音乐 tab 每首歌的进度条属于各自页面并随切歌滑动', (tester) async {
+    MusicCoverColorCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    MusicCoverColorCache.loaderOverride = (_) async => null;
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 1),
+    );
+    final session = _newSession(engine);
+    await session.playQueue([
+      const MusicTrack(
+        title: '第一首',
+        location: DownloadLocation.file('/a.m4a'),
+        artist: '作者甲',
+        source: '抖音',
+        duration: Duration(minutes: 1),
+      ),
+      const MusicTrack(
+        title: '第二首',
+        location: DownloadLocation.file('/b.m4a'),
+        artist: '作者乙',
+        source: '抖音',
+        duration: Duration(minutes: 3),
+      ),
+    ], startIndex: 0);
+    final tasks = _newTasks();
+    final mode = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(),
+      initial: MusicPlayerMode.soda,
+    );
+    addTearDown(mode.dispose);
+    await _pumpShell(
+      tester,
+      engine: engine,
+      tasks: tasks,
+      session: session,
+      mode: mode,
+    );
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
+    await tester.pumpAndSettle();
+
+    final pageA = find.byKey(const ValueKey('soda-page-file:/a.m4a'));
+    final progressA = find.descendant(
+      of: pageA,
+      matching: find.byKey(const ValueKey('soda-progress')),
+    );
+    expect(progressA, findsOneWidget);
+    final before = tester.getRect(progressA);
+    final tabBarRect = tester.getRect(find.byType(PixelTabBar));
+    expect(before.bottom, lessThanOrEqualTo(tabBarRect.top));
+
+    // 按住页面往上拖一部分但不松手：进度条随当前页一起向上移动。
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('soda-feed'))),
+    );
+    await gesture.moveBy(const Offset(0, -220));
+    await tester.pump();
+    final during = tester.getRect(
+      find.descendant(
+        of: pageA,
+        matching: find.byKey(const ValueKey('soda-progress')),
+      ),
+    );
+    expect(during.top, lessThan(before.top - 80));
+
+    // 滑上来的下一首页面也有自己的进度条：显示该曲时长与 0 进度。
+    final pageB = find.byKey(const ValueKey('soda-page-file:/b.m4a'));
+    expect(
+      find.descendant(
+        of: pageB,
+        matching: find.byKey(const ValueKey('soda-progress')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: pageB, matching: find.text('03:00')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: pageB, matching: find.text('00:00')),
+      findsOneWidget,
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-page-file:/a.m4a')), findsOneWidget);
+  });
+
   testWidgets('仿汽水音乐 tab 的更多面板盖住底部 tab 栏，系统返回先关面板', (tester) async {
     MusicCoverColorCache.resetForTest();
     addTearDown(MusicCoverColorCache.resetForTest);

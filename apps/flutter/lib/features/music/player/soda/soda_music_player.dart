@@ -246,14 +246,13 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
       t.metrics.buttonHeight + t.metrics.xs * 2;
 
   double _chromeBottomHeight(ThemeTokens t) {
+    // 仿汽水音乐 tab 内进度条属于每一页（随整屏滑动），底部只为 tab 栏留白；
+    // 全屏路由仍是固定底栏（进度条 + 播放键），页面只让出固定底栏高度。
+    if (widget.embedded) {
+      return t.metrics.tabBarHeight + t.metrics.border;
+    }
     final progress =
         t.metrics.buttonHeight + t.metrics.xs + _captionLineHeight(t);
-    if (widget.embedded) {
-      return progress +
-          t.metrics.xs +
-          t.metrics.tabBarHeight +
-          t.metrics.border;
-    }
     return progress + t.metrics.sm + t.metrics.buttonHeight * 2 + t.metrics.md;
   }
 
@@ -308,6 +307,17 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                   if (length <= 0) return const SizedBox.shrink();
                   final item = session.queue[index];
                   final current = index == session.index;
+                  final page = _SodaTrackPage(
+                    track: item,
+                    queueIndex: index,
+                    queueLength: length,
+                    current: current,
+                    session: session,
+                    palette: widget.palette,
+                    notice: current ? widget.notice : null,
+                    onShowPlaceholder: widget.onShowPlaceholder,
+                    onOpenMore: widget.onOpenMore,
+                  );
                   return _SodaPageBackdrop(
                     key: ValueKey('soda-page-${item.progressKey}'),
                     track: item,
@@ -317,17 +327,19 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                           top: topInset,
                           bottom: bottomInset,
                         ),
-                        child: _SodaTrackPage(
-                          track: item,
-                          queueIndex: index,
-                          queueLength: length,
-                          current: current,
-                          session: session,
-                          palette: widget.palette,
-                          notice: current ? widget.notice : null,
-                          onShowPlaceholder: widget.onShowPlaceholder,
-                          onOpenMore: widget.onOpenMore,
-                        ),
+                        child: widget.embedded
+                            ? Column(
+                                children: [
+                                  Expanded(child: page),
+                                  _buildProgress(
+                                    context,
+                                    track: item,
+                                    current: current,
+                                  ),
+                                  SizedBox(height: t.metrics.xs),
+                                ],
+                              )
+                            : page,
                       ),
                     ),
                   );
@@ -342,37 +354,28 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
           top: 0,
           child: SafeArea(bottom: false, child: _buildTopBar(context)),
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: widget.embedded
-                    ? t.metrics.tabBarHeight + t.metrics.border
-                    : 0,
-              ),
+        if (!widget.embedded)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: SafeArea(
+              top: false,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _buildProgress(context),
-                  if (!widget.embedded)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: t.metrics.sm,
-                        bottom: t.metrics.md,
-                      ),
-                      child: _buildPlayButton(context),
-                    )
-                  else
-                    SizedBox(height: t.metrics.xs),
+                  _buildProgress(context, track: track, current: true),
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: t.metrics.sm,
+                      bottom: t.metrics.md,
+                    ),
+                    child: _buildPlayButton(context),
+                  ),
                 ],
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -516,20 +519,29 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     );
   }
 
-  Widget _buildProgress(BuildContext context) {
+  Widget _buildProgress(
+    BuildContext context, {
+    required MusicTrack track,
+    required bool current,
+  }) {
     final t = context.tokens;
     final palette = widget.palette;
-    final total = session.duration;
+    // 非当前页属于它自己的曲目：只显示自己的时长与 0 进度，跟随页面一起滑动。
+    final total = current
+        ? session.duration
+        : (track.duration ?? Duration.zero);
     final totalMs = total.inMilliseconds;
-    final drag = _dragFraction;
+    final drag = current ? _dragFraction : null;
     final fraction =
         drag ??
-        (totalMs > 0
+        (current && totalMs > 0
             ? (session.position.inMilliseconds / totalMs).clamp(0.0, 1.0)
             : 0.0);
-    final shown = drag != null && totalMs > 0
-        ? Duration(milliseconds: (totalMs * drag).round())
-        : session.position;
+    final shown = current
+        ? (drag != null && totalMs > 0
+              ? Duration(milliseconds: (totalMs * drag).round())
+              : session.position)
+        : Duration.zero;
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
       child: Column(
@@ -538,7 +550,7 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
           MusicPlayerProgressBar(
             key: const ValueKey('soda-progress'),
             value: fraction.toDouble(),
-            enabled: total > Duration.zero && session.error == null,
+            enabled: current && total > Duration.zero && session.error == null,
             palette: palette,
             onChanged: _onProgressChanged,
             onChangeEnd: _onProgressEnd,
