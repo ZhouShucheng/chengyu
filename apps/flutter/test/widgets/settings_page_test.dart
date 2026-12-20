@@ -12,6 +12,7 @@ import 'package:chengyu_app/core/home/home_edit_method.dart';
 import 'package:chengyu_app/core/home/home_tile.dart';
 import 'package:chengyu_app/features/bookmarks/bookmark_store.dart';
 import 'package:chengyu_app/features/home/home_layout_store.dart';
+import 'package:chengyu_app/features/music/pages/music_recommendation_settings_page.dart';
 import 'package:chengyu_app/features/settings/account_page.dart';
 import 'package:chengyu_app/features/settings/account_store.dart';
 import 'package:chengyu_app/features/settings/media_settings.dart';
@@ -282,12 +283,32 @@ void main() {
     await pumpSettings(tester, e);
 
     await tester.scrollUntilVisible(find.text('同步与备份'), 240);
+    await tester.ensureVisible(find.text('同步与备份'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('同步与备份'));
     await tester.pumpAndSettle();
 
     expect(find.byType(SyncBackupPage), findsOneWidget);
     expect(find.text('书签同步'), findsOneWidget);
     expect(find.text('平台 Cookie 同步'), findsOneWidget);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('在线推荐行进入在线推荐音源设置页', (tester) async {
+    final e = await env();
+    await pumpSettings(tester, e);
+
+    await tester.scrollUntilVisible(find.text('在线推荐'), 240);
+    await tester.ensureVisible(find.text('在线推荐'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('在线推荐'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MusicRecommendationSettingsPage), findsOneWidget);
+    expect(find.text('当前未启用在线推荐音源'), findsOneWidget);
 
     e.account.dispose();
     e.settings.dispose();

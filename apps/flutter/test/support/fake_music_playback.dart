@@ -110,7 +110,8 @@ class FakeMusicController extends MediaPlaybackController {
   }
 }
 
-class FakeMusicPlaybackEngine implements PlaybackEngine {
+class FakeMusicPlaybackEngine
+    implements PlaybackEngine, RemoteAudioPlaybackEngine {
   FakeMusicPlaybackEngine({
     this.supported = true,
     this.duration = const Duration(minutes: 1),
@@ -122,7 +123,11 @@ class FakeMusicPlaybackEngine implements PlaybackEngine {
   Duration duration;
   final Map<String, FakeMusicController> opened = {};
   final List<String> openedOrder = [];
+  final Map<String, FakeMusicController> remoteOpened = {};
+  final List<String> remoteOpenedOrder = [];
+  final List<RemoteAudioSource> remoteSources = [];
   final Set<String> failLocations = {};
+  final Set<String> failRemoteUrls = {};
   final Map<String, Uint8List?> images = {};
 
   @override
@@ -136,6 +141,23 @@ class FakeMusicPlaybackEngine implements PlaybackEngine {
     );
     opened[location.value] = controller;
     openedOrder.add(location.value);
+    return controller;
+  }
+
+  @override
+  Future<MediaPlaybackController> openRemoteAudio(
+    RemoteAudioSource source,
+  ) async {
+    remoteSources.add(source);
+    if (failRemoteUrls.contains(source.url)) {
+      throw StateError('remote audio failed');
+    }
+    final controller = FakeMusicController(
+      location: DownloadLocation.file(source.url),
+      duration: duration,
+    );
+    remoteOpened[source.url] = controller;
+    remoteOpenedOrder.add(source.url);
     return controller;
   }
 

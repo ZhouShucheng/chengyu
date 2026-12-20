@@ -37,16 +37,20 @@ import 'package:chengyu_app/features/music/widgets/music_artwork_loader.dart';
 import 'package:chengyu_app/features/music/pages/music_home_page.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
+import 'package:chengyu_app/features/music/pages/music_recommendation_settings_page.dart';
 import 'package:chengyu_app/features/music/player/music_player_page.dart';
+import 'package:chengyu_app/features/music/player/music_player_stage.dart';
 import 'package:chengyu_app/features/music/session/music_cover_color.dart';
 import 'package:chengyu_app/features/music/session/music_player_mode.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_recent_store.dart';
+import 'package:chengyu_app/features/music/session/music_recommendation_controller.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
 
 import '../support/fake_ios_files.dart';
+import '../support/fake_music_feed.dart';
 import '../support/fake_music_library.dart';
 import '../support/fake_music_playback.dart';
 
@@ -769,6 +773,66 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/soda_speed_sheet.png'),
+    );
+  });
+
+  testWidgets('音乐播放器（仿汽水 · 推荐流）', (tester) async {
+    final store = await configuredFeedStore();
+    addTearDown(store.dispose);
+    final transport = FakeMusicFeedTransport(
+      (_) => fakeFeedJson({
+        'items': [
+          fakeFeedItemJson('t1', title: '推荐歌曲一', artist: '示例歌手', album: '示例专辑'),
+          fakeFeedItemJson('t2', title: '推荐歌曲二', artist: '示例歌手', album: '示例专辑'),
+        ],
+        'nextCursor': null,
+        'hasMore': false,
+      }),
+    );
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      clientBuilder: (url, token) => feedClientBuilder(transport, url, token),
+    );
+    addTearDown(controller.dispose);
+    final mode = sodaMode();
+    await renderPage(
+      tester,
+      MusicPlayerStage(
+        session: session,
+        modeController: mode,
+        embedded: true,
+        onCollapse: () {},
+        onOpenLibrary: () {},
+        recommendations: controller,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(session.currentTrack?.remote?.id, 't1');
+    await expectLater(
+      find.byType(MusicPlayerStage),
+      matchesGoldenFile('goldens/soda_recommend_feed.png'),
+    );
+  });
+
+  testWidgets('在线推荐设置页', (tester) async {
+    final store = await configuredFeedStore();
+    addTearDown(store.dispose);
+    await renderPage(tester, MusicRecommendationSettingsPage(store: store));
+    await expectLater(
+      find.byType(MusicRecommendationSettingsPage),
+      matchesGoldenFile('goldens/music_recommendation_settings.png'),
     );
   });
 

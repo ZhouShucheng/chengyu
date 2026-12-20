@@ -20,6 +20,9 @@ class MediaSettings {
     this.thirdPartyEnabled = false,
     this.thirdPartyUrl = '',
     this.thirdPartyKey = '',
+    this.musicFeedEnabled = false,
+    this.musicFeedUrl = '',
+    this.musicFeedToken = '',
     this.cookies = const {},
     this.downloadConcurrency = 2,
     this.downloadFolder = defaultDownloadFolder,
@@ -33,6 +36,11 @@ class MediaSettings {
   final bool thirdPartyEnabled;
   final String thirdPartyUrl;
   final String thirdPartyKey;
+
+  /// 在线推荐音源：普通开关 / 地址写 JSON，访问 Token 只存保险库。
+  final bool musicFeedEnabled;
+  final String musicFeedUrl;
+  final String musicFeedToken;
   final Map<String, String> cookies;
 
   /// 同时执行的下载任务数（1–4）；默认 2。
@@ -40,6 +48,11 @@ class MediaSettings {
 
   /// 媒体下载目录（存储内的相对文件夹名）；默认 `chengyu`。
   final String downloadFolder;
+
+  bool get hasMusicFeed =>
+      musicFeedEnabled &&
+      musicFeedUrl.trim().isNotEmpty &&
+      musicFeedToken.trim().isNotEmpty;
 
   bool get hasCustomTemplates =>
       videoTemplate.trim().isNotEmpty ||
@@ -54,6 +67,9 @@ class MediaSettings {
     bool? thirdPartyEnabled,
     String? thirdPartyUrl,
     String? thirdPartyKey,
+    bool? musicFeedEnabled,
+    String? musicFeedUrl,
+    String? musicFeedToken,
     Map<String, String>? cookies,
     int? downloadConcurrency,
     String? downloadFolder,
@@ -68,6 +84,9 @@ class MediaSettings {
       thirdPartyEnabled: thirdPartyEnabled ?? this.thirdPartyEnabled,
       thirdPartyUrl: thirdPartyUrl ?? this.thirdPartyUrl,
       thirdPartyKey: thirdPartyKey ?? this.thirdPartyKey,
+      musicFeedEnabled: musicFeedEnabled ?? this.musicFeedEnabled,
+      musicFeedUrl: musicFeedUrl ?? this.musicFeedUrl,
+      musicFeedToken: musicFeedToken ?? this.musicFeedToken,
       cookies: cookies ?? this.cookies,
       downloadConcurrency: downloadConcurrency ?? this.downloadConcurrency,
       downloadFolder: downloadFolder ?? this.downloadFolder,
@@ -82,6 +101,8 @@ class MediaSettings {
     if (liveTemplate.trim().isNotEmpty) 'liveTemplate': liveTemplate,
     'thirdPartyEnabled': thirdPartyEnabled,
     if (thirdPartyUrl.isNotEmpty) 'thirdPartyUrl': thirdPartyUrl,
+    'musicFeedEnabled': musicFeedEnabled,
+    if (musicFeedUrl.trim().isNotEmpty) 'musicFeedUrl': musicFeedUrl.trim(),
     'downloadConcurrency': downloadConcurrency,
     'downloadFolder': downloadFolder,
   };
@@ -97,6 +118,8 @@ class MediaSettings {
       liveTemplate: '${json['liveTemplate'] ?? ''}',
       thirdPartyEnabled: json['thirdPartyEnabled'] == true,
       thirdPartyUrl: '${json['thirdPartyUrl'] ?? ''}',
+      musicFeedEnabled: json['musicFeedEnabled'] == true,
+      musicFeedUrl: '${json['musicFeedUrl'] ?? ''}',
       downloadConcurrency: ((json['downloadConcurrency'] as num?)?.toInt() ?? 2)
           .clamp(1, 4),
       downloadFolder: savedFolder,
@@ -190,6 +213,7 @@ class MediaSettingsStore extends ChangeNotifier {
   MediaSettings _settings;
   bool _disposed = false;
   static const _thirdPartyKey = 'thirdparty';
+  static const _musicFeedTokenKey = 'music_feed';
 
   MediaSettings get settings => _settings;
   bool get vaultSupported => vault.supported;
@@ -200,12 +224,15 @@ class MediaSettingsStore extends ChangeNotifier {
     if (_disposed) return;
     final cookies = <String, String>{
       for (final entry in secrets.entries)
-        if (entry.key != _thirdPartyKey && entry.value.trim().isNotEmpty)
+        if (entry.key != _thirdPartyKey &&
+            entry.key != _musicFeedTokenKey &&
+            entry.value.trim().isNotEmpty)
           entry.key: entry.value,
     };
     _settings = loaded.copyWith(
       cookies: cookies,
       thirdPartyKey: secrets[_thirdPartyKey] ?? '',
+      musicFeedToken: secrets[_musicFeedTokenKey] ?? '',
     );
     notifyListeners();
   }
@@ -261,6 +288,42 @@ class MediaSettingsStore extends ChangeNotifier {
     } else {
       await vault.remove(_thirdPartyKey);
     }
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  Future<void> setMusicFeed({
+    required bool enabled,
+    required String url,
+    required String token,
+    bool keepExistingTokenWhenEmpty = true,
+  }) async {
+    final trimmedUrl = url.trim();
+    final trimmedToken = token.trim();
+    final nextToken = trimmedToken.isEmpty && keepExistingTokenWhenEmpty
+        ? _settings.musicFeedToken
+        : trimmedToken;
+    if (trimmedToken.isNotEmpty) {
+      await vault.save(_musicFeedTokenKey, trimmedToken);
+    } else if (!keepExistingTokenWhenEmpty && trimmedToken.isEmpty) {
+      await vault.remove(_musicFeedTokenKey);
+    }
+    _settings = _settings.copyWith(
+      musicFeedEnabled: enabled,
+      musicFeedUrl: trimmedUrl,
+      musicFeedToken: nextToken,
+    );
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  Future<void> clearMusicFeed() async {
+    await vault.remove(_musicFeedTokenKey);
+    _settings = _settings.copyWith(
+      musicFeedEnabled: false,
+      musicFeedUrl: '',
+      musicFeedToken: '',
+    );
     notifyListeners();
     await sink.save(_settings);
   }

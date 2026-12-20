@@ -1,0 +1,80 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://chengyu.local/schema/music-recommendation.schema.json",
+  "title": "MusicRecommendation",
+  "description": "授权在线推荐音源契约：客户端只请求推荐列表与播放地址，不包含平台抓取、签名破解或音频解密。",
+  "definitions": {
+    "headers": {
+      "type": "object",
+      "maxProperties": 32,
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[^\\r\\n]*$"
+      }
+    },
+    "recommendationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limit", "excludeIds", "recentTrackIds", "likedTrackIds"],
+      "properties": {
+        "cursor": { "type": "string", "minLength": 1 },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "excludeIds": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "recentTrackIds": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "likedTrackIds": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "artist", "streamUrl"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "artist": { "type": "string", "minLength": 1 },
+        "album": { "type": "string", "minLength": 1 },
+        "durationMs": { "type": "number", "exclusiveMinimum": 0 },
+        "coverUrl": { "type": "string", "format": "uri", "pattern": "^https://" },
+        "streamUrl": { "type": "string", "format": "uri", "pattern": "^https://" },
+        "source": { "type": "string", "minLength": 1 },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "headers": { "$ref": "#/definitions/headers" }
+      }
+    },
+    "recommendationResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "hasMore"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/track" }
+        },
+        "nextCursor": { "type": ["string", "null"] },
+        "hasMore": { "type": "boolean" }
+      }
+    },
+    "playbackResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["streamUrl"],
+      "properties": {
+        "streamUrl": { "type": "string", "format": "uri", "pattern": "^https://" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "headers": { "$ref": "#/definitions/headers" }
+      }
+    }
+  }
+}

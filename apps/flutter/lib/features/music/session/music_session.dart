@@ -56,6 +56,10 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   final AudioFocusService _focus;
   final Random _random;
 
+  /// 在线推荐歌曲的播放地址刷新回调（由推荐控制器注入）；返回更新后的曲目，
+  /// 失败返回 null 或抛错。没有回调时直接使用曲目里已有的地址。
+  Future<MusicTrack?> Function(MusicTrack track)? refreshRemoteTrack;
+
   final List<MusicTrack> _queue = [];
   final List<MusicTrack> _recent = [];
   bool _recentLoaded = false;
@@ -105,6 +109,10 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   int get index => _index;
 
   bool get hasTrack => _queue.isNotEmpty;
+
+  /// 当前队列是否是在线推荐流（含在线曲目）；推荐流固定顺序播放、不落盘。
+  bool get isRecommendationQueue =>
+      _queue.isNotEmpty && _queue.any((track) => track.isRemote);
 
   MusicTrack? get currentTrack {
     if (_queue.isEmpty) return null;
@@ -309,6 +317,63 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       showResumeNotice: true,
       persistPrevious: false,
     );
+  }
+
+  /// 用在线推荐流替换当前队列：固定顺序播放、不随机、不循环回绕，也不写
+  /// 本地会话快照（签名播放地址不持久化）。
+  Future<void> playRecommendationQueue(
+    List<MusicTrack> tracks, {
+    int startIndex = 0,
+  }) async {
+    if (_disposed || tracks.isEmpty) return;
+    _shuffle = false;
+    _repeatMode = MusicRepeatMode.off;
+    _originalQueue = null;
+    _originalIndex = null;
+    _cancelSaveTimer();
+    _ioChain = _ioChain
+        .then((_) async {
+          try {
+            await _store.clear();
+          } catch (_) {
+            // 清空旧本地快照失败不影响推荐播放
+          }
+        })
+        .catchError((_) {});
+    await playQueue(tracks, startIndex: startIndex);
+  }
+
+  /// 推荐流预取下一页后追加到队尾：不打断当前播放，不改变当前下标。
+  ///
+  /// [continueIfCompleted] 为 true 时，如果当前曲刚好在追加前自然播完停在队尾，
+  /// 追加后自动开始下一首。
+  Future<void> appendToQueue(
+    List<MusicTrack> tracks, {
+    bool continueIfCompleted = false,
+  }) async {
+    if (_disposed || tracks.isEmpty) return;
+    final seen = _queue.map((track) => track.progressKey).toSet();
+    final added = <MusicTrack>[];
+    for (final track in tracks) {
+      if (seen.add(track.progressKey)) added.add(track);
+    }
+    if (added.isEmpty) return;
+    if (_queue.isEmpty) {
+      await playRecommendationQueue(added);
+      return;
+    }
+    final oldLength = _queue.length;
+    final wasCompleted = _completedHandled;
+    _queue.addAll(added);
+    if (_originalQueue != null) _originalQueue!.addAll(added);
+    notifyListeners();
+    if (continueIfCompleted &&
+        wasCompleted &&
+        _index == oldLength - 1 &&
+        oldLength < _queue.length &&
+        !_loading) {
+      await _openCandidates([oldLength], autoPlay: true, showSkipNotice: true);
+    }
   }
 
   /// 把曲目插到当前曲目后面；没有当前队列时直接开始播放。
@@ -668,6 +733,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _recordRecent(MusicTrack track) async {
+    if (track.isRemote) return;
     await _loadRecent();
     if (_disposed) return;
     _recent.removeWhere((item) => item.progressKey == track.progressKey);
@@ -737,10 +803,10 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       _lastPosition = Duration.zero;
       notifyListeners();
 
-      final track = _queue[candidate];
+      var track = _queue[candidate];
       MediaPlaybackController controller;
       try {
-        controller = await engine.openAudio(track.location);
+        controller = await _openTrackAudio(track, candidate);
       } catch (_) {
         skipped += 1;
         continue;
@@ -749,6 +815,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
         unawaited(controller.close());
         return;
       }
+      track = candidate < _queue.length ? _queue[candidate] : track;
       controller.addListener(_onControllerChanged);
       final targetSpeed = speed;
       if ((targetSpeed - 1.0).abs() > 0.0001) {
@@ -759,7 +826,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
       if (_disposed || token != _token) return;
-      final saved = startPosition ?? await _progress.load(track.progressKey);
+      final saved =
+          startPosition ??
+          (track.isRemote ? null : await _progress.load(track.progressKey));
       if (_disposed || token != _token) return;
       final total = controller.duration;
       if (saved != null &&
@@ -817,13 +886,76 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     _index = candidates.first.clamp(0, _queue.length - 1);
     _controller = null;
     _loading = false;
-    _error = '文件已不存在或无法打开';
+    _error =
+        _queue.isNotEmpty && _queue[_index.clamp(0, _queue.length - 1)].isRemote
+        ? '播放失败，请稍后重试'
+        : '文件已不存在或无法打开';
     _lastPosition = Duration.zero;
     if (skipped > 0 && showSkipNotice) {
       _showNotice('已跳过 $skipped 首不可播放的曲目');
     }
     notifyListeners();
     _persistNow();
+  }
+
+  Future<MediaPlaybackController> _openTrackAudio(
+    MusicTrack track,
+    int candidate,
+  ) async {
+    if (!track.isRemote) return engine.openAudio(track.location);
+    final remoteEngine = engine is RemoteAudioPlaybackEngine
+        ? engine as RemoteAudioPlaybackEngine
+        : null;
+    if (remoteEngine == null) {
+      throw UnsupportedError('当前平台不支持在线音频播放');
+    }
+    var current = track;
+    var refreshTried = false;
+    final remote = current.remote!;
+    if (remote.streamUrl.trim().isEmpty || remote.isExpiredAt(DateTime.now())) {
+      final updated = await _refreshRemoteAt(candidate);
+      if (updated != null) current = updated;
+      refreshTried = true;
+    }
+    try {
+      return await remoteEngine.openRemoteAudio(
+        RemoteAudioSource(
+          url: current.remote!.streamUrl,
+          headers: current.remote!.headers,
+        ),
+      );
+    } catch (_) {
+      if (refreshTried) rethrow;
+      final updated = await _refreshRemoteAt(candidate);
+      if (updated == null) rethrow;
+      current = updated;
+      return remoteEngine.openRemoteAudio(
+        RemoteAudioSource(
+          url: current.remote!.streamUrl,
+          headers: current.remote!.headers,
+        ),
+      );
+    }
+  }
+
+  Future<MusicTrack?> _refreshRemoteAt(int index) async {
+    if (_disposed || index < 0 || index >= _queue.length) return null;
+    final current = _queue[index];
+    if (!current.isRemote) return null;
+    final refresher = refreshRemoteTrack;
+    if (refresher == null) return null;
+    try {
+      final updated = await refresher(current);
+      if (updated == null || _disposed) return null;
+      if (index < _queue.length &&
+          _queue[index].progressKey == updated.progressKey) {
+        _queue[index] = updated;
+        return updated;
+      }
+      return updated;
+    } catch (_) {
+      return null;
+    }
   }
 
   void _onControllerChanged() {
@@ -902,7 +1034,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
   void _setFailure() {
     _loading = false;
-    _error = '文件已不存在或无法打开';
+    _error = currentTrack?.isRemote == true ? '播放失败，请稍后重试' : '文件已不存在或无法打开';
     notifyListeners();
   }
 
@@ -913,6 +1045,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     final controller = controllerOverride ?? _controller;
     final track = trackOverride ?? currentTrack;
     if (controller == null || track == null) return null;
+    if (track.isRemote) return null;
     final total = controller.duration;
     if (total <= Duration.zero) return null;
     final current = controller.position;
@@ -968,6 +1101,10 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _persistNow() {
     _cancelSaveTimer();
     if (_disposed || _queue.isEmpty) return _ioChain;
+    if (isRecommendationQueue) {
+      // 在线推荐流只存在于当前会话：不写会话快照，也不保存远程进度。
+      return _ioChain;
+    }
     final payload = _captureProgress();
     final snapshot = _buildSnapshot();
     _ioChain = _ioChain

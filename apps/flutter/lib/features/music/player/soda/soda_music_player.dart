@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../ui/ui.dart';
 import '../../session/music_cover_color.dart';
 import '../../session/music_format.dart';
+import '../../session/music_recommendation_controller.dart';
 import '../../session/music_session.dart';
 import '../../session/music_track.dart';
 import '../../widgets/music_artwork.dart';
@@ -28,6 +29,8 @@ class SodaMusicPlayerBody extends StatefulWidget {
     required this.onOpenSearch,
     required this.onOpenLocal,
     required this.onOpenDownloaded,
+    this.recommendations,
+    this.onOpenRecommendationSettings,
     required this.onOpenMore,
     required this.onShowPlaceholder,
     required this.onToggleMode,
@@ -46,6 +49,8 @@ class SodaMusicPlayerBody extends StatefulWidget {
   final VoidCallback? onOpenSearch;
   final VoidCallback? onOpenLocal;
   final VoidCallback? onOpenDownloaded;
+  final MusicRecommendationController? recommendations;
+  final VoidCallback? onOpenRecommendationSettings;
   final VoidCallback onOpenMore;
   final VoidCallback onShowPlaceholder;
   final VoidCallback onToggleMode;
@@ -76,6 +81,16 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     _lastPage = _clampPage(session.index, _knownLength);
     _controller = PageController(initialPage: _lastPage);
     session.addListener(_onSessionChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final rec = widget.recommendations;
+      if (widget.embedded &&
+          rec != null &&
+          rec.configured &&
+          !session.hasTrack) {
+        unawaited(rec.startFresh());
+      }
+    });
   }
 
   @override
@@ -307,6 +322,22 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                   if (length <= 0) return const SizedBox.shrink();
                   final item = session.queue[index];
                   final current = index == session.index;
+                  final rec = widget.recommendations;
+                  String? feedStatus;
+                  VoidCallback? feedStatusTap;
+                  if (current && rec != null && rec.active) {
+                    final lastIndex = length - 1;
+                    if (rec.moreError != null && index >= lastIndex - 2) {
+                      feedStatus = '${rec.moreError} · 点按重试';
+                      feedStatusTap = () => unawaited(rec.retryMore());
+                    } else if (index == lastIndex) {
+                      if (rec.loadingMore) {
+                        feedStatus = '正在加载更多推荐…';
+                      } else if (!rec.hasMore) {
+                        feedStatus = '没有更多推荐了';
+                      }
+                    }
+                  }
                   final page = _SodaTrackPage(
                     track: item,
                     queueIndex: index,
@@ -315,6 +346,8 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                     session: session,
                     palette: widget.palette,
                     notice: current ? widget.notice : null,
+                    feedStatus: feedStatus,
+                    onFeedStatusTap: feedStatusTap,
                     onShowPlaceholder: widget.onShowPlaceholder,
                     onOpenMore: widget.onOpenMore,
                   );
@@ -427,6 +460,16 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
               onTap: widget.onCollapse,
             ),
           const Spacer(),
+          if (widget.embedded &&
+              widget.recommendations != null &&
+              widget.recommendations!.configured)
+            MusicPlayerIconButton(
+              key: const ValueKey('soda-recommend'),
+              icon: t.icons.flame,
+              label: session.isRecommendationQueue ? '换一批推荐' : '为你推荐',
+              color: palette.foreground,
+              onTap: () => unawaited(widget.recommendations!.startFresh()),
+            ),
           if (widget.onOpenSearch != null)
             MusicPlayerIconButton(
               key: const ValueKey('soda-search'),
@@ -486,14 +529,55 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
               style: t.type.caption.copyWith(color: palette.muted),
               textAlign: TextAlign.center,
             ),
+            if (widget.recommendations != null) ...[
+              if (widget.recommendations!.loading) ...[
+                SizedBox(height: t.metrics.sm),
+                Text(
+                  '正在加载推荐歌曲…',
+                  key: const ValueKey('soda-recommend-loading'),
+                  style: t.type.caption.copyWith(color: palette.played),
+                  textAlign: TextAlign.center,
+                ),
+              ] else if (widget.recommendations!.error != null &&
+                  widget.recommendations!.status ==
+                      MusicRecommendationStatus.error) ...[
+                SizedBox(height: t.metrics.sm),
+                Text(
+                  widget.recommendations!.error!,
+                  key: const ValueKey('soda-recommend-error'),
+                  style: t.type.caption.copyWith(color: palette.error),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ],
             if (widget.onOpenLocal != null ||
-                widget.onOpenDownloaded != null) ...[
+                widget.onOpenDownloaded != null ||
+                widget.recommendations != null ||
+                widget.onOpenRecommendationSettings != null) ...[
               SizedBox(height: t.metrics.lg),
               Wrap(
                 spacing: t.metrics.sm,
                 runSpacing: t.metrics.sm,
                 alignment: WrapAlignment.center,
                 children: [
+                  if (widget.recommendations != null &&
+                      widget.recommendations!.configured)
+                    MusicPlayerPillButton(
+                      key: const ValueKey('soda-empty-recommend'),
+                      label: '为你推荐',
+                      icon: t.icons.flame,
+                      palette: palette,
+                      onTap: () =>
+                          unawaited(widget.recommendations!.startFresh()),
+                    )
+                  else if (widget.onOpenRecommendationSettings != null)
+                    MusicPlayerPillButton(
+                      key: const ValueKey('soda-empty-configure-recommend'),
+                      label: '配置推荐音源',
+                      icon: t.icons.flame,
+                      palette: palette,
+                      onTap: widget.onOpenRecommendationSettings!,
+                    ),
                   if (widget.onOpenLocal != null)
                     MusicPlayerPillButton(
                       key: const ValueKey('soda-empty-local'),
@@ -675,6 +759,8 @@ class _SodaTrackPage extends StatelessWidget {
     required this.session,
     required this.palette,
     required this.notice,
+    this.feedStatus,
+    this.onFeedStatusTap,
     required this.onShowPlaceholder,
     required this.onOpenMore,
   });
@@ -686,6 +772,8 @@ class _SodaTrackPage extends StatelessWidget {
   final MusicPlaybackSession session;
   final MusicPlayerPalette palette;
   final String? notice;
+  final String? feedStatus;
+  final VoidCallback? onFeedStatusTap;
   final VoidCallback onShowPlaceholder;
   final VoidCallback onOpenMore;
 
@@ -693,9 +781,12 @@ class _SodaTrackPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final source = track.displaySource;
-    final queueInfo =
-        '${source.isEmpty ? '当前队列' : source} · ${queueIndex + 1} / $queueLength';
-    final status = current && session.error == null ? (notice ?? '') : '';
+    final queueInfo = track.isRemote
+        ? '${source.isEmpty ? '在线推荐' : source} · 推荐 ${queueIndex + 1}'
+        : '${source.isEmpty ? '当前队列' : source} · ${queueIndex + 1} / $queueLength';
+    final status = current && session.error == null
+        ? (feedStatus ?? notice ?? '')
+        : '';
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: t.metrics.xl),
       child: Column(
@@ -720,12 +811,28 @@ class _SodaTrackPage extends StatelessWidget {
             height:
                 (t.type.caption.fontSize ?? 11) *
                 (t.type.caption.height ?? 1.6),
-            child: Text(
-              status,
-              key: const ValueKey('soda-notice-line'),
-              style: t.type.caption.copyWith(color: palette.played),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            child: Builder(
+              builder: (context) {
+                final text = Text(
+                  status,
+                  key: const ValueKey('soda-notice-line'),
+                  style: t.type.caption.copyWith(
+                    color: onFeedStatusTap == null
+                        ? palette.played
+                        : palette.error,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                );
+                final onTap = onFeedStatusTap;
+                if (onTap == null) return text;
+                return GestureDetector(
+                  key: const ValueKey('soda-feed-status'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onTap,
+                  child: text,
+                );
+              },
             ),
           ),
           SizedBox(height: t.metrics.sm),

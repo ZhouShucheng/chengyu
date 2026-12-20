@@ -1094,4 +1094,19 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **倍速模型**：`MusicPlaybackSession` 保留全局持久化倍速 `globalSpeed`（写入会话快照）；新增按 `progressKey` 绑定当前曲目的临时倍速。`setSpeed(value, applyToAll, persist)`：勾选「应用到全部音乐」写全局并清临时；取消勾选后只改当前曲临时值且不写快照，切歌 / 重新打开其它曲目即回落全局并在打开曲目时应用全局倍速；再次勾选会把当前倍速提升为全局值。滑杆按 0.1 步进吸附并夹在 0.5–2.0（非整步的经典预设仍可显示在刻度之间，拖动时吸附），拖动中实时生效、松手后持久化。经典模式 6 档预设保持默认全局行为。
 - **测试与文档**：新增临时倍速 / 切歌回落 / 全局提升与倍速格式化吸附单测；仿汽水更多入口 → 独立弹窗 / 滑杆步进 / 「应用到全部音乐」切换测试；tab 内面板盖住 tab 栏的几何与命中测试、系统返回先关面板测试；更新更多面板 golden，新增倍速弹窗与 tab 更多面板 golden（共 47 张）；同步架构、能力、兼容性、测试、计划与 AGENTS 文档。
 
-**后果**：仿汽水音乐底部面板、倍速与曲目信息交互更接近汽水音乐；倍速可任意 0.1x 调节且可选全局 / 仅当前曲；经典模式与其它页面行为不变。
+**后果**：仿汽水音乐底部面板、倍速与曲目信息交互更接近汽水音乐；倍速可任意 0.1x 调节且可选全局 / 仅当前曲；经典模式与其它页面行为不变。\n
+
+## ADR-0073 授权在线推荐音源与仿汽水推荐流
+
+**背景**：希望在仿汽水音乐 tab 像汽水 App 一样上下滑推荐歌曲。汽水音乐没有可直接调用的公开推荐 API，非官方接口涉及登录签名 / 风控 / 音频解密，不稳定且存在版权与合规风险；客户端也不应内置抓取或解密。
+
+**决定**：
+
+- **契约与接入**：在 `packages/contract/schema/music-recommendation.schema.json` 与 `docs/music-recommendation.md` 定义授权音源契约：`POST /v1/recommendations` 分页推荐（Bearer Token、游标、limit、excludeIds、recentTrackIds、likedTrackIds）与 `POST /v1/tracks/{id}/playback` 刷新播放地址；只接受 HTTPS（本机联调允许 localhost / 127.0.0.1）的播放 / 封面地址，校验字段、请求头数量与换行。客户端不实现任何非官方抓取或解密。
+- **配置与隐私**：设置页新增「在线推荐」子页（`MusicRecommendationSettingsPage`），保存开关 / 服务地址到 `media-settings.json`，访问 Token 只存 `CredentialVault` 的 `music_feed` 键（不写 JSON、不回显、不进日志），支持测试连接（`limit=1`）与清除配置；未配置或平台不支持安全保存时仿汽水 tab 不发请求并保留本地空态与「配置推荐音源」入口。
+- **播放能力**：`PlaybackEngine` 保持原接口，新增可选 `RemoteAudioPlaybackEngine.openRemoteAudio(RemoteAudioSource)`；Android / iOS 的 `just_audio` 实现用 `AudioSource.uri` 附加请求头播放远程流，测试 fake 实现同一能力，不支持远程流的平台仍可编译。`MusicTrack` 新增可选 `RemoteMusicInfo`（id / 播放地址 / 专辑 / 过期时间 / 请求头），`progressKey` 使用 `remote:<id>`；远程曲目跳过本地进度读写、最近播放与会话快照持久化。
+- **控制器与会话**：`MusicRecommendationController` 负责分页、已见 id 去重 / 排除、距队尾 3 首预取下一页、失败保留当前播放并在末尾点按重试、向会话注入播放地址刷新回调；`MusicPlaybackSession` 新增 `playRecommendationQueue`（固定顺序、清空旧本地快照）、`appendToQueue`（追加不打断当前曲、自然播完可接续）、`isRecommendationQueue`；`_openTrackAudio` 在地址过期前 30 秒或首次打开失败时刷新一次再重试。
+- **仿汽水 UI**：配置后 tab 顶栏显示「为你推荐 / 换一批推荐」，空态显示「为你推荐」；进入 tab 且无歌时自动加载首批；曲目信息弹窗对远程曲目显示标题 / 作者 / 专辑 / 平台 / 时长；更多面板在推荐流固定顺序播放，模式按钮不改队列顺序；预取失败 / 加载中 / 没有更多提示显示在末页提示行，失败时点按重试；未配置时保留本地音乐 / 已下载入口。
+- **测试与文档**：新增音源客户端、设置保险库、控制器 / 会话、设置页、仿汽水推荐流 widget 测试与契约文档；新增推荐流与在线推荐设置页 golden（共 49 张），同步架构、能力、兼容性、测试、计划、ADR 与 AGENTS。总测试 696 个。
+
+**后果**：仿汽水音乐推荐流体验与汽水 App 一致且可对接任意符合契约的授权后端；未配置时行为与本地播放完全兼容；客户端不承担第三方平台抓取 / 解密风险。远程流只播放不下载，推荐歌曲不写入本地历史 / 会话快照；Web 音乐播放当前不启用，远程流网络层保留桩实现。

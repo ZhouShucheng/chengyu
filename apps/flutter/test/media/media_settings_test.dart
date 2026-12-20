@@ -55,6 +55,55 @@ void main() {
     expect(vault.values.containsKey('bilibili'), isFalse);
   });
 
+  test('在线推荐音源地址写 JSON，Token 只进保险库且不混入平台 Cookie', () async {
+    final files = _MemoryFiles();
+    final vault = _FakeVault();
+    final store = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(files),
+      vault: vault,
+    );
+    await store.init();
+    await store.setMusicFeed(
+      enabled: true,
+      url: 'https://feed.example.com',
+      token: 'feed-secret',
+    );
+    final json = files.files.values.single;
+    expect(json, contains('https://feed.example.com'));
+    expect(json, contains('"musicFeedEnabled":true'));
+    expect(json, isNot(contains('feed-secret')));
+    expect(vault.values['music_feed'], 'feed-secret');
+
+    final reloaded = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(files),
+      vault: vault,
+    );
+    await reloaded.init();
+    expect(reloaded.settings.musicFeedEnabled, isTrue);
+    expect(reloaded.settings.musicFeedUrl, 'https://feed.example.com');
+    expect(reloaded.settings.musicFeedToken, 'feed-secret');
+    expect(reloaded.settings.hasMusicFeed, isTrue);
+    expect(reloaded.settings.cookies.containsKey('music_feed'), isFalse);
+
+    // 留空 Token 保存时保持已保存的 Token。
+    await reloaded.setMusicFeed(
+      enabled: true,
+      url: 'https://feed.example.com',
+      token: '',
+    );
+    expect(reloaded.settings.musicFeedToken, 'feed-secret');
+
+    await reloaded.clearMusicFeed();
+    expect(reloaded.settings.musicFeedEnabled, isFalse);
+    expect(reloaded.settings.musicFeedUrl, isEmpty);
+    expect(reloaded.settings.hasMusicFeed, isFalse);
+    expect(vault.values.containsKey('music_feed'), isFalse);
+    expect(files.files.values.single, isNot(contains('feed-secret')));
+
+    store.dispose();
+    reloaded.dispose();
+  });
+
   test('下载目录默认 chengyu，可自定义并持久化，拒绝路径逃逸', () async {
     const defaults = MediaSettings();
     expect(defaults.downloadFolder, defaultDownloadFolder);

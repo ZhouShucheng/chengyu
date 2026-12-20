@@ -248,6 +248,8 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
     final total = session.duration > Duration.zero
         ? session.duration
         : track.duration;
+    final remote = track.remote;
+    final album = remote?.album?.trim() ?? '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -261,17 +263,20 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
           value: track.displayArtist,
           palette: palette,
         ),
+        if (remote != null && album.isNotEmpty)
+          MusicPlayerInfoRow(label: '专辑', value: album, palette: palette),
         if (track.displaySource.isNotEmpty)
           MusicPlayerInfoRow(
             label: '平台',
             value: track.displaySource,
             palette: palette,
           ),
-        MusicPlayerInfoRow(
-          label: '文件名',
-          value: track.displayFileName,
-          palette: palette,
-        ),
+        if (remote == null)
+          MusicPlayerInfoRow(
+            label: '文件名',
+            value: track.displayFileName,
+            palette: palette,
+          ),
         if (total != null && total > Duration.zero)
           MusicPlayerInfoRow(
             label: '时长',
@@ -469,7 +474,8 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
 
   Widget _sodaActionRow(BuildContext context) {
     final t = context.tokens;
-    final mode = session.playMode;
+    final feed = session.isRecommendationQueue;
+    final mode = feed ? MusicPlayMode.sequential : session.playMode;
     final modeIcon = switch (mode) {
       MusicPlayMode.sequential ||
       MusicPlayMode.repeatAll => t.icons.repeatRounded,
@@ -483,7 +489,9 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
         const ValueKey('soda-more-playmode'),
         modeIcon,
         mode.label,
-        session.cyclePlayMode,
+        feed
+            ? () => showPixelToast(context, '推荐流按顺序播放')
+            : session.cyclePlayMode,
       ),
       (
         const ValueKey('soda-more-timer'),
@@ -935,7 +943,8 @@ class _SodaPlaylistCardState extends State<_SodaPlaylistCard> {
     final count = _expanded
         ? queue.length
         : queue.length.clamp(0, collapsedCount);
-    final mode = session.playMode;
+    final feed = session.isRecommendationQueue;
+    final mode = feed ? MusicPlayMode.sequential : session.playMode;
     final modeIcon = switch (mode) {
       MusicPlayMode.sequential ||
       MusicPlayMode.repeatAll => t.icons.repeatRounded,
@@ -968,7 +977,7 @@ class _SodaPlaylistCardState extends State<_SodaPlaylistCard> {
               GestureDetector(
                 key: const ValueKey('soda-playlist-mode'),
                 behavior: HitTestBehavior.opaque,
-                onTap: session.cyclePlayMode,
+                onTap: feed ? null : session.cyclePlayMode,
                 child: Container(
                   padding: EdgeInsets.symmetric(
                     horizontal: t.metrics.sm,

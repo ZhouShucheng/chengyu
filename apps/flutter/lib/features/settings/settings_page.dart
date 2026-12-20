@@ -9,6 +9,7 @@ import '../../capabilities/parse/self_test.dart';
 import '../../core/home/home_edit_method.dart';
 import '../../ui/ui.dart';
 import '../home/home_layout_store.dart';
+import '../music/pages/music_recommendation_settings_page.dart';
 import '../themes/appearance_panel.dart';
 import '../themes/motion_preset_controller.dart';
 import '../themes/motion_preset_page.dart';
@@ -118,6 +119,15 @@ class _SettingsPageState extends State<SettingsPage> {
       pixelRoute<void>(
         context,
         (_) => MediaSettingsPage(store: widget.settings),
+      ),
+    );
+  }
+
+  Future<void> _openMusicRecommendationSettings() {
+    return Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => MusicRecommendationSettingsPage(store: widget.settings),
       ),
     );
   }
@@ -451,9 +461,23 @@ class _SettingsPageState extends State<SettingsPage> {
           PixelPanel(
             padding: EdgeInsets.zero,
             child: PixelNavRow(
+              icon: t.icons.flame,
+              title: '在线推荐',
+              accent: _accented == 6,
+              padding: navPadding,
+              onTap: _openMusicRecommendationSettings,
+            ),
+          ),
+        ),
+        SizedBox(height: t.metrics.lg),
+        _touchSection(
+          7,
+          PixelPanel(
+            padding: EdgeInsets.zero,
+            child: PixelNavRow(
               icon: t.icons.backup,
               title: '同步与备份',
-              accent: _accented == 6,
+              accent: _accented == 7,
               padding: navPadding,
               onTap: _openSyncBackup,
             ),
@@ -466,7 +490,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         SizedBox(height: t.metrics.lg),
         _touchSection(
-          7,
+          8,
           PixelPanel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -476,7 +500,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: PixelSectionTitle(
                     icon: t.icons.health,
                     text: '诊断',
-                    accent: _accented == 7,
+                    accent: _accented == 8,
                   ),
                 ),
                 SizedBox(height: t.metrics.md),

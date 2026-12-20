@@ -13,7 +13,7 @@ const MethodChannel _filesChannel = MethodChannel('chengyu/files');
 
 /// 原生平台播放实现：视频走 video_player（Android Media3 / iOS AVPlayer），
 /// 音频走 just_audio（Android Media3 / iOS AVPlayer）。
-class IoPlaybackEngine implements PlaybackEngine {
+class IoPlaybackEngine implements PlaybackEngine, RemoteAudioPlaybackEngine {
   const IoPlaybackEngine();
 
   @override
@@ -61,6 +61,29 @@ class IoPlaybackEngine implements PlaybackEngine {
           source = AudioSource.uri(Uri.parse(location.value));
       }
       await player.setAudioSource(source);
+    } catch (_) {
+      try {
+        await player.dispose();
+      } catch (_) {
+        // 初始化失败的播放器释放失败不影响错误上报
+      }
+      rethrow;
+    }
+    return _AudioPlaybackController(player);
+  }
+
+  @override
+  Future<MediaPlaybackController> openRemoteAudio(
+    RemoteAudioSource source,
+  ) async {
+    final player = AudioPlayer();
+    try {
+      await player.setAudioSource(
+        AudioSource.uri(
+          Uri.parse(source.url),
+          headers: source.headers.isEmpty ? null : source.headers,
+        ),
+      );
     } catch (_) {
       try {
         await player.dispose();

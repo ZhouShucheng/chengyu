@@ -19,6 +19,7 @@ import '../features/media/task_sink.dart';
 import '../features/music/pages/downloaded_music_page.dart';
 import '../features/music/pages/local_music_page.dart';
 import '../features/music/pages/music_home_page.dart';
+import '../features/music/pages/music_recommendation_settings_page.dart';
 import '../features/music/pages/music_search_page.dart';
 import '../features/music/player/music_navigation.dart';
 import '../features/music/player/music_player_stage.dart';
@@ -27,6 +28,7 @@ import '../features/music/session/music_library_store.dart';
 import '../features/music/session/music_player_mode.dart';
 import '../features/music/session/music_progress_store.dart';
 import '../features/music/session/music_recent_store.dart';
+import '../features/music/session/music_recommendation_controller.dart';
 import '../features/music/session/music_session.dart';
 import '../features/music/session/music_session_store.dart';
 import '../features/music/widgets/mini_music_player.dart';
@@ -120,6 +122,7 @@ class _AppShellState extends State<AppShell>
   late final bool _ownsMusicPlayerMode;
   late final ValueNotifier<bool> _hasMusicTrack;
   late final MediaSettingsStore _settings;
+  late final MusicRecommendationController _musicRecommendations;
   late final BookmarkStore _bookmarks;
   late final AccountStore _account;
   late final ThemeController _theme;
@@ -190,6 +193,10 @@ class _AppShellState extends State<AppShell>
       vault: vault,
     );
     unawaited(_settings.init());
+    _musicRecommendations = MusicRecommendationController(
+      session: _musicSession,
+      settings: _settings,
+    );
     _ownsMediaTasks = widget.mediaTasks == null;
     if (widget.mediaTasks != null) {
       _mediaTasks = widget.mediaTasks!;
@@ -312,6 +319,15 @@ class _AppShellState extends State<AppShell>
     );
   }
 
+  void _openMusicRecommendationSettings() {
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => MusicRecommendationSettingsPage(store: _settings),
+      ),
+    );
+  }
+
   Widget _buildMusicTab() {
     if (_musicPlayerMode.isSoda) {
       return MusicPlayerStage(
@@ -323,6 +339,8 @@ class _AppShellState extends State<AppShell>
         onOpenSearch: _openMusicSearch,
         onOpenLocal: _openLocalMusic,
         onOpenDownloaded: _openDownloadedMusic,
+        recommendations: _musicRecommendations,
+        onOpenRecommendationSettings: _openMusicRecommendationSettings,
       );
     }
     return MusicHomePage(
@@ -375,6 +393,7 @@ class _AppShellState extends State<AppShell>
     _exitTimer = null;
     _drawerController.dispose();
     _homeLayout.dispose();
+    _musicRecommendations.dispose();
     _settings.dispose();
     _musicSession.removeListener(_onMusicSessionChanged);
     _musicPlayerMode.removeListener(_onMusicPlayerModeChanged);

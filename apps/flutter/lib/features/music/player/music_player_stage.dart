@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/ui.dart';
 import '../session/music_player_mode.dart';
+import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
 import 'classic/classic_music_player.dart';
 import 'shared/music_player_panel.dart';
@@ -24,6 +25,8 @@ class MusicPlayerStage extends StatefulWidget {
     this.onOpenLibrary,
     this.onOpenLocal,
     this.onOpenDownloaded,
+    this.recommendations,
+    this.onOpenRecommendationSettings,
   });
 
   final MusicPlaybackSession session;
@@ -36,6 +39,8 @@ class MusicPlayerStage extends StatefulWidget {
   final VoidCallback? onOpenLibrary;
   final VoidCallback? onOpenLocal;
   final VoidCallback? onOpenDownloaded;
+  final MusicRecommendationController? recommendations;
+  final VoidCallback? onOpenRecommendationSettings;
 
   @override
   State<MusicPlayerStage> createState() => _MusicPlayerStageState();
@@ -132,7 +137,11 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
     final t = context.tokens;
     final modeController = _resolveMode(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([session, modeController]),
+      listenable: Listenable.merge([
+        session,
+        modeController,
+        if (widget.recommendations != null) widget.recommendations!,
+      ]),
       builder: (context, _) {
         final soda = modeController.isSoda;
         final palette = musicPlayerPaletteFor(t, soda: soda);
@@ -149,6 +158,9 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                 onOpenSearch: widget.onOpenSearch,
                 onOpenLocal: widget.onOpenLocal,
                 onOpenDownloaded: widget.onOpenDownloaded,
+                recommendations: widget.recommendations,
+                onOpenRecommendationSettings:
+                    widget.onOpenRecommendationSettings,
                 onOpenMore: () => _openPanel(MusicPlayerPanelKind.more),
                 onShowPlaceholder: _showPlaceholderNotice,
                 onToggleMode: () => unawaited(modeController.toggle()),

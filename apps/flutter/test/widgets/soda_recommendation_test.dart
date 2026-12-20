@@ -1,0 +1,281 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
+import 'package:chengyu_app/features/music/player/music_player_stage.dart';
+import 'package:chengyu_app/features/music/session/music_player_mode.dart';
+import 'package:chengyu_app/features/music/session/music_progress_store.dart';
+import 'package:chengyu_app/features/music/session/music_recent_store.dart';
+import 'package:chengyu_app/features/music/session/music_recommendation_controller.dart';
+import 'package:chengyu_app/features/music/session/music_session.dart';
+import 'package:chengyu_app/features/music/session/music_session_store.dart';
+import 'package:chengyu_app/features/music/session/music_track.dart';
+import 'package:chengyu_app/features/settings/media_settings.dart';
+import 'package:chengyu_app/ui/ui.dart';
+
+import '../support/fake_music_feed.dart';
+import '../support/fake_music_playback.dart';
+
+MusicPlayerModeController _sodaMode() => MusicPlayerModeController(
+  store: MemoryMusicPlayerModeStore(MusicPlayerMode.soda),
+  initial: MusicPlayerMode.soda,
+);
+
+MusicPlaybackSession _session(FakeMusicPlaybackEngine engine) {
+  final session = MusicPlaybackSession(
+    engine: engine,
+    progressStore: MemoryMusicProgressStore(),
+    sessionStore: MemoryMusicSessionStore(),
+    recentStore: MemoryMusicRecentStore(),
+    audioFocus: const NoopAudioFocusService(),
+  );
+  addTearDown(session.dispose);
+  return session;
+}
+
+Future<void> _pumpStage(
+  WidgetTester tester, {
+  required MusicPlaybackSession session,
+  required MusicRecommendationController controller,
+  VoidCallback? onOpenRecommendationSettings,
+}) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final mode = _sodaMode();
+  addTearDown(mode.dispose);
+  await tester.pumpWidget(
+    MotionScope(
+      reduceMotion: true,
+      child: AppThemeScope(
+        theme: defaultTheme,
+        child: AppUiScope(
+          slots: AppUiSlots.empty,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: Scaffold(
+              body: MusicPlayerStage(
+                session: session,
+                modeController: mode,
+                embedded: true,
+                onCollapse: () {},
+                onOpenLibrary: () {},
+                onOpenLocal: () {},
+                onOpenDownloaded: () {},
+                onOpenRecommendationSettings: onOpenRecommendationSettings,
+                recommendations: controller,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('仿汽水 tab 自动加载推荐流，上下滑切歌并预取下一页，曲目信息走远程字段', (tester) async {
+    final store = await configuredFeedStore();
+    addTearDown(store.dispose);
+    final transport = FakeMusicFeedTransport((request) {
+      final body = jsonDecode(request.body!) as Map<String, dynamic>;
+      if (body['cursor'] == null) {
+        return fakeFeedJson({
+          'items': [
+            for (var i = 1; i <= 4; i += 1)
+              fakeFeedItemJson(
+                't$i',
+                title: '推荐曲$i',
+                artist: '歌手$i',
+                album: '专辑$i',
+              ),
+          ],
+          'nextCursor': 'cursor-2',
+          'hasMore': true,
+        });
+      }
+      return fakeFeedJson({
+        'items': [
+          fakeFeedItemJson('t5', title: '推荐曲5', artist: '歌手5', album: '专辑5'),
+          fakeFeedItemJson('t6', title: '推荐曲6', artist: '歌手6', album: '专辑6'),
+        ],
+        'nextCursor': null,
+        'hasMore': false,
+      });
+    });
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      clientBuilder: (url, token) => feedClientBuilder(transport, url, token),
+    );
+    addTearDown(controller.dispose);
+
+    await _pumpStage(tester, session: session, controller: controller);
+    expect(session.queue, hasLength(4));
+    expect(session.currentTrack?.title, '推荐曲1');
+    expect(session.currentTrack?.isRemote, isTrue);
+    expect(session.isRecommendationQueue, isTrue);
+    expect(find.text('汽水音乐 · 推荐 1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-recommend')), findsOneWidget);
+    expect(
+      engine.remoteOpened.containsKey('https://cdn.example.com/t1.mp3'),
+      isTrue,
+    );
+    expect(transport.requests, hasLength(1));
+
+    final feed = find.byKey(const ValueKey('soda-feed'));
+    // 向上滑下一首；滑到倒数第三首时自动预取下一页。
+    await tester.drag(feed, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(session.index, 1);
+    expect(session.currentTrack?.title, '推荐曲2');
+    expect(transport.requests, hasLength(2));
+    final secondBody =
+        jsonDecode(transport.requests[1].body!) as Map<String, dynamic>;
+    expect(secondBody['cursor'], 'cursor-2');
+    expect(secondBody['excludeIds'], containsAll(['t1', 't2', 't3', 't4']));
+    expect(session.queue, hasLength(6));
+
+    // 向下滑回上一首。
+    await tester.drag(feed, const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(session.index, 0);
+    expect(session.currentTrack?.title, '推荐曲1');
+
+    // 追加的下一页可继续上下滑切换并打开远程播放地址。
+    for (var expected = 1; expected <= 4; expected += 1) {
+      await tester.drag(feed, const Offset(0, -500));
+      await tester.pumpAndSettle();
+      expect(session.index, expected);
+    }
+    expect(session.currentTrack?.title, '推荐曲5');
+    expect(
+      engine.remoteOpened.containsKey('https://cdn.example.com/t5.mp3'),
+      isTrue,
+    );
+
+    // 推荐流固定顺序播放，更多面板里的模式按钮不改变队列顺序。
+    await tester.tap(find.byKey(const ValueKey('soda-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('顺序播放'), findsNWidgets(2));
+    await tester.tap(find.byKey(const ValueKey('soda-more-playmode')));
+    await tester.pump();
+    expect(find.text('推荐流按顺序播放'), findsOneWidget);
+    expect(session.playMode, MusicPlayMode.sequential);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    // 曲目信息弹窗显示在线曲目的专辑 / 平台 / 时长，不显示本地文件名。
+    await tester.tap(find.byKey(const ValueKey('soda-more-info')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-info-sheet')), findsOneWidget);
+    expect(find.text('专辑'), findsOneWidget);
+    expect(find.text('专辑5'), findsOneWidget);
+    expect(find.text('平台'), findsOneWidget);
+    expect(find.text('时长'), findsOneWidget);
+    expect(find.text('文件名'), findsNothing);
+  });
+
+  testWidgets('未配置在线音源时保留本地空态并可进入配置页；未登录音源返回错误提示', (tester) async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    addTearDown(store.dispose);
+    final transport = FakeMusicFeedTransport(
+      (_) => fakeFeedJson({}, status: 401),
+    );
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      clientBuilder: (url, token) => feedClientBuilder(transport, url, token),
+    );
+    addTearDown(controller.dispose);
+    var configuredTapped = false;
+
+    await _pumpStage(
+      tester,
+      session: session,
+      controller: controller,
+      onOpenRecommendationSettings: () => configuredTapped = true,
+    );
+    expect(controller.configured, isFalse);
+    expect(transport.requests, isEmpty);
+    expect(find.byKey(const ValueKey('soda-empty-local')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('soda-empty-configure-recommend')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('soda-empty-configure-recommend')),
+    );
+    expect(configuredTapped, isTrue);
+
+    // 配置了但鉴权失败：显示错误与重试入口，不伪造歌曲。
+    await store.setMusicFeed(
+      enabled: true,
+      url: 'https://feed.example.com',
+      token: 'bad-token',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('soda-empty-recommend')));
+    await tester.pumpAndSettle();
+    expect(session.hasTrack, isFalse);
+    expect(find.text('鉴权失败，请检查访问 Token'), findsOneWidget);
+    expect(transport.requests, hasLength(1));
+  });
+
+  testWidgets('推荐预取失败在末页提示点按重试，重试后追加并清除提示', (tester) async {
+    final store = await configuredFeedStore();
+    addTearDown(store.dispose);
+    var calls = 0;
+    final transport = FakeMusicFeedTransport((request) {
+      calls += 1;
+      if (calls == 1) {
+        return fakeFeedJson({
+          'items': [fakeFeedItemJson('t1', title: '唯一推荐')],
+          'nextCursor': 'next',
+          'hasMore': true,
+        });
+      }
+      if (calls == 2) {
+        return fakeFeedJson({'error': 'boom'}, status: 500);
+      }
+      return fakeFeedJson({
+        'items': [fakeFeedItemJson('t2', title: '下一页推荐')],
+        'nextCursor': null,
+        'hasMore': false,
+      });
+    });
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      clientBuilder: (url, token) => feedClientBuilder(transport, url, token),
+    );
+    addTearDown(controller.dispose);
+
+    await _pumpStage(tester, session: session, controller: controller);
+    expect(session.queue, hasLength(1));
+    expect(controller.moreError, isNotNull);
+    expect(find.byKey(const ValueKey('soda-feed-status')), findsOneWidget);
+    expect(find.textContaining('推荐服务暂时不可用，请稍后重试 · 点按重试'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('soda-feed-status')));
+    await tester.pumpAndSettle();
+    expect(session.queue, hasLength(2));
+    expect(session.currentTrack?.remote?.id, 't1');
+    expect(controller.moreError, isNull);
+    expect(find.byKey(const ValueKey('soda-feed-status')), findsNothing);
+    expect(find.textContaining('点按重试'), findsNothing);
+  });
+}

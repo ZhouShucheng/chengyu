@@ -39,11 +39,50 @@ extension MusicPlayModeLabel on MusicPlayMode {
   };
 }
 
+/// 在线推荐歌曲的播放信息：只保留在当前会话内，不写入本地队列快照 /
+/// 最近播放 / 已下载历史；签名地址过期时由推荐控制器刷新。
+class RemoteMusicInfo {
+  const RemoteMusicInfo({
+    required this.id,
+    required this.streamUrl,
+    this.album,
+    this.expiresAt,
+    this.headers = const {},
+  });
+
+  final String id;
+  final String streamUrl;
+  final String? album;
+  final DateTime? expiresAt;
+  final Map<String, String> headers;
+
+  bool isExpiredAt(DateTime now) {
+    final expires = expiresAt;
+    if (expires == null) return false;
+    return !now.isBefore(expires.subtract(const Duration(seconds: 30)));
+  }
+
+  RemoteMusicInfo copyWith({
+    String? streamUrl,
+    DateTime? expiresAt,
+    Map<String, String>? headers,
+  }) => RemoteMusicInfo(
+    id: id,
+    streamUrl: streamUrl ?? this.streamUrl,
+    album: album,
+    expiresAt: expiresAt ?? this.expiresAt,
+    headers: headers ?? this.headers,
+  );
+}
+
 /// 公共音乐播放器接收的一条曲目；不依赖下载历史、任务或本地音乐库。
+///
+/// 在线推荐歌曲用 [remote] 标记，其余字段（标题 / 作者 / 封面等）与本地曲目
+/// 共用同一套界面与队列逻辑。
 class MusicTrack {
   const MusicTrack({
     required this.title,
-    required this.location,
+    this.location = const DownloadLocation.file(''),
     this.artist,
     this.source,
     this.fileName,
@@ -51,6 +90,7 @@ class MusicTrack {
     this.cover,
     this.coverHeaders = const {},
     this.filePath,
+    this.remote,
   });
 
   final String title;
@@ -71,8 +111,15 @@ class MusicTrack {
   /// 只用于让不同来源共享续播进度与最近播放，不直接用于展示或播放。
   final String? filePath;
 
-  /// 播放进度 key：同一路径 / URI 在不同来源之间共享位置。
+  /// 在线推荐歌曲的播放信息；本地曲目为 null。
+  final RemoteMusicInfo? remote;
+
+  bool get isRemote => remote != null;
+
+  /// 播放进度 key：同一路径 / URI 在不同来源之间共享位置；在线歌曲按 id 区分。
   String get progressKey {
+    final online = remote;
+    if (online != null) return 'remote:${online.id}';
     final path = filePath?.trim() ?? '';
     if (path.isNotEmpty) return 'file:$path';
     return '${location.kind.name}:${location.value}';
@@ -100,6 +147,7 @@ class MusicTrack {
   String get displayFileName {
     final name = fileName?.trim() ?? '';
     if (name.isNotEmpty) return name;
+    if (isRemote) return remote!.album ?? remote!.id;
     final raw = location.value;
     if (location.isContentUri) {
       final slash = raw.lastIndexOf('/');
@@ -126,6 +174,7 @@ class MusicTrack {
     String? cover,
     Map<String, String>? coverHeaders,
     String? filePath,
+    RemoteMusicInfo? remote,
   }) => MusicTrack(
     title: title ?? this.title,
     location: location ?? this.location,
@@ -136,6 +185,7 @@ class MusicTrack {
     cover: cover ?? this.cover,
     coverHeaders: coverHeaders ?? this.coverHeaders,
     filePath: filePath ?? this.filePath,
+    remote: remote ?? this.remote,
   );
 
   Map<String, dynamic> toJson() => {
