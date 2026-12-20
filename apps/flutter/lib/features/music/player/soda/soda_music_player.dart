@@ -580,7 +580,7 @@ class _SodaPageBackdrop extends StatefulWidget {
 }
 
 class _SodaPageBackdropState extends State<_SodaPageBackdrop> {
-  Color? _color;
+  MusicCoverProfile? _profile;
   int _token = 0;
 
   @override
@@ -602,14 +602,14 @@ class _SodaPageBackdropState extends State<_SodaPageBackdrop> {
     final track = widget.track;
     final token = ++_token;
     if (MusicCoverColorCache.contains(track)) {
-      _color = MusicCoverColorCache.peek(track);
+      _profile = MusicCoverColorCache.peekProfile(track);
       return;
     }
-    _color = null;
+    _profile = null;
     unawaited(
-      MusicCoverColorCache.load(track).then((color) {
+      MusicCoverColorCache.loadProfile(track).then((profile) {
         if (!mounted || token != _token) return;
-        setState(() => _color = color);
+        setState(() => _profile = profile);
       }),
     );
   }
@@ -618,56 +618,35 @@ class _SodaPageBackdropState extends State<_SodaPageBackdrop> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final palette = MusicPlayerPalette.fromSoda(t.soda);
-    final color = _color;
+    final profile = _profile;
     final dark = isDarkTokens(t);
-    final backdrop = color == null
+    final backdrop = profile == null
         ? null
-        : coverBackdropColors(color, dark: dark);
-    final top = backdrop?.top ?? palette.backgroundTop;
+        : coverBackdropColors(
+            profile.color,
+            dark: dark,
+            lightDirection: profile.lightDirection,
+          );
+    final start = backdrop?.start ?? palette.backgroundTop;
     final middle = backdrop?.middle ?? palette.backgroundMiddle;
-    final bottom = backdrop?.bottom ?? palette.backgroundBottom;
-    final glow = backdrop?.glow ?? palette.glow;
+    final finish = backdrop?.finish ?? palette.backgroundBottom;
+    final begin = backdrop?.begin ?? Alignment.topCenter;
+    final end = backdrop?.end ?? Alignment.bottomCenter;
     return Stack(
       fit: StackFit.expand,
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    DecoratedBox(
-                      key: ValueKey('soda-page-bg-${widget.track.progressKey}'),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [top, middle, bottom],
-                          stops: const [0, 0.55, 1],
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      right: -width * 0.28,
-                      top: -width * 0.18,
-                      child: SizedBox(
-                        width: width * 0.86,
-                        height: width * 0.86,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(
-                              colors: [glow, Colors.transparent],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
+            child: DecoratedBox(
+              key: ValueKey('soda-page-bg-${widget.track.progressKey}'),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: begin,
+                  end: end,
+                  colors: [start, middle, finish],
+                  stops: const [0, 0.55, 1],
+                ),
+              ),
             ),
           ),
         ),

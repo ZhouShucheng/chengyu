@@ -7,18 +7,23 @@ import 'color_overrides.dart';
 import 'themes/palette_theme.dart';
 
 /// 封面取色派生的背景渐变（仿汽水音乐播放器整页背景）。
+///
+/// [begin] / [end] 由封面明暗分布决定：从封面较暗区域指向较亮区域；
+/// [start] / [middle] / [finish] 只用封面主色做小幅明度变化，避免大反差。
 class CoverBackdropColors {
   const CoverBackdropColors({
-    required this.top,
+    required this.begin,
+    required this.end,
+    required this.start,
     required this.middle,
-    required this.bottom,
-    required this.glow,
+    required this.finish,
   });
 
-  final Color top;
+  final Alignment begin;
+  final Alignment end;
+  final Color start;
   final Color middle;
-  final Color bottom;
-  final Color glow;
+  final Color finish;
 }
 
 Color _seed(Color cover, {required double lightness, double? saturation}) {
@@ -32,79 +37,56 @@ Color _seed(Color cover, {required double lightness, double? saturation}) {
 
 bool _isDarkTheme(ThemeKind kind) => kind == ThemeKind.night;
 
-/// 封面主色 + 当前主题明暗 → 整页背景三段渐变与顶部柔光。
-CoverBackdropColors coverBackdropColors(Color cover, {required bool dark}) {
+/// 封面主色 + 明暗方向 + 当前主题明暗 → 整页背景三段柔和渐变。
+CoverBackdropColors coverBackdropColors(
+  Color cover, {
+  required bool dark,
+  Offset lightDirection = const Offset(0, 1),
+}) {
+  var dir = lightDirection;
+  if (!dir.isFinite || dir.distanceSquared < 1e-6) {
+    dir = const Offset(0, 1);
+  }
+  final length = dir.distance;
+  dir = Offset(dir.dx / length, dir.dy / length);
+  const span = 0.92;
+  final begin = Alignment(-dir.dx * span, -dir.dy * span);
+  final end = Alignment(dir.dx * span, dir.dy * span);
+  final hsl = HSLColor.fromColor(cover);
   if (dark) {
-    final top = Color.alphaBlend(
+    final sat = math.max(hsl.saturation, 0.30);
+    Color tone(double lightness, double alpha) => Color.alphaBlend(
       _seed(
         cover,
-        lightness: 0.40,
-        saturation: math.max(HSLColor.fromColor(cover).saturation, 0.32),
-      ).withValues(alpha: 0.90),
+        lightness: lightness,
+        saturation: sat,
+      ).withValues(alpha: alpha),
       const Color(0xFF080B0A),
     );
-    final middle = Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: 0.29,
-        saturation: math.max(HSLColor.fromColor(cover).saturation, 0.30),
-      ).withValues(alpha: 0.84),
-      const Color(0xFF0B0F0E),
-    );
-    final bottom = Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: 0.20,
-        saturation: math.max(HSLColor.fromColor(cover).saturation, 0.26),
-      ).withValues(alpha: 0.76),
-      const Color(0xFF080A0A),
-    );
-    final glow = _seed(
-      cover,
-      lightness: 0.68,
-      saturation: 0.75,
-    ).withValues(alpha: 0.22);
     return CoverBackdropColors(
-      top: top,
-      middle: middle,
-      bottom: bottom,
-      glow: glow,
+      begin: begin,
+      end: end,
+      start: tone(0.235, 0.86),
+      middle: tone(0.255, 0.86),
+      finish: tone(0.275, 0.86),
     );
   }
-  final top = Color.alphaBlend(
-    _seed(
-      cover,
-      lightness: 0.64,
-      saturation: math.max(HSLColor.fromColor(cover).saturation, 0.34) * 0.72,
-    ).withValues(alpha: 0.72),
-    Colors.white,
-  );
-  final middle = Color.alphaBlend(
-    _seed(
-      cover,
-      lightness: 0.76,
-      saturation: math.max(HSLColor.fromColor(cover).saturation, 0.30) * 0.58,
-    ).withValues(alpha: 0.62),
-    Colors.white,
-  );
-  final bottom = Color.alphaBlend(
-    _seed(
-      cover,
-      lightness: 0.86,
-      saturation: math.max(HSLColor.fromColor(cover).saturation, 0.28) * 0.46,
-    ).withValues(alpha: 0.56),
-    Colors.white,
-  );
-  final glow = _seed(
-    cover,
-    lightness: 0.58,
-    saturation: 0.75,
-  ).withValues(alpha: 0.16);
+  final sat = math.max(hsl.saturation, 0.28);
+  Color tone(double lightness, double satFactor, double alpha) =>
+      Color.alphaBlend(
+        _seed(
+          cover,
+          lightness: lightness,
+          saturation: sat * satFactor,
+        ).withValues(alpha: alpha),
+        Colors.white,
+      );
   return CoverBackdropColors(
-    top: top,
-    middle: middle,
-    bottom: bottom,
-    glow: glow,
+    begin: begin,
+    end: end,
+    start: tone(0.70, 0.40, 0.44),
+    middle: tone(0.72, 0.37, 0.435),
+    finish: tone(0.74, 0.34, 0.43),
   );
 }
 

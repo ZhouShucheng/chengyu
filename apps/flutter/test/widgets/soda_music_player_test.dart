@@ -419,13 +419,20 @@ void main() {
     expect(find.byKey(const ValueKey('soda-feed')), findsNothing);
   });
 
-  testWidgets('仿汽水每首歌的背景按封面主色整页绘制并随滑动切换', (tester) async {
+  testWidgets('仿汽水每首歌的背景按封面主色与明暗方向整页绘制并随滑动切换', (tester) async {
     MusicCoverColorCache.resetForTest();
     addTearDown(MusicCoverColorCache.resetForTest);
     const green = Color(0xFF22AA55);
     const purple = Color(0xFFAA44CC);
-    MusicCoverColorCache.loaderOverride = (track) async =>
-        track.title == '第一首' ? green : purple;
+    const greenDirection = Offset(-1, -1);
+    const purpleDirection = Offset(1, 1);
+    MusicCoverColorCache.profileLoaderOverride = (track) async =>
+        MusicCoverProfile(
+          color: track.title == '第一首' ? green : purple,
+          lightDirection: track.title == '第一首'
+              ? greenDirection
+              : purpleDirection,
+        );
     final engine = FakeMusicPlaybackEngine();
     final session = _session(engine);
     await session.playQueue([
@@ -447,9 +454,15 @@ void main() {
     }
 
     final first = gradientOf('file:/a.m4a');
-    final expectedFirst = coverBackdropColors(green, dark: dark);
-    expect(first.colors.first, expectedFirst.top);
-    expect(first.colors.last, expectedFirst.bottom);
+    final expectedFirst = coverBackdropColors(
+      green,
+      dark: dark,
+      lightDirection: greenDirection,
+    );
+    expect(first.begin, expectedFirst.begin);
+    expect(first.end, expectedFirst.end);
+    expect(first.colors.first, expectedFirst.start);
+    expect(first.colors.last, expectedFirst.finish);
 
     await tester.drag(
       find.byKey(const ValueKey('soda-feed')),
@@ -458,9 +471,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.index, 1);
     final second = gradientOf('file:/b.m4a');
-    final expectedSecond = coverBackdropColors(purple, dark: dark);
-    expect(second.colors.first, expectedSecond.top);
-    expect(second.colors.last, expectedSecond.bottom);
+    final expectedSecond = coverBackdropColors(
+      purple,
+      dark: dark,
+      lightDirection: purpleDirection,
+    );
+    expect(second.begin, expectedSecond.begin);
+    expect(second.end, expectedSecond.end);
+    expect(second.colors.first, expectedSecond.start);
+    expect(second.colors.last, expectedSecond.finish);
     expect(second.colors.first, isNot(first.colors.first));
+    expect(second.begin, isNot(first.begin));
+    expect(second.end, isNot(first.end));
   });
 }

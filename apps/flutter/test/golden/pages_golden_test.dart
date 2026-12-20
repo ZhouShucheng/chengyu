@@ -740,7 +740,8 @@ void main() {
     MusicArtworkCache.resetForTest();
     addTearDown(MusicCoverColorCache.resetForTest);
     addTearDown(MusicArtworkCache.resetForTest);
-    MusicCoverColorCache.loaderOverride = (_) async => green;
+    MusicCoverColorCache.profileLoaderOverride = (_) async =>
+        const MusicCoverProfile(color: green, lightDirection: Offset(-1, -1));
     MusicArtworkCache.loaderOverride = (_) async => base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGNwWZWGFTEMLQkALjdVAUX2xHMAAAAASUVORK5CYII=',
     );
@@ -784,7 +785,8 @@ void main() {
     MusicArtworkCache.resetForTest();
     addTearDown(MusicCoverColorCache.resetForTest);
     addTearDown(MusicArtworkCache.resetForTest);
-    MusicCoverColorCache.loaderOverride = (_) async => green;
+    MusicCoverColorCache.profileLoaderOverride = (_) async =>
+        const MusicCoverProfile(color: green, lightDirection: Offset(-1, -1));
     MusicArtworkCache.loaderOverride = (_) async => base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGNwWZWGFTEMLQkALjdVAUX2xHMAAAAASUVORK5CYII=',
     );
