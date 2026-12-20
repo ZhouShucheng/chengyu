@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
+import 'package:chengyu_app/features/music/session/music_format.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
@@ -265,6 +266,59 @@ void main() {
     expect(restored.hasTrack, isFalse);
     expect(await store.load(), isNull);
     expect(await progress.load('file:/a.m4a'), const Duration(seconds: 25));
+  });
+
+  test('倍速格式化与 0.1 步进吸附到 0.5–2.0', () {
+    expect(formatMusicSpeed(1.0), '1.0x');
+    expect(formatMusicSpeed(1.1), '1.1x');
+    expect(formatMusicSpeed(1.7000000000000002), '1.7x');
+    expect(formatMusicSpeed(0.75), '0.75x');
+    expect(quantizeMusicSpeed(0.44), 0.5);
+    expect(quantizeMusicSpeed(1.06), 1.1);
+    expect(quantizeMusicSpeed(2.4), 2.0);
+  });
+
+  test('临时倍速只改当前曲，切歌恢复全局；勾选后提升为全局并持久化', () async {
+    final store = MemoryMusicSessionStore();
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine, store: store);
+    addTearDown(session.dispose);
+    await session.playQueue([
+      _track('A', '/a.m4a'),
+      _track('B', '/b.m4a'),
+    ], startIndex: 0);
+
+    await session.setSpeed(1.4);
+    expect(session.speed, 1.4);
+    expect(session.globalSpeed, 1.4);
+    expect(session.speedAppliesToAll, isTrue);
+
+    await session.setSpeed(0.8, applyToAll: false);
+    expect(session.speed, 0.8);
+    expect(session.globalSpeed, 1.4);
+    expect(session.speedAppliesToAll, isFalse);
+    expect(engine.opened['/a.m4a']!.speedCalls.last, 0.8);
+    await session.flush();
+    expect(store.snapshot?.speed, 1.4);
+
+    // 再次勾选「应用到全部音乐」：把当前倍速提升为全局并落盘。
+    await session.setSpeed(session.speed);
+    expect(session.speedAppliesToAll, isTrue);
+    expect(session.globalSpeed, 0.8);
+    await session.flush();
+    expect(store.snapshot?.speed, 0.8);
+
+    // 临时改 1.2 后切歌，新曲恢复全局 0.8，且回到旧曲也不再复活临时值。
+    await session.setSpeed(1.2, applyToAll: false);
+    expect(session.speed, 1.2);
+    await session.skipNext();
+    expect(session.index, 1);
+    expect(session.speed, 0.8);
+    expect(session.speedAppliesToAll, isTrue);
+    expect(engine.opened['/b.m4a']!.speedCalls.last, 0.8);
+    await session.skipPrevious();
+    expect(session.index, 0);
+    expect(session.speed, 0.8);
   });
 
   test('缺失曲目主动打开显示错误可重试，自动连播跳过缺失曲目并提示', () async {

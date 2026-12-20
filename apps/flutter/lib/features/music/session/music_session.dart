@@ -70,7 +70,13 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   int _token = 0;
   bool _loading = false;
   String? _error;
+
+  /// 全局倍速（持久化到会话快照）。
   double _speed = 1.0;
+
+  /// 仅当前曲目生效的临时倍速（不持久化，切歌后失效）。
+  double? _trackSpeed;
+  String? _trackSpeedKey;
   MusicRepeatMode _repeatMode = MusicRepeatMode.off;
   bool _shuffle = false;
   bool _completedHandled = false;
@@ -124,7 +130,18 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     return currentTrack?.duration ?? Duration.zero;
   }
 
-  double get speed => _speed;
+  /// 当前实际生效倍速：有匹配当前曲目的临时倍速时优先。
+  double get speed =>
+      _trackSpeed != null && _trackSpeedKey == currentTrack?.progressKey
+      ? _trackSpeed!
+      : _speed;
+
+  /// 全局倍速（写入会话快照、应用于全部音乐）。
+  double get globalSpeed => _speed;
+
+  /// 当前倍速是否已应用到全部音乐（否则仅当前曲目临时生效）。
+  bool get speedAppliesToAll =>
+      _trackSpeed == null || _trackSpeedKey != currentTrack?.progressKey;
 
   MusicRepeatMode get repeatMode => _repeatMode;
 
@@ -227,6 +244,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       ..addAll(snapshot.queue);
     _index = snapshot.index.clamp(0, _queue.length - 1);
     _speed = snapshot.speed;
+    _trackSpeed = null;
+    _trackSpeedKey = null;
     _repeatMode = snapshot.repeatMode;
     _shuffle = snapshot.shuffle;
     if (_shuffle && snapshot.originalQueue != null) {
@@ -474,9 +493,20 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     await _openCandidates([_index], autoPlay: true);
   }
 
-  Future<void> setSpeed(double value) async {
+  Future<void> setSpeed(
+    double value, {
+    bool applyToAll = true,
+    bool persist = true,
+  }) async {
     final speed = value.clamp(0.5, 2.0).toDouble();
-    _speed = speed;
+    if (applyToAll) {
+      _speed = speed;
+      _trackSpeed = null;
+      _trackSpeedKey = null;
+    } else {
+      _trackSpeed = speed;
+      _trackSpeedKey = currentTrack?.progressKey;
+    }
     final controller = _controller;
     if (controller != null) {
       try {
@@ -485,7 +515,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
         // 平台不支持倍速时保留偏好
       }
     }
-    _persistNow();
+    if (applyToAll && persist) _persistNow();
     notifyListeners();
   }
 
@@ -590,6 +620,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     _completedHandled = false;
     _lastPosition = Duration.zero;
     _resumeAfterInterruption = false;
+    _trackSpeed = null;
+    _trackSpeedKey = null;
     await _ioChain;
     try {
       await _store.clear();
@@ -694,6 +726,11 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       if (_disposed || token != _token) return;
       if (candidate < 0 || candidate >= _queue.length) continue;
       _index = candidate;
+      if (_trackSpeed != null &&
+          _trackSpeedKey != _queue[candidate].progressKey) {
+        _trackSpeed = null;
+        _trackSpeedKey = null;
+      }
       _loading = true;
       _error = null;
       _completedHandled = false;
@@ -713,9 +750,10 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
       controller.addListener(_onControllerChanged);
-      if ((_speed - 1.0).abs() > 0.0001) {
+      final targetSpeed = speed;
+      if ((targetSpeed - 1.0).abs() > 0.0001) {
         try {
-          await controller.setSpeed(_speed);
+          await controller.setSpeed(targetSpeed);
         } catch (_) {
           // 平台不支持倍速时保持 1x
         }

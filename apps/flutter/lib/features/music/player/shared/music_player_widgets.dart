@@ -1,7 +1,137 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/ui.dart';
+import '../../session/music_format.dart';
 import 'music_player_style.dart';
+
+/// 仿汽水音乐倍速弹窗的刻度滑杆：胶囊轨道 + 均匀刻度 + 竖向圆角滑块。
+///
+/// 数值范围 0.5–2.0，拖动 / 点击吸附到 0.1 步进；显示位置按实际倍速连续绘制，
+/// 因此经典模式留下的 0.75x / 1.25x 等值也能准确落在刻度之间。
+class MusicSpeedSlider extends StatelessWidget {
+  const MusicSpeedSlider({
+    super.key,
+    required this.value,
+    required this.palette,
+    required this.onChanged,
+    required this.onChangeEnd,
+  });
+
+  final double value;
+  final MusicPlayerPalette palette;
+  final ValueChanged<double> onChanged;
+  final VoidCallback onChangeEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final clamped = value.clamp(musicSpeedMin, musicSpeedMax).toDouble();
+    final fraction =
+        (clamped - musicSpeedMin) / (musicSpeedMax - musicSpeedMin);
+    final capsuleHeight = t.metrics.buttonHeight + t.metrics.sm;
+    final thumbWidth = t.metrics.sm;
+    final thumbHeight = t.metrics.buttonHeight;
+    final inset = thumbWidth / 2 + t.metrics.xs;
+    final tickCount =
+        ((musicSpeedMax - musicSpeedMin) / musicSpeedStep).round() + 1;
+    final nextUp = quantizeMusicSpeed(clamped + musicSpeedStep);
+    final nextDown = quantizeMusicSpeed(clamped - musicSpeedStep);
+
+    void commit(double speed) {
+      onChanged(quantizeMusicSpeed(speed));
+      onChangeEnd();
+    }
+
+    return Semantics(
+      slider: true,
+      label: '播放倍速',
+      value: formatMusicSpeed(clamped),
+      increasedValue: formatMusicSpeed(nextUp),
+      decreasedValue: formatMusicSpeed(nextDown),
+      onIncrease: () => commit(nextUp),
+      onDecrease: () => commit(nextDown),
+      child: SizedBox(
+        height: capsuleHeight,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final usable = width - inset * 2;
+            double speedAt(double dx) {
+              if (usable <= 0) return clamped;
+              final position = ((dx - inset) / usable).clamp(0.0, 1.0);
+              return musicSpeedMin + position * (musicSpeedMax - musicSpeedMin);
+            }
+
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (details) {
+                onChanged(
+                  quantizeMusicSpeed(speedAt(details.localPosition.dx)),
+                );
+                onChangeEnd();
+              },
+              onHorizontalDragStart: (details) => onChanged(
+                quantizeMusicSpeed(speedAt(details.localPosition.dx)),
+              ),
+              onHorizontalDragUpdate: (details) => onChanged(
+                quantizeMusicSpeed(speedAt(details.localPosition.dx)),
+              ),
+              onHorizontalDragEnd: (_) => onChangeEnd(),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: t.metrics.buttonRadius,
+                        border: Border.all(
+                          color: palette.outline,
+                          width: t.metrics.border / 2,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: inset,
+                    right: inset,
+                    top: 0,
+                    bottom: 0,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (var i = 0; i < tickCount; i += 1)
+                          Container(
+                            width: t.metrics.border,
+                            height: t.metrics.sm,
+                            decoration: BoxDecoration(
+                              color: palette.track,
+                              borderRadius: t.metrics.chipRadius,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: inset + usable * fraction - thumbWidth / 2,
+                    child: Container(
+                      width: thumbWidth,
+                      height: thumbHeight,
+                      decoration: BoxDecoration(
+                        color: palette.played,
+                        borderRadius: t.metrics.chipRadius,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
 
 /// 播放器舞台背景：主题渐变 + 顶部柔光，不按封面动态取色。
 class MusicPlayerBackdrop extends StatelessWidget {

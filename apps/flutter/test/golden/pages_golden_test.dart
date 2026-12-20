@@ -46,6 +46,7 @@ import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
 
+import '../support/fake_ios_files.dart';
 import '../support/fake_music_library.dart';
 import '../support/fake_music_playback.dart';
 
@@ -729,8 +730,45 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('soda-more')));
     await tester.pumpAndSettle();
     await expectLater(
-      find.byType(MusicPlayerPage),
+      find.byType(MaterialApp),
       matchesGoldenFile('goldens/soda_more_sheet.png'),
+    );
+  });
+
+  testWidgets('音乐播放器（仿汽水 · 倍速弹窗）', (tester) async {
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    await session.playQueue([
+      const MusicTrack(
+        title: '示例音频',
+        location: DownloadLocation.file('/tmp/示例音频.m4a'),
+        artist: '示例作者',
+        source: '抖音',
+        fileName: '示例音频_音频.m4a',
+        duration: Duration(minutes: 3),
+      ),
+    ], startIndex: 0);
+    await session.setSpeed(1.1);
+    addTearDown(session.dispose);
+    final mode = sodaMode();
+    await renderPage(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+    );
+    await tester.tap(find.byKey(const ValueKey('soda-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('soda-more-speed')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/soda_speed_sheet.png'),
     );
   });
 
@@ -830,7 +868,7 @@ void main() {
     );
   });
 
-  testWidgets('仿汽水音乐 tab（封面取色与播放键覆盖）', (tester) async {
+  testWidgets('仿汽水音乐 tab（封面取色、播放键覆盖与更多面板盖住 tab 栏）', (tester) async {
     const green = Color(0xFF44AA66);
     MusicCoverColorCache.resetForTest();
     MusicArtworkCache.resetForTest();
@@ -882,6 +920,7 @@ void main() {
             ),
             home: AppShell(
               initialIndex: 2,
+              files: FakeIosFiles(),
               videoLibrary: const _GoldenVideoLibrary(),
               videoProgressStore: MemoryVideoProgressStore(),
               musicSession: session,
@@ -895,6 +934,12 @@ void main() {
     await expectLater(
       find.byType(AppShell),
       matchesGoldenFile('goldens/soda_music_tab.png'),
+    );
+    await tester.tap(find.byKey(const ValueKey('soda-more')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/soda_music_tab_more.png'),
     );
   });
 

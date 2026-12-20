@@ -11,10 +11,22 @@ String formatMusicClock(Duration duration) {
 }
 
 String formatMusicSpeed(double speed) {
-  final text = speed == speed.roundToDouble()
-      ? speed.toStringAsFixed(1)
-      : '$speed';
+  final rounded = (speed * 100).round() / 100;
+  final text = rounded == rounded.roundToDouble()
+      ? rounded.toStringAsFixed(1)
+      : '$rounded';
   return '${text}x';
 }
 
+const musicSpeedMin = 0.5;
+const musicSpeedMax = 2.0;
+const musicSpeedStep = 0.1;
 const musicSpeedPresets = <double>[0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+/// 把任意倍速吸附到 0.1 步进并夹在 0.5–2.0 之间（倍速弹窗滑杆使用）。
+double quantizeMusicSpeed(double speed) {
+  final steps = (speed / musicSpeedStep).round();
+  return (steps * musicSpeedStep)
+      .clamp(musicSpeedMin, musicSpeedMax)
+      .toDouble();
+}

@@ -303,6 +303,65 @@ void main() {
     );
   });
 
+  testWidgets('仿汽水音乐 tab 的更多面板盖住底部 tab 栏，系统返回先关面板', (tester) async {
+    MusicCoverColorCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    MusicCoverColorCache.loaderOverride = (_) async => null;
+    final engine = FakeMusicPlaybackEngine();
+    final session = _newSession(engine);
+    await session.playQueue([
+      const MusicTrack(
+        title: '第一首',
+        location: DownloadLocation.file('/a.m4a'),
+        artist: '作者甲',
+        source: '抖音',
+      ),
+    ], startIndex: 0);
+    final tasks = _newTasks();
+    final mode = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(),
+      initial: MusicPlayerMode.soda,
+    );
+    addTearDown(mode.dispose);
+    await _pumpShell(
+      tester,
+      engine: engine,
+      tasks: tasks,
+      session: session,
+      mode: mode,
+      padding: const FakeViewPadding(bottom: 16),
+    );
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('soda-more')));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('soda-more-sheet'));
+    expect(sheet, findsOneWidget);
+    final sheetRect = tester.getRect(sheet);
+    final tabBarRect = tester.getRect(find.byType(PixelTabBar));
+    // 面板底部延伸到系统导航栏上方，完整覆盖 tab 栏所在区域。
+    expect(sheetRect.bottom, 844 - 16);
+    expect(sheetRect.top, lessThan(tabBarRect.top));
+    expect(sheetRect.left, 0);
+    expect(sheetRect.right, 390);
+    // 命中测试：tab 栏位置最上层是面板遮罩 / 面板，而不是 tab 栏的「首页」文字。
+    final homeLabel = tester.renderObject(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('首页')),
+    );
+    final hit = tester.hitTestOnBinding(Offset(60, tabBarRect.center.dy));
+    expect(hit.path.any((entry) => entry.target == homeLabel), isFalse);
+
+    // tab 内系统返回只关闭面板，不切换 tab 也不触发退出确认。
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
+    expect(find.byKey(const ValueKey('soda-feed')), findsOneWidget);
+    expect(find.text('再返回一次回到桌面'), findsNothing);
+  });
+
   testWidgets('仿汽水音乐 tab 无封面回退主题配色，切回经典恢复普通 tab 栏', (tester) async {
     MusicCoverColorCache.resetForTest();
     addTearDown(MusicCoverColorCache.resetForTest);

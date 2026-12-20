@@ -282,7 +282,7 @@ void main() {
     expect(session.index, 1);
   });
 
-  testWidgets('仿汽水更多面板：圆形操作、播放列表折叠 / 展开、速度与曲目信息折叠', (tester) async {
+  testWidgets('仿汽水更多面板：圆形操作、播放列表折叠 / 展开、速度与曲目信息独立弹窗', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _session(engine);
     await session.playQueue([
@@ -376,37 +376,77 @@ void main() {
     expect(session.queue.map((track) => track.title), isNot(contains('第四首')));
     await _closeSheetByBarrier(tester);
 
-    // 播放速度 / 曲目信息默认只显示标题，点击展开且互不影响。
+    // 播放速度 / 曲目信息改为入口行：点击后收起更多并弹出独立底部弹窗。
     await _openMore(tester);
     expect(find.text('播放速度'), findsOneWidget);
     expect(find.text('曲目信息'), findsOneWidget);
     expect(find.text('0.5x'), findsNothing);
     expect(find.text('标题'), findsNothing);
-    await tester.ensureVisible(find.byKey(const ValueKey('music-more-speed')));
-    await tester.tap(find.byKey(const ValueKey('music-more-speed')));
-    await tester.pump();
-    expect(find.text('0.5x'), findsOneWidget);
-    expect(find.text('标题'), findsNothing);
-    await tester.ensureVisible(find.byKey(const ValueKey('music-more-info')));
-    await tester.tap(find.byKey(const ValueKey('music-more-info')));
-    await tester.pump();
-    expect(find.text('0.5x'), findsOneWidget);
-    expect(find.text('标题'), findsOneWidget);
-    expect(find.text('作者'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const ValueKey('music-more-speed')));
-    await tester.tap(find.byKey(const ValueKey('music-more-speed')));
-    await tester.pump();
-    expect(find.text('0.5x'), findsNothing);
-    expect(find.text('标题'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('soda-more-speed')));
+    await tester.tap(find.byKey(const ValueKey('soda-more-speed')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
+    expect(find.byKey(const ValueKey('soda-speed-sheet')), findsOneWidget);
+    expect(find.text('倍速播放 1.0x'), findsOneWidget);
+    for (final label in ['0.5x', '1.0x', '1.5x', '2.0x']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('应用到全部音乐'), findsOneWidget);
 
-    await tester.ensureVisible(find.byKey(const ValueKey('music-more-speed')));
-    await tester.tap(find.byKey(const ValueKey('music-more-speed')));
-    await tester.pump();
-    await tester.ensureVisible(find.byKey(const ValueKey('music-speed-1.5x')));
-    await tester.tap(find.byKey(const ValueKey('music-speed-1.5x')));
+    // 滑杆 0.5–2.0、0.1 步进，点按 / 拖动即时生效并更新标题。
+    final slider = find.byKey(const ValueKey('soda-speed-slider'));
+    final rect = tester.getRect(slider);
+    await tester.tapAt(Offset(rect.left + rect.width * 0.4, rect.center.dy));
+    await tester.pumpAndSettle();
+    expect(session.speed, 1.1);
+    expect(session.globalSpeed, 1.1);
+    expect(session.speedAppliesToAll, isTrue);
+    expect(find.text('倍速播放 1.1x'), findsOneWidget);
+
+    // 取消「应用到全部音乐」后只临时改当前曲，全局速度不变。
+    await tester.tap(find.byKey(const ValueKey('soda-speed-all')));
+    await tester.pumpAndSettle();
+    expect(session.speedAppliesToAll, isFalse);
+    await tester.tapAt(Offset(rect.left + rect.width * 0.66, rect.center.dy));
     await tester.pumpAndSettle();
     expect(session.speed, 1.5);
+    expect(session.globalSpeed, 1.1);
+    expect(find.text('倍速播放 1.5x'), findsOneWidget);
+
+    // 再次勾选会把当前倍速提升为全局速度。
+    await tester.tap(find.byKey(const ValueKey('soda-speed-all')));
+    await tester.pumpAndSettle();
+    expect(session.speedAppliesToAll, isTrue);
+    expect(session.globalSpeed, 1.5);
+
+    // 取消勾选后调到 1.1x，切歌恢复全局 1.5x。
+    await tester.tap(find.byKey(const ValueKey('soda-speed-all')));
+    await tester.pumpAndSettle();
+    await tester.tapAt(Offset(rect.left + rect.width * 0.4, rect.center.dy));
+    await tester.pumpAndSettle();
+    expect(session.speed, 1.1);
+    expect(session.globalSpeed, 1.5);
+    await _closeSheetByBarrier(tester);
+    expect(find.byKey(const ValueKey('soda-speed-sheet')), findsNothing);
+    await session.skipNext();
+    await tester.pumpAndSettle();
+    expect(session.speed, 1.5);
+    expect(session.speedAppliesToAll, isTrue);
+
+    // 更多入口行显示当前倍速；曲目信息打开独立弹窗并收起更多。
+    await _openMore(tester);
+    expect(find.text('1.5x'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('soda-more-info')));
+    await tester.tap(find.byKey(const ValueKey('soda-more-info')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
+    expect(find.byKey(const ValueKey('soda-info-sheet')), findsOneWidget);
+    expect(find.text('曲目信息'), findsOneWidget);
+    for (final label in ['标题', '作者', '平台', '文件名', '时长']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await _closeSheetByBarrier(tester);
+    expect(find.byKey(const ValueKey('soda-info-sheet')), findsNothing);
 
     // 关闭播放清空会话并显示空态。
     await _openMore(tester);

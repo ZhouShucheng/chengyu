@@ -9,7 +9,7 @@ import '../../session/music_track.dart';
 import 'music_player_style.dart';
 import 'music_player_widgets.dart';
 
-enum MusicPlayerPanelKind { queue, more }
+enum MusicPlayerPanelKind { queue, more, speed, info }
 
 /// 底部弹出面板：播放队列、更多（经典）与仿汽水音乐的「更多」。
 class MusicPlayerPanelSheet extends StatefulWidget {
@@ -19,6 +19,7 @@ class MusicPlayerPanelSheet extends StatefulWidget {
     required this.session,
     required this.palette,
     required this.onClose,
+    required this.onSwitchPanel,
     required this.onClosePlayback,
     this.soda = false,
   });
@@ -27,6 +28,9 @@ class MusicPlayerPanelSheet extends StatefulWidget {
   final MusicPlaybackSession session;
   final MusicPlayerPalette palette;
   final VoidCallback onClose;
+
+  /// 在同一个底部弹窗宿主内切换到另一个面板（例如更多 → 播放速度）。
+  final ValueChanged<MusicPlayerPanelKind> onSwitchPanel;
   final VoidCallback onClosePlayback;
 
   /// true 时使用仿汽水音乐的「更多」布局（圆形操作行 + 播放列表卡片）。
@@ -45,11 +49,29 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final sodaMore = widget.soda && widget.panel == MusicPlayerPanelKind.more;
+    final showHeader =
+        widget.panel == MusicPlayerPanelKind.queue ||
+        (widget.panel == MusicPlayerPanelKind.more && !widget.soda);
     final title = switch (widget.panel) {
       MusicPlayerPanelKind.queue => '播放队列',
       MusicPlayerPanelKind.more => '更多',
+      MusicPlayerPanelKind.speed => '播放速度',
+      MusicPlayerPanelKind.info => '曲目信息',
     };
-    return Positioned.fill(
+    final sheetKey = switch (widget.panel) {
+      MusicPlayerPanelKind.speed => 'soda-speed-sheet',
+      MusicPlayerPanelKind.info => 'soda-info-sheet',
+      MusicPlayerPanelKind.more =>
+        sodaMore ? 'soda-more-sheet' : 'music-more-sheet',
+      MusicPlayerPanelKind.queue => 'music-more-sheet',
+    };
+    final maxHeightFactor = switch (widget.panel) {
+      MusicPlayerPanelKind.more => sodaMore ? 0.84 : 0.72,
+      MusicPlayerPanelKind.speed => 0.62,
+      MusicPlayerPanelKind.info => 0.72,
+      MusicPlayerPanelKind.queue => 0.72,
+    };
+    return SizedBox.expand(
       child: Stack(
         children: [
           Positioned.fill(
@@ -66,13 +88,10 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
             child: SafeArea(
               top: false,
               child: Container(
-                key: ValueKey(
-                  sodaMore ? 'soda-more-sheet' : 'music-more-sheet',
-                ),
+                key: ValueKey(sheetKey),
                 constraints: BoxConstraints(
                   maxHeight:
-                      MediaQuery.sizeOf(context).height *
-                      (sodaMore ? 0.84 : 0.72),
+                      MediaQuery.sizeOf(context).height * maxHeightFactor,
                 ),
                 decoration: BoxDecoration(
                   color: palette.sheet,
@@ -98,7 +117,7 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
                         borderRadius: t.metrics.chipRadius,
                       ),
                     ),
-                    if (!sodaMore)
+                    if (showHeader)
                       Padding(
                         padding: EdgeInsets.fromLTRB(
                           t.metrics.lg,
@@ -128,11 +147,17 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
                         ),
                       ),
                     Flexible(
-                      child: widget.panel == MusicPlayerPanelKind.queue
-                          ? _buildClassicQueue(context)
-                          : sodaMore
-                          ? _buildSodaMore(context)
-                          : _buildClassicMore(context),
+                      child: switch (widget.panel) {
+                        MusicPlayerPanelKind.queue => _buildClassicQueue(
+                          context,
+                        ),
+                        MusicPlayerPanelKind.more =>
+                          widget.soda
+                              ? _buildSodaMore(context)
+                              : _buildClassicMore(context),
+                        MusicPlayerPanelKind.speed => _buildSodaSpeed(context),
+                        MusicPlayerPanelKind.info => _buildSodaInfo(context),
+                      },
                     ),
                   ],
                 ),
@@ -318,41 +343,125 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _CollapsibleSection(
-                  headerKey: const ValueKey('music-more-speed'),
+                _SodaLinkRow(
+                  key: const ValueKey('soda-more-speed'),
                   title: '播放速度',
+                  value: formatMusicSpeed(session.speed),
                   palette: palette,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final speed in musicSpeedPresets)
-                        MusicPlayerOptionRow(
-                          key: ValueKey(
-                            'music-speed-${formatMusicSpeed(speed)}',
-                          ),
-                          label: formatMusicSpeed(speed),
-                          selected: (session.speed - speed).abs() < 0.001,
-                          palette: palette,
-                          onTap: () {
-                            widget.onClose();
-                            unawaited(session.setSpeed(speed));
-                          },
-                        ),
-                    ],
-                  ),
+                  onTap: () => widget.onSwitchPanel(MusicPlayerPanelKind.speed),
                 ),
                 Container(height: t.metrics.border / 2, color: palette.outline),
-                _CollapsibleSection(
-                  headerKey: const ValueKey('music-more-info'),
+                _SodaLinkRow(
+                  key: const ValueKey('soda-more-info'),
                   title: '曲目信息',
                   palette: palette,
-                  child: _trackInfoRows(track),
+                  onTap: () => widget.onSwitchPanel(MusicPlayerPanelKind.info),
                 ),
                 Container(height: t.metrics.border / 2, color: palette.outline),
                 _closePlaybackRow(context),
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSodaSpeed(BuildContext context) {
+    final t = context.tokens;
+    final speed = session.speed;
+    final appliesToAll = session.speedAppliesToAll;
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        t.metrics.lg,
+        t.metrics.md,
+        t.metrics.lg,
+        t.metrics.lg,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '倍速播放 ${formatMusicSpeed(speed)}',
+            key: const ValueKey('soda-speed-title'),
+            textAlign: TextAlign.center,
+            style: t.type.heading.copyWith(color: palette.foreground),
+          ),
+          SizedBox(height: t.metrics.xl),
+          MusicSpeedSlider(
+            key: const ValueKey('soda-speed-slider'),
+            value: speed,
+            palette: palette,
+            onChanged: (value) => unawaited(
+              session.setSpeed(
+                quantizeMusicSpeed(value),
+                applyToAll: appliesToAll,
+                persist: false,
+              ),
+            ),
+            onChangeEnd: () => unawaited(
+              session.setSpeed(
+                session.speed,
+                applyToAll: session.speedAppliesToAll,
+              ),
+            ),
+          ),
+          SizedBox(height: t.metrics.sm),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: t.metrics.xs),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final label in const ['0.5x', '1.0x', '1.5x', '2.0x'])
+                  Text(
+                    label,
+                    style: t.type.caption.copyWith(color: palette.muted),
+                  ),
+              ],
+            ),
+          ),
+          SizedBox(height: t.metrics.xl),
+          _SodaApplyAllRow(
+            checked: appliesToAll,
+            palette: palette,
+            onTap: () => unawaited(
+              session.setSpeed(session.speed, applyToAll: !appliesToAll),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSodaInfo(BuildContext context) {
+    final t = context.tokens;
+    final track = session.currentTrack;
+    if (track == null) {
+      return Padding(
+        padding: EdgeInsets.all(t.metrics.lg),
+        child: Text(
+          '没有可播放的音频。',
+          style: t.type.caption.copyWith(color: palette.muted),
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        t.metrics.lg,
+        t.metrics.md,
+        t.metrics.lg,
+        t.metrics.lg,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '曲目信息',
+            textAlign: TextAlign.center,
+            style: t.type.heading.copyWith(color: palette.foreground),
+          ),
+          SizedBox(height: t.metrics.md),
+          _trackInfoRows(track),
         ],
       ),
     );
@@ -602,6 +711,97 @@ class _CollapsibleSectionState extends State<_CollapsibleSection> {
             child: widget.child,
           ),
       ],
+    );
+  }
+}
+
+class _SodaLinkRow extends StatelessWidget {
+  const _SodaLinkRow({
+    super.key,
+    required this.title,
+    this.value,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final String title;
+  final String? value;
+  final MusicPlayerPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: t.type.body.copyWith(color: palette.foreground),
+              ),
+            ),
+            if (value != null) ...[
+              Text(
+                value!,
+                style: t.type.caption.copyWith(color: palette.muted),
+              ),
+              SizedBox(width: t.metrics.xs),
+            ],
+            PixelIcon(
+              t.icons.chevronRight,
+              size: t.metrics.iconSmall,
+              color: palette.muted,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SodaApplyAllRow extends StatelessWidget {
+  const _SodaApplyAllRow({
+    required this.checked,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final bool checked;
+  final MusicPlayerPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return GestureDetector(
+      key: const ValueKey('soda-speed-all'),
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            PixelIcon(
+              checked ? t.icons.radioOn : t.icons.radioOff,
+              size: t.metrics.icon + t.metrics.xs,
+              color: checked ? palette.played : palette.muted,
+            ),
+            SizedBox(width: t.metrics.sm),
+            Text(
+              '应用到全部音乐',
+              style: t.type.body.copyWith(
+                color: checked ? palette.foreground : palette.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

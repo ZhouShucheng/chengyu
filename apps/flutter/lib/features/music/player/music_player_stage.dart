@@ -44,13 +44,18 @@ class MusicPlayerStage extends StatefulWidget {
 class _MusicPlayerStageState extends State<MusicPlayerStage> {
   MusicPlaybackSession get session => widget.session;
 
+  final OverlayPortalController _modal = OverlayPortalController();
   MusicPlayerPanelKind? _panel;
+  LocalHistoryEntry? _modalHistory;
+  bool _disposing = false;
   String? _localNotice;
   Timer? _localNoticeTimer;
   MusicPlayerModeController? _fallbackMode;
 
   @override
   void dispose() {
+    _disposing = true;
+    _removeModalHistory();
     _localNoticeTimer?.cancel();
     _fallbackMode?.dispose();
     super.dispose();
@@ -64,12 +69,45 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
   }
 
   void _openPanel(MusicPlayerPanelKind panel) {
+    final wasOpen = _panel != null;
     setState(() => _panel = panel);
+    if (!wasOpen) {
+      if (!_modal.isShowing) _modal.show();
+      _addModalHistory();
+    }
   }
 
   void _closePanel() {
-    if (_panel == null) return;
-    setState(() => _panel = null);
+    if (_panel == null) {
+      _removeModalHistory();
+      return;
+    }
+    if (!_disposing && mounted) setState(() => _panel = null);
+    if (_modal.isShowing) _modal.hide();
+    _removeModalHistory();
+  }
+
+  /// 仿汽水音乐 tab 内没有独立路由可拦截返回，用局部历史记录让系统返回先关面板。
+  void _addModalHistory() {
+    if (!widget.embedded || _modalHistory != null) return;
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    final entry = LocalHistoryEntry(
+      onRemove: () {
+        _modalHistory = null;
+        if (_disposing || !mounted) return;
+        _closePanel();
+      },
+    );
+    route.addLocalHistoryEntry(entry);
+    _modalHistory = entry;
+  }
+
+  void _removeModalHistory() {
+    final entry = _modalHistory;
+    if (entry == null) return;
+    _modalHistory = null;
+    entry.remove();
   }
 
   void _showPlaceholderNotice() {
@@ -83,8 +121,9 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
 
   Future<void> _closePlayback() async {
     await session.close();
+    if (!mounted) return;
     _closePanel();
-    if (!mounted || widget.embedded) return;
+    if (widget.embedded) return;
     Navigator.of(context).maybePop();
   }
 
@@ -130,15 +169,24 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
             body,
             if (!soda && track != null && notice != null)
               MusicPlayerNoticeOverlay(notice: notice, palette: palette),
-            if (mounted && _panel != null)
-              MusicPlayerPanelSheet(
-                panel: _panel!,
-                session: session,
-                palette: palette,
-                soda: soda,
-                onClose: _closePanel,
-                onClosePlayback: () => unawaited(_closePlayback()),
-              ),
+            // 面板宿主放在 Overlay：盖住 AppShell 的底部 tab 栏，同时沿用舞台的局部主题。
+            OverlayPortal(
+              controller: _modal,
+              child: const SizedBox.shrink(),
+              overlayChildBuilder: (context) {
+                final panel = _panel;
+                if (panel == null) return const SizedBox.shrink();
+                return MusicPlayerPanelSheet(
+                  panel: panel,
+                  session: session,
+                  palette: palette,
+                  soda: soda,
+                  onClose: _closePanel,
+                  onSwitchPanel: _openPanel,
+                  onClosePlayback: () => unawaited(_closePlayback()),
+                );
+              },
+            ),
           ],
         );
         if (widget.embedded) return content;
