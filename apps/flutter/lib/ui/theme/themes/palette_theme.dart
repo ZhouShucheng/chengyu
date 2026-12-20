@@ -206,6 +206,79 @@ class ThemePalette {
     },
   };
 
+  /// 保留排版 / 尺寸 / 圆角 / 动效 / 图标等全部参数，只替换颜色层。
+  /// 用于仿汽水音乐的封面取色：整体配色从封面主色重新派生。
+  ThemePalette recolor({
+    required Color page,
+    required Color pageDot,
+    required Color panel,
+    required Color panelDot,
+    required Color sunk,
+    required Color sunkDot,
+    required Color frame,
+    required Color shade,
+    required Color accent,
+    required Color accentDark,
+    required Color success,
+    required Color danger,
+    required Color text,
+    required Color muted,
+    required Color label,
+    required Color icon,
+    required Color field,
+    required Color fieldDot,
+    required Color focus,
+    required Map<String, Color> extraColors,
+  }) {
+    return ThemePalette(
+      id: id,
+      name: name,
+      page: page,
+      pageDot: pageDot,
+      panel: panel,
+      panelDot: panelDot,
+      sunk: sunk,
+      sunkDot: sunkDot,
+      frame: frame,
+      shade: shade,
+      accent: accent,
+      accentDark: accentDark,
+      success: success,
+      danger: danger,
+      text: text,
+      muted: muted,
+      label: label,
+      icon: icon,
+      field: field,
+      fieldDot: fieldDot,
+      focus: focus,
+      family: family,
+      cell: cell,
+      border: border,
+      shadow: shadow,
+      dense: dense,
+      fontScale: fontScale,
+      kind: kind,
+      radius: radius,
+      flat: flat,
+      extraColors: extraColors,
+      radii: radii,
+      metrics: metrics,
+      motion: motion,
+      motionEffects: motionEffects,
+      motionClips: motionClips,
+      motionAssignments: motionAssignments,
+      motionBindings: motionBindings,
+      backgroundMotion: backgroundMotion,
+      icons: icons,
+      iconTint: iconTint,
+      homeShapes: homeShapes,
+      author: author,
+      license: license,
+      source: source,
+    );
+  }
+
   /// [base] 非空时表示 `extends`：缺失的字段全部继承基础主题。
   static ThemePalette? fromJson(Object? raw, {ThemePalette? base}) {
     if (raw is! Map) return null;
@@ -1065,7 +1138,7 @@ AppMusicPlayerTokens _buildMusicTokens(
   );
 }
 
-/// 仿汽水模式播放器 token：与经典模式分开配色，强调色氛围更浓，
+/// 仿汽水音乐播放器 token：与经典模式分开配色，强调色氛围更浓，
 /// 同样不读取封面动态取色；主题包可用 `soda*` 额外键覆盖。
 AppSodaPlayerTokens _buildSodaTokens(
   ThemePalette palette, {

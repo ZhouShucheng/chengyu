@@ -33,10 +33,12 @@ import 'package:chengyu_app/capabilities/music_library/music_library.dart';
 import 'package:chengyu_app/features/music/pages/downloaded_music_page.dart';
 import 'package:chengyu_app/features/music/pages/local_music_page.dart';
 import 'package:chengyu_app/features/music/widgets/mini_music_player.dart';
+import 'package:chengyu_app/features/music/widgets/music_artwork_loader.dart';
 import 'package:chengyu_app/features/music/pages/music_home_page.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
 import 'package:chengyu_app/features/music/player/music_player_page.dart';
+import 'package:chengyu_app/features/music/session/music_cover_color.dart';
 import 'package:chengyu_app/features/music/session/music_player_mode.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_recent_store.dart';
@@ -693,6 +695,155 @@ void main() {
     await expectLater(
       find.byType(MusicPlayerPage),
       matchesGoldenFile('goldens/soda_music_player_empty.png'),
+    );
+  });
+
+  testWidgets('音乐播放器（仿汽水 · 更多面板）', (tester) async {
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    await session.playQueue([
+      for (var i = 1; i <= 5; i += 1)
+        MusicTrack(
+          title: '示例音频 $i',
+          location: DownloadLocation.file('/tmp/示例音频$i.m4a'),
+          artist: '示例作者',
+          source: '抖音',
+          fileName: '示例音频${i}_音频.m4a',
+          duration: const Duration(minutes: 3),
+        ),
+    ], startIndex: 0);
+    engine.opened['/tmp/示例音频1.m4a']!.setPosition(const Duration(seconds: 42));
+    addTearDown(session.dispose);
+    final mode = sodaMode();
+    await renderPage(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+    );
+    await tester.tap(find.byKey(const ValueKey('soda-more')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MusicPlayerPage),
+      matchesGoldenFile('goldens/soda_more_sheet.png'),
+    );
+  });
+
+  testWidgets('音乐播放器（仿汽水 · 封面取色）', (tester) async {
+    const green = Color(0xFF44AA66);
+    MusicCoverColorCache.resetForTest();
+    MusicArtworkCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    addTearDown(MusicArtworkCache.resetForTest);
+    MusicCoverColorCache.loaderOverride = (_) async => green;
+    MusicArtworkCache.loaderOverride = (_) async => base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGNwWZWGFTEMLQkALjdVAUX2xHMAAAAASUVORK5CYII=',
+    );
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    await session.playQueue([
+      const MusicTrack(
+        title: '示例音频',
+        location: DownloadLocation.file('/tmp/示例音频.m4a'),
+        artist: '示例作者',
+        source: '抖音',
+        fileName: '示例音频_音频.m4a',
+        duration: Duration(minutes: 3),
+        cover: 'embedded:content://art/1',
+      ),
+    ], startIndex: 0);
+    engine.opened['/tmp/示例音频.m4a']!.setPosition(const Duration(seconds: 42));
+    addTearDown(session.dispose);
+    final mode = sodaMode();
+    await renderPage(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+      theme: coverTintedTheme(defaultTheme, green),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MusicPlayerPage),
+      matchesGoldenFile('goldens/soda_music_player_tint.png'),
+    );
+  });
+
+  testWidgets('仿汽水音乐 tab（封面取色与播放键覆盖）', (tester) async {
+    const green = Color(0xFF44AA66);
+    MusicCoverColorCache.resetForTest();
+    MusicArtworkCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    addTearDown(MusicArtworkCache.resetForTest);
+    MusicCoverColorCache.loaderOverride = (_) async => green;
+    MusicArtworkCache.loaderOverride = (_) async => base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGNwWZWGFTEMLQkALjdVAUX2xHMAAAAASUVORK5CYII=',
+    );
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    await session.playQueue([
+      const MusicTrack(
+        title: '示例音频',
+        location: DownloadLocation.file('/tmp/示例音频.m4a'),
+        artist: '示例作者',
+        source: '抖音',
+        fileName: '示例音频_音频.m4a',
+        duration: Duration(minutes: 3),
+        cover: 'embedded:content://art/1',
+      ),
+    ], startIndex: 0);
+    addTearDown(session.dispose);
+    final mode = sodaMode();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tinted = coverTintedTheme(defaultTheme, green);
+    final tokens = tinted.tokens;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: tinted,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+              useMaterial3: true,
+              fontFamily: tokens.type.family,
+              scaffoldBackgroundColor: tokens.colors.page,
+              splashFactory: NoSplash.splashFactory,
+            ),
+            home: AppShell(
+              initialIndex: 2,
+              videoLibrary: const _GoldenVideoLibrary(),
+              videoProgressStore: MemoryVideoProgressStore(),
+              musicSession: session,
+              musicPlayerMode: mode,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/soda_music_tab.png'),
     );
   });
 

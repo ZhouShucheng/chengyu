@@ -20,11 +20,15 @@ class PixelTabBar extends StatelessWidget {
     required this.items,
     required this.index,
     required this.onChanged,
+    this.overrides = const {},
   });
 
   final List<PixelTabItem> items;
   final int index;
   final ValueChanged<int> onChanged;
+
+  /// 按下标替换某个标签的渲染（例如仿汽水音乐在音乐 tab 上把中间项换成播放键）。
+  final Map<int, Widget> overrides;
 
   @override
   Widget build(BuildContext context) {
@@ -38,55 +42,59 @@ class PixelTabBar extends StatelessWidget {
           children: [
             for (var i = 0; i < items.length; i += 1)
               Expanded(
-                child: GestureDetector(
-                  onTap: () => onChanged(i),
-                  behavior: HitTestBehavior.opaque,
-                  child: Center(
-                    child: Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: t.metrics.md,
-                        vertical: t.metrics.xs - 1,
-                      ),
-                      decoration: i == index
-                          ? (t.metrics.flat
-                                ? BoxDecoration(
-                                    color: t.colors.shade,
-                                    borderRadius:
-                                        t.metrics.buttonRadius ??
-                                        BorderRadius.circular(
-                                          t.metrics.buttonHeight / 2,
-                                        ),
-                                  )
-                                : BoxDecoration(
-                                    border: Border.all(
-                                      color: t.colors.accent,
-                                      width: t.metrics.border - 0.5,
-                                    ),
-                                  ))
-                          : null,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          PixelIcon(
-                            items[i].icon,
-                            size: t.metrics.icon + 2,
-                            color: i == index ? t.colors.accent : t.colors.icon,
-                          ),
-                          SizedBox(height: t.metrics.xs / 2),
-                          Text(
-                            items[i].label,
-                            style: t.type.button.copyWith(
-                              fontSize: t.type.micro.fontSize,
-                              color: i == index
-                                  ? t.colors.accent
-                                  : t.colors.label,
+                child: overrides[i] != null
+                    ? Center(child: overrides[i])
+                    : GestureDetector(
+                        onTap: () => onChanged(i),
+                        behavior: HitTestBehavior.opaque,
+                        child: Center(
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: t.metrics.md,
+                              vertical: t.metrics.xs - 1,
+                            ),
+                            decoration: i == index
+                                ? (t.metrics.flat
+                                      ? BoxDecoration(
+                                          color: t.colors.shade,
+                                          borderRadius:
+                                              t.metrics.buttonRadius ??
+                                              BorderRadius.circular(
+                                                t.metrics.buttonHeight / 2,
+                                              ),
+                                        )
+                                      : BoxDecoration(
+                                          border: Border.all(
+                                            color: t.colors.accent,
+                                            width: t.metrics.border - 0.5,
+                                          ),
+                                        ))
+                                : null,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                PixelIcon(
+                                  items[i].icon,
+                                  size: t.metrics.icon + 2,
+                                  color: i == index
+                                      ? t.colors.accent
+                                      : t.colors.icon,
+                                ),
+                                SizedBox(height: t.metrics.xs / 2),
+                                Text(
+                                  items[i].label,
+                                  style: t.type.button.copyWith(
+                                    fontSize: t.type.micro.fontSize,
+                                    color: i == index
+                                        ? t.colors.accent
+                                        : t.colors.label,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                ),
               ),
           ],
         ),

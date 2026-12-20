@@ -56,7 +56,7 @@ class ThemeTokens {
   /// 公共音乐播放器（经典模式）专属 token：随日间 / 夜间主题派生，主题包可覆盖。
   final AppMusicPlayerTokens music;
 
-  /// 仿汽水模式播放器专属 token：与经典模式分开配色，随日间 / 夜间派生，
+  /// 仿汽水音乐播放器专属 token：与经典模式分开配色，随日间 / 夜间派生，
   /// 主题包可用 `soda*` 额外键覆盖。
   final AppSodaPlayerTokens soda;
 

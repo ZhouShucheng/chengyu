@@ -30,7 +30,7 @@ class MusicArtwork extends StatefulWidget {
   final bool circle;
   final BoxFit fit;
 
-  /// 可选配色覆盖（仿汽水模式传 `ThemeTokens.soda`）；不传时取 `ThemeTokens.music`。
+  /// 可选配色覆盖（仿汽水音乐传 `ThemeTokens.soda`）；不传时取 `ThemeTokens.music`。
   final Color? background;
   final Color? borderColor;
   final Color? placeholderColor;

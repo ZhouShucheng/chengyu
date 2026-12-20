@@ -7,7 +7,7 @@ import '../../../capabilities/files/app_files.dart';
 /// 全屏音乐播放器的听歌模式：经典唱机（QQ 音乐式）或仿汽水竖向滑动。
 enum MusicPlayerMode {
   classic('经典模式'),
-  soda('仿汽水模式');
+  soda('仿汽水音乐');
 
   const MusicPlayerMode(this.label);
 
@@ -17,7 +17,7 @@ enum MusicPlayerMode {
     final text = '${raw ?? ''}'.trim().toLowerCase();
     return switch (text) {
       'classic' || '经典模式' || '经典' => MusicPlayerMode.classic,
-      'soda' || '仿汽水模式' || '汽水模式' || '汽水' => MusicPlayerMode.soda,
+      'soda' || '仿汽水模式' || '仿汽水音乐' || '汽水模式' || '汽水' => MusicPlayerMode.soda,
       _ => null,
     };
   }

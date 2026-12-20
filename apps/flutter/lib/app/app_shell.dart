@@ -584,6 +584,10 @@ class _AppShellState extends State<AppShell>
                       items: tabs,
                       index: _index,
                       onChanged: _selectTab,
+                      overrides: {
+                        if (_onSodaMusicTab && _musicTab >= 0)
+                          _musicTab: _SodaTabPlayButton(session: _musicSession),
+                      },
                     ),
                   ],
                 ),
@@ -642,7 +646,56 @@ class _AppShellState extends State<AppShell>
   }
 }
 
-/// 仿汽水模式顶栏「音乐库」打开的二级页：包一层统一页面骨架，复用音乐首页。
+/// 仿汽水音乐在「音乐」tab 上覆盖底部中间 tab 的播放 / 暂停圆键。
+class _SodaTabPlayButton extends StatelessWidget {
+  const _SodaTabPlayButton({required this.session});
+
+  final MusicPlaybackSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final soda = t.soda;
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) {
+        final hasError = session.error != null;
+        final label = hasError ? '重试' : (session.playing ? '暂停' : '播放');
+        final icon = hasError
+            ? t.icons.refresh
+            : (session.playing ? t.icons.pauseRounded : t.icons.playRounded);
+        final color = hasError ? soda.error : soda.foreground;
+        final size = t.metrics.buttonHeight + t.metrics.sm * 2;
+        return Semantics(
+          button: true,
+          label: label,
+          child: GestureDetector(
+            key: const ValueKey('soda-tab-play'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () =>
+                unawaited(hasError ? session.retry() : session.togglePlay()),
+            child: Container(
+              width: size,
+              height: size,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: color, width: t.metrics.border),
+              ),
+              child: PixelIcon(
+                icon,
+                size: t.metrics.icon + t.metrics.md,
+                color: color,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 仿汽水音乐顶栏「音乐库」打开的二级页：包一层统一页面骨架，复用音乐首页。
 class _MusicLibraryRoutePage extends StatelessWidget {
   const _MusicLibraryRoutePage({
     required this.tasks,
@@ -689,7 +742,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
   }
 }
 
-/// 侧边栏内置的「听歌模式」区块：经典模式 / 仿汽水模式两个单选项。
+/// 侧边栏内置的「听歌模式」区块：经典模式 / 仿汽水音乐两个单选项。
 class _DrawerModeSection extends StatelessWidget {
   const _DrawerModeSection({required this.controller});
 

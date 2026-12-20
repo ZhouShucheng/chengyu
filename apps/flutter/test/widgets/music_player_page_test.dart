@@ -205,8 +205,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('music-more')));
     await tester.pump();
     expect(find.text('播放速度'), findsOneWidget);
+    expect(find.text('曲目信息'), findsOneWidget);
+    // 播放速度与曲目信息默认只显示标题，点击才展开。
+    expect(find.text('0.5x'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('music-more-speed')));
+    await tester.pump();
     expect(find.text('0.5x'), findsOneWidget);
     expect(find.text('2.0x'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('music-speed-1.5x')));
     await tester.tap(find.byKey(const ValueKey('music-speed-1.5x')));
     await tester.pump();
     expect(session.speed, 1.5);
@@ -283,14 +289,31 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('music-more')));
     await tester.pump();
+    expect(find.text('播放速度'), findsOneWidget);
     expect(find.text('曲目信息'), findsOneWidget);
+    expect(find.text('标题'), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('music-more-info')));
+    await tester.tap(find.byKey(const ValueKey('music-more-info')));
+    await tester.pump();
     expect(find.text('标题'), findsOneWidget);
     expect(find.text('作者'), findsOneWidget);
     expect(find.text('平台'), findsOneWidget);
     expect(find.text('文件名'), findsOneWidget);
     expect(find.text('时长'), findsOneWidget);
     expect(find.text('第一首.m4a'), findsOneWidget);
+    // 展开曲目信息不影响播放速度保持收起，且再次点击可收起。
+    expect(find.text('0.5x'), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('music-more-info')));
+    await tester.tap(find.byKey(const ValueKey('music-more-info')));
+    await tester.pump();
+    expect(find.text('标题'), findsNothing);
 
+    await tester.ensureVisible(find.byKey(const ValueKey('music-more-info')));
+    await tester.tap(find.byKey(const ValueKey('music-more-info')));
+    await tester.pump();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('music-close-playback')),
+    );
     await tester.tap(find.byKey(const ValueKey('music-close-playback')));
     await tester.pumpAndSettle();
     expect(session.hasTrack, isFalse);

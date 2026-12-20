@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/features/music/player/music_player_page.dart';
+import 'package:chengyu_app/features/music/session/music_cover_color.dart';
 import 'package:chengyu_app/features/music/session/music_player_mode.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
@@ -12,15 +13,20 @@ import 'package:chengyu_app/ui/ui.dart';
 
 import '../support/fake_music_playback.dart';
 
-MusicTrack _track(String name, String path, {String source = '抖音'}) =>
-    MusicTrack(
-      title: name,
-      location: DownloadLocation.file(path),
-      artist: '作者甲',
-      source: source,
-      fileName: '$name.m4a',
-      duration: const Duration(minutes: 1),
-    );
+MusicTrack _track(
+  String name,
+  String path, {
+  String source = '抖音',
+  String? cover,
+}) => MusicTrack(
+  title: name,
+  location: DownloadLocation.file(path),
+  artist: '作者甲',
+  source: source,
+  fileName: '$name.m4a',
+  duration: const Duration(minutes: 1),
+  cover: cover,
+);
 
 MusicPlaybackSession _session(FakeMusicPlaybackEngine engine) {
   final session = MusicPlaybackSession(
@@ -66,6 +72,16 @@ Future<void> _pump(
   await tester.pump();
 }
 
+Future<void> _openMore(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('soda-more')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _closeSheetByBarrier(WidgetTester tester) async {
+  await tester.tapAt(const Offset(4, 80));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('经典顶栏切换仿汽水只换皮不打断播放，并可切回', (tester) async {
     final engine = FakeMusicPlaybackEngine();
@@ -94,6 +110,10 @@ void main() {
     expect(find.byKey(const ValueKey('soda-search')), findsNothing);
     expect(find.byKey(const ValueKey('soda-title')), findsWidgets);
     expect(find.text('抖音 · 1 / 2'), findsOneWidget);
+    // 仿汽水底栏只保留进度与居中播放键；播放模式与队列在「更多」里。
+    expect(find.byKey(const ValueKey('soda-play')), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-playmode')), findsNothing);
+    expect(find.byKey(const ValueKey('soda-queue')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('soda-mode-toggle')));
     await tester.pumpAndSettle();
@@ -118,53 +138,61 @@ void main() {
     final feed = find.byKey(const ValueKey('soda-feed'));
     expect(session.index, 0);
 
+    Future<void> cycleMode() async {
+      await _openMore(tester);
+      await tester.tap(find.byKey(const ValueKey('soda-more-playmode')));
+      await tester.pump();
+      await _closeSheetByBarrier(tester);
+    }
+
     // 向上滑 = 下一首。
-    await tester.drag(feed, const Offset(0, -400));
+    await tester.drag(feed, const Offset(0, -500));
     await tester.pumpAndSettle();
     expect(session.index, 1);
     expect(session.currentTrack?.title, '第二首');
 
     // 向下滑 = 上一首（不触发 3 秒重播当前曲）。
-    await tester.drag(feed, const Offset(0, 400));
+    await tester.drag(feed, const Offset(0, 500));
     await tester.pumpAndSettle();
     expect(session.index, 0);
 
     // 队首顺序模式下再往下滑回弹，保持当前曲目。
-    await tester.drag(feed, const Offset(0, 400));
+    await tester.drag(feed, const Offset(0, 500));
     await tester.pumpAndSettle();
     expect(session.index, 0);
 
     // 队尾顺序模式下继续上滑回弹。
     await session.jumpTo(2);
     await tester.pumpAndSettle();
-    await tester.drag(feed, const Offset(0, -400));
+    await tester.drag(feed, const Offset(0, -500));
     await tester.pumpAndSettle();
     expect(session.index, 2);
 
     // 列表循环时队尾上滑回绕到第一首。
-    await tester.tap(find.byKey(const ValueKey('soda-playmode')));
-    await tester.pump();
+    await cycleMode();
     expect(session.playMode, MusicPlayMode.repeatAll);
-    await tester.drag(feed, const Offset(0, -400));
+    await tester.drag(feed, const Offset(0, -500));
     await tester.pumpAndSettle();
     expect(session.index, 0);
 
     // 单曲循环时上滑仍然切下一首。
-    await tester.tap(find.byKey(const ValueKey('soda-playmode')));
-    await tester.pump();
+    await cycleMode();
     expect(session.playMode, MusicPlayMode.repeatOne);
-    await tester.drag(feed, const Offset(0, -400));
+    await tester.drag(feed, const Offset(0, -500));
     await tester.pumpAndSettle();
     expect(session.index, 1);
   });
 
-  testWidgets('仿汽水占位按钮、更多面板、队列面板与关闭播放', (tester) async {
+  testWidgets('仿汽水更多面板：圆形操作、播放列表折叠 / 展开、速度与曲目信息折叠', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _session(engine);
     await session.playQueue([
       _track('第一首', '/a.m4a'),
       _track('第二首', '/b.m4a'),
       _track('第三首', '/c.m4a'),
+      _track('第四首', '/d.m4a'),
+      _track('第五首', '/e.m4a'),
+      _track('第六首', '/f.m4a'),
     ], startIndex: 0);
     final mode = _mode(MusicPlayerMode.soda);
     await _pump(
@@ -172,36 +200,120 @@ void main() {
       MusicPlayerPage(session: session, modeController: mode),
     );
 
+    await _openMore(tester);
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsOneWidget);
     for (final key in [
-      'soda-action-favorite',
-      'soda-action-comment',
-      'soda-action-share',
+      'soda-more-add',
+      'soda-more-playmode',
+      'soda-more-timer',
+      'soda-more-download',
+      'soda-more-dislike',
     ]) {
-      await tester.tap(find.byKey(ValueKey(key)));
-      await tester.pump();
-      expect(find.text('暂未支持'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 4));
-      expect(find.text('暂未支持'), findsNothing);
+      expect(find.byKey(ValueKey(key)), findsOneWidget);
     }
+    for (final label in ['加歌单', '定时关闭', '下载', '少推荐']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('顺序播放'), findsNWidgets(2));
+    expect(find.text('播放列表'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('soda-action-more')));
+    // 占位圆形按钮提示「暂未支持」。
+    await tester.tap(find.byKey(const ValueKey('soda-more-add')));
     await tester.pump();
-    expect(find.text('播放速度'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('music-speed-1.5x')));
-    await tester.pump();
-    expect(session.speed, 1.5);
-    expect(find.text('播放速度'), findsNothing);
+    expect(find.text('暂未支持'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('暂未支持'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('soda-queue')));
+    // 圆形播放模式按钮四态循环，播放列表胶囊同步显示当前模式。
+    await tester.tap(find.byKey(const ValueKey('soda-more-playmode')));
     await tester.pump();
-    expect(find.text('播放队列'), findsOneWidget);
+    expect(session.playMode, MusicPlayMode.repeatAll);
+    expect(find.text('列表循环'), findsNWidgets(2));
+    await tester.tap(find.byKey(const ValueKey('soda-playlist-mode')));
+    await tester.pump();
+    expect(session.playMode, MusicPlayMode.repeatOne);
+    expect(find.text('单曲循环'), findsNWidgets(2));
+
+    // 播放列表默认只显示 4 首，查看更多展开全部。
+    expect(
+      find.byKey(const ValueKey('music-queue-file:/d.m4a')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('music-queue-file:/e.m4a')), findsNothing);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('soda-playlist-expand')),
+    );
+    await tester.tap(find.byKey(const ValueKey('soda-playlist-expand')));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('music-queue-file:/e.m4a')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('music-queue-file:/f.m4a')),
+      findsOneWidget,
+    );
+    expect(find.text('收起'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('soda-playlist-expand')));
+    await tester.pump();
+
+    // 点击队列曲目跳转并收起面板。
     await tester.tap(find.byKey(const ValueKey('music-queue-file:/c.m4a')));
     await tester.pumpAndSettle();
     expect(session.index, 2);
-    expect(find.text('播放队列'), findsNothing);
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('soda-action-more')));
+    // 待播曲目可下一首播放 / 移除。
+    await _openMore(tester);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('music-queue-more-3')),
+    );
+    await tester.tap(find.byKey(const ValueKey('music-queue-more-3')));
+    await tester.pumpAndSettle();
+    expect(find.text('下一首播放'), findsOneWidget);
+    await tester.tap(find.text('移除'));
+    await tester.pumpAndSettle();
+    expect(session.queue.length, 5);
+    expect(session.queue.map((track) => track.title), isNot(contains('第四首')));
+    await _closeSheetByBarrier(tester);
+
+    // 播放速度 / 曲目信息默认只显示标题，点击展开且互不影响。
+    await _openMore(tester);
+    expect(find.text('播放速度'), findsOneWidget);
+    expect(find.text('曲目信息'), findsOneWidget);
+    expect(find.text('0.5x'), findsNothing);
+    expect(find.text('标题'), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('music-more-speed')));
+    await tester.tap(find.byKey(const ValueKey('music-more-speed')));
     await tester.pump();
+    expect(find.text('0.5x'), findsOneWidget);
+    expect(find.text('标题'), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('music-more-info')));
+    await tester.tap(find.byKey(const ValueKey('music-more-info')));
+    await tester.pump();
+    expect(find.text('0.5x'), findsOneWidget);
+    expect(find.text('标题'), findsOneWidget);
+    expect(find.text('作者'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('music-more-speed')));
+    await tester.tap(find.byKey(const ValueKey('music-more-speed')));
+    await tester.pump();
+    expect(find.text('0.5x'), findsNothing);
+    expect(find.text('标题'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('music-more-speed')));
+    await tester.tap(find.byKey(const ValueKey('music-more-speed')));
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const ValueKey('music-speed-1.5x')));
+    await tester.tap(find.byKey(const ValueKey('music-speed-1.5x')));
+    await tester.pumpAndSettle();
+    expect(session.speed, 1.5);
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
+
+    // 关闭播放清空会话并显示空态。
+    await _openMore(tester);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('music-close-playback')),
+    );
     await tester.tap(find.byKey(const ValueKey('music-close-playback')));
     await tester.pumpAndSettle();
     expect(session.hasTrack, isFalse);
@@ -246,5 +358,50 @@ void main() {
     expect(find.byKey(const ValueKey('soda-empty-local')), findsNothing);
     expect(find.byKey(const ValueKey('soda-empty-downloaded')), findsNothing);
     expect(find.byKey(const ValueKey('soda-feed')), findsNothing);
+  });
+
+  testWidgets('仿汽水每首歌的背景按封面主色整页绘制并随滑动切换', (tester) async {
+    MusicCoverColorCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    const green = Color(0xFF22AA55);
+    const purple = Color(0xFFAA44CC);
+    MusicCoverColorCache.loaderOverride = (track) async =>
+        track.title == '第一首' ? green : purple;
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([
+      _track('第一首', '/a.m4a', cover: 'https://example.com/a.jpg'),
+      _track('第二首', '/b.m4a', cover: 'https://example.com/b.jpg'),
+    ], startIndex: 0);
+    final mode = _mode(MusicPlayerMode.soda);
+    await _pump(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+    );
+    await tester.pumpAndSettle();
+    final dark = isDarkTokens(defaultTheme.tokens);
+    LinearGradient gradientOf(String key) {
+      final box = tester.widget<DecoratedBox>(
+        find.byKey(ValueKey('soda-page-bg-$key')),
+      );
+      return (box.decoration as BoxDecoration).gradient! as LinearGradient;
+    }
+
+    final first = gradientOf('file:/a.m4a');
+    final expectedFirst = coverBackdropColors(green, dark: dark);
+    expect(first.colors.first, expectedFirst.top);
+    expect(first.colors.last, expectedFirst.bottom);
+
+    await tester.drag(
+      find.byKey(const ValueKey('soda-feed')),
+      const Offset(0, -500),
+    );
+    await tester.pumpAndSettle();
+    expect(session.index, 1);
+    final second = gradientOf('file:/b.m4a');
+    final expectedSecond = coverBackdropColors(purple, dark: dark);
+    expect(second.colors.first, expectedSecond.top);
+    expect(second.colors.last, expectedSecond.bottom);
+    expect(second.colors.first, isNot(first.colors.first));
   });
 }

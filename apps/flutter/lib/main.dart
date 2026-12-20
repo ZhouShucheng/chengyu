@@ -9,6 +9,7 @@ import 'app/app_shell.dart';
 import 'capabilities/files/app_files.dart';
 import 'capabilities/playback/playback.dart';
 import 'features/music/widgets/music_overlay_host.dart';
+import 'features/music/session/music_cover_color.dart';
 import 'features/music/session/music_player_mode.dart';
 import 'features/music/session/music_progress_store.dart';
 import 'features/music/session/music_recent_store.dart';
@@ -69,7 +70,44 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
       onThemeUninstalled: _handleThemeUninstalled,
     );
     _theme.addListener(_syncMotionTheme);
+    _musicSession.addListener(_syncCoverTint);
+    _musicPlayerMode.addListener(_syncCoverTint);
     unawaited(_init());
+  }
+
+  Color? _coverTint;
+  String? _coverKey;
+  int _coverSeq = 0;
+
+  void _syncCoverTint() {
+    if (!mounted) return;
+    final track = _musicPlayerMode.isSoda ? _musicSession.currentTrack : null;
+    if (track == null) {
+      _coverSeq += 1;
+      if (_coverKey != null || _coverTint != null) {
+        setState(() {
+          _coverKey = null;
+          _coverTint = null;
+        });
+      }
+      return;
+    }
+    final key = '${track.progressKey}|${track.cover ?? ''}';
+    if (key == _coverKey) return;
+    _coverKey = key;
+    final seq = ++_coverSeq;
+    if (MusicCoverColorCache.contains(track)) {
+      final cached = MusicCoverColorCache.peek(track);
+      if (_coverTint != cached) setState(() => _coverTint = cached);
+      return;
+    }
+    // 新曲目取色完成前沿用上一首的配色，避免整 app 先闪回主题原色。
+    unawaited(
+      MusicCoverColorCache.load(track).then((color) {
+        if (!mounted || seq != _coverSeq) return;
+        setState(() => _coverTint = color);
+      }),
+    );
   }
 
   Future<void> _init() async {
@@ -112,6 +150,8 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _theme.removeListener(_syncMotionTheme);
+    _musicSession.removeListener(_syncCoverTint);
+    _musicPlayerMode.removeListener(_syncCoverTint);
     _musicPlayerMode.dispose();
     _musicSession.dispose();
     _routeTracker.dispose();
@@ -122,10 +162,15 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final baseTheme = _theme.themeFor(_platformBrightness);
+    final cover = _musicPlayerMode.isSoda ? _coverTint : null;
+    final activeTheme = cover == null
+        ? baseTheme
+        : coverTintedTheme(baseTheme, cover);
     return AnimatedBuilder(
       animation: Listenable.merge([_theme, _motionPresets]),
       builder: (context, _) => AppThemeScope(
-        theme: _theme.themeFor(_platformBrightness),
+        theme: activeTheme,
         // 主题只给 token；功能模块通过插槽追加 UI。
         child: AppUiScope(
           slots: buildAppUiSlots(),

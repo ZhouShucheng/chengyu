@@ -58,10 +58,10 @@ void main() {
 
   test('模式名称与解析保持兼容', () {
     expect(MusicPlayerMode.classic.label, '经典模式');
-    expect(MusicPlayerMode.soda.label, '仿汽水模式');
+    expect(MusicPlayerMode.soda.label, '仿汽水音乐');
     expect(MusicPlayerMode.parse('classic'), MusicPlayerMode.classic);
     expect(MusicPlayerMode.parse('soda'), MusicPlayerMode.soda);
-    expect(MusicPlayerMode.parse('仿汽水模式'), MusicPlayerMode.soda);
+    expect(MusicPlayerMode.parse('仿汽水音乐'), MusicPlayerMode.soda);
     expect(MusicPlayerMode.parse('未知'), isNull);
   });
 }

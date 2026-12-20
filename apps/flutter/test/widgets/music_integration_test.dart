@@ -160,6 +160,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('open-menu')));
     await tester.pumpAndSettle();
+    expect(find.text('仿汽水音乐'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('drawer-mode-soda')));
     await tester.pumpAndSettle();
     expect(mode.mode, MusicPlayerMode.soda);

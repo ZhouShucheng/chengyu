@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/ui.dart';
+import '../../session/music_cover_color.dart';
 import '../../session/music_format.dart';
 import '../../session/music_session.dart';
 import '../../session/music_track.dart';
@@ -10,10 +11,11 @@ import '../../widgets/music_artwork.dart';
 import '../shared/music_player_style.dart';
 import '../shared/music_player_widgets.dart';
 
-/// 仿汽水模式：全屏竖向滑动播放器。
+/// 仿汽水音乐：全屏竖向滑动播放器。
 ///
 /// 向上滑切下一首、向下滑切上一首，沿用会话的四态播放模式；feed 就是当前会话队列，
-/// 不伪造在线推荐。封面下两行放真实队列信息与续播 / 跳过 / 错误提示（不伪造歌词）。
+/// 不伪造在线推荐。整页背景由曲目封面主色派生并随滑动整屏切换；
+/// 封面下两行放真实队列信息与续播 / 跳过 / 错误提示（不伪造歌词）。
 class SodaMusicPlayerBody extends StatefulWidget {
   const SodaMusicPlayerBody({
     super.key,
@@ -26,7 +28,6 @@ class SodaMusicPlayerBody extends StatefulWidget {
     required this.onOpenSearch,
     required this.onOpenLocal,
     required this.onOpenDownloaded,
-    required this.onOpenQueue,
     required this.onOpenMore,
     required this.onShowPlaceholder,
     required this.onToggleMode,
@@ -45,7 +46,6 @@ class SodaMusicPlayerBody extends StatefulWidget {
   final VoidCallback? onOpenSearch;
   final VoidCallback? onOpenLocal;
   final VoidCallback? onOpenDownloaded;
-  final VoidCallback onOpenQueue;
   final VoidCallback onOpenMore;
   final VoidCallback onShowPlaceholder;
   final VoidCallback onToggleMode;
@@ -239,54 +239,138 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     unawaited(_seekToFraction(fraction));
   }
 
+  double _captionLineHeight(ThemeTokens t) =>
+      (t.type.caption.fontSize ?? 11) * (t.type.caption.height ?? 1.6);
+
+  double _chromeTopHeight(ThemeTokens t) =>
+      t.metrics.buttonHeight + t.metrics.xs * 2;
+
+  double _chromeBottomHeight(ThemeTokens t) {
+    final progress =
+        t.metrics.buttonHeight + t.metrics.xs + _captionLineHeight(t);
+    if (widget.embedded) return progress + t.metrics.xs;
+    return progress + t.metrics.sm + t.metrics.buttonHeight * 2 + t.metrics.md;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     final track = session.currentTrack;
-    return SafeArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    if (track == null) {
+      return Stack(
+        fit: StackFit.expand,
         children: [
-          _buildTopBar(context),
-          Expanded(
-            child: track == null
-                ? _buildEmpty(context)
-                : NotificationListener<OverscrollNotification>(
-                    onNotification: _onOverscroll,
-                    child: NotificationListener<ScrollEndNotification>(
-                      onNotification: _onScrollEnd,
-                      child: PageView.builder(
-                        key: const ValueKey('soda-feed'),
-                        scrollDirection: Axis.vertical,
-                        controller: _controller,
-                        itemCount: session.queue.length,
-                        onPageChanged: _onPageChanged,
-                        itemBuilder: (context, index) {
-                          final length = session.queue.length;
-                          if (length <= 0) return const SizedBox.shrink();
-                          final item = session.queue[index];
-                          final current = index == session.index;
-                          return _SodaTrackPage(
-                            track: item,
-                            queueIndex: index,
-                            queueLength: length,
-                            current: current,
-                            session: session,
-                            palette: widget.palette,
-                            notice: current ? widget.notice : null,
-                            onShowPlaceholder: widget.onShowPlaceholder,
-                            onOpenMore: widget.onOpenMore,
-                          );
-                        },
+          MusicPlayerBackdrop(palette: widget.palette),
+          SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildTopBar(context),
+                Expanded(child: _buildEmpty(context)),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    final topInset = _chromeTopHeight(t);
+    final bottomInset = _chromeBottomHeight(t);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          child: NotificationListener<OverscrollNotification>(
+            onNotification: _onOverscroll,
+            child: NotificationListener<ScrollEndNotification>(
+              onNotification: _onScrollEnd,
+              child: PageView.builder(
+                key: const ValueKey('soda-feed'),
+                scrollDirection: Axis.vertical,
+                controller: _controller,
+                itemCount: session.queue.length,
+                onPageChanged: _onPageChanged,
+                itemBuilder: (context, index) {
+                  final length = session.queue.length;
+                  if (length <= 0) return const SizedBox.shrink();
+                  final item = session.queue[index];
+                  final current = index == session.index;
+                  return _SodaPageBackdrop(
+                    key: ValueKey('soda-page-${item.progressKey}'),
+                    track: item,
+                    child: SafeArea(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: topInset,
+                          bottom: bottomInset,
+                        ),
+                        child: _SodaTrackPage(
+                          track: item,
+                          queueIndex: index,
+                          queueLength: length,
+                          current: current,
+                          session: session,
+                          palette: widget.palette,
+                          notice: current ? widget.notice : null,
+                          onShowPlaceholder: widget.onShowPlaceholder,
+                          onOpenMore: widget.onOpenMore,
+                        ),
                       ),
                     ),
-                  ),
+                  );
+                },
+              ),
+            ),
           ),
-          if (track != null) ...[
-            _buildProgress(context),
-            _buildBottomBar(context),
-          ],
-        ],
-      ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          child: SafeArea(bottom: false, child: _buildTopBar(context)),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildProgress(context),
+                if (!widget.embedded)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: t.metrics.sm,
+                      bottom: t.metrics.md,
+                    ),
+                    child: _buildPlayButton(context),
+                  )
+                else
+                  SizedBox(height: t.metrics.xs),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPlayButton(BuildContext context) {
+    final t = context.tokens;
+    final palette = widget.palette;
+    final hasError = session.error != null;
+    return MusicPlayerPlayButton(
+      key: const ValueKey('soda-play'),
+      icon: hasError
+          ? t.icons.refresh
+          : (session.playing ? t.icons.pauseRounded : t.icons.playRounded),
+      label: hasError ? '重试' : (session.playing ? '暂停' : '播放'),
+      error: hasError,
+      palette: palette,
+      onTap: hasError
+          ? () => unawaited(session.retry())
+          : () => unawaited(session.togglePlay()),
     );
   }
 
@@ -457,62 +541,117 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
       ),
     );
   }
+}
 
-  Widget _buildBottomBar(BuildContext context) {
+/// 每首歌的整屏封面渐变背景：上下滑动时和页面内容一起整屏滑动。
+class _SodaPageBackdrop extends StatefulWidget {
+  const _SodaPageBackdrop({
+    super.key,
+    required this.track,
+    required this.child,
+  });
+
+  final MusicTrack track;
+  final Widget child;
+
+  @override
+  State<_SodaPageBackdrop> createState() => _SodaPageBackdropState();
+}
+
+class _SodaPageBackdropState extends State<_SodaPageBackdrop> {
+  Color? _color;
+  int _token = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SodaPageBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.track.progressKey != widget.track.progressKey ||
+        oldWidget.track.cover != widget.track.cover) {
+      _resolve();
+    }
+  }
+
+  void _resolve() {
+    final track = widget.track;
+    final token = ++_token;
+    if (MusicCoverColorCache.contains(track)) {
+      _color = MusicCoverColorCache.peek(track);
+      return;
+    }
+    _color = null;
+    unawaited(
+      MusicCoverColorCache.load(track).then((color) {
+        if (!mounted || token != _token) return;
+        setState(() => _color = color);
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final t = context.tokens;
-    final palette = widget.palette;
-    final mode = session.playMode;
-    final modeIcon = switch (mode) {
-      MusicPlayMode.sequential ||
-      MusicPlayMode.repeatAll => t.icons.repeatRounded,
-      MusicPlayMode.repeatOne => t.icons.repeatOneRounded,
-      MusicPlayMode.shuffle => t.icons.shuffleRounded,
-    };
-    final hasError = session.error != null;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        t.metrics.lg,
-        t.metrics.sm,
-        t.metrics.lg,
-        t.metrics.lg,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          MusicPlayerTransportButton(
-            key: const ValueKey('soda-playmode'),
-            icon: modeIcon,
-            label: '播放模式：${mode.label}',
-            active: mode != MusicPlayMode.sequential,
-            color: palette.foreground,
-            activeColor: palette.played,
-            onTap: session.cyclePlayMode,
+    final palette = MusicPlayerPalette.fromSoda(t.soda);
+    final color = _color;
+    final dark = isDarkTokens(t);
+    final backdrop = color == null
+        ? null
+        : coverBackdropColors(color, dark: dark);
+    final top = backdrop?.top ?? palette.backgroundTop;
+    final middle = backdrop?.middle ?? palette.backgroundMiddle;
+    final bottom = backdrop?.bottom ?? palette.backgroundBottom;
+    final glow = backdrop?.glow ?? palette.glow;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    DecoratedBox(
+                      key: ValueKey('soda-page-bg-${widget.track.progressKey}'),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [top, middle, bottom],
+                          stops: const [0, 0.55, 1],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: -width * 0.28,
+                      top: -width * 0.18,
+                      child: SizedBox(
+                        width: width * 0.86,
+                        height: width * 0.86,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              colors: [glow, Colors.transparent],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
-          MusicPlayerPlayButton(
-            key: const ValueKey('soda-play'),
-            icon: hasError
-                ? t.icons.refresh
-                : (session.playing
-                      ? t.icons.pauseRounded
-                      : t.icons.playRounded),
-            label: hasError ? '重试' : (session.playing ? '暂停' : '播放'),
-            error: hasError,
-            palette: palette,
-            onTap: hasError
-                ? () => unawaited(session.retry())
-                : () => unawaited(session.togglePlay()),
-          ),
-          MusicPlayerTransportButton(
-            key: const ValueKey('soda-queue'),
-            icon: t.icons.queueMusicRounded,
-            label: '播放队列',
-            color: palette.foreground,
-            activeColor: palette.played,
-            onTap: widget.onOpenQueue,
-          ),
-        ],
-      ),
+        ),
+        widget.child,
+      ],
     );
   }
 }
@@ -552,7 +691,7 @@ class _SodaTrackPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(height: t.metrics.sm),
+          SizedBox(height: t.metrics.xs),
           Expanded(
             child: Center(
               child: AspectRatio(aspectRatio: 1, child: _buildCover(context)),
@@ -654,7 +793,7 @@ class _SodaTrackPage extends StatelessWidget {
               ),
               Expanded(
                 child: MusicPlayerActionButton(
-                  key: const ValueKey('soda-action-more'),
+                  key: const ValueKey('soda-more'),
                   icon: t.icons.more,
                   label: '更多',
                   color: palette.foreground,

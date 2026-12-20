@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../ui/ui.dart';
 
 /// 两套播放器皮肤共用的颜色视图：经典模式取 `ThemeTokens.music`，
-/// 仿汽水模式取 `ThemeTokens.soda`，共享组件只读这一层，不直接选 token。
+/// 仿汽水音乐取 `ThemeTokens.soda`，共享组件只读这一层，不直接选 token。
 class MusicPlayerPalette {
   const MusicPlayerPalette({
     required this.background,

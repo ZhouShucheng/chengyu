@@ -110,7 +110,6 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                 onOpenSearch: widget.onOpenSearch,
                 onOpenLocal: widget.onOpenLocal,
                 onOpenDownloaded: widget.onOpenDownloaded,
-                onOpenQueue: () => _openPanel(MusicPlayerPanelKind.queue),
                 onOpenMore: () => _openPanel(MusicPlayerPanelKind.more),
                 onShowPlaceholder: _showPlaceholderNotice,
                 onToggleMode: () => unawaited(modeController.toggle()),
@@ -127,7 +126,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
         final content = Stack(
           fit: StackFit.expand,
           children: [
-            MusicPlayerBackdrop(palette: palette),
+            if (!soda) MusicPlayerBackdrop(palette: palette),
             body,
             if (!soda && track != null && notice != null)
               MusicPlayerNoticeOverlay(notice: notice, palette: palette),
@@ -136,6 +135,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                 panel: _panel!,
                 session: session,
                 palette: palette,
+                soda: soda,
                 onClose: _closePanel,
                 onClosePlayback: () => unawaited(_closePlayback()),
               ),
