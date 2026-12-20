@@ -39,6 +39,43 @@ import 'package:chengyu_app/features/music/music_track.dart';
 
 import '../support/fake_music_playback.dart';
 
+/// 音乐播放器 golden 允许 0.1% 像素差异：黑胶唱片、唱臂与渐变光晕由
+/// CustomPainter 绘制，arm64 本机与 x64 CI 的抗锯齿边缘会有极少量取整差异。
+Future<void> _expectMusicGolden(Finder finder, String golden) async {
+  final previous = goldenFileComparator;
+  goldenFileComparator = _TolerantGoldenComparator(
+    Uri.parse('test/golden/pages_golden_test.dart'),
+    precisionTolerance: 0.001,
+  );
+  try {
+    await expectLater(finder, matchesGoldenFile(golden));
+  } finally {
+    goldenFileComparator = previous;
+  }
+}
+
+class _TolerantGoldenComparator extends LocalFileComparator {
+  _TolerantGoldenComparator(super.testFile, {required this.precisionTolerance});
+
+  final double precisionTolerance;
+
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    final result = await GoldenFileComparator.compareLists(
+      imageBytes,
+      await getGoldenBytes(golden),
+    );
+    final passed = result.passed || result.diffPercent <= precisionTolerance;
+    if (passed) {
+      result.dispose();
+      return true;
+    }
+    final error = await generateFailureOutput(result, golden, basedir);
+    result.dispose();
+    throw FlutterError(error);
+  }
+}
+
 /// Spike C 的视觉基线：390×844，1x，像素主题。
 ///
 /// 用 golden 而不是浏览器截图：这台机器没有 GPU，headless Chromium 的 WebGL
@@ -545,9 +582,9 @@ void main() {
   testWidgets('音乐播放器', (tester) async {
     final session = await musicGoldenSession();
     await renderPage(tester, MusicPlayerPage(session: session));
-    await expectLater(
+    await _expectMusicGolden(
       find.byType(MusicPlayerPage),
-      matchesGoldenFile('goldens/music_player.png'),
+      'goldens/music_player.png',
     );
   });
 
@@ -558,9 +595,9 @@ void main() {
       MusicPlayerPage(session: session),
       theme: const DeepseekLightTheme(),
     );
-    await expectLater(
+    await _expectMusicGolden(
       find.byType(MusicPlayerPage),
-      matchesGoldenFile('goldens/music_player_light.png'),
+      'goldens/music_player_light.png',
     );
   });
 
@@ -571,9 +608,9 @@ void main() {
       MusicPlayerPage(session: session),
       theme: const DeepseekDarkTheme(),
     );
-    await expectLater(
+    await _expectMusicGolden(
       find.byType(MusicPlayerPage),
-      matchesGoldenFile('goldens/music_player_dark.png'),
+      'goldens/music_player_dark.png',
     );
   });
 
