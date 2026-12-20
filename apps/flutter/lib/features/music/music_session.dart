@@ -119,6 +119,16 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get shuffle => _shuffle;
 
+  /// 播放页单按钮使用的四档播放模式视图。
+  MusicPlayMode get playMode {
+    if (_shuffle) return MusicPlayMode.shuffle;
+    return switch (_repeatMode) {
+      MusicRepeatMode.off => MusicPlayMode.sequential,
+      MusicRepeatMode.all => MusicPlayMode.repeatAll,
+      MusicRepeatMode.one => MusicPlayMode.repeatOne,
+    };
+  }
+
   // ---- 生命周期与音频焦点 ----
 
   void _attachLifecycle() {
@@ -466,6 +476,21 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
   void cycleRepeatMode() {
     _repeatMode = _repeatMode.next;
+    _persistNow();
+    notifyListeners();
+  }
+
+  /// 顺序播放 → 列表循环 → 单曲循环 → 随机播放 → 顺序播放。
+  void cyclePlayMode() {
+    final next = playMode.next;
+    final wantShuffle = next == MusicPlayMode.shuffle;
+    if (wantShuffle != _shuffle) toggleShuffle();
+    _repeatMode = switch (next) {
+      MusicPlayMode.sequential => MusicRepeatMode.off,
+      MusicPlayMode.repeatAll => MusicRepeatMode.all,
+      MusicPlayMode.repeatOne => MusicRepeatMode.one,
+      MusicPlayMode.shuffle => MusicRepeatMode.all,
+    };
     _persistNow();
     notifyListeners();
   }

@@ -291,6 +291,8 @@ class ThemePalette {
         'musicTrack',
         'musicPlayed',
         'musicThumb',
+        'musicPlayForeground',
+        'musicPlayGlow',
         'musicDisc',
         'musicDiscGroove',
         'musicDiscRim',
@@ -984,6 +986,18 @@ AppMusicPlayerTokens _buildMusicTokens(
   Color pick(String key, Color fallback) =>
       palette.extraColors['music$key'] ?? fallback;
 
+  final played = pick('Played', accent);
+  final playForeground = pick(
+    'PlayForeground',
+    played.computeLuminance() > 0.5
+        ? const Color(0xFF000000)
+        : const Color(0xFFFFFFFF),
+  );
+  final playGlow = pick(
+    'PlayGlow',
+    accent.withValues(alpha: dark ? 0.34 : 0.28),
+  );
+
   return AppMusicPlayerTokens(
     background: pick('Background', backgroundBottom),
     backgroundTop: pick('BackgroundTop', backgroundTop),
@@ -998,8 +1012,10 @@ AppMusicPlayerTokens _buildMusicTokens(
     foreground: pick('Foreground', text),
     muted: pick('Muted', muted),
     track: pick('Track', track),
-    played: pick('Played', accent),
+    played: played,
     thumb: pick('Thumb', accent),
+    playForeground: playForeground,
+    playGlow: playGlow,
     disc: pick('Disc', disc),
     discGroove: pick('DiscGroove', discGroove),
     discRim: pick('DiscRim', discRim),

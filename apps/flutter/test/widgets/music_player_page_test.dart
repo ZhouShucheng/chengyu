@@ -85,11 +85,23 @@ void main() {
     expect(find.byKey(const ValueKey('music-vinyl')), findsOneWidget);
     expect(find.text('00:00'), findsOneWidget);
     expect(find.text('01:00'), findsOneWidget);
-    expect(find.text('1.0x'), findsOneWidget);
-    expect(find.byKey(const ValueKey('music-shuffle')), findsOneWidget);
-    expect(find.byKey(const ValueKey('music-repeat')), findsOneWidget);
+    final title = tester.widget<Text>(find.text('第一首'));
+    expect(title.style?.fontSize, defaultTheme.tokens.type.heading.fontSize);
+    expect(find.byKey(const ValueKey('music-playmode')), findsOneWidget);
     expect(find.byKey(const ValueKey('music-queue')), findsOneWidget);
     expect(find.byKey(const ValueKey('music-more')), findsOneWidget);
+    for (final key in [
+      'music-action-favorite',
+      'music-action-downloaded',
+      'music-action-comment',
+      'music-action-quality',
+      'music-action-effects',
+    ]) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget);
+    }
+    for (final label in ['收藏', '已下载', '评论', '高音质', '音效', '更多']) {
+      expect(find.text(label), findsOneWidget);
+    }
 
     final first = engine.opened['/a.m4a']!;
     await tester.tap(find.byKey(const ValueKey('music-play')));
@@ -119,7 +131,7 @@ void main() {
     expect(find.text('第一首'), findsOneWidget);
   });
 
-  testWidgets('随机、循环切换与倍速面板', (tester) async {
+  testWidgets('播放模式单按钮四态循环，倍速并入更多面板', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _session(engine);
     await session.playQueue([
@@ -128,20 +140,29 @@ void main() {
     ], startIndex: 0);
     await _pump(tester, MusicPlayerPage(session: session));
 
-    await tester.tap(find.byKey(const ValueKey('music-shuffle')));
+    final modeButton = find.byKey(const ValueKey('music-playmode'));
+    expect(session.playMode, MusicPlayMode.sequential);
+    await tester.tap(modeButton);
     await tester.pump();
-    expect(session.shuffle, isTrue);
-    await tester.tap(find.byKey(const ValueKey('music-repeat')));
-    await tester.pump();
+    expect(session.playMode, MusicPlayMode.repeatAll);
     expect(session.repeatMode, MusicRepeatMode.all);
-    await tester.tap(find.byKey(const ValueKey('music-repeat')));
+    expect(session.shuffle, isFalse);
+    await tester.tap(modeButton);
     await tester.pump();
+    expect(session.playMode, MusicPlayMode.repeatOne);
     expect(session.repeatMode, MusicRepeatMode.one);
-    await tester.tap(find.byKey(const ValueKey('music-repeat')));
+    await tester.tap(modeButton);
     await tester.pump();
+    expect(session.playMode, MusicPlayMode.shuffle);
+    expect(session.shuffle, isTrue);
+    expect(session.repeatMode, MusicRepeatMode.all);
+    await tester.tap(modeButton);
+    await tester.pump();
+    expect(session.playMode, MusicPlayMode.sequential);
+    expect(session.shuffle, isFalse);
     expect(session.repeatMode, MusicRepeatMode.off);
 
-    await tester.tap(find.byKey(const ValueKey('music-speed')));
+    await tester.tap(find.byKey(const ValueKey('music-more')));
     await tester.pump();
     expect(find.text('播放速度'), findsOneWidget);
     expect(find.text('0.5x'), findsOneWidget);
@@ -151,7 +172,28 @@ void main() {
     expect(session.speed, 1.5);
     expect(engine.opened['/a.m4a']!.speedCalls.last, 1.5);
     expect(find.text('播放速度'), findsNothing);
-    expect(find.text('1.5x'), findsOneWidget);
+  });
+
+  testWidgets('占位操作按钮点击显示暂未支持提示，随后自动消失', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([_track('第一首', '/a.m4a')], startIndex: 0);
+    await _pump(tester, MusicPlayerPage(session: session));
+
+    for (final key in [
+      'music-action-favorite',
+      'music-action-downloaded',
+      'music-action-comment',
+      'music-action-quality',
+      'music-action-effects',
+    ]) {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pump();
+      expect(find.text('暂未支持'), findsOneWidget);
+      expect(find.byKey(const ValueKey('music-notice')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text('暂未支持'), findsNothing);
+    }
   });
 
   testWidgets('队列面板展示完整队列，支持下一首播放、移除与点击跳转', (tester) async {

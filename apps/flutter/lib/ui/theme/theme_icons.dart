@@ -58,6 +58,7 @@ const Map<String, IconData> themeIconCatalog = {
   'broken_image_outlined': Icons.broken_image_outlined,
   'check': Icons.check,
   'check_circle_outline': Icons.check_circle_outline,
+  'comment_outlined': Icons.comment_outlined,
   'chevron_right': Icons.chevron_right,
   'content_paste': Icons.content_paste,
   'create_new_folder_outlined': Icons.create_new_folder_outlined,
@@ -236,6 +237,7 @@ class AppIcons {
   ThemeIcon get chevronLeft => _icon('chevron_left', Icons.chevron_left);
   ThemeIcon get chevronRight => _icon('chevron_right', Icons.chevron_right);
   ThemeIcon get close => _icon('close', Icons.close);
+  ThemeIcon get comment => _icon('comment_outlined', Icons.comment_outlined);
   ThemeIcon get contentPaste => _icon('content_paste', Icons.content_paste);
   ThemeIcon get cut => _icon('cut', Icons.content_cut);
   ThemeIcon get createFolder =>
@@ -258,6 +260,7 @@ class AppIcons {
   ThemeIcon get edit => _icon('edit_outlined', Icons.edit_outlined);
   ThemeIcon get error => _icon('error_outline', Icons.error_outline);
   ThemeIcon get expandMore => _icon('expand_more', Icons.expand_more);
+  ThemeIcon get favorite => _icon('favorite_border', Icons.favorite_border);
   ThemeIcon get extension =>
       _icon('extension_outlined', Icons.extension_outlined);
   ThemeIcon get fileDownload =>

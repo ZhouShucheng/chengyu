@@ -27,6 +27,12 @@ void main() {
       isNot(pixelLight.music.backgroundBottom),
     );
 
+    // 实心播放键的图标前景色与强调色有对比，光晕带透明度。
+    expect(light.music.playForeground, isNot(light.music.played));
+    expect(dark.music.playForeground, isNot(dark.music.played));
+    expect(light.music.playGlow.a, greaterThan(0));
+    expect(dark.music.playGlow.a, greaterThan(0));
+
     // 视频播放器继续使用固定的深色舞台，不随日间主题变浅。
     expect(light.player.background, const Color(0xFF000000));
     expect(dark.player.background, const Color(0xFF000000));
@@ -36,6 +42,8 @@ void main() {
     final json = pixelDarkPalette.toJson();
     final colors = json['colors'] as Map<String, dynamic>;
     colors['musicPlayed'] = '#FF3366';
+    colors['musicPlayForeground'] = '#FFFFFF';
+    colors['musicPlayGlow'] = '#33FF3366';
     colors['musicDisc'] = '#112233';
     colors['musicBackgroundTop'] = '#223344';
 
@@ -44,6 +52,8 @@ void main() {
     final tokens = buildTokens(parsed!);
     final defaults = buildTokens(pixelDarkPalette);
     expect(tokens.music.played, const Color(0xFFFF3366));
+    expect(tokens.music.playForeground, const Color(0xFFFFFFFF));
+    expect(tokens.music.playGlow, const Color(0x33FF3366));
     expect(tokens.music.disc, const Color(0xFF112233));
     expect(tokens.music.backgroundTop, const Color(0xFF223344));
     expect(tokens.music.backgroundBottom, defaults.music.backgroundBottom);
@@ -61,5 +71,7 @@ void main() {
     expect(tokens.music.backgroundTop, defaults.music.backgroundTop);
     expect(tokens.music.disc, defaults.music.disc);
     expect(tokens.music.played, defaults.music.played);
+    expect(tokens.music.playForeground, defaults.music.playForeground);
+    expect(tokens.music.playGlow, defaults.music.playGlow);
   });
 }

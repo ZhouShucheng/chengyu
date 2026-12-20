@@ -158,6 +158,42 @@ void main() {
     expect(session.index, 1);
   });
 
+  test('四档播放模式循环：顺序 → 列表循环 → 单曲循环 → 随机 → 顺序', () async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine, random: Random(7));
+    addTearDown(session.dispose);
+    final tracks = [
+      _track('A', '/a.m4a'),
+      _track('B', '/b.m4a'),
+      _track('C', '/c.m4a'),
+    ];
+    await session.playQueue(tracks, startIndex: 1);
+    expect(session.playMode, MusicPlayMode.sequential);
+
+    session.cyclePlayMode();
+    expect(session.playMode, MusicPlayMode.repeatAll);
+    expect(session.repeatMode, MusicRepeatMode.all);
+    expect(session.shuffle, isFalse);
+    expect(session.queue.map((track) => track.title), ['A', 'B', 'C']);
+
+    session.cyclePlayMode();
+    expect(session.playMode, MusicPlayMode.repeatOne);
+    expect(session.repeatMode, MusicRepeatMode.one);
+
+    session.cyclePlayMode();
+    expect(session.playMode, MusicPlayMode.shuffle);
+    expect(session.shuffle, isTrue);
+    expect(session.repeatMode, MusicRepeatMode.all);
+    expect(session.currentTrack, tracks[1]);
+
+    session.cyclePlayMode();
+    expect(session.playMode, MusicPlayMode.sequential);
+    expect(session.shuffle, isFalse);
+    expect(session.repeatMode, MusicRepeatMode.off);
+    expect(session.queue.map((track) => track.title), ['A', 'B', 'C']);
+    expect(session.index, 1);
+  });
+
   test('队列支持下一首播放、移除、重排与跳转', () async {
     final engine = FakeMusicPlaybackEngine();
     final session = _session(engine);

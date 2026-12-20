@@ -17,6 +17,28 @@ extension MusicRepeatModeLabel on MusicRepeatMode {
   };
 }
 
+/// 播放页单按钮切换的四档播放模式：顺序 / 列表循环 / 单曲循环 / 随机。
+///
+/// 随机档在会话层复用 `shuffle=true` + `repeatMode=all`（随机播完继续随机），
+/// 其余三档保持 `shuffle=false` 并映射到对应的重复模式。
+enum MusicPlayMode { sequential, repeatAll, repeatOne, shuffle }
+
+extension MusicPlayModeLabel on MusicPlayMode {
+  String get label => switch (this) {
+    MusicPlayMode.sequential => '顺序播放',
+    MusicPlayMode.repeatAll => '列表循环',
+    MusicPlayMode.repeatOne => '单曲循环',
+    MusicPlayMode.shuffle => '随机播放',
+  };
+
+  MusicPlayMode get next => switch (this) {
+    MusicPlayMode.sequential => MusicPlayMode.repeatAll,
+    MusicPlayMode.repeatAll => MusicPlayMode.repeatOne,
+    MusicPlayMode.repeatOne => MusicPlayMode.shuffle,
+    MusicPlayMode.shuffle => MusicPlayMode.sequential,
+  };
+}
+
 /// 公共音乐播放器接收的一条曲目；不依赖下载历史、任务或本地音乐库。
 class MusicTrack {
   const MusicTrack({

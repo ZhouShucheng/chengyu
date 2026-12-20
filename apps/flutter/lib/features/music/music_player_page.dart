@@ -9,12 +9,12 @@ import 'music_session.dart';
 import 'music_track.dart';
 import 'music_turntable.dart';
 
-enum _MusicPanel { speed, queue, more }
+enum _MusicPanel { queue, more }
 
 /// 公共音乐播放器：全屏竖屏页，只依赖全局会话，不接触下载历史或曲库。
 ///
 /// 视觉跟随当前主题的日间 / 夜间色板，布局采用 QQ 音乐式的唱机封面、
-/// 大标题、进度条与大号圆形播放键；不做封面动态取色。
+/// 曲目信息、六个操作入口、进度条与贴底的大号实心播放键；不做封面动态取色。
 class MusicPlayerPage extends StatefulWidget {
   const MusicPlayerPage({super.key, required this.session});
 
@@ -30,6 +30,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   _MusicPanel? _panel;
   double? _dragFraction;
   double _stageDragOffset = 0;
+  String? _localNotice;
+  Timer? _localNoticeTimer;
 
   @override
   void initState() {
@@ -40,6 +42,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
 
   @override
   void dispose() {
+    _localNoticeTimer?.cancel();
     session.removeListener(_onSessionChanged);
     unawaited(_restoreSystem());
     super.dispose();
@@ -92,6 +95,15 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
 
   void _closePanel() {
     setState(() => _panel = null);
+  }
+
+  void _showPlaceholderNotice() {
+    final duration = context.tokens.motion.toast;
+    _localNoticeTimer?.cancel();
+    setState(() => _localNotice = '暂未支持');
+    _localNoticeTimer = Timer(duration, () {
+      if (mounted) setState(() => _localNotice = null);
+    });
   }
 
   Future<void> _seekToFraction(double fraction) async {
@@ -185,15 +197,15 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                       _buildActions(context),
                       SizedBox(height: t.metrics.sm),
                       _buildProgress(context),
-                      SizedBox(height: t.metrics.xs),
-                      _buildTransport(context),
-                      SizedBox(height: t.metrics.xs),
-                      _buildNoticeArea(context),
                       SizedBox(height: t.metrics.sm),
+                      _buildTransport(context),
+                      SizedBox(height: t.metrics.lg),
                     ],
                   ),
                 ),
               ),
+            if (track != null && (_localNotice ?? session.notice) != null)
+              _buildNoticeOverlay(context, _localNotice ?? session.notice!),
             if (_panel != null) _buildPanelOverlay(context),
           ],
         ),
@@ -324,7 +336,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
         children: [
           Text(
             track.displayTitle,
-            style: t.type.display.copyWith(color: m.foreground),
+            style: t.type.heading.copyWith(color: m.foreground),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -351,28 +363,63 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
 
   Widget _buildActions(BuildContext context) {
     final t = context.tokens;
+    final placeholder = _showPlaceholderNotice;
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
+      padding: EdgeInsets.symmetric(horizontal: t.metrics.md),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _MusicActionButton(
-            key: const ValueKey('music-speed'),
-            icon: t.icons.speed,
-            label: formatMusicSpeed(session.speed),
-            onTap: () => _openPanel(_MusicPanel.speed),
+          Expanded(
+            child: _MusicActionButton(
+              key: const ValueKey('music-action-favorite'),
+              icon: t.icons.favorite,
+              label: '收藏',
+              placeholder: true,
+              onTap: placeholder,
+            ),
           ),
-          _MusicActionButton(
-            key: const ValueKey('music-queue'),
-            icon: t.icons.playlist,
-            label: '队列',
-            onTap: () => _openPanel(_MusicPanel.queue),
+          Expanded(
+            child: _MusicActionButton(
+              key: const ValueKey('music-action-downloaded'),
+              icon: t.icons.download,
+              label: '已下载',
+              placeholder: true,
+              onTap: placeholder,
+            ),
           ),
-          _MusicActionButton(
-            key: const ValueKey('music-more'),
-            icon: t.icons.more,
-            label: '更多',
-            onTap: () => _openPanel(_MusicPanel.more),
+          Expanded(
+            child: _MusicActionButton(
+              key: const ValueKey('music-action-comment'),
+              icon: t.icons.comment,
+              label: '评论',
+              placeholder: true,
+              onTap: placeholder,
+            ),
+          ),
+          Expanded(
+            child: _MusicActionButton(
+              key: const ValueKey('music-action-quality'),
+              icon: t.icons.highQuality,
+              label: '高音质',
+              placeholder: true,
+              onTap: placeholder,
+            ),
+          ),
+          Expanded(
+            child: _MusicActionButton(
+              key: const ValueKey('music-action-effects'),
+              icon: t.icons.tune,
+              label: '音效',
+              placeholder: true,
+              onTap: placeholder,
+            ),
+          ),
+          Expanded(
+            child: _MusicActionButton(
+              key: const ValueKey('music-more'),
+              icon: t.icons.more,
+              label: '更多',
+              onTap: () => _openPanel(_MusicPanel.more),
+            ),
           ),
         ],
       ),
@@ -428,11 +475,13 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
 
   Widget _buildTransport(BuildContext context) {
     final t = context.tokens;
-    final m = t.music;
-    final repeatIcon = session.repeatMode == MusicRepeatMode.one
-        ? t.icons.repeatOne
-        : t.icons.repeat;
-    final playColor = session.error != null ? m.error : m.foreground;
+    final mode = session.playMode;
+    final modeIcon = switch (mode) {
+      MusicPlayMode.sequential || MusicPlayMode.repeatAll => t.icons.repeat,
+      MusicPlayMode.repeatOne => t.icons.repeatOne,
+      MusicPlayMode.shuffle => t.icons.shuffle,
+    };
+    final hasError = session.error != null;
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
       child: Row(
@@ -440,29 +489,26 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           _MusicTransportButton(
-            key: const ValueKey('music-shuffle'),
-            icon: t.icons.shuffle,
-            label: session.shuffle ? '关闭随机播放' : '开启随机播放',
-            active: session.shuffle,
-            onTap: session.toggleShuffle,
+            key: const ValueKey('music-playmode'),
+            icon: modeIcon,
+            label: '播放模式：${mode.label}',
+            active: mode != MusicPlayMode.sequential,
+            onTap: session.cyclePlayMode,
           ),
           _MusicTransportButton(
             key: const ValueKey('music-prev'),
             icon: t.icons.skipPrevious,
             label: '上一首',
-            highlightedIcon: true,
             onTap: () => unawaited(_skipPrevious()),
           ),
           _MusicPlayButton(
             key: const ValueKey('music-play'),
-            icon: session.error != null
+            icon: hasError
                 ? t.icons.refresh
                 : (session.playing ? t.icons.pause : t.icons.play),
-            label: session.error != null
-                ? '重试'
-                : (session.playing ? '暂停' : '播放'),
-            color: playColor,
-            onTap: session.error != null
+            label: hasError ? '重试' : (session.playing ? '暂停' : '播放'),
+            error: hasError,
+            onTap: hasError
                 ? () => unawaited(session.retry())
                 : () => unawaited(session.togglePlay()),
           ),
@@ -470,68 +516,73 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             key: const ValueKey('music-next'),
             icon: t.icons.skipNext,
             label: '下一首',
-            highlightedIcon: true,
             onTap: () => unawaited(_skipNext()),
           ),
           _MusicTransportButton(
-            key: const ValueKey('music-repeat'),
-            icon: repeatIcon,
-            label: '循环模式：${session.repeatMode.label}',
-            active: session.repeatMode != MusicRepeatMode.off,
-            onTap: session.cycleRepeatMode,
+            key: const ValueKey('music-queue'),
+            icon: t.icons.playlist,
+            label: '播放队列',
+            onTap: () => _openPanel(_MusicPanel.queue),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildNoticeArea(BuildContext context) {
+  Widget _buildNoticeOverlay(BuildContext context, String notice) {
     final t = context.tokens;
     final m = t.music;
-    final notice = session.notice;
-    return SizedBox(
-      height: t.metrics.buttonHeight,
-      child: Center(
-        child: notice == null
-            ? const SizedBox.shrink()
-            : IgnorePointer(
-                child: Container(
-                  key: const ValueKey('music-notice'),
-                  constraints: BoxConstraints(
-                    maxWidth:
-                        MediaQuery.sizeOf(context).width - t.metrics.xl * 2,
-                  ),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: t.metrics.md,
-                    vertical: t.metrics.xs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: m.noticeBackground,
-                    borderRadius: t.metrics.chipRadius,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      PixelIcon(
-                        t.icons.info,
-                        size: t.metrics.iconSmall,
-                        color: m.played,
-                      ),
-                      SizedBox(width: t.metrics.xs),
-                      Flexible(
-                        child: Text(
-                          notice,
-                          style: t.type.caption.copyWith(
-                            color: m.noticeForeground,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: SafeArea(
+          top: false,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                t.metrics.xl,
+                0,
+                t.metrics.xl,
+                t.metrics.lg + t.metrics.buttonHeight * 2 + t.metrics.sm,
+              ),
+              child: Container(
+                key: const ValueKey('music-notice'),
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width - t.metrics.xl * 2,
+                ),
+                padding: EdgeInsets.symmetric(
+                  horizontal: t.metrics.md,
+                  vertical: t.metrics.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: m.noticeBackground,
+                  borderRadius: t.metrics.chipRadius,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PixelIcon(
+                      t.icons.info,
+                      size: t.metrics.iconSmall,
+                      color: m.played,
+                    ),
+                    SizedBox(width: t.metrics.xs),
+                    Flexible(
+                      child: Text(
+                        notice,
+                        style: t.type.caption.copyWith(
+                          color: m.noticeForeground,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -541,7 +592,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     final m = t.music;
     final panel = _panel!;
     final title = switch (panel) {
-      _MusicPanel.speed => '播放速度',
       _MusicPanel.queue => '播放队列',
       _MusicPanel.more => '更多',
     };
@@ -629,29 +679,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     final t = context.tokens;
     final m = t.music;
     switch (panel) {
-      case _MusicPanel.speed:
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            t.metrics.lg,
-            0,
-            t.metrics.lg,
-            t.metrics.lg,
-          ),
-          child: Column(
-            children: [
-              for (final speed in musicSpeedPresets)
-                _MusicOptionRow(
-                  key: ValueKey('music-speed-${formatMusicSpeed(speed)}'),
-                  label: formatMusicSpeed(speed),
-                  selected: (session.speed - speed).abs() < 0.001,
-                  onTap: () {
-                    setState(() => _panel = null);
-                    unawaited(session.setSpeed(speed));
-                  },
-                ),
-            ],
-          ),
-        );
       case _MusicPanel.queue:
         return SizedBox(
           height: MediaQuery.sizeOf(context).height * 0.45,
@@ -693,6 +720,21 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text('播放速度', style: t.type.caption.copyWith(color: m.muted)),
+              SizedBox(height: t.metrics.xs),
+              for (final speed in musicSpeedPresets)
+                _MusicOptionRow(
+                  key: ValueKey('music-speed-${formatMusicSpeed(speed)}'),
+                  label: formatMusicSpeed(speed),
+                  selected: (session.speed - speed).abs() < 0.001,
+                  onTap: () {
+                    setState(() => _panel = null);
+                    unawaited(session.setSpeed(speed));
+                  },
+                ),
+              SizedBox(height: t.metrics.md),
+              Container(height: t.metrics.border / 2, color: m.outline),
+              SizedBox(height: t.metrics.md),
               Text('曲目信息', style: t.type.caption.copyWith(color: m.muted)),
               SizedBox(height: t.metrics.sm),
               _MusicInfoRow(label: '标题', value: track.displayTitle),
@@ -972,10 +1014,14 @@ class _MusicProgressBar extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: m.thumb,
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: m.foreground,
-                        width: t.metrics.border / 2,
-                      ),
+                      boxShadow: [
+                        if (!t.metrics.flat)
+                          BoxShadow(
+                            color: m.playGlow,
+                            blurRadius: t.metrics.md,
+                            spreadRadius: t.metrics.xs / 2,
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -1031,47 +1077,45 @@ class _MusicActionButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.placeholder = false,
   });
 
   final ThemeIcon icon;
   final String label;
   final VoidCallback onTap;
+  final bool placeholder;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final m = t.music;
+    final color = placeholder ? m.muted : m.foreground;
     return Semantics(
       button: true,
       label: label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: t.metrics.buttonHeight,
-              height: t.metrics.buttonHeight,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: m.surface,
-                borderRadius: t.metrics.buttonRadius,
-                border: Border.all(
-                  color: m.outline,
-                  width: t.metrics.border / 2,
-                ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: t.metrics.xs),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PixelIcon(
+                icon,
+                size: t.metrics.icon + t.metrics.xs,
+                color: color,
               ),
-              child: PixelIcon(icon, size: t.metrics.icon, color: m.foreground),
-            ),
-            SizedBox(height: t.metrics.xs / 2),
-            Text(
-              label,
-              style: t.type.caption.copyWith(color: m.muted),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+              SizedBox(height: t.metrics.xs / 2),
+              Text(
+                label,
+                style: t.type.caption.copyWith(color: color),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1085,19 +1129,18 @@ class _MusicTransportButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.active = false,
-    this.highlightedIcon = false,
   });
 
   final ThemeIcon icon;
   final String label;
   final VoidCallback onTap;
   final bool active;
-  final bool highlightedIcon;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final m = t.music;
+    final size = t.metrics.buttonHeight + t.metrics.md;
     return Semantics(
       button: true,
       label: label,
@@ -1105,14 +1148,12 @@ class _MusicTransportButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
-          width: t.metrics.buttonHeight,
-          height: t.metrics.buttonHeight,
+          width: size,
+          height: size,
           child: Center(
             child: PixelIcon(
               icon,
-              size: highlightedIcon
-                  ? t.metrics.icon + t.metrics.xs
-                  : t.metrics.icon,
+              size: t.metrics.icon + t.metrics.sm,
               color: active ? m.played : m.foreground,
             ),
           ),
@@ -1127,20 +1168,20 @@ class _MusicPlayButton extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
-    required this.color,
+    required this.error,
     required this.onTap,
   });
 
   final ThemeIcon icon;
   final String label;
-  final Color color;
+  final bool error;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final m = t.music;
-    final size = t.metrics.actionButtonHeight + t.metrics.sm;
+    final size = t.metrics.buttonHeight * 2;
     return Semantics(
       button: true,
       label: label,
@@ -1152,14 +1193,24 @@ class _MusicPlayButton extends StatelessWidget {
           height: size,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: m.surface,
+            color: error ? m.surface : m.played,
             shape: BoxShape.circle,
-            border: Border.all(color: color, width: t.metrics.border),
+            border: error
+                ? Border.all(color: m.error, width: t.metrics.border)
+                : null,
+            boxShadow: [
+              if (!error && !t.metrics.flat)
+                BoxShadow(
+                  color: m.playGlow,
+                  blurRadius: t.metrics.lg,
+                  spreadRadius: t.metrics.xs / 2,
+                ),
+            ],
           ),
           child: PixelIcon(
             icon,
-            size: t.metrics.icon + t.metrics.icon / 3,
-            color: color,
+            size: t.metrics.icon + t.metrics.icon / 2,
+            color: error ? m.error : m.playForeground,
           ),
         ),
       ),

@@ -207,6 +207,8 @@ class AppMusicPlayerTokens {
     required this.track,
     required this.played,
     required this.thumb,
+    required this.playForeground,
+    required this.playGlow,
     required this.disc,
     required this.discGroove,
     required this.discRim,
@@ -241,6 +243,10 @@ class AppMusicPlayerTokens {
   final Color track;
   final Color played;
   final Color thumb;
+
+  /// 实心播放键上的图标前景色与圆盘 / 进度滑块光晕。
+  final Color playForeground;
+  final Color playGlow;
 
   /// 黑胶唱片本体、纹路、高光边缘。
   final Color disc;
@@ -810,6 +816,8 @@ class _DefaultTheme implements AppTheme {
       track: Color(0xFF2A2A3B),
       played: Color(0xFFFFD23F),
       thumb: Color(0xFFFFD23F),
+      playForeground: Color(0xFF000000),
+      playGlow: Color(0x59FFD23F),
       disc: Color(0xFF5A4D27),
       discGroove: Color(0xFF937F3B),
       discRim: Color(0xFF8C7E4D),
