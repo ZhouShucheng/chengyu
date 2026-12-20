@@ -1,7 +1,7 @@
 /// 在线推荐音源的网络层与数据契约。
 ///
-/// 契约见 `docs/music-recommendation.md`；客户端不包含任何平台抓取或解密，
-/// 只连接用户配置的授权接口。
+/// 内置音源只读取平台公开匿名数据与平台允许的试听片段；自定义音源只连接用户
+/// 配置的授权接口。客户端不包含 Cookie、签名器、VIP 整曲或音频解密逻辑。
 class MusicFeedException implements Exception {
   const MusicFeedException(this.code, this.message);
 
@@ -42,6 +42,22 @@ abstract interface class MusicFeedTransport {
   Future<void> close();
 }
 
+class MusicFeedQuery {
+  const MusicFeedQuery({
+    this.cursor,
+    this.limit = 20,
+    this.excludeIds = const [],
+    this.recentTrackIds = const [],
+    this.likedTrackIds = const [],
+  });
+
+  final String? cursor;
+  final int limit;
+  final List<String> excludeIds;
+  final List<String> recentTrackIds;
+  final List<String> likedTrackIds;
+}
+
 class MusicFeedItem {
   const MusicFeedItem({
     required this.id,
@@ -50,10 +66,11 @@ class MusicFeedItem {
     this.album,
     this.duration,
     this.coverUrl,
-    required this.streamUrl,
+    this.streamUrl = '',
     this.source,
     this.expiresAt,
     this.headers = const {},
+    this.preview = false,
   });
 
   final String id;
@@ -62,10 +79,13 @@ class MusicFeedItem {
   final String? album;
   final Duration? duration;
   final String? coverUrl;
+
+  /// 推荐列表通常不预取播放地址；播放时通过 `resolvePlayback` 获取。
   final String streamUrl;
   final String? source;
   final DateTime? expiresAt;
   final Map<String, String> headers;
+  final bool preview;
 }
 
 class MusicFeedPage {
@@ -85,9 +105,13 @@ class MusicFeedPlayback {
     required this.streamUrl,
     this.expiresAt,
     this.headers = const {},
+    this.preview = false,
   });
 
   final String streamUrl;
   final DateTime? expiresAt;
   final Map<String, String> headers;
+
+  /// true 表示平台只返回试听片段（例如会员歌曲的公开试听流）。
+  final bool preview;
 }

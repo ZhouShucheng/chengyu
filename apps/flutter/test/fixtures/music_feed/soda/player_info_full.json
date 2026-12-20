@@ -1,0 +1,19 @@
+{
+  "ResponseMetadata": {},
+  "Result": {
+    "Data": {
+      "PlayInfoList": [
+        {
+          "MainPlayUrl": "https://cdn.example.com/full/1001.m4a",
+          "BackupPlayUrl": "https://backup.example.com/full/1001.m4a",
+          "PlayAuth": "",
+          "Size": 2880000,
+          "Bitrate": 128,
+          "Format": "m4a",
+          "Duration": 180,
+          "Quality": "standard"
+        }
+      ]
+    }
+  }
+}

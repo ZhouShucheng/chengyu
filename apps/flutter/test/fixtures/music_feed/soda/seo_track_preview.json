@@ -1,0 +1,15 @@
+{
+  "status_code": 0,
+  "status_info": { "status_msg": "" },
+  "seo_track": {
+    "track": {
+      "id": "1002",
+      "name": "热歌二",
+      "duration": 200000,
+      "artists": [{ "name": "歌手乙" }]
+    }
+  },
+  "track_player": {
+    "url_player_info": "https://player.example.com/info/1002"
+  }
+}

@@ -308,7 +308,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MusicRecommendationSettingsPage), findsOneWidget);
-    expect(find.text('当前未启用在线推荐音源'), findsOneWidget);
+    expect(find.text('当前使用：汽水音乐'), findsOneWidget);
 
     e.account.dispose();
     e.settings.dispose();

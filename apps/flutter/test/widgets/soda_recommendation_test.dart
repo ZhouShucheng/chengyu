@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:chengyu_app/capabilities/music_feed/music_feed_types.dart';
+import 'package:chengyu_app/capabilities/music_feed/sources/soda/soda_source.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/features/music/player/music_player_stage.dart';
 import 'package:chengyu_app/features/music/session/music_player_mode.dart';
@@ -16,6 +18,7 @@ import 'package:chengyu_app/ui/ui.dart';
 
 import '../support/fake_music_feed.dart';
 import '../support/fake_music_playback.dart';
+import '../support/soda_fixtures.dart';
 
 MusicPlayerModeController _sodaMode() => MusicPlayerModeController(
   store: MemoryMusicPlayerModeStore(MusicPlayerMode.soda),
@@ -111,7 +114,7 @@ void main() {
     final controller = MusicRecommendationController(
       session: session,
       settings: store,
-      clientBuilder: (url, token) => feedClientBuilder(transport, url, token),
+      sourceFactory: fakeSourceFactory(transport),
     );
     addTearDown(controller.dispose);
 
@@ -181,12 +184,97 @@ void main() {
     expect(find.text('文件名'), findsNothing);
   });
 
-  testWidgets('未配置在线音源时保留本地空态并可进入配置页；未登录音源返回错误提示', (tester) async {
+  testWidgets('默认使用汽水公开源：无需配置自动加载热歌，播放时取地址并标记试听片段', (tester) async {
     final store = MediaSettingsStore(
       sink: MemoryMediaSettingsSink(),
       vault: MemoryCredentialVault(),
     );
     await store.init();
+    addTearDown(store.dispose);
+    expect(store.settings.musicFeedSource, 'soda');
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.contains('/charts/')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('chart.json'),
+        );
+      }
+      if (uri.path.endsWith('/discover/mix')) {
+        return const MusicFeedHttpResponse(status: 500, body: '{}');
+      }
+      if (uri.path.endsWith('/h5/seo_track')) {
+        final id = uri.queryParameters['track_id'];
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture(
+            id == '1001' ? 'seo_track_full.json' : 'seo_track_preview.json',
+          ),
+        );
+      }
+      if (request.url == 'https://player.example.com/info/1001') {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('player_info_full.json'),
+        );
+      }
+      if (request.url == 'https://player.example.com/info/1002') {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('player_info_preview.json'),
+        );
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: (descriptor, settings) =>
+          SodaMusicFeedSource(transport: transport),
+    );
+    addTearDown(controller.dispose);
+
+    await _pumpStage(tester, session: session, controller: controller);
+    expect(session.queue, hasLength(3));
+    expect(session.currentTrack?.remote?.id, '1001');
+    // 推荐列表不预取播放地址，打开播放时才向公开接口解析。
+    expect(session.currentTrack?.remote?.preview, isFalse);
+    expect(
+      engine.remoteOpened.containsKey('https://cdn.example.com/full/1001.m4a'),
+      isTrue,
+    );
+    expect(find.text('汽水音乐 · 推荐 1'), findsOneWidget);
+    expect(find.text('汽水音乐 · 试听'), findsNothing);
+
+    final feed = find.byKey(const ValueKey('soda-feed'));
+    await tester.drag(feed, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(session.currentTrack?.remote?.id, '1002');
+    expect(session.currentTrack?.remote?.preview, isTrue);
+    expect(
+      engine.remoteOpened.containsKey(
+        'https://cdn.example.com/preview/1002.m4a',
+      ),
+      isTrue,
+    );
+    expect(find.text('汽水音乐 · 试听'), findsOneWidget);
+    for (final request in transport.requests) {
+      for (final key in request.headers.keys) {
+        expect(key.toLowerCase(), isNot('cookie'));
+      }
+      expect(request.url, isNot(contains('/luna/pc/track_v2')));
+    }
+  });
+
+  testWidgets('自定义音源未配置时保留本地空态并可进入配置页；鉴权失败显示错误', (tester) async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    await store.setMusicFeedSource('custom');
     addTearDown(store.dispose);
     final transport = FakeMusicFeedTransport(
       (_) => fakeFeedJson({}, status: 401),
@@ -196,7 +284,7 @@ void main() {
     final controller = MusicRecommendationController(
       session: session,
       settings: store,
-      clientBuilder: (url, token) => feedClientBuilder(transport, url, token),
+      sourceFactory: fakeSourceFactory(transport),
     );
     addTearDown(controller.dispose);
     var configuredTapped = false;
@@ -260,7 +348,7 @@ void main() {
     final controller = MusicRecommendationController(
       session: session,
       settings: store,
-      clientBuilder: (url, token) => feedClientBuilder(transport, url, token),
+      sourceFactory: fakeSourceFactory(transport),
     );
     addTearDown(controller.dispose);
 

@@ -781,6 +781,7 @@ class _SodaTrackPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final source = track.displaySource;
+    final sourceLabel = track.remote?.preview == true ? '$source · 试听' : source;
     final queueInfo = track.isRemote
         ? '${source.isEmpty ? '在线推荐' : source} · 推荐 ${queueIndex + 1}'
         : '${source.isEmpty ? '当前队列' : source} · ${queueIndex + 1} / $queueLength';
@@ -860,7 +861,7 @@ class _SodaTrackPage extends StatelessWidget {
                     borderRadius: t.metrics.chipRadius,
                   ),
                   child: Text(
-                    source,
+                    sourceLabel,
                     key: const ValueKey('soda-source-tag'),
                     style: t.type.micro.copyWith(color: palette.played),
                   ),

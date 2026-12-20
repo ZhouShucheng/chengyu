@@ -48,6 +48,7 @@ import 'package:chengyu_app/features/music/session/music_recommendation_controll
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
+import 'package:chengyu_app/features/settings/media_settings.dart';
 
 import '../support/fake_ios_files.dart';
 import '../support/fake_music_feed.dart';
@@ -803,7 +804,7 @@ void main() {
     final controller = MusicRecommendationController(
       session: session,
       settings: store,
-      clientBuilder: (url, token) => feedClientBuilder(transport, url, token),
+      sourceFactory: fakeSourceFactory(transport),
     );
     addTearDown(controller.dispose);
     final mode = sodaMode();
@@ -827,7 +828,11 @@ void main() {
   });
 
   testWidgets('在线推荐设置页', (tester) async {
-    final store = await configuredFeedStore();
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
     addTearDown(store.dispose);
     await renderPage(tester, MusicRecommendationSettingsPage(store: store));
     await expectLater(

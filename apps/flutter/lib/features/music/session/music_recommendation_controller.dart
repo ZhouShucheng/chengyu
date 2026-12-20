@@ -2,16 +2,21 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../../../capabilities/music_feed/music_feed_client.dart';
-import '../../../capabilities/music_feed/music_feed_types.dart';
+import '../../../capabilities/music_feed/music_feed.dart';
 import '../../settings/media_settings.dart';
 import 'music_session.dart';
 import 'music_track.dart';
 
 enum MusicRecommendationStatus { idle, loading, ready, error }
 
-/// 在线推荐流控制器：调用配置的授权音源分页拉取推荐、预取下一页、
-/// 刷新过期播放地址，并把结果交给 [MusicPlaybackSession] 作为当前队列。
+/// 创建推荐音源的注入点：测试可返回固定样本 source，生产使用注册表。
+typedef MusicFeedSourceBuilder = MusicFeedSource Function(
+  MusicFeedSourceInfo descriptor,
+  MediaSettings settings,
+);
+
+/// 在线推荐流控制器：通过 [MusicFeedSource] 分页拉取推荐、预取下一页、
+/// 在播放时解析 / 刷新播放地址，并把结果交给 [MusicPlaybackSession] 作为当前队列。
 ///
 /// 推荐歌曲只保留在内存会话中（不写最近播放 / 会话快照 / 已下载历史）；
 /// 播放队列与上下滑交互由既有仿汽水播放器复用。
@@ -19,7 +24,7 @@ class MusicRecommendationController extends ChangeNotifier {
   MusicRecommendationController({
     required this.session,
     required this.settings,
-    this.clientBuilder,
+    this.sourceFactory,
   }) {
     settings.addListener(_onSettingsChanged);
     session.addListener(_onSessionChanged);
@@ -28,7 +33,7 @@ class MusicRecommendationController extends ChangeNotifier {
 
   final MusicPlaybackSession session;
   final MediaSettingsStore settings;
-  final MusicFeedClient Function(String baseUrl, String token)? clientBuilder;
+  final MusicFeedSourceBuilder? sourceFactory;
 
   MusicRecommendationStatus _status = MusicRecommendationStatus.idle;
   String? _error;
@@ -41,8 +46,7 @@ class MusicRecommendationController extends ChangeNotifier {
   final List<String> _seenIds = [];
   final Set<String> _seenIdSet = {};
 
-  MusicFeedClient? _client;
-  String _clientKey = '';
+  MusicFeedSource? _activeSource;
 
   MusicRecommendationStatus get status => _status;
 
@@ -60,24 +64,16 @@ class MusicRecommendationController extends ChangeNotifier {
   bool get active =>
       session.isRecommendationQueue && session.currentTrack?.isRemote == true;
 
-  bool get configured => settings.settings.hasMusicFeed;
-
-  MusicFeedClient? _ensureClient() {
-    final current = settings.settings;
-    if (!current.hasMusicFeed) return null;
-    final baseUrl = current.musicFeedUrl.trim();
-    final token = current.musicFeedToken.trim();
-    final key = '$baseUrl|$token';
-    if (_client != null && _clientKey == key) return _client;
-    final previous = _client;
-    if (previous != null) unawaited(previous.close());
-    final builder = clientBuilder;
-    _client = builder != null
-        ? builder(baseUrl, token)
-        : MusicFeedClient(baseUrl: baseUrl, token: token);
-    _clientKey = key;
-    return _client;
+  /// 当前选中的音源是否可用：内置汽水源始终可用，自定义源需要配置完整。
+  bool get configured {
+    final descriptor = MusicFeedRegistry.descriptor(
+      settings.settings.musicFeedSource,
+    );
+    return !descriptor.requiresConfig || settings.settings.hasMusicFeed;
   }
+
+  MusicFeedSourceInfo get currentSourceInfo =>
+      MusicFeedRegistry.descriptor(settings.settings.musicFeedSource);
 
   void _onSettingsChanged() {
     if (_disposed) return;
@@ -99,12 +95,26 @@ class MusicRecommendationController extends ChangeNotifier {
     }
   }
 
+  MusicFeedSource _createSource(
+    MusicFeedSourceInfo descriptor,
+    MediaSettings current,
+  ) {
+    final builder = sourceFactory;
+    if (builder != null) return builder(descriptor, current);
+    return MusicFeedRegistry.create(
+      descriptor.id,
+      baseUrl: current.musicFeedUrl,
+      token: current.musicFeedToken,
+    );
+  }
+
   /// 重新开始一批推荐：清空已见记录并替换当前播放队列。
   Future<void> startFresh() async {
     if (_disposed) return;
     final generation = ++_generation;
-    final client = _ensureClient();
-    if (client == null) {
+    final current = settings.settings;
+    final descriptor = MusicFeedRegistry.descriptor(current.musicFeedSource);
+    if (descriptor.requiresConfig && !current.hasMusicFeed) {
       _status = MusicRecommendationStatus.error;
       _error = '请先在设置中配置在线推荐音源';
       _moreError = null;
@@ -113,6 +123,7 @@ class MusicRecommendationController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    final source = _createSource(descriptor, current);
     _status = MusicRecommendationStatus.loading;
     _error = null;
     _moreError = null;
@@ -125,11 +136,11 @@ class MusicRecommendationController extends ChangeNotifier {
 
     MusicFeedPage page;
     try {
-      page = await client.fetchRecommendations(
-        limit: 20,
-        recentTrackIds: _recentTrackIds(),
+      page = await source.fetchRecommendations(
+        MusicFeedQuery(limit: 20, recentTrackIds: _recentTrackIds()),
       );
     } on MusicFeedException catch (failure) {
+      if (!identical(source, _activeSource)) unawaited(source.close());
       if (_disposed || generation != _generation) return;
       _status = MusicRecommendationStatus.error;
       _error = failure.message;
@@ -137,6 +148,7 @@ class MusicRecommendationController extends ChangeNotifier {
       notifyListeners();
       return;
     } catch (_) {
+      if (!identical(source, _activeSource)) unawaited(source.close());
       if (_disposed || generation != _generation) return;
       _status = MusicRecommendationStatus.error;
       _error = '推荐加载失败，请稍后重试';
@@ -144,18 +156,29 @@ class MusicRecommendationController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (_disposed || generation != _generation) return;
+    if (_disposed || generation != _generation) {
+      if (!identical(source, _activeSource)) unawaited(source.close());
+      return;
+    }
 
-    final tracks = _convertPage(page);
-    _cursor = page.nextCursor;
-    _hasMore = page.hasMore && page.items.isNotEmpty;
+    final tracks = _convertPage(page, sourceId: descriptor.id);
     if (tracks.isEmpty) {
+      if (!identical(source, _activeSource)) unawaited(source.close());
       _status = MusicRecommendationStatus.error;
       _error = '暂时没有推荐歌曲，请稍后再试';
+      _moreError = null;
       _hasMore = false;
+      _cursor = null;
       notifyListeners();
       return;
     }
+    final previous = _activeSource;
+    _activeSource = source;
+    if (previous != null && !identical(previous, source)) {
+      unawaited(previous.close());
+    }
+    _cursor = page.nextCursor;
+    _hasMore = page.hasMore && page.items.isNotEmpty;
     _status = MusicRecommendationStatus.ready;
     _error = null;
     _moreError = null;
@@ -172,9 +195,9 @@ class MusicRecommendationController extends ChangeNotifier {
     if (!active) return;
     if (!_hasMore && _moreError == null) return;
     final generation = _generation;
-    final client = _ensureClient();
-    if (client == null) {
-      _moreError = '请先在设置中配置在线推荐音源';
+    final source = _activeSource;
+    if (source == null) {
+      _moreError = '推荐来源已切换，请重新加载推荐';
       notifyListeners();
       return;
     }
@@ -184,11 +207,13 @@ class MusicRecommendationController extends ChangeNotifier {
 
     MusicFeedPage page;
     try {
-      page = await client.fetchRecommendations(
-        cursor: _cursor,
-        limit: 20,
-        excludeIds: List<String>.of(_seenIds),
-        recentTrackIds: _recentTrackIds(),
+      page = await source.fetchRecommendations(
+        MusicFeedQuery(
+          cursor: _cursor,
+          limit: 20,
+          excludeIds: List<String>.of(_seenIds),
+          recentTrackIds: _recentTrackIds(),
+        ),
       );
     } on MusicFeedException catch (failure) {
       if (_disposed || generation != _generation) return;
@@ -205,7 +230,7 @@ class MusicRecommendationController extends ChangeNotifier {
     }
     if (_disposed || generation != _generation) return;
 
-    final tracks = _convertPage(page);
+    final tracks = _convertPage(page, sourceId: source.info.id);
     _cursor = page.nextCursor;
     _hasMore = page.hasMore && page.items.isNotEmpty;
     _loadingMore = false;
@@ -243,32 +268,38 @@ class MusicRecommendationController extends ChangeNotifier {
     }
   }
 
-  List<MusicTrack> _convertPage(MusicFeedPage page) {
+  List<MusicTrack> _convertPage(
+    MusicFeedPage page, {
+    required String sourceId,
+  }) {
     final tracks = <MusicTrack>[];
     for (final item in page.items) {
       if (_seenIdSet.add(item.id)) _seenIds.add(item.id);
       if (_seenIds.length > 200) {
         _seenIds.removeRange(0, _seenIds.length - 200);
       }
-      tracks.add(_toTrack(item));
+      tracks.add(_toTrack(item, sourceId: sourceId));
     }
     return tracks;
   }
 
-  MusicTrack _toTrack(MusicFeedItem item) => MusicTrack(
-    title: item.title,
-    artist: item.artist,
-    source: item.source ?? '在线推荐',
-    duration: item.duration,
-    cover: item.coverUrl,
-    remote: RemoteMusicInfo(
-      id: item.id,
-      streamUrl: item.streamUrl,
-      album: item.album,
-      expiresAt: item.expiresAt,
-      headers: item.headers,
-    ),
-  );
+  MusicTrack _toTrack(MusicFeedItem item, {required String sourceId}) =>
+      MusicTrack(
+        title: item.title,
+        artist: item.artist,
+        source: item.source ?? '在线推荐',
+        duration: item.duration,
+        cover: item.coverUrl,
+        remote: RemoteMusicInfo(
+          id: item.id,
+          sourceId: sourceId,
+          streamUrl: item.streamUrl,
+          album: item.album,
+          expiresAt: item.expiresAt,
+          headers: item.headers,
+          preview: item.preview,
+        ),
+      );
 
   List<String> _recentTrackIds() {
     final ids = <String>[];
@@ -286,22 +317,29 @@ class MusicRecommendationController extends ChangeNotifier {
     return ids;
   }
 
-  /// 播放地址过期或打开失败时向授权音源刷新当前曲目的播放地址。
+  /// 播放时（地址为空 / 过期）或打开失败时向对应音源解析播放地址。
   Future<MusicTrack?> refreshTrack(MusicTrack track) async {
     final remote = track.remote;
     if (remote == null) return null;
-    final client = _ensureClient();
-    if (client == null) {
-      throw const MusicFeedException('INVALID_CONFIG', '请先在设置中配置在线推荐音源');
+    var source = _activeSource;
+    if (source == null || source.info.id != remote.sourceId) {
+      if (_activeSource != null) {
+        throw const MusicFeedException('SOURCE_CHANGED', '推荐来源已切换，请重新加载推荐');
+      }
+      final descriptor = MusicFeedRegistry.descriptor(remote.sourceId);
+      source = _createSource(descriptor, settings.settings);
+      _activeSource = source;
     }
-    final playback = await client.resolvePlayback(remote.id);
+    final playback = await source.resolvePlayback(remote.id);
     return track.copyWith(
       remote: RemoteMusicInfo(
         id: remote.id,
+        sourceId: remote.sourceId,
         streamUrl: playback.streamUrl,
         album: remote.album,
         expiresAt: playback.expiresAt,
         headers: playback.headers,
+        preview: playback.preview,
       ),
     );
   }
@@ -316,9 +354,9 @@ class MusicRecommendationController extends ChangeNotifier {
     if (session.refreshRemoteTrack == refreshTrack) {
       session.refreshRemoteTrack = null;
     }
-    final client = _client;
-    _client = null;
-    if (client != null) unawaited(client.close());
+    final source = _activeSource;
+    _activeSource = null;
+    if (source != null) unawaited(source.close());
     super.dispose();
   }
 }

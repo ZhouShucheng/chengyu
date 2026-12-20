@@ -1,51 +1,101 @@
-# 在线推荐音源契约
+# 在线推荐音源
 
-仿汽水音乐的推荐流只连接用户配置的**授权在线推荐音源**。客户端不内置汽水音乐或其他平台的非官方抓取、登录签名或音频解密；没有配置音源时不会发起任何推荐请求，空态仍给本地音乐 / 已下载音乐入口。
+仿汽水音乐「音乐」tab 的推荐流默认由客户端内置的**汽水公开推荐**提供，无需部署服务器或配置；设置页 →「在线推荐」也可以切换到**自定义授权音源**（可选）。客户端不包含 Cookie、官方客户端签名器、VIP 整曲接口或音频解密逻辑。
 
-JSON Schema 见 `packages/contract/schema/music-recommendation.schema.json`，客户端实现在 `lib/capabilities/music_feed/` 与 `lib/features/music/session/music_recommendation_controller.dart`。
+- 内置音源实现：`lib/capabilities/music_feed/sources/soda/`
+- 自定义授权源实现：`lib/capabilities/music_feed/sources/custom/`
+- 共享网络 / 分页 / 校验：`lib/capabilities/music_feed/shared/` 与 `music_feed_http*.dart`
+- 音源注册表：`lib/capabilities/music_feed/music_feed_registry.dart`
+- 控制器：`lib/features/music/session/music_recommendation_controller.dart`
 
-## 配置
+## 目录与扩展约定
 
-设置 →「在线推荐」：
+```text
+lib/capabilities/music_feed/
+  music_feed.dart
+  music_feed_types.dart
+  music_feed_source.dart          # MusicFeedSource 统一接口
+  music_feed_registry.dart        # 内置音源注册表
+  music_feed_http.dart            # 条件导出
+  music_feed_http_io.dart         # dart:io HttpClient
+  music_feed_http_stub.dart       # 不支持平台的桩
+  shared/
+    music_feed_pool.dart          # 候选池缓存、轮转游标、排除 id
+    music_feed_validation.dart    # 地址 / 请求头 / 错误映射
+  sources/
+    soda/
+      soda_source.dart
+      soda_endpoints.dart
+      soda_models.dart
+    custom/
+      custom_contract_source.dart
+    qq/                           # 以后新增
+    netease/                      # 以后新增
+```
 
-- 开关：启用 / 关闭在线推荐；
-- 服务地址：`https://` 开头；本机联调允许 `http://localhost` / `http://127.0.0.1`；
-- 访问 Token：只保存在本机凭据保险库，不写明文设置文件、不回显、不进日志；
-- 「测试连接」用一页 `limit=1` 的推荐请求验证地址与 Token；
-- 「清除配置」同时关闭开关并删除服务地址与 Token。
+新增平台时：
 
-未配置或平台不支持安全保存 Token 时，仿汽水音乐 tab 保留本地空态，不发起网络请求。
+1. 在 `sources/<platform>/` 实现 `MusicFeedSource`，只把该平台的接口地址、静态请求头、JSON 解析与播放解析放在自己的文件里；
+2. 在 `music_feed_registry.dart` 登记 `MusicFeedSourceInfo` 并加入 `create` 分支；
+3. 在 `test/fixtures/music_feed/<platform>/` 与 `test/media/music_feed/<platform>_source_test.dart` 增加固定样本单测；
+4. 不改播放器、推荐控制器与已有平台目录；新平台继续遵守匿名公开数据与试听片段边界，不接入 Cookie、签名器或解密逻辑。
 
-## 鉴权
+`MusicFeedSource` 统一提供：
 
-所有请求都带：
+- `fetchRecommendations(MusicFeedQuery)`：按游标分页获取推荐歌曲元数据；
+- `resolvePlayback(trackId)`：播放时解析 / 刷新播放地址，可标记 `preview`；
+- `info`：音源 id、名称、说明、是否需要配置；
+- `close()`：释放网络资源。
+
+推荐流按音源 id 记录歌曲（`RemoteMusicInfo.sourceId`），进度 key 为 `remote:<sourceId>:<id>`；`MusicFeedPool` 统一提供候选池缓存、轮转「换一批」、游标分页和 `excludeIds` / `recentTrackIds` 过滤，新平台只需把歌曲放进候选池。
+
+## 内置汽水公开推荐
+
+默认来源 id 为 `soda`，设置页显示「汽水音乐」，不需要服务地址或 Token。它只请求汽水公开匿名接口，不携带 Cookie、不使用 `x-helios` / `x-medusa` 签名头，也不请求 App 端整曲接口：
+
+- 热歌榜：`GET https://api.qishui.com/luna/pc/charts/7036274230471712007`，使用公开 PC 静态参数与 `LunaPC/3.3.0` UA；
+- 推荐歌单：`POST https://api.qishui.com/luna/pc/discover/mix`（`block_type=discover_playlist_mix`，`sub_channel_id=0`）取发现页歌单，再用 `GET /luna/pc/playlist/detail` 取前两个歌单的歌曲；
+- 缓存：服务端无部署，客户端内存缓存候选池 10 分钟；热歌与歌单歌曲去重混合，每批从头拉取时按上一批长度轮转，实现「换一批推荐」；
+- 推荐列表：只返回标题 / 作者 / 专辑 / 封面 / 时长 / 来源，不预取播放地址；`excludeIds` 与 `recentTrackIds` 会过滤掉已拿过和正在播放的歌；
+- 播放地址解析：优先 `GET https://beta-luna.douyin.com/luna/h5/seo_track`，失败时回退公开 Web `GET https://api.qishui.com/luna/pc/track_v2`（`device_platform=web`），再请求返回的 `url_player_info` 获取 `PlayInfoList`，选择无需 `PlayAuth` 的最佳候选；音频由 `just_audio` 直接播放返回的 CDN 地址并附带桌面 UA，不下载、不中转；
+- 试听标记：公开接口只返回会员歌曲的试听片段时，`resolvePlayback` 返回 `preview: true`，曲目来源标签与信息弹窗显示「试听」；
+- 拒绝解密：候选流带非空 `PlayAuth` 时直接返回错误「该歌曲需要会员，暂不支持播放完整版本」，不做任何解密；若候选列表同时有需要解密的流和无需解密的公开流，只选择无需解密的流；
+- 失败降级：热歌或推荐歌单其中一条失败时使用另一条；全部失败时返回「汽水音乐暂时不可用，请稍后重试」并可继续重试，不会伪造歌曲。
+
+限制：这些是平台公开匿名接口，不是官方授权 API；平台改版、限流或网络环境变化时可能失效。VIP 歌曲只能播放公开试听片段，不提供完整版本；自动刷新只覆盖免费歌曲或平台公开允许的试听流。
+
+## 自定义授权音源（可选）
+
+设置页选择「自定义授权音源」后，配置 HTTPS 服务地址与访问 Token；Token 只保存在本机凭据保险库（`music_feed` 键），不写普通设置、不回显、不进日志。未配置完整时不会发起请求，空态仍给本地音乐 / 已下载音乐入口。
+
+契约 JSON Schema 见 `packages/contract/schema/music-recommendation.schema.json`。
+
+### 鉴权
+
+所有请求带：
 
 ```http
 Authorization: Bearer <token>
 Accept: application/json
 ```
 
-推荐与播放地址接口均返回 `application/json`。客户端不打印完整 Token、播放地址或带签名的请求头。
-
-## 推荐列表
+### 推荐列表
 
 `POST {baseUrl}/v1/recommendations`
 
-请求（JSON）：
+请求：
 
 ```json
 {
   "cursor": "上一页返回的 nextCursor，可为空",
   "limit": 20,
-  "excludeIds": ["已经拿到过的歌曲 id"],
-  "recentTrackIds": ["最近在播放的歌曲 id"],
+  "excludeIds": ["已拿过的歌曲 id"],
+  "recentTrackIds": ["最近播放 id"],
   "likedTrackIds": []
 }
 ```
 
-`limit` 夹在 1–50，客户端固定请求 20；`excludeIds` 最多 200 个，`recentTrackIds` / `likedTrackIds` 最多 100 个。第一页不传 `cursor`。
-
-响应（JSON）：
+响应：
 
 ```json
 {
@@ -58,11 +108,10 @@ Accept: application/json
       "durationMs": 210000,
       "coverUrl": "https://cdn.example.com/cover.jpg",
       "streamUrl": "https://cdn.example.com/song.mp3",
-      "source": "汽水音乐",
+      "source": "授权音源",
       "expiresAt": "2026-12-20T12:00:00Z",
-      "headers": {
-        "Referer": "https://music.example.com/"
-      }
+      "headers": {},
+      "preview": false
     }
   ],
   "nextCursor": "下一页游标或 null",
@@ -70,43 +119,41 @@ Accept: application/json
 }
 ```
 
-字段规则：
+- `id` / `title` / `artist` 必填；`streamUrl` 可选（省略时客户端播放前调用播放地址接口），存在时必须是 `https://`（本机联调可 `http://localhost` / `127.0.0.1`）；
+- `coverUrl`、`headers` 校验规则与音源地址一致；`headers` 最多 32 项且不能含换行；
+- `preview` 可选，标记平台只返回试听片段；
+- `expiresAt` 为可选 ISO-8601 时间；过期前 30 秒或打开失败时客户端刷新播放地址。
 
-- `id` / `title` / `artist` / `streamUrl` 必填；`source` 缺省显示「在线推荐」；
-- `streamUrl` 与 `coverUrl` 必须是 `https://`（本机联调可 `http://localhost` / `127.0.0.1`），拒绝 `file` / `javascript` 等地址；
-- `headers` 可选，最多 32 项，键值不能包含换行；只由播放引擎附加到音频请求；
-- `expiresAt` 为可选的 ISO-8601 时间；过期前 30 秒或打开失败时客户端刷新播放地址；
-- `hasMore` 为 false 或 `items` 为空时停止预取，并在末页显示「没有更多推荐了」；`nextCursor` 不是必需，但服务端应按游标稳定分页。
+### 播放地址刷新
 
-## 播放地址刷新
-
-`POST {baseUrl}/v1/tracks/{id}/playback`（`id` 做 URL 编码）
-
-响应：
+`POST {baseUrl}/v1/tracks/{id}/playback`（`id` URL 编码）
 
 ```json
 {
   "streamUrl": "https://cdn.example.com/fresh.mp3",
   "expiresAt": "2026-12-20T13:00:00Z",
-  "headers": {
-    "Referer": "https://music.example.com/"
-  }
+  "headers": {},
+  "preview": false
 }
 ```
 
-打开已过期地址、或首次打开失败时刷新一次再重试；仍失败显示「播放失败，请稍后重试」并保留重试按钮。推荐歌曲不下载、不写入已下载历史、最近播放或本地会话快照；播放进度只保留在当前会话。
+- 选填 `expiresAt` / `headers` / `preview`；`streamUrl` 必填且为受允许地址；
+- 打开地址为空、已过期或首次打开失败时调用一次；仍失败显示「播放失败，请稍后重试」并保留重试按钮。
 
-## 播放器行为
+## 播放器行为（两种音源共用）
 
-- 进入仿汽水音乐「音乐」tab 时，若当前没有歌曲且音源已启用，自动加载首批推荐；
-- 右上角「为你推荐」入口可拉取新一批推荐并替换当前队列（已有本地歌曲播放时需用户主动点击；空态也有「为你推荐」按钮）；
-- 上下滑切换推荐歌曲，距离队尾还剩 3 首时自动预取下一页并追加到队尾，不打断当前播放；
-- 预取失败不打断当前播放，在末尾曲目提示「… · 点按重试」；重试成功后继续追加并清除提示；
-- 推荐流固定顺序播放，不循环回绕，更多面板的播放模式按钮不会打乱推荐队列；切回本地歌曲后恢复本地队列的播放模式；
-- 推荐曲目的信息弹窗展示标题 / 作者 / 专辑（如有）/ 平台 / 时长，不显示本地文件名。
+- 进入仿汽水音乐「音乐」tab 且当前无歌时，默认自动加载汽水公开推荐；顶栏「为你推荐 / 换一批推荐」与空态「为你推荐」可拉取新一批；自定义源未配置完整时保留本地空态与配置入口；
+- 上下滑切歌，距离队尾还剩 3 首时自动预取下一页并追加到队尾，不打断当前播放；
+- 预取失败不打断当前播放，在末尾曲目提示「… · 点按重试」，重试成功后继续追加并清除提示；
+- 推荐流固定顺序播放，不循环回绕，更多面板的播放模式按钮不会打乱队列；切回本地歌曲后恢复本地队列的播放模式；
+- 推荐歌曲只存在于当前内存会话，不写入已下载、最近播放、本地进度或会话快照；
+- 远程曲目信息弹窗显示标题 / 作者 / 专辑（如有）/ 平台 / 时长，不显示本地文件名；试听片段在来源标签与平台行标记「试听」；
+- 切换推荐来源后，点击顶栏「为你推荐」即可按新来源重新加载。
 
-## 服务端部署提示
+## 合规边界
 
-- 使用 HTTPS；如果只在 Flutter Android / iOS 使用，音频地址可带防盗链请求头；若要支持 Web，封面与音频地址需返回允许本站点的 CORS 头；
-- 服务端按合法授权提供歌曲元数据与可播放地址；客户端不代理媒体字节，只消费返回的流地址；
-- 返回的错误使用 HTTP 状态码：401 / 403 提示检查 Token，404 提示检查地址，429 提示稍后重试，5xx 提示服务暂时不可用。
+客户端只请求公开匿名数据或平台允许的试听片段，不读取或保存平台账号 Cookie，不移植官方客户端签名器，不调用 VIP 整曲接口，不破解 DRM / 加密音频。自定义授权音源由用户按合法授权部署，客户端只连接配置的服务地址并播放其返回的合法地址。
+
+## 参考与许可边界
+
+内置汽水公开推荐的接口行为参考了开源项目 `guohuiyuan/music-lib` 的公开匿名部分，但客户端是独立编写的 Dart 实现，未复制其 Go 源码、加密模块或签名桥接代码，也不依赖 AGPL 组件。若后续要使用其代码或新增其他平台实现，仍遵守项目「只读公开匿名数据、不绕过登录 / 付费 / DRM」的边界。

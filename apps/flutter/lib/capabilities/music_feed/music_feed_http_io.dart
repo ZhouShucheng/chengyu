@@ -27,7 +27,7 @@ class IoMusicFeedTransport implements MusicFeedTransport {
   @override
   Future<MusicFeedHttpResponse> send(MusicFeedHttpRequest request) async {
     if (_closed) {
-      throw const MusicFeedException('NETWORK', '推荐服务连接已关闭');
+      throw const MusicFeedException('NETWORK', '网络连接已关闭');
     }
     final client = _http;
     final uri = Uri.parse(request.url);
@@ -47,7 +47,7 @@ class IoMusicFeedTransport implements MusicFeedTransport {
       await for (final chunk in response.timeout(request.timeout)) {
         builder.add(chunk);
         if (builder.length > _maxBodyBytes) {
-          throw const MusicFeedException('BAD_RESPONSE', '推荐服务响应过大');
+          throw const MusicFeedException('BAD_RESPONSE', '服务响应内容过大');
         }
       }
       return MusicFeedHttpResponse(
@@ -59,7 +59,7 @@ class IoMusicFeedTransport implements MusicFeedTransport {
     } on TimeoutException {
       throw const MusicFeedException('TIMEOUT', '请求超时，请检查网络或服务地址');
     } on SocketException {
-      throw const MusicFeedException('NETWORK', '无法连接推荐服务，请检查网络或服务地址');
+      throw const MusicFeedException('NETWORK', '网络连接失败，请检查网络或服务地址');
     } on HandshakeException {
       throw const MusicFeedException('NETWORK', '无法建立安全连接，请检查服务地址');
     } on HttpException {

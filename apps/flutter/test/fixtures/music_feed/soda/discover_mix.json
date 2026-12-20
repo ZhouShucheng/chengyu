@@ -1,0 +1,15 @@
+{
+  "status_code": 0,
+  "status_info": { "status_msg": "" },
+  "has_more": true,
+  "inner_block": [
+    {
+      "type": "playlist_block",
+      "title": "每日推荐",
+      "resources": [
+        { "type": "playlist", "entity": { "playlist": { "id": "pl1", "title": "每日推荐歌单" } } },
+        { "type": "playlist", "entity": { "playlist": { "id": "pl2", "title": "热门歌单" } } }
+      ]
+    }
+  ]
+}

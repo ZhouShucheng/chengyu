@@ -45,16 +45,24 @@ class RemoteMusicInfo {
   const RemoteMusicInfo({
     required this.id,
     required this.streamUrl,
+    this.sourceId = 'custom',
     this.album,
     this.expiresAt,
     this.headers = const {},
+    this.preview = false,
   });
 
   final String id;
+
+  /// 音源 id：`soda` / `custom` / 以后新增的 `qq`、`netease` 等。
+  final String sourceId;
   final String streamUrl;
   final String? album;
   final DateTime? expiresAt;
   final Map<String, String> headers;
+
+  /// true 表示平台只返回了试听片段（会员歌曲公开试听流）。
+  final bool preview;
 
   bool isExpiredAt(DateTime now) {
     final expires = expiresAt;
@@ -66,12 +74,15 @@ class RemoteMusicInfo {
     String? streamUrl,
     DateTime? expiresAt,
     Map<String, String>? headers,
+    bool? preview,
   }) => RemoteMusicInfo(
     id: id,
+    sourceId: sourceId,
     streamUrl: streamUrl ?? this.streamUrl,
     album: album,
     expiresAt: expiresAt ?? this.expiresAt,
     headers: headers ?? this.headers,
+    preview: preview ?? this.preview,
   );
 }
 
@@ -119,7 +130,7 @@ class MusicTrack {
   /// 播放进度 key：同一路径 / URI 在不同来源之间共享位置；在线歌曲按 id 区分。
   String get progressKey {
     final online = remote;
-    if (online != null) return 'remote:${online.id}';
+    if (online != null) return 'remote:${online.sourceId}:${online.id}';
     final path = filePath?.trim() ?? '';
     if (path.isNotEmpty) return 'file:$path';
     return '${location.kind.name}:${location.value}';

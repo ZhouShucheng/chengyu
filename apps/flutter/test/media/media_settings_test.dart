@@ -104,6 +104,47 @@ void main() {
     reloaded.dispose();
   });
 
+  test('推荐来源默认汽水公开源，可持久化切换，旧版已配置自定义源自动迁移', () async {
+    expect(const MediaSettings().musicFeedSource, 'soda');
+    expect(
+      MediaSettings.fromJson({
+        'musicFeedEnabled': true,
+        'musicFeedUrl': 'https://feed.example.com',
+      }).musicFeedSource,
+      'custom',
+    );
+    expect(MediaSettings.fromJson({}).musicFeedSource, 'soda');
+    expect(
+      MediaSettings.fromJson({
+        'musicFeedSource': 'soda',
+        'musicFeedEnabled': true,
+        'musicFeedUrl': 'https://feed.example.com',
+      }).musicFeedSource,
+      'soda',
+    );
+
+    final files = _MemoryFiles();
+    final store = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(files),
+      vault: _FakeVault(),
+    );
+    await store.init();
+    await store.setMusicFeedSource('custom');
+    expect(store.settings.musicFeedSource, 'custom');
+    expect(files.files.values.single, contains('"musicFeedSource":"custom"'));
+
+    final reloaded = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(files),
+      vault: _FakeVault(),
+    );
+    await reloaded.init();
+    expect(reloaded.settings.musicFeedSource, 'custom');
+    await reloaded.setMusicFeedSource('soda');
+    expect(reloaded.settings.musicFeedSource, 'soda');
+    store.dispose();
+    reloaded.dispose();
+  });
+
   test('下载目录默认 chengyu，可自定义并持久化，拒绝路径逃逸', () async {
     const defaults = MediaSettings();
     expect(defaults.downloadFolder, defaultDownloadFolder);

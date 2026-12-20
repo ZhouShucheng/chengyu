@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:chengyu_app/capabilities/music_feed/music_feed_types.dart';
 import 'package:chengyu_app/features/music/pages/music_recommendation_settings_page.dart';
 import 'package:chengyu_app/features/settings/media_settings.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 import '../support/fake_music_feed.dart';
+import '../support/soda_fixtures.dart';
 
 void main() {
   Future<void> pumpPage(
@@ -30,23 +32,49 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('在线推荐设置页：保存地址与 Token、测试连接、清除配置', (tester) async {
+  testWidgets('在线推荐设置页：默认汽水公开源可直接测试，切换自定义源后保存 / 测试 / 清除', (tester) async {
     final store = MediaSettingsStore(
       sink: MemoryMediaSettingsSink(),
       vault: MemoryCredentialVault(),
     );
     await store.init();
     addTearDown(store.dispose);
-    final transport = FakeMusicFeedTransport(
-      (_) => fakeFeedJson({
+    final transport = FakeMusicFeedTransport((request) {
+      if (request.url.contains('/charts/')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('chart.json'),
+        );
+      }
+      if (request.url.contains('/discover/mix')) {
+        return const MusicFeedHttpResponse(status: 500, body: '{}');
+      }
+      return fakeFeedJson({
         'items': [fakeFeedItemJson('t1')],
         'nextCursor': null,
         'hasMore': false,
-      }),
-    );
+      });
+    });
     await pumpPage(tester, store, transport);
-    expect(find.text('当前未启用在线推荐音源'), findsOneWidget);
+    expect(find.text('当前使用：汽水音乐'), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-feed-url')), findsNothing);
     expect(find.byKey(const ValueKey('music-feed-test')), findsOneWidget);
+
+    // 内置汽水公开源无需配置即可测试连接，请求只走公开榜单接口。
+    await tester.tap(find.byKey(const ValueKey('music-feed-test')));
+    await tester.pumpAndSettle();
+    expect(find.text('连接成功，已返回 1 首推荐歌曲'), findsOneWidget);
+    expect(transport.requests.first.url, contains('/luna/pc/charts/'));
+    for (final key in transport.requests.first.headers.keys) {
+      expect(key.toLowerCase(), isNot('cookie'));
+    }
+
+    // 切换到自定义授权音源后出现地址 / Token 表单。
+    await tester.tap(find.byKey(const ValueKey('music-feed-source-custom')));
+    await tester.pumpAndSettle();
+    expect(store.settings.musicFeedSource, 'custom');
+    expect(find.text('当前来源：自定义授权音源（未配置完整）'), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-feed-url')), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('music-feed-url')),
@@ -56,13 +84,13 @@ void main() {
       find.byKey(const ValueKey('music-feed-token')),
       'secret-token',
     );
-    await tester.tap(find.text('启用在线推荐'));
+    await tester.tap(find.byKey(const ValueKey('music-feed-enabled')));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('music-feed-test')));
     await tester.pumpAndSettle();
     expect(find.text('连接成功，已返回 1 首推荐歌曲'), findsOneWidget);
     expect(
-      transport.requests.single.headers['Authorization'],
+      transport.requests.last.headers['Authorization'],
       'Bearer secret-token',
     );
 
@@ -71,8 +99,8 @@ void main() {
     expect(store.settings.musicFeedEnabled, isTrue);
     expect(store.settings.musicFeedUrl, 'https://feed.example.com');
     expect(store.settings.musicFeedToken, 'secret-token');
-    expect(find.text('当前已启用在线推荐音源'), findsOneWidget);
-    expect(find.text('已保存在线推荐音源，回到音乐页即可上下滑推荐歌曲'), findsOneWidget);
+    expect(find.text('当前使用：自定义授权音源'), findsOneWidget);
+    expect(find.text('已保存自定义授权音源'), findsOneWidget);
     // Token 保存后清空输入框，不再明文回显。
     final tokenField = tester.widget<TextField>(
       find.descendant(
@@ -87,10 +115,12 @@ void main() {
     expect(store.settings.musicFeedEnabled, isFalse);
     expect(store.settings.musicFeedUrl, isEmpty);
     expect(store.settings.musicFeedToken, isEmpty);
-    expect(find.text('已清除在线推荐音源配置'), findsOneWidget);
+    expect(store.settings.musicFeedSource, 'soda');
+    expect(find.text('当前使用：汽水音乐'), findsOneWidget);
+    expect(find.text('已清除自定义授权音源配置'), findsOneWidget);
   });
 
-  testWidgets('在线推荐设置页：拒绝非 HTTPS 地址，测试连接失败显示原因', (tester) async {
+  testWidgets('在线推荐设置页：自定义源拒绝非 HTTPS 地址，测试连接失败显示原因', (tester) async {
     final store = MediaSettingsStore(
       sink: MemoryMediaSettingsSink(),
       vault: MemoryCredentialVault(),
@@ -101,6 +131,8 @@ void main() {
       (_) => fakeFeedJson({'error': 'unauthorized'}, status: 401),
     );
     await pumpPage(tester, store, transport);
+    await tester.tap(find.byKey(const ValueKey('music-feed-source-custom')));
+    await tester.pumpAndSettle();
 
     await tester.enterText(
       find.byKey(const ValueKey('music-feed-url')),

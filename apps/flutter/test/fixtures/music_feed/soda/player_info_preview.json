@@ -1,0 +1,19 @@
+{
+  "ResponseMetadata": {},
+  "Result": {
+    "Data": {
+      "PlayInfoList": [
+        {
+          "MainPlayUrl": "https://cdn.example.com/preview/1002.m4a",
+          "BackupPlayUrl": "",
+          "PlayAuth": "",
+          "Size": 120000,
+          "Bitrate": 32,
+          "Format": "m4a",
+          "Duration": 30,
+          "Quality": "preview"
+        }
+      ]
+    }
+  }
+}

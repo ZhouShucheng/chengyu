@@ -20,6 +20,7 @@ class MediaSettings {
     this.thirdPartyEnabled = false,
     this.thirdPartyUrl = '',
     this.thirdPartyKey = '',
+    this.musicFeedSource = 'soda',
     this.musicFeedEnabled = false,
     this.musicFeedUrl = '',
     this.musicFeedToken = '',
@@ -37,7 +38,9 @@ class MediaSettings {
   final String thirdPartyUrl;
   final String thirdPartyKey;
 
-  /// 在线推荐音源：普通开关 / 地址写 JSON，访问 Token 只存保险库。
+  /// 在线推荐音源：当前来源 id（默认内置汽水公开推荐）+ 自定义授权源配置。
+  /// 普通字段写 JSON，访问 Token 只存保险库。
+  final String musicFeedSource;
   final bool musicFeedEnabled;
   final String musicFeedUrl;
   final String musicFeedToken;
@@ -67,6 +70,7 @@ class MediaSettings {
     bool? thirdPartyEnabled,
     String? thirdPartyUrl,
     String? thirdPartyKey,
+    String? musicFeedSource,
     bool? musicFeedEnabled,
     String? musicFeedUrl,
     String? musicFeedToken,
@@ -84,6 +88,7 @@ class MediaSettings {
       thirdPartyEnabled: thirdPartyEnabled ?? this.thirdPartyEnabled,
       thirdPartyUrl: thirdPartyUrl ?? this.thirdPartyUrl,
       thirdPartyKey: thirdPartyKey ?? this.thirdPartyKey,
+      musicFeedSource: musicFeedSource ?? this.musicFeedSource,
       musicFeedEnabled: musicFeedEnabled ?? this.musicFeedEnabled,
       musicFeedUrl: musicFeedUrl ?? this.musicFeedUrl,
       musicFeedToken: musicFeedToken ?? this.musicFeedToken,
@@ -101,6 +106,7 @@ class MediaSettings {
     if (liveTemplate.trim().isNotEmpty) 'liveTemplate': liveTemplate,
     'thirdPartyEnabled': thirdPartyEnabled,
     if (thirdPartyUrl.isNotEmpty) 'thirdPartyUrl': thirdPartyUrl,
+    'musicFeedSource': musicFeedSource,
     'musicFeedEnabled': musicFeedEnabled,
     if (musicFeedUrl.trim().isNotEmpty) 'musicFeedUrl': musicFeedUrl.trim(),
     'downloadConcurrency': downloadConcurrency,
@@ -111,6 +117,10 @@ class MediaSettings {
     final savedFolder = json['downloadFolder'] is String
         ? normalizeDownloadFolder(json['downloadFolder'] as String)
         : defaultDownloadFolder;
+    final rawMusicFeedSource = json['musicFeedSource'];
+    final legacyCustomSource =
+        json['musicFeedEnabled'] == true &&
+        '${json['musicFeedUrl'] ?? ''}'.trim().isNotEmpty;
     return MediaSettings(
       maxHeight: (json['maxHeight'] as num?)?.toInt(),
       videoTemplate: '${json['videoTemplate'] ?? ''}',
@@ -118,6 +128,12 @@ class MediaSettings {
       liveTemplate: '${json['liveTemplate'] ?? ''}',
       thirdPartyEnabled: json['thirdPartyEnabled'] == true,
       thirdPartyUrl: '${json['thirdPartyUrl'] ?? ''}',
+      musicFeedSource:
+          rawMusicFeedSource is String && rawMusicFeedSource.trim().isNotEmpty
+          ? rawMusicFeedSource.trim()
+          : legacyCustomSource
+          ? 'custom'
+          : 'soda',
       musicFeedEnabled: json['musicFeedEnabled'] == true,
       musicFeedUrl: '${json['musicFeedUrl'] ?? ''}',
       downloadConcurrency: ((json['downloadConcurrency'] as num?)?.toInt() ?? 2)
@@ -288,6 +304,14 @@ class MediaSettingsStore extends ChangeNotifier {
     } else {
       await vault.remove(_thirdPartyKey);
     }
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  Future<void> setMusicFeedSource(String source) async {
+    final next = source.trim().isEmpty ? 'soda' : source.trim();
+    if (next == _settings.musicFeedSource) return;
+    _settings = _settings.copyWith(musicFeedSource: next);
     notifyListeners();
     await sink.save(_settings);
   }

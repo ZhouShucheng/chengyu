@@ -1,0 +1,42 @@
+{
+  "status_code": 0,
+  "status_info": { "status_msg": "" },
+  "playlist": { "id": "pl1", "title": "每日推荐歌单" },
+  "media_resources": [
+    {
+      "type": "track",
+      "entity": {
+        "track_wrapper": {
+          "track": {
+            "id": "2001",
+            "name": "推荐一",
+            "duration": 190000,
+            "artists": [{ "name": "推荐歌手甲" }],
+            "album": {
+              "name": "推荐专辑一",
+              "url_cover": {
+                "urls": ["https://p3-luna.douyinpic.com/img/"],
+                "uri": "rec1.jpg",
+                "template_prefix": ""
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "track",
+      "entity": {
+        "track_wrapper": {
+          "track": {
+            "id": "2002",
+            "name": "推荐二",
+            "duration": 210000,
+            "artists": [{ "name": "推荐歌手乙" }],
+            "album": { "name": "推荐专辑二" }
+          }
+        }
+      }
+    }
+  ]
+}

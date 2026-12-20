@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/app/app_shell.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
+import 'package:chengyu_app/capabilities/vault/vault.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/features/media/task.dart';
 import 'package:chengyu_app/features/music/pages/downloaded_music_page.dart';
@@ -19,6 +20,7 @@ import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
+import 'package:chengyu_app/features/settings/media_settings.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 import '../support/fake_ios_files.dart';
@@ -32,6 +34,7 @@ Future<void> _pumpShell(
   required MusicPlaybackSession session,
   MusicPlayerModeController? mode,
   MusicLibraryController? library,
+  MediaSettingsStore? settings,
   FakeViewPadding? padding,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -54,6 +57,7 @@ Future<void> _pumpShell(
               musicSession: session,
               musicLibrary: library,
               musicPlayerMode: mode,
+              settings: settings,
             ),
           ),
         ),
@@ -509,6 +513,13 @@ void main() {
     final engine = FakeMusicPlaybackEngine();
     final session = _newSession(engine);
     final tasks = _newTasks();
+    final settings = MediaSettingsStore(
+      sink: _MemorySettingsSink(),
+      vault: _EmptyVault(),
+    );
+    await settings.init();
+    await settings.setMusicFeedSource('custom');
+    addTearDown(settings.dispose);
     final library = MusicLibraryController(
       library: FakeMusicLibrary(),
       store: MemoryMusicLibraryStore(),
@@ -526,6 +537,7 @@ void main() {
       session: session,
       mode: mode,
       library: library,
+      settings: settings,
     );
 
     await tester.tap(
@@ -567,6 +579,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MusicSearchPage), findsOneWidget);
   });
+}
+
+class _MemorySettingsSink implements MediaSettingsSink {
+  MediaSettings settings = const MediaSettings();
+
+  @override
+  Future<MediaSettings> load() async => settings;
+
+  @override
+  Future<void> save(MediaSettings value) async {
+    settings = value;
+  }
+}
+
+class _EmptyVault implements CredentialVault {
+  @override
+  bool get supported => true;
+
+  @override
+  Future<Map<String, String>> loadAll() async => const {};
+
+  @override
+  Future<void> save(String platform, String value) async {}
+
+  @override
+  Future<void> remove(String platform) async {}
 }
 
 class _NoopRunner implements MediaTaskRunner {

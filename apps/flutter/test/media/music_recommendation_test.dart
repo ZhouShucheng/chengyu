@@ -2,8 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
-import 'package:chengyu_app/capabilities/music_feed/music_feed_client.dart';
-import 'package:chengyu_app/capabilities/music_feed/music_feed_types.dart';
+import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/capabilities/vault/vault.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
@@ -140,6 +139,7 @@ Future<_Env> _createEnv(
     url: 'https://feed.example.com',
     token: 'token',
   );
+  await store.setMusicFeedSource('custom');
   final engine = FakeMusicPlaybackEngine();
   final sessionStore = MemoryMusicSessionStore();
   final progress = MemoryMusicProgressStore();
@@ -153,8 +153,11 @@ Future<_Env> _createEnv(
   final controller = MusicRecommendationController(
     session: session,
     settings: store,
-    clientBuilder: (baseUrl, token) =>
-        MusicFeedClient(baseUrl: baseUrl, token: token, transport: transport),
+    sourceFactory: (descriptor, settings) => CustomContractSource(
+      baseUrl: settings.musicFeedUrl,
+      token: settings.musicFeedToken,
+      transport: transport,
+    ),
   );
   return _Env(
     session: session,

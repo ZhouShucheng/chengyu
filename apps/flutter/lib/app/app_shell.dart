@@ -66,6 +66,7 @@ class AppShell extends StatefulWidget {
     this.musicSession,
     this.musicLibrary,
     this.musicPlayerMode,
+    this.settings,
   });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
@@ -95,6 +96,9 @@ class AppShell extends StatefulWidget {
   final MusicLibraryController? musicLibrary;
   final MusicPlayerModeController? musicPlayerMode;
 
+  /// 在线推荐等媒体设置；单独渲染或测试时替换默认原生实现。
+  final MediaSettingsStore? settings;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -122,6 +126,7 @@ class _AppShellState extends State<AppShell>
   late final bool _ownsMusicPlayerMode;
   late final ValueNotifier<bool> _hasMusicTrack;
   late final MediaSettingsStore _settings;
+  late final bool _ownsSettings;
   late final MusicRecommendationController _musicRecommendations;
   late final BookmarkStore _bookmarks;
   late final AccountStore _account;
@@ -188,11 +193,16 @@ class _AppShellState extends State<AppShell>
     _motionPresets = widget.motionPresets ?? MotionPresetStore(files: _files);
     if (_ownsMotionPresets) unawaited(_motionPresets.init());
     final vault = createCredentialVault();
-    _settings = MediaSettingsStore(
-      sink: JsonMediaSettingsSink(_files),
-      vault: vault,
-    );
-    unawaited(_settings.init());
+    _ownsSettings = widget.settings == null;
+    if (widget.settings != null) {
+      _settings = widget.settings!;
+    } else {
+      _settings = MediaSettingsStore(
+        sink: JsonMediaSettingsSink(_files),
+        vault: vault,
+      );
+      unawaited(_settings.init());
+    }
     _musicRecommendations = MusicRecommendationController(
       session: _musicSession,
       settings: _settings,
@@ -394,7 +404,7 @@ class _AppShellState extends State<AppShell>
     _drawerController.dispose();
     _homeLayout.dispose();
     _musicRecommendations.dispose();
-    _settings.dispose();
+    if (_ownsSettings) _settings.dispose();
     _musicSession.removeListener(_onMusicSessionChanged);
     _musicPlayerMode.removeListener(_onMusicPlayerModeChanged);
     _hasMusicTrack.dispose();

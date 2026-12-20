@@ -268,7 +268,9 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
         if (track.displaySource.isNotEmpty)
           MusicPlayerInfoRow(
             label: '平台',
-            value: track.displaySource,
+            value: track.remote?.preview == true
+                ? '${track.displaySource} · 试听'
+                : track.displaySource,
             palette: palette,
           ),
         if (remote == null)

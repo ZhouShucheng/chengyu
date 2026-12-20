@@ -1,0 +1,64 @@
+{
+  "status_code": 0,
+  "status_info": { "status_msg": "" },
+  "chart": {
+    "id": "7036274230471712007",
+    "title": "热歌榜",
+    "track_ranks": [
+      {
+        "rank": { "rank": 1 },
+        "track": {
+          "id": "1001",
+          "name": "热歌一",
+          "duration": 180000,
+          "artists": [{ "name": "歌手甲" }],
+          "album": {
+            "id": "album-1",
+            "name": "专辑一",
+            "url_cover": {
+              "urls": ["https://p3-luna.douyinpic.com/img/"],
+              "uri": "cover1.jpg",
+              "template_prefix": ""
+            }
+          }
+        }
+      },
+      {
+        "rank": { "rank": 2 },
+        "track": {
+          "id": "1002",
+          "name": "热歌二",
+          "duration": 200000,
+          "artists": [{ "name": "歌手乙" }, { "name": "歌手丙" }],
+          "album": {
+            "id": "album-2",
+            "name": "专辑二",
+            "url_cover": {
+              "urls": ["https://p3-luna.douyinpic.com/img/"],
+              "uri": "cover2.jpg",
+              "template_prefix": ""
+            }
+          }
+        }
+      },
+      {
+        "rank": { "rank": 3 },
+        "track": {
+          "id": "1003",
+          "name": "热歌三",
+          "duration": 150000,
+          "artists": [{ "name": "歌手丁" }],
+          "album": {
+            "id": "album-3",
+            "name": "专辑三",
+            "url_cover": {
+              "urls": ["https://p3-luna.douyinpic.com/img/"],
+              "uri": "cover3.jpg",
+              "template_prefix": ""
+            }
+          }
+        }
+      }
+    ]
+  }
+}

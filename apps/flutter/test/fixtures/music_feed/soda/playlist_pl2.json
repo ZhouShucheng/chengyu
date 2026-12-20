@@ -1,0 +1,34 @@
+{
+  "status_code": 0,
+  "status_info": { "status_msg": "" },
+  "playlist": { "id": "pl2", "title": "热门歌单" },
+  "media_resources": [
+    {
+      "type": "track",
+      "entity": {
+        "track_wrapper": {
+          "track": {
+            "id": "2003",
+            "name": "推荐三",
+            "duration": 170000,
+            "artists": [{ "name": "推荐歌手丙" }],
+            "album": { "name": "推荐专辑三" }
+          }
+        }
+      }
+    },
+    {
+      "type": "track",
+      "entity": {
+        "track_wrapper": {
+          "track": {
+            "id": "1001",
+            "name": "热歌一",
+            "duration": 180000,
+            "artists": [{ "name": "歌手甲" }]
+          }
+        }
+      }
+    }
+  ]
+}

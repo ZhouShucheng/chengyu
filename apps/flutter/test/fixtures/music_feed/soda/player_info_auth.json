@@ -1,0 +1,19 @@
+{
+  "ResponseMetadata": {},
+  "Result": {
+    "Data": {
+      "PlayInfoList": [
+        {
+          "MainPlayUrl": "https://cdn.example.com/encrypted/1002.m4a",
+          "BackupPlayUrl": "",
+          "PlayAuth": "encrypted-auth-token",
+          "Size": 960000,
+          "Bitrate": 128,
+          "Format": "m4a",
+          "Duration": 200,
+          "Quality": "high"
+        }
+      ]
+    }
+  }
+}

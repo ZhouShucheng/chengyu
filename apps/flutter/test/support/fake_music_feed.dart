@@ -1,7 +1,6 @@
 import 'dart:convert';
 
-import 'package:chengyu_app/capabilities/music_feed/music_feed_client.dart';
-import 'package:chengyu_app/capabilities/music_feed/music_feed_types.dart';
+import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
 import 'package:chengyu_app/capabilities/vault/vault.dart';
 import 'package:chengyu_app/features/settings/media_settings.dart';
 
@@ -82,6 +81,7 @@ Future<MediaSettingsStore> configuredFeedStore({
   String url = 'https://feed.example.com',
   String token = 'feed-token',
   bool enabled = true,
+  String source = 'custom',
 }) async {
   final store = MediaSettingsStore(
     sink: MemoryMediaSettingsSink(),
@@ -91,11 +91,16 @@ Future<MediaSettingsStore> configuredFeedStore({
   if (url.isNotEmpty || token.isNotEmpty) {
     await store.setMusicFeed(enabled: enabled, url: url, token: token);
   }
+  await store.setMusicFeedSource(source);
   return store;
 }
 
-MusicFeedClient feedClientBuilder(
+MusicFeedSource Function(MusicFeedSourceInfo, MediaSettings) fakeSourceFactory(
   FakeMusicFeedTransport transport,
-  String baseUrl,
-  String token,
-) => MusicFeedClient(baseUrl: baseUrl, token: token, transport: transport);
+) =>
+    (descriptor, settings) => MusicFeedRegistry.create(
+      descriptor.id,
+      baseUrl: settings.musicFeedUrl,
+      token: settings.musicFeedToken,
+      transport: transport,
+    );

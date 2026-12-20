@@ -1,0 +1,380 @@
+import '../../music_feed_types.dart';
+import 'soda_endpoints.dart';
+
+class SodaTrack {
+  const SodaTrack({
+    required this.id,
+    required this.title,
+    required this.artist,
+    this.album,
+    required this.durationSeconds,
+    this.coverUrl,
+  });
+
+  final String id;
+  final String title;
+  final String artist;
+  final String? album;
+  final int durationSeconds;
+  final String? coverUrl;
+
+  MusicFeedItem toFeedItem() => MusicFeedItem(
+    id: id,
+    title: title,
+    artist: artist,
+    album: album,
+    duration: durationSeconds > 0 ? Duration(seconds: durationSeconds) : null,
+    coverUrl: coverUrl,
+    source: '汽水音乐',
+  );
+}
+
+class SodaTrackPayload {
+  const SodaTrackPayload({required this.track, required this.urlPlayerInfo});
+
+  final SodaTrack? track;
+  final String? urlPlayerInfo;
+}
+
+class SodaPlaybackCandidate {
+  const SodaPlaybackCandidate({
+    required this.url,
+    required this.playAuth,
+    required this.format,
+    required this.bitrate,
+    required this.size,
+    required this.durationSeconds,
+    required this.quality,
+  });
+
+  final String url;
+  final String playAuth;
+  final String format;
+  final int bitrate;
+  final int size;
+  final double durationSeconds;
+  final String quality;
+
+  bool isPreview(int fullDurationSeconds) {
+    final qualityLower = quality.toLowerCase();
+    if (qualityLower.contains('preview') || qualityLower.contains('试听')) {
+      return true;
+    }
+    final bitrateKbps = bitrate > 1000 ? bitrate / 1000 : bitrate.toDouble();
+    if (bitrateKbps > 0 && bitrateKbps < 32) return true;
+    if (durationSeconds > 0 &&
+        fullDurationSeconds > 0 &&
+        durationSeconds + 5 < fullDurationSeconds) {
+      return true;
+    }
+    final duration = durationSeconds > 0
+        ? durationSeconds
+        : fullDurationSeconds.toDouble();
+    if (size > 0 && duration > 0) {
+      final effectiveKbps = size * 8 / 1000 / duration;
+      if (effectiveKbps > 0 && effectiveKbps < 32) return true;
+    }
+    return false;
+  }
+}
+
+void checkSodaStatus(Map<String, dynamic> json, {String? fallback}) {
+  final code = _int(json['status_code']);
+  if (code != null && code != 0) {
+    final raw = _map(json['status_info'])?['status_msg'];
+    final message = _string(raw);
+    if (fallback != null && (message == null || message.isEmpty)) {
+      throw MusicFeedException('UPSTREAM', fallback);
+    }
+    throw MusicFeedException('UPSTREAM', fallback ?? '汽水音乐暂时不可用，请稍后重试');
+  }
+}
+
+List<SodaTrack> parseSodaChartTracks(Map<String, dynamic> json) {
+  checkSodaStatus(json);
+  final chart = _map(json['chart']);
+  final ranks = _list(chart?['track_ranks']);
+  if (ranks == null) {
+    throw const MusicFeedException('BAD_RESPONSE', '汽水热歌榜数据格式不正确');
+  }
+  final result = <SodaTrack>[];
+  final seen = <String>{};
+  for (final raw in ranks) {
+    final wrapper = _map(raw);
+    final track = _parseTrack(_map(wrapper?['track']));
+    if (track == null || !seen.add(track.id)) continue;
+    result.add(track);
+  }
+  if (result.isEmpty) {
+    throw const MusicFeedException('UPSTREAM', '汽水热歌榜暂时没有歌曲');
+  }
+  return result;
+}
+
+List<String> parseSodaDiscoverPlaylistIds(Map<String, dynamic> json) {
+  checkSodaStatus(json);
+  final blocks = _list(json['inner_block']);
+  if (blocks == null) return const [];
+  final ids = <String>[];
+  final seen = <String>{};
+  for (final rawBlock in blocks) {
+    final block = _map(rawBlock);
+    final resources = _list(block?['resources']);
+    if (resources == null) continue;
+    for (final resourceRaw in resources) {
+      final resource = _map(resourceRaw);
+      if (resource == null) continue;
+      final type = _string(resource['type']);
+      if (type != null && type != 'playlist') continue;
+      final entity = _map(resource['entity']);
+      final playlist = _map(entity?['playlist']);
+      final id = _string(playlist?['id']);
+      if (id != null && seen.add(id)) ids.add(id);
+    }
+  }
+  return ids;
+}
+
+List<SodaTrack> parseSodaPlaylistTracks(Map<String, dynamic> json) {
+  checkSodaStatus(json);
+  final resources = _list(json['media_resources']);
+  if (resources == null) {
+    throw const MusicFeedException('BAD_RESPONSE', '汽水推荐歌单数据格式不正确');
+  }
+  final result = <SodaTrack>[];
+  final seen = <String>{};
+  for (final raw in resources) {
+    final resource = _map(raw);
+    if (resource == null) continue;
+    final type = _string(resource['type']);
+    if (type != null && type != 'track') continue;
+    final entity = _map(resource['entity']);
+    final wrapper = _map(entity?['track_wrapper']);
+    final track = _parseTrack(
+      _map(wrapper?['track']) ?? _map(entity?['track']),
+    );
+    if (track == null || !seen.add(track.id)) continue;
+    result.add(track);
+  }
+  return result;
+}
+
+SodaTrackPayload parseSodaTrackPayload(Map<String, dynamic> json) {
+  checkSodaStatus(json);
+  final seo = _map(json['seo_track']);
+  final trackMap =
+      _map(json['track']) ?? _map(json['track_info']) ?? _map(seo?['track']);
+  final track = _parseTrack(trackMap);
+  final player = _map(json['track_player']);
+  final urlPlayerInfo = _string(player?['url_player_info']);
+  return SodaTrackPayload(track: track, urlPlayerInfo: urlPlayerInfo);
+}
+
+List<SodaPlaybackCandidate> parseSodaPlayerInfo(Map<String, dynamic> json) {
+  final result = _map(json['Result']);
+  final data = _map(result?['Data']);
+  final list = _list(data?['PlayInfoList']);
+  if (list == null) return const [];
+  final candidates = <SodaPlaybackCandidate>[];
+  for (final raw in list) {
+    final item = _map(raw);
+    if (item == null) continue;
+    final main = _firstString(item, const ['MainPlayUrl', 'main_play_url']);
+    final backup = _firstString(item, const [
+      'BackupPlayUrl',
+      'backup_play_url',
+    ]);
+    final url = main ?? backup;
+    if (url == null) continue;
+    candidates.add(
+      SodaPlaybackCandidate(
+        url: url,
+        playAuth: _firstString(item, const ['PlayAuth', 'play_auth']) ?? '',
+        format: _firstString(item, const ['Format', 'format']) ?? '',
+        bitrate: _firstInt(item, const ['Bitrate', 'bitrate']) ?? 0,
+        size: _firstInt(item, const ['Size', 'size']) ?? 0,
+        durationSeconds:
+            _firstDouble(item, const ['Duration', 'duration']) ?? 0,
+        quality: _firstString(item, const ['Quality', 'quality']) ?? '',
+      ),
+    );
+  }
+  return candidates;
+}
+
+SodaPlaybackCandidate pickSodaPlaybackCandidate(
+  List<SodaPlaybackCandidate> candidates, {
+  required int fullDurationSeconds,
+}) {
+  if (candidates.isEmpty) {
+    throw const MusicFeedException('UPSTREAM', '暂时无法获取播放地址');
+  }
+  final safe = candidates
+      .where((candidate) => candidate.playAuth.trim().isEmpty)
+      .toList();
+  if (safe.isEmpty) {
+    throw const MusicFeedException('VIP_REQUIRES_AUTH', '该歌曲需要会员，暂不支持播放完整版本');
+  }
+  var best = safe.first;
+  for (final candidate in safe.skip(1)) {
+    if (_betterCandidate(candidate, best)) best = candidate;
+  }
+  if (best.url.trim().isEmpty) {
+    throw const MusicFeedException('UPSTREAM', '暂时无法获取播放地址');
+  }
+  return best;
+}
+
+bool _betterCandidate(SodaPlaybackCandidate a, SodaPlaybackCandidate b) {
+  if (a.durationSeconds > 0 || b.durationSeconds > 0) {
+    if (a.durationSeconds > b.durationSeconds + 1) return true;
+    if (b.durationSeconds > a.durationSeconds + 1) return false;
+  }
+  final aRank = _qualityRank(a);
+  final bRank = _qualityRank(b);
+  if (aRank != bRank) return aRank > bRank;
+  final aBitrate = a.bitrate > 1000 ? a.bitrate / 1000 : a.bitrate.toDouble();
+  final bBitrate = b.bitrate > 1000 ? b.bitrate / 1000 : b.bitrate.toDouble();
+  if (aBitrate != bBitrate) return aBitrate > bBitrate;
+  if (a.size != b.size) return a.size > b.size;
+  return a.quality.compareTo(b.quality) > 0;
+}
+
+int _qualityRank(SodaPlaybackCandidate candidate) {
+  final quality = candidate.quality.toLowerCase().replaceAll(
+    RegExp(r'[-_ ]'),
+    '',
+  );
+  final format = candidate.format.toLowerCase();
+  final bitrate = candidate.bitrate > 1000
+      ? candidate.bitrate / 1000
+      : candidate.bitrate.toDouble();
+  final losslessFormat =
+      format.contains('flac') ||
+      format.contains('alac') ||
+      format.contains('wav');
+  final losslessLabel =
+      quality.contains('lossless') ||
+      quality.contains('flac') ||
+      quality.contains('sq') ||
+      quality.contains('svip');
+  final hiRes = quality.contains('hires') || quality.contains('master');
+  if (hiRes && (losslessFormat || bitrate >= 900)) return 110;
+  if (losslessLabel || losslessFormat || bitrate >= 900) return 100;
+  if (quality.contains('highest') ||
+      quality.contains('excellent') ||
+      quality.contains('superhigh') ||
+      quality.contains('hq')) {
+    return 80;
+  }
+  if (quality.contains('higher') ||
+      quality == 'high' ||
+      quality.contains('320')) {
+    return 70;
+  }
+  if (quality.contains('standard') ||
+      quality.contains('medium') ||
+      quality.contains('normal') ||
+      quality.contains('128')) {
+    return 50;
+  }
+  if (quality.contains('low') || quality.contains('preview')) return 10;
+  if (bitrate >= 320) return 70;
+  if (bitrate >= 192) return 55;
+  if (bitrate >= 128) return 50;
+  return bitrate > 0 ? 20 : 0;
+}
+
+SodaTrack? _parseTrack(Map<String, dynamic>? track) {
+  if (track == null) return null;
+  final id = _string(track['id']);
+  final name = _string(track['name']);
+  if (id == null || name == null) return null;
+  final album = _map(track['album']);
+  final artists = _list(track['artists']);
+  final artistNames = <String>[];
+  if (artists != null) {
+    for (final raw in artists) {
+      final name = _string(_map(raw)?['name']);
+      if (name != null) artistNames.add(name);
+    }
+  }
+  final rawDuration = _double(track['duration']) ?? 0;
+  final durationSeconds = rawDuration > 1000
+      ? (rawDuration / 1000).round()
+      : rawDuration.round();
+  final cover = _imageUrl(album?['url_cover'], suffix: '~c5_375x375.jpg');
+  return SodaTrack(
+    id: id,
+    title: name,
+    artist: artistNames.isEmpty ? '未知作者' : artistNames.join(' / '),
+    album: _string(album?['name']),
+    durationSeconds: durationSeconds,
+    coverUrl: cover,
+  );
+}
+
+String? _imageUrl(Object? raw, {String suffix = ''}) {
+  final image = _map(raw);
+  if (image == null) return null;
+  final urls = _list(image['urls']);
+  var cover = urls == null || urls.isEmpty ? '' : (_string(urls.first) ?? '');
+  final uri = _string(image['uri']);
+  final templatePrefix = _string(image['template_prefix']);
+  if (uri != null && templatePrefix != null && templatePrefix.isNotEmpty) {
+    cover = '$sodaImageBase$uri~$templatePrefix-resize:960:960.png';
+  } else if (uri != null && uri.isNotEmpty && !cover.contains(uri)) {
+    cover = '$cover$uri';
+  }
+  if (cover.isEmpty) return null;
+  if (suffix.isNotEmpty && !cover.contains('~')) cover = '$cover$suffix';
+  if (!cover.startsWith('https://') && !cover.startsWith('http://')) {
+    return null;
+  }
+  return cover;
+}
+
+Map<String, dynamic>? _map(Object? raw) {
+  if (raw is! Map) return null;
+  return raw.cast<String, dynamic>();
+}
+
+List<dynamic>? _list(Object? raw) => raw is List ? raw : null;
+
+String? _string(Object? raw) {
+  if (raw is! String) return null;
+  final value = raw.trim();
+  return value.isEmpty ? null : value;
+}
+
+int? _int(Object? raw) => _double(raw)?.round();
+
+double? _double(Object? raw) {
+  if (raw is num) return raw.toDouble();
+  if (raw is String) return double.tryParse(raw.trim());
+  return null;
+}
+
+String? _firstString(Map<String, dynamic> map, List<String> keys) {
+  for (final key in keys) {
+    final value = _string(map[key]);
+    if (value != null) return value;
+  }
+  return null;
+}
+
+int? _firstInt(Map<String, dynamic> map, List<String> keys) {
+  for (final key in keys) {
+    final value = _int(map[key]);
+    if (value != null) return value;
+  }
+  return null;
+}
+
+double? _firstDouble(Map<String, dynamic> map, List<String> keys) {
+  for (final key in keys) {
+    final value = _double(map[key]);
+    if (value != null) return value;
+  }
+  return null;
+}

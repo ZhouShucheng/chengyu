@@ -1,8 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chengyu_app/capabilities/music_feed/music_feed_client.dart';
-import 'package:chengyu_app/capabilities/music_feed/music_feed_types.dart';
+import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
 
 class _FakeTransport implements MusicFeedTransport {
   _FakeTransport(this.handler);
@@ -56,16 +55,18 @@ void main() {
         'hasMore': true,
       }),
     );
-    final client = MusicFeedClient(
+    final client = CustomContractSource(
       baseUrl: 'https://feed.example.com/',
       token: 'secret-token',
       transport: transport,
     );
     final page = await client.fetchRecommendations(
-      cursor: 'cursor-1',
-      limit: 10,
-      excludeIds: const ['old-1'],
-      recentTrackIds: const ['recent-1'],
+      const MusicFeedQuery(
+        cursor: 'cursor-1',
+        limit: 10,
+        excludeIds: ['old-1'],
+        recentTrackIds: ['recent-1'],
+      ),
     );
     expect(transport.requests, hasLength(1));
     final request = transport.requests.single;
@@ -100,7 +101,7 @@ void main() {
         'headers': {'User-Agent': 'Chengyu'},
       }),
     );
-    final client = MusicFeedClient(
+    final client = CustomContractSource(
       baseUrl: 'https://feed.example.com',
       token: 'token',
       transport: transport,
@@ -116,7 +117,7 @@ void main() {
   });
 
   test('鉴权失败、非 JSON 与非法媒体地址映射为可读错误', () async {
-    final unauthorized = MusicFeedClient(
+    final unauthorized = CustomContractSource(
       baseUrl: 'https://feed.example.com',
       token: 'bad',
       transport: _FakeTransport(
@@ -124,7 +125,7 @@ void main() {
       ),
     );
     await expectLater(
-      unauthorized.fetchRecommendations(),
+      unauthorized.fetchRecommendations(const MusicFeedQuery()),
       throwsA(
         isA<MusicFeedException>().having(
           (e) => e.message,
@@ -134,7 +135,7 @@ void main() {
       ),
     );
 
-    final badJson = MusicFeedClient(
+    final badJson = CustomContractSource(
       baseUrl: 'https://feed.example.com',
       token: 'token',
       transport: _FakeTransport(
@@ -142,11 +143,11 @@ void main() {
       ),
     );
     await expectLater(
-      badJson.fetchRecommendations(),
+      badJson.fetchRecommendations(const MusicFeedQuery()),
       throwsA(isA<MusicFeedException>()),
     );
 
-    final insecureMedia = MusicFeedClient(
+    final insecureMedia = CustomContractSource(
       baseUrl: 'https://feed.example.com',
       token: 'token',
       transport: _FakeTransport(
@@ -164,7 +165,7 @@ void main() {
       ),
     );
     await expectLater(
-      insecureMedia.fetchRecommendations(),
+      insecureMedia.fetchRecommendations(const MusicFeedQuery()),
       throwsA(
         isA<MusicFeedException>().having(
           (e) => e.message,
@@ -174,13 +175,13 @@ void main() {
       ),
     );
 
-    final missingToken = MusicFeedClient(
+    final missingToken = CustomContractSource(
       baseUrl: 'https://feed.example.com',
       token: '',
       transport: _FakeTransport((_) => _json({})),
     );
     await expectLater(
-      missingToken.fetchRecommendations(),
+      missingToken.fetchRecommendations(const MusicFeedQuery()),
       throwsA(
         isA<MusicFeedException>().having(
           (e) => e.code,
@@ -192,7 +193,7 @@ void main() {
   });
 
   test('响应头包含非法换行时拒绝播放请求头', () async {
-    final client = MusicFeedClient(
+    final client = CustomContractSource(
       baseUrl: 'https://feed.example.com',
       token: 'token',
       transport: _FakeTransport(
@@ -211,7 +212,7 @@ void main() {
       ),
     );
     await expectLater(
-      client.fetchRecommendations(),
+      client.fetchRecommendations(const MusicFeedQuery()),
       throwsA(
         isA<MusicFeedException>().having(
           (e) => e.message,
@@ -220,5 +221,32 @@ void main() {
         ),
       ),
     );
+  });
+  test('推荐列表允许省略 streamUrl，播放地址可标记试听片段', () async {
+    final transport = _FakeTransport((request) {
+      if (request.url.endsWith('/playback')) {
+        return _json({
+          'streamUrl': 'https://cdn.example.com/preview.m4a',
+          'preview': true,
+        });
+      }
+      return _json({
+        'items': [
+          {'id': 'lazy-1', 'title': '延迟取流', 'artist': '作者', 'source': '自定义'},
+        ],
+        'hasMore': false,
+      });
+    });
+    final client = CustomContractSource(
+      baseUrl: 'https://feed.example.com',
+      token: 'token',
+      transport: transport,
+    );
+    final page = await client.fetchRecommendations(const MusicFeedQuery());
+    expect(page.items.single.streamUrl, isEmpty);
+    expect(page.items.single.preview, isFalse);
+    final playback = await client.resolvePlayback('lazy-1');
+    expect(playback.streamUrl, 'https://cdn.example.com/preview.m4a');
+    expect(playback.preview, isTrue);
   });
 }

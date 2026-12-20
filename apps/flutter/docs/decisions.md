@@ -1110,3 +1110,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增音源客户端、设置保险库、控制器 / 会话、设置页、仿汽水推荐流 widget 测试与契约文档；新增推荐流与在线推荐设置页 golden（共 49 张），同步架构、能力、兼容性、测试、计划、ADR 与 AGENTS。总测试 696 个。
 
 **后果**：仿汽水音乐推荐流体验与汽水 App 一致且可对接任意符合契约的授权后端；未配置时行为与本地播放完全兼容；客户端不承担第三方平台抓取 / 解密风险。远程流只播放不下载，推荐歌曲不写入本地历史 / 会话快照；Web 音乐播放当前不启用，远程流网络层保留桩实现。
+
+## ADR-0074 内置无服务器汽水公开推荐与多平台音源目录
+
+**背景**：用户希望无需部署 Go 服务，直接加载汽水热歌和推荐歌单并支持上下滑、预取与刷新播放地址；并希望音源代码集中在一个目录、按平台分文件管理，便于以后新增 QQ 音乐、网易云音乐。项目规则禁止移植 Cookie、官方客户端签名器、VIP 整曲或音频解密；参考过的 `guohuiyuan/music-lib` 采用 AGPL-3.0，不把其 Go 代码复制进客户端。
+
+**决定**：
+
+- **目录与接口**：`lib/capabilities/music_feed/` 按「共享层 + `sources/<platform>/`」组织：`music_feed_types.dart` / `music_feed_source.dart` 定义通用 DTO 与 `MusicFeedSource`，`music_feed_registry.dart` 登记内置音源与创建；`shared/music_feed_pool.dart` 统一候选池 10 分钟缓存、轮转游标、排除 id 过滤，`shared/music_feed_validation.dart` 统一地址 / 请求头 / 错误映射；`music_feed_http*.dart` 保留条件导出的设备端匿名 JSON 网络层。每平台目录只放 endpoints / models / source；以后新增 QQ / 网易云只需新增目录、登记注册表与固定样本单测，不改播放器或其他平台。
+- **内置汽水公开推荐**：默认音源 `soda`（设置页「汽水音乐」），无需服务器、Token 或 Cookie。`SodaMusicFeedSource` 匿名请求公开热歌榜、发现页 `discover/mix` 推荐歌单及歌单详情，多源去重混合进候选池；推荐列表只返回元数据、不预取 `streamUrl`。播放时才匿名请求 `seo_track`（失败回退 Web `track_v2`）及 `url_player_info` 的 `PlayInfoList`；只选择 `PlayAuth` 为空的候选，免费歌曲播放公开完整流，会员歌曲返回 `preview: true` 并由界面标记「试听」，全部候选需 `PlayAuth` 时抛出「该歌曲需要会员，暂不支持播放完整版本」，绝不请求 App 整曲接口或调用解密。
+- **自定义授权音源**：原有 HTTPS 地址 + Token 服务保留为可选来源 `custom`；`media-settings.json` 新增 `musicFeedSource`（默认 `soda`，旧版已启用自定义配置自动迁移为 `custom`），Token 仍只存保险库 `music_feed` 键。设置页提供来源切换、内置源测试连接、自定义源配置 / 测试 / 清除；自定义源未配置完整时保留本地空态与配置入口。
+- **延迟播放与试听**：契约与客户端放宽推荐条目的 `streamUrl` 为可选，播放器打开时若地址为空或过期则调用 `resolvePlayback`；播放结果增加可选 `preview`，写入 `RemoteMusicInfo`，曲目进度 key 纳入音源 id（`remote:<sourceId>:<id>`）；试听片段在仿汽水来源标签与曲目信息平台行显示「· 试听」。`MusicRecommendationController` 通过注册表选择音源，保留分页预取、失败重试、固定顺序、不写本地历史等行为。
+- **测试与文档**：新增 `test/fixtures/music_feed/soda/` 固定 JSON 样本与 `soda_source_test.dart`、自定义源延迟取流 / preview 测试、设置来源持久化与迁移测试、设置页与仿汽水默认汽水源 widget 测试；更新 Golden（在线推荐设置页与 tab 顶栏入口，共 49 张）；同步更新 `music-recommendation.md`、契约 schema、架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；`flutter test` 共 706 个全部通过。
+
+**后果**：装上 APK 后无需任何服务器即可在仿汽水音乐 tab 上下滑汽水热歌与推荐歌单歌曲；免费歌曲播放公开完整流，会员歌曲只播放公开试听片段；客户端不承担 Cookie / 签名 / 解密风险。平台公开接口若改版或限流，会降级为可重试错误并保留本地入口；音源目录结构让后续 QQ / 网易云接入保持隔离。

@@ -6,7 +6,7 @@ class UnsupportedMusicFeedTransport implements MusicFeedTransport {
 
   @override
   Future<MusicFeedHttpResponse> send(MusicFeedHttpRequest request) =>
-      Future.error(const MusicFeedException('UNSUPPORTED', '当前平台不支持连接在线推荐音源'));
+      Future.error(const MusicFeedException('UNSUPPORTED', '当前平台不支持加载在线推荐'));
 
   @override
   Future<void> close() async {}

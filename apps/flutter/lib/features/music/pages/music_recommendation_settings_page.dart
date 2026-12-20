@@ -2,15 +2,15 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../capabilities/music_feed/music_feed_client.dart';
-import '../../../capabilities/music_feed/music_feed_types.dart';
+import '../../../capabilities/music_feed/music_feed.dart';
 import '../../../ui/ui.dart';
 import '../../settings/media_settings.dart';
 
-/// 在线推荐音源设置：配置授权接口地址与访问 Token，并可即时测试连接。
+/// 在线推荐音源设置：默认使用内置汽水公开推荐（热歌榜 + 推荐歌单），
+/// 也可切换到用户配置的自定义授权音源。
 ///
-/// 开关与地址写普通设置，Token 只写入凭据保险库（不落明文设置文件、
-/// 不打印、不回显）；未配置时仿汽水播放器不会发起任何推荐请求。
+/// 自定义源的开关与地址写普通设置，Token 只写入凭据保险库（不落明文设置文件、
+/// 不打印、不回显）。内置汽水源不需要任何配置，也不包含 VIP 整曲或解密。
 class MusicRecommendationSettingsPage extends StatefulWidget {
   const MusicRecommendationSettingsPage({
     super.key,
@@ -32,7 +32,8 @@ class _MusicRecommendationSettingsPageState
     extends State<MusicRecommendationSettingsPage> {
   final _url = TextEditingController();
   final _token = TextEditingController();
-  bool _enabled = false;
+  String _source = SodaMusicFeedSource.sourceInfo.id;
+  bool _customEnabled = false;
   bool _testing = false;
   bool _synced = false;
   String? _message;
@@ -61,7 +62,8 @@ class _MusicRecommendationSettingsPageState
     if (!_synced) {
       _synced = true;
       _url.text = settings.musicFeedUrl;
-      _enabled = settings.musicFeedEnabled;
+      _source = settings.musicFeedSource;
+      _customEnabled = settings.musicFeedEnabled;
     }
     setState(() {});
   }
@@ -74,7 +76,22 @@ class _MusicRecommendationSettingsPageState
     });
   }
 
-  String? _validateInput({required bool requireToken}) {
+  Future<void> _selectSource(String id) async {
+    if (_source == id) return;
+    setState(() {
+      _source = id;
+      _message = null;
+    });
+    try {
+      await widget.store.setMusicFeedSource(id);
+      final descriptor = MusicFeedRegistry.descriptor(id);
+      if (mounted) _show('已切换推荐来源：${descriptor.name}');
+    } catch (_) {
+      if (mounted) _show('切换失败，请稍后重试', error: true);
+    }
+  }
+
+  String? _validateCustomInput({required bool requireToken}) {
     final url = _url.text.trim();
     final urlError = validateMusicFeedBaseUrl(url);
     if (urlError != null) return urlError;
@@ -85,24 +102,24 @@ class _MusicRecommendationSettingsPageState
     return null;
   }
 
-  Future<void> _save() async {
+  Future<void> _saveCustom() async {
     if (!widget.store.vaultSupported) {
-      _show('当前平台不支持本机安全保存，无法保存在线推荐音源配置', error: true);
+      _show('当前平台不支持本机安全保存，无法保存自定义音源配置', error: true);
       return;
     }
-    final error = _validateInput(requireToken: _enabled);
+    final error = _validateCustomInput(requireToken: _customEnabled);
     if (error != null) {
       _show(error, error: true);
       return;
     }
     try {
       await widget.store.setMusicFeed(
-        enabled: _enabled,
+        enabled: _customEnabled,
         url: _url.text.trim(),
         token: _token.text,
       );
       _token.clear();
-      _show(_enabled ? '已保存在线推荐音源，回到音乐页即可上下滑推荐歌曲' : '已关闭在线推荐');
+      _show(_customEnabled ? '已保存自定义授权音源' : '已关闭自定义授权音源');
     } catch (_) {
       _show('保存失败，请稍后重试', error: true);
     }
@@ -110,29 +127,38 @@ class _MusicRecommendationSettingsPageState
 
   Future<void> _testConnection() async {
     if (_testing) return;
-    final error = _validateInput(requireToken: true);
-    if (error != null) {
-      _show(error, error: true);
-      return;
+    final isCustom = _source == CustomContractSource.sourceInfo.id;
+    if (isCustom) {
+      final error = _validateCustomInput(requireToken: true);
+      if (error != null) {
+        _show(error, error: true);
+        return;
+      }
     }
-    final url = _url.text.trim();
-    final token = _token.text.trim().isNotEmpty
-        ? _token.text.trim()
-        : widget.store.settings.musicFeedToken;
+    final settings = widget.store.settings;
+    final url = isCustom ? _url.text.trim() : '';
+    final token = isCustom
+        ? (_token.text.trim().isNotEmpty
+              ? _token.text.trim()
+              : settings.musicFeedToken)
+        : '';
     setState(() {
       _testing = true;
       _message = null;
       _messageIsError = false;
     });
-    final client = MusicFeedClient(
+    final source = MusicFeedRegistry.create(
+      _source,
       baseUrl: url,
       token: token,
       transport: widget.transport,
     );
     try {
-      final count = await client.testConnection();
+      final page = await source.fetchRecommendations(
+        const MusicFeedQuery(limit: 1),
+      );
       if (!mounted) return;
-      _show('连接成功，已返回 $count 首推荐歌曲');
+      _show('连接成功，已返回 ${page.items.length} 首推荐歌曲');
     } on MusicFeedException catch (failure) {
       if (!mounted) return;
       _show(failure.message, error: true);
@@ -140,19 +166,23 @@ class _MusicRecommendationSettingsPageState
       if (!mounted) return;
       _show('连接失败，请稍后重试', error: true);
     } finally {
-      if (widget.transport == null) unawaited(client.close());
+      unawaited(source.close());
       if (mounted) setState(() => _testing = false);
     }
   }
 
-  Future<void> _clear() async {
+  Future<void> _clearCustom() async {
     try {
       await widget.store.clearMusicFeed();
+      await widget.store.setMusicFeedSource(SodaMusicFeedSource.sourceInfo.id);
       _url.clear();
       _token.clear();
       if (mounted) {
-        setState(() => _enabled = false);
-        _show('已清除在线推荐音源配置');
+        setState(() {
+          _customEnabled = false;
+          _source = SodaMusicFeedSource.sourceInfo.id;
+        });
+        _show('已清除自定义授权音源配置');
       }
     } catch (_) {
       _show('清除失败，请稍后重试', error: true);
@@ -162,7 +192,8 @@ class _MusicRecommendationSettingsPageState
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final settings = widget.store.settings;
+    final isCustom = _source == CustomContractSource.sourceInfo.id;
+    final descriptor = MusicFeedRegistry.descriptor(_source);
     return PixelPage(
       child: PixelPageList(
         children: [
@@ -171,102 +202,129 @@ class _MusicRecommendationSettingsPageState
           ListenableBuilder(
             listenable: widget.store,
             builder: (context, _) {
-              final configured = widget.store.settings.hasMusicFeed;
+              final currentSettings = widget.store.settings;
+              final customConfigured = currentSettings.hasMusicFeed;
+              final currentSoda = _source == SodaMusicFeedSource.sourceInfo.id;
+              final currentReady = !isCustom || customConfigured;
               return PixelPanel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            configured ? '当前已启用在线推荐音源' : '当前未启用在线推荐音源',
-                            style: t.type.body,
-                          ),
-                        ),
-                      ],
+                    Text(
+                      currentReady
+                          ? '当前使用：${descriptor.name}'
+                          : '当前来源：${descriptor.name}（未配置完整）',
+                      key: const ValueKey('music-feed-current-source'),
+                      style: t.type.body,
                     ),
                     SizedBox(height: t.metrics.xs),
                     Text(
-                      '配置后，仿汽水音乐「音乐」页会从该服务获取推荐歌曲并支持上下滑切歌；未配置时不会发起请求。',
+                      currentSoda
+                          ? '默认加载热歌榜与推荐歌单；无需账号或额外配置。'
+                          : '从你配置的授权推荐服务加载歌曲与播放地址；请填写服务地址和访问 Token。',
                       style: t.type.caption,
                     ),
                     SizedBox(height: t.metrics.md),
-                    PixelCheckbox(
-                      checked: _enabled,
-                      label: '启用在线推荐',
-                      labelStyle: t.type.label,
-                      expandLabel: false,
-                      onChanged: (value) => setState(() => _enabled = value),
-                    ),
-                    SizedBox(height: t.metrics.md),
-                    Text('服务地址', style: t.type.label),
-                    SizedBox(height: t.metrics.xs),
-                    PixelTextField(
-                      key: const ValueKey('music-feed-url'),
-                      controller: _url,
-                      hint: 'https://example.com',
-                      keyboardType: TextInputType.url,
-                    ),
+                    Text('推荐来源', style: t.type.label),
                     SizedBox(height: t.metrics.sm),
-                    Text('访问 Token', style: t.type.label),
-                    SizedBox(height: t.metrics.xs),
-                    PixelTextField(
-                      key: const ValueKey('music-feed-token'),
-                      controller: _token,
-                      hint: settings.musicFeedToken.isNotEmpty
-                          ? '已保存 Token，留空保持不变'
-                          : '访问授权服务的 Token',
-                      obscure: true,
-                    ),
-                    SizedBox(height: t.metrics.xs),
-                    Text(
-                      '使用 Bearer Token 访问；推荐歌曲与播放地址由该服务提供。',
-                      style: t.type.caption,
-                    ),
+                    for (final item in MusicFeedRegistry.descriptors) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: PixelButton(
+                          key: ValueKey('music-feed-source-${item.id}'),
+                          label: item.name,
+                          primary: _source == item.id,
+                          onTap: () => unawaited(_selectSource(item.id)),
+                        ),
+                      ),
+                      if (item != MusicFeedRegistry.descriptors.last)
+                        SizedBox(height: t.metrics.xs),
+                    ],
+                    SizedBox(height: t.metrics.sm),
+                    Text(descriptor.description, style: t.type.caption),
                     SizedBox(height: t.metrics.md),
                     Wrap(
                       spacing: t.metrics.sm,
                       runSpacing: t.metrics.sm,
                       children: [
                         PixelButton(
-                          key: const ValueKey('music-feed-save'),
-                          label: '保存',
-                          primary: true,
-                          onTap: _save,
-                        ),
-                        PixelButton(
                           key: const ValueKey('music-feed-test'),
                           label: _testing ? '测试中…' : '测试连接',
                           onTap: _testing ? null : _testConnection,
                         ),
-                        PixelButton(
-                          key: const ValueKey('music-feed-clear'),
-                          label: '清除配置',
-                          onTap:
-                              configured ||
-                                  _enabled ||
-                                  widget
-                                      .store
-                                      .settings
-                                      .musicFeedUrl
-                                      .isNotEmpty ||
-                                  widget
-                                      .store
-                                      .settings
-                                      .musicFeedToken
-                                      .isNotEmpty
-                              ? _clear
-                              : null,
-                        ),
                       ],
                     ),
-                    if (!widget.store.vaultSupported) ...[
-                      SizedBox(height: t.metrics.sm),
+                    if (isCustom) ...[
+                      SizedBox(height: t.metrics.md),
+                      const PixelDivider(spacing: false),
+                      SizedBox(height: t.metrics.md),
+                      Text('自定义授权音源', style: t.type.label),
+                      SizedBox(height: t.metrics.xs),
                       Text(
-                        '当前平台不支持安全保存 Token，无法启用在线推荐。',
+                        '接口需提供推荐列表与播放地址刷新，使用 Bearer Token 访问。',
                         style: t.type.caption,
                       ),
+                      SizedBox(height: t.metrics.sm),
+                      PixelCheckbox(
+                        key: const ValueKey('music-feed-enabled'),
+                        checked: _customEnabled,
+                        label: '启用自定义授权音源',
+                        labelStyle: t.type.label,
+                        expandLabel: false,
+                        onChanged: (value) =>
+                            setState(() => _customEnabled = value),
+                      ),
+                      SizedBox(height: t.metrics.md),
+                      Text('服务地址', style: t.type.label),
+                      SizedBox(height: t.metrics.xs),
+                      PixelTextField(
+                        key: const ValueKey('music-feed-url'),
+                        controller: _url,
+                        hint: 'https://example.com',
+                        keyboardType: TextInputType.url,
+                      ),
+                      SizedBox(height: t.metrics.sm),
+                      Text('访问 Token', style: t.type.label),
+                      SizedBox(height: t.metrics.xs),
+                      PixelTextField(
+                        key: const ValueKey('music-feed-token'),
+                        controller: _token,
+                        hint: currentSettings.musicFeedToken.isNotEmpty
+                            ? '已保存 Token，留空保持不变'
+                            : '访问授权服务的 Token',
+                        obscure: true,
+                      ),
+                      SizedBox(height: t.metrics.md),
+                      Wrap(
+                        spacing: t.metrics.sm,
+                        runSpacing: t.metrics.sm,
+                        children: [
+                          PixelButton(
+                            key: const ValueKey('music-feed-save'),
+                            label: '保存',
+                            primary: true,
+                            onTap: _saveCustom,
+                          ),
+                          PixelButton(
+                            key: const ValueKey('music-feed-clear'),
+                            label: '清除配置',
+                            onTap:
+                                customConfigured ||
+                                    _customEnabled ||
+                                    currentSettings.musicFeedUrl.isNotEmpty ||
+                                    currentSettings.musicFeedToken.isNotEmpty
+                                ? _clearCustom
+                                : null,
+                          ),
+                        ],
+                      ),
+                      if (!widget.store.vaultSupported) ...[
+                        SizedBox(height: t.metrics.sm),
+                        Text(
+                          '当前平台不支持安全保存 Token，无法启用自定义音源。',
+                          style: t.type.caption,
+                        ),
+                      ],
                     ],
                     if (_message != null) ...[
                       SizedBox(height: t.metrics.sm),
@@ -285,6 +343,7 @@ class _MusicRecommendationSettingsPageState
               );
             },
           ),
+          SizedBox(height: t.metrics.xl),
         ],
       ),
     );
