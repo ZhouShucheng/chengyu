@@ -14,13 +14,21 @@ import 'music_track.dart';
 class MusicCoverProfile {
   const MusicCoverProfile({
     required this.color,
+    this.ambientColor,
     this.lightDirection = fallbackLightDirection,
   });
 
   /// 封面接近纯色 / 无法判断方向时的默认方向（从上到下亮度递增）。
   static const Offset fallbackLightDirection = Offset(0, 1);
 
+  /// 封面主色（饱和度加权的主色桶，用于保留封面的强调色 / 主色倾向）。
   final Color color;
+
+  /// 封面模糊 / 面积平均后的原始氛围色；缺失时回退 [color]。
+  final Color? ambientColor;
+
+  /// 用于仿汽水音乐播放页的原始氛围色（低分辨率平均，近似毛玻璃底色）。
+  Color get ambient => ambientColor ?? color;
 
   /// 归一化向量：x 向右为正、y 向下为正，从封面较暗区域指向较亮区域。
   final Offset lightDirection;
@@ -202,7 +210,34 @@ class MusicCoverColorCache {
     final direction = lightDirectionFromRgba(rgba, width, height);
     return MusicCoverProfile(
       color: color,
+      ambientColor: averageColorFromRgba(rgba, width, height),
       lightDirection: direction ?? MusicCoverProfile.fallbackLightDirection,
+    );
+  }
+
+  /// 整张封面按面积加权的平均色（含白色 / 浅色背景），近似强模糊后的底色。
+  static Color? averageColorFromRgba(Uint8List rgba, int width, int height) {
+    final total = width * height;
+    if (total <= 0 || rgba.length < total * 4) return null;
+    var sumR = 0.0;
+    var sumG = 0.0;
+    var sumB = 0.0;
+    var sumA = 0.0;
+    for (var i = 0; i < total; i += 1) {
+      final off = i * 4;
+      final alpha = rgba[off + 3] / 255.0;
+      if (alpha <= 0) continue;
+      sumR += rgba[off] * alpha;
+      sumG += rgba[off + 1] * alpha;
+      sumB += rgba[off + 2] * alpha;
+      sumA += alpha;
+    }
+    if (sumA <= 0) return null;
+    return Color.fromARGB(
+      255,
+      (sumR / sumA).round().clamp(0, 255),
+      (sumG / sumA).round().clamp(0, 255),
+      (sumB / sumA).round().clamp(0, 255),
     );
   }
 

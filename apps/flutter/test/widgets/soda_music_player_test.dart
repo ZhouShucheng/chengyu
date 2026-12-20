@@ -52,6 +52,7 @@ Future<void> _pump(
   WidgetTester tester,
   MusicPlayerPage page, {
   bool reduceMotion = true,
+  AppTheme theme = defaultTheme,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -60,7 +61,7 @@ Future<void> _pump(
     MotionScope(
       reduceMotion: reduceMotion,
       child: AppThemeScope(
-        theme: defaultTheme,
+        theme: theme,
         child: AppUiScope(
           slots: AppUiSlots.empty,
           child: MaterialApp(debugShowCheckedModeBanner: false, home: page),
@@ -179,6 +180,45 @@ void main() {
           .page,
       tinted.tokens.colors.page,
     );
+  });
+
+  testWidgets('日间主题下仿汽水封面取色改用深色氛围底与浅色文字，切经典恢复日间主题', (tester) async {
+    MusicCoverColorCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    const green = Color(0xFF22AA55);
+    MusicCoverColorCache.loaderOverride = (_) async => green;
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([
+      _track('第一首', '/a.m4a', cover: 'https://example.com/a.jpg'),
+    ], startIndex: 0);
+    final mode = _mode(MusicPlayerMode.soda);
+    const day = DeepseekLightTheme();
+    await _pump(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+      theme: day,
+    );
+    await tester.pumpAndSettle();
+    final feedContext = tester.element(find.byKey(const ValueKey('soda-feed')));
+    final tokens = feedContext.tokens;
+    expect(AppThemeScope.of(feedContext).kind, ThemeKind.night);
+    expect(Theme.of(feedContext).brightness, Brightness.dark);
+    expect(tokens.colors.page.computeLuminance(), inInclusiveRange(0.12, 0.17));
+    expect(tokens.colors.text.computeLuminance(), greaterThan(0.5));
+    expect(
+      contrastRatio(tokens.colors.text, tokens.colors.page),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(tokens.colors.page, isNot(day.tokens.colors.page));
+
+    await tester.tap(find.byKey(const ValueKey('soda-mode-toggle')));
+    await tester.pumpAndSettle();
+    final turntable = tester.element(
+      find.byKey(const ValueKey('music-turntable')),
+    );
+    expect(AppThemeScope.of(turntable).kind, ThemeKind.day);
+    expect(turntable.tokens.colors.page, day.tokens.colors.page);
   });
 
   testWidgets('仿汽水竖向滑动切歌，到边界回弹并遵循四态播放模式', (tester) async {
@@ -445,7 +485,6 @@ void main() {
       MusicPlayerPage(session: session, modeController: mode),
     );
     await tester.pumpAndSettle();
-    final dark = isDarkTokens(defaultTheme.tokens);
     LinearGradient gradientOf(String key) {
       final box = tester.widget<DecoratedBox>(
         find.byKey(ValueKey('soda-page-bg-$key')),
@@ -456,7 +495,6 @@ void main() {
     final first = gradientOf('file:/a.m4a');
     final expectedFirst = coverBackdropColors(
       green,
-      dark: dark,
       lightDirection: greenDirection,
     );
     expect(first.begin, expectedFirst.begin);
@@ -473,7 +511,6 @@ void main() {
     final second = gradientOf('file:/b.m4a');
     final expectedSecond = coverBackdropColors(
       purple,
-      dark: dark,
       lightDirection: purpleDirection,
     );
     expect(second.begin, expectedSecond.begin);

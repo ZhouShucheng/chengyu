@@ -31,7 +31,7 @@ class MusicCoverTheme extends StatefulWidget {
 }
 
 class _MusicCoverThemeState extends State<MusicCoverTheme> {
-  Color? _cover;
+  MusicCoverProfile? _profile;
   String? _key;
   int _seq = 0;
 
@@ -68,11 +68,11 @@ class _MusicCoverThemeState extends State<MusicCoverTheme> {
     if (track == null || (track.cover?.trim() ?? '').isEmpty) {
       _seq += 1;
       _key = null;
-      if (_cover != null) {
+      if (_profile != null) {
         if (notify) {
-          setState(() => _cover = null);
+          setState(() => _profile = null);
         } else {
-          _cover = null;
+          _profile = null;
         }
       }
       return;
@@ -82,21 +82,21 @@ class _MusicCoverThemeState extends State<MusicCoverTheme> {
     _key = key;
     final seq = ++_seq;
     if (MusicCoverColorCache.contains(track)) {
-      final cached = MusicCoverColorCache.peek(track);
-      if (_cover != cached) {
+      final cached = MusicCoverColorCache.peekProfile(track);
+      if (_profile != cached) {
         if (notify) {
-          setState(() => _cover = cached);
+          setState(() => _profile = cached);
         } else {
-          _cover = cached;
+          _profile = cached;
         }
       }
       return;
     }
     // 新曲目取色完成前沿用上一首的配色，避免先闪回主题原色。
     unawaited(
-      MusicCoverColorCache.load(track).then((color) {
+      MusicCoverColorCache.loadProfile(track).then((profile) {
         if (!mounted || seq != _seq) return;
-        setState(() => _cover = color);
+        setState(() => _profile = profile);
       }),
     );
   }
@@ -105,8 +105,10 @@ class _MusicCoverThemeState extends State<MusicCoverTheme> {
   Widget build(BuildContext context) {
     if (!widget.enabled) return widget.child;
     final base = AppThemeScope.of(context);
-    final cover = _cover;
-    final active = cover == null ? base : coverTintedTheme(base, cover);
+    final profile = _profile;
+    final active = profile == null
+        ? base
+        : coverTintedTheme(base, profile.ambient);
     return AppThemeScope(
       theme: active,
       child: AnnotatedRegion<SystemUiOverlayStyle>(

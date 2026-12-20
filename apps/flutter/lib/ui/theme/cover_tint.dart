@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import 'app_theme.dart';
@@ -9,7 +7,7 @@ import 'themes/palette_theme.dart';
 /// 封面取色派生的背景渐变（仿汽水音乐播放器整页背景）。
 ///
 /// [begin] / [end] 由封面明暗分布决定：从封面较暗区域指向较亮区域；
-/// [start] / [middle] / [finish] 只用封面主色做小幅明度变化，避免大反差。
+/// [start] / [middle] / [finish] 围绕低饱和氛围色做小幅明度变化，避免大反差。
 class CoverBackdropColors {
   const CoverBackdropColors({
     required this.begin,
@@ -26,21 +24,43 @@ class CoverBackdropColors {
   final Color finish;
 }
 
-Color _seed(Color cover, {required double lightness, double? saturation}) {
-  final hsl = HSLColor.fromColor(cover);
-  final sat = (saturation ?? math.max(hsl.saturation, 0.28)).clamp(0.0, 1.0);
-  return hsl
-      .withSaturation(sat)
-      .withLightness(lightness.clamp(0.0, 1.0))
-      .toColor();
+/// 在保持色相 / 饱和度的前提下二分求一个目标相对亮度的颜色。
+Color _withTargetLuminance(HSLColor hsl, double targetLuminance) {
+  var low = 0.0;
+  var high = 1.0;
+  var result = hsl.withLightness(0.4).toColor();
+  for (var i = 0; i < 18; i += 1) {
+    final mid = (low + high) / 2;
+    final color = hsl.withLightness(mid).toColor();
+    final luminance = color.computeLuminance();
+    if (luminance < targetLuminance) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+    result = color;
+  }
+  return result;
 }
 
-bool _isDarkTheme(ThemeKind kind) => kind == ThemeKind.night;
+/// 把原始封面平均色压成汽水式低饱和、中等偏深的氛围底色。
+///
+/// 色相来自封面整体平均色；饱和度限制在低区间；亮度按目标相对亮度求解，
+/// 保证不同色相（暖棕 / 绿 / 蓝）都能承载白色文字并保持足够对比度。
+Color coverAmbientColor(Color cover) {
+  final hsl = HSLColor.fromColor(cover);
+  final sourceLuminance = cover.computeLuminance();
+  final saturation = (hsl.saturation * 0.85 + 0.07).clamp(0.06, 0.24);
+  final targetLuminance = (0.14 + 0.018 * sourceLuminance).clamp(0.125, 0.16);
+  return _withTargetLuminance(
+    hsl.withSaturation(saturation.toDouble()),
+    targetLuminance.toDouble(),
+  );
+}
 
-/// 封面主色 + 明暗方向 + 当前主题明暗 → 整页背景三段柔和渐变。
+/// 封面氛围底色 + 明暗方向 → 整页背景三段柔和渐变。
 CoverBackdropColors coverBackdropColors(
   Color cover, {
-  required bool dark,
   Offset lightDirection = const Offset(0, 1),
 }) {
   var dir = lightDirection;
@@ -52,201 +72,65 @@ CoverBackdropColors coverBackdropColors(
   const span = 0.92;
   final begin = Alignment(-dir.dx * span, -dir.dy * span);
   final end = Alignment(dir.dx * span, dir.dy * span);
-  final hsl = HSLColor.fromColor(cover);
-  if (dark) {
-    final sat = math.max(hsl.saturation, 0.30);
-    Color tone(double lightness, double alpha) => Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: lightness,
-        saturation: sat,
-      ).withValues(alpha: alpha),
-      const Color(0xFF080B0A),
-    );
-    return CoverBackdropColors(
-      begin: begin,
-      end: end,
-      start: tone(0.235, 0.86),
-      middle: tone(0.255, 0.86),
-      finish: tone(0.275, 0.86),
-    );
-  }
-  final sat = math.max(hsl.saturation, 0.28);
-  Color tone(double lightness, double satFactor, double alpha) =>
-      Color.alphaBlend(
-        _seed(
-          cover,
-          lightness: lightness,
-          saturation: sat * satFactor,
-        ).withValues(alpha: alpha),
-        Colors.white,
-      );
+  final base = coverAmbientColor(cover);
+  final hsl = HSLColor.fromColor(base);
+  Color tone(double delta) =>
+      hsl.withLightness((hsl.lightness + delta).clamp(0.0, 1.0)).toColor();
   return CoverBackdropColors(
     begin: begin,
     end: end,
-    start: tone(0.70, 0.40, 0.44),
-    middle: tone(0.72, 0.37, 0.435),
-    finish: tone(0.74, 0.34, 0.43),
+    start: tone(-0.018),
+    middle: base,
+    finish: tone(0.018),
   );
 }
 
-/// 由封面主色重算整份色板：保留主题原有字体 / 尺寸 / 圆角 / 动效 / 图标，
-/// 只替换颜色层；明暗跟随当前主题，文字与强调色保证对比度。
+/// 由封面氛围色重算播放器局部色板：保留主题原有字体 / 尺寸 / 圆角 / 动效 / 图标，
+/// 只替换颜色层；仿汽水音乐播放器统一使用低饱和氛围底 + 浅色文字，不再跟随
+/// 外层主题的日 / 夜明暗，其它页面仍由根主题控制。
 ThemePalette coverTintedPalette(ThemePalette base, Color cover) {
-  final dark = _isDarkTheme(base.kind);
-  final hsl = HSLColor.fromColor(cover);
-  final sat = math.max(hsl.saturation, 0.28);
-  late final Color page;
-  late final Color pageDot;
-  late final Color panel;
-  late final Color panelDot;
-  late final Color sunk;
-  late final Color sunkDot;
-  late final Color frame;
-  late final Color shade;
-  late final Color field;
-  late final Color fieldDot;
-  late final Color accent;
-  late final Color accentDark;
-  late final Color textBase;
-  late final Color labelBase;
-  late final Color mutedBase;
+  final ambient = coverAmbientColor(cover);
+  final hsl = HSLColor.fromColor(ambient);
 
-  if (dark) {
-    page = Color.alphaBlend(
-      _seed(cover, lightness: 0.26, saturation: sat).withValues(alpha: 0.86),
-      const Color(0xFF0B0E0D),
-    );
-    pageDot = Color.alphaBlend(
-      _seed(cover, lightness: 0.36, saturation: sat).withValues(alpha: 0.80),
-      const Color(0xFF101413),
-    );
-    panel = Color.alphaBlend(
-      _seed(cover, lightness: 0.24, saturation: sat).withValues(alpha: 0.80),
-      const Color(0xFF101413),
-    );
-    panelDot = Color.alphaBlend(
-      _seed(cover, lightness: 0.34, saturation: sat).withValues(alpha: 0.78),
-      const Color(0xFF141817),
-    );
-    sunk = Color.alphaBlend(
-      _seed(cover, lightness: 0.18, saturation: sat).withValues(alpha: 0.82),
-      const Color(0xFF070A09),
-    );
-    sunkDot = Color.alphaBlend(
-      _seed(cover, lightness: 0.28, saturation: sat).withValues(alpha: 0.78),
-      const Color(0xFF0C100F),
-    );
-    frame = Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: 0.62,
-        saturation: math.max(sat, 0.35),
-      ).withValues(alpha: 0.55),
-      panel,
-    );
-    shade = Color.alphaBlend(
-      _seed(cover, lightness: 0.16, saturation: sat).withValues(alpha: 0.85),
-      const Color(0xFF050706),
-    );
-    field = Color.alphaBlend(
-      _seed(cover, lightness: 0.30, saturation: sat).withValues(alpha: 0.78),
-      const Color(0xFF131716),
-    );
-    fieldDot = Color.alphaBlend(
-      _seed(cover, lightness: 0.38, saturation: sat).withValues(alpha: 0.78),
-      const Color(0xFF171B1A),
-    );
-    accent = _seed(cover, lightness: 0.66, saturation: math.max(sat, 0.55));
-    accentDark = deriveAccentDark(accent);
-    textBase = _seed(cover, lightness: 0.96, saturation: 0.12);
-    labelBase = _seed(cover, lightness: 0.88, saturation: 0.20);
-    mutedBase = _seed(cover, lightness: 0.72, saturation: 0.24);
-  } else {
-    page = Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: 0.58,
-        saturation: sat * 0.62,
-      ).withValues(alpha: 0.42),
-      Colors.white,
-    );
-    pageDot = Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: 0.52,
-        saturation: sat * 0.62,
-      ).withValues(alpha: 0.48),
-      Colors.white,
-    );
-    panel = Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: 0.66,
-        saturation: sat * 0.48,
-      ).withValues(alpha: 0.34),
-      Colors.white,
-    );
-    panelDot = Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: 0.58,
-        saturation: sat * 0.52,
-      ).withValues(alpha: 0.40),
-      Colors.white,
-    );
-    sunk = Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: 0.62,
-        saturation: sat * 0.56,
-      ).withValues(alpha: 0.42),
-      Colors.white,
-    );
-    sunkDot = Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: 0.56,
-        saturation: sat * 0.56,
-      ).withValues(alpha: 0.46),
-      Colors.white,
-    );
-    frame = Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: 0.52,
-        saturation: math.max(sat * 0.7, 0.30),
-      ).withValues(alpha: 0.50),
-      Colors.white,
-    );
-    shade = _seed(cover, lightness: 0.72, saturation: sat * 0.45);
-    field = Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: 0.68,
-        saturation: sat * 0.46,
-      ).withValues(alpha: 0.34),
-      Colors.white,
-    );
-    fieldDot = Color.alphaBlend(
-      _seed(
-        cover,
-        lightness: 0.60,
-        saturation: sat * 0.50,
-      ).withValues(alpha: 0.40),
-      Colors.white,
-    );
-    accent = _seed(cover, lightness: 0.40, saturation: math.max(sat, 0.58));
-    accentDark = deriveAccentDark(accent);
-    textBase = _seed(cover, lightness: 0.14, saturation: 0.30);
-    labelBase = _seed(cover, lightness: 0.28, saturation: 0.32);
-    mutedBase = _seed(cover, lightness: 0.40, saturation: 0.30);
+  Color tone(
+    double delta, {
+    double satScale = 1.0,
+    double? saturation,
+    double? lightness,
+  }) {
+    final nextSat = (saturation ?? hsl.saturation * satScale).clamp(0.0, 1.0);
+    final nextLight = (lightness ?? hsl.lightness + delta).clamp(0.0, 1.0);
+    return hsl
+        .withSaturation(nextSat.toDouble())
+        .withLightness(nextLight.toDouble())
+        .toColor();
   }
+
+  final page = ambient;
+  final pageDot = tone(0.02);
+  final panel = tone(0.03);
+  final panelDot = tone(0.05);
+  final sunk = tone(-0.045);
+  final sunkDot = tone(-0.025);
+  final frame = tone(0.16, satScale: 1.15);
+  final shade = tone(-0.07);
+  final field = tone(0.045);
+  final fieldDot = tone(0.065);
+  final accent = _withTargetLuminance(
+    hsl.withSaturation((hsl.saturation + 0.16).clamp(0.28, 0.48)),
+    0.55,
+  );
+  final accentDark = deriveAccentDark(accent);
+  final textBase = tone(0, saturation: 0.08, lightness: 0.97);
+  final labelBase = tone(0, saturation: 0.12, lightness: 0.90);
+  final mutedBase = tone(0, saturation: 0.16, lightness: 0.76);
 
   final text = ensureContrast(textBase, page, 7);
   final label = ensureContrast(labelBase, page, 4.5);
   final muted = ensureContrast(mutedBase, page, 3.2);
   final icon = ensureContrast(labelBase, panel, 4.5);
+  final success = ensureContrast(base.success, page, 3.0);
+  final danger = ensureContrast(base.danger, page, 4.5);
   final focus = accent;
 
   return base.recolor(
@@ -260,8 +144,8 @@ ThemePalette coverTintedPalette(ThemePalette base, Color cover) {
     shade: shade,
     accent: accent,
     accentDark: accentDark,
-    success: base.success,
-    danger: base.danger,
+    success: success,
+    danger: danger,
     text: text,
     muted: muted,
     label: label,
@@ -270,16 +154,17 @@ ThemePalette coverTintedPalette(ThemePalette base, Color cover) {
     fieldDot: fieldDot,
     focus: focus,
     extraColors: const {},
+    kind: ThemeKind.night,
   );
 }
 
-/// 用封面主色派生整份主题（仅颜色层变化，id / 明暗 / 资源保持原主题）。
+/// 用封面氛围色派生播放器局部主题（颜色层统一为低饱和氛围底 + 浅色文字）。
 AppTheme coverTintedTheme(AppTheme base, Color cover) {
   if (base is! PaletteTheme) return base;
   final palette = coverTintedPalette(base.palette, cover);
   return PaletteTheme(palette, resources: base.resources);
 }
 
-/// 当前主题是否处于夜间（用于给播放器页选浅 / 深封面渐变）。
+/// 当前主题是否处于夜间（用于给非封面兜底场景选浅 / 深渐变）。
 bool isDarkTokens(ThemeTokens tokens) =>
     tokens.colors.page.computeLuminance() < 0.45;

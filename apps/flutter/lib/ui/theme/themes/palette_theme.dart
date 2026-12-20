@@ -229,6 +229,7 @@ class ThemePalette {
     required Color fieldDot,
     required Color focus,
     required Map<String, Color> extraColors,
+    ThemeKind? kind,
   }) {
     return ThemePalette(
       id: id,
@@ -258,7 +259,7 @@ class ThemePalette {
       shadow: shadow,
       dense: dense,
       fontScale: fontScale,
-      kind: kind,
+      kind: kind ?? this.kind,
       radius: radius,
       flat: flat,
       extraColors: extraColors,

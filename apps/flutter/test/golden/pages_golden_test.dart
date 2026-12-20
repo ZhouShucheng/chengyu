@@ -779,6 +779,57 @@ void main() {
     );
   });
 
+  testWidgets('音乐播放器（仿汽水 · 封面取色 · 日间氛围底）', (tester) async {
+    const dominant = Color(0xFFD9A7B0);
+    const ambient = Color(0xFFEDE8E1);
+    MusicCoverColorCache.resetForTest();
+    MusicArtworkCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    addTearDown(MusicArtworkCache.resetForTest);
+    MusicCoverColorCache.profileLoaderOverride = (_) async =>
+        const MusicCoverProfile(
+          color: dominant,
+          ambientColor: ambient,
+          lightDirection: Offset(-1, -1),
+        );
+    MusicArtworkCache.loaderOverride = (_) async => base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGNwWZWGFTEMLQkALjdVAUX2xHMAAAAASUVORK5CYII=',
+    );
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    await session.playQueue([
+      const MusicTrack(
+        title: '须尽欢 (DJKK版)',
+        location: DownloadLocation.file('/tmp/须尽欢.m4a'),
+        artist: '浅影阿',
+        source: '本地音乐',
+        fileName: '须尽欢_音频.m4a',
+        duration: Duration(minutes: 3, seconds: 39),
+        cover: 'embedded:content://art/1',
+      ),
+    ], startIndex: 0);
+    engine.opened['/tmp/须尽欢.m4a']!.setPosition(const Duration(seconds: 13));
+    addTearDown(session.dispose);
+    final mode = sodaMode();
+    await renderPage(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+      theme: const DeepseekLightTheme(),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MusicPlayerPage),
+      matchesGoldenFile('goldens/soda_music_player_tint_day.png'),
+    );
+  });
+
   testWidgets('仿汽水音乐 tab（封面取色与播放键覆盖）', (tester) async {
     const green = Color(0xFF44AA66);
     MusicCoverColorCache.resetForTest();

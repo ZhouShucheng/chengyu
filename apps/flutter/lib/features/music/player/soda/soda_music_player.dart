@@ -619,12 +619,10 @@ class _SodaPageBackdropState extends State<_SodaPageBackdrop> {
     final t = context.tokens;
     final palette = MusicPlayerPalette.fromSoda(t.soda);
     final profile = _profile;
-    final dark = isDarkTokens(t);
     final backdrop = profile == null
         ? null
         : coverBackdropColors(
-            profile.color,
-            dark: dark,
+            profile.ambient,
             lightDirection: profile.lightDirection,
           );
     final start = backdrop?.start ?? palette.backgroundTop;

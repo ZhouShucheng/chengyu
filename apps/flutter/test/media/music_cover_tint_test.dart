@@ -163,7 +163,46 @@ void main() {
     expect(MusicCoverColorCache.analyzeRgba(empty, 4, 4), isNull);
   });
 
-  test('封面取色主题保留明暗与排版参数，整份颜色层跟随封面变化', () {
+  test('封面氛围色取面积平均而非最鲜艳主色，并压成低饱和中等偏深底色', () {
+    // 3 个米白像素 + 1 个高饱和粉色像素：平均色应偏米白暖灰，而不是纯粉。
+    final rgba = Uint8List.fromList([
+      245,
+      235,
+      225,
+      255,
+      245,
+      235,
+      225,
+      255,
+      245,
+      235,
+      225,
+      255,
+      230,
+      100,
+      140,
+      255,
+    ]);
+    final average = MusicCoverColorCache.averageColorFromRgba(rgba, 2, 2);
+    expect(average, const Color.fromARGB(255, 241, 201, 204));
+    final profile = MusicCoverColorCache.analyzeRgba(rgba, 2, 2);
+    expect(profile, isNotNull);
+    expect(profile!.ambientColor, average);
+    expect(profile.ambient, average);
+    expect(profile.color, isNot(profile.ambient));
+
+    final ambient = coverAmbientColor(profile.ambient);
+    final hsl = HSLColor.fromColor(ambient);
+    expect(hsl.saturation, lessThanOrEqualTo(0.24));
+    expect(ambient.computeLuminance(), inInclusiveRange(0.12, 0.17));
+    expect(contrastRatio(Colors.white, ambient), greaterThanOrEqualTo(4.5));
+    expect(
+      coverAmbientColor(const Color(0xFFF0EAE2)).computeLuminance(),
+      inInclusiveRange(0.12, 0.17),
+    );
+  });
+
+  test('封面取色主题保留排版参数，统一派生低饱和深底浅字色板', () {
     const light = DeepseekLightTheme();
     const dark = DeepseekDarkTheme();
     const green = Color(0xFF22AA55);
@@ -173,8 +212,9 @@ void main() {
     final purpleLight = coverTintedTheme(light, purple);
 
     expect(tintedLight.id, light.id);
-    expect(tintedLight.kind, light.kind);
     expect(tintedLight.name, light.name);
+    expect(tintedLight.kind, ThemeKind.night);
+    expect(tintedDark.kind, ThemeKind.night);
     expect(tintedLight.tokens.type.family, light.tokens.type.family);
     expect(
       tintedLight.tokens.type.body.fontSize,
@@ -188,8 +228,10 @@ void main() {
     final lt = tintedLight.tokens;
     final dt = tintedDark.tokens;
     expect(lt.colors.page, isNot(light.tokens.colors.page));
-    expect(lt.colors.page.computeLuminance(), greaterThan(0.55));
-    expect(dt.colors.page.computeLuminance(), lessThan(0.25));
+    expect(lt.colors.page.computeLuminance(), inInclusiveRange(0.12, 0.17));
+    expect(dt.colors.page, lt.colors.page);
+    expect(lt.colors.text.computeLuminance(), greaterThan(0.5));
+    expect(lt.soda.foreground.computeLuminance(), greaterThan(0.5));
     expect(
       contrastRatio(lt.colors.text, lt.colors.page),
       greaterThanOrEqualTo(4.5),
@@ -202,62 +244,45 @@ void main() {
       contrastRatio(lt.colors.label, lt.colors.page),
       greaterThanOrEqualTo(4.5),
     );
-    // 整 app 变色：普通色板、经典音乐 token、soda token 与背景图案都跟随封面。
+    expect(
+      contrastRatio(lt.soda.playForeground, lt.soda.played),
+      greaterThanOrEqualTo(4.5),
+    );
+    // 局部色板、模式 token 与背景图案都跟随封面氛围色。
     expect(lt.soda.backgroundTop, isNot(light.tokens.soda.backgroundTop));
     expect(lt.music.backgroundTop, isNot(light.tokens.music.backgroundTop));
     expect(lt.patterns.page.base, lt.colors.page);
     expect(lt.patterns.page.dot, lt.colors.pageDot);
     expect(lt.colors.page, isNot(purpleLight.tokens.colors.page));
 
-    // 暗端在右下、亮端在左上 → 渐变从右下指向左上。
+    // 暗端在右下、亮端在左上 → 渐变从右下指向左上，统一柔和氛围渐变。
     const diagonal = Offset(-1, -1);
-    final greenBackdrop = coverBackdropColors(
-      green,
-      dark: false,
-      lightDirection: diagonal,
-    );
-    expect(greenBackdrop.begin.x, closeTo(0.6505, 0.001));
-    expect(greenBackdrop.begin.y, closeTo(0.6505, 0.001));
-    expect(greenBackdrop.end.x, closeTo(-0.6505, 0.001));
-    expect(greenBackdrop.end.y, closeTo(-0.6505, 0.001));
-    expect(greenBackdrop.start, isNot(greenBackdrop.finish));
-    expect(greenBackdrop.start.computeLuminance(), greaterThan(0.5));
+    final backdrop = coverBackdropColors(green, lightDirection: diagonal);
+    expect(backdrop.begin.x, closeTo(0.6505, 0.001));
+    expect(backdrop.begin.y, closeTo(0.6505, 0.001));
+    expect(backdrop.end.x, closeTo(-0.6505, 0.001));
+    expect(backdrop.end.y, closeTo(-0.6505, 0.001));
+    expect(backdrop.start, isNot(backdrop.finish));
     expect(
-      greenBackdrop.start.computeLuminance(),
-      lessThan(greenBackdrop.middle.computeLuminance()),
+      backdrop.start.computeLuminance(),
+      lessThan(backdrop.middle.computeLuminance()),
     );
     expect(
-      greenBackdrop.middle.computeLuminance(),
-      lessThan(greenBackdrop.finish.computeLuminance()),
+      backdrop.middle.computeLuminance(),
+      lessThan(backdrop.finish.computeLuminance()),
     );
+    expect(backdrop.start.computeLuminance(), inInclusiveRange(0.10, 0.17));
     expect(
-      greenBackdrop.finish.computeLuminance() -
-          greenBackdrop.start.computeLuminance(),
+      backdrop.finish.computeLuminance() - backdrop.start.computeLuminance(),
       lessThan(0.04),
     );
-
-    final darkBackdrop = coverBackdropColors(
-      green,
-      dark: true,
-      lightDirection: diagonal,
-    );
-    expect(darkBackdrop.start.computeLuminance(), lessThan(0.2));
     expect(
-      darkBackdrop.start.computeLuminance(),
-      lessThan(darkBackdrop.middle.computeLuminance()),
-    );
-    expect(
-      darkBackdrop.middle.computeLuminance(),
-      lessThan(darkBackdrop.finish.computeLuminance()),
-    );
-    expect(
-      darkBackdrop.finish.computeLuminance() -
-          darkBackdrop.start.computeLuminance(),
-      lessThan(0.04),
+      contrastRatio(Colors.white, backdrop.finish),
+      greaterThanOrEqualTo(4.5),
     );
 
     // 封面接近纯色时使用默认纵向方向（上暗下亮）。
-    final fallback = coverBackdropColors(green, dark: true);
+    final fallback = coverBackdropColors(green);
     expect(fallback.begin.x, 0);
     expect(fallback.begin.y, closeTo(-0.92, 0.001));
     expect(fallback.end.y, closeTo(0.92, 0.001));
