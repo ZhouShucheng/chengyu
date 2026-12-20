@@ -106,7 +106,6 @@ void main() {
     for (final key in [
       'music-playmode',
       'music-prev',
-      'music-play',
       'music-next',
       'music-queue',
     ]) {
@@ -116,8 +115,18 @@ void main() {
           matching: find.byType(PixelIcon),
         ),
       );
-      expect(icon.size, tokens.metrics.buttonHeight + tokens.metrics.md);
+      expect(
+        icon.size,
+        tokens.metrics.icon + tokens.metrics.md + tokens.metrics.sm,
+      );
     }
+    final playIcon = tester.widget<PixelIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('music-play')),
+        matching: find.byType(PixelIcon),
+      ),
+    );
+    expect(playIcon.size, tokens.metrics.buttonHeight + tokens.metrics.md);
     for (final key in [
       'music-playmode',
       'music-prev',

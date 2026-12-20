@@ -484,7 +484,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     };
     final hasError = session.error != null;
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
+      padding: EdgeInsets.symmetric(horizontal: t.metrics.md),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -1156,7 +1156,7 @@ class _MusicTransportButton extends StatelessWidget {
           child: Center(
             child: PixelIcon(
               icon,
-              size: t.metrics.buttonHeight + t.metrics.md,
+              size: t.metrics.icon + t.metrics.md + t.metrics.sm,
               color: active ? m.played : m.foreground,
             ),
           ),
