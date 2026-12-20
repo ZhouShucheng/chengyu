@@ -17,8 +17,11 @@ import '../features/media/task.dart';
 import '../features/media/task_runner.dart';
 import '../features/media/task_sink.dart';
 import '../features/music/mini_music_player.dart';
+import '../features/music/music_library_controller.dart';
+import '../features/music/music_library_store.dart';
 import '../features/music/music_navigation.dart';
 import '../features/music/music_progress_store.dart';
+import '../features/music/music_recent_store.dart';
 import '../features/music/music_session.dart';
 import '../features/music/music_session_store.dart';
 import '../features/player/video_progress_store.dart';
@@ -51,6 +54,7 @@ class AppShell extends StatefulWidget {
     this.videoProgressStore,
     this.mediaTasks,
     this.musicSession,
+    this.musicLibrary,
   });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
@@ -77,6 +81,7 @@ class AppShell extends StatefulWidget {
   /// 下载任务存储与全局音乐会话；生产环境由根节点注入，独立渲染时自建。
   final MediaTaskStore? mediaTasks;
   final MusicPlaybackSession? musicSession;
+  final MusicLibraryController? musicLibrary;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -99,6 +104,8 @@ class _AppShellState extends State<AppShell>
   late final bool _ownsMediaTasks;
   late final MusicPlaybackSession _musicSession;
   late final bool _ownsMusicSession;
+  late final MusicLibraryController _musicLibrary;
+  late final bool _ownsMusicLibrary;
   late final ValueNotifier<bool> _hasMusicTrack;
   late final MediaSettingsStore _settings;
   late final BookmarkStore _bookmarks;
@@ -143,10 +150,16 @@ class _AppShellState extends State<AppShell>
         engine: _playback,
         progressStore: JsonMusicProgressStore(files: _files),
         sessionStore: JsonMusicSessionStore(files: _files),
+        recentStore: JsonMusicRecentStore(files: _files),
       );
       _musicSession = session;
       unawaited(session.init());
     }
+    _ownsMusicLibrary = widget.musicLibrary == null;
+    _musicLibrary =
+        widget.musicLibrary ??
+        MusicLibraryController(store: JsonMusicLibraryStore(files: _files));
+    if (_ownsMusicLibrary) unawaited(_musicLibrary.load());
     _hasMusicTrack = ValueNotifier<bool>(_musicSession.hasTrack);
     _musicSession.addListener(_onMusicSessionChanged);
     _ownsTheme = widget.theme == null;
@@ -187,6 +200,7 @@ class _AppShellState extends State<AppShell>
       progressStore: _videoProgressStore,
       tasks: _mediaTasks,
       musicSession: _musicSession,
+      musicLibrary: _musicLibrary,
       onVideoPlaybackStarted: () => unawaited(_musicSession.pause()),
     );
     _homeLayout = HomeLayoutStore(
@@ -260,6 +274,7 @@ class _AppShellState extends State<AppShell>
     _hasMusicTrack.dispose();
     if (_ownsMediaTasks) _mediaTasks.dispose();
     if (_ownsMusicSession) _musicSession.dispose();
+    if (_ownsMusicLibrary) _musicLibrary.dispose();
     _bookmarks.dispose();
     _account.dispose();
     if (_ownsMotionPresets) _motionPresets.dispose();

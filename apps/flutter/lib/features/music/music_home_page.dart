@@ -1,0 +1,563 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../capabilities/playback/playback.dart';
+import '../../capabilities/player_system/player_system.dart';
+import '../../ui/ui.dart';
+import '../media/task.dart';
+import '../media/tasks_page.dart';
+import '../player/video_progress_store.dart';
+import 'downloaded_music_page.dart';
+import 'local_music_page.dart';
+import 'music_library_controller.dart';
+import 'music_search_page.dart';
+import 'music_session.dart';
+import 'music_sources.dart';
+import 'music_track.dart';
+import 'recent_music_page.dart';
+
+/// 首页「音乐」模块：仿 MusicFree 的音乐首页。
+///
+/// 顶部搜索栏、最近播放、四个磁贴（本地音乐 / 下载管理 / 榜单 / 推荐歌单）、
+/// 「我的 / 收藏」标签与已下载音乐入口；没有在线音源的功能显示占位提示。
+class MusicHomePage extends StatefulWidget {
+  const MusicHomePage({
+    super.key,
+    required this.tasks,
+    required this.session,
+    required this.library,
+    this.playback,
+    this.playerSystem,
+    this.progressStore,
+    this.onVideoPlaybackStarted,
+  });
+
+  final MediaTaskStore tasks;
+  final MusicPlaybackSession session;
+  final MusicLibraryController library;
+  final PlaybackEngine? playback;
+  final PlayerSystem? playerSystem;
+  final VideoProgressStore? progressStore;
+  final VoidCallback? onVideoPlaybackStarted;
+
+  @override
+  State<MusicHomePage> createState() => _MusicHomePageState();
+}
+
+class _MusicHomePageState extends State<MusicHomePage> {
+  int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.tasks.loadAllHistory());
+  }
+
+  @override
+  void didUpdateWidget(covariant MusicHomePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tasks != widget.tasks) {
+      unawaited(widget.tasks.loadAllHistory());
+    }
+  }
+
+  void _placeholder() {
+    showPixelToast(context, '暂未支持');
+  }
+
+  void _openSearch() {
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => MusicSearchPage(
+          tasks: widget.tasks,
+          session: widget.session,
+          library: widget.library,
+        ),
+      ),
+    );
+  }
+
+  void _openRecent() {
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => RecentMusicPage(session: widget.session),
+      ),
+    );
+  }
+
+  void _openLocal() {
+    if (!widget.library.supported) {
+      _placeholder();
+      return;
+    }
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) =>
+            LocalMusicPage(controller: widget.library, session: widget.session),
+      ),
+    );
+  }
+
+  void _openDownloads() {
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => TasksPage(
+          store: widget.tasks,
+          playback: widget.playback,
+          playerSystem: widget.playerSystem,
+          progressStore: widget.progressStore,
+          musicSession: widget.session,
+          onVideoPlaybackStarted: widget.onVideoPlaybackStarted,
+        ),
+      ),
+    );
+  }
+
+  void _openDownloadedMusic() {
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) =>
+            DownloadedMusicPage(tasks: widget.tasks, session: widget.session),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.tasks, widget.session]),
+      builder: (context, _) {
+        final tracks = downloadedMusicTracks(widget.tasks);
+        final recent = widget.session.recentTracks;
+        final latest = recent.isEmpty ? null : recent.first.displayTitle;
+        MusicTrack? coverTrack;
+        for (final track in tracks) {
+          if ((track.cover ?? '').trim().isNotEmpty) {
+            coverTrack = track;
+            break;
+          }
+        }
+        return ListView(
+          padding: t.metrics.pagePadding.copyWith(top: t.metrics.sm),
+          children: [
+            _SearchBar(
+              key: const ValueKey('music-home-search'),
+              onTap: _openSearch,
+            ),
+            SizedBox(height: t.metrics.sm),
+            _RecentCard(
+              key: const ValueKey('music-home-recent'),
+              subtitle: latest ?? '还没有播放记录',
+              onTap: _openRecent,
+            ),
+            SizedBox(height: t.metrics.md),
+            Row(
+              children: [
+                Expanded(
+                  child: _HomeTile(
+                    key: const ValueKey('music-tile-local'),
+                    icon: t.icons.folder,
+                    label: '本地音乐',
+                    onTap: _openLocal,
+                  ),
+                ),
+                SizedBox(width: t.metrics.md),
+                Expanded(
+                  child: _HomeTile(
+                    key: const ValueKey('music-tile-downloads'),
+                    icon: t.icons.download,
+                    label: '下载管理',
+                    onTap: _openDownloads,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: t.metrics.md),
+            Row(
+              children: [
+                Expanded(
+                  child: _HomeTile(
+                    key: const ValueKey('music-tile-charts'),
+                    icon: t.icons.trophy,
+                    label: '榜单',
+                    onTap: _placeholder,
+                  ),
+                ),
+                SizedBox(width: t.metrics.md),
+                Expanded(
+                  child: _HomeTile(
+                    key: const ValueKey('music-tile-playlists'),
+                    icon: t.icons.flame,
+                    label: '推荐歌单',
+                    onTap: _placeholder,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: t.metrics.lg),
+            Row(
+              children: [
+                _HomeTab(
+                  key: const ValueKey('music-tab-mine'),
+                  label: '我的',
+                  selected: _tab == 0,
+                  onTap: () => setState(() => _tab = 0),
+                ),
+                SizedBox(width: t.metrics.lg),
+                _HomeTab(
+                  key: const ValueKey('music-tab-favorites'),
+                  label: '收藏',
+                  selected: _tab == 1,
+                  onTap: () => setState(() => _tab = 1),
+                ),
+                const Spacer(),
+                PixelIconButton(
+                  key: const ValueKey('music-home-add'),
+                  icon: t.icons.add,
+                  label: '新建歌单',
+                  flat: true,
+                  onTap: _placeholder,
+                ),
+                SizedBox(width: t.metrics.xs),
+                PixelIconButton(
+                  key: const ValueKey('music-home-menu'),
+                  icon: t.icons.more,
+                  label: '更多操作',
+                  flat: true,
+                  onTap: _placeholder,
+                ),
+              ],
+            ),
+            SizedBox(height: t.metrics.sm),
+            if (_tab == 0)
+              _DownloadedPlaylistRow(
+                key: const ValueKey('music-playlist-downloaded'),
+                count: tracks.length,
+                cover: coverTrack?.cover,
+                coverHeaders: coverTrack?.coverHeaders ?? const {},
+                onTap: _openDownloadedMusic,
+              )
+            else
+              PixelEmptyState(
+                key: const ValueKey('music-favorites-empty'),
+                icon: t.icons.favorite,
+                message: '收藏暂未支持',
+              ),
+            SizedBox(height: t.metrics.xl),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _MusicHomeCard extends StatelessWidget {
+  const _MusicHomeCard({
+    required this.child,
+    required this.onTap,
+    this.padding,
+  });
+
+  final Widget child;
+  final VoidCallback onTap;
+  final EdgeInsets? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final m = t.music;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: padding ?? EdgeInsets.all(t.metrics.md),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: m.sheet,
+          borderRadius: t.metrics.panelRadius,
+          border: Border.all(color: m.outline, width: t.metrics.border / 2),
+          boxShadow: [
+            if (!t.metrics.flat && t.metrics.shadow > 0)
+              BoxShadow(
+                color: m.shadow,
+                offset: Offset(t.metrics.shadow, t.metrics.shadow),
+              ),
+          ],
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _IconTile extends StatelessWidget {
+  const _IconTile({required this.icon});
+
+  final ThemeIcon icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final m = t.music;
+    return Container(
+      width: t.metrics.buttonHeight,
+      height: t.metrics.buttonHeight,
+      decoration: BoxDecoration(
+        color: m.accentSoft,
+        borderRadius: t.metrics.buttonRadius,
+      ),
+      alignment: Alignment.center,
+      child: PixelIcon(icon, size: t.metrics.icon, color: m.played),
+    );
+  }
+}
+
+class _SearchBar extends StatelessWidget {
+  const _SearchBar({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final m = t.music;
+    return Semantics(
+      button: true,
+      label: '搜索音乐',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: t.metrics.fieldHeight,
+          padding: EdgeInsets.symmetric(horizontal: t.metrics.md),
+          decoration: BoxDecoration(
+            color: m.surfaceAlt,
+            borderRadius: t.metrics.fieldRadius,
+            border: Border.all(color: m.outline, width: t.metrics.border / 2),
+          ),
+          child: Row(
+            children: [
+              PixelIcon(
+                t.icons.search,
+                size: t.metrics.iconSmall + t.metrics.xs,
+                color: m.muted,
+              ),
+              SizedBox(width: t.metrics.sm),
+              Text('搜索音乐', style: t.type.body.copyWith(color: m.muted)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentCard extends StatelessWidget {
+  const _RecentCard({super.key, required this.subtitle, required this.onTap});
+
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final m = t.music;
+    return _MusicHomeCard(
+      onTap: onTap,
+      child: Row(
+        children: [
+          _IconTile(icon: t.icons.history),
+          SizedBox(width: t.metrics.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '最近播放',
+                  style: t.type.label.copyWith(color: m.foreground),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                SizedBox(height: t.metrics.xs / 2),
+                Text(
+                  subtitle,
+                  style: t.type.caption.copyWith(color: m.muted),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: t.metrics.sm),
+          PixelIcon(
+            t.icons.chevronRight,
+            size: t.metrics.iconSmall + t.metrics.xs,
+            color: m.muted,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeTile extends StatelessWidget {
+  const _HomeTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final ThemeIcon icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final m = t.music;
+    return _MusicHomeCard(
+      onTap: onTap,
+      padding: EdgeInsets.all(t.metrics.sm),
+      child: Row(
+        children: [
+          _IconTile(icon: icon),
+          SizedBox(width: t.metrics.sm),
+          Expanded(
+            child: Text(
+              label,
+              style: t.type.label.copyWith(color: m.foreground),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeTab extends StatelessWidget {
+  const _HomeTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final m = t.music;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: t.metrics.xs),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: t.type.label.copyWith(
+                  color: selected ? m.played : m.muted,
+                ),
+              ),
+              SizedBox(height: t.metrics.xs),
+              AnimatedContainer(
+                duration: t.motion.fast,
+                curve: t.motion.standard,
+                width: selected ? t.metrics.homeTabIndicatorWidth : 0,
+                height: t.metrics.homeTabIndicatorHeight,
+                decoration: BoxDecoration(
+                  color: selected ? m.played : Colors.transparent,
+                  borderRadius: t.metrics.badgeRadius,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DownloadedPlaylistRow extends StatelessWidget {
+  const _DownloadedPlaylistRow({
+    super.key,
+    required this.count,
+    required this.cover,
+    required this.coverHeaders,
+    required this.onTap,
+  });
+
+  final int count;
+  final String? cover;
+  final Map<String, String> coverHeaders;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final m = t.music;
+    final url = (cover ?? '').trim();
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
+        child: Row(
+          children: [
+            PixelThumb(
+              url: url.isEmpty ? null : url,
+              headers: coverHeaders,
+              size: t.metrics.historyThumb,
+              cacheWidth:
+                  (t.metrics.historyThumb *
+                          MediaQuery.devicePixelRatioOf(context))
+                      .round(),
+              placeholder: t.icons.music,
+              broken: t.icons.music,
+            ),
+            SizedBox(width: t.metrics.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '已下载音乐',
+                    style: t.type.label.copyWith(color: m.foreground),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  SizedBox(height: t.metrics.xs / 2),
+                  Text(
+                    '$count 首',
+                    style: t.type.caption.copyWith(color: m.muted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

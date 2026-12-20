@@ -4,7 +4,7 @@ import 'package:chengyu_app/app/app_shell.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/features/media/task.dart';
-import 'package:chengyu_app/features/music/downloaded_music_page.dart';
+import 'package:chengyu_app/features/music/music_home_page.dart';
 import 'package:chengyu_app/features/music/music_progress_store.dart';
 import 'package:chengyu_app/features/music/music_session.dart';
 import 'package:chengyu_app/features/music/music_session_store.dart';
@@ -46,7 +46,7 @@ Future<void> _pumpShell(
 }
 
 void main() {
-  testWidgets('支持播放的平台显示音乐模块与磁贴，点击模块进入下载音频列表', (tester) async {
+  testWidgets('支持播放的平台显示音乐模块与磁贴，点击模块进入音乐首页', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = MusicPlaybackSession(
       engine: engine,
@@ -67,7 +67,9 @@ void main() {
     // 首页默认磁贴顺序：解析 / 音乐 / 记账 / 笔记（本地视频不支持时隐藏）。
     await tester.tap(find.byKey(const ValueKey('home-tile-music')));
     await tester.pumpAndSettle();
-    expect(find.byType(DownloadedMusicPage), findsOneWidget);
+    expect(find.byType(MusicHomePage), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-home-search')), findsOneWidget);
+    expect(find.text('最近播放'), findsOneWidget);
   });
 
   testWidgets('不支持本地播放的平台隐藏音乐模块与磁贴', (tester) async {

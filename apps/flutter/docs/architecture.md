@@ -37,14 +37,16 @@ export 'merge_stub.dart'
 
 公共音乐播放器在 `features/music/`，不复用视频页面、不依赖下载任务或曲库模型：
 
-- `music_track.dart` / `music_session.dart`：通用 `MusicTrack`（标题、位置、作者、来源、文件名、时长、封面与 headers）与 `MusicPlaybackSession`（应用内全局会话：队列、当前曲、循环 / 随机、倍速、续播、持久化、音频焦点、生命周期、错误与提示）。会话通过 `PlaybackEngine.openAudio` 逐曲打开，播完自动下一首；有进度时续播并提示「已从 mm:ss 继续」，剩余不足 5 秒或播完从头并清除该曲进度；随机保留当前曲并打乱其余、关闭恢复原队列；自动连播遇到缺失曲目跳过并轻提示，主动打开缺失曲目显示错误与重试。
+- `music_track.dart` / `music_session.dart`：通用 `MusicTrack`（标题、位置、作者、来源、文件名、时长、封面与 headers、可选共享进度用 `filePath`）与 `MusicPlaybackSession`（应用内全局会话：队列、当前曲、循环 / 随机、倍速、续播、最近播放记录、持久化、音频焦点、生命周期、错误与提示）。会话通过 `PlaybackEngine.openAudio` 逐曲打开，播完自动下一首；有进度时续播并提示「已从 mm:ss 继续」，剩余不足 5 秒或播完从头并清除该曲进度；随机保留当前曲并打乱其余、关闭恢复原队列；自动连播遇到缺失曲目跳过并轻提示，主动打开缺失曲目显示错误与重试。成功开始播放的曲目写入最近播放（同一文件按 `progressKey` 去重前置，最多 100 首，本机 `music-recent.json` 持久化，支持清空）。
 - `music_player_page.dart` / `music_turntable.dart`：竖屏锁定的全屏播放页，`PixelMediaStage` 传主题音乐背景兜底色，页面视觉全部走 `ThemeTokens.music`（`AppMusicPlayerTokens`，按当前主题日间 / 夜间派生，`music*` 额外键可被主题包覆盖，不读取封面动态取色）。布局参考 QQ 音乐：柔和主题渐变背景；顶栏收起 / 正在播放与来源；中心唱机卡片内是黑胶唱片与固定唱臂，唱片中心嵌封面 / 主题占位，播放时缓慢旋转、暂停停住、减少动画时静止；下方 `heading` 曲名、作者与来源 / 时长信息行；操作行是六个等宽无底框图标入口（收藏 / 已下载 / 评论 / 高音质 / 音效 / 更多），前五项暂无真实功能，常态 muted 占位、点击显示「暂未支持」轻提示，只有「更多」打开面板；其下是带发光滑块的进度条与左右时间；传输行贴底，从左到右是四态播放模式单按钮（顺序 → 列表循环 → 单曲循环 → 随机，会话层映射为 `shuffle` + `repeatMode`）、上一首、大号实心强调色播放暂停键（错误态为描边重试键）、下一首、队列；音乐页使用 rounded 图标变体（`playRounded` / `pauseRounded` / `skipPreviousRounded` / `skipNextRounded` / `repeatRounded` / `repeatOneRounded` / `shuffleRounded` / `queueMusicRounded`），侧键触控区 `actionButtonHeight`、侧键图标 `icon + md + sm`、播放图标 `buttonHeight + md`、播放圆盘 `buttonHeight * 2`，传输行左右内边距 `md`；轻提示改为不占布局高度的浮层，显示续播、自动跳过与占位提示（没有歌词或 VIP 横幅）。面板含完整队列（当前高亮、待播拖动 / 下一首播放 / 移除、点选跳转）与「更多」（6 档播放速度、曲目信息、关闭播放），背景与文字同样跟随主题浅 / 深；左上收起、下滑收起、Android 返回都保持播放。V1 不做歌词入口与视频式半屏手势。
 - `mini_music_player.dart` / `music_overlay_host.dart`：迷你播放条是跟随主题浅 / 深色的圆角卡片，显示封面、标题、提示 / 作者、播放暂停、下一首与底部细进度条，高度随主题字号与控件尺寸自适应；根路由由 `AppShell` 放在底部导航上方，`MusicOverlayHost` 通过 `AppRouteTracker` 为被推入的普通页面提供底部浮层并让出安全区，在全屏舞台（`MediaStageScope` 控制）与弹窗 / 底部动作表时隐藏；点击展开全屏播放器，只有全屏页「更多 → 关闭播放」会清空会话并移除迷你条。
-- `downloaded_music_page.dart`：首页「音乐」模块，汇总下载历史中已完成的音频成品；元数据取历史快照（标题 / 作者 / 平台 / 时长 / 封面 + headers），旧记录回退文件名与「未知作者」，封面失败 / 缺失用主题化音符占位；点击曲目把当前可见列表作为队列播放并留在列表，行尾「⋮」提供下一首播放；`PlaybackEngine.supported == false` 时隐藏模块与磁贴。
-- 数据：`<support>/music-progress.json` 保存逐曲进度，`<support>/music-session.json` 保存会话快照（队列 / 当前索引 / 位置 / 循环 / 随机 / 倍速 / 随机前原队列）；冷启动恢复为暂停态不自动出声。根节点 `main.dart` 创建全局会话并注入 `AppShell` 与根级 `MusicOverlayHost`；`AppShell` 把共享 `MediaTaskStore` 与音乐会话传给解析页和音乐页，并在本地视频库 / 下载任务启动视频时通过 `onPlaybackStarted` 暂停音乐且退出视频后不自动恢复。
+- `music_home_page.dart`：首页「音乐」模块，仿 MusicFree 首页。顶部胶囊搜索栏进入 `music_search_page.dart`（已下载 + 本地音乐按文件去重合并搜索，优先已下载）；最近播放卡片显示最近一首曲名并进入 `recent_music_page.dart`（倒序列表、点击以列表为队列、下一首播放、二次确认清空）；2×2 磁贴为本地音乐（进入 `local_music_page.dart`，不支持平台提示「暂未支持」）、下载管理（进入现有 `TasksPage`）、榜单 / 推荐歌单（占位轻提示）；「我的 / 收藏」标签中「我的」展示真实自动入口「已下载音乐」（封面取最新有封面的下载音频，点击进入 `downloaded_music_page.dart`），「收藏」为占位空态，`+` / `⋮` 为占位。页面视觉走 `ThemeTokens.music`（含 `accentSoft` 浅底），跟随主题日 / 夜间。音乐首页不重复绘制侧边栏汉堡，保留 AppShell 顶部模块标签；`PlaybackEngine.supported == false` 时隐藏模块与磁贴。
+- `local_music_page.dart` / `music_library_controller.dart`：本地音乐页支持来源切换「全部音乐 / 指定文件夹」、搜索、排序（名称 / 作者 / 时长 / 最近修改）、刷新、文件夹管理、「播放全部」与当前曲目高亮。`capabilities/music_library/` 在 Android 通过 `chengyu/music_library` 通道读取 MediaStore 全部音频（**不过滤**，`READ_MEDIA_AUDIO` / 10–12 `READ_EXTERNAL_STORAGE`）或 SAF 目录树递归扫描常见音频格式（可取任意目录，持久只读授权，移除只释放授权），并按需读取内嵌封面；其他平台为不支持占位。扫描结果按文件身份（规范路径 / URI）去重并缓存，模式、文件夹授权与缓存保存在 `music-library.json`；本地音乐曲目通过 `MusicTrack.filePath` 与已下载音频共享续播进度、最近播放与搜索去重，内嵌封面以 `embedded:<uri>` 交给 `MusicArtwork` 异步加载与内存缓存。
+- `downloaded_music_page.dart`：二级页「已下载音乐」，汇总下载历史中已完成的音频成品；元数据取历史快照（标题 / 作者 / 平台 / 时长 / 封面 + headers），旧记录回退文件名与「未知作者」，封面失败 / 缺失用主题化音符占位；点击曲目把当前可见列表作为队列播放并留在列表，行尾「⋮」提供下一首播放。
+- 数据：`<support>/music-progress.json` 保存逐曲进度，`<support>/music-session.json` 保存会话快照（队列 / 当前索引 / 位置 / 循环 / 随机 / 倍速 / 随机前原队列），`<support>/music-recent.json` 保存最近播放，`<support>/music-library.json` 保存本地音乐模式 / 文件夹 / 扫描缓存；冷启动恢复为暂停态不自动出声。根节点 `main.dart` 创建全局会话并注入 `AppShell` 与根级 `MusicOverlayHost`；`AppShell` 创建共享 `MusicLibraryController`（或测试注入）并把 `MediaTaskStore`、音乐会话与本地音乐控制器传给解析页和音乐页，在本地视频库 / 下载任务启动视频时通过 `onPlaybackStarted` 暂停音乐且退出视频后不自动恢复。
 - 入口与查看器：下载历史点「音频」按钮（或默认音频的卡片）把该任务全部音频替换为队列、从第一首自动播放并打开全屏播放页；`MediaViewerPage` 只处理图片（音频 / 视频项仅提示使用对应播放器）。`MediaTaskStore.loadAllHistory()` 供音乐页加载完整历史分页。
 
-Android Kotlin 侧不新增通道：音频焦点由 `audio_session` 插件承担，方向锁定 / 沉浸式与视频一致走 `SystemChrome`。
+Android Kotlin 侧新增 `MusicLibraryChannel`（`chengyu/music_library`：权限 / MediaStore 全量音频 / SAF 文件夹扫描 / 文件夹选择与释放 / 内嵌封面）；音频焦点由 `audio_session` 插件承担，方向锁定 / 沉浸式与视频一致走 `SystemChrome`。
 
 Android 原生层按职责拆分，`MainActivity` 只保留生命周期、FlutterEngine、通道注册与 Activity / 权限回调转发：
 
@@ -226,6 +228,8 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   video-progress.json      # 公共视频播放器续播位置（来源 key → positionMs / durationMs）
   music-progress.json      # 公共音乐播放器逐曲续播位置（来源 key → positionMs / durationMs）
   music-session.json       # 公共音乐播放器会话快照（队列 / 当前索引 / 位置 / 循环 / 随机 / 倍速 / 随机前原队列）
+  music-recent.json        # 最近播放记录（最新在前，最多 100 首）
+  music-library.json       # 本地音乐来源模式 / 已授权文件夹 / 扫描缓存
   media-settings.json      # 默认画质上限、文件名模板、第三方地址、下载目录
   account.json             # 服务地址、邮箱、rev、同步时间（不含 Token / Cookie）
   bookmarks.json           # 书签树 { version: 1, sort, root }

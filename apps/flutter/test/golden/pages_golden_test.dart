@@ -29,14 +29,21 @@ import 'package:chengyu_app/features/media/media_result_skeleton.dart';
 import 'package:chengyu_app/features/media/parse_session.dart';
 import 'package:chengyu_app/features/media/task.dart';
 import 'package:chengyu_app/features/media/tasks_page.dart';
+import 'package:chengyu_app/capabilities/music_library/music_library.dart';
 import 'package:chengyu_app/features/music/downloaded_music_page.dart';
+import 'package:chengyu_app/features/music/local_music_page.dart';
 import 'package:chengyu_app/features/music/mini_music_player.dart';
+import 'package:chengyu_app/features/music/music_home_page.dart';
+import 'package:chengyu_app/features/music/music_library_controller.dart';
+import 'package:chengyu_app/features/music/music_library_store.dart';
 import 'package:chengyu_app/features/music/music_player_page.dart';
 import 'package:chengyu_app/features/music/music_progress_store.dart';
+import 'package:chengyu_app/features/music/music_recent_store.dart';
 import 'package:chengyu_app/features/music/music_session.dart';
 import 'package:chengyu_app/features/music/music_session_store.dart';
 import 'package:chengyu_app/features/music/music_track.dart';
 
+import '../support/fake_music_library.dart';
 import '../support/fake_music_playback.dart';
 
 /// 音乐播放器 golden 允许 0.1% 像素差异：黑胶唱片、唱臂与渐变光晕由
@@ -684,12 +691,14 @@ void main() {
     );
   });
 
-  testWidgets('下载音频列表', (tester) async {
+  Future<({MediaTaskStore store, MusicPlaybackSession session})>
+  downloadedMusicFixture() async {
     final engine = FakeMusicPlaybackEngine();
     final session = MusicPlaybackSession(
       engine: engine,
       progressStore: MemoryMusicProgressStore(),
       sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
       audioFocus: const NoopAudioFocusService(),
     );
     final store = MediaTaskStore(
@@ -734,16 +743,164 @@ void main() {
         ],
       ),
     ]);
+    return (store: store, session: session);
+  }
+
+  Future<
+    ({
+      MediaTaskStore store,
+      MusicPlaybackSession session,
+      MusicLibraryController library,
+    })
+  >
+  musicHomeFixture() async {
+    final fixture = await downloadedMusicFixture();
+    await fixture.session.playQueue([
+      const MusicTrack(
+        title: '示例音频作品',
+        location: DownloadLocation.file('/tmp/示例音频作品_音频.m4a'),
+        artist: '示例作者',
+        source: '抖音',
+      ),
+    ], startIndex: 0);
+    final library = MusicLibraryController(
+      library: FakeMusicLibrary(permission: MusicLibraryPermission.granted),
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(library.dispose);
+    await library.load();
+    return (store: fixture.store, session: fixture.session, library: library);
+  }
+
+  testWidgets('下载音频列表', (tester) async {
+    final fixture = await downloadedMusicFixture();
     await renderPage(
       tester,
-      Scaffold(
-        body: DownloadedMusicPage(tasks: store, session: session),
-      ),
+      DownloadedMusicPage(tasks: fixture.store, session: fixture.session),
     );
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(DownloadedMusicPage),
       matchesGoldenFile('goldens/music_library.png'),
+    );
+  });
+
+  testWidgets('音乐首页', (tester) async {
+    final fixture = await musicHomeFixture();
+    await renderPage(
+      tester,
+      PixelPage(
+        child: MusicHomePage(
+          tasks: fixture.store,
+          session: fixture.session,
+          library: fixture.library,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(PixelPage),
+      matchesGoldenFile('goldens/music_home.png'),
+    );
+  });
+
+  testWidgets('音乐首页（浅色）', (tester) async {
+    final fixture = await musicHomeFixture();
+    await renderPage(
+      tester,
+      PixelPage(
+        child: MusicHomePage(
+          tasks: fixture.store,
+          session: fixture.session,
+          library: fixture.library,
+        ),
+      ),
+      theme: const DeepseekLightTheme(),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(PixelPage),
+      matchesGoldenFile('goldens/music_home_light.png'),
+    );
+  });
+
+  testWidgets('音乐首页（夜间）', (tester) async {
+    final fixture = await musicHomeFixture();
+    await renderPage(
+      tester,
+      PixelPage(
+        child: MusicHomePage(
+          tasks: fixture.store,
+          session: fixture.session,
+          library: fixture.library,
+        ),
+      ),
+      theme: const DeepseekDarkTheme(),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(PixelPage),
+      matchesGoldenFile('goldens/music_home_dark.png'),
+    );
+  });
+
+  testWidgets('本地音乐', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+      allItems: [
+        LocalMusicItem(
+          id: '1',
+          uri: 'content://media/external/audio/media/1',
+          title: '晴天',
+          artist: '周杰伦',
+          duration: const Duration(minutes: 4, seconds: 29),
+          modifiedAt: DateTime(2026, 12, 19, 10),
+          folder: 'Music/周杰伦',
+          filePath: '/storage/emulated/0/Music/周杰伦/晴天.mp3',
+        ),
+        LocalMusicItem(
+          id: '2',
+          uri: 'content://media/external/audio/media/2',
+          title: '夜曲',
+          artist: '周杰伦',
+          duration: const Duration(minutes: 3, seconds: 46),
+          modifiedAt: DateTime(2026, 12, 18, 10),
+          folder: 'Music/周杰伦',
+          filePath: '/storage/emulated/0/Music/周杰伦/夜曲.mp3',
+        ),
+        LocalMusicItem(
+          id: '3',
+          uri: 'content://media/external/audio/media/3',
+          title: '稻香',
+          duration: const Duration(minutes: 3, seconds: 43),
+          modifiedAt: DateTime(2026, 12, 17, 10),
+          folder: 'Download',
+          filePath: '/storage/emulated/0/Download/稻香.mp3',
+        ),
+      ],
+    );
+    final controller = MusicLibraryController(
+      library: library,
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(controller.dispose);
+    await renderPage(
+      tester,
+      LocalMusicPage(controller: controller, session: session),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(LocalMusicPage),
+      matchesGoldenFile('goldens/local_music.png'),
     );
   });
 

@@ -13,6 +13,8 @@ void main() {
     expect(light.music.backgroundBottom.computeLuminance(), greaterThan(0.8));
     expect(light.music.foreground.computeLuminance(), lessThan(0.2));
     expect(light.music.played, light.colors.accent);
+    expect(light.music.accentSoft, isNot(light.music.played));
+    expect(light.music.accentSoft, isNot(light.colors.page));
     expect(light.music.sheet, deepseekLightPalette.panel);
 
     expect(dark.music.backgroundTop, isNot(dark.music.backgroundBottom));
@@ -42,6 +44,7 @@ void main() {
     final json = pixelDarkPalette.toJson();
     final colors = json['colors'] as Map<String, dynamic>;
     colors['musicPlayed'] = '#FF3366';
+    colors['musicAccentSoft'] = '#33FF3366';
     colors['musicPlayForeground'] = '#FFFFFF';
     colors['musicPlayGlow'] = '#33FF3366';
     colors['musicDisc'] = '#112233';
@@ -52,6 +55,7 @@ void main() {
     final tokens = buildTokens(parsed!);
     final defaults = buildTokens(pixelDarkPalette);
     expect(tokens.music.played, const Color(0xFFFF3366));
+    expect(tokens.music.accentSoft, const Color(0x33FF3366));
     expect(tokens.music.playForeground, const Color(0xFFFFFFFF));
     expect(tokens.music.playGlow, const Color(0x33FF3366));
     expect(tokens.music.disc, const Color(0xFF112233));
@@ -71,6 +75,7 @@ void main() {
     expect(tokens.music.backgroundTop, defaults.music.backgroundTop);
     expect(tokens.music.disc, defaults.music.disc);
     expect(tokens.music.played, defaults.music.played);
+    expect(tokens.music.accentSoft, defaults.music.accentSoft);
     expect(tokens.music.playForeground, defaults.music.playForeground);
     expect(tokens.music.playGlow, defaults.music.playGlow);
   });

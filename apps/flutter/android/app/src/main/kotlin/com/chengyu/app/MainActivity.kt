@@ -5,6 +5,7 @@ import android.os.Bundle
 import com.chengyu.app.channels.AppChannel
 import com.chengyu.app.channels.FfmpegChannel
 import com.chengyu.app.channels.FilesChannel
+import com.chengyu.app.channels.MusicLibraryChannel
 import com.chengyu.app.channels.NotifyChannel
 import com.chengyu.app.channels.PlayerSystemChannel
 import com.chengyu.app.channels.VaultChannel
@@ -23,6 +24,7 @@ class MainActivity : FlutterActivity() {
     private var ffmpegChannel: FfmpegChannel? = null
     private var appChannel: AppChannel? = null
     private var videoLibraryChannel: VideoLibraryChannel? = null
+    private var musicLibraryChannel: MusicLibraryChannel? = null
     private var playerSystemChannel: PlayerSystemChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,6 +41,7 @@ class MainActivity : FlutterActivity() {
         ffmpegChannel = FfmpegChannel(this).also { it.register(messenger) }
         appChannel = AppChannel(this).also { it.register(messenger) }
         videoLibraryChannel = VideoLibraryChannel(this).also { it.register(messenger) }
+        musicLibraryChannel = MusicLibraryChannel(this).also { it.register(messenger) }
         playerSystemChannel = PlayerSystemChannel(this).also { it.register(messenger) }
         filesChannel?.acceptShareIntent(intent)
     }
@@ -51,6 +54,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (musicLibraryChannel?.onActivityResult(requestCode, resultCode, data) == true) return
         filesChannel?.onActivityResult(requestCode, resultCode, data)
     }
 
@@ -60,6 +64,7 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (musicLibraryChannel?.onRequestPermissionsResult(requestCode) == true) return
         if (videoLibraryChannel?.onRequestPermissionsResult(requestCode) == true) return
         filesChannel?.onRequestPermissionsResult(requestCode, grantResults)
     }
@@ -71,6 +76,7 @@ class MainActivity : FlutterActivity() {
         ffmpegChannel?.dispose()
         appChannel?.dispose()
         videoLibraryChannel?.dispose()
+        musicLibraryChannel?.dispose()
         playerSystemChannel?.dispose()
         filesChannel = null
         notifyChannel = null
@@ -78,6 +84,7 @@ class MainActivity : FlutterActivity() {
         ffmpegChannel = null
         appChannel = null
         videoLibraryChannel = null
+        musicLibraryChannel = null
         playerSystemChannel = null
         super.onDestroy()
     }

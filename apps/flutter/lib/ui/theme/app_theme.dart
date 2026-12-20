@@ -206,6 +206,7 @@ class AppMusicPlayerTokens {
     required this.muted,
     required this.track,
     required this.played,
+    required this.accentSoft,
     required this.thumb,
     required this.playForeground,
     required this.playGlow,
@@ -242,6 +243,10 @@ class AppMusicPlayerTokens {
   /// 进度条轨道 / 已播放段 / 滑块。
   final Color track;
   final Color played;
+
+  /// 音乐页强调色浅底（图标底块、当前曲目高亮等）。
+  final Color accentSoft;
+
   final Color thumb;
 
   /// 实心播放键上的图标前景色与圆盘 / 进度滑块光晕。
@@ -815,6 +820,7 @@ class _DefaultTheme implements AppTheme {
       muted: Color(0xFF8E8EA8),
       track: Color(0xFF2A2A3B),
       played: Color(0xFFFFD23F),
+      accentSoft: Color(0xFF28241A),
       thumb: Color(0xFFFFD23F),
       playForeground: Color(0xFF000000),
       playGlow: Color(0x59FFD23F),

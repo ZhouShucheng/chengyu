@@ -9,7 +9,8 @@ import '../features/home/home_module.dart';
 import '../features/home/home_overview_page.dart';
 import '../features/media/media_page.dart';
 import '../features/media/task.dart';
-import '../features/music/downloaded_music_page.dart';
+import '../features/music/music_home_page.dart';
+import '../features/music/music_library_controller.dart';
 import '../features/music/music_session.dart';
 import '../features/player/video_progress_store.dart';
 import '../features/settings/media_settings.dart';
@@ -40,6 +41,7 @@ HomeModuleCatalog buildHomeModuleCatalog({
   required VideoProgressStore progressStore,
   required MediaTaskStore tasks,
   required MusicPlaybackSession musicSession,
+  required MusicLibraryController musicLibrary,
   required VoidCallback onVideoPlaybackStarted,
 }) {
   final showLocalVideo = videoLibrary.supported;
@@ -94,8 +96,15 @@ HomeModuleCatalog buildHomeModuleCatalog({
         id: 'music',
         title: '音乐',
         icon: (tokens) => tokens.icons.music,
-        builder: (context, scope) =>
-            DownloadedMusicPage(tasks: tasks, session: musicSession),
+        builder: (context, scope) => MusicHomePage(
+          tasks: tasks,
+          session: musicSession,
+          library: musicLibrary,
+          playback: playback,
+          playerSystem: playerSystem,
+          progressStore: progressStore,
+          onVideoPlaybackStarted: onVideoPlaybackStarted,
+        ),
       ),
     HomeModule(
       id: 'ledger',

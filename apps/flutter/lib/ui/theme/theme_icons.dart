@@ -76,6 +76,7 @@ const Map<String, IconData> themeIconCatalog = {
   'delete_sweep_outlined': Icons.delete_sweep_outlined,
   'download_outlined': Icons.download_outlined,
   'downloading': Icons.downloading,
+  'emoji_events_outlined': Icons.emoji_events_outlined,
   'drag_indicator': Icons.drag_indicator,
   'drive_file_move_outline': Icons.drive_file_move_outline,
   'edit_outlined': Icons.edit_outlined,
@@ -103,6 +104,7 @@ const Map<String, IconData> themeIconCatalog = {
   'inventory_2_outlined': Icons.inventory_2_outlined,
   'light_mode_outlined': Icons.light_mode_outlined,
   'link': Icons.link,
+  'local_fire_department_outlined': Icons.local_fire_department_outlined,
   'looks_3_outlined': Icons.looks_3_outlined,
   'looks_4_outlined': Icons.looks_4_outlined,
   'looks_one_outlined': Icons.looks_one_outlined,
@@ -269,6 +271,10 @@ class AppIcons {
   ThemeIcon get error => _icon('error_outline', Icons.error_outline);
   ThemeIcon get expandMore => _icon('expand_more', Icons.expand_more);
   ThemeIcon get favorite => _icon('favorite_border', Icons.favorite_border);
+  ThemeIcon get flame => _icon(
+    'local_fire_department_outlined',
+    Icons.local_fire_department_outlined,
+  );
   ThemeIcon get extension =>
       _icon('extension_outlined', Icons.extension_outlined);
   ThemeIcon get fileDownload =>
@@ -354,6 +360,8 @@ class AppIcons {
       _icon('skip_previous_rounded', Icons.skip_previous_rounded);
   ThemeIcon get sort => _icon('sort_by_alpha', Icons.sort_by_alpha);
   ThemeIcon get speed => _icon('speed', Icons.speed);
+  ThemeIcon get trophy =>
+      _icon('emoji_events_outlined', Icons.emoji_events_outlined);
   ThemeIcon get tune => _icon('tune', Icons.tune);
   ThemeIcon get volumeOff => _icon('volume_off', Icons.volume_off);
   ThemeIcon get volumeUp => _icon('volume_up', Icons.volume_up);

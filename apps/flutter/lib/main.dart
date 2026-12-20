@@ -10,6 +10,7 @@ import 'capabilities/files/app_files.dart';
 import 'capabilities/playback/playback.dart';
 import 'features/music/music_overlay_host.dart';
 import 'features/music/music_progress_store.dart';
+import 'features/music/music_recent_store.dart';
 import 'features/music/music_session.dart';
 import 'features/music/music_session_store.dart';
 import 'features/themes/motion_preset_controller.dart';
@@ -52,6 +53,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
       engine: _playback,
       progressStore: JsonMusicProgressStore(files: _files),
       sessionStore: JsonMusicSessionStore(files: _files),
+      recentStore: JsonMusicRecentStore(files: _files),
     );
     unawaited(_musicSession.init());
     _motionPresets = MotionPresetStore(files: _files);

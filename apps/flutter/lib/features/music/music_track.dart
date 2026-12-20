@@ -50,6 +50,7 @@ class MusicTrack {
     this.duration,
     this.cover,
     this.coverHeaders = const {},
+    this.filePath,
   });
 
   final String title;
@@ -66,8 +67,16 @@ class MusicTrack {
   final String? cover;
   final Map<String, String> coverHeaders;
 
+  /// 同一文件的规范路径（例如本地音乐扫描出的文件）；
+  /// 只用于让不同来源共享续播进度与最近播放，不直接用于展示或播放。
+  final String? filePath;
+
   /// 播放进度 key：同一路径 / URI 在不同来源之间共享位置。
-  String get progressKey => '${location.kind.name}:${location.value}';
+  String get progressKey {
+    final path = filePath?.trim() ?? '';
+    if (path.isNotEmpty) return 'file:$path';
+    return '${location.kind.name}:${location.value}';
+  }
 
   String get displayTitle {
     final value = title.trim();
@@ -116,6 +125,7 @@ class MusicTrack {
     Duration? duration,
     String? cover,
     Map<String, String>? coverHeaders,
+    String? filePath,
   }) => MusicTrack(
     title: title ?? this.title,
     location: location ?? this.location,
@@ -125,6 +135,7 @@ class MusicTrack {
     duration: duration ?? this.duration,
     cover: cover ?? this.cover,
     coverHeaders: coverHeaders ?? this.coverHeaders,
+    filePath: filePath ?? this.filePath,
   );
 
   Map<String, dynamic> toJson() => {
@@ -136,6 +147,7 @@ class MusicTrack {
     if (duration != null) 'durationMs': duration!.inMilliseconds,
     if ((cover ?? '').isNotEmpty) 'cover': cover,
     if (coverHeaders.isNotEmpty) 'coverHeaders': coverHeaders,
+    if ((filePath ?? '').trim().isNotEmpty) 'filePath': filePath,
   };
 
   factory MusicTrack.fromJson(Map<String, dynamic> json) {
@@ -150,6 +162,7 @@ class MusicTrack {
     final durationMs = json['durationMs'];
     final cover = json['cover'];
     final rawHeaders = json['coverHeaders'];
+    final filePath = json['filePath'];
     return MusicTrack(
       title: title is String ? title : '',
       location: DownloadLocation.fromJson(rawLocation.cast<String, dynamic>()),
@@ -167,6 +180,9 @@ class MusicTrack {
                   entry.key as String: entry.value as String,
             }
           : const {},
+      filePath: filePath is String && filePath.trim().isNotEmpty
+          ? filePath
+          : null,
     );
   }
 

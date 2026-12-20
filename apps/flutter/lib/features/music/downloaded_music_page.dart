@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
-import '../media/audio_tracks.dart';
 import '../media/task.dart';
 import 'music_format.dart';
 import 'music_session.dart';
+import 'music_sources.dart';
 import 'music_track.dart';
 
-/// 首页「音乐」模块：汇总下载历史里的音频成品，点击以当前列表为队列播放。
+/// 已下载音乐：汇总下载历史里的音频成品，点击以当前列表为队列播放。
 class DownloadedMusicPage extends StatefulWidget {
   const DownloadedMusicPage({
     super.key,
@@ -39,14 +39,6 @@ class _DownloadedMusicPageState extends State<DownloadedMusicPage> {
     }
   }
 
-  List<MusicTrack> _tracks() {
-    final result = <MusicTrack>[];
-    for (final entry in widget.tasks.entries) {
-      result.addAll(musicTracksFromHistoryEntry(entry));
-    }
-    return result;
-  }
-
   Future<void> _play(List<MusicTrack> tracks, int index) async {
     await widget.session.playQueue(tracks, startIndex: index);
   }
@@ -69,37 +61,36 @@ class _DownloadedMusicPageState extends State<DownloadedMusicPage> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return ListenableBuilder(
-      listenable: widget.tasks,
-      builder: (context, _) {
-        final tracks = _tracks();
-        if (tracks.isEmpty) {
-          return ListView(
-            padding: t.metrics.pagePadding.copyWith(top: t.metrics.sm),
+    return PixelPage(
+      child: ListenableBuilder(
+        listenable: widget.tasks,
+        builder: (context, _) {
+          final tracks = downloadedMusicTracks(widget.tasks);
+          return PixelPageList(
             children: [
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: t.metrics.xl),
-                child: PixelEmptyState(
-                  icon: t.icons.music,
-                  message: '还没有下载音频。',
-                ),
-              ),
+              const PixelPageHeader(title: '已下载音乐', showBack: true),
+              SizedBox(height: t.metrics.lg),
+              if (tracks.isEmpty)
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: t.metrics.xl),
+                  child: PixelEmptyState(
+                    icon: t.icons.music,
+                    message: '还没有下载音频。',
+                  ),
+                )
+              else ...[
+                Text('共 ${tracks.length} 首音频', style: t.type.caption),
+                SizedBox(height: t.metrics.sm),
+                for (var index = 0; index < tracks.length; index += 1) ...[
+                  if (index > 0) SizedBox(height: t.metrics.sm),
+                  _buildRow(context, tracks, index, tracks[index]),
+                ],
+                SizedBox(height: t.metrics.xl),
+              ],
             ],
           );
-        }
-        return ListView(
-          padding: t.metrics.pagePadding.copyWith(top: t.metrics.sm),
-          children: [
-            Text('共 ${tracks.length} 首音频', style: t.type.caption),
-            SizedBox(height: t.metrics.sm),
-            for (var index = 0; index < tracks.length; index += 1) ...[
-              if (index > 0) SizedBox(height: t.metrics.sm),
-              _buildRow(context, tracks, index, tracks[index]),
-            ],
-            SizedBox(height: t.metrics.xl),
-          ],
-        );
-      },
+        },
+      ),
     );
   }
 

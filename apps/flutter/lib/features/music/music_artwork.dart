@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
+import 'music_artwork_loader.dart';
 import 'music_track.dart';
 
 /// 音乐播放器内的封面：网络封面 + 主题化音符占位，不参与动态取色。
@@ -41,17 +42,38 @@ class MusicArtwork extends StatelessWidget {
       ),
     );
     final cover = track.cover?.trim() ?? '';
-    final Widget child = cover.isEmpty
-        ? placeholder
-        : Image.network(
-            cover,
-            headers: track.coverHeaders,
+    final Widget child;
+    if (cover.startsWith(localArtworkPrefix)) {
+      final uri = cover.substring(localArtworkPrefix.length);
+      child = FutureBuilder(
+        future: MusicArtworkCache.load(uri),
+        builder: (context, snapshot) {
+          final bytes = snapshot.data;
+          if (snapshot.connectionState != ConnectionState.done ||
+              bytes == null) {
+            return placeholder;
+          }
+          return Image.memory(
+            bytes,
             fit: fit,
             gaplessPlayback: true,
-            loadingBuilder: (context, child, progress) =>
-                progress == null ? child : placeholder,
             errorBuilder: (_, _, _) => placeholder,
           );
+        },
+      );
+    } else if (cover.isEmpty) {
+      child = placeholder;
+    } else {
+      child = Image.network(
+        cover,
+        headers: track.coverHeaders,
+        fit: fit,
+        gaplessPlayback: true,
+        loadingBuilder: (context, child, progress) =>
+            progress == null ? child : placeholder,
+        errorBuilder: (_, _, _) => placeholder,
+      );
+    }
     final shape = circle ? BoxShape.circle : BoxShape.rectangle;
     return Container(
       width: size,

@@ -7,12 +7,14 @@ import '../../capabilities/playback/audio_focus.dart';
 import '../../capabilities/playback/playback.dart';
 import 'music_format.dart';
 import 'music_progress_store.dart';
+import 'music_recent_store.dart';
 import 'music_session_store.dart';
 import 'music_track.dart';
 
 const _resumeThreshold = Duration(seconds: 5);
 const _progressTick = Duration(seconds: 5);
 const _noticeDelay = Duration(milliseconds: 2500);
+const _maxRecentTracks = 100;
 
 class _ProgressPayload {
   const _ProgressPayload({
@@ -36,10 +38,12 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     required this.engine,
     MusicProgressStore? progressStore,
     MusicSessionStore? sessionStore,
+    MusicRecentStore? recentStore,
     AudioFocusService? audioFocus,
     Random? random,
   }) : _progress = progressStore ?? JsonMusicProgressStore(),
        _store = sessionStore ?? JsonMusicSessionStore(),
+       _recentStore = recentStore ?? MemoryMusicRecentStore(),
        _focus = audioFocus ?? createAudioFocusService(),
        _random = random ?? Random() {
     _attachLifecycle();
@@ -48,10 +52,14 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   final PlaybackEngine engine;
   final MusicProgressStore _progress;
   final MusicSessionStore _store;
+  final MusicRecentStore _recentStore;
   final AudioFocusService _focus;
   final Random _random;
 
   final List<MusicTrack> _queue = [];
+  final List<MusicTrack> _recent = [];
+  bool _recentLoaded = false;
+  Future<void>? _recentLoading;
   int _index = 0;
 
   /// 开启随机前的原队列与当前下标；关闭随机时恢复。
@@ -84,6 +92,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   // ---- 状态读取 ----
 
   List<MusicTrack> get queue => List.unmodifiable(_queue);
+
+  /// 最近成功播放过的曲目（最新在前，最多 100 首）。
+  List<MusicTrack> get recentTracks => List.unmodifiable(_recent);
 
   int get index => _index;
 
@@ -206,6 +217,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 读取上次会话快照，恢复为暂停态并停在保存的位置，不自动出声。
   Future<void> init() async {
+    if (_disposed) return;
+    await _loadRecent();
     if (_disposed || _queue.isNotEmpty) return;
     final snapshot = await _store.load();
     if (_disposed || snapshot == null || _queue.isNotEmpty) return;
@@ -368,6 +381,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       _setFailure();
       return;
     }
+    final track = currentTrack;
+    if (track != null) await _recordRecent(track);
     _resumeAfterInterruption = false;
     notifyListeners();
     _persistNow();
@@ -584,10 +599,66 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (!_disposed) notifyListeners();
   }
 
+  /// 清空最近播放记录（不影响文件与当前队列）。
+  Future<void> clearRecent() async {
+    await _loadRecent();
+    if (_disposed) return;
+    _recent.clear();
+    _enqueueRecentSave();
+    notifyListeners();
+  }
+
   /// 等待当前排队中的读写完成（测试与切换场景使用）。
   Future<void> flush() => _ioChain;
 
   // ---- 内部实现 ----
+
+  Future<void> _loadRecent() {
+    if (_recentLoaded) return Future.value();
+    final pending = _recentLoading;
+    if (pending != null) return pending;
+    final future = () async {
+      List<MusicTrack> loaded;
+      try {
+        loaded = await _recentStore.load();
+      } catch (_) {
+        loaded = const [];
+      }
+      _recent
+        ..clear()
+        ..addAll(loaded.take(_maxRecentTracks));
+      _recentLoaded = true;
+      _recentLoading = null;
+      notifyListeners();
+    }();
+    _recentLoading = future;
+    return future;
+  }
+
+  Future<void> _recordRecent(MusicTrack track) async {
+    await _loadRecent();
+    if (_disposed) return;
+    _recent.removeWhere((item) => item.progressKey == track.progressKey);
+    _recent.insert(0, track);
+    if (_recent.length > _maxRecentTracks) {
+      _recent.removeRange(_maxRecentTracks, _recent.length);
+    }
+    _enqueueRecentSave();
+    notifyListeners();
+  }
+
+  void _enqueueRecentSave() {
+    final snapshot = List<MusicTrack>.of(_recent);
+    _ioChain = _ioChain
+        .then((_) async {
+          try {
+            await _recentStore.save(snapshot);
+          } catch (_) {
+            // 忽略单次写入失败
+          }
+        })
+        .catchError((_) {});
+  }
 
   Future<void> _openCandidates(
     List<int> candidates, {
@@ -692,6 +763,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
           continue;
         }
       }
+      if (_disposed || token != _token) return;
+      if (autoPlay) await _recordRecent(track);
       if (_disposed || token != _token) return;
       if (skipped > 0 && showSkipNotice) {
         _showNotice('已跳过 $skipped 首不可播放的曲目');

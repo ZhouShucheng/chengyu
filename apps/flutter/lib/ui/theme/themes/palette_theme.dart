@@ -290,6 +290,7 @@ class ThemePalette {
         'musicMuted',
         'musicTrack',
         'musicPlayed',
+        'musicAccentSoft',
         'musicThumb',
         'musicPlayForeground',
         'musicPlayGlow',
@@ -987,6 +988,13 @@ AppMusicPlayerTokens _buildMusicTokens(
       palette.extraColors['music$key'] ?? fallback;
 
   final played = pick('Played', accent);
+  final accentSoft = pick(
+    'AccentSoft',
+    Color.alphaBlend(
+      accent.withValues(alpha: dark ? 0.18 : 0.12),
+      dark ? panel : page,
+    ),
+  );
   final playForeground = pick(
     'PlayForeground',
     played.computeLuminance() > 0.5
@@ -1013,6 +1021,7 @@ AppMusicPlayerTokens _buildMusicTokens(
     muted: pick('Muted', muted),
     track: pick('Track', track),
     played: played,
+    accentSoft: accentSoft,
     thumb: pick('Thumb', accent),
     playForeground: playForeground,
     playGlow: playGlow,
