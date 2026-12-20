@@ -477,9 +477,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     final t = context.tokens;
     final mode = session.playMode;
     final modeIcon = switch (mode) {
-      MusicPlayMode.sequential || MusicPlayMode.repeatAll => t.icons.repeat,
-      MusicPlayMode.repeatOne => t.icons.repeatOne,
-      MusicPlayMode.shuffle => t.icons.shuffle,
+      MusicPlayMode.sequential ||
+      MusicPlayMode.repeatAll => t.icons.repeatRounded,
+      MusicPlayMode.repeatOne => t.icons.repeatOneRounded,
+      MusicPlayMode.shuffle => t.icons.shuffleRounded,
     };
     final hasError = session.error != null;
     return Padding(
@@ -497,7 +498,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
           ),
           _MusicTransportButton(
             key: const ValueKey('music-prev'),
-            icon: t.icons.skipPrevious,
+            icon: t.icons.skipPreviousRounded,
             label: '上一首',
             onTap: () => unawaited(_skipPrevious()),
           ),
@@ -505,7 +506,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             key: const ValueKey('music-play'),
             icon: hasError
                 ? t.icons.refresh
-                : (session.playing ? t.icons.pause : t.icons.play),
+                : (session.playing
+                      ? t.icons.pauseRounded
+                      : t.icons.playRounded),
             label: hasError ? '重试' : (session.playing ? '暂停' : '播放'),
             error: hasError,
             onTap: hasError
@@ -514,13 +517,13 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
           ),
           _MusicTransportButton(
             key: const ValueKey('music-next'),
-            icon: t.icons.skipNext,
+            icon: t.icons.skipNextRounded,
             label: '下一首',
             onTap: () => unawaited(_skipNext()),
           ),
           _MusicTransportButton(
             key: const ValueKey('music-queue'),
-            icon: t.icons.playlist,
+            icon: t.icons.queueMusicRounded,
             label: '播放队列',
             onTap: () => _openPanel(_MusicPanel.queue),
           ),
@@ -1140,7 +1143,7 @@ class _MusicTransportButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final m = t.music;
-    final size = t.metrics.buttonHeight + t.metrics.md;
+    final size = t.metrics.actionButtonHeight;
     return Semantics(
       button: true,
       label: label,
@@ -1153,7 +1156,7 @@ class _MusicTransportButton extends StatelessWidget {
           child: Center(
             child: PixelIcon(
               icon,
-              size: t.metrics.icon + t.metrics.sm,
+              size: t.metrics.buttonHeight + t.metrics.md,
               color: active ? m.played : m.foreground,
             ),
           ),
@@ -1209,7 +1212,7 @@ class _MusicPlayButton extends StatelessWidget {
           ),
           child: PixelIcon(
             icon,
-            size: t.metrics.icon + t.metrics.icon / 2,
+            size: t.metrics.buttonHeight + t.metrics.md,
             color: error ? m.error : m.playForeground,
           ),
         ),

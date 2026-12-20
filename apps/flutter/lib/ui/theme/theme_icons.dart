@@ -42,13 +42,21 @@ const Map<String, IconData> themeIconCatalog = {
   'lock': Icons.lock,
   'lock_open': Icons.lock_open,
   'playlist_play': Icons.playlist_play,
+  'pause_rounded': Icons.pause_rounded,
+  'play_arrow_rounded': Icons.play_arrow_rounded,
+  'queue_music_rounded': Icons.queue_music_rounded,
   'repeat': Icons.repeat,
   'repeat_one': Icons.repeat_one,
+  'repeat_one_rounded': Icons.repeat_one_rounded,
+  'repeat_rounded': Icons.repeat_rounded,
   'replay_10': Icons.replay_10,
   'screen_rotation': Icons.screen_rotation,
   'shuffle': Icons.shuffle,
+  'shuffle_rounded': Icons.shuffle_rounded,
   'skip_next': Icons.skip_next,
+  'skip_next_rounded': Icons.skip_next_rounded,
   'skip_previous': Icons.skip_previous,
+  'skip_previous_rounded': Icons.skip_previous_rounded,
   'speed': Icons.speed,
   'volume_off': Icons.volume_off,
   'volume_up': Icons.volume_up,
@@ -307,11 +315,16 @@ class AppIcons {
   ThemeIcon get movie => _icon('movie_outlined', Icons.movie_outlined);
   ThemeIcon get palette => _icon('palette_outlined', Icons.palette_outlined);
   ThemeIcon get pause => _icon('pause', Icons.pause);
+  ThemeIcon get pauseRounded => _icon('pause_rounded', Icons.pause_rounded);
   ThemeIcon get person => _icon('person_outline', Icons.person_outline);
   ThemeIcon get phone => _icon('phone_outlined', Icons.phone_outlined);
   ThemeIcon get play => _icon('play_arrow', Icons.play_arrow);
+  ThemeIcon get playRounded =>
+      _icon('play_arrow_rounded', Icons.play_arrow_rounded);
   ThemeIcon get playlist => _icon('playlist_play', Icons.playlist_play);
   ThemeIcon get public => _icon('public', Icons.public);
+  ThemeIcon get queueMusicRounded =>
+      _icon('queue_music_rounded', Icons.queue_music_rounded);
   ThemeIcon get radioOn =>
       _icon('radio_button_checked', Icons.radio_button_checked);
   ThemeIcon get radioOff =>
@@ -320,6 +333,9 @@ class AppIcons {
   ThemeIcon get remove => _icon('remove', Icons.remove);
   ThemeIcon get repeat => _icon('repeat', Icons.repeat);
   ThemeIcon get repeatOne => _icon('repeat_one', Icons.repeat_one);
+  ThemeIcon get repeatOneRounded =>
+      _icon('repeat_one_rounded', Icons.repeat_one_rounded);
+  ThemeIcon get repeatRounded => _icon('repeat_rounded', Icons.repeat_rounded);
   ThemeIcon get replay10 => _icon('replay_10', Icons.replay_10);
   ThemeIcon get schedule => _icon('schedule', Icons.schedule);
   ThemeIcon get screenRotation =>
@@ -328,8 +344,14 @@ class AppIcons {
   ThemeIcon get search => _icon('search', Icons.search);
   ThemeIcon get shield => _icon('shield', Icons.shield);
   ThemeIcon get shuffle => _icon('shuffle', Icons.shuffle);
+  ThemeIcon get shuffleRounded =>
+      _icon('shuffle_rounded', Icons.shuffle_rounded);
   ThemeIcon get skipNext => _icon('skip_next', Icons.skip_next);
+  ThemeIcon get skipNextRounded =>
+      _icon('skip_next_rounded', Icons.skip_next_rounded);
   ThemeIcon get skipPrevious => _icon('skip_previous', Icons.skip_previous);
+  ThemeIcon get skipPreviousRounded =>
+      _icon('skip_previous_rounded', Icons.skip_previous_rounded);
   ThemeIcon get sort => _icon('sort_by_alpha', Icons.sort_by_alpha);
   ThemeIcon get speed => _icon('speed', Icons.speed);
   ThemeIcon get tune => _icon('tune', Icons.tune);

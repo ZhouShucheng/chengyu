@@ -1009,3 +1009,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试**：新增会话四态循环测试与占位提示测试，更新播放页模式 / 倍速测试，重出 3 张音乐播放器 golden（仍为 33 张）；同步架构、主题、能力矩阵、测试、兼容性、计划与 AGENTS 文档。
 
 **后果**：播放页下半部分与参考布局对齐，后续实现收藏 / 评论 / 音效等能力时只需替换占位回调，不需要重排布局；`MusicPlayerPage` 不再有独立倍速面板入口。
+
+## ADR-0067 音乐播放页传输行图标放大与圆角变体
+
+**背景**：ADR-0066 重排后传输行位置正确，但对照参考图，四个侧边按钮实际墨迹只有播放圆盘的 15–25%，播放三角形也偏小，且直角细线图标与参考图的圆角饱满风格不一致。
+
+**决定**：
+
+- **尺寸**：播放圆盘保持 `buttonHeight * 2`（72）；侧键触控区从 `buttonHeight + md` 放大到 `actionButtonHeight`（56）；侧键与播放 / 重试图标从 `icon + sm`（24）与 `icon + icon / 2`（27）统一放大到 `buttonHeight + md`（46），全部从 `metrics` 派生。
+- **图标风格**：音乐页改用 Material rounded 变体，通过 `AppIcons` 新增的 `playRounded` / `pauseRounded` / `skipPreviousRounded` / `skipNextRounded` / `repeatRounded` / `repeatOneRounded` / `shuffleRounded` / `queueMusicRounded` getter 暴露，并在 `themeIconCatalog` 注册对应名称供主题包替换；视频播放器继续使用原有直角图标 getter。
+- **队列图标**：由 `playlist_play` 换成参考图样式的 `queue_music_rounded`，功能与无障碍标签不变。
+- **激活态**：播放模式按钮在非「顺序播放」时继续用 `music.played` 高亮，其余图标保持 `music.foreground`，不照搬参考图的全单色。
+- **测试与文档**：播放页测试增加图标尺寸与触控区尺寸断言，重出 3 张音乐播放器 golden；同步架构与主题图标文档。
+
+**后果**：传输行图标与参考图比例接近，且仍受 `metrics` 与 `icons` 主题覆盖控制；视频播放器外观不受影响。

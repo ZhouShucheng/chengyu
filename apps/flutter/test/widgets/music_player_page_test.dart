@@ -102,6 +102,37 @@ void main() {
     for (final label in ['收藏', '已下载', '评论', '高音质', '音效', '更多']) {
       expect(find.text(label), findsOneWidget);
     }
+    final tokens = defaultTheme.tokens;
+    for (final key in [
+      'music-playmode',
+      'music-prev',
+      'music-play',
+      'music-next',
+      'music-queue',
+    ]) {
+      final icon = tester.widget<PixelIcon>(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(PixelIcon),
+        ),
+      );
+      expect(icon.size, tokens.metrics.buttonHeight + tokens.metrics.md);
+    }
+    for (final key in [
+      'music-playmode',
+      'music-prev',
+      'music-next',
+      'music-queue',
+    ]) {
+      expect(
+        tester.getSize(find.byKey(ValueKey(key))).width,
+        tokens.metrics.actionButtonHeight,
+      );
+    }
+    expect(
+      tester.getSize(find.byKey(const ValueKey('music-play'))).width,
+      tokens.metrics.buttonHeight * 2,
+    );
 
     final first = engine.opened['/a.m4a']!;
     await tester.tap(find.byKey(const ValueKey('music-play')));

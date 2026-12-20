@@ -575,7 +575,10 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - `backgroundMotion` 只在需要星点动效时写；字段与默认值见第 5 节；旧包只写它仍等价于启用 `backgroundAmbient` 的 `starfield`
 - `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标。新增默认图标名：
   `home` / `notes` / `music` / `ledger` / `drag_indicator`（以及对应目录名
-  `home_outlined` / `notes` / `music_note` / `receipt_long` / `edit_note` 等）
+  `home_outlined` / `notes` / `music_note` / `receipt_long` / `edit_note` 等）；
+  音乐播放器控制使用 rounded 变体名 `play_arrow_rounded` / `pause_rounded` /
+  `skip_previous_rounded` / `skip_next_rounded` / `repeat_rounded` /
+  `repeat_one_rounded` / `shuffle_rounded` / `queue_music_rounded`（视频播放器仍用原图标名）
 - `iconTint` 默认 `true`：按 UI 颜色着色；设为 `false` 时保留 SVG / 位图原始颜色，
   适合多色 artwork
 - 图标资源支持 PNG / WebP / JPG / SVG；SVG 只接受静态子集，拒绝脚本、外部引用、
