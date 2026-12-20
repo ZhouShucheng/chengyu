@@ -297,7 +297,7 @@ void main() {
     data.store.dispose();
   });
 
-  testWidgets('底部改为 首页 / 书签 / 工具 / 设置，解析嵌入首页模块，占位页可切换', (tester) async {
+  testWidgets('底部改为 首页 / 书签 / 音乐 / 工具 / 设置，解析嵌入首页模块，占位页可切换', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -321,7 +321,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final tabBar = tester.widget<PixelTabBar>(find.byType(PixelTabBar));
-    expect(tabBar.items.map((item) => item.label), ['首页', '书签', '工具', '设置']);
+    expect(tabBar.items.map((item) => item.label), [
+      '首页',
+      '书签',
+      '音乐',
+      '工具',
+      '设置',
+    ]);
     expect(tabBar.index, 0);
     expect(find.byKey(const ValueKey('home-tile-parse')), findsOneWidget);
 
@@ -329,11 +335,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('分享链接'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('top-tab-4')));
+    await tester.tap(find.byKey(const ValueKey('top-tab-3')));
     await tester.pumpAndSettle();
     expect(find.text('记账即将推出'), findsOneWidget);
 
-    // 侧边栏空壳 + 插槽；菜单按钮叠在侧边栏上方原位变成关闭 X。
+    // 侧边栏内置听歌模式 + 插槽；菜单按钮叠在侧边栏上方原位变成关闭 X。
     expect(tester.widget<PixelDrawer>(find.byType(PixelDrawer)).open, isFalse);
     expect(
       tester
@@ -357,6 +363,15 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(
+      find.descendant(
+        of: find.byType(PixelDrawer),
+        matching: find.text('听歌模式'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('drawer-mode-classic')), findsOneWidget);
+    expect(find.byKey(const ValueKey('drawer-mode-soda')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('open-menu')));
     await tester.pumpAndSettle();
     expect(tester.widget<PixelDrawer>(find.byType(PixelDrawer)).open, isFalse);

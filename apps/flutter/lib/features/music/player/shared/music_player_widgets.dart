@@ -1,0 +1,609 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../ui/ui.dart';
+import 'music_player_style.dart';
+
+/// 播放器舞台背景：主题渐变 + 顶部柔光，不按封面动态取色。
+class MusicPlayerBackdrop extends StatelessWidget {
+  const MusicPlayerBackdrop({super.key, required this.palette});
+
+  final MusicPlayerPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        palette.backgroundTop,
+                        palette.backgroundMiddle,
+                        palette.backgroundBottom,
+                      ],
+                      stops: const [0, 0.55, 1],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: -width * 0.28,
+                  top: -width * 0.18,
+                  child: SizedBox(
+                    width: width * 0.86,
+                    height: width * 0.86,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [palette.glow, Colors.transparent],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class MusicPlayerProgressBar extends StatelessWidget {
+  const MusicPlayerProgressBar({
+    super.key,
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+    required this.onChangeEnd,
+    required this.palette,
+  });
+
+  final double value;
+  final bool enabled;
+  final ValueChanged<double> onChanged;
+  final VoidCallback onChangeEnd;
+  final MusicPlayerPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final clamped = value.clamp(0.0, 1.0).toDouble();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        double fraction(double dx) =>
+            width <= 0 ? 0 : (dx / width).clamp(0.0, 1.0).toDouble();
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: enabled
+              ? (details) {
+                  onChanged(fraction(details.localPosition.dx));
+                  onChangeEnd();
+                }
+              : null,
+          onHorizontalDragStart: enabled
+              ? (details) => onChanged(fraction(details.localPosition.dx))
+              : null,
+          onHorizontalDragUpdate: enabled
+              ? (details) => onChanged(fraction(details.localPosition.dx))
+              : null,
+          onHorizontalDragEnd: enabled ? (_) => onChangeEnd() : null,
+          child: SizedBox(
+            height: t.metrics.buttonHeight,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  height: t.metrics.xs,
+                  decoration: BoxDecoration(
+                    color: palette.track,
+                    borderRadius: t.metrics.borderRadiusScaled(0.35),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: clamped,
+                    child: Container(
+                      height: t.metrics.xs,
+                      decoration: BoxDecoration(
+                        color: palette.played,
+                        borderRadius: t.metrics.borderRadiusScaled(0.35),
+                      ),
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment(clamped * 2 - 1, 0),
+                  child: Container(
+                    width: t.metrics.iconSmall,
+                    height: t.metrics.iconSmall,
+                    decoration: BoxDecoration(
+                      color: palette.thumb,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        if (!t.metrics.flat)
+                          BoxShadow(
+                            color: palette.playGlow,
+                            blurRadius: t.metrics.md,
+                            spreadRadius: t.metrics.xs / 2,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class MusicPlayerIconButton extends StatelessWidget {
+  const MusicPlayerIconButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    required this.color,
+  });
+
+  final ThemeIcon icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: t.metrics.buttonHeight,
+          height: t.metrics.buttonHeight,
+          child: Center(
+            child: PixelIcon(
+              icon,
+              size: t.metrics.icon + t.metrics.sm,
+              color: color,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class MusicPlayerActionButton extends StatelessWidget {
+  const MusicPlayerActionButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    required this.color,
+    this.placeholder = false,
+  });
+
+  final ThemeIcon icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color color;
+  final bool placeholder;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final shown = color;
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: t.metrics.xs),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PixelIcon(
+                icon,
+                size: t.metrics.icon + t.metrics.xs,
+                color: shown,
+              ),
+              SizedBox(height: t.metrics.xs / 2),
+              Text(
+                label,
+                style: t.type.caption.copyWith(color: shown),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class MusicPlayerTransportButton extends StatelessWidget {
+  const MusicPlayerTransportButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    required this.color,
+    required this.activeColor,
+    this.active = false,
+    this.size,
+    this.iconSize,
+  });
+
+  final ThemeIcon icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color color;
+  final Color activeColor;
+  final bool active;
+  final double? size;
+  final double? iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final side = size ?? t.metrics.actionButtonHeight;
+    final glyph = iconSize ?? t.metrics.icon + t.metrics.md + t.metrics.sm;
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: side,
+          height: side,
+          child: Center(
+            child: PixelIcon(
+              icon,
+              size: glyph,
+              color: active ? activeColor : color,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class MusicPlayerPlayButton extends StatelessWidget {
+  const MusicPlayerPlayButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.error,
+    required this.onTap,
+    required this.palette,
+  });
+
+  final ThemeIcon icon;
+  final String label;
+  final bool error;
+  final VoidCallback onTap;
+  final MusicPlayerPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final size = t.metrics.buttonHeight * 2;
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: error ? palette.surface : palette.played,
+            shape: BoxShape.circle,
+            border: error
+                ? Border.all(color: palette.error, width: t.metrics.border)
+                : null,
+            boxShadow: [
+              if (!error && !t.metrics.flat)
+                BoxShadow(
+                  color: palette.playGlow,
+                  blurRadius: t.metrics.lg,
+                  spreadRadius: t.metrics.xs / 2,
+                ),
+            ],
+          ),
+          child: PixelIcon(
+            icon,
+            size: t.metrics.buttonHeight + t.metrics.md,
+            color: error ? palette.error : palette.playForeground,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class MusicPlayerCircleButton extends StatelessWidget {
+  const MusicPlayerCircleButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onTap,
+    this.small = false,
+    required this.palette,
+  });
+
+  final ThemeIcon icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool small;
+  final MusicPlayerPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final size = small
+        ? t.metrics.buttonHeight - t.metrics.sm
+        : t.metrics.buttonHeight;
+    final button = Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: palette.surface,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: palette.outline,
+              width: t.metrics.border / 2,
+            ),
+          ),
+          child: PixelIcon(
+            icon,
+            size: small ? t.metrics.iconSmall : t.metrics.icon,
+            color: palette.foreground,
+          ),
+        ),
+      ),
+    );
+    return onTap == null
+        ? Opacity(opacity: t.metrics.disabledOpacity, child: button)
+        : button;
+  }
+}
+
+class MusicPlayerPillButton extends StatelessWidget {
+  const MusicPlayerPillButton({
+    super.key,
+    required this.label,
+    this.icon,
+    required this.onTap,
+    required this.palette,
+  });
+
+  final String label;
+  final ThemeIcon? icon;
+  final VoidCallback onTap;
+  final MusicPlayerPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: t.metrics.buttonHeight,
+        padding: EdgeInsets.symmetric(horizontal: t.metrics.md),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: t.metrics.buttonRadius,
+          border: Border.all(
+            color: palette.outline,
+            width: t.metrics.border / 2,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              PixelIcon(
+                icon!,
+                size: t.metrics.iconSmall,
+                color: palette.played,
+              ),
+              SizedBox(width: t.metrics.xs),
+            ],
+            Text(
+              label,
+              style: t.type.button.copyWith(color: palette.foreground),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class MusicPlayerOptionRow extends StatelessWidget {
+  const MusicPlayerOptionRow({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.palette,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final MusicPlayerPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: t.type.body.copyWith(
+                  color: selected ? palette.played : palette.foreground,
+                ),
+              ),
+            ),
+            if (selected)
+              PixelIcon(
+                t.icons.check,
+                size: t.metrics.icon,
+                color: palette.played,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class MusicPlayerInfoRow extends StatelessWidget {
+  const MusicPlayerInfoRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.palette,
+  });
+
+  final String label;
+  final String value;
+  final MusicPlayerPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: t.metrics.xs / 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: t.metrics.colorLabelWidth,
+            child: Text(
+              label,
+              style: t.type.caption.copyWith(color: palette.muted),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: t.type.body.copyWith(color: palette.foreground),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 底部浮层轻提示（续播、自动跳过、占位提示），不占布局高度。
+class MusicPlayerNoticeOverlay extends StatelessWidget {
+  const MusicPlayerNoticeOverlay({
+    super.key,
+    required this.notice,
+    required this.palette,
+  });
+
+  final String notice;
+  final MusicPlayerPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: SafeArea(
+          top: false,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                t.metrics.xl,
+                0,
+                t.metrics.xl,
+                t.metrics.lg + t.metrics.buttonHeight * 2 + t.metrics.sm,
+              ),
+              child: Container(
+                key: const ValueKey('music-notice'),
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width - t.metrics.xl * 2,
+                ),
+                padding: EdgeInsets.symmetric(
+                  horizontal: t.metrics.md,
+                  vertical: t.metrics.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: palette.noticeBackground,
+                  borderRadius: t.metrics.chipRadius,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PixelIcon(
+                      t.icons.info,
+                      size: t.metrics.iconSmall,
+                      color: palette.played,
+                    ),
+                    SizedBox(width: t.metrics.xs),
+                    Flexible(
+                      child: Text(
+                        notice,
+                        style: t.type.caption.copyWith(
+                          color: palette.noticeForeground,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

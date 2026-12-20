@@ -40,6 +40,7 @@ class ThemeTokens {
     required this.icons,
     required this.player,
     required this.music,
+    required this.soda,
     required this.homeShapes,
     this.backgroundMotion,
   });
@@ -52,8 +53,12 @@ class ThemeTokens {
   /// 沉浸式视频播放器浮层的专属视觉 token（始终深色）。
   final AppPlayerTokens player;
 
-  /// 公共音乐播放器专属 token：随日间 / 夜间主题派生，主题包可覆盖。
+  /// 公共音乐播放器（经典模式）专属 token：随日间 / 夜间主题派生，主题包可覆盖。
   final AppMusicPlayerTokens music;
+
+  /// 仿汽水模式播放器专属 token：与经典模式分开配色，随日间 / 夜间派生，
+  /// 主题包可用 `soda*` 额外键覆盖。
+  final AppSodaPlayerTokens soda;
 
   /// 当前主题允许首页磁贴使用的形状集合。
   final List<HomeTileShape> homeShapes;
@@ -269,6 +274,72 @@ class AppMusicPlayerTokens {
   final Color error;
 
   /// 非扁平主题里唱机卡片的硬投影。
+  final Color shadow;
+}
+
+class AppSodaPlayerTokens {
+  const AppSodaPlayerTokens({
+    required this.background,
+    required this.backgroundTop,
+    required this.backgroundMiddle,
+    required this.backgroundBottom,
+    required this.glow,
+    required this.surface,
+    required this.surfaceAlt,
+    required this.sheet,
+    required this.outline,
+    required this.foreground,
+    required this.muted,
+    required this.track,
+    required this.played,
+    required this.accentSoft,
+    required this.thumb,
+    required this.playForeground,
+    required this.playGlow,
+    required this.noticeBackground,
+    required this.noticeForeground,
+    required this.error,
+    required this.shadow,
+  });
+
+  /// 舞台兜底底色与顶部 / 中部 / 底部渐变。
+  final Color background;
+  final Color backgroundTop;
+  final Color backgroundMiddle;
+  final Color backgroundBottom;
+
+  /// 顶部装饰光晕。
+  final Color glow;
+
+  /// 药丸按钮 / 封面托底 / 面板与细分隔线。
+  final Color surface;
+  final Color surfaceAlt;
+  final Color sheet;
+  final Color outline;
+
+  final Color foreground;
+  final Color muted;
+
+  /// 进度条轨道 / 已播放段 / 滑块。
+  final Color track;
+  final Color played;
+
+  /// 强调色浅底（队列信息、占位与选中态）。
+  final Color accentSoft;
+
+  final Color thumb;
+
+  /// 实心播放键上的图标前景色与光晕。
+  final Color playForeground;
+  final Color playGlow;
+
+  /// 底部轻提示条。
+  final Color noticeBackground;
+  final Color noticeForeground;
+
+  final Color error;
+
+  /// 非扁平主题里的硬投影。
   final Color shadow;
 }
 
@@ -833,6 +904,29 @@ class _DefaultTheme implements AppTheme {
       noticeForeground: Color(0xFFB4B4CC),
       error: Color(0xFFFF5A5F),
       shadow: Color(0xFF26263C),
+    ),
+    soda: AppSodaPlayerTokens(
+      background: Color(0xFF12160F),
+      backgroundTop: Color(0xFF3A3A16),
+      backgroundMiddle: Color(0xFF1C2118),
+      backgroundBottom: Color(0xFF12160F),
+      glow: Color(0x38FFD23F),
+      surface: Color(0xFF1E241B),
+      surfaceAlt: Color(0xFF262E22),
+      sheet: Color(0xFF141A13),
+      outline: Color(0xFF47503D),
+      foreground: Color(0xFFE8EBDC),
+      muted: Color(0xFFA0A894),
+      track: Color(0xFF313A2C),
+      played: Color(0xFFFFD23F),
+      accentSoft: Color(0xFF34331F),
+      thumb: Color(0xFFFFE27A),
+      playForeground: Color(0xFF000000),
+      playGlow: Color(0x66FFD23F),
+      noticeBackground: Color(0xFF34331F),
+      noticeForeground: Color(0xFFD7DBC4),
+      error: Color(0xFFFF6B6B),
+      shadow: Color(0xFF2E3528),
     ),
     homeShapes: defaultHomeTileShapes,
   );

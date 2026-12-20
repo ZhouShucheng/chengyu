@@ -9,6 +9,7 @@ import 'app/app_shell.dart';
 import 'capabilities/files/app_files.dart';
 import 'capabilities/playback/playback.dart';
 import 'features/music/widgets/music_overlay_host.dart';
+import 'features/music/session/music_player_mode.dart';
 import 'features/music/session/music_progress_store.dart';
 import 'features/music/session/music_recent_store.dart';
 import 'features/music/session/music_session.dart';
@@ -37,6 +38,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final MotionPresetStore _motionPresets;
   late final PlaybackEngine _playback;
   late final MusicPlaybackSession _musicSession;
+  late final MusicPlayerModeController _musicPlayerMode;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final AppRouteTracker _routeTracker = AppRouteTracker();
   bool _motionReady = false;
@@ -56,6 +58,10 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
       recentStore: JsonMusicRecentStore(files: _files),
     );
     unawaited(_musicSession.init());
+    _musicPlayerMode = MusicPlayerModeController(
+      store: JsonMusicPlayerModeStore(files: _files),
+    );
+    unawaited(_musicPlayerMode.init());
     _motionPresets = MotionPresetStore(files: _files);
     _theme = ThemeController(
       files: _files,
@@ -106,6 +112,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _theme.removeListener(_syncMotionTheme);
+    _musicPlayerMode.dispose();
     _musicSession.dispose();
     _routeTracker.dispose();
     _motionPresets.dispose();
@@ -127,6 +134,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
             motionPresets: _motionPresets,
             playback: _playback,
             musicSession: _musicSession,
+            musicPlayerMode: _musicPlayerMode,
             navigatorKey: _navigatorKey,
             routeTracker: _routeTracker,
           ),
@@ -142,6 +150,7 @@ class _App extends StatelessWidget {
     required this.motionPresets,
     required this.playback,
     required this.musicSession,
+    required this.musicPlayerMode,
     required this.navigatorKey,
     required this.routeTracker,
   });
@@ -150,6 +159,7 @@ class _App extends StatelessWidget {
   final MotionPresetStore motionPresets;
   final PlaybackEngine playback;
   final MusicPlaybackSession musicSession;
+  final MusicPlayerModeController musicPlayerMode;
   final GlobalKey<NavigatorState> navigatorKey;
   final AppRouteTracker routeTracker;
 
@@ -173,11 +183,14 @@ class _App extends StatelessWidget {
           preset: motionPresets.activePreset,
           child: AnnotatedRegion<SystemUiOverlayStyle>(
             value: systemUiOverlayStyleFor(active),
-            child: MusicOverlayHost(
-              session: musicSession,
-              navigatorKey: navigatorKey,
-              routeTracker: routeTracker,
-              child: child ?? const SizedBox.shrink(),
+            child: MusicPlayerModeScope(
+              controller: musicPlayerMode,
+              child: MusicOverlayHost(
+                session: musicSession,
+                navigatorKey: navigatorKey,
+                routeTracker: routeTracker,
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
         );
@@ -187,6 +200,7 @@ class _App extends StatelessWidget {
         motionPresets: motionPresets,
         playback: playback,
         musicSession: musicSession,
+        musicPlayerMode: musicPlayerMode,
       ),
     );
   }

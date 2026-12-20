@@ -17,6 +17,9 @@ class MusicArtwork extends StatefulWidget {
     this.radius,
     this.circle = false,
     this.fit = BoxFit.cover,
+    this.background,
+    this.borderColor,
+    this.placeholderColor,
   });
 
   final MusicTrack track;
@@ -26,6 +29,11 @@ class MusicArtwork extends StatefulWidget {
   /// 唱片中心等圆形封面使用圆形裁切。
   final bool circle;
   final BoxFit fit;
+
+  /// 可选配色覆盖（仿汽水模式传 `ThemeTokens.soda`）；不传时取 `ThemeTokens.music`。
+  final Color? background;
+  final Color? borderColor;
+  final Color? placeholderColor;
 
   @override
   State<MusicArtwork> createState() => _MusicArtworkState();
@@ -91,8 +99,11 @@ class _MusicArtworkState extends State<MusicArtwork> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final corner = widget.radius ?? t.metrics.thumbRadius ?? BorderRadius.zero;
+    final background = widget.background ?? t.music.surfaceAlt;
+    final borderColor = widget.borderColor ?? t.music.outline;
+    final placeholderColor = widget.placeholderColor ?? t.music.muted;
     final placeholder = Container(
-      color: t.music.surfaceAlt,
+      color: background,
       alignment: Alignment.center,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -100,7 +111,7 @@ class _MusicArtworkState extends State<MusicArtwork> {
           return PixelIcon(
             t.icons.music,
             size: side.isFinite && side > 0 ? side * 0.4 : t.metrics.icon * 2,
-            color: t.music.muted,
+            color: placeholderColor,
           );
         },
       ),
@@ -125,10 +136,10 @@ class _MusicArtworkState extends State<MusicArtwork> {
       height: widget.size,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: t.music.surfaceAlt,
+        color: background,
         shape: shape,
         borderRadius: widget.circle ? null : corner,
-        border: Border.all(color: t.music.outline, width: t.metrics.border / 2),
+        border: Border.all(color: borderColor, width: t.metrics.border / 2),
       ),
       child: child,
     );

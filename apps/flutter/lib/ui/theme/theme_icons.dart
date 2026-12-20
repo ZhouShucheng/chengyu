@@ -52,6 +52,7 @@ const Map<String, IconData> themeIconCatalog = {
   'replay_10': Icons.replay_10,
   'screen_rotation': Icons.screen_rotation,
   'shuffle': Icons.shuffle,
+  'share': Icons.share_outlined,
   'shuffle_rounded': Icons.shuffle_rounded,
   'skip_next': Icons.skip_next,
   'skip_next_rounded': Icons.skip_next_rounded,
@@ -348,6 +349,7 @@ class AppIcons {
       _icon('screen_rotation', Icons.screen_rotation);
   ThemeIcon get sd => _icon('sd_outlined', Icons.sd_outlined);
   ThemeIcon get search => _icon('search', Icons.search);
+  ThemeIcon get share => _icon('share', Icons.share_outlined);
   ThemeIcon get shield => _icon('shield', Icons.shield);
   ThemeIcon get shuffle => _icon('shuffle', Icons.shuffle);
   ThemeIcon get shuffleRounded =>

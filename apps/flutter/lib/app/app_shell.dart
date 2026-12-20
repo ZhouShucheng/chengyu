@@ -16,14 +16,20 @@ import '../features/media/history_storage.dart';
 import '../features/media/task.dart';
 import '../features/media/task_runner.dart';
 import '../features/media/task_sink.dart';
-import '../features/music/widgets/mini_music_player.dart';
+import '../features/music/pages/downloaded_music_page.dart';
+import '../features/music/pages/local_music_page.dart';
+import '../features/music/pages/music_home_page.dart';
+import '../features/music/pages/music_search_page.dart';
+import '../features/music/player/music_navigation.dart';
+import '../features/music/player/music_player_stage.dart';
 import '../features/music/session/music_library_controller.dart';
 import '../features/music/session/music_library_store.dart';
-import '../features/music/player/music_navigation.dart';
+import '../features/music/session/music_player_mode.dart';
 import '../features/music/session/music_progress_store.dart';
 import '../features/music/session/music_recent_store.dart';
 import '../features/music/session/music_session.dart';
 import '../features/music/session/music_session_store.dart';
+import '../features/music/widgets/mini_music_player.dart';
 import '../features/player/video_progress_store.dart';
 import '../ui/ui.dart';
 import '../features/bookmarks/bookmark_import.dart';
@@ -39,7 +45,8 @@ import '../features/themes/theme_controller.dart';
 import '../features/tools/tools_page.dart';
 import 'home_modules.dart';
 
-/// 四个底部标签的外壳：首页 / 书签 / 工具 / 设置；注入主题、插槽与共享 store。
+/// 底部标签外壳：首页 / 书签 / 音乐 / 工具 / 设置（不支持本地播放时隐藏音乐）；
+/// 注入主题、插槽与共享 store。
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
@@ -55,6 +62,7 @@ class AppShell extends StatefulWidget {
     this.mediaTasks,
     this.musicSession,
     this.musicLibrary,
+    this.musicPlayerMode,
   });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
@@ -82,6 +90,7 @@ class AppShell extends StatefulWidget {
   final MediaTaskStore? mediaTasks;
   final MusicPlaybackSession? musicSession;
   final MusicLibraryController? musicLibrary;
+  final MusicPlayerModeController? musicPlayerMode;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -106,6 +115,8 @@ class _AppShellState extends State<AppShell>
   late final bool _ownsMusicSession;
   late final MusicLibraryController _musicLibrary;
   late final bool _ownsMusicLibrary;
+  late final MusicPlayerModeController _musicPlayerMode;
+  late final bool _ownsMusicPlayerMode;
   late final ValueNotifier<bool> _hasMusicTrack;
   late final MediaSettingsStore _settings;
   late final BookmarkStore _bookmarks;
@@ -130,16 +141,20 @@ class _AppShellState extends State<AppShell>
       vsync: this,
       duration: Duration.zero,
     );
-    final requested = int.tryParse(Uri.base.queryParameters['tab'] ?? '');
-    _index = requested != null && requested >= 0 && requested <= 3
-        ? requested
-        : widget.initialIndex;
     WidgetsBinding.instance.addObserver(this);
     _files = widget.files ?? createAppFiles();
     _systemNavigation = widget.systemNavigation ?? createSystemNavigation();
     _videoLibrary = widget.videoLibrary ?? createVideoLibrary();
     _playback = widget.playback ?? createPlaybackEngine();
     _playerSystem = widget.playerSystem ?? createPlayerSystem();
+    final maxTab = _playback.supported ? 4 : 3;
+    final requested = int.tryParse(Uri.base.queryParameters['tab'] ?? '');
+    _index = requested != null && requested >= 0 && requested <= maxTab
+        ? requested
+        : widget.initialIndex;
+    _ownsMusicPlayerMode = widget.musicPlayerMode == null;
+    _musicPlayerMode = widget.musicPlayerMode ?? MusicPlayerModeController();
+    _musicPlayerMode.addListener(_onMusicPlayerModeChanged);
     _videoProgressStore =
         widget.videoProgressStore ?? JsonVideoProgressStore(files: _files);
     _ownsMusicSession = widget.musicSession == null;
@@ -230,6 +245,96 @@ class _AppShellState extends State<AppShell>
     if (_hasMusicTrack.value != hasTrack) _hasMusicTrack.value = hasTrack;
   }
 
+  void _onMusicPlayerModeChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _showMusic => _playback.supported;
+
+  int get _musicTab => _showMusic ? 2 : -1;
+
+  int get _settingsTab => _showMusic ? 4 : 3;
+
+  bool get _onSodaMusicTab =>
+      _showMusic && _index == _musicTab && _musicPlayerMode.isSoda;
+
+  void _handleHomeExternalModule(String id, {String? tileId}) {
+    if (id == 'music' && _showMusic) _selectTab(_musicTab);
+  }
+
+  void _openMusicSearch() {
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => MusicSearchPage(
+          tasks: _mediaTasks,
+          session: _musicSession,
+          library: _musicLibrary,
+        ),
+      ),
+    );
+  }
+
+  void _openLocalMusic() {
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) =>
+            LocalMusicPage(controller: _musicLibrary, session: _musicSession),
+      ),
+    );
+  }
+
+  void _openDownloadedMusic() {
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => DownloadedMusicPage(tasks: _mediaTasks, session: _musicSession),
+      ),
+    );
+  }
+
+  void _openMusicLibrary() {
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => _MusicLibraryRoutePage(
+          tasks: _mediaTasks,
+          session: _musicSession,
+          library: _musicLibrary,
+          playback: _playback,
+          playerSystem: _playerSystem,
+          progressStore: _videoProgressStore,
+          onVideoPlaybackStarted: () => unawaited(_musicSession.pause()),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMusicTab() {
+    if (_musicPlayerMode.isSoda) {
+      return MusicPlayerStage(
+        session: _musicSession,
+        modeController: _musicPlayerMode,
+        embedded: true,
+        onCollapse: () {},
+        onOpenLibrary: _openMusicLibrary,
+        onOpenSearch: _openMusicSearch,
+        onOpenLocal: _openLocalMusic,
+        onOpenDownloaded: _openDownloadedMusic,
+      );
+    }
+    return MusicHomePage(
+      tasks: _mediaTasks,
+      session: _musicSession,
+      library: _musicLibrary,
+      playback: _playback,
+      playerSystem: _playerSystem,
+      progressStore: _videoProgressStore,
+      onVideoPlaybackStarted: () => unawaited(_musicSession.pause()),
+    );
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _resetExitConfirmation();
@@ -271,10 +376,12 @@ class _AppShellState extends State<AppShell>
     _homeLayout.dispose();
     _settings.dispose();
     _musicSession.removeListener(_onMusicSessionChanged);
+    _musicPlayerMode.removeListener(_onMusicPlayerModeChanged);
     _hasMusicTrack.dispose();
     if (_ownsMediaTasks) _mediaTasks.dispose();
     if (_ownsMusicSession) _musicSession.dispose();
     if (_ownsMusicLibrary) _musicLibrary.dispose();
+    if (_ownsMusicPlayerMode) _musicPlayerMode.dispose();
     _bookmarks.dispose();
     _account.dispose();
     if (_ownsMotionPresets) _motionPresets.dispose();
@@ -377,6 +484,7 @@ class _AppShellState extends State<AppShell>
     final tabs = [
       PixelTabItem(icon: t.icons.home, label: '首页'),
       PixelTabItem(icon: t.icons.bookmark, label: '书签'),
+      if (_showMusic) PixelTabItem(icon: t.icons.music, label: '音乐'),
       PixelTabItem(icon: t.icons.handyman, label: '工具'),
       PixelTabItem(icon: t.icons.tune, label: '设置'),
     ];
@@ -431,12 +539,14 @@ class _AppShellState extends State<AppShell>
                             HomeHub(
                               modules: _homeCatalog.modules,
                               layoutStore: _homeLayout,
+                              onOpenExternalModule: _handleHomeExternalModule,
                             ),
                             BookmarksPage(
                               key: _bookmarksKey,
                               store: _bookmarks,
                               files: _files,
                             ),
+                            if (_showMusic) _buildMusicTab(),
                             const ToolsPage(),
                             SettingsPage(
                               settings: _settings,
@@ -445,19 +555,30 @@ class _AppShellState extends State<AppShell>
                               homeLayout: _homeLayout,
                               files: _files,
                               motionPresets: _motionPresets,
-                              active: _index == 3,
+                              active: _index == _settingsTab,
                             ),
                           ],
                         ),
                       ),
                     ),
                     ListenableBuilder(
-                      listenable: _musicSession,
-                      builder: (context, _) => MusicMiniPlayer(
-                        session: _musicSession,
-                        onOpen: () =>
-                            unawaited(openMusicPlayer(context, _musicSession)),
-                      ),
+                      listenable: Listenable.merge([
+                        _musicSession,
+                        _musicPlayerMode,
+                      ]),
+                      builder: (context, _) {
+                        if (_onSodaMusicTab) return const SizedBox.shrink();
+                        return MusicMiniPlayer(
+                          session: _musicSession,
+                          onOpen: () => unawaited(
+                            openMusicPlayer(
+                              context,
+                              _musicSession,
+                              modeController: _musicPlayerMode,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                     PixelTabBar(
                       items: tabs,
@@ -467,7 +588,9 @@ class _AppShellState extends State<AppShell>
                   ],
                 ),
               ),
-              if (_index != 3 && _theme.quickButtonVisible)
+              if (_index != _settingsTab &&
+                  !_onSodaMusicTab &&
+                  _theme.quickButtonVisible)
                 Positioned.fill(
                   child: _QuickThemeButtonLayer(
                     theme: _theme,
@@ -479,6 +602,7 @@ class _AppShellState extends State<AppShell>
                 animation: _drawerController,
                 clip: drawerClip,
                 onClose: _closeDrawer,
+                builtIn: [_DrawerModeSection(controller: _musicPlayerMode)],
               ),
               if (_index == 0)
                 Positioned.fill(
@@ -510,6 +634,143 @@ class _AppShellState extends State<AppShell>
                     ),
                   ),
                 ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 仿汽水模式顶栏「音乐库」打开的二级页：包一层统一页面骨架，复用音乐首页。
+class _MusicLibraryRoutePage extends StatelessWidget {
+  const _MusicLibraryRoutePage({
+    required this.tasks,
+    required this.session,
+    required this.library,
+    required this.playback,
+    required this.playerSystem,
+    required this.progressStore,
+    required this.onVideoPlaybackStarted,
+  });
+
+  final MediaTaskStore tasks;
+  final MusicPlaybackSession session;
+  final MusicLibraryController library;
+  final PlaybackEngine playback;
+  final PlayerSystem playerSystem;
+  final VideoProgressStore progressStore;
+  final VoidCallback onVideoPlaybackStarted;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return PixelPage(
+      child: Column(
+        children: [
+          Padding(
+            padding: t.metrics.pagePadding.copyWith(bottom: 0),
+            child: const PixelPageHeader(title: '音乐', showBack: true),
+          ),
+          Expanded(
+            child: MusicHomePage(
+              tasks: tasks,
+              session: session,
+              library: library,
+              playback: playback,
+              playerSystem: playerSystem,
+              progressStore: progressStore,
+              onVideoPlaybackStarted: onVideoPlaybackStarted,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 侧边栏内置的「听歌模式」区块：经典模式 / 仿汽水模式两个单选项。
+class _DrawerModeSection extends StatelessWidget {
+  const _DrawerModeSection({required this.controller});
+
+  final MusicPlayerModeController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('听歌模式', style: t.type.label.copyWith(color: t.colors.muted)),
+          SizedBox(height: t.metrics.xs),
+          for (final mode in MusicPlayerMode.values) ...[
+            _DrawerModeOption(
+              mode: mode,
+              selected: controller.mode == mode,
+              onTap: () => unawaited(controller.setMode(mode)),
+            ),
+            if (mode != MusicPlayerMode.values.last)
+              SizedBox(height: t.metrics.xs),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DrawerModeOption extends StatelessWidget {
+  const _DrawerModeOption({
+    required this.mode,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final MusicPlayerMode mode;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: mode.label,
+      child: GestureDetector(
+        key: ValueKey('drawer-mode-${mode.name}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: t.metrics.md,
+            vertical: t.metrics.sm,
+          ),
+          decoration: BoxDecoration(
+            color: selected ? t.music.accentSoft : t.colors.field,
+            borderRadius: t.metrics.buttonRadius,
+            border: Border.all(
+              color: selected ? t.colors.accent : t.colors.frame,
+              width: selected ? t.metrics.border : t.metrics.border / 2,
+            ),
+          ),
+          child: Row(
+            children: [
+              PixelIcon(
+                selected ? t.icons.radioOn : t.icons.radioOff,
+                size: t.metrics.icon,
+                color: selected ? t.colors.accent : t.colors.icon,
+              ),
+              SizedBox(width: t.metrics.sm),
+              Expanded(
+                child: Text(
+                  mode.label,
+                  style: t.type.body.copyWith(
+                    color: selected ? t.colors.text : t.colors.label,
+                  ),
+                ),
+              ),
             ],
           ),
         ),

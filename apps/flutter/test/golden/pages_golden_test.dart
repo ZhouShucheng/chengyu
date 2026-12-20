@@ -37,6 +37,7 @@ import 'package:chengyu_app/features/music/pages/music_home_page.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
 import 'package:chengyu_app/features/music/player/music_player_page.dart';
+import 'package:chengyu_app/features/music/session/music_player_mode.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_recent_store.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
@@ -618,6 +619,80 @@ void main() {
     await _expectMusicGolden(
       find.byType(MusicPlayerPage),
       'goldens/music_player_dark.png',
+    );
+  });
+
+  MusicPlayerModeController sodaMode() {
+    final controller = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(),
+      initial: MusicPlayerMode.soda,
+    );
+    addTearDown(controller.dispose);
+    return controller;
+  }
+
+  testWidgets('音乐播放器（仿汽水）', (tester) async {
+    final session = await musicGoldenSession();
+    final mode = sodaMode();
+    await renderPage(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MusicPlayerPage),
+      matchesGoldenFile('goldens/soda_music_player.png'),
+    );
+  });
+
+  testWidgets('音乐播放器（仿汽水 · 浅色）', (tester) async {
+    final session = await musicGoldenSession();
+    final mode = sodaMode();
+    await renderPage(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+      theme: const DeepseekLightTheme(),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MusicPlayerPage),
+      matchesGoldenFile('goldens/soda_music_player_light.png'),
+    );
+  });
+
+  testWidgets('音乐播放器（仿汽水 · 夜间）', (tester) async {
+    final session = await musicGoldenSession();
+    final mode = sodaMode();
+    await renderPage(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+      theme: const DeepseekDarkTheme(),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MusicPlayerPage),
+      matchesGoldenFile('goldens/soda_music_player_dark.png'),
+    );
+  });
+
+  testWidgets('音乐播放器（仿汽水 · 空态）', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final mode = sodaMode();
+    await renderPage(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MusicPlayerPage),
+      matchesGoldenFile('goldens/soda_music_player_empty.png'),
     );
   });
 

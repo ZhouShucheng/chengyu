@@ -20,12 +20,16 @@ class PixelDrawer extends StatelessWidget {
     required this.animation,
     required this.clip,
     required this.onClose,
+    this.builtIn = const <Widget>[],
   });
 
   final bool open;
   final Animation<double> animation;
   final MotionClip clip;
   final VoidCallback onClose;
+
+  /// 抽屉的内置内容（排在插件插槽之前）；插件仍通过插槽追加。
+  final List<Widget> builtIn;
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +64,12 @@ class PixelDrawer extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    for (var index = 0; index < builtIn.length; index += 1) ...[
+                      if (index > 0) SizedBox(height: t.metrics.sm),
+                      builtIn[index],
+                    ],
+                    if (builtIn.isNotEmpty && body.isNotEmpty)
+                      SizedBox(height: t.metrics.sm),
                     for (var index = 0; index < body.length; index += 1) ...[
                       if (index > 0) SizedBox(height: t.metrics.sm),
                       body[index],

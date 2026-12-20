@@ -17,12 +17,17 @@ class HomeModule {
     required this.title,
     required this.icon,
     required this.builder,
+    this.showInTabs = true,
   });
 
   final String id;
   final String title;
   final HomeModuleIcon icon;
   final HomeModulePageBuilder builder;
+
+  /// 是否出现在首页顶部模块条与 PageView；false 时仅作为首页磁贴元数据保留，
+  /// 点击磁贴交给外壳跳转到对应底部 tab。
+  final bool showInTabs;
 }
 
 /// 打开首页模块；从卡片打开时带来源卡片 id，用于播放该卡片的专属打开动画。

@@ -17,10 +17,11 @@ import '../features/settings/media_settings.dart';
 import '../features/video_library/video_library_page.dart';
 import '../ui/ui.dart';
 
-/// 首页模块的组合根：顶部顺序为 笔记 / 首页 / 解析 / 本地视频 / 音乐 / 记账，
+/// 首页模块的组合根：顶部顺序为 笔记 / 首页 / 解析 / 本地视频 / 记账
+/// （音乐改由底部「音乐」tab 承载，只保留首页磁贴元数据），
 /// 首页磁贴默认顺序为 解析 / 本地视频 / 音乐 / 记账 / 笔记。
 /// 不支持系统媒体库的平台（Web / 桌面）不展示本地视频模块与磁贴；
-/// 不支持本地播放的平台同样隐藏音乐模块与磁贴。
+/// 不支持本地播放的平台同样隐藏音乐磁贴。
 class HomeModuleCatalog {
   const HomeModuleCatalog({
     required this.modules,
@@ -96,6 +97,7 @@ HomeModuleCatalog buildHomeModuleCatalog({
         id: 'music',
         title: '音乐',
         icon: (tokens) => tokens.icons.music,
+        showInTabs: false,
         builder: (context, scope) => MusicHomePage(
           tasks: tasks,
           session: musicSession,

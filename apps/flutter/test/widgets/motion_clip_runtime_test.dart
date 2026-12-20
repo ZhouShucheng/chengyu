@@ -329,7 +329,7 @@ void main() {
     final preset = clipPreset(
       assignments: const {
         'homeCardOpen': 'builtin-enter-slide',
-        'homeCardOpen.music': 'builtin-enter-pop',
+        'homeCardOpen.parse': 'builtin-enter-pop',
         'drawerToggle': 'builtin-drawer-stagger',
       },
     );
@@ -352,37 +352,10 @@ void main() {
         matching: find.byType(MotionPress),
       ),
     );
-    expect(tilePress('music').motionClip?.id, 'builtin-enter-pop#card');
-    expect(tilePress('parse').motionClip?.id, 'builtin-enter-slide#card');
+    expect(tilePress('parse').motionClip?.id, 'builtin-enter-pop#card');
+    expect(tilePress('ledger').motionClip?.id, 'builtin-enter-slide#card');
 
-    // 音乐卡片单独覆盖成「弹起缩放」：页面进入用缩放（Transform），不是上滑位移。
-    await tester.tap(find.byKey(const ValueKey('home-tile-music')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 40));
-    final musicPage = find.ancestor(
-      of: find.byKey(const ValueKey('music-home-search')),
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is MotionReplay &&
-            widget.clipOperation == MotionOperation.homeCardOpen,
-      ),
-    );
-    expect(
-      find.descendant(of: musicPage.first, matching: find.byType(Transform)),
-      findsWidgets,
-    );
-    expect(
-      find.descendant(
-        of: musicPage.first,
-        matching: find.byType(FractionalTranslation),
-      ),
-      findsNothing,
-    );
-    await tester.pumpAndSettle();
-
-    // 解析卡片没有单独覆盖，跟随默认「上滑淡入」。
-    await tester.tap(find.byKey(const ValueKey('top-tab-1')));
-    await tester.pumpAndSettle();
+    // 解析卡片单独覆盖成「弹起缩放」：页面进入用缩放（Transform），不是上滑位移。
     await tester.tap(find.byKey(const ValueKey('home-tile-parse')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 40));
@@ -395,8 +368,35 @@ void main() {
       ),
     );
     expect(
+      find.descendant(of: parsePage.first, matching: find.byType(Transform)),
+      findsWidgets,
+    );
+    expect(
       find.descendant(
         of: parsePage.first,
+        matching: find.byType(FractionalTranslation),
+      ),
+      findsNothing,
+    );
+    await tester.pumpAndSettle();
+
+    // 记账卡片没有单独覆盖，跟随默认「上滑淡入」。
+    await tester.tap(find.byKey(const ValueKey('top-tab-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-tile-ledger')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final ledgerPage = find.ancestor(
+      of: find.text('记账即将推出'),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is MotionReplay &&
+            widget.clipOperation == MotionOperation.homeCardOpen,
+      ),
+    );
+    expect(
+      find.descendant(
+        of: ledgerPage.first,
         matching: find.byType(FractionalTranslation),
       ),
       findsWidgets,

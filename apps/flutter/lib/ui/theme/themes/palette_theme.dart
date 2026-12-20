@@ -303,6 +303,27 @@ class ThemePalette {
         'musicNoticeForeground',
         'musicError',
         'musicShadow',
+        'sodaBackground',
+        'sodaBackgroundTop',
+        'sodaBackgroundMiddle',
+        'sodaBackgroundBottom',
+        'sodaGlow',
+        'sodaSurface',
+        'sodaSurfaceAlt',
+        'sodaSheet',
+        'sodaOutline',
+        'sodaForeground',
+        'sodaMuted',
+        'sodaTrack',
+        'sodaPlayed',
+        'sodaAccentSoft',
+        'sodaThumb',
+        'sodaPlayForeground',
+        'sodaPlayGlow',
+        'sodaNoticeBackground',
+        'sodaNoticeForeground',
+        'sodaError',
+        'sodaShadow',
       ]) {
         final value = colors is Map ? colors[key] : null;
         if (value is String) {
@@ -929,6 +950,13 @@ ThemeTokens buildTokens(
       muted: muted,
       label: label,
     ),
+    soda: _buildSodaTokens(
+      palette,
+      accent: accent,
+      text: text,
+      muted: muted,
+      label: label,
+    ),
     homeShapes: List.unmodifiable(
       palette.homeShapes.isEmpty ? defaultHomeTileShapes : palette.homeShapes,
     ),
@@ -1030,6 +1058,91 @@ AppMusicPlayerTokens _buildMusicTokens(
     discRim: pick('DiscRim', discRim),
     arm: pick('Arm', arm),
     armWeight: pick('ArmWeight', armWeight),
+    noticeBackground: pick('NoticeBackground', noticeBackground),
+    noticeForeground: pick('NoticeForeground', label),
+    error: pick('Error', palette.danger),
+    shadow: pick('Shadow', palette.shade),
+  );
+}
+
+/// 仿汽水模式播放器 token：与经典模式分开配色，强调色氛围更浓，
+/// 同样不读取封面动态取色；主题包可用 `soda*` 额外键覆盖。
+AppSodaPlayerTokens _buildSodaTokens(
+  ThemePalette palette, {
+  required Color accent,
+  required Color text,
+  required Color muted,
+  required Color label,
+}) {
+  final dark = palette.kind == ThemeKind.night;
+  final page = palette.page;
+  final panel = palette.panel;
+  final topStrength = dark ? 0.28 : 0.30;
+  final middleStrength = dark ? 0.12 : 0.12;
+  final backgroundTop = Color.alphaBlend(
+    accent.withValues(alpha: topStrength),
+    dark ? panel : page,
+  );
+  final middleBase = dark ? Color.lerp(page, panel, 0.7)! : page;
+  final backgroundMiddle = Color.alphaBlend(
+    accent.withValues(alpha: middleStrength),
+    middleBase,
+  );
+  final backgroundBottom = dark ? Color.lerp(page, panel, 0.35)! : page;
+  final surface = dark
+      ? Color.alphaBlend(panel.withValues(alpha: 0.86), backgroundTop)
+      : Color.alphaBlend(panel.withValues(alpha: 0.78), page);
+  final outline = dark
+      ? Color.alphaBlend(palette.frame.withValues(alpha: 0.6), panel)
+      : palette.frame;
+  final track = dark
+      ? Color.alphaBlend(palette.frame.withValues(alpha: 0.5), panel)
+      : palette.frame;
+  final noticeBackground = Color.alphaBlend(
+    accent.withValues(alpha: dark ? 0.18 : 0.16),
+    dark ? panel : page,
+  );
+
+  Color pick(String key, Color fallback) =>
+      palette.extraColors['soda$key'] ?? fallback;
+
+  final played = pick('Played', accent);
+  final accentSoft = pick(
+    'AccentSoft',
+    Color.alphaBlend(
+      accent.withValues(alpha: dark ? 0.24 : 0.18),
+      dark ? panel : page,
+    ),
+  );
+  final playForeground = pick(
+    'PlayForeground',
+    played.computeLuminance() > 0.5
+        ? const Color(0xFF000000)
+        : const Color(0xFFFFFFFF),
+  );
+  final playGlow = pick(
+    'PlayGlow',
+    accent.withValues(alpha: dark ? 0.40 : 0.30),
+  );
+
+  return AppSodaPlayerTokens(
+    background: pick('Background', backgroundBottom),
+    backgroundTop: pick('BackgroundTop', backgroundTop),
+    backgroundMiddle: pick('BackgroundMiddle', backgroundMiddle),
+    backgroundBottom: pick('BackgroundBottom', backgroundBottom),
+    glow: pick('Glow', accent.withValues(alpha: dark ? 0.24 : 0.20)),
+    surface: pick('Surface', surface),
+    surfaceAlt: pick('SurfaceAlt', dark ? palette.field : palette.sunk),
+    sheet: pick('Sheet', panel),
+    outline: pick('Outline', outline),
+    foreground: pick('Foreground', text),
+    muted: pick('Muted', muted),
+    track: pick('Track', track),
+    played: played,
+    accentSoft: accentSoft,
+    thumb: pick('Thumb', accent),
+    playForeground: playForeground,
+    playGlow: playGlow,
     noticeBackground: pick('NoticeBackground', noticeBackground),
     noticeForeground: pick('NoticeForeground', label),
     error: pick('Error', palette.danger),

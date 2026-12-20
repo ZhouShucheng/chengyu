@@ -64,6 +64,73 @@ void main() {
     expect(parsed.toJson()['colors'], containsPair('musicPlayed', '#FF3366'));
   });
 
+  test('仿汽水播放器 token 独立派生，与经典模式分开配色', () {
+    final light = buildTokens(deepseekLightPalette);
+    final dark = buildTokens(deepseekDarkPalette);
+    final pixelDark = buildTokens(pixelDarkPalette);
+    final pixelLight = buildTokens(pixelLightPalette);
+
+    expect(light.soda.backgroundTop, isNot(light.soda.backgroundBottom));
+    expect(light.soda.backgroundBottom.computeLuminance(), greaterThan(0.8));
+    expect(light.soda.foreground.computeLuminance(), lessThan(0.2));
+    expect(light.soda.played, light.colors.accent);
+    expect(dark.soda.backgroundBottom.computeLuminance(), lessThan(0.2));
+    expect(dark.soda.foreground.computeLuminance(), greaterThan(0.5));
+    expect(
+      pixelLight.soda.backgroundTop,
+      isNot(pixelLight.soda.backgroundBottom),
+    );
+    expect(pixelDark.soda.playForeground, isNot(pixelDark.soda.played));
+    expect(light.soda.playGlow.a, greaterThan(0));
+    expect(dark.soda.playGlow.a, greaterThan(0));
+
+    // 仿汽水与经典模式使用各自的配色，不共用同一套 token。
+    expect(light.soda.backgroundTop, isNot(light.music.backgroundTop));
+    expect(dark.soda.surface, isNot(dark.music.surface));
+    expect(pixelDark.soda.accentSoft, isNot(pixelDark.music.accentSoft));
+  });
+
+  test('主题包可用 soda* 额外颜色覆盖仿汽水播放器 token', () {
+    final json = pixelDarkPalette.toJson();
+    final colors = json['colors'] as Map<String, dynamic>;
+    colors['sodaPlayed'] = '#22C55E';
+    colors['sodaBackgroundTop'] = '#113322';
+    colors['sodaSurface'] = '#223344';
+    colors['sodaAccentSoft'] = '#3322C55E';
+    colors['sodaPlayForeground'] = '#FFFFFF';
+    colors['sodaPlayGlow'] = '#3322C55E';
+
+    final parsed = ThemePalette.fromJson(json, base: pixelDarkPalette);
+    expect(parsed, isNotNull);
+    final tokens = buildTokens(parsed!);
+    final defaults = buildTokens(pixelDarkPalette);
+    expect(tokens.soda.played, const Color(0xFF22C55E));
+    expect(tokens.soda.backgroundTop, const Color(0xFF113322));
+    expect(tokens.soda.surface, const Color(0xFF223344));
+    expect(tokens.soda.accentSoft, const Color(0x3322C55E));
+    expect(tokens.soda.playForeground, const Color(0xFFFFFFFF));
+    expect(tokens.soda.playGlow, const Color(0x3322C55E));
+    expect(tokens.soda.backgroundBottom, defaults.soda.backgroundBottom);
+    expect(tokens.music.backgroundTop, defaults.music.backgroundTop);
+    expect(parsed.toJson()['colors'], containsPair('sodaPlayed', '#22C55E'));
+  });
+
+  test('旧主题包缺少 soda* 字段时使用派生默认值', () {
+    final legacy = pixelDarkPalette.toJson();
+    final colors = legacy['colors'] as Map<String, dynamic>;
+    colors.removeWhere((key, _) => key.startsWith('soda'));
+    final parsed = ThemePalette.fromJson(legacy, base: pixelDarkPalette);
+    expect(parsed, isNotNull);
+    final tokens = buildTokens(parsed!);
+    final defaults = buildTokens(pixelDarkPalette);
+    expect(tokens.soda.backgroundTop, defaults.soda.backgroundTop);
+    expect(tokens.soda.surface, defaults.soda.surface);
+    expect(tokens.soda.played, defaults.soda.played);
+    expect(tokens.soda.accentSoft, defaults.soda.accentSoft);
+    expect(tokens.soda.playForeground, defaults.soda.playForeground);
+    expect(tokens.soda.playGlow, defaults.soda.playGlow);
+  });
+
   test('旧主题包缺少 music* 字段时使用派生默认值', () {
     final legacy = pixelDarkPalette.toJson();
     final colors = legacy['colors'] as Map<String, dynamic>;

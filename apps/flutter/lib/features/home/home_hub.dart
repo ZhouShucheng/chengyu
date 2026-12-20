@@ -11,11 +11,15 @@ class HomeHub extends StatefulWidget {
     required this.modules,
     required this.layoutStore,
     this.initialModuleId = 'home',
+    this.onOpenExternalModule,
   });
 
   final List<HomeModule> modules;
   final HomeLayoutStore layoutStore;
   final String initialModuleId;
+
+  /// 点击不在顶部模块条里的磁贴时交给外壳处理（例如跳到「音乐」底部 tab）。
+  final void Function(String id, {String? tileId})? onOpenExternalModule;
 
   @override
   State<HomeHub> createState() => _HomeHubState();
@@ -28,16 +32,22 @@ class _HomeHubState extends State<HomeHub> {
   late int _index;
   int _revealSeq = 0;
 
+  List<HomeModule> get _visibleModules => [
+    for (final module in widget.modules)
+      if (module.showInTabs) module,
+  ];
+
   @override
   void initState() {
     super.initState();
-    final initial = widget.modules.indexWhere(
+    final visible = _visibleModules;
+    final initial = visible.indexWhere(
       (module) => module.id == widget.initialModuleId,
     );
     _index = initial < 0 ? 0 : initial;
     _controller = PageController(initialPage: _index);
-    _pageTriggers = List<int>.filled(widget.modules.length, -1);
-    _pageTileIds = List<String?>.filled(widget.modules.length, null);
+    _pageTriggers = List<int>.filled(visible.length, -1);
+    _pageTileIds = List<String?>.filled(visible.length, null);
     widget.layoutStore.addListener(_onLayoutChanged);
   }
 
@@ -55,8 +65,12 @@ class _HomeHubState extends State<HomeHub> {
   }
 
   void _openModule(String id, {String? tileId}) {
-    final index = widget.modules.indexWhere((module) => module.id == id);
-    if (index < 0) return;
+    final visible = _visibleModules;
+    final index = visible.indexWhere((module) => module.id == id);
+    if (index < 0) {
+      widget.onOpenExternalModule?.call(id, tileId: tileId);
+      return;
+    }
     if (id != 'home' && widget.layoutStore.editing) {
       widget.layoutStore.setEditing(false);
     }
@@ -73,7 +87,10 @@ class _HomeHubState extends State<HomeHub> {
   void _onPageChanged(int index) {
     if (index == _index) return;
     setState(() => _index = index);
-    if (widget.modules[index].id != 'home' && widget.layoutStore.editing) {
+    final visible = _visibleModules;
+    if (index < visible.length &&
+        visible[index].id != 'home' &&
+        widget.layoutStore.editing) {
       widget.layoutStore.setEditing(false);
     }
   }
@@ -88,6 +105,7 @@ class _HomeHubState extends State<HomeHub> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final visible = _visibleModules;
     final scope = HomeModuleScope(
       modules: widget.modules,
       store: widget.layoutStore,
@@ -107,9 +125,9 @@ class _HomeHubState extends State<HomeHub> {
               SizedBox(width: t.metrics.buttonHeight + t.metrics.xs),
               Expanded(
                 child: PixelTopTabs(
-                  labels: [for (final module in widget.modules) module.title],
+                  labels: [for (final module in visible) module.title],
                   selected: _index,
-                  onChanged: (index) => _openModule(widget.modules[index].id),
+                  onChanged: (index) => _openModule(visible[index].id),
                 ),
               ),
             ],
@@ -121,16 +139,16 @@ class _HomeHubState extends State<HomeHub> {
             physics: physics,
             onPageChanged: _onPageChanged,
             children: [
-              for (var index = 0; index < widget.modules.length; index += 1)
+              for (var index = 0; index < visible.length; index += 1)
                 _KeepAlive(
-                  key: ValueKey('module-${widget.modules[index].id}'),
+                  key: ValueKey('module-${visible[index].id}'),
                   child: MotionReplay(
                     event: MotionEvent.homeCardOpen,
                     clipOperation: MotionOperation.homeCardOpen,
                     cardOpenTileId: _pageTileIds[index],
                     trigger: _pageTriggers[index],
                     playOnMount: _pageTriggers[index] != -1,
-                    child: widget.modules[index].builder(context, scope),
+                    child: visible[index].builder(context, scope),
                   ),
                 ),
             ],
