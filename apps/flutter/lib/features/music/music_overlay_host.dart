@@ -62,7 +62,7 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
         final miniHeight = MusicMiniPlayer.heightFor(t);
         Widget child = widget.child;
         if (show) {
-          final reserve = miniHeight + t.metrics.sm;
+          final reserve = miniHeight + t.metrics.xs;
           child = MediaQuery(
             data: media.copyWith(
               padding: media.padding.copyWith(
@@ -82,7 +82,7 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: media.padding.bottom + t.metrics.xs,
+                  bottom: media.padding.bottom,
                   child: MusicMiniPlayer(
                     session: widget.session,
                     floating: true,

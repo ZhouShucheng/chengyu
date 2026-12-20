@@ -276,6 +276,30 @@ class ThemePalette {
         'playerHud',
         'playerHudForeground',
         'playerError',
+        'musicBackground',
+        'musicBackgroundTop',
+        'musicBackgroundMiddle',
+        'musicBackgroundBottom',
+        'musicGlow',
+        'musicCard',
+        'musicSurface',
+        'musicSurfaceAlt',
+        'musicSheet',
+        'musicOutline',
+        'musicForeground',
+        'musicMuted',
+        'musicTrack',
+        'musicPlayed',
+        'musicThumb',
+        'musicDisc',
+        'musicDiscGroove',
+        'musicDiscRim',
+        'musicArm',
+        'musicArmWeight',
+        'musicNoticeBackground',
+        'musicNoticeForeground',
+        'musicError',
+        'musicShadow',
       ]) {
         final value = colors is Map ? colors[key] : null;
         if (value is String) {
@@ -894,9 +918,97 @@ ThemeTokens buildTokens(
           palette.extraColors['playerHudForeground'] ?? const Color(0xFFFFFFFF),
       error: palette.extraColors['playerError'] ?? const Color(0xFFFF8A8F),
     ),
+    music: _buildMusicTokens(
+      palette,
+      accent: accent,
+      accentDark: accentDark,
+      text: text,
+      muted: muted,
+      label: label,
+    ),
     homeShapes: List.unmodifiable(
       palette.homeShapes.isEmpty ? defaultHomeTileShapes : palette.homeShapes,
     ),
+  );
+}
+
+/// 音乐播放器 token：日间主题为柔和浅色渐变，夜间主题为带主题色倾向的深色，
+/// 不读取封面动态取色；主题包可用 `music*` 额外键覆盖。
+AppMusicPlayerTokens _buildMusicTokens(
+  ThemePalette palette, {
+  required Color accent,
+  required Color accentDark,
+  required Color text,
+  required Color muted,
+  required Color label,
+}) {
+  final dark = palette.kind == ThemeKind.night;
+  final page = palette.page;
+  final panel = palette.panel;
+  final topStrength = dark ? 0.14 : 0.22;
+  final middleStrength = dark ? 0.06 : 0.08;
+  final backgroundTop = dark
+      ? Color.alphaBlend(accent.withValues(alpha: topStrength), panel)
+      : Color.alphaBlend(accent.withValues(alpha: topStrength), page);
+  final middleBase = dark ? Color.lerp(page, panel, 0.6)! : page;
+  final backgroundMiddle = Color.alphaBlend(
+    accent.withValues(alpha: middleStrength),
+    middleBase,
+  );
+  final backgroundBottom = dark ? Color.lerp(page, panel, 0.45)! : page;
+  final disc = dark
+      ? Color.alphaBlend(accent.withValues(alpha: 0.30), panel)
+      : Color.alphaBlend(accent.withValues(alpha: 0.38), page);
+  final discGroove = dark
+      ? Color.alphaBlend(accent.withValues(alpha: 0.40), disc)
+      : Color.alphaBlend(accentDark.withValues(alpha: 0.28), disc);
+  final discRim = dark
+      ? Color.lerp(disc, text, 0.24)!
+      : Color.lerp(disc, page, 0.42)!;
+  final surface = dark
+      ? Color.alphaBlend(panel.withValues(alpha: 0.82), backgroundTop)
+      : Color.alphaBlend(panel.withValues(alpha: 0.72), page);
+  final outline = dark
+      ? Color.alphaBlend(palette.frame.withValues(alpha: 0.55), panel)
+      : palette.frame;
+  final track = dark
+      ? Color.alphaBlend(palette.frame.withValues(alpha: 0.55), panel)
+      : palette.frame;
+  final arm = Color.alphaBlend(text.withValues(alpha: 0.55), panel);
+  final armWeight = Color.alphaBlend(accent.withValues(alpha: 0.72), panel);
+  final noticeBackground = Color.alphaBlend(
+    accent.withValues(alpha: 0.12),
+    dark ? panel : page,
+  );
+
+  Color pick(String key, Color fallback) =>
+      palette.extraColors['music$key'] ?? fallback;
+
+  return AppMusicPlayerTokens(
+    background: pick('Background', backgroundBottom),
+    backgroundTop: pick('BackgroundTop', backgroundTop),
+    backgroundMiddle: pick('BackgroundMiddle', backgroundMiddle),
+    backgroundBottom: pick('BackgroundBottom', backgroundBottom),
+    glow: pick('Glow', accent.withValues(alpha: dark ? 0.18 : 0.16)),
+    card: pick('Card', panel.withValues(alpha: dark ? 0.55 : 0.46)),
+    surface: pick('Surface', surface),
+    surfaceAlt: pick('SurfaceAlt', dark ? palette.field : palette.sunk),
+    sheet: pick('Sheet', panel),
+    outline: pick('Outline', outline),
+    foreground: pick('Foreground', text),
+    muted: pick('Muted', muted),
+    track: pick('Track', track),
+    played: pick('Played', accent),
+    thumb: pick('Thumb', accent),
+    disc: pick('Disc', disc),
+    discGroove: pick('DiscGroove', discGroove),
+    discRim: pick('DiscRim', discRim),
+    arm: pick('Arm', arm),
+    armWeight: pick('ArmWeight', armWeight),
+    noticeBackground: pick('NoticeBackground', noticeBackground),
+    noticeForeground: pick('NoticeForeground', label),
+    error: pick('Error', palette.danger),
+    shadow: pick('Shadow', palette.shade),
   );
 }
 

@@ -39,6 +39,7 @@ class ThemeTokens {
     required this.motion,
     required this.icons,
     required this.player,
+    required this.music,
     required this.homeShapes,
     this.backgroundMotion,
   });
@@ -48,8 +49,11 @@ class ThemeTokens {
   final AppMetrics metrics;
   final AppPatterns patterns;
 
-  /// 沉浸式视频 / 音乐播放器浮层与媒体库卡片的专属视觉 token。
+  /// 沉浸式视频播放器浮层的专属视觉 token（始终深色）。
   final AppPlayerTokens player;
+
+  /// 公共音乐播放器专属 token：随日间 / 夜间主题派生，主题包可覆盖。
+  final AppMusicPlayerTokens music;
 
   /// 当前主题允许首页磁贴使用的形状集合。
   final List<HomeTileShape> homeShapes;
@@ -182,6 +186,79 @@ class AppPlayerTokens {
   final Color hudBackground;
   final Color hudForeground;
   final Color error;
+}
+
+/// 音乐播放器专属 token：跟随当前主题的日间 / 夜间色板派生，
+/// 可由主题包 `colors` 里的 `music*` 额外键覆盖。视频播放器不使用这组 token。
+class AppMusicPlayerTokens {
+  const AppMusicPlayerTokens({
+    required this.background,
+    required this.backgroundTop,
+    required this.backgroundMiddle,
+    required this.backgroundBottom,
+    required this.glow,
+    required this.card,
+    required this.surface,
+    required this.surfaceAlt,
+    required this.sheet,
+    required this.outline,
+    required this.foreground,
+    required this.muted,
+    required this.track,
+    required this.played,
+    required this.thumb,
+    required this.disc,
+    required this.discGroove,
+    required this.discRim,
+    required this.arm,
+    required this.armWeight,
+    required this.noticeBackground,
+    required this.noticeForeground,
+    required this.error,
+    required this.shadow,
+  });
+
+  /// 舞台兜底底色与顶部 / 中部 / 底部渐变。
+  final Color background;
+  final Color backgroundTop;
+  final Color backgroundMiddle;
+  final Color backgroundBottom;
+
+  /// 顶部装饰光晕。
+  final Color glow;
+
+  /// 唱机卡片、按钮底色、面板与细分隔线。
+  final Color card;
+  final Color surface;
+  final Color surfaceAlt;
+  final Color sheet;
+  final Color outline;
+
+  final Color foreground;
+  final Color muted;
+
+  /// 进度条轨道 / 已播放段 / 滑块。
+  final Color track;
+  final Color played;
+  final Color thumb;
+
+  /// 黑胶唱片本体、纹路、高光边缘。
+  final Color disc;
+  final Color discGroove;
+  final Color discRim;
+
+  /// 唱臂本体与配重 / 转轴。
+  final Color arm;
+  final Color armWeight;
+
+  /// 底部轻提示条。
+  final Color noticeBackground;
+  final Color noticeForeground;
+
+  final Color error;
+
+  /// 非扁平主题里唱机卡片的硬投影。
+  final Color shadow;
 }
 
 class AppType {
@@ -716,6 +793,32 @@ class _DefaultTheme implements AppTheme {
       hudBackground: Color(0xB3000000),
       hudForeground: Color(0xFFFFFFFF),
       error: Color(0xFFFF8A8F),
+    ),
+    music: AppMusicPlayerTokens(
+      background: Color(0xFF0F0F16),
+      backgroundTop: Color(0xFF2A2517),
+      backgroundMiddle: Color(0xFF1A1A26),
+      backgroundBottom: Color(0xFF0F0F16),
+      glow: Color(0x33FFD23F),
+      card: Color(0x8C14141D),
+      surface: Color(0xFF1A1A26),
+      surfaceAlt: Color(0xFF20202E),
+      sheet: Color(0xFF14141D),
+      outline: Color(0xFF3F3F5B),
+      foreground: Color(0xFFDCDCF0),
+      muted: Color(0xFF8E8EA8),
+      track: Color(0xFF2A2A3B),
+      played: Color(0xFFFFD23F),
+      thumb: Color(0xFFFFD23F),
+      disc: Color(0xFF5A4D27),
+      discGroove: Color(0xFF937F3B),
+      discRim: Color(0xFF8C7E4D),
+      arm: Color(0xFF84848F),
+      armWeight: Color(0xFFB89A2F),
+      noticeBackground: Color(0xFF28241A),
+      noticeForeground: Color(0xFFB4B4CC),
+      error: Color(0xFFFF5A5F),
+      shadow: Color(0xFF26263C),
     ),
     homeShapes: defaultHomeTileShapes,
   );

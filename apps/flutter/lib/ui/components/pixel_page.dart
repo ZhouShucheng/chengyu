@@ -85,9 +85,12 @@ class MediaStageScope extends InheritedWidget {
 
 /// 沉浸式播放器舞台：纯色背景、不套普通页面棋盘格与标题栏。
 class PixelMediaStage extends StatefulWidget {
-  const PixelMediaStage({super.key, required this.child});
+  const PixelMediaStage({super.key, required this.child, this.background});
 
   final Widget child;
+
+  /// 舞台兜底底色；不传时使用视频播放器的深色背景。
+  final Color? background;
 
   @override
   State<PixelMediaStage> createState() => _PixelMediaStageState();
@@ -117,7 +120,7 @@ class _PixelMediaStageState extends State<PixelMediaStage> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Scaffold(
-      backgroundColor: t.player.background,
+      backgroundColor: widget.background ?? t.player.background,
       resizeToAvoidBottomInset: false,
       body: widget.child,
     );

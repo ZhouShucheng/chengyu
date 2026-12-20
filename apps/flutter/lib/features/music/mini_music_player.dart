@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -6,7 +7,8 @@ import '../../ui/ui.dart';
 import 'music_artwork.dart';
 import 'music_session.dart';
 
-/// 全局迷你播放条：显示封面、标题、提示 / 作者、播放暂停、下一首与细进度条。
+/// 全局迷你播放条：跟随主题浅 / 深色的圆角卡片，显示封面、标题、提示 / 作者、
+/// 播放暂停、下一首与细进度条。
 class MusicMiniPlayer extends StatelessWidget {
   const MusicMiniPlayer({
     super.key,
@@ -18,13 +20,24 @@ class MusicMiniPlayer extends StatelessWidget {
   final MusicPlaybackSession session;
   final VoidCallback onOpen;
 
-  /// 二级页面浮在底部时使用圆角与外边距；首页壳层贴底部导航使用通栏。
+  /// 二级页面浮在底部时使用；首页壳层贴底部导航使用。
   final bool floating;
 
-  static double barHeight(ThemeTokens t) =>
-      t.metrics.buttonHeight + t.metrics.sm;
+  static double _lineHeight(TextStyle style) =>
+      (style.fontSize ?? 0) * (style.height ?? 1.2);
 
-  static double heightFor(ThemeTokens t) => barHeight(t);
+  static double barHeight(ThemeTokens t) {
+    final textHeight =
+        _lineHeight(t.type.body) +
+        _lineHeight(t.type.caption) +
+        t.metrics.xs / 2 +
+        t.metrics.border +
+        t.metrics.xs * 2;
+    final controlHeight = t.metrics.buttonHeight + t.metrics.sm;
+    return math.max(controlHeight, textHeight);
+  }
+
+  static double heightFor(ThemeTokens t) => barHeight(t) + t.metrics.xs * 2;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +45,7 @@ class MusicMiniPlayer extends StatelessWidget {
       listenable: session,
       builder: (context, _) {
         final t = context.tokens;
+        final m = t.music;
         final track = session.currentTrack;
         if (track == null) return const SizedBox.shrink();
         final totalMs = session.duration.inMilliseconds;
@@ -42,32 +56,37 @@ class MusicMiniPlayer extends StatelessWidget {
             session.notice ??
             (session.error != null ? session.error! : track.secondaryLine);
         final subtitleColor = session.notice != null
-            ? t.player.played
+            ? m.played
             : session.error != null
-            ? t.player.error
-            : t.player.muted;
-        final coverSize = barHeight(t) - t.metrics.sm;
-        final bar = Container(
+            ? m.error
+            : m.muted;
+        final coverSize = barHeight(t) - t.metrics.sm * 2;
+        final progressHeight = math.max(t.metrics.border, t.metrics.xs / 2);
+        final card = Container(
           key: const ValueKey('music-mini-player'),
           height: barHeight(t),
-          clipBehavior: floating ? Clip.antiAlias : Clip.none,
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: t.player.sheet,
-            borderRadius: floating
-                ? BorderRadius.circular(t.metrics.radiusPanel)
-                : null,
-            border: Border(
-              top: BorderSide(
-                color: t.player.track,
-                width: t.metrics.border / 2,
-              ),
-            ),
+            color: m.sheet,
+            borderRadius: t.metrics.panelRadius,
+            border: Border.all(color: m.outline, width: t.metrics.border / 2),
+            boxShadow: [
+              if (floating && !t.metrics.flat && t.metrics.shadow > 0)
+                BoxShadow(
+                  color: m.shadow,
+                  offset: Offset(t.metrics.shadow, t.metrics.shadow),
+                ),
+            ],
           ),
           child: Stack(
             children: [
               Positioned.fill(
                 child: Padding(
-                  padding: EdgeInsets.only(left: t.metrics.sm),
+                  padding: EdgeInsets.only(
+                    left: t.metrics.sm,
+                    right: t.metrics.xs,
+                    bottom: progressHeight,
+                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -90,7 +109,7 @@ class MusicMiniPlayer extends StatelessWidget {
                                     Text(
                                       track.displayTitle,
                                       style: t.type.body.copyWith(
-                                        color: t.player.foreground,
+                                        color: m.foreground,
                                       ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -119,6 +138,7 @@ class MusicMiniPlayer extends StatelessWidget {
                         label: session.error != null
                             ? '重试'
                             : (session.playing ? '暂停' : '播放'),
+                        color: session.error != null ? m.error : m.foreground,
                         onTap: session.error != null
                             ? () => unawaited(session.retry())
                             : () => unawaited(session.togglePlay()),
@@ -127,9 +147,9 @@ class MusicMiniPlayer extends StatelessWidget {
                         key: const ValueKey('mini-next'),
                         icon: t.icons.skipNext,
                         label: '下一首',
+                        color: m.foreground,
                         onTap: () => unawaited(session.skipNext()),
                       ),
-                      SizedBox(width: t.metrics.xs),
                     ],
                   ),
                 ),
@@ -138,14 +158,15 @@ class MusicMiniPlayer extends StatelessWidget {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: t.metrics.border,
+                height: progressHeight,
                 child: ColoredBox(
-                  color: t.player.track,
+                  color: m.track,
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: FractionallySizedBox(
                       widthFactor: fraction,
-                      child: ColoredBox(color: t.player.played),
+                      heightFactor: 1,
+                      child: ColoredBox(color: m.played),
                     ),
                   ),
                 ),
@@ -153,10 +174,12 @@ class MusicMiniPlayer extends StatelessWidget {
             ],
           ),
         );
-        if (!floating) return bar;
         return Padding(
-          padding: EdgeInsets.symmetric(horizontal: t.metrics.sm),
-          child: bar,
+          padding: EdgeInsets.symmetric(
+            horizontal: t.metrics.sm,
+            vertical: t.metrics.xs,
+          ),
+          child: card,
         );
       },
     );
@@ -168,11 +191,13 @@ class _MiniIconButton extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
+    required this.color,
     required this.onTap,
   });
 
   final ThemeIcon icon;
   final String label;
+  final Color color;
   final VoidCallback onTap;
 
   @override
@@ -188,11 +213,7 @@ class _MiniIconButton extends StatelessWidget {
           width: t.metrics.buttonHeight,
           height: t.metrics.buttonHeight,
           child: Center(
-            child: PixelIcon(
-              icon,
-              size: t.metrics.icon,
-              color: t.player.foreground,
-            ),
+            child: PixelIcon(icon, size: t.metrics.icon, color: color),
           ),
         ),
       ),

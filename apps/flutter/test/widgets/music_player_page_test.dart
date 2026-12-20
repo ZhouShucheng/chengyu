@@ -42,13 +42,17 @@ MusicPlaybackSession _session(
   return session;
 }
 
-Future<void> _pump(WidgetTester tester, Widget home) async {
+Future<void> _pump(
+  WidgetTester tester,
+  Widget home, {
+  bool reduceMotion = true,
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MotionScope(
-      reduceMotion: true,
+      reduceMotion: reduceMotion,
       child: AppThemeScope(
         theme: defaultTheme,
         child: AppUiScope(
@@ -75,13 +79,17 @@ void main() {
     expect(find.text('正在播放'), findsOneWidget);
     expect(find.text('抖音'), findsOneWidget);
     expect(find.text('第一首'), findsOneWidget);
-    expect(find.text('作者甲 · 抖音'), findsOneWidget);
+    expect(find.text('作者甲'), findsOneWidget);
+    expect(find.text('抖音 · 01:00'), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-turntable')), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-vinyl')), findsOneWidget);
     expect(find.text('00:00'), findsOneWidget);
     expect(find.text('01:00'), findsOneWidget);
     expect(find.text('1.0x'), findsOneWidget);
     expect(find.byKey(const ValueKey('music-shuffle')), findsOneWidget);
     expect(find.byKey(const ValueKey('music-repeat')), findsOneWidget);
     expect(find.byKey(const ValueKey('music-queue')), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-more')), findsOneWidget);
 
     final first = engine.opened['/a.m4a']!;
     await tester.tap(find.byKey(const ValueKey('music-play')));
@@ -103,7 +111,8 @@ void main() {
     await tester.pump();
     expect(session.index, 1);
     expect(find.text('第二首'), findsOneWidget);
-    expect(find.text('作者乙 · 抖音'), findsOneWidget);
+    expect(find.text('作者乙'), findsOneWidget);
+    expect(find.text('抖音 · 01:00'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('music-prev')));
     await tester.pump();
     expect(session.index, 0);
@@ -238,6 +247,38 @@ void main() {
     expect(find.text('文件已不存在或无法打开'), findsNothing);
     expect(find.text('B'), findsOneWidget);
     expect(engine2.opened['/b.m4a']!.playCalls, 1);
+  });
+
+  testWidgets('播放时黑胶唱片缓慢旋转，暂停停住，减少动画时静止', (tester) async {
+    double turns() => tester
+        .widget<RotationTransition>(find.byKey(const ValueKey('music-vinyl')))
+        .turns
+        .value;
+
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([_track('第一首', '/a.m4a')], startIndex: 0);
+    await _pump(tester, MusicPlayerPage(session: session), reduceMotion: false);
+    await tester.pump(const Duration(seconds: 1));
+    final spun = turns();
+    expect(spun, greaterThan(0));
+
+    await tester.tap(find.byKey(const ValueKey('music-play')));
+    await tester.pump();
+    final paused = turns();
+    await tester.pump(const Duration(seconds: 1));
+    expect(turns(), closeTo(paused, 0.0001));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+
+    final engine2 = FakeMusicPlaybackEngine();
+    final session2 = _session(engine2);
+    await session2.playQueue([_track('第一首', '/a.m4a')], startIndex: 0);
+    await _pump(tester, MusicPlayerPage(session: session2));
+    await tester.pump(const Duration(seconds: 1));
+    expect(turns(), 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 
   testWidgets('收起播放页后继续播放，面板打开时系统返回先关闭面板', (tester) async {

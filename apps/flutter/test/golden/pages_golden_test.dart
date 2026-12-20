@@ -46,30 +46,33 @@ import '../support/fake_music_playback.dart';
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    final font = rootBundle.load(
+      'assets/fonts/fusion-pixel-12px-proportional-sc.ttf',
+    );
     final pixel = FontLoader(const PixelDarkTheme().tokens.type.family)
-      ..addFont(
-        rootBundle.load('assets/fonts/fusion-pixel-12px-proportional-sc.ttf'),
-      );
+      ..addFont(font);
+    final sans = FontLoader('sans-serif')..addFont(font);
     final icons = FontLoader('MaterialIcons')
       ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
-    await Future.wait([pixel.load(), icons.load()]);
+    await Future.wait([pixel.load(), sans.load(), icons.load()]);
   });
 
   Future<void> renderPage(
     WidgetTester tester,
     Widget page, {
     Size size = const Size(390, 844),
+    AppTheme theme = defaultTheme,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final tokens = defaultTheme.tokens;
+    final tokens = theme.tokens;
     await tester.pumpWidget(
       MotionScope(
         reduceMotion: true,
         child: AppThemeScope(
-          theme: defaultTheme,
+          theme: theme,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: ThemeData(
@@ -506,7 +509,7 @@ void main() {
     );
   });
 
-  testWidgets('音乐播放器', (tester) async {
+  Future<MusicPlaybackSession> musicGoldenSession() async {
     final engine = FakeMusicPlaybackEngine(
       duration: const Duration(minutes: 3),
     );
@@ -536,6 +539,11 @@ void main() {
     ], startIndex: 0);
     engine.opened['/tmp/示例音频.m4a']!.setPosition(const Duration(seconds: 42));
     addTearDown(session.dispose);
+    return session;
+  }
+
+  testWidgets('音乐播放器', (tester) async {
+    final session = await musicGoldenSession();
     await renderPage(tester, MusicPlayerPage(session: session));
     await expectLater(
       find.byType(MusicPlayerPage),
@@ -543,7 +551,33 @@ void main() {
     );
   });
 
-  testWidgets('迷你播放条', (tester) async {
+  testWidgets('音乐播放器（浅色）', (tester) async {
+    final session = await musicGoldenSession();
+    await renderPage(
+      tester,
+      MusicPlayerPage(session: session),
+      theme: const DeepseekLightTheme(),
+    );
+    await expectLater(
+      find.byType(MusicPlayerPage),
+      matchesGoldenFile('goldens/music_player_light.png'),
+    );
+  });
+
+  testWidgets('音乐播放器（夜间）', (tester) async {
+    final session = await musicGoldenSession();
+    await renderPage(
+      tester,
+      MusicPlayerPage(session: session),
+      theme: const DeepseekDarkTheme(),
+    );
+    await expectLater(
+      find.byType(MusicPlayerPage),
+      matchesGoldenFile('goldens/music_player_dark.png'),
+    );
+  });
+
+  Future<MusicPlaybackSession> miniGoldenSession() async {
     final engine = FakeMusicPlaybackEngine(
       duration: const Duration(minutes: 3),
     );
@@ -565,24 +599,51 @@ void main() {
     ], startIndex: 0);
     engine.opened['/tmp/示例音频.m4a']!.setPosition(const Duration(seconds: 42));
     addTearDown(session.dispose);
+    return session;
+  }
+
+  Future<void> renderMiniGolden(
+    WidgetTester tester, {
+    AppTheme theme = defaultTheme,
+  }) async {
+    final session = await miniGoldenSession();
     await renderPage(
       tester,
       PixelPage(
         child: Column(
           children: [
             Expanded(
-              child: Center(
-                child: Text('示例页面', style: defaultTheme.tokens.type.body),
-              ),
+              child: Center(child: Text('示例页面', style: theme.tokens.type.body)),
             ),
             MusicMiniPlayer(session: session, onOpen: () {}),
           ],
         ),
       ),
+      theme: theme,
     );
+  }
+
+  testWidgets('迷你播放条', (tester) async {
+    await renderMiniGolden(tester);
     await expectLater(
       find.byType(PixelPage),
       matchesGoldenFile('goldens/music_mini_player.png'),
+    );
+  });
+
+  testWidgets('迷你播放条（浅色）', (tester) async {
+    await renderMiniGolden(tester, theme: const DeepseekLightTheme());
+    await expectLater(
+      find.byType(PixelPage),
+      matchesGoldenFile('goldens/music_mini_player_light.png'),
+    );
+  });
+
+  testWidgets('迷你播放条（夜间）', (tester) async {
+    await renderMiniGolden(tester, theme: const DeepseekDarkTheme());
+    await expectLater(
+      find.byType(PixelPage),
+      matchesGoldenFile('goldens/music_mini_player_dark.png'),
     );
   });
 

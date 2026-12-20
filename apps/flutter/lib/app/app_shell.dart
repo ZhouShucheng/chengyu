@@ -597,7 +597,7 @@ class _QuickThemeButtonLayerState extends State<_QuickThemeButtonLayer> {
           final size = constraints.biggest;
           final button = t.metrics.quickButton;
           final side = t.metrics.md + 2;
-          final miniHeight = hasMusic ? MusicMiniPlayer.barHeight(t) : 0.0;
+          final miniHeight = hasMusic ? MusicMiniPlayer.heightFor(t) : 0.0;
           _left = side;
           _right = math.max(_left, size.width - side - button);
           _top = padding.top + side;

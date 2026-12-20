@@ -10,12 +10,16 @@ class MusicArtwork extends StatelessWidget {
     required this.track,
     this.size,
     this.radius,
+    this.circle = false,
     this.fit = BoxFit.cover,
   });
 
   final MusicTrack track;
   final double? size;
   final BorderRadius? radius;
+
+  /// 唱片中心等圆形封面使用圆形裁切。
+  final bool circle;
   final BoxFit fit;
 
   @override
@@ -23,7 +27,7 @@ class MusicArtwork extends StatelessWidget {
     final t = context.tokens;
     final corner = radius ?? t.metrics.thumbRadius ?? BorderRadius.zero;
     final placeholder = Container(
-      color: t.player.surfaceAlt,
+      color: t.music.surfaceAlt,
       alignment: Alignment.center,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -31,7 +35,7 @@ class MusicArtwork extends StatelessWidget {
           return PixelIcon(
             t.icons.music,
             size: side.isFinite && side > 0 ? side * 0.4 : t.metrics.icon * 2,
-            color: t.player.muted,
+            color: t.music.muted,
           );
         },
       ),
@@ -48,16 +52,16 @@ class MusicArtwork extends StatelessWidget {
                 progress == null ? child : placeholder,
             errorBuilder: (_, _, _) => placeholder,
           );
+    final shape = circle ? BoxShape.circle : BoxShape.rectangle;
     return Container(
       width: size,
       height: size,
-      clipBehavior: t.metrics.radiusThumb > 0 || radius != null
-          ? Clip.antiAlias
-          : Clip.none,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: t.player.surfaceAlt,
-        borderRadius: corner,
-        border: Border.all(color: t.player.track, width: t.metrics.border / 2),
+        color: t.music.surfaceAlt,
+        shape: shape,
+        borderRadius: circle ? null : corner,
+        border: Border.all(color: t.music.outline, width: t.metrics.border / 2),
       ),
       child: child,
     );
