@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../capabilities/music_feed/music_feed.dart';
 import '../../../../ui/ui.dart';
 import '../../session/music_cover_color.dart';
 import '../../session/music_format.dart';
@@ -11,6 +10,7 @@ import '../../session/music_session.dart';
 import '../../session/music_track.dart';
 import '../../widgets/music_artwork.dart';
 import '../shared/music_player_style.dart';
+import '../shared/music_player_source_picker.dart';
 import '../shared/music_player_widgets.dart';
 
 /// 仿汽水音乐：全屏竖向滑动播放器。
@@ -440,31 +440,6 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     );
   }
 
-  Future<void> _openSourcePicker() async {
-    final rec = widget.recommendations;
-    if (rec == null) return;
-    final t = context.tokens;
-    final currentId = rec.currentSourceInfo.id;
-    final picked = await showPixelActionSheet<String>(
-      context: context,
-      title: '推荐源',
-      actions: [
-        for (final item in MusicFeedRegistry.descriptors)
-          PixelSheetAction(
-            icon: item.id == MusicFeedRegistry.localSourceInfo.id
-                ? t.icons.folder
-                : item.id == SodaMusicFeedSource.sourceInfo.id
-                ? t.icons.flame
-                : t.icons.public,
-            label: item.id == currentId ? '${item.name}（当前）' : item.name,
-            value: item.id,
-          ),
-      ],
-    );
-    if (!mounted || picked == null) return;
-    await rec.switchSource(picked);
-  }
-
   Widget _buildTopBar(BuildContext context) {
     final t = context.tokens;
     final palette = widget.palette;
@@ -522,7 +497,7 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
               title: '推荐源',
               sourceName: rec.currentSourceInfo.name,
               palette: palette,
-              onTap: () => unawaited(_openSourcePicker()),
+              onTap: () => unawaited(showMusicFeedSourcePicker(context, rec)),
             ),
         ],
       ),

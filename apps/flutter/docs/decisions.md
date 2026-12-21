@@ -1145,3 +1145,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **设置页与测试**：设置页「在线推荐」加入本地选项、本地时不显示测试连接，清除自定义配置后回到本地。新增本地合并 / 控制器 / 默认来源 / 启动竞态 / 顶部切换与持久化测试；更新仿汽水 tab、推荐流与设置页 golden（共 49 张）；`flutter test` 共 712 个全部通过；同步 `music-recommendation.md`、架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档。
 
 **后果**：新装默认不联网、直接使用本地音乐与已下载音频；用户可随时从音乐 tab 顶部切换到汽水公开推荐或自定义源，选择会被记住并在下次启动自动加载。
+
+## ADR-0077 推荐源目录统一收拢、顶栏文字同色与更多面板推荐源入口
+
+**背景**：顶栏「推荐源」文字使用强调色 / 次要色，会随封面取色变化，和旁边按钮不一致；部分用户不知道它可以点击。同时本地推荐源此前分散在控制器、AppShell 与 `music_sources.dart`，没有像汽水 / 自定义源一样放进独立子目录，后续新增 QQ 音乐、网易云音乐容易混乱。
+
+**决定**：
+
+- **目录统一**：新增 `lib/capabilities/music_feed/sources/local/local_source.dart`（`LocalMusicFeedSource`）负责本地音乐与已下载音频合并去重；`MusicFeedLocalItem` 加入通用 DTO，本地库 / 下载历史通过 `AppShell` 注入回调提供，能力层不反向依赖 features；注册表统一登记 `LocalMusicFeedSource.info`。`music_feed/sources/` 下每个推荐源一个子目录（`local/`、`soda/`、`custom/`），以后 QQ / 网易云照此新增并登记。
+- **文字颜色**：`MusicPlayerSourceButton` 的「推荐源」与下方当前来源名统一使用 `palette.foreground`，与旁边图标按钮同色，不再随封面取色强调色变化。
+- **更多面板入口**：提取共享 `pickMusicFeedSource` / `showMusicFeedSourcePicker`（`player/shared/music_player_source_picker.dart`）；仿汽水「更多」面板圆形操作行第一位新增「推荐源」按钮（`soda-more-source`），点击打开同一来源选择面板，选中后关闭更多面板并持久化切换，取消回到更多面板。经典模式折叠更多不变。
+- **测试与文档**：更新本地源合并 / 转换 / 控制器测试、顶栏颜色断言、更多面板第一位推荐源切换测试；更新仿汽水 tab / 推荐流 / 更多面板 golden（共 49 张）；`flutter test` 共 714 个全部通过；同步 `music-recommendation.md`、架构 / 能力 / 兼容性 / 测试 / AGENTS 文档。
+
+**后果**：推荐源代码结构清晰，新增来源只需新增 `sources/<id>/` 子目录并登记；「推荐源」在顶栏与更多面板都有明确入口，文字颜色与播放器其它按钮一致。

@@ -4,8 +4,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
-import 'package:chengyu_app/capabilities/music_feed/music_feed_types.dart';
-import 'package:chengyu_app/capabilities/music_feed/sources/soda/soda_source.dart';
+import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/features/music/player/music_player_stage.dart';
 import 'package:chengyu_app/features/music/session/music_player_mode.dart';
@@ -437,20 +436,26 @@ void main() {
       settings: store,
       sourceFactory: (descriptor, settings) =>
           SodaMusicFeedSource(transport: transport),
-      localTracksLoader: () async => const [
-        MusicTrack(
-          title: '本地曲',
-          location: DownloadLocation.file('/local/a.mp3'),
-          source: '本地音乐',
-          filePath: '/local/a.mp3',
-        ),
-        MusicTrack(
-          title: '已下载曲',
-          location: DownloadLocation.file('/download/b.m4a'),
-          source: '抖音',
-          filePath: '/download/b.m4a',
-        ),
-      ],
+      localSource: LocalMusicFeedSource(
+        loadLocal: () async => const [
+          MusicFeedLocalItem(
+            id: 'local-a',
+            title: '本地曲',
+            location: DownloadLocation.file('/local/a.mp3'),
+            source: '本地音乐',
+            filePath: '/local/a.mp3',
+          ),
+        ],
+        loadDownloaded: () async => const [
+          MusicFeedLocalItem(
+            id: 'download-b',
+            title: '已下载曲',
+            location: DownloadLocation.file('/download/b.m4a'),
+            source: '抖音',
+            filePath: '/download/b.m4a',
+          ),
+        ],
+      ),
     );
     addTearDown(controller.dispose);
 
@@ -466,6 +471,19 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('soda-source-name'))).data,
       '本地',
     );
+    // 「推荐源」两行文字与旁边按钮同色，不使用强调色 / 次要文字色。
+    final foreground = defaultTheme.tokens.soda.foreground;
+    final sourceTitle = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('soda-source-switch')),
+        matching: find.text('推荐源'),
+      ),
+    );
+    final sourceName = tester.widget<Text>(
+      find.byKey(const ValueKey('soda-source-name')),
+    );
+    expect(sourceTitle.style?.color, foreground);
+    expect(sourceName.style?.color, foreground);
 
     // 点击顶部「推荐源」弹出选择面板，切到汽水后立即持久化并加载热歌。
     await tester.tap(find.byKey(const ValueKey('soda-source-switch')));
@@ -505,7 +523,10 @@ void main() {
       session: session,
       settings: store,
       sourceFactory: fakeSourceFactory(transport),
-      localTracksLoader: () async => const [],
+      localSource: LocalMusicFeedSource(
+        loadLocal: () async => const [],
+        loadDownloaded: () async => const [],
+      ),
     );
     addTearDown(controller.dispose);
 
@@ -567,6 +588,100 @@ void main() {
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('soda-source-name'))).data,
       '自定义授权音源',
+    );
+  });
+
+  testWidgets('更多面板第一位提供推荐源切换，选择后关闭面板并切换来源', (tester) async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    addTearDown(store.dispose);
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.contains('/charts/')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('chart.json'),
+        );
+      }
+      if (uri.path.endsWith('/discover/mix')) {
+        return const MusicFeedHttpResponse(status: 500, body: '{}');
+      }
+      if (uri.path.endsWith('/h5/seo_track')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('seo_track_full.json'),
+        );
+      }
+      if (request.url == 'https://player.example.com/info/1001') {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('player_info_full.json'),
+        );
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: (descriptor, settings) =>
+          SodaMusicFeedSource(transport: transport),
+      localSource: LocalMusicFeedSource(
+        loadLocal: () async => const [
+          MusicFeedLocalItem(
+            id: 'local-a',
+            title: '本地曲',
+            location: DownloadLocation.file('/local/a.mp3'),
+            source: '本地音乐',
+            filePath: '/local/a.mp3',
+          ),
+        ],
+        loadDownloaded: () async => const [],
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await _pumpStage(tester, session: session, controller: controller);
+    expect(session.currentTrack?.title, '本地曲');
+    await tester.tap(find.byKey(const ValueKey('soda-more')));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('soda-more-sheet'));
+    expect(sheet, findsOneWidget);
+    expect(
+      find.descendant(
+        of: sheet,
+        matching: find.byKey(const ValueKey('soda-more-source')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('推荐源')),
+      findsOneWidget,
+    );
+    // 「推荐源」位于圆形操作行第一位（加歌单左侧）。
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('soda-more-source'))).dx,
+      lessThan(
+        tester.getTopLeft(find.byKey(const ValueKey('soda-more-add'))).dx,
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('soda-more-source')));
+    await tester.pumpAndSettle();
+    expect(find.text('本地（当前）'), findsOneWidget);
+    expect(find.text('汽水音乐'), findsOneWidget);
+    await tester.tap(find.text('汽水音乐'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
+    expect(store.settings.musicFeedSource, 'soda');
+    expect(session.currentTrack?.remote?.id, '1001');
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('soda-source-name'))).data,
+      '汽水音乐',
     );
   });
 }

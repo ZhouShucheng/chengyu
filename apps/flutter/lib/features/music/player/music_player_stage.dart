@@ -8,6 +8,7 @@ import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
 import 'classic/classic_music_player.dart';
 import 'shared/music_player_panel.dart';
+import 'shared/music_player_source_picker.dart';
 import 'shared/music_player_style.dart';
 import 'shared/music_player_widgets.dart';
 import 'soda/soda_music_player.dart';
@@ -124,6 +125,15 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
     });
   }
 
+  Future<void> _openSourcePickerFromPanel() async {
+    final rec = widget.recommendations;
+    if (rec == null) return;
+    final picked = await pickMusicFeedSource(context, rec);
+    if (!mounted || picked == null) return;
+    _closePanel();
+    await rec.switchSource(picked);
+  }
+
   Future<void> _closePlayback() async {
     await session.close();
     if (!mounted) return;
@@ -196,6 +206,9 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                   onClose: _closePanel,
                   onSwitchPanel: _openPanel,
                   onClosePlayback: () => unawaited(_closePlayback()),
+                  onOpenSourcePicker: widget.recommendations == null
+                      ? null
+                      : () => unawaited(_openSourcePickerFromPanel()),
                 );
               },
             ),

@@ -1,4 +1,6 @@
-/// 在线推荐音源的网络层与数据契约。
+import '../files/app_files.dart';
+
+/// 推荐音源的网络层与数据契约。
 ///
 /// 内置音源只读取平台公开匿名数据与平台允许的试听片段；自定义音源只连接用户
 /// 配置的授权接口。客户端不包含 Cookie、签名器、VIP 整曲或音频解密逻辑。
@@ -114,4 +116,34 @@ class MusicFeedPlayback {
 
   /// true 表示平台只返回试听片段（例如会员歌曲的公开试听流）。
   final bool preview;
+}
+
+/// 本地推荐条目的播放信息：本地音乐库与已下载音频共用，不经过网络。
+class MusicFeedLocalItem {
+  const MusicFeedLocalItem({
+    required this.id,
+    required this.title,
+    required this.location,
+    this.artist,
+    this.source,
+    this.duration,
+    this.coverUrl,
+    this.filePath,
+  });
+
+  final String id;
+  final String title;
+  final String? artist;
+  final String? source;
+  final Duration? duration;
+  final String? coverUrl;
+  final DownloadLocation location;
+  final String? filePath;
+
+  /// 与 `MusicTrack.progressKey` 一致：有规范路径按路径，否则按位置。
+  String get progressKey {
+    final path = filePath?.trim() ?? '';
+    if (path.isNotEmpty) return 'file:$path';
+    return '${location.kind.name}:${location.value}';
+  }
 }

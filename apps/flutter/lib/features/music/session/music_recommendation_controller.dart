@@ -15,9 +15,6 @@ typedef MusicFeedSourceBuilder = MusicFeedSource Function(
   MediaSettings settings,
 );
 
-/// 本地推荐源加载器：生产环境合并本地音乐库与已下载音频，测试可注入固定列表。
-typedef LocalMusicFeedLoader = Future<List<MusicTrack>> Function();
-
 /// 在线推荐流控制器：通过 [MusicFeedSource] 分页拉取推荐、预取下一页、
 /// 在播放时解析 / 刷新播放地址，并把结果交给 [MusicPlaybackSession] 作为当前队列。
 ///
@@ -28,7 +25,7 @@ class MusicRecommendationController extends ChangeNotifier {
     required this.session,
     required this.settings,
     this.sourceFactory,
-    this.localTracksLoader,
+    this.localSource,
   }) {
     _lastObservedSource = settings.settings.musicFeedSource;
     _settingsWasReady = settings.loaded;
@@ -40,7 +37,7 @@ class MusicRecommendationController extends ChangeNotifier {
   final MusicPlaybackSession session;
   final MediaSettingsStore settings;
   final MusicFeedSourceBuilder? sourceFactory;
-  final LocalMusicFeedLoader? localTracksLoader;
+  final LocalMusicFeedSource? localSource;
 
   MusicRecommendationStatus _status = MusicRecommendationStatus.idle;
   String? _error;
@@ -254,8 +251,22 @@ class MusicRecommendationController extends ChangeNotifier {
 
     List<MusicTrack> tracks;
     try {
-      final loader = localTracksLoader;
-      tracks = loader == null ? const <MusicTrack>[] : await loader();
+      final source = localSource;
+      final items = source == null
+          ? const <MusicFeedLocalItem>[]
+          : await source.loadTracks();
+      tracks = [
+        for (final item in items)
+          MusicTrack(
+            title: item.title,
+            location: item.location,
+            artist: item.artist,
+            source: item.source,
+            duration: item.duration,
+            cover: item.coverUrl,
+            filePath: item.filePath,
+          ),
+      ];
     } catch (_) {
       if (_disposed || generation != _generation) return;
       _status = MusicRecommendationStatus.error;

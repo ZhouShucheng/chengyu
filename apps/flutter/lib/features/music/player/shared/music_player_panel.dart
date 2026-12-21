@@ -22,6 +22,7 @@ class MusicPlayerPanelSheet extends StatefulWidget {
     required this.onSwitchPanel,
     required this.onClosePlayback,
     this.soda = false,
+    this.onOpenSourcePicker,
   });
 
   final MusicPlayerPanelKind panel;
@@ -35,6 +36,9 @@ class MusicPlayerPanelSheet extends StatefulWidget {
 
   /// true 时使用仿汽水音乐的「更多」布局（圆形操作行 + 播放列表卡片）。
   final bool soda;
+
+  /// 仿汽水「更多」面板第一位的「推荐源」按钮回调；为空时不显示该按钮。
+  final VoidCallback? onOpenSourcePicker;
 
   @override
   State<MusicPlayerPanelSheet> createState() => _MusicPlayerPanelSheetState();
@@ -486,6 +490,13 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
     };
     void placeholder() => showPixelToast(context, '暂未支持');
     final actions = <(Key, ThemeIcon, String, VoidCallback)>[
+      if (widget.onOpenSourcePicker != null)
+        (
+          const ValueKey('soda-more-source'),
+          t.icons.flame,
+          '推荐源',
+          widget.onOpenSourcePicker!,
+        ),
       (const ValueKey('soda-more-add'), t.icons.add, '加歌单', placeholder),
       (
         const ValueKey('soda-more-playmode'),

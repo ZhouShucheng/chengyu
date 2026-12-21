@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../capabilities/files/app_files.dart';
+import '../capabilities/music_feed/music_feed.dart';
 import '../capabilities/music_library/music_library.dart';
 import '../capabilities/notify/notify.dart';
 import '../capabilities/playback/playback.dart';
@@ -33,7 +34,6 @@ import '../features/music/session/music_recommendation_controller.dart';
 import '../features/music/session/music_session.dart';
 import '../features/music/session/music_session_store.dart';
 import '../features/music/session/music_sources.dart';
-import '../features/music/session/music_track.dart';
 import '../features/music/widgets/mini_music_player.dart';
 import '../features/music/widgets/music_cover_theme.dart';
 import '../features/player/video_progress_store.dart';
@@ -209,7 +209,10 @@ class _AppShellState extends State<AppShell>
     _musicRecommendations = MusicRecommendationController(
       session: _musicSession,
       settings: _settings,
-      localTracksLoader: _loadLocalRecommendationTracks,
+      localSource: LocalMusicFeedSource(
+        loadLocal: _loadLocalFeedItems,
+        loadDownloaded: _loadDownloadedFeedItems,
+      ),
     );
     _ownsMediaTasks = widget.mediaTasks == null;
     if (widget.mediaTasks != null) {
@@ -297,18 +300,24 @@ class _AppShellState extends State<AppShell>
     );
   }
 
-  Future<List<MusicTrack>> _loadLocalRecommendationTracks() async {
+  Future<List<MusicFeedLocalItem>> _loadLocalFeedItems() async {
     await _musicLibrary.load();
     if (_musicLibrary.supported &&
         _musicLibrary.permission == MusicLibraryPermission.granted &&
         _musicLibrary.items.isEmpty) {
       await _musicLibrary.refresh();
     }
+    return [
+      for (final item in _musicLibrary.items) localFeedItemFromLocalMusic(item),
+    ];
+  }
+
+  Future<List<MusicFeedLocalItem>> _loadDownloadedFeedItems() async {
     await _mediaTasks.loadAllHistory();
-    return mergeLocalMusicTracks(
-      local: _musicLibrary.items,
-      downloaded: downloadedMusicTracks(_mediaTasks),
-    );
+    return [
+      for (final track in downloadedMusicTracks(_mediaTasks))
+        localFeedItemFromTrack(track),
+    ];
   }
 
   Future<void> _refreshLocalRecommendationIfEmpty() async {

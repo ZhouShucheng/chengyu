@@ -318,14 +318,14 @@ class MusicPlayerSourceButton extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: t.type.label.copyWith(color: palette.played),
+                  style: t.type.label.copyWith(color: palette.foreground),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(
                   sourceName,
                   key: const ValueKey('soda-source-name'),
-                  style: t.type.caption.copyWith(color: palette.muted),
+                  style: t.type.caption.copyWith(color: palette.foreground),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

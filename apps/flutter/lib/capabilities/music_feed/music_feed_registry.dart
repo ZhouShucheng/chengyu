@@ -1,6 +1,7 @@
 import 'music_feed_source.dart';
 import 'music_feed_types.dart';
 import 'sources/custom/custom_contract_source.dart';
+import 'sources/local/local_source.dart';
 import 'sources/soda/soda_source.dart';
 
 /// 内置推荐音源注册表：设置页与控制器只通过这里发现 / 创建音源。
@@ -11,11 +12,7 @@ class MusicFeedRegistry {
   MusicFeedRegistry._();
 
   /// 本地来源由客户端把本地音乐库与已下载音频合并成推荐队列，不发起网络请求。
-  static const MusicFeedSourceInfo localSourceInfo = MusicFeedSourceInfo(
-    id: 'local',
-    name: '本地',
-    description: '本地音乐与已下载音频合并播放',
-  );
+  static const MusicFeedSourceInfo localSourceInfo = LocalMusicFeedSource.info;
 
   static const List<MusicFeedSourceInfo> descriptors = [
     localSourceInfo,

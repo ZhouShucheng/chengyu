@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
 import 'package:chengyu_app/capabilities/music_library/music_library.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
@@ -15,46 +16,80 @@ import '../support/fake_music_feed.dart';
 import '../support/fake_music_playback.dart';
 
 void main() {
-  test('本地推荐合并：本地音乐在前、已下载追加并按进度 key 去重', () {
-    final local = [
-      const LocalMusicItem(
-        id: 'local-1',
-        uri: 'content://media/1',
-        title: '本地一',
-        artist: '歌手一',
-        filePath: '/storage/Music/a.mp3',
-      ),
-      const LocalMusicItem(
-        id: 'local-2',
-        uri: 'content://media/2',
-        title: '本地二',
-        filePath: '/storage/Music/b.mp3',
-      ),
-    ];
-    final downloaded = [
-      const MusicTrack(
-        title: '重复的本地一',
-        location: DownloadLocation.file('/storage/Music/a.mp3'),
-        source: '抖音',
-        filePath: '/storage/Music/a.mp3',
-      ),
-      const MusicTrack(
-        title: '已下载三',
-        location: DownloadLocation.file('/storage/Download/c.m4a'),
-        source: '抖音',
-        filePath: '/storage/Download/c.m4a',
-      ),
-      const MusicTrack(
-        title: '已下载重复',
-        location: DownloadLocation.file('/storage/Download/c.m4a'),
-        source: '快手',
-        filePath: '/storage/Download/c.m4a',
-      ),
-    ];
-    final merged = mergeLocalMusicTracks(local: local, downloaded: downloaded);
-    expect(merged.map((track) => track.title), ['本地一', '本地二', '已下载三']);
+  test('本地推荐源：本地音乐在前、已下载追加并按进度 key 去重', () async {
+    final source = LocalMusicFeedSource(
+      loadLocal: () async => const [
+        MusicFeedLocalItem(
+          id: 'local-1',
+          title: '本地一',
+          artist: '歌手一',
+          source: localMusicSourceLabel,
+          location: DownloadLocation.contentUri('content://media/1'),
+          filePath: '/storage/Music/a.mp3',
+        ),
+        MusicFeedLocalItem(
+          id: 'local-2',
+          title: '本地二',
+          source: localMusicSourceLabel,
+          location: DownloadLocation.contentUri('content://media/2'),
+          filePath: '/storage/Music/b.mp3',
+        ),
+      ],
+      loadDownloaded: () async => const [
+        MusicFeedLocalItem(
+          id: 'dup-local',
+          title: '重复的本地一',
+          source: '抖音',
+          location: DownloadLocation.file('/storage/Music/a.mp3'),
+          filePath: '/storage/Music/a.mp3',
+        ),
+        MusicFeedLocalItem(
+          id: 'download-1',
+          title: '已下载三',
+          source: '抖音',
+          location: DownloadLocation.file('/storage/Download/c.m4a'),
+          filePath: '/storage/Download/c.m4a',
+        ),
+        MusicFeedLocalItem(
+          id: 'download-dup',
+          title: '已下载重复',
+          source: '快手',
+          location: DownloadLocation.file('/storage/Download/c.m4a'),
+          filePath: '/storage/Download/c.m4a',
+        ),
+      ],
+    );
+    final merged = await source.loadTracks();
+    expect(merged.map((item) => item.title), ['本地一', '本地二', '已下载三']);
     expect(merged.first.source, localMusicSourceLabel);
     expect(merged.last.source, '抖音');
+  });
+
+  test('本地音乐 / 已下载音频转换为推荐源本地条目并保留播放位置', () {
+    const local = LocalMusicItem(
+      id: 'local-1',
+      uri: 'content://media/1',
+      title: '本地一',
+      artist: '歌手一',
+      filePath: '/storage/Music/a.mp3',
+    );
+    final fromLocal = localFeedItemFromLocalMusic(local);
+    expect(fromLocal.title, '本地一');
+    expect(fromLocal.location.value, 'content://media/1');
+    expect(fromLocal.filePath, '/storage/Music/a.mp3');
+    expect(fromLocal.source, localMusicSourceLabel);
+    expect(fromLocal.coverUrl, 'embedded:content://media/1');
+
+    const downloaded = MusicTrack(
+      title: '已下载',
+      location: DownloadLocation.file('/storage/Download/b.m4a'),
+      source: '抖音',
+      filePath: '/storage/Download/b.m4a',
+    );
+    final fromDownloaded = localFeedItemFromTrack(downloaded);
+    expect(fromDownloaded.title, '已下载');
+    expect(fromDownloaded.progressKey, 'file:/storage/Download/b.m4a');
+    expect(fromDownloaded.location.value, '/storage/Download/b.m4a');
   });
 
   test('推荐控制器：默认本地加载合并队列，切换来源持久化并即时重载', () async {
@@ -86,17 +121,21 @@ void main() {
       session: session,
       settings: store,
       sourceFactory: fakeSourceFactory(transport),
-      localTracksLoader: () async {
-        localLoads += 1;
-        return const [
-          MusicTrack(
-            title: '本地曲',
-            location: DownloadLocation.file('/local/a.mp3'),
-            source: localMusicSourceLabel,
-            filePath: '/local/a.mp3',
-          ),
-        ];
-      },
+      localSource: LocalMusicFeedSource(
+        loadLocal: () async {
+          localLoads += 1;
+          return const [
+            MusicFeedLocalItem(
+              id: 'local-a',
+              title: '本地曲',
+              source: localMusicSourceLabel,
+              location: DownloadLocation.file('/local/a.mp3'),
+              filePath: '/local/a.mp3',
+            ),
+          ];
+        },
+        loadDownloaded: () async => const [],
+      ),
     );
     addTearDown(controller.dispose);
 
@@ -150,10 +189,13 @@ void main() {
     final controller = MusicRecommendationController(
       session: session,
       settings: store,
-      localTracksLoader: () async {
-        localLoads += 1;
-        return const [];
-      },
+      localSource: LocalMusicFeedSource(
+        loadLocal: () async {
+          localLoads += 1;
+          return const [];
+        },
+        loadDownloaded: () async => const [],
+      ),
     );
     addTearDown(controller.dispose);
 
