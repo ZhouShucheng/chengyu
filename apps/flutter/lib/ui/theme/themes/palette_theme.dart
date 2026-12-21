@@ -398,6 +398,9 @@ class ThemePalette {
         'sodaNoticeForeground',
         'sodaError',
         'sodaShadow',
+        'sodaLyricCurrent',
+        'sodaLyricNext',
+        'sodaLyricScrim',
       ]) {
         final value = colors is Map ? colors[key] : null;
         if (value is String) {
@@ -1198,8 +1201,52 @@ AppSodaPlayerTokens _buildSodaTokens(
     'PlayGlow',
     accent.withValues(alpha: dark ? 0.40 : 0.30),
   );
+  final foreground = pick('Foreground', text);
+  final mutedColor = pick('Muted', muted);
+  final lyricScale = (palette.dense ? 0.92 : 1.0) * palette.fontScale;
+  double lyricMetric(String key, double fallback) {
+    final value = palette.metrics[key];
+    return value is num ? value.toDouble() : fallback;
+  }
+
+  FontWeight lyricWeight(String key, int fallback) {
+    final value = lyricMetric(key, fallback.toDouble()).round();
+    final index = ((value ~/ 100) - 1).clamp(0, 8);
+    return FontWeight.values[index];
+  }
+
+  final lyricLineHeight = lyricMetric('sodaLyricLineHeight', 1.35);
+  final lyricLetterSpacing = lyricMetric('sodaLyricLetterSpacing', 0.2);
+  final lyricCurrentColor = pick(
+    'LyricCurrent',
+    foreground.withValues(alpha: 0.92),
+  );
+  final lyricNextColor = pick('LyricNext', mutedColor.withValues(alpha: 0.88));
+  TextStyle lyricStyle(double size, FontWeight weight, Color color) =>
+      TextStyle(
+        fontFamily: palette.family,
+        fontSize: size * lyricScale,
+        height: lyricLineHeight,
+        letterSpacing: lyricLetterSpacing == 0 ? null : lyricLetterSpacing,
+        fontWeight: weight,
+        color: color,
+      );
 
   return AppSodaPlayerTokens(
+    lyric: AppSodaLyricTokens(
+      currentStyle: lyricStyle(
+        lyricMetric('sodaLyricCurrentSize', 16),
+        lyricWeight('sodaLyricCurrentWeight', 500),
+        lyricCurrentColor,
+      ),
+      nextStyle: lyricStyle(
+        lyricMetric('sodaLyricNextSize', 15),
+        lyricWeight('sodaLyricNextWeight', 400),
+        lyricNextColor,
+      ),
+      scrim: pick('LyricScrim', backgroundBottom.withValues(alpha: 0.12)),
+      blurSigma: lyricMetric('sodaLyricBlur', 12),
+    ),
     background: pick('Background', backgroundBottom),
     backgroundTop: pick('BackgroundTop', backgroundTop),
     backgroundMiddle: pick('BackgroundMiddle', backgroundMiddle),
@@ -1209,8 +1256,8 @@ AppSodaPlayerTokens _buildSodaTokens(
     surfaceAlt: pick('SurfaceAlt', dark ? palette.field : palette.sunk),
     sheet: pick('Sheet', panel),
     outline: pick('Outline', outline),
-    foreground: pick('Foreground', text),
-    muted: pick('Muted', muted),
+    foreground: foreground,
+    muted: mutedColor,
     track: pick('Track', track),
     played: played,
     accentSoft: accentSoft,

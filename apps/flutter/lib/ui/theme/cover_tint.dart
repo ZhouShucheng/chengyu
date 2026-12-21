@@ -85,6 +85,20 @@ CoverBackdropColors coverBackdropColors(
   );
 }
 
+/// 封面虚化纹理上的氛围色蒙层：有纹理时用半透明氛围色叠在低清封面上，
+/// 让背景保留封面色彩分布；无纹理时仍用不透明三段渐变。
+List<Color> coverBackdropLayerColors(
+  CoverBackdropColors colors, {
+  required bool textured,
+}) {
+  if (!textured) return [colors.start, colors.middle, colors.finish];
+  return [
+    colors.start.withValues(alpha: 0.68),
+    colors.middle.withValues(alpha: 0.52),
+    colors.finish.withValues(alpha: 0.72),
+  ];
+}
+
 /// 由封面氛围色重算播放器局部色板：保留主题原有字体 / 尺寸 / 圆角 / 动效 / 图标，
 /// 只替换颜色层；仿汽水音乐播放器统一使用低饱和氛围底 + 浅色文字，不再跟随
 /// 外层主题的日 / 夜明暗，其它页面仍由根主题控制。

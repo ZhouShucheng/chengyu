@@ -277,8 +277,32 @@ class AppMusicPlayerTokens {
   final Color shadow;
 }
 
+/// 仿汽水播放页歌名上方两行歌词的专属样式与磨砂层 token。
+///
+/// 歌词不套用五级文字层级：当前行用中等字重与较大字号，下一句用常规字重与
+/// 略小字号，两行都从封面氛围色 / 前景色派生；磨砂层使用局部背景模糊与
+/// 半透明氛围色渐隐，不显示硬边框。
+class AppSodaLyricTokens {
+  const AppSodaLyricTokens({
+    required this.currentStyle,
+    required this.nextStyle,
+    required this.scrim,
+    required this.blurSigma,
+  });
+
+  final TextStyle currentStyle;
+  final TextStyle nextStyle;
+
+  /// 歌词区磨砂层叠色（通常带透明度）。
+  final Color scrim;
+
+  /// 歌词区局部背景模糊半径。
+  final double blurSigma;
+}
+
 class AppSodaPlayerTokens {
   const AppSodaPlayerTokens({
+    required this.lyric,
     required this.background,
     required this.backgroundTop,
     required this.backgroundMiddle,
@@ -341,6 +365,9 @@ class AppSodaPlayerTokens {
 
   /// 非扁平主题里的硬投影。
   final Color shadow;
+
+  /// 歌名上方两行歌词的专属样式与磨砂层。
+  final AppSodaLyricTokens lyric;
 }
 
 class AppType {
@@ -906,6 +933,26 @@ class _DefaultTheme implements AppTheme {
       shadow: Color(0xFF26263C),
     ),
     soda: AppSodaPlayerTokens(
+      lyric: AppSodaLyricTokens(
+        currentStyle: TextStyle(
+          fontFamily: 'FusionPixel',
+          fontSize: 16,
+          height: 1.35,
+          letterSpacing: 0.2,
+          fontWeight: FontWeight.w500,
+          color: Color(0xEBE8EBDC),
+        ),
+        nextStyle: TextStyle(
+          fontFamily: 'FusionPixel',
+          fontSize: 15,
+          height: 1.35,
+          letterSpacing: 0.2,
+          fontWeight: FontWeight.w400,
+          color: Color(0xE0A0A894),
+        ),
+        scrim: Color(0x1F12160F),
+        blurSigma: 12,
+      ),
       background: Color(0xFF12160F),
       backgroundTop: Color(0xFF3A3A16),
       backgroundMiddle: Color(0xFF1C2118),

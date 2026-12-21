@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -115,14 +116,44 @@ class _SodaLyricStripState extends State<SodaLyricStrip>
   Widget build(BuildContext context) {
     final t = context.tokens;
     final palette = widget.palette;
-    final headingHeight =
-        (t.type.heading.fontSize ?? 15) * (t.type.heading.height ?? 1.2);
-    final bodyHeight =
-        (t.type.body.fontSize ?? 12) * (t.type.body.height ?? 1.5);
+    final lyric = t.soda.lyric;
+    final currentHeight =
+        (lyric.currentStyle.fontSize ?? 16) *
+        (lyric.currentStyle.height ?? 1.35);
+    final nextHeight =
+        (lyric.nextStyle.fontSize ?? 15) * (lyric.nextStyle.height ?? 1.35);
     final rowHeight =
-        (headingHeight > bodyHeight ? headingHeight : bodyHeight) +
+        (currentHeight > nextHeight ? currentHeight : nextHeight) +
         t.metrics.xs * 2;
-    final height = rowHeight * 2;
+    final verticalPadding = t.metrics.xs;
+    final contentHeight = rowHeight * 2;
+    final height = contentHeight + verticalPadding * 2;
+
+    Widget frosted(Widget child) {
+      return ClipRect(
+        child: BackdropFilter(
+          key: const ValueKey('soda-lyric-frost'),
+          filter: ui.ImageFilter.blur(
+            sigmaX: lyric.blurSigma,
+            sigmaY: lyric.blurSigma,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment.center,
+                radius: 1.4,
+                colors: [lyric.scrim, Colors.transparent],
+              ),
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: verticalPadding),
+              child: child,
+            ),
+          ),
+        ),
+      );
+    }
+
     if (!widget.current) return SizedBox(height: height);
 
     final lyrics = widget.state.lyrics;
@@ -132,10 +163,8 @@ class _SodaLyricStripState extends State<SodaLyricStrip>
       final lines = lyrics.lines;
       final active = activeLyricIndex(lines, widget.position);
       final started = active >= 0;
-      final currentStyle = (started ? t.type.heading : t.type.body).copyWith(
-        color: started ? palette.foreground : palette.muted,
-      );
-      final nextStyle = t.type.body.copyWith(color: palette.muted);
+      final currentStyle = started ? lyric.currentStyle : lyric.nextStyle;
+      final nextStyle = lyric.nextStyle;
       return Semantics(
         button: true,
         label: '查看歌词',
@@ -145,47 +174,51 @@ class _SodaLyricStripState extends State<SodaLyricStrip>
           onTap: widget.onOpen,
           child: SizedBox(
             height: height,
-            child: ClipRect(
-              child: AnimatedBuilder(
-                animation: _scroll,
-                builder: (context, _) {
-                  final offset = _scroll.value;
-                  final first = offset.floor();
-                  final start = first - 1 < 0 ? 0 : first - 1;
-                  final end = first + 2 >= lines.length
-                      ? lines.length - 1
-                      : first + 2;
-                  final rows = <Widget>[];
-                  for (var i = start; i <= end; i += 1) {
-                    final slot = i - offset;
-                    final y = slot * rowHeight;
-                    if (y >= height || y + rowHeight <= 0) continue;
-                    final blend = slot.clamp(0.0, 1.0);
-                    final style =
-                        TextStyle.lerp(currentStyle, nextStyle, blend) ??
-                        nextStyle;
-                    rows.add(
-                      Positioned(
-                        top: y,
-                        left: 0,
-                        right: 0,
-                        height: rowHeight,
-                        child: Align(
-                          alignment: Alignment.center,
-                          child: Text(
-                            lines[i].text,
-                            key: ValueKey('soda-lyric-row-$i'),
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: style,
+            child: frosted(
+              SizedBox(
+                width: double.infinity,
+                height: contentHeight,
+                child: AnimatedBuilder(
+                  animation: _scroll,
+                  builder: (context, _) {
+                    final offset = _scroll.value;
+                    final first = offset.floor();
+                    final start = first - 1 < 0 ? 0 : first - 1;
+                    final end = first + 2 >= lines.length
+                        ? lines.length - 1
+                        : first + 2;
+                    final rows = <Widget>[];
+                    for (var i = start; i <= end; i += 1) {
+                      final slot = i - offset;
+                      final y = slot * rowHeight;
+                      if (y >= contentHeight || y + rowHeight <= 0) continue;
+                      final blend = slot.clamp(0.0, 1.0);
+                      final style =
+                          TextStyle.lerp(currentStyle, nextStyle, blend) ??
+                          nextStyle;
+                      rows.add(
+                        Positioned(
+                          top: y,
+                          left: 0,
+                          right: 0,
+                          height: rowHeight,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              lines[i].text,
+                              key: ValueKey('soda-lyric-row-$i'),
+                              textAlign: TextAlign.left,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: style,
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  }
-                  return Stack(clipBehavior: Clip.hardEdge, children: rows);
-                },
+                      );
+                    }
+                    return Stack(clipBehavior: Clip.hardEdge, children: rows);
+                  },
+                ),
               ),
             ),
           ),
@@ -202,7 +235,7 @@ class _SodaLyricStripState extends State<SodaLyricStrip>
         child: Text(
           '歌词加载失败，点按重试',
           key: const ValueKey('soda-lyric-line'),
-          textAlign: TextAlign.center,
+          textAlign: TextAlign.left,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: t.type.caption.copyWith(color: palette.error),
@@ -212,7 +245,7 @@ class _SodaLyricStripState extends State<SodaLyricStrip>
       child = Text(
         '暂无歌词',
         key: const ValueKey('soda-lyric-line'),
-        textAlign: TextAlign.center,
+        textAlign: TextAlign.left,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: t.type.caption.copyWith(color: palette.muted),
@@ -221,7 +254,7 @@ class _SodaLyricStripState extends State<SodaLyricStrip>
       child = Text(
         '歌词加载中…',
         key: const ValueKey('soda-lyric-line'),
-        textAlign: TextAlign.center,
+        textAlign: TextAlign.left,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: t.type.caption.copyWith(color: palette.muted),
@@ -229,7 +262,7 @@ class _SodaLyricStripState extends State<SodaLyricStrip>
     }
     return SizedBox(
       height: height,
-      child: Center(child: child),
+      child: frosted(Align(alignment: Alignment.centerLeft, child: child)),
     );
   }
 }

@@ -807,14 +807,37 @@ class _SodaPageBackdropState extends State<_SodaPageBackdrop> {
             profile.ambient,
             lightDirection: profile.lightDirection,
           );
-    final start = backdrop?.start ?? palette.backgroundTop;
-    final middle = backdrop?.middle ?? palette.backgroundMiddle;
-    final finish = backdrop?.finish ?? palette.backgroundBottom;
     final begin = backdrop?.begin ?? Alignment.topCenter;
     final end = backdrop?.end ?? Alignment.bottomCenter;
+    final texture = profile?.textureBytes;
+    final layerColors = backdrop == null
+        ? [
+            palette.backgroundTop,
+            palette.backgroundMiddle,
+            palette.backgroundBottom,
+          ]
+        : coverBackdropLayerColors(backdrop, textured: texture != null);
     return Stack(
       fit: StackFit.expand,
       children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ColoredBox(color: palette.backgroundBottom),
+          ),
+        ),
+        if (texture != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Image.memory(
+                texture,
+                key: ValueKey('soda-page-cover-${widget.entryKey}'),
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.low,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
         Positioned.fill(
           child: IgnorePointer(
             child: DecoratedBox(
@@ -823,7 +846,7 @@ class _SodaPageBackdropState extends State<_SodaPageBackdrop> {
                 gradient: LinearGradient(
                   begin: begin,
                   end: end,
-                  colors: [start, middle, finish],
+                  colors: layerColors,
                   stops: const [0, 0.55, 1],
                 ),
               ),

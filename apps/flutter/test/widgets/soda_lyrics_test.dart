@@ -146,18 +146,44 @@ void main() {
     expect(find.byKey(const ValueKey('soda-queue-info')), findsNothing);
     expect(find.textContaining('推荐 1'), findsNothing);
 
-    // 当前行用更大的 heading 与更亮的颜色，下一句用 body 弱化显示。
+    // 歌词使用独立样式：当前行中等字重、下一句常规字重，均不与歌名一样粗；
+    // 两行左对齐且与歌名共用同一左边距，背后有局部磨砂层。
     final currentLine = tester.widget<Text>(
       find.byKey(const ValueKey('soda-lyric-row-0')),
     );
     final nextLine = tester.widget<Text>(
       find.byKey(const ValueKey('soda-lyric-row-1')),
     );
+    final title = tester.widget<Text>(find.byKey(const ValueKey('soda-title')));
+    expect(title.style?.fontWeight, FontWeight.w700);
+    expect(currentLine.style?.fontWeight, FontWeight.w500);
+    expect(nextLine.style?.fontWeight, FontWeight.w400);
     expect(
       currentLine.style?.fontSize,
       greaterThan(nextLine.style?.fontSize ?? 0),
     );
+    expect(
+      nextLine.style?.fontSize,
+      greaterThan(defaultTheme.tokens.type.body.fontSize ?? 0),
+    );
     expect(currentLine.style?.color, isNot(nextLine.style?.color));
+    expect(currentLine.textAlign, TextAlign.left);
+    expect(nextLine.textAlign, TextAlign.left);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('soda-lyric-row-0'))).left,
+      closeTo(
+        tester.getRect(find.byKey(const ValueKey('soda-title'))).left,
+        0.1,
+      ),
+    );
+    expect(
+      tester.getRect(find.byKey(const ValueKey('soda-lyric-row-1'))).left,
+      closeTo(
+        tester.getRect(find.byKey(const ValueKey('soda-title'))).left,
+        0.1,
+      ),
+    );
+    expect(find.byKey(const ValueKey('soda-lyric-frost')), findsOneWidget);
     expect(
       tester.getRect(find.byKey(const ValueKey('soda-lyric-open'))).bottom,
       lessThanOrEqualTo(
@@ -255,6 +281,15 @@ void main() {
     await _pumpStage(tester, session: session, controller: controller);
     expect(find.text('暂无歌词'), findsOneWidget);
     expect(find.byKey(const ValueKey('soda-lyric-open')), findsNothing);
+    final emptyText = tester.widget<Text>(find.text('暂无歌词'));
+    expect(emptyText.textAlign, TextAlign.left);
+    expect(
+      tester.getRect(find.text('暂无歌词')).left,
+      closeTo(
+        tester.getRect(find.byKey(const ValueKey('soda-title'))).left,
+        0.1,
+      ),
+    );
   });
 
   testWidgets('歌词加载中显示占位，失败后点按重试可恢复并打开歌词面板', (tester) async {
@@ -306,11 +341,23 @@ void main() {
     await tester.pump();
     expect(session.currentTrack?.remote?.id, 't1');
     expect(find.text('歌词加载中…'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('歌词加载中…')).textAlign, TextAlign.left);
 
     gate.completeError(const MusicFeedException('UPSTREAM', '歌词暂时不可用'));
     await tester.pumpAndSettle();
     expect(find.text('歌词加载失败，点按重试'), findsOneWidget);
     expect(find.byKey(const ValueKey('soda-lyric-retry')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('歌词加载失败，点按重试')).textAlign,
+      TextAlign.left,
+    );
+    expect(
+      tester.getRect(find.text('歌词加载失败，点按重试')).left,
+      closeTo(
+        tester.getRect(find.byKey(const ValueKey('soda-title'))).left,
+        0.1,
+      ),
+    );
 
     source.nextLyrics = const MusicFeedLyrics(
       type: 'krc',

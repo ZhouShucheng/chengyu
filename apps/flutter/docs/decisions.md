@@ -1298,3 +1298,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：更新 `soda_lyrics_test.dart`（两行展示、样式层级、位于歌名上方、无队列文字、向上滚动过渡）、`soda_recommendation_test.dart`（移除队列文字断言、试听标签仅「试听」）；重出受影响的仿汽水 golden 并人工检查；`flutter test` 共 778 个全部通过、golden 55 张；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；版本升 `1.0.81+82`。
 
 **后果**：仿汽水播放页更接近官方 App：歌词位于歌名上方、两行自动滚动，歌名上方不再出现来源 / 推荐序号；试听曲目用简洁的「试听」标签提示。全屏歌词面板、歌词请求 / 缓存与边界不变。
+
+## ADR-0088 仿汽水歌词左对齐、独立字号字重与封面虚化磨砂背景
+
+**背景**：首版两行歌词居中、直接套用 `heading` / `body`，当前行与歌名一样粗，下一句 12sp 偏小，背景只有不透明氛围色渐变，缺少官方 App 的封面虚化与磨砂质感。用户要求两行歌词与歌名左对齐、第一行不要和歌名一样粗、第二行不要太小，歌词可使用不遵循五级文字层级的专属样式，并参考封面虚化背景。
+
+**决定**：
+
+- **左对齐**：`SodaLyricStrip` 两行正文、加载中 / 暂无歌词 / 失败占位全部左对齐，和歌名共用 `t.metrics.xl` 左边距。
+- **专属歌词 token**：新增 `AppSodaLyricTokens` 挂在 `AppSodaPlayerTokens.lyric`，不再读取 `t.type.heading` / `body`；默认当前行 16sp / w500、下一句 15sp / w400、行高 1.35、字距 0.2，随主题 `fontScale` / `dense` 缩放；颜色从前景 / 次级文字派生（`sodaLyricCurrent` / `sodaLyricNext` / `sodaLyricScrim` 可覆盖），字号 / 行高 / 字距 / 字重 / 模糊半径支持 `metrics` 的 `sodaLyric*` 键覆盖；旧主题缺省回退派生默认值。
+- **封面虚化底与磨砂层**：`MusicCoverProfile` 在取色时额外缓存 48px 左右的低清封面 PNG（不落盘）；`_SodaPageBackdrop` 在存在纹理时先铺封面虚化纹理再叠半透明氛围色渐变（`coverBackdropLayerColors`），无纹理保持原不透明三段渐变；`SodaLyricStrip` 背后用局部 `BackdropFilter` + 径向渐隐的 `lyric.scrim`，无硬边框；歌词颜色继续由封面氛围色派生的局部主题提供。
+- **保留边界**：自动向上滚动、减少动画直接切换、全屏歌词面板、歌词请求 / 缓存、试听仅标记「试听」与移除队列文字保持不变。
+- **测试与文档**：更新 `soda_lyrics_test.dart`（左对齐、专属字号 / 字重、磨砂层、占位左对齐）、`music_theme_test.dart`（歌词 token 覆盖与旧包回退）、`music_cover_tint_test.dart`（封面 PNG 纹理缓存与蒙层颜色）、新增仿汽水歌词封面虚化 golden（`soda_recommend_lyrics_cover.png`，浅色基础主题 + 封面取色）；`flutter test` 共 782 个全部通过、golden 56 张；同步更新架构 / 能力 / 兼容性 / 推荐流 / 测试 / 计划 / 主题文档与 AGENTS；版本升 `1.0.82+83`。
+
+**后果**：仿汽水歌词与歌名左边缘对齐、两行字号接近且当前行不再与歌名同粗；封面虚化背景与局部磨砂层让歌词更接近官方 App 的视觉层次，同时仍完全由 token 驱动、可被主题覆盖。

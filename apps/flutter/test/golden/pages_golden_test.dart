@@ -45,6 +45,7 @@ import 'package:chengyu_app/features/platform_login/platform_login_page.dart';
 import 'package:chengyu_app/features/music/player/music_player_page.dart';
 import 'package:chengyu_app/features/music/player/music_player_stage.dart';
 import 'package:chengyu_app/features/music/session/music_cover_color.dart';
+import 'package:chengyu_app/features/music/widgets/music_cover_theme.dart';
 import 'package:chengyu_app/features/music/session/music_player_mode.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_recent_store.dart';
@@ -979,6 +980,97 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/soda_lyrics_overlay.png'),
+    );
+  });
+
+  testWidgets('音乐播放器（仿汽水 · 歌词与封面虚化背景）', (tester) async {
+    const coverPng =
+        'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAKklEQVR4nGPYsO/af3y4YdoOvJhh1IBhYUBG3aL/+LBPXANePGrAsDAAALJPsB+ByGtRAAAAAElFTkSuQmCC';
+    MusicCoverColorCache.resetForTest();
+    MusicArtworkCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    addTearDown(MusicArtworkCache.resetForTest);
+    MusicCoverColorCache.profileLoaderOverride = (_) async => MusicCoverProfile(
+      color: const Color(0xFF7086A8),
+      ambientColor: const Color(0xFF7C90AD),
+      textureBytes: base64Decode(coverPng),
+    );
+    MusicArtworkCache.loaderOverride = (_) async => base64Decode(coverPng);
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    await store.setMusicFeedSource('soda');
+    addTearDown(store.dispose);
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/h5/seo_track')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('seo_track_lyrics.json'),
+        );
+      }
+      if (uri.path.contains('/charts/')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('chart.json'),
+        );
+      }
+      if (request.url == 'https://player.example.com/info/1001') {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('player_info_full.json'),
+        );
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+      snapshotEnabled: false,
+    );
+    addTearDown(session.dispose);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: (descriptor, settings) =>
+          SodaMusicFeedSource(transport: transport),
+    );
+    addTearDown(controller.dispose);
+    final mode = sodaMode();
+    await renderPage(
+      tester,
+      MusicCoverTheme(
+        session: session,
+        enabled: true,
+        child: MusicPlayerStage(
+          session: session,
+          modeController: mode,
+          embedded: true,
+          active: true,
+          onCollapse: () {},
+          onOpenLibrary: () {},
+          recommendations: controller,
+        ),
+      ),
+      theme: const DeepseekLightTheme(),
+    );
+    await tester.pumpAndSettle();
+    expect(session.currentTrack?.remote?.id, '1001');
+    final remote =
+        engine.remoteOpened['https://cdn.example.com/full/1001.m4a']!;
+    remote.setPosition(const Duration(milliseconds: 2500));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MusicPlayerStage),
+      matchesGoldenFile('goldens/soda_recommend_lyrics_cover.png'),
     );
   });
 
