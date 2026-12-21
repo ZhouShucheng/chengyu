@@ -688,4 +688,89 @@ void main() {
       '汽水音乐',
     );
   });
+
+  testWidgets('仿汽水滑动窗口：倒数第三补 6 首，播放列表只显示当前及后续，下滑加回历史', (tester) async {
+    final store = await configuredFeedStore();
+    addTearDown(store.dispose);
+    final limits = <int>[];
+    final transport = FakeMusicFeedTransport((request) {
+      final body = jsonDecode(request.body!) as Map<String, dynamic>;
+      final limit = body['limit'] as int;
+      final cursor = body['cursor'] as String?;
+      limits.add(limit);
+      final start = cursor == null ? 1 : 10;
+      return fakeFeedJson({
+        'items': [
+          for (var i = start; i < start + limit; i += 1)
+            fakeFeedItemJson('t$i', title: '推荐歌曲$i'),
+        ],
+        'nextCursor': cursor == null ? 'c2' : null,
+        'hasMore': cursor == null,
+      });
+    });
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: fakeSourceFactory(transport),
+    );
+    addTearDown(controller.dispose);
+
+    await _pumpStage(tester, session: session, controller: controller);
+    expect(limits, [9]);
+    expect(session.queue, hasLength(9));
+    expect(session.currentTrack?.remote?.id, 't1');
+
+    final feed = find.byKey(const ValueKey('soda-feed'));
+    for (var i = 0; i < 5; i += 1) {
+      await tester.drag(feed, const Offset(0, -500));
+      await tester.pumpAndSettle();
+    }
+    expect(session.index, 5);
+    expect(limits, [9]);
+    // 滑到倒数第三首（t7）时补 6 首。
+    await tester.drag(feed, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(session.index, 6);
+    expect(session.currentTrack?.remote?.id, 't7');
+    expect(limits, [9, 6]);
+    expect(session.queue, hasLength(15));
+    expect(session.activeQueueLength, 9);
+
+    // 更多面板的播放列表只显示当前播放列表，不显示已经滑走的历史 t1。
+    await tester.tap(find.byKey(const ValueKey('soda-more')));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('soda-more-sheet'));
+    expect(
+      find.descendant(of: sheet, matching: find.text('推荐歌曲7')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('推荐歌曲1')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('soda-playlist-expand')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: sheet, matching: find.text('推荐歌曲15')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('推荐歌曲1')),
+      findsNothing,
+    );
+    // 关闭面板（点遮罩）。
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
+
+    // 向下滑切上一首：历史歌曲 t6 重新放回当前播放列表第一位，数量可超过 9。
+    await tester.drag(feed, const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(session.index, 5);
+    expect(session.currentTrack?.remote?.id, 't6');
+    expect(session.activeQueueLength, 10);
+    expect(limits, [9, 6]);
+  });
 }

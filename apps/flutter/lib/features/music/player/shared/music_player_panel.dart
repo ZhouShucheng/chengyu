@@ -176,6 +176,9 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
 
   Widget _buildClassicQueue(BuildContext context) {
     final t = context.tokens;
+    final feedWindow = session.isFeedQueue;
+    final queue = feedWindow ? session.activeQueue : session.queue;
+    final baseIndex = feedWindow ? session.activeQueueStart : 0;
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.45,
       child: ReorderableListView.builder(
@@ -186,10 +189,11 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
           t.metrics.lg,
         ),
         buildDefaultDragHandles: false,
-        itemCount: session.queue.length,
-        onReorderItem: session.reorderUpcoming,
+        itemCount: queue.length,
+        onReorderItem: (oldIndex, newIndex) =>
+            session.reorderUpcoming(baseIndex + oldIndex, baseIndex + newIndex),
         itemBuilder: (context, index) =>
-            _queueRow(context, index, session.queue[index]),
+            _queueRow(context, baseIndex + index, queue[index]),
       ),
     );
   }
@@ -487,7 +491,7 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
 
   Widget _sodaActionRow(BuildContext context) {
     final t = context.tokens;
-    final feed = session.isRecommendationQueue;
+    final feed = session.isFeedQueue || session.isRecommendationQueue;
     final track = session.currentTrack;
     final localTrack = track != null && !track.isRemote ? track : null;
     final mode = feed ? MusicPlayMode.sequential : session.playMode;
@@ -574,8 +578,12 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
     final t = context.tokens;
     final current = index == session.index;
     final upcoming = index > session.index;
+    final entryKey = session.queueEntryKeyAt(index);
+    final displayNumber = session.isFeedQueue
+        ? index - session.activeQueueStart + 1
+        : index + 1;
     return Container(
-      key: ValueKey('music-queue-${track.progressKey}'),
+      key: ValueKey('music-queue-$entryKey'),
       decoration: BoxDecoration(
         color: current ? palette.surfaceAlt : Colors.transparent,
         borderRadius: t.metrics.buttonRadius,
@@ -591,7 +599,7 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
           SizedBox(
             width: t.metrics.lg,
             child: Text(
-              '${index + 1}',
+              '$displayNumber',
               style: t.type.caption.copyWith(color: palette.muted),
               textAlign: TextAlign.center,
             ),
@@ -964,19 +972,22 @@ class _SodaPlaylistCardState extends State<_SodaPlaylistCard> {
     final t = context.tokens;
     final palette = widget.palette;
     final session = widget.session;
-    final queue = session.queue;
+    final feedWindow = session.isFeedQueue;
+    final queue = feedWindow ? session.activeQueue : session.queue;
     if (queue.isEmpty) return const SizedBox.shrink();
+    final baseIndex = feedWindow ? session.activeQueueStart : 0;
+    final currentInQueue = feedWindow ? 0 : session.index;
     final collapsedCount = 4;
     final canExpand = queue.length > collapsedCount;
     final start = !_expanded && queue.length > collapsedCount
-        ? (session.index < collapsedCount
+        ? (currentInQueue < collapsedCount
               ? 0
-              : (session.index - 1).clamp(0, queue.length - collapsedCount))
+              : (currentInQueue - 1).clamp(0, queue.length - collapsedCount))
         : 0;
     final count = _expanded
         ? queue.length
         : queue.length.clamp(0, collapsedCount);
-    final feed = session.isRecommendationQueue;
+    final feed = session.isFeedQueue || session.isRecommendationQueue;
     final mode = feed ? MusicPlayMode.sequential : session.playMode;
     final modeIcon = switch (mode) {
       MusicPlayMode.sequential ||
@@ -1049,15 +1060,19 @@ class _SodaPlaylistCardState extends State<_SodaPlaylistCard> {
             buildDefaultDragHandles: false,
             itemCount: count,
             onReorderItem: (oldIndex, newIndex) {
-              session.reorderUpcoming(start + oldIndex, start + newIndex);
+              session.reorderUpcoming(
+                baseIndex + start + oldIndex,
+                baseIndex + start + newIndex,
+              );
             },
             itemBuilder: (context, localIndex) {
-              final actualIndex = start + localIndex;
+              final activeIndex = start + localIndex;
+              final actualIndex = baseIndex + activeIndex;
               return widget.rowBuilder(
                 context,
                 actualIndex,
                 localIndex,
-                queue[actualIndex],
+                queue[activeIndex],
               );
             },
           ),

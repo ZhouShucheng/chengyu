@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
@@ -14,6 +16,12 @@ import 'package:chengyu_app/features/settings/media_settings.dart';
 
 import '../support/fake_music_feed.dart';
 import '../support/fake_music_playback.dart';
+
+Future<void> _settle() async {
+  for (var i = 0; i < 20; i += 1) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
 
 void main() {
   test('本地推荐源：本地音乐在前、已下载追加并按进度 key 去重', () async {
@@ -216,5 +224,97 @@ void main() {
     expect(controller.error, isNull);
     expect(controller.hasMore, isFalse);
     expect(session.hasTrack, isFalse);
+  });
+
+  test('本地推荐控制器：初始 9 首、倒数第三补 6 首，循环补歌且当前播放列表不重复', () async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    addTearDown(store.dispose);
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final localItems = [
+      for (var i = 1; i <= 12; i += 1)
+        MusicFeedLocalItem(
+          id: 'local-$i',
+          title: '本地$i',
+          source: localMusicSourceLabel,
+          location: DownloadLocation.file('/local/$i.mp3'),
+          filePath: '/local/$i.mp3',
+        ),
+    ];
+    var localLoads = 0;
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      localSource: LocalMusicFeedSource(
+        loadLocal: () async {
+          localLoads += 1;
+          return localItems;
+        },
+        loadDownloaded: () async => const [],
+        random: math.Random(9),
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.startFresh();
+    await _settle();
+    expect(localLoads, 1);
+    expect(session.isFeedQueue, isTrue);
+    expect(session.isRecommendationQueue, isFalse);
+    expect(controller.active, isTrue);
+    expect(session.queue, hasLength(9));
+    expect(session.activeQueueLength, 9);
+    expect(
+      session.activeQueue.map((track) => track.progressKey).toSet(),
+      hasLength(9),
+    );
+
+    // 滑到倒数第三首时补 6 首，当前播放列表保持 9 首且不重复。
+    for (var i = 0; i < 6; i += 1) {
+      await session.skipNext();
+    }
+    await _settle();
+    expect(session.index, 6);
+    expect(session.queue, hasLength(15));
+    expect(session.activeQueueLength, 9);
+    expect(
+      session.activeQueue.map((track) => track.progressKey).toSet(),
+      hasLength(9),
+    );
+
+    // 继续滑到倒数第三首，曲库已全部出现过后仍按口味循环补歌。
+    for (var i = 0; i < 6; i += 1) {
+      await session.skipNext();
+    }
+    await _settle();
+    expect(session.index, 12);
+    expect(session.queue, hasLength(21));
+    expect(session.activeQueueLength, 9);
+    final activeKeys = session.activeQueue
+        .map((track) => track.progressKey)
+        .toList();
+    expect(activeKeys.toSet(), hasLength(9));
+
+    // 下滑回历史：列表可以超过 9 首，且历史与当前列表同曲时条目键仍唯一。
+    await session.jumpTo(0);
+    await _settle();
+    expect(session.activeQueueLength, 21);
+    final keys = [
+      for (var i = 0; i < session.queue.length; i += 1)
+        session.queueEntryKeyAt(i),
+    ];
+    expect(keys.toSet(), hasLength(session.queue.length));
+    expect(localLoads, 1);
   });
 }

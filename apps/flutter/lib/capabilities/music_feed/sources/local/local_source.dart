@@ -31,18 +31,51 @@ class LocalMusicFeedSource {
   final math.Random? random;
   final DateTime Function()? now;
 
-  /// 合并去重后按口味权重做加权随机排序；队列内不重复。
-  Future<List<MusicFeedLocalItem>> loadTracks() async {
+  /// 合并本地音乐与已下载音频并按进度 key 去重，保持本地音乐在前。
+  Future<List<MusicFeedLocalItem>> loadCatalog() async {
     final local = await loadLocal();
     final downloaded = await loadDownloaded();
-    final taste = loadTaste == null
-        ? const <String, LocalTrackTaste>{}
-        : await loadTaste!();
     final seen = <String>{};
     final catalog = <MusicFeedLocalItem>[];
     for (final item in [...local, ...downloaded]) {
       if (seen.add(item.progressKey)) catalog.add(item);
     }
+    return catalog;
+  }
+
+  /// 从候选曲库中按最新口味加权随机取一批歌曲；[excludeKeys] 通常为当前播放列表，
+  /// 当前列表内不重复；本地只有一首歌时允许循环取回该曲。
+  Future<List<MusicFeedLocalItem>> loadBatch({
+    required List<MusicFeedLocalItem> catalog,
+    required Set<String> excludeKeys,
+    required int limit,
+  }) async {
+    if (limit <= 0 || catalog.isEmpty) return const [];
+    final taste = loadTaste == null
+        ? const <String, LocalTrackTaste>{}
+        : await loadTaste!();
+    var candidates = catalog
+        .where((item) => !excludeKeys.contains(item.progressKey))
+        .toList();
+    if (candidates.isEmpty && catalog.length == 1) {
+      candidates = List<MusicFeedLocalItem>.of(catalog);
+    }
+    if (candidates.isEmpty) return const [];
+    final ordered = recommendLocalTracks(
+      candidates,
+      taste: taste,
+      now: now?.call(),
+      random: random,
+    );
+    return ordered.take(limit).toList();
+  }
+
+  /// 合并去重后按口味权重做加权随机排序；队列内不重复。
+  Future<List<MusicFeedLocalItem>> loadTracks() async {
+    final catalog = await loadCatalog();
+    final taste = loadTaste == null
+        ? const <String, LocalTrackTaste>{}
+        : await loadTaste!();
     return recommendLocalTracks(
       catalog,
       taste: taste,

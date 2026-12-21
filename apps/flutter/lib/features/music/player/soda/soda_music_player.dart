@@ -347,6 +347,7 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                       }
                     }
                   }
+                  final entryKey = session.queueEntryKeyAt(index);
                   final page = _SodaTrackPage(
                     track: item,
                     queueIndex: index,
@@ -361,7 +362,8 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                     onOpenMore: widget.onOpenMore,
                   );
                   return _SodaPageBackdrop(
-                    key: ValueKey('soda-page-${item.progressKey}'),
+                    key: ValueKey('soda-page-$entryKey'),
+                    entryKey: entryKey,
                     track: item,
                     child: SafeArea(
                       child: Padding(
@@ -681,10 +683,12 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
 class _SodaPageBackdrop extends StatefulWidget {
   const _SodaPageBackdrop({
     super.key,
+    required this.entryKey,
     required this.track,
     required this.child,
   });
 
+  final String entryKey;
   final MusicTrack track;
   final Widget child;
 
@@ -749,7 +753,7 @@ class _SodaPageBackdropState extends State<_SodaPageBackdrop> {
         Positioned.fill(
           child: IgnorePointer(
             child: DecoratedBox(
-              key: ValueKey('soda-page-bg-${widget.track.progressKey}'),
+              key: ValueKey('soda-page-bg-${widget.entryKey}'),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: begin,

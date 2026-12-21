@@ -409,4 +409,157 @@ void main() {
       isTrue,
     );
   });
+
+  test('仿汽水推荐流滑动窗口：初始 9 首、倒数第三补 6 首、上滑移除与下滑加回历史', () async {
+    final limits = <int>[];
+    final cursors = <String?>[];
+    final transport = _ScriptedTransport((request) {
+      final body = jsonDecode(request.body!) as Map<String, dynamic>;
+      final limit = body['limit'] as int;
+      final cursor = body['cursor'] as String?;
+      limits.add(limit);
+      cursors.add(cursor);
+      final start = switch (cursor) {
+        null => 1,
+        'c2' => 10,
+        'c3' => 16,
+        'c4' => 22,
+        _ => 100,
+      };
+      final next = switch (cursor) {
+        null => 'c2',
+        'c2' => 'c3',
+        'c3' => 'c4',
+        _ => null,
+      };
+      return _json({
+        'items': [
+          for (var i = start; i < start + limit; i += 1) _itemJson('t$i'),
+        ],
+        'nextCursor': next,
+        'hasMore': next != null,
+      });
+    });
+    final env = await _createEnv(transport);
+    addTearDown(env.dispose);
+
+    await env.controller.startFresh();
+    await _settle();
+    expect(limits, [9]);
+    expect(cursors, [null]);
+    expect(env.session.queue, hasLength(9));
+    expect(env.session.activeQueueLength, 9);
+    expect(env.session.activeQueue.map((t) => t.remote!.id), [
+      for (var i = 1; i <= 9; i += 1) 't$i',
+    ]);
+    expect(env.session.currentTrack?.remote?.id, 't1');
+    expect(env.session.isFeedQueue, isTrue);
+
+    // 向上滑：当前曲从当前播放列表移走；尚未到倒数第三首不补歌。
+    for (var i = 0; i < 5; i += 1) {
+      await env.session.skipNext();
+    }
+    await _settle();
+    expect(env.session.index, 5);
+    expect(env.session.activeQueueLength, 4);
+    expect(env.session.activeQueue.first.remote!.id, 't6');
+    expect(limits, [9]);
+
+    // 滑到倒数第三首（剩 3 首）时补 6 首，当前播放列表回到 9 首。
+    await env.session.skipNext();
+    await _settle();
+    expect(env.session.index, 6);
+    expect(limits, [9, 6]);
+    expect(cursors, [null, 'c2']);
+    expect(env.session.queue, hasLength(15));
+    expect(env.session.activeQueueLength, 9);
+    expect(env.session.activeQueue.first.remote!.id, 't7');
+    expect(env.session.activeQueue.map((t) => t.remote!.id), [
+      't7',
+      't8',
+      't9',
+      't10',
+      't11',
+      't12',
+      't13',
+      't14',
+      't15',
+    ]);
+
+    // 再滑 6 首到倒数第三首，再补 6 首。
+    for (var i = 0; i < 6; i += 1) {
+      await env.session.skipNext();
+    }
+    await _settle();
+    expect(env.session.index, 12);
+    expect(limits, [9, 6, 6]);
+    expect(cursors, [null, 'c2', 'c3']);
+    expect(env.session.queue, hasLength(21));
+    expect(env.session.activeQueueLength, 9);
+    expect(env.session.activeQueue.first.remote!.id, 't13');
+    expect(env.session.activeQueue.map((t) => t.remote!.id), [
+      't13',
+      't14',
+      't15',
+      't16',
+      't17',
+      't18',
+      't19',
+      't20',
+      't21',
+    ]);
+
+    // 向下滑回历史：上一首重新放到当前播放列表第一位，数量没有限制。
+    await env.session.jumpTo(env.session.index - 1);
+    await _settle();
+    expect(env.session.index, 11);
+    expect(env.session.activeQueueLength, 10);
+    expect(env.session.activeQueue.first.remote!.id, 't12');
+    await env.session.jumpTo(0);
+    await _settle();
+    expect(env.session.index, 0);
+    expect(env.session.activeQueueLength, 21);
+    expect(env.session.activeQueue.first.remote!.id, 't1');
+    // 向下滑再向上滑不会重复补歌，回到历史已有位置。
+    await env.session.skipNext();
+    await _settle();
+    expect(env.session.currentTrack?.remote?.id, 't2');
+    expect(env.session.activeQueueLength, 20);
+    expect(limits, [9, 6, 6]);
+  });
+
+  test('仿汽水推荐流自然播完按向上滑处理，到倒数第三首自动补歌', () async {
+    final transport = _ScriptedTransport((request) {
+      final body = jsonDecode(request.body!) as Map<String, dynamic>;
+      final limit = body['limit'] as int;
+      final cursor = body['cursor'] as String?;
+      final start = cursor == null ? 1 : 10;
+      return _json({
+        'items': [
+          for (var i = start; i < start + limit; i += 1) _itemJson('t$i'),
+        ],
+        'nextCursor': cursor == null ? 'c2' : null,
+        'hasMore': cursor == null,
+      });
+    });
+    final env = await _createEnv(transport);
+    addTearDown(env.dispose);
+    await env.controller.startFresh();
+    await _settle();
+    expect(env.session.queue, hasLength(9));
+    // 前进到 t6（下一首 t7 是倒数第三首），自然播完自动切到 t7 并补 6 首。
+    for (var i = 0; i < 5; i += 1) {
+      await env.session.skipNext();
+    }
+    await _settle();
+    expect(env.session.currentTrack?.remote?.id, 't6');
+    expect(env.session.queue, hasLength(9));
+    env.engine.remoteOpened['https://cdn.example.com/t6.mp3']!.complete();
+    await _settle();
+    expect(env.session.currentTrack?.remote?.id, 't7');
+    expect(env.session.index, 6);
+    expect(env.session.queue, hasLength(15));
+    expect(env.session.activeQueueLength, 9);
+    expect(transport.requests, hasLength(2));
+  });
 }

@@ -230,4 +230,46 @@ void main() {
       expected.map((item) => item.progressKey).toList(),
     );
   });
+
+  test('本地源分批补歌：排除当前播放列表、曲库不足时循环取回', () async {
+    final catalog = [for (var i = 1; i <= 12; i += 1) _item('song-$i')];
+    final source = LocalMusicFeedSource(
+      loadLocal: () async => catalog,
+      loadDownloaded: () async => const [],
+      random: math.Random(5),
+      now: () => now,
+    );
+    final loadedCatalog = await source.loadCatalog();
+    expect(loadedCatalog, hasLength(12));
+    final exclude = {
+      _item('song-1').progressKey,
+      _item('song-2').progressKey,
+      _item('song-3').progressKey,
+    };
+    final batch = await source.loadBatch(
+      catalog: loadedCatalog,
+      excludeKeys: exclude,
+      limit: 6,
+    );
+    expect(batch, hasLength(6));
+    expect(batch.map((item) => item.progressKey).toSet(), hasLength(6));
+    expect(batch.any((item) => exclude.contains(item.progressKey)), isFalse);
+
+    // 当前播放列表已包含全部曲库时本轮不再追加，避免当前列表内重复。
+    final all = catalog.map((item) => item.progressKey).toSet();
+    final empty = await source.loadBatch(
+      catalog: loadedCatalog,
+      excludeKeys: all,
+      limit: 6,
+    );
+    expect(empty, isEmpty);
+
+    // 本地只有一首歌时允许循环取回，用于持续补歌。
+    final single = await source.loadBatch(
+      catalog: [_item('only')],
+      excludeKeys: {_item('only').progressKey},
+      limit: 6,
+    );
+    expect(single.single.id, 'only');
+  });
 }

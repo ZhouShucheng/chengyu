@@ -15,11 +15,16 @@ typedef MusicFeedSourceBuilder = MusicFeedSource Function(
   MediaSettings settings,
 );
 
-/// 在线推荐流控制器：通过 [MusicFeedSource] 分页拉取推荐、预取下一页、
-/// 在播放时解析 / 刷新播放地址，并把结果交给 [MusicPlaybackSession] 作为当前队列。
+const _initialFeedBatch = 9;
+const _refillFeedBatch = 6;
+
+/// 在线推荐流控制器：通过 [MusicFeedSource] 按滑动窗口分批拉取推荐、在播放时
+/// 解析 / 刷新播放地址，并把结果交给 [MusicPlaybackSession] 作为当前队列。
 ///
-/// 推荐歌曲只保留在内存会话中（不写最近播放 / 会话快照 / 已下载历史）；
-/// 播放队列与上下滑交互由既有仿汽水播放器复用。
+/// 仿汽水推荐流（本地 / 汽水 / 自定义）首次取 9 首，当前曲滑到倒数第三首时
+/// 再取 6 首追加到队尾；向上滑会从当前播放列表移走当前曲，向下滑把历史曲目
+/// 重新放回当前播放列表第一位。推荐歌曲只保留在内存会话中（不写最近播放 /
+/// 会话快照 / 已下载历史）；本地源保留进度与最近播放，但不写会话快照。
 class MusicRecommendationController extends ChangeNotifier {
   MusicRecommendationController({
     required this.session,
@@ -46,9 +51,12 @@ class MusicRecommendationController extends ChangeNotifier {
   bool _hasMore = false;
   String? _cursor;
   int _generation = 0;
+  int? _preparingGeneration;
   bool _disposed = false;
   final List<String> _seenIds = [];
   final Set<String> _seenIdSet = {};
+  List<MusicFeedLocalItem> _localCatalog = const [];
+  String? _localPrefetchKey;
 
   MusicFeedSource? _activeSource;
   late String _lastObservedSource;
@@ -74,12 +82,12 @@ class MusicRecommendationController extends ChangeNotifier {
   bool get isLocalSource =>
       currentSourceInfo.id == MusicFeedRegistry.localSourceInfo.id;
 
-  /// 当前会话是否正在播放当前来源的推荐队列。
+  /// 当前会话是否正在播放当前来源的仿汽水推荐流队列。
   bool get active {
     final track = session.currentTrack;
-    if (track == null) return false;
+    if (track == null || !session.isFeedQueue) return false;
     if (isLocalSource) return !track.isRemote;
-    return session.isRecommendationQueue && track.isRemote;
+    return track.isRemote && session.isRecommendationQueue;
   }
 
   /// 当前选中的音源是否可用：本地与内置汽水源始终可用，自定义源需要配置完整。
@@ -108,17 +116,7 @@ class MusicRecommendationController extends ChangeNotifier {
 
   void _onSessionChanged() {
     if (_disposed) return;
-    if (!active ||
-        _status != MusicRecommendationStatus.ready ||
-        _loadingMore ||
-        !_hasMore ||
-        _moreError != null) {
-      return;
-    }
-    final length = session.queue.length;
-    if (length > 0 && session.index >= length - 3) {
-      unawaited(loadMore());
-    }
+    _maybePrefetch();
   }
 
   MusicFeedSource _createSource(
@@ -161,6 +159,8 @@ class MusicRecommendationController extends ChangeNotifier {
       await _startLocalFresh(generation);
       return;
     }
+    _localCatalog = const [];
+    _localPrefetchKey = null;
     if (descriptor.requiresConfig && !current.hasMusicFeed) {
       _status = MusicRecommendationStatus.error;
       _error = '请先在设置中配置在线推荐音源';
@@ -184,7 +184,10 @@ class MusicRecommendationController extends ChangeNotifier {
     MusicFeedPage page;
     try {
       page = await source.fetchRecommendations(
-        MusicFeedQuery(limit: 20, recentTrackIds: _recentTrackIds()),
+        MusicFeedQuery(
+          limit: _initialFeedBatch,
+          recentTrackIds: _recentTrackIds(),
+        ),
       );
     } on MusicFeedException catch (failure) {
       if (!identical(source, _activeSource)) unawaited(source.close());
@@ -208,7 +211,10 @@ class MusicRecommendationController extends ChangeNotifier {
       return;
     }
 
-    final tracks = _convertPage(page, sourceId: descriptor.id);
+    final tracks = _convertPage(
+      page,
+      sourceId: descriptor.id,
+    ).take(_initialFeedBatch).toList();
     if (tracks.isEmpty) {
       if (!identical(source, _activeSource)) unawaited(source.close());
       _status = MusicRecommendationStatus.error;
@@ -230,7 +236,12 @@ class MusicRecommendationController extends ChangeNotifier {
     _error = null;
     _moreError = null;
     notifyListeners();
-    await session.playRecommendationQueue(tracks);
+    _preparingGeneration = generation;
+    try {
+      await session.playFeedQueue(tracks);
+    } finally {
+      if (_preparingGeneration == generation) _preparingGeneration = null;
+    }
     if (_disposed || generation != _generation) return;
     _maybePrefetch();
   }
@@ -247,38 +258,39 @@ class MusicRecommendationController extends ChangeNotifier {
     _cursor = null;
     _seenIds.clear();
     _seenIdSet.clear();
+    _localCatalog = const [];
+    _localPrefetchKey = null;
     notifyListeners();
 
-    List<MusicTrack> tracks;
+    List<MusicFeedLocalItem> catalog;
+    List<MusicFeedLocalItem> items;
     try {
       final source = localSource;
-      final items = source == null
+      catalog = source == null
           ? const <MusicFeedLocalItem>[]
-          : await source.loadTracks();
-      tracks = [
-        for (final item in items)
-          MusicTrack(
-            title: item.title,
-            location: item.location,
-            artist: item.artist,
-            source: item.source,
-            duration: item.duration,
-            cover: item.coverUrl,
-            filePath: item.filePath,
-          ),
-      ];
+          : await source.loadCatalog();
+      items = source == null || catalog.isEmpty
+          ? const <MusicFeedLocalItem>[]
+          : await source.loadBatch(
+              catalog: catalog,
+              excludeKeys: const <String>{},
+              limit: _initialFeedBatch,
+            );
     } catch (_) {
       if (_disposed || generation != _generation) return;
       _status = MusicRecommendationStatus.error;
       _error = '本地推荐加载失败，请稍后重试';
       _hasMore = false;
       notifyListeners();
-      if (session.hasTrack && session.isRecommendationQueue) {
+      if (session.hasTrack &&
+          (session.isFeedQueue || session.isRecommendationQueue)) {
         await session.close();
       }
       return;
     }
     if (_disposed || generation != _generation) return;
+    _localCatalog = catalog;
+    final tracks = _localTracks(items);
     if (tracks.isEmpty) {
       _status = MusicRecommendationStatus.ready;
       _error = null;
@@ -286,7 +298,8 @@ class MusicRecommendationController extends ChangeNotifier {
       _hasMore = false;
       _cursor = null;
       notifyListeners();
-      if (session.hasTrack && session.isRecommendationQueue) {
+      if (session.hasTrack &&
+          (session.isFeedQueue || session.isRecommendationQueue)) {
         await session.close();
       }
       return;
@@ -297,14 +310,25 @@ class MusicRecommendationController extends ChangeNotifier {
     _hasMore = false;
     _cursor = null;
     notifyListeners();
-    await session.playQueue(tracks, startIndex: 0);
+    _preparingGeneration = generation;
+    try {
+      await session.playFeedQueue(tracks);
+    } finally {
+      if (_preparingGeneration == generation) _preparingGeneration = null;
+    }
+    if (_disposed || generation != _generation) return;
+    _maybePrefetch();
   }
 
-  /// 加载下一页并追加到队尾；失败时不打断当前播放，可再次调用重试。
+  /// 补下一批推荐并追加到队尾；失败时不打断当前播放，可再次调用重试。
   Future<void> loadMore() async {
     if (_disposed || _loadingMore) return;
     if (_status == MusicRecommendationStatus.loading) return;
     if (!active) return;
+    if (isLocalSource) {
+      await _loadMoreLocal();
+      return;
+    }
     if (!_hasMore && _moreError == null) return;
     final generation = _generation;
     final source = _activeSource;
@@ -322,7 +346,7 @@ class MusicRecommendationController extends ChangeNotifier {
       page = await source.fetchRecommendations(
         MusicFeedQuery(
           cursor: _cursor,
-          limit: 20,
+          limit: _refillFeedBatch,
           excludeIds: List<String>.of(_seenIds),
           recentTrackIds: _recentTrackIds(),
         ),
@@ -342,7 +366,10 @@ class MusicRecommendationController extends ChangeNotifier {
     }
     if (_disposed || generation != _generation) return;
 
-    final tracks = _convertPage(page, sourceId: source.info.id);
+    final tracks = _convertPage(
+      page,
+      sourceId: source.info.id,
+    ).take(_refillFeedBatch).toList();
     _cursor = page.nextCursor;
     _hasMore = page.hasMore && page.items.isNotEmpty;
     _loadingMore = false;
@@ -352,12 +379,57 @@ class MusicRecommendationController extends ChangeNotifier {
     }
     if (_disposed || generation != _generation) return;
     notifyListeners();
-    _maybePrefetch();
+    if (tracks.isNotEmpty) _maybePrefetch();
+  }
+
+  Future<void> _loadMoreLocal() async {
+    final source = localSource;
+    final catalog = _localCatalog;
+    if (source == null || catalog.isEmpty) return;
+    final generation = _generation;
+    _loadingMore = true;
+    _moreError = null;
+    notifyListeners();
+    final activeKeys = session.activeQueue
+        .map((track) => track.progressKey)
+        .toSet();
+    List<MusicFeedLocalItem> items;
+    try {
+      items = await source.loadBatch(
+        catalog: catalog,
+        excludeKeys: activeKeys,
+        limit: _refillFeedBatch,
+      );
+    } catch (_) {
+      if (_disposed || generation != _generation) return;
+      _loadingMore = false;
+      _moreError = '本地推荐加载失败，请稍后重试';
+      notifyListeners();
+      return;
+    }
+    if (_disposed || generation != _generation) return;
+    final tracks = _localTracks(items);
+    _loadingMore = false;
+    _moreError = null;
+    if (tracks.isNotEmpty) {
+      await session.appendToQueue(
+        tracks,
+        continueIfCompleted: true,
+        allowActiveDuplicates: catalog.length == 1,
+      );
+    }
+    if (_disposed || generation != _generation) return;
+    notifyListeners();
+    if (tracks.isNotEmpty) _maybePrefetch();
   }
 
   Future<void> retryMore() async {
     if (_disposed) return;
     _moreError = null;
+    if (isLocalSource) {
+      await loadMore();
+      return;
+    }
     if (!_hasMore) {
       await startFresh();
       return;
@@ -367,18 +439,40 @@ class MusicRecommendationController extends ChangeNotifier {
 
   void _maybePrefetch() {
     if (_disposed ||
+        _preparingGeneration != null ||
         !active ||
         _status != MusicRecommendationStatus.ready ||
-        _loadingMore ||
-        !_hasMore ||
-        _moreError != null) {
+        _loadingMore) {
       return;
     }
-    final length = session.queue.length;
-    if (length > 0 && session.index >= length - 3) {
+    final remaining = session.activeQueueLength;
+    if (remaining <= 0) return;
+    if (isLocalSource) {
+      // 常规曲库在倒数第三首（剩 3 首）补 6 首；曲库不足 3 首时滑到剩 1 首补歌。
+      if (remaining != 3 && remaining != 1) return;
+      final key = '${session.index}:${session.queue.length}';
+      if (key == _localPrefetchKey) return;
+      _localPrefetchKey = key;
       unawaited(loadMore());
+      return;
     }
+    if (!_hasMore || _moreError != null) return;
+    if (remaining > 3) return;
+    unawaited(loadMore());
   }
+
+  List<MusicTrack> _localTracks(List<MusicFeedLocalItem> items) => [
+    for (final item in items)
+      MusicTrack(
+        title: item.title,
+        location: item.location,
+        artist: item.artist,
+        source: item.source,
+        duration: item.duration,
+        cover: item.coverUrl,
+        filePath: item.filePath,
+      ),
+  ];
 
   List<MusicTrack> _convertPage(
     MusicFeedPage page, {
@@ -461,6 +555,7 @@ class MusicRecommendationController extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _generation += 1;
+    _preparingGeneration = null;
     settings.removeListener(_onSettingsChanged);
     session.removeListener(_onSessionChanged);
     if (session.refreshRemoteTrack == refreshTrack) {

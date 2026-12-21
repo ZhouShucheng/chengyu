@@ -68,10 +68,15 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<MusicTrack?> Function(MusicTrack track)? refreshRemoteTrack;
 
   final List<MusicTrack> _queue = [];
+  final List<int> _queueIds = [];
+  int _nextQueueId = 1;
   final List<MusicTrack> _recent = [];
   bool _recentLoaded = false;
   Future<void>? _recentLoading;
   int _index = 0;
+
+  /// 仿汽水推荐流的滑动窗口队列：队列保留历史前缀，当前播放列表是当前曲及之后。
+  bool _feedMode = false;
 
   /// 开启随机前的原队列与当前下标；关闭随机时恢复。
   List<MusicTrack>? _originalQueue;
@@ -111,6 +116,34 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
   List<MusicTrack> get queue => List.unmodifiable(_queue);
 
+  /// 当前播放列表：仿汽水推荐流为「当前曲 + 后续歌曲」（不含已滑走的历史），
+  /// 普通队列为完整队列。
+  List<MusicTrack> get activeQueue => _feedMode
+      ? List.unmodifiable(_queue.sublist(_index.clamp(0, _queue.length)))
+      : queue;
+
+  /// 当前播放列表在完整会话队列中的起始下标。
+  int get activeQueueStart => _feedMode ? _index : 0;
+
+  /// 当前播放列表长度（仿汽水推荐流下滑回看历史时会增长）。
+  int get activeQueueLength => _feedMode
+      ? (_queue.length - _index).clamp(0, _queue.length)
+      : _queue.length;
+
+  /// 当前曲在完整会话队列中的唯一键；同一曲在历史与当前列表重复出现时带出现序号。
+  String queueEntryKeyAt(int index) {
+    final track = _queue[index];
+    var count = 0;
+    for (final item in _queue) {
+      if (item.progressKey == track.progressKey) count += 1;
+    }
+    if (count <= 1) return track.progressKey;
+    final id = index >= 0 && index < _queueIds.length
+        ? _queueIds[index]
+        : index;
+    return '${track.progressKey}#$id';
+  }
+
   /// 最近成功播放过的曲目（最新在前，最多 100 首）。
   List<MusicTrack> get recentTracks => List.unmodifiable(_recent);
 
@@ -121,6 +154,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   /// 当前队列是否是在线推荐流（含在线曲目）；推荐流固定顺序播放、不落盘。
   bool get isRecommendationQueue =>
       _queue.isNotEmpty && _queue.any((track) => track.isRemote);
+
+  /// 当前队列是否为仿汽水推荐流的滑动窗口队列（本地 / 在线来源共用）。
+  bool get isFeedQueue => _feedMode && _queue.isNotEmpty;
 
   MusicTrack? get currentTrack {
     if (_queue.isEmpty) return null;
@@ -257,9 +293,11 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed || _queue.isNotEmpty) return;
     final snapshot = await _store.load();
     if (_disposed || snapshot == null || _queue.isNotEmpty) return;
+    _feedMode = false;
     _queue
       ..clear()
       ..addAll(snapshot.queue);
+    _resetQueueIds();
     _index = snapshot.index.clamp(0, _queue.length - 1);
     _speed = snapshot.speed;
     _trackSpeed = null;
@@ -292,6 +330,16 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     bool autoPlay = true,
   }) async {
     if (_disposed || tracks.isEmpty) return;
+    _feedMode = false;
+    await _startQueue(tracks, startIndex: startIndex, autoPlay: autoPlay);
+  }
+
+  Future<void> _startQueue(
+    List<MusicTrack> tracks, {
+    int startIndex = 0,
+    bool autoPlay = true,
+  }) async {
+    if (_disposed || tracks.isEmpty) return;
     _recordSkipIfEarly();
     final source = List<MusicTrack>.of(tracks);
     final selected = startIndex.clamp(0, source.length - 1);
@@ -302,19 +350,21 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
     final selectedTrack = source[selected];
     _queue.clear();
+    _queueIds.clear();
     if (_shuffle) {
       _originalQueue = List<MusicTrack>.of(source);
       _originalIndex = selected;
       final rest = List<MusicTrack>.of(source)..removeAt(selected);
       rest.shuffle(_random);
-      _queue
-        ..add(selectedTrack)
-        ..addAll(rest);
+      _queue.add(selectedTrack);
+      _queue.addAll(rest);
+      _resetQueueIds();
       _index = 0;
     } else {
       _originalQueue = null;
       _originalIndex = null;
       _queue.addAll(source);
+      _resetQueueIds();
       _index = selected;
     }
     _error = null;
@@ -330,13 +380,14 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  /// 用在线推荐流替换当前队列：固定顺序播放、不随机、不循环回绕，也不写
-  /// 本地会话快照（签名播放地址不持久化）。
-  Future<void> playRecommendationQueue(
+  /// 用仿汽水推荐流替换当前队列：固定顺序播放、不随机、不循环回绕，
+  /// 初始只放首批推荐；后续由控制器按滑动窗口追加。不写本地会话快照。
+  Future<void> playFeedQueue(
     List<MusicTrack> tracks, {
     int startIndex = 0,
   }) async {
     if (_disposed || tracks.isEmpty) return;
+    _feedMode = true;
     _shuffle = false;
     _repeatMode = MusicRepeatMode.off;
     _originalQueue = null;
@@ -351,31 +402,54 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
           }
         })
         .catchError((_) {});
-    await playQueue(tracks, startIndex: startIndex);
+    await _startQueue(tracks, startIndex: startIndex, autoPlay: true);
   }
 
-  /// 推荐流预取下一页后追加到队尾：不打断当前播放，不改变当前下标。
+  /// 兼容旧调用：推荐流现在统一使用滑动窗口队列。
+  Future<void> playRecommendationQueue(
+    List<MusicTrack> tracks, {
+    int startIndex = 0,
+  }) => playFeedQueue(tracks, startIndex: startIndex);
+
+  /// 推荐流追加到队尾：不打断当前播放，不改变当前下标。
   ///
+  /// 仿汽水推荐流只与当前播放列表去重（允许历史前缀里出现同一首歌的旧位置）；
+  /// [allowActiveDuplicates] 仅用于本地只有一首歌时循环补歌。
   /// [continueIfCompleted] 为 true 时，如果当前曲刚好在追加前自然播完停在队尾，
   /// 追加后自动开始下一首。
   Future<void> appendToQueue(
     List<MusicTrack> tracks, {
     bool continueIfCompleted = false,
+    bool allowActiveDuplicates = false,
   }) async {
     if (_disposed || tracks.isEmpty) return;
-    final seen = _queue.map((track) => track.progressKey).toSet();
+    final seen = _feedMode
+        ? _queue
+              .sublist(_index.clamp(0, _queue.length))
+              .map((track) => track.progressKey)
+              .toSet()
+        : _queue.map((track) => track.progressKey).toSet();
     final added = <MusicTrack>[];
     for (final track in tracks) {
-      if (seen.add(track.progressKey)) added.add(track);
+      if (allowActiveDuplicates || seen.add(track.progressKey)) {
+        added.add(track);
+      }
     }
     if (added.isEmpty) return;
     if (_queue.isEmpty) {
-      await playRecommendationQueue(added);
+      if (_feedMode) {
+        await playFeedQueue(added);
+      } else {
+        await playRecommendationQueue(added);
+      }
       return;
     }
     final oldLength = _queue.length;
     final wasCompleted = _completedHandled;
     _queue.addAll(added);
+    for (var i = 0; i < added.length; i += 1) {
+      _queueIds.add(_nextQueueId++);
+    }
     if (_originalQueue != null) _originalQueue!.addAll(added);
     notifyListeners();
     if (continueIfCompleted &&
@@ -400,10 +474,13 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (existing >= 0) {
       if (existing == _index) return;
       _queue.removeAt(existing);
+      _queueIds.removeAt(existing);
       if (existing < _index) _index -= 1;
       _queue.insert(_index + 1, track);
+      _queueIds.insert(_index + 1, _nextQueueId++);
     } else {
       _queue.insert(_index + 1, track);
+      _queueIds.insert(_index + 1, _nextQueueId++);
     }
     if (_shuffle && _originalQueue != null) {
       _originalQueue!.removeWhere((item) => item == track);
@@ -422,6 +499,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed || index < 0 || index >= _queue.length) return;
     if (index == _index) return; // 当前曲不可移除
     final removed = _queue.removeAt(index);
+    if (index < _queueIds.length) _queueIds.removeAt(index);
     if (index < _index) _index -= 1;
     if (_shuffle && _originalQueue != null) {
       _originalQueue!.removeWhere((item) => item == removed);
@@ -443,7 +521,11 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (target > maxIndex) target = maxIndex;
     if (target == oldIndex) return;
     final track = _queue.removeAt(oldIndex);
+    final id = oldIndex < _queueIds.length
+        ? _queueIds.removeAt(oldIndex)
+        : _nextQueueId++;
     _queue.insert(target, track);
+    _queueIds.insert(target.clamp(0, _queueIds.length), id);
     _persistNow();
     notifyListeners();
   }
@@ -646,6 +728,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
           ..clear()
           ..add(current)
           ..addAll(rest);
+        _resetQueueIds();
         _index = 0;
         _shuffle = true;
       } else {
@@ -660,6 +743,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
           _queue
             ..clear()
             ..addAll(original);
+          _resetQueueIds();
           _index = found;
         }
         _originalQueue = null;
@@ -696,6 +780,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (_disposed || token != _token) return;
     _queue.clear();
+    _queueIds.clear();
+    _feedMode = false;
     _index = 0;
     _originalQueue = null;
     _originalIndex = null;
@@ -728,6 +814,12 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> flush() => _ioChain;
 
   // ---- 内部实现 ----
+
+  void _resetQueueIds() {
+    _queueIds
+      ..clear()
+      ..addAll([for (var i = 0; i < _queue.length; i += 1) _nextQueueId++]);
+  }
 
   Future<void> _loadRecent() {
     if (_recentLoaded) return Future.value();
@@ -1153,7 +1245,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       return _ioChain;
     }
     final payload = _captureProgress();
-    final snapshot = _buildSnapshot();
+    final snapshot = _feedMode ? null : _buildSnapshot();
     _ioChain = _ioChain
         .then((_) async {
           try {
