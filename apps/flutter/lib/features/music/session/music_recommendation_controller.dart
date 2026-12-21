@@ -31,6 +31,7 @@ class MusicRecommendationController extends ChangeNotifier {
     required this.settings,
     this.sourceFactory,
     this.localSource,
+    this.sodaIdentityStore,
     this.shouldAutoPlay,
   }) {
     _lastObservedSource = settings.settings.musicFeedSource;
@@ -44,6 +45,7 @@ class MusicRecommendationController extends ChangeNotifier {
   final MediaSettingsStore settings;
   final MusicFeedSourceBuilder? sourceFactory;
   final LocalMusicFeedSource? localSource;
+  final SodaIdentityStore? sodaIdentityStore;
 
   /// 自动加载推荐流时是否自动播放；返回 false 时只加载暂停态（普通播放器有歌时不抢播）。
   final bool Function()? shouldAutoPlay;
@@ -133,6 +135,7 @@ class MusicRecommendationController extends ChangeNotifier {
       descriptor.id,
       baseUrl: current.musicFeedUrl,
       token: current.musicFeedToken,
+      sodaIdentityStore: sodaIdentityStore,
     );
   }
 

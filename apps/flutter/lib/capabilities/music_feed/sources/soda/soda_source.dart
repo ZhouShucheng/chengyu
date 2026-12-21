@@ -6,33 +6,40 @@ import '../../music_feed_types.dart';
 import '../../shared/music_feed_pool.dart';
 import '../../shared/music_feed_validation.dart';
 import 'soda_endpoints.dart';
+import 'soda_identity.dart';
 import 'soda_models.dart';
 
-/// 汽水音乐公开推荐音源：只访问公开匿名榜单、发现页推荐歌单与公开歌曲详情 /
-/// 播放信息接口，不携带 Cookie，不使用签名器、VIP 整曲接口或音频解密。
+/// 汽水音乐公开推荐音源：访问发现页公开匿名电台 / 推荐歌单、电台歌曲流、
+/// 公开热歌榜与公开歌曲详情 / 播放信息接口，不携带 Cookie，不使用签名器、
+/// VIP 整曲接口或音频解密。
 class SodaMusicFeedSource implements MusicFeedSource {
   SodaMusicFeedSource({
     MusicFeedTransport? transport,
     DateTime Function()? now,
+    SodaIdentityStore? identityStore,
     this.timeout = const Duration(seconds: 15),
-    this.maxPlaylists = 2,
+    this.maxRadios = 2,
+    this.maxPlaylists = 1,
   }) : _transport = transport ?? createMusicFeedTransport(),
        _ownsTransport = transport == null,
        _now = now ?? DateTime.now,
+       _identityStore = identityStore ?? MemorySodaIdentityStore(),
        _pool = MusicFeedPool(now: now);
 
   static const sourceInfo = MusicFeedSourceInfo(
     id: 'soda',
     name: '汽水音乐',
-    description: '热歌榜与推荐歌单；免费歌曲完整播放，会员歌曲仅试听片段',
+    description: '发现页电台与推荐歌单；免费歌曲完整播放，会员歌曲仅试听片段',
     requiresConfig: false,
   );
 
   final MusicFeedTransport _transport;
   final bool _ownsTransport;
   final DateTime Function() _now;
+  final SodaIdentityStore _identityStore;
   final MusicFeedPool _pool;
   final Duration timeout;
+  final int maxRadios;
   final int maxPlaylists;
 
   Future<void>? _poolLoading;
@@ -64,69 +71,190 @@ class SodaMusicFeedSource implements MusicFeedSource {
   }
 
   Future<void> _loadPool() async {
-    List<SodaTrack> hot = const [];
-    Object? hotError;
+    final identity = await _identityStore.load();
+    final rotation = identity.rotation;
     try {
-      final json = await _getJson(
-        sodaChartUrl(sodaHotChartId, now: _now()),
-        sodaPcHeaders(),
-      );
-      hot = parseSodaChartTracks(json);
-    } catch (error) {
-      hotError = error;
+      await _identityStore.advanceRotation();
+    } catch (_) {
+      // 轮换计数写入失败不影响本次加载
     }
 
-    final playlistTracks = <SodaTrack>[];
-    Object? playlistError;
+    SodaDiscover discover = const SodaDiscover(radios: [], playlists: []);
     try {
-      final discover = await _postJson(
-        sodaDiscoverMixUrl(now: _now()),
-        sodaPcHeaders(jsonBody: true),
-        const {
-          'block_type': 'discover_playlist_mix',
-          'feed_discover_extra': <String, dynamic>{},
-          'latest_douyin_liked_playlist_show_ts': 0,
-          'sub_channel_id': 0,
-        },
+      final json = await _postJson(
+        sodaAppDiscoverUrl(),
+        sodaAppHeaders(),
+        const {'first_request': true},
       );
-      final playlistIds = parseSodaDiscoverPlaylistIds(discover);
-      for (final playlistId in playlistIds.take(maxPlaylists.clamp(0, 5))) {
-        try {
-          final detail = await _getJson(
-            sodaPlaylistDetailUrl(playlistId, now: _now()),
-            sodaPcHeaders(),
-          );
-          playlistTracks.addAll(parseSodaPlaylistTracks(detail));
-        } catch (error) {
-          playlistError ??= error;
-        }
+      discover = parseSodaDiscover(json);
+    } catch (_) {
+      // 发现页失败时继续尝试 PC 发现页与热歌榜兜底
+    }
+
+    final radios = _selectRotated(
+      discover.radios,
+      start: rotation * maxRadios,
+      limit: maxRadios,
+    );
+
+    var playlistIds = [for (final playlist in discover.playlists) playlist.id];
+    if (playlistIds.isEmpty) {
+      try {
+        final json = await _postJson(
+          sodaDiscoverMixUrl(
+            now: _now(),
+            deviceId: identity.deviceId,
+            installId: identity.installId,
+            fp: identity.fp,
+          ),
+          sodaPcHeaders(jsonBody: true),
+          const {
+            'block_type': 'discover_playlist_mix',
+            'feed_discover_extra': <String, dynamic>{},
+            'latest_douyin_liked_playlist_show_ts': 0,
+            'sub_channel_id': 0,
+          },
+        );
+        playlistIds = parseSodaDiscoverPlaylistIds(json);
+      } catch (_) {
+        // 发现页歌单不可用时由热歌榜兜底
       }
-    } catch (error) {
-      playlistError = error;
+    }
+    final selectedPlaylistIds = _selectRotated(
+      playlistIds,
+      start: rotation,
+      limit: maxPlaylists,
+    );
+
+    Object? radioError;
+    Object? playlistError;
+    Object? hotError;
+
+    Future<List<SodaTrack>> fetchRadio(SodaStation radio) async {
+      try {
+        return await _fetchRadioTracks(radio.id);
+      } catch (error) {
+        radioError ??= error;
+        return const [];
+      }
     }
 
-    final mixed = _mixTracks(hot, playlistTracks);
+    Future<List<SodaTrack>> fetchPlaylist(String playlistId) async {
+      try {
+        return await _fetchPlaylistTracks(playlistId, identity);
+      } catch (error) {
+        playlistError ??= error;
+        return const [];
+      }
+    }
+
+    final fetched = await Future.wait<List<SodaTrack>>([
+      for (final radio in radios) fetchRadio(radio),
+      for (final playlistId in selectedPlaylistIds) fetchPlaylist(playlistId),
+    ]);
+    final radioTracks = <SodaTrack>[];
+    final playlistTracks = <SodaTrack>[];
+    for (var i = 0; i < fetched.length; i += 1) {
+      if (i < radios.length) {
+        radioTracks.addAll(fetched[i]);
+      } else {
+        playlistTracks.addAll(fetched[i]);
+      }
+    }
+
+    var mixed = _mixTracks(radioTracks, playlistTracks);
     if (mixed.isEmpty) {
-      final error = hotError ?? playlistError;
+      try {
+        final json = await _getJson(
+          sodaChartUrl(
+            sodaHotChartId,
+            now: _now(),
+            deviceId: identity.deviceId,
+            installId: identity.installId,
+            fp: identity.fp,
+          ),
+          sodaPcHeaders(),
+        );
+        final hot = parseSodaChartTracks(json);
+        mixed = _mixTracks(const [], hot);
+      } catch (error) {
+        hotError = error;
+      }
+    }
+    if (mixed.isEmpty) {
+      final error = radioError ?? playlistError ?? hotError;
       if (error is MusicFeedException) throw error;
-      throw const MusicFeedException('UPSTREAM', '汽水音乐推荐暂时不可用，请稍后重试');
+      throw const MusicFeedException('UPSTREAM', '汽水音乐暂时不可用，请稍后重试');
     }
     _pool.replace(mixed.map((track) => track.toFeedItem()).toList());
   }
 
-  List<SodaTrack> _mixTracks(List<SodaTrack> hot, List<SodaTrack> playlists) {
+  Future<List<SodaTrack>> _fetchRadioTracks(String radioId) async {
+    final json = await _postJson(sodaAppRadioTracksUrl(), sodaAppHeaders(), {
+      'radio_id': radioId,
+      'count': 10,
+      'cursor': '',
+    });
+    return parseSodaRadioTracks(json);
+  }
+
+  Future<List<SodaTrack>> _fetchPlaylistTracks(
+    String playlistId,
+    SodaAnonymousIdentity identity,
+  ) async {
+    try {
+      final json = await _postJson(
+        sodaAppPlaylistDetailUrl(),
+        sodaAppHeaders(),
+        {
+          'playlist_id': playlistId,
+          'playlist_type': 0,
+          'cursor': '',
+          'count': 100,
+        },
+      );
+      return parseSodaPlaylistTracks(json);
+    } catch (_) {
+      final json = await _getJson(
+        sodaPlaylistDetailUrl(
+          playlistId,
+          now: _now(),
+          deviceId: identity.deviceId,
+          installId: identity.installId,
+          fp: identity.fp,
+        ),
+        sodaPcHeaders(),
+      );
+      return parseSodaPlaylistTracks(json);
+    }
+  }
+
+  List<T> _selectRotated<T>(
+    List<T> items, {
+    required int start,
+    required int limit,
+  }) {
+    if (items.isEmpty || limit <= 0) return const [];
+    final normalized = start % items.length;
+    final count = limit < items.length ? limit : items.length;
+    return [
+      for (var i = 0; i < count; i += 1) items[(normalized + i) % items.length],
+    ];
+  }
+
+  List<SodaTrack> _mixTracks(List<SodaTrack> radio, List<SodaTrack> playlists) {
     final result = <SodaTrack>[];
     final seen = <String>{};
     void add(SodaTrack track) {
       if (seen.add(track.id)) result.add(track);
     }
 
-    var hotIndex = 0;
+    var radioIndex = 0;
     var playlistIndex = 0;
-    while (hotIndex < hot.length || playlistIndex < playlists.length) {
-      for (var i = 0; i < 2 && hotIndex < hot.length; i += 1) {
-        add(hot[hotIndex]);
-        hotIndex += 1;
+    while (radioIndex < radio.length || playlistIndex < playlists.length) {
+      for (var i = 0; i < 2 && radioIndex < radio.length; i += 1) {
+        add(radio[radioIndex]);
+        radioIndex += 1;
       }
       if (playlistIndex < playlists.length) {
         add(playlists[playlistIndex]);

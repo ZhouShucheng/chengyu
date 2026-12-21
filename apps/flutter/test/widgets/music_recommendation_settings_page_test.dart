@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/capabilities/music_feed/music_feed_types.dart';
@@ -40,6 +42,27 @@ void main() {
     await store.init();
     addTearDown(store.dispose);
     final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/luna/discover')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('discover.json'),
+        );
+      }
+      if (uri.path.endsWith('/luna/feed/radio/tracks')) {
+        final body = jsonDecode(request.body!) as Map<String, dynamic>;
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('radio_${body['radio_id']}.json'),
+        );
+      }
+      if (uri.path.endsWith('/luna/playlist/detail')) {
+        final body = jsonDecode(request.body!) as Map<String, dynamic>;
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('playlist_${body['playlist_id']}.json'),
+        );
+      }
       if (request.url.contains('/charts/')) {
         return MusicFeedHttpResponse(
           status: 200,
@@ -60,7 +83,7 @@ void main() {
     expect(find.byKey(const ValueKey('music-feed-url')), findsNothing);
     expect(find.byKey(const ValueKey('music-feed-test')), findsNothing);
 
-    // 内置汽水公开源无需配置即可测试连接，请求只走公开榜单接口。
+    // 内置汽水公开源无需配置即可测试连接，请求只走公开发现页接口。
     await tester.tap(find.byKey(const ValueKey('music-feed-source-soda')));
     await tester.pumpAndSettle();
     expect(store.settings.musicFeedSource, 'soda');
@@ -68,7 +91,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('music-feed-test')));
     await tester.pumpAndSettle();
     expect(find.text('连接成功，已返回 1 首推荐歌曲'), findsOneWidget);
-    expect(transport.requests.first.url, contains('/luna/pc/charts/'));
+    expect(transport.requests.first.url, contains('/luna/discover'));
+    expect(
+      transport.requests.first.headers['User-Agent'],
+      'Luna/19.1.0 Android',
+    );
     for (final key in transport.requests.first.headers.keys) {
       expect(key.toLowerCase(), isNot('cookie'));
     }

@@ -1,0 +1,37 @@
+{
+  "status_code": 0,
+  "status_info": { "status_msg": "" },
+  "has_more": true,
+  "items": [
+    {
+      "id": "3003",
+      "type": "track",
+      "entity": {
+        "track_wrapper": {
+          "track": {
+            "id": "3003",
+            "name": "电台三",
+            "duration": 190000,
+            "artists": [{ "name": "电台歌手丙" }],
+            "album": { "name": "电台专辑三" }
+          }
+        }
+      }
+    },
+    {
+      "id": "3004",
+      "type": "track",
+      "entity": {
+        "track_wrapper": {
+          "track": {
+            "id": "3004",
+            "name": "电台四",
+            "duration": 210000,
+            "artists": [{ "name": "电台歌手丁" }],
+            "album": { "name": "电台专辑四" }
+          }
+        }
+      }
+    }
+  ]
+}

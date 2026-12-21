@@ -1,0 +1,97 @@
+{
+  "status_code": 0,
+  "status_info": { "status_msg": "" },
+  "blocks": [
+    {
+      "type": "discover_playlist_mix",
+      "title": "发现",
+      "inner_block": [
+        {
+          "type": "discover_radio",
+          "title": "浪漫情歌",
+          "resources": [
+            {
+              "resource_id": "radio-1",
+              "type": "radio",
+              "style": {
+                "title": "浪漫情歌",
+                "desc": "爱在你身旁，你在我眼里",
+                "cover_url_list": [
+                  {
+                    "uri": "radio1.jpg",
+                    "urls": ["https://p3-luna.douyinpic.com/img/"],
+                    "template_prefix": ""
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "discover_radio",
+          "title": "慵懒流行",
+          "resources": [
+            {
+              "resource_id": "radio-2",
+              "type": "radio",
+              "style": {
+                "title": "慵懒流行",
+                "desc": "慵懒似夏夜的风拥抱你",
+                "cover_url_list": [
+                  {
+                    "uri": "radio2.jpg",
+                    "urls": ["https://p3-luna.douyinpic.com/img/"],
+                    "template_prefix": ""
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "discover_radio",
+          "title": "英国男歌手",
+          "resources": [
+            {
+              "resource_id": "radio-3",
+              "type": "radio",
+              "style": {
+                "title": "英国男歌手",
+                "desc": "男歌手精选",
+                "cover_url_list": [
+                  {
+                    "uri": "radio3.jpg",
+                    "urls": ["https://p3-luna.douyinpic.com/img/"],
+                    "template_prefix": ""
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "discover_playlist",
+          "title": "每日推荐歌单",
+          "resources": [
+            {
+              "resource_id": "pl1",
+              "type": "playlist",
+              "style": { "title": "每日推荐歌单" }
+            }
+          ]
+        },
+        {
+          "type": "discover_playlist",
+          "title": "热门歌单",
+          "resources": [
+            {
+              "resource_id": "pl2",
+              "type": "playlist",
+              "style": { "title": "热门歌单" }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

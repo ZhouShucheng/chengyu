@@ -1226,3 +1226,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增推荐流播放列表 / 仿汽水 tab 迷你条 golden（`soda_music_tab_mini_player.png`，共 51 张），重出受推荐流播放列表行样式影响的 `soda_music_tab_more.png`；新增 widget 集成测试覆盖双播放器互斥、点歌自动进全屏页、退出迷你条与点回全屏、仿汽水 tab 迷你条位置与进度条避让、普通播放器在播时推荐流加载暂停态、切回经典暂停保留状态；新增会话测试覆盖 `snapshotEnabled`、关闭时 `init` 不恢复旧快照、共享口味 / 最近播放且队列独立；`flutter test` 共 739 个全部通过；同步更新架构 / 能力 / 兼容性 / 测试 / 计划 / 推荐流 / AGENTS 文档。
 
 **后果**：仿汽水模式下推荐流与歌单等播放互不破坏队列；普通播放器被推荐流接管即消失且不记忆；仿汽水模式重启不会恢复上次普通队列；经典模式行为保持不变。
+
+## ADR-0083 汽水公开推荐改用发现页电台 + 电台歌曲流，并持久化匿名设备参数与轮换
+
+**背景**：原内置汽水源只用固定热歌榜加 PC `discover/mix` 前两个通用编辑歌单，按 2:1 交错，且每次请求都用当前毫秒时间戳生成 `device_id` / `iid` / `fp`；结果是推荐内容固定、刷新只是在同一池里轮转，也没有使用官方发现页的电台和电台连续推荐歌曲流。对照 `guowenye/qishui-api` 的公开匿名接口后确认：App 端 `/luna/discover` 返回 `discover_radio` 电台与 `discover_playlist` 歌单，`/luna/feed/radio/tracks` 匿名可返回带 `has_more` 的推荐歌曲 Feed，`/luna/playlist/detail` 可匿名取歌单歌曲；而 `/luna/feed/song-tab`（DailyMix）裸调返回 `1000006 当前设备无法访问`，账号个性化仍需登录，VIP 完整播放需要解密，均不在本次匿名增强范围内。
+
+**决定**：
+
+- **App 公开发现页与电台优先**：`SodaMusicFeedSource` 先请求 `POST https://beta-luna.douyin.com/luna/discover`（`Luna/19.1.0 Android`，`first_request=true`）解析电台与歌单资源；按当前轮换选择最多 2 个电台请求 `POST /luna/feed/radio/tracks`（`radio_id` + `count` + `cursor`）并选择最多 1 个发现页歌单请求 `POST /luna/playlist/detail`（`count=100`）；电台歌曲与歌单歌曲按 2:1 去重混合，不再以热歌榜为主内容。
+- **逐级降级**：App 发现页失败时回退公开 PC `POST /luna/pc/discover/mix` 取歌单；App 歌单详情失败时回退 PC `GET /luna/pc/playlist/detail`；电台与歌单全部失败时回退公开热歌榜 `GET /luna/pc/charts/7036274230471712007`；全部失败返回「汽水音乐暂时不可用，请稍后重试」。
+- **稳定匿名身份与轮换**：新增 `soda_identity.dart`：`JsonSodaIdentityStore` 在 `<support>/soda-anonymous.json` 首次生成随机 16 位数字 `deviceId` / `installId` / `fp` 并持久化，后续复用；`rotation` 每次重新加载推荐池递增，用于轮换下一组电台与歌单（「换一批」不再只是同一池轮转）。`MusicFeedRegistry.create` 与 `MusicRecommendationController` 支持注入 `SodaIdentityStore`，`AppShell` 传入 `JsonSodaIdentityStore(files: _files)`；测试注入 `MemorySodaIdentityStore`。只保存随机匿名参数与计数，不保存账号、Cookie 或 Token。
+- **保持边界**：播放地址解析仍走公开匿名 H5 SEO / PC `track_v2`，只选择无需 `PlayAuth` 的流，会员歌曲仅试听片段并标记 `preview`，不携带 Cookie、不使用签名头、不调用 App 整曲接口、不移植解密；音源描述与设置页文案改为「发现页电台与推荐歌单」。
+- **测试与文档**：新增 `discover.json` / `radio_radio-*.json` 固定样本，重写 `soda_source_test.dart` 覆盖发现页电台 + 歌单混合分页、轮换下一组电台 / 歌单、匿名身份持久化与 PC 兜底复用稳定设备参数、App 发现页 / 歌单 / 电台逐级降级、全部失败提示与原有播放解析边界；更新设置页测试验证发现页请求与 App UA；`flutter test` 共 740 个全部通过；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；版本升 `1.0.75+76`。
+
+**后果**：汽水推荐源的内容从固定热歌榜 + 通用编辑歌单变为官方发现页电台与歌单 + 电台连续歌曲流，换一批会切换电台 / 歌单，匿名设备参数稳定；仍不是账号个性化推荐，DailyMix 与 VIP 完整播放不在范围内。

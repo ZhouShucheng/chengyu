@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
 import 'package:chengyu_app/capabilities/music_feed/sources/soda/soda_models.dart';
 
+import '../../support/fake_ios_files.dart';
 import '../../support/fake_music_feed.dart';
 
 String _fixture(String name) =>
@@ -15,6 +17,17 @@ MusicFeedHttpResponse _fixtureResponse(String name) =>
 
 FakeMusicFeedTransport _poolTransport() => FakeMusicFeedTransport((request) {
   final uri = Uri.parse(request.url);
+  if (uri.path.endsWith('/luna/discover')) {
+    return _fixtureResponse('discover.json');
+  }
+  if (uri.path.endsWith('/luna/feed/radio/tracks')) {
+    final body = jsonDecode(request.body!) as Map<String, dynamic>;
+    return _fixtureResponse('radio_${body['radio_id']}.json');
+  }
+  if (uri.path.endsWith('/luna/playlist/detail')) {
+    final body = jsonDecode(request.body!) as Map<String, dynamic>;
+    return _fixtureResponse('playlist_${body['playlist_id']}.json');
+  }
   if (uri.path.contains('/charts/')) {
     return _fixtureResponse('chart.json');
   }
@@ -29,53 +42,88 @@ FakeMusicFeedTransport _poolTransport() => FakeMusicFeedTransport((request) {
 });
 
 void main() {
-  test('汽水公开音源：热歌榜 + 推荐歌单混合分页、排除 id、轮转换一批且不带 Cookie', () async {
+  test('汽水公开音源：发现页电台 + 推荐歌单混合分页、排除 id、轮换电台且不带 Cookie', () async {
     final transport = _poolTransport();
+    final identityStore = MemorySodaIdentityStore();
     final source = SodaMusicFeedSource(
       transport: transport,
+      identityStore: identityStore,
       now: () => DateTime(2026, 12, 20),
     );
 
     final first = await source.fetchRecommendations(
       const MusicFeedQuery(limit: 3),
     );
-    expect(first.items.map((item) => item.id), ['1001', '1002', '2001']);
+    expect(first.items.map((item) => item.id), ['3001', '3002', '2001']);
     expect(first.hasMore, isTrue);
     expect(first.nextCursor, isNotNull);
-    final hot = first.items.first;
-    expect(hot.title, '热歌一');
-    expect(hot.artist, '歌手甲');
-    expect(hot.album, '专辑一');
-    expect(hot.duration, const Duration(minutes: 3));
-    expect(hot.source, '汽水音乐');
-    expect(hot.streamUrl, isEmpty);
+    final radio = first.items.first;
+    expect(radio.title, '电台一');
+    expect(radio.artist, '电台歌手甲');
+    expect(radio.album, '电台专辑一');
+    expect(radio.duration, const Duration(minutes: 3));
+    expect(radio.source, '汽水音乐');
+    expect(radio.streamUrl, isEmpty);
     expect(
-      hot.coverUrl,
-      'https://p3-luna.douyinpic.com/img/cover1.jpg~c5_375x375.jpg',
+      radio.coverUrl,
+      'https://p3-luna.douyinpic.com/img/radio-track1.jpg~c5_375x375.jpg',
     );
     expect(first.items[2].artist, '推荐歌手甲');
 
     final second = await source.fetchRecommendations(
       MusicFeedQuery(cursor: first.nextCursor, limit: 3),
     );
-    expect(second.items.map((item) => item.id), ['1003', '2002', '2003']);
+    expect(second.items.map((item) => item.id), ['3003', '3004', '2002']);
     expect(second.hasMore, isFalse);
     expect(second.nextCursor, isNull);
 
-    // 请求都是公开匿名接口：不带 Cookie，PC 接口带静态应用头与参数。
+    // 请求都是公开匿名 App 接口：不带 Cookie 或签名头，热歌榜只在兜底时请求。
     final requests = transport.requests;
     expect(requests, hasLength(4));
-    expect(requests[0].method, 'GET');
-    expect(requests[0].url, contains('/luna/pc/charts/7036274230471712007'));
-    final chartUri = Uri.parse(requests[0].url);
-    expect(chartUri.queryParameters['device_platform'], 'windows');
-    expect(chartUri.queryParameters['aid'], '386088');
-    expect(requests[0].headers['User-Agent'], 'LunaPC/3.3.0(359450208)');
-    expect(requests[1].method, 'POST');
-    expect(requests[1].url, contains('/luna/pc/discover/mix'));
-    final mixBody = jsonDecode(requests[1].body!) as Map<String, dynamic>;
-    expect(mixBody['block_type'], 'discover_playlist_mix');
-    expect(mixBody['sub_channel_id'], 0);
+    final discoverRequest = requests.firstWhere(
+      (request) => Uri.parse(request.url).path.endsWith('/luna/discover'),
+    );
+    expect(discoverRequest.method, 'POST');
+    expect(discoverRequest.url, startsWith('https://beta-luna.douyin.com'));
+    expect(discoverRequest.headers['User-Agent'], 'Luna/19.1.0 Android');
+    final discoverBody =
+        jsonDecode(discoverRequest.body!) as Map<String, dynamic>;
+    expect(discoverBody['first_request'], isTrue);
+
+    final radioRequests = requests
+        .where(
+          (request) =>
+              Uri.parse(request.url).path.endsWith('/luna/feed/radio/tracks'),
+        )
+        .toList();
+    expect(radioRequests, hasLength(2));
+    expect(
+      radioRequests.map(
+        (request) => (jsonDecode(request.body!) as Map)['radio_id'],
+      ),
+      ['radio-1', 'radio-2'],
+    );
+    for (final request in radioRequests) {
+      expect(request.method, 'POST');
+      expect(request.headers['User-Agent'], 'Luna/19.1.0 Android');
+      final body = jsonDecode(request.body!) as Map<String, dynamic>;
+      expect(body['count'], 10);
+      expect(body['cursor'], '');
+    }
+
+    final playlistRequest = requests.firstWhere(
+      (request) =>
+          Uri.parse(request.url).path.endsWith('/luna/playlist/detail'),
+    );
+    expect(playlistRequest.method, 'POST');
+    final playlistBody =
+        jsonDecode(playlistRequest.body!) as Map<String, dynamic>;
+    expect(playlistBody['playlist_id'], 'pl1');
+    expect(playlistBody['count'], 100);
+    expect(
+      requests.any((request) => request.url.contains('/charts/')),
+      isFalse,
+    );
     for (final request in requests) {
       for (final key in request.headers.keys) {
         expect(key.toLowerCase(), isNot('cookie'));
@@ -83,12 +131,35 @@ void main() {
       expect(request.headers.containsKey('x-helios'), isFalse);
       expect(request.headers.containsKey('x-medusa'), isFalse);
     }
+    expect(identityStore.identity.rotation, 1);
 
-    // 下一次从头拉取会按上一批长度轮转，起到「换一批」的效果。
-    final rotated = await source.fetchRecommendations(
+    // 下一次重新加载推荐池会轮换到下一组电台与歌单，起到「换一批」的效果。
+    final rotatedTransport = _poolTransport();
+    final rotatedSource = SodaMusicFeedSource(
+      transport: rotatedTransport,
+      identityStore: identityStore,
+      now: () => DateTime(2026, 12, 20),
+    );
+    final rotated = await rotatedSource.fetchRecommendations(
       const MusicFeedQuery(limit: 3),
     );
-    expect(rotated.items.first.id, '1003');
+    expect(rotated.items.first.id, '3005');
+    final rotatedRadioRequests = rotatedTransport.requests
+        .where(
+          (request) =>
+              Uri.parse(request.url).path.endsWith('/luna/feed/radio/tracks'),
+        )
+        .map((request) => (jsonDecode(request.body!) as Map)['radio_id'])
+        .toList();
+    expect(rotatedRadioRequests, ['radio-3', 'radio-1']);
+    final rotatedPlaylistRequest = rotatedTransport.requests.firstWhere(
+      (request) =>
+          Uri.parse(request.url).path.endsWith('/luna/playlist/detail'),
+    );
+    expect(
+      (jsonDecode(rotatedPlaylistRequest.body!) as Map)['playlist_id'],
+      'pl2',
+    );
   });
 
   test('汽水公开音源：excludeIds 与 recentTrackIds 过滤被排除歌曲', () async {
@@ -97,12 +168,68 @@ void main() {
     final page = await source.fetchRecommendations(
       const MusicFeedQuery(
         limit: 10,
-        excludeIds: ['1001', '1003'],
+        excludeIds: ['3001', '3003'],
         recentTrackIds: ['2002'],
       ),
     );
-    expect(page.items.map((item) => item.id), ['1002', '2001', '2003']);
+    expect(page.items.map((item) => item.id), ['3002', '2001', '3004']);
     expect(page.hasMore, isFalse);
+  });
+
+  test('匿名身份持久化并在 PC 兜底接口复用稳定设备参数', () async {
+    final files = FakeIosFiles();
+    final store = JsonSodaIdentityStore(files: files, random: Random(1));
+    final first = await store.load();
+    expect(first.deviceId, hasLength(16));
+    expect(first.installId, hasLength(16));
+    expect(first.fp, first.deviceId);
+    expect(first.rotation, 0);
+    expect(
+      files.files.keys,
+      contains('/library/application-support/soda-anonymous.json'),
+    );
+
+    final reloaded = await JsonSodaIdentityStore(
+      files: files,
+      random: Random(2),
+    ).load();
+    expect(reloaded.deviceId, first.deviceId);
+    expect(reloaded.installId, first.installId);
+    final advanced = await store.advanceRotation();
+    expect(advanced.rotation, 1);
+    final afterAdvance = await JsonSodaIdentityStore(files: files).load();
+    expect(afterAdvance.rotation, 1);
+
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.contains('/charts/')) return _fixtureResponse('chart.json');
+      return const MusicFeedHttpResponse(status: 500, body: '{}');
+    });
+    final identityStore = MemorySodaIdentityStore(
+      const SodaAnonymousIdentity(
+        deviceId: '1111111111111111',
+        installId: '2222222222222222',
+        fp: '3333333333333333',
+      ),
+    );
+    final source = SodaMusicFeedSource(
+      transport: transport,
+      identityStore: identityStore,
+    );
+    final page = await source.fetchRecommendations(
+      const MusicFeedQuery(limit: 3),
+    );
+    expect(page.items.map((item) => item.id), ['1001', '1002', '1003']);
+    final chartRequest = transport.requests.firstWhere(
+      (request) => request.url.contains('/charts/'),
+    );
+    final chartUri = Uri.parse(chartRequest.url);
+    expect(chartUri.queryParameters['device_id'], '1111111111111111');
+    expect(chartUri.queryParameters['iid'], '2222222222222222');
+    expect(chartUri.queryParameters['fp'], '3333333333333333');
+    expect(chartUri.queryParameters['device_platform'], 'windows');
+    expect(chartUri.queryParameters['aid'], '386088');
+    expect(chartRequest.headers['User-Agent'], 'LunaPC/3.3.0(359450208)');
   });
 
   test('免费歌曲解析公开完整播放地址，不返回 VIP 整曲或解密请求', () async {
@@ -206,6 +333,7 @@ void main() {
     );
     expect(hotPage.items.map((item) => item.id), ['1001', '1002', '1003']);
 
+    // App 发现页失败时回退 PC 发现页歌单；歌单详情走 App 接口失败再回退 PC。
     final chartFail = FakeMusicFeedTransport((request) {
       final uri = Uri.parse(request.url);
       if (uri.path.contains('/charts/')) {
@@ -215,7 +343,11 @@ void main() {
         return _fixtureResponse('discover_mix.json');
       }
       if (uri.path.endsWith('/playlist/detail')) {
-        final id = uri.queryParameters['playlist_id'];
+        final id =
+            uri.queryParameters['playlist_id'] ??
+            (request.body == null
+                ? null
+                : (jsonDecode(request.body!) as Map)['playlist_id']);
         return _fixtureResponse('playlist_$id.json');
       }
       return const MusicFeedHttpResponse(status: 404, body: '{}');
@@ -226,8 +358,29 @@ void main() {
     );
     expect(
       playlistPage.items.map((item) => item.id),
-      containsAll(['2001', '2002', '2003']),
+      containsAll(['2001', '2002']),
     );
+
+    // 电台歌曲流全部失败时仍保留发现页推荐歌单。
+    final radioFail = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/luna/discover')) {
+        return _fixtureResponse('discover.json');
+      }
+      if (uri.path.endsWith('/luna/feed/radio/tracks')) {
+        return const MusicFeedHttpResponse(status: 500, body: '{}');
+      }
+      if (uri.path.endsWith('/luna/playlist/detail')) {
+        final body = jsonDecode(request.body!) as Map<String, dynamic>;
+        return _fixtureResponse('playlist_${body['playlist_id']}.json');
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final radioFallback = SodaMusicFeedSource(transport: radioFail);
+    final radioPage = await radioFallback.fetchRecommendations(
+      const MusicFeedQuery(limit: 10),
+    );
+    expect(radioPage.items.map((item) => item.id), ['2001', '2002']);
 
     final allFail = FakeMusicFeedTransport(
       (_) => const MusicFeedHttpResponse(status: 500, body: '{}'),

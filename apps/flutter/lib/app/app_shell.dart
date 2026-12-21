@@ -233,6 +233,7 @@ class _AppShellState extends State<AppShell>
     _musicRecommendations = MusicRecommendationController(
       session: _feedSession,
       settings: _settings,
+      sodaIdentityStore: JsonSodaIdentityStore(files: _files),
       shouldAutoPlay: () => !_musicSession.hasTrack,
       localSource: LocalMusicFeedSource(
         loadLocal: _loadLocalFeedItems,

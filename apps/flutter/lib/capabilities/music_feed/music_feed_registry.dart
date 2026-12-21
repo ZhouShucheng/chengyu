@@ -2,6 +2,7 @@ import 'music_feed_source.dart';
 import 'music_feed_types.dart';
 import 'sources/custom/custom_contract_source.dart';
 import 'sources/local/local_source.dart';
+import 'sources/soda/soda_identity.dart';
 import 'sources/soda/soda_source.dart';
 
 /// 内置推荐音源注册表：设置页与控制器只通过这里发现 / 创建音源。
@@ -32,6 +33,7 @@ class MusicFeedRegistry {
     String baseUrl = '',
     String token = '',
     MusicFeedTransport? transport,
+    SodaIdentityStore? sodaIdentityStore,
   }) {
     switch (id) {
       case 'custom':
@@ -41,7 +43,10 @@ class MusicFeedRegistry {
           transport: transport,
         );
       case 'soda':
-        return SodaMusicFeedSource(transport: transport);
+        return SodaMusicFeedSource(
+          transport: transport,
+          identityStore: sodaIdentityStore,
+        );
       default:
         throw UnsupportedError('推荐源 $id 不支持在线加载');
     }

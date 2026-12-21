@@ -6,7 +6,7 @@ import '../../../capabilities/music_feed/music_feed.dart';
 import '../../../ui/ui.dart';
 import '../../settings/media_settings.dart';
 
-/// 在线推荐音源设置：默认使用内置汽水公开推荐（热歌榜 + 推荐歌单），
+/// 在线推荐音源设置：默认使用内置汽水公开推荐（发现页电台 + 推荐歌单），
 /// 也可切换到用户配置的自定义授权音源。
 ///
 /// 自定义源的开关与地址写普通设置，Token 只写入凭据保险库（不落明文设置文件、
@@ -225,7 +225,7 @@ class _MusicRecommendationSettingsPageState
                       isLocal
                           ? '使用本地音乐与已下载音频，按收藏、歌单与播放次数加权随机推荐，无需联网或额外配置。'
                           : _source == SodaMusicFeedSource.sourceInfo.id
-                          ? '默认加载热歌榜与推荐歌单；无需账号或额外配置。'
+                          ? '默认加载发现页电台与推荐歌单；无需账号或额外配置。'
                           : '从你配置的授权推荐服务加载歌曲与播放地址；请填写服务地址和访问 Token。',
                       style: t.type.caption,
                     ),

@@ -36,6 +36,29 @@ class SodaTrackPayload {
   final String? urlPlayerInfo;
 }
 
+/// 发现页里的一个电台或歌单资源。
+class SodaStation {
+  const SodaStation({
+    required this.id,
+    required this.title,
+    this.description,
+    this.coverUrl,
+  });
+
+  final String id;
+  final String title;
+  final String? description;
+  final String? coverUrl;
+}
+
+/// 发现页解析结果：电台与推荐歌单分开保存。
+class SodaDiscover {
+  const SodaDiscover({required this.radios, required this.playlists});
+
+  final List<SodaStation> radios;
+  final List<SodaStation> playlists;
+}
+
 class SodaPlaybackCandidate {
   const SodaPlaybackCandidate({
     required this.url,
@@ -133,6 +156,91 @@ List<String> parseSodaDiscoverPlaylistIds(Map<String, dynamic> json) {
     }
   }
   return ids;
+}
+
+SodaDiscover parseSodaDiscover(Map<String, dynamic> json) {
+  checkSodaStatus(json);
+  final radios = <SodaStation>[];
+  final playlists = <SodaStation>[];
+  final radioIds = <String>{};
+  final playlistIds = <String>{};
+  final blocks = _list(json['blocks']);
+  if (blocks == null) {
+    return const SodaDiscover(radios: [], playlists: []);
+  }
+  for (final rawBlock in blocks) {
+    final block = _map(rawBlock);
+    final innerBlocks = _list(block?['inner_block']);
+    if (innerBlocks == null) continue;
+    for (final rawInner in innerBlocks) {
+      final inner = _map(rawInner);
+      final resources = _list(inner?['resources']);
+      if (resources == null) continue;
+      for (final rawResource in resources) {
+        final resource = _map(rawResource);
+        if (resource == null) continue;
+        final type = _string(resource['type']) ?? _discoverResourceType(inner);
+        if (type != 'radio' && type != 'playlist') continue;
+        final id = _string(resource['resource_id']) ?? _string(resource['id']);
+        if (id == null) continue;
+        final style = _map(resource['style']);
+        final title =
+            _string(style?['title']) ??
+            _string(inner?['title']) ??
+            (type == 'radio' ? '汽水电台' : '汽水歌单');
+        final station = SodaStation(
+          id: id,
+          title: title,
+          description: _string(style?['desc']),
+          coverUrl: _stationCover(style?['cover_url_list']),
+        );
+        if (type == 'radio') {
+          if (radioIds.add(id)) radios.add(station);
+        } else if (playlistIds.add(id)) {
+          playlists.add(station);
+        }
+      }
+    }
+  }
+  return SodaDiscover(
+    radios: List.unmodifiable(radios),
+    playlists: List.unmodifiable(playlists),
+  );
+}
+
+List<SodaTrack> parseSodaRadioTracks(Map<String, dynamic> json) {
+  checkSodaStatus(json);
+  final items = _list(json['items']);
+  if (items == null) {
+    throw const MusicFeedException('BAD_RESPONSE', '汽水电台歌曲数据格式不正确');
+  }
+  final result = <SodaTrack>[];
+  final seen = <String>{};
+  for (final raw in items) {
+    final item = _map(raw);
+    if (item == null) continue;
+    final entity = _map(item['entity']);
+    final wrapper = _map(entity?['track_wrapper']);
+    final track = _parseTrack(
+      _map(wrapper?['track']) ?? _map(entity?['track']) ?? _map(item['track']),
+    );
+    if (track == null || !seen.add(track.id)) continue;
+    result.add(track);
+  }
+  return result;
+}
+
+String? _discoverResourceType(Map<String, dynamic>? inner) {
+  final type = _string(inner?['type']);
+  if (type == 'discover_radio') return 'radio';
+  if (type == 'discover_playlist') return 'playlist';
+  return null;
+}
+
+String? _stationCover(Object? raw) {
+  final list = _list(raw);
+  if (list == null || list.isEmpty) return null;
+  return _imageUrl(list.first);
 }
 
 List<SodaTrack> parseSodaPlaylistTracks(Map<String, dynamic> json) {

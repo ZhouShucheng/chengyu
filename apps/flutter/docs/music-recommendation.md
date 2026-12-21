@@ -70,14 +70,17 @@ lib/capabilities/music_feed/
 
 来源 id 为 `soda`，显示「汽水音乐」，不需要服务地址或 Token。它只请求汽水公开匿名接口，不携带 Cookie、不使用 `x-helios` / `x-medusa` 签名头，也不请求 App 端整曲接口：
 
-- 热歌榜：`GET https://api.qishui.com/luna/pc/charts/7036274230471712007`，使用公开 PC 静态参数与 `LunaPC/3.3.0` UA；
-- 推荐歌单：`POST https://api.qishui.com/luna/pc/discover/mix`（`block_type=discover_playlist_mix`，`sub_channel_id=0`）取发现页歌单，再用 `GET /luna/pc/playlist/detail` 取前两个歌单的歌曲；
-- 缓存：服务端无部署，客户端内存缓存候选池 10 分钟；热歌与歌单歌曲去重混合，每批从头拉取时按上一批长度轮转，实现「换一批推荐」；
+- 发现页：`POST https://beta-luna.douyin.com/luna/discover`（App 公开匿名 UA `Luna/19.1.0 Android`，请求体 `first_request=true`）解析 `blocks[].inner_block[].resources[]` 里的 `discover_radio` 电台与 `discover_playlist` 推荐歌单；
+- 电台歌曲流：`POST https://beta-luna.douyin.com/luna/feed/radio/tracks`（`radio_id` + `count` + `cursor`）拉取推荐歌曲 Feed，与发现页歌单歌曲按 2:1 去重混合；
+- 推荐歌单：`POST https://beta-luna.douyin.com/luna/playlist/detail`（`playlist_id` + `count=100`）取歌单歌曲；App 歌单接口失败时回退公开 PC `GET https://api.qishui.com/luna/pc/playlist/detail`；
+- 轮换与匿名身份：本机 `<support>/soda-anonymous.json` 首次生成并持久化随机 `device_id` / `iid` / `fp` 与轮换计数，后续复用；每次重新加载推荐池按计数轮换下一组电台与歌单，实现「换一批推荐」；PC 接口复用同一份稳定设备参数；
+- 兜底：App 发现页失败时回退公开 PC `POST /luna/pc/discover/mix`（`block_type=discover_playlist_mix`，`sub_channel_id=0`）取歌单；电台与歌单全部失败时回退公开热歌榜 `GET https://api.qishui.com/luna/pc/charts/7036274230471712007`；
+- 缓存：服务端无部署，客户端内存缓存候选池 10 分钟；同一批内分页与「换一批」由 `MusicFeedPool` 的本地轮转游标完成；
 - 推荐列表：只返回标题 / 作者 / 专辑 / 封面 / 时长 / 来源，不预取播放地址；`excludeIds` 与 `recentTrackIds` 会过滤掉已拿过和正在播放的歌；
 - 播放地址解析：优先 `GET https://beta-luna.douyin.com/luna/h5/seo_track`，失败时回退公开 Web `GET https://api.qishui.com/luna/pc/track_v2`（`device_platform=web`），再请求返回的 `url_player_info` 获取 `PlayInfoList`，选择无需 `PlayAuth` 的最佳候选；音频由 `just_audio` 直接播放返回的 CDN 地址并附带桌面 UA，不下载、不中转。在线音频播放器关闭 `useProxyForRequestHeaders`（默认会启动 `http://127.0.0.1` 明文代理，被 Android 9+ 明文策略拦截），请求头由 ExoPlayer / AVPlayer 原生直接发送；
 - 试听标记：公开接口只返回会员歌曲的试听片段时，`resolvePlayback` 返回 `preview: true`，曲目来源标签与信息弹窗显示「试听」；
 - 拒绝解密：候选流带非空 `PlayAuth` 时直接返回错误「该歌曲需要会员，暂不支持播放完整版本」，不做任何解密；若候选列表同时有需要解密的流和无需解密的公开流，只选择无需解密的流；
-- 失败降级：热歌或推荐歌单其中一条失败时使用另一条；全部失败时返回「汽水音乐暂时不可用，请稍后重试」并可继续重试，不会伪造歌曲。
+- 失败降级：电台、歌单或热歌其中一条失败时使用仍可用的内容；全部失败时返回「汽水音乐暂时不可用，请稍后重试」并可继续重试，不会伪造歌曲。
 
 限制：这些是平台公开匿名接口，不是官方授权 API；平台改版、限流或网络环境变化时可能失效。VIP 歌曲只能播放公开试听片段，不提供完整版本；自动刷新只覆盖免费歌曲或平台公开允许的试听流。
 
@@ -180,4 +183,4 @@ Accept: application/json
 
 ## 参考与许可边界
 
-内置汽水公开推荐的接口行为参考了开源项目 `guohuiyuan/music-lib` 的公开匿名部分，但客户端是独立编写的 Dart 实现，未复制其 Go 源码、加密模块或签名桥接代码，也不依赖 AGPL 组件。若后续要使用其代码或新增其他平台实现，仍遵守项目「只读公开匿名数据、不绕过登录 / 付费 / DRM」的边界。
+内置汽水公开推荐的接口行为参考了开源项目 `guowenye/qishui-api` 与 `guohuiyuan/music-lib` 的公开匿名部分，但客户端是独立编写的 Dart 实现，未复制其 Go / Node 源码、加密模块或签名桥接代码，也不依赖 AGPL 组件。若后续要使用其代码或新增其他平台实现，仍遵守项目「只读公开匿名数据、不绕过登录 / 付费 / DRM」的边界。
