@@ -10,204 +10,112 @@ import 'package:chengyu_app/features/settings/media_settings.dart';
 
 import '../support/fake_music_feed.dart';
 
-const _pngBase64 =
-    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGNwWZWGFTEMLQkALjdVAUX2xHMAAAAASUVORK5CYII=';
-const _qrDataUrl = 'data:image/png;base64,$_pngBase64';
-
-MusicFeedHttpResponse _json(
-  Object body, {
-  int status = 200,
-  List<String> setCookies = const [],
-}) => MusicFeedHttpResponse(
-  status: status,
-  body: jsonEncode(body),
-  setCookies: setCookies,
-);
+MusicFeedHttpResponse _json(Object body, {int status = 200}) =>
+    MusicFeedHttpResponse(status: status, body: jsonEncode(body));
 
 void main() {
-  test('汽水扫码登录：创建二维码保存临时 Cookie，轮询确认提取 sessionid', () async {
-    final expire = DateTime.now().add(const Duration(minutes: 5));
-    final transport = FakeMusicFeedTransport((request) {
-      final uri = Uri.parse(request.url);
-      if (uri.path.endsWith('/passport/web/get_qrcode/')) {
-        expect(request.method, 'GET');
-        expect(uri.host, 'api.qishui.com');
-        expect(uri.queryParameters['aid'], '386088');
-        expect(uri.queryParameters['need_logo'], 'false');
-        expect(uri.queryParameters['need_short_url'], 'false');
-        expect(uri.queryParameters['is_new_login'], '1');
-        return _json(
-          {
-            'message': 'success',
-            'data': {
-              'token': 'qr-token',
-              'qrcode': _qrDataUrl,
-              'qrcode_index_url': 'https://bff-pc.qishui.com/ucenter_web/app/sdk-next?token=qr-token',
-              'expire_time': expire.millisecondsSinceEpoch ~/ 1000,
-              'copywriting': jsonEncode({
-                'title': '请使用已登录账号的设备扫码',
-                'desc': '为保障账号安全，请使用[color=red]「抖音 APP」[/]扫码验证',
-              }),
-            },
-          },
-          setCookies: const [
-            'passport_csrf_token=csrf-value; Path=/; Domain=.qishui.com; HttpOnly',
-            'passport_csrf_token_default=default-value; Path=/',
-          ],
-        );
-      }
-      if (uri.path.endsWith('/passport/web/check_qrconnect/')) {
-        expect(request.method, 'POST');
-        expect(
-          request.headers['Content-Type'],
-          'application/x-www-form-urlencoded',
-        );
-        expect(
-          request.headers['Cookie'],
-          contains('passport_csrf_token=csrf-value'),
-        );
-        expect(
-          request.headers['Cookie'],
-          contains('passport_csrf_token_default=default-value'),
-        );
-        final form = Uri.splitQueryString(request.body!);
-        expect(form['token'], 'qr-token');
-        expect(form['is_frontier'], 'true');
-        return _json(
-          {
-            'message': 'success',
-            'data': {'status': 'confirmed'},
-          },
-          setCookies: const [
-            'csrf_token=csrf123; Path=/; HttpOnly',
-            'sessionid=abc123; Path=/; HttpOnly',
-          ],
-        );
-      }
-      return const MusicFeedHttpResponse(status: 404, body: '{}');
-    });
-    final provider = SodaLoginProvider(transport: transport);
-    addTearDown(provider.close);
-
-    final qr = await provider.createQrLogin();
-    expect(qr.token, 'qr-token');
-    expect(qr.title, '请使用已登录账号的设备扫码');
-    expect(qr.description, contains('抖音 APP'));
-    expect(qr.description, isNot(contains('[color')));
+  test('Cookie 规范化：完整 Cookie、Cookie 前缀、raw sessionid 与非法输入', () {
+    expect(normalizeCookieCredential('abc123'), 'sessionid=abc123');
+    expect(normalizeCookieCredential('sessionid=abc123'), 'sessionid=abc123');
     expect(
-      qr.expireAt.millisecondsSinceEpoch,
-      greaterThan(DateTime.now().millisecondsSinceEpoch),
-    );
-    expect(decodePlatformQrImage(qr.imageDataUrl), isNotNull);
-    expect(decodePlatformQrImage('not-a-data-url'), isNull);
-
-    final status = await provider.pollQrLogin(qr);
-    expect(status.kind, PlatformQrStatusKind.confirmed);
-    expect(status.sessionId, 'abc123');
-    expect(transport.requests, hasLength(2));
-    for (final request in transport.requests) {
-      expect(request.url, isNot(contains('sessionid=abc123')));
-    }
-  });
-
-  test('扫码状态映射：等待 / 已扫码 / 过期 / 取消 / 失败', () async {
-    Future<PlatformQrStatus> pollWith(Object data) async {
-      final transport = FakeMusicFeedTransport(
-        (request) => _json({'message': 'success', 'data': data}),
-      );
-      final provider = SodaLoginProvider(transport: transport);
-      addTearDown(provider.close);
-      return provider.pollQrLogin(
-        PlatformQrLogin(
-          token: 'qr-token',
-          imageDataUrl: _qrDataUrl,
-          expireAt: DateTime.now().add(const Duration(minutes: 5)),
-        ),
-      );
-    }
-
-    expect(
-      (await pollWith({'status': 'new'})).kind,
-      PlatformQrStatusKind.waiting,
+      normalizeCookieCredential('Cookie: sessionid=abc123; sid_guard=guard'),
+      'sessionid=abc123; sid_guard=guard',
     );
     expect(
-      (await pollWith({'status': 'scanned'})).kind,
-      PlatformQrStatusKind.scanned,
+      normalizeCookieCredential('sessionid=abc123\nsid_guard=guard'),
+      'sessionid=abc123; sid_guard=guard',
     );
     expect(
-      (await pollWith({'status': 'expired'})).kind,
-      PlatformQrStatusKind.expired,
+      normalizeCookieCredential('sessionid="abc123"; sid_guard=guard'),
+      'sessionid=abc123; sid_guard=guard',
     );
     expect(
-      (await pollWith({'status': 'cancelled'})).kind,
-      PlatformQrStatusKind.cancelled,
-    );
-    final failed = await pollWith({'status': 'unknown', 'error_code': 10086});
-    expect(failed.kind, PlatformQrStatusKind.failed);
-    expect(failed.message, isNotEmpty);
-
-    final missingSession = FakeMusicFeedTransport(
-      (request) => _json({
-        'data': {'status': 'confirmed'},
-      }),
-    );
-    final missingProvider = SodaLoginProvider(transport: missingSession);
-    addTearDown(missingProvider.close);
-    await expectLater(
-      missingProvider.pollQrLogin(
-        PlatformQrLogin(
-          token: 'qr-token',
-          imageDataUrl: _qrDataUrl,
-          expireAt: DateTime.now().add(const Duration(minutes: 5)),
-        ),
-      ),
+      () => normalizeCookieCredential(''),
       throwsA(
         isA<PlatformLoginException>().having(
           (error) => error.code,
           'code',
-          'BAD_RESPONSE',
+          'INVALID_CREDENTIAL',
         ),
       ),
     );
+    expect(
+      () => normalizeCookieCredential('sid_guard=guard'),
+      throwsA(
+        isA<PlatformLoginException>().having(
+          (error) => error.message,
+          'message',
+          contains('缺少 sessionid'),
+        ),
+      ),
+    );
+    expect(
+      () => normalizeCookieCredential('sessionid=abc; bad'),
+      throwsA(isA<PlatformLoginException>()),
+    );
+    expect(
+      () => normalizeCookieCredential('sessionid=abc\x01'),
+      throwsA(isA<PlatformLoginException>()),
+    );
+    expect(
+      () => normalizeCookieCredential('sessionid=abc def'),
+      throwsA(isA<PlatformLoginException>()),
+    );
   });
 
-  test('读取账号资料携带 sessionid Cookie，失效与非法 session 被拒绝', () async {
+  test('汽水手动导入：解析 Cookie，调用资料接口校验并返回规范化凭据', () async {
     final transport = FakeMusicFeedTransport((request) {
       final uri = Uri.parse(request.url);
       if (uri.path.endsWith('/luna/pc/me')) {
-        expect(request.headers['Cookie'], 'sessionid=abc123;');
+        expect(request.method, 'GET');
+        expect(uri.host, 'api.qishui.com');
+        expect(uri.queryParameters['aid'], '386088');
+        expect(
+          request.headers['Cookie'],
+          'sessionid=abc123; sid_guard=guard; sessionid_ss=ss;',
+        );
         return _json({
-          'my_info': {'id': 'u1', 'nickname': '测试用户', 'is_vip': true},
+          'my_info': {
+            'id': 'u1',
+            'nickname': '测试用户',
+            'is_vip': true,
+            'vip_stage': 'vip',
+          },
         });
       }
       return const MusicFeedHttpResponse(status: 404, body: '{}');
     });
     final provider = SodaLoginProvider(transport: transport);
     addTearDown(provider.close);
-    final profile = await provider.fetchProfile('abc123');
-    expect(profile.id, 'u1');
-    expect(profile.nickname, '测试用户');
-    expect(profile.displayName, '测试用户');
-    expect(profile.isVip, isTrue);
 
-    await expectLater(
-      provider.fetchProfile('abc; foo=bar'),
-      throwsA(
-        isA<PlatformLoginException>().having(
-          (error) => error.code,
-          'code',
-          'INVALID_SESSION',
-        ),
-      ),
+    final imported = await provider.importCredential(
+      'Cookie: sessionid=abc123; sid_guard=guard; sessionid_ss=ss',
     );
+    expect(
+      imported.credential,
+      'sessionid=abc123; sid_guard=guard; sessionid_ss=ss',
+    );
+    expect(imported.profile.id, 'u1');
+    expect(imported.profile.nickname, '测试用户');
+    expect(imported.profile.displayName, '测试用户');
+    expect(imported.profile.isVip, isTrue);
+    expect(imported.profile.vipStage, 'vip');
     expect(transport.requests, hasLength(1));
+  });
 
-    final expired = SodaLoginProvider(
-      transport: FakeMusicFeedTransport((_) => _json({'status_code': 1000016})),
-    );
-    addTearDown(expired.close);
+  test('资料读取：失效状态、HTTP 401/403 与网络异常', () async {
+    Future<PlatformAccountProfile> fetchWith(
+      MusicFeedHttpResponse response,
+    ) async {
+      final provider = SodaLoginProvider(
+        transport: FakeMusicFeedTransport((_) => response),
+      );
+      addTearDown(provider.close);
+      return provider.fetchProfile('sessionid=abc123');
+    }
+
     await expectLater(
-      expired.fetchProfile('abc123'),
+      fetchWith(_json({'status_code': 1000016})),
       throwsA(
         isA<PlatformLoginException>().having(
           (error) => error.code,
@@ -216,9 +124,43 @@ void main() {
         ),
       ),
     );
+    await expectLater(
+      fetchWith(const MusicFeedHttpResponse(status: 401, body: '{}')),
+      throwsA(
+        isA<PlatformLoginException>().having(
+          (error) => error.code,
+          'code',
+          'AUTH_EXPIRED',
+        ),
+      ),
+    );
+    await expectLater(
+      fetchWith(const MusicFeedHttpResponse(status: 403, body: '{}')),
+      throwsA(
+        isA<PlatformLoginException>().having(
+          (error) => error.code,
+          'code',
+          'AUTH_EXPIRED',
+        ),
+      ),
+    );
+    final network = SodaLoginProvider(
+      transport: FakeMusicFeedTransport((_) => throw Exception('offline')),
+    );
+    addTearDown(network.close);
+    await expectLater(
+      network.fetchProfile('sessionid=abc123'),
+      throwsA(
+        isA<PlatformLoginException>().having(
+          (error) => error.code,
+          'code',
+          'NETWORK',
+        ),
+      ),
+    );
   });
 
-  test('平台登录控制器：登录保存保险库、重新读取、刷新资料、退出与 cookies 隔离', () async {
+  test('平台登录控制器：手动导入保存保险库、恢复、刷新、退出与 cookies 隔离', () async {
     var nickname = '测试用户';
     final transport = FakeMusicFeedTransport((request) {
       if (Uri.parse(request.url).path.endsWith('/luna/pc/me')) {
@@ -236,13 +178,19 @@ void main() {
     addTearDown(controller.dispose);
     await controller.init();
     expect(controller.isLoggedIn('soda'), isFalse);
-    expect(controller.sessionFor('soda'), isEmpty);
+    expect(controller.credentialFor('soda'), isEmpty);
 
-    final account = await controller.completeLogin('soda', 'abc123');
+    final account = await controller.importCredential(
+      'soda',
+      'sessionid=abc123; sid_guard=guard',
+    );
     expect(account.nickname, '测试用户');
     expect(controller.isLoggedIn('soda'), isTrue);
-    expect(controller.sessionFor('soda'), 'abc123');
-    expect(vault.values['platform_login:soda'], contains('abc123'));
+    expect(
+      controller.credentialFor('soda'),
+      'sessionid=abc123; sid_guard=guard',
+    );
+    expect(vault.values['platform_login:soda'], contains('sessionid=abc123'));
     expect(vault.values['platform_login:soda'], contains('测试用户'));
 
     // 平台登录凭据不混入解析 Cookie 映射。
@@ -263,7 +211,7 @@ void main() {
     addTearDown(reloaded.dispose);
     await reloaded.init();
     expect(reloaded.account('soda')?.nickname, '测试用户');
-    expect(reloaded.sessionFor('soda'), 'abc123');
+    expect(reloaded.credentialFor('soda'), 'sessionid=abc123; sid_guard=guard');
 
     nickname = '新昵称';
     final refreshed = await controller.refreshProfile('soda');
@@ -275,20 +223,64 @@ void main() {
     expect(vault.values.containsKey('platform_login:soda'), isFalse);
   });
 
-  test('不支持安全存储的平台拒绝保存登录态', () async {
+  test('旧版裸 sessionid 记录可恢复为 Cookie 凭据', () async {
+    final vault = MemoryCredentialVault();
+    vault.values['platform_login:soda'] = jsonEncode({
+      'sessionId': 'legacy-token',
+      'nickname': '旧用户',
+      'accountId': 'u1',
+    });
+    final controller = PlatformLoginController(
+      vault: vault,
+      providers: [
+        SodaLoginProvider(transport: FakeMusicFeedTransport((_) => _json({}))),
+      ],
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    expect(controller.credentialFor('soda'), 'sessionid=legacy-token');
+    expect(controller.account('soda')?.nickname, '旧用户');
+  });
+
+  test('导入失败不会保存登录态，不支持安全存储的平台拒绝导入', () async {
+    final vault = MemoryCredentialVault();
+    final expiredController = PlatformLoginController(
+      vault: vault,
+      providers: [
+        SodaLoginProvider(
+          transport: FakeMusicFeedTransport(
+            (_) => _json({'status_code': 1000016}),
+          ),
+        ),
+      ],
+    );
+    addTearDown(expiredController.dispose);
+    await expectLater(
+      expiredController.importCredential('soda', 'sessionid=abc'),
+      throwsA(
+        isA<PlatformLoginException>().having(
+          (error) => error.code,
+          'code',
+          'AUTH_EXPIRED',
+        ),
+      ),
+    );
+    expect(expiredController.isLoggedIn('soda'), isFalse);
+    expect(vault.values, isEmpty);
+
     final transport = FakeMusicFeedTransport(
       (_) => _json({
         'my_info': {'id': 'u1', 'nickname': '测试用户'},
       }),
     );
-    final controller = PlatformLoginController(
+    final unsupported = PlatformLoginController(
       vault: const UnsupportedCredentialVault(),
       providers: [SodaLoginProvider(transport: transport)],
     );
-    addTearDown(controller.dispose);
-    expect(controller.vaultSupported, isFalse);
+    addTearDown(unsupported.dispose);
+    expect(unsupported.vaultSupported, isFalse);
     await expectLater(
-      controller.completeLogin('soda', 'abc123'),
+      unsupported.importCredential('soda', 'sessionid=abc'),
       throwsA(
         isA<PlatformLoginException>().having(
           (error) => error.code,
@@ -297,5 +289,6 @@ void main() {
         ),
       ),
     );
+    expect(transport.requests, isEmpty);
   });
 }

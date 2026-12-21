@@ -5,9 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../capabilities/music_feed/music_feed.dart';
 import '../../../capabilities/platform_login/platform_login.dart';
 import '../../../ui/ui.dart';
+import '../../platform_login/credential_import_dialog.dart';
 import '../../platform_login/platform_login_controller.dart';
 import '../../platform_login/platform_login_page.dart';
-import '../../platform_login/qr_login_dialog.dart';
 import '../../settings/media_settings.dart';
 
 /// 在线推荐音源设置：默认使用内置汽水公开推荐（发现页电台 + 推荐歌单），
@@ -174,7 +174,7 @@ class _MusicRecommendationSettingsPageState
       token: token,
       transport: widget.transport,
       sodaSession: _source == SodaMusicFeedSource.sourceInfo.id
-          ? _platformLogin.sessionFor(SodaMusicFeedSource.sourceInfo.id)
+          ? _platformLogin.credentialFor(SodaMusicFeedSource.sourceInfo.id)
           : '',
     );
     try {
@@ -195,7 +195,7 @@ class _MusicRecommendationSettingsPageState
     }
   }
 
-  Future<void> _loginSoda() async {
+  Future<void> _importSoda() async {
     if (!_platformLogin.vaultSupported) {
       _show('当前平台不支持安全保存登录状态', error: true);
       return;
@@ -206,7 +206,7 @@ class _MusicRecommendationSettingsPageState
       return;
     }
     setState(() => _message = null);
-    final ok = await showPlatformQrLoginDialog(
+    final ok = await showPlatformCredentialImportDialog(
       context,
       provider: provider,
       controller: _platformLogin,
@@ -352,10 +352,10 @@ class _MusicRecommendationSettingsPageState
                           ))
                             PixelButton(
                               key: const ValueKey('music-feed-soda-login'),
-                              label: '扫码登录',
+                              label: '导入登录态',
                               primary: true,
                               onTap: _platformLogin.vaultSupported
-                                  ? () => unawaited(_loginSoda())
+                                  ? () => unawaited(_importSoda())
                                   : null,
                             )
                           else ...[

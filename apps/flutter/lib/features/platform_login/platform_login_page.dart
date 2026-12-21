@@ -4,11 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/platform_login/platform_login.dart';
 import '../../ui/ui.dart';
+import 'credential_import_dialog.dart';
 import 'platform_login_controller.dart';
-import 'qr_login_dialog.dart';
 
 /// 设置 →「平台登录管理」：统一查看 App 内所有平台的登录账号，并可在这里
-/// 扫码登录、刷新资料或退出登录。具体平台由 [PlatformLoginRegistry] 提供。
+/// 导入登录态、刷新资料或退出登录。具体平台由 [PlatformLoginRegistry] 提供。
 class PlatformLoginPage extends StatefulWidget {
   const PlatformLoginPage({super.key, required this.controller});
 
@@ -31,13 +31,13 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
     });
   }
 
-  Future<void> _login(PlatformLoginProvider provider) async {
+  Future<void> _import(PlatformLoginProvider provider) async {
     if (!widget.controller.vaultSupported) {
       _show('当前平台不支持安全保存登录状态', error: true);
       return;
     }
     setState(() => _message = null);
-    final ok = await showPlatformQrLoginDialog(
+    final ok = await showPlatformCredentialImportDialog(
       context,
       provider: provider,
       controller: widget.controller,
@@ -177,10 +177,10 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
               if (!loggedIn)
                 PixelButton(
                   key: ValueKey('platform-login-${provider.id}'),
-                  label: '扫码登录',
+                  label: '导入登录态',
                   primary: true,
                   onTap: widget.controller.vaultSupported
-                      ? () => unawaited(_login(provider))
+                      ? () => unawaited(_import(provider))
                       : null,
                 )
               else ...[

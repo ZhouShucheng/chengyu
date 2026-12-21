@@ -4,7 +4,7 @@ import 'providers/soda/soda_login_provider.dart';
 /// 平台登录提供方注册表：设置页「平台登录管理」按这里登记的提供方展示。
 ///
 /// 以后接入 QQ 音乐 / 网易云等平台时，在 `providers/<id>/` 实现
-/// [PlatformLoginProvider] 并在这里登记，不改登录管理页与扫码弹窗。
+/// [PlatformLoginProvider] 并在这里登记，不改登录管理页与导入弹窗。
 class PlatformLoginRegistry {
   PlatformLoginRegistry._();
 

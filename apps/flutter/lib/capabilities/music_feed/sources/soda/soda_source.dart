@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../../platform_login/credential_cookie.dart';
 import '../../music_feed_http.dart';
 import '../../music_feed_source.dart';
 import '../../music_feed_types.dart';
@@ -10,9 +11,9 @@ import 'soda_identity.dart';
 import 'soda_models.dart';
 
 /// 汽水音乐公开推荐音源：访问发现页公开电台 / 推荐歌单、电台歌曲流、公开
-/// 热歌榜与公开歌曲详情 / 播放信息接口；未登录时匿名请求，可选扫码登录后
-/// 推荐请求携带 sessionid Cookie，播放解析仍保持匿名；不使用签名器、VIP 整曲
-/// 接口或音频解密。
+/// 热歌榜与公开歌曲详情 / 播放信息接口；未登录时匿名请求，可选手动导入
+/// 登录态后推荐请求携带完整 Cookie，播放解析仍保持匿名；不使用签名器、
+/// VIP 整曲接口或音频解密。
 class SodaMusicFeedSource implements MusicFeedSource {
   SodaMusicFeedSource({
     MusicFeedTransport? transport,
@@ -240,8 +241,7 @@ class SodaMusicFeedSource implements MusicFeedSource {
   String? _validSession(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return null;
-    if (RegExp(r'[;\s\x00-\x1F\x7F]').hasMatch(trimmed)) return null;
-    return trimmed;
+    return tryNormalizeCookieCredential(trimmed);
   }
 
   List<T> _selectRotated<T>(

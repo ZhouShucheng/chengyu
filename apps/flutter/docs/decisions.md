@@ -1243,6 +1243,8 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 
 ## ADR-0084 公共平台登录能力与汽水音乐可选扫码登录
 
+> 状态：扫码通道已失效，已被 ADR-0085 取代（改为手动导入登录态）。
+
 **背景**：汽水音乐推荐需要可选登录态来做后续账号相关验证，但扫码、轮询、账号管理与凭据存储不应绑死在推荐源或音乐播放器上；同时需要把登录入口分散到「设置 → 平台登录管理」以及推荐源相关位置。二维码轮询容易被误解为刷新二维码：平台返回的二维码有效期为 `expire_time`（实测约 5 分钟），每 2 秒轮询只是查询扫码状态，二维码图片在有效期内保持不变，可截图后切到抖音 App 扫码。
 
 **决定**：
@@ -1254,3 +1256,19 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增 `test/media/platform_login_test.dart` 与 `test/widgets/platform_login_test.dart`，并在 `soda_source_test.dart` 覆盖登录态 Cookie 与播放匿名；`flutter test` 共 752 个全部通过；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；版本升 `1.0.76+77`。
 
 **后果**：扫码与平台账号管理成为可复用的公共组件，后续 QQ 音乐 / 网易云只需新增 provider；设置页统一管理所有登录账号，推荐源面板与在线推荐设置页提供第二入口；二维码有效期约 5 分钟且不会在轮询时刷新，可截图后去抖音 App 扫码；未登录行为与之前一致，播放解析仍保持匿名。
+
+## ADR-0085 平台登录改为手动导入登录态（替换失效的汽水扫码通道）
+
+**背景**：ADR-0084 接入的汽水音乐网页通行证扫码通道已失效：`api.qishui.com/passport/web/get_qrcode/` 返回的二维码图片编码 `https://bff-pc.qishui.com/ucenter_web/app/sdk-next?...`，该页面现在返回 404，抖音 App 扫码后显示「无法访问页面」；官方 PC 4.0.0 使用的 `light/invoke/scan_login` 链接也会 302 到 `scan_error.html`，旧 passport 轮询还存在 `error_code=7` / `2156` 等风控问题。继续提供二维码入口会持续失败。用户选择只做手动导入登录态。
+
+**决定**：
+
+- **移除二维码入口**：删除 `qr_login_dialog.dart`、二维码模型 / 图片解码与汽水 provider 的 `get_qrcode` / `check_qrconnect` 扫码实现及对应测试；旧扫码通道不再出现在界面与代码中。
+- **通用手动导入能力**：`PlatformLoginProvider` 改为 `importHint` + `importCredential(raw)`（返回规范化凭据与账号资料）+ `fetchProfile(credential)`；`lib/capabilities/platform_login/credential_cookie.dart` 统一规范化 Cookie：支持完整 Cookie 头、带 `Cookie:` 前缀、`sessionid=...`、仅 `sessionid` 值；允许换行分隔与引号包裹，拒绝控制字符 / 非法 Cookie 名值 / 过长内容，并要求包含 `sessionid`。
+- **汽水 provider**：`SodaLoginProvider` 解析并规范化 Cookie 后请求 `GET https://api.qishui.com/luna/pc/me?aid=386088`，携带完整 `Cookie: ...;`，读取昵称 / 账号 ID / 会员标记；`1000016` 与 HTTP 401/403 返回 `AUTH_EXPIRED`，网络异常返回 `NETWORK`，不保存未校验凭据。
+- **控制器与存储**：`PlatformLoginController` 增加 `importCredential`，`PlatformLoginAccount` 保存 `credential`（完整 Cookie）与账号资料，仍写入 `CredentialVault` 的 `platform_login:<平台 id>`（当前 `platform_login:soda`），不写设置 JSON、不混入解析 Cookie；兼容旧版裸 `sessionId` 记录自动转成 `sessionid=...`；`credentialFor` 取代 `sessionFor`。
+- **界面**：新增通用登录态导入弹窗 `credential_import_dialog.dart`（多行输入、导入中状态、错误提示、隐私提醒）；设置 → 平台登录管理、仿汽水「推荐源」面板账号行、在线推荐设置页汽水账号区块的按钮统一改为「导入登录态」；已登录仍可刷新资料 / 退出登录；仿汽水「更多」面板 5 个圆形按钮不变。
+- **推荐源接入**：`SodaMusicFeedSource` 的 `sodaSession` 接收完整 Cookie，发现页 / 电台 / 歌单 / 热歌榜请求携带完整 `Cookie: ...;`；播放地址解析仍走匿名公开 SEO / Web 接口，不带 Cookie、不调用 App 整曲接口、不移植解密。
+- **测试与文档**：重写 `test/media/platform_login_test.dart` 与 `test/widgets/platform_login_test.dart`，覆盖 Cookie 规范化、导入校验、错误提示、保险库隔离、旧记录迁移与三个入口；`soda_source_test.dart` 覆盖完整 Cookie 请求与播放匿名；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；版本升 `1.0.77+78`。
+
+**后果**：汽水登录不再依赖已失效的网页扫码通道，用户粘贴已登录客户端的 Cookie（至少 `sessionid`）即可启用登录态；推荐请求携带完整 Cookie，播放解析保持匿名。代价是登录凭据需要用户自行从已登录客户端复制，平台 Cookie 失效后需要重新导入；后续如要恢复扫码，需要另接当前可用的官方 OAuth 通道（例如抖音开放平台车机 OAuth）而不是旧的 passport 网页二维码。

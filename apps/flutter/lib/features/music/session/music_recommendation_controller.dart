@@ -145,7 +145,7 @@ class MusicRecommendationController extends ChangeNotifier {
       baseUrl: current.musicFeedUrl,
       token: current.musicFeedToken,
       sodaIdentityStore: sodaIdentityStore,
-      sodaSession: platformLogin?.sessionFor('soda') ?? '',
+      sodaSession: platformLogin?.credentialFor('soda') ?? '',
     );
   }
 

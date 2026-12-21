@@ -1,6 +1,6 @@
 # 推荐音源
 
-仿汽水音乐「音乐」tab 的推荐流默认使用**本地**（本地音乐库 + 已下载音频合并去重），首次安装默认本地；顶部居中「推荐源」按钮可切换为内置 **汽水公开推荐**（无需部署服务器或配置）或 **自定义授权音源**（可选），切换后持久化并在下次打开软件时自动使用上次来源。汽水音乐默认匿名使用，可选扫码登录（登录态只存本机保险库）；客户端不包含官方客户端签名器、VIP 整曲接口或音频解密逻辑。
+仿汽水音乐「音乐」tab 的推荐流默认使用**本地**（本地音乐库 + 已下载音频合并去重），首次安装默认本地；顶部居中「推荐源」按钮可切换为内置 **汽水公开推荐**（无需部署服务器或配置）或 **自定义授权音源**（可选），切换后持久化并在下次打开软件时自动使用上次来源。汽水音乐默认匿名使用，可选手动导入登录态（凭据只存本机保险库）；客户端不包含官方客户端签名器、VIP 整曲接口或音频解密逻辑。
 
 - 本地推荐源实现：`lib/capabilities/music_feed/sources/local/`
 - 内置汽水源实现：`lib/capabilities/music_feed/sources/soda/`
@@ -68,7 +68,7 @@ lib/capabilities/music_feed/
 
 ## 内置汽水公开推荐
 
-来源 id 为 `soda`，显示「汽水音乐」，不需要服务地址或 Token。未登录时只请求汽水公开匿名接口，不携带 Cookie、不使用 `x-helios` / `x-medusa` 签名头，也不请求 App 端整曲接口；用户可选扫码登录后，发现页 / 电台 / 歌单 / 热歌榜请求携带 `sessionid` Cookie（播放地址解析仍保持匿名）：
+来源 id 为 `soda`，显示「汽水音乐」，不需要服务地址或 Token。未登录时只请求汽水公开匿名接口，不携带 Cookie、不使用 `x-helios` / `x-medusa` 签名头，也不请求 App 端整曲接口；用户可选手动导入登录态后，发现页 / 电台 / 歌单 / 热歌榜请求携带完整登录 Cookie（播放地址解析仍保持匿名）：
 
 - 发现页：`POST https://beta-luna.douyin.com/luna/discover`（App 公开匿名 UA `Luna/19.1.0 Android`，请求体 `first_request=true`）解析 `blocks[].inner_block[].resources[]` 里的 `discover_radio` 电台与 `discover_playlist` 推荐歌单；
 - 电台歌曲流：`POST https://beta-luna.douyin.com/luna/feed/radio/tracks`（`radio_id` + `count` + `cursor`）拉取推荐歌曲 Feed，与发现页歌单歌曲按 2:1 去重混合；
@@ -86,15 +86,16 @@ lib/capabilities/music_feed/
 
 ## 平台登录管理（可选）
 
-扫码登录与平台账号管理是公共能力，不绑定推荐源或音乐播放器：
+手动导入登录态与平台账号管理是公共能力，不绑定推荐源或音乐播放器：
 
-- 能力层：`lib/capabilities/platform_login/` 定义通用的 `PlatformLoginProvider`、二维码登录 / 状态 / 账号资料模型与 `PlatformLoginRegistry`；具体平台实现在 `providers/<id>/`，当前已接入 `providers/soda/soda_login_provider.dart`（汽水音乐 / 抖音通行证），后续 QQ 音乐、网易云照此新增。
-- 通用界面与控制器：`lib/features/platform_login/` 提供 `PlatformLoginController`、通用扫码弹窗（`qr_login_dialog.dart`）与设置页「平台登录管理」子页（`platform_login_page.dart`）。
-- 设置入口：设置 tab 新增「平台登录管理」配置项，子页列出所有已登记平台的登录状态（未登录 / 已登录：昵称、账号 ID、会员标记），可扫码登录、刷新资料、退出登录。
-- 源相关第二入口：仿汽水「推荐源」选择面板在汽水音乐选项下方显示账号状态行（未登录点击登录 / 已登录点击管理）；「在线推荐」设置页选中汽水音乐时显示「汽水音乐账号（可选）」区块，可扫码登录 / 进入账号管理 / 退出登录。仿汽水「更多」面板的 5 个圆形按钮保持不变。
-- 扫码流程：`GET https://api.qishui.com/passport/web/get_qrcode/` 返回 `data.token`、`qrcode`（`data:image/png;base64,...`，直接解码显示）、`expire_time` 与文案；二维码创建返回的 passport Cookie 只在内存中用于后续轮询；`POST /passport/web/check_qrconnect/` 每 2 秒查询一次状态（`new` / `scanned` / `confirmed` / `expired` 等），从响应 `Set-Cookie` 提取 `sessionid`。**2 秒是查询扫码状态，不会刷新二维码**；二维码有效期由 `expire_time` 决定（实测约 5 分钟），有效期内可截图后切到抖音 App 扫码；切到后台暂停轮询，回到前台立即查询一次；过期后显示「二维码已过期」与手动「刷新二维码」按钮，不自动刷新。
-- 安全存储：`sessionid` 与最近一次账号资料以 JSON 存入 `CredentialVault` 的 `platform_login:soda` 键，不写 `media-settings.json`，并从平台解析 Cookie 映射中排除；不打印、不回显、不拼进 URL。保险库不支持的平台禁用登录并提示「当前平台不支持安全保存登录状态」。
-- 登录态使用：`PlatformLoginController` 同时注入设置页、推荐源面板、在线推荐设置页与 `MusicRecommendationController`；汽水推荐源通过 `sodaSession` 在发现页 / 电台 / 歌单 / 热歌榜请求携带 `Cookie: sessionid=...;`；播放地址解析仍走匿名公开 SEO / Web 接口，不带 Cookie、不调用 App 整曲接口、不移植解密。退出登录移除保险库键并恢复匿名推荐；登录后进入推荐流或点「换一批」时使用新登录态。
+- 能力层：`lib/capabilities/platform_login/` 定义通用的 `PlatformLoginProvider`（手动导入凭据 / 读取账号资料）、`PlatformImportedCredential`、`PlatformAccountProfile`、`PlatformLoginRegistry` 与 Cookie 规范化工具 `credential_cookie.dart`；具体平台实现在 `providers/<id>/`，当前已接入 `providers/soda/soda_login_provider.dart`（汽水音乐），后续 QQ 音乐、网易云照此新增。
+- 通用界面与控制器：`lib/features/platform_login/` 提供 `PlatformLoginController`、通用登录态导入弹窗（`credential_import_dialog.dart`）与设置页「平台登录管理」子页（`platform_login_page.dart`）。
+- 设置入口：设置 tab 新增「平台登录管理」配置项，子页列出所有已登记平台的登录状态（未登录 / 已登录：昵称、账号 ID、会员标记），可导入登录态、刷新资料、退出登录。
+- 源相关第二入口：仿汽水「推荐源」选择面板在汽水音乐选项下方显示账号状态行（未登录点击导入 / 已登录点击管理）；「在线推荐」设置页选中汽水音乐时显示「汽水音乐账号（可选）」区块，可导入登录态 / 进入账号管理 / 退出登录。仿汽水「更多」面板的 5 个圆形按钮保持不变。
+- 导入格式：支持粘贴完整 Cookie 头（如 `sessionid=...; sessionid_ss=...; sid_guard=...`）、带 `Cookie:` 前缀、`sessionid=...` 或仅 `sessionid` 值；规范化后必须包含 `sessionid`，拒绝控制字符、非法 Cookie 名值或过长内容。
+- 校验流程：导入时立即请求 `GET https://api.qishui.com/luna/pc/me?aid=386088` 携带完整 Cookie，校验通过后读取昵称 / 账号 ID / 会员标记；`status_code=1000016` 或 HTTP 401/403 提示「登录状态已失效，请重新导入」，格式错误提示「登录信息格式不正确，请重新复制」或「登录信息中缺少 sessionid，请重新复制完整 Cookie」，网络异常不保存。旧的汽水 passport 网页扫码通道（`ucenter_web/app/sdk-next` / `light/invoke/scan_login`）已失效，不再提供二维码入口。
+- 安全存储：规范化 Cookie 凭据与最近一次账号资料以 JSON 存入 `CredentialVault` 的 `platform_login:soda` 键（字段 `credential` / `nickname` / `accountId` / `isVip` / `vipStage` / `updatedAt`），不写 `media-settings.json`，并从平台解析 Cookie 映射中排除；不打印、不回显、不拼进 URL；兼容旧版只保存裸 `sessionId` 的记录（自动转为 `sessionid=...`）。保险库不支持的平台禁用登录并提示「当前平台不支持安全保存登录状态」。
+- 登录态使用：`PlatformLoginController` 同时注入设置页、推荐源面板、在线推荐设置页与 `MusicRecommendationController`；汽水推荐源通过 `sodaSession` 在发现页 / 电台 / 歌单 / 热歌榜请求携带规范化后的完整 Cookie（`Cookie: ...;`）；播放地址解析仍走匿名公开 SEO / Web 接口，不带 Cookie、不调用 App 整曲接口、不移植解密。退出登录移除保险库键并恢复匿名推荐；导入成功后进入推荐流或点「换一批」时使用新登录态。
 
 ## 自定义授权音源（可选）
 
@@ -191,7 +192,7 @@ Accept: application/json
 
 ## 合规边界
 
-客户端默认只请求公开匿名数据或平台允许的试听片段；用户主动扫码登录时只保存平台登录 `sessionid` 到本机保险库并用于推荐请求，不读取或保存平台解析 Cookie，不移植官方客户端签名器，不调用 VIP 整曲接口，不破解 DRM / 加密音频。自定义授权音源由用户按合法授权部署，客户端只连接配置的服务地址并播放其返回的合法地址。
+客户端默认只请求公开匿名数据或平台允许的试听片段；用户主动手动导入登录态时只保存平台登录 Cookie 凭据到本机保险库并用于推荐请求，不读取或保存平台解析 Cookie，不移植官方客户端签名器，不调用 VIP 整曲接口，不破解 DRM / 加密音频。自定义授权音源由用户按合法授权部署，客户端只连接配置的服务地址并播放其返回的合法地址。
 
 ## 参考与许可边界
 

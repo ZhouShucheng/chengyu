@@ -11,10 +11,10 @@ const String platformLoginVaultPrefix = 'platform_login:';
 String platformLoginVaultKey(String providerId) =>
     '$platformLoginVaultPrefix$providerId';
 
-/// 本机保存的一个平台登录账号：sessionid 与最近一次读取到的账号资料。
+/// 本机保存的一个平台登录账号：规范化登录凭据与最近一次读取到的账号资料。
 class PlatformLoginAccount {
   const PlatformLoginAccount({
-    required this.sessionId,
+    required this.credential,
     this.nickname = '',
     this.accountId = '',
     this.isVip = false,
@@ -22,7 +22,7 @@ class PlatformLoginAccount {
     this.updatedAt,
   });
 
-  final String sessionId;
+  final String credential;
   final String nickname;
   final String accountId;
   final bool isVip;
@@ -37,14 +37,14 @@ class PlatformLoginAccount {
   }
 
   PlatformLoginAccount copyWith({
-    String? sessionId,
+    String? credential,
     String? nickname,
     String? accountId,
     bool? isVip,
     String? vipStage,
     DateTime? updatedAt,
   }) => PlatformLoginAccount(
-    sessionId: sessionId ?? this.sessionId,
+    credential: credential ?? this.credential,
     nickname: nickname ?? this.nickname,
     accountId: accountId ?? this.accountId,
     isVip: isVip ?? this.isVip,
@@ -53,7 +53,7 @@ class PlatformLoginAccount {
   );
 
   Map<String, dynamic> toJson() => {
-    'sessionId': sessionId,
+    'credential': credential,
     'nickname': nickname,
     'accountId': accountId,
     'isVip': isVip,
@@ -64,10 +64,15 @@ class PlatformLoginAccount {
   static PlatformLoginAccount? tryParse(Object? raw) {
     if (raw is! Map) return null;
     final map = raw.cast<String, dynamic>();
-    final session = map['sessionId'];
-    if (session is! String || session.trim().isEmpty) return null;
+    final value = map['credential'] ?? map['sessionId'];
+    if (value is! String || value.trim().isEmpty) return null;
+    var credential = value.trim();
+    // 兼容旧版只保存裸 sessionid 的记录。
+    if (!credential.contains('=') && !credential.contains(';')) {
+      credential = 'sessionid=$credential';
+    }
     return PlatformLoginAccount(
-      sessionId: session.trim(),
+      credential: credential,
       nickname: map['nickname'] is String ? map['nickname'] as String : '',
       accountId: map['accountId'] is String ? map['accountId'] as String : '',
       isVip: map['isVip'] == true,
@@ -78,7 +83,7 @@ class PlatformLoginAccount {
 }
 
 /// 通用平台登录管理：按 [PlatformLoginProvider] 展示所有平台账号，负责把
-/// sessionid 存入 `CredentialVault`、读取资料、刷新资料与退出登录。
+/// 手动导入的登录凭据存入 `CredentialVault`、读取资料、刷新资料与退出登录。
 ///
 /// 与具体音乐平台、推荐源或播放器解耦；设置页「平台登录管理」、推荐源入口
 /// 与推荐控制器共用同一个控制器实例。
@@ -109,8 +114,8 @@ class PlatformLoginController extends ChangeNotifier {
 
   PlatformLoginAccount? account(String providerId) => _accounts[providerId];
 
-  String sessionFor(String providerId) =>
-      _accounts[providerId]?.sessionId ?? '';
+  String credentialFor(String providerId) =>
+      _accounts[providerId]?.credential ?? '';
 
   Future<void> init() async {
     if (_initialized || _disposed) return;
@@ -139,35 +144,25 @@ class PlatformLoginController extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
-  /// 扫码确认后保存登录态：先尝试读取账号资料，资料接口临时失败不丢登录态。
-  Future<PlatformLoginAccount> completeLogin(
+  /// 手动导入登录态：先由平台提供方解析并校验凭据，成功后保存到保险库。
+  Future<PlatformLoginAccount> importCredential(
     String providerId,
-    String sessionId,
+    String raw,
   ) async {
     final provider = _providersById[providerId];
     if (provider == null) {
       throw const PlatformLoginException('UNKNOWN_PROVIDER', '不支持的登录平台');
     }
-    final trimmed = sessionId.trim();
-    if (trimmed.isEmpty || RegExp(r'[;\s\x00-\x1F\x7F]').hasMatch(trimmed)) {
-      throw const PlatformLoginException('INVALID_SESSION', '登录状态无效，请重新扫码');
+    if (!vault.supported) {
+      throw const PlatformLoginException('UNSUPPORTED', '当前平台不支持安全保存登录状态');
     }
-    PlatformAccountProfile profile = const PlatformAccountProfile();
-    try {
-      profile = await provider.fetchProfile(trimmed);
-    } on PlatformLoginException catch (error) {
-      if (error.code == 'AUTH_EXPIRED' || error.code == 'INVALID_SESSION') {
-        rethrow;
-      }
-    } catch (_) {
-      // 资料读取失败时仍保存 sessionid，之后可刷新资料
-    }
+    final imported = await provider.importCredential(raw);
     final account = PlatformLoginAccount(
-      sessionId: trimmed,
-      nickname: profile.nickname,
-      accountId: profile.id,
-      isVip: profile.isVip,
-      vipStage: profile.vipStage,
+      credential: imported.credential,
+      nickname: imported.profile.nickname,
+      accountId: imported.profile.id,
+      isVip: imported.profile.isVip,
+      vipStage: imported.profile.vipStage,
       updatedAt: DateTime.now(),
     );
     await _save(providerId, account);
@@ -187,7 +182,7 @@ class PlatformLoginController extends ChangeNotifier {
       throw const PlatformLoginException('UNKNOWN_PROVIDER', '不支持的登录平台');
     }
     try {
-      final profile = await provider.fetchProfile(current.sessionId);
+      final profile = await provider.fetchProfile(current.credential);
       final next = current.copyWith(
         nickname: profile.nickname,
         accountId: profile.id,
@@ -201,7 +196,7 @@ class PlatformLoginController extends ChangeNotifier {
       notifyListeners();
       return next;
     } on PlatformLoginException catch (error) {
-      if (error.code == 'AUTH_EXPIRED' || error.code == 'INVALID_SESSION') {
+      if (error.code == 'AUTH_EXPIRED' || error.code == 'INVALID_CREDENTIAL') {
         await logout(providerId);
       }
       rethrow;

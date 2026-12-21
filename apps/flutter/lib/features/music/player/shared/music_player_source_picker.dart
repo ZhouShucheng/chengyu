@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../capabilities/music_feed/music_feed.dart';
 import '../../../../ui/ui.dart';
+import '../../../platform_login/credential_import_dialog.dart';
 import '../../../platform_login/platform_login_page.dart';
-import '../../../platform_login/qr_login_dialog.dart';
 import '../../session/music_recommendation_controller.dart';
 
 const _sodaAccountAction = '__soda_account__';
@@ -37,7 +37,7 @@ Future<String?> pickMusicFeedSource(
         PixelSheetAction(
           icon: t.icons.person,
           label: account == null
-              ? '${item.name}账号：未登录（点击登录）'
+              ? '${item.name}账号：未登录（点击导入）'
               : '${item.name}账号：${account.displayName}（点击管理）',
           value: _sodaAccountAction,
         ),
@@ -63,7 +63,7 @@ Future<String?> pickMusicFeedSource(
     );
     return null;
   }
-  final ok = await showPlatformQrLoginDialog(
+  final ok = await showPlatformCredentialImportDialog(
     context,
     provider: provider,
     controller: login,

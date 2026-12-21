@@ -20,18 +20,8 @@ import 'package:chengyu_app/ui/ui.dart';
 import '../support/fake_music_feed.dart';
 import '../support/fake_music_playback.dart';
 
-const _pngBase64 =
-    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGNwWZWGFTEMLQkALjdVAUX2xHMAAAAASUVORK5CYII=';
-const _qrDataUrl = 'data:image/png;base64,$_pngBase64';
-
-MusicFeedHttpResponse _json(
-  Object body, {
-  List<String> setCookies = const [],
-}) => MusicFeedHttpResponse(
-  status: 200,
-  body: jsonEncode(body),
-  setCookies: setCookies,
-);
+MusicFeedHttpResponse _json(Object body) =>
+    MusicFeedHttpResponse(status: 200, body: jsonEncode(body));
 
 Future<void> _pump(WidgetTester tester, Widget home) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -49,49 +39,17 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
   await tester.pumpAndSettle();
 }
 
+Finder _credentialInput() => find.descendant(
+  of: find.byKey(const ValueKey('platform-credential-input')),
+  matching: find.byType(TextField),
+);
+
 void main() {
-  testWidgets('平台登录管理：扫码弹窗展示二维码，轮询确认后保存登录并显示账号', (tester) async {
-    var createCount = 0;
-    var pollCount = 0;
+  testWidgets('平台登录管理：导入弹窗粘贴 Cookie 校验成功后保存并显示账号', (tester) async {
     final transport = FakeMusicFeedTransport((request) {
       final uri = Uri.parse(request.url);
-      if (uri.path.endsWith('/passport/web/get_qrcode/')) {
-        createCount += 1;
-        return _json(
-          {
-            'message': 'success',
-            'data': {
-              'token': 'qr-$createCount',
-              'qrcode': _qrDataUrl,
-              'expire_time':
-                  DateTime.now()
-                      .add(const Duration(minutes: 5))
-                      .millisecondsSinceEpoch ~/
-                  1000,
-              'copywriting': jsonEncode({
-                'title': '请使用已登录账号的设备扫码',
-                'desc': '请使用「抖音 APP」扫码验证',
-              }),
-            },
-          },
-          setCookies: const ['passport_csrf_token=csrf; Path=/'],
-        );
-      }
-      if (uri.path.endsWith('/passport/web/check_qrconnect/')) {
-        pollCount += 1;
-        if (pollCount == 1) {
-          return _json({
-            'data': {'status': 'scanned'},
-          });
-        }
-        return _json(
-          {
-            'data': {'status': 'confirmed'},
-          },
-          setCookies: const ['sessionid=abc123; Path=/; HttpOnly'],
-        );
-      }
       if (uri.path.endsWith('/luna/pc/me')) {
+        expect(request.headers['Cookie'], 'sessionid=abc123; sid_guard=guard;');
         return _json({
           'my_info': {'id': 'u1', 'nickname': '测试昵称'},
         });
@@ -110,60 +68,41 @@ void main() {
     expect(find.text('平台登录管理'), findsOneWidget);
     expect(find.text('汽水音乐'), findsOneWidget);
     expect(find.text('未登录'), findsOneWidget);
+    expect(find.text('导入登录态'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('platform-login-soda')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('platform-qr-image')), findsOneWidget);
-    expect(find.text('等待扫码'), findsOneWidget);
-    expect(find.textContaining('二维码有效期'), findsOneWidget);
-    expect(createCount, 1);
+    expect(find.text('汽水音乐导入登录态'), findsOneWidget);
+    expect(_credentialInput(), findsOneWidget);
 
-    // 轮询只查询状态，不重新创建二维码。
-    await tester.pump(const Duration(seconds: 2));
+    await tester.enterText(
+      _credentialInput(),
+      'Cookie: sessionid=abc123; sid_guard=guard',
+    );
+    await tester.tap(find.byKey(const ValueKey('platform-credential-submit')));
     await tester.pumpAndSettle();
-    expect(find.text('已扫码，请在手机上确认'), findsOneWidget);
-    expect(createCount, 1);
 
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('platform-qr-image')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('platform-credential-input')),
+      findsNothing,
+    );
     expect(find.text('已登录：测试昵称'), findsOneWidget);
+    expect(find.text('汽水音乐登录成功'), findsOneWidget);
     expect(controller.isLoggedIn('soda'), isTrue);
-    expect(controller.sessionFor('soda'), 'abc123');
-    expect(vault.values['platform_login:soda'], contains('abc123'));
-    expect(createCount, 1);
+    expect(
+      controller.credentialFor('soda'),
+      'sessionid=abc123; sid_guard=guard',
+    );
+    expect(vault.values['platform_login:soda'], contains('sessionid=abc123'));
   });
 
-  testWidgets('扫码二维码过期后不自动刷新，手动点刷新才重新获取', (tester) async {
-    var createCount = 0;
-    final transport = FakeMusicFeedTransport((request) {
-      final uri = Uri.parse(request.url);
-      if (uri.path.endsWith('/passport/web/get_qrcode/')) {
-        createCount += 1;
-        return _json(
-          {
-            'data': {
-              'token': 'qr-$createCount',
-              'qrcode': _qrDataUrl,
-              'expire_time':
-                  DateTime.now()
-                      .add(const Duration(minutes: 5))
-                      .millisecondsSinceEpoch ~/
-                  1000,
-            },
-          },
-          setCookies: const ['passport_csrf_token=csrf; Path=/'],
-        );
-      }
-      if (uri.path.endsWith('/passport/web/check_qrconnect/')) {
-        return _json({
-          'data': {'status': 'expired'},
-        });
-      }
-      return const MusicFeedHttpResponse(status: 404, body: '{}');
-    });
+  testWidgets('导入弹窗校验失败显示错误并保持弹窗，不保存登录态', (tester) async {
+    final transport = FakeMusicFeedTransport(
+      (_) => _json({'status_code': 1000016}),
+    );
+    final vault = MemoryCredentialVault();
     final controller = PlatformLoginController(
-      vault: MemoryCredentialVault(),
+      vault: vault,
       providers: [SodaLoginProvider(transport: transport)],
     );
     addTearDown(controller.dispose);
@@ -172,29 +111,27 @@ void main() {
     await _pump(tester, PlatformLoginPage(controller: controller));
     await tester.tap(find.byKey(const ValueKey('platform-login-soda')));
     await tester.pumpAndSettle();
-    expect(createCount, 1);
 
-    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.byKey(const ValueKey('platform-credential-submit')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('platform-qr-expired')), findsOneWidget);
-    expect(find.text('二维码已过期'), findsOneWidget);
-    expect(createCount, 1);
+    expect(find.text('请粘贴登录信息'), findsOneWidget);
 
-    // 再等待也不会自动刷新二维码。
-    await tester.pump(const Duration(seconds: 6));
+    await tester.enterText(_credentialInput(), 'sessionid=abc123');
+    await tester.tap(find.byKey(const ValueKey('platform-credential-submit')));
     await tester.pumpAndSettle();
-    expect(createCount, 1);
-
-    await tester.tap(find.byKey(const ValueKey('platform-qr-refresh')));
-    await tester.pumpAndSettle();
-    expect(createCount, 2);
-    expect(find.byKey(const ValueKey('platform-qr-image')), findsOneWidget);
+    expect(find.text('登录状态已失效，请重新导入'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('platform-credential-input')),
+      findsOneWidget,
+    );
+    expect(controller.isLoggedIn('soda'), isFalse);
+    expect(vault.values, isEmpty);
   });
 
   testWidgets('已登录账号可退出登录，退出后移除保险库记录', (tester) async {
     final vault = MemoryCredentialVault();
     vault.values['platform_login:soda'] = jsonEncode({
-      'sessionId': 'abc123',
+      'credential': 'sessionid=abc123',
       'nickname': '已有用户',
       'accountId': 'u1',
       'isVip': true,
@@ -225,7 +162,7 @@ void main() {
     expect(vault.values.containsKey('platform_login:soda'), isFalse);
   });
 
-  testWidgets('在线推荐设置页汽水区块显示账号状态与登录入口', (tester) async {
+  testWidgets('在线推荐设置页汽水区块显示账号状态与导入入口', (tester) async {
     final store = MediaSettingsStore(
       sink: MemoryMediaSettingsSink(),
       vault: MemoryCredentialVault(),
@@ -257,9 +194,25 @@ void main() {
     );
     expect(find.text('未登录'), findsOneWidget);
     expect(find.byKey(const ValueKey('music-feed-soda-login')), findsOneWidget);
+    expect(find.text('导入登录态'), findsOneWidget);
     expect(find.text('默认加载发现页电台与推荐歌单；登录为可选。'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('music-feed-soda-login')));
+    await tester.pumpAndSettle();
+    expect(find.text('汽水音乐导入登录态'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('platform-credential-input')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('platform-credential-input')),
+      findsNothing,
+    );
   });
-  testWidgets('推荐源面板显示汽水账号入口，未登录点击打开扫码登录弹窗', (tester) async {
+
+  testWidgets('推荐源面板显示汽水账号入口，未登录点击打开导入弹窗', (tester) async {
     final store = MediaSettingsStore(
       sink: MemoryMediaSettingsSink(),
       vault: MemoryCredentialVault(),
@@ -267,29 +220,15 @@ void main() {
     await store.init();
     await store.setMusicFeedSource('soda');
     addTearDown(store.dispose);
-    final transport = FakeMusicFeedTransport((request) {
-      final uri = Uri.parse(request.url);
-      if (uri.path.endsWith('/passport/web/get_qrcode/')) {
-        return _json(
-          {
-            'data': {
-              'token': 'qr-token',
-              'qrcode': _qrDataUrl,
-              'expire_time':
-                  DateTime.now()
-                      .add(const Duration(minutes: 5))
-                      .millisecondsSinceEpoch ~/
-                  1000,
-            },
-          },
-          setCookies: const ['passport_csrf_token=csrf; Path=/'],
-        );
-      }
-      return const MusicFeedHttpResponse(status: 404, body: '{}');
-    });
     final login = PlatformLoginController(
       vault: MemoryCredentialVault(),
-      providers: [SodaLoginProvider(transport: transport)],
+      providers: [
+        SodaLoginProvider(
+          transport: FakeMusicFeedTransport(
+            (_) => const MusicFeedHttpResponse(status: 404, body: '{}'),
+          ),
+        ),
+      ],
     );
     addTearDown(login.dispose);
     await login.init();
@@ -326,12 +265,19 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('open-picker')));
     await tester.pumpAndSettle();
-    expect(find.text('汽水音乐账号：未登录（点击登录）'), findsOneWidget);
-    await tester.tap(find.text('汽水音乐账号：未登录（点击登录）'));
+    expect(find.text('汽水音乐账号：未登录（点击导入）'), findsOneWidget);
+    await tester.tap(find.text('汽水音乐账号：未登录（点击导入）'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('platform-qr-image')), findsOneWidget);
+    expect(find.text('汽水音乐导入登录态'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('platform-credential-input')),
+      findsOneWidget,
+    );
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('platform-qr-image')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('platform-credential-input')),
+      findsNothing,
+    );
   });
 }

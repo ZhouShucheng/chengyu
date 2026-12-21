@@ -1,9 +1,6 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
 import '../music_feed/music_feed_types.dart';
 
-/// 平台登录与扫码流程的通用数据契约。
+/// 平台登录与手动导入登录态的通用数据契约。
 ///
 /// 具体平台的接口实现放在 `providers/<platform>/`，界面与控制器只依赖这里的
 /// 抽象，不依赖某个音乐平台或推荐源。
@@ -15,59 +12,6 @@ class PlatformLoginException implements Exception {
 
   @override
   String toString() => message;
-}
-
-class PlatformQrLogin {
-  const PlatformQrLogin({
-    required this.token,
-    required this.imageDataUrl,
-    required this.expireAt,
-    this.indexUrl = '',
-    this.title = '扫码登录',
-    this.description = '请使用对应 App 扫码验证',
-  });
-
-  final String token;
-
-  /// 平台返回的二维码图片 data URL（例如 `data:image/png;base64,...`）。
-  final String imageDataUrl;
-
-  /// 二维码过期时间；有效期内二维码不变，可截图后去平台 App 扫码。
-  final DateTime expireAt;
-  final String indexUrl;
-  final String title;
-  final String description;
-}
-
-enum PlatformQrStatusKind {
-  waiting,
-  scanned,
-  confirmed,
-  expired,
-  cancelled,
-  failed,
-}
-
-class PlatformQrStatus {
-  const PlatformQrStatus(this.kind, {this.sessionId = '', this.message = ''});
-
-  const PlatformQrStatus.waiting() : this(PlatformQrStatusKind.waiting);
-
-  const PlatformQrStatus.scanned() : this(PlatformQrStatusKind.scanned);
-
-  const PlatformQrStatus.confirmed(String sessionId)
-    : this(PlatformQrStatusKind.confirmed, sessionId: sessionId);
-
-  const PlatformQrStatus.expired() : this(PlatformQrStatusKind.expired);
-
-  const PlatformQrStatus.cancelled() : this(PlatformQrStatusKind.cancelled);
-
-  const PlatformQrStatus.failed(String message)
-    : this(PlatformQrStatusKind.failed, message: message);
-
-  final PlatformQrStatusKind kind;
-  final String sessionId;
-  final String message;
 }
 
 class PlatformAccountProfile {
@@ -91,36 +35,33 @@ class PlatformAccountProfile {
   }
 }
 
-/// 一个平台登录提供方：二维码创建、状态轮询与账号资料读取。
+/// 手动导入并校验成功后的平台登录凭据与账号资料。
+class PlatformImportedCredential {
+  const PlatformImportedCredential({
+    required this.credential,
+    required this.profile,
+  });
+
+  /// 规范化后的不透明登录凭据，由控制器保存到本机保险库。
+  final String credential;
+
+  final PlatformAccountProfile profile;
+}
+
+/// 一个平台登录提供方：手动导入登录态、校验凭据与读取账号资料。
 abstract interface class PlatformLoginProvider {
   String get id;
   String get name;
 
-  Future<PlatformQrLogin> createQrLogin();
+  /// 导入弹窗输入框的提示文案。
+  String get importHint;
 
-  Future<PlatformQrStatus> pollQrLogin(PlatformQrLogin login);
+  /// 解析并校验用户粘贴的登录信息，返回规范化凭据与账号资料。
+  Future<PlatformImportedCredential> importCredential(String raw);
 
-  Future<PlatformAccountProfile> fetchProfile(String sessionId);
-
-  void cancelQrLogin(PlatformQrLogin login);
+  Future<PlatformAccountProfile> fetchProfile(String credential);
 
   Future<void> close();
-}
-
-/// 解析 `data:image/...;base64,...` 二维码图片；非图片或损坏返回 null。
-Uint8List? decodePlatformQrImage(String dataUrl) {
-  final comma = dataUrl.indexOf(',');
-  if (comma <= 0) return null;
-  final header = dataUrl.substring(0, comma).toLowerCase();
-  if (!header.startsWith('data:image/') || !header.contains(';base64')) {
-    return null;
-  }
-  try {
-    final bytes = base64Decode(dataUrl.substring(comma + 1).trim());
-    return bytes.isEmpty ? null : Uint8List.fromList(bytes);
-  } catch (_) {
-    return null;
-  }
 }
 
 /// 供平台实现复用的底层网络请求类型（与推荐音源共用匿名 JSON 传输层）。
