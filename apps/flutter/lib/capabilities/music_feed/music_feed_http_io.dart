@@ -50,9 +50,14 @@ class IoMusicFeedTransport implements MusicFeedTransport {
           throw const MusicFeedException('BAD_RESPONSE', '服务响应内容过大');
         }
       }
+      final setCookies = <String>[];
+      response.headers.forEach((name, values) {
+        if (name.toLowerCase() == 'set-cookie') setCookies.addAll(values);
+      });
       return MusicFeedHttpResponse(
         status: response.statusCode,
         body: utf8.decode(builder.takeBytes(), allowMalformed: true),
+        setCookies: List.unmodifiable(setCookies),
       );
     } on MusicFeedException {
       rethrow;

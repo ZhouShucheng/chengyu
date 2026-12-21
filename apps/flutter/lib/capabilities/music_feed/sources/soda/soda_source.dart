@@ -9,14 +9,16 @@ import 'soda_endpoints.dart';
 import 'soda_identity.dart';
 import 'soda_models.dart';
 
-/// 汽水音乐公开推荐音源：访问发现页公开匿名电台 / 推荐歌单、电台歌曲流、
-/// 公开热歌榜与公开歌曲详情 / 播放信息接口，不携带 Cookie，不使用签名器、
-/// VIP 整曲接口或音频解密。
+/// 汽水音乐公开推荐音源：访问发现页公开电台 / 推荐歌单、电台歌曲流、公开
+/// 热歌榜与公开歌曲详情 / 播放信息接口；未登录时匿名请求，可选扫码登录后
+/// 推荐请求携带 sessionid Cookie，播放解析仍保持匿名；不使用签名器、VIP 整曲
+/// 接口或音频解密。
 class SodaMusicFeedSource implements MusicFeedSource {
   SodaMusicFeedSource({
     MusicFeedTransport? transport,
     DateTime Function()? now,
     SodaIdentityStore? identityStore,
+    this.sodaSession = '',
     this.timeout = const Duration(seconds: 15),
     this.maxRadios = 2,
     this.maxPlaylists = 1,
@@ -37,6 +39,7 @@ class SodaMusicFeedSource implements MusicFeedSource {
   final bool _ownsTransport;
   final DateTime Function() _now;
   final SodaIdentityStore _identityStore;
+  final String sodaSession;
   final MusicFeedPool _pool;
   final Duration timeout;
   final int maxRadios;
@@ -71,6 +74,7 @@ class SodaMusicFeedSource implements MusicFeedSource {
   }
 
   Future<void> _loadPool() async {
+    final session = _validSession(sodaSession);
     final identity = await _identityStore.load();
     final rotation = identity.rotation;
     try {
@@ -83,7 +87,7 @@ class SodaMusicFeedSource implements MusicFeedSource {
     try {
       final json = await _postJson(
         sodaAppDiscoverUrl(),
-        sodaAppHeaders(),
+        sodaAppHeaders(session: session),
         const {'first_request': true},
       );
       discover = parseSodaDiscover(json);
@@ -107,7 +111,7 @@ class SodaMusicFeedSource implements MusicFeedSource {
             installId: identity.installId,
             fp: identity.fp,
           ),
-          sodaPcHeaders(jsonBody: true),
+          sodaPcHeaders(jsonBody: true, session: session),
           const {
             'block_type': 'discover_playlist_mix',
             'feed_discover_extra': <String, dynamic>{},
@@ -132,7 +136,7 @@ class SodaMusicFeedSource implements MusicFeedSource {
 
     Future<List<SodaTrack>> fetchRadio(SodaStation radio) async {
       try {
-        return await _fetchRadioTracks(radio.id);
+        return await _fetchRadioTracks(radio.id, session);
       } catch (error) {
         radioError ??= error;
         return const [];
@@ -141,7 +145,7 @@ class SodaMusicFeedSource implements MusicFeedSource {
 
     Future<List<SodaTrack>> fetchPlaylist(String playlistId) async {
       try {
-        return await _fetchPlaylistTracks(playlistId, identity);
+        return await _fetchPlaylistTracks(playlistId, identity, session);
       } catch (error) {
         playlistError ??= error;
         return const [];
@@ -173,7 +177,7 @@ class SodaMusicFeedSource implements MusicFeedSource {
             installId: identity.installId,
             fp: identity.fp,
           ),
-          sodaPcHeaders(),
+          sodaPcHeaders(session: session),
         );
         final hot = parseSodaChartTracks(json);
         mixed = _mixTracks(const [], hot);
@@ -189,23 +193,27 @@ class SodaMusicFeedSource implements MusicFeedSource {
     _pool.replace(mixed.map((track) => track.toFeedItem()).toList());
   }
 
-  Future<List<SodaTrack>> _fetchRadioTracks(String radioId) async {
-    final json = await _postJson(sodaAppRadioTracksUrl(), sodaAppHeaders(), {
-      'radio_id': radioId,
-      'count': 10,
-      'cursor': '',
-    });
+  Future<List<SodaTrack>> _fetchRadioTracks(
+    String radioId,
+    String? session,
+  ) async {
+    final json = await _postJson(
+      sodaAppRadioTracksUrl(),
+      sodaAppHeaders(session: session),
+      {'radio_id': radioId, 'count': 10, 'cursor': ''},
+    );
     return parseSodaRadioTracks(json);
   }
 
   Future<List<SodaTrack>> _fetchPlaylistTracks(
     String playlistId,
     SodaAnonymousIdentity identity,
+    String? session,
   ) async {
     try {
       final json = await _postJson(
         sodaAppPlaylistDetailUrl(),
-        sodaAppHeaders(),
+        sodaAppHeaders(session: session),
         {
           'playlist_id': playlistId,
           'playlist_type': 0,
@@ -223,10 +231,17 @@ class SodaMusicFeedSource implements MusicFeedSource {
           installId: identity.installId,
           fp: identity.fp,
         ),
-        sodaPcHeaders(),
+        sodaPcHeaders(session: session),
       );
       return parseSodaPlaylistTracks(json);
     }
+  }
+
+  String? _validSession(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    if (RegExp(r'[;\s\x00-\x1F\x7F]').hasMatch(trimmed)) return null;
+    return trimmed;
   }
 
   List<T> _selectRotated<T>(

@@ -8,6 +8,7 @@ import '../capabilities/files/app_files.dart';
 import '../capabilities/music_feed/music_feed.dart';
 import '../capabilities/music_library/music_library.dart';
 import '../capabilities/notify/notify.dart';
+import '../capabilities/platform_login/platform_login.dart';
 import '../capabilities/playback/playback.dart';
 import '../capabilities/player_system/player_system.dart';
 import '../capabilities/sync/sync.dart';
@@ -37,6 +38,7 @@ import '../features/music/session/music_taste_store.dart';
 import '../features/music/session/music_sources.dart';
 import '../features/music/widgets/mini_music_player.dart';
 import '../features/music/widgets/music_cover_theme.dart';
+import '../features/platform_login/platform_login_controller.dart';
 import '../features/player/video_progress_store.dart';
 import '../ui/ui.dart';
 import '../features/bookmarks/bookmark_import.dart';
@@ -72,6 +74,7 @@ class AppShell extends StatefulWidget {
     this.musicLibrary,
     this.musicPlayerMode,
     this.settings,
+    this.platformLogin,
   });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
@@ -107,6 +110,9 @@ class AppShell extends StatefulWidget {
   /// 在线推荐等媒体设置；单独渲染或测试时替换默认原生实现。
   final MediaSettingsStore? settings;
 
+  /// 平台登录管理控制器；单独渲染或测试时可注入。
+  final PlatformLoginController? platformLogin;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -137,6 +143,8 @@ class _AppShellState extends State<AppShell>
   late final ValueNotifier<bool> _hasMusicTrack;
   late final MediaSettingsStore _settings;
   late final bool _ownsSettings;
+  late final PlatformLoginController _platformLogin;
+  late final bool _ownsPlatformLogin;
   late final MusicRecommendationController _musicRecommendations;
   late final BookmarkStore _bookmarks;
   late final AccountStore _account;
@@ -230,9 +238,18 @@ class _AppShellState extends State<AppShell>
       );
       unawaited(_settings.init());
     }
+    _ownsPlatformLogin = widget.platformLogin == null;
+    _platformLogin =
+        widget.platformLogin ??
+        PlatformLoginController(
+          vault: vault,
+          providers: PlatformLoginRegistry.createDefaultProviders(),
+        );
+    if (_ownsPlatformLogin) unawaited(_platformLogin.init());
     _musicRecommendations = MusicRecommendationController(
       session: _feedSession,
       settings: _settings,
+      platformLogin: _platformLogin,
       sodaIdentityStore: JsonSodaIdentityStore(files: _files),
       shouldAutoPlay: () => !_musicSession.hasTrack,
       localSource: LocalMusicFeedSource(
@@ -434,7 +451,10 @@ class _AppShellState extends State<AppShell>
     Navigator.of(context).push(
       pixelRoute<void>(
         context,
-        (_) => MusicRecommendationSettingsPage(store: _settings),
+        (_) => MusicRecommendationSettingsPage(
+          store: _settings,
+          platformLogin: _platformLogin,
+        ),
       ),
     );
   }
@@ -515,6 +535,7 @@ class _AppShellState extends State<AppShell>
     _drawerController.dispose();
     _homeLayout.dispose();
     _musicRecommendations.dispose();
+    if (_ownsPlatformLogin) _platformLogin.dispose();
     if (_ownsSettings) _settings.dispose();
     _musicSession.removeListener(_onMusicSessionChanged);
     _feedSession.removeListener(_onFeedSessionChanged);
@@ -691,6 +712,7 @@ class _AppShellState extends State<AppShell>
             homeLayout: _homeLayout,
             files: _files,
             motionPresets: _motionPresets,
+            platformLogin: _platformLogin,
             active: _index == _settingsTab,
           ),
         ],

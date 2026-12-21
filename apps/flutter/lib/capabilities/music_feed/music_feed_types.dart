@@ -2,8 +2,9 @@ import '../files/app_files.dart';
 
 /// 推荐音源的网络层与数据契约。
 ///
-/// 内置音源只读取平台公开匿名数据与平台允许的试听片段；自定义音源只连接用户
-/// 配置的授权接口。客户端不包含 Cookie、签名器、VIP 整曲或音频解密逻辑。
+/// 内置音源默认读取平台公开匿名数据与平台允许的试听片段；用户主动扫码登录后
+/// 可携带本机保险库里的登录态，自定义音源只连接用户配置的授权接口。客户端
+/// 不包含签名器、VIP 整曲或音频解密逻辑。
 class MusicFeedException implements Exception {
   const MusicFeedException(this.code, this.message);
 
@@ -31,10 +32,18 @@ class MusicFeedHttpRequest {
 }
 
 class MusicFeedHttpResponse {
-  const MusicFeedHttpResponse({required this.status, required this.body});
+  const MusicFeedHttpResponse({
+    required this.status,
+    required this.body,
+    this.setCookies = const [],
+  });
 
   final int status;
   final String body;
+
+  /// 响应里的 `Set-Cookie` 原始值（每个头一项）；扫码登录用它保存临时
+  /// passport Cookie 并提取登录后的 `sessionid`。
+  final List<String> setCookies;
 }
 
 /// 可替换的网络层：设备端用 `HttpClient`，测试注入固定样本。

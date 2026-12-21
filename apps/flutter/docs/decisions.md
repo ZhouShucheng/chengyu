@@ -1240,3 +1240,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增 `discover.json` / `radio_radio-*.json` 固定样本，重写 `soda_source_test.dart` 覆盖发现页电台 + 歌单混合分页、轮换下一组电台 / 歌单、匿名身份持久化与 PC 兜底复用稳定设备参数、App 发现页 / 歌单 / 电台逐级降级、全部失败提示与原有播放解析边界；更新设置页测试验证发现页请求与 App UA；`flutter test` 共 740 个全部通过；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；版本升 `1.0.75+76`。
 
 **后果**：汽水推荐源的内容从固定热歌榜 + 通用编辑歌单变为官方发现页电台与歌单 + 电台连续歌曲流，换一批会切换电台 / 歌单，匿名设备参数稳定；仍不是账号个性化推荐，DailyMix 与 VIP 完整播放不在范围内。
+
+## ADR-0084 公共平台登录能力与汽水音乐可选扫码登录
+
+**背景**：汽水音乐推荐需要可选登录态来做后续账号相关验证，但扫码、轮询、账号管理与凭据存储不应绑死在推荐源或音乐播放器上；同时需要把登录入口分散到「设置 → 平台登录管理」以及推荐源相关位置。二维码轮询容易被误解为刷新二维码：平台返回的二维码有效期为 `expire_time`（实测约 5 分钟），每 2 秒轮询只是查询扫码状态，二维码图片在有效期内保持不变，可截图后切到抖音 App 扫码。
+
+**决定**：
+
+- **公共登录能力层**：新增 `lib/capabilities/platform_login/`：`platform_login_types.dart` 定义通用 `PlatformLoginProvider`、`PlatformQrLogin`、`PlatformQrStatus`、`PlatformAccountProfile` 与 data URL 二维码图片解码；`platform_login_registry.dart` 登记平台提供方；`providers/soda/soda_login_provider.dart` 实现汽水音乐（抖音通行证）的 `GET /passport/web/get_qrcode/`、`POST /passport/web/check_qrconnect/`（从 `Set-Cookie` 提取 `sessionid`）与 `GET /luna/pc/me` 账号资料读取。`MusicFeedHttpResponse` 增加 `setCookies`，`IoMusicFeedTransport` 收集多个 `Set-Cookie`。
+- **公共界面与控制器**：新增 `lib/features/platform_login/`：`PlatformLoginController` 按 `PlatformLoginProvider` 管理所有平台账号，把 `sessionid` 与最近一次账号资料以 JSON 存入 `CredentialVault` 的 `platform_login:<平台 id>` 键（当前 `platform_login:soda`），不写 `media-settings.json` 并从平台解析 Cookie 映射中排除；`qr_login_dialog.dart` 为通用扫码弹窗：`data:image/png;base64,...` 直接 `Image.memory` 显示、有效期倒计时、每 2 秒只查询状态、后台暂停轮询 / 回前台立即查询、过期显示「二维码已过期」与手动「刷新二维码」按钮且不自动刷新、关闭弹窗停止轮询并清理临时 Cookie；`platform_login_page.dart` 为「平台登录管理」子页，显示昵称 / 账号 ID / 会员标记，可扫码登录、刷新资料、确认退出登录。
+- **入口**：设置 tab 新增「平台登录管理」配置项进入子页；仿汽水「推荐源」选择面板在汽水音乐下方增加账号状态行（未登录点击登录 / 已登录点击管理），在线推荐设置页选中汽水音乐时显示「汽水音乐账号（可选）」区块（扫码登录 / 账号管理 / 退出登录）；仿汽水「更多」面板顶部 5 个圆形按钮保持不变。
+- **推荐源接入**：`AppShell` 创建并注入同一个 `PlatformLoginController` 到设置页、在线推荐设置页、推荐源面板与 `MusicRecommendationController`；`MusicFeedRegistry.create` 与 `SodaMusicFeedSource` 增加 `sodaSession`，登录后发现页 / 电台 / 歌单 / 热歌榜请求携带 `Cookie: sessionid=...;`；播放地址解析仍保持匿名、不带 Cookie、不调用 App 整曲接口、不移植解密；退出登录移除保险库键并恢复匿名推荐。
+- **测试与文档**：新增 `test/media/platform_login_test.dart` 与 `test/widgets/platform_login_test.dart`，并在 `soda_source_test.dart` 覆盖登录态 Cookie 与播放匿名；`flutter test` 共 752 个全部通过；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；版本升 `1.0.76+77`。
+
+**后果**：扫码与平台账号管理成为可复用的公共组件，后续 QQ 音乐 / 网易云只需新增 provider；设置页统一管理所有登录账号，推荐源面板与在线推荐设置页提供第二入口；二维码有效期约 5 分钟且不会在轮询时刷新，可截图后去抖音 App 扫码；未登录行为与之前一致，播放解析仍保持匿名。
