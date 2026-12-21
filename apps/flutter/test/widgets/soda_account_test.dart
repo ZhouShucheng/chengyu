@@ -1,0 +1,495 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:chengyu_app/capabilities/music_feed/music_feed_types.dart';
+import 'package:chengyu_app/capabilities/music_feed/sources/soda/soda_identity.dart';
+import 'package:chengyu_app/capabilities/music_library/music_library.dart';
+import 'package:chengyu_app/capabilities/platform_login/providers/soda/soda_login_provider.dart';
+import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
+import 'package:chengyu_app/core/media/cancel.dart';
+import 'package:chengyu_app/features/media/task.dart';
+import 'package:chengyu_app/features/music/pages/music_home_page.dart';
+import 'package:chengyu_app/features/music/player/music_player_stage.dart';
+import 'package:chengyu_app/features/music/session/music_library_controller.dart';
+import 'package:chengyu_app/features/music/session/music_library_store.dart';
+import 'package:chengyu_app/features/music/session/music_player_mode.dart';
+import 'package:chengyu_app/features/music/session/music_progress_store.dart';
+import 'package:chengyu_app/features/music/session/music_recent_store.dart';
+import 'package:chengyu_app/features/music/session/music_session.dart';
+import 'package:chengyu_app/features/music/session/music_session_store.dart';
+import 'package:chengyu_app/features/music/session/music_track.dart';
+import 'package:chengyu_app/features/music/session/soda_account_library_controller.dart';
+import 'package:chengyu_app/features/platform_login/platform_login_controller.dart';
+import 'package:chengyu_app/ui/ui.dart';
+
+import '../support/fake_music_feed.dart';
+import '../support/fake_music_library.dart';
+import '../support/fake_music_playback.dart';
+import '../support/soda_account_support.dart';
+import '../support/soda_fixtures.dart';
+
+MusicFeedHttpResponse _json(Object body) =>
+    MusicFeedHttpResponse(status: 200, body: jsonEncode(body));
+
+FakeMusicFeedTransport _accountTransport({
+  void Function(String path, Map<String, dynamic> body)? onRequest,
+}) => FakeMusicFeedTransport((request) {
+  final path = Uri.parse(request.url).path;
+  final body = (jsonDecode(request.body!) as Map<String, dynamic>)
+    ..remove('common_params');
+  onRequest?.call(path, body);
+  if (path.endsWith('/me/playlist/')) {
+    return _json(
+      jsonDecode(
+        loadSodaFixture(
+          body['cursor'] == ''
+              ? 'car_account_playlists.json'
+              : 'car_account_playlists_2.json',
+        ),
+      ),
+    );
+  }
+  if (path.endsWith('/me/collection/mixed/')) {
+    return _json(jsonDecode(loadSodaFixture('car_account_collected.json')));
+  }
+  if (path.endsWith('/playlist/detail/')) {
+    if (body['type'] == 1) {
+      return _json(jsonDecode(loadSodaFixture('car_account_liked.json')));
+    }
+    return _json(
+      jsonDecode(loadSodaFixture('car_account_playlist_detail.json')),
+    );
+  }
+  if (path.endsWith('/playlist/create/')) {
+    return _json(jsonDecode(loadSodaFixture('car_account_create.json')));
+  }
+  return _json({'err_no': 0, 'data': <String, dynamic>{}});
+});
+
+class _NoopRunner implements MediaTaskRunner {
+  @override
+  bool get supportsAudioExtraction => true;
+
+  @override
+  bool get supportsClip => true;
+
+  @override
+  Future<void> run(
+    MediaTask task, {
+    required CancelToken cancel,
+    required void Function() onUpdate,
+  }) async {}
+}
+
+class _NullHistory implements MediaHistorySink {
+  @override
+  Future<List<MediaHistoryEntry>> load({
+    int offset = 0,
+    int limit = MediaTaskStore.pageSize,
+  }) async => const [];
+
+  @override
+  Future<void> add(MediaHistoryEntry entry) async {}
+
+  @override
+  Future<void> clear() async {}
+}
+
+MusicPlaybackSession _session(FakeMusicPlaybackEngine engine) {
+  final session = MusicPlaybackSession(
+    engine: engine,
+    progressStore: MemoryMusicProgressStore(),
+    sessionStore: MemoryMusicSessionStore(),
+    recentStore: MemoryMusicRecentStore(),
+    audioFocus: const NoopAudioFocusService(),
+    snapshotEnabled: false,
+  );
+  addTearDown(session.dispose);
+  return session;
+}
+
+MusicPlayerModeController _sodaMode() {
+  final mode = MusicPlayerModeController(
+    store: MemoryMusicPlayerModeStore(MusicPlayerMode.soda),
+    initial: MusicPlayerMode.soda,
+  );
+  addTearDown(mode.dispose);
+  return mode;
+}
+
+Future<void> _pump(WidgetTester tester, Widget home) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MotionScope(
+      reduceMotion: true,
+      child: AppThemeScope(
+        theme: defaultTheme,
+        child: AppUiScope(
+          slots: AppUiSlots.empty,
+          child: MaterialApp(debugShowCheckedModeBanner: false, home: home),
+        ),
+      ),
+    ),
+  );
+  for (var i = 0; i < 6; i += 1) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> _frames(WidgetTester tester) async {
+  for (var i = 0; i < 6; i += 1) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+void main() {
+  testWidgets('音乐首页在收藏右侧新增汽水音乐·车机版 tab，未登录显示登录空态', (tester) async {
+    final session = _session(FakeMusicPlaybackEngine());
+    final tasks = MediaTaskStore(
+      runner: _NoopRunner(),
+      history: _NullHistory(),
+    );
+    addTearDown(tasks.dispose);
+    final musicLibrary = MusicLibraryController(
+      library: FakeMusicLibrary(permission: MusicLibraryPermission.granted),
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(musicLibrary.dispose);
+    final login = PlatformLoginController(
+      vault: MemoryCredentialVault(),
+      providers: const [],
+    );
+    addTearDown(login.dispose);
+    await login.init();
+    final sodaLibrary = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: _accountTransport(),
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(sodaLibrary.dispose);
+
+    await _pump(
+      tester,
+      MusicHomePage(
+        tasks: tasks,
+        session: session,
+        library: musicLibrary,
+        sodaLibrary: sodaLibrary,
+      ),
+    );
+    expect(find.byKey(const ValueKey('music-tab-mine')), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-tab-favorites')), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-tab-soda')), findsOneWidget);
+    expect(find.text('汽水音乐·车机版'), findsOneWidget);
+    // 本地「我的」与「收藏」内容保持不变。
+    expect(find.text('已下载音乐'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('music-tab-soda')));
+    await _frames(tester);
+    expect(find.byKey(const ValueKey('soda-account-login')), findsOneWidget);
+    expect(find.text('登录汽水音乐·车机版后查看收藏和歌单。'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('soda-account-login-button')),
+      findsOneWidget,
+    );
+    expect(find.text('已下载音乐'), findsNothing);
+  });
+
+  testWidgets('汽水 tab 未登录点按登录按钮打开车机扫码弹窗', (tester) async {
+    const pngBase64 =
+        'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGNwWZWGFTEMLQkALjdVAUX2xHMAAAAASUVORK5CYII=';
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path == '/oauth/get_qrcode/') {
+        return _json({
+          'message': 'success',
+          'data': {'error_code': 0, 'token': 'qr-token', 'qrcode': pngBase64},
+        });
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final login = PlatformLoginController(
+      vault: MemoryCredentialVault(),
+      providers: [
+        SodaLoginProvider(
+          transport: transport,
+          identityStore: MemorySodaIdentityStore(
+            const SodaAnonymousIdentity(
+              deviceId: '1000000000000001',
+              installId: '1000000000000002',
+              fp: '1000000000000001',
+              carDeviceId: testSodaCarDeviceId,
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(login.dispose);
+    await login.init();
+    final sodaLibrary = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: _accountTransport(),
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(sodaLibrary.dispose);
+    final session = _session(FakeMusicPlaybackEngine());
+    final tasks = MediaTaskStore(
+      runner: _NoopRunner(),
+      history: _NullHistory(),
+    );
+    addTearDown(tasks.dispose);
+    final musicLibrary = MusicLibraryController(
+      library: FakeMusicLibrary(permission: MusicLibraryPermission.granted),
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(musicLibrary.dispose);
+
+    await _pump(
+      tester,
+      MusicHomePage(
+        tasks: tasks,
+        session: session,
+        library: musicLibrary,
+        sodaLibrary: sodaLibrary,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('music-tab-soda')));
+    await _frames(tester);
+    await tester.tap(find.byKey(const ValueKey('soda-account-login-button')));
+    await tester.pumpAndSettle();
+    await _frames(tester);
+    expect(find.text('汽水音乐·车机版扫码登录'), findsOneWidget);
+    expect(
+      transport.requests.where(
+        (request) => request.url.contains('/oauth/get_qrcode/'),
+      ),
+      hasLength(1),
+    );
+    expect(find.byKey(const ValueKey('platform-qr-image')), findsOneWidget);
+    expect(find.text('等待扫码'), findsOneWidget);
+  });
+
+  testWidgets('登录后汽水 tab 展示官方收藏与歌单，可打开歌单详情并播放', (tester) async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    final transport = _accountTransport();
+    final sodaLibrary = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(sodaLibrary.dispose);
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    session.refreshRemoteTrack = (track) async => track.copyWith(
+      remote: track.remote!.copyWith(
+        streamUrl: 'https://cdn.example.com/${track.remote!.id}.m4a',
+      ),
+    );
+    final tasks = MediaTaskStore(
+      runner: _NoopRunner(),
+      history: _NullHistory(),
+    );
+    addTearDown(tasks.dispose);
+    final musicLibrary = MusicLibraryController(
+      library: FakeMusicLibrary(permission: MusicLibraryPermission.granted),
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(musicLibrary.dispose);
+
+    await _pump(
+      tester,
+      MusicHomePage(
+        tasks: tasks,
+        session: session,
+        library: musicLibrary,
+        sodaLibrary: sodaLibrary,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('music-tab-soda')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-favorite-2001')), findsOneWidget);
+    expect(find.text('喜欢一'), findsOneWidget);
+    expect(find.text('喜欢二'), findsOneWidget);
+
+    // 切到歌单：展示我喜欢的音乐、自建歌单与收藏歌单。
+    await tester.tap(find.text('歌单').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-liked-playlist')), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-playlist-pl-1')), findsOneWidget);
+    expect(find.text('通勤歌单'), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-playlist-pl-2')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('soda-collected-playlist-pl-col')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('soda-playlist-pl-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('歌单一'), findsOneWidget);
+    expect(find.text('歌单二'), findsOneWidget);
+
+    await tester.tap(find.text('歌单一'));
+    await tester.pumpAndSettle();
+    expect(session.currentTrack?.remote?.id, '1001');
+    expect(
+      engine.remoteOpened.containsKey('https://cdn.example.com/1001.m4a'),
+      isTrue,
+    );
+  });
+
+  testWidgets('仿汽水播放页收藏按钮同步官方账号并更新状态', (tester) async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    final requests = <String>[];
+    final transport = _accountTransport(
+      onRequest: (path, body) => requests.add('$path:${jsonEncode(body)}'),
+    );
+    final sodaLibrary = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(sodaLibrary.dispose);
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playFeedQueue([
+      const MusicTrack(
+        title: '推荐曲目',
+        artist: '推荐歌手',
+        source: '汽水音乐',
+        remote: RemoteMusicInfo(
+          id: '1001',
+          sourceId: 'soda',
+          streamUrl: 'https://cdn.example.com/1001.m4a',
+          collected: false,
+        ),
+      ),
+    ], autoPlay: false);
+    final mode = _sodaMode();
+    await _pump(
+      tester,
+      Scaffold(
+        body: MusicPlayerStage(
+          session: session,
+          modeController: mode,
+          sodaLibrary: sodaLibrary,
+          embedded: true,
+          active: true,
+          onCollapse: () {},
+          onOpenLibrary: () {},
+          onOpenLocal: () {},
+          onOpenDownloaded: () {},
+        ),
+      ),
+    );
+    expect(find.text('喜欢'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('soda-action-favorite')));
+    await tester.pumpAndSettle();
+    expect(find.text('已喜欢'), findsOneWidget);
+    expect(
+      requests.any(
+        (request) =>
+            request.contains('/media/collect/') &&
+            request.contains('"id":"1001"'),
+      ),
+      isTrue,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('soda-action-favorite')));
+    await tester.pumpAndSettle();
+    expect(find.text('喜欢'), findsOneWidget);
+    expect(
+      requests.any((request) => request.contains('/media/cancel/collect/')),
+      isTrue,
+    );
+  });
+
+  testWidgets('仿汽水更多面板加歌单可选择官方歌单或新建歌单后加入', (tester) async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    final requests = <String>[];
+    final transport = _accountTransport(
+      onRequest: (path, body) => requests.add('$path:${jsonEncode(body)}'),
+    );
+    final sodaLibrary = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(sodaLibrary.dispose);
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playFeedQueue([
+      const MusicTrack(
+        title: '推荐曲目',
+        artist: '推荐歌手',
+        source: '汽水音乐',
+        remote: RemoteMusicInfo(
+          id: '1001',
+          sourceId: 'soda',
+          streamUrl: 'https://cdn.example.com/1001.m4a',
+        ),
+      ),
+    ], autoPlay: false);
+    final mode = _sodaMode();
+    await _pump(
+      tester,
+      Scaffold(
+        body: MusicPlayerStage(
+          session: session,
+          modeController: mode,
+          sodaLibrary: sodaLibrary,
+          embedded: true,
+          active: true,
+          onCollapse: () {},
+          onOpenLibrary: () {},
+          onOpenLocal: () {},
+          onOpenDownloaded: () {},
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('soda-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('soda-more-add')));
+    await tester.pumpAndSettle();
+    expect(find.text('通勤歌单（2）'), findsOneWidget);
+    expect(find.text('新建歌单'), findsOneWidget);
+    await tester.tap(find.text('通勤歌单（2）'));
+    await tester.pumpAndSettle();
+    expect(
+      requests.any(
+        (request) =>
+            request.contains('/playlist/append/') &&
+            request.contains('"playlist_id":"pl-1"'),
+      ),
+      isTrue,
+    );
+    expect(find.text('已加入歌单：通勤歌单'), findsOneWidget);
+
+    // 再次打开并新建歌单加入。
+    await tester.tap(find.byKey(const ValueKey('soda-more-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('新建歌单'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '新歌单');
+    await tester.tap(find.text('创建'));
+    await tester.pumpAndSettle();
+    expect(
+      requests.any((request) => request.contains('/playlist/create/')),
+      isTrue,
+    );
+    expect(
+      requests.any(
+        (request) =>
+            request.contains('/playlist/append/') &&
+            request.contains('"playlist_id":"pl-new"'),
+      ),
+      isTrue,
+    );
+  });
+}

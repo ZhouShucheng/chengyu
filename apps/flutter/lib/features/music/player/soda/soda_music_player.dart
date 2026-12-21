@@ -9,7 +9,9 @@ import '../../session/music_lyrics.dart';
 import '../../session/music_recommendation_controller.dart';
 import '../../session/music_session.dart';
 import '../../session/music_track.dart';
+import '../../session/soda_account_library_controller.dart';
 import '../../widgets/music_artwork.dart';
+import '../../widgets/soda_account_dialogs.dart';
 import '../shared/music_player_style.dart';
 import '../shared/music_player_source_picker.dart';
 import '../shared/music_player_widgets.dart';
@@ -36,6 +38,7 @@ class SodaMusicPlayerBody extends StatefulWidget {
     required this.onOpenLocal,
     required this.onOpenDownloaded,
     this.recommendations,
+    this.sodaLibrary,
     this.onOpenRecommendationSettings,
     required this.onOpenLyrics,
     required this.onOpenMore,
@@ -63,6 +66,7 @@ class SodaMusicPlayerBody extends StatefulWidget {
   final VoidCallback? onOpenLocal;
   final VoidCallback? onOpenDownloaded;
   final MusicRecommendationController? recommendations;
+  final SodaAccountLibraryController? sodaLibrary;
   final VoidCallback? onOpenRecommendationSettings;
   final VoidCallback onOpenLyrics;
   final VoidCallback onOpenMore;
@@ -416,6 +420,7 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                     onFeedStatusTap: feedStatusTap,
                     lyricsCapable: lyricsCapable,
                     lyricsState: lyricsState,
+                    sodaLibrary: widget.sodaLibrary,
                     onOpenLyrics: current && lyricsCapable
                         ? widget.onOpenLyrics
                         : null,
@@ -849,6 +854,7 @@ class _SodaTrackPage extends StatelessWidget {
     this.lyricsState,
     this.onOpenLyrics,
     this.onRetryLyrics,
+    this.sodaLibrary,
     required this.onShowPlaceholder,
     required this.onOpenMore,
   });
@@ -864,6 +870,7 @@ class _SodaTrackPage extends StatelessWidget {
   final MusicLyricsState? lyricsState;
   final VoidCallback? onOpenLyrics;
   final VoidCallback? onRetryLyrics;
+  final SodaAccountLibraryController? sodaLibrary;
   final VoidCallback onShowPlaceholder;
   final VoidCallback onOpenMore;
 
@@ -975,23 +982,52 @@ class _SodaTrackPage extends StatelessWidget {
             children: [
               Expanded(
                 child: ListenableBuilder(
-                  listenable: session.taste,
+                  listenable:
+                      track.remote?.sourceId == 'soda' && sodaLibrary != null
+                      ? sodaLibrary!
+                      : session.taste,
                   builder: (context, _) {
-                    final favorite =
-                        !track.isRemote &&
-                        session.taste.isFavorite(track.progressKey);
+                    final remote = track.remote;
+                    final isSodaRemote =
+                        remote != null && remote.sourceId == 'soda';
+                    final canSyncSoda = isSodaRemote && sodaLibrary != null;
+                    final favorite = isSodaRemote
+                        ? (sodaLibrary?.isFavorite(track) ?? remote.collected)
+                        : (!track.isRemote &&
+                              session.taste.isFavorite(track.progressKey));
+                    final pending =
+                        isSodaRemote &&
+                        (sodaLibrary?.isFavoritePending(remote.id) ?? false);
                     return MusicPlayerActionButton(
                       key: const ValueKey('soda-action-favorite'),
                       icon: favorite
                           ? t.icons.favoriteFilled
                           : t.icons.favorite,
                       label: favorite ? '已喜欢' : '喜欢',
-                      placeholder: track.isRemote,
+                      placeholder: track.isRemote && !canSyncSoda,
                       color: favorite ? palette.played : palette.muted,
-                      onTap: track.isRemote
-                          ? onShowPlaceholder
-                          : () =>
-                                unawaited(session.taste.toggleFavorite(track)),
+                      onTap: () {
+                        if (isSodaRemote) {
+                          if (sodaLibrary == null) {
+                            onShowPlaceholder();
+                            return;
+                          }
+                          if (pending) return;
+                          unawaited(
+                            toggleSodaAccountFavorite(
+                              context,
+                              sodaLibrary!,
+                              track,
+                            ),
+                          );
+                          return;
+                        }
+                        if (track.isRemote) {
+                          onShowPlaceholder();
+                          return;
+                        }
+                        unawaited(session.taste.toggleFavorite(track));
+                      },
                     );
                   },
                 ),

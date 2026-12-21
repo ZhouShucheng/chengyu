@@ -1325,3 +1325,20 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：移除封面纹理与蒙层测试及 `soda_recommend_lyrics_cover.png` golden；更新推荐流与歌词测试断言普通在线曲目无 `soda-source-tag`、试听标签仅「试听」；重出受影响的 `soda_recommend_feed.png` / `soda_recommend_lyrics.png`；`flutter test` 共 779 个全部通过、golden 55 张；同步更新主题 / 架构 / 能力 / 兼容性 / 推荐流 / 测试 / 计划文档与 AGENTS；版本升 `1.0.83+84`。
 
 **后果**：仿汽水播放页背景恢复为不透明、与封面氛围色关联的纯色渐变，不再透出封面图或出现半透明磨砂层；普通在线曲目歌名右侧保持干净，只有试听片段显示「试听」。
+
+## ADR-0090 汽水音乐·车机版官方账号库接入音乐首页与播放页收藏 / 歌单同步
+
+**背景**：车机 OAuth 登录此前只用于车机推荐流 `common_params.user_id`。用户希望登录后在音乐首页查看和管理官方账号的「我喜欢的音乐」与歌单，并让仿汽水播放页的收藏、更多面板的「加歌单」真正同步到官方账号；明确要求不改现有「我的 / 收藏」内容，而是在「收藏」右侧新增第三个 tab「汽水音乐·车机版」；未登录时先提示并打开扫码登录，收藏与歌单数据以官方接口为准，不把本地歌单伪装成官方同步。
+
+**决定**：
+
+- **共享凭据与强制换票**：把 `SodaCarCredential` 从登录 provider 抽到 `soda_car_credential.dart`，`PlatformLoginProvider.fetchProfile` 与 `PlatformLoginController.refreshProfile` 增加 `forceRefresh`；账号接口遇到登录失效错误码（`28001003 / 28001007 / 28001008 / 10007 / 28003048`）时强制刷新资料换票并重试一次，仍失败提示重新扫码。
+- **官方账号接口**：新增 `capabilities/music_feed/sources/soda/soda_car_account.dart` 的 `SodaCarAccountApi`，复用 ticket-guard 签名头与 `common_params.user_id` 调用 `me/playlist/`（含系统「我喜欢的音乐」`type == 1`）、`me/collection/mixed/`（只读收藏歌单）、`playlist/detail/`（喜欢歌单 `type: 1`）、`media/collect/`、`media/cancel/collect/`、`playlist/append/`、`playlist/delete/` 与 `playlist/create/`；`28035006` 映射 `UNSUPPORTED`。`playlist/create` 按 `{name}` 发送并兼容解析 `playlist` / `playlist_info` / `playlist_id`，字段与权限尚未用真实账号验证，失败时抛错提示，不伪装成功。
+- **曲目与收藏状态解析**：`soda_models.dart` 抽出 `parseSodaCarTrack` 兼容推荐流、歌单详情与 App 曲目结构，读取 `media_state.is_collected` 为 `SodaTrack.collected`，经 `MusicFeedItem.collected` → `RemoteMusicInfo.collected` 作为播放页红心初始状态；`soda_car_api.dart` 复用同一解析器。
+- **会话内存账号库**：新增 `features/music/session/soda_account_library_controller.dart` 的 `SodaAccountLibraryController`：只在内存缓存歌单、喜欢歌曲与歌单曲目分页，不写 `music-taste.json`；登录后自动加载、退出登录立即清空；收藏采用乐观更新，失败回滚并抛出可读错误；加歌单 / 移出 / 新建歌单直接调用官方接口并更新数量与缓存；`SodaAccountLibraryScope` 在 `main.dart` 的 `MaterialApp.builder` 包裹全应用，`AppShell` 创建并注入。
+- **音乐首页第三个 tab**：`pages/music_home_page.dart` 的标签行改为可横向滚动，在「我的 / 收藏」右侧新增「汽水音乐·车机版」tab；不改现有「我的 / 收藏」。未登录显示登录空态与扫码登录按钮；登录后 `widgets/soda_account_tab.dart` 提供「收藏 / 歌单」`PixelSegmented` 二级切换与刷新按钮，右上 `+` 在该 tab 新建官方歌单（其他 tab 仍新建本地歌单）。收藏列出官方「我喜欢的音乐」曲目（播放、下一首播放、取消收藏、加载更多、重试）；歌单列出「我喜欢的音乐」入口、「我创建的歌单」与只读「收藏的歌单」；点击进入 `pages/soda_playlist_page.dart` 查看 / 播放 / 加载更多 / 移除自建歌单歌曲 / 喜欢歌单取消收藏。
+- **播放页同步**：`widgets/soda_account_dialogs.dart` 统一未登录提示与扫码登录。仿汽水播放页收藏按钮对汽水远程曲目调用官方收藏 / 取消收藏（未登录先扫码，初始状态取 `collected`，失败回滚并提示），本地曲目仍走本地口味收藏；「更多 → 加歌单」对汽水远程曲目打开官方歌单面板，可选择已有自建歌单或「新建歌单」后加入，本地曲目仍走本地歌单。经典模式与自定义远程曲目行为不变。
+- **匿名播放**：`MusicRecommendationController.resolveLibraryPlayback` 用独立音源实例为普通播放器里的汽水账号收藏 / 歌单曲目解析匿名播放地址，`AppShell` 将其设为普通会话的 `refreshRemoteTrack`；不写本地进度 / 最近播放 / 会话快照 / 下载历史。
+- **测试与文档**：新增 `test/fixtures/music_feed/soda/car_account_*.json` 固定样本与 `soda_account_api_test`（6）、`soda_account_library_test`（4）、`soda_account_test`（5）；`soda_source_test` 校验推荐流 `collected` 透传；重出受影响的 `music_home.png` / `music_home_light.png` / `music_home_dark.png` 与 `tools.png`（实际渲染底部音乐 tab）golden；`flutter test` 共 794 个全部通过、golden 55 张；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划文档与 AGENTS；版本升 `1.0.84+85`。
+
+**后果**：登录车机账号后可在音乐首页第三个 tab 直接查看与管理官方收藏和歌单，播放汽水推荐曲目时的收藏与加歌单同步到官方账号，未登录先引导扫码；本地「我的 / 收藏」与本地口味数据保持独立，退出登录清空官方账号缓存；播放解析仍保持匿名。`playlist/create` 等写接口字段仍需真实登录账号回归验证，若平台不支持会在界面明确提示失败而不伪造成功。

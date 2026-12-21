@@ -1,0 +1,252 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
+import 'package:chengyu_app/capabilities/music_feed/sources/soda/soda_car_account.dart';
+
+import '../../support/fake_music_feed.dart';
+import '../../support/soda_account_support.dart';
+import '../../support/soda_fixtures.dart';
+
+MusicFeedHttpResponse _json(Object body, {int status = 200}) =>
+    MusicFeedHttpResponse(status: status, body: jsonEncode(body));
+
+void main() {
+  test('读取我的歌单：携带车机参数与 ticket-guard 头，解析喜欢歌单并分页', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      expect(request.method, 'POST');
+      expect(uri.host, 'open.douyin.com');
+      expect(uri.path, '/api/luna/v1/platform/me/playlist/');
+      expect(uri.queryParameters['device_id'], testSodaCarDeviceId);
+      expect(uri.queryParameters['app_id'], '765213');
+      expect(request.headers['access-token'], 'ticket-1');
+      expect(request.headers['bd-ticket-guard-version'], '1');
+      expect(request.headers['bd-ticket-guard-client-cert'], 'cert');
+      expect(request.headers['bd-ticket-guard-client-data'], isNotEmpty);
+      final body = jsonDecode(request.body!) as Map<String, dynamic>;
+      expect(body['count'], 100);
+      expect(body['item_types'], ['playlist']);
+      expect(body['common_params'], {'user_id': '123456'});
+      final cursor = body['cursor'];
+      return MusicFeedHttpResponse(
+        status: 200,
+        body: loadSodaFixture(
+          cursor == ''
+              ? 'car_account_playlists.json'
+              : 'car_account_playlists_2.json',
+        ),
+      );
+    });
+    final api = SodaCarAccountApi(
+      transport: transport,
+      credential: testSodaCredential(),
+      now: () => testSodaAccountNow,
+    );
+    final first = await api.fetchMyPlaylists();
+    expect(first.items.map((playlist) => playlist.id), ['liked-1', 'pl-1']);
+    expect(first.items.first.isLiked, isTrue);
+    expect(first.items.first.isOwned, isTrue);
+    expect(first.items.first.title, '我喜欢的音乐');
+    expect(first.items.last.title, '通勤歌单');
+    expect(first.items.last.trackCount, 2);
+    expect(
+      first.items.last.coverUrl,
+      'https://p3-luna.douyinpic.com/img/tos-cn-v-1/pl.jpg~tplv-test-image.image',
+    );
+    expect(first.hasMore, isTrue);
+    expect(first.nextCursor, 'p2');
+    final second = await api.fetchMyPlaylists(cursor: first.nextCursor);
+    expect(second.items.single.id, 'pl-2');
+    expect(second.hasMore, isFalse);
+  });
+
+  test('读取收藏歌单：解析 mixed_collections 并跳过专辑', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      final body = jsonDecode(request.body!) as Map<String, dynamic>;
+      expect(body['item_types'], ['playlist']);
+      return _json(jsonDecode(loadSodaFixture('car_account_collected.json')));
+    });
+    final api = SodaCarAccountApi(
+      transport: transport,
+      credential: testSodaCredential(),
+      now: () => testSodaAccountNow,
+    );
+    final page = await api.fetchCollectedPlaylists();
+    expect(page.items, hasLength(1));
+    final playlist = page.items.single;
+    expect(playlist.id, 'pl-col');
+    expect(playlist.title, '收藏歌单');
+    expect(playlist.isOwned, isFalse);
+    expect(playlist.isLiked, isFalse);
+    expect(playlist.ownerId, 'other');
+  });
+
+  test('读取歌单曲目：解析 media_entities、收藏状态与游标分页', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      final body = jsonDecode(request.body!) as Map<String, dynamic>;
+      expect(body['playlist_id'], 'pl-1');
+      expect(body['owner_id'], 'u1');
+      expect(body['type'], isNull);
+      final cursor = body['cursor'];
+      return _json(
+        jsonDecode(
+          loadSodaFixture(
+            cursor == '0'
+                ? 'car_account_playlist_detail.json'
+                : 'car_account_playlist_detail_2.json',
+          ),
+        ),
+      );
+    });
+    final api = SodaCarAccountApi(
+      transport: transport,
+      credential: testSodaCredential(),
+      now: () => testSodaAccountNow,
+    );
+    const playlist = SodaAccountPlaylist(
+      id: 'pl-1',
+      title: '通勤歌单',
+      ownerId: 'u1',
+      trackCount: 2,
+    );
+    final first = await api.fetchPlaylistTracks(playlist);
+    expect(first.tracks.map((track) => track.id), ['1001', '1002']);
+    expect(first.tracks.first.title, '歌单一');
+    expect(first.tracks.first.artist, '歌手甲');
+    expect(first.tracks.first.album, '专辑一');
+    expect(first.tracks.first.collected, isTrue);
+    expect(first.tracks.last.collected, isFalse);
+    expect(first.hasMore, isTrue);
+    expect(first.nextCursor, 'c2');
+    expect(first.playlist?.title, '通勤歌单');
+    final second = await api.fetchPlaylistTracks(
+      playlist,
+      cursor: first.nextCursor,
+    );
+    expect(second.tracks.single.id, '1003');
+    expect(second.hasMore, isFalse);
+  });
+
+  test('喜欢歌单曲目默认标记为已收藏', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      final body = jsonDecode(request.body!) as Map<String, dynamic>;
+      expect(body['type'], 1);
+      expect(body['playlist_id'], 'liked-1');
+      return _json(jsonDecode(loadSodaFixture('car_account_liked.json')));
+    });
+    final api = SodaCarAccountApi(
+      transport: transport,
+      credential: testSodaCredential(),
+      now: () => testSodaAccountNow,
+    );
+    const liked = SodaAccountPlaylist(
+      id: 'liked-1',
+      title: '我喜欢的音乐',
+      ownerId: 'u1',
+      isLiked: true,
+    );
+    final page = await api.fetchPlaylistTracks(liked);
+    expect(page.tracks.map((track) => track.id), ['2001', '2002']);
+    expect(page.tracks.every((track) => track.collected), isTrue);
+  });
+
+  test('收藏、取消收藏、加入歌单、移出歌单与新建歌单请求结构正确', () async {
+    final requests = <MusicFeedHttpRequest>[];
+    final transport = FakeMusicFeedTransport((request) {
+      requests.add(request);
+      final path = Uri.parse(request.url).path;
+      if (path.endsWith('/playlist/create/')) {
+        return _json(jsonDecode(loadSodaFixture('car_account_create.json')));
+      }
+      return _json({'err_no': 0, 'data': <String, dynamic>{}});
+    });
+    final api = SodaCarAccountApi(
+      transport: transport,
+      credential: testSodaCredential(),
+      now: () => testSodaAccountNow,
+    );
+    await api.collectTrack('1001');
+    await api.uncollectTrack('1001');
+    await api.addTrackToPlaylist('pl-1', '1001');
+    await api.removeTrackFromPlaylist('pl-1', '1001');
+    final created = await api.createPlaylist('新歌单');
+
+    expect(created.id, 'pl-new');
+    expect(created.title, '新歌单');
+    expect(created.isOwned, isTrue);
+    expect(requests, hasLength(5));
+    Map<String, dynamic> bodyAt(int index) =>
+        jsonDecode(requests[index].body!) as Map<String, dynamic>;
+    expect(
+      Uri.parse(requests[0].url).path,
+      '/api/luna/v1/platform/media/collect/',
+    );
+    expect(bodyAt(0)['media'], [
+      {'id': '1001', 'type': 'track'},
+    ]);
+    expect(bodyAt(0)['collect_action'], 1);
+    expect(
+      Uri.parse(requests[1].url).path,
+      '/api/luna/v1/platform/media/cancel/collect/',
+    );
+    expect(bodyAt(1)['media'], [
+      {'id': '1001', 'type': 'track'},
+    ]);
+    expect(
+      Uri.parse(requests[2].url).path,
+      '/api/luna/v1/platform/playlist/append/',
+    );
+    expect(bodyAt(2)['playlist_id'], 'pl-1');
+    expect(bodyAt(2)['media'], [
+      {'id': '1001', 'type': 'track'},
+    ]);
+    expect(
+      Uri.parse(requests[3].url).path,
+      '/api/luna/v1/platform/playlist/delete/',
+    );
+    expect(bodyAt(3)['playlist_id'], 'pl-1');
+    expect(
+      Uri.parse(requests[4].url).path,
+      '/api/luna/v1/platform/playlist/create/',
+    );
+    expect(bodyAt(4)['name'], '新歌单');
+  });
+
+  test('登录失效与不支持的平台错误映射为明确错误码', () async {
+    final authApi = SodaCarAccountApi(
+      transport: FakeMusicFeedTransport(
+        (_) => _json({'err_no': 28001003, 'err_msg': 'access_token无效'}),
+      ),
+      credential: testSodaCredential(),
+      now: () => testSodaAccountNow,
+    );
+    await expectLater(
+      authApi.fetchMyPlaylists(),
+      throwsA(
+        isA<MusicFeedException>().having(
+          (error) => error.code,
+          'code',
+          'AUTH_EXPIRED',
+        ),
+      ),
+    );
+    final unsupportedApi = SodaCarAccountApi(
+      transport: FakeMusicFeedTransport(
+        (_) => _json({'err_no': 28035006, 'err_msg': '应用不支持'}),
+      ),
+      credential: testSodaCredential(),
+      now: () => testSodaAccountNow,
+    );
+    await expectLater(
+      unsupportedApi.createPlaylist('测试'),
+      throwsA(
+        isA<MusicFeedException>().having(
+          (error) => error.code,
+          'code',
+          'UNSUPPORTED',
+        ),
+      ),
+    );
+  });
+}

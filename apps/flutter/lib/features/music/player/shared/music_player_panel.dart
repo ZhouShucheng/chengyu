@@ -6,7 +6,9 @@ import '../../../../ui/ui.dart';
 import '../../session/music_format.dart';
 import '../../session/music_session.dart';
 import '../../session/music_track.dart';
+import '../../session/soda_account_library_controller.dart';
 import '../../widgets/music_playlist_dialogs.dart';
+import '../../widgets/soda_account_dialogs.dart';
 import 'music_player_style.dart';
 import 'music_player_widgets.dart';
 
@@ -30,6 +32,7 @@ class MusicPlayerPanelSheet extends StatefulWidget {
     required this.onClosePlayback,
     this.soda = false,
     this.onOpenSourcePicker,
+    this.sodaLibrary,
   });
 
   final MusicPlayerPanelKind panel;
@@ -46,6 +49,9 @@ class MusicPlayerPanelSheet extends StatefulWidget {
 
   /// 仿汽水「更多」面板第一位的「推荐源」按钮回调；为空时不显示该按钮。
   final VoidCallback? onOpenSourcePicker;
+
+  /// 汽水账号库控制器：汽水推荐曲目的「加歌单」同步到官方账号。
+  final SodaAccountLibraryController? sodaLibrary;
 
   @override
   State<MusicPlayerPanelSheet> createState() => _MusicPlayerPanelSheetState();
@@ -520,11 +526,17 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
         const ValueKey('soda-more-add'),
         t.icons.add,
         '加歌单',
-        localTrack == null
-            ? placeholder
-            : () => unawaited(
+        localTrack != null
+            ? () => unawaited(
                 showAddToPlaylistSheet(context, session, localTrack),
-              ),
+              )
+            : track != null &&
+                  track.remote?.sourceId == 'soda' &&
+                  widget.sodaLibrary != null
+            ? () => unawaited(
+                showSodaAddToPlaylistSheet(context, widget.sodaLibrary!, track),
+              )
+            : placeholder,
       ),
       (
         const ValueKey('soda-more-playmode'),

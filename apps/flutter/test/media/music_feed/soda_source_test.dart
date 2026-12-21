@@ -600,6 +600,7 @@ void main() {
     expect(firstItem.album, '车机专辑一');
     expect(firstItem.duration, const Duration(seconds: 185));
     expect(firstItem.source, '汽水音乐');
+    expect(firstItem.collected, isTrue);
     expect(firstItem.streamUrl, isEmpty);
     expect(
       firstItem.coverUrl,

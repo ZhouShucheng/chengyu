@@ -1,0 +1,85 @@
+{
+  "err_no": 0,
+  "data": {
+    "has_more": true,
+    "next_cursor": "c2",
+    "playlist": {
+      "base_info": {
+        "id": "pl-1",
+        "title": "通勤歌单",
+        "type": 0,
+        "count_tracks": 2,
+        "owner_id": "u1",
+        "desc": "开车听"
+      },
+      "owner_info": {
+        "id": "u1",
+        "nickname": "测试用户"
+      }
+    },
+    "media_entities": [
+      {
+        "track_entity": {
+          "base_info": {
+            "id": "1001",
+            "name": "歌单一",
+            "duration_ms": 180000
+          },
+          "related_info": {
+            "album_link": {
+              "id": "al-1001",
+              "name": "专辑一"
+            },
+            "artist_links": [
+              {
+                "id": "ar-1001",
+                "name": "歌手甲"
+              }
+            ]
+          },
+          "display_info": {
+            "cover_url": {
+              "uri": "tos-cn-v-1/1001.jpg",
+              "urls": ["https://p3-luna.douyinpic.com/img/"],
+              "template_prefix": ""
+            }
+          },
+          "media_state": {
+            "is_collected": true
+          }
+        }
+      },
+      {
+        "track_entity": {
+          "base_info": {
+            "id": "1002",
+            "name": "歌单二",
+            "duration_ms": 180000
+          },
+          "related_info": {
+            "album_link": {
+              "id": "al-1002",
+              "name": "专辑二"
+            },
+            "artist_links": [
+              {
+                "id": "ar-1002",
+                "name": "歌手乙"
+              }
+            ]
+          },
+          "display_info": {
+            "cover_url": {
+              "uri": "tos-cn-v-1/1002.jpg",
+              "urls": ["https://p3-luna.douyinpic.com/img/"],
+              "template_prefix": ""
+            }
+          },
+          "media_state": {
+            "is_collected": false
+          }
+        }
+      }
+    ]
+  }
+}

@@ -10,6 +10,7 @@ class SodaTrack {
     this.album,
     required this.durationSeconds,
     this.coverUrl,
+    this.collected = false,
   });
 
   final String id;
@@ -19,6 +20,9 @@ class SodaTrack {
   final int durationSeconds;
   final String? coverUrl;
 
+  /// 平台返回的当前账号收藏状态（`media_state.is_collected`）。
+  final bool collected;
+
   MusicFeedItem toFeedItem() => MusicFeedItem(
     id: id,
     title: title,
@@ -27,7 +31,102 @@ class SodaTrack {
     duration: durationSeconds > 0 ? Duration(seconds: durationSeconds) : null,
     coverUrl: coverUrl,
     source: '汽水音乐',
+    collected: collected,
   );
+}
+
+/// 解析车机开放平台 / 账号歌单接口返回的单曲结构。
+///
+/// 兼容推荐流的 `entity.media.track_entity`、歌单详情的 `media_entities`
+/// 直接 `track_entity`、以及 App 侧 `track_wrapper.track` 结构。
+SodaTrack? parseSodaCarTrack(Object? raw, {bool collectedFallback = false}) {
+  final map = _map(raw);
+  if (map == null) return null;
+  final entity = _map(map['entity']);
+  final media = _map(entity?['media']) ?? _map(map['media']);
+  final trackWrapper = _map(entity?['track_wrapper']);
+  final track =
+      _map(media?['track_entity']) ??
+      _map(map['track_entity']) ??
+      _map(trackWrapper?['track']) ??
+      _map(entity?['track']) ??
+      _map(map['track']) ??
+      (map['base_info'] != null ? map : null);
+  if (track == null) return null;
+  final base = _map(track['base_info']) ?? const <String, dynamic>{};
+  final id = _idString(base['id']) ?? _idString(track['id']);
+  if (id == null) return null;
+  final title =
+      _string(base['name']) ??
+      _string(base['sub_name']) ??
+      _string(track['name']);
+  if (title == null) return null;
+  final related = _map(track['related_info']) ?? const <String, dynamic>{};
+  final albumLink = _map(related['album_link']) ?? _map(track['album']);
+  final album = _string(albumLink?['name']);
+  final artists = <String>[];
+  final rawArtists = related['artist_links'] ?? track['artists'];
+  if (rawArtists is List) {
+    for (final rawArtist in rawArtists) {
+      final name = _string(_map(rawArtist)?['name']);
+      if (name != null && !artists.contains(name)) artists.add(name);
+    }
+  }
+  final rawDuration =
+      _double(base['duration_ms']) ??
+      _double(track['duration_ms']) ??
+      _double(track['duration']) ??
+      0;
+  final durationSeconds = rawDuration > 1000
+      ? (rawDuration / 1000).round()
+      : rawDuration.round();
+  final display = _map(track['display_info']);
+  final cover =
+      _carCoverUrl(display?['cover_url']) ??
+      _imageUrl(albumLink?['url_cover'], suffix: '~c5_375x375.jpg') ??
+      _carCoverUrl(track['cover_url']);
+  final mediaState = _map(track['media_state']) ?? _map(map['media_state']);
+  final collectedRaw = mediaState?['is_collected'];
+  final collected =
+      collectedRaw == true ||
+      collectedRaw == 1 ||
+      collectedRaw == '1' ||
+      collectedFallback;
+  return SodaTrack(
+    id: id,
+    title: title,
+    artist: artists.isEmpty ? '未知作者' : artists.join(' / '),
+    album: album,
+    durationSeconds: durationSeconds > 0 ? durationSeconds : 0,
+    coverUrl: cover,
+    collected: collected,
+  );
+}
+
+String? _carCoverUrl(Object? raw) {
+  final map = _map(raw);
+  if (map == null) return null;
+  final urls = <String>[];
+  final rawUrls = map['urls'];
+  if (rawUrls is List) {
+    for (final raw in rawUrls) {
+      final value = _string(raw);
+      if (value != null) urls.add(value);
+    }
+  }
+  if (urls.isEmpty) return null;
+  final uri = _string(map['uri']) ?? '';
+  if (uri.isEmpty) return urls.first;
+  final prefix = urls.first;
+  if (prefix.endsWith('.jpeg') ||
+      prefix.endsWith('.jpg') ||
+      prefix.endsWith('.png') ||
+      prefix.endsWith('.webp')) {
+    return prefix;
+  }
+  final template = _string(map['template_prefix']);
+  if (template == null) return '$prefix$uri';
+  return '$prefix$uri~$template-image.image';
 }
 
 class SodaTrackPayload {
@@ -458,6 +557,11 @@ Map<String, dynamic>? _map(Object? raw) {
 }
 
 List<dynamic>? _list(Object? raw) => raw is List ? raw : null;
+
+String? _idString(Object? raw) {
+  if (raw is num) return raw.toString();
+  return _string(raw);
+}
 
 String? _string(Object? raw) {
   if (raw is! String) return null;

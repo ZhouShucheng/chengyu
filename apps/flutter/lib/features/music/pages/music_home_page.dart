@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../capabilities/music_feed/music_feed_types.dart';
 import '../../../capabilities/playback/playback.dart';
 import '../../../capabilities/player_system/player_system.dart';
 import '../../../ui/ui.dart';
@@ -15,10 +16,13 @@ import '../player/music_navigation.dart';
 import '../session/music_library_controller.dart';
 import 'music_search_page.dart';
 import '../session/music_session.dart';
+import '../session/soda_account_library_controller.dart';
 import '../session/music_sources.dart';
 import '../session/music_taste_store.dart';
 import '../session/music_track.dart';
 import '../widgets/music_track_tile.dart';
+import '../widgets/soda_account_dialogs.dart';
+import '../widgets/soda_account_tab.dart';
 import 'recent_music_page.dart';
 
 /// 首页「音乐」模块：仿 MusicFree 的音乐首页。
@@ -35,11 +39,13 @@ class MusicHomePage extends StatefulWidget {
     this.playerSystem,
     this.progressStore,
     this.onVideoPlaybackStarted,
+    this.sodaLibrary,
   });
 
   final MediaTaskStore tasks;
   final MusicPlaybackSession session;
   final MusicLibraryController library;
+  final SodaAccountLibraryController? sodaLibrary;
   final PlaybackEngine? playback;
   final PlayerSystem? playerSystem;
   final VideoProgressStore? progressStore;
@@ -157,6 +163,35 @@ class _MusicHomePageState extends State<MusicHomePage> {
     showPixelToast(context, '已创建歌单：${playlist.name}');
   }
 
+  Future<void> _createSodaPlaylist(
+    SodaAccountLibraryController? library,
+  ) async {
+    if (library == null) {
+      _placeholder();
+      return;
+    }
+    final loggedIn = await ensureSodaAccountLogin(context, library);
+    if (!mounted || !loggedIn) return;
+    final name = await showPixelTextInputDialog(
+      context: context,
+      title: '新建歌单',
+      hint: '歌单名称',
+      confirmLabel: '创建',
+      validator: (value) => value.trim().isEmpty ? '请输入歌单名称' : null,
+    );
+    if (!mounted || name == null) return;
+    try {
+      final playlist = await library.createPlaylist(name);
+      if (!mounted) return;
+      setState(() => _tab = 2);
+      showPixelToast(context, '已创建歌单：${playlist.title}');
+    } on MusicFeedException catch (failure) {
+      if (mounted) showPixelToast(context, failure.message);
+    } catch (_) {
+      if (mounted) showPixelToast(context, '新建歌单失败，请稍后重试');
+    }
+  }
+
   Future<void> _showFavoriteActions(
     BuildContext context,
     MusicTrack track,
@@ -185,11 +220,14 @@ class _MusicHomePageState extends State<MusicHomePage> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final sodaLibrary =
+        widget.sodaLibrary ?? SodaAccountLibraryScope.maybeOf(context);
     return ListenableBuilder(
       listenable: Listenable.merge([
         widget.tasks,
         widget.session,
         widget.session.taste,
+        ?sodaLibrary,
       ]),
       builder: (context, _) {
         final tracks = downloadedMusicTracks(widget.tasks);
@@ -264,26 +302,49 @@ class _MusicHomePageState extends State<MusicHomePage> {
             SizedBox(height: t.metrics.lg),
             Row(
               children: [
-                _HomeTab(
-                  key: const ValueKey('music-tab-mine'),
-                  label: '我的',
-                  selected: _tab == 0,
-                  onTap: () => setState(() => _tab = 0),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _HomeTab(
+                          key: const ValueKey('music-tab-mine'),
+                          label: '我的',
+                          selected: _tab == 0,
+                          onTap: () => setState(() => _tab = 0),
+                        ),
+                        SizedBox(width: t.metrics.lg),
+                        _HomeTab(
+                          key: const ValueKey('music-tab-favorites'),
+                          label: '收藏',
+                          selected: _tab == 1,
+                          onTap: () => setState(() => _tab = 1),
+                        ),
+                        SizedBox(width: t.metrics.lg),
+                        _HomeTab(
+                          key: const ValueKey('music-tab-soda'),
+                          label: '汽水音乐·车机版',
+                          selected: _tab == 2,
+                          onTap: () {
+                            setState(() => _tab = 2);
+                            unawaited(sodaLibrary?.ensureLoaded());
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                SizedBox(width: t.metrics.lg),
-                _HomeTab(
-                  key: const ValueKey('music-tab-favorites'),
-                  label: '收藏',
-                  selected: _tab == 1,
-                  onTap: () => setState(() => _tab = 1),
-                ),
-                const Spacer(),
+                SizedBox(width: t.metrics.xs),
                 PixelIconButton(
                   key: const ValueKey('music-home-add'),
                   icon: t.icons.add,
                   label: '新建歌单',
                   flat: true,
-                  onTap: () => unawaited(_createPlaylist()),
+                  onTap: () => unawaited(
+                    _tab == 2
+                        ? _createSodaPlaylist(sodaLibrary)
+                        : _createPlaylist(),
+                  ),
                 ),
                 SizedBox(width: t.metrics.xs),
                 PixelIconButton(
@@ -296,7 +357,18 @@ class _MusicHomePageState extends State<MusicHomePage> {
               ],
             ),
             SizedBox(height: t.metrics.sm),
-            if (_tab == 0) ...[
+            if (_tab == 2)
+              sodaLibrary == null
+                  ? PixelEmptyState(
+                      key: const ValueKey('soda-account-unavailable'),
+                      icon: t.icons.person,
+                      message: '登录汽水音乐·车机版后查看收藏和歌单。',
+                    )
+                  : SodaAccountTab(
+                      library: sodaLibrary,
+                      session: widget.session,
+                    )
+            else if (_tab == 0) ...[
               _DownloadedPlaylistRow(
                 key: const ValueKey('music-playlist-downloaded'),
                 count: tracks.length,

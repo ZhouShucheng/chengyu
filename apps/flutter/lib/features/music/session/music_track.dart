@@ -50,6 +50,7 @@ class RemoteMusicInfo {
     this.expiresAt,
     this.headers = const {},
     this.preview = false,
+    this.collected = false,
   });
 
   final String id;
@@ -64,6 +65,9 @@ class RemoteMusicInfo {
   /// true 表示平台只返回了试听片段（会员歌曲公开试听流）。
   final bool preview;
 
+  /// 平台返回的账号收藏状态（汽水车机账号）。
+  final bool collected;
+
   bool isExpiredAt(DateTime now) {
     final expires = expiresAt;
     if (expires == null) return false;
@@ -75,6 +79,7 @@ class RemoteMusicInfo {
     DateTime? expiresAt,
     Map<String, String>? headers,
     bool? preview,
+    bool? collected,
   }) => RemoteMusicInfo(
     id: id,
     sourceId: sourceId,
@@ -83,6 +88,7 @@ class RemoteMusicInfo {
     expiresAt: expiresAt ?? this.expiresAt,
     headers: headers ?? this.headers,
     preview: preview ?? this.preview,
+    collected: collected ?? this.collected,
   );
 }
 

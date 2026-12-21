@@ -1,0 +1,457 @@
+import 'dart:convert';
+import 'dart:math';
+
+import '../../../platform_login/providers/soda/soda_car_crypto.dart';
+import '../../music_feed_types.dart';
+import 'soda_car_credential.dart';
+import 'soda_car_protocol.dart';
+import 'soda_models.dart';
+
+/// 汽水车机账号歌单：包含系统「我喜欢的音乐」（`isLiked`）与收藏歌单。
+class SodaAccountPlaylist {
+  const SodaAccountPlaylist({
+    required this.id,
+    required this.title,
+    this.ownerId = '',
+    this.ownerName = '',
+    this.coverUrl,
+    this.trackCount = 0,
+    this.isOwned = true,
+    this.isLiked = false,
+    this.description = '',
+  });
+
+  final String id;
+  final String title;
+  final String ownerId;
+  final String ownerName;
+  final String? coverUrl;
+  final int trackCount;
+  final bool isOwned;
+  final bool isLiked;
+  final String description;
+
+  bool get isReadOnly => !isOwned || isLiked;
+
+  SodaAccountPlaylist copyWith({
+    String? title,
+    String? coverUrl,
+    int? trackCount,
+    String? description,
+  }) => SodaAccountPlaylist(
+    id: id,
+    title: title ?? this.title,
+    ownerId: ownerId,
+    ownerName: ownerName,
+    coverUrl: coverUrl ?? this.coverUrl,
+    trackCount: trackCount ?? this.trackCount,
+    isOwned: isOwned,
+    isLiked: isLiked,
+    description: description ?? this.description,
+  );
+}
+
+class SodaAccountPlaylistPage {
+  const SodaAccountPlaylistPage({
+    required this.items,
+    required this.hasMore,
+    required this.nextCursor,
+  });
+
+  final List<SodaAccountPlaylist> items;
+  final bool hasMore;
+  final String nextCursor;
+}
+
+class SodaAccountTrackPage {
+  const SodaAccountTrackPage({
+    required this.tracks,
+    required this.hasMore,
+    required this.nextCursor,
+    this.playlist,
+  });
+
+  final List<SodaTrack> tracks;
+  final bool hasMore;
+  final String nextCursor;
+  final SodaAccountPlaylist? playlist;
+}
+
+/// 汽水音乐车机账号库客户端：读取歌单 / 喜欢歌曲，收藏歌曲与维护歌单。
+///
+/// 使用与登录相同的 ticket-guard 签名头和 `common_params.user_id`；凭据由
+/// 控制器从保险库读取并在登录失效时刷新一次，本类不落盘、不打印凭据。
+class SodaCarAccountApi {
+  SodaCarAccountApi({
+    required this.transport,
+    required this.credential,
+    required this.now,
+    this.timeout = const Duration(seconds: 15),
+  });
+
+  static const _oauthBase = 'https://open.douyin.com';
+  static const _platformPrefix = '/api/luna/v1/platform';
+
+  final MusicFeedTransport transport;
+  final SodaCarCredential credential;
+  final DateTime Function() now;
+  final Duration timeout;
+  final Random _random = Random();
+
+  String get _userId => credential.userId.trim().isNotEmpty
+      ? credential.userId.trim()
+      : credential.openId.trim();
+
+  Future<SodaAccountPlaylistPage> fetchMyPlaylists({
+    int count = 100,
+    String cursor = '',
+  }) async {
+    final data = await _post('/me/playlist/', {
+      'count': count.clamp(1, 100),
+      'cursor': cursor,
+      'item_types': const ['playlist'],
+    });
+    final rows = _list(data['playlists']) ?? _list(data['playlist_list']);
+    final items = <SodaAccountPlaylist>[];
+    if (rows != null) {
+      for (final raw in rows) {
+        final playlist = _parsePlaylist(raw, owned: true);
+        if (playlist != null) items.add(playlist);
+      }
+    }
+    return SodaAccountPlaylistPage(
+      items: items,
+      hasMore: data['has_more'] == true,
+      nextCursor: _idString(data['next_cursor']) ?? '',
+    );
+  }
+
+  Future<SodaAccountPlaylistPage> fetchCollectedPlaylists({
+    int count = 100,
+    String cursor = '',
+  }) async {
+    final data = await _post('/me/collection/mixed/', {
+      'count': count.clamp(1, 100),
+      'cursor': cursor,
+      'item_types': const ['playlist'],
+    });
+    final rows = _list(data['mixed_collections']);
+    final items = <SodaAccountPlaylist>[];
+    if (rows != null) {
+      for (final raw in rows) {
+        final map = _map(raw);
+        if (map == null) continue;
+        final itemType =
+            _string(map['item_type']) ??
+            _string(map['type']) ??
+            _string(_map(map['playlist'])?['item_type']);
+        if (itemType != null && itemType != 'playlist') continue;
+        final playlist = _parsePlaylist(map, owned: false);
+        if (playlist != null) items.add(playlist);
+      }
+    }
+    return SodaAccountPlaylistPage(
+      items: items,
+      hasMore: data['has_more'] == true,
+      nextCursor: _idString(data['next_cursor']) ?? '',
+    );
+  }
+
+  Future<SodaAccountTrackPage> fetchPlaylistTracks(
+    SodaAccountPlaylist playlist, {
+    int count = 100,
+    String cursor = '0',
+  }) async {
+    final data = await _post('/playlist/detail/', {
+      'playlist_id': playlist.id,
+      if (playlist.ownerId.trim().isNotEmpty) 'owner_id': playlist.ownerId,
+      'count': count.clamp(1, 100),
+      'cursor': cursor,
+      'type': playlist.isLiked ? 1 : null,
+    });
+    final rows =
+        _list(data['media_entities']) ??
+        _list(data['media_list']) ??
+        _list(data['media_resources']);
+    final tracks = <SodaTrack>[];
+    final seen = <String>{};
+    if (rows != null) {
+      for (final raw in rows) {
+        final track = parseSodaCarTrack(
+          raw,
+          collectedFallback: playlist.isLiked,
+        );
+        if (track != null && seen.add(track.id)) tracks.add(track);
+      }
+    }
+    final rawPlaylist = _map(data['playlist']);
+    final parsedPlaylist = rawPlaylist == null
+        ? null
+        : _parsePlaylist(
+            rawPlaylist,
+            owned: playlist.isOwned,
+            fallbackTitle: playlist.title,
+          );
+    return SodaAccountTrackPage(
+      tracks: tracks,
+      hasMore: data['has_more'] == true,
+      nextCursor: _idString(data['next_cursor']) ?? '',
+      playlist: parsedPlaylist,
+    );
+  }
+
+  Future<void> collectTrack(String trackId) async {
+    await _post('/media/collect/', {
+      'media': [
+        {'id': trackId, 'type': 'track'},
+      ],
+      'scene': '',
+      'collect_action': 1,
+    });
+  }
+
+  Future<void> uncollectTrack(String trackId) async {
+    await _post('/media/cancel/collect/', {
+      'media': [
+        {'id': trackId, 'type': 'track'},
+      ],
+    });
+  }
+
+  Future<void> addTrackToPlaylist(String playlistId, String trackId) async {
+    await _post('/playlist/append/', {
+      'playlist_id': playlistId,
+      'media': [
+        {'id': trackId, 'type': 'track'},
+      ],
+    });
+  }
+
+  Future<void> removeTrackFromPlaylist(
+    String playlistId,
+    String trackId,
+  ) async {
+    await _post('/playlist/delete/', {
+      'playlist_id': playlistId,
+      'media': [
+        {'id': trackId, 'type': 'track'},
+      ],
+    });
+  }
+
+  Future<SodaAccountPlaylist> createPlaylist(String name) async {
+    final data = await _post('/playlist/create/', {'name': name});
+    final raw = _map(data['playlist']) ?? _map(data['playlist_info']) ?? data;
+    final parsed = _parsePlaylist(raw, owned: true, fallbackTitle: name);
+    if (parsed != null) return parsed;
+    final id = _idString(raw['playlist_id']) ?? _idString(raw['id']);
+    if (id == null) {
+      throw const MusicFeedException('BAD_RESPONSE', '新建歌单返回数据格式不正确');
+    }
+    return SodaAccountPlaylist(
+      id: id,
+      title: _string(raw['title']) ?? _string(raw['name']) ?? name,
+      isOwned: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> _post(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final uri = Uri.parse('$_oauthBase$_platformPrefix$path').replace(
+      queryParameters: sodaCarPlatformParams(
+        credential.deviceId,
+        now: now(),
+        nonce: _random.nextInt(65536),
+      ),
+    );
+    final payload = <String, dynamic>{
+      ...body,
+      'common_params': {if (_userId.isNotEmpty) 'user_id': _userId},
+    };
+    MusicFeedHttpResponse response;
+    try {
+      response = await transport.send(
+        MusicFeedHttpRequest(
+          method: 'POST',
+          url: uri.toString(),
+          headers: {
+            'Accept': 'application/json',
+            'User-Agent': sodaCarUserAgent,
+            'Content-Type': 'application/json; charset=utf-8',
+            ...sodaCarGuardHeaders(
+              ticket: credential.ticket,
+              guardTsSign: credential.guardTsSign,
+              guardCert: credential.guardCert,
+              privateKeyB64: credential.guardKey,
+              path: path,
+              now: now(),
+            ),
+          },
+          body: jsonEncode(payload),
+          timeout: timeout,
+        ),
+      );
+    } on MusicFeedException {
+      rethrow;
+    } catch (_) {
+      throw const MusicFeedException('NETWORK', '网络异常，请检查网络后重试');
+    }
+    if (response.status == 401 || response.status == 403) {
+      throw const MusicFeedException('AUTH_EXPIRED', '登录状态已失效，请重新扫码');
+    }
+    if (response.status < 200 || response.status >= 300) {
+      if (response.status >= 500) {
+        throw const MusicFeedException('UPSTREAM', '汽水音乐暂时不可用，请稍后重试');
+      }
+      throw MusicFeedException(
+        'HTTP_${response.status}',
+        '汽水音乐请求失败（${response.status}）',
+      );
+    }
+    Map<String, dynamic> root;
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) {
+        throw const FormatException('invalid account json');
+      }
+      root = decoded.cast<String, dynamic>();
+    } catch (_) {
+      throw const MusicFeedException('BAD_RESPONSE', '汽水音乐返回数据格式不正确');
+    }
+    final data = _map(root['data']);
+    final code =
+        _int(root['err_no']) ??
+        _int(root['error_code']) ??
+        _int(data?['error_code']) ??
+        0;
+    if (code != 0) {
+      if (const {
+        28001003,
+        28001007,
+        28001008,
+        10007,
+        28003048,
+      }.contains(code)) {
+        throw const MusicFeedException('AUTH_EXPIRED', '登录状态已失效，请重新扫码');
+      }
+      if (code == 28035006) {
+        throw const MusicFeedException('UNSUPPORTED', '当前账号暂不支持该操作');
+      }
+      throw const MusicFeedException('UPSTREAM', '汽水音乐暂时不可用，请稍后重试');
+    }
+    if (data == null) {
+      throw const MusicFeedException('BAD_RESPONSE', '汽水音乐返回数据格式不正确');
+    }
+    return data;
+  }
+}
+
+SodaAccountPlaylist? _parsePlaylist(
+  Object? raw, {
+  required bool owned,
+  String? fallbackTitle,
+}) {
+  final outer = _map(raw);
+  if (outer == null) return null;
+  final pl = _map(outer['playlist']) ?? outer;
+  final base = _map(pl['base_info']) ?? pl;
+  final id = _idString(base['id']) ?? _idString(pl['id']);
+  if (id == null) return null;
+  final type = _int(base['type']) ?? _int(pl['type']);
+  final isLiked = type == 1;
+  final title =
+      _string(base['title']) ??
+      _string(base['name']) ??
+      _string(pl['title']) ??
+      _string(pl['name']) ??
+      fallbackTitle ??
+      (isLiked ? '我喜欢的音乐' : null);
+  if (title == null) return null;
+  final relation = _map(pl['relation_info']);
+  final owner = _map(pl['owner_info']) ?? _map(relation?['owner']);
+  final ownerId =
+      _string(base['owner_id']) ??
+      _string(pl['owner_id']) ??
+      _string(owner?['id']) ??
+      '';
+  final ownerName =
+      _string(owner?['nickname']) ??
+      _string(owner?['name']) ??
+      _string(pl['owner_name']) ??
+      '';
+  final display = _map(pl['display_info']);
+  final coverUrl =
+      _coverUrl(base['cover_url']) ??
+      _coverUrl(display?['url_cover']) ??
+      _coverUrl(display?['cover_url']) ??
+      _coverUrl(pl['url_cover']) ??
+      _coverUrl(pl['cover_url']);
+  final trackCount =
+      _int(base['count_tracks']) ??
+      _int(pl['count_tracks']) ??
+      _int(_map(pl['stats_info'])?['count_tracks']) ??
+      0;
+  return SodaAccountPlaylist(
+    id: id,
+    title: isLiked && title.isEmpty ? '我喜欢的音乐' : title,
+    ownerId: ownerId,
+    ownerName: ownerName,
+    coverUrl: coverUrl,
+    trackCount: trackCount < 0 ? 0 : trackCount,
+    isOwned: owned,
+    isLiked: isLiked,
+    description: _string(base['desc']) ?? _string(pl['desc']) ?? '',
+  );
+}
+
+String? _coverUrl(Object? raw) {
+  final map = _map(raw);
+  if (map == null) return null;
+  final urls = <String>[];
+  final rawUrls = map['urls'];
+  if (rawUrls is List) {
+    for (final raw in rawUrls) {
+      final value = _string(raw);
+      if (value != null) urls.add(value);
+    }
+  }
+  if (urls.isEmpty) return null;
+  final uri = _string(map['uri']) ?? '';
+  if (uri.isEmpty) return urls.first;
+  final prefix = urls.first;
+  if (prefix.endsWith('.jpeg') ||
+      prefix.endsWith('.jpg') ||
+      prefix.endsWith('.png') ||
+      prefix.endsWith('.webp')) {
+    return prefix;
+  }
+  final template = _string(map['template_prefix']);
+  if (template == null) return '$prefix$uri';
+  return '$prefix$uri~$template-image.image';
+}
+
+Map<String, dynamic>? _map(Object? raw) {
+  if (raw is! Map) return null;
+  return raw.cast<String, dynamic>();
+}
+
+List<dynamic>? _list(Object? raw) => raw is List ? raw : null;
+
+String? _string(Object? raw) {
+  if (raw is! String) return null;
+  final value = raw.trim();
+  return value.isEmpty ? null : value;
+}
+
+String? _idString(Object? raw) {
+  if (raw is num) return raw.toString();
+  return _string(raw);
+}
+
+int? _int(Object? raw) {
+  if (raw is num) return raw.toInt();
+  if (raw is String) return int.tryParse(raw.trim());
+  return null;
+}

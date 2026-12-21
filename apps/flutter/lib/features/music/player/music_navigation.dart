@@ -4,6 +4,7 @@ import '../../../ui/ui.dart';
 import '../session/music_player_mode.dart';
 import '../session/music_session.dart';
 import '../session/music_track.dart';
+import '../session/soda_account_library_controller.dart';
 import 'music_player_page.dart';
 
 /// 打开公共全屏音乐播放器；返回时播放继续。
@@ -11,12 +12,18 @@ Future<void> openMusicPlayer(
   BuildContext context,
   MusicPlaybackSession session, {
   MusicPlayerModeController? modeController,
+  SodaAccountLibraryController? sodaLibrary,
 }) {
   final mode = modeController ?? MusicPlayerModeScope.maybeOf(context);
+  final library = sodaLibrary ?? SodaAccountLibraryScope.read(context);
   return Navigator.of(context).push(
     pixelRoute<void>(
       context,
-      (_) => MusicPlayerPage(session: session, modeController: mode),
+      (_) => MusicPlayerPage(
+        session: session,
+        modeController: mode,
+        sodaLibrary: library,
+      ),
     ),
   );
 }
@@ -26,13 +33,20 @@ Future<void> openMusicPlayerFromNavigator(
   NavigatorState navigator,
   MusicPlaybackSession session, {
   MusicPlayerModeController? modeController,
+  SodaAccountLibraryController? sodaLibrary,
 }) {
   final mode =
       modeController ?? MusicPlayerModeScope.maybeOf(navigator.context);
+  final library =
+      sodaLibrary ?? SodaAccountLibraryScope.read(navigator.context);
   return navigator.push(
     pixelRoute<void>(
       navigator.context,
-      (_) => MusicPlayerPage(session: session, modeController: mode),
+      (_) => MusicPlayerPage(
+        session: session,
+        modeController: mode,
+        sodaLibrary: library,
+      ),
     ),
   );
 }
@@ -44,11 +58,17 @@ Future<void> playMusicQueue(
   MusicPlaybackSession session,
   List<MusicTrack> tracks, {
   int startIndex = 0,
+  SodaAccountLibraryController? sodaLibrary,
 }) async {
   await session.playQueue(tracks, startIndex: startIndex);
   if (!context.mounted) return;
   final mode = MusicPlayerModeScope.maybeOf(context);
   if (mode?.isSoda ?? false) {
-    await openMusicPlayer(context, session, modeController: mode);
+    await openMusicPlayer(
+      context,
+      session,
+      modeController: mode,
+      sodaLibrary: sodaLibrary,
+    );
   }
 }

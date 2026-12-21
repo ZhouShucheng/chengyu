@@ -7,6 +7,9 @@ import 'app/app_extensions.dart';
 import 'app/app_route_tracker.dart';
 import 'app/app_shell.dart';
 import 'capabilities/files/app_files.dart';
+import 'capabilities/music_feed/sources/soda/soda_identity.dart';
+import 'capabilities/platform_login/platform_login.dart';
+import 'capabilities/vault/vault.dart';
 import 'capabilities/playback/playback.dart';
 import 'features/music/widgets/music_overlay_host.dart';
 import 'features/music/session/music_player_mode.dart';
@@ -16,6 +19,8 @@ import 'features/music/session/music_recent_store.dart';
 import 'features/music/session/music_session.dart';
 import 'features/music/session/music_session_store.dart';
 import 'features/music/session/music_taste_store.dart';
+import 'features/music/session/soda_account_library_controller.dart';
+import 'features/platform_login/platform_login_controller.dart';
 import 'features/themes/motion_preset_controller.dart';
 import 'features/themes/theme_controller.dart';
 import 'ui/ui.dart';
@@ -42,6 +47,8 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final MusicPlaybackSession _musicSession;
   late final MusicPlaybackSession _musicFeedSession;
   late final MusicPlayerModeController _musicPlayerMode;
+  late final PlatformLoginController _platformLogin;
+  late final SodaAccountLibraryController _sodaLibrary;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final AppRouteTracker _routeTracker = AppRouteTracker();
   bool _motionReady = false;
@@ -76,6 +83,14 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _musicPlayerMode = MusicPlayerModeController(
       store: JsonMusicPlayerModeStore(files: _files),
     );
+    _platformLogin = PlatformLoginController(
+      vault: createCredentialVault(),
+      providers: PlatformLoginRegistry.createDefaultProviders(
+        sodaIdentityStore: JsonSodaIdentityStore(files: _files),
+      ),
+    );
+    unawaited(_platformLogin.init());
+    _sodaLibrary = SodaAccountLibraryController(platformLogin: _platformLogin);
     unawaited(_bootstrapMusic());
     _motionPresets = MotionPresetStore(files: _files);
     _theme = ThemeController(
@@ -137,6 +152,8 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _theme.removeListener(_syncMotionTheme);
+    _sodaLibrary.dispose();
+    _platformLogin.dispose();
     _musicPlayerMode.dispose();
     _musicFeedSession.dispose();
     _musicSession.dispose();
@@ -163,6 +180,8 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
             musicSession: _musicSession,
             musicFeedSession: _musicFeedSession,
             musicPlayerMode: _musicPlayerMode,
+            platformLogin: _platformLogin,
+            sodaLibrary: _sodaLibrary,
             navigatorKey: _navigatorKey,
             routeTracker: _routeTracker,
           ),
@@ -180,6 +199,8 @@ class _App extends StatelessWidget {
     required this.musicSession,
     required this.musicFeedSession,
     required this.musicPlayerMode,
+    required this.platformLogin,
+    required this.sodaLibrary,
     required this.navigatorKey,
     required this.routeTracker,
   });
@@ -190,6 +211,8 @@ class _App extends StatelessWidget {
   final MusicPlaybackSession musicSession;
   final MusicPlaybackSession musicFeedSession;
   final MusicPlayerModeController musicPlayerMode;
+  final PlatformLoginController platformLogin;
+  final SodaAccountLibraryController sodaLibrary;
   final GlobalKey<NavigatorState> navigatorKey;
   final AppRouteTracker routeTracker;
 
@@ -213,13 +236,17 @@ class _App extends StatelessWidget {
           preset: motionPresets.activePreset,
           child: AnnotatedRegion<SystemUiOverlayStyle>(
             value: systemUiOverlayStyleFor(active),
-            child: MusicPlayerModeScope(
-              controller: musicPlayerMode,
-              child: MusicOverlayHost(
-                session: musicSession,
-                navigatorKey: navigatorKey,
-                routeTracker: routeTracker,
-                child: child ?? const SizedBox.shrink(),
+            child: SodaAccountLibraryScope(
+              controller: sodaLibrary,
+              child: MusicPlayerModeScope(
+                controller: musicPlayerMode,
+                child: MusicOverlayHost(
+                  session: musicSession,
+                  navigatorKey: navigatorKey,
+                  routeTracker: routeTracker,
+                  sodaLibrary: sodaLibrary,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             ),
           ),
@@ -232,6 +259,8 @@ class _App extends StatelessWidget {
         musicSession: musicSession,
         musicFeedSession: musicFeedSession,
         musicPlayerMode: musicPlayerMode,
+        platformLogin: platformLogin,
+        sodaLibrary: sodaLibrary,
       ),
     );
   }

@@ -612,6 +612,7 @@ class MusicRecommendationController extends ChangeNotifier {
           expiresAt: item.expiresAt,
           headers: item.headers,
           preview: item.preview,
+          collected: item.collected,
         ),
       );
 
@@ -654,6 +655,38 @@ class MusicRecommendationController extends ChangeNotifier {
         expiresAt: playback.expiresAt,
         headers: playback.headers,
         preview: playback.preview,
+        collected: remote.collected,
+      ),
+    );
+  }
+
+  MusicFeedSource? _libraryPlaybackSource;
+
+  /// 为普通播放器里的在线曲目（例如汽水账号收藏 / 歌单曲目）解析播放地址；
+  /// 使用匿名公开播放接口，与推荐流控制器分开缓存音源实例。
+  Future<MusicTrack?> resolveLibraryPlayback(MusicTrack track) async {
+    final remote = track.remote;
+    if (remote == null) return null;
+    var source = _libraryPlaybackSource;
+    if (source == null || source.info.id != remote.sourceId) {
+      final previous = source;
+      if (previous != null) unawaited(previous.close());
+      final descriptor = MusicFeedRegistry.descriptor(remote.sourceId);
+      final current = settings.settings;
+      source = _createSource(descriptor, current);
+      _libraryPlaybackSource = source;
+    }
+    final playback = await source.resolvePlayback(remote.id);
+    return track.copyWith(
+      remote: RemoteMusicInfo(
+        id: remote.id,
+        sourceId: remote.sourceId,
+        streamUrl: playback.streamUrl,
+        album: remote.album,
+        expiresAt: playback.expiresAt,
+        headers: playback.headers,
+        preview: playback.preview,
+        collected: remote.collected,
       ),
     );
   }
@@ -672,8 +705,11 @@ class MusicRecommendationController extends ChangeNotifier {
     }
     final source = _activeSource;
     _activeSource = null;
+    final librarySource = _libraryPlaybackSource;
+    _libraryPlaybackSource = null;
     _clearLyrics();
     if (source != null) unawaited(source.close());
+    if (librarySource != null) unawaited(librarySource.close());
     super.dispose();
   }
 }

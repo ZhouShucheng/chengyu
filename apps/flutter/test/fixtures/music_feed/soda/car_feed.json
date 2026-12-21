@@ -16,10 +16,19 @@
                 "duration_ms": 185000
               },
               "related_info": {
-                "album_link": { "id": "album-1", "name": "车机专辑一" },
+                "album_link": {
+                  "id": "album-1",
+                  "name": "车机专辑一"
+                },
                 "artist_links": [
-                  { "id": "artist-1", "name": "车机歌手甲" },
-                  { "id": "artist-2", "name": "车机歌手乙" }
+                  {
+                    "id": "artist-1",
+                    "name": "车机歌手甲"
+                  },
+                  {
+                    "id": "artist-2",
+                    "name": "车机歌手乙"
+                  }
                 ]
               },
               "display_info": {
@@ -28,6 +37,9 @@
                   "urls": ["https://p3-luna.douyinpic.com/img/"],
                   "template_prefix": ""
                 }
+              },
+              "media_state": {
+                "is_collected": true
               }
             }
           }
@@ -45,8 +57,16 @@
                 "duration_ms": 240500
               },
               "related_info": {
-                "album_link": { "id": "album-2", "name": "车机专辑二" },
-                "artist_links": [{ "id": "artist-3", "name": "车机歌手丙" }]
+                "album_link": {
+                  "id": "album-2",
+                  "name": "车机专辑二"
+                },
+                "artist_links": [
+                  {
+                    "id": "artist-3",
+                    "name": "车机歌手丙"
+                  }
+                ]
               },
               "display_info": {
                 "cover_url": {
@@ -71,10 +91,20 @@
                 "duration_ms": 61000
               },
               "related_info": {
-                "album_link": { "id": "album-3", "name": "车机专辑三" },
-                "artist_links": [{ "id": "artist-4", "name": "车机歌手丁" }]
+                "album_link": {
+                  "id": "album-3",
+                  "name": "车机专辑三"
+                },
+                "artist_links": [
+                  {
+                    "id": "artist-4",
+                    "name": "车机歌手丁"
+                  }
+                ]
               },
-              "display_info": { "cover_url": null }
+              "display_info": {
+                "cover_url": null
+              }
             }
           }
         }

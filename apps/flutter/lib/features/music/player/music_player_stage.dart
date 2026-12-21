@@ -6,6 +6,7 @@ import '../../../ui/ui.dart';
 import '../session/music_player_mode.dart';
 import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
+import '../session/soda_account_library_controller.dart';
 import 'classic/classic_music_player.dart';
 import 'shared/music_player_panel.dart';
 import 'shared/music_player_source_picker.dart';
@@ -21,6 +22,7 @@ class MusicPlayerStage extends StatefulWidget {
     super.key,
     required this.session,
     this.modeController,
+    this.sodaLibrary,
     this.embedded = false,
     this.active = true,
     this.bottomOverlayInset = 0,
@@ -35,6 +37,7 @@ class MusicPlayerStage extends StatefulWidget {
 
   final MusicPlaybackSession session;
   final MusicPlayerModeController? modeController;
+  final SodaAccountLibraryController? sodaLibrary;
 
   /// true 表示嵌在底部「音乐」tab 里；false 表示独立全屏路由。
   final bool embedded;
@@ -84,6 +87,9 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
     if (resolved != null) return resolved;
     return _fallbackMode ??= MusicPlayerModeController();
   }
+
+  SodaAccountLibraryController? _resolveSodaLibrary(BuildContext context) =>
+      widget.sodaLibrary ?? SodaAccountLibraryScope.maybeOf(context);
 
   bool get _overlayOpen => _panel != null || _lyricsOpen;
 
@@ -205,6 +211,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
       builder: (context, _) {
         final soda = modeController.isSoda;
         final palette = musicPlayerPaletteFor(t, soda: soda);
+        final sodaLibrary = _resolveSodaLibrary(context);
         final track = session.currentTrack;
         final notice = _localNotice ?? session.notice;
         final body = soda
@@ -221,6 +228,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                 onOpenLocal: widget.onOpenLocal,
                 onOpenDownloaded: widget.onOpenDownloaded,
                 recommendations: widget.recommendations,
+                sodaLibrary: sodaLibrary,
                 onOpenRecommendationSettings:
                     widget.onOpenRecommendationSettings,
                 onOpenLyrics: _openLyrics,
@@ -270,6 +278,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                   session: session,
                   palette: palette,
                   soda: soda,
+                  sodaLibrary: sodaLibrary,
                   onClose: _closePanel,
                   onSwitchPanel: _openPanel,
                   onClosePlayback: () => unawaited(_closePlayback()),

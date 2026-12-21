@@ -174,7 +174,10 @@ class PlatformLoginController extends ChangeNotifier {
     return account;
   }
 
-  Future<PlatformLoginAccount> refreshProfile(String providerId) async {
+  Future<PlatformLoginAccount> refreshProfile(
+    String providerId, {
+    bool forceRefresh = false,
+  }) async {
     final current = _accounts[providerId];
     final provider = _providersById[providerId];
     if (current == null) {
@@ -184,7 +187,10 @@ class PlatformLoginController extends ChangeNotifier {
       throw const PlatformLoginException('UNKNOWN_PROVIDER', '不支持的登录平台');
     }
     try {
-      final refreshed = await provider.fetchProfile(current.credential);
+      final refreshed = await provider.fetchProfile(
+        current.credential,
+        forceRefresh: forceRefresh,
+      );
       final next = current.copyWith(
         credential: refreshed.credential,
         nickname: refreshed.profile.nickname,

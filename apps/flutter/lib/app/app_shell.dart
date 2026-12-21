@@ -35,6 +35,7 @@ import '../features/music/session/music_recommendation_controller.dart';
 import '../features/music/session/music_session.dart';
 import '../features/music/session/music_session_store.dart';
 import '../features/music/session/music_taste_store.dart';
+import '../features/music/session/soda_account_library_controller.dart';
 import '../features/music/session/music_sources.dart';
 import '../features/music/widgets/mini_music_player.dart';
 import '../features/music/widgets/music_cover_theme.dart';
@@ -75,6 +76,7 @@ class AppShell extends StatefulWidget {
     this.musicPlayerMode,
     this.settings,
     this.platformLogin,
+    this.sodaLibrary,
   });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
@@ -113,6 +115,9 @@ class AppShell extends StatefulWidget {
   /// 平台登录管理控制器；单独渲染或测试时可注入。
   final PlatformLoginController? platformLogin;
 
+  /// 汽水音乐车机版账号库控制器；单独渲染或测试时可注入。
+  final SodaAccountLibraryController? sodaLibrary;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -146,6 +151,8 @@ class _AppShellState extends State<AppShell>
   late final SodaIdentityStore _sodaIdentityStore;
   late final PlatformLoginController _platformLogin;
   late final bool _ownsPlatformLogin;
+  late final SodaAccountLibraryController _sodaLibrary;
+  late final bool _ownsSodaLibrary;
   late final MusicRecommendationController _musicRecommendations;
   late final BookmarkStore _bookmarks;
   late final AccountStore _account;
@@ -250,6 +257,10 @@ class _AppShellState extends State<AppShell>
           ),
         );
     if (_ownsPlatformLogin) unawaited(_platformLogin.init());
+    _ownsSodaLibrary = widget.sodaLibrary == null;
+    _sodaLibrary =
+        widget.sodaLibrary ??
+        SodaAccountLibraryController(platformLogin: _platformLogin);
     _musicRecommendations = MusicRecommendationController(
       session: _feedSession,
       settings: _settings,
@@ -265,6 +276,8 @@ class _AppShellState extends State<AppShell>
         },
       ),
     );
+    _musicSession.refreshRemoteTrack =
+        _musicRecommendations.resolveLibraryPlayback;
     _ownsMediaTasks = widget.mediaTasks == null;
     if (widget.mediaTasks != null) {
       _mediaTasks = widget.mediaTasks!;
@@ -442,6 +455,7 @@ class _AppShellState extends State<AppShell>
           tasks: _mediaTasks,
           session: _musicSession,
           library: _musicLibrary,
+          sodaLibrary: _sodaLibrary,
           playback: _playback,
           playerSystem: _playerSystem,
           progressStore: _videoProgressStore,
@@ -484,6 +498,7 @@ class _AppShellState extends State<AppShell>
             onOpenLocal: () => unawaited(_openLocalMusic()),
             onOpenDownloaded: () => unawaited(_openDownloadedMusic()),
             recommendations: _musicRecommendations,
+            sodaLibrary: _sodaLibrary,
             onOpenRecommendationSettings: _openMusicRecommendationSettings,
           );
         },
@@ -493,6 +508,7 @@ class _AppShellState extends State<AppShell>
       tasks: _mediaTasks,
       session: _musicSession,
       library: _musicLibrary,
+      sodaLibrary: _sodaLibrary,
       playback: _playback,
       playerSystem: _playerSystem,
       progressStore: _videoProgressStore,
@@ -540,6 +556,7 @@ class _AppShellState extends State<AppShell>
     _drawerController.dispose();
     _homeLayout.dispose();
     _musicRecommendations.dispose();
+    if (_ownsSodaLibrary) _sodaLibrary.dispose();
     if (_ownsPlatformLogin) _platformLogin.dispose();
     if (_ownsSettings) _settings.dispose();
     _musicSession.removeListener(_onMusicSessionChanged);
@@ -939,6 +956,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
     required this.tasks,
     required this.session,
     required this.library,
+    required this.sodaLibrary,
     required this.playback,
     required this.playerSystem,
     required this.progressStore,
@@ -948,6 +966,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
   final MediaTaskStore tasks;
   final MusicPlaybackSession session;
   final MusicLibraryController library;
+  final SodaAccountLibraryController sodaLibrary;
   final PlaybackEngine playback;
   final PlayerSystem playerSystem;
   final VideoProgressStore progressStore;
@@ -968,6 +987,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
               tasks: tasks,
               session: session,
               library: library,
+              sodaLibrary: sodaLibrary,
               playback: playback,
               playerSystem: playerSystem,
               progressStore: progressStore,

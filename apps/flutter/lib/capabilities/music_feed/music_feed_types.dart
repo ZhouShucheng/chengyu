@@ -80,6 +80,7 @@ class MusicFeedItem {
     this.expiresAt,
     this.headers = const {},
     this.preview = false,
+    this.collected = false,
   });
 
   final String id;
@@ -95,6 +96,9 @@ class MusicFeedItem {
   final DateTime? expiresAt;
   final Map<String, String> headers;
   final bool preview;
+
+  /// 平台返回的账号收藏状态；仅汽水车机账号等支持收藏同步的来源有值。
+  final bool collected;
 }
 
 class MusicFeedPage {

@@ -1,0 +1,40 @@
+{
+  "err_no": 0,
+  "data": {
+    "has_more": false,
+    "next_cursor": "",
+    "media_list": [
+      {
+        "track_entity": {
+          "base_info": {
+            "id": "1003",
+            "name": "歌单三",
+            "duration_ms": 180000
+          },
+          "related_info": {
+            "album_link": {
+              "id": "al-1003",
+              "name": "专辑三"
+            },
+            "artist_links": [
+              {
+                "id": "ar-1003",
+                "name": "歌手丙"
+              }
+            ]
+          },
+          "display_info": {
+            "cover_url": {
+              "uri": "tos-cn-v-1/1003.jpg",
+              "urls": ["https://p3-luna.douyinpic.com/img/"],
+              "template_prefix": ""
+            }
+          },
+          "media_state": {
+            "is_collected": false
+          }
+        }
+      }
+    ]
+  }
+}

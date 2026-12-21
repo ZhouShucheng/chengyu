@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart' as crypto;
 
 import '../../../music_feed/music_feed_http.dart';
+import '../../../music_feed/sources/soda/soda_car_credential.dart';
 import '../../../music_feed/sources/soda/soda_car_protocol.dart';
 import '../../../music_feed/sources/soda/soda_identity.dart';
 import '../../platform_login_types.dart';
@@ -141,13 +142,18 @@ class SodaLoginProvider implements PlatformLoginProvider {
   }
 
   @override
-  Future<PlatformLoginResult> fetchProfile(String credential) async {
-    var current = _SodaCarCredential.tryParse(credential);
+  Future<PlatformLoginResult> fetchProfile(
+    String credential, {
+    bool forceRefresh = false,
+  }) async {
+    var current = SodaCarCredential.tryParse(credential);
     if (current == null) {
       throw const PlatformLoginException('INVALID_CREDENTIAL', '登录状态无效，请重新扫码');
     }
     final expiresAt = current.expiresAt;
-    if (expiresAt > 0 && _now().millisecondsSinceEpoch > expiresAt - 3600000) {
+    if (forceRefresh ||
+        (expiresAt > 0 &&
+            _now().millisecondsSinceEpoch > expiresAt - 3600000)) {
       current = await _refreshCredential(current);
     }
     final profile = await _fetchProfile(current);
@@ -163,7 +169,7 @@ class SodaLoginProvider implements PlatformLoginProvider {
 
   @override
   bool acceptsCredential(String credential) =>
-      _SodaCarCredential.tryParse(credential) != null;
+      SodaCarCredential.tryParse(credential) != null;
 
   @override
   void cancelQrLogin(PlatformQrLogin login) {
@@ -236,7 +242,7 @@ class SodaLoginProvider implements PlatformLoginProvider {
       openId: openId,
       csrB64: guard.csrB64,
     );
-    final credential = _SodaCarCredential(
+    final credential = SodaCarCredential(
       deviceId: deviceId,
       ticket: exchanged.ticket,
       guardKey: guard.privateKeyB64,
@@ -315,8 +321,8 @@ class SodaLoginProvider implements PlatformLoginProvider {
     return (ticket: ticket, guardTsSign: tsSign, guardCert: cert);
   }
 
-  Future<_SodaCarCredential> _refreshCredential(
-    _SodaCarCredential credential,
+  Future<SodaCarCredential> _refreshCredential(
+    SodaCarCredential credential,
   ) async {
     final uri =
         Uri.parse('$_qishuiBase$sodaCarPlatformPrefix/access/code/refresh/')
@@ -362,7 +368,7 @@ class SodaLoginProvider implements PlatformLoginProvider {
   }
 
   Future<PlatformAccountProfile> _fetchProfile(
-    _SodaCarCredential credential,
+    SodaCarCredential credential,
   ) async {
     final uri = Uri.parse('$_oauthBase$sodaCarPlatformPrefix/me/info/')
         .replace(queryParameters: _platformParams(credential.deviceId));
@@ -502,100 +508,6 @@ class SodaLoginProvider implements PlatformLoginProvider {
     if (value > 1000000000) return value * 1000;
     if (value > 0) return now + value * 1000;
     return now + 6 * 3600 * 1000;
-  }
-}
-
-class _SodaCarCredential {
-  const _SodaCarCredential({
-    required this.deviceId,
-    required this.ticket,
-    required this.guardKey,
-    required this.guardCert,
-    required this.guardTsSign,
-    required this.accessCode,
-    required this.openId,
-    required this.userId,
-    required this.expiresAt,
-  });
-
-  final String deviceId;
-  final String ticket;
-  final String guardKey;
-  final String guardCert;
-  final String guardTsSign;
-  final String accessCode;
-  final String openId;
-  final String userId;
-  final int expiresAt;
-
-  _SodaCarCredential copyWith({
-    String? ticket,
-    String? guardCert,
-    String? guardTsSign,
-    String? accessCode,
-    String? openId,
-    String? userId,
-    int? expiresAt,
-  }) => _SodaCarCredential(
-    deviceId: deviceId,
-    ticket: ticket ?? this.ticket,
-    guardKey: guardKey,
-    guardCert: guardCert ?? this.guardCert,
-    guardTsSign: guardTsSign ?? this.guardTsSign,
-    accessCode: accessCode ?? this.accessCode,
-    openId: openId ?? this.openId,
-    userId: userId ?? this.userId,
-    expiresAt: expiresAt ?? this.expiresAt,
-  );
-
-  Map<String, dynamic> toJson() => {
-    'version': 1,
-    'deviceId': deviceId,
-    'ticket': ticket,
-    'guardKey': guardKey,
-    'guardCert': guardCert,
-    'guardTsSign': guardTsSign,
-    'accessCode': accessCode,
-    'openId': openId,
-    'userId': userId,
-    'expiresAt': expiresAt,
-  };
-
-  String toJsonString() => jsonEncode(toJson());
-
-  static _SodaCarCredential? tryParse(String raw) {
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) return null;
-      final map = decoded.cast<String, dynamic>();
-      final deviceId = _string(map['deviceId']);
-      final ticket = _string(map['ticket']);
-      final guardKey = _string(map['guardKey']);
-      final guardCert = _string(map['guardCert']);
-      final guardTsSign = _string(map['guardTsSign']);
-      final accessCode = _string(map['accessCode']);
-      if (deviceId == null ||
-          ticket == null ||
-          guardKey == null ||
-          guardCert == null ||
-          guardTsSign == null ||
-          accessCode == null) {
-        return null;
-      }
-      return _SodaCarCredential(
-        deviceId: deviceId,
-        ticket: ticket,
-        guardKey: guardKey,
-        guardCert: guardCert,
-        guardTsSign: guardTsSign,
-        accessCode: accessCode,
-        openId: _string(map['openId']) ?? '',
-        userId: _string(map['userId']) ?? '',
-        expiresAt: _int(map['expiresAt']) ?? 0,
-      );
-    } catch (_) {
-      return null;
-    }
   }
 }
 

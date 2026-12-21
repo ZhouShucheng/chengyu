@@ -1,0 +1,84 @@
+{
+  "err_no": 0,
+  "data": {
+    "has_more": false,
+    "next_cursor": "",
+    "playlist": {
+      "base_info": {
+        "id": "liked-1",
+        "title": "我喜欢的音乐",
+        "type": 1,
+        "count_tracks": 2,
+        "owner_id": "u1"
+      },
+      "owner_info": {
+        "id": "u1",
+        "nickname": "测试用户"
+      }
+    },
+    "media_entities": [
+      {
+        "track_entity": {
+          "base_info": {
+            "id": "2001",
+            "name": "喜欢一",
+            "duration_ms": 180000
+          },
+          "related_info": {
+            "album_link": {
+              "id": "al-2001",
+              "name": "专辑一"
+            },
+            "artist_links": [
+              {
+                "id": "ar-2001",
+                "name": "歌手甲"
+              }
+            ]
+          },
+          "display_info": {
+            "cover_url": {
+              "uri": "tos-cn-v-1/2001.jpg",
+              "urls": ["https://p3-luna.douyinpic.com/img/"],
+              "template_prefix": ""
+            }
+          },
+          "media_state": {
+            "is_collected": true
+          }
+        }
+      },
+      {
+        "track_entity": {
+          "base_info": {
+            "id": "2002",
+            "name": "喜欢二",
+            "duration_ms": 180000
+          },
+          "related_info": {
+            "album_link": {
+              "id": "al-2002",
+              "name": "专辑二"
+            },
+            "artist_links": [
+              {
+                "id": "ar-2002",
+                "name": "歌手乙"
+              }
+            ]
+          },
+          "display_info": {
+            "cover_url": {
+              "uri": "tos-cn-v-1/2002.jpg",
+              "urls": ["https://p3-luna.douyinpic.com/img/"],
+              "template_prefix": ""
+            }
+          },
+          "media_state": {
+            "is_collected": false
+          }
+        }
+      }
+    ]
+  }
+}

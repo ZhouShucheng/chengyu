@@ -113,7 +113,13 @@ abstract interface class PlatformLoginProvider {
   Future<PlatformQrStatus> pollQrLogin(PlatformQrLogin login);
 
   /// 读取账号资料；凭据需要续期时返回更新后的凭据。
-  Future<PlatformLoginResult> fetchProfile(String credential);
+  ///
+  /// [forceRefresh] 为 true 时即使未临近过期也先换取新票据（账号接口返回
+  /// 登录失效错误时使用一次）。
+  Future<PlatformLoginResult> fetchProfile(
+    String credential, {
+    bool forceRefresh = false,
+  });
 
   /// 本机保存的凭据是否仍符合当前登录协议；旧格式会在初始化时清理。
   bool acceptsCredential(String credential);

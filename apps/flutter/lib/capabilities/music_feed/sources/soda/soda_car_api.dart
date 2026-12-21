@@ -63,7 +63,7 @@ class SodaCarApi {
     for (final raw in items) {
       final item = _map(raw);
       if (item == null) continue;
-      final track = _parseTrack(item);
+      final track = parseSodaCarTrack(item);
       if (track != null && seen.add(track.id)) tracks.add(track);
     }
     return tracks;
@@ -223,81 +223,11 @@ class SodaCarApi {
       return '';
     }
   }
-
-  SodaTrack? _parseTrack(Map<String, dynamic> item) {
-    final entity = _map(item['entity']);
-    final media = _map(entity?['media']);
-    final track =
-        _map(media?['track_entity']) ??
-        _map(item['track_entity']) ??
-        _map(entity?['track']) ??
-        _map(item['track']);
-    if (track == null) return null;
-    final base = _map(track['base_info']) ?? const <String, dynamic>{};
-    final id = _idString(base['id']) ?? _idString(track['id']);
-    if (id == null) return null;
-    final title =
-        musicFeedString(base['name']) ??
-        musicFeedString(base['sub_name']) ??
-        musicFeedString(track['name']);
-    if (title == null) return null;
-    final related = _map(track['related_info']) ?? const <String, dynamic>{};
-    final albumLink = _map(related['album_link']);
-    final album = musicFeedString(albumLink?['name']);
-    final artists = <String>[];
-    final rawArtists = related['artist_links'];
-    if (rawArtists is List) {
-      for (final rawArtist in rawArtists) {
-        final name = musicFeedString(_map(rawArtist)?['name']);
-        if (name != null && !artists.contains(name)) artists.add(name);
-      }
-    }
-    final durationMs = _int(base['duration_ms']) ?? 0;
-    final display = _map(track['display_info']);
-    return SodaTrack(
-      id: id,
-      title: title,
-      artist: artists.isEmpty ? '未知作者' : artists.join(' / '),
-      album: album,
-      durationSeconds: durationMs > 0 ? (durationMs / 1000).round() : 0,
-      coverUrl: _coverUrl(display?['cover_url']),
-    );
-  }
-
-  String? _coverUrl(Object? raw) {
-    final map = _map(raw);
-    if (map == null) return null;
-    final urls = <String>[];
-    final rawUrls = map['urls'];
-    if (rawUrls is List) {
-      for (final raw in rawUrls) {
-        final value = musicFeedString(raw);
-        if (value != null) urls.add(value);
-      }
-    }
-    if (urls.isEmpty) return null;
-    final uri = musicFeedString(map['uri']) ?? '';
-    if (uri.isEmpty) return urls.first;
-    final prefix = urls.first;
-    if (prefix.endsWith('.jpeg') ||
-        prefix.endsWith('.jpg') ||
-        prefix.endsWith('.png')) {
-      return prefix;
-    }
-    final template = musicFeedString(map['template_prefix']);
-    if (template == null) return '$prefix$uri';
-    return '$prefix$uri~$template-image.image';
-  }
 }
 
 Map<String, dynamic>? _map(Object? raw) {
   if (raw is! Map) return null;
   return raw.cast<String, dynamic>();
-}
-
-String? _idString(Object? raw) {
-  if (raw is num) return raw.toString();
-  return musicFeedString(raw);
 }
 
 int? _int(Object? raw) {

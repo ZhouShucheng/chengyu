@@ -33,7 +33,9 @@ lib/capabilities/music_feed/
       soda_models.dart
       soda_identity.dart
       soda_car_protocol.dart
+      soda_car_credential.dart  # 车机 OAuth 凭据模型（登录与账号库共用）
       soda_car_api.dart
+      soda_car_account.dart     # 车机官方账号库（收藏 / 歌单读写）
       soda_lyrics.dart          # KRC / LRC 歌词解析
     custom/
       custom_contract_source.dart
@@ -102,7 +104,19 @@ lib/capabilities/music_feed/
 - 源相关第二入口：仿汽水「推荐源」面板在汽水音乐选项下方显示「汽水音乐·车机版账号」状态行（未登录点击登录 / 已登录点击管理）；推荐源选项本身仍叫「汽水音乐」，与登录平台名区分；「在线推荐」设置页选中汽水音乐时显示「汽水音乐·车机版账号（可选）」区块（扫码登录 / 账号管理 / 退出登录）。仿汽水「更多」面板的 5 个圆形按钮保持不变。
 - 扫码与换票：`GET https://open.douyin.com/oauth/get_qrcode/`（`aid=1128` 与车机 `client_key` / `signature` / `app_identity` 等固定参数）返回 `data.token` 与 `data.qrcode` PNG，二维码内容为 `aweme://authorizedy?...` 深链，抖音 App 可直接扫码确认；`GET /oauth/check_qrcode/` 每 2 秒查询状态（`new` / `scanned` / `confirmed` / `expired` / `refused`），确认后带 `code` 调 `GET https://open.qishui.com/api/luna/v1/platform/access/code/get/` 取 `access_code` / `open_id`；用本机新生成的 P-256 密钥与 PKCS#10 CSR 调 `POST https://open-client.douyin.com/passport/open/get_access_ticket/` 换取 `bd-ticket-guard-server-data`（ticket / ts_sign / client_cert）；再以 ticket-guard 签名头调用 `POST https://open.douyin.com/api/luna/v1/platform/me/info/` 读取账号资料。**2 秒是查询扫码状态，不会刷新二维码**；二维码有效期约 5 分钟，可截图后切到抖音 App 扫码；切后台暂停轮询、回前台立即查询一次；过期显示「二维码已过期」与手动「刷新二维码」按钮，不自动刷新；关闭弹窗停止轮询并清理临时二维码状态。
 - 安全存储与续期：车机登录凭据（`ticket` / 本机 P-256 私钥 `guardKey` / `guardCert` / `guardTsSign` / `accessCode` / `openId` / `userId` / `deviceId` / `expiresAt`）与最近账号资料以 JSON 存入 `CredentialVault` 的 `platform_login:soda`，不写 `media-settings.json`，并从平台解析 Cookie 映射中排除；不打印、不回显、不拼进 URL；临近过期（小于 1 小时）刷新资料时用 `access/code/refresh/` + 旧 `guardCert` 换票；登录失效或旧版不兼容凭据在初始化 / 刷新时清理并恢复未登录。保险库不支持的平台禁用登录并提示「当前平台不支持安全保存登录状态」。
-- 登录态使用：`PlatformLoginController` 同时注入设置页、推荐源面板、在线推荐设置页与 `MusicRecommendationController`；汽水推荐源通过 `sodaCredential` 只在车机 `feed/song-tab` 请求的 `common_params.user_id` 中附带账号标识；播放地址解析仍走匿名公开 H5 SEO / Web `track_v2`，不带 Cookie、不调用 App 整曲接口、不移植解密。退出登录移除保险库键并恢复匿名推荐；登录后进入推荐流或点「换一批」时使用新登录态。
+- 登录态使用：`PlatformLoginController` 同时注入设置页、推荐源面板、在线推荐设置页、`MusicRecommendationController` 与 `SodaAccountLibraryController`；汽水推荐源通过 `sodaCredential` 只在车机 `feed/song-tab` 请求的 `common_params.user_id` 中附带账号标识；车机官方账号库（音乐首页「汽水音乐·车机版」tab 与播放页收藏 / 歌单同步）使用同一登录凭据与 `common_params.user_id`，凭据共享模型在 `soda_car_credential.dart`，`refreshProfile(..., forceRefresh: true)` 可强制换票重试一次。播放地址解析始终走匿名公开 H5 SEO / Web `track_v2`，不带 Cookie / 登录凭据、不调用 App 整曲接口、不移植解密。退出登录移除保险库键、清空账号库内存缓存并恢复匿名推荐；登录后进入推荐流或点「换一批」时使用新登录态。
+
+## 汽水音乐·车机版官方账号库（可选）
+
+扫码登录后，音乐首页在现有「我的 / 收藏」右侧新增第三个 tab「汽水音乐·车机版」，专门展示与管理官方账号的收藏和歌单；不改动现有「我的 / 收藏」内容。未登录时显示登录空态与「登录汽水音乐·车机版」按钮（打开通用扫码弹窗）；登录后顶部为「收藏 / 歌单」二级切换（`PixelSegmented`）与刷新按钮，右上 `+` 在该 tab 新建官方歌单（其他 tab 仍新建本地歌单）。
+
+- 能力层 `capabilities/music_feed/sources/soda/soda_car_account.dart`：`SodaCarAccountApi` 使用与登录相同的 ticket-guard 签名头与 `common_params.user_id` 请求 `https://open.douyin.com/api/luna/v1/platform/` 下的车机开放平台账号接口：`me/playlist/`（我的歌单，含系统「我喜欢的音乐」`base_info.type == 1`）、`me/collection/mixed/`（收藏的歌单，只读）、`playlist/detail/`（歌单曲目分页，喜欢歌单 `type: 1`）、`media/collect/` 与 `media/cancel/collect/`（收藏 / 取消收藏单曲）、`playlist/append/` 与 `playlist/delete/`（加入 / 移出自建歌单）、`playlist/create/`（新建歌单，当前按 `{name}` 请求并解析 `playlist` / `playlist_info` / `playlist_id`，失败或平台不支持时抛出错误提示，不伪装成功）。登录失效错误码 `28001003 / 28001007 / 28001008 / 10007 / 28003048` 映射 `AUTH_EXPIRED`，`28035006` 映射 `UNSUPPORTED`；控制器遇到 `AUTH_EXPIRED` 时强制刷新资料换票并重试一次，仍失败提示重新扫码。
+- 曲目解析：`parseSodaCarTrack` 兼容推荐流 `entity.media.track_entity`、歌单详情 `media_entities` 与 App `track_wrapper.track` 结构，解析 `base_info` / `related_info` / `display_info` 与封面，并读取 `media_state.is_collected` 作为初始收藏状态（`SodaTrack.collected` → `MusicFeedItem.collected` → `RemoteMusicInfo.collected`）。
+- 控制器 `features/music/session/soda_account_library_controller.dart`：`SodaAccountLibraryController` 只在会话内存缓存歌单、喜欢歌曲与歌单曲目分页，不写入 `music-taste.json`；登录状态变化时自动加载或清空缓存；支持刷新、加载更多、重试、收藏乐观更新失败回滚、自建歌单移除歌曲与新建歌单。`SodaAccountLibraryScope` 在 `main.dart` 包裹全应用，`AppShell` 创建并注入音乐首页、全屏播放页、更多面板与二级歌单页。
+- 音乐首页 tab 内容：`widgets/soda_account_tab.dart` 的「收藏」列出官方「我喜欢的音乐」曲目（点击以当前列表为队列播放、下一首播放、取消收藏、加载更多、重试）；「歌单」列出「我喜欢的音乐」入口、「我创建的歌单」与只读「收藏的歌单」。点击歌单进入 `pages/soda_playlist_page.dart`（`SodaPlaylistPage`）查看 / 播放 / 加载更多；自建歌单可移除歌曲，喜欢歌单可取消收藏，收藏的歌单只读。
+- 播放页同步：`widgets/soda_account_dialogs.dart` 提供未登录时先弹扫码登录的 `ensureSodaAccountLogin` / `runWithSodaAccount`。仿汽水播放页对汽水推荐曲目（`remote.sourceId == 'soda'`）点收藏 / 喜欢时同步官方收藏（未登录先扫码，成功后更新红心并提示，失败回滚并提示），初始红心取推荐流 `media_state.is_collected`；本地曲目仍走本地口味收藏，其他远程曲目保持占位。仿汽水「更多 → 加歌单」对汽水推荐曲目打开官方歌单面板，可选择已有自建歌单或「新建歌单」后加入；本地曲目仍走本地歌单，收藏的歌单不能加入歌曲。
+- 普通播放器播放官方收藏 / 歌单曲目时，`MusicRecommendationController.resolveLibraryPlayback` 用独立音源实例走匿名公开播放解析，不写本地进度 / 最近播放 / 会话快照 / 下载历史；`AppShell` 将其设为普通会话的 `refreshRemoteTrack`。
+- 限制：账号接口与车机推荐流同属未公开文档接口，平台改版需同步解析与固定样本测试；`playlist/create` 的请求字段与账号权限尚未用真实登录账号验证，若平台拒绝会在界面显示失败提示，不会假装已创建。
 
 ## 自定义授权音源（可选）
 
@@ -200,7 +214,7 @@ Accept: application/json
 
 ## 合规边界
 
-客户端默认只请求公开匿名数据或平台允许的试听片段；用户主动扫码登录时只保存抖音开放平台车机 OAuth 登录凭据到本机保险库，并仅在官方推荐流请求中携带账号标识；不读取或保存平台解析 Cookie，不移植官方客户端签名器，不调用 VIP 整曲接口，不破解 DRM / 加密音频。自定义授权音源由用户按合法授权部署，客户端只连接配置的服务地址并播放其返回的合法地址。
+客户端默认只请求公开匿名数据或平台允许的试听片段；用户主动扫码登录时只保存抖音开放平台车机 OAuth 登录凭据到本机保险库，并仅在官方推荐流与用户主动操作的官方账号库（收藏 / 歌单读写）请求中携带账号标识；播放地址解析保持匿名；不读取或保存平台解析 Cookie，不移植官方客户端签名器，不调用 VIP 整曲接口，不破解 DRM / 加密音频。自定义授权音源由用户按合法授权部署，客户端只连接配置的服务地址并播放其返回的合法地址。
 
 ## 参考与许可边界
 
