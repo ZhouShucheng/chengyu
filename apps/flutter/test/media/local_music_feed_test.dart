@@ -234,10 +234,11 @@ void main() {
     await store.init();
     addTearDown(store.dispose);
     final engine = FakeMusicPlaybackEngine();
+    final sessionStore = MemoryMusicSessionStore();
     final session = MusicPlaybackSession(
       engine: engine,
       progressStore: MemoryMusicProgressStore(),
-      sessionStore: MemoryMusicSessionStore(),
+      sessionStore: sessionStore,
       recentStore: MemoryMusicRecentStore(),
       audioFocus: const NoopAudioFocusService(),
     );
@@ -316,5 +317,7 @@ void main() {
     ];
     expect(keys.toSet(), hasLength(session.queue.length));
     expect(localLoads, 1);
+    await session.flush();
+    expect(sessionStore.snapshot, isNull);
   });
 }

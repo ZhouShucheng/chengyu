@@ -21,6 +21,7 @@ class MusicPlayerStage extends StatefulWidget {
     required this.session,
     this.modeController,
     this.embedded = false,
+    this.active = true,
     required this.onCollapse,
     this.onOpenSearch,
     this.onOpenLibrary,
@@ -35,6 +36,9 @@ class MusicPlayerStage extends StatefulWidget {
 
   /// true 表示嵌在底部「音乐」tab 里；false 表示独立全屏路由。
   final bool embedded;
+
+  /// 嵌在音乐 tab 时是否真正可见（当前选中音乐 tab 且没有二级页面遮挡）。
+  final bool active;
   final VoidCallback onCollapse;
   final VoidCallback? onOpenSearch;
   final VoidCallback? onOpenLibrary;
@@ -163,6 +167,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                 palette: palette,
                 notice: notice,
                 embedded: widget.embedded,
+                active: widget.active,
                 onCollapse: widget.onCollapse,
                 onOpenLibrary: widget.onOpenLibrary ?? widget.onCollapse,
                 onOpenSearch: widget.onOpenSearch,

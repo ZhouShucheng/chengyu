@@ -55,6 +55,7 @@ Future<void> _pumpStage(
   required MusicPlaybackSession session,
   required MusicRecommendationController controller,
   VoidCallback? onOpenRecommendationSettings,
+  bool active = true,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -75,6 +76,7 @@ Future<void> _pumpStage(
                 session: session,
                 modeController: mode,
                 embedded: true,
+                active: active,
                 onCollapse: () {},
                 onOpenLibrary: () {},
                 onOpenLocal: () {},
@@ -772,5 +774,211 @@ void main() {
     expect(session.currentTrack?.remote?.id, 't6');
     expect(session.activeQueueLength, 10);
     expect(limits, [9, 6]);
+  });
+
+  testWidgets('旧会话快照进入仿汽水 tab 会丢弃并重新生成 9 首推荐流，播放列表不再显示上百首', (tester) async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    addTearDown(store.dispose);
+    final oldTracks = [
+      for (var i = 1; i <= 120; i += 1)
+        MusicTrack(
+          title: '旧队列$i',
+          location: DownloadLocation.file('/old/$i.m4a'),
+          source: '本地音乐',
+          filePath: '/old/$i.m4a',
+        ),
+    ];
+    final sessionStore = MemoryMusicSessionStore()
+      ..snapshot = MusicSessionSnapshot(
+        queue: oldTracks,
+        index: 80,
+        position: Duration.zero,
+        speed: 1,
+        repeatMode: MusicRepeatMode.off,
+        shuffle: false,
+      );
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: sessionStore,
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    await session.init();
+    expect(session.queue, hasLength(120));
+    expect(session.restoredFromSnapshot, isTrue);
+    expect(session.currentTrack?.title, '旧队列81');
+
+    final localItems = [
+      for (var i = 1; i <= 12; i += 1)
+        MusicFeedLocalItem(
+          id: 'local-$i',
+          title: '本地推荐$i',
+          source: '本地音乐',
+          location: DownloadLocation.file('/local/$i.mp3'),
+          filePath: '/local/$i.mp3',
+        ),
+    ];
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      localSource: LocalMusicFeedSource(
+        loadLocal: () async => localItems,
+        loadDownloaded: () async => const [],
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await _pumpStage(tester, session: session, controller: controller);
+    expect(session.restoredFromSnapshot, isFalse);
+    expect(session.isFeedQueue, isTrue);
+    expect(controller.active, isTrue);
+    expect(session.queue, hasLength(9));
+    expect(session.activeQueueLength, 9);
+    expect(
+      session.queue.every((track) => track.title.startsWith('本地推荐')),
+      isTrue,
+    );
+    await session.flush();
+    expect(sessionStore.snapshot, isNull);
+
+    // 更多面板只展示当前 9 首推荐流，旧队列不再出现。
+    await tester.tap(find.byKey(const ValueKey('soda-more')));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('soda-more-sheet'));
+    expect(
+      find.descendant(of: sheet, matching: find.text('旧队列81')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('soda-playlist-expand')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: sheet, matching: find.textContaining('本地推荐')),
+      findsNWidgets(9),
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.textContaining('旧队列')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('仿汽水 tab 不可见时不替换旧快照，可见后才重新生成 9 首推荐流', (tester) async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    addTearDown(store.dispose);
+    final oldTracks = [
+      for (var i = 1; i <= 40; i += 1)
+        MusicTrack(
+          title: '旧队列$i',
+          location: DownloadLocation.file('/old/$i.m4a'),
+          source: '本地音乐',
+          filePath: '/old/$i.m4a',
+        ),
+    ];
+    final sessionStore = MemoryMusicSessionStore()
+      ..snapshot = MusicSessionSnapshot(
+        queue: oldTracks,
+        index: 0,
+        position: Duration.zero,
+        speed: 1,
+        repeatMode: MusicRepeatMode.off,
+        shuffle: false,
+      );
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: sessionStore,
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    await session.init();
+    final localItems = [
+      for (var i = 1; i <= 12; i += 1)
+        MusicFeedLocalItem(
+          id: 'local-$i',
+          title: '本地推荐$i',
+          source: '本地音乐',
+          location: DownloadLocation.file('/local/$i.mp3'),
+          filePath: '/local/$i.mp3',
+        ),
+    ];
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      localSource: LocalMusicFeedSource(
+        loadLocal: () async => localItems,
+        loadDownloaded: () async => const [],
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await _pumpStage(
+      tester,
+      session: session,
+      controller: controller,
+      active: false,
+    );
+    expect(session.queue, hasLength(40));
+    expect(session.isFeedQueue, isFalse);
+    expect(controller.active, isFalse);
+
+    await _pumpStage(
+      tester,
+      session: session,
+      controller: controller,
+      active: true,
+    );
+    expect(session.isFeedQueue, isTrue);
+    expect(session.queue, hasLength(9));
+    expect(session.restoredFromSnapshot, isFalse);
+    await session.flush();
+    expect(sessionStore.snapshot, isNull);
+  });
+
+  testWidgets('本次 app 内手动播放的普通队列进入仿汽水 tab 保持只换皮不打断', (tester) async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    addTearDown(store.dispose);
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final manual = [
+      for (var i = 1; i <= 20; i += 1)
+        MusicTrack(
+          title: '手动$i',
+          location: DownloadLocation.file('/manual/$i.m4a'),
+          source: '本地音乐',
+          filePath: '/manual/$i.m4a',
+        ),
+    ];
+    await session.playQueue(manual, startIndex: 0);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      localSource: LocalMusicFeedSource(
+        loadLocal: () async => const [],
+        loadDownloaded: () async => const [],
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await _pumpStage(tester, session: session, controller: controller);
+    expect(session.queue, hasLength(20));
+    expect(session.currentTrack?.title, '手动1');
+    expect(session.isFeedQueue, isFalse);
+    expect(controller.active, isFalse);
   });
 }

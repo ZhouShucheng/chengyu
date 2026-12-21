@@ -1184,3 +1184,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增/扩展 `music_recommendation_test.dart`（9/6 滑动窗口、下滑历史无上限、自然播完补歌）、`local_music_feed_test.dart`（本地 9/6 循环与当前列表去重）、`local_recommendation_test.dart`（分批排除与单曲循环）、`soda_recommendation_test.dart`（倒数第三补 6 首、播放列表只显示当前及后续、下滑加回历史）；`flutter test` 共 726 个全部通过；同步更新 `music-recommendation.md`、架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档。
 
 **后果**：仿汽水推荐流改为类似商业音乐 App 的滑动窗口播放列表，当前播放列表在纯向上滑时最多 9 首，向下滑可无限回看历史；本地与在线来源共享同一套窗口交互，后续新增推荐源只需实现分批拉取 / 补歌接口。
+
+## ADR-0080 仿汽水推荐流不恢复上次会话快照，进入音乐 tab 始终重新生成 9 首
+
+**背景**：1.0.71 把仿汽水推荐流改成 9 首滑动窗口后，用户反馈播放列表仍有上百首本地歌曲。排查发现：1.0.70 本地推荐用普通队列播放并把全量本地歌曲写入 `music-session.json`；1.0.71 启动时 `MusicPlaybackSession.init()` 先恢复了这份旧快照，`SodaMusicPlayerBody._maybeAutoStart()` 又因 `session.hasTrack == true` 跳过 `startFresh()`；控制器要求 `session.isFeedQueue` 才生效，于是推荐流未启动，更多面板按普通队列展示了全部 100+ 首。用户确认：每次打开 app、点音乐 tab 时都重新生成 9 首推荐流，推荐播放列表不存上一次 app 的播放状态。
+
+**决定**：
+
+- **旧快照不进入推荐流**：`MusicPlaybackSession` 增加 `restoredFromSnapshot`（启动快照恢复时置真，新队列 / 关闭时清除）与队列操作代次 `_queueEpoch`（防止异步读取旧快照晚于新队列操作后恢复旧状态）。仿汽水推荐流继续不写会话快照，`playFeedQueue` 清空旧快照。
+- **进入 tab 重新生成**：`AppShell` 将「当前选中音乐 tab 且没有二级页面遮挡」作为 `active` 传给嵌入的 `MusicPlayerStage` / `SodaMusicPlayerBody`。仿汽水 tab 可见且推荐源已读取、已配置时，如果当前无歌或队列来自上次快照恢复，会先 `session.close()` 清空旧队列 / 取消启动恢复，再 `startFresh()` 重新生成 9 首；不再被 `session.hasTrack` 阻止。未配置完整的自定义源保持原行为（不自动请求，补全配置后等用户点按或重新进入 tab）。
+- **边界**：同一轮 app 内切去其它底部 tab 再回来且当前已经是推荐流时保留当前 9 首窗口；本次会话中手动播放的普通队列保持「只换皮不打断播放」；二级页面（本地音乐 / 全屏播放页等）遮挡时不在后台替换队列。
+- **测试与文档**：新增 widget 测试覆盖旧 120 首快照进入仿汽水 tab 被丢弃并生成 9 首本地推荐、更多面板不再显示旧队列、tab 不可见不替换、可见后才生成、本次手动普通队列保留；新增 AppShell 集成测试覆盖打开 app 后点音乐 tab 丢弃上次快照并生成 9 首、切走再回保留当前推荐流；扩展本地源不写会话快照与 `restoredFromSnapshot` 测试；`flutter test` 共 730 个全部通过；同步更新 `music-recommendation.md`、架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档。
+
+**后果**：升级后旧的本地全量队列快照不会再出现在仿汽水推荐播放列表；每次打开 app 后进入音乐 tab 都会得到新的 9 首推荐流（本地按当前口味加权随机），不再显示上百首旧队列。

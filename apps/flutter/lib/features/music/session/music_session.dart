@@ -78,6 +78,12 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   /// 仿汽水推荐流的滑动窗口队列：队列保留历史前缀，当前播放列表是当前曲及之后。
   bool _feedMode = false;
 
+  /// 当前队列是否来自上次会话快照恢复；仿汽水 tab 进入时应丢弃它并重新生成推荐流。
+  bool _restoredFromSnapshot = false;
+
+  /// 队列操作代次：防止启动时异步读取旧快照晚于新队列操作后把旧状态恢复回来。
+  int _queueEpoch = 0;
+
   /// 开启随机前的原队列与当前下标；关闭随机时恢复。
   List<MusicTrack>? _originalQueue;
   int? _originalIndex;
@@ -157,6 +163,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 当前队列是否为仿汽水推荐流的滑动窗口队列（本地 / 在线来源共用）。
   bool get isFeedQueue => _feedMode && _queue.isNotEmpty;
+
+  /// 当前队列是否由上次 app 会话快照恢复（尚未被本次新播放替换）。
+  bool get restoredFromSnapshot => _restoredFromSnapshot;
 
   MusicTrack? get currentTrack {
     if (_queue.isEmpty) return null;
@@ -287,13 +296,20 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   /// 读取上次会话快照，恢复为暂停态并停在保存的位置，不自动出声。
   Future<void> init() async {
     if (_disposed) return;
+    final epoch = _queueEpoch;
     await taste.ensureLoaded();
     if (_disposed) return;
     await _loadRecent();
     if (_disposed || _queue.isNotEmpty) return;
     final snapshot = await _store.load();
-    if (_disposed || snapshot == null || _queue.isNotEmpty) return;
+    if (_disposed ||
+        snapshot == null ||
+        _queue.isNotEmpty ||
+        _queueEpoch != epoch) {
+      return;
+    }
     _feedMode = false;
+    _restoredFromSnapshot = true;
     _queue
       ..clear()
       ..addAll(snapshot.queue);
@@ -340,6 +356,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     bool autoPlay = true,
   }) async {
     if (_disposed || tracks.isEmpty) return;
+    _queueEpoch += 1;
+    _restoredFromSnapshot = false;
     _recordSkipIfEarly();
     final source = List<MusicTrack>.of(tracks);
     final selected = startIndex.clamp(0, source.length - 1);
@@ -779,6 +797,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     if (_disposed || token != _token) return;
+    _queueEpoch += 1;
+    _restoredFromSnapshot = false;
     _queue.clear();
     _queueIds.clear();
     _feedMode = false;

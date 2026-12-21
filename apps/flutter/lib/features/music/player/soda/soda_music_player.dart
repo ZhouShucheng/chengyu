@@ -25,6 +25,7 @@ class SodaMusicPlayerBody extends StatefulWidget {
     required this.palette,
     required this.notice,
     required this.embedded,
+    this.active = true,
     required this.onCollapse,
     required this.onOpenLibrary,
     required this.onOpenSearch,
@@ -45,6 +46,9 @@ class SodaMusicPlayerBody extends StatefulWidget {
 
   /// true 表示嵌在底部「音乐」tab 里（无路由收起、显示音乐库入口）。
   final bool embedded;
+
+  /// 嵌在音乐 tab 时是否真正可见（当前选中音乐 tab 且没有二级页面遮挡）。
+  final bool active;
   final VoidCallback onCollapse;
   final VoidCallback onOpenLibrary;
   final VoidCallback? onOpenSearch;
@@ -87,15 +91,42 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
   }
 
   void _maybeAutoStart() {
-    if (!mounted || _autoStartRequested) return;
+    if (!mounted || !widget.embedded || !widget.active) return;
     final rec = widget.recommendations;
-    if (!widget.embedded || rec == null || !rec.ready || session.hasTrack) {
+    if (rec == null || !rec.ready) return;
+    if (!rec.configured) {
+      // 自定义源未配置完整时不自动加载；补全配置后也不在后台突然启动，
+      // 等用户点按「为你推荐」或重新进入音乐 tab。
+      _autoStartRequested = true;
       return;
     }
-    // 只在设置读取完成后尝试一次；未配置完整的自定义源不自动加载，
-    // 后续在设置页补全配置也不会突然打断当前播放。
+    // 已经是当前来源的推荐流时保留当前窗口；普通手动队列在本次 app 内保持
+    // 「只换皮不打断播放」，但上次 app 恢复出来的旧快照必须丢弃并重新生成。
+    if (session.isFeedQueue && rec.active) {
+      _autoStartRequested = true;
+      return;
+    }
+    final shouldStart = !session.hasTrack || session.restoredFromSnapshot;
+    if (!shouldStart) {
+      _autoStartRequested = true;
+      return;
+    }
+    if (_autoStartRequested) return;
+    if (rec.loading) {
+      _autoStartRequested = true;
+      return;
+    }
     _autoStartRequested = true;
-    if (rec.configured) unawaited(rec.startFresh());
+    unawaited(_startRecommendationFeed(rec));
+  }
+
+  Future<void> _startRecommendationFeed(
+    MusicRecommendationController rec,
+  ) async {
+    // 清空旧快照 / 普通队列并取消可能还在进行的启动恢复，再重新生成 9 首推荐流。
+    await session.close();
+    if (!mounted) return;
+    await rec.startFresh();
   }
 
   @override
@@ -108,6 +139,10 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
       _lastPage = _clampPage(session.index, _knownLength);
       _controller.dispose();
       _controller = PageController(initialPage: _lastPage);
+      _autoStartRequested = false;
+    }
+    if (widget.active && !oldWidget.active) {
+      _autoStartRequested = false;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAutoStart());
   }

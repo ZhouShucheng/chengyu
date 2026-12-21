@@ -253,6 +253,7 @@ void main() {
     await restored.init();
     final restoredController = engine2.opened['/a.m4a']!;
     expect(restored.queue.length, 2);
+    expect(restored.restoredFromSnapshot, isTrue);
     expect(restored.index, 0);
     expect(restored.speed, 1.5);
     expect(restored.repeatMode, MusicRepeatMode.all);
@@ -264,6 +265,7 @@ void main() {
 
     await restored.close();
     expect(restored.hasTrack, isFalse);
+    expect(restored.restoredFromSnapshot, isFalse);
     expect(await store.load(), isNull);
     expect(await progress.load('file:/a.m4a'), const Duration(seconds: 25));
   });

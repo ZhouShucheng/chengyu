@@ -383,12 +383,13 @@ class _AppShellState extends State<AppShell>
     );
   }
 
-  Widget _buildMusicTab() {
+  Widget _buildMusicTab({required bool active}) {
     if (_musicPlayerMode.isSoda) {
       return MusicPlayerStage(
         session: _musicSession,
         modeController: _musicPlayerMode,
         embedded: true,
+        active: active,
         onCollapse: () {},
         onOpenLibrary: _openMusicLibrary,
         onOpenSearch: _openMusicSearch,
@@ -571,14 +572,19 @@ class _AppShellState extends State<AppShell>
           return MotionReplay(
             event: MotionEvent.themeSwitch,
             trigger: themeId,
-            child: _shell(context, t, tabs),
+            child: _shell(context, t, tabs, routeCurrent: routeCurrent),
           );
         },
       ),
     );
   }
 
-  Widget _shell(BuildContext context, ThemeTokens t, List<PixelTabItem> tabs) {
+  Widget _shell(
+    BuildContext context,
+    ThemeTokens t,
+    List<PixelTabItem> tabs, {
+    required bool routeCurrent,
+  }) {
     final sodaTab = _onSodaMusicTab;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final drawerClip = effectiveOperationClip(
@@ -606,7 +612,10 @@ class _AppShellState extends State<AppShell>
             onOpenExternalModule: _handleHomeExternalModule,
           ),
           BookmarksPage(key: _bookmarksKey, store: _bookmarks, files: _files),
-          if (_showMusic) _buildMusicTab(),
+          if (_showMusic)
+            _buildMusicTab(
+              active: routeCurrent && _index == _musicTab && _onSodaMusicTab,
+            ),
           const ToolsPage(),
           SettingsPage(
             settings: _settings,

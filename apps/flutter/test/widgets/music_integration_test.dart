@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/app/app_shell.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/music_library/music_library.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/capabilities/vault/vault.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
@@ -507,6 +508,106 @@ void main() {
       tester.widget<PixelTabBar>(find.byType(PixelTabBar)).overlay,
       isFalse,
     );
+  });
+
+  testWidgets('打开 app 后点音乐 tab 丢弃上次会话快照并重新生成 9 首本地推荐流', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final oldTracks = [
+      for (var i = 1; i <= 40; i += 1)
+        MusicTrack(
+          title: '旧队列$i',
+          location: DownloadLocation.file('/old/$i.m4a'),
+          source: '本地音乐',
+          filePath: '/old/$i.m4a',
+        ),
+    ];
+    final sessionStore = MemoryMusicSessionStore()
+      ..snapshot = MusicSessionSnapshot(
+        queue: oldTracks,
+        index: 12,
+        position: Duration.zero,
+        speed: 1,
+        repeatMode: MusicRepeatMode.off,
+        shuffle: false,
+      );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: sessionStore,
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    await session.init();
+    expect(session.restoredFromSnapshot, isTrue);
+    expect(session.queue, hasLength(40));
+
+    final tasks = _newTasks();
+    final library = MusicLibraryController(
+      library: FakeMusicLibrary(
+        permission: MusicLibraryPermission.granted,
+        allItems: [
+          for (var i = 1; i <= 12; i += 1)
+            LocalMusicItem(
+              id: 'local-$i',
+              uri: 'content://media/$i',
+              title: '本地推荐$i',
+              artist: '作者$i',
+              filePath: '/local/$i.mp3',
+            ),
+        ],
+      ),
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(library.dispose);
+    final settings = MediaSettingsStore(
+      sink: _MemorySettingsSink(),
+      vault: _EmptyVault(),
+    );
+    await settings.init();
+    addTearDown(settings.dispose);
+    final mode = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(),
+      initial: MusicPlayerMode.soda,
+    );
+    addTearDown(mode.dispose);
+    await _pumpShell(
+      tester,
+      engine: engine,
+      tasks: tasks,
+      session: session,
+      mode: mode,
+      library: library,
+      settings: settings,
+    );
+
+    // 还在首页时不会后台替换恢复出来的旧队列。
+    expect(session.queue, hasLength(40));
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+    expect(session.isFeedQueue, isTrue);
+    expect(session.queue, hasLength(9));
+    expect(session.restoredFromSnapshot, isFalse);
+    expect(
+      session.queue.every((track) => track.title.startsWith('本地推荐')),
+      isTrue,
+    );
+    await session.flush();
+    expect(sessionStore.snapshot, isNull);
+
+    // 同一轮 app 内切去其它 tab 再切回音乐 tab，保留当前推荐流。
+    final firstKeys = session.queue.map((track) => track.progressKey).toList();
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('首页')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
+    await tester.pumpAndSettle();
+    expect(session.queue.map((track) => track.progressKey).toList(), firstKeys);
   });
 
   testWidgets('仿汽水音乐 tab 空态提供本地音乐与已下载入口，顶栏进音乐库与搜索', (tester) async {
