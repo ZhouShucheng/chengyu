@@ -219,7 +219,9 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     final before = session.index;
     if (session.index > 0) {
       await session.jumpTo(session.index - 1);
-    } else if (session.playMode != MusicPlayMode.sequential && length > 1) {
+    } else if (!session.isFeedQueue &&
+        session.playMode != MusicPlayMode.sequential &&
+        length > 1) {
       await session.jumpTo(length - 1);
     }
     if (!mounted) return;
@@ -236,6 +238,7 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     if (_overscroll >= threshold) {
       _overscroll = 0;
       if (session.index >= length - 1 &&
+          !session.isFeedQueue &&
           session.playMode != MusicPlayMode.sequential) {
         unawaited(_wrapNext());
       }
@@ -243,7 +246,9 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     }
     if (_overscroll <= -threshold) {
       _overscroll = 0;
-      if (session.index <= 0 && session.playMode != MusicPlayMode.sequential) {
+      if (session.index <= 0 &&
+          !session.isFeedQueue &&
+          session.playMode != MusicPlayMode.sequential) {
         unawaited(_wrapPrevious());
       }
     }

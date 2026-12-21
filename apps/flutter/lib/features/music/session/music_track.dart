@@ -95,6 +95,7 @@ class MusicTrack {
     required this.title,
     this.location = const DownloadLocation.file(''),
     this.artist,
+    this.album,
     this.source,
     this.fileName,
     this.duration,
@@ -107,6 +108,9 @@ class MusicTrack {
   final String title;
   final DownloadLocation location;
   final String? artist;
+
+  /// 专辑名；本地音乐库可读出，下载音频与部分在线歌曲可能为空。
+  final String? album;
 
   /// 来源展示名（例如「抖音」「下载音频」）；可为空。
   final String? source;
@@ -175,10 +179,24 @@ class MusicTrack {
     return platform.isEmpty ? displayArtist : '$displayArtist · $platform';
   }
 
+  /// 专辑名：在线推荐优先用平台返回的专辑，其次用本地标签。
+  String get displayAlbum {
+    final online = remote?.album?.trim() ?? '';
+    if (online.isNotEmpty) return online;
+    return album?.trim() ?? '';
+  }
+
+  /// 推荐流播放列表的第二行：`作者 · 专辑`，没有专辑时只显示作者。
+  String get artistAlbumLine {
+    final name = displayAlbum;
+    return name.isEmpty ? displayArtist : '$displayArtist · $name';
+  }
+
   MusicTrack copyWith({
     String? title,
     DownloadLocation? location,
     String? artist,
+    String? album,
     String? source,
     String? fileName,
     Duration? duration,
@@ -190,6 +208,7 @@ class MusicTrack {
     title: title ?? this.title,
     location: location ?? this.location,
     artist: artist ?? this.artist,
+    album: album ?? this.album,
     source: source ?? this.source,
     fileName: fileName ?? this.fileName,
     duration: duration ?? this.duration,
@@ -203,6 +222,7 @@ class MusicTrack {
     'title': title,
     'location': location.toJson(),
     if ((artist ?? '').isNotEmpty) 'artist': artist,
+    if ((album ?? '').isNotEmpty) 'album': album,
     if ((source ?? '').isNotEmpty) 'source': source,
     if ((fileName ?? '').isNotEmpty) 'fileName': fileName,
     if (duration != null) 'durationMs': duration!.inMilliseconds,
@@ -218,6 +238,7 @@ class MusicTrack {
     }
     final title = json['title'];
     final artist = json['artist'];
+    final album = json['album'];
     final source = json['source'];
     final fileName = json['fileName'];
     final durationMs = json['durationMs'];
@@ -228,6 +249,7 @@ class MusicTrack {
       title: title is String ? title : '',
       location: DownloadLocation.fromJson(rawLocation.cast<String, dynamic>()),
       artist: artist is String && artist.isNotEmpty ? artist : null,
+      album: album is String && album.isNotEmpty ? album : null,
       source: source is String && source.isNotEmpty ? source : null,
       fileName: fileName is String && fileName.isNotEmpty ? fileName : null,
       duration: durationMs is num && durationMs > 0

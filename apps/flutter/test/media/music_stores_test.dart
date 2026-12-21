@@ -109,10 +109,21 @@ void main() {
     );
     expect(track.displayTitle, '示例作品_音频');
     expect(track.displayArtist, '未知作者');
+    expect(track.artistAlbumLine, '未知作者');
     expect(track.progressKey, 'file:/tmp/示例作品_音频.m4a');
     final restored = MusicTrack.fromJson(track.toJson());
     expect(restored.displayTitle, '示例作品_音频');
     expect(restored.location.value, '/tmp/示例作品_音频.m4a');
     expect(restored, track);
+
+    const tagged = MusicTrack(
+      title: '有专辑',
+      location: DownloadLocation.file('/tmp/b.m4a'),
+      artist: '歌手',
+      album: '专辑',
+    );
+    expect(tagged.artistAlbumLine, '歌手 · 专辑');
+    expect(MusicTrack.fromJson(tagged.toJson()).album, '专辑');
+    expect(tagged.copyWith(artist: '新歌手').artistAlbumLine, '新歌手 · 专辑');
   });
 }

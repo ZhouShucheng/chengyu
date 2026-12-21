@@ -12,6 +12,12 @@ import 'music_player_widgets.dart';
 
 enum MusicPlayerPanelKind { queue, more, speed, info }
 
+/// 推荐流只有两态：顺序播放与单曲循环。
+MusicPlayMode _feedPlayMode(MusicPlaybackSession session) =>
+    session.repeatMode == MusicRepeatMode.one
+    ? MusicPlayMode.repeatOne
+    : MusicPlayMode.sequential;
+
 /// 底部弹出面板：播放队列、更多（经典）与仿汽水音乐的「更多」。
 class MusicPlayerPanelSheet extends StatefulWidget {
   const MusicPlayerPanelSheet({
@@ -494,7 +500,7 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
     final feed = session.isFeedQueue || session.isRecommendationQueue;
     final track = session.currentTrack;
     final localTrack = track != null && !track.isRemote ? track : null;
-    final mode = feed ? MusicPlayMode.sequential : session.playMode;
+    final mode = feed ? _feedPlayMode(session) : session.playMode;
     final modeIcon = switch (mode) {
       MusicPlayMode.sequential ||
       MusicPlayMode.repeatAll => t.icons.repeatRounded,
@@ -524,9 +530,7 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
         const ValueKey('soda-more-playmode'),
         modeIcon,
         mode.label,
-        feed
-            ? () => showPixelToast(context, '推荐流按顺序播放')
-            : session.cyclePlayMode,
+        feed ? session.cycleFeedPlayMode : session.cyclePlayMode,
       ),
       (
         const ValueKey('soda-more-timer'),
@@ -579,6 +583,7 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
     final current = index == session.index;
     final upcoming = index > session.index;
     final entryKey = session.queueEntryKeyAt(index);
+    final feedRow = session.isFeedQueue;
     final displayNumber = session.isFeedQueue
         ? index - session.activeQueueStart + 1
         : index + 1;
@@ -596,14 +601,16 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
       ),
       child: Row(
         children: [
-          SizedBox(
-            width: t.metrics.lg,
-            child: Text(
-              '$displayNumber',
-              style: t.type.caption.copyWith(color: palette.muted),
-              textAlign: TextAlign.center,
+          // 推荐流播放列表不显示序号；经典队列保留序号。
+          if (!feedRow)
+            SizedBox(
+              width: t.metrics.lg,
+              child: Text(
+                '$displayNumber',
+                style: t.type.caption.copyWith(color: palette.muted),
+                textAlign: TextAlign.center,
+              ),
             ),
-          ),
           Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -627,10 +634,14 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    SizedBox(height: t.metrics.xs / 2),
+                    if (!feedRow) SizedBox(height: t.metrics.xs / 2),
                     Text(
-                      track.secondaryLine,
-                      style: t.type.caption.copyWith(color: palette.muted),
+                      // 推荐流第二行只显示「作者 · 专辑」，不显示推荐来源；
+                      // 用紧凑的 L5 变体并去掉固定间隔，避免两行被行高撑开。
+                      feedRow ? track.artistAlbumLine : track.secondaryLine,
+                      style: feedRow
+                          ? t.type.micro.copyWith(color: palette.muted)
+                          : t.type.caption.copyWith(color: palette.muted),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -988,7 +999,7 @@ class _SodaPlaylistCardState extends State<_SodaPlaylistCard> {
         ? queue.length
         : queue.length.clamp(0, collapsedCount);
     final feed = session.isFeedQueue || session.isRecommendationQueue;
-    final mode = feed ? MusicPlayMode.sequential : session.playMode;
+    final mode = feed ? _feedPlayMode(session) : session.playMode;
     final modeIcon = switch (mode) {
       MusicPlayMode.sequential ||
       MusicPlayMode.repeatAll => t.icons.repeatRounded,
@@ -1021,7 +1032,7 @@ class _SodaPlaylistCardState extends State<_SodaPlaylistCard> {
               GestureDetector(
                 key: const ValueKey('soda-playlist-mode'),
                 behavior: HitTestBehavior.opaque,
-                onTap: feed ? null : session.cyclePlayMode,
+                onTap: feed ? session.cycleFeedPlayMode : session.cyclePlayMode,
                 child: Container(
                   padding: EdgeInsets.symmetric(
                     horizontal: t.metrics.sm,

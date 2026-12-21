@@ -346,6 +346,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     bool autoPlay = true,
   }) async {
     if (_disposed || tracks.isEmpty) return;
+    // 离开推荐流回到普通队列时回到顺序播放，避免沿用推荐流的单曲循环。
+    if (_feedMode) _repeatMode = MusicRepeatMode.off;
     _feedMode = false;
     await _startQueue(tracks, startIndex: startIndex, autoPlay: autoPlay);
   }
@@ -407,7 +409,10 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed || tracks.isEmpty) return;
     _feedMode = true;
     _shuffle = false;
-    _repeatMode = MusicRepeatMode.off;
+    // 推荐流只保留两态：默认顺序播放，用户在本次 app 内选过单曲循环就保留。
+    if (_repeatMode != MusicRepeatMode.one) {
+      _repeatMode = MusicRepeatMode.off;
+    }
     _originalQueue = null;
     _originalIndex = null;
     _cancelSaveTimer();
@@ -637,7 +642,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       await _openCandidates([_index + 1], autoPlay: true);
       return;
     }
-    if (_repeatMode != MusicRepeatMode.off && _queue.isNotEmpty) {
+    // 推荐流到末尾不回到整段历史，交给滑动窗口继续补歌。
+    if (!_feedMode && _repeatMode != MusicRepeatMode.off && _queue.isNotEmpty) {
       _recordSkipIfEarly();
       await _openCandidates([0], autoPlay: true);
     }
@@ -657,7 +663,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       await _openCandidates([_index - 1], autoPlay: true);
       return;
     }
-    if (_repeatMode != MusicRepeatMode.off && _queue.length > 1) {
+    // 推荐流第一首已是最早的历史，不再跳到整段队列末尾。
+    if (!_feedMode && _repeatMode != MusicRepeatMode.off && _queue.length > 1) {
       _recordSkipIfEarly();
       await _openCandidates([_queue.length - 1], autoPlay: true);
       return;
@@ -721,6 +728,14 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       MusicPlayMode.shuffle => MusicRepeatMode.all,
     };
     _persistNow();
+    notifyListeners();
+  }
+
+  /// 仿汽水推荐流只有两态：顺序播放 ⇄ 单曲循环。
+  void cycleFeedPlayMode() {
+    _repeatMode = _repeatMode == MusicRepeatMode.one
+        ? MusicRepeatMode.off
+        : MusicRepeatMode.one;
     notifyListeners();
   }
 
@@ -801,6 +816,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     _restoredFromSnapshot = false;
     _queue.clear();
     _queueIds.clear();
+    // 推荐流的单曲循环只属于当前推荐会话，关闭后回到顺序播放。
+    if (_feedMode) _repeatMode = MusicRepeatMode.off;
     _feedMode = false;
     _index = 0;
     _originalQueue = null;
@@ -1155,7 +1172,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     for (var i = _index + 1; i < _queue.length; i += 1) {
       candidates.add(i);
     }
-    if (_repeatMode == MusicRepeatMode.all) {
+    if (_repeatMode == MusicRepeatMode.all && !_feedMode) {
       for (var i = 0; i < _index; i += 1) {
         candidates.add(i);
       }

@@ -83,6 +83,7 @@ void main() {
       uri: 'content://media/1',
       title: '本地一',
       artist: '歌手一',
+      album: '专辑一',
       filePath: '/storage/Music/a.mp3',
     );
     final fromLocal = localFeedItemFromLocalMusic(local);
@@ -90,7 +91,9 @@ void main() {
     expect(fromLocal.location.value, 'content://media/1');
     expect(fromLocal.filePath, '/storage/Music/a.mp3');
     expect(fromLocal.source, localMusicSourceLabel);
+    expect(fromLocal.album, '专辑一');
     expect(fromLocal.coverUrl, 'embedded:content://media/1');
+    expect(localMusicTrack(local).artistAlbumLine, '歌手一 · 专辑一');
 
     const downloaded = MusicTrack(
       title: '已下载',

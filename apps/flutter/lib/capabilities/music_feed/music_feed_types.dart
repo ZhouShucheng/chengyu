@@ -125,6 +125,7 @@ class MusicFeedLocalItem {
     required this.title,
     required this.location,
     this.artist,
+    this.album,
     this.source,
     this.duration,
     this.coverUrl,
@@ -134,6 +135,7 @@ class MusicFeedLocalItem {
   final String id;
   final String title;
   final String? artist;
+  final String? album;
   final String? source;
   final Duration? duration;
   final String? coverUrl;

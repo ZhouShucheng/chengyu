@@ -827,6 +827,67 @@ void main() {
     );
   });
 
+  testWidgets('音乐播放器（仿汽水 · 推荐流播放列表）', (tester) async {
+    final store = await configuredFeedStore();
+    addTearDown(store.dispose);
+    final transport = FakeMusicFeedTransport(
+      (_) => fakeFeedJson({
+        'items': [
+          for (var i = 1; i <= 6; i += 1)
+            fakeFeedItemJson(
+              't$i',
+              title: '推荐歌曲$i',
+              artist: '示例歌手',
+              album: '示例专辑',
+            ),
+        ],
+        'nextCursor': null,
+        'hasMore': false,
+      }),
+    );
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: fakeSourceFactory(transport),
+    );
+    addTearDown(controller.dispose);
+    final mode = sodaMode();
+    await renderPage(
+      tester,
+      MusicPlayerStage(
+        session: session,
+        modeController: mode,
+        embedded: true,
+        onCollapse: () {},
+        onOpenLibrary: () {},
+        recommendations: controller,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('soda-more')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('soda-playlist-expand')),
+    );
+    await tester.tap(find.byKey(const ValueKey('soda-playlist-expand')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/soda_recommend_playlist.png'),
+    );
+  });
+
   testWidgets('在线推荐设置页', (tester) async {
     final store = MediaSettingsStore(
       sink: MemoryMediaSettingsSink(),

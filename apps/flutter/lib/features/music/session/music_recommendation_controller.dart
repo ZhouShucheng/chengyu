@@ -467,6 +467,7 @@ class MusicRecommendationController extends ChangeNotifier {
         title: item.title,
         location: item.location,
         artist: item.artist,
+        album: item.album,
         source: item.source,
         duration: item.duration,
         cover: item.coverUrl,
@@ -493,6 +494,7 @@ class MusicRecommendationController extends ChangeNotifier {
       MusicTrack(
         title: item.title,
         artist: item.artist,
+        album: item.album,
         source: item.source ?? '在线推荐',
         duration: item.duration,
         cover: item.coverUrl,

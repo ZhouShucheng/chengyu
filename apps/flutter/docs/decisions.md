@@ -1197,3 +1197,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增 widget 测试覆盖旧 120 首快照进入仿汽水 tab 被丢弃并生成 9 首本地推荐、更多面板不再显示旧队列、tab 不可见不替换、可见后才生成、本次手动普通队列保留；新增 AppShell 集成测试覆盖打开 app 后点音乐 tab 丢弃上次快照并生成 9 首、切走再回保留当前推荐流；扩展本地源不写会话快照与 `restoredFromSnapshot` 测试；`flutter test` 共 730 个全部通过；同步更新 `music-recommendation.md`、架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档。
 
 **后果**：升级后旧的本地全量队列快照不会再出现在仿汽水推荐播放列表；每次打开 app 后进入音乐 tab 都会得到新的 9 首推荐流（本地按当前口味加权随机），不再显示上百首旧队列。
+
+## ADR-0081 推荐流播放列表去掉序号与来源，第二行改为「作者 · 专辑」，模式只留顺序 / 单曲循环
+
+**背景**：仿汽水推荐流的更多面板里，播放列表沿用经典队列的行样式：行首有序号，第二行取 `MusicTrack.secondaryLine`（`作者 · 来源`），所以本地曲目会显示「Birdy · 本地音乐」；标题用 L4（行高 1.5）、副标题用 L5（行高 1.6），主题放大字号后两行之间的空白明显偏大。推荐流还把播放模式写死为「顺序播放」且不可点，用户无法切到单曲循环。
+
+**决定**：
+
+- **推荐流行去掉序号**：`_queueRow` 在 `session.isFeedQueue` 为真时不再渲染序号列，经典队列面板仍保留序号。
+- **第二行只显示作者与专辑**：`MusicTrack` 增加可选 `album`；本地音乐扫描的 `LocalMusicItem.album` 经 `MusicFeedLocalItem.album` 带到推荐流，在线歌曲继续用平台专辑（`displayAlbum` 优先 `remote.album`）。推荐流第二行改为 `artistAlbumLine`（`作者 · 专辑`，无专辑只显示作者），不显示「本地音乐 / 抖音 / 下载音频」等来源；紧凑样式用 L5 的 `micro` 变体并去掉两行间的固定间隔，行高约 57 → 46。
+- **模式只留两态**：推荐流新增 `cycleFeedPlayMode()`，只在「顺序播放」（`MusicRepeatMode.off`）与「单曲循环」（`one`）之间切换；播放列表胶囊与更多面板圆形按钮都改为可点，经典模式仍是四态。`playFeedQueue` 保留本次 app 内已选的单曲循环，否则回到顺序播放；推荐流不写会话快照，下次打开 app 回到默认。
+- **边界保护**：推荐流在单曲循环下上下滑到头、PageView 回弹、`skipNext` / `skipPrevious` 与播完回绕都不再跳到整段会话历史（避免列表重新出现上百首）；顺序播放到末尾仍交给滑动窗口继续补歌。
+- **测试与文档**：新增推荐流播放列表 golden（`soda_recommend_playlist.png`），扩展 `soda_recommendation_test`（无序号、作者 · 专辑、不显示来源、两态切换）、`music_session_test`（单曲循环重播、上下首不跳历史、重新生成保留模式）、`music_stores_test` / `local_music_feed_test`（专辑字段与第二行），`flutter test` 共 732 个全部通过；同步更新 `music-recommendation.md`、架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档。
+
+**后果**：推荐流播放列表不再出现序号和推荐来源，第二行只保留作者与专辑，行距明显收紧；播放模式可以在顺序播放与单曲循环之间切换，且不会因为切歌把历史队列重新拉回当前列表。

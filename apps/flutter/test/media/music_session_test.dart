@@ -133,6 +133,49 @@ void main() {
     expect(session.playing, isTrue);
   });
 
+  test('推荐流只有顺序播放与单曲循环两态，单曲循环重播且不跳整段历史', () async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    addTearDown(session.dispose);
+    final tracks = [for (var i = 1; i <= 4; i += 1) _track('R$i', '/r$i.m4a')];
+    await session.playFeedQueue(tracks);
+    expect(session.isFeedQueue, isTrue);
+    expect(session.playMode, MusicPlayMode.sequential);
+
+    // 顺序播放 ⇄ 单曲循环。
+    session.cycleFeedPlayMode();
+    expect(session.playMode, MusicPlayMode.repeatOne);
+    final first = engine.opened['/r1.m4a']!;
+    first.complete();
+    await _settle();
+    expect(session.index, 0);
+    expect(first.playCalls, 2);
+    expect(first.seeks.last, Duration.zero);
+
+    // 单曲循环下第一首按上一首不会跳到整段历史末尾。
+    first.setPosition(const Duration(seconds: 5));
+    await session.skipPrevious();
+    expect(session.index, 0);
+    expect(first.seeks.last, Duration.zero);
+
+    // 顺序播放到末尾按下一首也不会绕到最早的历史曲目。
+    session.cycleFeedPlayMode();
+    expect(session.playMode, MusicPlayMode.sequential);
+    await session.jumpTo(3);
+    await session.skipNext();
+    expect(session.index, 3);
+
+    // 同一次 app 内重新生成推荐流保留已选的单曲循环。
+    session.cycleFeedPlayMode();
+    await session.playFeedQueue(tracks);
+    expect(session.playMode, MusicPlayMode.repeatOne);
+
+    // 离开推荐流回到普通队列后回到顺序播放。
+    await session.playQueue([_track('A', '/a.m4a')]);
+    expect(session.isFeedQueue, isFalse);
+    expect(session.playMode, MusicPlayMode.sequential);
+  });
+
   test('随机播放保留当前曲，关闭后恢复原队列顺序', () async {
     final engine = FakeMusicPlaybackEngine();
     final session = _session(engine, random: Random(7));

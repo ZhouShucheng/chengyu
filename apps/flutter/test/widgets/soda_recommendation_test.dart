@@ -183,15 +183,29 @@ void main() {
       isTrue,
     );
 
-    // 推荐流固定顺序播放，更多面板里的模式按钮不改变队列顺序。
+    // 推荐流播放列表：无序号、第二行为「作者 · 专辑」，模式只有两态。
     await tester.tap(find.byKey(const ValueKey('soda-more')));
     await tester.pumpAndSettle();
+    // 播放列表行不再显示序号与来源，第二行为「作者 · 专辑」。
+    expect(find.text('歌手5 · 专辑5'), findsOneWidget);
+    expect(find.textContaining('在线推荐'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('music-queue-remote:soda:t5')),
+        matching: find.text('1'),
+      ),
+      findsNothing,
+    );
     expect(find.text('顺序播放'), findsNWidgets(2));
+    // 推荐流只有顺序播放 / 单曲循环两态，圆形按钮与胶囊都可切换。
     await tester.tap(find.byKey(const ValueKey('soda-more-playmode')));
     await tester.pump();
-    expect(find.text('推荐流按顺序播放'), findsOneWidget);
+    expect(session.playMode, MusicPlayMode.repeatOne);
+    expect(find.text('单曲循环'), findsNWidgets(2));
+    await tester.tap(find.byKey(const ValueKey('soda-playlist-mode')));
+    await tester.pump();
     expect(session.playMode, MusicPlayMode.sequential);
-    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('顺序播放'), findsNWidgets(2));
     await tester.pumpAndSettle();
 
     // 曲目信息弹窗显示在线曲目的专辑 / 平台 / 时长，不显示本地文件名。
