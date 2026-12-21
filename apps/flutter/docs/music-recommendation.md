@@ -57,7 +57,7 @@ lib/capabilities/music_feed/
 - 推荐歌单：`POST https://api.qishui.com/luna/pc/discover/mix`（`block_type=discover_playlist_mix`，`sub_channel_id=0`）取发现页歌单，再用 `GET /luna/pc/playlist/detail` 取前两个歌单的歌曲；
 - 缓存：服务端无部署，客户端内存缓存候选池 10 分钟；热歌与歌单歌曲去重混合，每批从头拉取时按上一批长度轮转，实现「换一批推荐」；
 - 推荐列表：只返回标题 / 作者 / 专辑 / 封面 / 时长 / 来源，不预取播放地址；`excludeIds` 与 `recentTrackIds` 会过滤掉已拿过和正在播放的歌；
-- 播放地址解析：优先 `GET https://beta-luna.douyin.com/luna/h5/seo_track`，失败时回退公开 Web `GET https://api.qishui.com/luna/pc/track_v2`（`device_platform=web`），再请求返回的 `url_player_info` 获取 `PlayInfoList`，选择无需 `PlayAuth` 的最佳候选；音频由 `just_audio` 直接播放返回的 CDN 地址并附带桌面 UA，不下载、不中转；
+- 播放地址解析：优先 `GET https://beta-luna.douyin.com/luna/h5/seo_track`，失败时回退公开 Web `GET https://api.qishui.com/luna/pc/track_v2`（`device_platform=web`），再请求返回的 `url_player_info` 获取 `PlayInfoList`，选择无需 `PlayAuth` 的最佳候选；音频由 `just_audio` 直接播放返回的 CDN 地址并附带桌面 UA，不下载、不中转。在线音频播放器关闭 `useProxyForRequestHeaders`（默认会启动 `http://127.0.0.1` 明文代理，被 Android 9+ 明文策略拦截），请求头由 ExoPlayer / AVPlayer 原生直接发送；
 - 试听标记：公开接口只返回会员歌曲的试听片段时，`resolvePlayback` 返回 `preview: true`，曲目来源标签与信息弹窗显示「试听」；
 - 拒绝解密：候选流带非空 `PlayAuth` 时直接返回错误「该歌曲需要会员，暂不支持播放完整版本」，不做任何解密；若候选列表同时有需要解密的流和无需解密的公开流，只选择无需解密的流；
 - 失败降级：热歌或推荐歌单其中一条失败时使用另一条；全部失败时返回「汽水音乐暂时不可用，请稍后重试」并可继续重试，不会伪造歌曲。

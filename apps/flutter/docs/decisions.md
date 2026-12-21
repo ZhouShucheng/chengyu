@@ -1124,3 +1124,11 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增 `test/fixtures/music_feed/soda/` 固定 JSON 样本与 `soda_source_test.dart`、自定义源延迟取流 / preview 测试、设置来源持久化与迁移测试、设置页与仿汽水默认汽水源 widget 测试；更新 Golden（在线推荐设置页与 tab 顶栏入口，共 49 张）；同步更新 `music-recommendation.md`、契约 schema、架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；`flutter test` 共 706 个全部通过。
 
 **后果**：装上 APK 后无需任何服务器即可在仿汽水音乐 tab 上下滑汽水热歌与推荐歌单歌曲；免费歌曲播放公开完整流，会员歌曲只播放公开试听片段；客户端不承担 Cookie / 签名 / 解密风险。平台公开接口若改版或限流，会降级为可重试错误并保留本地入口；音源目录结构让后续 QQ / 网易云接入保持隔离。
+
+## ADR-0075 在线音频关闭本机明文代理，直接由平台播放器发送请求头
+
+**背景**：1.0.66 的汽水推荐流可以正常加载列表，但所有歌曲播放都提示「播放失败，请稍后重试」。排查发现播放地址本身有效（CDN 返回 `HTTP 206`、`audio/mp4`，`ffprobe` 识别为 AAC 44.1kHz 立体声），问题在 `just_audio`：`AudioSource.uri` 带 `headers` 时默认开启 `useProxyForRequestHeaders`，把地址改写成 `http://127.0.0.1:<port>/...` 的本机 HTTP 代理；应用 `minSdk = 29` 且 release 清单未允许明文流量，Android 直接拦截该代理请求，ExoPlayer 尚未连接 CDN 就失败。
+
+**决定**：`IoPlaybackEngine.openRemoteAudio` 创建 `AudioPlayer(useProxyForRequestHeaders: false)`，由 Android ExoPlayer / iOS AVPlayer 原生直接发送请求头，不启用全局明文流量，也不改动本地音频播放路径；汽水播放地址继续携带桌面 UA，同时兼容自定义音源的请求头。
+
+**后果**：在线音频不再依赖本机 HTTP 代理，修复 release 包全部远程歌曲无法播放的问题；以后新增需要请求头的在线音源直接复用该能力，不引入明文网络配置。

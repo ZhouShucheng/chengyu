@@ -76,7 +76,10 @@ class IoPlaybackEngine implements PlaybackEngine, RemoteAudioPlaybackEngine {
   Future<MediaPlaybackController> openRemoteAudio(
     RemoteAudioSource source,
   ) async {
-    final player = AudioPlayer();
+    // 直接交给 ExoPlayer / AVPlayer 发送请求头。默认的
+    // useProxyForRequestHeaders=true 会改写为 http://127.0.0.1 本机明文代理，
+    // Android 9+ 默认拦截明文流量，导致所有带请求头的在线音频都打不开。
+    final player = AudioPlayer(useProxyForRequestHeaders: false);
     try {
       await player.setAudioSource(
         AudioSource.uri(
