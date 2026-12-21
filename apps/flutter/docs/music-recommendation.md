@@ -34,6 +34,7 @@ lib/capabilities/music_feed/
       soda_identity.dart
       soda_car_protocol.dart
       soda_car_api.dart
+      soda_lyrics.dart          # KRC / LRC 歌词解析
     custom/
       custom_contract_source.dart
     qq/                           # 以后新增
@@ -51,8 +52,9 @@ lib/capabilities/music_feed/
 
 - `fetchRecommendations(MusicFeedQuery)`：按游标分页获取推荐歌曲元数据；
 - `resolvePlayback(trackId)`：播放时解析 / 刷新播放地址，可标记 `preview`；
-- `info`：音源 id、名称、说明、是否需要配置；
-- `close()`：释放网络资源。
+- `info`：音源 id、名称、说明、是否需要配置、是否支持歌词；
+- `close()`：释放网络资源；
+- 可选 `MusicFeedLyricsSource.fetchLyrics(trackId)`：平台公开歌词；平台没有歌词时返回 null。
 
 推荐流按音源 id 记录歌曲（`RemoteMusicInfo.sourceId`），进度 key 为 `remote:<sourceId>:<id>`；`MusicFeedPool` 统一提供候选池缓存、轮转「换一批」、游标分页和 `excludeIds` / `recentTrackIds` 过滤，新平台只需把歌曲放进候选池。
 
@@ -83,6 +85,7 @@ lib/capabilities/music_feed/
 - 缓存：服务端无部署，客户端内存缓存候选池 10 分钟；同一批内分页与「换一批」由 `MusicFeedPool` 的本地轮转游标完成；
 - 推荐列表：只返回标题 / 作者 / 专辑 / 封面 / 时长 / 来源，不预取播放地址；`excludeIds` 与 `recentTrackIds` 会过滤掉已拿过和正在播放的歌；
 - 播放地址解析：保持匿名公开接口，优先 `GET https://beta-luna.douyin.com/luna/h5/seo_track`，失败时回退公开 Web `GET https://api.qishui.com/luna/pc/track_v2`（`device_platform=web`），再请求返回的 `url_player_info` 获取 `PlayInfoList`，选择无需 `PlayAuth` 的最佳候选；不携带 Cookie 或登录凭据、不调用 App 整曲接口、不移植解密；音频由 `just_audio` 直接播放返回的 CDN 地址并附带桌面 UA，不下载、不中转。在线音频播放器关闭 `useProxyForRequestHeaders`（默认会启动 `http://127.0.0.1` 明文代理，被 Android 9+ 明文策略拦截），请求头由 ExoPlayer / AVPlayer 原生直接发送；
+- 歌词：复用同一匿名 `seo_track` 响应里的 `lyric.content`（KRC 逐字格式，兼容 `seo_track.lyric` 与普通 LRC 行），`soda_lyrics.dart` 解析为行级时间轴（起始时间 / 时长 / 去掉 `<...>` 逐字标签后的正文）；同一音源实例内缓存 `seo_track` 结果，让播放解析与歌词读取共享一次请求；没有正文返回 null，不携带 Cookie / 登录 / 签名，不请求新域名；第一版不做逐字动画、翻译、导出或第三方歌词源；
 - 试听标记：公开接口只返回会员歌曲的试听片段时，`resolvePlayback` 返回 `preview: true`，曲目来源标签与信息弹窗显示「试听」；
 - 拒绝解密：候选流带非空 `PlayAuth` 时直接返回错误「该歌曲需要会员，暂不支持播放完整版本」，不做任何解密；若候选列表同时有需要解密的流和无需解密的公开流，只选择无需解密的流；
 - 失败降级：车机推荐流失败时回退发现页；电台、歌单或热歌其中一条失败时使用仍可用的内容；全部失败时返回「汽水音乐暂时不可用，请稍后重试」并可继续重试，不会伪造歌曲。
@@ -181,6 +184,7 @@ Accept: application/json
 
 - 仿汽水音乐「音乐」tab 顶部右侧不再放推荐按钮；顶部居中显示「推荐源」文字按钮，下一行显示当前来源名称（`本地` / `汽水音乐` / `自定义授权音源`），两行文字与旁边图标按钮同色（`palette.foreground`），不随封面取色强调色变化；点击弹出底部选择面板，选择后立即持久化并加载新来源；重复选择当前在线来源即换一批；
 - 仿汽水音乐「更多」面板圆形操作行第一位提供「推荐源」按钮（图标 + 文案），点击弹出同一选择面板；选中后关闭更多面板并切换来源，取消则回到更多面板；
+- 仿汽水播放页歌词：仅汽水在线曲目在封面下方显示当前歌词行（加载中「歌词加载中…」/ 无歌词「暂无歌词」/ 失败「歌词加载失败，点按重试」），当前行随播放位置推进；点按歌词行在 `MusicPlayerStage` 的 Overlay 宿主打开全屏歌词面板（标题 + 歌名 / 歌手、可滚动歌词列表、当前行高亮与自动居中、点按行跳到行起始时间、试听曲目超过可播放时长的行不跳转、关闭按钮与系统返回先关闭）；歌词面板覆盖底部 tab 栏并沿用仿汽水封面氛围色；本地 / 自定义曲目和经典模式不显示歌词区；
 - 启动时等 `MusicPlaybackSession` 读取旧快照和 `MediaSettingsStore` 读取完成后，进入仿汽水音乐 tab 时按保存的 `musicFeedSource` **始终重新生成 9 首推荐流**；首次安装默认 `local`；已有保存的 `soda` / `custom` 继续沿用，旧版自定义配置仍自动迁移为 `custom`；推荐流不保存 / 恢复队列与当前曲；推荐流播放器是独立会话（与普通播放器共享口味 / 最近播放 / 逐曲进度，但队列、播放状态与会话快照独立），同一次 app 内暂停后保留当前曲、位置与当前窗口；同一轮 app 内切去其它底部 tab 再回来且推荐流仍生效时保留当前 9 首窗口；进入 tab 时如果普通播放器（歌单 / 本地 / 已下载等）有歌，推荐流只加载暂停态、不抢播放；普通播放器开始播放时推荐流暂停并记住状态，推荐流开始播放时普通播放器关闭清空且迷你条消失；
 - 在线来源进入 tab 且当前无歌时自动加载；自定义源未配置完整时保留本地空态与配置入口；在线空态保留「为你推荐」按钮；
 - 仿汽水模式下迷你播放条只属于普通播放器：普通播放器有歌时在全屏播放页以外显示（含仿汽水 tab 底部 tab 栏上方），点迷你条回到它的全屏播放页；推荐流播放时普通播放器为空，任何 tab / 二级页都不显示迷你条；

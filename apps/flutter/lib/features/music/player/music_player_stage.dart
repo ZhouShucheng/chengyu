@@ -11,6 +11,7 @@ import 'shared/music_player_panel.dart';
 import 'shared/music_player_source_picker.dart';
 import 'shared/music_player_style.dart';
 import 'shared/music_player_widgets.dart';
+import 'soda/soda_lyrics_widgets.dart';
 import 'soda/soda_music_player.dart';
 
 /// 两种听歌模式共用的舞台：按当前模式渲染经典 / 仿汽水主体，
@@ -60,6 +61,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
 
   final OverlayPortalController _modal = OverlayPortalController();
   MusicPlayerPanelKind? _panel;
+  bool _lyricsOpen = false;
   LocalHistoryEntry? _modalHistory;
   bool _disposing = false;
   String? _localNotice;
@@ -69,6 +71,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
   @override
   void dispose() {
     _disposing = true;
+    _lyricsOpen = false;
     _removeModalHistory();
     _localNoticeTimer?.cancel();
     _fallbackMode?.dispose();
@@ -82,9 +85,14 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
     return _fallbackMode ??= MusicPlayerModeController();
   }
 
+  bool get _overlayOpen => _panel != null || _lyricsOpen;
+
   void _openPanel(MusicPlayerPanelKind panel) {
-    final wasOpen = _panel != null;
-    setState(() => _panel = panel);
+    final wasOpen = _overlayOpen;
+    setState(() {
+      _panel = panel;
+      _lyricsOpen = false;
+    });
     if (!wasOpen) {
       if (!_modal.isShowing) _modal.show();
       _addModalHistory();
@@ -93,12 +101,46 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
 
   void _closePanel() {
     if (_panel == null) {
-      _removeModalHistory();
+      if (_lyricsOpen) {
+        _closeLyrics();
+      } else {
+        _removeModalHistory();
+      }
       return;
     }
     if (!_disposing && mounted) setState(() => _panel = null);
     if (_modal.isShowing) _modal.hide();
     _removeModalHistory();
+  }
+
+  void _openLyrics() {
+    final wasOpen = _overlayOpen;
+    setState(() {
+      _panel = null;
+      _lyricsOpen = true;
+    });
+    if (!wasOpen) {
+      if (!_modal.isShowing) _modal.show();
+      _addModalHistory();
+    }
+  }
+
+  void _closeLyrics() {
+    if (!_lyricsOpen) {
+      _removeModalHistory();
+      return;
+    }
+    if (!_disposing && mounted) setState(() => _lyricsOpen = false);
+    if (_modal.isShowing) _modal.hide();
+    _removeModalHistory();
+  }
+
+  void _closeActiveOverlay() {
+    if (_lyricsOpen) {
+      _closeLyrics();
+    } else {
+      _closePanel();
+    }
   }
 
   /// 仿汽水音乐 tab 内没有独立路由可拦截返回，用局部历史记录让系统返回先关面板。
@@ -110,7 +152,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
       onRemove: () {
         _modalHistory = null;
         if (_disposing || !mounted) return;
-        _closePanel();
+        _closeActiveOverlay();
       },
     );
     route.addLocalHistoryEntry(entry);
@@ -181,6 +223,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                 recommendations: widget.recommendations,
                 onOpenRecommendationSettings:
                     widget.onOpenRecommendationSettings,
+                onOpenLyrics: _openLyrics,
                 onOpenMore: () => _openPanel(MusicPlayerPanelKind.more),
                 onShowPlaceholder: _showPlaceholderNotice,
                 onToggleMode: () => unawaited(modeController.toggle()),
@@ -206,6 +249,20 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
               controller: _modal,
               child: const SizedBox.shrink(),
               overlayChildBuilder: (context) {
+                if (_lyricsOpen) {
+                  if (!soda || track == null) {
+                    return const SizedBox.shrink();
+                  }
+                  final lyricsState = widget.recommendations?.lyricsFor(track);
+                  return SodaLyricsOverlay(
+                    key: const ValueKey('soda-lyrics-overlay'),
+                    session: session,
+                    track: track,
+                    palette: palette,
+                    lyrics: lyricsState?.lyrics,
+                    onClose: _closeLyrics,
+                  );
+                }
                 final panel = _panel;
                 if (panel == null) return const SizedBox.shrink();
                 return MusicPlayerPanelSheet(
@@ -226,10 +283,10 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
         );
         if (widget.embedded) return content;
         return PopScope<Object?>(
-          canPop: _panel == null,
+          canPop: !_overlayOpen,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
-            if (_panel != null) _closePanel();
+            if (_overlayOpen) _closeActiveOverlay();
           },
           child: content,
         );

@@ -1,5 +1,6 @@
 import '../../music_feed_types.dart';
 import 'soda_endpoints.dart';
+import 'soda_lyrics.dart';
 
 class SodaTrack {
   const SodaTrack({
@@ -30,10 +31,15 @@ class SodaTrack {
 }
 
 class SodaTrackPayload {
-  const SodaTrackPayload({required this.track, required this.urlPlayerInfo});
+  const SodaTrackPayload({
+    required this.track,
+    required this.urlPlayerInfo,
+    this.lyrics,
+  });
 
   final SodaTrack? track;
   final String? urlPlayerInfo;
+  final MusicFeedLyrics? lyrics;
 }
 
 /// 发现页里的一个电台或歌单资源。
@@ -275,7 +281,11 @@ SodaTrackPayload parseSodaTrackPayload(Map<String, dynamic> json) {
   final track = _parseTrack(trackMap);
   final player = _map(json['track_player']);
   final urlPlayerInfo = _string(player?['url_player_info']);
-  return SodaTrackPayload(track: track, urlPlayerInfo: urlPlayerInfo);
+  return SodaTrackPayload(
+    track: track,
+    urlPlayerInfo: urlPlayerInfo,
+    lyrics: parseSodaLyrics(json),
+  );
 }
 
 List<SodaPlaybackCandidate> parseSodaPlayerInfo(Map<String, dynamic> json) {

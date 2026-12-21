@@ -338,6 +338,89 @@ void main() {
     expect(transport.requests[1].headers['User-Agent'], isNotEmpty);
   });
 
+  test('汽水歌词复用 seo_track 匿名请求，与播放解析共享一次请求，无歌词返回 null', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/h5/seo_track')) {
+        final id = uri.queryParameters['track_id'];
+        return _fixtureResponse(
+          id == '1001' ? 'seo_track_lyrics.json' : 'seo_track_full.json',
+        );
+      }
+      if (request.url == 'https://player.example.com/info/1001') {
+        return _fixtureResponse('player_info_full.json');
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = SodaMusicFeedSource(transport: transport);
+    final lyrics = await source.fetchLyrics('1001');
+    expect(lyrics, isNotNull);
+    expect(lyrics!.lines.map((line) => line.text), [
+      '第一句歌词',
+      '第二句歌词',
+      '第三句歌词',
+      '第四句歌词',
+    ]);
+    expect(transport.requests, hasLength(1));
+    final seoRequest = transport.requests.single;
+    expect(seoRequest.method, 'GET');
+    expect(seoRequest.url, contains('/luna/h5/seo_track'));
+    expect(seoRequest.url, contains('device_platform=web'));
+    for (final key in seoRequest.headers.keys) {
+      expect(key.toLowerCase(), isNot('cookie'));
+      expect(key.toLowerCase(), isNot('authorization'));
+    }
+
+    // 播放解析复用已缓存的 seo_track，只再请求播放信息。
+    final playback = await source.resolvePlayback('1001');
+    expect(playback.streamUrl, 'https://cdn.example.com/full/1001.m4a');
+    expect(transport.requests, hasLength(2));
+    expect(
+      transport.requests
+          .where((request) => request.url.contains('/h5/seo_track'))
+          .length,
+      1,
+    );
+
+    final none = await source.fetchLyrics('1003');
+    expect(none, isNull);
+
+    final playbackFirstTransport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/h5/seo_track')) {
+        return _fixtureResponse('seo_track_lyrics.json');
+      }
+      if (request.url == 'https://player.example.com/info/1001') {
+        return _fixtureResponse('player_info_full.json');
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final playbackFirst = SodaMusicFeedSource(
+      transport: playbackFirstTransport,
+    );
+    await playbackFirst.resolvePlayback('1001');
+    final cached = await playbackFirst.fetchLyrics('1001');
+    expect(cached?.lines.first.text, '第一句歌词');
+    expect(
+      playbackFirstTransport.requests
+          .where((request) => request.url.contains('/h5/seo_track'))
+          .length,
+      1,
+    );
+  });
+
+  test('汽水歌词接口失败向上抛出异常，不返回伪造歌词', () async {
+    final source = SodaMusicFeedSource(
+      transport: FakeMusicFeedTransport(
+        (_) => const MusicFeedHttpResponse(status: 503, body: '{}'),
+      ),
+    );
+    await expectLater(
+      source.fetchLyrics('1001'),
+      throwsA(isA<MusicFeedException>()),
+    );
+  });
+
   test('推荐池部分上游失败时降级使用仍可用的热歌或推荐歌单', () async {
     final discoverFail = FakeMusicFeedTransport((request) {
       final uri = Uri.parse(request.url);

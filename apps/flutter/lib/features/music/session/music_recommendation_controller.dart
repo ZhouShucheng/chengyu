@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../../capabilities/music_feed/music_feed.dart';
 import '../../platform_login/platform_login_controller.dart';
 import '../../settings/media_settings.dart';
+import 'music_lyrics.dart';
 import 'music_session.dart';
 import 'music_track.dart';
 
@@ -73,6 +74,10 @@ class MusicRecommendationController extends ChangeNotifier {
   bool _settingsWasReady = false;
   bool _switchingSource = false;
 
+  /// 当前会话内按音源 + 曲目 id 缓存的歌词状态（仅内存，不落盘）。
+  final Map<String, MusicLyricsState> _lyrics = {};
+  int _lyricsGeneration = 0;
+
   MusicRecommendationStatus get status => _status;
 
   bool get loading => _status == MusicRecommendationStatus.loading;
@@ -111,6 +116,80 @@ class MusicRecommendationController extends ChangeNotifier {
   MusicFeedSourceInfo get currentSourceInfo =>
       MusicFeedRegistry.descriptor(settings.settings.musicFeedSource);
 
+  /// 该曲目所属音源是否支持公开歌词。
+  bool supportsLyricsFor(MusicTrack? track) {
+    final remote = track?.remote;
+    if (remote == null) return false;
+    return MusicFeedRegistry.descriptor(remote.sourceId).supportsLyrics;
+  }
+
+  /// 当前会话内该曲目的歌词状态；未开始加载时为 idle。
+  MusicLyricsState lyricsFor(MusicTrack? track) {
+    final remote = track?.remote;
+    if (remote == null) return const MusicLyricsState.idle();
+    return _lyrics[_lyricsKey(remote)] ?? const MusicLyricsState.idle();
+  }
+
+  String _lyricsKey(RemoteMusicInfo remote) =>
+      '${remote.sourceId}:${remote.id}';
+
+  void _clearLyrics() {
+    _lyricsGeneration += 1;
+    _lyrics.clear();
+  }
+
+  Future<void> _maybeLoadLyrics() async {
+    if (_disposed) return;
+    final track = session.currentTrack;
+    final remote = track?.remote;
+    if (track == null || remote == null) return;
+    if (!supportsLyricsFor(track)) return;
+    final key = _lyricsKey(remote);
+    if (_lyrics.containsKey(key)) return;
+    final generation = _lyricsGeneration;
+    var source = _activeSource;
+    if (source == null) {
+      final descriptor = MusicFeedRegistry.descriptor(remote.sourceId);
+      source = _createSource(descriptor, settings.settings);
+      _activeSource = source;
+    } else if (source.info.id != remote.sourceId) {
+      return;
+    }
+    if (source is! MusicFeedLyricsSource) {
+      _lyrics[key] = const MusicLyricsState.empty();
+      notifyListeners();
+      return;
+    }
+    final lyricsSource = source as MusicFeedLyricsSource;
+    _lyrics[key] = const MusicLyricsState.loading();
+    notifyListeners();
+    try {
+      final lyrics = await lyricsSource.fetchLyrics(remote.id);
+      if (_disposed || generation != _lyricsGeneration) return;
+      _lyrics[key] = lyrics == null || lyrics.lines.isEmpty
+          ? const MusicLyricsState.empty()
+          : MusicLyricsState.ready(lyrics);
+    } on MusicFeedException catch (failure) {
+      if (_disposed || generation != _lyricsGeneration) return;
+      _lyrics[key] = MusicLyricsState.error(failure.message);
+    } catch (_) {
+      if (_disposed || generation != _lyricsGeneration) return;
+      _lyrics[key] = const MusicLyricsState.error('歌词加载失败，请稍后重试');
+    } finally {
+      if (!_disposed && generation == _lyricsGeneration) notifyListeners();
+    }
+  }
+
+  /// 重新加载当前曲目的歌词（例如网络失败后点按重试）。
+  Future<void> retryLyrics(MusicTrack track) async {
+    if (_disposed) return;
+    final remote = track.remote;
+    if (remote == null || !supportsLyricsFor(track)) return;
+    _lyrics.remove(_lyricsKey(remote));
+    notifyListeners();
+    await _maybeLoadLyrics();
+  }
+
   void _onPlatformLoginChanged() {
     if (_disposed) return;
     notifyListeners();
@@ -132,6 +211,7 @@ class MusicRecommendationController extends ChangeNotifier {
   void _onSessionChanged() {
     if (_disposed) return;
     _maybePrefetch();
+    unawaited(_maybeLoadLyrics());
   }
 
   MusicFeedSource _createSource(
@@ -255,6 +335,7 @@ class MusicRecommendationController extends ChangeNotifier {
     _status = MusicRecommendationStatus.ready;
     _error = null;
     _moreError = null;
+    _clearLyrics();
     notifyListeners();
     _preparingGeneration = generation;
     try {
@@ -321,6 +402,7 @@ class MusicRecommendationController extends ChangeNotifier {
       _hasMore = false;
       _cursor = null;
       notifyListeners();
+      _clearLyrics();
       if (session.hasTrack &&
           (session.isFeedQueue || session.isRecommendationQueue)) {
         await session.close();
@@ -332,6 +414,7 @@ class MusicRecommendationController extends ChangeNotifier {
     _moreError = null;
     _hasMore = false;
     _cursor = null;
+    _clearLyrics();
     notifyListeners();
     _preparingGeneration = generation;
     try {
@@ -589,6 +672,7 @@ class MusicRecommendationController extends ChangeNotifier {
     }
     final source = _activeSource;
     _activeSource = null;
+    _clearLyrics();
     if (source != null) unawaited(source.close());
     super.dispose();
   }

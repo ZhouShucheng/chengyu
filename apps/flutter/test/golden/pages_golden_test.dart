@@ -30,6 +30,7 @@ import 'package:chengyu_app/features/media/parse_session.dart';
 import 'package:chengyu_app/features/media/task.dart';
 import 'package:chengyu_app/features/media/tasks_page.dart';
 import 'package:chengyu_app/capabilities/music_library/music_library.dart';
+import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
 import 'package:chengyu_app/features/music/pages/downloaded_music_page.dart';
 import 'package:chengyu_app/features/music/pages/local_music_page.dart';
 import 'package:chengyu_app/features/music/widgets/mini_music_player.dart';
@@ -57,6 +58,7 @@ import '../support/fake_ios_files.dart';
 import '../support/fake_music_feed.dart';
 import '../support/fake_music_library.dart';
 import '../support/fake_music_playback.dart';
+import '../support/soda_fixtures.dart';
 
 /// 音乐播放器 golden 允许 0.1% 像素差异：黑胶唱片、唱臂与渐变光晕由
 /// CustomPainter 绘制，arm64 本机与 x64 CI 的抗锯齿边缘会有极少量取整差异。
@@ -888,6 +890,95 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/soda_recommend_playlist.png'),
+    );
+  });
+
+  testWidgets('音乐播放器（仿汽水 · 歌词与全屏歌词）', (tester) async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    await store.setMusicFeedSource('soda');
+    addTearDown(store.dispose);
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/h5/seo_track')) {
+        final id = uri.queryParameters['track_id'];
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture(
+            id == '1001' ? 'seo_track_lyrics.json' : 'seo_track_preview.json',
+          ),
+        );
+      }
+      if (uri.path.contains('/charts/')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('chart.json'),
+        );
+      }
+      if (request.url == 'https://player.example.com/info/1001') {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('player_info_full.json'),
+        );
+      }
+      if (request.url == 'https://player.example.com/info/1002') {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('player_info_preview.json'),
+        );
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+      snapshotEnabled: false,
+    );
+    addTearDown(session.dispose);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: (descriptor, settings) =>
+          SodaMusicFeedSource(transport: transport),
+    );
+    addTearDown(controller.dispose);
+    final mode = sodaMode();
+    await renderPage(
+      tester,
+      MusicPlayerStage(
+        session: session,
+        modeController: mode,
+        embedded: true,
+        active: true,
+        onCollapse: () {},
+        onOpenLibrary: () {},
+        recommendations: controller,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(session.currentTrack?.remote?.id, '1001');
+    final remote =
+        engine.remoteOpened['https://cdn.example.com/full/1001.m4a']!;
+    remote.setPosition(const Duration(milliseconds: 2500));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MusicPlayerStage),
+      matchesGoldenFile('goldens/soda_recommend_lyrics.png'),
+    );
+    await tester.tap(find.byKey(const ValueKey('soda-lyric-open')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/soda_lyrics_overlay.png'),
     );
   });
 

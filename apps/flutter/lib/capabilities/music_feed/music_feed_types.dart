@@ -125,6 +125,29 @@ class MusicFeedPlayback {
   final bool preview;
 }
 
+/// 歌词的一行：行级时间轴与去标签后的正文。
+class MusicFeedLyricLine {
+  const MusicFeedLyricLine({
+    required this.start,
+    required this.text,
+    this.duration,
+  });
+
+  final Duration start;
+  final Duration? duration;
+  final String text;
+}
+
+/// 平台公开接口返回的歌词；目前用于汽水推荐的 KRC 行级时间轴。
+class MusicFeedLyrics {
+  const MusicFeedLyrics({required this.lines, this.type = ''});
+
+  final List<MusicFeedLyricLine> lines;
+  final String type;
+
+  bool get isEmpty => lines.isEmpty;
+}
+
 /// 本地推荐条目的播放信息：本地音乐库与已下载音频共用，不经过网络。
 class MusicFeedLocalItem {
   const MusicFeedLocalItem({

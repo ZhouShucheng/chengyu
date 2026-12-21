@@ -7,6 +7,7 @@ class MusicFeedSourceInfo {
     required this.name,
     required this.description,
     this.requiresConfig = false,
+    this.supportsLyrics = false,
   });
 
   final String id;
@@ -15,6 +16,9 @@ class MusicFeedSourceInfo {
 
   /// true 表示需要用户配置服务地址 / Token（自定义授权音源）。
   final bool requiresConfig;
+
+  /// true 表示该音源的在线曲目支持获取公开歌词。
+  final bool supportsLyrics;
 }
 
 /// 所有推荐音源的统一接口。
@@ -28,4 +32,10 @@ abstract interface class MusicFeedSource {
   Future<MusicFeedPlayback> resolvePlayback(String trackId);
 
   Future<void> close();
+}
+
+/// 可选能力：音源可以通过平台公开接口读取某首歌的歌词。
+abstract interface class MusicFeedLyricsSource {
+  /// 返回歌词；平台没有歌词时返回 null，网络 / 格式错误抛 [MusicFeedException]。
+  Future<MusicFeedLyrics?> fetchLyrics(String trackId);
 }

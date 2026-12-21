@@ -1270,3 +1270,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增 / 扩展 `test/widgets/platform_login_test.dart`（Tab 过滤、按钮同一行、Cookie 保存 / 覆盖 / 清除、安全存储不可用提示）、更新 `media_settings_copy_test.dart` / `settings_page_test.dart`；新增平台登录管理「全部 / 解析」两张 golden；`flutter test` 共 761 个全部通过；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；版本升 `1.0.79+80`。
 
 **后果**：设置里的账号与平台凭据集中到「平台登录管理」，按解析 / 音乐分类浏览；平台 Cookie 存储与同步链路不变，汽水音乐登录以「汽水音乐·车机版」与推荐源区分，已登录操作按钮在窄屏也保持一行。
+
+## ADR-0086 汽水推荐曲目显示匿名 KRC 歌词
+
+**背景**：仿汽水播放器此前明确不伪造歌词；实际检查发现播放解析已经使用的公开匿名 `h5/seo_track` 响应顶层就带 `lyric.content`（KRC 逐字格式），无需登录、Cookie、签名或第三方歌词源即可拿到汽水推荐曲目的歌词。用户希望先在仿汽水播放器内显示当前歌词行，点按打开全屏歌词面板。
+
+**决定**：
+
+- **歌词来源与解析**：`soda_lyrics.dart` 从 `seo_track`（兼容 `seo_track.lyric` 与普通 LRC 行）解析 KRC 为行级时间轴（起始 / 时长 / 去掉 `<...>` 逐字标签的正文），没有正文返回 null；不引入第三方歌词源。`SodaMusicFeedSource` 实现可选 `MusicFeedLyricsSource`，并在音源实例内缓存 `seo_track` 结果，让播放解析与 `fetchLyrics` 共享一次匿名请求；`MusicFeedSourceInfo.supportsLyrics` 标记音源是否支持歌词，本地 / 自定义源为 false。
+- **控制器状态**：`MusicRecommendationController` 在当前曲目为支持歌词的在线源时自动加载，按 `sourceId:trackId` 在内存会话内缓存 `MusicLyricsState`（idle / loading / ready / empty / error），切歌不重复请求，失败可 `retryLyrics`，切换来源 / 重新生成队列清空缓存；歌词不写磁盘、不导出。
+- **仿汽水播放页**：`SodaLyricStrip` 在汽水在线曲目封面下方显示当前歌词行（加载中 / 暂无歌词 / 失败点按重试），随播放位置推进；本地 / 自定义曲目和经典模式不显示歌词区。
+- **全屏歌词面板**：`SodaLyricsOverlay` 通过 `MusicPlayerStage` 的 OverlayPortal 全屏展示（覆盖底部 tab 栏），复用仿汽水封面氛围色与 `ThemeTokens`；顶部关闭 + 标题 + 歌名 / 歌手，歌词列表当前行高亮并使用更大文字层级、自动滚动到当前行、点按行跳到行起始时间（试听曲目超过可播放时长的行不跳转）；关闭按钮与系统返回先关闭面板（tab 内使用局部历史记录）。
+- **第一版边界**：只做汽水在线曲目的行级滚动高亮；不做逐字卡拉 OK 动画、翻译歌词、歌词导出、本地 `.lrc` 导入、经典播放器歌词和第三方歌词源兜底。
+- **测试与文档**：新增 `soda_lyrics_test.dart`（解析）、`music_lyrics_test.dart`（控制器状态 / 缓存 / 重试）、`soda_lyrics_test.dart`（widget：歌词行、面板、跳转、返回、自动滚动、空态 / 错误重试、非汽水源隐藏），扩展 `soda_source_test.dart` 与 golden（`soda_recommend_lyrics.png` / `soda_lyrics_overlay.png`）；`flutter test` 共 777 个全部通过、golden 55 张；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；版本升 `1.0.80+81`。
+
+**后果**：汽水推荐曲目在仿汽水播放页有真实行级歌词与全屏歌词面板，歌词数据复用现有匿名播放解析请求，不增加登录 / 签名 / 第三方依赖；后续可在同一数据模型上扩展逐字高亮与翻译。

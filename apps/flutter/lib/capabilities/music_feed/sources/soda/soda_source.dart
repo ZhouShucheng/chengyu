@@ -13,7 +13,7 @@ import 'soda_models.dart';
 /// 汽水音乐公开推荐音源：默认读取车机官方推荐流（匿名 client_token，登录后
 /// 附加账号标识），失败时回退发现页匿名电台 / 推荐歌单 / 热歌榜；播放地址
 /// 仍走公开匿名歌曲详情 / 播放信息接口，不使用 VIP 整曲接口或音频解密。
-class SodaMusicFeedSource implements MusicFeedSource {
+class SodaMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
   SodaMusicFeedSource({
     MusicFeedTransport? transport,
     DateTime Function()? now,
@@ -33,6 +33,7 @@ class SodaMusicFeedSource implements MusicFeedSource {
     name: '汽水音乐',
     description: '官方推荐流；不可用时回退发现页电台与推荐歌单；免费歌曲完整播放，会员歌曲仅试听片段',
     requiresConfig: false,
+    supportsLyrics: true,
   );
 
   final MusicFeedTransport _transport;
@@ -46,6 +47,12 @@ class SodaMusicFeedSource implements MusicFeedSource {
   final int maxPlaylists;
 
   Future<void>? _poolLoading;
+
+  /// 当前音源实例内短期复用 `seo_track` 结果：播放地址解析与歌词读取共用一次请求。
+  static const _detailCacheLimit = 24;
+  final Map<String, SodaTrackPayload> _seoPayloads = {};
+  final Map<String, Future<SodaTrackPayload>> _seoRequests = {};
+  final Map<String, MusicFeedLyrics?> _lyrics = {};
 
   @override
   MusicFeedSourceInfo get info => SodaMusicFeedSource.sourceInfo;
@@ -295,8 +302,8 @@ class SodaMusicFeedSource implements MusicFeedSource {
     SodaTrackPayload? payload;
     Object? lastError;
     try {
-      final seo = await _getJson(sodaSeoTrackUrl(id), sodaWebHeaders());
-      payload = parseSodaTrackPayload(seo);
+      payload = await _loadSeoTrackPayload(id);
+      _rememberLyrics(id, payload.lyrics);
       if (payload.urlPlayerInfo == null) {
         lastError = const MusicFeedException('UPSTREAM', '暂时无法获取播放地址');
       }
@@ -311,6 +318,7 @@ class SodaMusicFeedSource implements MusicFeedSource {
           payload = fallback;
         }
         if (fallback.urlPlayerInfo != null) payload = fallback;
+        _rememberLyrics(id, fallback.lyrics);
       } catch (error) {
         lastError ??= error;
       }
@@ -337,6 +345,60 @@ class SodaMusicFeedSource implements MusicFeedSource {
       headers: const {'User-Agent': sodaWebUserAgent},
       preview: candidate.isPreview(fullDurationSeconds),
     );
+  }
+
+  @override
+  Future<MusicFeedLyrics?> fetchLyrics(String trackId) async {
+    final id = trackId.trim();
+    if (id.isEmpty) {
+      throw const MusicFeedException('BAD_RESPONSE', '歌曲标识不能为空');
+    }
+    if (_lyrics.containsKey(id)) return _lyrics[id];
+    final payload = await _loadSeoTrackPayload(id);
+    final lyrics = payload.lyrics;
+    _rememberLyrics(id, lyrics, overwrite: true);
+    return lyrics;
+  }
+
+  Future<SodaTrackPayload> _loadSeoTrackPayload(String id) {
+    final cached = _seoPayloads[id];
+    if (cached != null) return Future.value(cached);
+    final pending = _seoRequests[id];
+    if (pending != null) return pending;
+    final future = _getJson(sodaSeoTrackUrl(id), sodaWebHeaders())
+        .then((json) {
+          final payload = parseSodaTrackPayload(json);
+          _rememberPayload(id, payload);
+          return payload;
+        })
+        .whenComplete(() {
+          _seoRequests.remove(id);
+        });
+    _seoRequests[id] = future;
+    return future;
+  }
+
+  void _rememberPayload(String id, SodaTrackPayload payload) {
+    _seoPayloads.remove(id);
+    _seoPayloads[id] = payload;
+    while (_seoPayloads.length > _detailCacheLimit) {
+      _seoPayloads.remove(_seoPayloads.keys.first);
+    }
+    _rememberLyrics(id, payload.lyrics);
+  }
+
+  void _rememberLyrics(
+    String id,
+    MusicFeedLyrics? lyrics, {
+    bool overwrite = false,
+  }) {
+    if (lyrics == null || lyrics.lines.isEmpty) return;
+    if (!overwrite && _lyrics.containsKey(id)) return;
+    _lyrics.remove(id);
+    _lyrics[id] = lyrics;
+    while (_lyrics.length > _detailCacheLimit) {
+      _lyrics.remove(_lyrics.keys.first);
+    }
   }
 
   Future<Map<String, dynamic>> _getJson(
@@ -391,6 +453,9 @@ class SodaMusicFeedSource implements MusicFeedSource {
   @override
   Future<void> close() async {
     _pool.clear();
+    _seoPayloads.clear();
+    _seoRequests.clear();
+    _lyrics.clear();
     if (_ownsTransport) await _transport.close();
   }
 }

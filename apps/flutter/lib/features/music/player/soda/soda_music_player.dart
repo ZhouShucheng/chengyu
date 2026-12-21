@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../ui/ui.dart';
 import '../../session/music_cover_color.dart';
 import '../../session/music_format.dart';
+import '../../session/music_lyrics.dart';
 import '../../session/music_recommendation_controller.dart';
 import '../../session/music_session.dart';
 import '../../session/music_track.dart';
@@ -12,12 +13,14 @@ import '../../widgets/music_artwork.dart';
 import '../shared/music_player_style.dart';
 import '../shared/music_player_source_picker.dart';
 import '../shared/music_player_widgets.dart';
+import 'soda_lyrics_widgets.dart';
 
 /// 仿汽水音乐：全屏竖向滑动播放器。
 ///
 /// 向上滑切下一首、向下滑切上一首，沿用会话的四态播放模式；feed 就是当前会话队列，
 /// 不伪造在线推荐。整页背景由曲目封面主色派生并随滑动整屏切换；
-/// 封面下两行放真实队列信息与续播 / 跳过 / 错误提示（不伪造歌词）。
+/// 封面下放真实歌词行、队列信息与续播 / 跳过 / 错误提示；汽水曲目可点按歌词打开
+/// 全屏歌词面板，本地 / 自定义曲目不显示歌词区。
 class SodaMusicPlayerBody extends StatefulWidget {
   const SodaMusicPlayerBody({
     super.key,
@@ -34,6 +37,7 @@ class SodaMusicPlayerBody extends StatefulWidget {
     required this.onOpenDownloaded,
     this.recommendations,
     this.onOpenRecommendationSettings,
+    required this.onOpenLyrics,
     required this.onOpenMore,
     required this.onShowPlaceholder,
     required this.onToggleMode,
@@ -60,6 +64,7 @@ class SodaMusicPlayerBody extends StatefulWidget {
   final VoidCallback? onOpenDownloaded;
   final MusicRecommendationController? recommendations;
   final VoidCallback? onOpenRecommendationSettings;
+  final VoidCallback onOpenLyrics;
   final VoidCallback onOpenMore;
   final VoidCallback onShowPlaceholder;
   final VoidCallback onToggleMode;
@@ -397,6 +402,10 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                     }
                   }
                   final entryKey = session.queueEntryKeyAt(index);
+                  final lyricsCapable = rec?.supportsLyricsFor(item) ?? false;
+                  final lyricsState = current && lyricsCapable
+                      ? rec?.lyricsFor(item)
+                      : null;
                   final page = _SodaTrackPage(
                     track: item,
                     queueIndex: index,
@@ -407,6 +416,14 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                     notice: current ? widget.notice : null,
                     feedStatus: feedStatus,
                     onFeedStatusTap: feedStatusTap,
+                    lyricsCapable: lyricsCapable,
+                    lyricsState: lyricsState,
+                    onOpenLyrics: current && lyricsCapable
+                        ? widget.onOpenLyrics
+                        : null,
+                    onRetryLyrics: current && lyricsCapable && rec != null
+                        ? () => unawaited(rec.retryLyrics(item))
+                        : null,
                     onShowPlaceholder: widget.onShowPlaceholder,
                     onOpenMore: widget.onOpenMore,
                   );
@@ -832,6 +849,10 @@ class _SodaTrackPage extends StatelessWidget {
     required this.notice,
     this.feedStatus,
     this.onFeedStatusTap,
+    required this.lyricsCapable,
+    this.lyricsState,
+    this.onOpenLyrics,
+    this.onRetryLyrics,
     required this.onShowPlaceholder,
     required this.onOpenMore,
   });
@@ -845,6 +866,10 @@ class _SodaTrackPage extends StatelessWidget {
   final String? notice;
   final String? feedStatus;
   final VoidCallback? onFeedStatusTap;
+  final bool lyricsCapable;
+  final MusicLyricsState? lyricsState;
+  final VoidCallback? onOpenLyrics;
+  final VoidCallback? onRetryLyrics;
   final VoidCallback onShowPlaceholder;
   final VoidCallback onOpenMore;
 
@@ -871,6 +896,17 @@ class _SodaTrackPage extends StatelessWidget {
             ),
           ),
           SizedBox(height: t.metrics.md),
+          if (lyricsCapable) ...[
+            SodaLyricStrip(
+              current: current,
+              state: lyricsState ?? const MusicLyricsState.idle(),
+              palette: palette,
+              position: current ? session.position : Duration.zero,
+              onOpen: onOpenLyrics ?? () {},
+              onRetry: onRetryLyrics ?? () {},
+            ),
+            SizedBox(height: t.metrics.xs),
+          ],
           Text(
             queueInfo,
             key: const ValueKey('soda-queue-info'),
