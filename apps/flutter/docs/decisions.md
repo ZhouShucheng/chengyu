@@ -1132,3 +1132,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 **决定**：`IoPlaybackEngine.openRemoteAudio` 创建 `AudioPlayer(useProxyForRequestHeaders: false)`，由 Android ExoPlayer / iOS AVPlayer 原生直接发送请求头，不启用全局明文流量，也不改动本地音频播放路径；汽水播放地址继续携带桌面 UA，同时兼容自定义音源的请求头。
 
 **后果**：在线音频不再依赖本机 HTTP 代理，修复 release 包全部远程歌曲无法播放的问题；以后新增需要请求头的在线音源直接复用该能力，不引入明文网络配置。
+
+## ADR-0076 默认本地推荐源与顶部居中推荐源切换
+
+**背景**：希望首次安装默认推荐源为本地，后续切换记住并在下次打开软件时自动沿用；仿汽水音乐「音乐」tab 顶部右侧的推荐按钮改为顶部居中的「推荐源」文字按钮，下方显示当前来源，点击可切换。用户确认「本地」为本地音乐库与已下载音频合并去重。
+
+**决定**：
+
+- **来源与默认**：`MusicFeedRegistry` 新增 `local` 描述（名称「本地」，不发起网络请求）；`MediaSettings.musicFeedSource` 默认值改为 `local`，旧版已启用自定义配置继续自动迁移为 `custom`，已有保存的 `soda` / `custom` 保持原值，未知或空值回退 `local`；`MediaSettingsStore` 增加 `loaded` 标记，推荐控制器等设置读取完成后再自动加载，避免启动时用默认来源抢跑。
+- **本地推荐**：`MusicRecommendationController` 增加 `localTracksLoader`，由 `AppShell` 注入：加载 `MusicLibraryController.items` 与 `MediaTaskStore` 已下载音频，通过 `mergeLocalMusicTracks` 按 `progressKey` 去重（本地优先）组成普通本地队列，保留进度 / 最近播放 / 会话恢复；无权限或空库时不弹权限、保留空态与本地 / 已下载入口，从本地音乐页授权返回且队列为空时自动刷新。`switchSource` 持久化来源并立即重载；设置页外部修改来源也会触发重载。
+- **顶部入口**：移除仿汽水音乐 tab 顶部右侧的推荐按钮，改为顶部居中 `MusicPlayerSourceButton`（上行「推荐源」、下行当前来源名），点击用统一 `showPixelActionSheet` 展示 本地 / 汽水音乐 / 自定义授权音源（当前项标注「当前」）；选择后立即切换并持久化，重复选择当前在线来源即换一批；本地空态不显示在线「为你推荐」按钮；全屏仿汽水播放页不新增该入口。
+- **设置页与测试**：设置页「在线推荐」加入本地选项、本地时不显示测试连接，清除自定义配置后回到本地。新增本地合并 / 控制器 / 默认来源 / 启动竞态 / 顶部切换与持久化测试；更新仿汽水 tab、推荐流与设置页 golden（共 49 张）；`flutter test` 共 712 个全部通过；同步 `music-recommendation.md`、架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档。
+
+**后果**：新装默认不联网、直接使用本地音乐与已下载音频；用户可随时从音乐 tab 顶部切换到汽水公开推荐或自定义源，选择会被记住并在下次启动自动加载。

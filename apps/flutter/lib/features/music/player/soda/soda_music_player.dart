@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../capabilities/music_feed/music_feed.dart';
 import '../../../../ui/ui.dart';
 import '../../session/music_cover_color.dart';
 import '../../session/music_format.dart';
@@ -68,6 +69,7 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
   double _overscroll = 0;
   bool _wrapping = false;
   double? _dragFraction;
+  bool _autoStartRequested = false;
 
   int _clampPage(int index, int length) {
     if (length <= 0) return 0;
@@ -81,16 +83,19 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     _lastPage = _clampPage(session.index, _knownLength);
     _controller = PageController(initialPage: _lastPage);
     session.addListener(_onSessionChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final rec = widget.recommendations;
-      if (widget.embedded &&
-          rec != null &&
-          rec.configured &&
-          !session.hasTrack) {
-        unawaited(rec.startFresh());
-      }
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAutoStart());
+  }
+
+  void _maybeAutoStart() {
+    if (!mounted || _autoStartRequested) return;
+    final rec = widget.recommendations;
+    if (!widget.embedded || rec == null || !rec.ready || session.hasTrack) {
+      return;
+    }
+    // 只在设置读取完成后尝试一次；未配置完整的自定义源不自动加载，
+    // 后续在设置页补全配置也不会突然打断当前播放。
+    _autoStartRequested = true;
+    if (rec.configured) unawaited(rec.startFresh());
   }
 
   @override
@@ -104,6 +109,7 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
       _controller.dispose();
       _controller = PageController(initialPage: _lastPage);
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAutoStart());
   }
 
   @override
@@ -325,7 +331,10 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                   final rec = widget.recommendations;
                   String? feedStatus;
                   VoidCallback? feedStatusTap;
-                  if (current && rec != null && rec.active) {
+                  if (current &&
+                      rec != null &&
+                      rec.active &&
+                      !rec.isLocalSource) {
                     final lastIndex = length - 1;
                     if (rec.moreError != null && index >= lastIndex - 2) {
                       feedStatus = '${rec.moreError} · 点按重试';
@@ -431,9 +440,36 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     );
   }
 
+  Future<void> _openSourcePicker() async {
+    final rec = widget.recommendations;
+    if (rec == null) return;
+    final t = context.tokens;
+    final currentId = rec.currentSourceInfo.id;
+    final picked = await showPixelActionSheet<String>(
+      context: context,
+      title: '推荐源',
+      actions: [
+        for (final item in MusicFeedRegistry.descriptors)
+          PixelSheetAction(
+            icon: item.id == MusicFeedRegistry.localSourceInfo.id
+                ? t.icons.folder
+                : item.id == SodaMusicFeedSource.sourceInfo.id
+                ? t.icons.flame
+                : t.icons.public,
+            label: item.id == currentId ? '${item.name}（当前）' : item.name,
+            value: item.id,
+          ),
+      ],
+    );
+    if (!mounted || picked == null) return;
+    await rec.switchSource(picked);
+  }
+
   Widget _buildTopBar(BuildContext context) {
     final t = context.tokens;
     final palette = widget.palette;
+    final rec = widget.recommendations;
+    final showSource = widget.embedded && rec != null;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         t.metrics.sm,
@@ -441,50 +477,53 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
         t.metrics.sm,
         t.metrics.xs,
       ),
-      child: Row(
+      child: Stack(
+        alignment: Alignment.center,
         children: [
-          if (widget.embedded)
-            MusicPlayerIconButton(
-              key: const ValueKey('soda-library'),
-              icon: t.icons.playlist,
-              label: '音乐库',
-              color: palette.foreground,
-              onTap: widget.onOpenLibrary,
-            )
-          else
-            MusicPlayerIconButton(
-              key: const ValueKey('soda-collapse'),
-              icon: t.icons.expandMore,
-              label: '收起',
-              color: palette.foreground,
-              onTap: widget.onCollapse,
-            ),
-          const Spacer(),
-          if (widget.embedded &&
-              widget.recommendations != null &&
-              widget.recommendations!.configured)
-            MusicPlayerIconButton(
-              key: const ValueKey('soda-recommend'),
-              icon: t.icons.flame,
-              label: session.isRecommendationQueue ? '换一批推荐' : '为你推荐',
-              color: palette.foreground,
-              onTap: () => unawaited(widget.recommendations!.startFresh()),
-            ),
-          if (widget.onOpenSearch != null)
-            MusicPlayerIconButton(
-              key: const ValueKey('soda-search'),
-              icon: t.icons.search,
-              label: '搜索',
-              color: palette.foreground,
-              onTap: widget.onOpenSearch!,
-            ),
-          MusicPlayerIconButton(
-            key: const ValueKey('soda-mode-toggle'),
-            icon: t.icons.tune,
-            label: '切换听歌模式',
-            color: palette.foreground,
-            onTap: widget.onToggleMode,
+          Row(
+            children: [
+              if (widget.embedded)
+                MusicPlayerIconButton(
+                  key: const ValueKey('soda-library'),
+                  icon: t.icons.playlist,
+                  label: '音乐库',
+                  color: palette.foreground,
+                  onTap: widget.onOpenLibrary,
+                )
+              else
+                MusicPlayerIconButton(
+                  key: const ValueKey('soda-collapse'),
+                  icon: t.icons.expandMore,
+                  label: '收起',
+                  color: palette.foreground,
+                  onTap: widget.onCollapse,
+                ),
+              const Spacer(),
+              if (widget.onOpenSearch != null)
+                MusicPlayerIconButton(
+                  key: const ValueKey('soda-search'),
+                  icon: t.icons.search,
+                  label: '搜索',
+                  color: palette.foreground,
+                  onTap: widget.onOpenSearch!,
+                ),
+              MusicPlayerIconButton(
+                key: const ValueKey('soda-mode-toggle'),
+                icon: t.icons.tune,
+                label: '切换听歌模式',
+                color: palette.foreground,
+                onTap: widget.onToggleMode,
+              ),
+            ],
           ),
+          if (showSource)
+            MusicPlayerSourceButton(
+              key: const ValueKey('soda-source-switch'),
+              title: '推荐源',
+              sourceName: rec.currentSourceInfo.name,
+              palette: palette,
+              onTap: () => unawaited(_openSourcePicker()),
+            ),
         ],
       ),
     );
@@ -561,7 +600,8 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                 alignment: WrapAlignment.center,
                 children: [
                   if (widget.recommendations != null &&
-                      widget.recommendations!.configured)
+                      widget.recommendations!.configured &&
+                      !widget.recommendations!.isLocalSource)
                     MusicPlayerPillButton(
                       key: const ValueKey('soda-empty-recommend'),
                       label: '为你推荐',
@@ -570,7 +610,9 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                       onTap: () =>
                           unawaited(widget.recommendations!.startFresh()),
                     )
-                  else if (widget.onOpenRecommendationSettings != null)
+                  else if (widget.recommendations != null &&
+                      !widget.recommendations!.configured &&
+                      widget.onOpenRecommendationSettings != null)
                     MusicPlayerPillButton(
                       key: const ValueKey('soda-empty-configure-recommend'),
                       label: '配置推荐音源',

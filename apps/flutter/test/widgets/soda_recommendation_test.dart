@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/music_feed/music_feed_types.dart';
 import 'package:chengyu_app/capabilities/music_feed/sources/soda/soda_source.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
@@ -35,6 +37,18 @@ MusicPlaybackSession _session(FakeMusicPlaybackEngine engine) {
   );
   addTearDown(session.dispose);
   return session;
+}
+
+class _DelayedSettingsSink implements MediaSettingsSink {
+  final _loaded = Completer<MediaSettings>();
+
+  void complete(MediaSettings settings) => _loaded.complete(settings);
+
+  @override
+  Future<MediaSettings> load() => _loaded.future;
+
+  @override
+  Future<void> save(MediaSettings settings) async {}
 }
 
 Future<void> _pumpStage(
@@ -124,7 +138,13 @@ void main() {
     expect(session.currentTrack?.isRemote, isTrue);
     expect(session.isRecommendationQueue, isTrue);
     expect(find.text('汽水音乐 · 推荐 1'), findsOneWidget);
-    expect(find.byKey(const ValueKey('soda-recommend')), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-recommend')), findsNothing);
+    expect(find.byKey(const ValueKey('soda-source-switch')), findsOneWidget);
+    expect(find.text('推荐源'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('soda-source-name'))).data,
+      '自定义授权音源',
+    );
     expect(
       engine.remoteOpened.containsKey('https://cdn.example.com/t1.mp3'),
       isTrue,
@@ -184,12 +204,13 @@ void main() {
     expect(find.text('文件名'), findsNothing);
   });
 
-  testWidgets('默认使用汽水公开源：无需配置自动加载热歌，播放时取地址并标记试听片段', (tester) async {
+  testWidgets('选择汽水公开源：无需配置自动加载热歌，播放时取地址并标记试听片段', (tester) async {
     final store = MediaSettingsStore(
       sink: MemoryMediaSettingsSink(),
       vault: MemoryCredentialVault(),
     );
     await store.init();
+    await store.setMusicFeedSource('soda');
     addTearDown(store.dispose);
     expect(store.settings.musicFeedSource, 'soda');
     final transport = FakeMusicFeedTransport((request) {
@@ -365,5 +386,187 @@ void main() {
     expect(controller.moreError, isNull);
     expect(find.byKey(const ValueKey('soda-feed-status')), findsNothing);
     expect(find.textContaining('点按重试'), findsNothing);
+  });
+
+  testWidgets('默认推荐源为本地：顶部居中显示推荐源 / 本地，自动加载合并队列，可切换并记住汽水', (tester) async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    addTearDown(store.dispose);
+    expect(store.settings.musicFeedSource, 'local');
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.contains('/charts/')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('chart.json'),
+        );
+      }
+      if (uri.path.endsWith('/discover/mix')) {
+        return const MusicFeedHttpResponse(status: 500, body: '{}');
+      }
+      if (uri.path.endsWith('/h5/seo_track')) {
+        final id = uri.queryParameters['track_id'];
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture(
+            id == '1001' ? 'seo_track_full.json' : 'seo_track_preview.json',
+          ),
+        );
+      }
+      if (request.url == 'https://player.example.com/info/1001') {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('player_info_full.json'),
+        );
+      }
+      if (request.url == 'https://player.example.com/info/1002') {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('player_info_preview.json'),
+        );
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: (descriptor, settings) =>
+          SodaMusicFeedSource(transport: transport),
+      localTracksLoader: () async => const [
+        MusicTrack(
+          title: '本地曲',
+          location: DownloadLocation.file('/local/a.mp3'),
+          source: '本地音乐',
+          filePath: '/local/a.mp3',
+        ),
+        MusicTrack(
+          title: '已下载曲',
+          location: DownloadLocation.file('/download/b.m4a'),
+          source: '抖音',
+          filePath: '/download/b.m4a',
+        ),
+      ],
+    );
+    addTearDown(controller.dispose);
+
+    await _pumpStage(tester, session: session, controller: controller);
+    expect(session.queue.map((track) => track.title), ['本地曲', '已下载曲']);
+    expect(session.currentTrack?.title, '本地曲');
+    expect(session.isRecommendationQueue, isFalse);
+    expect(engine.opened.containsKey('/local/a.mp3'), isTrue);
+    expect(find.byKey(const ValueKey('soda-recommend')), findsNothing);
+    expect(find.byKey(const ValueKey('soda-source-switch')), findsOneWidget);
+    expect(find.text('推荐源'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('soda-source-name'))).data,
+      '本地',
+    );
+
+    // 点击顶部「推荐源」弹出选择面板，切到汽水后立即持久化并加载热歌。
+    await tester.tap(find.byKey(const ValueKey('soda-source-switch')));
+    await tester.pumpAndSettle();
+    expect(find.text('本地（当前）'), findsOneWidget);
+    expect(find.text('汽水音乐'), findsOneWidget);
+    expect(find.text('自定义授权音源'), findsOneWidget);
+    await tester.tap(find.text('汽水音乐'));
+    await tester.pumpAndSettle();
+    expect(store.settings.musicFeedSource, 'soda');
+    expect(session.currentTrack?.remote?.id, '1001');
+    expect(session.isRecommendationQueue, isTrue);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('soda-source-name'))).data,
+      '汽水音乐',
+    );
+    // 重新创建设置存储后仍记住上次选择的来源。
+    final reloaded = MediaSettingsStore(sink: store.sink, vault: store.vault);
+    await reloaded.init();
+    expect(reloaded.settings.musicFeedSource, 'soda');
+    reloaded.dispose();
+  });
+
+  testWidgets('本地推荐为空时保留空态与本地 / 已下载入口，不显示在线推荐按钮和错误', (tester) async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    addTearDown(store.dispose);
+    final transport = FakeMusicFeedTransport(
+      (_) => fakeFeedJson({}, status: 500),
+    );
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: fakeSourceFactory(transport),
+      localTracksLoader: () async => const [],
+    );
+    addTearDown(controller.dispose);
+
+    await _pumpStage(tester, session: session, controller: controller);
+    expect(session.hasTrack, isFalse);
+    expect(transport.requests, isEmpty);
+    expect(find.byKey(const ValueKey('soda-empty-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-empty-local')), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-empty-downloaded')), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-empty-recommend')), findsNothing);
+    expect(find.byKey(const ValueKey('soda-recommend-error')), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('soda-source-name'))).data,
+      '本地',
+    );
+  });
+
+  testWidgets('启动时等待设置读取完成，再按上次保存的来源自动加载', (tester) async {
+    final sink = _DelayedSettingsSink();
+    final vault = MemoryCredentialVault();
+    await vault.save('music_feed', 'saved-token');
+    final store = MediaSettingsStore(sink: sink, vault: vault);
+    final loading = store.init();
+    addTearDown(store.dispose);
+    final transport = FakeMusicFeedTransport(
+      (_) => fakeFeedJson({
+        'items': [fakeFeedItemJson('saved-1', title: '上次来源歌曲')],
+        'nextCursor': null,
+        'hasMore': false,
+      }),
+    );
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: fakeSourceFactory(transport),
+    );
+    addTearDown(controller.dispose);
+
+    await _pumpStage(tester, session: session, controller: controller);
+    expect(controller.ready, isFalse);
+    expect(session.hasTrack, isFalse);
+    expect(transport.requests, isEmpty);
+
+    sink.complete(
+      const MediaSettings(
+        musicFeedSource: 'custom',
+        musicFeedEnabled: true,
+        musicFeedUrl: 'https://feed.example.com',
+      ),
+    );
+    await loading;
+    await tester.pumpAndSettle();
+    expect(controller.ready, isTrue);
+    expect(controller.currentSourceInfo.id, 'custom');
+    expect(session.currentTrack?.remote?.id, 'saved-1');
+    expect(transport.requests, hasLength(1));
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('soda-source-name'))).data,
+      '自定义授权音源',
+    );
   });
 }

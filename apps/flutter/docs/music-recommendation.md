@@ -1,6 +1,6 @@
-# 在线推荐音源
+# 推荐音源
 
-仿汽水音乐「音乐」tab 的推荐流默认由客户端内置的**汽水公开推荐**提供，无需部署服务器或配置；设置页 →「在线推荐」也可以切换到**自定义授权音源**（可选）。客户端不包含 Cookie、官方客户端签名器、VIP 整曲接口或音频解密逻辑。
+仿汽水音乐「音乐」tab 的推荐流默认使用**本地**（本地音乐库 + 已下载音频合并去重），首次安装默认本地；顶部居中「推荐源」按钮可切换为内置 **汽水公开推荐**（无需部署服务器或配置）或 **自定义授权音源**（可选），切换后持久化并在下次打开软件时自动使用上次来源。客户端不包含 Cookie、官方客户端签名器、VIP 整曲接口或音频解密逻辑。
 
 - 内置音源实现：`lib/capabilities/music_feed/sources/soda/`
 - 自定义授权源实现：`lib/capabilities/music_feed/sources/custom/`
@@ -22,7 +22,7 @@ lib/capabilities/music_feed/
   shared/
     music_feed_pool.dart          # 候选池缓存、轮转游标、排除 id
     music_feed_validation.dart    # 地址 / 请求头 / 错误映射
-  sources/
+  sources/                # 在线平台音源；本地来源由推荐控制器直接加载本地库与下载历史
     soda/
       soda_source.dart
       soda_endpoints.dart
@@ -49,9 +49,19 @@ lib/capabilities/music_feed/
 
 推荐流按音源 id 记录歌曲（`RemoteMusicInfo.sourceId`），进度 key 为 `remote:<sourceId>:<id>`；`MusicFeedPool` 统一提供候选池缓存、轮转「换一批」、游标分页和 `excludeIds` / `recentTrackIds` 过滤，新平台只需把歌曲放进候选池。
 
+## 本地推荐源（默认）
+
+来源 id 为 `local`，名称「本地」，由 `MusicRecommendationController` 的 `localTracksLoader` 加载，不经过 `MusicFeedSource` 网络层：
+
+- 合并本地音乐库已扫描歌曲（`MusicLibraryController.items`）与已下载音频（`MediaTaskStore` 历史），按 `MusicTrack.progressKey` 去重，本地音乐在前、未重复的已下载音频随后；
+- 以普通本地队列播放，保留进度、最近播放与会话恢复；
+- 启动时不主动弹媒体权限：先用本地缓存与已下载音频，无权限 / 无歌曲时显示空态和「本地音乐」「已下载音乐」入口；
+- 从本地音乐页授权 / 扫描后返回，若当前为本地源且队列为空会自动刷新本地推荐队列；
+- 本地来源不显示在线「为你推荐」空态按钮。
+
 ## 内置汽水公开推荐
 
-默认来源 id 为 `soda`，设置页显示「汽水音乐」，不需要服务地址或 Token。它只请求汽水公开匿名接口，不携带 Cookie、不使用 `x-helios` / `x-medusa` 签名头，也不请求 App 端整曲接口：
+来源 id 为 `soda`，显示「汽水音乐」，不需要服务地址或 Token。它只请求汽水公开匿名接口，不携带 Cookie、不使用 `x-helios` / `x-medusa` 签名头，也不请求 App 端整曲接口：
 
 - 热歌榜：`GET https://api.qishui.com/luna/pc/charts/7036274230471712007`，使用公开 PC 静态参数与 `LunaPC/3.3.0` UA；
 - 推荐歌单：`POST https://api.qishui.com/luna/pc/discover/mix`（`block_type=discover_playlist_mix`，`sub_channel_id=0`）取发现页歌单，再用 `GET /luna/pc/playlist/detail` 取前两个歌单的歌曲；
@@ -142,13 +152,15 @@ Accept: application/json
 
 ## 播放器行为（两种音源共用）
 
-- 进入仿汽水音乐「音乐」tab 且当前无歌时，默认自动加载汽水公开推荐；顶栏「为你推荐 / 换一批推荐」与空态「为你推荐」可拉取新一批；自定义源未配置完整时保留本地空态与配置入口；
+- 仿汽水音乐「音乐」tab 顶部右侧不再放推荐按钮；顶部居中显示「推荐源」文字按钮，下一行显示当前来源名称（`本地` / `汽水音乐` / `自定义授权音源`），点击弹出底部选择面板，选择后立即持久化并加载新来源；重复选择当前在线来源即换一批；
+- 启动时等 `MediaSettingsStore` 读取完成后按保存的 `musicFeedSource` 自动加载；首次安装默认 `local`；已有保存的 `soda` / `custom` 继续沿用，旧版自定义配置仍自动迁移为 `custom`；
+- 在线来源进入 tab 且当前无歌时自动加载；自定义源未配置完整时保留本地空态与配置入口；在线空态保留「为你推荐」按钮；
 - 上下滑切歌，距离队尾还剩 3 首时自动预取下一页并追加到队尾，不打断当前播放；
 - 预取失败不打断当前播放，在末尾曲目提示「… · 点按重试」，重试成功后继续追加并清除提示；
 - 推荐流固定顺序播放，不循环回绕，更多面板的播放模式按钮不会打乱队列；切回本地歌曲后恢复本地队列的播放模式；
 - 推荐歌曲只存在于当前内存会话，不写入已下载、最近播放、本地进度或会话快照；
 - 远程曲目信息弹窗显示标题 / 作者 / 专辑（如有）/ 平台 / 时长，不显示本地文件名；试听片段在来源标签与平台行标记「试听」；
-- 切换推荐来源后，点击顶栏「为你推荐」即可按新来源重新加载。
+- 顶部「推荐源」选择面板或设置页切换来源后立即按新来源重载；重复选择当前在线来源可重新拉取一批。
 
 ## 合规边界
 

@@ -15,6 +15,9 @@ typedef MusicFeedSourceBuilder = MusicFeedSource Function(
   MediaSettings settings,
 );
 
+/// 本地推荐源加载器：生产环境合并本地音乐库与已下载音频，测试可注入固定列表。
+typedef LocalMusicFeedLoader = Future<List<MusicTrack>> Function();
+
 /// 在线推荐流控制器：通过 [MusicFeedSource] 分页拉取推荐、预取下一页、
 /// 在播放时解析 / 刷新播放地址，并把结果交给 [MusicPlaybackSession] 作为当前队列。
 ///
@@ -25,7 +28,10 @@ class MusicRecommendationController extends ChangeNotifier {
     required this.session,
     required this.settings,
     this.sourceFactory,
+    this.localTracksLoader,
   }) {
+    _lastObservedSource = settings.settings.musicFeedSource;
+    _settingsWasReady = settings.loaded;
     settings.addListener(_onSettingsChanged);
     session.addListener(_onSessionChanged);
     session.refreshRemoteTrack = refreshTrack;
@@ -34,6 +40,7 @@ class MusicRecommendationController extends ChangeNotifier {
   final MusicPlaybackSession session;
   final MediaSettingsStore settings;
   final MusicFeedSourceBuilder? sourceFactory;
+  final LocalMusicFeedLoader? localTracksLoader;
 
   MusicRecommendationStatus _status = MusicRecommendationStatus.idle;
   String? _error;
@@ -47,6 +54,9 @@ class MusicRecommendationController extends ChangeNotifier {
   final Set<String> _seenIdSet = {};
 
   MusicFeedSource? _activeSource;
+  late String _lastObservedSource;
+  bool _settingsWasReady = false;
+  bool _switchingSource = false;
 
   MusicRecommendationStatus get status => _status;
 
@@ -60,11 +70,22 @@ class MusicRecommendationController extends ChangeNotifier {
 
   bool get hasMore => _hasMore;
 
-  /// 当前会话是否正在播放在线推荐流。
-  bool get active =>
-      session.isRecommendationQueue && session.currentTrack?.isRemote == true;
+  /// 设置（含磁盘保存的来源）是否已读取完成；未完成前不自动加载。
+  bool get ready => settings.loaded;
 
-  /// 当前选中的音源是否可用：内置汽水源始终可用，自定义源需要配置完整。
+  /// 当前选中的来源是否为本地（本地音乐库 + 已下载音频）。
+  bool get isLocalSource =>
+      currentSourceInfo.id == MusicFeedRegistry.localSourceInfo.id;
+
+  /// 当前会话是否正在播放当前来源的推荐队列。
+  bool get active {
+    final track = session.currentTrack;
+    if (track == null) return false;
+    if (isLocalSource) return !track.isRemote;
+    return session.isRecommendationQueue && track.isRemote;
+  }
+
+  /// 当前选中的音源是否可用：本地与内置汽水源始终可用，自定义源需要配置完整。
   bool get configured {
     final descriptor = MusicFeedRegistry.descriptor(
       settings.settings.musicFeedSource,
@@ -77,7 +98,15 @@ class MusicRecommendationController extends ChangeNotifier {
 
   void _onSettingsChanged() {
     if (_disposed) return;
+    final wasReady = _settingsWasReady;
+    _settingsWasReady = settings.loaded;
+    final nextSource = settings.settings.musicFeedSource;
+    final sourceChanged = wasReady && nextSource != _lastObservedSource;
+    _lastObservedSource = nextSource;
     notifyListeners();
+    if (sourceChanged && !_switchingSource && settings.loaded) {
+      unawaited(startFresh());
+    }
   }
 
   void _onSessionChanged() {
@@ -108,12 +137,33 @@ class MusicRecommendationController extends ChangeNotifier {
     );
   }
 
+  /// 切换推荐源：持久化来源并立即按新来源重新加载队列；重复选择当前来源
+  /// 会重新加载（在线源即换一批推荐）。
+  Future<void> switchSource(String id) async {
+    if (_disposed) return;
+    final descriptor = MusicFeedRegistry.descriptor(id);
+    if (settings.settings.musicFeedSource != descriptor.id) {
+      _switchingSource = true;
+      try {
+        await settings.setMusicFeedSource(descriptor.id);
+      } finally {
+        _switchingSource = false;
+      }
+    }
+    if (_disposed) return;
+    await startFresh();
+  }
+
   /// 重新开始一批推荐：清空已见记录并替换当前播放队列。
   Future<void> startFresh() async {
-    if (_disposed) return;
+    if (_disposed || !ready) return;
     final generation = ++_generation;
     final current = settings.settings;
     final descriptor = MusicFeedRegistry.descriptor(current.musicFeedSource);
+    if (descriptor.id == MusicFeedRegistry.localSourceInfo.id) {
+      await _startLocalFresh(generation);
+      return;
+    }
     if (descriptor.requiresConfig && !current.hasMusicFeed) {
       _status = MusicRecommendationStatus.error;
       _error = '请先在设置中配置在线推荐音源';
@@ -186,6 +236,57 @@ class MusicRecommendationController extends ChangeNotifier {
     await session.playRecommendationQueue(tracks);
     if (_disposed || generation != _generation) return;
     _maybePrefetch();
+  }
+
+  Future<void> _startLocalFresh(int generation) async {
+    final previous = _activeSource;
+    _activeSource = null;
+    if (previous != null) unawaited(previous.close());
+    _status = MusicRecommendationStatus.loading;
+    _error = null;
+    _moreError = null;
+    _loadingMore = false;
+    _hasMore = false;
+    _cursor = null;
+    _seenIds.clear();
+    _seenIdSet.clear();
+    notifyListeners();
+
+    List<MusicTrack> tracks;
+    try {
+      final loader = localTracksLoader;
+      tracks = loader == null ? const <MusicTrack>[] : await loader();
+    } catch (_) {
+      if (_disposed || generation != _generation) return;
+      _status = MusicRecommendationStatus.error;
+      _error = '本地推荐加载失败，请稍后重试';
+      _hasMore = false;
+      notifyListeners();
+      if (session.hasTrack && session.isRecommendationQueue) {
+        await session.close();
+      }
+      return;
+    }
+    if (_disposed || generation != _generation) return;
+    if (tracks.isEmpty) {
+      _status = MusicRecommendationStatus.ready;
+      _error = null;
+      _moreError = null;
+      _hasMore = false;
+      _cursor = null;
+      notifyListeners();
+      if (session.hasTrack && session.isRecommendationQueue) {
+        await session.close();
+      }
+      return;
+    }
+    _status = MusicRecommendationStatus.ready;
+    _error = null;
+    _moreError = null;
+    _hasMore = false;
+    _cursor = null;
+    notifyListeners();
+    await session.playQueue(tracks, startIndex: 0);
   }
 
   /// 加载下一页并追加到队尾；失败时不打断当前播放，可再次调用重试。

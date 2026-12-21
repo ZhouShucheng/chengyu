@@ -281,6 +281,63 @@ class MusicPlayerProgressBar extends StatelessWidget {
   }
 }
 
+/// 仿汽水音乐 tab 顶部正中的推荐源文字按钮：上行「推荐源」，下行当前来源。
+class MusicPlayerSourceButton extends StatelessWidget {
+  const MusicPlayerSourceButton({
+    super.key,
+    required this.title,
+    required this.sourceName,
+    required this.onTap,
+    required this.palette,
+  });
+
+  final String title;
+  final String sourceName;
+  final VoidCallback onTap;
+  final MusicPlayerPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Semantics(
+      button: true,
+      label: '$title，当前$sourceName',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: t.metrics.buttonHeight),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: t.metrics.sm,
+              vertical: t.metrics.xs / 2,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  title,
+                  style: t.type.label.copyWith(color: palette.played),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  sourceName,
+                  key: const ValueKey('soda-source-name'),
+                  style: t.type.caption.copyWith(color: palette.muted),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class MusicPlayerIconButton extends StatelessWidget {
   const MusicPlayerIconButton({
     super.key,

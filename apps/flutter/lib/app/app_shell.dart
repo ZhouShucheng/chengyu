@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../capabilities/files/app_files.dart';
+import '../capabilities/music_library/music_library.dart';
 import '../capabilities/notify/notify.dart';
 import '../capabilities/playback/playback.dart';
 import '../capabilities/player_system/player_system.dart';
@@ -31,6 +32,8 @@ import '../features/music/session/music_recent_store.dart';
 import '../features/music/session/music_recommendation_controller.dart';
 import '../features/music/session/music_session.dart';
 import '../features/music/session/music_session_store.dart';
+import '../features/music/session/music_sources.dart';
+import '../features/music/session/music_track.dart';
 import '../features/music/widgets/mini_music_player.dart';
 import '../features/music/widgets/music_cover_theme.dart';
 import '../features/player/video_progress_store.dart';
@@ -206,6 +209,7 @@ class _AppShellState extends State<AppShell>
     _musicRecommendations = MusicRecommendationController(
       session: _musicSession,
       settings: _settings,
+      localTracksLoader: _loadLocalRecommendationTracks,
     );
     _ownsMediaTasks = widget.mediaTasks == null;
     if (widget.mediaTasks != null) {
@@ -293,23 +297,49 @@ class _AppShellState extends State<AppShell>
     );
   }
 
-  void _openLocalMusic() {
-    Navigator.of(context).push(
+  Future<List<MusicTrack>> _loadLocalRecommendationTracks() async {
+    await _musicLibrary.load();
+    if (_musicLibrary.supported &&
+        _musicLibrary.permission == MusicLibraryPermission.granted &&
+        _musicLibrary.items.isEmpty) {
+      await _musicLibrary.refresh();
+    }
+    await _mediaTasks.loadAllHistory();
+    return mergeLocalMusicTracks(
+      local: _musicLibrary.items,
+      downloaded: downloadedMusicTracks(_mediaTasks),
+    );
+  }
+
+  Future<void> _refreshLocalRecommendationIfEmpty() async {
+    if (!mounted ||
+        !_musicRecommendations.ready ||
+        !_musicRecommendations.isLocalSource ||
+        _musicSession.hasTrack) {
+      return;
+    }
+    await _musicRecommendations.startFresh();
+  }
+
+  Future<void> _openLocalMusic() async {
+    await Navigator.of(context).push(
       pixelRoute<void>(
         context,
         (_) =>
             LocalMusicPage(controller: _musicLibrary, session: _musicSession),
       ),
     );
+    if (mounted) await _refreshLocalRecommendationIfEmpty();
   }
 
-  void _openDownloadedMusic() {
-    Navigator.of(context).push(
+  Future<void> _openDownloadedMusic() async {
+    await Navigator.of(context).push(
       pixelRoute<void>(
         context,
         (_) => DownloadedMusicPage(tasks: _mediaTasks, session: _musicSession),
       ),
     );
+    if (mounted) await _refreshLocalRecommendationIfEmpty();
   }
 
   void _openMusicLibrary() {
@@ -347,8 +377,8 @@ class _AppShellState extends State<AppShell>
         onCollapse: () {},
         onOpenLibrary: _openMusicLibrary,
         onOpenSearch: _openMusicSearch,
-        onOpenLocal: _openLocalMusic,
-        onOpenDownloaded: _openDownloadedMusic,
+        onOpenLocal: () => unawaited(_openLocalMusic()),
+        onOpenDownloaded: () => unawaited(_openDownloadedMusic()),
         recommendations: _musicRecommendations,
         onOpenRecommendationSettings: _openMusicRecommendationSettings,
       );

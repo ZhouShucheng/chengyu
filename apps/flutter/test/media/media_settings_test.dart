@@ -104,8 +104,8 @@ void main() {
     reloaded.dispose();
   });
 
-  test('推荐来源默认汽水公开源，可持久化切换，旧版已配置自定义源自动迁移', () async {
-    expect(const MediaSettings().musicFeedSource, 'soda');
+  test('推荐来源默认本地，可持久化切换，旧版已配置自定义源自动迁移', () async {
+    expect(const MediaSettings().musicFeedSource, 'local');
     expect(
       MediaSettings.fromJson({
         'musicFeedEnabled': true,
@@ -113,7 +113,11 @@ void main() {
       }).musicFeedSource,
       'custom',
     );
-    expect(MediaSettings.fromJson({}).musicFeedSource, 'soda');
+    expect(MediaSettings.fromJson({}).musicFeedSource, 'local');
+    expect(
+      MediaSettings.fromJson({'musicFeedSource': 'local'}).musicFeedSource,
+      'local',
+    );
     expect(
       MediaSettings.fromJson({
         'musicFeedSource': 'soda',
@@ -139,8 +143,11 @@ void main() {
     );
     await reloaded.init();
     expect(reloaded.settings.musicFeedSource, 'custom');
+    expect(reloaded.loaded, isTrue);
     await reloaded.setMusicFeedSource('soda');
     expect(reloaded.settings.musicFeedSource, 'soda');
+    await reloaded.setMusicFeedSource('');
+    expect(reloaded.settings.musicFeedSource, 'local');
     store.dispose();
     reloaded.dispose();
   });

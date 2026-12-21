@@ -32,7 +32,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('在线推荐设置页：默认汽水公开源可直接测试，切换自定义源后保存 / 测试 / 清除', (tester) async {
+  testWidgets('在线推荐设置页：默认本地，切换汽水公开源可测试，切换自定义源后保存 / 测试 / 清除', (tester) async {
     final store = MediaSettingsStore(
       sink: MemoryMediaSettingsSink(),
       vault: MemoryCredentialVault(),
@@ -56,11 +56,15 @@ void main() {
       });
     });
     await pumpPage(tester, store, transport);
-    expect(find.text('当前使用：汽水音乐'), findsOneWidget);
+    expect(find.text('当前使用：本地'), findsOneWidget);
     expect(find.byKey(const ValueKey('music-feed-url')), findsNothing);
-    expect(find.byKey(const ValueKey('music-feed-test')), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-feed-test')), findsNothing);
 
     // 内置汽水公开源无需配置即可测试连接，请求只走公开榜单接口。
+    await tester.tap(find.byKey(const ValueKey('music-feed-source-soda')));
+    await tester.pumpAndSettle();
+    expect(store.settings.musicFeedSource, 'soda');
+    expect(find.byKey(const ValueKey('music-feed-test')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('music-feed-test')));
     await tester.pumpAndSettle();
     expect(find.text('连接成功，已返回 1 首推荐歌曲'), findsOneWidget);
@@ -115,8 +119,8 @@ void main() {
     expect(store.settings.musicFeedEnabled, isFalse);
     expect(store.settings.musicFeedUrl, isEmpty);
     expect(store.settings.musicFeedToken, isEmpty);
-    expect(store.settings.musicFeedSource, 'soda');
-    expect(find.text('当前使用：汽水音乐'), findsOneWidget);
+    expect(store.settings.musicFeedSource, 'local');
+    expect(find.text('当前使用：本地'), findsOneWidget);
     expect(find.text('已清除自定义授权音源配置'), findsOneWidget);
   });
 

@@ -42,3 +42,21 @@ MusicTrack localMusicTrack(LocalMusicItem item) {
     filePath: path.isEmpty ? null : path,
   );
 }
+
+/// 本地推荐队列：本地音乐库歌曲在前，随后追加未重复的已下载音频。
+/// 同一文件按 [MusicTrack.progressKey] 去重，本地音乐优先。
+List<MusicTrack> mergeLocalMusicTracks({
+  required List<LocalMusicItem> local,
+  required List<MusicTrack> downloaded,
+}) {
+  final seen = <String>{};
+  final tracks = <MusicTrack>[];
+  for (final item in local) {
+    final track = localMusicTrack(item);
+    if (seen.add(track.progressKey)) tracks.add(track);
+  }
+  for (final track in downloaded) {
+    if (seen.add(track.progressKey)) tracks.add(track);
+  }
+  return tracks;
+}

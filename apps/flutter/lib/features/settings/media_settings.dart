@@ -20,7 +20,7 @@ class MediaSettings {
     this.thirdPartyEnabled = false,
     this.thirdPartyUrl = '',
     this.thirdPartyKey = '',
-    this.musicFeedSource = 'soda',
+    this.musicFeedSource = 'local',
     this.musicFeedEnabled = false,
     this.musicFeedUrl = '',
     this.musicFeedToken = '',
@@ -38,7 +38,7 @@ class MediaSettings {
   final String thirdPartyUrl;
   final String thirdPartyKey;
 
-  /// 在线推荐音源：当前来源 id（默认内置汽水公开推荐）+ 自定义授权源配置。
+  /// 推荐音源：当前来源 id（默认本地音乐 + 已下载音频）+ 自定义授权源配置。
   /// 普通字段写 JSON，访问 Token 只存保险库。
   final String musicFeedSource;
   final bool musicFeedEnabled;
@@ -133,7 +133,7 @@ class MediaSettings {
           ? rawMusicFeedSource.trim()
           : legacyCustomSource
           ? 'custom'
-          : 'soda',
+          : 'local',
       musicFeedEnabled: json['musicFeedEnabled'] == true,
       musicFeedUrl: '${json['musicFeedUrl'] ?? ''}',
       downloadConcurrency: ((json['downloadConcurrency'] as num?)?.toInt() ?? 2)
@@ -227,11 +227,15 @@ class MediaSettingsStore extends ChangeNotifier {
   final CredentialVault vault;
 
   MediaSettings _settings;
+  bool _loaded = false;
   bool _disposed = false;
   static const _thirdPartyKey = 'thirdparty';
   static const _musicFeedTokenKey = 'music_feed';
 
   MediaSettings get settings => _settings;
+
+  /// 是否已完成磁盘设置与保险库读取；推荐控制器会等它为 true 后再自动加载。
+  bool get loaded => _loaded;
   bool get vaultSupported => vault.supported;
 
   Future<void> init() async {
@@ -250,6 +254,7 @@ class MediaSettingsStore extends ChangeNotifier {
       thirdPartyKey: secrets[_thirdPartyKey] ?? '',
       musicFeedToken: secrets[_musicFeedTokenKey] ?? '',
     );
+    _loaded = true;
     notifyListeners();
   }
 
@@ -309,7 +314,7 @@ class MediaSettingsStore extends ChangeNotifier {
   }
 
   Future<void> setMusicFeedSource(String source) async {
-    final next = source.trim().isEmpty ? 'soda' : source.trim();
+    final next = source.trim().isEmpty ? 'local' : source.trim();
     if (next == _settings.musicFeedSource) return;
     _settings = _settings.copyWith(musicFeedSource: next);
     notifyListeners();

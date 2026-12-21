@@ -10,7 +10,15 @@ import 'sources/soda/soda_source.dart';
 class MusicFeedRegistry {
   MusicFeedRegistry._();
 
+  /// 本地来源由客户端把本地音乐库与已下载音频合并成推荐队列，不发起网络请求。
+  static const MusicFeedSourceInfo localSourceInfo = MusicFeedSourceInfo(
+    id: 'local',
+    name: '本地',
+    description: '本地音乐与已下载音频合并播放',
+  );
+
   static const List<MusicFeedSourceInfo> descriptors = [
+    localSourceInfo,
     SodaMusicFeedSource.sourceInfo,
     CustomContractSource.sourceInfo,
   ];
@@ -19,7 +27,7 @@ class MusicFeedRegistry {
     for (final descriptor in descriptors) {
       if (descriptor.id == id) return descriptor;
     }
-    return SodaMusicFeedSource.sourceInfo;
+    return localSourceInfo;
   }
 
   static MusicFeedSource create(
@@ -36,8 +44,9 @@ class MusicFeedRegistry {
           transport: transport,
         );
       case 'soda':
-      default:
         return SodaMusicFeedSource(transport: transport);
+      default:
+        throw UnsupportedError('推荐源 $id 不支持在线加载');
     }
   }
 }

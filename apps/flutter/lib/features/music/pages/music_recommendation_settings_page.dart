@@ -32,7 +32,7 @@ class _MusicRecommendationSettingsPageState
     extends State<MusicRecommendationSettingsPage> {
   final _url = TextEditingController();
   final _token = TextEditingController();
-  String _source = SodaMusicFeedSource.sourceInfo.id;
+  String _source = MusicFeedRegistry.localSourceInfo.id;
   bool _customEnabled = false;
   bool _testing = false;
   bool _synced = false;
@@ -128,6 +128,7 @@ class _MusicRecommendationSettingsPageState
   Future<void> _testConnection() async {
     if (_testing) return;
     final isCustom = _source == CustomContractSource.sourceInfo.id;
+    if (_source == MusicFeedRegistry.localSourceInfo.id) return;
     if (isCustom) {
       final error = _validateCustomInput(requireToken: true);
       if (error != null) {
@@ -174,13 +175,15 @@ class _MusicRecommendationSettingsPageState
   Future<void> _clearCustom() async {
     try {
       await widget.store.clearMusicFeed();
-      await widget.store.setMusicFeedSource(SodaMusicFeedSource.sourceInfo.id);
+      await widget.store.setMusicFeedSource(
+        MusicFeedRegistry.localSourceInfo.id,
+      );
       _url.clear();
       _token.clear();
       if (mounted) {
         setState(() {
           _customEnabled = false;
-          _source = SodaMusicFeedSource.sourceInfo.id;
+          _source = MusicFeedRegistry.localSourceInfo.id;
         });
         _show('已清除自定义授权音源配置');
       }
@@ -193,6 +196,7 @@ class _MusicRecommendationSettingsPageState
   Widget build(BuildContext context) {
     final t = context.tokens;
     final isCustom = _source == CustomContractSource.sourceInfo.id;
+    final isLocal = _source == MusicFeedRegistry.localSourceInfo.id;
     final descriptor = MusicFeedRegistry.descriptor(_source);
     return PixelPage(
       child: PixelPageList(
@@ -204,7 +208,6 @@ class _MusicRecommendationSettingsPageState
             builder: (context, _) {
               final currentSettings = widget.store.settings;
               final customConfigured = currentSettings.hasMusicFeed;
-              final currentSoda = _source == SodaMusicFeedSource.sourceInfo.id;
               final currentReady = !isCustom || customConfigured;
               return PixelPanel(
                 child: Column(
@@ -219,7 +222,9 @@ class _MusicRecommendationSettingsPageState
                     ),
                     SizedBox(height: t.metrics.xs),
                     Text(
-                      currentSoda
+                      isLocal
+                          ? '使用本地音乐与已下载音频合并作为推荐队列，无需联网或额外配置。'
+                          : _source == SodaMusicFeedSource.sourceInfo.id
                           ? '默认加载热歌榜与推荐歌单；无需账号或额外配置。'
                           : '从你配置的授权推荐服务加载歌曲与播放地址；请填写服务地址和访问 Token。',
                       style: t.type.caption,
@@ -242,18 +247,20 @@ class _MusicRecommendationSettingsPageState
                     ],
                     SizedBox(height: t.metrics.sm),
                     Text(descriptor.description, style: t.type.caption),
-                    SizedBox(height: t.metrics.md),
-                    Wrap(
-                      spacing: t.metrics.sm,
-                      runSpacing: t.metrics.sm,
-                      children: [
-                        PixelButton(
-                          key: const ValueKey('music-feed-test'),
-                          label: _testing ? '测试中…' : '测试连接',
-                          onTap: _testing ? null : _testConnection,
-                        ),
-                      ],
-                    ),
+                    if (!isLocal) ...[
+                      SizedBox(height: t.metrics.md),
+                      Wrap(
+                        spacing: t.metrics.sm,
+                        runSpacing: t.metrics.sm,
+                        children: [
+                          PixelButton(
+                            key: const ValueKey('music-feed-test'),
+                            label: _testing ? '测试中…' : '测试连接',
+                            onTap: _testing ? null : _testConnection,
+                          ),
+                        ],
+                      ),
+                    ],
                     if (isCustom) ...[
                       SizedBox(height: t.metrics.md),
                       const PixelDivider(spacing: false),
