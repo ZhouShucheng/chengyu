@@ -5,11 +5,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/download/browser_download.dart';
 import '../../capabilities/files/app_files.dart';
+import '../../capabilities/music_feed/sources/soda/soda_identity.dart';
 import '../../capabilities/parse/self_test.dart';
+import '../../capabilities/platform_login/platform_login.dart';
 import '../../core/home/home_edit_method.dart';
 import '../../ui/ui.dart';
 import '../home/home_layout_store.dart';
 import '../music/pages/music_recommendation_settings_page.dart';
+import '../platform_login/platform_login_controller.dart';
+import '../platform_login/platform_login_page.dart';
 import '../themes/appearance_panel.dart';
 import '../themes/motion_preset_controller.dart';
 import '../themes/motion_preset_page.dart';
@@ -34,6 +38,8 @@ class SettingsPage extends StatefulWidget {
     this.storage,
     this.motionPresets,
     this.browserDownloader,
+    this.platformLogin,
+    this.sodaIdentityStore,
     this.active = true,
   });
 
@@ -45,6 +51,12 @@ class SettingsPage extends StatefulWidget {
   final DownloadStorage? storage;
   final MotionPresetStore? motionPresets;
   final BrowserDownloader? browserDownloader;
+
+  /// 平台登录管理控制器；为空时用设置保险库创建本页自有的默认实例。
+  final PlatformLoginController? platformLogin;
+
+  /// 汽水匿名 / 车机设备身份；为空时按当前文件能力创建。
+  final SodaIdentityStore? sodaIdentityStore;
 
   /// 设置页是否是当前底部标签；切回来时把强调图标重置到第一行。
   final bool active;
@@ -60,6 +72,9 @@ class _SettingsPageState extends State<SettingsPage> {
   late final BrowserDownloader _browserDownloader;
   late final MotionPresetStore _motionPresets;
   late final bool _ownsMotionPresets;
+  late final SodaIdentityStore _sodaIdentityStore;
+  late final PlatformLoginController _platformLogin;
+  late final bool _ownsPlatformLogin;
   bool _testing = false;
   ParseSelfTestResult? _selfTest;
   int _accented = 0;
@@ -77,11 +92,24 @@ class _SettingsPageState extends State<SettingsPage> {
     _ownsMotionPresets = widget.motionPresets == null;
     _motionPresets = widget.motionPresets ?? MotionPresetStore(files: _files);
     if (_ownsMotionPresets) unawaited(_motionPresets.init());
+    _sodaIdentityStore =
+        widget.sodaIdentityStore ?? JsonSodaIdentityStore(files: _files);
+    _ownsPlatformLogin = widget.platformLogin == null;
+    _platformLogin =
+        widget.platformLogin ??
+        PlatformLoginController(
+          vault: widget.settings.vault,
+          providers: PlatformLoginRegistry.createDefaultProviders(
+            sodaIdentityStore: _sodaIdentityStore,
+          ),
+        );
+    if (_ownsPlatformLogin) unawaited(_platformLogin.init());
   }
 
   @override
   void dispose() {
     if (_ownsMotionPresets) _motionPresets.dispose();
+    if (_ownsPlatformLogin) _platformLogin.dispose();
     super.dispose();
   }
 
@@ -127,7 +155,20 @@ class _SettingsPageState extends State<SettingsPage> {
     return Navigator.of(context).push(
       pixelRoute<void>(
         context,
-        (_) => MusicRecommendationSettingsPage(store: widget.settings),
+        (_) => MusicRecommendationSettingsPage(
+          store: widget.settings,
+          platformLogin: _platformLogin,
+          sodaIdentityStore: _sodaIdentityStore,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openPlatformLogin() {
+    return Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => PlatformLoginPage(controller: _platformLogin),
       ),
     );
   }
@@ -475,9 +516,23 @@ class _SettingsPageState extends State<SettingsPage> {
           PixelPanel(
             padding: EdgeInsets.zero,
             child: PixelNavRow(
+              icon: t.icons.lock,
+              title: '平台登录管理',
+              accent: _accented == 7,
+              padding: navPadding,
+              onTap: _openPlatformLogin,
+            ),
+          ),
+        ),
+        SizedBox(height: t.metrics.lg),
+        _touchSection(
+          8,
+          PixelPanel(
+            padding: EdgeInsets.zero,
+            child: PixelNavRow(
               icon: t.icons.backup,
               title: '同步与备份',
-              accent: _accented == 7,
+              accent: _accented == 8,
               padding: navPadding,
               onTap: _openSyncBackup,
             ),
@@ -490,7 +545,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         SizedBox(height: t.metrics.lg),
         _touchSection(
-          8,
+          9,
           PixelPanel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -500,7 +555,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: PixelSectionTitle(
                     icon: t.icons.health,
                     text: '诊断',
-                    accent: _accented == 8,
+                    accent: _accented == 9,
                   ),
                 ),
                 SizedBox(height: t.metrics.md),

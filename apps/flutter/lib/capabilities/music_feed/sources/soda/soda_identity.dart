@@ -11,6 +11,7 @@ class SodaAnonymousIdentity {
     required this.deviceId,
     required this.installId,
     required this.fp,
+    this.carDeviceId = '',
     this.rotation = 0,
   });
 
@@ -18,20 +19,33 @@ class SodaAnonymousIdentity {
   final String installId;
   final String fp;
 
+  /// 车机开放平台使用的 19 位数字设备标识；为空时由 [resolvedCarDeviceId] 派生。
+  final String carDeviceId;
+
   /// 每次重新加载推荐池递增，用于轮换发现页电台与歌单。
   final int rotation;
 
-  SodaAnonymousIdentity copyWith({int? rotation}) => SodaAnonymousIdentity(
-    deviceId: deviceId,
-    installId: installId,
-    fp: fp,
-    rotation: rotation ?? this.rotation,
-  );
+  String get resolvedCarDeviceId {
+    if (RegExp(r'^[1-9]\d{18}$').hasMatch(carDeviceId)) return carDeviceId;
+    final digits = deviceId.replaceAll(RegExp(r'\D'), '');
+    final padded = digits.padLeft(16, '0');
+    return '1${padded.substring(padded.length - 16)}00';
+  }
+
+  SodaAnonymousIdentity copyWith({int? rotation, String? carDeviceId}) =>
+      SodaAnonymousIdentity(
+        deviceId: deviceId,
+        installId: installId,
+        fp: fp,
+        carDeviceId: carDeviceId ?? this.carDeviceId,
+        rotation: rotation ?? this.rotation,
+      );
 
   Map<String, dynamic> toJson() => {
     'deviceId': deviceId,
     'installId': installId,
     'fp': fp,
+    'carDeviceId': resolvedCarDeviceId,
     'rotation': rotation,
   };
 
@@ -42,6 +56,7 @@ class SodaAnonymousIdentity {
     final installId = _nonEmpty(map['installId']);
     if (deviceId == null || installId == null) return null;
     final fp = _nonEmpty(map['fp']) ?? deviceId;
+    final carDeviceId = _nonEmpty(map['carDeviceId']) ?? '';
     final rawRotation = map['rotation'];
     final rotation = rawRotation is num && rawRotation >= 0
         ? rawRotation.toInt()
@@ -50,6 +65,7 @@ class SodaAnonymousIdentity {
       deviceId: deviceId,
       installId: installId,
       fp: fp,
+      carDeviceId: carDeviceId,
       rotation: rotation,
     );
   }
@@ -102,6 +118,7 @@ class JsonSodaIdentityStore implements SodaIdentityStore {
       deviceId: deviceId,
       installId: _randomNumericId(_random),
       fp: deviceId,
+      carDeviceId: _randomCarDeviceId(_random),
     );
     _cached = created;
     await _save(created);
@@ -162,6 +179,14 @@ Random _createRandom() {
 String _randomNumericId(Random random) {
   final buffer = StringBuffer();
   for (var i = 0; i < 16; i += 1) {
+    buffer.write(random.nextInt(10));
+  }
+  return buffer.toString();
+}
+
+String _randomCarDeviceId(Random random) {
+  final buffer = StringBuffer()..write(1 + random.nextInt(9));
+  for (var i = 0; i < 18; i += 1) {
     buffer.write(random.nextInt(10));
   }
   return buffer.toString();

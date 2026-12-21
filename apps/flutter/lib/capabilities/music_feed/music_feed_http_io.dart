@@ -43,6 +43,10 @@ class IoMusicFeedTransport implements MusicFeedTransport {
         httpRequest.write(body);
       }
       final response = await httpRequest.close().timeout(request.timeout);
+      final headers = <String, String>{};
+      response.headers.forEach((name, values) {
+        headers[name.toLowerCase()] = values.join(', ');
+      });
       final builder = BytesBuilder(copy: false);
       await for (final chunk in response.timeout(request.timeout)) {
         builder.add(chunk);
@@ -53,6 +57,7 @@ class IoMusicFeedTransport implements MusicFeedTransport {
       return MusicFeedHttpResponse(
         status: response.statusCode,
         body: utf8.decode(builder.takeBytes(), allowMalformed: true),
+        headers: headers,
       );
     } on MusicFeedException {
       rethrow;

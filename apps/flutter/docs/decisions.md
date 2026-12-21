@@ -1240,3 +1240,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增 `discover.json` / `radio_radio-*.json` 固定样本，重写 `soda_source_test.dart` 覆盖发现页电台 + 歌单混合分页、轮换下一组电台 / 歌单、匿名身份持久化与 PC 兜底复用稳定设备参数、App 发现页 / 歌单 / 电台逐级降级、全部失败提示与原有播放解析边界；更新设置页测试验证发现页请求与 App UA；`flutter test` 共 740 个全部通过；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；版本升 `1.0.75+76`。
 
 **后果**：汽水推荐源的内容从固定热歌榜 + 通用编辑歌单变为官方发现页电台与歌单 + 电台连续歌曲流，换一批会切换电台 / 歌单，匿名设备参数稳定；仍不是账号个性化推荐，DailyMix 与 VIP 完整播放不在范围内。
+
+## ADR-0084 公共平台登录能力与汽水音乐车机 OAuth 扫码登录
+
+**背景**：汽水音乐需要可选登录态与官方推荐流，但旧的网页通行证二维码通道（`ucenter_web/app/sdk-next` / `light/invoke/scan_login`）已失效，手动导入 Cookie 又要求用户从 PC 客户端提取、普通手机用户不可用。抖音开放平台车机 OAuth 可下发抖音 App 可直接识别的 `aweme://authorizedy?...` 深链二维码，确认后换取 access_code、P-256 ticket-guard 证书与 ticket，并用同一车机协议读取官方 `feed/song-tab` 推荐流。扫码、轮询、账号管理与凭据存储应作为公共组件，不绑死在推荐源或播放器上。
+
+**决定**：
+
+- **公共登录能力层**：新增 `lib/capabilities/platform_login/`：`platform_login_types.dart` 定义 `PlatformLoginProvider`（二维码创建 / 状态轮询 / 资料读取 / 凭据格式校验）、`PlatformQrLogin`、`PlatformQrStatus`、`PlatformAccountProfile`、`PlatformLoginResult` 与二维码图片 data URL 解码；`platform_login_registry.dart` 登记平台提供方；`providers/soda/soda_login_provider.dart` 实现汽水音乐抖音开放平台车机 OAuth：`GET /oauth/get_qrcode/` → `GET /oauth/check_qrcode/` → `GET /api/luna/v1/platform/access/code/get/` → `POST /passport/open/get_access_ticket/` → `POST /api/luna/v1/platform/me/info/`；`soda_car_crypto.dart` 用纯 Dart BigInt 实现 P-256 密钥生成、PKCS#10 CSR、ECDSA SHA-256 DER 签名与 ticket-guard 请求头，不新增依赖。`MusicFeedHttpResponse` 增加通用 `headers`，IO 网络层收集响应头供换票读取 `bd-ticket-guard-server-data`。
+- **公共界面与控制器**：新增 `lib/features/platform_login/`：`PlatformLoginController` 按提供方管理账号，把车机登录凭据 JSON（`ticket` / `guardKey` / `guardCert` / `guardTsSign` / `accessCode` / `openId` / `userId` / `deviceId` / `expiresAt`）与账号资料存入 `CredentialVault` 的 `platform_login:<平台 id>` 键（当前 `platform_login:soda`），不写 `media-settings.json` 并从平台解析 Cookie 映射排除；初始化时清理旧版不兼容凭据，刷新资料遇到失效时自动退出；`qr_login_dialog.dart` 为通用扫码弹窗：直接显示服务端下发 PNG、约 5 分钟有效期倒计时、每 2 秒只查询状态、后台暂停 / 回前台立即查询、过期显示「二维码已过期」与手动刷新按钮且不自动刷新、关闭停止轮询并清理临时状态；`platform_login_page.dart` 为「平台登录管理」子页，显示昵称 / 账号 ID / 会员标记，可扫码登录、刷新资料、确认退出。
+- **入口**：设置 tab 新增「平台登录管理」；仿汽水「推荐源」选择面板在汽水音乐下方增加账号状态行（未登录点击登录 / 已登录点击管理）；在线推荐设置页选中汽水音乐时显示「汽水音乐账号（可选）」区块（扫码登录 / 账号管理 / 退出登录）；`AppShell` 创建并注入同一个控制器，仿汽水「更多」面板 5 个圆形按钮保持不变。
+- **推荐源接入**：`SodaIdentityStore` 持久化稳定 19 位 `carDeviceId` 供登录与车机推荐流共用；新增 `soda_car_protocol.dart` / `soda_car_api.dart`，默认先请求 `client/token/get/` 获取公开 `client_token`，再调用 `feed/song-tab/`（`err_no=28001008` 时刷新 token 重试一次；登录后只在 `common_params.user_id` 附带账号标识）；解析 `track_entity` 为现有 `SodaTrack` / `MusicFeedItem`；车机推荐流失败时回退现有发现页电台 / 推荐歌单 / 热歌榜，`MusicFeedPool` 继续负责分页与换一批。本轮不做熟悉 / 新鲜 / 场景选择器，也不混入账号歌单 / 喜欢。
+- **播放解析保持匿名**：`resolvePlayback` 继续走公开 H5 SEO / Web `track_v2`，不携带 Cookie 或登录凭据、不调用 App 整曲接口、不移植解密；会员歌曲仅返回公开试听片段并标记 `preview`，带 `PlayAuth` 的候选直接拒绝。旧的网页扫码与手动导入入口、代码及无用 Cookie 规范化代码全部移除。
+- **测试与文档**：新增 `soda_car_crypto_test.dart`、重写 `test/media/platform_login_test.dart` 与 `test/widgets/platform_login_test.dart`，扩展 `soda_source_test.dart` 覆盖车机推荐流、登录后 `user_id`、token 刷新重试、失败回退与播放匿名；`flutter analyze` 0 issue、`flutter test` 共 757 个全部通过；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；版本升 `1.0.78+79`。
+
+**后果**：汽水登录重新使用可用的官方车机 OAuth 扫码，二维码可由抖音 App 直接确认并截图使用；车机登录凭据只在本机保险库，推荐流默认使用官方推荐流并在失败时自动回退匿名发现页（取代 ADR-0083 中以发现页电台 / 推荐歌单为默认来源的行为，发现页改为兜底）；播放解析保持匿名，后续 QQ 音乐 / 网易云可复用公共平台登录组件。

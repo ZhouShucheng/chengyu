@@ -34,6 +34,7 @@ class MusicFeedRegistry {
     String token = '',
     MusicFeedTransport? transport,
     SodaIdentityStore? sodaIdentityStore,
+    String sodaCredential = '',
   }) {
     switch (id) {
       case 'custom':
@@ -46,6 +47,7 @@ class MusicFeedRegistry {
         return SodaMusicFeedSource(
           transport: transport,
           identityStore: sodaIdentityStore,
+          sodaCredential: sodaCredential,
         );
       default:
         throw UnsupportedError('推荐源 $id 不支持在线加载');

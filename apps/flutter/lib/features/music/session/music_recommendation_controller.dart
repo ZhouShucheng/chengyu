@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../capabilities/music_feed/music_feed.dart';
+import '../../platform_login/platform_login_controller.dart';
 import '../../settings/media_settings.dart';
 import 'music_session.dart';
 import 'music_track.dart';
@@ -32,11 +33,13 @@ class MusicRecommendationController extends ChangeNotifier {
     this.sourceFactory,
     this.localSource,
     this.sodaIdentityStore,
+    this.platformLogin,
     this.shouldAutoPlay,
   }) {
     _lastObservedSource = settings.settings.musicFeedSource;
     _settingsWasReady = settings.loaded;
     settings.addListener(_onSettingsChanged);
+    platformLogin?.addListener(_onPlatformLoginChanged);
     session.addListener(_onSessionChanged);
     session.refreshRemoteTrack = refreshTrack;
   }
@@ -46,6 +49,7 @@ class MusicRecommendationController extends ChangeNotifier {
   final MusicFeedSourceBuilder? sourceFactory;
   final LocalMusicFeedSource? localSource;
   final SodaIdentityStore? sodaIdentityStore;
+  final PlatformLoginController? platformLogin;
 
   /// 自动加载推荐流时是否自动播放；返回 false 时只加载暂停态（普通播放器有歌时不抢播）。
   final bool Function()? shouldAutoPlay;
@@ -107,6 +111,11 @@ class MusicRecommendationController extends ChangeNotifier {
   MusicFeedSourceInfo get currentSourceInfo =>
       MusicFeedRegistry.descriptor(settings.settings.musicFeedSource);
 
+  void _onPlatformLoginChanged() {
+    if (_disposed) return;
+    notifyListeners();
+  }
+
   void _onSettingsChanged() {
     if (_disposed) return;
     final wasReady = _settingsWasReady;
@@ -136,6 +145,7 @@ class MusicRecommendationController extends ChangeNotifier {
       baseUrl: current.musicFeedUrl,
       token: current.musicFeedToken,
       sodaIdentityStore: sodaIdentityStore,
+      sodaCredential: platformLogin?.credentialFor('soda') ?? '',
     );
   }
 
@@ -572,6 +582,7 @@ class MusicRecommendationController extends ChangeNotifier {
     _generation += 1;
     _preparingGeneration = null;
     settings.removeListener(_onSettingsChanged);
+    platformLogin?.removeListener(_onPlatformLoginChanged);
     session.removeListener(_onSessionChanged);
     if (session.refreshRemoteTrack == refreshTrack) {
       session.refreshRemoteTrack = null;

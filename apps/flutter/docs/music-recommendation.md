@@ -1,6 +1,6 @@
 # 推荐音源
 
-仿汽水音乐「音乐」tab 的推荐流默认使用**本地**（本地音乐库 + 已下载音频合并去重），首次安装默认本地；顶部居中「推荐源」按钮可切换为内置 **汽水公开推荐**（无需部署服务器或配置）或 **自定义授权音源**（可选），切换后持久化并在下次打开软件时自动使用上次来源。客户端不包含 Cookie、官方客户端签名器、VIP 整曲接口或音频解密逻辑。
+仿汽水音乐「音乐」tab 的推荐流默认使用**本地**（本地音乐库 + 已下载音频合并去重），首次安装默认本地；顶部居中「推荐源」按钮可切换为内置 **汽水公开推荐**（无需部署服务器或配置）或 **自定义授权音源**（可选），切换后持久化并在下次打开软件时自动使用上次来源。汽水音乐默认匿名读取官方推荐流，可选扫码登录（车机 OAuth 凭据只存本机保险库）；播放解析仍走公开匿名接口，客户端不包含 Cookie、官方客户端签名器、VIP 整曲接口或音频解密逻辑。
 
 - 本地推荐源实现：`lib/capabilities/music_feed/sources/local/`
 - 内置汽水源实现：`lib/capabilities/music_feed/sources/soda/`
@@ -8,6 +8,7 @@
 - 共享网络 / 分页 / 校验：`lib/capabilities/music_feed/shared/` 与 `music_feed_http*.dart`
 - 音源注册表：`lib/capabilities/music_feed/music_feed_registry.dart`
 - 控制器：`lib/features/music/session/music_recommendation_controller.dart`
+- 公共平台登录：`lib/capabilities/platform_login/` 与 `lib/features/platform_login/`
 
 ## 目录与扩展约定
 
@@ -30,6 +31,9 @@ lib/capabilities/music_feed/
       soda_source.dart
       soda_endpoints.dart
       soda_models.dart
+      soda_identity.dart
+      soda_car_protocol.dart
+      soda_car_api.dart
     custom/
       custom_contract_source.dart
     qq/                           # 以后新增
@@ -68,21 +72,34 @@ lib/capabilities/music_feed/
 
 ## 内置汽水公开推荐
 
-来源 id 为 `soda`，显示「汽水音乐」，不需要服务地址或 Token。它只请求汽水公开匿名接口，不携带 Cookie、不使用 `x-helios` / `x-medusa` 签名头，也不请求 App 端整曲接口：
+来源 id 为 `soda`，显示「汽水音乐」，不需要服务地址或 Token。默认先请求车机开放平台官方推荐流（匿名公开 `client_token`；登录后附加 `common_params.user_id`），失败时回退公开发现页电台 / 推荐歌单 / 热歌榜；全程不使用 Cookie 或 `x-helios` / `x-medusa` 签名头，也不请求 App 端整曲接口：
 
-- 发现页：`POST https://beta-luna.douyin.com/luna/discover`（App 公开匿名 UA `Luna/19.1.0 Android`，请求体 `first_request=true`）解析 `blocks[].inner_block[].resources[]` 里的 `discover_radio` 电台与 `discover_playlist` 推荐歌单；
-- 电台歌曲流：`POST https://beta-luna.douyin.com/luna/feed/radio/tracks`（`radio_id` + `count` + `cursor`）拉取推荐歌曲 Feed，与发现页歌单歌曲按 2:1 去重混合；
-- 推荐歌单：`POST https://beta-luna.douyin.com/luna/playlist/detail`（`playlist_id` + `count=100`）取歌单歌曲；App 歌单接口失败时回退公开 PC `GET https://api.qishui.com/luna/pc/playlist/detail`；
-- 轮换与匿名身份：本机 `<support>/soda-anonymous.json` 首次生成并持久化随机 `device_id` / `iid` / `fp` 与轮换计数，后续复用；每次重新加载推荐池按计数轮换下一组电台与歌单，实现「换一批推荐」；PC 接口复用同一份稳定设备参数；
-- 兜底：App 发现页失败时回退公开 PC `POST /luna/pc/discover/mix`（`block_type=discover_playlist_mix`，`sub_channel_id=0`）取歌单；电台与歌单全部失败时回退公开热歌榜 `GET https://api.qishui.com/luna/pc/charts/7036274230471712007`；
+- 车机官方推荐流：`GET https://open.qishui.com/api/luna/v1/platform/client/token/get/` 获取公开 `client_token`（当前推荐源实例缓存；推荐接口返回 `err_no=28001008` 时刷新并重试一次）；`POST https://open.douyin.com/api/luna/v1/platform/feed/song-tab/`（`LunaOpenSDK/1.0.10`，车机公共参数含 19 位 `device_id` / `vehicle_id`、`access-token: client_token`，请求体 `played_media=[]` / `count=20` / `feed_preference`；登录后 `common_params.user_id`）解析 `data.items[].entity.media.track_entity` 的 `base_info` / `related_info` / `display_info`；本轮只读默认推荐流，不做熟悉 / 新鲜 / 场景选择器，也不混入账号歌单或喜欢；
+- 发现页（兜底）：`POST https://beta-luna.douyin.com/luna/discover`（App 公开匿名 UA `Luna/19.1.0 Android`，请求体 `first_request=true`）解析 `blocks[].inner_block[].resources[]` 里的 `discover_radio` 电台与 `discover_playlist` 推荐歌单；
+- 电台歌曲流（兜底）：`POST https://beta-luna.douyin.com/luna/feed/radio/tracks`（`radio_id` + `count` + `cursor`）拉取推荐歌曲 Feed，与发现页歌单歌曲按 2:1 去重混合；
+- 推荐歌单（兜底）：`POST https://beta-luna.douyin.com/luna/playlist/detail`（`playlist_id` + `count=100`）取歌单歌曲；App 歌单接口失败时回退公开 PC `GET https://api.qishui.com/luna/pc/playlist/detail`；
+- 轮换与匿名身份：本机 `<support>/soda-anonymous.json` 首次生成并持久化随机 `device_id` / `iid` / `fp`、19 位车机设备标识 `carDeviceId` 与轮换计数，后续复用；登录与车机推荐流共用同一 `carDeviceId`；每次重新加载推荐池递增计数用于车机请求计数与兜底电台 / 歌单轮换，实现「换一批推荐」；PC 接口复用同一份稳定设备参数；
+- 兜底：车机推荐流失败时回退公开发现页（App 发现页失败再回退公开 PC `POST /luna/pc/discover/mix`，`block_type=discover_playlist_mix`，`sub_channel_id=0` 取歌单）；电台与歌单全部失败时回退公开热歌榜 `GET https://api.qishui.com/luna/pc/charts/7036274230471712007`；
 - 缓存：服务端无部署，客户端内存缓存候选池 10 分钟；同一批内分页与「换一批」由 `MusicFeedPool` 的本地轮转游标完成；
 - 推荐列表：只返回标题 / 作者 / 专辑 / 封面 / 时长 / 来源，不预取播放地址；`excludeIds` 与 `recentTrackIds` 会过滤掉已拿过和正在播放的歌；
-- 播放地址解析：优先 `GET https://beta-luna.douyin.com/luna/h5/seo_track`，失败时回退公开 Web `GET https://api.qishui.com/luna/pc/track_v2`（`device_platform=web`），再请求返回的 `url_player_info` 获取 `PlayInfoList`，选择无需 `PlayAuth` 的最佳候选；音频由 `just_audio` 直接播放返回的 CDN 地址并附带桌面 UA，不下载、不中转。在线音频播放器关闭 `useProxyForRequestHeaders`（默认会启动 `http://127.0.0.1` 明文代理，被 Android 9+ 明文策略拦截），请求头由 ExoPlayer / AVPlayer 原生直接发送；
+- 播放地址解析：保持匿名公开接口，优先 `GET https://beta-luna.douyin.com/luna/h5/seo_track`，失败时回退公开 Web `GET https://api.qishui.com/luna/pc/track_v2`（`device_platform=web`），再请求返回的 `url_player_info` 获取 `PlayInfoList`，选择无需 `PlayAuth` 的最佳候选；不携带 Cookie 或登录凭据、不调用 App 整曲接口、不移植解密；音频由 `just_audio` 直接播放返回的 CDN 地址并附带桌面 UA，不下载、不中转。在线音频播放器关闭 `useProxyForRequestHeaders`（默认会启动 `http://127.0.0.1` 明文代理，被 Android 9+ 明文策略拦截），请求头由 ExoPlayer / AVPlayer 原生直接发送；
 - 试听标记：公开接口只返回会员歌曲的试听片段时，`resolvePlayback` 返回 `preview: true`，曲目来源标签与信息弹窗显示「试听」；
 - 拒绝解密：候选流带非空 `PlayAuth` 时直接返回错误「该歌曲需要会员，暂不支持播放完整版本」，不做任何解密；若候选列表同时有需要解密的流和无需解密的公开流，只选择无需解密的流；
-- 失败降级：电台、歌单或热歌其中一条失败时使用仍可用的内容；全部失败时返回「汽水音乐暂时不可用，请稍后重试」并可继续重试，不会伪造歌曲。
+- 失败降级：车机推荐流失败时回退发现页；电台、歌单或热歌其中一条失败时使用仍可用的内容；全部失败时返回「汽水音乐暂时不可用，请稍后重试」并可继续重试，不会伪造歌曲。
 
-限制：这些是平台公开匿名接口，不是官方授权 API；平台改版、限流或网络环境变化时可能失效。VIP 歌曲只能播放公开试听片段，不提供完整版本；自动刷新只覆盖免费歌曲或平台公开允许的试听流。
+限制：这些是平台公开接口，不是官方授权 API；平台改版、限流或网络环境变化时可能失效。VIP 歌曲只能播放公开试听片段，不提供完整版本；自动刷新只覆盖免费歌曲或平台公开允许的试听流。
+
+## 平台登录管理（可选）
+
+扫码登录与平台账号管理是公共能力，不绑定推荐源或音乐播放器：
+
+- 能力层：`lib/capabilities/platform_login/` 定义通用的 `PlatformLoginProvider`（二维码创建 / 状态轮询 / 资料读取 / 凭据格式校验）、`PlatformQrLogin` / `PlatformQrStatus` / `PlatformAccountProfile`、二维码图片 data URL 解码与 `PlatformLoginRegistry`；具体平台实现在 `providers/<id>/`，当前已接入 `providers/soda/`（汽水音乐 / 抖音开放平台车机 OAuth），含纯 Dart P-256 ECDSA / PKCS#10 CSR / ticket-guard 签名工具 `soda_car_crypto.dart`，不新增依赖；后续 QQ 音乐、网易云照此新增。
+- 通用界面与控制器：`lib/features/platform_login/` 提供 `PlatformLoginController`、通用扫码弹窗（`qr_login_dialog.dart`）与设置页「平台登录管理」子页（`platform_login_page.dart`）。
+- 设置入口：设置 tab「平台登录管理」列出所有已登记平台（未登录 / 已登录：昵称、账号 ID、会员标记），可扫码登录、刷新资料、确认退出。
+- 源相关第二入口：仿汽水「推荐源」面板在汽水音乐选项下方显示账号状态行（未登录点击登录 / 已登录点击管理）；「在线推荐」设置页选中汽水音乐时显示「汽水音乐账号（可选）」区块（扫码登录 / 账号管理 / 退出登录）。仿汽水「更多」面板的 5 个圆形按钮保持不变。
+- 扫码与换票：`GET https://open.douyin.com/oauth/get_qrcode/`（`aid=1128` 与车机 `client_key` / `signature` / `app_identity` 等固定参数）返回 `data.token` 与 `data.qrcode` PNG，二维码内容为 `aweme://authorizedy?...` 深链，抖音 App 可直接扫码确认；`GET /oauth/check_qrcode/` 每 2 秒查询状态（`new` / `scanned` / `confirmed` / `expired` / `refused`），确认后带 `code` 调 `GET https://open.qishui.com/api/luna/v1/platform/access/code/get/` 取 `access_code` / `open_id`；用本机新生成的 P-256 密钥与 PKCS#10 CSR 调 `POST https://open-client.douyin.com/passport/open/get_access_ticket/` 换取 `bd-ticket-guard-server-data`（ticket / ts_sign / client_cert）；再以 ticket-guard 签名头调用 `POST https://open.douyin.com/api/luna/v1/platform/me/info/` 读取账号资料。**2 秒是查询扫码状态，不会刷新二维码**；二维码有效期约 5 分钟，可截图后切到抖音 App 扫码；切后台暂停轮询、回前台立即查询一次；过期显示「二维码已过期」与手动「刷新二维码」按钮，不自动刷新；关闭弹窗停止轮询并清理临时二维码状态。
+- 安全存储与续期：车机登录凭据（`ticket` / 本机 P-256 私钥 `guardKey` / `guardCert` / `guardTsSign` / `accessCode` / `openId` / `userId` / `deviceId` / `expiresAt`）与最近账号资料以 JSON 存入 `CredentialVault` 的 `platform_login:soda`，不写 `media-settings.json`，并从平台解析 Cookie 映射中排除；不打印、不回显、不拼进 URL；临近过期（小于 1 小时）刷新资料时用 `access/code/refresh/` + 旧 `guardCert` 换票；登录失效或旧版不兼容凭据在初始化 / 刷新时清理并恢复未登录。保险库不支持的平台禁用登录并提示「当前平台不支持安全保存登录状态」。
+- 登录态使用：`PlatformLoginController` 同时注入设置页、推荐源面板、在线推荐设置页与 `MusicRecommendationController`；汽水推荐源通过 `sodaCredential` 只在车机 `feed/song-tab` 请求的 `common_params.user_id` 中附带账号标识；播放地址解析仍走匿名公开 H5 SEO / Web `track_v2`，不带 Cookie、不调用 App 整曲接口、不移植解密。退出登录移除保险库键并恢复匿名推荐；登录后进入推荐流或点「换一批」时使用新登录态。
 
 ## 自定义授权音源（可选）
 
@@ -179,8 +196,8 @@ Accept: application/json
 
 ## 合规边界
 
-客户端只请求公开匿名数据或平台允许的试听片段，不读取或保存平台账号 Cookie，不移植官方客户端签名器，不调用 VIP 整曲接口，不破解 DRM / 加密音频。自定义授权音源由用户按合法授权部署，客户端只连接配置的服务地址并播放其返回的合法地址。
+客户端默认只请求公开匿名数据或平台允许的试听片段；用户主动扫码登录时只保存抖音开放平台车机 OAuth 登录凭据到本机保险库，并仅在官方推荐流请求中携带账号标识；不读取或保存平台解析 Cookie，不移植官方客户端签名器，不调用 VIP 整曲接口，不破解 DRM / 加密音频。自定义授权音源由用户按合法授权部署，客户端只连接配置的服务地址并播放其返回的合法地址。
 
 ## 参考与许可边界
 
-内置汽水公开推荐的接口行为参考了开源项目 `guowenye/qishui-api` 与 `guohuiyuan/music-lib` 的公开匿名部分，但客户端是独立编写的 Dart 实现，未复制其 Go / Node 源码、加密模块或签名桥接代码，也不依赖 AGPL 组件。若后续要使用其代码或新增其他平台实现，仍遵守项目「只读公开匿名数据、不绕过登录 / 付费 / DRM」的边界。
+内置汽水公开推荐与车机 OAuth 的接口行为参考了开源项目 `guowenye/qishui-api`、`guohuiyuan/music-lib` 与 `qishui-music-api` 的公开接口部分，但客户端是独立编写的 Dart 实现，未复制其源码、加密模块或签名桥接代码，也不依赖 AGPL 组件。若后续要使用其代码或新增其他平台实现，仍遵守项目「只读公开匿名数据、不绕过登录 / 付费 / DRM」的边界。

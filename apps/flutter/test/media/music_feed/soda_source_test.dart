@@ -77,10 +77,23 @@ void main() {
     expect(second.hasMore, isFalse);
     expect(second.nextCursor, isNull);
 
-    // 请求都是公开匿名 App 接口：不带 Cookie 或签名头，热歌榜只在兜底时请求。
+    // 车机推荐流不可用时回退发现页公开匿名 App 接口：不带 Cookie 或签名头，热歌榜只在兜底时请求。
     final requests = transport.requests;
-    expect(requests, hasLength(4));
-    final discoverRequest = requests.firstWhere(
+    expect(
+      requests.where(
+        (request) => request.url.contains('/platform/client/token/get/'),
+      ),
+      hasLength(1),
+    );
+    final discoverRequests = requests
+        .where(
+          (request) =>
+              !request.url.contains('/platform/client/token/get/') &&
+              !request.url.contains('/platform/feed/song-tab/'),
+        )
+        .toList();
+    expect(discoverRequests, hasLength(4));
+    final discoverRequest = discoverRequests.firstWhere(
       (request) => Uri.parse(request.url).path.endsWith('/luna/discover'),
     );
     expect(discoverRequest.method, 'POST');
@@ -90,7 +103,7 @@ void main() {
         jsonDecode(discoverRequest.body!) as Map<String, dynamic>;
     expect(discoverBody['first_request'], isTrue);
 
-    final radioRequests = requests
+    final radioRequests = discoverRequests
         .where(
           (request) =>
               Uri.parse(request.url).path.endsWith('/luna/feed/radio/tracks'),
@@ -111,7 +124,7 @@ void main() {
       expect(body['cursor'], '');
     }
 
-    final playlistRequest = requests.firstWhere(
+    final playlistRequest = discoverRequests.firstWhere(
       (request) =>
           Uri.parse(request.url).path.endsWith('/luna/playlist/detail'),
     );
@@ -183,6 +196,8 @@ void main() {
     expect(first.deviceId, hasLength(16));
     expect(first.installId, hasLength(16));
     expect(first.fp, first.deviceId);
+    expect(first.carDeviceId, matches(RegExp(r'^[1-9]\d{18}$')));
+    expect(first.resolvedCarDeviceId, first.carDeviceId);
     expect(first.rotation, 0);
     expect(
       files.files.keys,
@@ -195,6 +210,8 @@ void main() {
     ).load();
     expect(reloaded.deviceId, first.deviceId);
     expect(reloaded.installId, first.installId);
+    expect(reloaded.carDeviceId, first.carDeviceId);
+    expect(reloaded.resolvedCarDeviceId, first.resolvedCarDeviceId);
     final advanced = await store.advanceRotation();
     expect(advanced.rotation, 1);
     final afterAdvance = await JsonSodaIdentityStore(files: files).load();
@@ -445,4 +462,191 @@ void main() {
       throwsA(isA<MusicFeedException>()),
     );
   });
+
+  test('默认读取车机推荐流：client_token、登录后带 user_id，播放解析仍匿名', () async {
+    final identityStore = MemorySodaIdentityStore(
+      const SodaAnonymousIdentity(
+        deviceId: '1000000000000001',
+        installId: '1000000000000002',
+        fp: '1000000000000001',
+        carDeviceId: '1234567890123456789',
+      ),
+    );
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.host == 'open.qishui.com' &&
+          uri.path == '/api/luna/v1/platform/client/token/get/') {
+        expect(request.method, 'GET');
+        expect(uri.queryParameters['trigger_type'], 'cold_start');
+        expect(uri.queryParameters['aid'], '765213');
+        expect(uri.queryParameters['device_id'], '1234567890123456789');
+        expect(uri.queryParameters['vehicle_id'], 'qishui-1234567890123456789');
+        expect(request.headers['User-Agent'], 'LunaOpenSDK/1.0.10');
+        return _fixtureResponse('car_client_token.json');
+      }
+      if (uri.host == 'open.douyin.com' &&
+          uri.path == '/api/luna/v1/platform/feed/song-tab/') {
+        expect(request.method, 'POST');
+        expect(request.headers['access-token'], 'clt.test.token');
+        expect(request.headers['User-Agent'], 'LunaOpenSDK/1.0.10');
+        expect(uri.queryParameters['aid'], '765213');
+        expect(uri.queryParameters['device_id'], '1234567890123456789');
+        expect(uri.queryParameters['vehicle_id'], 'qishui-1234567890123456789');
+        expect(uri.queryParameters.containsKey('_timestamp'), isTrue);
+        expect(uri.queryParameters.containsKey('_nonce'), isTrue);
+        return _fixtureResponse('car_feed.json');
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = SodaMusicFeedSource(
+      transport: transport,
+      identityStore: identityStore,
+      sodaCredential: jsonEncode({'userId': 'user-1', 'openId': 'open-1'}),
+      now: () => DateTime(2026, 12, 21, 12),
+    );
+
+    final first = await source.fetchRecommendations(
+      const MusicFeedQuery(limit: 2),
+    );
+    expect(first.items.map((item) => item.id), ['9001', '9002']);
+    expect(first.hasMore, isTrue);
+    expect(first.nextCursor, isNotNull);
+    final firstItem = first.items.first;
+    expect(firstItem.title, '车机曲一');
+    expect(firstItem.artist, '车机歌手甲 / 车机歌手乙');
+    expect(firstItem.album, '车机专辑一');
+    expect(firstItem.duration, const Duration(seconds: 185));
+    expect(firstItem.source, '汽水音乐');
+    expect(firstItem.streamUrl, isEmpty);
+    expect(
+      firstItem.coverUrl,
+      'https://p3-luna.douyinpic.com/img/tos-cn-v-1/cover1.jpg',
+    );
+    expect(
+      first.items[1].coverUrl,
+      'https://p3-luna.douyinpic.com/img/tos-cn-v-1/cover2.png~tplv-test-image.image',
+    );
+
+    final second = await source.fetchRecommendations(
+      MusicFeedQuery(cursor: first.nextCursor, limit: 2),
+    );
+    expect(second.items.map((item) => item.id), ['9003']);
+    expect(second.items.single.title, '车机曲三');
+    expect(second.items.single.artist, '车机歌手丁');
+    expect(second.items.single.coverUrl, isNull);
+    expect(second.hasMore, isFalse);
+
+    expect(transport.requests, hasLength(2));
+    final feedBody =
+        jsonDecode(transport.requests[1].body!) as Map<String, dynamic>;
+    expect(feedBody['is_first_request'], isTrue);
+    expect(feedBody['with_client_cache'], isFalse);
+    expect(feedBody['played_media'], isEmpty);
+    expect(feedBody['count'], 20);
+    expect(
+      (feedBody['common_params'] as Map<String, dynamic>)['user_id'],
+      'user-1',
+    );
+    for (final request in transport.requests) {
+      for (final key in request.headers.keys) {
+        expect(key.toLowerCase(), isNot('cookie'));
+      }
+      expect(request.headers.containsKey('x-helios'), isFalse);
+      expect(request.url, isNot(contains('user-1')));
+    }
+
+    // 未登录时只发匿名公共参数，不伪造账号标识。
+    final anonymousTransport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/client/token/get/')) {
+        return _fixtureResponse('car_client_token.json');
+      }
+      if (uri.path.endsWith('/feed/song-tab/')) {
+        return _fixtureResponse('car_feed.json');
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final anonymous = SodaMusicFeedSource(
+      transport: anonymousTransport,
+      identityStore: identityStore,
+      now: () => DateTime(2026, 12, 21, 12),
+    );
+    final anonymousPage = await anonymous.fetchRecommendations(
+      const MusicFeedQuery(limit: 1),
+    );
+    expect(anonymousPage.items.single.id, '9001');
+    final anonymousBody = jsonDecode(
+      anonymousTransport.requests[1].body!,
+    ) as Map<String, dynamic>;
+    expect(anonymousBody['common_params'], isEmpty);
+
+    // 播放解析仍走匿名公开 SEO / 播放信息接口，不携带登录凭据。
+    final playbackTransport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/h5/seo_track')) {
+        return _fixtureResponse('seo_track_full.json');
+      }
+      if (request.url == 'https://player.example.com/info/1001') {
+        return _fixtureResponse('player_info_full.json');
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final playbackSource = SodaMusicFeedSource(
+      transport: playbackTransport,
+      sodaCredential: jsonEncode({'userId': 'user-1'}),
+    );
+    final playback = await playbackSource.resolvePlayback('1001');
+    expect(playback.streamUrl, 'https://cdn.example.com/full/1001.m4a');
+    expect(playback.preview, isFalse);
+    for (final request in playbackTransport.requests) {
+      expect(request.headers.containsKey('Cookie'), isFalse);
+      expect(request.headers.containsKey('access-token'), isFalse);
+      expect(request.url, isNot(contains('user-1')));
+      expect(request.url, isNot(contains('/luna/pc/track_v2')));
+    }
+  });
+
+  test('车机 client_token 失效（28001008）时刷新一次并重试推荐流', () async {
+    var tokenCalls = 0;
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/client/token/get/')) {
+        tokenCalls += 1;
+        return _jsonResponse({
+          'client_token': 'token-$tokenCalls',
+          'err_no': 0,
+        });
+      }
+      if (uri.path.endsWith('/feed/song-tab/')) {
+        if (request.headers['access-token'] == 'token-1') {
+          return _jsonResponse({
+            'err_no': 28001008,
+            'err_msg': 'client token expired',
+            'data': <String, dynamic>{},
+          });
+        }
+        return _fixtureResponse('car_feed.json');
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = SodaMusicFeedSource(
+      transport: transport,
+      identityStore: MemorySodaIdentityStore(),
+      now: () => DateTime(2026, 12, 21, 12),
+    );
+    final page = await source.fetchRecommendations(
+      const MusicFeedQuery(limit: 2),
+    );
+    expect(page.items.map((item) => item.id), ['9001', '9002']);
+    expect(tokenCalls, 2);
+    final feedRequests = transport.requests
+        .where((request) => request.url.contains('/feed/song-tab/'))
+        .toList();
+    expect(feedRequests, hasLength(2));
+    expect(feedRequests[0].headers['access-token'], 'token-1');
+    expect(feedRequests[1].headers['access-token'], 'token-2');
+  });
 }
+
+MusicFeedHttpResponse _jsonResponse(Object body) =>
+    MusicFeedHttpResponse(status: 200, body: jsonEncode(body));

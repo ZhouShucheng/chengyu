@@ -31,10 +31,17 @@ class MusicFeedHttpRequest {
 }
 
 class MusicFeedHttpResponse {
-  const MusicFeedHttpResponse({required this.status, required this.body});
+  const MusicFeedHttpResponse({
+    required this.status,
+    required this.body,
+    this.headers = const {},
+  });
 
   final int status;
   final String body;
+
+  /// 响应头（名称小写）；平台登录换票等场景需要读取指定响应头。
+  final Map<String, String> headers;
 }
 
 /// 可替换的网络层：设备端用 `HttpClient`，测试注入固定样本。

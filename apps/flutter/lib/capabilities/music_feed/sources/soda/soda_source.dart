@@ -5,18 +5,20 @@ import '../../music_feed_source.dart';
 import '../../music_feed_types.dart';
 import '../../shared/music_feed_pool.dart';
 import '../../shared/music_feed_validation.dart';
+import 'soda_car_api.dart';
 import 'soda_endpoints.dart';
 import 'soda_identity.dart';
 import 'soda_models.dart';
 
-/// 汽水音乐公开推荐音源：访问发现页公开匿名电台 / 推荐歌单、电台歌曲流、
-/// 公开热歌榜与公开歌曲详情 / 播放信息接口，不携带 Cookie，不使用签名器、
-/// VIP 整曲接口或音频解密。
+/// 汽水音乐公开推荐音源：默认读取车机官方推荐流（匿名 client_token，登录后
+/// 附加账号标识），失败时回退发现页匿名电台 / 推荐歌单 / 热歌榜；播放地址
+/// 仍走公开匿名歌曲详情 / 播放信息接口，不使用 VIP 整曲接口或音频解密。
 class SodaMusicFeedSource implements MusicFeedSource {
   SodaMusicFeedSource({
     MusicFeedTransport? transport,
     DateTime Function()? now,
     SodaIdentityStore? identityStore,
+    this.sodaCredential = '',
     this.timeout = const Duration(seconds: 15),
     this.maxRadios = 2,
     this.maxPlaylists = 1,
@@ -29,7 +31,7 @@ class SodaMusicFeedSource implements MusicFeedSource {
   static const sourceInfo = MusicFeedSourceInfo(
     id: 'soda',
     name: '汽水音乐',
-    description: '发现页电台与推荐歌单；免费歌曲完整播放，会员歌曲仅试听片段',
+    description: '官方推荐流；不可用时回退发现页电台与推荐歌单；免费歌曲完整播放，会员歌曲仅试听片段',
     requiresConfig: false,
   );
 
@@ -37,6 +39,7 @@ class SodaMusicFeedSource implements MusicFeedSource {
   final bool _ownsTransport;
   final DateTime Function() _now;
   final SodaIdentityStore _identityStore;
+  final String sodaCredential;
   final MusicFeedPool _pool;
   final Duration timeout;
   final int maxRadios;
@@ -77,6 +80,25 @@ class SodaMusicFeedSource implements MusicFeedSource {
       await _identityStore.advanceRotation();
     } catch (_) {
       // 轮换计数写入失败不影响本次加载
+    }
+
+    try {
+      final car = SodaCarApi(
+        transport: _transport,
+        now: _now,
+        deviceId: identity.resolvedCarDeviceId,
+        timeout: timeout,
+      );
+      final tracks = await car.fetchFeedTracks(
+        credential: sodaCredential,
+        requestIndex: rotation,
+      );
+      if (tracks.isNotEmpty) {
+        _pool.replace(tracks.map((track) => track.toFeedItem()).toList());
+        return;
+      }
+    } catch (_) {
+      // 车机推荐流失败时回退到发现页电台 / 推荐歌单 / 热歌榜
     }
 
     SodaDiscover discover = const SodaDiscover(radios: [], playlists: []);

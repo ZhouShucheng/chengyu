@@ -43,6 +43,18 @@ void main() {
     addTearDown(store.dispose);
     final transport = FakeMusicFeedTransport((request) {
       final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/platform/client/token/get/')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('car_client_token.json'),
+        );
+      }
+      if (uri.path.endsWith('/platform/feed/song-tab/')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: loadSodaFixture('car_feed.json'),
+        );
+      }
       if (uri.path.endsWith('/luna/discover')) {
         return MusicFeedHttpResponse(
           status: 200,
@@ -83,21 +95,30 @@ void main() {
     expect(find.byKey(const ValueKey('music-feed-url')), findsNothing);
     expect(find.byKey(const ValueKey('music-feed-test')), findsNothing);
 
-    // 内置汽水公开源无需配置即可测试连接，请求只走公开发现页接口。
+    // 内置汽水公开源无需配置即可测试连接，默认读取车机官方推荐流（匿名 client_token）。
     await tester.tap(find.byKey(const ValueKey('music-feed-source-soda')));
     await tester.pumpAndSettle();
     expect(store.settings.musicFeedSource, 'soda');
     expect(find.byKey(const ValueKey('music-feed-test')), findsOneWidget);
+    expect(find.text('默认加载官方推荐流；登录后按账号推荐，未登录也可匿名使用。'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('music-feed-test')));
     await tester.pumpAndSettle();
     expect(find.text('连接成功，已返回 1 首推荐歌曲'), findsOneWidget);
-    expect(transport.requests.first.url, contains('/luna/discover'));
+    expect(transport.requests, hasLength(2));
+    expect(
+      transport.requests.first.url,
+      contains('/platform/client/token/get/'),
+    );
     expect(
       transport.requests.first.headers['User-Agent'],
-      'Luna/19.1.0 Android',
+      'LunaOpenSDK/1.0.10',
     );
-    for (final key in transport.requests.first.headers.keys) {
-      expect(key.toLowerCase(), isNot('cookie'));
+    expect(transport.requests.last.url, contains('/platform/feed/song-tab/'));
+    expect(transport.requests.last.headers['access-token'], 'clt.test.token');
+    for (final request in transport.requests) {
+      for (final key in request.headers.keys) {
+        expect(key.toLowerCase(), isNot('cookie'));
+      }
     }
 
     // 切换到自定义授权音源后出现地址 / Token 表单。

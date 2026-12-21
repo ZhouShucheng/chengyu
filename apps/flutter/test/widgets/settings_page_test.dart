@@ -13,6 +13,8 @@ import 'package:chengyu_app/core/home/home_tile.dart';
 import 'package:chengyu_app/features/bookmarks/bookmark_store.dart';
 import 'package:chengyu_app/features/home/home_layout_store.dart';
 import 'package:chengyu_app/features/music/pages/music_recommendation_settings_page.dart';
+import 'package:chengyu_app/features/platform_login/platform_login_controller.dart';
+import 'package:chengyu_app/features/platform_login/platform_login_page.dart';
 import 'package:chengyu_app/features/settings/account_page.dart';
 import 'package:chengyu_app/features/settings/account_store.dart';
 import 'package:chengyu_app/features/settings/media_settings.dart';
@@ -89,6 +91,7 @@ void main() {
     e, {
     Size size = const Size(390, 844),
     BrowserDownloader? browserDownloader,
+    PlatformLoginController? platformLogin,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -105,6 +108,7 @@ void main() {
               homeLayout: e.homeLayout,
               files: e.files,
               browserDownloader: browserDownloader,
+              platformLogin: platformLogin,
             ),
           ),
         ),
@@ -695,6 +699,26 @@ void main() {
     e.account.dispose();
     e.settings.dispose();
     e.theme.dispose();
+  });
+
+  testWidgets('设置页新增平台登录管理入口，点击打开平台登录子页', (tester) async {
+    final e = await env();
+    final controller = PlatformLoginController(
+      vault: _FakeVault(),
+      providers: const [],
+    );
+    await controller.init();
+    addTearDown(controller.dispose);
+    await pumpSettings(tester, e, platformLogin: controller);
+
+    await tester.scrollUntilVisible(find.text('平台登录管理'), 240);
+    await tester.ensureVisible(find.text('平台登录管理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('平台登录管理'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PlatformLoginPage), findsOneWidget);
+    expect(find.text('暂无可登录平台'), findsOneWidget);
   });
 }
 
