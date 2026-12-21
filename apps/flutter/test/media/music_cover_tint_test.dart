@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,43 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/features/music/session/music_cover_color.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
-import 'package:chengyu_app/features/music/widgets/music_artwork_loader.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
-  test('封面取色同时缓存低清封面 PNG 纹理，供仿汽水虚化背景使用', () async {
-    const coverPng =
-        'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAKklEQVR4nGPYsO/af3y4YdoOvJhh1IBhYUBG3aL/+LBPXANePGrAsDAAALJPsB+ByGtRAAAAAElFTkSuQmCC';
-    MusicCoverColorCache.resetForTest();
-    MusicArtworkCache.resetForTest();
-    addTearDown(MusicCoverColorCache.resetForTest);
-    addTearDown(MusicArtworkCache.resetForTest);
-    MusicArtworkCache.loaderOverride = (_) async => base64Decode(coverPng);
-    const track = MusicTrack(
-      title: 'T',
-      location: DownloadLocation.file('/t.m4a'),
-      cover: 'embedded:content://art/test',
-    );
-    final profile = await MusicCoverColorCache.loadProfile(track);
-    expect(profile, isNotNull);
-    expect(profile!.textureBytes, isNotNull);
-    expect(profile.textureBytes!.length, greaterThan(0));
-    final cached = await MusicCoverColorCache.loadProfile(track);
-    expect(cached!.textureBytes, same(profile.textureBytes));
-  });
-
-  test('封面虚化蒙层有纹理时使用半透明氛围色，无纹理保留不透明渐变', () {
-    final backdrop = coverBackdropColors(const Color(0xFF778899));
-    final plain = coverBackdropLayerColors(backdrop, textured: false);
-    expect(plain, [backdrop.start, backdrop.middle, backdrop.finish]);
-    final textured = coverBackdropLayerColors(backdrop, textured: true);
-    expect(textured, hasLength(3));
-    for (final color in textured) {
-      expect(color.a, lessThan(1));
-      expect(color.a, greaterThan(0));
-    }
-  });
-
   test('封面取色缓存按封面 key 缓存主色与无封面结果，失败回落 null', () async {
     MusicCoverColorCache.resetForTest();
     addTearDown(MusicCoverColorCache.resetForTest);

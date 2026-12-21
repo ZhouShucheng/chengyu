@@ -16,7 +16,6 @@ class MusicCoverProfile {
     required this.color,
     this.ambientColor,
     this.lightDirection = fallbackLightDirection,
-    this.textureBytes,
   });
 
   /// 封面接近纯色 / 无法判断方向时的默认方向（从上到下亮度递增）。
@@ -33,10 +32,6 @@ class MusicCoverProfile {
 
   /// 归一化向量：x 向右为正、y 向下为正，从封面较暗区域指向较亮区域。
   final Offset lightDirection;
-
-  /// 取色时顺带生成的低分辨率封面 PNG，供仿汽水播放页做封面虚化底；
-  /// 测试注入的纯色 / 无封面 profile 为 null，调用方回退渐变。
-  final Uint8List? textureBytes;
 }
 
 /// 从曲目封面图提取主色与明暗方向，用于仿汽水音乐 tab / 全屏播放器的局部配色
@@ -205,29 +200,7 @@ class MusicCoverColorCache {
   static Future<MusicCoverProfile?> _profileFromImage(ui.Image image) async {
     final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
     if (data == null) return null;
-    final profile = analyzeRgba(
-      data.buffer.asUint8List(),
-      image.width,
-      image.height,
-    );
-    if (profile == null) return null;
-    Uint8List? textureBytes;
-    try {
-      final png = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (png != null) {
-        textureBytes = Uint8List.fromList(
-          png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
-        );
-      }
-    } catch (_) {
-      textureBytes = null;
-    }
-    return MusicCoverProfile(
-      color: profile.color,
-      ambientColor: profile.ambientColor,
-      lightDirection: profile.lightDirection,
-      textureBytes: textureBytes,
-    );
+    return analyzeRgba(data.buffer.asUint8List(), image.width, image.height);
   }
 
   /// 从 RGBA 像素同时提取主色与明暗方向。

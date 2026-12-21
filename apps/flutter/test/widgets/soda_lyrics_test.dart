@@ -145,6 +145,7 @@ void main() {
     expect(find.byKey(const ValueKey('soda-lyric-open')), findsOneWidget);
     expect(find.byKey(const ValueKey('soda-queue-info')), findsNothing);
     expect(find.textContaining('推荐 1'), findsNothing);
+    expect(find.byKey(const ValueKey('soda-source-tag')), findsNothing);
 
     // 歌词使用独立样式：当前行中等字重、下一句常规字重，均不与歌名一样粗；
     // 两行左对齐且与歌名共用同一左边距，背后有局部磨砂层。
@@ -183,7 +184,6 @@ void main() {
         0.1,
       ),
     );
-    expect(find.byKey(const ValueKey('soda-lyric-frost')), findsOneWidget);
     expect(
       tester.getRect(find.byKey(const ValueKey('soda-lyric-open'))).bottom,
       lessThanOrEqualTo(

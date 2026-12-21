@@ -90,9 +90,8 @@ void main() {
     expect(pixelDark.soda.accentSoft, isNot(pixelDark.music.accentSoft));
   });
 
-  test('仿汽水歌词使用独立样式 token，可覆盖字号 / 字重 / 颜色 / 模糊', () {
+  test('仿汽水歌词使用独立样式 token，可覆盖字号 / 字重 / 颜色', () {
     final light = buildTokens(deepseekLightPalette);
-    final dark = buildTokens(deepseekDarkPalette);
     final pixel = buildTokens(pixelDarkPalette);
 
     expect(pixel.soda.lyric.currentStyle.fontWeight, FontWeight.w500);
@@ -109,32 +108,26 @@ void main() {
     expect(pixel.soda.lyric.nextStyle.fontSize, closeTo(15, 0.01));
     expect(light.soda.lyric.currentStyle.fontSize, closeTo(16 * 1.15, 0.01));
     expect(light.soda.lyric.nextStyle.fontSize, closeTo(15 * 1.15, 0.01));
-    expect(dark.soda.lyric.blurSigma, greaterThan(0));
-    expect(dark.soda.lyric.scrim.a, greaterThan(0));
 
     final json = pixelDarkPalette.toJson();
     final colors = json['colors'] as Map<String, dynamic>;
     colors['sodaLyricCurrent'] = '#AABBCC';
     colors['sodaLyricNext'] = '#CCBBAA';
-    colors['sodaLyricScrim'] = '#22000000';
     final metrics = Map<String, dynamic>.from(
       (json['metrics'] as Map?) ?? const {},
     );
     metrics['sodaLyricCurrentSize'] = 20;
     metrics['sodaLyricNextSize'] = 18;
     metrics['sodaLyricCurrentWeight'] = 600;
-    metrics['sodaLyricBlur'] = 16;
     json['metrics'] = metrics;
     final parsed = ThemePalette.fromJson(json, base: pixelDarkPalette);
     expect(parsed, isNotNull);
     final tokens = buildTokens(parsed!);
     expect(tokens.soda.lyric.currentStyle.color, const Color(0xFFAABBCC));
     expect(tokens.soda.lyric.nextStyle.color, const Color(0xFFCCBBAA));
-    expect(tokens.soda.lyric.scrim, const Color(0x22000000));
     expect(tokens.soda.lyric.currentStyle.fontSize, closeTo(20, 0.01));
     expect(tokens.soda.lyric.nextStyle.fontSize, closeTo(18, 0.01));
     expect(tokens.soda.lyric.currentStyle.fontWeight, FontWeight.w600);
-    expect(tokens.soda.lyric.blurSigma, 16);
     expect(
       parsed.toJson()['colors'],
       containsPair('sodaLyricCurrent', '#AABBCC'),
@@ -182,8 +175,6 @@ void main() {
     expect(tokens.soda.playGlow, defaults.soda.playGlow);
     expect(tokens.soda.lyric.currentStyle, defaults.soda.lyric.currentStyle);
     expect(tokens.soda.lyric.nextStyle, defaults.soda.lyric.nextStyle);
-    expect(tokens.soda.lyric.scrim, defaults.soda.lyric.scrim);
-    expect(tokens.soda.lyric.blurSigma, defaults.soda.lyric.blurSigma);
   });
 
   test('旧主题包缺少 music* 字段时使用派生默认值', () {

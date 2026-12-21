@@ -1312,3 +1312,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：更新 `soda_lyrics_test.dart`（左对齐、专属字号 / 字重、磨砂层、占位左对齐）、`music_theme_test.dart`（歌词 token 覆盖与旧包回退）、`music_cover_tint_test.dart`（封面 PNG 纹理缓存与蒙层颜色）、新增仿汽水歌词封面虚化 golden（`soda_recommend_lyrics_cover.png`，浅色基础主题 + 封面取色）；`flutter test` 共 782 个全部通过、golden 56 张；同步更新架构 / 能力 / 兼容性 / 推荐流 / 测试 / 计划 / 主题文档与 AGENTS；版本升 `1.0.82+83`。
 
 **后果**：仿汽水歌词与歌名左边缘对齐、两行字号接近且当前行不再与歌名同粗；封面虚化背景与局部磨砂层让歌词更接近官方 App 的视觉层次，同时仍完全由 token 驱动、可被主题覆盖。
+
+## ADR-0089 仿汽水恢复纯色氛围渐变背景并隐藏普通在线曲目来源标签
+
+**背景**：ADR-0088 在仿汽水背景中叠加了 48px 低清封面纹理与半透明氛围色渐变，并在歌词区加了局部 `BackdropFilter` 磨砂层；实际效果会让封面图透出来、背景看起来微透明，与官方 App「封面面积平均色压成纯色模糊底」不一致。同时普通汽水推荐曲目歌名右侧仍显示「汽水音乐」来源标签，用户希望正常在线曲目只显示歌名，仅在试听片段旁显示「试听」。
+
+**决定**：
+
+- **背景回退**：移除 `MusicCoverProfile.textureBytes`、PNG 纹理生成、`coverBackdropLayerColors` 与 `_SodaPageBackdrop` 的封面纹理 / 半透明叠层，恢复封面面积平均色派生的不透明三段氛围渐变（按封面明暗方向，无封面回退主题 `soda` 背景）。
+- **移除歌词磨砂层**：删除 `SodaLyricStrip` 的局部 `BackdropFilter` 与径向渐隐遮罩，以及 `AppSodaLyricTokens.scrim` / `blurSigma`、`sodaLyricScrim`、`sodaLyricBlur`；歌词直接显示在纯色模糊背景上，保留 ADR-0088 的左对齐、专属字号 / 字重与自动向上滚动。
+- **来源标签**：普通在线推荐曲目（汽水 / 自定义在线源）歌名右侧不再显示来源标签；`preview == true` 时只显示「试听」；本地曲目保留原有来源标签（如「抖音」）。
+- **测试与文档**：移除封面纹理与蒙层测试及 `soda_recommend_lyrics_cover.png` golden；更新推荐流与歌词测试断言普通在线曲目无 `soda-source-tag`、试听标签仅「试听」；重出受影响的 `soda_recommend_feed.png` / `soda_recommend_lyrics.png`；`flutter test` 共 779 个全部通过、golden 55 张；同步更新主题 / 架构 / 能力 / 兼容性 / 推荐流 / 测试 / 计划文档与 AGENTS；版本升 `1.0.83+84`。
+
+**后果**：仿汽水播放页背景恢复为不透明、与封面氛围色关联的纯色渐变，不再透出封面图或出现半透明磨砂层；普通在线曲目歌名右侧保持干净，只有试听片段显示「试听」。

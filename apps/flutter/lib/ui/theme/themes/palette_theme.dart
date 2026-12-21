@@ -400,7 +400,6 @@ class ThemePalette {
         'sodaShadow',
         'sodaLyricCurrent',
         'sodaLyricNext',
-        'sodaLyricScrim',
       ]) {
         final value = colors is Map ? colors[key] : null;
         if (value is String) {
@@ -1244,8 +1243,6 @@ AppSodaPlayerTokens _buildSodaTokens(
         lyricWeight('sodaLyricNextWeight', 400),
         lyricNextColor,
       ),
-      scrim: pick('LyricScrim', backgroundBottom.withValues(alpha: 0.12)),
-      blurSigma: lyricMetric('sodaLyricBlur', 12),
     ),
     background: pick('Background', backgroundBottom),
     backgroundTop: pick('BackgroundTop', backgroundTop),

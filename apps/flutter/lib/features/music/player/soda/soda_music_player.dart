@@ -807,37 +807,14 @@ class _SodaPageBackdropState extends State<_SodaPageBackdrop> {
             profile.ambient,
             lightDirection: profile.lightDirection,
           );
+    final start = backdrop?.start ?? palette.backgroundTop;
+    final middle = backdrop?.middle ?? palette.backgroundMiddle;
+    final finish = backdrop?.finish ?? palette.backgroundBottom;
     final begin = backdrop?.begin ?? Alignment.topCenter;
     final end = backdrop?.end ?? Alignment.bottomCenter;
-    final texture = profile?.textureBytes;
-    final layerColors = backdrop == null
-        ? [
-            palette.backgroundTop,
-            palette.backgroundMiddle,
-            palette.backgroundBottom,
-          ]
-        : coverBackdropLayerColors(backdrop, textured: texture != null);
     return Stack(
       fit: StackFit.expand,
       children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: ColoredBox(color: palette.backgroundBottom),
-          ),
-        ),
-        if (texture != null)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Image.memory(
-                texture,
-                key: ValueKey('soda-page-cover-${widget.entryKey}'),
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                filterQuality: FilterQuality.low,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-            ),
-          ),
         Positioned.fill(
           child: IgnorePointer(
             child: DecoratedBox(
@@ -846,7 +823,7 @@ class _SodaPageBackdropState extends State<_SodaPageBackdrop> {
                 gradient: LinearGradient(
                   begin: begin,
                   end: end,
-                  colors: layerColors,
+                  colors: [start, middle, finish],
                   stops: const [0, 0.55, 1],
                 ),
               ),
@@ -894,7 +871,9 @@ class _SodaTrackPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final source = track.displaySource;
-    final sourceLabel = track.remote?.preview == true ? '试听' : source;
+    final preview = track.remote?.preview == true;
+    final showSourceTag = preview || !track.isRemote;
+    final sourceLabel = preview ? '试听' : source;
     final status = current && session.error == null
         ? (feedStatus ?? notice ?? '')
         : '';
@@ -933,7 +912,7 @@ class _SodaTrackPage extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (source.isNotEmpty) ...[
+              if (showSourceTag && sourceLabel.isNotEmpty) ...[
                 SizedBox(width: t.metrics.sm),
                 Container(
                   padding: EdgeInsets.symmetric(

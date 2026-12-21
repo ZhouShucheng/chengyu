@@ -140,6 +140,7 @@ void main() {
     expect(session.isRecommendationQueue, isTrue);
     expect(find.byKey(const ValueKey('soda-queue-info')), findsNothing);
     expect(find.textContaining('推荐 1'), findsNothing);
+    expect(find.byKey(const ValueKey('soda-source-tag')), findsNothing);
     expect(find.byKey(const ValueKey('soda-recommend')), findsNothing);
     expect(find.byKey(const ValueKey('soda-source-switch')), findsOneWidget);
     expect(find.text('推荐源'), findsOneWidget);
@@ -284,6 +285,7 @@ void main() {
     );
     expect(find.byKey(const ValueKey('soda-queue-info')), findsNothing);
     expect(find.textContaining('推荐 1'), findsNothing);
+    expect(find.byKey(const ValueKey('soda-source-tag')), findsNothing);
     expect(find.text('试听'), findsNothing);
 
     final feed = find.byKey(const ValueKey('soda-feed'));
