@@ -128,11 +128,13 @@ void main() {
     expect(second.hasMore, isFalse);
   });
 
-  test('喜欢歌单曲目默认标记为已收藏', () async {
+  test('喜欢歌单首屏使用空游标、始终发送 owner_id 并默认标记为已收藏', () async {
     final transport = FakeMusicFeedTransport((request) {
       final body = jsonDecode(request.body!) as Map<String, dynamic>;
       expect(body['type'], 1);
       expect(body['playlist_id'], 'liked-1');
+      expect(body['owner_id'], 'u1');
+      expect(body['cursor'], '');
       return _json(jsonDecode(loadSodaFixture('car_account_liked.json')));
     });
     final api = SodaCarAccountApi(
@@ -159,7 +161,8 @@ void main() {
       if (path.endsWith('/playlist/create/')) {
         return _json(jsonDecode(loadSodaFixture('car_account_create.json')));
       }
-      return _json({'err_no': 0, 'data': <String, dynamic>{}});
+      // 写操作成功时平台可能不返回 data。
+      return _json({'err_no': 0});
     });
     final api = SodaCarAccountApi(
       transport: transport,
@@ -201,6 +204,7 @@ void main() {
     expect(bodyAt(2)['media'], [
       {'id': '1001', 'type': 'track'},
     ]);
+    expect(bodyAt(2)['common_params'], {'user_id': '123456'});
     expect(
       Uri.parse(requests[3].url).path,
       '/api/luna/v1/platform/playlist/delete/',

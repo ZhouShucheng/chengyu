@@ -11,7 +11,7 @@
             "id": "liked-1",
             "title": "我喜欢的音乐",
             "type": 1,
-            "count_tracks": 2,
+            "track_count": 2,
             "owner_id": "u1"
           },
           "owner_info": {
@@ -26,7 +26,7 @@
             "id": "pl-1",
             "title": "通勤歌单",
             "type": 0,
-            "count_tracks": 2,
+            "track_count": 2,
             "owner_id": "u1",
             "desc": "开车听"
           },

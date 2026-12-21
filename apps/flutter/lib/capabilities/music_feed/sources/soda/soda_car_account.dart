@@ -160,13 +160,14 @@ class SodaCarAccountApi {
   Future<SodaAccountTrackPage> fetchPlaylistTracks(
     SodaAccountPlaylist playlist, {
     int count = 100,
-    String cursor = '0',
+    String? cursor,
   }) async {
+    final initialCursor = cursor ?? (playlist.isLiked ? '' : '0');
     final data = await _post('/playlist/detail/', {
       'playlist_id': playlist.id,
-      if (playlist.ownerId.trim().isNotEmpty) 'owner_id': playlist.ownerId,
+      'owner_id': playlist.ownerId,
       'count': count.clamp(1, 100),
-      'cursor': cursor,
+      'cursor': initialCursor,
       'type': playlist.isLiked ? 1 : null,
     });
     final rows =
@@ -207,7 +208,7 @@ class SodaCarAccountApi {
       ],
       'scene': '',
       'collect_action': 1,
-    });
+    }, allowEmptyData: true);
   }
 
   Future<void> uncollectTrack(String trackId) async {
@@ -215,7 +216,7 @@ class SodaCarAccountApi {
       'media': [
         {'id': trackId, 'type': 'track'},
       ],
-    });
+    }, allowEmptyData: true);
   }
 
   Future<void> addTrackToPlaylist(String playlistId, String trackId) async {
@@ -224,7 +225,7 @@ class SodaCarAccountApi {
       'media': [
         {'id': trackId, 'type': 'track'},
       ],
-    });
+    }, allowEmptyData: true);
   }
 
   Future<void> removeTrackFromPlaylist(
@@ -236,7 +237,7 @@ class SodaCarAccountApi {
       'media': [
         {'id': trackId, 'type': 'track'},
       ],
-    });
+    }, allowEmptyData: true);
   }
 
   Future<SodaAccountPlaylist> createPlaylist(String name) async {
@@ -257,8 +258,9 @@ class SodaCarAccountApi {
 
   Future<Map<String, dynamic>> _post(
     String path,
-    Map<String, dynamic> body,
-  ) async {
+    Map<String, dynamic> body, {
+    bool allowEmptyData = false,
+  }) async {
     final uri = Uri.parse('$_oauthBase$_platformPrefix$path').replace(
       queryParameters: sodaCarPlatformParams(
         credential.deviceId,
@@ -342,6 +344,7 @@ class SodaCarAccountApi {
       throw const MusicFeedException('UPSTREAM', '汽水音乐暂时不可用，请稍后重试');
     }
     if (data == null) {
+      if (allowEmptyData) return const <String, dynamic>{};
       throw const MusicFeedException('BAD_RESPONSE', '汽水音乐返回数据格式不正确');
     }
     return data;
@@ -388,10 +391,16 @@ SodaAccountPlaylist? _parsePlaylist(
       _coverUrl(display?['cover_url']) ??
       _coverUrl(pl['url_cover']) ??
       _coverUrl(pl['cover_url']);
+  final stats = _map(pl['stats_info']);
   final trackCount =
+      _int(base['track_count']) ??
+      _int(base['track_cnt']) ??
+      _int(base['media_count']) ??
       _int(base['count_tracks']) ??
+      _int(pl['track_count']) ??
       _int(pl['count_tracks']) ??
-      _int(_map(pl['stats_info'])?['count_tracks']) ??
+      _int(stats?['track_count']) ??
+      _int(stats?['count_tracks']) ??
       0;
   return SodaAccountPlaylist(
     id: id,

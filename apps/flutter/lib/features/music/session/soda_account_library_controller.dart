@@ -82,9 +82,12 @@ class SodaAccountLibraryController extends ChangeNotifier {
   SodaPlaylistTracksState _favoritesState = const SodaPlaylistTracksState();
   final Map<String, SodaPlaylistTracksState> _playlistStates = {};
   final Map<String, bool> _favoriteOverrides = {};
+  final Map<String, MusicTrack> _favoriteAdditions = {};
   final Set<String> _favoritePending = {};
   final Set<String> _playlistPending = {};
   Future<void>? _refreshing;
+  Future<void>? _favoritesLoading;
+  final Map<String, Future<void>> _playlistLoading = {};
 
   bool get isLoggedIn => platformLogin.isLoggedIn(sodaAccountProviderId);
 
@@ -173,17 +176,26 @@ class SodaAccountLibraryController extends ChangeNotifier {
     _favoritesState = const SodaPlaylistTracksState();
     _playlistStates.clear();
     _favoriteOverrides.clear();
+    _favoriteAdditions.clear();
     _favoritePending.clear();
     _playlistPending.clear();
     _refreshing = null;
+    _favoritesLoading = null;
+    _playlistLoading.clear();
   }
 
   Future<void> ensureLoaded() async {
     if (!isLoggedIn) return;
-    if (_status == SodaLibraryStatus.loading ||
-        _status == SodaLibraryStatus.ready) {
+    if (_status == SodaLibraryStatus.ready ||
+        _status == SodaLibraryStatus.error) {
       return;
     }
+    final pending = _refreshing;
+    if (pending != null) {
+      await pending;
+      return;
+    }
+    if (_status == SodaLibraryStatus.loading) return;
     await refresh();
   }
 
@@ -196,7 +208,9 @@ class SodaAccountLibraryController extends ChangeNotifier {
     final pending = _refreshing;
     if (pending != null) {
       await pending;
-      if (includeFavorites) await loadFavorites(refresh: true);
+      if (includeFavorites && _status == SodaLibraryStatus.ready) {
+        await loadFavorites(refresh: true);
+      }
       return;
     }
     final generation = _generation;
@@ -300,24 +314,32 @@ class SodaAccountLibraryController extends ChangeNotifier {
   Future<void> ensureFavoritesLoaded() async {
     if (!isLoggedIn) return;
     await ensureLoaded();
-    if (!isLoggedIn) return;
-    if (_favoritesState.status == SodaTrackListStatus.idle ||
-        _favoritesState.status == SodaTrackListStatus.error) {
-      await loadFavorites(
-        refresh: _favoritesState.status == SodaTrackListStatus.error,
-      );
+    if (!isLoggedIn || _status != SodaLibraryStatus.ready) return;
+    if (_favoritesState.status == SodaTrackListStatus.loading) {
+      final pending = _favoritesLoading;
+      if (pending != null) await pending;
+      return;
+    }
+    if (_favoritesState.status == SodaTrackListStatus.idle) {
+      await loadFavorites();
     }
   }
 
   Future<void> loadFavorites({bool refresh = false}) async {
     if (!isLoggedIn) return;
+    final inFlight = _favoritesLoading;
+    if (inFlight != null) {
+      await inFlight;
+      return;
+    }
     if (!refresh &&
         (_favoritesState.status == SodaTrackListStatus.loading ||
-            _favoritesState.status == SodaTrackListStatus.ready)) {
+            _favoritesState.status == SodaTrackListStatus.ready ||
+            _favoritesState.status == SodaTrackListStatus.error)) {
       return;
     }
     await ensureLoaded();
-    if (!isLoggedIn) return;
+    if (!isLoggedIn || _status != SodaLibraryStatus.ready) return;
     final liked = likedPlaylist;
     if (liked == null) {
       _favoritesState = const SodaPlaylistTracksState(
@@ -333,17 +355,39 @@ class SodaAccountLibraryController extends ChangeNotifier {
       clearError: true,
     );
     notifyListeners();
+    final future = _loadFavoritesInternal(liked, generation);
+    _favoritesLoading = future;
     try {
-      final page = await _withAccount(
-        (api) => api.fetchPlaylistTracks(liked, cursor: '0'),
-      );
+      await future;
+    } finally {
+      if (identical(_favoritesLoading, future)) _favoritesLoading = null;
+    }
+  }
+
+  Future<void> _loadFavoritesInternal(
+    SodaAccountPlaylist liked,
+    int generation,
+  ) async {
+    try {
+      final page = await _withAccount((api) => api.fetchPlaylistTracks(liked));
       if (_disposed || generation != _generation) return;
+      final tracks = <MusicTrack>[];
+      final seen = <String>{};
+      for (final addition in _favoriteAdditions.values) {
+        final id = addition.remote?.id;
+        if (id != null && _favoriteOverrides[id] != false && seen.add(id)) {
+          tracks.add(addition);
+        }
+      }
+      for (final track in page.tracks) {
+        if (_favoriteOverrides[track.id] == false) continue;
+        final mapped = _toTrack(track, collectedFallback: true);
+        final id = mapped.remote?.id ?? mapped.progressKey;
+        if (seen.add(id)) tracks.add(mapped);
+      }
       _favoritesState = SodaPlaylistTracksState(
         status: SodaTrackListStatus.ready,
-        tracks: List.unmodifiable([
-          for (final track in page.tracks)
-            _toTrack(track, collectedFallback: true),
-        ]),
+        tracks: List.unmodifiable(tracks),
         hasMore: page.hasMore,
         nextCursor: page.nextCursor,
       );
@@ -410,15 +454,18 @@ class SodaAccountLibraryController extends ChangeNotifier {
       await ensureFavoritesLoaded();
       return;
     }
-    final state = playlistTracksState(playlist.id);
-    if (state.status == SodaTrackListStatus.ready ||
-        state.status == SodaTrackListStatus.loading) {
+    final pending = _playlistLoading[playlist.id];
+    if (pending != null) {
+      await pending;
       return;
     }
-    await loadPlaylistTracks(
-      playlist,
-      refresh: state.status == SodaTrackListStatus.error,
-    );
+    final state = playlistTracksState(playlist.id);
+    if (state.status == SodaTrackListStatus.ready ||
+        state.status == SodaTrackListStatus.loading ||
+        state.status == SodaTrackListStatus.error) {
+      return;
+    }
+    await loadPlaylistTracks(playlist);
   }
 
   Future<void> loadPlaylistTracks(
@@ -430,17 +477,43 @@ class SodaAccountLibraryController extends ChangeNotifier {
       await loadFavorites(refresh: refresh);
       return;
     }
+    final inFlight = _playlistLoading[playlist.id];
+    if (inFlight != null) {
+      await inFlight;
+      return;
+    }
     final previous = playlistTracksState(playlist.id);
-    if (!refresh && previous.status == SodaTrackListStatus.loading) return;
+    if (!refresh &&
+        (previous.status == SodaTrackListStatus.loading ||
+            previous.status == SodaTrackListStatus.ready ||
+            previous.status == SodaTrackListStatus.error)) {
+      return;
+    }
     final generation = _generation;
     _playlistStates[playlist.id] = previous.copyWith(
       status: SodaTrackListStatus.loading,
       clearError: true,
     );
     notifyListeners();
+    final future = _loadPlaylistTracksInternal(playlist, previous, generation);
+    _playlistLoading[playlist.id] = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_playlistLoading[playlist.id], future)) {
+        _playlistLoading.remove(playlist.id);
+      }
+    }
+  }
+
+  Future<void> _loadPlaylistTracksInternal(
+    SodaAccountPlaylist playlist,
+    SodaPlaylistTracksState previous,
+    int generation,
+  ) async {
     try {
       final page = await _withAccount(
-        (api) => api.fetchPlaylistTracks(playlist, cursor: '0'),
+        (api) => api.fetchPlaylistTracks(playlist),
       );
       if (_disposed || generation != _generation) return;
       _playlistStates[playlist.id] = SodaPlaylistTracksState(
@@ -533,15 +606,18 @@ class SodaAccountLibraryController extends ChangeNotifier {
         (api) => next ? api.collectTrack(id) : api.uncollectTrack(id),
       );
       if (_disposed) return next;
+      final updated = track.copyWith(remote: remote.copyWith(collected: next));
+      if (next) {
+        _favoriteAdditions[id] = updated;
+      } else {
+        _favoriteAdditions.remove(id);
+      }
       _updateCachedCollected(id, next);
       if (_favoritesState.status == SodaTrackListStatus.ready) {
         if (next) {
           if (!_favoritesState.tracks.any((item) => item.remote?.id == id)) {
-            final added = track.copyWith(
-              remote: remote.copyWith(collected: true),
-            );
             _favoritesState = _favoritesState.copyWith(
-              tracks: List.unmodifiable([added, ..._favoritesState.tracks]),
+              tracks: List.unmodifiable([updated, ..._favoritesState.tracks]),
             );
           }
         } else {

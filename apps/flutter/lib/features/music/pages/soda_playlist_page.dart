@@ -30,27 +30,76 @@ class SodaPlaylistPage extends StatefulWidget {
 }
 
 class _SodaPlaylistPageState extends State<SodaPlaylistPage> {
-  bool _requested = false;
+  bool _loadScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.library.addListener(_onLibraryChanged);
+    _scheduleLoad();
+  }
+
+  @override
+  void didUpdateWidget(covariant SodaPlaylistPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.library != widget.library ||
+        oldWidget.playlistId != widget.playlistId) {
+      oldWidget.library.removeListener(_onLibraryChanged);
+      widget.library.addListener(_onLibraryChanged);
+      _scheduleLoad();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.library.removeListener(_onLibraryChanged);
+    super.dispose();
+  }
 
   void _scheduleLoad() {
+    if (_loadScheduled) return;
+    _loadScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadScheduled = false;
       if (!mounted) return;
-      final library = widget.library;
-      if (!library.isLoggedIn) return;
-      final playlist = library.playlistById(widget.playlistId);
-      if (playlist == null) {
-        if (!_requested) {
-          _requested = true;
-          unawaited(library.ensureLoaded());
-        }
-        return;
-      }
-      if (playlist.isLiked) {
-        unawaited(library.ensureFavoritesLoaded());
-      } else {
-        unawaited(library.ensurePlaylistTracks(playlist));
-      }
+      _loadPage();
     });
+  }
+
+  void _loadPage() {
+    final library = widget.library;
+    if (!library.isLoggedIn) return;
+    final playlist = library.playlistById(widget.playlistId);
+    if (playlist == null) {
+      if (library.status == SodaLibraryStatus.idle) {
+        unawaited(library.ensureLoaded());
+      }
+      return;
+    }
+    if (playlist.isLiked) {
+      unawaited(library.ensureFavoritesLoaded());
+    } else {
+      unawaited(library.ensurePlaylistTracks(playlist));
+    }
+  }
+
+  void _onLibraryChanged() {
+    if (!mounted) return;
+    final library = widget.library;
+    if (!library.isLoggedIn) return;
+    final playlist = library.playlistById(widget.playlistId);
+    if (playlist == null) {
+      if (library.status == SodaLibraryStatus.idle) _scheduleLoad();
+      return;
+    }
+    if (playlist.isLiked) {
+      if (library.favoritesState.status == SodaTrackListStatus.idle) {
+        _scheduleLoad();
+      }
+    } else if (library.playlistTracksState(playlist.id).status ==
+        SodaTrackListStatus.idle) {
+      _scheduleLoad();
+    }
   }
 
   Future<void> _showTrackActions(
@@ -108,7 +157,6 @@ class _SodaPlaylistPageState extends State<SodaPlaylistPage> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    _scheduleLoad();
     return PixelPage(
       child: ListenableBuilder(
         listenable: Listenable.merge([widget.library, widget.session]),
@@ -138,6 +186,17 @@ class _SodaPlaylistPageState extends State<SodaPlaylistPage> {
                     key: const ValueKey('soda-playlist-loading'),
                     icon: t.icons.playlist,
                     message: '正在加载歌单…',
+                  )
+                else if (library.status == SodaLibraryStatus.error)
+                  PixelEmptyState(
+                    key: const ValueKey('soda-playlist-library-error'),
+                    icon: t.icons.refresh,
+                    message: library.error ?? '汽水音乐账号数据加载失败，请稍后重试',
+                    action: PixelButton(
+                      key: const ValueKey('soda-playlist-library-retry'),
+                      label: '重试',
+                      onTap: () => unawaited(library.refresh()),
+                    ),
                   )
                 else
                   PixelEmptyState(

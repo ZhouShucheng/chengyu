@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -26,11 +27,15 @@ MusicTrack _sodaTrack(String id, {bool collected = false}) => MusicTrack(
 
 FakeMusicFeedTransport _accountTransport({
   void Function(String path, Map<String, dynamic> body)? onRequest,
+  MusicFeedHttpResponse? Function(String path, Map<String, dynamic> body)?
+  respond,
 }) => FakeMusicFeedTransport((request) {
   final path = Uri.parse(request.url).path;
   final body = (jsonDecode(request.body!) as Map<String, dynamic>)
     ..remove('common_params');
   onRequest?.call(path, body);
+  final custom = respond?.call(path, body);
+  if (custom != null) return custom;
   if (path.endsWith('/me/playlist/')) {
     return _json(
       jsonDecode(
@@ -62,8 +67,26 @@ FakeMusicFeedTransport _accountTransport({
   if (path.endsWith('/playlist/create/')) {
     return _json(jsonDecode(loadSodaFixture('car_account_create.json')));
   }
-  return _json({'err_no': 0, 'data': <String, dynamic>{}});
+  return _json({'err_no': 0});
 });
+
+class _DelayedMyPlaylistsTransport implements MusicFeedTransport {
+  _DelayedMyPlaylistsTransport(this.inner);
+
+  final FakeMusicFeedTransport inner;
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  Future<MusicFeedHttpResponse> send(MusicFeedHttpRequest request) async {
+    if (Uri.parse(request.url).path.endsWith('/me/playlist/')) {
+      await gate.future;
+    }
+    return inner.send(request);
+  }
+
+  @override
+  Future<void> close() async {}
+}
 
 void main() {
   test('登录后加载官方歌单与收藏歌单，喜欢歌单单独标记并懒加载收藏歌曲', () async {
@@ -196,6 +219,149 @@ void main() {
       requests.any((request) => request.contains('/playlist/delete/')),
       isTrue,
     );
+  });
+
+  test('收藏接口无 data 时仍成功，未加载收藏列表也能看到新收藏歌曲', () async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    final library = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: _accountTransport(),
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(library.dispose);
+    final track = _sodaTrack('9999');
+    expect(await library.toggleFavorite(track), isTrue);
+    expect(library.isFavorite(track), isTrue);
+
+    await library.ensureFavoritesLoaded();
+    expect(library.favoritesState.status, SodaTrackListStatus.ready);
+    expect(library.favorites.first.remote?.id, '9999');
+    expect(
+      library.favorites.map((item) => item.remote?.id),
+      containsAll(['9999', '2001', '2002']),
+    );
+
+    expect(await library.toggleFavorite(track), isFalse);
+    expect(
+      library.favorites.map((item) => item.remote?.id),
+      isNot(contains('9999')),
+    );
+  });
+
+  test('收藏列表加载失败后不自动重试，显式刷新可恢复', () async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    var detailCalls = 0;
+    var failDetail = true;
+    final transport = _accountTransport(
+      respond: (path, body) {
+        if (path.endsWith('/playlist/detail/') && body['type'] == 1) {
+          detailCalls += 1;
+          if (failDetail) {
+            return _json({'err_no': 28035006, 'err_msg': 'busy'});
+          }
+        }
+        return null;
+      },
+    );
+    final library = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(library.dispose);
+    await library.ensureLoaded();
+    await library.ensureFavoritesLoaded();
+    expect(library.favoritesState.status, SodaTrackListStatus.error);
+    expect(detailCalls, 1);
+
+    await library.ensureFavoritesLoaded();
+    await library.ensureFavoritesLoaded();
+    expect(detailCalls, 1);
+
+    failDetail = false;
+    await library.loadFavorites(refresh: true);
+    expect(library.favoritesState.status, SodaTrackListStatus.ready);
+    expect(library.favorites.map((track) => track.remote?.id), [
+      '2001',
+      '2002',
+    ]);
+    expect(detailCalls, 2);
+  });
+
+  test('歌单曲目加载失败后不自动重试，显式刷新可恢复', () async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    var detailCalls = 0;
+    var failDetail = true;
+    final transport = _accountTransport(
+      respond: (path, body) {
+        if (path.endsWith('/playlist/detail/') && body['type'] == null) {
+          detailCalls += 1;
+          if (failDetail) {
+            return _json({'err_no': 28035006, 'err_msg': 'busy'});
+          }
+        }
+        return null;
+      },
+    );
+    final library = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(library.dispose);
+    await library.ensureLoaded();
+    final playlist = library.playlistById('pl-1')!;
+    await library.ensurePlaylistTracks(playlist);
+    expect(
+      library.playlistTracksState('pl-1').status,
+      SodaTrackListStatus.error,
+    );
+    expect(detailCalls, 1);
+
+    await library.ensurePlaylistTracks(playlist);
+    expect(detailCalls, 1);
+
+    failDetail = false;
+    await library.loadPlaylistTracks(playlist, refresh: true);
+    expect(
+      library.playlistTracksState('pl-1').status,
+      SodaTrackListStatus.ready,
+    );
+    expect(
+      library.playlistTracksState('pl-1').tracks.map((t) => t.remote?.id),
+      ['1001', '1002'],
+    );
+    expect(detailCalls, 2);
+  });
+
+  test('并发 ensureLoaded 会等待正在进行的歌单刷新，不会提前把收藏标成空', () async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    final inner = _accountTransport();
+    final transport = _DelayedMyPlaylistsTransport(inner);
+    final library = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(library.dispose);
+
+    final loading = library.ensureLoaded();
+    final favorites = library.ensureFavoritesLoaded();
+    await Future<void>.delayed(Duration.zero);
+    expect(library.status, SodaLibraryStatus.loading);
+    expect(library.favoritesState.status, SodaTrackListStatus.idle);
+
+    transport.gate.complete();
+    await Future.wait([loading, favorites]);
+    expect(library.favoritesState.status, SodaTrackListStatus.ready);
+    expect(library.favorites.map((track) => track.remote?.id), [
+      '2001',
+      '2002',
+    ]);
   });
 
   test('退出登录立即清空账号数据，未登录时操作提示登录', () async {

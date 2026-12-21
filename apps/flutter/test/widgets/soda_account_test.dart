@@ -34,11 +34,15 @@ MusicFeedHttpResponse _json(Object body) =>
 
 FakeMusicFeedTransport _accountTransport({
   void Function(String path, Map<String, dynamic> body)? onRequest,
+  MusicFeedHttpResponse? Function(String path, Map<String, dynamic> body)?
+  respond,
 }) => FakeMusicFeedTransport((request) {
   final path = Uri.parse(request.url).path;
   final body = (jsonDecode(request.body!) as Map<String, dynamic>)
     ..remove('common_params');
   onRequest?.call(path, body);
+  final custom = respond?.call(path, body);
+  if (custom != null) return custom;
   if (path.endsWith('/me/playlist/')) {
     return _json(
       jsonDecode(
@@ -64,7 +68,7 @@ FakeMusicFeedTransport _accountTransport({
   if (path.endsWith('/playlist/create/')) {
     return _json(jsonDecode(loadSodaFixture('car_account_create.json')));
   }
-  return _json({'err_no': 0, 'data': <String, dynamic>{}});
+  return _json({'err_no': 0});
 });
 
 class _NoopRunner implements MediaTaskRunner {
@@ -339,6 +343,137 @@ void main() {
       engine.remoteOpened.containsKey('https://cdn.example.com/1001.m4a'),
       isTrue,
     );
+  });
+
+  testWidgets('收藏加载失败时停留错误态不自动重试，点重试后恢复', (tester) async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    var failDetail = true;
+    var detailCalls = 0;
+    final transport = _accountTransport(
+      respond: (path, body) {
+        if (path.endsWith('/playlist/detail/') && body['type'] == 1) {
+          detailCalls += 1;
+          if (failDetail) {
+            return _json({'err_no': 28035006, 'err_msg': 'busy'});
+          }
+        }
+        return null;
+      },
+    );
+    final sodaLibrary = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(sodaLibrary.dispose);
+    final session = _session(FakeMusicPlaybackEngine());
+    final tasks = MediaTaskStore(
+      runner: _NoopRunner(),
+      history: _NullHistory(),
+    );
+    addTearDown(tasks.dispose);
+    final musicLibrary = MusicLibraryController(
+      library: FakeMusicLibrary(permission: MusicLibraryPermission.granted),
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(musicLibrary.dispose);
+
+    await _pump(
+      tester,
+      MusicHomePage(
+        tasks: tasks,
+        session: session,
+        library: musicLibrary,
+        sodaLibrary: sodaLibrary,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('music-tab-soda')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-favorites-error')), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-favorites-retry')), findsOneWidget);
+    expect(detailCalls, 1);
+
+    await _frames(tester);
+    await _frames(tester);
+    expect(detailCalls, 1);
+    expect(find.byKey(const ValueKey('soda-favorites-loading')), findsNothing);
+
+    failDetail = false;
+    await tester.tap(find.byKey(const ValueKey('soda-favorites-retry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-favorite-2001')), findsOneWidget);
+    expect(detailCalls, 2);
+  });
+
+  testWidgets('仿汽水播放页收藏后进入汽水 tab 收藏可见', (tester) async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    final sodaLibrary = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: _accountTransport(),
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(sodaLibrary.dispose);
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playFeedQueue([
+      const MusicTrack(
+        title: '推荐曲目',
+        artist: '推荐歌手',
+        source: '汽水音乐',
+        remote: RemoteMusicInfo(
+          id: '9999',
+          sourceId: 'soda',
+          streamUrl: 'https://cdn.example.com/9999.m4a',
+          collected: false,
+        ),
+      ),
+    ], autoPlay: false);
+    final mode = _sodaMode();
+    await _pump(
+      tester,
+      Scaffold(
+        body: MusicPlayerStage(
+          session: session,
+          modeController: mode,
+          sodaLibrary: sodaLibrary,
+          embedded: true,
+          active: true,
+          onCollapse: () {},
+          onOpenLibrary: () {},
+          onOpenLocal: () {},
+          onOpenDownloaded: () {},
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('soda-action-favorite')));
+    await tester.pumpAndSettle();
+    expect(find.text('已喜欢'), findsOneWidget);
+
+    final tasks = MediaTaskStore(
+      runner: _NoopRunner(),
+      history: _NullHistory(),
+    );
+    addTearDown(tasks.dispose);
+    final musicLibrary = MusicLibraryController(
+      library: FakeMusicLibrary(permission: MusicLibraryPermission.granted),
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(musicLibrary.dispose);
+    await _pump(
+      tester,
+      MusicHomePage(
+        tasks: tasks,
+        session: session,
+        library: musicLibrary,
+        sodaLibrary: sodaLibrary,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('music-tab-soda')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-favorite-9999')), findsOneWidget);
+    expect(find.text('推荐曲目'), findsOneWidget);
   });
 
   testWidgets('仿汽水播放页收藏按钮同步官方账号并更新状态', (tester) async {

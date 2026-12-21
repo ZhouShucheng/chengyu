@@ -1342,3 +1342,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增 `test/fixtures/music_feed/soda/car_account_*.json` 固定样本与 `soda_account_api_test`（6）、`soda_account_library_test`（4）、`soda_account_test`（5）；`soda_source_test` 校验推荐流 `collected` 透传；重出受影响的 `music_home.png` / `music_home_light.png` / `music_home_dark.png` 与 `tools.png`（实际渲染底部音乐 tab）golden；`flutter test` 共 794 个全部通过、golden 55 张；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划文档与 AGENTS；版本升 `1.0.84+85`。
 
 **后果**：登录车机账号后可在音乐首页第三个 tab 直接查看与管理官方收藏和歌单，播放汽水推荐曲目时的收藏与加歌单同步到官方账号，未登录先引导扫码；本地「我的 / 收藏」与本地口味数据保持独立，退出登录清空官方账号缓存；播放解析仍保持匿名。`playlist/create` 等写接口字段仍需真实登录账号回归验证，若平台不支持会在界面明确提示失败而不伪造成功。
+
+## ADR-0091 修复汽水账号库收藏加载闪烁与收藏不同步
+
+**背景**：车机账号库在真机使用中出现两个问题：在汽水推荐源收藏歌曲后进入音乐首页「汽水音乐·车机版」的收藏页，一直停在「正在加载收藏歌曲…」且页面持续闪烁，看不到刚收藏的歌曲。排查发现多个原因叠加：`SodaAccountTab.build()` 每次重建都注册 post-frame 自动加载，收藏加载失败后 `ensureFavoritesLoaded()` 自动再次 `loadFavorites(refresh: true)`，形成 error → 重建 → 再请求的无限重试循环（`SodaPlaylistPage` 同样存在）；`ensureLoaded()` 在 `loading` 时立即返回、不等待进行中的刷新，导致 `loadFavorites()` 可能提前把收藏标成空；收藏 / 取消收藏 / 歌单写入接口成功时平台可能不返回 `data`，旧 `_post` 将其判为 `BAD_RESPONSE` 导致收藏被回滚；喜欢歌单 `/playlist/detail/` 首屏按参考实现应使用空字符串 `cursor`（普通歌单用 `'0'`），且应始终发送 `owner_id`、兼容 `track_count / track_cnt / media_count`。
+
+**决定**：
+
+- **移除 build 内加载副作用**：`SodaAccountTab` 与 `SodaPlaylistPage` 改为在 `initState` / `didUpdateWidget` / 监听登录变化与二级 tab 切换时调度一次加载，加载失败停留在错误态并提供手动「重试」按钮，不再自动循环重试；`SodaPlaylistPage` 歌单所属账号加载失败也显示错误与重试。
+- **控制器并发与错误态**：`ensureLoaded()` 等待进行中的 `_refreshing`，`ensureFavoritesLoaded()` / `ensurePlaylistTracks()` 只在 `idle` 时自动加载，`error` 时等待用户手动刷新；收藏与歌单曲目加载增加 in-flight Future 去重；收藏列表刷新时过滤本会话已取消收藏的曲目。
+- **写操作空 data 兼容**：`SodaCarAccountApi._post` 增加 `allowEmptyData`，`media/collect`、`media/cancel/collect`、`playlist/append`、`playlist/delete` 允许平台成功响应不带 `data`；`playlist/create` 仍要求返回歌单信息。
+- **喜欢歌单请求修正**：`fetchPlaylistTracks` 喜欢歌单首屏默认 `cursor: ''`、普通歌单默认 `'0'`，始终发送 `owner_id`；歌单曲目数兼容 `track_count / track_cnt / media_count / count_tracks`。
+- **新收藏合并展示**：`toggleFavorite` 成功后记录到会话内 `_favoriteAdditions`，`loadFavorites` 成功后把服务端列表与本次会话成功收藏的歌曲合并（已存在则不重复），取消收藏时移除；退出登录仍清空全部账号库缓存。
+- **测试与文档**：`soda_account_api_test` 更新喜欢歌单空游标 / `owner_id` 断言并让写操作响应不带 `data`；`soda_account_library_test` 新增写操作无 `data` 成功、未加载收藏列表也能看到新收藏、收藏 / 歌单加载失败不自动重试且显式刷新恢复、并发 `ensureLoaded` 等待刷新 4 个测试；`soda_account_test` 新增失败停留错误态不自动重试与播放页收藏后进入 tab 可见 2 个 widget 测试；`flutter test` 共 800 个全部通过、golden 55 张不变；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试文档与 AGENTS；版本升 `1.0.85+86`。
+
+**后果**：收藏 / 歌单加载失败会稳定显示错误与重试入口，不再闪烁或无限请求；收藏接口无 `data` 不再误判失败，刚收藏的歌曲进入汽水 tab 即可看到；喜欢歌单首屏请求与真实车机接口一致。`playlist/create` 字段与权限仍需真实账号验证。

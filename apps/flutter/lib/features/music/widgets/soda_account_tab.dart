@@ -30,19 +30,70 @@ class SodaAccountTab extends StatefulWidget {
 
 class _SodaAccountTabState extends State<SodaAccountTab> {
   int _subTab = 0;
+  bool _loadScheduled = false;
 
-  void _scheduleLoad() {
+  @override
+  void initState() {
+    super.initState();
+    widget.library.addListener(_onLibraryChanged);
+    _scheduleInitialLoad();
+  }
+
+  @override
+  void didUpdateWidget(covariant SodaAccountTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.library != widget.library) {
+      oldWidget.library.removeListener(_onLibraryChanged);
+      widget.library.addListener(_onLibraryChanged);
+      _scheduleInitialLoad();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.library.removeListener(_onLibraryChanged);
+    super.dispose();
+  }
+
+  void _scheduleInitialLoad() {
+    if (_loadScheduled) return;
+    _loadScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadScheduled = false;
       if (!mounted) return;
-      final library = widget.library;
-      if (!library.isLoggedIn) return;
-      if (library.status == SodaLibraryStatus.idle) {
-        unawaited(library.ensureLoaded());
-      }
-      if (_subTab == 0) {
-        unawaited(library.ensureFavoritesLoaded());
-      }
+      _loadCurrentSubTab();
     });
+  }
+
+  void _loadCurrentSubTab() {
+    final library = widget.library;
+    if (!library.isLoggedIn) return;
+    if (library.status == SodaLibraryStatus.idle) {
+      unawaited(library.ensureLoaded());
+    }
+    if (_subTab == 0) {
+      unawaited(library.ensureFavoritesLoaded());
+    }
+  }
+
+  void _onLibraryChanged() {
+    if (!mounted) return;
+    final library = widget.library;
+    if (!library.isLoggedIn) return;
+    if (library.status == SodaLibraryStatus.idle) {
+      _scheduleInitialLoad();
+      return;
+    }
+    if (_subTab == 0 &&
+        library.status == SodaLibraryStatus.ready &&
+        library.favoritesState.status == SodaTrackListStatus.idle) {
+      _scheduleInitialLoad();
+    }
+  }
+
+  void _selectSubTab(int index) {
+    if (_subTab != index) setState(() => _subTab = index);
+    if (index == 0) unawaited(widget.library.ensureFavoritesLoaded());
   }
 
   void _openPlaylist(SodaAccountPlaylist playlist) {
@@ -91,7 +142,6 @@ class _SodaAccountTabState extends State<SodaAccountTab> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    _scheduleLoad();
     return ListenableBuilder(
       listenable: widget.library,
       builder: (context, _) {
@@ -145,7 +195,7 @@ class _SodaAccountTabState extends State<SodaAccountTab> {
                       (icon: t.icons.playlist, label: '歌单'),
                     ],
                     selected: _subTab,
-                    onChanged: (index) => setState(() => _subTab = index),
+                    onChanged: _selectSubTab,
                   ),
                 ),
                 SizedBox(width: t.metrics.xs),
@@ -277,7 +327,7 @@ class _SodaAccountTabState extends State<SodaAccountTab> {
             key: const ValueKey('soda-liked-playlist'),
             playlist: liked,
             icon: t.icons.favorite,
-            onTap: () => setState(() => _subTab = 0),
+            onTap: () => _selectSubTab(0),
           ),
           SizedBox(height: t.metrics.sm),
         ],

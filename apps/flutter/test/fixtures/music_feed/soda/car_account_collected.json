@@ -11,7 +11,7 @@
             "id": "pl-col",
             "title": "收藏歌单",
             "type": 0,
-            "count_tracks": 1,
+            "track_count": 1,
             "owner_id": "other"
           },
           "owner_info": {
