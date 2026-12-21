@@ -1255,3 +1255,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增 `soda_car_crypto_test.dart`、重写 `test/media/platform_login_test.dart` 与 `test/widgets/platform_login_test.dart`，扩展 `soda_source_test.dart` 覆盖车机推荐流、登录后 `user_id`、token 刷新重试、失败回退与播放匿名；`flutter analyze` 0 issue、`flutter test` 共 757 个全部通过；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；版本升 `1.0.78+79`。
 
 **后果**：汽水登录重新使用可用的官方车机 OAuth 扫码，二维码可由抖音 App 直接确认并截图使用；车机登录凭据只在本机保险库，推荐流默认使用官方推荐流并在失败时自动回退匿名发现页（取代 ADR-0083 中以发现页电台 / 推荐歌单为默认来源的行为，发现页改为兜底）；播放解析保持匿名，后续 QQ 音乐 / 网易云可复用公共平台登录组件。
+
+## ADR-0085 平台登录管理按全部 / 解析 / 音乐分类并迁入平台 Cookie
+
+**背景**：平台登录管理页此前只显示扫码登录账号；平台 Cookie 留在「设置 → 解析」页，与账号凭据分散在两处。同时登录卡里的「汽水音乐」容易和推荐源名称混淆，需要标明车机版 OAuth；已登录卡片的「刷新资料」与「退出登录」在窄宽度下可能换行，需要固定在同一行。
+
+**决定**：
+
+- **分类模型**：`PlatformLoginProvider` 增加 `PlatformLoginCategory`（`parse` / `music`）；汽水 provider 的分类为 `music`，显示名改为「汽水音乐·车机版」。推荐源名称仍保留「汽水音乐」，与登录平台名区分；扫码弹窗、退出确认、在线推荐设置页账号区块和推荐源面板账号行使用车机版名称。
+- **顶部 Tab**：`PlatformLoginPage` 顶部复用 `PixelTopTabs` 提供「全部 / 解析 / 音乐」三个 Tab（默认「全部」）；「全部」显示全部登录账号卡与解析平台 Cookie 卡（登录账号在前），「解析」只显示解析类登录账号与平台 Cookie 卡，「音乐」只显示音乐类登录账号卡；切换 Tab 清空页内操作提示；无内容时显示「暂无可登录平台」。
+- **平台 Cookie 迁入**：新增 `features/platform_login/platform_cookie_panel.dart`，按抖音 / 快手 / B 站三张卡展示已配置 / 未配置、密文输入、保存 / 清除与用途帮助；从 `MediaSettingsPanel` 移除平台 Cookie 输入区，解析页只保留默认画质、文件名模板与第三方解析兜底。Cookie 继续通过 `MediaSettingsStore.saveCookie` / `removeCookie` 使用原保险库键保存，同步与备份、旧数据均不受影响；安全存储不可用时分别提示平台 Cookie 或第三方兜底不可用。
+- **入口传参**：`PlatformLoginPage` 增加必填 `MediaSettingsStore settings`；设置页、在线推荐设置页与推荐源面板打开管理页时都传入同一 store，保证任意入口看到相同的三个 Tab 与 Cookie 数据。
+- **卡片按钮**：已登录账号的「刷新资料」与「退出登录」改为 `Row` + 两个等宽 `Expanded` 按钮，固定同一行不换行；忙碌时一起禁用；未登录仍显示「扫码登录」。
+- **测试与文档**：新增 / 扩展 `test/widgets/platform_login_test.dart`（Tab 过滤、按钮同一行、Cookie 保存 / 覆盖 / 清除、安全存储不可用提示）、更新 `media_settings_copy_test.dart` / `settings_page_test.dart`；新增平台登录管理「全部 / 解析」两张 golden；`flutter test` 共 761 个全部通过；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档；版本升 `1.0.79+80`。
+
+**后果**：设置里的账号与平台凭据集中到「平台登录管理」，按解析 / 音乐分类浏览；平台 Cookie 存储与同步链路不变，汽水音乐登录以「汽水音乐·车机版」与推荐源区分，已登录操作按钮在窄屏也保持一行。

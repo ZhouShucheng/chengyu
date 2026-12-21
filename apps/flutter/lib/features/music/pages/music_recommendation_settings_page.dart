@@ -210,7 +210,7 @@ class _MusicRecommendationSettingsPageState
     }
     final provider = _platformLogin.provider(SodaMusicFeedSource.sourceInfo.id);
     if (provider == null) {
-      _show('暂不支持汽水音乐登录', error: true);
+      _show('暂不支持汽水音乐·车机版登录', error: true);
       return;
     }
     setState(() => _message = null);
@@ -227,14 +227,17 @@ class _MusicRecommendationSettingsPageState
   Future<void> _logoutSoda() async {
     await _platformLogin.logout(SodaMusicFeedSource.sourceInfo.id);
     if (!mounted) return;
-    _show('已退出汽水音乐登录');
+    _show('已退出汽水音乐·车机版登录');
   }
 
   Future<void> _openPlatformLogin() async {
     await Navigator.of(context).push(
       pixelRoute<void>(
         context,
-        (_) => PlatformLoginPage(controller: _platformLogin),
+        (_) => PlatformLoginPage(
+          controller: _platformLogin,
+          settings: widget.store,
+        ),
       ),
     );
   }
@@ -332,7 +335,7 @@ class _MusicRecommendationSettingsPageState
                       SizedBox(height: t.metrics.md),
                       const PixelDivider(spacing: false),
                       SizedBox(height: t.metrics.md),
-                      Text('汽水音乐账号（可选）', style: t.type.label),
+                      Text('汽水音乐·车机版账号（可选）', style: t.type.label),
                       SizedBox(height: t.metrics.xs),
                       Builder(
                         builder: (context) {

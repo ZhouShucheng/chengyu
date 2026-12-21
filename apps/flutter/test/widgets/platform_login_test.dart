@@ -8,6 +8,7 @@ import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/soda/soda_car_crypto.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/soda/soda_login_provider.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
+import 'package:chengyu_app/capabilities/vault/vault.dart';
 import 'package:chengyu_app/features/music/pages/music_recommendation_settings_page.dart';
 import 'package:chengyu_app/features/music/player/shared/music_player_source_picker.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
@@ -137,6 +138,16 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
   await tester.pumpAndSettle();
 }
 
+Future<MediaSettingsStore> _settingsFor(CredentialVault vault) async {
+  final store = MediaSettingsStore(
+    sink: MemoryMediaSettingsSink(),
+    vault: vault,
+  );
+  await store.init();
+  addTearDown(store.dispose);
+  return store;
+}
+
 void main() {
   testWidgets('平台登录管理：车机 OAuth 扫码弹窗展示二维码，确认后保存登录并显示账号', (tester) async {
     var createCount = 0;
@@ -167,11 +178,18 @@ void main() {
     );
     addTearDown(controller.dispose);
     await controller.init();
+    final store = await _settingsFor(vault);
 
-    await _pump(tester, PlatformLoginPage(controller: controller));
+    await _pump(
+      tester,
+      PlatformLoginPage(controller: controller, settings: store),
+    );
     expect(find.text('平台登录管理'), findsOneWidget);
-    expect(find.text('汽水音乐'), findsOneWidget);
-    expect(find.text('未登录'), findsOneWidget);
+    expect(find.text('汽水音乐·车机版'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('platform-login-status-soda')),
+      findsOneWidget,
+    );
     expect(find.text('扫码登录'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('platform-login-soda')));
@@ -196,7 +214,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('platform-qr-image')), findsNothing);
     expect(find.text('已登录：测试昵称'), findsOneWidget);
-    expect(find.text('汽水音乐登录成功'), findsOneWidget);
+    expect(find.text('汽水音乐·车机版登录成功'), findsOneWidget);
     expect(controller.isLoggedIn('soda'), isTrue);
     final credential =
         jsonDecode(controller.credentialFor('soda')) as Map<String, dynamic>;
@@ -231,14 +249,19 @@ void main() {
       }
       return const MusicFeedHttpResponse(status: 404, body: '{}');
     });
+    final vault = MemoryCredentialVault();
     final controller = PlatformLoginController(
-      vault: MemoryCredentialVault(),
+      vault: vault,
       providers: [SodaLoginProvider(transport: transport)],
     );
     addTearDown(controller.dispose);
     await controller.init();
+    final store = await _settingsFor(vault);
 
-    await _pump(tester, PlatformLoginPage(controller: controller));
+    await _pump(
+      tester,
+      PlatformLoginPage(controller: controller, settings: store),
+    );
     await tester.tap(find.byKey(const ValueKey('platform-login-soda')));
     await tester.pumpAndSettle();
     expect(createCount, 1);
@@ -286,10 +309,23 @@ void main() {
     );
     addTearDown(controller.dispose);
     await controller.init();
-    await _pump(tester, PlatformLoginPage(controller: controller));
+    final store = await _settingsFor(vault);
+    await _pump(
+      tester,
+      PlatformLoginPage(controller: controller, settings: store),
+    );
+    expect(find.text('汽水音乐·车机版'), findsOneWidget);
     expect(find.text('已登录：已有用户'), findsOneWidget);
     expect(find.text('账号 ID：u1'), findsOneWidget);
     expect(find.text('会员账号'), findsOneWidget);
+    final refreshRect = tester.getRect(
+      find.byKey(const ValueKey('platform-login-refresh-soda')),
+    );
+    final logoutRect = tester.getRect(
+      find.byKey(const ValueKey('platform-login-logout-soda')),
+    );
+    expect((refreshRect.center.dy - logoutRect.center.dy).abs(), lessThan(0.5));
+    expect(refreshRect.right, lessThan(logoutRect.left));
 
     await tester.tap(find.byKey(const ValueKey('platform-login-refresh-soda')));
     await tester.pumpAndSettle();
@@ -345,6 +381,7 @@ void main() {
       find.byKey(const ValueKey('music-feed-soda-account-status')),
       findsOneWidget,
     );
+    expect(find.text('汽水音乐·车机版账号（可选）'), findsOneWidget);
     expect(find.text('未登录'), findsOneWidget);
     expect(find.byKey(const ValueKey('music-feed-soda-login')), findsOneWidget);
     expect(find.text('默认加载官方推荐流；登录后按账号推荐，未登录也可匿名使用。'), findsOneWidget);
@@ -424,8 +461,8 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('open-picker')));
     await tester.pumpAndSettle();
-    expect(find.text('汽水音乐账号：未登录（点击登录）'), findsOneWidget);
-    await tester.tap(find.text('汽水音乐账号：未登录（点击登录）'));
+    expect(find.text('汽水音乐·车机版账号：未登录（点击登录）'), findsOneWidget);
+    await tester.tap(find.text('汽水音乐·车机版账号：未登录（点击登录）'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('platform-qr-image')), findsOneWidget);
     expect(createCount, 1);
@@ -433,4 +470,189 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('platform-qr-image')), findsNothing);
   });
+
+  testWidgets('平台登录管理顶部 Tab 按全部 / 解析 / 音乐筛选条目', (tester) async {
+    final vault = MemoryCredentialVault();
+    final controller = PlatformLoginController(
+      vault: vault,
+      providers: [SodaLoginProvider()],
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    final store = await _settingsFor(vault);
+    await _pump(
+      tester,
+      PlatformLoginPage(controller: controller, settings: store),
+    );
+
+    expect(find.text('全部'), findsOneWidget);
+    expect(find.text('解析'), findsOneWidget);
+    expect(find.text('音乐'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('platform-login-panel-soda')),
+      findsOneWidget,
+    );
+    for (final id in ['douyin', 'kuaishou', 'bilibili']) {
+      expect(find.byKey(ValueKey('platform-cookie-card-$id')), findsOneWidget);
+    }
+
+    await tester.tap(find.text('解析'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('platform-login-panel-soda')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('platform-cookie-card-douyin')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('platform-cookie-card-bilibili')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('音乐'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('platform-login-panel-soda')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('platform-cookie-card-douyin')),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('全部'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('platform-login-panel-soda')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('platform-cookie-card-kuaishou')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('平台登录管理解析 Tab 可保存、覆盖与清除平台 Cookie', (tester) async {
+    final vault = MemoryCredentialVault();
+    final controller = PlatformLoginController(
+      vault: vault,
+      providers: const [],
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    final store = await _settingsFor(vault);
+    await _pump(
+      tester,
+      PlatformLoginPage(controller: controller, settings: store),
+    );
+    expect(find.text('暂无可登录平台'), findsNothing);
+
+    await tester.tap(find.text('解析'));
+    await tester.pumpAndSettle();
+    final card = find.byKey(const ValueKey('platform-cookie-card-bilibili'));
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+    expect(find.text('未配置'), findsNWidgets(3));
+
+    final input = find.descendant(of: card, matching: find.byType(TextField));
+    await tester.enterText(input, 'SESSDATA=abc; bili_jct=123');
+    await tester.tap(
+      find.byKey(const ValueKey('platform-cookie-save-bilibili')),
+    );
+    await tester.pumpAndSettle();
+    expect(store.settings.cookies['bilibili'], 'SESSDATA=abc; bili_jct=123');
+    expect(vault.values['bilibili'], 'SESSDATA=abc; bili_jct=123');
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('platform-cookie-status-bilibili')),
+          )
+          .data,
+      '已配置',
+    );
+    expect(tester.widget<TextField>(input).controller?.text, isEmpty);
+    expect(find.text('已保存，下次解析生效'), findsOneWidget);
+
+    await tester.enterText(input, 'SESSDATA=updated');
+    await tester.tap(
+      find.byKey(const ValueKey('platform-cookie-save-bilibili')),
+    );
+    await tester.pumpAndSettle();
+    expect(store.settings.cookies['bilibili'], 'SESSDATA=updated');
+    expect(vault.values['bilibili'], 'SESSDATA=updated');
+
+    await tester.tap(
+      find.byKey(const ValueKey('platform-cookie-clear-bilibili')),
+    );
+    await tester.pumpAndSettle();
+    expect(store.settings.cookies.containsKey('bilibili'), isFalse);
+    expect(vault.values.containsKey('bilibili'), isFalse);
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('platform-cookie-status-bilibili')),
+          )
+          .data,
+      '未配置',
+    );
+    expect(find.text('已删除本机凭据'), findsOneWidget);
+  });
+
+  testWidgets('不支持安全存储时平台 Cookie 显示不可用提示', (tester) async {
+    final vault = _UnsupportedVault();
+    final controller = PlatformLoginController(
+      vault: vault,
+      providers: [SodaLoginProvider()],
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: vault,
+    );
+    await store.init();
+    addTearDown(store.dispose);
+    await _pump(
+      tester,
+      PlatformLoginPage(controller: controller, settings: store),
+    );
+
+    expect(
+      find.byKey(const ValueKey('platform-cookie-unsupported')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('platform-cookie-card-douyin')),
+      findsNothing,
+    );
+    expect(find.text('当前平台不支持安全存储，平台 Cookie 不可用。'), findsOneWidget);
+    expect(find.text('当前平台不支持安全保存登录状态。'), findsOneWidget);
+
+    await tester.tap(find.text('解析'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('platform-login-panel-soda')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('platform-cookie-unsupported')),
+      findsOneWidget,
+    );
+  });
+}
+
+class _UnsupportedVault implements CredentialVault {
+  @override
+  bool get supported => false;
+
+  @override
+  Future<Map<String, String>> loadAll() async => const {};
+
+  @override
+  Future<void> save(String platform, String value) async {}
+
+  @override
+  Future<void> remove(String platform) async {}
 }

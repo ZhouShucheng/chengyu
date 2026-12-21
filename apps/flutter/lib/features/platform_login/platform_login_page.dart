@@ -4,21 +4,34 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/platform_login/platform_login.dart';
 import '../../ui/ui.dart';
+import '../settings/media_settings.dart';
+import 'platform_cookie_panel.dart';
 import 'platform_login_controller.dart';
 import 'qr_login_dialog.dart';
 
-/// 设置 →「平台登录管理」：统一查看 App 内所有平台的登录账号，并可在这里
-/// 扫码登录、刷新资料或退出登录。具体平台由 [PlatformLoginRegistry] 提供。
+/// 设置 →「平台登录管理」：按「全部 / 解析 / 音乐」分类统一查看平台登录账号
+/// 与解析平台 Cookie，并可扫码登录、刷新资料、退出登录或保存 / 清除 Cookie。
 class PlatformLoginPage extends StatefulWidget {
-  const PlatformLoginPage({super.key, required this.controller});
+  const PlatformLoginPage({
+    super.key,
+    required this.controller,
+    required this.settings,
+  });
 
   final PlatformLoginController controller;
+  final MediaSettingsStore settings;
 
   @override
   State<PlatformLoginPage> createState() => _PlatformLoginPageState();
 }
 
 class _PlatformLoginPageState extends State<PlatformLoginPage> {
+  static const _tabLabels = ['全部', '解析', '音乐'];
+  static const _allTab = 0;
+  static const _parseTab = 1;
+  static const _musicTab = 2;
+
+  int _tab = _allTab;
   String? _message;
   bool _messageIsError = false;
   String? _busyProvider;
@@ -28,6 +41,14 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
     setState(() {
       _message = message;
       _messageIsError = error;
+    });
+  }
+
+  void _selectTab(int index) {
+    if (index == _tab) return;
+    setState(() {
+      _tab = index;
+      _message = null;
     });
   }
 
@@ -88,6 +109,14 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
     _show('已退出 ${provider.name} 登录');
   }
 
+  bool _providerVisible(PlatformLoginProvider provider) {
+    return switch (_tab) {
+      _parseTab => provider.category == PlatformLoginCategory.parse,
+      _musicTab => provider.category == PlatformLoginCategory.music,
+      _ => true,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -95,28 +124,14 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
       child: PixelPageList(
         children: [
           const PixelPageHeader(title: '平台登录管理', showBack: true),
-          SizedBox(height: t.metrics.lg),
-          ListenableBuilder(
-            listenable: widget.controller,
-            builder: (context, _) {
-              final providers = widget.controller.providers;
-              if (providers.isEmpty) {
-                return PixelPanel(child: Text('暂无可登录平台', style: t.type.body));
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < providers.length; i += 1) ...[
-                    _buildProviderPanel(context, providers[i]),
-                    if (i != providers.length - 1)
-                      SizedBox(height: t.metrics.lg),
-                  ],
-                ],
-              );
-            },
+          SizedBox(height: t.metrics.md),
+          PixelTopTabs(
+            labels: _tabLabels,
+            selected: _tab,
+            onChanged: _selectTab,
           ),
+          SizedBox(height: t.metrics.md),
           if (_message != null) ...[
-            SizedBox(height: t.metrics.md),
             Text(
               _message!,
               key: const ValueKey('platform-login-message'),
@@ -124,10 +139,58 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
                 color: _messageIsError ? t.colors.danger : t.colors.success,
               ),
             ),
+            SizedBox(height: t.metrics.md),
           ],
+          ListenableBuilder(
+            listenable: widget.controller,
+            builder: (context, _) => _buildTabContent(context),
+          ),
           SizedBox(height: t.metrics.xl),
         ],
       ),
+    );
+  }
+
+  Widget _buildTabContent(BuildContext context) {
+    final t = context.tokens;
+    final providers = widget.controller.providers
+        .where(_providerVisible)
+        .toList();
+    final showCookies = _tab == _allTab || _tab == _parseTab;
+    final blocks = <Widget>[
+      for (final provider in providers) _buildProviderPanel(context, provider),
+    ];
+    if (showCookies) {
+      if (widget.settings.vaultSupported) {
+        for (final spec in parsePlatformCookieSpecs) {
+          blocks.add(
+            PlatformCookieCard(
+              key: ValueKey('platform-cookie-panel-${spec.id}'),
+              spec: spec,
+              store: widget.settings,
+            ),
+          );
+        }
+      } else {
+        blocks.add(
+          PixelPanel(
+            key: const ValueKey('platform-cookie-unsupported'),
+            child: Text('当前平台不支持安全存储，平台 Cookie 不可用。', style: t.type.body),
+          ),
+        );
+      }
+    }
+    if (blocks.isEmpty) {
+      return PixelPanel(child: Text('暂无可登录平台', style: t.type.body));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < blocks.length; i += 1) ...[
+          blocks[i],
+          if (i != blocks.length - 1) SizedBox(height: t.metrics.lg),
+        ],
+      ],
     );
   }
 
@@ -170,34 +233,38 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
             Text('会员账号', style: t.type.caption),
           ],
           SizedBox(height: t.metrics.md),
-          Wrap(
-            spacing: t.metrics.sm,
-            runSpacing: t.metrics.sm,
-            children: [
-              if (!loggedIn)
-                PixelButton(
-                  key: ValueKey('platform-login-${provider.id}'),
-                  label: '扫码登录',
-                  primary: true,
-                  onTap: widget.controller.vaultSupported
-                      ? () => unawaited(_login(provider))
-                      : null,
-                )
-              else ...[
-                PixelButton(
-                  key: ValueKey('platform-login-refresh-${provider.id}'),
-                  label: busy ? '刷新中…' : '刷新资料',
-                  onTap: busy ? null : () => unawaited(_refresh(provider)),
+          if (!loggedIn)
+            PixelButton(
+              key: ValueKey('platform-login-${provider.id}'),
+              label: '扫码登录',
+              primary: true,
+              onTap: widget.controller.vaultSupported
+                  ? () => unawaited(_login(provider))
+                  : null,
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: PixelButton(
+                    key: ValueKey('platform-login-refresh-${provider.id}'),
+                    label: busy ? '刷新中…' : '刷新资料',
+                    expanded: true,
+                    onTap: busy ? null : () => unawaited(_refresh(provider)),
+                  ),
                 ),
-                PixelButton(
-                  key: ValueKey('platform-login-logout-${provider.id}'),
-                  label: '退出登录',
-                  danger: true,
-                  onTap: busy ? null : () => unawaited(_logout(provider)),
+                SizedBox(width: t.metrics.sm),
+                Expanded(
+                  child: PixelButton(
+                    key: ValueKey('platform-login-logout-${provider.id}'),
+                    label: '退出登录',
+                    danger: true,
+                    expanded: true,
+                    onTap: busy ? null : () => unawaited(_logout(provider)),
+                  ),
                 ),
               ],
-            ],
-          ),
+            ),
           if (!widget.controller.vaultSupported) ...[
             SizedBox(height: t.metrics.sm),
             Text('当前平台不支持安全保存登录状态。', style: t.type.caption),

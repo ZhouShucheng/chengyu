@@ -38,6 +38,9 @@ import 'package:chengyu_app/features/music/pages/music_home_page.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
 import 'package:chengyu_app/features/music/pages/music_recommendation_settings_page.dart';
+import 'package:chengyu_app/capabilities/platform_login/providers/soda/soda_login_provider.dart';
+import 'package:chengyu_app/features/platform_login/platform_login_controller.dart';
+import 'package:chengyu_app/features/platform_login/platform_login_page.dart';
 import 'package:chengyu_app/features/music/player/music_player_page.dart';
 import 'package:chengyu_app/features/music/player/music_player_stage.dart';
 import 'package:chengyu_app/features/music/session/music_cover_color.dart';
@@ -899,6 +902,36 @@ void main() {
     await expectLater(
       find.byType(MusicRecommendationSettingsPage),
       matchesGoldenFile('goldens/music_recommendation_settings.png'),
+    );
+  });
+
+  testWidgets('平台登录管理（全部 / 解析）', (tester) async {
+    final vault = MemoryCredentialVault();
+    final controller = PlatformLoginController(
+      vault: vault,
+      providers: [SodaLoginProvider()],
+    );
+    await controller.init();
+    addTearDown(controller.dispose);
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: vault,
+    );
+    await store.init();
+    addTearDown(store.dispose);
+    await renderPage(
+      tester,
+      PlatformLoginPage(controller: controller, settings: store),
+    );
+    await expectLater(
+      find.byType(PlatformLoginPage),
+      matchesGoldenFile('goldens/platform_login_all.png'),
+    );
+    await tester.tap(find.text('解析'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(PlatformLoginPage),
+      matchesGoldenFile('goldens/platform_login_parse.png'),
     );
   });
 

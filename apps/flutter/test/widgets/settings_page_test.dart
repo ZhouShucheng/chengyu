@@ -718,7 +718,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(PlatformLoginPage), findsOneWidget);
-    expect(find.text('暂无可登录平台'), findsOneWidget);
+    expect(find.text('全部'), findsOneWidget);
+    expect(find.text('解析'), findsOneWidget);
+    expect(find.text('音乐'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('platform-cookie-card-douyin')),
+      findsOneWidget,
+    );
   });
 }
 

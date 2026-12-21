@@ -99,10 +99,14 @@ class PlatformAccountProfile {
   }
 }
 
+/// 平台登录所属分类：设置 → 平台登录管理按此分 Tab 展示。
+enum PlatformLoginCategory { parse, music }
+
 /// 一个平台登录提供方：二维码创建、状态轮询与账号资料读取。
 abstract interface class PlatformLoginProvider {
   String get id;
   String get name;
+  PlatformLoginCategory get category;
 
   Future<PlatformQrLogin> createQrLogin();
 

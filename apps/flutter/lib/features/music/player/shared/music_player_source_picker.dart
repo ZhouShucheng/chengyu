@@ -33,12 +33,14 @@ Future<String?> pickMusicFeedSource(
     );
     if (item.id == SodaMusicFeedSource.sourceInfo.id && login != null) {
       final account = login.account(item.id);
+      final provider = login.provider(item.id);
+      final accountName = provider?.name ?? item.name;
       actions.add(
         PixelSheetAction(
           icon: t.icons.person,
           label: account == null
-              ? '${item.name}账号：未登录（点击登录）'
-              : '${item.name}账号：${account.displayName}（点击管理）',
+              ? '$accountName账号：未登录（点击登录）'
+              : '$accountName账号：${account.displayName}（点击管理）',
           value: _sodaAccountAction,
         ),
       );
@@ -59,7 +61,13 @@ Future<String?> pickMusicFeedSource(
   }
   if (login.isLoggedIn(provider.id)) {
     await Navigator.of(context).push(
-      pixelRoute<void>(context, (_) => PlatformLoginPage(controller: login)),
+      pixelRoute<void>(
+        context,
+        (_) => PlatformLoginPage(
+          controller: login,
+          settings: recommendations.settings,
+        ),
+      ),
     );
     return null;
   }

@@ -8,7 +8,8 @@ import '../../capabilities/parse/parse_types.dart';
 import '../../capabilities/vault/vault.dart';
 import '../platform_login/platform_login_controller.dart';
 
-/// 解析相关设置：画质、文件名模板、平台 Cookie、第三方兜底。
+/// 解析相关设置：画质、文件名模板、第三方兜底，以及供平台登录管理页使用的
+/// 平台 Cookie。
 ///
 /// 普通字段写 `<support>/media-settings.json`；Cookie 与第三方密钥只进
 /// `CredentialVault`（Android Keystore），不写明文文件。

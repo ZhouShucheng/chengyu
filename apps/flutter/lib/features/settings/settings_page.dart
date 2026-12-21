@@ -168,7 +168,10 @@ class _SettingsPageState extends State<SettingsPage> {
     return Navigator.of(context).push(
       pixelRoute<void>(
         context,
-        (_) => PlatformLoginPage(controller: _platformLogin),
+        (_) => PlatformLoginPage(
+          controller: _platformLogin,
+          settings: widget.settings,
+        ),
       ),
     );
   }
