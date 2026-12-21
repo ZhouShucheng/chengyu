@@ -19,7 +19,7 @@ import 'soda_lyrics_widgets.dart';
 ///
 /// 向上滑切下一首、向下滑切上一首，沿用会话的四态播放模式；feed 就是当前会话队列，
 /// 不伪造在线推荐。整页背景由曲目封面主色派生并随滑动整屏切换；
-/// 封面下放真实歌词行、队列信息与续播 / 跳过 / 错误提示；汽水曲目可点按歌词打开
+/// 封面下依次是两行真实歌词、歌名与续播 / 跳过 / 错误提示；汽水曲目可点按歌词打开
 /// 全屏歌词面板，本地 / 自定义曲目不显示歌词区。
 class SodaMusicPlayerBody extends StatefulWidget {
   const SodaMusicPlayerBody({
@@ -46,7 +46,7 @@ class SodaMusicPlayerBody extends StatefulWidget {
   final MusicPlaybackSession session;
   final MusicPlayerPalette palette;
 
-  /// 当前播放提示（续播、跳过、占位等），显示在封面下的第二行。
+  /// 当前播放提示（续播、跳过、占位等），显示在歌手下方。
   final String? notice;
 
   /// true 表示嵌在底部「音乐」tab 里（无路由收起、显示音乐库入口）。
@@ -408,8 +408,6 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                       : null;
                   final page = _SodaTrackPage(
                     track: item,
-                    queueIndex: index,
-                    queueLength: length,
                     current: current,
                     session: session,
                     palette: widget.palette,
@@ -841,8 +839,6 @@ class _SodaPageBackdropState extends State<_SodaPageBackdrop> {
 class _SodaTrackPage extends StatelessWidget {
   const _SodaTrackPage({
     required this.track,
-    required this.queueIndex,
-    required this.queueLength,
     required this.current,
     required this.session,
     required this.palette,
@@ -858,8 +854,6 @@ class _SodaTrackPage extends StatelessWidget {
   });
 
   final MusicTrack track;
-  final int queueIndex;
-  final int queueLength;
   final bool current;
   final MusicPlaybackSession session;
   final MusicPlayerPalette palette;
@@ -877,10 +871,7 @@ class _SodaTrackPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final source = track.displaySource;
-    final sourceLabel = track.remote?.preview == true ? '$source · 试听' : source;
-    final queueInfo = track.isRemote
-        ? '${source.isEmpty ? '在线推荐' : source} · 推荐 ${queueIndex + 1}'
-        : '${source.isEmpty ? '当前队列' : source} · ${queueIndex + 1} / $queueLength';
+    final sourceLabel = track.remote?.preview == true ? '试听' : source;
     final status = current && session.error == null
         ? (feedStatus ?? notice ?? '')
         : '';
@@ -905,45 +896,8 @@ class _SodaTrackPage extends StatelessWidget {
               onOpen: onOpenLyrics ?? () {},
               onRetry: onRetryLyrics ?? () {},
             ),
-            SizedBox(height: t.metrics.xs),
+            SizedBox(height: t.metrics.sm),
           ],
-          Text(
-            queueInfo,
-            key: const ValueKey('soda-queue-info'),
-            style: t.type.caption.copyWith(color: palette.muted),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          SizedBox(height: t.metrics.xs),
-          SizedBox(
-            height:
-                (t.type.caption.fontSize ?? 11) *
-                (t.type.caption.height ?? 1.6),
-            child: Builder(
-              builder: (context) {
-                final text = Text(
-                  status,
-                  key: const ValueKey('soda-notice-line'),
-                  style: t.type.caption.copyWith(
-                    color: onFeedStatusTap == null
-                        ? palette.played
-                        : palette.error,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                );
-                final onTap = onFeedStatusTap;
-                if (onTap == null) return text;
-                return GestureDetector(
-                  key: const ValueKey('soda-feed-status'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onTap,
-                  child: text,
-                );
-              },
-            ),
-          ),
-          SizedBox(height: t.metrics.sm),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -983,6 +937,37 @@ class _SodaTrackPage extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
+          if (status.isNotEmpty) ...[
+            SizedBox(height: t.metrics.xs),
+            SizedBox(
+              height:
+                  (t.type.caption.fontSize ?? 11) *
+                  (t.type.caption.height ?? 1.6),
+              child: Builder(
+                builder: (context) {
+                  final text = Text(
+                    status,
+                    key: const ValueKey('soda-notice-line'),
+                    style: t.type.caption.copyWith(
+                      color: onFeedStatusTap == null
+                          ? palette.played
+                          : palette.error,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  );
+                  final onTap = onFeedStatusTap;
+                  if (onTap == null) return text;
+                  return GestureDetector(
+                    key: const ValueKey('soda-feed-status'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onTap,
+                    child: text,
+                  );
+                },
+              ),
+            ),
+          ],
           SizedBox(height: t.metrics.sm),
           Row(
             children: [

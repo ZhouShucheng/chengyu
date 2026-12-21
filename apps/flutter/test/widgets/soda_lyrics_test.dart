@@ -84,6 +84,7 @@ Future<void> _pumpStage(
   WidgetTester tester, {
   required MusicPlaybackSession session,
   required MusicRecommendationController controller,
+  bool reduceMotion = true,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -92,7 +93,7 @@ Future<void> _pumpStage(
   addTearDown(mode.dispose);
   await tester.pumpWidget(
     MotionScope(
-      reduceMotion: true,
+      reduceMotion: reduceMotion,
       child: AppThemeScope(
         theme: defaultTheme,
         child: AppUiScope(
@@ -122,7 +123,7 @@ Future<void> _pumpStage(
 }
 
 void main() {
-  testWidgets('汽水推荐曲目在仿汽水播放页显示当前歌词行，点按打开全屏歌词并可跳转 / 关闭 / 返回', (tester) async {
+  testWidgets('汽水推荐曲目在歌名上方显示两行歌词，点按打开全屏歌词并可跳转 / 关闭 / 返回', (tester) async {
     final store = await _sodaStore();
     final transport = _sodaLyricsTransport();
     final engine = FakeMusicPlaybackEngine(
@@ -140,13 +141,36 @@ void main() {
     await _pumpStage(tester, session: session, controller: controller);
     expect(session.currentTrack?.remote?.id, '1001');
     expect(find.text('第一句歌词'), findsOneWidget);
+    expect(find.text('第二句歌词'), findsOneWidget);
     expect(find.byKey(const ValueKey('soda-lyric-open')), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-queue-info')), findsNothing);
+    expect(find.textContaining('推荐 1'), findsNothing);
+
+    // 当前行用更大的 heading 与更亮的颜色，下一句用 body 弱化显示。
+    final currentLine = tester.widget<Text>(
+      find.byKey(const ValueKey('soda-lyric-row-0')),
+    );
+    final nextLine = tester.widget<Text>(
+      find.byKey(const ValueKey('soda-lyric-row-1')),
+    );
+    expect(
+      currentLine.style?.fontSize,
+      greaterThan(nextLine.style?.fontSize ?? 0),
+    );
+    expect(currentLine.style?.color, isNot(nextLine.style?.color));
+    expect(
+      tester.getRect(find.byKey(const ValueKey('soda-lyric-open'))).bottom,
+      lessThanOrEqualTo(
+        tester.getRect(find.byKey(const ValueKey('soda-title'))).top,
+      ),
+    );
 
     final remote =
         engine.remoteOpened['https://cdn.example.com/full/1001.m4a']!;
     remote.setPosition(const Duration(milliseconds: 2500));
     await tester.pump();
     expect(find.text('第二句歌词'), findsOneWidget);
+    expect(find.text('第三句歌词'), findsOneWidget);
     expect(find.text('第一句歌词'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('soda-lyric-open')));
@@ -175,6 +199,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('soda-lyrics-overlay')), findsNothing);
     expect(find.text('第三句歌词'), findsOneWidget);
+    expect(find.text('第四句歌词'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('soda-lyric-open')));
     await tester.pumpAndSettle();
@@ -334,6 +359,8 @@ void main() {
     remote.setPosition(const Duration(seconds: 200));
     await tester.pump();
     expect(find.text('第21行歌词'), findsOneWidget);
+    expect(find.text('第22行歌词'), findsOneWidget);
+    expect(find.text('第20行歌词'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('soda-lyric-open')));
     await tester.pumpAndSettle();
@@ -346,6 +373,64 @@ void main() {
     final line23 = tester.getRect(find.byKey(const ValueKey('soda-lyric-23')));
     expect(line23.top, greaterThanOrEqualTo(0));
     expect(line23.bottom, lessThanOrEqualTo(844));
+  });
+
+  testWidgets('播放推进时两行歌词向上滚动过渡，结束后下一句成为当前行', (tester) async {
+    final store = await _sodaStore();
+    final source = _FakeLyricsSource(
+      nextLyrics: const MusicFeedLyrics(
+        type: 'krc',
+        lines: [
+          MusicFeedLyricLine(start: Duration.zero, text: '第一句'),
+          MusicFeedLyricLine(start: Duration(seconds: 1), text: '第二句'),
+          MusicFeedLyricLine(start: Duration(seconds: 2), text: '第三句'),
+        ],
+      ),
+    );
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = _session(engine);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: (descriptor, settings) => source,
+    );
+    addTearDown(controller.dispose);
+    await _pumpStage(
+      tester,
+      session: session,
+      controller: controller,
+      reduceMotion: false,
+    );
+    final stripTop = tester
+        .getRect(find.byKey(const ValueKey('soda-lyric-open')))
+        .top;
+    final firstBefore = tester
+        .getRect(find.byKey(const ValueKey('soda-lyric-row-0')))
+        .top;
+    final secondBefore = tester
+        .getRect(find.byKey(const ValueKey('soda-lyric-row-1')))
+        .top;
+
+    final remote = engine.remoteOpened['https://cdn.example.com/t1.m4a']!;
+    remote.setPosition(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final secondMid = tester
+        .getRect(find.byKey(const ValueKey('soda-lyric-row-1')))
+        .top;
+    expect(secondMid, lessThan(secondBefore));
+    expect(secondMid, greaterThanOrEqualTo(stripTop));
+
+    await tester.pumpAndSettle();
+    expect(find.text('第一句'), findsNothing);
+    expect(find.text('第二句'), findsOneWidget);
+    expect(find.text('第三句'), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('soda-lyric-row-1'))).top,
+      closeTo(firstBefore, 0.1),
+    );
   });
 
   testWidgets('本地 / 自定义音源不显示歌词区域', (tester) async {

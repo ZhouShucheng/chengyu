@@ -10,8 +10,8 @@ import '../../session/music_track.dart';
 import '../shared/music_player_style.dart';
 import '../shared/music_player_widgets.dart';
 
-/// 仿汽水播放页封面下的当前歌词行；只有当前页、当前曲目显示正文。
-class SodaLyricStrip extends StatelessWidget {
+/// 仿汽水播放页封面下的两行歌词：当前行 + 下一行，随播放自动向上滚动。
+class SodaLyricStrip extends StatefulWidget {
   const SodaLyricStrip({
     super.key,
     required this.current,
@@ -30,44 +30,175 @@ class SodaLyricStrip extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final height = (t.type.body.fontSize ?? 14) * (t.type.body.height ?? 1.4);
-    if (!current) return SizedBox(height: height);
-    final lyrics = state.lyrics;
-    Widget child;
-    if (state.status == MusicLyricsStatus.ready &&
+  State<SodaLyricStrip> createState() => _SodaLyricStripState();
+}
+
+class _SodaLyricStripState extends State<SodaLyricStrip>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _scroll;
+  int _targetIndex = 0;
+  bool _wasReady = false;
+  Duration _scrollDuration = Duration.zero;
+  Curve _scrollCurve = Curves.linear;
+  bool _reduceMotion = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll = AnimationController.unbounded(vsync: this);
+    final lyrics = widget.state.lyrics;
+    if (widget.state.status == MusicLyricsStatus.ready &&
         lyrics != null &&
         lyrics.lines.isNotEmpty) {
-      final index = activeLyricIndex(lyrics.lines, position);
-      final line = index >= 0 ? lyrics.lines[index] : lyrics.lines.first;
-      child = Semantics(
+      final active = activeLyricIndex(lyrics.lines, widget.position);
+      _targetIndex = active < 0 ? 0 : active;
+      _scroll.value = _targetIndex.toDouble();
+      _wasReady = true;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final t = context.tokens;
+    _scrollDuration = t.motion.base;
+    _scrollCurve = t.motion.standard;
+    _reduceMotion =
+        (MotionScope.maybeOf(context)?.reduceMotion ?? false) ||
+        (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+  }
+
+  @override
+  void didUpdateWidget(covariant SodaLyricStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final lyrics = widget.state.lyrics;
+    final ready =
+        widget.state.status == MusicLyricsStatus.ready &&
+        lyrics != null &&
+        lyrics.lines.isNotEmpty;
+    if (!ready) {
+      _wasReady = false;
+      _scroll.stop();
+      return;
+    }
+    final active = activeLyricIndex(lyrics.lines, widget.position);
+    final target = active < 0 ? 0 : active;
+    final lyricsChanged =
+        !_wasReady || !identical(oldWidget.state.lyrics, lyrics);
+    if (lyricsChanged || !widget.current) {
+      _targetIndex = target;
+      _scroll.value = target.toDouble();
+      _wasReady = true;
+      return;
+    }
+    if (target == _targetIndex) return;
+    _targetIndex = target;
+    final distance = (target - _scroll.value).abs();
+    if (_reduceMotion || distance > 1.5) {
+      _scroll.value = target.toDouble();
+      return;
+    }
+    _scroll.animateTo(
+      target.toDouble(),
+      duration: _scrollDuration,
+      curve: _scrollCurve,
+    );
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final palette = widget.palette;
+    final headingHeight =
+        (t.type.heading.fontSize ?? 15) * (t.type.heading.height ?? 1.2);
+    final bodyHeight =
+        (t.type.body.fontSize ?? 12) * (t.type.body.height ?? 1.5);
+    final rowHeight =
+        (headingHeight > bodyHeight ? headingHeight : bodyHeight) +
+        t.metrics.xs * 2;
+    final height = rowHeight * 2;
+    if (!widget.current) return SizedBox(height: height);
+
+    final lyrics = widget.state.lyrics;
+    if (widget.state.status == MusicLyricsStatus.ready &&
+        lyrics != null &&
+        lyrics.lines.isNotEmpty) {
+      final lines = lyrics.lines;
+      final active = activeLyricIndex(lines, widget.position);
+      final started = active >= 0;
+      final currentStyle = (started ? t.type.heading : t.type.body).copyWith(
+        color: started ? palette.foreground : palette.muted,
+      );
+      final nextStyle = t.type.body.copyWith(color: palette.muted);
+      return Semantics(
         button: true,
         label: '查看歌词',
         child: GestureDetector(
           key: const ValueKey('soda-lyric-open'),
           behavior: HitTestBehavior.opaque,
-          onTap: onOpen,
+          onTap: widget.onOpen,
           child: SizedBox(
-            width: double.infinity,
-            child: Text(
-              line.text,
-              key: const ValueKey('soda-lyric-line'),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: t.type.body.copyWith(
-                color: index >= 0 ? palette.foreground : palette.muted,
+            height: height,
+            child: ClipRect(
+              child: AnimatedBuilder(
+                animation: _scroll,
+                builder: (context, _) {
+                  final offset = _scroll.value;
+                  final first = offset.floor();
+                  final start = first - 1 < 0 ? 0 : first - 1;
+                  final end = first + 2 >= lines.length
+                      ? lines.length - 1
+                      : first + 2;
+                  final rows = <Widget>[];
+                  for (var i = start; i <= end; i += 1) {
+                    final slot = i - offset;
+                    final y = slot * rowHeight;
+                    if (y >= height || y + rowHeight <= 0) continue;
+                    final blend = slot.clamp(0.0, 1.0);
+                    final style =
+                        TextStyle.lerp(currentStyle, nextStyle, blend) ??
+                        nextStyle;
+                    rows.add(
+                      Positioned(
+                        top: y,
+                        left: 0,
+                        right: 0,
+                        height: rowHeight,
+                        child: Align(
+                          alignment: Alignment.center,
+                          child: Text(
+                            lines[i].text,
+                            key: ValueKey('soda-lyric-row-$i'),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: style,
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                  return Stack(clipBehavior: Clip.hardEdge, children: rows);
+                },
               ),
             ),
           ),
         ),
       );
-    } else if (state.status == MusicLyricsStatus.error) {
+    }
+
+    Widget child;
+    if (widget.state.status == MusicLyricsStatus.error) {
       child = GestureDetector(
         key: const ValueKey('soda-lyric-retry'),
         behavior: HitTestBehavior.opaque,
-        onTap: onRetry,
+        onTap: widget.onRetry,
         child: Text(
           '歌词加载失败，点按重试',
           key: const ValueKey('soda-lyric-line'),
@@ -77,7 +208,7 @@ class SodaLyricStrip extends StatelessWidget {
           style: t.type.caption.copyWith(color: palette.error),
         ),
       );
-    } else if (state.status == MusicLyricsStatus.empty) {
+    } else if (widget.state.status == MusicLyricsStatus.empty) {
       child = Text(
         '暂无歌词',
         key: const ValueKey('soda-lyric-line'),

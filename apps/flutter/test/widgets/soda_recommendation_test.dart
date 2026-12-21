@@ -138,7 +138,8 @@ void main() {
     expect(session.currentTrack?.title, '推荐曲1');
     expect(session.currentTrack?.isRemote, isTrue);
     expect(session.isRecommendationQueue, isTrue);
-    expect(find.text('汽水音乐 · 推荐 1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-queue-info')), findsNothing);
+    expect(find.textContaining('推荐 1'), findsNothing);
     expect(find.byKey(const ValueKey('soda-recommend')), findsNothing);
     expect(find.byKey(const ValueKey('soda-source-switch')), findsOneWidget);
     expect(find.text('推荐源'), findsOneWidget);
@@ -281,8 +282,9 @@ void main() {
       engine.remoteOpened.containsKey('https://cdn.example.com/full/1001.m4a'),
       isTrue,
     );
-    expect(find.text('汽水音乐 · 推荐 1'), findsOneWidget);
-    expect(find.text('汽水音乐 · 试听'), findsNothing);
+    expect(find.byKey(const ValueKey('soda-queue-info')), findsNothing);
+    expect(find.textContaining('推荐 1'), findsNothing);
+    expect(find.text('试听'), findsNothing);
 
     final feed = find.byKey(const ValueKey('soda-feed'));
     await tester.drag(feed, const Offset(0, -500));
@@ -295,7 +297,12 @@ void main() {
       ),
       isTrue,
     );
-    expect(find.text('汽水音乐 · 试听'), findsOneWidget);
+    expect(find.text('试听'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('soda-source-tag'))).data,
+      '试听',
+    );
+    expect(find.text('汽水音乐 · 试听'), findsNothing);
     for (final request in transport.requests) {
       for (final key in request.headers.keys) {
         expect(key.toLowerCase(), isNot('cookie'));

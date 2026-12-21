@@ -110,7 +110,9 @@ void main() {
     expect(find.byKey(const ValueKey('soda-collapse')), findsOneWidget);
     expect(find.byKey(const ValueKey('soda-search')), findsNothing);
     expect(find.byKey(const ValueKey('soda-title')), findsWidgets);
-    expect(find.text('抖音 · 1 / 2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-queue-info')), findsNothing);
+    expect(find.textContaining('1 / 2'), findsNothing);
+    expect(find.text('抖音'), findsOneWidget);
     // 仿汽水底栏只保留进度与居中播放键；播放模式与队列在「更多」里。
     expect(find.byKey(const ValueKey('soda-play')), findsOneWidget);
     expect(find.byKey(const ValueKey('soda-playmode')), findsNothing);
