@@ -7,6 +7,7 @@ import '../../../capabilities/playback/audio_focus.dart';
 import '../../../capabilities/playback/playback.dart';
 import 'music_format.dart';
 import 'music_progress_store.dart';
+import 'music_recent_controller.dart';
 import 'music_recent_store.dart';
 import 'music_session_store.dart';
 import 'music_taste_controller.dart';
@@ -16,7 +17,6 @@ import 'music_track.dart';
 const _resumeThreshold = Duration(seconds: 5);
 const _progressTick = Duration(seconds: 5);
 const _noticeDelay = Duration(milliseconds: 2500);
-const _maxRecentTracks = 100;
 
 class _ProgressPayload {
   const _ProgressPayload({
@@ -41,27 +41,44 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     MusicProgressStore? progressStore,
     MusicSessionStore? sessionStore,
     MusicRecentStore? recentStore,
+    MusicRecentController? recentController,
     AudioFocusService? audioFocus,
     Random? random,
     MusicTasteStore? tasteStore,
+    MusicTasteController? tasteController,
+    this.snapshotEnabled = true,
   }) : _progress = progressStore ?? JsonMusicProgressStore(),
        _store = sessionStore ?? JsonMusicSessionStore(),
-       _recentStore = recentStore ?? MemoryMusicRecentStore(),
+       _recent = recentController ?? MusicRecentController(store: recentStore),
+       _ownsRecent = recentController == null,
        _focus = audioFocus ?? createAudioFocusService(),
        _random = random ?? Random(),
-       taste = MusicTasteController(store: tasteStore) {
+       _ownsTaste = tasteController == null,
+       taste = tasteController ?? MusicTasteController(store: tasteStore) {
+    _recent.addListener(_onRecentChanged);
     _attachLifecycle();
   }
 
   final PlaybackEngine engine;
   final MusicProgressStore _progress;
   final MusicSessionStore _store;
-  final MusicRecentStore _recentStore;
+  final MusicRecentController _recent;
+  final bool _ownsRecent;
   final AudioFocusService _focus;
   final Random _random;
+  final bool _ownsTaste;
 
   /// 本地收藏、歌单与播放统计（本地推荐口味信号）。
   final MusicTasteController taste;
+
+  /// 是否读写会话快照（`music-session.json`）；仿汽水模式下普通播放器关闭它。
+  bool snapshotEnabled;
+
+  /// 当前会话使用的逐曲进度存储（两个会话可共享同一实例）。
+  MusicProgressStore get progressStore => _progress;
+
+  /// 当前会话使用的最近播放控制器（两个会话可共享同一实例）。
+  MusicRecentController get recent => _recent;
 
   /// 在线推荐歌曲的播放地址刷新回调（由推荐控制器注入）；返回更新后的曲目，
   /// 失败返回 null 或抛错。没有回调时直接使用曲目里已有的地址。
@@ -70,9 +87,6 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   final List<MusicTrack> _queue = [];
   final List<int> _queueIds = [];
   int _nextQueueId = 1;
-  final List<MusicTrack> _recent = [];
-  bool _recentLoaded = false;
-  Future<void>? _recentLoading;
   int _index = 0;
 
   /// 仿汽水推荐流的滑动窗口队列：队列保留历史前缀，当前播放列表是当前曲及之后。
@@ -151,7 +165,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// 最近成功播放过的曲目（最新在前，最多 100 首）。
-  List<MusicTrack> get recentTracks => List.unmodifiable(_recent);
+  List<MusicTrack> get recentTracks => _recent.tracks;
 
   int get index => _index;
 
@@ -294,6 +308,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   // ---- 初始化恢复 ----
 
   /// 读取上次会话快照，恢复为暂停态并停在保存的位置，不自动出声。
+  ///
+  /// 会话快照关闭时（仿汽水模式下的普通播放器）不恢复旧队列，并清理旧快照。
   Future<void> init() async {
     if (_disposed) return;
     final epoch = _queueEpoch;
@@ -301,6 +317,14 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed) return;
     await _loadRecent();
     if (_disposed || _queue.isNotEmpty) return;
+    if (!snapshotEnabled) {
+      try {
+        await _store.clear();
+      } catch (_) {
+        // 清理旧快照失败不影响使用
+      }
+      return;
+    }
     final snapshot = await _store.load();
     if (_disposed ||
         snapshot == null ||
@@ -402,9 +426,12 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 用仿汽水推荐流替换当前队列：固定顺序播放、不随机、不循环回绕，
   /// 初始只放首批推荐；后续由控制器按滑动窗口追加。不写本地会话快照。
+  ///
+  /// [autoPlay] 为 false 时只加载首批并停在第一首，等用户点播放。
   Future<void> playFeedQueue(
     List<MusicTrack> tracks, {
     int startIndex = 0,
+    bool autoPlay = true,
   }) async {
     if (_disposed || tracks.isEmpty) return;
     _feedMode = true;
@@ -425,7 +452,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
           }
         })
         .catchError((_) {});
-    await _startQueue(tracks, startIndex: startIndex, autoPlay: true);
+    await _startQueue(tracks, startIndex: startIndex, autoPlay: autoPlay);
   }
 
   /// 兼容旧调用：推荐流现在统一使用滑动窗口队列。
@@ -840,17 +867,41 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 清空最近播放记录（不影响文件与当前队列）。
   Future<void> clearRecent() async {
-    await _loadRecent();
-    if (_disposed) return;
-    _recent.clear();
-    _enqueueRecentSave();
-    notifyListeners();
+    await _recent.clear();
+    if (!_disposed) notifyListeners();
+  }
+
+  /// 开关会话快照持久化：关闭时清掉已有快照并停止写入，开启时立即保存当前状态。
+  Future<void> setSnapshotEnabled(bool enabled) async {
+    if (_disposed || snapshotEnabled == enabled) return;
+    snapshotEnabled = enabled;
+    if (!enabled) {
+      _cancelSaveTimer();
+      _ioChain = _ioChain
+          .then((_) async {
+            try {
+              await _store.clear();
+            } catch (_) {
+              // 清理快照失败不影响播放
+            }
+          })
+          .catchError((_) {});
+    } else {
+      _persistNow();
+    }
   }
 
   /// 等待当前排队中的读写完成（测试与切换场景使用）。
-  Future<void> flush() => _ioChain;
+  Future<void> flush() async {
+    await _ioChain;
+    await _recent.flush();
+  }
 
   // ---- 内部实现 ----
+
+  void _onRecentChanged() {
+    notifyListeners();
+  }
 
   void _resetQueueIds() {
     _queueIds
@@ -858,27 +909,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       ..addAll([for (var i = 0; i < _queue.length; i += 1) _nextQueueId++]);
   }
 
-  Future<void> _loadRecent() {
-    if (_recentLoaded) return Future.value();
-    final pending = _recentLoading;
-    if (pending != null) return pending;
-    final future = () async {
-      List<MusicTrack> loaded;
-      try {
-        loaded = await _recentStore.load();
-      } catch (_) {
-        loaded = const [];
-      }
-      _recent
-        ..clear()
-        ..addAll(loaded.take(_maxRecentTracks));
-      _recentLoaded = true;
-      _recentLoading = null;
-      notifyListeners();
-    }();
-    _recentLoading = future;
-    return future;
-  }
+  Future<void> _loadRecent() => _recent.ensureLoaded();
 
   void _recordPlayStartIfNeeded(MusicTrack track) {
     if (track.isRemote || _currentPlayCounted) return;
@@ -904,29 +935,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _recordRecent(MusicTrack track) async {
-    if (track.isRemote) return;
-    await _loadRecent();
-    if (_disposed) return;
-    _recent.removeWhere((item) => item.progressKey == track.progressKey);
-    _recent.insert(0, track);
-    if (_recent.length > _maxRecentTracks) {
-      _recent.removeRange(_maxRecentTracks, _recent.length);
-    }
-    _enqueueRecentSave();
-    notifyListeners();
-  }
-
-  void _enqueueRecentSave() {
-    final snapshot = List<MusicTrack>.of(_recent);
-    _ioChain = _ioChain
-        .then((_) async {
-          try {
-            await _recentStore.save(snapshot);
-          } catch (_) {
-            // 忽略单次写入失败
-          }
-        })
-        .catchError((_) {});
+    if (track.isRemote || _disposed) return;
+    await _recent.record(track);
   }
 
   Future<void> _openCandidates(
@@ -1282,7 +1292,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       return _ioChain;
     }
     final payload = _captureProgress();
-    final snapshot = _feedMode ? null : _buildSnapshot();
+    final snapshot = (_feedMode || !snapshotEnabled) ? null : _buildSnapshot();
     _ioChain = _ioChain
         .then((_) async {
           try {
@@ -1375,7 +1385,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       controller.removeListener(_onControllerChanged);
       unawaited(controller.close());
     }
-    taste.dispose();
+    _recent.removeListener(_onRecentChanged);
+    if (_ownsRecent) _recent.dispose();
+    if (_ownsTaste) taste.dispose();
     super.dispose();
   }
 }

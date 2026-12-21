@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/ui.dart';
+import '../player/music_navigation.dart';
 import '../session/music_session.dart';
 import '../session/music_track.dart';
 import '../widgets/music_track_tile.dart';
@@ -78,8 +79,14 @@ class RecentMusicPage extends StatelessWidget {
                     highlighted:
                         session.currentTrack?.progressKey ==
                         tracks[index].progressKey,
-                    onTap: () =>
-                        unawaited(session.playQueue(tracks, startIndex: index)),
+                    onTap: () => unawaited(
+                      playMusicQueue(
+                        context,
+                        session,
+                        tracks,
+                        startIndex: index,
+                      ),
+                    ),
                     onMore: () =>
                         unawaited(_showActions(context, tracks[index])),
                     moreKey: ValueKey('recent-music-more-$index'),

@@ -11,6 +11,7 @@ import 'capabilities/playback/playback.dart';
 import 'features/music/widgets/music_overlay_host.dart';
 import 'features/music/session/music_player_mode.dart';
 import 'features/music/session/music_progress_store.dart';
+import 'features/music/session/music_recent_controller.dart';
 import 'features/music/session/music_recent_store.dart';
 import 'features/music/session/music_session.dart';
 import 'features/music/session/music_session_store.dart';
@@ -39,6 +40,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final MotionPresetStore _motionPresets;
   late final PlaybackEngine _playback;
   late final MusicPlaybackSession _musicSession;
+  late final MusicPlaybackSession _musicFeedSession;
   late final MusicPlayerModeController _musicPlayerMode;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final AppRouteTracker _routeTracker = AppRouteTracker();
@@ -52,18 +54,29 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _files = createAppFiles();
     _playback = createPlaybackEngine();
+    final progress = JsonMusicProgressStore(files: _files);
+    final recent = MusicRecentController(
+      store: JsonMusicRecentStore(files: _files),
+    );
     _musicSession = MusicPlaybackSession(
       engine: _playback,
-      progressStore: JsonMusicProgressStore(files: _files),
+      progressStore: progress,
       sessionStore: JsonMusicSessionStore(files: _files),
-      recentStore: JsonMusicRecentStore(files: _files),
+      recentController: recent,
       tasteStore: JsonMusicTasteStore(files: _files),
     );
-    unawaited(_musicSession.init());
+    _musicFeedSession = MusicPlaybackSession(
+      engine: _playback,
+      progressStore: progress,
+      sessionStore: MemoryMusicSessionStore(),
+      recentController: recent,
+      tasteController: _musicSession.taste,
+      snapshotEnabled: false,
+    );
     _musicPlayerMode = MusicPlayerModeController(
       store: JsonMusicPlayerModeStore(files: _files),
     );
-    unawaited(_musicPlayerMode.init());
+    unawaited(_bootstrapMusic());
     _motionPresets = MotionPresetStore(files: _files);
     _theme = ThemeController(
       files: _files,
@@ -72,6 +85,16 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     );
     _theme.addListener(_syncMotionTheme);
     unawaited(_init());
+  }
+
+  /// 先读取听歌模式，再决定普通播放器是否恢复 / 保存会话快照。
+  Future<void> _bootstrapMusic() async {
+    await _musicPlayerMode.init();
+    if (_musicPlayerMode.isSoda) {
+      await _musicSession.setSnapshotEnabled(false);
+    }
+    await _musicSession.init();
+    await _musicFeedSession.init();
   }
 
   Future<void> _init() async {
@@ -115,6 +138,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _theme.removeListener(_syncMotionTheme);
     _musicPlayerMode.dispose();
+    _musicFeedSession.dispose();
     _musicSession.dispose();
     _routeTracker.dispose();
     _motionPresets.dispose();
@@ -137,6 +161,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
             motionPresets: _motionPresets,
             playback: _playback,
             musicSession: _musicSession,
+            musicFeedSession: _musicFeedSession,
             musicPlayerMode: _musicPlayerMode,
             navigatorKey: _navigatorKey,
             routeTracker: _routeTracker,
@@ -153,6 +178,7 @@ class _App extends StatelessWidget {
     required this.motionPresets,
     required this.playback,
     required this.musicSession,
+    required this.musicFeedSession,
     required this.musicPlayerMode,
     required this.navigatorKey,
     required this.routeTracker,
@@ -162,6 +188,7 @@ class _App extends StatelessWidget {
   final MotionPresetStore motionPresets;
   final PlaybackEngine playback;
   final MusicPlaybackSession musicSession;
+  final MusicPlaybackSession musicFeedSession;
   final MusicPlayerModeController musicPlayerMode;
   final GlobalKey<NavigatorState> navigatorKey;
   final AppRouteTracker routeTracker;
@@ -203,6 +230,7 @@ class _App extends StatelessWidget {
         motionPresets: motionPresets,
         playback: playback,
         musicSession: musicSession,
+        musicFeedSession: musicFeedSession,
         musicPlayerMode: musicPlayerMode,
       ),
     );

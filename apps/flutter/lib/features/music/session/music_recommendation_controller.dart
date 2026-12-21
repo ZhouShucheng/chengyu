@@ -31,6 +31,7 @@ class MusicRecommendationController extends ChangeNotifier {
     required this.settings,
     this.sourceFactory,
     this.localSource,
+    this.shouldAutoPlay,
   }) {
     _lastObservedSource = settings.settings.musicFeedSource;
     _settingsWasReady = settings.loaded;
@@ -43,6 +44,9 @@ class MusicRecommendationController extends ChangeNotifier {
   final MediaSettingsStore settings;
   final MusicFeedSourceBuilder? sourceFactory;
   final LocalMusicFeedSource? localSource;
+
+  /// 自动加载推荐流时是否自动播放；返回 false 时只加载暂停态（普通播放器有歌时不抢播）。
+  final bool Function()? shouldAutoPlay;
 
   MusicRecommendationStatus _status = MusicRecommendationStatus.idle;
   String? _error;
@@ -150,13 +154,16 @@ class MusicRecommendationController extends ChangeNotifier {
   }
 
   /// 重新开始一批推荐：清空已见记录并替换当前播放队列。
-  Future<void> startFresh() async {
+  ///
+  /// [autoPlay] 不传时由 [shouldAutoPlay] 决定（没有回调时默认自动播放）。
+  Future<void> startFresh({bool? autoPlay}) async {
     if (_disposed || !ready) return;
+    final play = autoPlay ?? (shouldAutoPlay?.call() ?? true);
     final generation = ++_generation;
     final current = settings.settings;
     final descriptor = MusicFeedRegistry.descriptor(current.musicFeedSource);
     if (descriptor.id == MusicFeedRegistry.localSourceInfo.id) {
-      await _startLocalFresh(generation);
+      await _startLocalFresh(generation, autoPlay: play);
       return;
     }
     _localCatalog = const [];
@@ -238,7 +245,7 @@ class MusicRecommendationController extends ChangeNotifier {
     notifyListeners();
     _preparingGeneration = generation;
     try {
-      await session.playFeedQueue(tracks);
+      await session.playFeedQueue(tracks, autoPlay: play);
     } finally {
       if (_preparingGeneration == generation) _preparingGeneration = null;
     }
@@ -246,7 +253,10 @@ class MusicRecommendationController extends ChangeNotifier {
     _maybePrefetch();
   }
 
-  Future<void> _startLocalFresh(int generation) async {
+  Future<void> _startLocalFresh(
+    int generation, {
+    required bool autoPlay,
+  }) async {
     final previous = _activeSource;
     _activeSource = null;
     if (previous != null) unawaited(previous.close());
@@ -312,7 +322,7 @@ class MusicRecommendationController extends ChangeNotifier {
     notifyListeners();
     _preparingGeneration = generation;
     try {
-      await session.playFeedQueue(tracks);
+      await session.playFeedQueue(tracks, autoPlay: autoPlay);
     } finally {
       if (_preparingGeneration == generation) _preparingGeneration = null;
     }
@@ -431,7 +441,7 @@ class MusicRecommendationController extends ChangeNotifier {
       return;
     }
     if (!_hasMore) {
-      await startFresh();
+      await startFresh(autoPlay: session.playing);
       return;
     }
     await loadMore();

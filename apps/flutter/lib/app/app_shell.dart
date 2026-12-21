@@ -68,6 +68,7 @@ class AppShell extends StatefulWidget {
     this.videoProgressStore,
     this.mediaTasks,
     this.musicSession,
+    this.musicFeedSession,
     this.musicLibrary,
     this.musicPlayerMode,
     this.settings,
@@ -97,6 +98,9 @@ class AppShell extends StatefulWidget {
   /// 下载任务存储与全局音乐会话；生产环境由根节点注入，独立渲染时自建。
   final MediaTaskStore? mediaTasks;
   final MusicPlaybackSession? musicSession;
+
+  /// 仿汽水推荐流播放器会话；生产环境由根节点注入，独立渲染时自建。
+  final MusicPlaybackSession? musicFeedSession;
   final MusicLibraryController? musicLibrary;
   final MusicPlayerModeController? musicPlayerMode;
 
@@ -124,6 +128,8 @@ class _AppShellState extends State<AppShell>
   late final bool _ownsMediaTasks;
   late final MusicPlaybackSession _musicSession;
   late final bool _ownsMusicSession;
+  late final MusicPlaybackSession _feedSession;
+  late final bool _ownsMusicFeedSession;
   late final MusicLibraryController _musicLibrary;
   late final bool _ownsMusicLibrary;
   late final MusicPlayerModeController _musicPlayerMode;
@@ -184,6 +190,21 @@ class _AppShellState extends State<AppShell>
       _musicSession = session;
       unawaited(session.init());
     }
+    _ownsMusicFeedSession = widget.musicFeedSession == null;
+    if (widget.musicFeedSession != null) {
+      _feedSession = widget.musicFeedSession!;
+    } else {
+      final feed = MusicPlaybackSession(
+        engine: _playback,
+        progressStore: _musicSession.progressStore,
+        sessionStore: MemoryMusicSessionStore(),
+        recentController: _musicSession.recent,
+        tasteController: _musicSession.taste,
+        snapshotEnabled: false,
+      );
+      _feedSession = feed;
+      unawaited(feed.init());
+    }
     _ownsMusicLibrary = widget.musicLibrary == null;
     _musicLibrary =
         widget.musicLibrary ??
@@ -191,6 +212,7 @@ class _AppShellState extends State<AppShell>
     if (_ownsMusicLibrary) unawaited(_musicLibrary.load());
     _hasMusicTrack = ValueNotifier<bool>(_musicSession.hasTrack);
     _musicSession.addListener(_onMusicSessionChanged);
+    _feedSession.addListener(_onFeedSessionChanged);
     _ownsTheme = widget.theme == null;
     _theme = widget.theme ?? ThemeController(files: _files);
     if (_ownsTheme) unawaited(_theme.init());
@@ -209,8 +231,9 @@ class _AppShellState extends State<AppShell>
       unawaited(_settings.init());
     }
     _musicRecommendations = MusicRecommendationController(
-      session: _musicSession,
+      session: _feedSession,
       settings: _settings,
+      shouldAutoPlay: () => !_musicSession.hasTrack,
       localSource: LocalMusicFeedSource(
         loadLocal: _loadLocalFeedItems,
         loadDownloaded: _loadDownloadedFeedItems,
@@ -247,7 +270,7 @@ class _AppShellState extends State<AppShell>
       tasks: _mediaTasks,
       musicSession: _musicSession,
       musicLibrary: _musicLibrary,
-      onVideoPlaybackStarted: () => unawaited(_musicSession.pause()),
+      onVideoPlaybackStarted: _pauseMusicForVideo,
     );
     _homeLayout = HomeLayoutStore(
       sink: JsonHomeLayoutSink(_files),
@@ -266,6 +289,7 @@ class _AppShellState extends State<AppShell>
       settings: _settings,
     );
     unawaited(_account.init());
+    _applyModePolicy();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_drainIncomingShares());
     });
@@ -274,9 +298,40 @@ class _AppShellState extends State<AppShell>
   void _onMusicSessionChanged() {
     final hasTrack = _musicSession.hasTrack;
     if (_hasMusicTrack.value != hasTrack) _hasMusicTrack.value = hasTrack;
+    // 普通播放器开始播放：推荐流暂停并记住当前曲 / 位置。
+    if (_musicSession.playing && _feedSession.playing) {
+      unawaited(_feedSession.pause());
+    }
+  }
+
+  void _onFeedSessionChanged() {
+    // 推荐流开始播放：普通播放器停止并清空（迷你条随之消失）。
+    if (_feedSession.playing && _musicSession.hasTrack) {
+      unawaited(_musicSession.close());
+    }
+  }
+
+  void _pauseMusicForVideo() {
+    unawaited(_musicSession.pause());
+    unawaited(_feedSession.pause());
+  }
+
+  /// 听歌模式切换时同步会话策略：仿汽水模式不保存/恢复普通播放器快照，
+  /// 并让推荐流暂停保留状态；经典模式恢复普通播放器快照持久化。
+  void _applyModePolicy() {
+    if (_musicPlayerMode.isSoda) {
+      unawaited(_musicSession.setSnapshotEnabled(false));
+      if (_musicSession.restoredFromSnapshot) {
+        unawaited(_musicSession.close());
+      }
+    } else {
+      unawaited(_musicSession.setSnapshotEnabled(true));
+      if (_feedSession.playing) unawaited(_feedSession.pause());
+    }
   }
 
   void _onMusicPlayerModeChanged() {
+    _applyModePolicy();
     if (mounted) setState(() {});
   }
 
@@ -330,7 +385,7 @@ class _AppShellState extends State<AppShell>
     if (!mounted ||
         !_musicRecommendations.ready ||
         !_musicRecommendations.isLocalSource ||
-        _musicSession.hasTrack) {
+        _feedSession.hasTrack) {
       return;
     }
     await _musicRecommendations.startFresh();
@@ -368,7 +423,7 @@ class _AppShellState extends State<AppShell>
           playback: _playback,
           playerSystem: _playerSystem,
           progressStore: _videoProgressStore,
-          onVideoPlaybackStarted: () => unawaited(_musicSession.pause()),
+          onVideoPlaybackStarted: _pauseMusicForVideo,
         ),
       ),
     );
@@ -385,18 +440,27 @@ class _AppShellState extends State<AppShell>
 
   Widget _buildMusicTab({required bool active}) {
     if (_musicPlayerMode.isSoda) {
-      return MusicPlayerStage(
-        session: _musicSession,
-        modeController: _musicPlayerMode,
-        embedded: true,
-        active: active,
-        onCollapse: () {},
-        onOpenLibrary: _openMusicLibrary,
-        onOpenSearch: _openMusicSearch,
-        onOpenLocal: () => unawaited(_openLocalMusic()),
-        onOpenDownloaded: () => unawaited(_openDownloadedMusic()),
-        recommendations: _musicRecommendations,
-        onOpenRecommendationSettings: _openMusicRecommendationSettings,
+      return ValueListenableBuilder<bool>(
+        valueListenable: _hasMusicTrack,
+        builder: (context, hasNormalTrack, _) {
+          final t = context.tokens;
+          return MusicPlayerStage(
+            session: _feedSession,
+            modeController: _musicPlayerMode,
+            embedded: true,
+            active: active,
+            bottomOverlayInset: hasNormalTrack
+                ? MusicMiniPlayer.heightFor(t) + t.metrics.xs
+                : 0,
+            onCollapse: () {},
+            onOpenLibrary: _openMusicLibrary,
+            onOpenSearch: _openMusicSearch,
+            onOpenLocal: () => unawaited(_openLocalMusic()),
+            onOpenDownloaded: () => unawaited(_openDownloadedMusic()),
+            recommendations: _musicRecommendations,
+            onOpenRecommendationSettings: _openMusicRecommendationSettings,
+          );
+        },
       );
     }
     return MusicHomePage(
@@ -406,7 +470,7 @@ class _AppShellState extends State<AppShell>
       playback: _playback,
       playerSystem: _playerSystem,
       progressStore: _videoProgressStore,
-      onVideoPlaybackStarted: () => unawaited(_musicSession.pause()),
+      onVideoPlaybackStarted: _pauseMusicForVideo,
     );
   }
 
@@ -452,9 +516,11 @@ class _AppShellState extends State<AppShell>
     _musicRecommendations.dispose();
     if (_ownsSettings) _settings.dispose();
     _musicSession.removeListener(_onMusicSessionChanged);
+    _feedSession.removeListener(_onFeedSessionChanged);
     _musicPlayerMode.removeListener(_onMusicPlayerModeChanged);
     _hasMusicTrack.dispose();
     if (_ownsMediaTasks) _mediaTasks.dispose();
+    if (_ownsMusicFeedSession) _feedSession.dispose();
     if (_ownsMusicSession) _musicSession.dispose();
     if (_ownsMusicLibrary) _musicLibrary.dispose();
     if (_ownsMusicPlayerMode) _musicPlayerMode.dispose();
@@ -550,7 +616,7 @@ class _AppShellState extends State<AppShell>
   @override
   Widget build(BuildContext context) {
     return MusicCoverTheme(
-      session: _musicSession,
+      session: _onSodaMusicTab ? _feedSession : _musicSession,
       enabled: _onSodaMusicTab,
       child: Builder(
         builder: (context) {
@@ -691,17 +757,33 @@ class _AppShellState extends State<AppShell>
                   ]),
                   builder: (context, _) {
                     if (sodaTab) {
-                      return PixelTabBar(
-                        items: tabs,
-                        index: _index,
-                        onChanged: _selectTab,
-                        overlay: true,
-                        overrides: {
-                          if (_musicTab >= 0)
-                            _musicTab: _SodaTabPlayButton(
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_musicSession.hasTrack)
+                            MusicMiniPlayer(
                               session: _musicSession,
+                              onOpen: () => unawaited(
+                                openMusicPlayer(
+                                  context,
+                                  _musicSession,
+                                  modeController: _musicPlayerMode,
+                                ),
+                              ),
                             ),
-                        },
+                          PixelTabBar(
+                            items: tabs,
+                            index: _index,
+                            onChanged: _selectTab,
+                            overlay: true,
+                            overrides: {
+                              if (_musicTab >= 0)
+                                _musicTab: _SodaTabPlayButton(
+                                  session: _feedSession,
+                                ),
+                            },
+                          ),
+                        ],
                       );
                     }
                     return Column(

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:chengyu_app/app/app_route_tracker.dart';
 import 'package:chengyu_app/app/app_shell.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/music_library/music_library.dart';
@@ -21,6 +22,7 @@ import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
+import 'package:chengyu_app/features/music/widgets/music_overlay_host.dart';
 import 'package:chengyu_app/features/settings/media_settings.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
@@ -33,6 +35,7 @@ Future<void> _pumpShell(
   required FakeMusicPlaybackEngine engine,
   required MediaTaskStore tasks,
   required MusicPlaybackSession session,
+  MusicPlaybackSession? feedSession,
   MusicPlayerModeController? mode,
   MusicLibraryController? library,
   MediaSettingsStore? settings,
@@ -42,6 +45,12 @@ Future<void> _pumpShell(
   tester.view.devicePixelRatio = 1;
   if (padding != null) tester.view.padding = padding;
   addTearDown(tester.view.reset);
+  final modeController =
+      mode ?? MusicPlayerModeController(store: MemoryMusicPlayerModeStore());
+  if (mode == null) addTearDown(modeController.dispose);
+  final navigatorKey = GlobalKey<NavigatorState>();
+  final routeTracker = AppRouteTracker();
+  addTearDown(routeTracker.dispose);
   await tester.pumpWidget(
     MotionScope(
       reduceMotion: true,
@@ -49,16 +58,28 @@ Future<void> _pumpShell(
         theme: defaultTheme,
         child: AppUiScope(
           slots: AppUiSlots.empty,
-          child: MaterialApp(
-            debugShowCheckedModeBanner: false,
-            home: AppShell(
-              files: FakeIosFiles(),
-              playback: engine,
-              mediaTasks: tasks,
-              musicSession: session,
-              musicLibrary: library,
-              musicPlayerMode: mode,
-              settings: settings,
+          child: MusicPlayerModeScope(
+            controller: modeController,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              navigatorKey: navigatorKey,
+              navigatorObservers: [routeTracker],
+              builder: (context, child) => MusicOverlayHost(
+                session: session,
+                navigatorKey: navigatorKey,
+                routeTracker: routeTracker,
+                child: child ?? const SizedBox.shrink(),
+              ),
+              home: AppShell(
+                files: FakeIosFiles(),
+                playback: engine,
+                mediaTasks: tasks,
+                musicSession: session,
+                musicFeedSession: feedSession,
+                musicLibrary: library,
+                musicPlayerMode: modeController,
+                settings: settings,
+              ),
             ),
           ),
         ),
@@ -74,6 +95,18 @@ MusicPlaybackSession _newSession(FakeMusicPlaybackEngine engine) {
     progressStore: MemoryMusicProgressStore(),
     sessionStore: MemoryMusicSessionStore(),
     audioFocus: const NoopAudioFocusService(),
+  );
+  addTearDown(session.dispose);
+  return session;
+}
+
+MusicPlaybackSession _newFeedSession(FakeMusicPlaybackEngine engine) {
+  final session = MusicPlaybackSession(
+    engine: engine,
+    progressStore: MemoryMusicProgressStore(),
+    sessionStore: MemoryMusicSessionStore(),
+    audioFocus: const NoopAudioFocusService(),
+    snapshotEnabled: false,
   );
   addTearDown(session.dispose);
   return session;
@@ -125,7 +158,7 @@ void main() {
     expect(find.text('音乐'), findsNothing);
   });
 
-  testWidgets('侧边栏听歌模式切到仿汽水：音乐 tab 变竖滑播放器并隐藏迷你条', (tester) async {
+  testWidgets('侧边栏听歌模式切到仿汽水：推荐流与歌单播放器独立，迷你条与全屏页可切换', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _newSession(engine);
     await session.playQueue([
@@ -142,6 +175,15 @@ void main() {
         source: '抖音',
       ),
     ], startIndex: 0);
+    final feedSession = _newFeedSession(engine);
+    await feedSession.playFeedQueue([
+      const MusicTrack(
+        title: '推荐曲',
+        location: DownloadLocation.file('/feed.m4a'),
+        artist: '推荐歌手',
+        source: '本地音乐',
+      ),
+    ], autoPlay: false);
     final tasks = _newTasks();
     final mode = MusicPlayerModeController(store: MemoryMusicPlayerModeStore());
     addTearDown(mode.dispose);
@@ -150,6 +192,7 @@ void main() {
       engine: engine,
       tasks: tasks,
       session: session,
+      feedSession: feedSession,
       mode: mode,
     );
 
@@ -161,7 +204,7 @@ void main() {
     expect(find.byType(MusicHomePage), findsOneWidget);
     expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
 
-    // 回首页打开侧边栏，切到「仿汽水模式」。
+    // 回首页打开侧边栏，切到「仿汽水模式」：普通播放器继续播放。
     await tester.tap(
       find.descendant(of: find.byType(PixelTabBar), matching: find.text('首页')),
     );
@@ -172,11 +215,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('drawer-mode-soda')));
     await tester.pumpAndSettle();
     expect(mode.mode, MusicPlayerMode.soda);
-    expect(tester.widget<PixelDrawer>(find.byType(PixelDrawer)).open, isTrue);
     await tester.tap(find.byKey(const ValueKey('open-menu')));
     await tester.pumpAndSettle();
 
-    // 仿汽水模式：音乐 tab 是竖滑播放器，且不再显示迷你条。
+    // 仿汽水模式：音乐 tab 是独立推荐流播放器（保持暂停），普通播放器仍在播放。
     await tester.tap(
       find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
     );
@@ -184,19 +226,33 @@ void main() {
     expect(find.byType(MusicPlayerStage), findsOneWidget);
     expect(find.byKey(const ValueKey('soda-feed')), findsOneWidget);
     expect(find.byType(MusicHomePage), findsNothing);
-    expect(find.byKey(const ValueKey('music-mini-player')), findsNothing);
     expect(find.byKey(const ValueKey('soda-title')), findsWidgets);
+    expect(session.playing, isTrue);
+    expect(feedSession.playing, isFalse);
+    // 普通播放器在播时，仿汽水音乐 tab 底部 tab 栏上方显示它的迷你条。
+    expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
 
-    // 切到其它 tab 迷你条恢复，点击迷你条按仿汽水皮肤打开全屏页。
+    // 点推荐流播放：普通播放器消失，迷你条消失。
+    await tester.tap(find.byKey(const ValueKey('soda-tab-play')));
+    await tester.pumpAndSettle();
+    expect(feedSession.playing, isTrue);
+    expect(session.hasTrack, isFalse);
+    expect(find.byKey(const ValueKey('music-mini-player')), findsNothing);
+
+    // 推荐流播放时切到其它 tab 也没有迷你条。
     await tester.tap(
       find.descendant(of: find.byType(PixelTabBar), matching: find.text('首页')),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('music-mini-player')));
+    expect(find.byKey(const ValueKey('music-mini-player')), findsNothing);
+    expect(feedSession.playing, isTrue);
+
+    // 切回音乐 tab 推荐流保留当前曲。
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
     await tester.pumpAndSettle();
-    expect(find.byType(MusicPlayerPage), findsOneWidget);
-    expect(find.byKey(const ValueKey('soda-feed')), findsOneWidget);
+    expect(feedSession.currentTrack?.title, '推荐曲');
   });
 
   testWidgets('仿汽水音乐封面取色只在音乐 tab 与全屏 page 生效，且整屏滑动铺满', (tester) async {
@@ -208,13 +264,23 @@ void main() {
     final session = _newSession(engine);
     await session.playQueue([
       const MusicTrack(
+        title: '歌单曲',
+        location: DownloadLocation.file('/b.m4a'),
+        artist: '作者甲',
+        source: '抖音',
+        cover: 'https://example.com/b.jpg',
+      ),
+    ], startIndex: 0);
+    final feedSession = _newFeedSession(engine);
+    await feedSession.playFeedQueue([
+      const MusicTrack(
         title: '第一首',
         location: DownloadLocation.file('/a.m4a'),
         artist: '作者甲',
         source: '抖音',
         cover: 'https://example.com/a.jpg',
       ),
-    ], startIndex: 0);
+    ], autoPlay: false);
     final tasks = _newTasks();
     final mode = MusicPlayerModeController(
       store: MemoryMusicPlayerModeStore(),
@@ -226,6 +292,7 @@ void main() {
       engine: engine,
       tasks: tasks,
       session: session,
+      feedSession: feedSession,
       mode: mode,
       padding: const FakeViewPadding(top: 24, bottom: 16),
     );
@@ -316,7 +383,8 @@ void main() {
       duration: const Duration(minutes: 1),
     );
     final session = _newSession(engine);
-    await session.playQueue([
+    final feedSession = _newFeedSession(engine);
+    await feedSession.playFeedQueue([
       const MusicTrack(
         title: '第一首',
         location: DownloadLocation.file('/a.m4a'),
@@ -343,6 +411,7 @@ void main() {
       engine: engine,
       tasks: tasks,
       session: session,
+      feedSession: feedSession,
       mode: mode,
     );
     await tester.tap(
@@ -403,14 +472,15 @@ void main() {
     MusicCoverColorCache.loaderOverride = (_) async => null;
     final engine = FakeMusicPlaybackEngine();
     final session = _newSession(engine);
-    await session.playQueue([
+    final feedSession = _newFeedSession(engine);
+    await feedSession.playFeedQueue([
       const MusicTrack(
         title: '第一首',
         location: DownloadLocation.file('/a.m4a'),
         artist: '作者甲',
         source: '抖音',
       ),
-    ], startIndex: 0);
+    ], autoPlay: false);
     final tasks = _newTasks();
     final mode = MusicPlayerModeController(
       store: MemoryMusicPlayerModeStore(),
@@ -422,6 +492,7 @@ void main() {
       engine: engine,
       tasks: tasks,
       session: session,
+      feedSession: feedSession,
       mode: mode,
       padding: const FakeViewPadding(bottom: 16),
     );
@@ -462,7 +533,8 @@ void main() {
     MusicCoverColorCache.loaderOverride = (_) async => null;
     final engine = FakeMusicPlaybackEngine();
     final session = _newSession(engine);
-    await session.playQueue([
+    final feedSession = _newFeedSession(engine);
+    await feedSession.playFeedQueue([
       const MusicTrack(
         title: '无封面',
         location: DownloadLocation.file('/a.m4a'),
@@ -470,7 +542,7 @@ void main() {
         source: '抖音',
         cover: 'https://example.com/missing.jpg',
       ),
-    ], startIndex: 0);
+    ], autoPlay: false);
     final tasks = _newTasks();
     final mode = MusicPlayerModeController(
       store: MemoryMusicPlayerModeStore(),
@@ -482,6 +554,7 @@ void main() {
       engine: engine,
       tasks: tasks,
       session: session,
+      feedSession: feedSession,
       mode: mode,
     );
     await tester.tap(
@@ -565,6 +638,7 @@ void main() {
     );
     await settings.init();
     addTearDown(settings.dispose);
+    final feedSession = _newFeedSession(engine);
     final mode = MusicPlayerModeController(
       store: MemoryMusicPlayerModeStore(),
       initial: MusicPlayerMode.soda,
@@ -575,30 +649,37 @@ void main() {
       engine: engine,
       tasks: tasks,
       session: session,
+      feedSession: feedSession,
       mode: mode,
       library: library,
       settings: settings,
     );
 
-    // 还在首页时不会后台替换恢复出来的旧队列。
-    expect(session.queue, hasLength(40));
+    // 仿汽水模式启动时不恢复普通播放器的旧会话快照。
+    await session.flush();
+    expect(session.hasTrack, isFalse);
+    expect(session.restoredFromSnapshot, isFalse);
+    expect(sessionStore.snapshot, isNull);
+
     await tester.tap(
       find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
     );
     await tester.pumpAndSettle();
     await tester.pumpAndSettle();
-    expect(session.isFeedQueue, isTrue);
-    expect(session.queue, hasLength(9));
-    expect(session.restoredFromSnapshot, isFalse);
+    expect(feedSession.isFeedQueue, isTrue);
+    expect(feedSession.queue, hasLength(9));
     expect(
-      session.queue.every((track) => track.title.startsWith('本地推荐')),
+      feedSession.queue.every((track) => track.title.startsWith('本地推荐')),
       isTrue,
     );
-    await session.flush();
-    expect(sessionStore.snapshot, isNull);
+    expect(feedSession.playing, isTrue);
+    await feedSession.flush();
+    expect(find.byKey(const ValueKey('music-mini-player')), findsNothing);
 
     // 同一轮 app 内切去其它 tab 再切回音乐 tab，保留当前推荐流。
-    final firstKeys = session.queue.map((track) => track.progressKey).toList();
+    final firstKeys = feedSession.queue
+        .map((track) => track.progressKey)
+        .toList();
     await tester.tap(
       find.descendant(of: find.byType(PixelTabBar), matching: find.text('首页')),
     );
@@ -607,7 +688,10 @@ void main() {
       find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
     );
     await tester.pumpAndSettle();
-    expect(session.queue.map((track) => track.progressKey).toList(), firstKeys);
+    expect(
+      feedSession.queue.map((track) => track.progressKey).toList(),
+      firstKeys,
+    );
   });
 
   testWidgets('仿汽水音乐 tab 空态提供本地音乐与已下载入口，顶栏进音乐库与搜索', (tester) async {
@@ -679,6 +763,309 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('soda-search')));
     await tester.pumpAndSettle();
     expect(find.byType(MusicSearchPage), findsOneWidget);
+  });
+
+  testWidgets('仿汽水模式下歌单播放器独立：点歌自动进全屏页，退出显示迷你条，推荐流播放关闭歌单播放器', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _newSession(engine);
+    final feedSession = _newFeedSession(engine);
+    await feedSession.playFeedQueue([
+      const MusicTrack(
+        title: '推荐一',
+        location: DownloadLocation.file('/feed1.m4a'),
+        artist: '推荐歌手',
+        source: '本地音乐',
+      ),
+      const MusicTrack(
+        title: '推荐二',
+        location: DownloadLocation.file('/feed2.m4a'),
+        artist: '推荐歌手',
+        source: '本地音乐',
+      ),
+    ], startIndex: 0);
+    engine.opened['/feed1.m4a']!.setPosition(const Duration(seconds: 30));
+    final tasks = _newTasks();
+    final library = MusicLibraryController(
+      library: FakeMusicLibrary(
+        permission: MusicLibraryPermission.granted,
+        allItems: const [
+          LocalMusicItem(
+            id: 'local-1',
+            uri: 'content://media/1',
+            title: '本地一',
+            artist: '本地作者',
+            album: '本地专辑',
+            filePath: '/local/1.mp3',
+          ),
+          LocalMusicItem(
+            id: 'local-2',
+            uri: 'content://media/2',
+            title: '本地二',
+            artist: '本地作者',
+            filePath: '/local/2.mp3',
+          ),
+        ],
+      ),
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(library.dispose);
+    final settings = MediaSettingsStore(
+      sink: _MemorySettingsSink(),
+      vault: _EmptyVault(),
+    );
+    await settings.init();
+    addTearDown(settings.dispose);
+    final mode = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(),
+      initial: MusicPlayerMode.soda,
+    );
+    addTearDown(mode.dispose);
+    await _pumpShell(
+      tester,
+      engine: engine,
+      tasks: tasks,
+      session: session,
+      feedSession: feedSession,
+      mode: mode,
+      library: library,
+      settings: settings,
+    );
+
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
+    await tester.pumpAndSettle();
+    expect(feedSession.playing, isTrue);
+    expect(find.byKey(const ValueKey('soda-feed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-mini-player')), findsNothing);
+
+    // 推荐流播放时进入二级页也没有迷你条。
+    await tester.tap(find.byKey(const ValueKey('soda-library')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicHomePage), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-mini-player')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('music-tile-local')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LocalMusicPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-mini-player')), findsNothing);
+
+    // 点歌：普通播放器开始播放，推荐流暂停并记住当前位置，自动进入全屏播放页。
+    await tester.tap(
+      find.byKey(const ValueKey('local-music-file:/local/1.mp3')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-feed')), findsOneWidget);
+    expect(session.playing, isTrue);
+    expect(session.currentTrack?.title, '本地一');
+    expect(feedSession.playing, isFalse);
+    expect(feedSession.currentTrack?.title, '推荐一');
+    expect(feedSession.position, const Duration(seconds: 30));
+    expect(find.byKey(const ValueKey('music-mini-player')), findsNothing);
+
+    // 退出全屏页：回到本地音乐页并显示普通播放器的迷你条。
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(LocalMusicPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
+    expect(find.byType(MusicPlayerPage), findsNothing);
+
+    // 点迷你条再次进入全屏播放页。
+    await tester.tap(find.byKey(const ValueKey('music-mini-player')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-feed')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(LocalMusicPage), findsOneWidget);
+
+    // 返回根页面（仿汽水音乐 tab）：推荐流暂停可见，普通播放器继续播，
+    // 迷你条显示在底部 tab 栏上方，推荐流进度条在迷你条上方。
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-feed')), findsOneWidget);
+    expect(feedSession.playing, isFalse);
+    expect(session.playing, isTrue);
+    final mini = find.byKey(const ValueKey('music-mini-player'));
+    expect(mini, findsOneWidget);
+    final tabBar = tester.getRect(find.byType(PixelTabBar));
+    final miniRect = tester.getRect(mini);
+    expect(miniRect.bottom, lessThanOrEqualTo(tabBar.top));
+    final progress = find.byKey(const ValueKey('soda-progress'));
+    expect(progress, findsOneWidget);
+    expect(tester.getRect(progress).bottom, lessThanOrEqualTo(miniRect.top));
+
+    // 点推荐流播放：普通播放器消失、迷你条消失，推荐流从记住的位置继续。
+    await tester.tap(find.byKey(const ValueKey('soda-tab-play')));
+    await tester.pumpAndSettle();
+    expect(feedSession.playing, isTrue);
+    expect(feedSession.currentTrack?.title, '推荐一');
+    expect(session.hasTrack, isFalse);
+    expect(find.byKey(const ValueKey('music-mini-player')), findsNothing);
+    expect(engine.opened['/feed1.m4a']!.position, const Duration(seconds: 30));
+    expect(engine.opened['/feed1.m4a']!.playCalls, greaterThan(1));
+  });
+
+  testWidgets('普通播放器在播时进入仿汽水音乐 tab：推荐流只加载暂停态，不抢播放', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _newSession(engine);
+    await session.playQueue([
+      const MusicTrack(
+        title: '歌单曲',
+        location: DownloadLocation.file('/normal.m4a'),
+        artist: '歌单歌手',
+        source: '本地音乐',
+      ),
+    ], startIndex: 0);
+    final feedSession = _newFeedSession(engine);
+    final tasks = _newTasks();
+    final library = MusicLibraryController(
+      library: FakeMusicLibrary(
+        permission: MusicLibraryPermission.granted,
+        allItems: [
+          for (var i = 1; i <= 3; i += 1)
+            LocalMusicItem(
+              id: 'local-$i',
+              uri: 'content://media/$i',
+              title: '推荐$i',
+              artist: '歌手$i',
+              filePath: '/local/$i.mp3',
+            ),
+        ],
+      ),
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(library.dispose);
+    final settings = MediaSettingsStore(
+      sink: _MemorySettingsSink(),
+      vault: _EmptyVault(),
+    );
+    await settings.init();
+    addTearDown(settings.dispose);
+    final mode = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(),
+      initial: MusicPlayerMode.soda,
+    );
+    addTearDown(mode.dispose);
+    await _pumpShell(
+      tester,
+      engine: engine,
+      tasks: tasks,
+      session: session,
+      feedSession: feedSession,
+      mode: mode,
+      library: library,
+      settings: settings,
+    );
+    expect(session.playing, isTrue);
+
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
+    await tester.pumpAndSettle();
+    expect(feedSession.isFeedQueue, isTrue);
+    expect(feedSession.queue, hasLength(3));
+    expect(feedSession.playing, isFalse);
+    expect(session.playing, isTrue);
+    expect(session.currentTrack?.title, '歌单曲');
+    expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('soda-tab-play')));
+    await tester.pumpAndSettle();
+    expect(feedSession.playing, isTrue);
+    expect(session.hasTrack, isFalse);
+    expect(find.byKey(const ValueKey('music-mini-player')), findsNothing);
+  });
+
+  testWidgets('切回经典模式时推荐流暂停并记住状态，切回仿汽水停在上次位置', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _newSession(engine);
+    final feedSession = _newFeedSession(engine);
+    await feedSession.playFeedQueue([
+      const MusicTrack(
+        title: '推荐一',
+        location: DownloadLocation.file('/feed1.m4a'),
+        artist: '推荐歌手',
+        source: '本地音乐',
+      ),
+      const MusicTrack(
+        title: '推荐二',
+        location: DownloadLocation.file('/feed2.m4a'),
+        artist: '推荐歌手',
+        source: '本地音乐',
+      ),
+    ], startIndex: 0);
+    engine.opened['/feed1.m4a']!.setPosition(const Duration(seconds: 25));
+    final tasks = _newTasks();
+    final library = MusicLibraryController(
+      library: FakeMusicLibrary(),
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(library.dispose);
+    final settings = MediaSettingsStore(
+      sink: _MemorySettingsSink(),
+      vault: _EmptyVault(),
+    );
+    await settings.init();
+    addTearDown(settings.dispose);
+    final mode = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(),
+      initial: MusicPlayerMode.soda,
+    );
+    addTearDown(mode.dispose);
+    await _pumpShell(
+      tester,
+      engine: engine,
+      tasks: tasks,
+      session: session,
+      feedSession: feedSession,
+      mode: mode,
+      library: library,
+      settings: settings,
+    );
+
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
+    await tester.pumpAndSettle();
+    expect(feedSession.playing, isTrue);
+
+    // 切回经典模式：推荐流暂停并保留当前曲与位置。
+    await tester.tap(find.byKey(const ValueKey('soda-mode-toggle')));
+    await tester.pumpAndSettle();
+    expect(mode.mode, MusicPlayerMode.classic);
+    expect(find.byType(MusicHomePage), findsOneWidget);
+    expect(feedSession.playing, isFalse);
+    expect(feedSession.currentTrack?.title, '推荐一');
+    expect(feedSession.position, const Duration(seconds: 25));
+    expect(session.hasTrack, isFalse);
+
+    // 切回仿汽水模式：推荐流停在上次那首与位置，等待用户点播放。
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('首页')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('drawer-mode-soda')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-feed')), findsOneWidget);
+    expect(feedSession.playing, isFalse);
+    expect(feedSession.currentTrack?.title, '推荐一');
+    expect(feedSession.position, const Duration(seconds: 25));
+
+    await tester.tap(find.byKey(const ValueKey('soda-tab-play')));
+    await tester.pumpAndSettle();
+    expect(feedSession.playing, isTrue);
+    expect(engine.opened['/feed1.m4a']!.position, const Duration(seconds: 25));
   });
 }
 

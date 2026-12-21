@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/ui.dart';
 import '../../media/task.dart';
+import '../player/music_navigation.dart';
 import '../session/music_format.dart';
 import '../session/music_session.dart';
 import '../session/music_sources.dart';
@@ -40,7 +41,7 @@ class _DownloadedMusicPageState extends State<DownloadedMusicPage> {
   }
 
   Future<void> _play(List<MusicTrack> tracks, int index) async {
-    await widget.session.playQueue(tracks, startIndex: index);
+    await playMusicQueue(context, widget.session, tracks, startIndex: index);
   }
 
   Future<void> _showRowActions(MusicTrack track) async {

@@ -1018,7 +1018,15 @@ void main() {
       sessionStore: MemoryMusicSessionStore(),
       audioFocus: const NoopAudioFocusService(),
     );
-    await session.playQueue([
+    addTearDown(session.dispose);
+    final feedSession = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+      snapshotEnabled: false,
+    );
+    await feedSession.playFeedQueue([
       const MusicTrack(
         title: '示例音频',
         location: DownloadLocation.file('/tmp/示例音频.m4a'),
@@ -1029,7 +1037,7 @@ void main() {
         cover: 'embedded:content://art/1',
       ),
     ], startIndex: 0);
-    addTearDown(session.dispose);
+    addTearDown(feedSession.dispose);
     final mode = sodaMode();
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -1054,6 +1062,7 @@ void main() {
               videoLibrary: const _GoldenVideoLibrary(),
               videoProgressStore: MemoryVideoProgressStore(),
               musicSession: session,
+              musicFeedSession: feedSession,
               musicPlayerMode: mode,
             ),
           ),
@@ -1070,6 +1079,87 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/soda_music_tab_more.png'),
+    );
+  });
+
+  testWidgets('仿汽水音乐 tab（普通播放器迷你条在 tab 栏上方）', (tester) async {
+    MusicCoverColorCache.resetForTest();
+    MusicArtworkCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    addTearDown(MusicArtworkCache.resetForTest);
+    MusicCoverColorCache.profileLoaderOverride = (_) async => null;
+    MusicArtworkCache.loaderOverride = (_) async => null;
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    await session.playQueue([
+      const MusicTrack(
+        title: '歌单歌曲',
+        location: DownloadLocation.file('/tmp/normal.m4a'),
+        artist: '歌单作者',
+        source: '抖音',
+        duration: Duration(minutes: 3),
+      ),
+    ], startIndex: 0);
+    addTearDown(session.dispose);
+    final feedSession = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+      snapshotEnabled: false,
+    );
+    await feedSession.playFeedQueue([
+      const MusicTrack(
+        title: '推荐歌曲',
+        location: DownloadLocation.file('/tmp/feed.m4a'),
+        artist: '推荐歌手',
+        source: '本地音乐',
+        duration: Duration(minutes: 3),
+      ),
+    ], autoPlay: false);
+    addTearDown(feedSession.dispose);
+    final mode = sodaMode();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tokens = defaultTheme.tokens;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+              useMaterial3: true,
+              fontFamily: tokens.type.family,
+              scaffoldBackgroundColor: tokens.colors.page,
+              splashFactory: NoSplash.splashFactory,
+            ),
+            home: AppShell(
+              initialIndex: 2,
+              files: FakeIosFiles(),
+              videoLibrary: const _GoldenVideoLibrary(),
+              videoProgressStore: MemoryVideoProgressStore(),
+              musicSession: session,
+              musicFeedSession: feedSession,
+              musicPlayerMode: mode,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/soda_music_tab_mini_player.png'),
     );
   });
 

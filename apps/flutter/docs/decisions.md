@@ -1211,3 +1211,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增推荐流播放列表 golden（`soda_recommend_playlist.png`），扩展 `soda_recommendation_test`（无序号、作者 · 专辑、不显示来源、两态切换）、`music_session_test`（单曲循环重播、上下首不跳历史、重新生成保留模式）、`music_stores_test` / `local_music_feed_test`（专辑字段与第二行），`flutter test` 共 732 个全部通过；同步更新 `music-recommendation.md`、架构 / 能力 / 兼容性 / 测试 / 计划 / AGENTS 文档。
 
 **后果**：推荐流播放列表不再出现序号和推荐来源，第二行只保留作者与专辑，行距明显收紧；播放模式可以在顺序播放与单曲循环之间切换，且不会因为切歌把历史队列重新拉回当前列表。
+
+## ADR-0082 仿汽水模式拆分推荐流与普通两个独立播放器，互斥播放并区分状态记忆
+
+**背景**：仿汽水模式下只有一个全局 `MusicPlaybackSession`，从音乐 tab 首页（音乐库）点本地音乐 / 已下载 / 歌单歌曲会直接替换同一会话队列，推荐流播放状态与 9 首窗口随之丢失；返回音乐 tab 又会因为不是推荐流队列重新生成推荐流。用户期望像汽水音乐一样：推荐流播放器独立存在，暂停时记住当前曲与位置；歌单 / 本地 / 已下载等走另一个播放器，点歌进入它的全屏播放页，退出显示迷你条，点迷你条回全屏；两个播放器互斥，推荐流播放时关闭普通播放器并隐藏迷你条，推荐流播放期间任何页面都不显示迷你条；普通播放器在播时仿汽水 tab 底部 tab 栏上方显示它的迷你条；仿汽水模式下普通播放器不保存 / 恢复上次 app 状态；切回经典模式时推荐流暂停并记住状态。
+
+**决定**：
+
+- **双独立会话**：`AppShell` 持有普通播放器 `MusicPlaybackSession`（歌单 / 本地 / 已下载 / 搜索 / 最近 / 收藏 / 任务音频 / 经典模式，负责全屏播放页与迷你条）和推荐流播放器 `MusicPlaybackSession`（只给仿汽水音乐 tab、底部 tab 播放键、封面取色与推荐控制器；使用内存会话存储、`snapshotEnabled: false`，暂停后保留队列 / 当前曲 / 位置 / 窗口 / 单曲循环）。`main.dart` 在生产环境创建两个会话并注入，`AppShell` 在独立渲染时自建推荐流会话；测试可注入 `musicFeedSession`。
+- **共享存储**：新增共享 `MusicRecentController`（`music_recent_controller.dart`）统一最近播放列表与 `music-recent.json` 写入；两个会话共享同一个口味控制器 `MusicTasteController`、最近播放控制器与逐曲进度 `MusicProgressStore` 实例，避免互相覆盖 `music-taste.json` / `music-recent.json` / `music-progress.json`；会话快照仍各自独立。
+- **互斥协调**：`AppShell` 监听两个会话：普通播放器 `playing` 时若推荐流在播则 `pause()`（保留状态）；推荐流 `playing` 时若普通播放器有歌则 `close()`（停止、清空队列与快照，迷你条消失）；视频播放暂停两者。`MusicRecommendationController` 增加 `shouldAutoPlay` 回调与 `startFresh(autoPlay:)`，`playFeedQueue` 增加 `autoPlay` 参数：进入仿汽水 tab 自动加载时若普通播放器有歌只加载暂停态，用户点推荐流播放 / 滑动切歌 / 空态「为你推荐」才播放并关闭普通播放器。
+- **全屏页与迷你条**：新增 `playMusicQueue`（`music_navigation.dart`），本地音乐 / 已下载 / 歌单 / 搜索 / 最近 / 收藏点歌在仿汽水模式下播放普通队列后自动打开 `MusicPlayerPage`（仿汽水皮肤）；退出后 `MusicOverlayHost` 显示普通播放器迷你条，点迷你条回全屏。迷你条只绑定普通播放器；`AppShell` 在仿汽水 tab 底部透明 tab 栏上方显示普通播放器迷你条，并通过 `bottomOverlayInset` 让推荐流进度条与内容上移让出空间；推荐流播放时普通播放器为空，任何 tab / 二级页都没有迷你条。
+- **会话快照策略**：`MusicPlaybackSession` 增加 `snapshotEnabled` 与 `setSnapshotEnabled`；仿汽水模式下普通播放器关闭快照读写并清理旧快照（`init` 不恢复旧队列），经典模式保留原恢复 / 保存行为。`main.dart` 先读取听歌模式再初始化普通会话；`AppShell` 在模式切换时同步策略：切到经典时暂停推荐流并保留状态，切回仿汽水时停在上次那首与位置等待用户播放。
+- **测试与文档**：新增推荐流播放列表 / 仿汽水 tab 迷你条 golden（`soda_music_tab_mini_player.png`，共 51 张），重出受推荐流播放列表行样式影响的 `soda_music_tab_more.png`；新增 widget 集成测试覆盖双播放器互斥、点歌自动进全屏页、退出迷你条与点回全屏、仿汽水 tab 迷你条位置与进度条避让、普通播放器在播时推荐流加载暂停态、切回经典暂停保留状态；新增会话测试覆盖 `snapshotEnabled`、关闭时 `init` 不恢复旧快照、共享口味 / 最近播放且队列独立；`flutter test` 共 739 个全部通过；同步更新架构 / 能力 / 兼容性 / 测试 / 计划 / 推荐流 / AGENTS 文档。
+
+**后果**：仿汽水模式下推荐流与歌单等播放互不破坏队列；普通播放器被推荐流接管即消失且不记忆；仿汽水模式重启不会恢复上次普通队列；经典模式行为保持不变。

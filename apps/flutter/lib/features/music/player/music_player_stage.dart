@@ -22,6 +22,7 @@ class MusicPlayerStage extends StatefulWidget {
     this.modeController,
     this.embedded = false,
     this.active = true,
+    this.bottomOverlayInset = 0,
     required this.onCollapse,
     this.onOpenSearch,
     this.onOpenLibrary,
@@ -39,6 +40,9 @@ class MusicPlayerStage extends StatefulWidget {
 
   /// 嵌在音乐 tab 时是否真正可见（当前选中音乐 tab 且没有二级页面遮挡）。
   final bool active;
+
+  /// 嵌在仿汽水音乐 tab 时底部被普通播放器迷你条占用的高度。
+  final double bottomOverlayInset;
   final VoidCallback onCollapse;
   final VoidCallback? onOpenSearch;
   final VoidCallback? onOpenLibrary;
@@ -168,6 +172,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                 notice: notice,
                 embedded: widget.embedded,
                 active: widget.active,
+                bottomOverlayInset: widget.bottomOverlayInset,
                 onCollapse: widget.onCollapse,
                 onOpenLibrary: widget.onOpenLibrary ?? widget.onCollapse,
                 onOpenSearch: widget.onOpenSearch,

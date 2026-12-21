@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../capabilities/music_library/music_library.dart';
 import '../../../ui/ui.dart';
 import '../../media/task.dart';
+import '../player/music_navigation.dart';
 import '../session/music_library_controller.dart';
 import '../session/music_session.dart';
 import '../session/music_sources.dart';
@@ -102,7 +103,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
     List<({MusicTrack track, String subtitle})> results,
     int index,
   ) async {
-    await widget.session.playQueue([
+    await playMusicQueue(context, widget.session, [
       for (final result in results) result.track,
     ], startIndex: index);
   }

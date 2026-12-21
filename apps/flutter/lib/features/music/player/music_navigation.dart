@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/ui.dart';
 import '../session/music_player_mode.dart';
 import '../session/music_session.dart';
+import '../session/music_track.dart';
 import 'music_player_page.dart';
 
 /// 打开公共全屏音乐播放器；返回时播放继续。
@@ -34,4 +35,20 @@ Future<void> openMusicPlayerFromNavigator(
       (_) => MusicPlayerPage(session: session, modeController: mode),
     ),
   );
+}
+
+/// 从歌单 / 本地音乐 / 已下载 / 搜索等列表播放一组曲目：先启动普通播放器，
+/// 仿汽水模式下再自动进入它的全屏播放页（退出后由迷你条继续回到全屏页）。
+Future<void> playMusicQueue(
+  BuildContext context,
+  MusicPlaybackSession session,
+  List<MusicTrack> tracks, {
+  int startIndex = 0,
+}) async {
+  await session.playQueue(tracks, startIndex: startIndex);
+  if (!context.mounted) return;
+  final mode = MusicPlayerModeScope.maybeOf(context);
+  if (mode?.isSoda ?? false) {
+    await openMusicPlayer(context, session, modeController: mode);
+  }
 }

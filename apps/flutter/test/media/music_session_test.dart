@@ -6,6 +6,8 @@ import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/features/music/session/music_format.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
+import 'package:chengyu_app/features/music/session/music_recent_controller.dart';
+import 'package:chengyu_app/features/music/session/music_recent_store.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
@@ -469,5 +471,93 @@ void main() {
     expect(session.currentTrack?.title, 'A');
     expect(session.playing, isTrue);
     expect(session.index, 0);
+  });
+  test('会话快照开关：关闭时清空且不保存，开启后保存当前队列', () async {
+    final engine = FakeMusicPlaybackEngine();
+    final store = MemoryMusicSessionStore();
+    final session = _session(engine, store: store);
+    addTearDown(session.dispose);
+    await session.playQueue([_track('A', '/a.m4a')]);
+    await session.flush();
+    expect(store.snapshot?.queue.single.title, 'A');
+
+    await session.setSnapshotEnabled(false);
+    await session.flush();
+    expect(store.snapshot, isNull);
+    await session.playQueue([_track('B', '/b.m4a')]);
+    await session.flush();
+    expect(store.snapshot, isNull);
+
+    await session.setSnapshotEnabled(true);
+    await session.flush();
+    expect(store.snapshot?.queue.single.title, 'B');
+  });
+
+  test('会话快照关闭时 init 不恢复旧队列并清理旧快照', () async {
+    final oldTracks = [_track('旧一', '/old1.m4a'), _track('旧二', '/old2.m4a')];
+    final store = MemoryMusicSessionStore()
+      ..snapshot = MusicSessionSnapshot(
+        queue: oldTracks,
+        index: 1,
+        position: const Duration(seconds: 12),
+        speed: 1,
+        repeatMode: MusicRepeatMode.off,
+        shuffle: false,
+      );
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: store,
+      audioFocus: const NoopAudioFocusService(),
+      snapshotEnabled: false,
+    );
+    addTearDown(session.dispose);
+    await session.init();
+    expect(session.hasTrack, isFalse);
+    expect(session.restoredFromSnapshot, isFalse);
+    expect(store.snapshot, isNull);
+    expect(engine.opened, isEmpty);
+  });
+
+  test('两个会话可共享口味与最近播放，队列与播放状态彼此独立', () async {
+    final engine = FakeMusicPlaybackEngine();
+    final recentStore = MemoryMusicRecentStore();
+    final recent = MusicRecentController(store: recentStore);
+    final sessionA = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentController: recent,
+      audioFocus: const NoopAudioFocusService(),
+    );
+    final sessionB = MusicPlaybackSession(
+      engine: engine,
+      progressStore: sessionA.progressStore,
+      sessionStore: MemoryMusicSessionStore(),
+      recentController: recent,
+      tasteController: sessionA.taste,
+      audioFocus: const NoopAudioFocusService(),
+      snapshotEnabled: false,
+    );
+    addTearDown(() {
+      sessionB.dispose();
+      sessionA.dispose();
+    });
+    await sessionA.playQueue([_track('A', '/a.m4a')]);
+    expect(sessionB.recentTracks.map((track) => track.title), ['A']);
+    expect(sessionA.queue.map((track) => track.title), ['A']);
+    expect(sessionB.queue, isEmpty);
+
+    await sessionB.playQueue([_track('B', '/b.m4a')]);
+    expect(sessionA.recentTracks.map((track) => track.title), ['B', 'A']);
+    expect(sessionA.queue.map((track) => track.title), ['A']);
+    expect(sessionB.queue.map((track) => track.title), ['B']);
+    expect(sessionB.taste, same(sessionA.taste));
+    expect(sessionA.taste.statsFor('file:/a.m4a').playCount, 1);
+    expect(sessionA.taste.statsFor('file:/b.m4a').playCount, 1);
+    await sessionA.flush();
+    await sessionB.flush();
+    expect(recentStore.tracks.map((track) => track.title), ['B', 'A']);
   });
 }

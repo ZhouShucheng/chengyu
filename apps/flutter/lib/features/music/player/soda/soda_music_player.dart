@@ -26,6 +26,7 @@ class SodaMusicPlayerBody extends StatefulWidget {
     required this.notice,
     required this.embedded,
     this.active = true,
+    this.bottomOverlayInset = 0,
     required this.onCollapse,
     required this.onOpenLibrary,
     required this.onOpenSearch,
@@ -49,6 +50,9 @@ class SodaMusicPlayerBody extends StatefulWidget {
 
   /// 嵌在音乐 tab 时是否真正可见（当前选中音乐 tab 且没有二级页面遮挡）。
   final bool active;
+
+  /// 嵌在仿汽水音乐 tab 时底部被普通播放器迷你条占用的高度。
+  final double bottomOverlayInset;
   final VoidCallback onCollapse;
   final VoidCallback onOpenLibrary;
   final VoidCallback? onOpenSearch;
@@ -100,14 +104,13 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
       _autoStartRequested = true;
       return;
     }
-    // 已经是当前来源的推荐流时保留当前窗口；普通手动队列在本次 app 内保持
-    // 「只换皮不打断播放」，但上次 app 恢复出来的旧快照必须丢弃并重新生成。
+    // 已经是当前来源的推荐流时保留当前窗口与暂停位置。
     if (session.isFeedQueue && rec.active) {
       _autoStartRequested = true;
       return;
     }
-    final shouldStart = !session.hasTrack || session.restoredFromSnapshot;
-    if (!shouldStart) {
+    // 推荐流会话只承载推荐队列；旧的普通队列 / 会话快照队列丢弃并重新生成。
+    if (session.hasTrack && !session.restoredFromSnapshot) {
       _autoStartRequested = true;
       return;
     }
@@ -123,9 +126,12 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
   Future<void> _startRecommendationFeed(
     MusicRecommendationController rec,
   ) async {
-    // 清空旧快照 / 普通队列并取消可能还在进行的启动恢复，再重新生成 9 首推荐流。
-    await session.close();
-    if (!mounted) return;
+    // 清空旧快照 / 非推荐队列，再重新生成 9 首推荐流（普通播放器有歌时由控制器
+    // 只加载暂停态，不抢播放）。
+    if (session.hasTrack && !session.isFeedQueue) {
+      await session.close();
+      if (!mounted) return;
+    }
     await rec.startFresh();
   }
 
@@ -310,7 +316,9 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     // 仿汽水音乐 tab 内进度条属于每一页（随整屏滑动），底部只为 tab 栏留白；
     // 全屏路由仍是固定底栏（进度条 + 播放键），页面只让出固定底栏高度。
     if (widget.embedded) {
-      return t.metrics.tabBarHeight + t.metrics.border;
+      return t.metrics.tabBarHeight +
+          t.metrics.border +
+          widget.bottomOverlayInset;
     }
     final progress =
         t.metrics.buttonHeight + t.metrics.xs + _captionLineHeight(t);
@@ -325,7 +333,8 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
       final bottomReserve = widget.embedded
           ? t.metrics.tabBarHeight +
                 t.metrics.border +
-                MediaQuery.paddingOf(context).bottom
+                MediaQuery.paddingOf(context).bottom +
+                widget.bottomOverlayInset
           : 0.0;
       return Stack(
         fit: StackFit.expand,
@@ -624,8 +633,9 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                       label: '为你推荐',
                       icon: t.icons.flame,
                       palette: palette,
-                      onTap: () =>
-                          unawaited(widget.recommendations!.startFresh()),
+                      onTap: () => unawaited(
+                        widget.recommendations!.startFresh(autoPlay: true),
+                      ),
                     )
                   else if (widget.recommendations != null &&
                       !widget.recommendations!.configured &&

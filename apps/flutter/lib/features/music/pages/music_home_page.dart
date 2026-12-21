@@ -11,6 +11,7 @@ import '../../player/video_progress_store.dart';
 import 'downloaded_music_page.dart';
 import 'local_music_page.dart';
 import 'music_playlist_page.dart';
+import '../player/music_navigation.dart';
 import '../session/music_library_controller.dart';
 import 'music_search_page.dart';
 import '../session/music_session.dart';
@@ -330,7 +331,12 @@ class _MusicHomePageState extends State<MusicHomePage> {
                       widget.session.currentTrack?.progressKey ==
                       favorites[index].progressKey,
                   onTap: () => unawaited(
-                    widget.session.playQueue(favorites, startIndex: index),
+                    playMusicQueue(
+                      context,
+                      widget.session,
+                      favorites,
+                      startIndex: index,
+                    ),
                   ),
                   onMore: () => unawaited(
                     _showFavoriteActions(context, favorites[index]),

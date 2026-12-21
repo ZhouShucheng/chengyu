@@ -7,6 +7,7 @@ import '../../../ui/ui.dart';
 import '../session/music_library_controller.dart';
 import '../session/music_library_store.dart';
 import '../session/music_session.dart';
+import '../player/music_navigation.dart';
 import '../session/music_sources.dart';
 import '../widgets/music_track_tile.dart';
 
@@ -134,7 +135,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
 
   Future<void> _play(List<LocalMusicItem> visible, int index) async {
     final tracks = [for (final item in visible) localMusicTrack(item)];
-    await widget.session.playQueue(tracks, startIndex: index);
+    await playMusicQueue(context, widget.session, tracks, startIndex: index);
   }
 
   Future<void> _showItemActions(LocalMusicItem item) async {
