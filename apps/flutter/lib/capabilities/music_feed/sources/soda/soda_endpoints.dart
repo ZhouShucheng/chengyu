@@ -1,10 +1,7 @@
-import '../../../platform_login/credential_cookie.dart';
-
-/// 汽水音乐公开接口地址、静态请求头与 PC 公共参数。
+/// 汽水音乐公开匿名接口地址、静态请求头与 PC 公共参数。
 ///
-/// 默认匿名请求；用户可选手动导入登录态后，发现页 / 电台 / 歌单请求携带本机
-/// 保险库里的完整 Cookie。不包含设备签名、VIP 整曲接口或解密参数；发现页与
-/// 电台使用 App 公开接口，热歌榜与歌单详情保留 PC 公开接口作为主路径或降级兜底。
+/// 不包含 Cookie、设备签名、VIP 整曲接口或解密参数；发现页与电台使用 App
+/// 公开匿名接口，热歌榜与歌单详情保留 PC 公开接口作为主路径或降级兜底。
 const String sodaPcApiBase = 'https://api.qishui.com/luna/pc';
 const String sodaAppApiBase = 'https://beta-luna.douyin.com';
 const String sodaSeoApiBase = 'https://beta-luna.douyin.com/luna/h5/seo_track';
@@ -16,36 +13,20 @@ const String sodaWebUserAgent =
     '(KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
 const String sodaImageBase = 'https://p3-luna.douyinpic.com/img/';
 
-Map<String, String> sodaAppHeaders({String? session}) {
-  final cookie = _sessionCookie(session);
-  return {
-    'User-Agent': sodaAppUserAgent,
-    'Accept': 'application/json',
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cookie': ?cookie,
-  };
-}
+Map<String, String> sodaAppHeaders() => {
+  'User-Agent': sodaAppUserAgent,
+  'Accept': 'application/json',
+  'Content-Type': 'application/json; charset=utf-8',
+};
 
-Map<String, String> sodaPcHeaders({bool jsonBody = false, String? session}) {
-  final cookie = _sessionCookie(session);
-  return {
-    'User-Agent': sodaPcUserAgent,
-    'Accept': 'application/json',
-    'x-luna-background-type': 'foreground',
-    'x-luna-is-background-req': '0',
-    'x-luna-is-local-user': '1',
-    if (jsonBody) 'Content-Type': 'application/json; charset=utf-8',
-    'Cookie': ?cookie,
-  };
-}
-
-String? _sessionCookie(String? session) {
-  final trimmed = session?.trim() ?? '';
-  if (trimmed.isEmpty) return null;
-  final normalized = tryNormalizeCookieCredential(trimmed);
-  if (normalized == null) return null;
-  return '$normalized;';
-}
+Map<String, String> sodaPcHeaders({bool jsonBody = false}) => {
+  'User-Agent': sodaPcUserAgent,
+  'Accept': 'application/json',
+  'x-luna-background-type': 'foreground',
+  'x-luna-is-background-req': '0',
+  'x-luna-is-local-user': '1',
+  if (jsonBody) 'Content-Type': 'application/json; charset=utf-8',
+};
 
 Map<String, String> sodaWebHeaders() => {
   'User-Agent': sodaWebUserAgent,

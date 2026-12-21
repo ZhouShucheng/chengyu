@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import '../../capabilities/files/app_files.dart';
 import '../../capabilities/parse/parse_types.dart';
 import '../../capabilities/vault/vault.dart';
-import '../platform_login/platform_login_controller.dart';
 
 /// 解析相关设置：画质、文件名模板、平台 Cookie、第三方兜底。
 ///
@@ -247,7 +246,6 @@ class MediaSettingsStore extends ChangeNotifier {
       for (final entry in secrets.entries)
         if (entry.key != _thirdPartyKey &&
             entry.key != _musicFeedTokenKey &&
-            !entry.key.startsWith(platformLoginVaultPrefix) &&
             entry.value.trim().isNotEmpty)
           entry.key: entry.value,
     };

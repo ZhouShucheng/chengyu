@@ -445,44 +445,4 @@ void main() {
       throwsA(isA<MusicFeedException>()),
     );
   });
-  test('登录态请求携带完整 Cookie，播放解析保持匿名不带 Cookie', () async {
-    final transport = _poolTransport();
-    final source = SodaMusicFeedSource(
-      transport: transport,
-      identityStore: MemorySodaIdentityStore(),
-      sodaSession: 'sessionid=session-abc; sid_guard=guard-value',
-    );
-    final page = await source.fetchRecommendations(
-      const MusicFeedQuery(limit: 3),
-    );
-    expect(page.items, isNotEmpty);
-    expect(transport.requests, isNotEmpty);
-    for (final request in transport.requests) {
-      expect(
-        request.headers['Cookie'],
-        'sessionid=session-abc; sid_guard=guard-value;',
-      );
-      expect(request.url, isNot(contains('session-abc')));
-    }
-
-    final playbackTransport = FakeMusicFeedTransport((request) {
-      final uri = Uri.parse(request.url);
-      if (uri.path.endsWith('/h5/seo_track')) {
-        return _fixtureResponse('seo_track_full.json');
-      }
-      if (request.url == 'https://player.example.com/info/1001') {
-        return _fixtureResponse('player_info_full.json');
-      }
-      return const MusicFeedHttpResponse(status: 404, body: '{}');
-    });
-    final playbackSource = SodaMusicFeedSource(
-      transport: playbackTransport,
-      sodaSession: 'sessionid=session-abc; sid_guard=guard-value',
-    );
-    final playback = await playbackSource.resolvePlayback('1001');
-    expect(playback.streamUrl, 'https://cdn.example.com/full/1001.m4a');
-    for (final request in playbackTransport.requests) {
-      expect(request.headers.containsKey('Cookie'), isFalse);
-    }
-  });
 }

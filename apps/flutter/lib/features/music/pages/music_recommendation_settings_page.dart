@@ -3,34 +3,25 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../capabilities/music_feed/music_feed.dart';
-import '../../../capabilities/platform_login/platform_login.dart';
 import '../../../ui/ui.dart';
-import '../../platform_login/credential_import_dialog.dart';
-import '../../platform_login/platform_login_controller.dart';
-import '../../platform_login/platform_login_page.dart';
 import '../../settings/media_settings.dart';
 
 /// 在线推荐音源设置：默认使用内置汽水公开推荐（发现页电台 + 推荐歌单），
-/// 也可切换到用户配置的自定义授权音源；选中汽水音乐时提供可选账号登录入口。
+/// 也可切换到用户配置的自定义授权音源。
 ///
-/// 自定义源的开关与地址写普通设置，Token 与汽水登录态只写入凭据保险库（不落
-/// 明文设置文件、不打印、不回显）。内置汽水源未登录也可匿名使用，也不包含
-/// VIP 整曲或解密。
+/// 自定义源的开关与地址写普通设置，Token 只写入凭据保险库（不落明文设置文件、
+/// 不打印、不回显）。内置汽水源不需要任何配置，也不包含 VIP 整曲或解密。
 class MusicRecommendationSettingsPage extends StatefulWidget {
   const MusicRecommendationSettingsPage({
     super.key,
     required this.store,
     this.transport,
-    this.platformLogin,
   });
 
   final MediaSettingsStore store;
 
   /// 测试注入固定网络响应；为空时使用设备端网络实现。
   final MusicFeedTransport? transport;
-
-  /// 平台登录控制器；为空时用设置保险库创建本页自有的默认实例。
-  final PlatformLoginController? platformLogin;
 
   @override
   State<MusicRecommendationSettingsPage> createState() =>
@@ -47,20 +38,10 @@ class _MusicRecommendationSettingsPageState
   bool _synced = false;
   String? _message;
   bool _messageIsError = false;
-  late final PlatformLoginController _platformLogin;
-  late final bool _ownsPlatformLogin;
 
   @override
   void initState() {
     super.initState();
-    _ownsPlatformLogin = widget.platformLogin == null;
-    _platformLogin =
-        widget.platformLogin ??
-        PlatformLoginController(
-          vault: widget.store.vault,
-          providers: PlatformLoginRegistry.createDefaultProviders(),
-        );
-    if (_ownsPlatformLogin) unawaited(_platformLogin.init());
     widget.store.addListener(_syncFromStore);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncFromStore();
@@ -70,7 +51,6 @@ class _MusicRecommendationSettingsPageState
   @override
   void dispose() {
     widget.store.removeListener(_syncFromStore);
-    if (_ownsPlatformLogin) _platformLogin.dispose();
     _url.dispose();
     _token.dispose();
     super.dispose();
@@ -173,9 +153,6 @@ class _MusicRecommendationSettingsPageState
       baseUrl: url,
       token: token,
       transport: widget.transport,
-      sodaSession: _source == SodaMusicFeedSource.sourceInfo.id
-          ? _platformLogin.credentialFor(SodaMusicFeedSource.sourceInfo.id)
-          : '',
     );
     try {
       final page = await source.fetchRecommendations(
@@ -193,42 +170,6 @@ class _MusicRecommendationSettingsPageState
       unawaited(source.close());
       if (mounted) setState(() => _testing = false);
     }
-  }
-
-  Future<void> _importSoda() async {
-    if (!_platformLogin.vaultSupported) {
-      _show('当前平台不支持安全保存登录状态', error: true);
-      return;
-    }
-    final provider = _platformLogin.provider(SodaMusicFeedSource.sourceInfo.id);
-    if (provider == null) {
-      _show('暂不支持汽水音乐登录', error: true);
-      return;
-    }
-    setState(() => _message = null);
-    final ok = await showPlatformCredentialImportDialog(
-      context,
-      provider: provider,
-      controller: _platformLogin,
-    );
-    if (!mounted || !ok) return;
-    final account = _platformLogin.account(provider.id);
-    _show('已登录：${account?.displayName ?? provider.name}');
-  }
-
-  Future<void> _logoutSoda() async {
-    await _platformLogin.logout(SodaMusicFeedSource.sourceInfo.id);
-    if (!mounted) return;
-    _show('已退出汽水音乐登录');
-  }
-
-  Future<void> _openPlatformLogin() async {
-    await Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) => PlatformLoginPage(controller: _platformLogin),
-      ),
-    );
   }
 
   Future<void> _clearCustom() async {
@@ -263,7 +204,7 @@ class _MusicRecommendationSettingsPageState
           const PixelPageHeader(title: '在线推荐', showBack: true),
           SizedBox(height: t.metrics.lg),
           ListenableBuilder(
-            listenable: Listenable.merge([widget.store, _platformLogin]),
+            listenable: widget.store,
             builder: (context, _) {
               final currentSettings = widget.store.settings;
               final customConfigured = currentSettings.hasMusicFeed;
@@ -284,7 +225,7 @@ class _MusicRecommendationSettingsPageState
                       isLocal
                           ? '使用本地音乐与已下载音频，按收藏、歌单与播放次数加权随机推荐，无需联网或额外配置。'
                           : _source == SodaMusicFeedSource.sourceInfo.id
-                          ? '默认加载发现页电台与推荐歌单；登录为可选。'
+                          ? '默认加载发现页电台与推荐歌单；无需账号或额外配置。'
                           : '从你配置的授权推荐服务加载歌曲与播放地址；请填写服务地址和访问 Token。',
                       style: t.type.caption,
                     ),
@@ -319,64 +260,6 @@ class _MusicRecommendationSettingsPageState
                           ),
                         ],
                       ),
-                    ],
-                    if (_source == SodaMusicFeedSource.sourceInfo.id) ...[
-                      SizedBox(height: t.metrics.md),
-                      const PixelDivider(spacing: false),
-                      SizedBox(height: t.metrics.md),
-                      Text('汽水音乐账号（可选）', style: t.type.label),
-                      SizedBox(height: t.metrics.xs),
-                      Builder(
-                        builder: (context) {
-                          final account = _platformLogin.account(
-                            SodaMusicFeedSource.sourceInfo.id,
-                          );
-                          return Text(
-                            account == null
-                                ? '未登录'
-                                : '已登录：${account.displayName}',
-                            key: const ValueKey(
-                              'music-feed-soda-account-status',
-                            ),
-                            style: t.type.body,
-                          );
-                        },
-                      ),
-                      SizedBox(height: t.metrics.sm),
-                      Wrap(
-                        spacing: t.metrics.sm,
-                        runSpacing: t.metrics.sm,
-                        children: [
-                          if (!_platformLogin.isLoggedIn(
-                            SodaMusicFeedSource.sourceInfo.id,
-                          ))
-                            PixelButton(
-                              key: const ValueKey('music-feed-soda-login'),
-                              label: '导入登录态',
-                              primary: true,
-                              onTap: _platformLogin.vaultSupported
-                                  ? () => unawaited(_importSoda())
-                                  : null,
-                            )
-                          else ...[
-                            PixelButton(
-                              key: const ValueKey('music-feed-soda-manage'),
-                              label: '账号管理',
-                              onTap: () => unawaited(_openPlatformLogin()),
-                            ),
-                            PixelButton(
-                              key: const ValueKey('music-feed-soda-logout'),
-                              label: '退出登录',
-                              danger: true,
-                              onTap: () => unawaited(_logoutSoda()),
-                            ),
-                          ],
-                        ],
-                      ),
-                      if (!_platformLogin.vaultSupported) ...[
-                        SizedBox(height: t.metrics.sm),
-                        Text('当前平台不支持安全保存登录状态。', style: t.type.caption),
-                      ],
                     ],
                     if (isCustom) ...[
                       SizedBox(height: t.metrics.md),
