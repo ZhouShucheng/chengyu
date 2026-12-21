@@ -33,6 +33,7 @@ import '../features/music/session/music_recent_store.dart';
 import '../features/music/session/music_recommendation_controller.dart';
 import '../features/music/session/music_session.dart';
 import '../features/music/session/music_session_store.dart';
+import '../features/music/session/music_taste_store.dart';
 import '../features/music/session/music_sources.dart';
 import '../features/music/widgets/mini_music_player.dart';
 import '../features/music/widgets/music_cover_theme.dart';
@@ -178,6 +179,7 @@ class _AppShellState extends State<AppShell>
         progressStore: JsonMusicProgressStore(files: _files),
         sessionStore: JsonMusicSessionStore(files: _files),
         recentStore: JsonMusicRecentStore(files: _files),
+        tasteStore: JsonMusicTasteStore(files: _files),
       );
       _musicSession = session;
       unawaited(session.init());
@@ -212,6 +214,10 @@ class _AppShellState extends State<AppShell>
       localSource: LocalMusicFeedSource(
         loadLocal: _loadLocalFeedItems,
         loadDownloaded: _loadDownloadedFeedItems,
+        loadTaste: () async {
+          await _musicSession.taste.ensureLoaded();
+          return _musicSession.taste.recommendationSignals();
+        },
       ),
     );
     _ownsMediaTasks = widget.mediaTasks == null;

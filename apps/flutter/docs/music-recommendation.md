@@ -54,9 +54,13 @@ lib/capabilities/music_feed/
 
 ## 本地推荐源（默认）
 
-来源 id 为 `local`，名称「本地」，实现位于 `lib/capabilities/music_feed/sources/local/local_source.dart`（`LocalMusicFeedSource`），不发起网络请求；本地音乐库与下载历史通过 `AppShell` 注入的回调提供，`music_feed` 不反向依赖 `features`：
+来源 id 为 `local`，名称「本地」，实现位于 `lib/capabilities/music_feed/sources/local/`：`local_source.dart`（`LocalMusicFeedSource`）负责读取目录与口味信号，`local_recommender.dart` 负责权重计算与加权随机排序；不发起网络请求，本地音乐库、下载历史与口味数据通过 `AppShell` 注入的回调提供，`music_feed` 不反向依赖 `features`。
 
-- 合并本地音乐库已扫描歌曲（`MusicLibraryController.items`）与已下载音频（`MediaTaskStore` 历史），按 `progressKey` 去重，本地音乐在前、未重复的已下载音频随后；
+- 合并本地音乐库已扫描歌曲（`MusicLibraryController.items`）与已下载音频（`MediaTaskStore` 历史），按 `progressKey` 去重；
+- 按本地口味信号计算权重后做加权随机排列（无放回，队列内不重复）：基础 `1.0`；收藏 `+4.5`；每加入 1 个歌单 `+1.2`（最多 3 个）；播放次数 `log2(1 + 次数) × 1.0`（封顶 `+4.0`）；完播率 `+1.5 × 完播/播放`；跳过率 `-2.0 × 跳过/(播放+跳过)`；「少推荐」权重 `× 0.08`；最近播放 6 小时 / 24 小时 / 7 天内分别 `× 0.35 / 0.55 / 0.8`；从未播放 `+1.2`，超过 30 天未播 `+0.5`；最后乘 `0.6–1.4` 随机扰动，用指数竞赛（`-ln(U) / weight` 升序）生成顺序；每次打开软件、切换来源或重新选择本地源都会重新生成顺序；
+- 本地收藏、歌单与播放统计保存在 `<support>/music-taste.json`（`MusicTasteStore` / `MusicTasteController`）：收藏列表、本地歌单（id / 名称 / 曲目快照）、按 `progressKey` 记录的播放次数 / 完播次数 / 跳过次数 / 最近播放 / 最近跳过 / 少推荐；会话在本地或已下载曲目真正开始播放时计数一次（暂停继续不重复），自然播完记完播，播放不到 30% 手动切歌记跳过，远程曲目不记录；
+- 仿汽水与经典播放器的「喜欢 / 收藏」对本地与已下载曲目真实切换（实心图标 + 强调色）；「加歌单」支持选择已有本地歌单或新建歌单并去重加入；「少推荐」可切换负反馈；在线歌曲仍保持占位提示；
+- 首页「收藏」标签展示真实收藏列表并可播放 / 取消收藏；「我的」标签展示本地歌单，`+` 新建歌单，点击进入 `MusicPlaylistPage` 查看 / 播放 / 移除歌曲 / 删除歌单；
 - 以普通本地队列播放，保留进度、最近播放与会话恢复；
 - 启动时不主动弹媒体权限：先用本地缓存与已下载音频，无权限 / 无歌曲时显示空态和「本地音乐」「已下载音乐」入口；
 - 从本地音乐页授权 / 扫描后返回，若当前为本地源且队列为空会自动刷新本地推荐队列；

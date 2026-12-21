@@ -460,10 +460,14 @@ void main() {
     addTearDown(controller.dispose);
 
     await _pumpStage(tester, session: session, controller: controller);
-    expect(session.queue.map((track) => track.title), ['本地曲', '已下载曲']);
-    expect(session.currentTrack?.title, '本地曲');
+    expect(session.queue, hasLength(2));
+    expect(session.queue.map((track) => track.title).toSet(), {'本地曲', '已下载曲'});
+    expect(session.currentTrack, isNotNull);
     expect(session.isRecommendationQueue, isFalse);
-    expect(engine.opened.containsKey('/local/a.mp3'), isTrue);
+    expect(
+      engine.opened.containsKey(session.currentTrack!.location.value),
+      isTrue,
+    );
     expect(find.byKey(const ValueKey('soda-recommend')), findsNothing);
     expect(find.byKey(const ValueKey('soda-source-switch')), findsOneWidget);
     expect(find.text('推荐源'), findsOneWidget);

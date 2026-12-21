@@ -280,13 +280,27 @@ class _ClassicMusicPlayerBodyState extends State<ClassicMusicPlayerBody> {
       child: Row(
         children: [
           Expanded(
-            child: MusicPlayerActionButton(
-              key: const ValueKey('music-action-favorite'),
-              icon: t.icons.favorite,
-              label: '收藏',
-              placeholder: true,
-              color: palette.muted,
-              onTap: placeholder,
+            child: ListenableBuilder(
+              listenable: widget.session.taste,
+              builder: (context, _) {
+                final track = widget.session.currentTrack;
+                final favorite =
+                    track != null &&
+                    !track.isRemote &&
+                    widget.session.taste.isFavorite(track.progressKey);
+                return MusicPlayerActionButton(
+                  key: const ValueKey('music-action-favorite'),
+                  icon: favorite ? t.icons.favoriteFilled : t.icons.favorite,
+                  label: favorite ? '已收藏' : '收藏',
+                  placeholder: track == null || track.isRemote,
+                  color: favorite ? palette.played : palette.muted,
+                  onTap: track == null || track.isRemote
+                      ? placeholder
+                      : () => unawaited(
+                          widget.session.taste.toggleFavorite(track),
+                        ),
+                );
+              },
             ),
           ),
           Expanded(

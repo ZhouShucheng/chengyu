@@ -1,37 +1,53 @@
+import 'dart:math' as math;
+
 import '../../music_feed_source.dart';
 import '../../music_feed_types.dart';
+import 'local_recommender.dart';
 
-/// 本地推荐源：合并本地音乐库与已下载音频，按文件去重，不发起网络请求。
+export 'local_recommender.dart';
+
+/// 本地推荐源：合并本地音乐库与已下载音频，按口味信号加权随机排序，不发起网络请求。
 ///
-/// 本地音乐与下载历史由调用方（AppShell）通过回调注入，能力层不反向依赖
-/// features；新增其他推荐源时同样在 `sources/<id>/` 下实现并登记。
+/// 本地音乐、下载历史与口味数据由调用方（AppShell）通过回调注入，能力层不反向
+/// 依赖 features；新增其他推荐源时同样在 `sources/<id>/` 下实现并登记。
 class LocalMusicFeedSource {
   const LocalMusicFeedSource({
     required this.loadLocal,
     required this.loadDownloaded,
+    this.loadTaste,
+    this.random,
+    this.now,
   });
 
   static const MusicFeedSourceInfo info = MusicFeedSourceInfo(
     id: 'local',
     name: '本地',
-    description: '本地音乐与已下载音频合并播放',
+    description: '本地音乐与已下载音频，按收藏、歌单与播放次数加权随机推荐',
   );
 
   final Future<List<MusicFeedLocalItem>> Function() loadLocal;
   final Future<List<MusicFeedLocalItem>> Function() loadDownloaded;
+  final Future<Map<String, LocalTrackTaste>> Function()? loadTaste;
+  final math.Random? random;
+  final DateTime Function()? now;
 
-  /// 本地音乐在前、未重复的已下载音频随后；同一文件按 [MusicFeedLocalItem.progressKey] 去重。
+  /// 合并去重后按口味权重做加权随机排序；队列内不重复。
   Future<List<MusicFeedLocalItem>> loadTracks() async {
     final local = await loadLocal();
     final downloaded = await loadDownloaded();
+    final taste = loadTaste == null
+        ? const <String, LocalTrackTaste>{}
+        : await loadTaste!();
     final seen = <String>{};
-    final tracks = <MusicFeedLocalItem>[];
-    for (final item in local) {
-      if (seen.add(item.progressKey)) tracks.add(item);
+    final catalog = <MusicFeedLocalItem>[];
+    for (final item in [...local, ...downloaded]) {
+      if (seen.add(item.progressKey)) catalog.add(item);
     }
-    for (final item in downloaded) {
-      if (seen.add(item.progressKey)) tracks.add(item);
-    }
-    return tracks;
+    return recommendLocalTracks(
+      catalog,
+      taste: taste,
+      now: now?.call(),
+      random: random,
+    );
   }
 }

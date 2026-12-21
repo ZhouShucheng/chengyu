@@ -9,6 +9,8 @@ import 'music_format.dart';
 import 'music_progress_store.dart';
 import 'music_recent_store.dart';
 import 'music_session_store.dart';
+import 'music_taste_controller.dart';
+import 'music_taste_store.dart';
 import 'music_track.dart';
 
 const _resumeThreshold = Duration(seconds: 5);
@@ -41,11 +43,13 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     MusicRecentStore? recentStore,
     AudioFocusService? audioFocus,
     Random? random,
+    MusicTasteStore? tasteStore,
   }) : _progress = progressStore ?? JsonMusicProgressStore(),
        _store = sessionStore ?? JsonMusicSessionStore(),
        _recentStore = recentStore ?? MemoryMusicRecentStore(),
        _focus = audioFocus ?? createAudioFocusService(),
-       _random = random ?? Random() {
+       _random = random ?? Random(),
+       taste = MusicTasteController(store: tasteStore) {
     _attachLifecycle();
   }
 
@@ -55,6 +59,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   final MusicRecentStore _recentStore;
   final AudioFocusService _focus;
   final Random _random;
+
+  /// 本地收藏、歌单与播放统计（本地推荐口味信号）。
+  final MusicTasteController taste;
 
   /// 在线推荐歌曲的播放地址刷新回调（由推荐控制器注入）；返回更新后的曲目，
   /// 失败返回 null 或抛错。没有回调时直接使用曲目里已有的地址。
@@ -84,6 +91,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   MusicRepeatMode _repeatMode = MusicRepeatMode.off;
   bool _shuffle = false;
   bool _completedHandled = false;
+  bool _currentPlayCounted = false;
   Duration _lastPosition = Duration.zero;
   String? _notice;
   bool _disposed = false;
@@ -243,6 +251,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   /// 读取上次会话快照，恢复为暂停态并停在保存的位置，不自动出声。
   Future<void> init() async {
     if (_disposed) return;
+    await taste.ensureLoaded();
+    if (_disposed) return;
     await _loadRecent();
     if (_disposed || _queue.isNotEmpty) return;
     final snapshot = await _store.load();
@@ -282,6 +292,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     bool autoPlay = true,
   }) async {
     if (_disposed || tracks.isEmpty) return;
+    _recordSkipIfEarly();
     final source = List<MusicTrack>.of(tracks);
     final selected = startIndex.clamp(0, source.length - 1);
     final oldPayload = _captureProgress();
@@ -466,7 +477,10 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     final track = currentTrack;
-    if (track != null) await _recordRecent(track);
+    if (track != null) {
+      await _recordRecent(track);
+      _recordPlayStartIfNeeded(track);
+    }
     _resumeAfterInterruption = false;
     notifyListeners();
     _persistNow();
@@ -519,10 +533,12 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> skipNext() async {
     if (_disposed || _queue.isEmpty) return;
     if (_index < _queue.length - 1) {
+      _recordSkipIfEarly();
       await _openCandidates([_index + 1], autoPlay: true);
       return;
     }
     if (_repeatMode != MusicRepeatMode.off && _queue.isNotEmpty) {
+      _recordSkipIfEarly();
       await _openCandidates([0], autoPlay: true);
     }
   }
@@ -537,10 +553,12 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     if (_index > 0) {
+      _recordSkipIfEarly();
       await _openCandidates([_index - 1], autoPlay: true);
       return;
     }
     if (_repeatMode != MusicRepeatMode.off && _queue.length > 1) {
+      _recordSkipIfEarly();
       await _openCandidates([_queue.length - 1], autoPlay: true);
       return;
     }
@@ -550,6 +568,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> jumpTo(int index) async {
     if (_disposed || index < 0 || index >= _queue.length) return;
     if (index == _index && _controller != null && _error == null) return;
+    _recordSkipIfEarly();
     await _openCandidates([index], autoPlay: true);
   }
 
@@ -732,6 +751,29 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     return future;
   }
 
+  void _recordPlayStartIfNeeded(MusicTrack track) {
+    if (track.isRemote || _currentPlayCounted) return;
+    _currentPlayCounted = true;
+    unawaited(taste.recordPlayStart(track));
+  }
+
+  void _recordSkipIfEarly() {
+    final track = currentTrack;
+    final controller = _controller;
+    if (track == null ||
+        controller == null ||
+        track.isRemote ||
+        controller.completed) {
+      return;
+    }
+    final total = controller.duration;
+    final position = controller.position;
+    final threshold = total > Duration.zero
+        ? total * 0.3
+        : const Duration(seconds: 15);
+    if (position < threshold) unawaited(taste.recordSkip(track));
+  }
+
   Future<void> _recordRecent(MusicTrack track) async {
     if (track.isRemote) return;
     await _loadRecent();
@@ -792,6 +834,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       if (_disposed || token != _token) return;
       if (candidate < 0 || candidate >= _queue.length) continue;
       _index = candidate;
+      _currentPlayCounted = false;
       if (_trackSpeed != null &&
           _trackSpeedKey != _queue[candidate].progressKey) {
         _trackSpeed = null;
@@ -858,6 +901,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
         try {
           await controller.play();
           _completedHandled = false;
+          _recordPlayStartIfNeeded(track);
         } catch (_) {
           _controller = null;
           controller.removeListener(_onControllerChanged);
@@ -975,7 +1019,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     final track = currentTrack;
     if (track != null) {
       _enqueuePayload(_ProgressPayload(key: track.progressKey, clear: true));
+      if (!track.isRemote) unawaited(taste.recordCompleted(track));
     }
+    _currentPlayCounted = false;
     if (_repeatMode == MusicRepeatMode.one) {
       final controller = _controller;
       if (controller == null) return;
@@ -984,6 +1030,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
         _lastPosition = Duration.zero;
         _completedHandled = false;
         await controller.play();
+        if (track != null) _recordPlayStartIfNeeded(track);
       } catch (_) {
         _setFailure();
         return;
@@ -1199,6 +1246,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       controller.removeListener(_onControllerChanged);
       unawaited(controller.close());
     }
+    taste.dispose();
     super.dispose();
   }
 }

@@ -184,7 +184,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('music-tab-favorites')));
     await _frames(tester);
-    expect(find.text('收藏暂未支持'), findsOneWidget);
+    expect(find.text('还没有收藏歌曲。'), findsOneWidget);
     expect(find.text('已下载音乐'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('music-tab-mine')));
@@ -200,8 +200,8 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('music-home-add')));
     await _frames(tester);
-    expect(find.text('暂未支持'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('新建歌单'), findsOneWidget);
+    await tester.tap(find.text('取消'));
     await _frames(tester);
 
     await tester.tap(find.byKey(const ValueKey('music-tile-playlists')));
@@ -327,5 +327,77 @@ void main() {
     expect(find.text('暂未支持'), findsOneWidget);
     expect(find.byType(LocalMusicPage), findsNothing);
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('音乐首页：收藏列表可播放、本地歌单可新建 / 查看 / 移除 / 删除', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _buildSession(engine, MemoryMusicRecentStore());
+    final tasks = MediaTaskStore(
+      runner: _NoopRunner(),
+      history: _NullHistory(),
+    );
+    addTearDown(tasks.dispose);
+    final library = FakeMusicLibrary();
+    final controller = MusicLibraryController(
+      library: library,
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(controller.dispose);
+    final track = const MusicTrack(
+      title: '收藏曲',
+      location: DownloadLocation.file('/fav.m4a'),
+      source: '本地音乐',
+      filePath: '/fav.m4a',
+    );
+    await session.taste.toggleFavorite(track);
+    final playlist = await session.taste.createPlaylist('通勤');
+    await session.taste.addToPlaylist(playlist.id, track);
+
+    await _pump(
+      tester,
+      MusicHomePage(tasks: tasks, session: session, library: controller),
+    );
+    expect(
+      find.byKey(ValueKey('music-playlist-${playlist.id}')),
+      findsOneWidget,
+    );
+
+    // 收藏标签展示真实收藏歌曲，点击即可播放。
+    await tester.tap(find.byKey(const ValueKey('music-tab-favorites')));
+    await _frames(tester);
+    expect(find.text('收藏曲'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('music-favorite-file:/fav.m4a')),
+    );
+    await tester.pumpAndSettle();
+    expect(session.currentTrack?.title, '收藏曲');
+    expect(engine.opened.containsKey('/fav.m4a'), isTrue);
+
+    // 进入本地歌单页：移除歌曲、删除歌单。
+    await tester.tap(find.byKey(const ValueKey('music-tab-mine')));
+    await _frames(tester);
+    await tester.tap(find.byKey(ValueKey('music-playlist-${playlist.id}')));
+    await tester.pumpAndSettle();
+    expect(find.text('通勤'), findsOneWidget);
+    expect(find.text('共 1 首歌曲'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('music-playlist-more-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('从歌单移除'));
+    await tester.pumpAndSettle();
+    expect(find.text('歌单里还没有歌曲。'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('music-playlist-delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('music-playlist-${playlist.id}')), findsNothing);
+
+    // 首页 + 新建歌单。
+    await tester.tap(find.byKey(const ValueKey('music-home-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '睡前');
+    await tester.tap(find.text('创建'));
+    await tester.pumpAndSettle();
+    expect(session.taste.playlists.single.name, '睡前');
+    expect(find.text('睡前'), findsOneWidget);
   });
 }

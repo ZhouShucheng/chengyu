@@ -6,6 +6,7 @@ import '../../../../ui/ui.dart';
 import '../../session/music_format.dart';
 import '../../session/music_session.dart';
 import '../../session/music_track.dart';
+import '../../widgets/music_playlist_dialogs.dart';
 import 'music_player_style.dart';
 import 'music_player_widgets.dart';
 
@@ -478,9 +479,17 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
     );
   }
 
+  Future<void> _toggleDislike(BuildContext context, MusicTrack track) async {
+    final next = !session.taste.isDisliked(track.progressKey);
+    await session.taste.toggleDisliked(track);
+    if (context.mounted) showPixelToast(context, next ? '已减少推荐' : '已恢复推荐');
+  }
+
   Widget _sodaActionRow(BuildContext context) {
     final t = context.tokens;
     final feed = session.isRecommendationQueue;
+    final track = session.currentTrack;
+    final localTrack = track != null && !track.isRemote ? track : null;
     final mode = feed ? MusicPlayMode.sequential : session.playMode;
     final modeIcon = switch (mode) {
       MusicPlayMode.sequential ||
@@ -497,7 +506,16 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
           '推荐源',
           widget.onOpenSourcePicker!,
         ),
-      (const ValueKey('soda-more-add'), t.icons.add, '加歌单', placeholder),
+      (
+        const ValueKey('soda-more-add'),
+        t.icons.add,
+        '加歌单',
+        localTrack == null
+            ? placeholder
+            : () => unawaited(
+                showAddToPlaylistSheet(context, session, localTrack),
+              ),
+      ),
       (
         const ValueKey('soda-more-playmode'),
         modeIcon,
@@ -522,7 +540,9 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
         const ValueKey('soda-more-dislike'),
         t.icons.thumbDown,
         '少推荐',
-        placeholder,
+        localTrack == null
+            ? placeholder
+            : () => unawaited(_toggleDislike(context, localTrack)),
       ),
     ];
     return SingleChildScrollView(

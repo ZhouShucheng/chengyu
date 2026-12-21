@@ -316,8 +316,8 @@ void main() {
     expect(find.text('顺序播放'), findsNWidgets(2));
     expect(find.text('播放列表'), findsOneWidget);
 
-    // 占位圆形按钮提示「暂未支持」。
-    await tester.tap(find.byKey(const ValueKey('soda-more-add')));
+    // 占位圆形按钮提示「暂未支持」；加歌单 / 少推荐对本地曲目已是真实功能。
+    await tester.tap(find.byKey(const ValueKey('soda-more-timer')));
     await tester.pump();
     expect(find.text('暂未支持'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
@@ -560,5 +560,66 @@ void main() {
     expect(second.colors.first, isNot(first.colors.first));
     expect(second.begin, isNot(first.begin));
     expect(second.end, isNot(first.end));
+  });
+
+  testWidgets('仿汽水本地曲目：喜欢 / 加歌单 / 少推荐真实生效', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final track = _track('第一首', '/a.m4a');
+    await session.playQueue([track], startIndex: 0);
+    final mode = _mode(MusicPlayerMode.soda);
+    await _pump(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+    );
+
+    // 喜欢开关。
+    final key = session.currentTrack!.progressKey;
+    await tester.tap(find.byKey(const ValueKey('soda-action-favorite')));
+    await tester.pumpAndSettle();
+    expect(session.taste.isFavorite(key), isTrue);
+    expect(find.text('已喜欢'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('soda-action-favorite')));
+    await tester.pumpAndSettle();
+    expect(session.taste.isFavorite(key), isFalse);
+    expect(find.text('喜欢'), findsOneWidget);
+
+    // 加歌单：新建歌单并加入；重复加入提示已在歌单中。
+    await _openMore(tester);
+    await tester.tap(find.byKey(const ValueKey('soda-more-add')));
+    await tester.pumpAndSettle();
+    expect(find.text('加入歌单'), findsOneWidget);
+    await tester.tap(find.text('新建歌单'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '通勤');
+    await tester.tap(find.text('创建'));
+    await tester.pumpAndSettle();
+    expect(session.taste.playlists.single.name, '通勤');
+    expect(session.taste.playlists.single.tracks.single.progressKey, key);
+    expect(find.text('已加入歌单：通勤'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('soda-more-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('通勤（1）'));
+    await tester.pumpAndSettle();
+    expect(find.text('已在歌单中：通勤'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    // 少推荐切换。
+    await tester.ensureVisible(find.byKey(const ValueKey('soda-more-dislike')));
+    await tester.tap(find.byKey(const ValueKey('soda-more-dislike')));
+    await tester.pumpAndSettle();
+    expect(session.taste.isDisliked(key), isTrue);
+    expect(find.text('已减少推荐'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('soda-more-dislike')));
+    await tester.tap(find.byKey(const ValueKey('soda-more-dislike')));
+    await tester.pumpAndSettle();
+    expect(session.taste.isDisliked(key), isFalse);
+    expect(find.text('已恢复推荐'), findsOneWidget);
   });
 }

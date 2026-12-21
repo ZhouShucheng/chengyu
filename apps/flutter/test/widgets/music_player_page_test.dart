@@ -226,8 +226,18 @@ void main() {
     await session.playQueue([_track('第一首', '/a.m4a')], startIndex: 0);
     await _pump(tester, MusicPlayerPage(session: session));
 
+    // 收藏对本地曲目是真实开关，不再显示占位提示。
+    final key = session.currentTrack!.progressKey;
+    await tester.tap(find.byKey(const ValueKey('music-action-favorite')));
+    await tester.pumpAndSettle();
+    expect(find.text('已收藏'), findsOneWidget);
+    expect(session.taste.isFavorite(key), isTrue);
+    await tester.tap(find.byKey(const ValueKey('music-action-favorite')));
+    await tester.pumpAndSettle();
+    expect(find.text('收藏'), findsOneWidget);
+    expect(session.taste.isFavorite(key), isFalse);
+
     for (final key in [
-      'music-action-favorite',
       'music-action-downloaded',
       'music-action-comment',
       'music-action-quality',

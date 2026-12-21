@@ -60,9 +60,13 @@ void main() {
       ],
     );
     final merged = await source.loadTracks();
-    expect(merged.map((item) => item.title), ['本地一', '本地二', '已下载三']);
-    expect(merged.first.source, localMusicSourceLabel);
-    expect(merged.last.source, '抖音');
+    expect(merged, hasLength(3));
+    expect(merged.map((item) => item.title).toSet(), {'本地一', '本地二', '已下载三'});
+    expect(
+      merged.firstWhere((item) => item.title == '本地一').source,
+      localMusicSourceLabel,
+    );
+    expect(merged.firstWhere((item) => item.title == '已下载三').source, '抖音');
   });
 
   test('本地音乐 / 已下载音频转换为推荐源本地条目并保留播放位置', () {

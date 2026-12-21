@@ -10,11 +10,14 @@ import '../../media/tasks_page.dart';
 import '../../player/video_progress_store.dart';
 import 'downloaded_music_page.dart';
 import 'local_music_page.dart';
+import 'music_playlist_page.dart';
 import '../session/music_library_controller.dart';
 import 'music_search_page.dart';
 import '../session/music_session.dart';
 import '../session/music_sources.dart';
+import '../session/music_taste_store.dart';
 import '../session/music_track.dart';
+import '../widgets/music_track_tile.dart';
 import 'recent_music_page.dart';
 
 /// 首页「音乐」模块：仿 MusicFree 的音乐首页。
@@ -128,13 +131,69 @@ class _MusicHomePageState extends State<MusicHomePage> {
     );
   }
 
+  void _openPlaylist(String playlistId) {
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) =>
+            MusicPlaylistPage(session: widget.session, playlistId: playlistId),
+      ),
+    );
+  }
+
+  Future<void> _createPlaylist() async {
+    final name = await showPixelTextInputDialog(
+      context: context,
+      title: '新建歌单',
+      hint: '歌单名称',
+      confirmLabel: '创建',
+      validator: (value) => value.trim().isEmpty ? '请输入歌单名称' : null,
+    );
+    if (!mounted || name == null) return;
+    final playlist = await widget.session.taste.createPlaylist(name);
+    if (!mounted) return;
+    setState(() => _tab = 0);
+    showPixelToast(context, '已创建歌单：${playlist.name}');
+  }
+
+  Future<void> _showFavoriteActions(
+    BuildContext context,
+    MusicTrack track,
+  ) async {
+    final t = context.tokens;
+    final picked = await showPixelActionSheet<String>(
+      context: context,
+      title: track.displayTitle,
+      actions: [
+        PixelSheetAction(icon: t.icons.playlist, label: '下一首播放', value: 'next'),
+        PixelSheetAction(
+          icon: t.icons.favorite,
+          label: '取消收藏',
+          value: 'unfavorite',
+          danger: true,
+        ),
+      ],
+    );
+    if (picked == 'next') {
+      unawaited(widget.session.playNext(track));
+    } else if (picked == 'unfavorite') {
+      await widget.session.taste.toggleFavorite(track);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.tasks, widget.session]),
+      listenable: Listenable.merge([
+        widget.tasks,
+        widget.session,
+        widget.session.taste,
+      ]),
       builder: (context, _) {
         final tracks = downloadedMusicTracks(widget.tasks);
+        final favorites = widget.session.taste.favorites;
+        final playlists = widget.session.taste.playlists;
         final recent = widget.session.recentTracks;
         final latest = recent.isEmpty ? null : recent.first.displayTitle;
         MusicTrack? coverTrack;
@@ -223,7 +282,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
                   icon: t.icons.add,
                   label: '新建歌单',
                   flat: true,
-                  onTap: _placeholder,
+                  onTap: () => unawaited(_createPlaylist()),
                 ),
                 SizedBox(width: t.metrics.xs),
                 PixelIconButton(
@@ -236,20 +295,49 @@ class _MusicHomePageState extends State<MusicHomePage> {
               ],
             ),
             SizedBox(height: t.metrics.sm),
-            if (_tab == 0)
+            if (_tab == 0) ...[
               _DownloadedPlaylistRow(
                 key: const ValueKey('music-playlist-downloaded'),
                 count: tracks.length,
                 cover: coverTrack?.cover,
                 coverHeaders: coverTrack?.coverHeaders ?? const {},
                 onTap: _openDownloadedMusic,
-              )
-            else
+              ),
+              for (final playlist in playlists) ...[
+                SizedBox(height: t.metrics.xs),
+                _LocalPlaylistRow(
+                  key: ValueKey('music-playlist-${playlist.id}'),
+                  playlist: playlist,
+                  onTap: () => _openPlaylist(playlist.id),
+                ),
+              ],
+            ] else if (favorites.isEmpty)
               PixelEmptyState(
                 key: const ValueKey('music-favorites-empty'),
                 icon: t.icons.favorite,
-                message: '收藏暂未支持',
-              ),
+                message: '还没有收藏歌曲。',
+              )
+            else
+              for (var index = 0; index < favorites.length; index += 1) ...[
+                if (index > 0) SizedBox(height: t.metrics.xs),
+                MusicTrackTile(
+                  key: ValueKey(
+                    'music-favorite-${favorites[index].progressKey}',
+                  ),
+                  track: favorites[index],
+                  subtitle: favorites[index].secondaryLine,
+                  highlighted:
+                      widget.session.currentTrack?.progressKey ==
+                      favorites[index].progressKey,
+                  onTap: () => unawaited(
+                    widget.session.playQueue(favorites, startIndex: index),
+                  ),
+                  onMore: () => unawaited(
+                    _showFavoriteActions(context, favorites[index]),
+                  ),
+                  moreKey: ValueKey('music-favorite-more-$index'),
+                ),
+              ],
             SizedBox(height: t.metrics.xl),
           ],
         );
@@ -491,6 +579,73 @@ class _HomeTab extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LocalPlaylistRow extends StatelessWidget {
+  const _LocalPlaylistRow({
+    super.key,
+    required this.playlist,
+    required this.onTap,
+  });
+
+  final MusicPlaylist playlist;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final m = t.music;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
+        child: Row(
+          children: [
+            Container(
+              width: t.metrics.historyThumb,
+              height: t.metrics.historyThumb,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: m.surfaceAlt,
+                borderRadius: t.metrics.thumbRadius,
+                border: Border.all(
+                  color: m.outline,
+                  width: t.metrics.border / 2,
+                ),
+              ),
+              child: PixelIcon(
+                t.icons.playlist,
+                size: t.metrics.icon,
+                color: m.muted,
+              ),
+            ),
+            SizedBox(width: t.metrics.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    playlist.name,
+                    style: t.type.label.copyWith(color: m.foreground),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  SizedBox(height: t.metrics.xs / 2),
+                  Text(
+                    '${playlist.tracks.length} 首',
+                    style: t.type.caption.copyWith(color: m.muted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

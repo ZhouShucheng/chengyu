@@ -223,7 +223,7 @@ class _MusicRecommendationSettingsPageState
                     SizedBox(height: t.metrics.xs),
                     Text(
                       isLocal
-                          ? '使用本地音乐与已下载音频合并作为推荐队列，无需联网或额外配置。'
+                          ? '使用本地音乐与已下载音频，按收藏、歌单与播放次数加权随机推荐，无需联网或额外配置。'
                           : _source == SodaMusicFeedSource.sourceInfo.id
                           ? '默认加载热歌榜与推荐歌单；无需账号或额外配置。'
                           : '从你配置的授权推荐服务加载歌曲与播放地址；请填写服务地址和访问 Token。',

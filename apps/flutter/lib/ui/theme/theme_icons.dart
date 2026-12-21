@@ -153,6 +153,7 @@ const Map<String, IconData> themeIconCatalog = {
   'edit': Icons.edit,
   'edit_note': Icons.edit_note,
   'expand_less': Icons.expand_less,
+  'favorite': Icons.favorite,
   'favorite_border': Icons.favorite_border,
   'file_copy': Icons.file_copy,
   'folder': Icons.folder,
@@ -273,6 +274,7 @@ class AppIcons {
   ThemeIcon get error => _icon('error_outline', Icons.error_outline);
   ThemeIcon get expandMore => _icon('expand_more', Icons.expand_more);
   ThemeIcon get favorite => _icon('favorite_border', Icons.favorite_border);
+  ThemeIcon get favoriteFilled => _icon('favorite', Icons.favorite);
   ThemeIcon get flame => _icon(
     'local_fire_department_outlined',
     Icons.local_fire_department_outlined,
