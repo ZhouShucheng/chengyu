@@ -90,6 +90,7 @@ class SodaCarAccountApi {
   });
 
   static const _oauthBase = 'https://open.douyin.com';
+  static const _qishuiBase = 'https://open.qishui.com';
   static const _platformPrefix = '/api/luna/v1/platform';
 
   final MusicFeedTransport transport;
@@ -97,6 +98,7 @@ class SodaCarAccountApi {
   final DateTime Function() now;
   final Duration timeout;
   final Random _random = Random();
+  String? _clientToken;
 
   String get _userId => credential.userId.trim().isNotEmpty
       ? credential.userId.trim()
@@ -163,7 +165,7 @@ class SodaCarAccountApi {
     String? cursor,
   }) async {
     final initialCursor = cursor ?? (playlist.isLiked ? '' : '0');
-    final data = await _post('/playlist/detail/', {
+    final data = await _postWithClientToken('/playlist/detail/', {
       'playlist_id': playlist.id,
       'owner_id': playlist.ownerId,
       'count': count.clamp(1, 100),
@@ -272,34 +274,27 @@ class SodaCarAccountApi {
       ...body,
       'common_params': {if (_userId.isNotEmpty) 'user_id': _userId},
     };
-    MusicFeedHttpResponse response;
-    try {
-      response = await transport.send(
-        MusicFeedHttpRequest(
-          method: 'POST',
-          url: uri.toString(),
-          headers: {
-            'Accept': 'application/json',
-            'User-Agent': sodaCarUserAgent,
-            'Content-Type': 'application/json; charset=utf-8',
-            ...sodaCarGuardHeaders(
-              ticket: credential.ticket,
-              guardTsSign: credential.guardTsSign,
-              guardCert: credential.guardCert,
-              privateKeyB64: credential.guardKey,
-              path: path,
-              now: now(),
-            ),
-          },
-          body: jsonEncode(payload),
-          timeout: timeout,
-        ),
-      );
-    } on MusicFeedException {
-      rethrow;
-    } catch (_) {
-      throw const MusicFeedException('NETWORK', '网络异常，请检查网络后重试');
-    }
+    final response = await _send(
+      MusicFeedHttpRequest(
+        method: 'POST',
+        url: uri.toString(),
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': sodaCarUserAgent,
+          'Content-Type': 'application/json; charset=utf-8',
+          ...sodaCarGuardHeaders(
+            ticket: credential.ticket,
+            guardTsSign: credential.guardTsSign,
+            guardCert: credential.guardCert,
+            privateKeyB64: credential.guardKey,
+            path: path,
+            now: now(),
+          ),
+        },
+        body: jsonEncode(payload),
+        timeout: timeout,
+      ),
+    );
     if (response.status == 401 || response.status == 403) {
       throw const MusicFeedException('AUTH_EXPIRED', '登录状态已失效，请重新扫码');
     }
@@ -312,16 +307,7 @@ class SodaCarAccountApi {
         '汽水音乐请求失败（${response.status}）',
       );
     }
-    Map<String, dynamic> root;
-    try {
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map) {
-        throw const FormatException('invalid account json');
-      }
-      root = decoded.cast<String, dynamic>();
-    } catch (_) {
-      throw const MusicFeedException('BAD_RESPONSE', '汽水音乐返回数据格式不正确');
-    }
+    final root = _decodeJsonBody(response.body);
     final data = _map(root['data']);
     final code =
         _int(root['err_no']) ??
@@ -348,6 +334,165 @@ class SodaCarAccountApi {
       throw const MusicFeedException('BAD_RESPONSE', '汽水音乐返回数据格式不正确');
     }
     return data;
+  }
+
+  /// 公开客户端令牌读取接口（如 `/playlist/detail/`）：使用公开 `client_token`
+  /// 而不是账号 ticket-guard；令牌过期时刷新一次，不触发账号重新扫码。
+  Future<Map<String, dynamic>> _postWithClientToken(
+    String path,
+    Map<String, dynamic> body, {
+    bool allowEmptyData = false,
+  }) async {
+    final userId = _userId;
+    for (var attempt = 0; attempt < 2; attempt += 1) {
+      final token = await _getClientToken(forceRefresh: attempt > 0);
+      final uri = Uri.parse('$_oauthBase$_platformPrefix$path').replace(
+        queryParameters: sodaCarPlatformParams(
+          credential.deviceId,
+          now: now(),
+          nonce: _random.nextInt(65536),
+        ),
+      );
+      final payload = <String, dynamic>{
+        ...body,
+        'common_params': {if (userId.isNotEmpty) 'user_id': userId},
+      };
+      final response = await _send(
+        MusicFeedHttpRequest(
+          method: 'POST',
+          url: uri.toString(),
+          headers: {
+            'Accept': 'application/json',
+            'User-Agent': sodaCarUserAgent,
+            'Content-Type': 'application/json; charset=utf-8',
+            'access-token': token,
+          },
+          body: jsonEncode(payload),
+          timeout: timeout,
+        ),
+      );
+      if (response.status == 401 || response.status == 403) {
+        if (attempt == 0) {
+          _clientToken = null;
+          continue;
+        }
+        throw const MusicFeedException('UPSTREAM', '汽水音乐暂时不可用，请稍后重试');
+      }
+      if (response.status < 200 || response.status >= 300) {
+        if (response.status >= 500) {
+          throw const MusicFeedException('UPSTREAM', '汽水音乐暂时不可用，请稍后重试');
+        }
+        throw MusicFeedException(
+          'HTTP_${response.status}',
+          '汽水音乐请求失败（${response.status}）',
+        );
+      }
+      final root = _decodeJsonBody(response.body);
+      final data = _map(root['data']);
+      final code =
+          _int(root['err_no']) ??
+          _int(root['error_code']) ??
+          _int(data?['error_code']) ??
+          0;
+      if (code != 0) {
+        if (const {28001003, 28001007, 28001008, 10007}.contains(code)) {
+          if (attempt == 0) {
+            _clientToken = null;
+            continue;
+          }
+          throw const MusicFeedException('UPSTREAM', '汽水音乐暂时不可用，请稍后重试');
+        }
+        if (code == 28035006) {
+          throw const MusicFeedException('UNSUPPORTED', '当前账号暂不支持该操作');
+        }
+        throw const MusicFeedException('UPSTREAM', '汽水音乐暂时不可用，请稍后重试');
+      }
+      if (data == null) {
+        if (allowEmptyData) return const <String, dynamic>{};
+        throw const MusicFeedException('BAD_RESPONSE', '汽水音乐返回数据格式不正确');
+      }
+      return data;
+    }
+    throw const MusicFeedException('UPSTREAM', '汽水音乐暂时不可用，请稍后重试');
+  }
+
+  Future<String> _getClientToken({bool forceRefresh = false}) async {
+    if (!forceRefresh) {
+      final cached = _clientToken;
+      if (cached != null && cached.isNotEmpty) return cached;
+    }
+    final uri = Uri.parse('$_qishuiBase$_platformPrefix/client/token/get/')
+        .replace(
+          queryParameters: {
+            ...sodaCarPlatformParams(
+              credential.deviceId,
+              now: now(),
+              nonce: _random.nextInt(65536),
+            ),
+            'trigger_type': 'cold_start',
+          },
+        );
+    final response = await _send(
+      MusicFeedHttpRequest(
+        method: 'GET',
+        url: uri.toString(),
+        headers: const {
+          'Accept': 'application/json',
+          'User-Agent': sodaCarUserAgent,
+        },
+        timeout: timeout,
+      ),
+    );
+    if (response.status == 401 ||
+        response.status == 403 ||
+        response.status >= 500) {
+      throw const MusicFeedException('UPSTREAM', '汽水音乐暂时不可用，请稍后重试');
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw MusicFeedException(
+        'HTTP_${response.status}',
+        '汽水音乐请求失败（${response.status}）',
+      );
+    }
+    final root = _decodeJsonBody(response.body);
+    final data = _map(root['data']);
+    final code =
+        _int(root['err_no']) ??
+        _int(root['error_code']) ??
+        _int(data?['error_code']) ??
+        0;
+    if (code != 0) {
+      throw const MusicFeedException('UPSTREAM', '汽水音乐暂时不可用，请稍后重试');
+    }
+    final token =
+        _string(root['client_token']) ?? _string(data?['client_token']);
+    if (token == null) {
+      throw const MusicFeedException('BAD_RESPONSE', '汽水音乐返回数据格式不正确');
+    }
+    _clientToken = token;
+    return token;
+  }
+
+  Future<MusicFeedHttpResponse> _send(MusicFeedHttpRequest request) async {
+    try {
+      return await transport.send(request);
+    } on MusicFeedException {
+      rethrow;
+    } catch (_) {
+      throw const MusicFeedException('NETWORK', '网络异常，请检查网络后重试');
+    }
+  }
+
+  Map<String, dynamic> _decodeJsonBody(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is! Map) {
+        throw const FormatException('invalid account json');
+      }
+      return decoded.cast<String, dynamic>();
+    } catch (_) {
+      throw const MusicFeedException('BAD_RESPONSE', '汽水音乐返回数据格式不正确');
+    }
   }
 }
 

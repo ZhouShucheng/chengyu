@@ -1357,3 +1357,15 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：`soda_account_api_test` 更新喜欢歌单空游标 / `owner_id` 断言并让写操作响应不带 `data`；`soda_account_library_test` 新增写操作无 `data` 成功、未加载收藏列表也能看到新收藏、收藏 / 歌单加载失败不自动重试且显式刷新恢复、并发 `ensureLoaded` 等待刷新 4 个测试；`soda_account_test` 新增失败停留错误态不自动重试与播放页收藏后进入 tab 可见 2 个 widget 测试；`flutter test` 共 800 个全部通过、golden 55 张不变；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试文档与 AGENTS；版本升 `1.0.85+86`。
 
 **后果**：收藏 / 歌单加载失败会稳定显示错误与重试入口，不再闪烁或无限请求；收藏接口无 `data` 不再误判失败，刚收藏的歌曲进入汽水 tab 即可看到；喜欢歌单首屏请求与真实车机接口一致。`playlist/create` 字段与权限仍需真实账号验证。
+
+## ADR-0092 汽水账号库歌单曲目改用公开 client_token 读取
+
+**背景**：登录汽水音乐·车机版后进入音乐首页「汽水音乐·车机版」收藏页，账号歌单已加载但收藏歌曲显示「登录状态已失效，请重新扫码」。排查发现 `/me/playlist/` 与 `/me/collection/mixed/` 使用账号 ticket-guard 可以正常返回，而 `/playlist/detail/` 在车机开放平台属于公开 `client_token` 读取接口；旧实现用 ticket-guard 的 `access-token: ticket` 请求它，被平台拒绝后映射为 `AUTH_EXPIRED`，控制器又尝试账号换票重试，最终误报登录失效。
+
+**决定**：
+
+- **公开令牌读取路径**：`SodaCarAccountApi` 增加 `_postWithClientToken` 与 `_getClientToken`：先 `GET https://open.qishui.com/api/luna/v1/platform/client/token/get/`（车机公共参数 + `trigger_type=cold_start`）获取并缓存 `client_token`，再以 `access-token: client_token`、车机公共参数与 `common_params.user_id` 请求 `/playlist/detail/`，不携带 ticket-guard 头；`fetchPlaylistTracks` 改走该路径。
+- **令牌过期与错误隔离**：公开令牌请求遇到 `28001008`（以及 `28001003 / 28001007 / 10007`、HTTP 401 / 403）时清空缓存并刷新重试一次；重试仍失败映射为 `UPSTREAM`「汽水音乐暂时不可用」，不触发账号重新扫码或退出登录。账号 ticket-guard 接口（`me/playlist`、`me/collection/mixed`、收藏 / 歌单写操作）保持原逻辑，只有这些接口真正的登录失效才强制换票 / 提示重新扫码。
+- **测试与文档**：`soda_account_api_test` 更新歌单曲目 / 喜欢歌单测试断言公开 `client_token` 请求头、查询参数、`common_params.user_id` 与实例内缓存，并新增「公开令牌过期 28001008 刷新重试」「重试仍失败映射 UPSTREAM 不误报登录失效」2 个测试；账号库与 widget 测试的假传输补上 `client/token/get/` 响应；`flutter test` 共 802 个全部通过、golden 55 张不变；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试文档与 AGENTS；版本升 `1.0.86+87`。
+
+**后果**：登录状态下收藏歌曲与歌单曲目通过公开 `client_token` 正常读取，不再误报「登录状态已失效」；公开令牌失效只影响当前读取并自动重试一次，不会清空或要求重新扫码登录账号。

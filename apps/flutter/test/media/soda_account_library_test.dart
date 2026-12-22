@@ -30,7 +30,12 @@ FakeMusicFeedTransport _accountTransport({
   MusicFeedHttpResponse? Function(String path, Map<String, dynamic> body)?
   respond,
 }) => FakeMusicFeedTransport((request) {
-  final path = Uri.parse(request.url).path;
+  final uri = Uri.parse(request.url);
+  final path = uri.path;
+  if (uri.host == 'open.qishui.com' &&
+      path == '/api/luna/v1/platform/client/token/get/') {
+    return _json({'client_token': 'client-token'});
+  }
   final body = (jsonDecode(request.body!) as Map<String, dynamic>)
     ..remove('common_params');
   onRequest?.call(path, body);

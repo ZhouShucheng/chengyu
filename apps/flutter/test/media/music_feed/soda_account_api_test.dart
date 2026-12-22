@@ -82,12 +82,29 @@ void main() {
     expect(playlist.ownerId, 'other');
   });
 
-  test('读取歌单曲目：解析 media_entities、收藏状态与游标分页', () async {
+  test('读取歌单曲目：使用公开 client_token、解析 media_entities、收藏状态与游标分页', () async {
+    var tokenRequests = 0;
     final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.host == 'open.qishui.com' &&
+          uri.path == '/api/luna/v1/platform/client/token/get/') {
+        tokenRequests += 1;
+        expect(request.method, 'GET');
+        expect(uri.queryParameters['trigger_type'], 'cold_start');
+        expect(uri.queryParameters['device_id'], testSodaCarDeviceId);
+        return _json({'client_token': 'client-token-1'});
+      }
+      expect(request.method, 'POST');
+      expect(uri.host, 'open.douyin.com');
+      expect(uri.path, '/api/luna/v1/platform/playlist/detail/');
+      expect(uri.queryParameters['device_id'], testSodaCarDeviceId);
+      expect(request.headers['access-token'], 'client-token-1');
+      expect(request.headers.containsKey('bd-ticket-guard-version'), isFalse);
       final body = jsonDecode(request.body!) as Map<String, dynamic>;
       expect(body['playlist_id'], 'pl-1');
       expect(body['owner_id'], 'u1');
       expect(body['type'], isNull);
+      expect(body['common_params'], {'user_id': '123456'});
       final cursor = body['cursor'];
       return _json(
         jsonDecode(
@@ -126,15 +143,33 @@ void main() {
     );
     expect(second.tracks.single.id, '1003');
     expect(second.hasMore, isFalse);
+    expect(tokenRequests, 1);
   });
 
-  test('喜欢歌单首屏使用空游标、始终发送 owner_id 并默认标记为已收藏', () async {
+  test('喜欢歌单首屏使用空游标、公开 client_token 并默认标记为已收藏', () async {
+    var tokenRequests = 0;
     final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.host == 'open.qishui.com' &&
+          uri.path == '/api/luna/v1/platform/client/token/get/') {
+        tokenRequests += 1;
+        return _json({
+          'data': {'client_token': 'client-token-liked'},
+        });
+      }
+      expect(uri.host, 'open.douyin.com');
+      expect(uri.path, '/api/luna/v1/platform/playlist/detail/');
+      expect(request.headers['access-token'], 'client-token-liked');
+      expect(
+        request.headers.containsKey('bd-ticket-guard-client-cert'),
+        isFalse,
+      );
       final body = jsonDecode(request.body!) as Map<String, dynamic>;
       expect(body['type'], 1);
       expect(body['playlist_id'], 'liked-1');
       expect(body['owner_id'], 'u1');
       expect(body['cursor'], '');
+      expect(body['common_params'], {'user_id': '123456'});
       return _json(jsonDecode(loadSodaFixture('car_account_liked.json')));
     });
     final api = SodaCarAccountApi(
@@ -151,6 +186,76 @@ void main() {
     final page = await api.fetchPlaylistTracks(liked);
     expect(page.tracks.map((track) => track.id), ['2001', '2002']);
     expect(page.tracks.every((track) => track.collected), isTrue);
+    expect(tokenRequests, 1);
+  });
+
+  test('歌单曲目公开令牌过期 28001008 时刷新一次并重试', () async {
+    var tokenCalls = 0;
+    var detailCalls = 0;
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.host == 'open.qishui.com' &&
+          uri.path == '/api/luna/v1/platform/client/token/get/') {
+        tokenCalls += 1;
+        return _json({'client_token': 'token-$tokenCalls'});
+      }
+      detailCalls += 1;
+      expect(request.headers['access-token'], 'token-$detailCalls');
+      if (detailCalls == 1) {
+        return _json({'err_no': 28001008, 'err_msg': 'client token expired'});
+      }
+      return _json(jsonDecode(loadSodaFixture('car_account_liked.json')));
+    });
+    final api = SodaCarAccountApi(
+      transport: transport,
+      credential: testSodaCredential(),
+      now: () => testSodaAccountNow,
+    );
+    const liked = SodaAccountPlaylist(
+      id: 'liked-1',
+      title: '我喜欢的音乐',
+      ownerId: 'u1',
+      isLiked: true,
+    );
+    final page = await api.fetchPlaylistTracks(liked);
+    expect(page.tracks.map((track) => track.id), ['2001', '2002']);
+    expect(tokenCalls, 2);
+    expect(detailCalls, 2);
+  });
+
+  test('歌单曲目公开令牌重试后仍失败映射为暂时不可用，不误报登录失效', () async {
+    var detailCalls = 0;
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.host == 'open.qishui.com' &&
+          uri.path == '/api/luna/v1/platform/client/token/get/') {
+        return _json({'client_token': 'token'});
+      }
+      detailCalls += 1;
+      return _json({'err_no': 28001008, 'err_msg': 'expired'});
+    });
+    final api = SodaCarAccountApi(
+      transport: transport,
+      credential: testSodaCredential(),
+      now: () => testSodaAccountNow,
+    );
+    const liked = SodaAccountPlaylist(
+      id: 'liked-1',
+      title: '我喜欢的音乐',
+      ownerId: 'u1',
+      isLiked: true,
+    );
+    await expectLater(
+      api.fetchPlaylistTracks(liked),
+      throwsA(
+        isA<MusicFeedException>().having(
+          (error) => error.code,
+          'code',
+          'UPSTREAM',
+        ),
+      ),
+    );
+    expect(detailCalls, 2);
   });
 
   test('收藏、取消收藏、加入歌单、移出歌单与新建歌单请求结构正确', () async {
