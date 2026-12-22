@@ -113,6 +113,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('music-feed-source-qq')));
     await tester.pumpAndSettle();
     expect(find.text('当前使用：QQ 音乐'), findsOneWidget);
+    expect(
+      find.text('无需登录即可播放免费歌曲与试听片段；登录后可播放账号权益内完整歌曲并同步收藏与歌单。'),
+      findsOneWidget,
+    );
     expect(find.text('QQ 音乐账号（可选）'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('music-feed-qq-account-status')),

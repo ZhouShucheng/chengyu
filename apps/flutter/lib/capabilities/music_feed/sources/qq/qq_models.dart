@@ -14,6 +14,7 @@ class QqTrack {
     this.durationSeconds = 0,
     this.coverUrl,
     this.mediaMid,
+    this.sizeTry,
     this.payPlay = false,
     this.collected = false,
   });
@@ -28,6 +29,9 @@ class QqTrack {
   final int durationSeconds;
   final String? coverUrl;
   final String? mediaMid;
+
+  /// 平台公开试听文件大小（字节）；`0` 表示没有试听文件，`null` 表示未知。
+  final int? sizeTry;
   final bool payPlay;
   final bool collected;
 
@@ -102,6 +106,7 @@ QqTrack? parseQqTrack(Object? raw) {
       qqString(map['media_mid']) ??
       qqString(map['strMediaMid']) ??
       qqString(map['mediaMid']);
+  final sizeTry = qqInt(file?['size_try']) ?? qqInt(map['size_try']);
 
   final interval = qqInt(map['interval']) ?? qqInt(map['duration']);
   var durationSeconds = interval ?? 0;
@@ -132,6 +137,7 @@ QqTrack? parseQqTrack(Object? raw) {
     durationSeconds: durationSeconds,
     coverUrl: coverUrl,
     mediaMid: mediaMid,
+    sizeTry: sizeTry,
     payPlay: payPlay,
     collected: collected,
   );

@@ -24,7 +24,6 @@ class QqMusicClient {
     1001,
     1002,
     1003,
-    104003,
     104009,
   };
 
@@ -177,6 +176,9 @@ class QqMusicClient {
 
   void _throwForHttp(MusicFeedHttpResponse response, {required String action}) {
     if (response.status == 401 || response.status == 403) {
+      if (!isLoggedIn) {
+        throw MusicFeedException('UPSTREAM', '$action暂时不可用，请稍后重试');
+      }
       throw const MusicFeedException('AUTH_EXPIRED', '登录状态已失效，请重新扫码');
     }
     if (response.status >= 200 && response.status < 300) return;
@@ -209,7 +211,13 @@ class QqMusicClient {
 
   Never _throwBusinessCode(int code, {required String action}) {
     if (authExpiredCodes.contains(code)) {
+      if (!isLoggedIn) {
+        throw MusicFeedException('UPSTREAM', '$action暂时不可用，请稍后重试');
+      }
       throw const MusicFeedException('AUTH_EXPIRED', '登录状态已失效，请重新扫码');
+    }
+    if (code == 104003) {
+      throw const MusicFeedException('UNSUPPORTED', '该歌曲需要会员或暂无版权，暂不支持播放');
     }
     if (code == 2000) {
       throw const MusicFeedException('UNSUPPORTED', '当前请求需要签名，请稍后重试');

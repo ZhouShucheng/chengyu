@@ -1,0 +1,16 @@
+{
+  "code": 0,
+  "req_0": {
+    "code": 0,
+    "data": {
+      "sip": ["https://isure.stream.qqmusic.qq.com/"],
+      "midurlinfo": [
+        {
+          "filename": "RS02001lVP1700Fxgw.mp3",
+          "purl": "RS02001lVP1700Fxgw.mp3?vkey=trial",
+          "result": 0
+        }
+      ]
+    }
+  }
+}

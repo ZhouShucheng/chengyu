@@ -1096,24 +1096,12 @@ class _SodaTrackPage extends StatelessWidget {
     );
   }
 
-  Future<void> _retryFromError(BuildContext context) async {
-    final qqLibrary = QqAccountLibraryScope.maybeOf(context);
-    if (track.remote?.sourceId == 'qq' &&
-        qqLibrary != null &&
-        !qqLibrary.isLoggedIn) {
-      final ok = await ensureQqAccountLogin(context, qqLibrary);
-      if (!ok || !context.mounted) return;
-    }
+  Future<void> _retryFromError() async {
     await session.retry();
   }
 
   Widget _buildCover(BuildContext context) {
     final t = context.tokens;
-    final qqLibrary = QqAccountLibraryScope.maybeOf(context);
-    final needsQqLogin =
-        track.remote?.sourceId == 'qq' &&
-        qqLibrary != null &&
-        !qqLibrary.isLoggedIn;
     if (current && session.error != null) {
       return Container(
         alignment: Alignment.center,
@@ -1143,10 +1131,10 @@ class _SodaTrackPage extends StatelessWidget {
             SizedBox(height: t.metrics.md),
             MusicPlayerPillButton(
               key: const ValueKey('soda-retry'),
-              label: needsQqLogin ? '登录 QQ 音乐' : '重试',
+              label: '重试',
               icon: t.icons.refresh,
               palette: palette,
-              onTap: () => unawaited(_retryFromError(context)),
+              onTap: () => unawaited(_retryFromError()),
             ),
           ],
         ),

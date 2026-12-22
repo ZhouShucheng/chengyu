@@ -24,7 +24,7 @@ class QqAnonymousIdentity {
     if (raw is! Map) return null;
     final map = raw.cast<String, dynamic>();
     final guid = _nonEmpty(map['guid']);
-    if (guid == null) return null;
+    if (guid == null || !isUsableQqGuid(guid)) return null;
     final rawRotation = map['rotation'];
     final rotation = rawRotation is num && rawRotation >= 0
         ? rawRotation.toInt()
@@ -38,6 +38,13 @@ class QqAnonymousIdentity {
     return value.isEmpty ? null : value;
   }
 }
+
+/// 平台会拒绝部分测试 / 占位 `guid`（例如 `1234567890` 的匿名 vkey 返回
+/// code 1000），生成或读取匿名身份时避开这些值。
+const String _blockedAnonymousGuid = '1234567890';
+
+bool isUsableQqGuid(String guid) =>
+    guid.trim().isNotEmpty && guid.trim() != _blockedAnonymousGuid;
 
 abstract interface class QqIdentityStore {
   Future<QqAnonymousIdentity> load();
@@ -102,7 +109,7 @@ class JsonQqIdentityStore implements QqIdentityStore {
 /// 测试与默认内存场景使用。
 class MemoryQqIdentityStore implements QqIdentityStore {
   MemoryQqIdentityStore([QqAnonymousIdentity? identity])
-    : _identity = identity ?? const QqAnonymousIdentity(guid: '1234567890');
+    : _identity = identity ?? const QqAnonymousIdentity(guid: '10000');
 
   QqAnonymousIdentity _identity;
 
@@ -127,9 +134,12 @@ Random _createRandom() {
 }
 
 String _randomGuid(Random random) {
-  final buffer = StringBuffer()..write(1 + random.nextInt(9));
-  for (var i = 0; i < 9; i += 1) {
-    buffer.write(random.nextInt(10));
+  while (true) {
+    final buffer = StringBuffer()..write(1 + random.nextInt(9));
+    for (var i = 0; i < 9; i += 1) {
+      buffer.write(random.nextInt(10));
+    }
+    final guid = buffer.toString();
+    if (isUsableQqGuid(guid)) return guid;
   }
-  return buffer.toString();
 }

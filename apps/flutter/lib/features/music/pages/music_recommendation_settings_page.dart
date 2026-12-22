@@ -305,7 +305,7 @@ class _MusicRecommendationSettingsPageState
                           : _source == SodaMusicFeedSource.sourceInfo.id
                           ? '默认加载官方推荐流；登录后按账号推荐，未登录也可匿名使用。'
                           : _source == QqMusicFeedSource.sourceInfo.id
-                          ? '匿名加载公开推荐歌单、新歌与热歌榜；播放与账号库需要登录 QQ 音乐。'
+                          ? '无需登录即可播放免费歌曲与试听片段；登录后可播放账号权益内完整歌曲并同步收藏与歌单。'
                           : '从你配置的授权推荐服务加载歌曲与播放地址；请填写服务地址和访问 Token。',
                       style: t.type.caption,
                     ),

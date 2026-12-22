@@ -14,8 +14,10 @@ import 'qq_protocol.dart';
 /// QQ 音乐公开推荐音源。
 ///
 /// 推荐池匿名读取公开推荐歌单、推荐新歌与热歌榜；登录后优先尝试猜你喜欢，
-/// 失败自动回退公开池。播放地址解析需要 QQ 登录态（平台 vkey 匿名请求返回
-/// code 1000），只请求普通音频 / 公开试听流，不调用 VIP 整曲或加密格式接口。
+/// 失败自动回退公开池。播放地址解析无需登录：匿名可播放免费歌曲完整流，
+/// 会员 / 无权限歌曲回退公开 60 秒试听片段；登录后按账号权益请求普通音频，
+/// 失败同样回退公开试听；只请求普通音频 / 公开试听流，不调用 VIP 整曲或
+/// 加密格式接口。
 class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
   QqMusicFeedSource({
     MusicFeedTransport? transport,
@@ -33,7 +35,7 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
   static const sourceInfo = MusicFeedSourceInfo(
     id: 'qq',
     name: 'QQ 音乐',
-    description: '公开推荐歌单、推荐新歌与热歌榜；登录后播放免费歌曲或公开试听片段',
+    description: '公开推荐歌单、推荐新歌与热歌榜；免费歌曲与试听片段无需登录，登录后可听账号权益内完整歌曲',
     requiresConfig: false,
     supportsLyrics: true,
   );
@@ -51,6 +53,7 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
 
   final Map<String, QqTrack> _tracksById = {};
   final Map<String, String> _mediaMids = {};
+  final Map<String, int> _sizeTries = {};
   final Map<String, MusicFeedLyrics?> _lyrics = {};
   final Map<String, Future<MusicFeedLyrics?>> _lyricRequests = {};
   Future<void>? _poolLoading;
@@ -229,6 +232,7 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
       if (track.mediaMid != null && track.mediaMid!.trim().isNotEmpty) {
         _mediaMids[track.id] = track.mediaMid!.trim();
       }
+      if (track.sizeTry != null) _sizeTries[track.id] = track.sizeTry!;
     }
     _pool.replace(tracks.map((track) => track.toFeedItem()).toList());
   }
@@ -275,70 +279,87 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
       throw const MusicFeedException('BAD_RESPONSE', '歌曲标识不能为空');
     }
     final credential = _credential;
-    if (credential == null || !credential.isValid) {
-      throw const MusicFeedException('AUTH_REQUIRED', '请先登录 QQ 音乐');
-    }
+    final loggedIn = credential != null && credential.isValid;
     final client = _getClient();
     final identity = await _identityStore.load();
-    final mediaMid = await _resolveMediaMid(client, id);
-    final candidates = <String>[];
-    for (final quality in qqPlaybackQualities) {
-      candidates.add('${quality.prefix}$mediaMid$mediaMid.${quality.ext}');
+    final guid = isUsableQqGuid(identity.guid) ? identity.guid : '10000';
+    final trackFile = await _resolveTrackFile(client, id);
+    final mediaMid = trackFile.mediaMid;
+    final uin = loggedIn ? credential.uin : '0';
+    final loginFlag = loggedIn ? 1 : 0;
+
+    const vkeyCalls = <({String module, String method})>[
+      (module: 'music.vkey.GetVkey', method: 'UrlGetVkey'),
+      (module: 'vkey.GetVkeyServer', method: 'CgiGetVkey'),
+    ];
+    Object? lastError;
+
+    Future<MusicFeedPlayback?> requestVkey(
+      String filename, {
+      bool trial = false,
+    }) async {
+      final param = <String, dynamic>{
+        'guid': guid,
+        'songmid': [id],
+        'songtype': [0],
+        'uin': uin,
+        'loginflag': loginFlag,
+        'platform': '20',
+        'filename': [filename],
+      };
+      for (final call in vkeyCalls) {
+        try {
+          final data = await client.postMusicu(
+            module: call.module,
+            method: call.method,
+            param: param,
+          );
+          final resolved = _extractPlayback(data, forcePreview: trial);
+          if (resolved != null) return resolved;
+        } catch (error) {
+          if (error is MusicFeedException &&
+              (error.code == 'AUTH_EXPIRED' || error.code == 'AUTH_REQUIRED')) {
+            lastError = error;
+          } else {
+            lastError ??= error;
+          }
+        }
+      }
+      return null;
     }
 
-    Object? lastError;
-    for (final filename in candidates) {
-      try {
-        final data = await client.postMusicu(
-          module: 'music.vkey.GetVkey',
-          method: 'UrlGetVkey',
-          param: {
-            'guid': identity.guid,
-            'songmid': [id],
-            'songtype': [0],
-            'uin': credential.uin,
-            'loginflag': 1,
-            'platform': '20',
-            'filename': [filename],
-          },
-        );
-        final resolved = _extractPlayback(data, credential: credential);
-        if (resolved != null) return resolved;
-      } catch (error) {
-        lastError = error;
-      }
-      try {
-        final data = await client.postMusicu(
-          module: 'vkey.GetVkeyServer',
-          method: 'CgiGetVkey',
-          param: {
-            'guid': identity.guid,
-            'songmid': [id],
-            'songtype': [0],
-            'uin': credential.uin,
-            'loginflag': 1,
-            'platform': '20',
-            'filename': [filename],
-          },
-        );
-        final resolved = _extractPlayback(data, credential: credential);
-        if (resolved != null) return resolved;
-      } catch (error) {
-        lastError ??= error;
-      }
+    for (final quality in qqPlaybackQualities) {
+      final filename = '${quality.prefix}$mediaMid$mediaMid.${quality.ext}';
+      final resolved = await requestVkey(filename);
+      if (resolved != null) return resolved;
     }
-    if (lastError is MusicFeedException &&
-        (lastError.code == 'AUTH_EXPIRED' ||
-            lastError.code == 'AUTH_REQUIRED')) {
-      throw lastError;
+
+    // 完整音频无权限（例如会员歌曲）时回退平台公开 60 秒试听文件；
+    // 试听文件名使用单个 media_mid，双写 media_mid 会得到不存在的 CDN 地址。
+    final sizeTry = trackFile.sizeTry ?? _sizeTries[id];
+    if (sizeTry == null || sizeTry > 0) {
+      final trial = await requestVkey('RS02$mediaMid.mp3', trial: true);
+      if (trial != null) return trial;
+    }
+
+    final error = lastError;
+    if (error is MusicFeedException &&
+        (error.code == 'AUTH_EXPIRED' || error.code == 'AUTH_REQUIRED')) {
+      throw error;
     }
     throw const MusicFeedException('UNSUPPORTED', '该歌曲需要会员或暂无版权，暂不支持播放');
   }
 
-  Future<String> _resolveMediaMid(QqMusicClient client, String id) async {
-    final known =
+  Future<({String mediaMid, int? sizeTry})> _resolveTrackFile(
+    QqMusicClient client,
+    String id,
+  ) async {
+    final knownMid =
         _tracksById[id]?.mediaMid?.trim() ?? _mediaMids[id]?.trim() ?? '';
-    if (known.isNotEmpty) return known;
+    final knownSizeTry = _sizeTries[id] ?? _tracksById[id]?.sizeTry;
+    if (knownMid.isNotEmpty && knownSizeTry != null) {
+      return (mediaMid: knownMid, sizeTry: knownSizeTry);
+    }
     try {
       final data = await client.postMusicu(
         module: 'music.trackInfo.UniformRuleCtrl',
@@ -355,21 +376,25 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
       final first = tracks == null || tracks.isEmpty
           ? null
           : qqMap(tracks.first);
-      final mediaMid = qqString(qqMap(first?['file'])?['media_mid']);
-      if (mediaMid != null) {
-        _mediaMids[id] = mediaMid;
-        return mediaMid;
-      }
+      final file = qqMap(first?['file']);
+      final mediaMid = qqString(file?['media_mid']);
+      final sizeTry = qqInt(file?['size_try']);
+      if (mediaMid != null) _mediaMids[id] = mediaMid;
+      if (sizeTry != null) _sizeTries[id] = sizeTry;
+      final resolvedMid = mediaMid ?? (knownMid.isNotEmpty ? knownMid : id);
+      if (mediaMid == null) _mediaMids[id] = resolvedMid;
+      return (mediaMid: resolvedMid, sizeTry: sizeTry ?? knownSizeTry);
     } catch (_) {
-      // 查不到 media_mid 时按歌曲 MID 兜底
+      // 查不到曲目文件信息时按已知 media_mid / 歌曲 MID 兜底
+      final resolvedMid = knownMid.isNotEmpty ? knownMid : id;
+      _mediaMids[id] = resolvedMid;
+      return (mediaMid: resolvedMid, sizeTry: knownSizeTry);
     }
-    _mediaMids[id] = id;
-    return id;
   }
 
   MusicFeedPlayback? _extractPlayback(
     Map<String, dynamic> data, {
-    required QqCredential credential,
+    bool forcePreview = false,
   }) {
     final infos = qqList(data['midurlinfo']);
     if (infos == null || infos.isEmpty) return null;
@@ -396,7 +421,7 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
     if (error != null) {
       throw MusicFeedException('BAD_RESPONSE', error);
     }
-    final preview = _isPreview(info, purl);
+    final preview = forcePreview || _isPreview(info, purl);
     return MusicFeedPlayback(
       streamUrl: joined,
       headers: const {
@@ -492,6 +517,7 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
     _pool.clear();
     _tracksById.clear();
     _mediaMids.clear();
+    _sizeTries.clear();
     _lyrics.clear();
     _lyricRequests.clear();
     _client = null;

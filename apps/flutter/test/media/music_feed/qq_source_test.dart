@@ -100,7 +100,7 @@ void main() {
     final source = QqMusicFeedSource(
       transport: transport,
       identityStore: MemoryQqIdentityStore(
-        const QqAnonymousIdentity(guid: '1234567890', rotation: 1),
+        const QqAnonymousIdentity(guid: '10000', rotation: 1),
       ),
     );
     final page = await source.fetchRecommendations(
@@ -133,54 +133,145 @@ void main() {
     await fallback.close();
   });
 
-  test('QQ 音乐播放解析：未登录拒绝，登录后请求 vkey 并标记试听 / 无可用地址', () async {
-    final transport = FakeMusicFeedTransport(_poolHandler);
-    final anonymous = QqMusicFeedSource(
-      transport: transport,
-      identityStore: MemoryQqIdentityStore(),
-    );
-    await anonymous.fetchRecommendations(const MusicFeedQuery(limit: 1));
-    await expectLater(
-      anonymous.resolvePlayback('001lVP1700Fxgw'),
-      throwsA(
-        isA<MusicFeedException>().having(
-          (e) => e.code,
-          'code',
-          'AUTH_REQUIRED',
-        ),
-      ),
-    );
-    await anonymous.close();
-
-    var vkeyMode = 'full';
-    final authedTransport = FakeMusicFeedTransport((request) {
+  test('QQ 音乐匿名播放：免费歌曲完整播放且不携带登录态', () async {
+    final transport = FakeMusicFeedTransport((request) {
       final body = request.body == null
           ? const <String, dynamic>{}
           : jsonDecode(request.body!) as Map<String, dynamic>;
       final block = body['req_0'] as Map<String, dynamic>? ?? const {};
       final module = block['module'] as String? ?? '';
       if (module == 'music.vkey.GetVkey' || module == 'vkey.GetVkeyServer') {
+        return _fixtureResponse('vkey.json');
+      }
+      if (module == 'music.trackInfo.UniformRuleCtrl') {
+        return _fixtureResponse('account_track_info.json');
+      }
+      return _poolHandler(request);
+    });
+    final source = QqMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryQqIdentityStore(),
+    );
+    await source.fetchRecommendations(const MusicFeedQuery(limit: 1));
+    final playback = await source.resolvePlayback('001lVP1700Fxgw');
+    expect(
+      playback.streamUrl,
+      'https://isure.stream.qqmusic.qq.com/M500001lVP1700Fxgw001lVP1700Fxgw.mp3?vkey=abc',
+    );
+    expect(playback.preview, isFalse);
+    expect(playback.headers['Referer'], 'https://y.qq.com/');
+    final vkeyRequest = transport.requests.lastWhere(
+      (r) => r.body?.contains('music.vkey.GetVkey') ?? false,
+    );
+    final vkeyBody = jsonDecode(vkeyRequest.body!) as Map<String, dynamic>;
+    final param = (vkeyBody['req_0'] as Map)['param'] as Map;
+    expect(param['guid'], '10000');
+    expect(param['uin'], '0');
+    expect(param['loginflag'], 0);
+    expect(param['filename'], ['M500001lVP1700Fxgw001lVP1700Fxgw.mp3']);
+    final comm = vkeyBody['comm'] as Map;
+    expect(comm['uin'], '0');
+    expect(comm['authst'], isNull);
+    expect(vkeyRequest.headers['Cookie'], isNull);
+    await source.close();
+  });
+
+  test('QQ 音乐匿名播放：会员歌曲回退 RS02 公开试听并标记 preview', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      final body = request.body == null
+          ? const <String, dynamic>{}
+          : jsonDecode(request.body!) as Map<String, dynamic>;
+      final block = body['req_0'] as Map<String, dynamic>? ?? const {};
+      final module = block['module'] as String? ?? '';
+      if (module == 'music.vkey.GetVkey' || module == 'vkey.GetVkeyServer') {
+        final param = block['param'] as Map? ?? const {};
+        final filenames = (param['filename'] as List?) ?? const [];
+        final trial = filenames.any(
+          (name) => name is String && name.startsWith('RS02'),
+        );
+        return _fixtureResponse(trial ? 'vkey_trial.json' : 'vkey_empty.json');
+      }
+      if (module == 'music.trackInfo.UniformRuleCtrl') {
+        return _fixtureResponse('account_track_info.json');
+      }
+      return _poolHandler(request);
+    });
+    final source = QqMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryQqIdentityStore(),
+    );
+    await source.fetchRecommendations(const MusicFeedQuery(limit: 1));
+    final playback = await source.resolvePlayback('001lVP1700Fxgw');
+    expect(
+      playback.streamUrl,
+      'https://isure.stream.qqmusic.qq.com/RS02001lVP1700Fxgw.mp3?vkey=trial',
+    );
+    expect(playback.preview, isTrue);
+    final trialRequest = transport.requests.lastWhere((request) {
+      final raw = request.body;
+      if (raw == null) return false;
+      final body = jsonDecode(raw) as Map<String, dynamic>;
+      final block = body['req_0'] as Map<String, dynamic>? ?? const {};
+      final module = block['module'] as String? ?? '';
+      if (module != 'music.vkey.GetVkey' && module != 'vkey.GetVkeyServer') {
+        return false;
+      }
+      final param = block['param'] as Map? ?? const {};
+      final filenames = (param['filename'] as List?) ?? const [];
+      return filenames.any((name) => name is String && name.startsWith('RS02'));
+    });
+    final trialBody = jsonDecode(trialRequest.body!) as Map<String, dynamic>;
+    final trialParam = (trialBody['req_0'] as Map)['param'] as Map;
+    expect(trialParam['filename'], ['RS02001lVP1700Fxgw.mp3']);
+    expect(trialParam['uin'], '0');
+    expect(trialParam['loginflag'], 0);
+    expect(trialRequest.headers['Cookie'], isNull);
+    await source.close();
+  });
+
+  test('QQ 音乐登录后播放：请求 vkey 普通 / 试听，无权益回退试听，无可用地址提示', () async {
+    var vkeyMode = 'full';
+    final transport = FakeMusicFeedTransport((request) {
+      final body = request.body == null
+          ? const <String, dynamic>{}
+          : jsonDecode(request.body!) as Map<String, dynamic>;
+      final block = body['req_0'] as Map<String, dynamic>? ?? const {};
+      final module = block['module'] as String? ?? '';
+      if (module == 'music.vkey.GetVkey' || module == 'vkey.GetVkeyServer') {
+        final param = block['param'] as Map? ?? const {};
+        final filenames = (param['filename'] as List?) ?? const [];
+        final trial = filenames.any(
+          (name) => name is String && name.startsWith('RS02'),
+        );
         if (vkeyMode == 'full') return _fixtureResponse('vkey.json');
         if (vkeyMode == 'preview') return _fixtureResponse('vkey_preview.json');
+        if (vkeyMode == 'trialFallback') {
+          return _fixtureResponse(
+            trial ? 'vkey_trial.json' : 'vkey_empty.json',
+          );
+        }
         return _fixtureResponse('vkey_empty.json');
+      }
+      if (module == 'music.trackInfo.UniformRuleCtrl') {
+        return _fixtureResponse('account_track_info.json');
       }
       return _poolHandler(request);
     });
     final credential = const QqCredential(uin: '10001', musicKey: 'music-key');
-    final authed = QqMusicFeedSource(
-      transport: authedTransport,
+    final source = QqMusicFeedSource(
+      transport: transport,
       identityStore: MemoryQqIdentityStore(),
       qqCredential: credential.toJsonString(),
     );
-    await authed.fetchRecommendations(const MusicFeedQuery(limit: 1));
-    final full = await authed.resolvePlayback('001lVP1700Fxgw');
+    await source.fetchRecommendations(const MusicFeedQuery(limit: 1));
+    final full = await source.resolvePlayback('001lVP1700Fxgw');
     expect(
       full.streamUrl,
       'https://isure.stream.qqmusic.qq.com/M500001lVP1700Fxgw001lVP1700Fxgw.mp3?vkey=abc',
     );
     expect(full.preview, isFalse);
     expect(full.headers['Referer'], 'https://y.qq.com/');
-    final vkeyRequest = authedTransport.requests.lastWhere(
+    final vkeyRequest = transport.requests.lastWhere(
       (r) => r.body?.contains('music.vkey.GetVkey') ?? false,
     );
     final vkeyBody = jsonDecode(vkeyRequest.body!) as Map<String, dynamic>;
@@ -188,20 +279,28 @@ void main() {
     expect(param['songmid'], ['001lVP1700Fxgw']);
     expect(param['filename'], ['M500001lVP1700Fxgw001lVP1700Fxgw.mp3']);
     expect(param['uin'], '10001');
+    expect(param['loginflag'], 1);
+    final comm = vkeyBody['comm'] as Map;
+    expect(comm['authst'], 'music-key');
     expect(vkeyRequest.headers['Cookie'], contains('qm_keyst=music-key'));
 
     vkeyMode = 'preview';
-    final preview = await authed.resolvePlayback('001lVP1700Fxgw');
+    final preview = await source.resolvePlayback('001lVP1700Fxgw');
     expect(preview.preview, isTrue);
+
+    vkeyMode = 'trialFallback';
+    final fallback = await source.resolvePlayback('001lVP1700Fxgw');
+    expect(fallback.preview, isTrue);
+    expect(fallback.streamUrl, contains('RS02001lVP1700Fxgw.mp3'));
 
     vkeyMode = 'empty';
     await expectLater(
-      authed.resolvePlayback('001lVP1700Fxgw'),
+      source.resolvePlayback('001lVP1700Fxgw'),
       throwsA(
         isA<MusicFeedException>().having((e) => e.code, 'code', 'UNSUPPORTED'),
       ),
     );
-    await authed.close();
+    await source.close();
   });
 
   test('QQ 音乐歌词：主接口解析 LRC 并缓存，失败时回退旧 CGI', () async {
