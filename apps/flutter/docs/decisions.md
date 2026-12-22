@@ -1567,3 +1567,15 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增 `test/media/music_database_test.dart`、`test/media/music_online_cache_test.dart`、`test/widgets/music_cache_ui_test.dart` 与 `test/support/fake_music_cache.dart`，更新最近播放 / 媒体设置 / 设置页 / 音乐首页 / 推荐测试，重出音乐首页（像素深 / 浅色 / 夜间）与工具页 golden（共 57 张）；`flutter test` 共 876 个测试全部通过；同步推荐流、架构、能力、兼容性、测试、计划文档与 AGENTS；版本升 `1.0.101+102`。
 
 **后果**：在线播放过的歌曲可在后台缓存为本地文件并离线播放，最近播放与在线缓存上限 / 目录可配置；音频 / 封面 / 歌词都落在用户选择的缓存目录，数据库只保存索引与不含凭据的元数据；不引入新的第三方依赖，不绕过登录 / 付费 / DRM，缓存内容仍仅来自平台已允许播放的在线流与试听片段。
+
+## ADR-0108 仿汽水全屏播放页接入歌词控制器与普通会话歌词读取
+
+**背景**：在线缓存已保存 `.lrc` 且 `MusicRecommendationController.lyricsFor` 支持读取缓存歌词，但从在线缓存列表点歌在仿汽水模式下没有歌词。排查发现 `playMusicQueue` → `openMusicPlayer` → `MusicPlayerPage` → `MusicPlayerStage` 未传递 `MusicRecommendationController`，仿汽水页 `lyricsCapable = rec?.supportsLyricsFor(item) ?? false` 恒为 false；同时控制器只监听推荐流会话 `_feedSession`，普通会话 `_musicSession` 播放在线缓存 / 账号库曲目不会触发歌词读取，且 `_maybeLoadLyrics` 依赖 `_activeSource` 与曲目 `sourceId` 一致，否则直接返回。
+
+**决定**：
+
+- 新增 `MusicRecommendationScope`（`ValueNotifier<MusicRecommendationController?>` 的 `InheritedNotifier`），由 `ChengyuApp` 在 `MaterialApp.builder` 层提供给 Navigator 之上的所有路由；`AppShell` 创建控制器后写入注册槽、销毁时清空。`openMusicPlayer` / `openMusicPlayerFromNavigator` / `playMusicQueue` / `MusicPlayerPage` / `MusicOverlayHost` 支持显式 `recommendations` 参数并默认从 scope 解析，`MusicPlayerStage` 拿到控制器后恢复歌词区、全屏歌词面板与重试入口。经典模式保持不显示歌词。
+- `MusicRecommendationController` 增加可选 `normalSession`，监听普通会话曲目变化；`_maybeLoadLyrics(track)` 支持指定曲目，`retryLyrics` 重试对应曲目。歌词状态优先返回 `onlineCache.cachedLyricsFor`（离线优先），监听 `onlineCache` 变化在缓存写入歌词后刷新；歌词抓取按 `sourceId` 使用推荐流当前音源或独立的 `_lyricsSources` 缓存，不覆盖 / 不依赖 `_activeSource`，`fetchLyricsFor` 复用同一音源缓存；`dispose` 关闭独立歌词音源。
+- **测试与文档**：`test/widgets/music_cache_ui_test.dart` 新增仿汽水模式从在线缓存页点歌进入全屏播放页显示缓存歌词 / 离线打开歌词面板测试；`test/media/music_lyrics_test.dart` 新增普通会话按音源独立读取歌词测试；更新测试、架构、能力、计划文档与 AGENTS；版本升 `1.0.102+103`。
+
+**后果**：从在线缓存、最近播放、歌单、账号库与迷你播放条进入全屏仿汽水播放页都能显示歌词；已缓存歌词离线可用，普通会话在线曲目可按音源加载歌词；不引入新依赖，不影响经典模式与推荐流队列逻辑。

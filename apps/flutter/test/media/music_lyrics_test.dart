@@ -9,6 +9,7 @@ import 'package:chengyu_app/features/music/session/music_recent_store.dart';
 import 'package:chengyu_app/features/music/session/music_recommendation_controller.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
+import 'package:chengyu_app/features/music/session/music_track.dart';
 import 'package:chengyu_app/features/settings/media_settings.dart';
 
 import '../support/fake_music_feed.dart';
@@ -76,18 +77,22 @@ class _FakeSource implements MusicFeedSource {
 }
 
 class _FakeLyricsSource extends _FakeSource implements MusicFeedLyricsSource {
-  _FakeLyricsSource(super.items, {Map<String, MusicFeedLyrics?>? lyrics})
-    : lyrics = lyrics ?? {};
+  _FakeLyricsSource(
+    super.items, {
+    Map<String, MusicFeedLyrics?>? lyrics,
+    this.sourceId = 'soda',
+  }) : lyrics = lyrics ?? {};
 
+  final String sourceId;
   final Map<String, MusicFeedLyrics?> lyrics;
   final Map<String, int> failures = {};
   final Map<String, int> lyricCalls = {};
   final Map<String, Completer<MusicFeedLyrics?>> pending = {};
 
   @override
-  MusicFeedSourceInfo get info => const MusicFeedSourceInfo(
-    id: 'soda',
-    name: '汽水音乐',
+  MusicFeedSourceInfo get info => MusicFeedSourceInfo(
+    id: sourceId,
+    name: sourceId == 'soda' ? '汽水音乐' : '测试音源',
     description: '测试',
     supportsLyrics: true,
   );
@@ -234,6 +239,72 @@ void main() {
     expect(retried.status, MusicLyricsStatus.ready);
     expect(retried.lyrics?.lines.first.text, '重试 第一句');
     expect(source.lyricCalls['t1'], 2);
+  });
+
+  test('普通会话播放缓存 / 账号库在线曲目时按音源读取歌词，不依赖推荐流当前音源', () async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    await store.setMusicFeedSource('soda');
+    addTearDown(store.dispose);
+    final engine = FakeMusicPlaybackEngine();
+    final feedSession = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+      snapshotEnabled: false,
+    );
+    addTearDown(feedSession.dispose);
+    final normalSession = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+      snapshotEnabled: false,
+    );
+    addTearDown(normalSession.dispose);
+    final sodaSource = _FakeLyricsSource(
+      [_item('t1')],
+      lyrics: {'t1': _lyrics('汽水')},
+    );
+    final neteaseSource = _FakeLyricsSource(
+      const [],
+      lyrics: {'n1': _lyrics('普通')},
+      sourceId: 'netease',
+    );
+    final controller = MusicRecommendationController(
+      session: feedSession,
+      normalSession: normalSession,
+      settings: store,
+      sourceFactory: (descriptor, settings) =>
+          descriptor.id == 'netease' ? neteaseSource : sodaSource,
+    );
+    addTearDown(controller.dispose);
+    await controller.startFresh(autoPlay: false);
+    await _settle();
+    expect(sodaSource.lyricCalls['t1'], 1);
+
+    await normalSession.playQueue([
+      const MusicTrack(
+        title: '普通在线',
+        remote: RemoteMusicInfo(
+          id: 'n1',
+          sourceId: 'netease',
+          streamUrl: 'https://cdn.example.com/n1.m4a',
+        ),
+      ),
+    ]);
+    await _settle();
+    final state = controller.lyricsFor(normalSession.currentTrack);
+    expect(state.status, MusicLyricsStatus.ready);
+    expect(state.lyrics?.lines.first.text, '普通 第一句');
+    expect(neteaseSource.lyricCalls['n1'], 1);
+    expect(sodaSource.lyricCalls['n1'], isNull);
   });
 
   test('自定义音源不支持歌词，不发起歌词请求', () async {

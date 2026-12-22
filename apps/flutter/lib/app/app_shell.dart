@@ -78,6 +78,7 @@ class AppShell extends StatefulWidget {
     this.mediaTasks,
     this.musicSession,
     this.musicFeedSession,
+    this.recommendationsSlot,
     this.musicLibrary,
     this.musicPlayerMode,
     this.onlineCache,
@@ -115,6 +116,9 @@ class AppShell extends StatefulWidget {
 
   /// 仿汽水推荐流播放器会话；生产环境由根节点注入，独立渲染时自建。
   final MusicPlaybackSession? musicFeedSession;
+
+  /// 推荐 / 歌词控制器注册槽；根节点在 Navigator 之上提供给全屏播放页。
+  final ValueNotifier<MusicRecommendationController?>? recommendationsSlot;
   final MusicLibraryController? musicLibrary;
   final MusicPlayerModeController? musicPlayerMode;
 
@@ -330,6 +334,7 @@ class _AppShellState extends State<AppShell>
         NeteaseAccountLibraryController(platformLogin: _platformLogin);
     _musicRecommendations = MusicRecommendationController(
       session: _feedSession,
+      normalSession: _musicSession,
       settings: _settings,
       platformLogin: _platformLogin,
       sodaIdentityStore: _sodaIdentityStore,
@@ -346,6 +351,7 @@ class _AppShellState extends State<AppShell>
         },
       ),
     );
+    widget.recommendationsSlot?.value = _musicRecommendations;
     _musicSession.refreshRemoteTrack =
         _musicRecommendations.resolveLibraryPlayback;
     _onlineCache.lyricsFetcher = _musicRecommendations.fetchLyricsFor;
@@ -650,6 +656,9 @@ class _AppShellState extends State<AppShell>
     _exitTimer = null;
     _drawerController.dispose();
     _homeLayout.dispose();
+    if (identical(widget.recommendationsSlot?.value, _musicRecommendations)) {
+      widget.recommendationsSlot?.value = null;
+    }
     _musicRecommendations.dispose();
     if (_ownsOnlineCache) _onlineCache.dispose();
     _fallbackRecent?.dispose();
@@ -922,6 +931,7 @@ class _AppShellState extends State<AppShell>
                                   context,
                                   _musicSession,
                                   modeController: _musicPlayerMode,
+                                  recommendations: _musicRecommendations,
                                 ),
                               ),
                             ),
@@ -951,6 +961,7 @@ class _AppShellState extends State<AppShell>
                                 context,
                                 _musicSession,
                                 modeController: _musicPlayerMode,
+                                recommendations: _musicRecommendations,
                               ),
                             ),
                           ),

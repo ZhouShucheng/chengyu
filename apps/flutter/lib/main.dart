@@ -19,6 +19,7 @@ import 'features/music/session/music_player_mode.dart';
 import 'features/music/session/music_progress_store.dart';
 import 'features/music/session/music_recent_controller.dart';
 import 'features/music/session/music_recent_store.dart';
+import 'features/music/session/music_recommendation_controller.dart';
 import 'features/music/session/music_session.dart';
 import 'features/music/session/music_session_store.dart';
 import 'features/music/session/music_taste_store.dart';
@@ -56,6 +57,8 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final MusicPlaybackSession _musicSession;
   late final MusicPlaybackSession _musicFeedSession;
   late final MusicPlayerModeController _musicPlayerMode;
+  final ValueNotifier<MusicRecommendationController?> _musicRecommendations =
+      ValueNotifier(null);
   late final PlatformLoginController _platformLogin;
   late final SodaAccountLibraryController _sodaLibrary;
   late final QqAccountLibraryController _qqLibrary;
@@ -194,6 +197,8 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _qqLibrary.dispose();
     _neteaseLibrary.dispose();
     _platformLogin.dispose();
+    _musicRecommendations.value = null;
+    _musicRecommendations.dispose();
     _musicPlayerMode.dispose();
     _onlineCache.dispose();
     _musicFeedSession.dispose();
@@ -223,6 +228,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
             musicSession: _musicSession,
             musicFeedSession: _musicFeedSession,
             musicPlayerMode: _musicPlayerMode,
+            recommendationsSlot: _musicRecommendations,
             platformLogin: _platformLogin,
             sodaLibrary: _sodaLibrary,
             qqLibrary: _qqLibrary,
@@ -246,6 +252,7 @@ class _App extends StatelessWidget {
     required this.musicSession,
     required this.musicFeedSession,
     required this.musicPlayerMode,
+    required this.recommendationsSlot,
     required this.platformLogin,
     required this.sodaLibrary,
     required this.qqLibrary,
@@ -262,6 +269,7 @@ class _App extends StatelessWidget {
   final MusicPlaybackSession musicSession;
   final MusicPlaybackSession musicFeedSession;
   final MusicPlayerModeController musicPlayerMode;
+  final ValueNotifier<MusicRecommendationController?> recommendationsSlot;
   final PlatformLoginController platformLogin;
   final SodaAccountLibraryController sodaLibrary;
   final QqAccountLibraryController qqLibrary;
@@ -291,22 +299,25 @@ class _App extends StatelessWidget {
           preset: motionPresets.activePreset,
           child: AnnotatedRegion<SystemUiOverlayStyle>(
             value: systemUiOverlayStyleFor(active),
-            child: QqAccountLibraryScope(
-              controller: qqLibrary,
-              child: NeteaseAccountLibraryScope(
-                controller: neteaseLibrary,
-                child: SodaAccountLibraryScope(
-                  controller: sodaLibrary,
-                  child: MusicPlayerModeScope(
-                    controller: musicPlayerMode,
-                    child: MusicOverlayHost(
-                      session: musicSession,
-                      navigatorKey: navigatorKey,
-                      routeTracker: routeTracker,
-                      sodaLibrary: sodaLibrary,
-                      qqLibrary: qqLibrary,
-                      neteaseLibrary: neteaseLibrary,
-                      child: child ?? const SizedBox.shrink(),
+            child: MusicRecommendationScope(
+              controller: recommendationsSlot,
+              child: QqAccountLibraryScope(
+                controller: qqLibrary,
+                child: NeteaseAccountLibraryScope(
+                  controller: neteaseLibrary,
+                  child: SodaAccountLibraryScope(
+                    controller: sodaLibrary,
+                    child: MusicPlayerModeScope(
+                      controller: musicPlayerMode,
+                      child: MusicOverlayHost(
+                        session: musicSession,
+                        navigatorKey: navigatorKey,
+                        routeTracker: routeTracker,
+                        sodaLibrary: sodaLibrary,
+                        qqLibrary: qqLibrary,
+                        neteaseLibrary: neteaseLibrary,
+                        child: child ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),
@@ -322,6 +333,7 @@ class _App extends StatelessWidget {
         musicSession: musicSession,
         musicFeedSession: musicFeedSession,
         musicPlayerMode: musicPlayerMode,
+        recommendationsSlot: recommendationsSlot,
         platformLogin: platformLogin,
         sodaLibrary: sodaLibrary,
         qqLibrary: qqLibrary,

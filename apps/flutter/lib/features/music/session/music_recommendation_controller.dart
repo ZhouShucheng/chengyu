@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../capabilities/music_feed/music_feed.dart';
 import '../../platform_login/platform_login_controller.dart';
@@ -31,6 +31,7 @@ const _refillFeedBatch = 6;
 class MusicRecommendationController extends ChangeNotifier {
   MusicRecommendationController({
     required this.session,
+    this.normalSession,
     required this.settings,
     this.sourceFactory,
     this.localSource,
@@ -46,10 +47,15 @@ class MusicRecommendationController extends ChangeNotifier {
     settings.addListener(_onSettingsChanged);
     platformLogin?.addListener(_onPlatformLoginChanged);
     session.addListener(_onSessionChanged);
+    normalSession?.addListener(_onNormalSessionChanged);
+    onlineCache?.addListener(_onOnlineCacheChanged);
     session.refreshRemoteTrack = refreshTrack;
   }
 
   final MusicPlaybackSession session;
+
+  /// 普通播放器会话：播放缓存 / 账号库在线曲目时也触发歌词读取。
+  final MusicPlaybackSession? normalSession;
   final MediaSettingsStore settings;
   final MusicFeedSourceBuilder? sourceFactory;
   final LocalMusicFeedSource? localSource;
@@ -85,6 +91,7 @@ class MusicRecommendationController extends ChangeNotifier {
 
   /// 当前会话内按音源 + 曲目 id 缓存的歌词状态（仅内存，不落盘）。
   final Map<String, MusicLyricsState> _lyrics = {};
+  final Map<String, MusicFeedSource> _lyricsSources = {};
   int _lyricsGeneration = 0;
 
   MusicRecommendationStatus get status => _status;
@@ -137,11 +144,10 @@ class MusicRecommendationController extends ChangeNotifier {
   MusicLyricsState lyricsFor(MusicTrack? track) {
     final remote = track?.remote;
     if (remote == null) return const MusicLyricsState.idle();
-    final key = _lyricsKey(remote);
-    final cached = _lyrics[key];
-    if (cached != null) return cached;
     final offline = onlineCache?.cachedLyricsFor(remote);
     if (offline != null) return MusicLyricsState.ready(offline);
+    final cached = _lyrics[_lyricsKey(remote)];
+    if (cached != null) return cached;
     return const MusicLyricsState.idle();
   }
 
@@ -153,29 +159,26 @@ class MusicRecommendationController extends ChangeNotifier {
     _lyrics.clear();
   }
 
-  Future<void> _maybeLoadLyrics() async {
+  Future<void> _maybeLoadLyrics([MusicTrack? target]) async {
     if (_disposed) return;
-    final track = session.currentTrack;
+    final track = target ?? session.currentTrack;
     final remote = track?.remote;
     if (track == null || remote == null) return;
     if (!supportsLyricsFor(track)) return;
     final key = _lyricsKey(remote);
-    if (_lyrics.containsKey(key)) return;
     final cachedLyrics = onlineCache?.cachedLyricsFor(remote);
     if (cachedLyrics != null) {
-      _lyrics[key] = MusicLyricsState.ready(cachedLyrics);
-      notifyListeners();
+      final existing = _lyrics[key];
+      if (existing?.status != MusicLyricsStatus.ready ||
+          !identical(existing?.lyrics, cachedLyrics)) {
+        _lyrics[key] = MusicLyricsState.ready(cachedLyrics);
+        notifyListeners();
+      }
       return;
     }
+    if (_lyrics.containsKey(key)) return;
     final generation = _lyricsGeneration;
-    var source = _activeSource;
-    if (source == null) {
-      final descriptor = MusicFeedRegistry.descriptor(remote.sourceId);
-      source = _createSource(descriptor, settings.settings);
-      _activeSource = source;
-    } else if (source.info.id != remote.sourceId) {
-      return;
-    }
+    final source = _lyricsSourceFor(remote.sourceId);
     if (source is! MusicFeedLyricsSource) {
       _lyrics[key] = const MusicLyricsState.empty();
       notifyListeners();
@@ -201,6 +204,17 @@ class MusicRecommendationController extends ChangeNotifier {
     }
   }
 
+  MusicFeedSource _lyricsSourceFor(String sourceId) {
+    final active = _activeSource;
+    if (active != null && active.info.id == sourceId) return active;
+    final existing = _lyricsSources[sourceId];
+    if (existing != null) return existing;
+    final descriptor = MusicFeedRegistry.descriptor(sourceId);
+    final created = _createSource(descriptor, settings.settings);
+    _lyricsSources[sourceId] = created;
+    return created;
+  }
+
   /// 重新加载当前曲目的歌词（例如网络失败后点按重试）。
   Future<void> retryLyrics(MusicTrack track) async {
     if (_disposed) return;
@@ -208,7 +222,7 @@ class MusicRecommendationController extends ChangeNotifier {
     if (remote == null || !supportsLyricsFor(track)) return;
     _lyrics.remove(_lyricsKey(remote));
     notifyListeners();
-    await _maybeLoadLyrics();
+    await _maybeLoadLyrics(track);
   }
 
   void _onPlatformLoginChanged() {
@@ -233,6 +247,16 @@ class MusicRecommendationController extends ChangeNotifier {
     if (_disposed) return;
     _maybePrefetch();
     unawaited(_maybeLoadLyrics());
+  }
+
+  void _onNormalSessionChanged() {
+    if (_disposed) return;
+    unawaited(_maybeLoadLyrics(normalSession?.currentTrack));
+  }
+
+  void _onOnlineCacheChanged() {
+    if (_disposed) return;
+    notifyListeners();
   }
 
   MusicFeedSource _createSource(
@@ -727,14 +751,12 @@ class MusicRecommendationController extends ChangeNotifier {
   ) async {
     final descriptor = MusicFeedRegistry.descriptor(sourceId);
     if (!descriptor.supportsLyrics) return null;
-    final source = _createSource(descriptor, settings.settings);
+    final source = _lyricsSourceFor(sourceId);
     try {
       if (source is! MusicFeedLyricsSource) return null;
       return await (source as MusicFeedLyricsSource).fetchLyrics(trackId);
     } catch (_) {
       return null;
-    } finally {
-      unawaited(source.close());
     }
   }
 
@@ -746,7 +768,9 @@ class MusicRecommendationController extends ChangeNotifier {
     _preparingGeneration = null;
     settings.removeListener(_onSettingsChanged);
     platformLogin?.removeListener(_onPlatformLoginChanged);
+    onlineCache?.removeListener(_onOnlineCacheChanged);
     session.removeListener(_onSessionChanged);
+    normalSession?.removeListener(_onNormalSessionChanged);
     if (session.refreshRemoteTrack == refreshTrack) {
       session.refreshRemoteTrack = null;
     }
@@ -754,9 +778,39 @@ class MusicRecommendationController extends ChangeNotifier {
     _activeSource = null;
     final librarySource = _libraryPlaybackSource;
     _libraryPlaybackSource = null;
+    final lyricsSources = _lyricsSources.values.toList();
+    _lyricsSources.clear();
     _clearLyrics();
     if (source != null) unawaited(source.close());
     if (librarySource != null) unawaited(librarySource.close());
+    for (final lyricsSource in lyricsSources) {
+      if (!identical(lyricsSource, source) &&
+          !identical(lyricsSource, librarySource)) {
+        unawaited(lyricsSource.close());
+      }
+    }
     super.dispose();
   }
+}
+
+/// 把在线推荐 / 歌词控制器提供给全屏播放页与全局浮层。
+///
+/// 控制器由 AppShell 创建，通过 [ValueNotifier] 注册到 MaterialApp 上层，
+/// 保证 Navigator 推入的全屏播放页与根级迷你播放条都能读取到同一个实例。
+class MusicRecommendationScope
+    extends InheritedNotifier<ValueNotifier<MusicRecommendationController?>> {
+  const MusicRecommendationScope({
+    super.key,
+    required ValueNotifier<MusicRecommendationController?> controller,
+    required super.child,
+  }) : super(notifier: controller);
+
+  static MusicRecommendationController? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<MusicRecommendationScope>()
+      ?.notifier
+      ?.value;
+
+  static MusicRecommendationController of(BuildContext context) =>
+      maybeOf(context) ??
+      (throw FlutterError('MusicRecommendationScope not found in context'));
 }

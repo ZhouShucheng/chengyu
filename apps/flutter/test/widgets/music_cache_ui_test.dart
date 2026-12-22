@@ -17,9 +17,11 @@ import 'package:chengyu_app/features/music/session/music_database.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
 import 'package:chengyu_app/features/music/session/music_online_cache_controller.dart';
+import 'package:chengyu_app/features/music/session/music_player_mode.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_recent_controller.dart';
 import 'package:chengyu_app/features/music/session/music_recent_store.dart';
+import 'package:chengyu_app/features/music/session/music_recommendation_controller.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
@@ -315,6 +317,114 @@ void main() {
     await _frames(tester);
     expect(env.controller.entries, isEmpty);
     expect(find.text('还没有缓存歌曲。'), findsOneWidget);
+  });
+
+  testWidgets('仿汽水模式从在线缓存页播放：全屏播放页显示缓存歌词并可离线打开歌词面板', (tester) async {
+    final env = (await tester.runAsync(_createEnv))!;
+    addTearDown(() async {
+      await tester.runAsync(env.dispose);
+    });
+    env.controller.lyricsFetcher = (sourceId, trackId) async =>
+        const MusicFeedLyrics(
+          lines: [
+            MusicFeedLyricLine(start: Duration(seconds: 1), text: '缓存第一句'),
+            MusicFeedLyricLine(start: Duration(seconds: 3), text: '缓存第二句'),
+          ],
+        );
+    final track = _remoteTrack('2001', title: '缓存歌曲');
+    await tester.runAsync(() async {
+      env.controller.startCaching(track);
+      await _waitFor(
+        () =>
+            env.controller.entries.isNotEmpty &&
+            env.controller.entries.single.lyricsFile != null &&
+            !env.controller.caching,
+      );
+    });
+    env.transport.requests.clear();
+    final entry = env.controller.entries.single;
+    final root = (await tester.runAsync(
+      () => env.storage.rootPath(defaultMusicCacheFolder),
+    ))!;
+
+    final feedSession = MusicPlaybackSession(
+      engine: FakeMusicPlaybackEngine(),
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+      onlineCache: env.controller,
+      snapshotEnabled: false,
+    );
+    addTearDown(feedSession.dispose);
+    final recommendations = MusicRecommendationController(
+      session: feedSession,
+      normalSession: env.session,
+      settings: env.settings,
+      onlineCache: env.controller,
+      sourceFactory: fakeSourceFactory(env.transport),
+    );
+    addTearDown(recommendations.dispose);
+    final mode = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(MusicPlayerMode.soda),
+      initial: MusicPlayerMode.soda,
+    );
+    addTearDown(mode.dispose);
+    final slot = ValueNotifier<MusicRecommendationController?>(recommendations);
+    addTearDown(slot.dispose);
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MusicPlayerModeScope(
+              controller: mode,
+              child: MusicRecommendationScope(
+                controller: slot,
+                child: MaterialApp(
+                  debugShowCheckedModeBanner: false,
+                  home: OnlineCachePage(
+                    session: env.session,
+                    cache: env.controller,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _frames(tester);
+
+    await tester.tap(find.byKey(const ValueKey('online-cache-row-0')));
+    await _frames(tester);
+    expect(find.byKey(const ValueKey('soda-title')), findsOneWidget);
+    expect(find.text('缓存第一句'), findsOneWidget);
+    expect(find.text('缓存第二句'), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-lyric-open')), findsOneWidget);
+    expect(env.engine.opened.containsKey('$root/${entry.audioFile}'), isTrue);
+    expect(env.engine.remoteOpened, isEmpty);
+    expect(env.transport.requests, isEmpty);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('soda-lyric-open')));
+    await _frames(tester);
+    expect(find.byKey(const ValueKey('soda-lyrics-overlay')), findsOneWidget);
+    expect(find.text('歌词'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('soda-lyrics-overlay')),
+        matching: find.text('缓存第一句'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('音乐设置页：数量校验、保存、手动缓存目录、选择文件夹与恢复默认', (tester) async {

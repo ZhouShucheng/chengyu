@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/ui.dart';
 import '../session/music_player_mode.dart';
+import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
 import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
@@ -25,6 +26,7 @@ class MusicPlayerPage extends StatefulWidget {
     this.sodaLibrary,
     this.qqLibrary,
     this.neteaseLibrary,
+    this.recommendations,
   });
 
   final MusicPlaybackSession session;
@@ -32,6 +34,7 @@ class MusicPlayerPage extends StatefulWidget {
   final SodaAccountLibraryController? sodaLibrary;
   final QqAccountLibraryController? qqLibrary;
   final NeteaseAccountLibraryController? neteaseLibrary;
+  final MusicRecommendationController? recommendations;
 
   @override
   State<MusicPlayerPage> createState() => _MusicPlayerPageState();
@@ -82,6 +85,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   Widget build(BuildContext context) {
     final scope = MusicPlayerModeScope.maybeOf(context);
     final modeController = widget.modeController ?? scope;
+    final recommendations =
+        widget.recommendations ?? MusicRecommendationScope.maybeOf(context);
     Widget buildStage(bool soda) {
       return MusicCoverTheme(
         session: widget.session,
@@ -97,6 +102,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                 sodaLibrary: widget.sodaLibrary,
                 qqLibrary: widget.qqLibrary,
                 neteaseLibrary: widget.neteaseLibrary,
+                recommendations: recommendations,
                 onCollapse: () => Navigator.of(context).maybePop(),
               ),
             );
