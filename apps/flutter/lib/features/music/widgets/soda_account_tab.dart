@@ -308,8 +308,9 @@ class _SodaAccountTabState extends State<SodaAccountTab> {
     final t = context.tokens;
     final liked = library.likedPlaylist;
     final own = library.editablePlaylists;
+    final system = library.systemPlaylists;
     final collected = library.collectedPlaylists;
-    if (liked == null && own.isEmpty && collected.isEmpty) {
+    if (liked == null && own.isEmpty && system.isEmpty && collected.isEmpty) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: t.metrics.xl),
         child: PixelEmptyState(
@@ -338,6 +339,22 @@ class _SodaAccountTabState extends State<SodaAccountTab> {
             _SodaPlaylistRow(
               key: ValueKey('soda-playlist-${playlist.id}'),
               playlist: playlist,
+              onTap: () => _openPlaylist(playlist),
+            ),
+            SizedBox(height: t.metrics.xs),
+          ],
+        ] else ...[
+          Text('还没有自建歌单，可在汽水音乐 App 中创建后刷新。', style: t.type.caption),
+          SizedBox(height: t.metrics.sm),
+        ],
+        if (system.isNotEmpty) ...[
+          Text('系统歌单', style: t.type.label),
+          SizedBox(height: t.metrics.xs),
+          for (final playlist in system) ...[
+            _SodaPlaylistRow(
+              key: ValueKey('soda-system-playlist-${playlist.id}'),
+              playlist: playlist,
+              subtitle: '${playlist.trackCount} 首 · 只读',
               onTap: () => _openPlaylist(playlist),
             ),
             SizedBox(height: t.metrics.xs),

@@ -7,7 +7,12 @@ import 'soda_car_credential.dart';
 import 'soda_car_protocol.dart';
 import 'soda_models.dart';
 
-/// 汽水车机账号歌单：包含系统「我喜欢的音乐」（`isLiked`）与收藏歌单。
+/// 汽水车机账号歌单：包含系统「我喜欢的音乐」（`isLiked`）、系统歌单
+/// （如「抖音收藏的音乐」）、用户自建歌单与收藏歌单。
+///
+/// 车机协议中只有 `base_info.type == 0` 的用户自建歌单可以通过
+/// `/playlist/append/` 与 `/playlist/delete/` 修改；`type == 1` 的喜欢歌单
+/// 走收藏接口，其余系统歌单只读。
 class SodaAccountPlaylist {
   const SodaAccountPlaylist({
     required this.id,
@@ -18,6 +23,7 @@ class SodaAccountPlaylist {
     this.trackCount = 0,
     this.isOwned = true,
     this.isLiked = false,
+    this.type,
     this.description = '',
   });
 
@@ -29,9 +35,14 @@ class SodaAccountPlaylist {
   final int trackCount;
   final bool isOwned;
   final bool isLiked;
+  final int? type;
   final String description;
 
-  bool get isReadOnly => !isOwned || isLiked;
+  bool get isEditable => isOwned && !isLiked && type == 0;
+
+  bool get isSystem => isOwned && !isLiked && !isEditable;
+
+  bool get isReadOnly => !isEditable;
 
   SodaAccountPlaylist copyWith({
     String? title,
@@ -47,6 +58,7 @@ class SodaAccountPlaylist {
     trackCount: trackCount ?? this.trackCount,
     isOwned: isOwned,
     isLiked: isLiked,
+    type: type,
     description: description ?? this.description,
   );
 }
@@ -240,22 +252,6 @@ class SodaCarAccountApi {
         {'id': trackId, 'type': 'track'},
       ],
     }, allowEmptyData: true);
-  }
-
-  Future<SodaAccountPlaylist> createPlaylist(String name) async {
-    final data = await _post('/playlist/create/', {'name': name});
-    final raw = _map(data['playlist']) ?? _map(data['playlist_info']) ?? data;
-    final parsed = _parsePlaylist(raw, owned: true, fallbackTitle: name);
-    if (parsed != null) return parsed;
-    final id = _idString(raw['playlist_id']) ?? _idString(raw['id']);
-    if (id == null) {
-      throw const MusicFeedException('BAD_RESPONSE', '新建歌单返回数据格式不正确');
-    }
-    return SodaAccountPlaylist(
-      id: id,
-      title: _string(raw['title']) ?? _string(raw['name']) ?? name,
-      isOwned: true,
-    );
   }
 
   Future<Map<String, dynamic>> _post(
@@ -556,6 +552,7 @@ SodaAccountPlaylist? _parsePlaylist(
     trackCount: trackCount < 0 ? 0 : trackCount,
     isOwned: owned,
     isLiked: isLiked,
+    type: type,
     description: _string(base['desc']) ?? _string(pl['desc']) ?? '',
   );
 }

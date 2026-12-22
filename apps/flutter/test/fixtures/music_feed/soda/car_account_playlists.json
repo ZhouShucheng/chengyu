@@ -42,6 +42,21 @@
             }
           }
         }
+      },
+      {
+        "playlist": {
+          "base_info": {
+            "id": "pl-system",
+            "title": "抖音收藏的音乐",
+            "type": 2,
+            "track_count": 1,
+            "owner_id": "u1"
+          },
+          "owner_info": {
+            "id": "u1",
+            "nickname": "测试用户"
+          }
+        }
       }
     ]
   }

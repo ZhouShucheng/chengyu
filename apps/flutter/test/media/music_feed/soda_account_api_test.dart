@@ -44,14 +44,22 @@ void main() {
       now: () => testSodaAccountNow,
     );
     final first = await api.fetchMyPlaylists();
-    expect(first.items.map((playlist) => playlist.id), ['liked-1', 'pl-1']);
+    expect(first.items.map((playlist) => playlist.id), [
+      'liked-1',
+      'pl-1',
+      'pl-system',
+    ]);
     expect(first.items.first.isLiked, isTrue);
     expect(first.items.first.isOwned, isTrue);
     expect(first.items.first.title, '我喜欢的音乐');
-    expect(first.items.last.title, '通勤歌单');
-    expect(first.items.last.trackCount, 2);
+    expect(first.items[1].title, '通勤歌单');
+    expect(first.items[1].trackCount, 2);
+    expect(first.items[1].isEditable, isTrue);
+    expect(first.items[2].title, '抖音收藏的音乐');
+    expect(first.items[2].isEditable, isFalse);
+    expect(first.items[2].isSystem, isTrue);
     expect(
-      first.items.last.coverUrl,
+      first.items[1].coverUrl,
       'https://p3-luna.douyinpic.com/img/tos-cn-v-1/pl.jpg~tplv-test-image.image',
     );
     expect(first.hasMore, isTrue);
@@ -258,14 +266,10 @@ void main() {
     expect(detailCalls, 2);
   });
 
-  test('收藏、取消收藏、加入歌单、移出歌单与新建歌单请求结构正确', () async {
+  test('收藏、取消收藏、加入歌单与移出歌单请求结构正确', () async {
     final requests = <MusicFeedHttpRequest>[];
     final transport = FakeMusicFeedTransport((request) {
       requests.add(request);
-      final path = Uri.parse(request.url).path;
-      if (path.endsWith('/playlist/create/')) {
-        return _json(jsonDecode(loadSodaFixture('car_account_create.json')));
-      }
       // 写操作成功时平台可能不返回 data。
       return _json({'err_no': 0});
     });
@@ -278,12 +282,8 @@ void main() {
     await api.uncollectTrack('1001');
     await api.addTrackToPlaylist('pl-1', '1001');
     await api.removeTrackFromPlaylist('pl-1', '1001');
-    final created = await api.createPlaylist('新歌单');
 
-    expect(created.id, 'pl-new');
-    expect(created.title, '新歌单');
-    expect(created.isOwned, isTrue);
-    expect(requests, hasLength(5));
+    expect(requests, hasLength(4));
     Map<String, dynamic> bodyAt(int index) =>
         jsonDecode(requests[index].body!) as Map<String, dynamic>;
     expect(
@@ -315,11 +315,6 @@ void main() {
       '/api/luna/v1/platform/playlist/delete/',
     );
     expect(bodyAt(3)['playlist_id'], 'pl-1');
-    expect(
-      Uri.parse(requests[4].url).path,
-      '/api/luna/v1/platform/playlist/create/',
-    );
-    expect(bodyAt(4)['name'], '新歌单');
   });
 
   test('登录失效与不支持的平台错误映射为明确错误码', () async {
@@ -348,7 +343,7 @@ void main() {
       now: () => testSodaAccountNow,
     );
     await expectLater(
-      unsupportedApi.createPlaylist('测试'),
+      unsupportedApi.addTrackToPlaylist('pl-1', '1001'),
       throwsA(
         isA<MusicFeedException>().having(
           (error) => error.code,

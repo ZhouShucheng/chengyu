@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../capabilities/music_feed/music_feed_types.dart';
-import '../../../capabilities/music_feed/sources/soda/soda_car_account.dart';
 import '../../../ui/ui.dart';
 import '../../platform_login/qr_login_dialog.dart';
 import '../session/soda_account_library_controller.dart';
@@ -37,7 +36,8 @@ Future<bool> ensureSodaAccountLogin(
   return ok;
 }
 
-/// 把汽水推荐曲目加入官方歌单；支持选择自建歌单或新建歌单后加入。
+/// 把汽水推荐曲目加入官方歌单；只列出可写目标（「我喜欢的音乐」与
+/// `type == 0` 的自建歌单）。系统歌单只读，车机协议也不支持新建歌单。
 Future<void> showSodaAddToPlaylistSheet(
   BuildContext context,
   SodaAccountLibraryController library,
@@ -57,56 +57,36 @@ Future<void> showSodaAddToPlaylistSheet(
     return;
   }
   final t = context.tokens;
-  final playlists = library.editablePlaylists;
+  final actions = <PixelSheetAction<String>>[];
+  final liked = library.likedPlaylist;
+  if (liked != null) {
+    actions.add(
+      PixelSheetAction(
+        icon: t.icons.favorite,
+        label: '${liked.title}（${liked.trackCount}）',
+        value: liked.id,
+      ),
+    );
+  }
+  for (final playlist in library.editablePlaylists) {
+    actions.add(
+      PixelSheetAction(
+        icon: t.icons.playlist,
+        label: '${playlist.title}（${playlist.trackCount}）',
+        value: playlist.id,
+      ),
+    );
+  }
+  if (actions.isEmpty) {
+    showPixelToast(context, '暂无可添加的歌单，请先在汽水音乐 App 中创建歌单');
+    return;
+  }
   final picked = await showPixelActionSheet<String>(
     context: context,
     title: '加入歌单',
-    actions: [
-      for (final playlist in playlists)
-        PixelSheetAction(
-          icon: t.icons.playlist,
-          label: '${playlist.title}（${playlist.trackCount}）',
-          value: playlist.id,
-        ),
-      PixelSheetAction(icon: t.icons.add, label: '新建歌单', value: '__new__'),
-    ],
+    actions: actions,
   );
   if (!context.mounted || picked == null) return;
-  if (picked == '__new__') {
-    final name = await showPixelTextInputDialog(
-      context: context,
-      title: '新建歌单',
-      hint: '歌单名称',
-      confirmLabel: '创建',
-      validator: (value) => value.trim().isEmpty ? '请输入歌单名称' : null,
-    );
-    if (!context.mounted || name == null) return;
-    SodaAccountPlaylist created;
-    try {
-      created = await library.createPlaylist(name);
-    } on MusicFeedException catch (failure) {
-      if (context.mounted) showPixelToast(context, failure.message);
-      return;
-    } catch (_) {
-      if (context.mounted) showPixelToast(context, '新建歌单失败，请稍后重试');
-      return;
-    }
-    try {
-      await library.addToPlaylist(created, track);
-      if (context.mounted) {
-        showPixelToast(context, '已加入歌单：${created.title}');
-      }
-    } on MusicFeedException catch (failure) {
-      if (context.mounted) {
-        showPixelToast(context, '已创建歌单：${created.title}，${failure.message}');
-      }
-    } catch (_) {
-      if (context.mounted) {
-        showPixelToast(context, '已创建歌单：${created.title}，加入歌曲失败');
-      }
-    }
-    return;
-  }
   final playlist = library.playlistById(picked);
   if (playlist == null) return;
   try {

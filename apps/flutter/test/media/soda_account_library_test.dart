@@ -69,9 +69,6 @@ FakeMusicFeedTransport _accountTransport({
       ),
     );
   }
-  if (path.endsWith('/playlist/create/')) {
-    return _json(jsonDecode(loadSodaFixture('car_account_create.json')));
-  }
   return _json({'err_no': 0});
 });
 
@@ -110,6 +107,7 @@ void main() {
     expect(library.playlists.map((playlist) => playlist.id), [
       'liked-1',
       'pl-1',
+      'pl-system',
       'pl-2',
     ]);
     expect(library.likedPlaylist?.id, 'liked-1');
@@ -117,6 +115,10 @@ void main() {
       'pl-1',
       'pl-2',
     ]);
+    expect(library.systemPlaylists.map((playlist) => playlist.id), [
+      'pl-system',
+    ]);
+    expect(library.playlistById('pl-system')?.isReadOnly, isTrue);
     expect(library.collectedPlaylists.single.id, 'pl-col');
     expect(library.favorites, isEmpty);
 
@@ -178,7 +180,7 @@ void main() {
     expect(library.isFavorite(track), isFalse);
   });
 
-  test('新建歌单、加入歌单、移出自建歌单并更新数量与缓存', () async {
+  test('加入歌单、移出自建歌单并更新数量与缓存', () async {
     final login = await loggedInSodaLoginController();
     addTearDown(login.dispose);
     final requests = <String>[];
@@ -192,14 +194,6 @@ void main() {
     );
     addTearDown(library.dispose);
     await library.ensureLoaded();
-
-    final created = await library.createPlaylist('新歌单');
-    expect(created.id, 'pl-new');
-    expect(library.playlistById('pl-new')?.title, '新歌单');
-    expect(
-      requests.any((request) => request.contains('/playlist/create/')),
-      isTrue,
-    );
 
     final own = library.playlistById('pl-1')!;
     await library.ensurePlaylistTracks(own);
@@ -224,6 +218,95 @@ void main() {
       requests.any((request) => request.contains('/playlist/delete/')),
       isTrue,
     );
+  });
+
+  test('系统歌单只读：不可加入或移除歌曲，也不会发写请求', () async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    final requests = <String>[];
+    final transport = _accountTransport(
+      onRequest: (path, body) => requests.add('$path:${jsonEncode(body)}'),
+    );
+    final library = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(library.dispose);
+    await library.ensureLoaded();
+    final system = library.playlistById('pl-system')!;
+    expect(system.isSystem, isTrue);
+    expect(library.editablePlaylists, isNot(contains(system)));
+    final track = _sodaTrack('1001');
+
+    await expectLater(
+      library.addToPlaylist(system, track),
+      throwsA(
+        isA<MusicFeedException>().having(
+          (error) => error.code,
+          'code',
+          'UNSUPPORTED',
+        ),
+      ),
+    );
+    await expectLater(
+      library.removeFromPlaylist(system, track),
+      throwsA(
+        isA<MusicFeedException>().having(
+          (error) => error.code,
+          'code',
+          'UNSUPPORTED',
+        ),
+      ),
+    );
+    expect(
+      requests.where(
+        (request) =>
+            request.contains('/playlist/append/') ||
+            request.contains('/playlist/delete/'),
+      ),
+      isEmpty,
+    );
+  });
+
+  test('写操作登录失效时不自动换票重放', () async {
+    final loginRequests = <String>[];
+    final loginTransport = FakeMusicFeedTransport((request) {
+      loginRequests.add(request.url);
+      return _json({'err_no': 0, 'data': {}});
+    });
+    final login = await loggedInSodaLoginController(transport: loginTransport);
+    addTearDown(login.dispose);
+    var collectCalls = 0;
+    final transport = _accountTransport(
+      respond: (path, body) {
+        if (path.endsWith('/media/collect/')) {
+          collectCalls += 1;
+          return _json({'err_no': 28001003, 'err_msg': 'access_token无效'});
+        }
+        return null;
+      },
+    );
+    final library = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(library.dispose);
+
+    await expectLater(
+      library.toggleFavorite(_sodaTrack('1001')),
+      throwsA(
+        isA<MusicFeedException>().having(
+          (error) => error.code,
+          'code',
+          'AUTH_EXPIRED',
+        ),
+      ),
+    );
+    expect(collectCalls, 1);
+    expect(loginRequests, isEmpty);
+    expect(library.isFavorite(_sodaTrack('1001')), isFalse);
   });
 
   test('收藏接口无 data 时仍成功，未加载收藏列表也能看到新收藏歌曲', () async {

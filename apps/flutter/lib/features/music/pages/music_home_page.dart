@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../capabilities/music_feed/music_feed_types.dart';
 import '../../../capabilities/playback/playback.dart';
 import '../../../capabilities/player_system/player_system.dart';
 import '../../../ui/ui.dart';
@@ -21,7 +20,6 @@ import '../session/music_sources.dart';
 import '../session/music_taste_store.dart';
 import '../session/music_track.dart';
 import '../widgets/music_track_tile.dart';
-import '../widgets/soda_account_dialogs.dart';
 import '../widgets/soda_account_tab.dart';
 import 'recent_music_page.dart';
 
@@ -161,35 +159,6 @@ class _MusicHomePageState extends State<MusicHomePage> {
     if (!mounted) return;
     setState(() => _tab = 0);
     showPixelToast(context, '已创建歌单：${playlist.name}');
-  }
-
-  Future<void> _createSodaPlaylist(
-    SodaAccountLibraryController? library,
-  ) async {
-    if (library == null) {
-      _placeholder();
-      return;
-    }
-    final loggedIn = await ensureSodaAccountLogin(context, library);
-    if (!mounted || !loggedIn) return;
-    final name = await showPixelTextInputDialog(
-      context: context,
-      title: '新建歌单',
-      hint: '歌单名称',
-      confirmLabel: '创建',
-      validator: (value) => value.trim().isEmpty ? '请输入歌单名称' : null,
-    );
-    if (!mounted || name == null) return;
-    try {
-      final playlist = await library.createPlaylist(name);
-      if (!mounted) return;
-      setState(() => _tab = 2);
-      showPixelToast(context, '已创建歌单：${playlist.title}');
-    } on MusicFeedException catch (failure) {
-      if (mounted) showPixelToast(context, failure.message);
-    } catch (_) {
-      if (mounted) showPixelToast(context, '新建歌单失败，请稍后重试');
-    }
   }
 
   Future<void> _showFavoriteActions(
@@ -334,18 +303,16 @@ class _MusicHomePageState extends State<MusicHomePage> {
                     ),
                   ),
                 ),
-                SizedBox(width: t.metrics.xs),
-                PixelIconButton(
-                  key: const ValueKey('music-home-add'),
-                  icon: t.icons.add,
-                  label: '新建歌单',
-                  flat: true,
-                  onTap: () => unawaited(
-                    _tab == 2
-                        ? _createSodaPlaylist(sodaLibrary)
-                        : _createPlaylist(),
+                if (_tab != 2) ...[
+                  SizedBox(width: t.metrics.xs),
+                  PixelIconButton(
+                    key: const ValueKey('music-home-add'),
+                    icon: t.icons.add,
+                    label: '新建歌单',
+                    flat: true,
+                    onTap: () => unawaited(_createPlaylist()),
                   ),
-                ),
+                ],
                 SizedBox(width: t.metrics.xs),
                 PixelIconButton(
                   key: const ValueKey('music-home-menu'),

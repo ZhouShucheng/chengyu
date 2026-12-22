@@ -70,9 +70,6 @@ FakeMusicFeedTransport _accountTransport({
       jsonDecode(loadSodaFixture('car_account_playlist_detail.json')),
     );
   }
-  if (path.endsWith('/playlist/create/')) {
-    return _json(jsonDecode(loadSodaFixture('car_account_create.json')));
-  }
   return _json({'err_no': 0});
 });
 
@@ -198,6 +195,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('music-tab-soda')));
     await _frames(tester);
+    expect(find.byKey(const ValueKey('music-home-add')), findsNothing);
     expect(find.byKey(const ValueKey('soda-account-login')), findsOneWidget);
     expect(find.text('登录汽水音乐·车机版后查看收藏和歌单。'), findsOneWidget);
     expect(
@@ -320,6 +318,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('music-tab-soda')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('music-home-add')), findsNothing);
     expect(find.byKey(const ValueKey('soda-favorite-2001')), findsOneWidget);
     expect(find.text('喜欢一'), findsOneWidget);
     expect(find.text('喜欢二'), findsOneWidget);
@@ -331,6 +330,13 @@ void main() {
     expect(find.byKey(const ValueKey('soda-playlist-pl-1')), findsOneWidget);
     expect(find.text('通勤歌单'), findsOneWidget);
     expect(find.byKey(const ValueKey('soda-playlist-pl-2')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('soda-system-playlist-pl-system')),
+      findsOneWidget,
+    );
+    expect(find.text('系统歌单'), findsOneWidget);
+    expect(find.text('抖音收藏的音乐'), findsOneWidget);
+    expect(find.text('1 首 · 只读'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('soda-collected-playlist-pl-col')),
       findsOneWidget,
@@ -548,7 +554,7 @@ void main() {
     );
   });
 
-  testWidgets('仿汽水更多面板加歌单可选择官方歌单或新建歌单后加入', (tester) async {
+  testWidgets('仿汽水更多面板加歌单只列出可写目标，不提供新建歌单', (tester) async {
     final login = await loggedInSodaLoginController();
     addTearDown(login.dispose);
     final requests = <String>[];
@@ -597,8 +603,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('soda-more-add')));
     await tester.pumpAndSettle();
+    expect(find.text('我喜欢的音乐（2）'), findsOneWidget);
     expect(find.text('通勤歌单（2）'), findsOneWidget);
-    expect(find.text('新建歌单'), findsOneWidget);
+    expect(find.text('新建歌单'), findsNothing);
+    expect(find.textContaining('抖音收藏的音乐'), findsNothing);
     await tester.tap(find.text('通勤歌单（2）'));
     await tester.pumpAndSettle();
     expect(
@@ -610,26 +618,22 @@ void main() {
       isTrue,
     );
     expect(find.text('已加入歌单：通勤歌单'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
 
-    // 再次打开并新建歌单加入。
+    // 可加入「我喜欢的音乐」，走官方收藏接口。
     await tester.tap(find.byKey(const ValueKey('soda-more-add')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('新建歌单'));
+    await tester.tap(find.text('我喜欢的音乐（2）'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '新歌单');
-    await tester.tap(find.text('创建'));
-    await tester.pumpAndSettle();
-    expect(
-      requests.any((request) => request.contains('/playlist/create/')),
-      isTrue,
-    );
     expect(
       requests.any(
         (request) =>
-            request.contains('/playlist/append/') &&
-            request.contains('"playlist_id":"pl-new"'),
+            request.contains('/media/collect/') &&
+            request.contains('"id":"1001"'),
       ),
       isTrue,
     );
+    expect(find.text('已加入歌单：我喜欢的音乐'), findsOneWidget);
   });
 }

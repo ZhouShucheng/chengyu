@@ -109,9 +109,16 @@ class SodaAccountLibraryController extends ChangeNotifier {
     return null;
   }
 
+  /// 用户自建歌单（`base_info.type == 0`），可加入 / 移除歌曲。
   List<SodaAccountPlaylist> get editablePlaylists => [
     for (final playlist in _playlists)
-      if (playlist.isOwned && !playlist.isLiked) playlist,
+      if (playlist.isEditable) playlist,
+  ];
+
+  /// 系统歌单（如「抖音收藏的音乐」），只读，不能加入或移除歌曲。
+  List<SodaAccountPlaylist> get systemPlaylists => [
+    for (final playlist in _playlists)
+      if (playlist.isSystem) playlist,
   ];
 
   SodaAccountPlaylist? playlistById(String id) {
@@ -604,6 +611,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
     try {
       await _withAccount(
         (api) => next ? api.collectTrack(id) : api.uncollectTrack(id),
+        retryOnAuthExpired: false,
       );
       if (_disposed) return next;
       final updated = track.copyWith(remote: remote.copyWith(collected: next));
@@ -645,28 +653,6 @@ class SodaAccountLibraryController extends ChangeNotifier {
     }
   }
 
-  Future<SodaAccountPlaylist> createPlaylist(String name) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) {
-      throw const MusicFeedException('INVALID', '请输入歌单名称');
-    }
-    if (!isLoggedIn) {
-      throw const MusicFeedException('AUTH_EXPIRED', '请先登录汽水音乐·车机版');
-    }
-    final created = await _withAccount((api) => api.createPlaylist(trimmed));
-    if (_disposed) return created;
-    final next = List<SodaAccountPlaylist>.of(_playlists);
-    final likedIndex = next.indexWhere((playlist) => playlist.isLiked);
-    if (likedIndex >= 0) {
-      next.insert(likedIndex + 1, created);
-    } else {
-      next.insert(0, created);
-    }
-    _playlists = List.unmodifiable(next);
-    notifyListeners();
-    return created;
-  }
-
   Future<bool> addToPlaylist(
     SodaAccountPlaylist playlist,
     MusicTrack track,
@@ -686,12 +672,16 @@ class SodaAccountLibraryController extends ChangeNotifier {
     if (!playlist.isOwned) {
       throw const MusicFeedException('UNSUPPORTED', '收藏的歌单只能查看，不能添加歌曲');
     }
+    if (!playlist.isEditable) {
+      throw const MusicFeedException('UNSUPPORTED', '系统歌单只能查看，不能添加歌曲');
+    }
     if (_playlistPending.contains(playlist.id)) return false;
     _playlistPending.add(playlist.id);
     notifyListeners();
     try {
       await _withAccount(
         (api) => api.addTrackToPlaylist(playlist.id, remote.id),
+        retryOnAuthExpired: false,
       );
       if (_disposed) return true;
       _adjustPlaylistCount(playlist.id, 1);
@@ -724,7 +714,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
     if (!isLoggedIn) {
       throw const MusicFeedException('AUTH_EXPIRED', '请先登录汽水音乐·车机版');
     }
-    if (!playlist.isOwned || playlist.isLiked) {
+    if (!playlist.isEditable) {
       throw const MusicFeedException('UNSUPPORTED', '只能管理自建歌单');
     }
     if (_playlistPending.contains(playlist.id)) return;
@@ -733,6 +723,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
     try {
       await _withAccount(
         (api) => api.removeTrackFromPlaylist(playlist.id, remote.id),
+        retryOnAuthExpired: false,
       );
       if (_disposed) return;
       _adjustPlaylistCount(playlist.id, -1);
@@ -829,8 +820,9 @@ class SodaAccountLibraryController extends ChangeNotifier {
       );
 
   Future<T> _withAccount<T>(
-    Future<T> Function(SodaCarAccountApi api) action,
-  ) async {
+    Future<T> Function(SodaCarAccountApi api) action, {
+    bool retryOnAuthExpired = true,
+  }) async {
     if (!isLoggedIn) {
       throw const MusicFeedException('AUTH_EXPIRED', '请先登录汽水音乐·车机版');
     }
@@ -848,7 +840,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
     try {
       return await action(api);
     } on MusicFeedException catch (failure) {
-      if (failure.code != 'AUTH_EXPIRED') rethrow;
+      if (failure.code != 'AUTH_EXPIRED' || !retryOnAuthExpired) rethrow;
       PlatformLoginAccount refreshed;
       try {
         refreshed = await platformLogin.refreshProfile(

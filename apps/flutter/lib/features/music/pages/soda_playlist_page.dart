@@ -117,7 +117,7 @@ class _SodaPlaylistPageState extends State<SodaPlaylistPage> {
           value: 'unfavorite',
           danger: true,
         )
-      else if (playlist.isOwned)
+      else if (playlist.isEditable)
         PixelSheetAction(
           icon: t.icons.delete,
           label: '从歌单移除',

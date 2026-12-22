@@ -1369,3 +1369,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：`soda_account_api_test` 更新歌单曲目 / 喜欢歌单测试断言公开 `client_token` 请求头、查询参数、`common_params.user_id` 与实例内缓存，并新增「公开令牌过期 28001008 刷新重试」「重试仍失败映射 UPSTREAM 不误报登录失效」2 个测试；账号库与 widget 测试的假传输补上 `client/token/get/` 响应；`flutter test` 共 802 个全部通过、golden 55 张不变；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试文档与 AGENTS；版本升 `1.0.86+87`。
 
 **后果**：登录状态下收藏歌曲与歌单曲目通过公开 `client_token` 正常读取，不再误报「登录状态已失效」；公开令牌失效只影响当前读取并自动重试一次，不会清空或要求重新扫码登录账号。
+
+## ADR-0093 汽水账号库系统歌单只读与移除官方新建歌单入口
+
+**背景**：真机反馈「加入歌单和新建歌单不行」。排查发现两个问题：账号库只把 `base_info.type == 1` 的「我喜欢的音乐」标为只读，其余 `isOwned` 歌单都当成可编辑自建歌单，导致系统歌单「抖音收藏的音乐」（非 `type == 0`）被放进加歌单面板并尝试 `/playlist/append/`，被平台拒绝后兜底提示「汽水音乐暂时不可用」；同时车机开放平台没有新建歌单端点，旧实现调用的 `/playlist/create/` 不存在，PC 端创建需要额外应用签名，不在本项目可移植范围。
+
+**决定**：
+
+- **歌单可写判定**：`SodaAccountPlaylist` 保留 `type`，只有 `isOwned && !isLiked && type == 0` 的用户自建歌单可编辑；`type == 1` 为喜欢歌单（走收藏接口），其余 `isOwned` 歌单为只读系统歌单。控制器提供 `editablePlaylists` 与 `systemPlaylists`，`addToPlaylist` / `removeFromPlaylist` 对只读歌单直接抛出 `UNSUPPORTED`，不发写请求。
+- **移除新建歌单入口**：删除 `SodaCarAccountApi.createPlaylist` 与控制器 `createPlaylist`，音乐首页汽水 tab 不再显示 `+`，加歌单面板不再出现「新建歌单」；汽水 tab 在无自建歌单时提示在汽水音乐 App 创建后刷新。
+- **加歌单面板只列可写目标**：面板列出「我喜欢的音乐」（走已正常工作的收藏接口）与 `type == 0` 的自建歌单，不列出系统歌单与收藏歌单；没有可写目标时提示去汽水音乐 App 创建。
+- **系统歌单展示**：音乐首页汽水 tab 增加「系统歌单」分组并标注「只读」；歌单详情页只对可编辑自建歌单显示「从歌单移除」。
+- **写操作不自动重放**：`_withAccount` 增加 `retryOnAuthExpired`，收藏 / 加歌单 / 移出歌单等写操作遇到 `AUTH_EXPIRED` 直接提示，不自动换票重放；读取仍保留换票重试。
+- **测试与文档**：固定样本新增系统歌单 `pl-system`（`type: 2`）；`soda_account_api_test` 校验系统歌单只读并移除新建歌单用例；`soda_account_library_test` 新增系统歌单只读不发写请求、写操作登录失效不自动换票重放 2 个测试；`soda_account_test` 更新为系统歌单只读分组、汽水 tab 无 `+`、加歌单面板只列可写目标且无「新建歌单」；删除 `car_account_create.json`；`flutter test` 共 804 个全部通过、golden 55 张不变；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划文档与 AGENTS；版本升 `1.0.87+88`。
+
+**后果**：加歌单面板不再把只读系统歌单伪装成可写目标，系统歌单与收藏歌单只读；车机版不再提供无法工作的新建歌单入口，需要新歌单时在汽水音乐 App 创建后刷新；「我喜欢的音乐」和自建歌单可正常加入。`/playlist/append/` 对真实自建歌单的可用性仍需用户创建自建歌单后真机回归确认。
