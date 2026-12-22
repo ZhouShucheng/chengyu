@@ -1,9 +1,10 @@
 # 推荐音源
 
-仿汽水音乐「音乐」tab 的推荐流默认使用**本地**（本地音乐库 + 已下载音频合并去重），首次安装默认本地；顶部居中「推荐源」按钮可切换为内置 **汽水公开推荐**（无需部署服务器或配置）或 **自定义授权音源**（可选），切换后持久化并在下次打开软件时自动使用上次来源。汽水音乐默认匿名读取官方推荐流，可选扫码登录（车机 OAuth 凭据只存本机保险库）；播放解析仍走公开匿名接口，客户端不包含 Cookie、官方客户端签名器、VIP 整曲接口或音频解密逻辑。
+仿汽水音乐「音乐」tab 的推荐流默认使用**本地**（本地音乐库 + 已下载音频合并去重），首次安装默认本地；顶部居中「推荐源」按钮可切换为内置 **汽水公开推荐**、**QQ 音乐**（均无需部署服务器或配置）或 **自定义授权音源**（可选），切换后持久化并在下次打开软件时自动使用上次来源。汽水音乐默认匿名读取官方推荐流，可选扫码登录（车机 OAuth 凭据只存本机保险库）；播放解析仍走公开匿名接口，客户端不包含 Cookie、官方客户端签名器、VIP 整曲接口或音频解密逻辑。QQ 音乐匿名读取公开推荐池与歌词，播放与账号库需要可选 QQ 扫码登录；账号写接口使用纯 Dart 的 QQ 网页请求签名与 ag-1 请求加密，不涉及音频解密。
 
 - 本地推荐源实现：`lib/capabilities/music_feed/sources/local/`
 - 内置汽水源实现：`lib/capabilities/music_feed/sources/soda/`
+- 内置 QQ 音乐源实现：`lib/capabilities/music_feed/sources/qq/`
 - 自定义授权源实现：`lib/capabilities/music_feed/sources/custom/`
 - 共享网络 / 分页 / 校验：`lib/capabilities/music_feed/shared/` 与 `music_feed_http*.dart`
 - 音源注册表：`lib/capabilities/music_feed/music_feed_registry.dart`
@@ -39,7 +40,12 @@ lib/capabilities/music_feed/
       soda_lyrics.dart          # KRC / LRC 歌词解析
     custom/
       custom_contract_source.dart
-    qq/                           # 以后新增
+    qq/
+      qq_source.dart              # 公开推荐池 / 登录后 vkey 播放 / LRC 歌词
+      qq_account.dart             # QQ 账号库读取与收藏 / 歌单写接口
+      qq_protocol.dart            # musicu / musics 信封与错误映射
+      qq_crypto.dart              # zzc 请求签名 + ag-1 AES-128-GCM
+      qq_login_provider.dart      # 位于 capabilities/platform_login/providers/qq/
     netease/                      # 以后新增
 ```
 
@@ -98,10 +104,10 @@ lib/capabilities/music_feed/
 
 扫码登录与平台账号管理是公共能力，不绑定推荐源或音乐播放器：
 
-- 能力层：`lib/capabilities/platform_login/` 定义通用的 `PlatformLoginProvider`（二维码创建 / 状态轮询 / 资料读取 / 凭据格式校验）、`PlatformQrLogin` / `PlatformQrStatus` / `PlatformAccountProfile`、二维码图片 data URL 解码与 `PlatformLoginRegistry`；具体平台实现在 `providers/<id>/`，当前已接入 `providers/soda/`（汽水音乐 / 抖音开放平台车机 OAuth），含纯 Dart P-256 ECDSA / PKCS#10 CSR / ticket-guard 签名工具 `soda_car_crypto.dart`，不新增依赖；后续 QQ 音乐、网易云照此新增。
+- 能力层：`lib/capabilities/platform_login/` 定义通用的 `PlatformLoginProvider`（二维码创建 / 状态轮询 / 资料读取 / 凭据格式校验）、`PlatformQrLogin` / `PlatformQrStatus` / `PlatformAccountProfile`、二维码图片 data URL 解码与 `PlatformLoginRegistry`；具体平台实现在 `providers/<id>/`，当前已接入 `providers/soda/`（汽水音乐 / 抖音开放平台车机 OAuth，含纯 Dart P-256 ECDSA / PKCS#10 CSR / ticket-guard 签名工具 `soda_car_crypto.dart`）与 `providers/qq/`（QQ 音乐 / QQ 扫码 + OAuth code 换音乐登录态，不新增依赖）；后续网易云照此新增。
 - 通用界面与控制器：`lib/features/platform_login/` 提供 `PlatformLoginController`、通用扫码弹窗（`qr_login_dialog.dart`）、设置页「平台登录管理」子页（`platform_login_page.dart`）与解析平台 Cookie 卡片（`platform_cookie_panel.dart`）。平台登录提供方带 `PlatformLoginCategory`（`parse` / `music`），登录管理页按它分 Tab 展示。
-- 设置入口：设置 tab「平台登录管理」顶部提供「全部 / 解析 / 音乐」三个 Tab（默认「全部」）；「全部」显示全部登录账号与解析平台 Cookie，「解析」显示抖音 / 快手 / B 站平台 Cookie（以及后续解析类登录），「音乐」显示汽水音乐登录卡（以及后续音乐类登录）。账号卡显示昵称 / 账号 ID / 会员标记，可扫码登录、刷新资料、确认退出，已登录时「刷新资料」与「退出登录」固定同一行；Cookie 卡以密文输入保存 / 清除，已保存的值不回显，仍使用原保险库键与 `MediaSettingsStore` 读写，同步与备份不受影响。设置→解析页只保留默认画质、文件名模板与第三方解析兜底。
-- 源相关第二入口：仿汽水「推荐源」面板在汽水音乐选项下方显示「汽水音乐账号」状态行（未登录点击登录 / 已登录点击管理）；推荐源选项与登录账号名均为「汽水音乐」，账号行以「汽水音乐账号」区分；「在线推荐」设置页选中汽水音乐时显示「汽水音乐账号（可选）」区块（扫码登录 / 账号管理 / 退出登录）。仿汽水「更多」面板的 5 个圆形按钮保持不变；界面名称统一为「汽水音乐」，账号数据全平台通用同步，仅接口调用来自车机开放平台。
+- 设置入口：设置 tab「平台登录管理」顶部提供「全部 / 解析 / 音乐」三个 Tab（默认「全部」）；「全部」显示全部登录账号与解析平台 Cookie，「解析」显示抖音 / 快手 / B 站平台 Cookie（以及后续解析类登录），「音乐」显示汽水音乐与 QQ 音乐登录卡（以及后续音乐类登录）。账号卡显示昵称 / 账号 ID / 会员标记，可扫码登录、刷新资料、确认退出，已登录时「刷新资料」与「退出登录」固定同一行；Cookie 卡以密文输入保存 / 清除，已保存的值不回显，仍使用原保险库键与 `MediaSettingsStore` 读写，同步与备份不受影响。设置→解析页只保留默认画质、文件名模板与第三方解析兜底。
+- 源相关第二入口：仿汽水「推荐源」面板在汽水音乐 / QQ 音乐选项下方分别显示「汽水音乐账号」「QQ 音乐账号」状态行（未登录点击登录 / 已登录点击管理）；推荐源选项与登录账号名保持一致，账号行以「…账号」区分；「在线推荐」设置页选中汽水音乐或 QQ 音乐时显示对应账号（可选）区块（扫码登录 / 账号管理 / 退出登录）。仿汽水「更多」面板的 5 个圆形按钮保持不变；界面名称统一为「汽水音乐」，账号数据全平台通用同步，仅接口调用来自车机开放平台。
 - 扫码与换票：`GET https://open.douyin.com/oauth/get_qrcode/`（`aid=1128` 与车机 `client_key` / `signature` / `app_identity` 等固定参数）返回 `data.token` 与 `data.qrcode` PNG，二维码内容为 `aweme://authorizedy?...` 深链，抖音 App 可直接扫码确认；`GET /oauth/check_qrcode/` 每 2 秒查询状态（`new` / `scanned` / `confirmed` / `expired` / `refused`），确认后带 `code` 调 `GET https://open.qishui.com/api/luna/v1/platform/access/code/get/` 取 `access_code` / `open_id`；用本机新生成的 P-256 密钥与 PKCS#10 CSR 调 `POST https://open-client.douyin.com/passport/open/get_access_ticket/` 换取 `bd-ticket-guard-server-data`（ticket / ts_sign / client_cert）；再以 ticket-guard 签名头调用 `POST https://open.douyin.com/api/luna/v1/platform/me/info/` 读取账号资料。**2 秒是查询扫码状态，不会刷新二维码**；二维码有效期约 5 分钟，可截图后切到抖音 App 扫码；切后台暂停轮询、回前台立即查询一次；过期显示「二维码已过期」与手动「刷新二维码」按钮，不自动刷新；关闭弹窗停止轮询并清理临时二维码状态。
 - 安全存储与续期：车机登录凭据（`ticket` / 本机 P-256 私钥 `guardKey` / `guardCert` / `guardTsSign` / `accessCode` / `openId` / `userId` / `deviceId` / `expiresAt`）与最近账号资料以 JSON 存入 `CredentialVault` 的 `platform_login:soda`，不写 `media-settings.json`，并从平台解析 Cookie 映射中排除；不打印、不回显、不拼进 URL；临近过期（小于 1 小时）刷新资料时用 `access/code/refresh/` + 旧 `guardCert` 换票；登录失效或旧版不兼容凭据在初始化 / 刷新时清理并恢复未登录。保险库不支持的平台禁用登录并提示「当前平台不支持安全保存登录状态」。
 - 登录态使用：`PlatformLoginController` 同时注入设置页、推荐源面板、在线推荐设置页、`MusicRecommendationController` 与 `SodaAccountLibraryController`；汽水推荐源通过 `sodaCredential` 只在车机 `feed/song-tab` 请求的 `common_params.user_id` 中附带账号标识；车机官方账号库（音乐首页「汽水音乐」tab 与播放页收藏 / 歌单同步）使用同一登录凭据与 `common_params.user_id`，凭据共享模型在 `soda_car_credential.dart`，`refreshProfile(..., forceRefresh: true)` 可强制换票重试一次。播放地址解析始终走匿名公开 H5 SEO / Web `track_v2`，不带 Cookie / 登录凭据、不调用 App 整曲接口、不移植解密。退出登录移除保险库键、清空账号库内存缓存并恢复匿名推荐；登录后进入推荐流或点「换一批」时使用新登录态。
@@ -117,6 +123,19 @@ lib/capabilities/music_feed/
 - 播放页同步：`widgets/soda_account_dialogs.dart` 提供未登录时先弹扫码登录的 `ensureSodaAccountLogin` / `runWithSodaAccount`。仿汽水播放页对汽水推荐曲目（`remote.sourceId == 'soda'`）点收藏 / 喜欢时同步官方收藏（未登录先扫码，成功后更新红心并提示，失败回滚并提示），初始红心取推荐流 `media_state.is_collected`；本地曲目仍走本地口味收藏，其他远程曲目保持占位。仿汽水「更多 → 加歌单」对汽水推荐曲目打开官方歌单面板，只列出「我喜欢的音乐」（走收藏接口）与自建歌单；系统歌单与收藏的歌单不能加入歌曲，也不提供新建歌单。
 - 普通播放器播放官方收藏 / 歌单曲目时，`MusicRecommendationController.resolveLibraryPlayback` 用独立音源实例走匿名公开播放解析，不写本地进度 / 最近播放 / 会话快照 / 下载历史；`AppShell` 将其设为普通会话的 `refreshRemoteTrack`。
 - 限制：账号接口与车机推荐流同属未公开文档接口，平台改版需同步解析与固定样本测试；车机协议不支持新建歌单，官方新建歌单需在汽水音乐 App 创建后刷新；系统歌单只读，不能加入或移除歌曲。
+
+## 内置 QQ 音乐公开推荐与账号库
+
+来源 id 为 `qq`，显示「QQ 音乐」，不需要服务地址或 Token。推荐池匿名读取公开推荐歌单、推荐新歌与热歌榜，播放与账号库需要 QQ 扫码登录；客户端不调用 VIP 整曲或加密音频接口。
+
+- 推荐池：公开推荐歌单 `POST music.playlist.PlaylistSquare/GetRecommendFeed`（`From=0&Size=20`）→ 歌单详情 `music.srfDissInfo.aiDissInfo/uniform_get_Dissinfo`；推荐新歌 `POST newsong.NewSongServer/get_new_song_info`（类型按轮换计数在 5 最新 / 1 内地 / 2 欧美 / 6 港台 / 4 韩国 / 3 日本之间切换）；歌单与新歌按 2:1 去重混合，全部失败时回退热歌榜 `musicToplist.ToplistInfoServer/GetDetail`（`topId=26`）。登录后优先尝试 `music.radioProxy.MbTrackRadioSvr/get_radio_track`，失败自动回退公开池；
+- 匿名身份与轮换：`<support>/qq-anonymous.json` 持久化 10 位随机 `guid` 与轮换计数，每次重新加载推荐池递增计数用于轮换歌单 / 新歌类型；候选池复用 `MusicFeedPool` 的 10 分钟缓存、游标分页、排除 id 与「换一批」；
+- 播放地址：需要登录凭据；`POST music.vkey.GetVkey/UrlGetVkey`（登录 Cookie + `comm.uin/authst`，`guid/songmid/songtype/uin/loginflag/platform=20/filename`），失败回退 `vkey.GetVkeyServer/CgiGetVkey`；按 `M500{mediaMid}{mediaMid}.mp3`、`C400...m4a` 依次尝试普通音频流，`mediaMid` 缺失时先查 `music.trackInfo.UniformRuleCtrl/CgiGetTrackInfo`；返回 `purl` 为空时提示「该歌曲需要会员或暂无版权，暂不支持播放」，平台返回试听流（`freeTrialInfo` 或 `RS02`）时标记 `preview: true`；只播放平台普通音频 / 公开试听流，不请求加密格式，不解密音频；CDN 地址校验 HTTPS 与 QQ 域名白名单，播放请求头带桌面 UA 与 `Referer: https://y.qq.com/`；
+- 歌词：优先 `POST music.musichallSong.PlayLyricInfo/GetPlayLyricInfo`（兼容 Base64 LRC），失败回退公开 `GET https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=...&format=json&nobase64=1`；`qq_lyrics.dart` 解析 `[mm:ss.xx]` 行级时间轴（支持一行多时间标签），同一音源实例内缓存；无歌词返回 null；仿汽水播放页的两行歌词与全屏歌词面板对 QQ 在线曲目同样生效；
+- 登录：`capabilities/platform_login/providers/qq/qq_login_provider.dart` 实现 QQ 扫码登录（`ptqrshow` 返回 PNG + `qrsig` → `ptqrlogin` 轮询等待 / 已扫描 / 过期 / 取消 → `check_sig` 取 `p_skey` → `graph.qq.com/oauth2.0/authorize` 取 code → `QQConnectLogin.LoginServer/QQLogin` 换 `musicid` + `musickey`）；凭据（`uin` / `musicKey` / `loginType` / 资料）只存保险库 `platform_login:qq`，不打印、不回显；二维码约 2 分钟有效、2 秒只查状态不自动刷新、过期手动刷新；`fetchProfile` 读取 `fcg_get_profile_homepage.fcg`，登录失效映射 `AUTH_EXPIRED` 并清理登录态；第一版只支持 QQ 扫码，微信扫码后续再评估；
+- 账号库：`qq_account.dart` 的 `QqAccountApi` 使用登录 Cookie 读取 `fcg_user_created_diss`（自建歌单，缺失时合成「我喜欢的音乐」入口）、`fcg_get_profile_order_asset.fcg`（收藏歌单，隐私错误按空列表处理）、`music.srfDissInfo.DissInfo/CgiGetDiss`（`dirid=201` 我喜欢的音乐）、`uniform_get_Dissinfo`（普通歌单曲目，`song_begin/song_num` 分页）与 `SongFavRead/IsSongFanByMid`（收藏状态）；写操作中，红心 / 取消红心走 `u6.y.qq.com/cgi-bin/musics.fcg` 的 `PlaylistDetailWrite/AddSonglist|DelSonglist`（`dirId=201`，zzc 签名 + ag-1 AES-128-GCM 请求加密），自建歌单加歌 / 移出歌单走登录态 `musicu.fcg` 的 `AddSonglist/DelSonglist`（`dirId/tid/dirName/v_songInfo`）；收藏歌单只读，不提供 App 内新建歌单（需在 QQ 音乐 App 创建后刷新）；写操作失败回滚且不自动重试；
+- 账号库控制器与界面：`features/music/session/qq_account_library_controller.dart` 只在会话内存缓存，不写 `music-taste.json`，登录变化自动加载 / 退出清空，支持刷新去重、加载更多、手动重试、收藏乐观回滚与歌单数量校正；音乐首页在「我的 / 收藏 / 汽水音乐」后新增第四个 tab「QQ 音乐」（横向滚动，未登录登录空态；登录后收藏 / 歌单二级切换、刷新；收藏列表播放 / 下一首 / 取消收藏 / 加载更多 / 重试；歌单列表含「我喜欢的音乐」「我创建的歌单」「收藏的歌单」；歌单详情支持播放 / 自建歌单移除 / 喜欢歌单取消收藏）；仿汽水播放页收藏与更多面板加歌单对 QQ 曲目同步账号（未登录先扫码登录，加歌单只列「我喜欢的音乐」与自建歌单）；普通播放器播放 QQ 账号库曲目时用当前登录凭据解析播放地址，不写本地历史 / 会话快照；
+- 边界：QQ 登录凭据只用于播放地址、账号库与用户主动触发的账号写请求；`qq_crypto.dart` 的 zzc / ag-1 仅用于账号写请求，不用于音频解密；不调用 VIP 整曲、加密音频或第三方代理解析；Web 端按现有保险库能力禁用登录 / 账号库 / QQ 播放，匿名推荐与歌词仍可用。
 
 ## 自定义授权音源（可选）
 
@@ -199,7 +218,7 @@ Accept: application/json
 - 仿汽水音乐「音乐」tab 顶部右侧不再放推荐按钮；顶部居中显示「推荐源」文字按钮，下一行显示当前来源名称（`本地` / `汽水音乐` / `自定义授权音源`），两行文字与旁边图标按钮同色（`palette.foreground`），不随封面取色强调色变化；点击弹出底部选择面板，选择后立即持久化并加载新来源；重复选择当前在线来源即换一批；
 - 仿汽水音乐「更多」面板圆形操作行第一位提供「推荐源」按钮（图标 + 文案），点击后先关闭更多面板再弹出同一选择面板；选中后切换来源，取消则留在播放器；
 - 仿汽水音乐「更多」面板、倍速 / 曲目信息面板与推荐源 / 加入歌单等弹出动作面板统一跟随外层 App 主题（含日 / 夜间与自定义主题令牌），不使用封面取色或仿汽水配色；点击更多面板顶部圆形操作按钮（推荐源 / 加歌单 / 播放模式 / 定时关闭 / 下载 / 少推荐）会自动关闭更多面板后再执行或弹出对应面板；
-- 仿汽水播放页歌词：仅汽水在线曲目在封面下方、歌名正上方显示左对齐两行歌词（与歌名共用同一左边距；不再套用五级 `t.type`，改用 `ThemeTokens.soda.lyric` 专属样式：当前行约 16sp / w500、下一句约 15sp / w400、行高 1.35，颜色从封面氛围色 / 前景色派生），随播放位置推进自动向上滚动（旧行滑出、下一句上移成为当前行并补入新的下一句；减少动画时直接切换），加载中「歌词加载中…」/ 无歌词「暂无歌词」/ 失败「歌词加载失败，点按重试」也左对齐；整页背景为封面面积平均色派生的不透明三段氛围渐变（按封面明暗方向，不铺封面图、不叠半透明层），无封面 / 取色失败回退主题渐变；歌名上方不再显示来源 / 推荐序号等队列文字，临时提示与推荐预取状态移到歌手下方；普通在线曲目歌名右侧不显示来源标签，只有试听片段显示「试听」；点按歌词在 `MusicPlayerStage` 的 Overlay 宿主打开全屏歌词面板（标题 + 歌名 / 歌手、可滚动歌词列表、当前行高亮与自动居中、点按行跳到行起始时间、试听曲目超过可播放时长的行不跳转、关闭按钮与系统返回先关闭）；歌词面板覆盖底部 tab 栏并沿用仿汽水封面氛围色；本地 / 自定义曲目和经典模式不显示歌词区；
+- 仿汽水播放页歌词：仅支持歌词的在线源（汽水音乐 / QQ 音乐）曲目在封面下方、歌名正上方显示左对齐两行歌词（与歌名共用同一左边距；不再套用五级 `t.type`，改用 `ThemeTokens.soda.lyric` 专属样式：当前行约 16sp / w500、下一句约 15sp / w400、行高 1.35，颜色从封面氛围色 / 前景色派生），随播放位置推进自动向上滚动（旧行滑出、下一句上移成为当前行并补入新的下一句；减少动画时直接切换），加载中「歌词加载中…」/ 无歌词「暂无歌词」/ 失败「歌词加载失败，点按重试」也左对齐；整页背景为封面面积平均色派生的不透明三段氛围渐变（按封面明暗方向，不铺封面图、不叠半透明层），无封面 / 取色失败回退主题渐变；歌名上方不再显示来源 / 推荐序号等队列文字，临时提示与推荐预取状态移到歌手下方；普通在线曲目歌名右侧不显示来源标签，只有试听片段显示「试听」；点按歌词在 `MusicPlayerStage` 的 Overlay 宿主打开全屏歌词面板（标题 + 歌名 / 歌手、可滚动歌词列表、当前行高亮与自动居中、点按行跳到行起始时间、试听曲目超过可播放时长的行不跳转、关闭按钮与系统返回先关闭）；歌词面板覆盖底部 tab 栏并沿用仿汽水封面氛围色；本地 / 自定义曲目和经典模式不显示歌词区；
 - 启动时等 `MusicPlaybackSession` 读取旧快照和 `MediaSettingsStore` 读取完成后，进入仿汽水音乐 tab 时按保存的 `musicFeedSource` **始终重新生成 9 首推荐流**；首次安装默认 `local`；已有保存的 `soda` / `custom` 继续沿用，旧版自定义配置仍自动迁移为 `custom`；推荐流不保存 / 恢复队列与当前曲；推荐流播放器是独立会话（与普通播放器共享口味 / 最近播放 / 逐曲进度，但队列、播放状态与会话快照独立），同一次 app 内暂停后保留当前曲、位置与当前窗口；同一轮 app 内切去其它底部 tab 再回来且推荐流仍生效时保留当前 9 首窗口；进入 tab 时如果普通播放器（歌单 / 本地 / 已下载等）有歌，推荐流只加载暂停态、不抢播放；普通播放器开始播放时推荐流暂停并记住状态，推荐流开始播放时普通播放器关闭清空且迷你条消失；
 - 在线来源进入 tab 且当前无歌时自动加载；自定义源未配置完整时保留本地空态与配置入口；在线空态保留「为你推荐」按钮；
 - 仿汽水模式下迷你播放条只属于普通播放器：普通播放器有歌时在全屏播放页以外显示（含仿汽水 tab 底部 tab 栏上方），点迷你条回到它的全屏播放页；推荐流播放时普通播放器为空，任何 tab / 二级页都不显示迷你条；
@@ -215,7 +234,7 @@ Accept: application/json
 
 ## 合规边界
 
-客户端默认只请求公开匿名数据或平台允许的试听片段；用户主动扫码登录时只保存抖音开放平台车机 OAuth 登录凭据到本机保险库，并仅在官方推荐流与用户主动操作的官方账号库（收藏 / 歌单读写）请求中携带账号标识；播放地址解析保持匿名；不读取或保存平台解析 Cookie，不移植官方客户端签名器，不调用 VIP 整曲接口，不破解 DRM / 加密音频。自定义授权音源由用户按合法授权部署，客户端只连接配置的服务地址并播放其返回的合法地址。
+客户端默认只请求公开匿名数据或平台允许的试听片段；用户主动扫码登录时只保存对应平台登录凭据到本机保险库：汽水音乐仅在官方推荐流与账号库请求中附带账号标识且播放解析保持匿名；QQ 音乐凭据仅用于播放地址、账号库与用户主动触发的账号写请求，账号写请求使用纯 Dart 的 QQ 网页请求签名（zzc）与 ag-1 请求加密，不用于音频解密；不读取或保存平台解析 Cookie，不调用 VIP 整曲接口，不破解 DRM / 加密音频。自定义授权音源由用户按合法授权部署，客户端只连接配置的服务地址并播放其返回的合法地址。
 
 ## 参考与许可边界
 

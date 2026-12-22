@@ -24,6 +24,7 @@ class MusicRecommendationSettingsPage extends StatefulWidget {
     this.transport,
     this.platformLogin,
     this.sodaIdentityStore,
+    this.qqIdentityStore,
   });
 
   final MediaSettingsStore store;
@@ -36,6 +37,9 @@ class MusicRecommendationSettingsPage extends StatefulWidget {
 
   /// 汽水匿名 / 车机设备身份；为空时使用内存默认身份。
   final SodaIdentityStore? sodaIdentityStore;
+
+  /// QQ 匿名设备身份；为空时使用内存默认身份。
+  final QqIdentityStore? qqIdentityStore;
 
   @override
   State<MusicRecommendationSettingsPage> createState() =>
@@ -184,6 +188,10 @@ class _MusicRecommendationSettingsPageState
       sodaCredential: _source == SodaMusicFeedSource.sourceInfo.id
           ? _platformLogin.credentialFor(SodaMusicFeedSource.sourceInfo.id)
           : '',
+      qqIdentityStore: widget.qqIdentityStore,
+      qqCredential: _source == QqMusicFeedSource.sourceInfo.id
+          ? _platformLogin.credentialFor(QqMusicFeedSource.sourceInfo.id)
+          : '',
     );
     try {
       final page = await source.fetchRecommendations(
@@ -203,14 +211,14 @@ class _MusicRecommendationSettingsPageState
     }
   }
 
-  Future<void> _loginSoda() async {
+  Future<void> _loginAccount(String providerId) async {
     if (!_platformLogin.vaultSupported) {
       _show('当前平台不支持安全保存登录状态', error: true);
       return;
     }
-    final provider = _platformLogin.provider(SodaMusicFeedSource.sourceInfo.id);
+    final provider = _platformLogin.provider(providerId);
     if (provider == null) {
-      _show('暂不支持汽水音乐登录', error: true);
+      _show('暂不支持该平台登录', error: true);
       return;
     }
     setState(() => _message = null);
@@ -224,10 +232,10 @@ class _MusicRecommendationSettingsPageState
     _show('已登录：${account?.displayName ?? provider.name}');
   }
 
-  Future<void> _logoutSoda() async {
-    await _platformLogin.logout(SodaMusicFeedSource.sourceInfo.id);
+  Future<void> _logoutAccount(String providerId, String name) async {
+    await _platformLogin.logout(providerId);
     if (!mounted) return;
-    _show('已退出汽水音乐登录');
+    _show('已退出$name登录');
   }
 
   Future<void> _openPlatformLogin() async {
@@ -296,6 +304,8 @@ class _MusicRecommendationSettingsPageState
                           ? '使用本地音乐与已下载音频，按收藏、歌单与播放次数加权随机推荐，无需联网或额外配置。'
                           : _source == SodaMusicFeedSource.sourceInfo.id
                           ? '默认加载官方推荐流；登录后按账号推荐，未登录也可匿名使用。'
+                          : _source == QqMusicFeedSource.sourceInfo.id
+                          ? '匿名加载公开推荐歌单、新歌与热歌榜；播放与账号库需要登录 QQ 音乐。'
                           : '从你配置的授权推荐服务加载歌曲与播放地址；请填写服务地址和访问 Token。',
                       style: t.type.caption,
                     ),
@@ -331,23 +341,23 @@ class _MusicRecommendationSettingsPageState
                         ],
                       ),
                     ],
-                    if (_source == SodaMusicFeedSource.sourceInfo.id) ...[
+                    if (_source == SodaMusicFeedSource.sourceInfo.id ||
+                        _source == QqMusicFeedSource.sourceInfo.id) ...[
                       SizedBox(height: t.metrics.md),
                       const PixelDivider(spacing: false),
                       SizedBox(height: t.metrics.md),
-                      Text('汽水音乐账号（可选）', style: t.type.label),
+                      Text('${descriptor.name}账号（可选）', style: t.type.label),
                       SizedBox(height: t.metrics.xs),
                       Builder(
                         builder: (context) {
-                          final account = _platformLogin.account(
-                            SodaMusicFeedSource.sourceInfo.id,
-                          );
+                          final providerId = _source;
+                          final account = _platformLogin.account(providerId);
                           return Text(
                             account == null
                                 ? '未登录'
                                 : '已登录：${account.displayName}',
-                            key: const ValueKey(
-                              'music-feed-soda-account-status',
+                            key: ValueKey(
+                              'music-feed-$providerId-account-status',
                             ),
                             style: t.type.body,
                           );
@@ -358,28 +368,28 @@ class _MusicRecommendationSettingsPageState
                         spacing: t.metrics.sm,
                         runSpacing: t.metrics.sm,
                         children: [
-                          if (!_platformLogin.isLoggedIn(
-                            SodaMusicFeedSource.sourceInfo.id,
-                          ))
+                          if (!_platformLogin.isLoggedIn(_source))
                             PixelButton(
-                              key: const ValueKey('music-feed-soda-login'),
+                              key: ValueKey('music-feed-$_source-login'),
                               label: '扫码登录',
                               primary: true,
                               onTap: _platformLogin.vaultSupported
-                                  ? () => unawaited(_loginSoda())
+                                  ? () => unawaited(_loginAccount(_source))
                                   : null,
                             )
                           else ...[
                             PixelButton(
-                              key: const ValueKey('music-feed-soda-manage'),
+                              key: ValueKey('music-feed-$_source-manage'),
                               label: '账号管理',
                               onTap: () => unawaited(_openPlatformLogin()),
                             ),
                             PixelButton(
-                              key: const ValueKey('music-feed-soda-logout'),
+                              key: ValueKey('music-feed-$_source-logout'),
                               label: '退出登录',
                               danger: true,
-                              onTap: () => unawaited(_logoutSoda()),
+                              onTap: () => unawaited(
+                                _logoutAccount(_source, descriptor.name),
+                              ),
                             ),
                           ],
                         ],

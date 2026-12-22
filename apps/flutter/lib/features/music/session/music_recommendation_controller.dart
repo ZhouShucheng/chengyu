@@ -34,6 +34,7 @@ class MusicRecommendationController extends ChangeNotifier {
     this.sourceFactory,
     this.localSource,
     this.sodaIdentityStore,
+    this.qqIdentityStore,
     this.platformLogin,
     this.shouldAutoPlay,
   }) {
@@ -50,6 +51,7 @@ class MusicRecommendationController extends ChangeNotifier {
   final MusicFeedSourceBuilder? sourceFactory;
   final LocalMusicFeedSource? localSource;
   final SodaIdentityStore? sodaIdentityStore;
+  final QqIdentityStore? qqIdentityStore;
   final PlatformLoginController? platformLogin;
 
   /// 自动加载推荐流时是否自动播放；返回 false 时只加载暂停态（普通播放器有歌时不抢播）。
@@ -226,6 +228,9 @@ class MusicRecommendationController extends ChangeNotifier {
       token: current.musicFeedToken,
       sodaIdentityStore: sodaIdentityStore,
       sodaCredential: platformLogin?.credentialFor('soda') ?? '',
+      qqIdentityStore: qqIdentityStore,
+      qqCredential: platformLogin?.credentialFor('qq') ?? '',
+      qqCredentialProvider: () => platformLogin?.credentialFor('qq') ?? '',
     );
   }
 

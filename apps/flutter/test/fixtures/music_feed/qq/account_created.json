@@ -1,0 +1,23 @@
+{
+  "code": 0,
+  "subcode": 0,
+  "data": {
+    "totoal": 2,
+    "disslist": [
+      {
+        "tid": 2001,
+        "dirid": 201,
+        "diss_name": "我喜欢",
+        "diss_cover": "https://y.gtimg.cn/a.jpg",
+        "song_cnt": 2
+      },
+      {
+        "tid": 2002,
+        "dirid": 500,
+        "diss_name": "我的歌单",
+        "diss_cover": "https://y.gtimg.cn/b.jpg",
+        "song_cnt": 1
+      }
+    ]
+  }
+}

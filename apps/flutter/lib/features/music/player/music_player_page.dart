@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/ui.dart';
 import '../session/music_player_mode.dart';
 import '../session/music_session.dart';
+import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
 import '../widgets/music_cover_theme.dart';
 import 'music_player_stage.dart';
@@ -21,11 +22,13 @@ class MusicPlayerPage extends StatefulWidget {
     required this.session,
     this.modeController,
     this.sodaLibrary,
+    this.qqLibrary,
   });
 
   final MusicPlaybackSession session;
   final MusicPlayerModeController? modeController;
   final SodaAccountLibraryController? sodaLibrary;
+  final QqAccountLibraryController? qqLibrary;
 
   @override
   State<MusicPlayerPage> createState() => _MusicPlayerPageState();
@@ -89,6 +92,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                 session: widget.session,
                 modeController: modeController,
                 sodaLibrary: widget.sodaLibrary,
+                qqLibrary: widget.qqLibrary,
                 onCollapse: () => Navigator.of(context).maybePop(),
               ),
             );

@@ -1,0 +1,54 @@
+{
+  "code": 0,
+  "req_0": {
+    "code": 0,
+    "data": {
+      "songlist": [
+        {
+          "id": 757018227,
+          "mid": "000Ray702S8K40",
+          "name": "蓝色骨头",
+          "title": "蓝色骨头",
+          "interval": 410,
+          "singer": [
+            {
+              "name": "崔健"
+            }
+          ],
+          "album": {
+            "mid": "alb3",
+            "name": "蓝色骨头 电影音乐"
+          },
+          "file": {
+            "media_mid": "000Ray702S8K40"
+          },
+          "pay": {
+            "pay_play": 0
+          }
+        },
+        {
+          "id": 757018228,
+          "mid": "003s1uFu49Hz1Z",
+          "name": "雄关漫道",
+          "title": "雄关漫道",
+          "interval": 180,
+          "singer": [
+            {
+              "name": "群星"
+            }
+          ],
+          "album": {
+            "mid": "alb4",
+            "name": "主题曲"
+          },
+          "file": {
+            "media_mid": "003s1uFu49Hz1Z"
+          },
+          "pay": {
+            "pay_play": 0
+          }
+        }
+      ]
+    }
+  }
+}

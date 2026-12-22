@@ -35,8 +35,8 @@ class IoMusicFeedTransport implements MusicFeedTransport {
       final httpRequest = await client
           .openUrl(request.method, uri)
           .timeout(request.timeout);
-      httpRequest.followRedirects = true;
-      httpRequest.maxRedirects = 5;
+      httpRequest.followRedirects = request.followRedirects;
+      httpRequest.maxRedirects = request.maxRedirects;
       request.headers.forEach(httpRequest.headers.set);
       final body = request.body;
       if (body != null && body.isNotEmpty) {
@@ -44,8 +44,11 @@ class IoMusicFeedTransport implements MusicFeedTransport {
       }
       final response = await httpRequest.close().timeout(request.timeout);
       final headers = <String, String>{};
+      final setCookies = <String>[];
       response.headers.forEach((name, values) {
-        headers[name.toLowerCase()] = values.join(', ');
+        final lower = name.toLowerCase();
+        headers[lower] = values.join(', ');
+        if (lower == 'set-cookie') setCookies.addAll(values);
       });
       final builder = BytesBuilder(copy: false);
       await for (final chunk in response.timeout(request.timeout)) {
@@ -54,10 +57,13 @@ class IoMusicFeedTransport implements MusicFeedTransport {
           throw const MusicFeedException('BAD_RESPONSE', '服务响应内容过大');
         }
       }
+      final bytes = builder.takeBytes();
       return MusicFeedHttpResponse(
         status: response.statusCode,
-        body: utf8.decode(builder.takeBytes(), allowMalformed: true),
+        body: utf8.decode(bytes, allowMalformed: true),
         headers: headers,
+        bodyBytes: bytes,
+        setCookies: List.unmodifiable(setCookies),
       );
     } on MusicFeedException {
       rethrow;

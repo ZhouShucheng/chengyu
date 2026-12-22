@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -31,15 +32,19 @@ import 'package:chengyu_app/features/media/task.dart';
 import 'package:chengyu_app/features/media/tasks_page.dart';
 import 'package:chengyu_app/capabilities/music_library/music_library.dart';
 import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
+import 'package:chengyu_app/capabilities/music_feed/sources/qq/qq_credential.dart';
 import 'package:chengyu_app/features/music/pages/downloaded_music_page.dart';
 import 'package:chengyu_app/features/music/pages/local_music_page.dart';
 import 'package:chengyu_app/features/music/widgets/mini_music_player.dart';
+import 'package:chengyu_app/features/music/widgets/qq_account_tab.dart';
 import 'package:chengyu_app/features/music/widgets/music_artwork_loader.dart';
 import 'package:chengyu_app/features/music/pages/music_home_page.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
 import 'package:chengyu_app/features/music/pages/music_recommendation_settings_page.dart';
+import 'package:chengyu_app/capabilities/platform_login/providers/qq/qq_login_provider.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/soda/soda_login_provider.dart';
+import 'package:chengyu_app/capabilities/platform_login/platform_login_types.dart';
 import 'package:chengyu_app/features/platform_login/platform_login_controller.dart';
 import 'package:chengyu_app/features/platform_login/platform_login_page.dart';
 import 'package:chengyu_app/features/music/player/music_player_page.dart';
@@ -52,6 +57,7 @@ import 'package:chengyu_app/features/music/session/music_recommendation_controll
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
+import 'package:chengyu_app/features/music/session/qq_account_library_controller.dart';
 import 'package:chengyu_app/features/settings/media_settings.dart';
 
 import '../support/fake_ios_files.dart';
@@ -1000,7 +1006,7 @@ void main() {
     final vault = MemoryCredentialVault();
     final controller = PlatformLoginController(
       vault: vault,
-      providers: [SodaLoginProvider()],
+      providers: [SodaLoginProvider(), QqLoginProvider()],
     );
     await controller.init();
     addTearDown(controller.dispose);
@@ -1467,6 +1473,70 @@ void main() {
     await expectLater(
       find.byType(PixelPage),
       matchesGoldenFile('goldens/music_home.png'),
+    );
+  });
+
+  testWidgets('QQ 音乐账号 tab', (tester) async {
+    final fixture = await musicHomeFixture();
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.contains('fcg_user_created_diss')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: File('test/fixtures/music_feed/qq/account_created.json')
+              .readAsStringSync(),
+        );
+      }
+      if (uri.path.contains('fcg_get_profile_order_asset')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: File('test/fixtures/music_feed/qq/account_collected.json')
+              .readAsStringSync(),
+        );
+      }
+      if (request.body?.contains('CgiGetDiss') ?? false) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: File('test/fixtures/music_feed/qq/account_liked.json')
+              .readAsStringSync(),
+        );
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final login = PlatformLoginController(
+      vault: MemoryCredentialVault(),
+      providers: [QqLoginProvider(transport: transport)],
+    );
+    await login.init();
+    addTearDown(login.dispose);
+    await login.completeLogin(
+      'qq',
+      PlatformLoginResult(
+        credential: const QqCredential(
+          uin: '10001',
+          musicKey: 'music-key',
+          nickname: 'QQ 测试用户',
+        ).toJsonString(),
+        profile: const PlatformAccountProfile(id: '10001', nickname: 'QQ 测试用户'),
+      ),
+    );
+    final library = QqAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+    );
+    addTearDown(library.dispose);
+    await library.ensureLoaded();
+    await library.ensureFavoritesLoaded();
+    await renderPage(
+      tester,
+      PixelPage(
+        child: QqAccountTab(library: library, session: fixture.session),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(PixelPage),
+      matchesGoldenFile('goldens/qq_account_tab.png'),
     );
   });
 

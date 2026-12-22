@@ -1,0 +1,14 @@
+{
+  "code": 0,
+  "data": {
+    "cdlist": [
+      {
+        "dissid": 3001,
+        "dissname": "收藏歌单",
+        "logo": "https://y.gtimg.cn/c.jpg",
+        "songnum": 3,
+        "nickname": "别人"
+      }
+    ]
+  }
+}

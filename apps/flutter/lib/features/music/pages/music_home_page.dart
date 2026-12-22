@@ -15,11 +15,13 @@ import '../player/music_navigation.dart';
 import '../session/music_library_controller.dart';
 import 'music_search_page.dart';
 import '../session/music_session.dart';
+import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
 import '../session/music_sources.dart';
 import '../session/music_taste_store.dart';
 import '../session/music_track.dart';
 import '../widgets/music_track_tile.dart';
+import '../widgets/qq_account_tab.dart';
 import '../widgets/soda_account_tab.dart';
 import 'recent_music_page.dart';
 
@@ -38,12 +40,14 @@ class MusicHomePage extends StatefulWidget {
     this.progressStore,
     this.onVideoPlaybackStarted,
     this.sodaLibrary,
+    this.qqLibrary,
   });
 
   final MediaTaskStore tasks;
   final MusicPlaybackSession session;
   final MusicLibraryController library;
   final SodaAccountLibraryController? sodaLibrary;
+  final QqAccountLibraryController? qqLibrary;
   final PlaybackEngine? playback;
   final PlayerSystem? playerSystem;
   final VideoProgressStore? progressStore;
@@ -191,12 +195,15 @@ class _MusicHomePageState extends State<MusicHomePage> {
     final t = context.tokens;
     final sodaLibrary =
         widget.sodaLibrary ?? SodaAccountLibraryScope.maybeOf(context);
+    final qqLibrary =
+        widget.qqLibrary ?? QqAccountLibraryScope.maybeOf(context);
     return ListenableBuilder(
       listenable: Listenable.merge([
         widget.tasks,
         widget.session,
         widget.session.taste,
         ?sodaLibrary,
+        ?qqLibrary,
       ]),
       builder: (context, _) {
         final tracks = downloadedMusicTracks(widget.tasks);
@@ -299,11 +306,21 @@ class _MusicHomePageState extends State<MusicHomePage> {
                             unawaited(sodaLibrary?.ensureLoaded());
                           },
                         ),
+                        SizedBox(width: t.metrics.lg),
+                        _HomeTab(
+                          key: const ValueKey('music-tab-qq'),
+                          label: 'QQ 音乐',
+                          selected: _tab == 3,
+                          onTap: () {
+                            setState(() => _tab = 3);
+                            unawaited(qqLibrary?.ensureLoaded());
+                          },
+                        ),
                       ],
                     ),
                   ),
                 ),
-                if (_tab != 2) ...[
+                if (_tab != 2 && _tab != 3) ...[
                   SizedBox(width: t.metrics.xs),
                   PixelIconButton(
                     key: const ValueKey('music-home-add'),
@@ -335,6 +352,14 @@ class _MusicHomePageState extends State<MusicHomePage> {
                       library: sodaLibrary,
                       session: widget.session,
                     )
+            else if (_tab == 3)
+              qqLibrary == null
+                  ? PixelEmptyState(
+                      key: const ValueKey('qq-account-unavailable'),
+                      icon: t.icons.person,
+                      message: '登录 QQ 音乐后查看收藏和歌单。',
+                    )
+                  : QqAccountTab(library: qqLibrary, session: widget.session)
             else if (_tab == 0) ...[
               _DownloadedPlaylistRow(
                 key: const ValueKey('music-playlist-downloaded'),

@@ -9,8 +9,10 @@ import '../../session/music_lyrics.dart';
 import '../../session/music_recommendation_controller.dart';
 import '../../session/music_session.dart';
 import '../../session/music_track.dart';
+import '../../session/qq_account_library_controller.dart';
 import '../../session/soda_account_library_controller.dart';
 import '../../widgets/music_artwork.dart';
+import '../../widgets/qq_account_dialogs.dart';
 import '../../widgets/soda_account_dialogs.dart';
 import '../shared/music_player_style.dart';
 import '../shared/music_player_source_picker.dart';
@@ -881,6 +883,7 @@ class _SodaTrackPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final qqLibrary = QqAccountLibraryScope.maybeOf(context);
     final source = track.displaySource;
     final preview = track.remote?.preview == true;
     final showSourceTag = preview || !track.isRemote;
@@ -987,30 +990,50 @@ class _SodaTrackPage extends StatelessWidget {
               Expanded(
                 child: ListenableBuilder(
                   listenable:
-                      track.remote?.sourceId == 'soda' && sodaLibrary != null
+                      track.remote?.sourceId == 'qq' && qqLibrary != null
+                      ? qqLibrary
+                      : track.remote?.sourceId == 'soda' && sodaLibrary != null
                       ? sodaLibrary!
                       : session.taste,
                   builder: (context, _) {
                     final remote = track.remote;
                     final isSodaRemote =
                         remote != null && remote.sourceId == 'soda';
+                    final isQqRemote =
+                        remote != null && remote.sourceId == 'qq';
                     final canSyncSoda = isSodaRemote && sodaLibrary != null;
-                    final favorite = isSodaRemote
+                    final canSyncQq = isQqRemote && qqLibrary != null;
+                    final favorite = isQqRemote
+                        ? (qqLibrary?.isFavorite(track) ?? remote.collected)
+                        : isSodaRemote
                         ? (sodaLibrary?.isFavorite(track) ?? remote.collected)
                         : (!track.isRemote &&
                               session.taste.isFavorite(track.progressKey));
-                    final pending =
-                        isSodaRemote &&
-                        (sodaLibrary?.isFavoritePending(remote.id) ?? false);
+                    final pending = isQqRemote
+                        ? (qqLibrary?.isFavoritePending(remote.id) ?? false)
+                        : isSodaRemote &&
+                              (sodaLibrary?.isFavoritePending(remote.id) ??
+                                  false);
                     return MusicPlayerActionButton(
                       key: const ValueKey('soda-action-favorite'),
                       icon: favorite
                           ? t.icons.favoriteFilled
                           : t.icons.favorite,
                       label: favorite ? '已喜欢' : '喜欢',
-                      placeholder: track.isRemote && !canSyncSoda,
+                      placeholder: track.isRemote && !canSyncSoda && !canSyncQq,
                       color: favorite ? palette.played : palette.muted,
                       onTap: () {
+                        if (isQqRemote) {
+                          if (qqLibrary == null) {
+                            onShowPlaceholder();
+                            return;
+                          }
+                          if (pending) return;
+                          unawaited(
+                            toggleQqAccountFavorite(context, qqLibrary, track),
+                          );
+                          return;
+                        }
                         if (isSodaRemote) {
                           if (sodaLibrary == null) {
                             onShowPlaceholder();
@@ -1073,8 +1096,24 @@ class _SodaTrackPage extends StatelessWidget {
     );
   }
 
+  Future<void> _retryFromError(BuildContext context) async {
+    final qqLibrary = QqAccountLibraryScope.maybeOf(context);
+    if (track.remote?.sourceId == 'qq' &&
+        qqLibrary != null &&
+        !qqLibrary.isLoggedIn) {
+      final ok = await ensureQqAccountLogin(context, qqLibrary);
+      if (!ok || !context.mounted) return;
+    }
+    await session.retry();
+  }
+
   Widget _buildCover(BuildContext context) {
     final t = context.tokens;
+    final qqLibrary = QqAccountLibraryScope.maybeOf(context);
+    final needsQqLogin =
+        track.remote?.sourceId == 'qq' &&
+        qqLibrary != null &&
+        !qqLibrary.isLoggedIn;
     if (current && session.error != null) {
       return Container(
         alignment: Alignment.center,
@@ -1104,10 +1143,10 @@ class _SodaTrackPage extends StatelessWidget {
             SizedBox(height: t.metrics.md),
             MusicPlayerPillButton(
               key: const ValueKey('soda-retry'),
-              label: '重试',
+              label: needsQqLogin ? '登录 QQ 音乐' : '重试',
               icon: t.icons.refresh,
               palette: palette,
-              onTap: () => unawaited(session.retry()),
+              onTap: () => unawaited(_retryFromError(context)),
             ),
           ],
         ),

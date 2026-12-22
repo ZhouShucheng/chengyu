@@ -6,5 +6,7 @@ export 'shared/music_feed_pool.dart';
 export 'shared/music_feed_validation.dart';
 export 'sources/custom/custom_contract_source.dart';
 export 'sources/local/local_source.dart';
+export 'sources/qq/qq_identity.dart';
+export 'sources/qq/qq_source.dart';
 export 'sources/soda/soda_identity.dart';
 export 'sources/soda/soda_source.dart';

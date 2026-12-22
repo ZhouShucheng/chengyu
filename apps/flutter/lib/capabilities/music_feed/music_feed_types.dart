@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../files/app_files.dart';
 
 /// 推荐音源的网络层与数据契约。
@@ -21,6 +23,8 @@ class MusicFeedHttpRequest {
     this.headers = const {},
     this.body,
     this.timeout = const Duration(seconds: 15),
+    this.followRedirects = true,
+    this.maxRedirects = 5,
   });
 
   final String method;
@@ -28,6 +32,10 @@ class MusicFeedHttpRequest {
   final Map<String, String> headers;
   final String? body;
   final Duration timeout;
+
+  /// 登录 OAuth 等流程需要读取 302 Location，不能自动跟随跳转。
+  final bool followRedirects;
+  final int maxRedirects;
 }
 
 class MusicFeedHttpResponse {
@@ -35,6 +43,8 @@ class MusicFeedHttpResponse {
     required this.status,
     required this.body,
     this.headers = const {},
+    this.bodyBytes,
+    this.setCookies = const [],
   });
 
   final int status;
@@ -42,6 +52,12 @@ class MusicFeedHttpResponse {
 
   /// 响应头（名称小写）；平台登录换票等场景需要读取指定响应头。
   final Map<String, String> headers;
+
+  /// 原始响应字节；QQ 登录二维码图片与 ag-1 响应解码需要。
+  final Uint8List? bodyBytes;
+
+  /// 原始 Set-Cookie 列表（保留多条同名字段）。
+  final List<String> setCookies;
 }
 
 /// 可替换的网络层：设备端用 `HttpClient`，测试注入固定样本。

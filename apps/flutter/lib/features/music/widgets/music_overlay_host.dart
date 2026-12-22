@@ -7,6 +7,7 @@ import '../../../ui/ui.dart';
 import 'mini_music_player.dart';
 import '../player/music_navigation.dart';
 import '../session/music_session.dart';
+import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
 
 /// 根级音乐浮层：在全屏舞台、弹窗之外，为二级页面提供迷你播放条。
@@ -21,12 +22,14 @@ class MusicOverlayHost extends StatefulWidget {
     required this.routeTracker,
     required this.child,
     this.sodaLibrary,
+    this.qqLibrary,
   });
 
   final MusicPlaybackSession session;
   final GlobalKey<NavigatorState> navigatorKey;
   final AppRouteTracker routeTracker;
   final SodaAccountLibraryController? sodaLibrary;
+  final QqAccountLibraryController? qqLibrary;
   final Widget child;
 
   @override
@@ -97,6 +100,7 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
                           navigator,
                           widget.session,
                           sodaLibrary: widget.sodaLibrary,
+                          qqLibrary: widget.qqLibrary,
                         ),
                       );
                     },

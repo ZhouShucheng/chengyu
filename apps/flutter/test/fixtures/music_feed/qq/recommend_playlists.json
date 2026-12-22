@@ -1,0 +1,26 @@
+{
+  "code": 0,
+  "req_0": {
+    "code": 0,
+    "data": {
+      "List": [
+        {
+          "Playlist": {
+            "basic": {
+              "tid": 1001,
+              "title": "推荐歌单一"
+            }
+          }
+        },
+        {
+          "Playlist": {
+            "basic": {
+              "tid": 1002,
+              "title": "推荐歌单二"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

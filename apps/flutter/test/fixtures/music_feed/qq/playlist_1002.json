@@ -1,0 +1,61 @@
+{
+  "code": 0,
+  "req_0": {
+    "code": 0,
+    "data": {
+      "dirinfo": {
+        "id": 1002,
+        "title": "推荐歌单二",
+        "songnum": 1,
+        "dirid": 9002
+      },
+      "total_song_num": 1,
+      "songlist": [
+        {
+          "id": 741099090,
+          "mid": "001aOKKO2hKwPS",
+          "name": "我不哭",
+          "title": "我不哭",
+          "interval": 200,
+          "singer": [
+            {
+              "name": "王栎鑫"
+            }
+          ],
+          "album": {
+            "mid": "alb2",
+            "name": "专辑二"
+          },
+          "file": {
+            "media_mid": "001aOKKO2hKwPS"
+          },
+          "pay": {
+            "pay_play": 0
+          }
+        },
+        {
+          "id": 1251167,
+          "mid": "0029Zemv0kR1ur",
+          "name": "葡萄成熟时",
+          "title": "葡萄成熟时",
+          "interval": 277,
+          "singer": [
+            {
+              "name": "陈奕迅"
+            }
+          ],
+          "album": {
+            "mid": "alb5",
+            "name": "U 87"
+          },
+          "file": {
+            "media_mid": "0029Zemv0kR1ur"
+          },
+          "pay": {
+            "pay_play": 0
+          }
+        }
+      ]
+    }
+  }
+}

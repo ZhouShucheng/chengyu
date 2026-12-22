@@ -1422,3 +1422,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：更新面板关闭行为与名称断言；新增外层主题面板 / 弹出动作面板配色测试；重出 `soda_more_sheet` / `soda_speed_sheet` / `soda_recommend_playlist` / `soda_music_tab_more` / `music_home*` / `platform_login_all` 等 golden 并人工检查；同步更新推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划文档与 AGENTS；版本升 `1.0.90+91`。
 
 **后果**：仿汽水音乐播放器的底部面板与弹出动作面板跟随当前主题，封面取色只影响播放器主体；点击更多面板顶部按钮不再残留面板；界面统一显示「汽水音乐」，账号数据仍通过车机开放平台接口读取 / 写入并与全平台账号同步。
+
+## ADR-0097 新增 QQ 音乐推荐源、QQ 登录与账号库
+
+**背景**：推荐流架构已按平台分目录预留 QQ / 网易云扩展点，但 QQ 音乐与汽水公开源存在两点差异：匿名只能读取推荐歌单、新歌、热歌榜与公开歌词，vkey 播放地址接口匿名请求返回 code 1000（必须登录才能取普通音频 / 试听地址）；QQ 账号库的红心写接口需要网页端 zzc 请求签名与 ag-1 请求加密。用户确认按「可选 QQ 登录 + 完整账号库」实现，并允许纯 Dart 请求签名仅用于 QQ 账号写接口。
+
+**决定**：
+
+- **推荐源**：新增 `capabilities/music_feed/sources/qq/`（`qq_source.dart` / `qq_models.dart` / `qq_protocol.dart` / `qq_identity.dart` / `qq_endpoints.dart` / `qq_lyrics.dart`），注册表登记 `qq`（显示「QQ 音乐」，`supportsLyrics: true`，无需配置）。匿名推荐池由公开推荐歌单 + 推荐新歌按 2:1 去重混合、热歌榜兜底，`<support>/qq-anonymous.json` 保存匿名 `guid` 与轮换计数；登录后优先尝试猜你喜欢并回退公开池；播放仅在登录后请求 `music.vkey.GetVkey/UrlGetVkey`（回退 `CgiGetVkey`），按 `M500` / `C400` 尝试普通音频流，返回试听流时标记 `preview`，无地址提示需要会员 / 暂无版权，不调用 VIP 整曲或加密格式接口；歌词走 `PlayLyricInfo/GetPlayLyricInfo`（兼容 Base64 LRC）并回退公开旧 CGI，解析为行级 LRC，复用仿汽水播放页两行歌词与全屏歌词面板。
+- **登录**：新增 `capabilities/platform_login/providers/qq/qq_login_provider.dart`，实现 QQ 扫码（`ptqrshow` → `ptqrlogin` → `check_sig` → OAuth code → `QQConnectLogin.LoginServer/QQLogin`）与资料读取；凭据模型 `QqCredential` 只存保险库 `platform_login:qq`，二维码约 2 分钟有效、2 秒只查状态、过期手动刷新；第一版仅 QQ 扫码。设置页「平台登录管理」全部 / 音乐、推荐源面板账号行与在线推荐设置页显示 QQ 音乐账号入口。
+- **账号库**：`qq_account.dart` 读取自建歌单、收藏歌单、我喜欢（`CgiGetDiss dirid=201`）、普通歌单曲目与收藏状态；红心 / 取消红心走 `musics.fcg` 的 `PlaylistDetailWrite/AddSonglist|DelSonglist`（`dirId=201`），自建歌单增删走登录态 `musicu.fcg`；`qq_crypto.dart` 用纯 Dart 实现 zzc 签名与 ag-1 AES-128-GCM 请求加密（固定向量验证，不新增依赖），只用于账号写接口、不用于音频解密；`QqAccountLibraryController` 会话内存缓存、不写本地口味文件，支持刷新去重 / 加载更多 / 手动重试 / 收藏乐观回滚 / 歌单数量校正 / 写失败不自动重试；音乐首页新增第四个 tab「QQ 音乐」（收藏 / 歌单二级切换、歌单详情、自建歌单移除、喜欢歌单取消收藏、收藏歌单只读；App 内不新建歌单）；仿汽水播放页收藏与更多面板加歌单对 QQ 曲目同步账号（未登录先扫码）；普通播放器播放 QQ 账号库曲目用当前登录凭据解析且不写本地历史 / 会话快照；播放页进入 QQ 曲目时补查收藏状态。
+- **基础设施**：`MusicFeedHttpResponse` 保留原始响应字节与多条 `Set-Cookie`，请求支持关闭自动跳转，供 QQ 二维码 PNG、OAuth 302 与 ag-1 响应解码复用；`MusicRecommendationController` 通过凭据回调让 QQ 音源在登录 / 退出后无需重建即可读取最新凭据。
+- **测试与文档**：新增 QQ 源 / 账号 API / 登录 provider / 密码学向量 / 控制器 / widget 测试与 `test/fixtures/music_feed/qq/` 固定样本；新增 `qq_account_tab.png` golden 并更新音乐首页、在线推荐设置页、平台登录管理与工具页 golden；同步推荐流 / 架构 / 能力 / 兼容性 / 测试 / 计划文档与 AGENTS；版本升 `1.0.91+92`。
+
+**后果**：仿汽水推荐源新增「QQ 音乐」且匿名可浏览推荐与歌词，播放需 QQ 登录；QQ 账号收藏 / 歌单与播放页互动在会话内同步，退出登录清空；请求签名边界仅限 QQ 账号写接口，不涉及 VIP 音频解密或绕过付费；真实 QQ 扫码、登录后 vkey 播放与账号写操作仍需真机验证。

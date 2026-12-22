@@ -1,0 +1,39 @@
+{
+  "code": 0,
+  "req_0": {
+    "code": 0,
+    "data": {
+      "dirinfo": {
+        "id": 0,
+        "title": "我喜欢",
+        "songnum": 1
+      },
+      "total_song_num": 1,
+      "hasmore": 0,
+      "songlist": [
+        {
+          "id": 741099089,
+          "mid": "001lVP1700Fxgw",
+          "name": "时间线",
+          "title": "时间线",
+          "interval": 200,
+          "singer": [
+            {
+              "name": "于冬然"
+            }
+          ],
+          "album": {
+            "mid": "alb1",
+            "name": "专辑一"
+          },
+          "file": {
+            "media_mid": "001lVP1700Fxgw"
+          },
+          "pay": {
+            "pay_play": 0
+          }
+        }
+      ]
+    }
+  }
+}

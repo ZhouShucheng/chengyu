@@ -1,0 +1,32 @@
+{
+  "code": 0,
+  "req_0": {
+    "code": 0,
+    "data": {
+      "songInfoList": [
+        {
+          "id": 1251167,
+          "mid": "0029Zemv0kR1ur",
+          "name": "葡萄成熟时",
+          "title": "葡萄成熟时",
+          "interval": 277,
+          "singer": [
+            {
+              "name": "陈奕迅"
+            }
+          ],
+          "album": {
+            "mid": "alb5",
+            "name": "U 87"
+          },
+          "file": {
+            "media_mid": "0029Zemv0kR1ur"
+          },
+          "pay": {
+            "pay_play": 0
+          }
+        }
+      ]
+    }
+  }
+}

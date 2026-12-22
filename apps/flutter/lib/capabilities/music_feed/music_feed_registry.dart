@@ -2,6 +2,8 @@ import 'music_feed_source.dart';
 import 'music_feed_types.dart';
 import 'sources/custom/custom_contract_source.dart';
 import 'sources/local/local_source.dart';
+import 'sources/qq/qq_identity.dart';
+import 'sources/qq/qq_source.dart';
 import 'sources/soda/soda_identity.dart';
 import 'sources/soda/soda_source.dart';
 
@@ -18,6 +20,7 @@ class MusicFeedRegistry {
   static const List<MusicFeedSourceInfo> descriptors = [
     localSourceInfo,
     SodaMusicFeedSource.sourceInfo,
+    QqMusicFeedSource.sourceInfo,
     CustomContractSource.sourceInfo,
   ];
 
@@ -35,6 +38,9 @@ class MusicFeedRegistry {
     MusicFeedTransport? transport,
     SodaIdentityStore? sodaIdentityStore,
     String sodaCredential = '',
+    QqIdentityStore? qqIdentityStore,
+    String qqCredential = '',
+    String Function()? qqCredentialProvider,
   }) {
     switch (id) {
       case 'custom':
@@ -48,6 +54,13 @@ class MusicFeedRegistry {
           transport: transport,
           identityStore: sodaIdentityStore,
           sodaCredential: sodaCredential,
+        );
+      case 'qq':
+        return QqMusicFeedSource(
+          transport: transport,
+          identityStore: qqIdentityStore,
+          qqCredential: qqCredential,
+          credentialProvider: qqCredentialProvider,
         );
       default:
         throw UnsupportedError('推荐源 $id 不支持在线加载');

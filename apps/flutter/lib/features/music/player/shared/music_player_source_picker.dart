@@ -8,7 +8,7 @@ import '../../../platform_login/platform_login_page.dart';
 import '../../../platform_login/qr_login_dialog.dart';
 import '../../session/music_recommendation_controller.dart';
 
-const _sodaAccountAction = '__soda_account__';
+const _accountActionPrefix = '__account__:';
 
 /// 弹出统一样式的「推荐源」选择面板，返回选中的来源 id；取消返回 null。
 Future<String?> pickMusicFeedSource(
@@ -26,22 +26,24 @@ Future<String?> pickMusicFeedSource(
             ? t.icons.folder
             : item.id == SodaMusicFeedSource.sourceInfo.id
             ? t.icons.flame
+            : item.id == QqMusicFeedSource.sourceInfo.id
+            ? t.icons.music
             : t.icons.public,
         label: item.id == currentId ? '${item.name}（当前）' : item.name,
         value: item.id,
       ),
     );
-    if (item.id == SodaMusicFeedSource.sourceInfo.id && login != null) {
-      final account = login.account(item.id);
-      final provider = login.provider(item.id);
-      final accountName = provider?.name ?? item.name;
+    final provider = login?.provider(item.id);
+    if (provider != null) {
+      final account = login!.account(item.id);
+      final accountName = provider.name;
       actions.add(
         PixelSheetAction(
           icon: t.icons.person,
           label: account == null
               ? '$accountName账号：未登录（点击登录）'
               : '$accountName账号：${account.displayName}（点击管理）',
-          value: _sodaAccountAction,
+          value: '$_accountActionPrefix${item.id}',
         ),
       );
     }
@@ -51,9 +53,10 @@ Future<String?> pickMusicFeedSource(
     title: '推荐源',
     actions: actions,
   );
-  if (picked != _sodaAccountAction) return picked;
+  if (picked == null || !picked.startsWith(_accountActionPrefix)) return picked;
+  final providerId = picked.substring(_accountActionPrefix.length);
   if (!context.mounted || login == null) return null;
-  final provider = login.provider(SodaMusicFeedSource.sourceInfo.id);
+  final provider = login.provider(providerId);
   if (provider == null) return null;
   if (!login.vaultSupported) {
     showPixelToast(context, '当前平台不支持安全保存登录状态');

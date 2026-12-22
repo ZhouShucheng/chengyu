@@ -4,6 +4,7 @@ import '../../../ui/ui.dart';
 import '../session/music_player_mode.dart';
 import '../session/music_session.dart';
 import '../session/music_track.dart';
+import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
 import 'music_player_page.dart';
 
@@ -13,9 +14,11 @@ Future<void> openMusicPlayer(
   MusicPlaybackSession session, {
   MusicPlayerModeController? modeController,
   SodaAccountLibraryController? sodaLibrary,
+  QqAccountLibraryController? qqLibrary,
 }) {
   final mode = modeController ?? MusicPlayerModeScope.maybeOf(context);
   final library = sodaLibrary ?? SodaAccountLibraryScope.read(context);
+  final qq = qqLibrary ?? QqAccountLibraryScope.read(context);
   return Navigator.of(context).push(
     pixelRoute<void>(
       context,
@@ -23,6 +26,7 @@ Future<void> openMusicPlayer(
         session: session,
         modeController: mode,
         sodaLibrary: library,
+        qqLibrary: qq,
       ),
     ),
   );
@@ -34,11 +38,13 @@ Future<void> openMusicPlayerFromNavigator(
   MusicPlaybackSession session, {
   MusicPlayerModeController? modeController,
   SodaAccountLibraryController? sodaLibrary,
+  QqAccountLibraryController? qqLibrary,
 }) {
   final mode =
       modeController ?? MusicPlayerModeScope.maybeOf(navigator.context);
   final library =
       sodaLibrary ?? SodaAccountLibraryScope.read(navigator.context);
+  final qq = qqLibrary ?? QqAccountLibraryScope.read(navigator.context);
   return navigator.push(
     pixelRoute<void>(
       navigator.context,
@@ -46,6 +52,7 @@ Future<void> openMusicPlayerFromNavigator(
         session: session,
         modeController: mode,
         sodaLibrary: library,
+        qqLibrary: qq,
       ),
     ),
   );
@@ -59,6 +66,7 @@ Future<void> playMusicQueue(
   List<MusicTrack> tracks, {
   int startIndex = 0,
   SodaAccountLibraryController? sodaLibrary,
+  QqAccountLibraryController? qqLibrary,
 }) async {
   await session.playQueue(tracks, startIndex: startIndex);
   if (!context.mounted) return;
@@ -69,6 +77,7 @@ Future<void> playMusicQueue(
       session,
       modeController: mode,
       sodaLibrary: sodaLibrary,
+      qqLibrary: qqLibrary,
     );
   }
 }

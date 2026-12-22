@@ -35,6 +35,7 @@ import '../features/music/session/music_recommendation_controller.dart';
 import '../features/music/session/music_session.dart';
 import '../features/music/session/music_session_store.dart';
 import '../features/music/session/music_taste_store.dart';
+import '../features/music/session/qq_account_library_controller.dart';
 import '../features/music/session/soda_account_library_controller.dart';
 import '../features/music/session/music_sources.dart';
 import '../features/music/widgets/mini_music_player.dart';
@@ -77,6 +78,7 @@ class AppShell extends StatefulWidget {
     this.settings,
     this.platformLogin,
     this.sodaLibrary,
+    this.qqLibrary,
   });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
@@ -118,6 +120,9 @@ class AppShell extends StatefulWidget {
   /// 汽水音乐账号库控制器；单独渲染或测试时可注入。
   final SodaAccountLibraryController? sodaLibrary;
 
+  /// QQ 音乐账号库控制器；单独渲染或测试时可注入。
+  final QqAccountLibraryController? qqLibrary;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -149,10 +154,13 @@ class _AppShellState extends State<AppShell>
   late final MediaSettingsStore _settings;
   late final bool _ownsSettings;
   late final SodaIdentityStore _sodaIdentityStore;
+  late final QqIdentityStore _qqIdentityStore;
   late final PlatformLoginController _platformLogin;
   late final bool _ownsPlatformLogin;
   late final SodaAccountLibraryController _sodaLibrary;
   late final bool _ownsSodaLibrary;
+  late final QqAccountLibraryController _qqLibrary;
+  late final bool _ownsQqLibrary;
   late final MusicRecommendationController _musicRecommendations;
   late final BookmarkStore _bookmarks;
   late final AccountStore _account;
@@ -247,6 +255,7 @@ class _AppShellState extends State<AppShell>
       unawaited(_settings.init());
     }
     _sodaIdentityStore = JsonSodaIdentityStore(files: _files);
+    _qqIdentityStore = JsonQqIdentityStore(files: _files);
     _ownsPlatformLogin = widget.platformLogin == null;
     _platformLogin =
         widget.platformLogin ??
@@ -261,11 +270,16 @@ class _AppShellState extends State<AppShell>
     _sodaLibrary =
         widget.sodaLibrary ??
         SodaAccountLibraryController(platformLogin: _platformLogin);
+    _ownsQqLibrary = widget.qqLibrary == null;
+    _qqLibrary =
+        widget.qqLibrary ??
+        QqAccountLibraryController(platformLogin: _platformLogin);
     _musicRecommendations = MusicRecommendationController(
       session: _feedSession,
       settings: _settings,
       platformLogin: _platformLogin,
       sodaIdentityStore: _sodaIdentityStore,
+      qqIdentityStore: _qqIdentityStore,
       shouldAutoPlay: () => !_musicSession.hasTrack,
       localSource: LocalMusicFeedSource(
         loadLocal: _loadLocalFeedItems,
@@ -456,6 +470,7 @@ class _AppShellState extends State<AppShell>
           session: _musicSession,
           library: _musicLibrary,
           sodaLibrary: _sodaLibrary,
+          qqLibrary: _qqLibrary,
           playback: _playback,
           playerSystem: _playerSystem,
           progressStore: _videoProgressStore,
@@ -473,6 +488,7 @@ class _AppShellState extends State<AppShell>
           store: _settings,
           platformLogin: _platformLogin,
           sodaIdentityStore: _sodaIdentityStore,
+          qqIdentityStore: _qqIdentityStore,
         ),
       ),
     );
@@ -509,6 +525,7 @@ class _AppShellState extends State<AppShell>
       session: _musicSession,
       library: _musicLibrary,
       sodaLibrary: _sodaLibrary,
+      qqLibrary: _qqLibrary,
       playback: _playback,
       playerSystem: _playerSystem,
       progressStore: _videoProgressStore,
@@ -557,6 +574,7 @@ class _AppShellState extends State<AppShell>
     _homeLayout.dispose();
     _musicRecommendations.dispose();
     if (_ownsSodaLibrary) _sodaLibrary.dispose();
+    if (_ownsQqLibrary) _qqLibrary.dispose();
     if (_ownsPlatformLogin) _platformLogin.dispose();
     if (_ownsSettings) _settings.dispose();
     _musicSession.removeListener(_onMusicSessionChanged);
@@ -659,32 +677,35 @@ class _AppShellState extends State<AppShell>
 
   @override
   Widget build(BuildContext context) {
-    return MusicCoverTheme(
-      session: _onSodaMusicTab ? _feedSession : _musicSession,
-      enabled: _onSodaMusicTab,
-      child: Builder(
-        builder: (context) {
-          final t = context.tokens;
-          final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
-          if (!routeCurrent && (_exitArmed || _exitTimer != null)) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _resetExitConfirmation();
-            });
-          }
-          final themeId = AppThemeScope.of(context).id;
-          final tabs = [
-            PixelTabItem(icon: t.icons.home, label: '首页'),
-            PixelTabItem(icon: t.icons.bookmark, label: '书签'),
-            if (_showMusic) PixelTabItem(icon: t.icons.music, label: '音乐'),
-            PixelTabItem(icon: t.icons.handyman, label: '工具'),
-            PixelTabItem(icon: t.icons.tune, label: '设置'),
-          ];
-          return MotionReplay(
-            event: MotionEvent.themeSwitch,
-            trigger: themeId,
-            child: _shell(context, t, tabs, routeCurrent: routeCurrent),
-          );
-        },
+    return QqAccountLibraryScope(
+      controller: _qqLibrary,
+      child: MusicCoverTheme(
+        session: _onSodaMusicTab ? _feedSession : _musicSession,
+        enabled: _onSodaMusicTab,
+        child: Builder(
+          builder: (context) {
+            final t = context.tokens;
+            final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
+            if (!routeCurrent && (_exitArmed || _exitTimer != null)) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _resetExitConfirmation();
+              });
+            }
+            final themeId = AppThemeScope.of(context).id;
+            final tabs = [
+              PixelTabItem(icon: t.icons.home, label: '首页'),
+              PixelTabItem(icon: t.icons.bookmark, label: '书签'),
+              if (_showMusic) PixelTabItem(icon: t.icons.music, label: '音乐'),
+              PixelTabItem(icon: t.icons.handyman, label: '工具'),
+              PixelTabItem(icon: t.icons.tune, label: '设置'),
+            ];
+            return MotionReplay(
+              event: MotionEvent.themeSwitch,
+              trigger: themeId,
+              child: _shell(context, t, tabs, routeCurrent: routeCurrent),
+            );
+          },
+        ),
       ),
     );
   }
@@ -736,6 +757,7 @@ class _AppShellState extends State<AppShell>
             motionPresets: _motionPresets,
             platformLogin: _platformLogin,
             sodaIdentityStore: _sodaIdentityStore,
+            qqIdentityStore: _qqIdentityStore,
             active: _index == _settingsTab,
           ),
         ],
@@ -957,6 +979,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
     required this.session,
     required this.library,
     required this.sodaLibrary,
+    required this.qqLibrary,
     required this.playback,
     required this.playerSystem,
     required this.progressStore,
@@ -967,6 +990,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
   final MusicPlaybackSession session;
   final MusicLibraryController library;
   final SodaAccountLibraryController sodaLibrary;
+  final QqAccountLibraryController qqLibrary;
   final PlaybackEngine playback;
   final PlayerSystem playerSystem;
   final VideoProgressStore progressStore;
@@ -988,6 +1012,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
               session: session,
               library: library,
               sodaLibrary: sodaLibrary,
+              qqLibrary: qqLibrary,
               playback: playback,
               playerSystem: playerSystem,
               progressStore: progressStore,

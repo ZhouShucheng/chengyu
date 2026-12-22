@@ -1,5 +1,6 @@
 import '../music_feed/sources/soda/soda_identity.dart';
 import 'platform_login_types.dart';
+import 'providers/qq/qq_login_provider.dart';
 import 'providers/soda/soda_login_provider.dart';
 
 /// 平台登录提供方注册表：设置页「平台登录管理」按这里登记的提供方展示。
@@ -14,5 +15,6 @@ class PlatformLoginRegistry {
     SodaIdentityStore? sodaIdentityStore,
   }) => [
     SodaLoginProvider(transport: transport, identityStore: sodaIdentityStore),
+    QqLoginProvider(transport: transport),
   ];
 }

@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
+import '../../../capabilities/music_feed/music_feed_types.dart';
 import '../../../capabilities/playback/audio_focus.dart';
 import '../../../capabilities/playback/playback.dart';
 import 'music_format.dart';
@@ -106,6 +107,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   int _token = 0;
   bool _loading = false;
   String? _error;
+  String? _remoteError;
 
   /// 全局倍速（持久化到会话快照）。
   double _speed = 1.0;
@@ -969,6 +971,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     _progressTimer?.cancel();
     _progressTimer = null;
     var skipped = 0;
+    _remoteError = null;
     for (final candidate in candidates) {
       if (_disposed || token != _token) return;
       if (candidate < 0 || candidate >= _queue.length) continue;
@@ -1071,7 +1074,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     _loading = false;
     _error =
         _queue.isNotEmpty && _queue[_index.clamp(0, _queue.length - 1)].isRemote
-        ? '播放失败，请稍后重试'
+        ? (_remoteError ?? '播放失败，请稍后重试')
         : '文件已不存在或无法打开';
     _lastPosition = Duration.zero;
     if (skipped > 0 && showSkipNotice) {
@@ -1136,7 +1139,10 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
         return updated;
       }
       return updated;
-    } catch (_) {
+    } catch (error) {
+      if (error is MusicFeedException && error.message.trim().isNotEmpty) {
+        _remoteError = error.message.trim();
+      }
       return null;
     }
   }

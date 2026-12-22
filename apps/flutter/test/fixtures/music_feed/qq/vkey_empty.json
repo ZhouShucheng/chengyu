@@ -1,0 +1,15 @@
+{
+  "code": 0,
+  "req_0": {
+    "code": 0,
+    "data": {
+      "sip": [],
+      "midurlinfo": [
+        {
+          "purl": "",
+          "result": 22
+        }
+      ]
+    }
+  }
+}

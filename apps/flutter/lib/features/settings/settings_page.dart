@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/download/browser_download.dart';
 import '../../capabilities/files/app_files.dart';
+import '../../capabilities/music_feed/sources/qq/qq_identity.dart';
 import '../../capabilities/music_feed/sources/soda/soda_identity.dart';
 import '../../capabilities/parse/self_test.dart';
 import '../../capabilities/platform_login/platform_login.dart';
@@ -40,6 +41,7 @@ class SettingsPage extends StatefulWidget {
     this.browserDownloader,
     this.platformLogin,
     this.sodaIdentityStore,
+    this.qqIdentityStore,
     this.active = true,
   });
 
@@ -58,6 +60,9 @@ class SettingsPage extends StatefulWidget {
   /// 汽水匿名 / 车机设备身份；为空时按当前文件能力创建。
   final SodaIdentityStore? sodaIdentityStore;
 
+  /// QQ 匿名设备身份；为空时按当前文件能力创建。
+  final QqIdentityStore? qqIdentityStore;
+
   /// 设置页是否是当前底部标签；切回来时把强调图标重置到第一行。
   final bool active;
 
@@ -73,6 +78,7 @@ class _SettingsPageState extends State<SettingsPage> {
   late final MotionPresetStore _motionPresets;
   late final bool _ownsMotionPresets;
   late final SodaIdentityStore _sodaIdentityStore;
+  late final QqIdentityStore _qqIdentityStore;
   late final PlatformLoginController _platformLogin;
   late final bool _ownsPlatformLogin;
   bool _testing = false;
@@ -94,6 +100,8 @@ class _SettingsPageState extends State<SettingsPage> {
     if (_ownsMotionPresets) unawaited(_motionPresets.init());
     _sodaIdentityStore =
         widget.sodaIdentityStore ?? JsonSodaIdentityStore(files: _files);
+    _qqIdentityStore =
+        widget.qqIdentityStore ?? JsonQqIdentityStore(files: _files);
     _ownsPlatformLogin = widget.platformLogin == null;
     _platformLogin =
         widget.platformLogin ??
@@ -159,6 +167,7 @@ class _SettingsPageState extends State<SettingsPage> {
           store: widget.settings,
           platformLogin: _platformLogin,
           sodaIdentityStore: _sodaIdentityStore,
+          qqIdentityStore: _qqIdentityStore,
         ),
       ),
     );
