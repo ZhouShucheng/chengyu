@@ -802,6 +802,10 @@ void main() {
       '3002',
       '1005',
     ]);
+    expect(
+      session.queue.first.coverHeaders['User-Agent'],
+      contains('Mozilla/5.0'),
+    );
 
     for (var i = 0; i < 6; i += 1) {
       await session.skipNext();

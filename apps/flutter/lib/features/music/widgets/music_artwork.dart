@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../capabilities/music_artwork/music_artwork_image.dart';
 import '../../../ui/ui.dart';
 import 'music_artwork_loader.dart';
 import '../session/music_track.dart';
@@ -86,7 +87,7 @@ class _MusicArtworkState extends State<MusicArtwork> {
       });
       return;
     }
-    _provider = NetworkImage(cover, headers: widget.track.coverHeaders);
+    _provider = musicArtworkImage(cover, headers: widget.track.coverHeaders);
   }
 
   @override

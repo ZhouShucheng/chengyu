@@ -91,6 +91,7 @@ class MusicFeedItem {
     this.album,
     this.duration,
     this.coverUrl,
+    this.coverHeaders = const {},
     this.streamUrl = '',
     this.source,
     this.expiresAt,
@@ -105,6 +106,9 @@ class MusicFeedItem {
   final String? album;
   final Duration? duration;
   final String? coverUrl;
+
+  /// 加载封面图时附加的请求头（例如平台 CDN 要求浏览器 UA）。
+  final Map<String, String> coverHeaders;
 
   /// 推荐列表通常不预取播放地址；播放时通过 `resolvePlayback` 获取。
   final String streamUrl;

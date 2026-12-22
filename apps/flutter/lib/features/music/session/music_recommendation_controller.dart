@@ -612,6 +612,7 @@ class MusicRecommendationController extends ChangeNotifier {
         source: item.source ?? '在线推荐',
         duration: item.duration,
         cover: item.coverUrl,
+        coverHeaders: item.coverHeaders,
         remote: RemoteMusicInfo(
           id: item.id,
           sourceId: sourceId,

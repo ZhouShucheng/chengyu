@@ -73,6 +73,7 @@ void main() {
     expect(first.album, '专辑甲');
     expect(first.duration, const Duration(seconds: 200));
     expect(first.coverUrl, 'https://p1.music.126.net/cover1.jpg');
+    expect(first.coverHeaders['User-Agent'], contains('Mozilla/5.0'));
     expect(first.source, '网易云音乐');
     expect(page.items[1].artist, '歌手乙 / 歌手丙');
     expect(page.items[2].coverUrl, 'https://p2.music.126.net/newcover1.jpg');

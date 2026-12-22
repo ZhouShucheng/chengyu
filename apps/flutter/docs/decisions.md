@@ -1499,3 +1499,15 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增 `test/fixtures/music_feed/netease/` 与 `netease_source_test.dart` 覆盖混合去重 / 轮换 / 降级 / 免费完整播放 / 会员试听 / 付费无地址 / 非法地址 / 歌词解析缓存；补充推荐流控制器与设置页测试；更新 `music_recommendation_settings.png` golden 并同步推荐流、架构、能力、兼容性、测试、计划文档与 AGENTS；版本升 `1.0.96+97`。
 
 **后果**：推荐源新增「网易云音乐」匿名选项，可连续刷歌、播放免费歌曲、试听会员歌曲并显示 LRC 歌词；不需要登录或额外配置，不涉及账号 Cookie、请求签名或音频解密；平台接口改版或限流时按现有降级 / 重试规则处理。
+
+## ADR-0103 音乐封面改用可覆盖请求头的图片 provider
+
+**背景**：网易云音乐推荐源上线后真机播放页没有封面。实测网易云封面 CDN（`p1/p2.music.126.net`）对 `Dart/3.x (dart:io)` 默认 UA 返回 403，浏览器 UA 返回 200；Flutter 内置 `NetworkImage` 在 IO 平台用 `request.headers.add` 写请求头，而 `user-agent` 是单值 header，直接传 `User-Agent` 会抛 `HttpException: More than one value for header user-agent`，同样只能回退占位图。
+
+**决定**：
+
+- 新增 `capabilities/music_artwork/`（条件导出）：IO 实现 `MusicNetworkImage` 用 `HttpClient` + `headers.set` 覆盖默认 UA 并解码，Web 委托浏览器 `NetworkImage`；`MusicArtwork` 与 `MusicCoverColorCache` 统一通过 `musicArtworkImage(url, headers: ...)` 加载封面。
+- `MusicFeedItem` 增加可选 `coverHeaders`，网易云 `toFeedItem()` 附带 `{'User-Agent': neteaseUserAgent}`，推荐流控制器透传到 `MusicTrack.coverHeaders`；播放页、队列、迷你条与封面取色 / 氛围底一并恢复。
+- 测试：`test/media/music_artwork_image_test.dart` 用本地 `HttpServer` 模拟拒绝 Dart UA 的 CDN，验证覆盖 UA 可加载、未覆盖时失败；网易云源与推荐流测试断言封面请求头透传。
+
+**后果**：网易云推荐曲目在 Android / iOS 正常显示封面并可提取氛围色；平台差异收敛在 `capabilities/music_artwork/`，后续其他需要自定义请求头的封面可直接复用。

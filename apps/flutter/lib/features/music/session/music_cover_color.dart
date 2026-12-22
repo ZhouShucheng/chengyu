@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../capabilities/music_artwork/music_artwork_image.dart';
 import '../widgets/music_artwork_loader.dart';
 import 'music_track.dart';
 
@@ -133,7 +134,7 @@ class MusicCoverColorCache {
     if (!cover.startsWith('http://') && !cover.startsWith('https://')) {
       return null;
     }
-    final provider = NetworkImage(cover, headers: track.coverHeaders);
+    final provider = musicArtworkImage(cover, headers: track.coverHeaders);
     final image = await _resolveProvider(provider);
     if (image == null) return null;
     final resized = await _downscale(image, 48);

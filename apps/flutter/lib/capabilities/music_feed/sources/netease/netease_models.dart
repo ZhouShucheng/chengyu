@@ -34,6 +34,7 @@ class NeteaseTrack {
     album: album,
     duration: duration,
     coverUrl: coverUrl,
+    coverHeaders: const {'User-Agent': neteaseUserAgent},
     source: '网易云音乐',
   );
 }

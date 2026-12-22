@@ -8,6 +8,7 @@
 - 内置网易云音乐源实现：`lib/capabilities/music_feed/sources/netease/`
 - 自定义授权源实现：`lib/capabilities/music_feed/sources/custom/`
 - 共享网络 / 分页 / 校验：`lib/capabilities/music_feed/shared/` 与 `music_feed_http*.dart`
+- 封面图片 provider：`lib/capabilities/music_artwork/`（IO 用 `headers.set` 覆盖默认 UA，Web 委托 `NetworkImage`）
 - 音源注册表：`lib/capabilities/music_feed/music_feed_registry.dart`
 - 控制器：`lib/features/music/session/music_recommendation_controller.dart`
 - 公共平台登录：`lib/capabilities/platform_login/` 与 `lib/features/platform_login/`
@@ -152,6 +153,7 @@ lib/capabilities/music_feed/
 - 推荐池：每日推荐 `GET https://music.163.com/api/v3/discovery/recommend/songs`（`data.dailySongs`，匿名公开结果，非账号个性化）；推荐新歌 `GET https://music.163.com/api/personalized/newsong?limit=100`（`result[].song`）；榜单 `GET https://music.163.com/api/v6/playlist/detail?id=<榜单ID>&n=100`（`playlist.tracks`，按轮换计数在飙升榜 `19723756` / 新歌榜 `3779629` / 原创榜 `2884035` / 热歌榜 `3778678` 之间切换）。三类歌曲按 2 份每日推荐 : 1 份新歌 : 1 份榜单去重混合；过滤 `fee == 4` 等无公开地址的付费专辑，保留免费（`fee=0/8`）与可试听的会员歌曲（`fee=1`）；
 - 匿名身份与轮换：`<support>/netease-anonymous.json` 只保存轮换计数，每次重新加载推荐池递增计数，用于切换榜单并按 `rotation × 9` 旋转推荐池起点，实现「换一批」；候选池复用 `MusicFeedPool` 的 10 分钟缓存、游标分页、排除 id；单个子接口失败时使用剩余来源，全部失败提示「网易云音乐暂时不可用，请稍后重试」；
 - 播放地址：`GET https://music.163.com/api/song/enhance/player/url?id=<id>&ids=[<id>]&br=128000`；请求只带桌面 UA、`Referer: https://music.163.com/` 与静态客户端参数 `Cookie: os=pc; appver=8.9.70`（非账号 Cookie，不含登录态），不保存 / 发送账号 Cookie、签名或解密参数；免费歌曲返回完整 128k MP3，会员歌曲返回公开 30 秒试听片段并带 `freeTrialInfo`，解析为 `preview: true`（同时兼容 `fee == 1` 且时长不超过 61 秒的试听响应）；无地址或 `code == -110` 时提示「该歌曲需要会员或暂无版权，暂不支持播放」；媒体地址统一 `http` 升级为 `https` 并校验 `.music.126.net` 域名白名单，按响应 `expi` 设置 `expiresAt` 过期前自动刷新；
+- 封面：专辑封面使用网易云 CDN 地址并统一升级为 HTTPS；CDN 拒绝 Dart 默认 `User-Agent`（403），因此在线推荐条目携带浏览器 UA 封面请求头（`MusicFeedItem.coverHeaders` → `MusicTrack.coverHeaders`），由 `capabilities/music_artwork/` 的图片 provider 用 `headers.set` 加载（Flutter 内置 `NetworkImage` 的 `add` 会因重复 `user-agent` 抛异常）；Web 端委托浏览器 `NetworkImage`；播放页、队列、迷你条与封面取色 / 氛围底共用同一 provider；
 - 歌词：`GET https://music.163.com/api/song/lyric?id=<id>&lv=1&kv=1&tv=-1`，读取 `lrc.lyric` 并由共享 `shared/music_feed_lrc.dart` 解析为行级时间轴（与 QQ 共用 LRC 解析，支持一行多时间标签）；同一音源实例内缓存最近 24 首，无歌词返回 null，网络 / 格式错误抛 `MusicFeedException` 供播放页重试；
 - 界面与边界：仿汽水播放页歌词区与全屏歌词面板、歌名旁「试听」标签、曲目信息弹窗「网易云音乐 · 试听」沿用现有通用逻辑；推荐源面板与在线推荐设置页新增「网易云音乐」选项，设置页提供匿名使用说明，不显示账号区块；收藏 / 加歌单对网易云远程曲目保持占位提示；不调用 VIP 整曲接口、不做签名器或音频解密。
 

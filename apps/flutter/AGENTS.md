@@ -109,7 +109,7 @@ lib/
     components/    # 组合组件：页面骨架、列表行、对话框、标签栏
     slots/         # AppSlot / AppUiSlots
   features/        # home / media / music（pages / player / session / widgets）/ player / video_library / bookmarks / json / platform_login / settings / themes（禁止平台判断）
-  capabilities/    # clip / download / files / merge / music_feed / notify / parse / platform_login / playback / player_system / probe / storage / sync / vault / video_library
+  capabilities/    # clip / download / files / merge / music_artwork / music_feed / notify / parse / platform_login / playback / player_system / probe / storage / sync / vault / video_library
                     # parse/src 下是纯 Dart 的五平台解析器与命名 / 计划映射；playback/audio_focus 收敛音频焦点与打断
 third_party/
   ffmpeg/          # ffmpeg：版本 / 组件配置 / 构建 / 产物（README 为唯一说明）
