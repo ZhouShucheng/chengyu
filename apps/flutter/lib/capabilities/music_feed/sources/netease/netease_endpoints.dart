@@ -13,6 +13,12 @@ const String neteaseUserAgent =
     'AppleWebKit/537.36 (KHTML, like Gecko) '
     'Chrome/120.0.0.0 Safari/537.36';
 
+/// 现代网页端账号写请求使用的浏览器 UA，与 `os=web` Cookie 保持一致。
+const String neteaseWebUserAgent =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
+    'AppleWebKit/537.36 (KHTML, like Gecko) '
+    'Chrome/157.0.0.0 Safari/537.36';
+
 /// 播放地址请求附带的静态客户端参数（非账号 Cookie，不含登录态）。
 ///
 /// 平台据此对会员歌曲返回公开 30 秒试听片段，并带 `freeTrialInfo`。

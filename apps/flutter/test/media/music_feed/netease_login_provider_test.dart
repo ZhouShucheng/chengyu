@@ -54,7 +54,7 @@ void main() {
   test('网易云登录：新版 eapi 协议 unikey -> 扫码确认 -> Cookie 与资料', () async {
     var polls = 0;
     const seed = 7;
-    final expectedDeviceId = _hexFromRandom(Random(seed), 26);
+    final expectedDeviceId = _hexFromRandom(Random(seed), 52);
     final now = DateTime(2026, 12, 22, 10);
     final transport = FakeMusicFeedTransport((request) {
       final uri = Uri.parse(request.url);
@@ -161,6 +161,8 @@ void main() {
     expect(credential!.musicU, 'music-u-token');
     expect(credential.csrf, 'csrf-token');
     expect(credential.uid, '10001');
+    expect(credential.deviceId, expectedDeviceId);
+    expect(credential.webDeviceId, expectedDeviceId);
     expect(credential.isValid, isTrue);
     expect(credential.cookieHeader, 'MUSIC_U=music-u-token; __csrf=csrf-token');
     expect(
@@ -304,6 +306,8 @@ void main() {
     expect(credential.musicU, 'manual-token');
     expect(credential.csrf, 'manual-csrf');
     expect(credential.uid, '10001');
+    expect(credential.deviceId, matches(RegExp(r'^[0-9a-f]{52}$')));
+    expect(credential.webDeviceId, credential.deviceId);
     expect(fromCookie.profile.nickname, '网易云测试用户');
     expect(seenCookies.last, 'MUSIC_U=manual-token; __csrf=manual-csrf');
 

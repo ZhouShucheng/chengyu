@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import '../../music_feed_types.dart';
 import 'netease_credential.dart';
@@ -10,19 +11,23 @@ import 'netease_protocol.dart';
 /// 网易云音乐账号库客户端：读取账号歌单 / 喜欢歌曲 / 红心状态，并执行
 /// 收藏、歌单增删与新建歌单。
 ///
-/// 只读接口用登录 Cookie 的普通 GET；写接口使用网页端 `weapi` 请求加密
-/// （仅用于账号请求，不用于音频解密）。凭据由控制器从保险库读取，本类不落盘、
-/// 不打印。
+/// 只读接口用登录 Cookie 的普通 GET；写接口使用网页端 `weapi` 请求加密并
+/// 附带 `os=web` 浏览器身份（仅用于账号请求，不用于音频解密）。凭据由控制器
+/// 从保险库读取，本类不落盘、不打印。
 class NeteaseAccountApi {
   NeteaseAccountApi({
     required this.transport,
     required this.credential,
     this.timeout = const Duration(seconds: 15),
+    this.weapiSecretKey,
   });
 
   final MusicFeedTransport transport;
   final NeteaseCredential credential;
   final Duration timeout;
+
+  /// 仅测试固定向量时注入；正常请求随机生成。
+  final String? weapiSecretKey;
 
   static const int _pageLimit = 100;
 
@@ -60,9 +65,12 @@ class NeteaseAccountApi {
     String path,
     Map<String, dynamic> data,
   ) async {
-    final payload = <String, dynamic>{...data};
-    payload['csrf_token'] = credential.csrf;
-    final encrypted = neteaseWeapiEncrypt(payload);
+    final payload = <String, dynamic>{
+      ...data,
+      'csrf_token': credential.csrf,
+      'e_r': false,
+    };
+    final encrypted = neteaseWeapiEncrypt(payload, secretKey: weapiSecretKey);
     final body = Uri(
       queryParameters: {
         'params': encrypted.params,
@@ -75,11 +83,11 @@ class NeteaseAccountApi {
         url: 'https://music.163.com$path',
         headers: {
           'Accept': 'application/json',
-          'User-Agent': neteaseUserAgent,
+          'User-Agent': neteaseWebUserAgent,
           'Referer': neteaseReferer,
           'Origin': 'https://music.163.com',
           'Content-Type': 'application/x-www-form-urlencoded',
-          'Cookie': credential.cookieHeader,
+          'Cookie': _webCookieHeader(),
         },
         body: body,
         timeout: timeout,
@@ -88,6 +96,52 @@ class NeteaseAccountApi {
     _throwForHttp(response);
     final root = _decodeJson(response.body);
     return root;
+  }
+
+  String _webCookieHeader() {
+    final random = _createRandom();
+    final nuid = _randomHex(random, 32);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final wnmcid = '${_randomLetters(random, 6)}.$now.01.0';
+    final parts = <String>[
+      'os=web',
+      'MUSIC_U=${credential.musicU.trim()}',
+      if (credential.csrf.trim().isNotEmpty) '__csrf=${credential.csrf.trim()}',
+      '__remember_me=true',
+      '_ntes_nuid=$nuid',
+      '_ntes_nnid=$nuid,$now',
+      'WEVNSM=1.0.0',
+      'WNMCID=$wnmcid',
+      'deviceId=${credential.webDeviceId}',
+      'ntes_kaola_ad=1',
+      'NMTID=${_randomHex(random, 32)}',
+    ];
+    return parts.join('; ');
+  }
+
+  static Random _createRandom() {
+    try {
+      return Random.secure();
+    } catch (_) {
+      return Random();
+    }
+  }
+
+  static String _randomHex(Random random, int length) {
+    final buffer = StringBuffer();
+    for (var i = 0; i < length; i += 1) {
+      buffer.write(random.nextInt(16).toRadixString(16));
+    }
+    return buffer.toString();
+  }
+
+  static String _randomLetters(Random random, int length) {
+    const letters = 'abcdefghijklmnopqrstuvwxyz';
+    final buffer = StringBuffer();
+    for (var i = 0; i < length; i += 1) {
+      buffer.write(letters[random.nextInt(letters.length)]);
+    }
+    return buffer.toString();
   }
 
   Future<NeteaseAccountPlaylistPage> fetchMyPlaylists({
@@ -197,13 +251,14 @@ class NeteaseAccountApi {
     return result;
   }
 
-  /// 收藏 / 取消收藏（红心）。
+  /// 收藏 / 取消收藏（红心）：使用当前网页端 `/weapi/song/like`。
   Future<void> setLiked(String trackId, bool liked) async {
-    final root = await _postWeapi('/weapi/radio/like', {
+    final root = await _postWeapi('/weapi/song/like', {
       'alg': 'itembased',
       'trackId': trackId,
       'like': liked,
       'time': '3',
+      if (_hasUid) 'userid': credential.uid,
     });
     _checkWrite(root);
   }
@@ -237,12 +292,12 @@ class NeteaseAccountApi {
       'imme': 'true',
     };
     var root = await _postWeapi(
-      '/weapi/playlist/manipulate/tracks',
+      '/weapi/v1/playlist/manipulate/tracks',
       request([trackId]),
     );
     if (neteaseInt(root['code']) == 512 && op == 'add') {
       root = await _postWeapi(
-        '/weapi/playlist/manipulate/tracks',
+        '/weapi/v1/playlist/manipulate/tracks',
         request([trackId, trackId]),
       );
     }
@@ -340,6 +395,12 @@ class NeteaseAccountApi {
     }
     if (code == 405) {
       throw const MusicFeedException('RATE_LIMITED', '操作过于频繁，请稍后重试');
+    }
+    if (code == -460 || code == -462) {
+      throw const MusicFeedException(
+        'RISK_CONTROL',
+        '网易云音乐暂时拦截了本次操作，请稍后再试或切换网络',
+      );
     }
     if (code == 400 || code == 401) {
       throw MusicFeedException(

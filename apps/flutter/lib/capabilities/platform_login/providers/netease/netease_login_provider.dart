@@ -41,7 +41,7 @@ class NeteaseLoginProvider
   final DateTime Function() _now;
   final Random _random;
   final Map<String, _NeteaseQrSession> _qrSessions = {};
-  late final String _deviceId = _randomHex(26);
+  late final String _deviceId = _randomHex(52);
 
   @override
   String get id => providerId;
@@ -169,7 +169,11 @@ class NeteaseLoginProvider
       );
     }
     final token = csrf != null && csrf.isNotEmpty ? csrf : _randomHex(32);
-    final credential = NeteaseCredential(musicU: musicU, csrf: token);
+    final credential = NeteaseCredential(
+      musicU: musicU,
+      csrf: token,
+      deviceId: _deviceId,
+    );
     try {
       final result = await _fetchProfileWithCredential(credential);
       return PlatformLoginResult(
@@ -206,7 +210,11 @@ class NeteaseLoginProvider
     }
     var csrf = cookies['__csrf']?.trim() ?? '';
     if (csrf.isEmpty) csrf = _randomHex(32);
-    var credential = NeteaseCredential(musicU: musicU.trim(), csrf: csrf);
+    var credential = NeteaseCredential(
+      musicU: musicU.trim(),
+      csrf: csrf,
+      deviceId: _deviceId,
+    );
     PlatformAccountProfile profile = PlatformAccountProfile(
       id: credential.uid,
       nickname: credential.nickname,

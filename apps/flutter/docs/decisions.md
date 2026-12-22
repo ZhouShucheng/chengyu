@@ -1538,3 +1538,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：`netease_crypto_test.dart` 增加 eapi 固定向量；`netease_login_provider_test.dart` 更新为新版 eapi 请求与 `scanlogin` / `chainId` 断言，新增风控码与手动 Cookie 登录测试；`widgets/platform_login_test.dart` 增加扫码弹窗粘贴 Cookie 失败重试与成功登录测试；更新推荐流、能力、兼容性、测试、架构、计划文档与 AGENTS；版本升 `1.0.99+100`。
 
 **后果**：扫码登录走新版 PC 客户端协议，降低旧接口被风控直接拦截的概率；即使网易继续按网络 / 账号风控，也能通过粘贴 Cookie 完成登录并继续使用账号库与账号权益内播放。手动凭据仅存保险库、不打印不回显；仍需真机验证新版扫码确认、真实账号写接口与账号权益播放。
+
+## ADR-0106 网易云账号写接口对齐现代网页目标与 Web 身份
+
+**背景**：用户登录后反馈推荐流播放页点收藏失败，界面显示「检测到你的网络环境存在风险，请稍后再试」。该文案来自网易业务码 `-460`（风控），并非登录失效或本地解析错误。排查 `netease_account.dart` 发现两处与当前网易网页不一致：收藏仍调用旧路径 `/weapi/radio/like`（当前官方网页为 `/weapi/song/like`，已有第三方项目同样在旧路径触发 `-460` 后通过迁移恢复）；写请求 Cookie 只有 `MUSIC_U` 与 `__csrf`，缺少现代网页身份字段 `os=web` / `_ntes_nuid` / `_ntes_nnid` / `WEVNSM` / `WNMCID` / `deviceId` / `NMTID` / `__remember_me`，UA 与 payload（缺少 `e_r=false`）也不一致。歌单加 / 删仍使用旧路径 `/weapi/playlist/manipulate/tracks`（当前网页为 `/weapi/v1/playlist/manipulate/tracks`）。
+
+**决定**：
+
+- **红心接口**：`NeteaseAccountApi.setLiked` 改为 `/weapi/song/like`，参数 `alg=itembased`、`trackId`、`userid`（账号 uid）、`like`（布尔）、`time=3`。
+- **Web 身份**：`_postWeapi` 统一使用现代浏览器 UA（`neteaseWebUserAgent`）与 `os=web` Cookie，按现代网页补齐 `__remember_me` / `_ntes_nuid` / `_ntes_nnid` / `WEVNSM` / `WNMCID` / `deviceId` / `ntes_kaola_ad` / `NMTID`，payload 增加 `csrf_token` 与 `e_r=false`；登录 provider 将 52 位 `deviceId` 写入 `NeteaseCredential`，旧凭据缺失时由 `MUSIC_U` 的 SHA-256 稳定派生 52 位十六进制标识，无需重新登录。
+- **歌单写接口**：加 / 删歌曲（含 512 重复 id 重试）改用 `/weapi/v1/playlist/manipulate/tracks`；新建歌单保持 `/weapi/playlist/create`。
+- **错误处理**：业务码 `-460` / `-462` 映射为 `RISK_CONTROL` 与「网易云音乐暂时拦截了本次操作，请稍后再试或切换网络」；写操作不自动重试，避免加重风控。
+- **测试与文档**：`netease_account_api_test.dart` 校验新路径、payload 字段（固定 secretKey 加密向量）、`os=web` Cookie、`-460` 不自动重试与 deviceId 迁移；同步账号库 / widget fake transport 路径；更新推荐流、能力、兼容性、测试、架构、计划文档与 AGENTS；版本升 `1.0.100+101`。
+
+**后果**：账号写请求对齐当前网页目标与身份，降低旧接口 / 身份不一致触发 `-460` 的概率；歌单加删也同步现代路径。`-460` 仍属网易按 IP / 账号行为的实时风控，协议对齐后若偶发被拦仍需切换网络或稍后重试，不做绕过或自动重放。

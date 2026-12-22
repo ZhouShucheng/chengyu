@@ -54,10 +54,10 @@ FakeMusicFeedTransport _transport({
   if (uri.path == '/api/song/like/get') {
     return _fixtureResponse('account_liked_ids.json');
   }
-  if (uri.path == '/weapi/radio/like') {
+  if (uri.path == '/weapi/song/like') {
     return MusicFeedHttpResponse(status: 200, body: '{"code":$likeCode}');
   }
-  if (uri.path == '/weapi/playlist/manipulate/tracks') {
+  if (uri.path == '/weapi/v1/playlist/manipulate/tracks') {
     return MusicFeedHttpResponse(status: 200, body: '{"code":$manipulateCode}');
   }
   if (uri.path == '/weapi/playlist/create') {
@@ -220,7 +220,7 @@ void main() {
     final expiredTransport = _transport(
       likeCode: 301,
       onRequest: (request) {
-        if (Uri.parse(request.url).path == '/weapi/radio/like') {
+        if (Uri.parse(request.url).path == '/weapi/song/like') {
           likeRequests += 1;
         }
       },

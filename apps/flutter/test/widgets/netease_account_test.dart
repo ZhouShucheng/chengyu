@@ -84,8 +84,8 @@ FakeMusicFeedTransport _neteaseTransport({
   if (uri.path == '/api/nuser/account/get') {
     return _profileResponse();
   }
-  if (uri.path == '/weapi/radio/like' ||
-      uri.path == '/weapi/playlist/manipulate/tracks' ||
+  if (uri.path == '/weapi/song/like' ||
+      uri.path == '/weapi/v1/playlist/manipulate/tracks' ||
       uri.path == '/weapi/playlist/create') {
     writes?.add(request);
     if (uri.path == '/weapi/playlist/create') {
