@@ -5,17 +5,19 @@ import 'dart:math';
 import '../../../music_feed/music_feed_http.dart';
 import '../../../music_feed/music_feed_types.dart';
 import '../../../music_feed/sources/netease/netease_credential.dart';
+import '../../../music_feed/sources/netease/netease_crypto.dart';
 import '../../../music_feed/sources/netease/netease_endpoints.dart';
 import '../../../music_feed/sources/netease/netease_protocol.dart';
 import '../../../music_feed/sources/netease/netease_qr.dart';
 import '../../platform_login_types.dart';
 
-/// 网易云音乐扫码登录：unikey + 本地生成二维码 → 轮询确认 → 账号资料。
+/// 网易云音乐扫码登录：新版 PC 协议 eapi 请求 unikey + 本地生成二维码 →
+/// 轮询确认 → 账号资料；扫码被风控拦截时支持粘贴 MUSIC_U / Cookie 兜底。
 ///
-/// 二维码内容为官方登录页地址，图片在客户端本地生成；登录 Cookie 只由控制器
-/// 保存到本机保险库，不打印、不回显。扫码 Cookie 不支持刷新接口，失效后需要
-/// 重新扫码。
-class NeteaseLoginProvider implements PlatformLoginProvider {
+/// 登录 Cookie 只由控制器保存到本机保险库，不打印、不回显。扫码 Cookie 不支持
+/// 刷新接口，失效后需要重新扫码。
+class NeteaseLoginProvider
+    implements PlatformLoginProvider, PlatformManualLoginProvider {
   NeteaseLoginProvider({
     PlatformLoginTransport? transport,
     DateTime Function()? now,
@@ -27,18 +29,19 @@ class NeteaseLoginProvider implements PlatformLoginProvider {
 
   static const String providerId = 'netease';
 
-  static const String _unikeyUrl =
-      'https://music.163.com/api/login/qrcode/unikey';
-  static const String _pollUrl =
-      'https://music.163.com/api/login/qrcode/client/login';
+  static const String _unikeyRoute = '/api/login/qrcode/unikey';
+  static const String _pollRoute = '/api/login/qrcode/client/login';
   static const String _accountUrl =
       'https://music.163.com/api/nuser/account/get';
+  static const String _riskControlMessage =
+      '网易云音乐暂时拦截了本次登录，请稍后重试或切换网络，也可使用粘贴 Cookie 登录';
 
   final PlatformLoginTransport _transport;
   final bool _ownsTransport;
   final DateTime Function() _now;
   final Random _random;
   final Map<String, _NeteaseQrSession> _qrSessions = {};
+  late final String _deviceId = _randomHex(26);
 
   @override
   String get id => providerId;
@@ -50,40 +53,41 @@ class NeteaseLoginProvider implements PlatformLoginProvider {
   PlatformLoginCategory get category => PlatformLoginCategory.music;
 
   @override
+  String get manualLoginLabel => '粘贴 Cookie 登录';
+
+  @override
+  String get manualLoginHint =>
+      '在浏览器打开 music.163.com 登录后，复制 Cookie 中的 MUSIC_U 或整段 Cookie 粘贴到这里';
+
+  @override
   Future<PlatformQrLogin> createQrLogin() async {
-    final response = await _send(
-      MusicFeedHttpRequest(
-        method: 'POST',
-        url: _unikeyUrl,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': neteaseUserAgent,
-          'Referer': neteaseReferer,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: 'type=1',
-        timeout: const Duration(seconds: 15),
-      ),
-    );
+    final response = await _sendEapi(_unikeyRoute, const {'type': 5});
     if (response.status < 200 || response.status >= 300) {
       throw const PlatformLoginException('UPSTREAM', '二维码获取失败，请稍后重试');
     }
     final root = _decodeJson(response.body);
+    final code = neteaseInt(root['code']);
+    if (_isRiskControlCode(code)) {
+      throw const PlatformLoginException('RISK_CONTROL', _riskControlMessage);
+    }
     final unikey = neteaseString(root['unikey']);
     if (unikey == null) {
       throw const PlatformLoginException('BAD_RESPONSE', '二维码获取失败，请稍后重试');
     }
+    final now = _now();
+    final expireAt = now.add(const Duration(minutes: 5));
     final token = _randomToken();
-    _qrSessions[token] = _NeteaseQrSession(
+    _qrSessions[token] = _NeteaseQrSession(unikey: unikey, expireAt: expireAt);
+    final payload = neteaseScanLoginUrl(
       unikey: unikey,
-      expireAt: _now().add(const Duration(minutes: 5)),
+      deviceId: _deviceId,
+      now: now,
     );
-    final payload = 'https://music.163.com/login?codekey=$unikey';
     final imageDataUrl = neteaseQrPngDataUrl(payload);
     return PlatformQrLogin(
       token: token,
       imageDataUrl: imageDataUrl,
-      expireAt: _now().add(const Duration(minutes: 5)),
+      expireAt: expireAt,
       title: '网易云音乐扫码登录',
       description: '打开网易云音乐 App 扫一扫并确认登录',
     );
@@ -97,20 +101,10 @@ class NeteaseLoginProvider implements PlatformLoginProvider {
       _qrSessions.remove(token);
       return const PlatformQrStatus.expired();
     }
-    final response = await _send(
-      MusicFeedHttpRequest(
-        method: 'POST',
-        url: _pollUrl,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': neteaseUserAgent,
-          'Referer': neteaseReferer,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: 'key=${Uri.encodeQueryComponent(session.unikey)}&type=1',
-        timeout: const Duration(seconds: 15),
-      ),
-    );
+    final response = await _sendEapi(_pollRoute, {
+      'key': session.unikey,
+      'type': 5,
+    });
     if (response.status < 200 || response.status >= 300) {
       return const PlatformQrStatus.failed('扫码登录失败，请刷新二维码重试');
     }
@@ -119,6 +113,10 @@ class NeteaseLoginProvider implements PlatformLoginProvider {
       return const PlatformQrStatus.failed('扫码登录失败，请刷新二维码重试');
     }
     final code = neteaseInt(root['code']);
+    if (_isRiskControlCode(code)) {
+      _qrSessions.remove(token);
+      return const PlatformQrStatus.failed(_riskControlMessage);
+    }
     switch (code) {
       case 800:
         _qrSessions.remove(token);
@@ -131,8 +129,62 @@ class NeteaseLoginProvider implements PlatformLoginProvider {
         _qrSessions.remove(token);
         return _completeLogin(root, response);
       default:
-        final message = neteaseString(root['message']);
-        return PlatformQrStatus.failed(message ?? '扫码登录失败，请刷新二维码重试');
+        return const PlatformQrStatus.failed('扫码登录失败，请刷新二维码重试');
+    }
+  }
+
+  @override
+  Future<PlatformLoginResult> loginWithManualCredential(String input) async {
+    var raw = input.trim();
+    if (raw.isEmpty) {
+      throw const PlatformLoginException('INVALID_CREDENTIAL', '请粘贴登录凭据');
+    }
+    if (raw.toLowerCase().startsWith('cookie:')) {
+      raw = raw.substring(7).trim();
+    }
+    final normalized = raw.replaceAll(RegExp(r'[\r\n]+'), ';').trim();
+    String? musicU;
+    String? csrf;
+    final looksLikeCookie =
+        normalized.contains('=') &&
+        (normalized.toLowerCase().contains('music_u') ||
+            normalized.contains(';'));
+    if (looksLikeCookie) {
+      final cookies = _parseCookieHeader(normalized);
+      musicU = cookies['MUSIC_U']?.trim();
+      csrf = cookies['__csrf']?.trim();
+      if (musicU == null || musicU.isEmpty) {
+        throw const PlatformLoginException(
+          'INVALID_CREDENTIAL',
+          '未找到 MUSIC_U，请粘贴完整 Cookie 或 MUSIC_U 值',
+        );
+      }
+    } else {
+      musicU = normalized;
+    }
+    if (musicU.contains(RegExp(r'\s'))) {
+      throw const PlatformLoginException(
+        'INVALID_CREDENTIAL',
+        '登录凭据格式不正确，请重新粘贴',
+      );
+    }
+    final token = csrf != null && csrf.isNotEmpty ? csrf : _randomHex(32);
+    final credential = NeteaseCredential(musicU: musicU, csrf: token);
+    try {
+      final result = await _fetchProfileWithCredential(credential);
+      return PlatformLoginResult(
+        credential: result.$1.toJsonString(),
+        profile: result.$2,
+      );
+    } on PlatformLoginException catch (failure) {
+      if (failure.code == 'AUTH_EXPIRED' ||
+          failure.code == 'INVALID_CREDENTIAL') {
+        throw const PlatformLoginException(
+          'INVALID_CREDENTIAL',
+          'Cookie 无效或已过期，请重新获取',
+        );
+      }
+      rethrow;
     }
   }
 
@@ -276,6 +328,48 @@ class NeteaseLoginProvider implements PlatformLoginProvider {
     _qrSessions.clear();
     if (_ownsTransport) await _transport.close();
   }
+
+  Map<String, Object> _pcHeader() => {
+    'os': 'pc',
+    'appver': neteasePcAppver,
+    'deviceId': _deviceId,
+    'requestId': 0,
+    'osver': neteasePcOsver,
+  };
+
+  String get _pcCookie =>
+      'os=pc; appver=$neteasePcAppver; deviceId=$_deviceId; '
+      'requestId=0; osver=$neteasePcOsver';
+
+  Future<MusicFeedHttpResponse> _sendEapi(
+    String route,
+    Map<String, dynamic> data,
+  ) {
+    final params = neteaseEapiEncrypt(route, {
+      ...data,
+      'e_r': false,
+      'header': _pcHeader(),
+    });
+    final path = route.startsWith('/api/') ? route.substring(4) : route;
+    return _send(
+      MusicFeedHttpRequest(
+        method: 'POST',
+        url: 'https://$neteasePcApiHost/eapi$path',
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': neteaseUserAgent,
+          'Referer': neteaseReferer,
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Cookie': _pcCookie,
+        },
+        body: 'params=$params',
+        timeout: const Duration(seconds: 15),
+      ),
+    );
+  }
+
+  bool _isRiskControlCode(int? code) =>
+      code == 8821 || code == -462 || code == 8810 || code == -460;
 
   Future<MusicFeedHttpResponse> _send(MusicFeedHttpRequest request) async {
     try {

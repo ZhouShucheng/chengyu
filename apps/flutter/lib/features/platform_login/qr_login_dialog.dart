@@ -197,6 +197,46 @@ class _PlatformQrLoginBodyState extends State<_PlatformQrLoginBody>
     });
   }
 
+  Future<void> _manualLogin(PlatformManualLoginProvider provider) async {
+    if (_loading || _completing) return;
+    final input = await showPixelTextInputDialog(
+      context: context,
+      title: provider.manualLoginLabel,
+      subtitle: provider.manualLoginHint,
+      hint: 'MUSIC_U=... 或完整 Cookie',
+      obscure: true,
+      confirmLabel: '登录',
+      validator: (value) => value.trim().isEmpty ? '请粘贴登录凭据' : null,
+    );
+    if (!mounted || input == null) return;
+    _cancelTimers();
+    setState(() {
+      _completing = true;
+      _error = null;
+      _statusText = '正在验证登录…';
+    });
+    try {
+      final result = await provider.loginWithManualCredential(input);
+      await widget.controller.completeLogin(widget.provider.id, result);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on PlatformLoginException catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _completing = false;
+        _error = failure.message;
+        _statusText = '登录失败';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _completing = false;
+        _error = '登录失败，请稍后重试';
+        _statusText = '登录失败';
+      });
+    }
+  }
+
   Future<void> _pollOnce() async {
     final login = _login;
     if (!mounted || _loading || _expired || _completing || login == null) {
@@ -291,6 +331,9 @@ class _PlatformQrLoginBodyState extends State<_PlatformQrLoginBody>
     final login = _login;
     final image = _imageBytes;
     final showQr = !_loading && !_expired && image != null;
+    final manualProvider = widget.provider is PlatformManualLoginProvider
+        ? widget.provider as PlatformManualLoginProvider
+        : null;
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -385,6 +428,16 @@ class _PlatformQrLoginBodyState extends State<_PlatformQrLoginBody>
             label: _loading ? '刷新中…' : '刷新二维码',
             onTap: _loading || _completing ? null : () => unawaited(_loadQr()),
           ),
+          if (manualProvider != null) ...[
+            SizedBox(height: t.metrics.sm),
+            PixelButton(
+              key: const ValueKey('platform-qr-manual-login'),
+              label: manualProvider.manualLoginLabel,
+              onTap: _loading || _completing
+                  ? null
+                  : () => unawaited(_manualLogin(manualProvider)),
+            ),
+          ],
         ],
       ),
     );

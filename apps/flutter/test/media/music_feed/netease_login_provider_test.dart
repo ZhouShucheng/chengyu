@@ -1,10 +1,14 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/music_feed/music_feed_types.dart';
 import 'package:chengyu_app/capabilities/music_feed/sources/netease/netease_credential.dart';
+import 'package:chengyu_app/capabilities/music_feed/sources/netease/netease_crypto.dart';
+import 'package:chengyu_app/capabilities/music_feed/sources/netease/netease_endpoints.dart';
+import 'package:chengyu_app/capabilities/music_feed/sources/netease/netease_qr.dart';
 import 'package:chengyu_app/capabilities/platform_login/platform_login_types.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/netease/netease_login_provider.dart';
 
@@ -24,23 +28,58 @@ MusicFeedHttpResponse _accountProfile() => _json({
   },
 });
 
+String _hexFromRandom(Random random, int length) {
+  final buffer = StringBuffer();
+  for (var i = 0; i < length; i += 1) {
+    buffer.write(random.nextInt(16).toRadixString(16));
+  }
+  return buffer.toString();
+}
+
+Map<String, dynamic> _eapiData(Map<String, dynamic> data, String deviceId) => {
+  ...data,
+  'e_r': false,
+  'header': {
+    'os': 'pc',
+    'appver': neteasePcAppver,
+    'deviceId': deviceId,
+    'requestId': 0,
+    'osver': neteasePcOsver,
+  },
+};
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('网易云登录：unikey 本地生成二维码 PNG -> 扫码确认 -> Cookie 与资料', () async {
+  test('网易云登录：新版 eapi 协议 unikey -> 扫码确认 -> Cookie 与资料', () async {
     var polls = 0;
+    const seed = 7;
+    final expectedDeviceId = _hexFromRandom(Random(seed), 26);
+    final now = DateTime(2026, 12, 22, 10);
     final transport = FakeMusicFeedTransport((request) {
       final uri = Uri.parse(request.url);
-      if (uri.path == '/api/login/qrcode/unikey') {
+      if (uri.host == neteasePcApiHost &&
+          uri.path == '/eapi/login/qrcode/unikey') {
         expect(request.method, 'POST');
-        expect(request.body, 'type=1');
         expect(request.headers['User-Agent'], contains('Mozilla/5.0'));
         expect(request.headers['Referer'], 'https://music.163.com/');
+        expect(request.headers['Cookie'], contains('os=pc'));
+        expect(
+          request.headers['Cookie'],
+          contains('deviceId=$expectedDeviceId'),
+        );
+        expect(
+          request.body,
+          'params=${neteaseEapiEncrypt('/api/login/qrcode/unikey', _eapiData(const {'type': 5}, expectedDeviceId))}',
+        );
         return _json({'code': 200, 'unikey': 'unikey-1'});
       }
-      if (uri.path == '/api/login/qrcode/client/login') {
-        expect(request.body, contains('key=unikey-1'));
-        expect(request.body, contains('type=1'));
+      if (uri.host == neteasePcApiHost &&
+          uri.path == '/eapi/login/qrcode/client/login') {
+        expect(
+          request.body,
+          'params=${neteaseEapiEncrypt('/api/login/qrcode/client/login', _eapiData({'key': 'unikey-1', 'type': 5}, expectedDeviceId))}',
+        );
         polls += 1;
         if (polls == 1) {
           return _json({'code': 801, 'message': '等待扫码'});
@@ -61,11 +100,31 @@ void main() {
       }
       return const MusicFeedHttpResponse(status: 404, body: '{}');
     });
-    final now = DateTime(2026, 12, 22, 10);
-    final provider = NeteaseLoginProvider(transport: transport, now: () => now);
+    final provider = NeteaseLoginProvider(
+      transport: transport,
+      now: () => now,
+      random: Random(seed),
+    );
     expect(provider.id, 'netease');
     expect(provider.name, '网易云音乐');
     expect(provider.category, PlatformLoginCategory.music);
+
+    final scanUrl = neteaseScanLoginUrl(
+      unikey: 'unikey-1',
+      deviceId: expectedDeviceId,
+      now: now,
+    );
+    final scanUri = Uri.parse(scanUrl);
+    expect(scanUri.host, 'st.music.163.com');
+    expect(scanUri.path, '/st/platform/scanlogin');
+    expect(scanUri.queryParameters['codekey'], 'unikey-1');
+    expect(
+      scanUri.queryParameters['chainId'],
+      'v1_${expectedDeviceId}_pc_login_${now.millisecondsSinceEpoch}',
+    );
+    expect(scanUri.queryParameters['hdw_device'], 'pc');
+    expect(scanUri.queryParameters['hdw_appid'], 'pc');
+    expect(scanUri.queryParameters['hitExp'], '1');
 
     final login = await provider.createQrLogin();
     expect(login.title, '网易云音乐扫码登录');
@@ -127,10 +186,10 @@ void main() {
     var mode = 0;
     final transport = FakeMusicFeedTransport((request) {
       final uri = Uri.parse(request.url);
-      if (uri.path == '/api/login/qrcode/unikey') {
+      if (uri.path == '/eapi/login/qrcode/unikey') {
         return _json({'code': 200, 'unikey': 'unikey-$mode'});
       }
-      if (uri.path == '/api/login/qrcode/client/login') {
+      if (uri.path == '/eapi/login/qrcode/client/login') {
         if (mode == 0) return _json({'code': 800, 'message': '二维码已过期'});
         return _json({'code': 803, 'cookie': 'MUSIC_U=token-2'});
       }
@@ -179,6 +238,101 @@ void main() {
     );
     await expectLater(
       provider.fetchProfile('not-json'),
+      throwsA(
+        isA<PlatformLoginException>().having(
+          (error) => error.code,
+          'code',
+          'INVALID_CREDENTIAL',
+        ),
+      ),
+    );
+    await provider.close();
+  });
+
+  test('网易云登录：风控 8821 给出明确提示并停止轮询', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path == '/eapi/login/qrcode/unikey') {
+        return _json({'code': 200, 'unikey': 'unikey-risk'});
+      }
+      if (uri.path == '/eapi/login/qrcode/client/login') {
+        return _json({
+          'code': 8821,
+          'message': '请切换其他登录方式或升级新版本再试',
+          'redirectUrl': 'https://qa-yyy.igame.163.com',
+        });
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final provider = NeteaseLoginProvider(transport: transport);
+    final login = await provider.createQrLogin();
+    final status = await provider.pollQrLogin(login);
+    expect(status.kind, PlatformQrStatusKind.failed);
+    expect(status.message, contains('拦截'));
+    expect(status.message, isNot(contains('升级新版本')));
+    expect(
+      (await provider.pollQrLogin(login)).kind,
+      PlatformQrStatusKind.expired,
+    );
+    await provider.close();
+  });
+
+  test('网易云登录：粘贴 MUSIC_U 或完整 Cookie 登录，无效凭据报错', () async {
+    final seenCookies = <String>[];
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path == '/api/nuser/account/get') {
+        final cookie = request.headers['Cookie'] ?? '';
+        seenCookies.add(cookie);
+        if (cookie.contains('MUSIC_U=manual-token') ||
+            cookie.contains('MUSIC_U=bare-token')) {
+          return _accountProfile();
+        }
+        return _json({'code': 200, 'account': null, 'profile': null});
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final provider = NeteaseLoginProvider(transport: transport);
+    final manual = provider as PlatformManualLoginProvider;
+    expect(manual.manualLoginLabel, '粘贴 Cookie 登录');
+    expect(manual.manualLoginHint, contains('MUSIC_U'));
+
+    final fromCookie = await provider.loginWithManualCredential(
+      'Cookie: MUSIC_U=manual-token; __csrf=manual-csrf; os=pc',
+    );
+    final credential = NeteaseCredential.tryParse(fromCookie.credential)!;
+    expect(credential.musicU, 'manual-token');
+    expect(credential.csrf, 'manual-csrf');
+    expect(credential.uid, '10001');
+    expect(fromCookie.profile.nickname, '网易云测试用户');
+    expect(seenCookies.last, 'MUSIC_U=manual-token; __csrf=manual-csrf');
+
+    final fromBare = await provider.loginWithManualCredential('bare-token');
+    final bareCredential = NeteaseCredential.tryParse(fromBare.credential)!;
+    expect(bareCredential.musicU, 'bare-token');
+    expect(bareCredential.csrf, hasLength(32));
+    expect(seenCookies.last, contains('MUSIC_U=bare-token'));
+
+    await expectLater(
+      provider.loginWithManualCredential('bad-token'),
+      throwsA(
+        isA<PlatformLoginException>()
+            .having((error) => error.code, 'code', 'INVALID_CREDENTIAL')
+            .having((error) => error.message, 'message', contains('无效或已过期')),
+      ),
+    );
+    await expectLater(
+      provider.loginWithManualCredential('MUSIC_U=; __csrf=x'),
+      throwsA(
+        isA<PlatformLoginException>().having(
+          (error) => error.code,
+          'code',
+          'INVALID_CREDENTIAL',
+        ),
+      ),
+    );
+    await expectLater(
+      provider.loginWithManualCredential('   '),
       throwsA(
         isA<PlatformLoginException>().having(
           (error) => error.code,

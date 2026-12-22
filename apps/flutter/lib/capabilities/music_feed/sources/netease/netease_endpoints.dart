@@ -3,6 +3,10 @@
 /// 这里只包含平台公开匿名数据与公开试听片段；不包含账号登录态、签名器或
 /// 音频解密参数。
 const String neteaseApiHost = 'music.163.com';
+const String neteasePcApiHost = 'interfacepc.music.163.com';
+const String neteasePcAppver = '3.1.40.205461';
+const String neteasePcOsver =
+    'Microsoft-Windows-11-Enterprise-Edition-build-26200-64bit';
 const String neteaseReferer = 'https://music.163.com/';
 const String neteaseUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '

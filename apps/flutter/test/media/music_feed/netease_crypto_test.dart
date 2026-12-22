@@ -22,6 +22,34 @@ void main() {
     );
   });
 
+  test('eapi 请求加密固定向量：AES-128-ECB + MD5 digest', () {
+    final params = neteaseEapiEncrypt('/api/login/qrcode/unikey', {
+      'type': 5,
+      'e_r': false,
+      'header': {
+        'os': 'pc',
+        'appver': '3.1.40.205461',
+        'deviceId':
+            '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        'requestId': 0,
+        'osver': 'Microsoft-Windows-11-Enterprise-Edition-build-26200-64bit',
+      },
+    });
+    expect(
+      params,
+      '1ca81a97b7baeb099f29a9b99a25cd6e58e7ba5b35f25231033065c776830c0a'
+      '36a32240be449d0ce0b3400b5943ddc8b6f5729a107ec7833927084215b21eaf'
+      'e57c859a1118a73a46dd97f4aaf9887d329a0049f82d167ac07d4ba853733efa'
+      '639eda21f881de8361e84cd88b4b8c7e18a264858ef7c244de63cc5612087594'
+      'da4c4c54ea0b353ebc8e2f28fa04fa8ada4c4c54ea0b353ebc8e2f28fa04fa8a'
+      'da4c4c54ea0b353ebc8e2f28fa04fa8aa9764787153f6db80273743d32be95a1'
+      '0578b8df97f99e40f342e0104dc765ecbb30337cf94fb914b01dc0279b6c3bd1'
+      '0d99846f6a5a03df71c15573a7319e8ac8aafd61ae5bf177ca66c8f3281af928'
+      '445b36828c4b3ac08fa9ccb2b116cd92cd11d6925bc0e41f007611ccbff27e7f'
+      'a309112c10c706d0fc6a59d8ce3a9799ef891778f86a2536ac1f9cdabf1c4575',
+    );
+  });
+
   test('weapi 随机 secretKey 每次生成不同密文且字段完整', () {
     final first = neteaseWeapiEncrypt(const {'id': '1'});
     final second = neteaseWeapiEncrypt(const {'id': '1'});

@@ -4,6 +4,24 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:qr/qr.dart';
 
+/// 新版 PC 客户端扫码登录二维码内容：`st.music.163.com/st/platform/scanlogin`。
+///
+/// `chainId` 携带设备标识与时间戳，避免手机端把本次扫码识别为旧网页登录或
+/// 提示设备环境异常。
+String neteaseScanLoginUrl({
+  required String unikey,
+  required String deviceId,
+  required DateTime now,
+}) {
+  return Uri.https('st.music.163.com', '/st/platform/scanlogin', {
+    'codekey': unikey,
+    'chainId': 'v1_${deviceId}_pc_login_${now.millisecondsSinceEpoch}',
+    'hdw_device': 'pc',
+    'hdw_appid': 'pc',
+    'hitExp': '1',
+  }).toString();
+}
+
 /// 把文本编码成二维码 PNG（灰度、带白边），返回 `data:image/png;base64,...`。
 ///
 /// 网易云扫码登录只提供二维码内容（登录页地址），由客户端本地生成图片，

@@ -1525,3 +1525,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：新增 `netease_crypto_test.dart`、`netease_login_provider_test.dart`、`netease_account_api_test.dart`、`netease_account_library_test.dart`、`widgets/netease_account_test.dart`、账号 fixtures 与 `netease_account_tab.png` golden；补充源测试的登录播放 / 每日推荐回退；更新推荐流、能力、兼容性、测试、架构、计划文档与 AGENTS；版本升 `1.0.98+99`。
 
 **后果**：网易云音乐支持扫码登录、账号收藏与歌单读写、播放页同步与登录后账号权益内完整播放；账号凭据只进保险库，账号库不落盘；weapi 仅用于账号请求，不引入音频解密或 VIP 绕过；真实账号的扫码确认、写接口与账号权益播放仍需真机联调确认。
+
+## ADR-0105 网易云扫码登录切换新版 eapi 协议与粘贴 Cookie 兜底
+
+**背景**：ADR-0104 使用 `music.163.com/api/login/qrcode/*` + `type=1` 的旧网页扫码协议。真机扫码并确认后，轮询返回网易风控码 `8821` 与「请切换其他登录方式或升级新版本再试」（部分网络为 `-462`），登录 Cookie 未下发；手机端授权成功但客户端被拒绝。网易云 PC 客户端已改为 `interfacepc.music.163.com` 的 eapi 加密扫码（`type=5`）并使用带 `chainId` 的 `st.music.163.com/st/platform/scanlogin` 二维码内容；同时网易风控为 IP / 账号级别，新版协议仍可能被拦截，而项目硬约束禁止 WebView，无法内嵌网页登录。
+
+**决定**：
+
+- **扫码协议**：`netease_login_provider.dart` 改用 `interfacepc.music.163.com/eapi/login/qrcode/unikey` 与 `.../client/login`，请求通过 `netease_crypto.dart` 新增的 eapi 加密（AES-128-ECB + MD5 digest，密钥 `e82ckenh8dichen8`，`e_r=false` 取明文 JSON）发送，参数 `type=5`，带 PC 客户端静态参数与每次 provider 实例内存随机生成的 52 位 `deviceId`（不落盘）；二维码内容改为 `https://st.music.163.com/st/platform/scanlogin?codekey=...&chainId=v1_<deviceId>_pc_login_<ts>&hdw_device=pc&hdw_appid=pc&hitExp=1`；保留 800/801/802/803 与 `cookie` / `Set-Cookie` 解析。eapi 仅用于登录请求，不用于音频解密或 VIP 绕过。
+- **风控提示**：`8821` / `-462` / `8810` / `-460` 统一映射为「网易云音乐暂时拦截了本次登录，请稍后重试或切换网络，也可使用粘贴 Cookie 登录」并清理二维码会话、停止轮询，不直接透传网易的「升级新版本」文案。
+- **粘贴 Cookie 兜底**：新增可选 `PlatformManualLoginProvider` 能力接口；`NeteaseLoginProvider` 实现 `loginWithManualCredential`，接受浏览器登录 `music.163.com` 后的 `MUSIC_U` 值或完整 Cookie 字符串（提取 `MUSIC_U` / `__csrf`，缺失 `__csrf` 补生成），经 `/api/nuser/account/get` 校验并读取资料后写入同一保险库 `platform_login:netease`；无效 / 过期提示「Cookie 无效或已过期，请重新获取」。通用扫码弹窗对实现该能力的 provider 显示「粘贴 Cookie 登录」按钮与密文输入弹窗，覆盖平台登录管理、推荐源面板、在线推荐设置与账号 tab 等所有登录入口。
+- **测试与文档**：`netease_crypto_test.dart` 增加 eapi 固定向量；`netease_login_provider_test.dart` 更新为新版 eapi 请求与 `scanlogin` / `chainId` 断言，新增风控码与手动 Cookie 登录测试；`widgets/platform_login_test.dart` 增加扫码弹窗粘贴 Cookie 失败重试与成功登录测试；更新推荐流、能力、兼容性、测试、架构、计划文档与 AGENTS；版本升 `1.0.99+100`。
+
+**后果**：扫码登录走新版 PC 客户端协议，降低旧接口被风控直接拦截的概率；即使网易继续按网络 / 账号风控，也能通过粘贴 Cookie 完成登录并继续使用账号库与账号权益内播放。手动凭据仅存保险库、不打印不回显；仍需真机验证新版扫码确认、真实账号写接口与账号权益播放。

@@ -129,6 +129,18 @@ abstract interface class PlatformLoginProvider {
   Future<void> close();
 }
 
+/// 可选能力：无法扫码时手动粘贴平台凭据（例如浏览器登录后的 Cookie）登录。
+abstract interface class PlatformManualLoginProvider {
+  /// 登录入口与弹窗标题文案。
+  String get manualLoginLabel;
+
+  /// 输入框下方的使用说明。
+  String get manualLoginHint;
+
+  /// 校验并换取登录结果；输入无效或过期时抛出 [PlatformLoginException]。
+  Future<PlatformLoginResult> loginWithManualCredential(String input);
+}
+
 /// 解析 `data:image/...;base64,...` 二维码图片；非图片或损坏返回 null。
 Uint8List? decodePlatformQrImage(String dataUrl) {
   final comma = dataUrl.indexOf(',');

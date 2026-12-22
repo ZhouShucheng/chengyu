@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
+import 'package:chengyu_app/capabilities/platform_login/providers/netease/netease_login_provider.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/soda/soda_car_crypto.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/soda/soda_login_provider.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
@@ -224,6 +225,82 @@ void main() {
     expect(vault.values['platform_login:soda'], isNot(contains('sessionid')));
     expect(createCount, 1);
     expect(pollCount, 2);
+  });
+
+  testWidgets('网易云扫码弹窗支持粘贴 Cookie 登录兜底，失败可重试', (tester) async {
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path == '/eapi/login/qrcode/unikey') {
+        return _json({'code': 200, 'unikey': 'unikey-widget'});
+      }
+      if (uri.path == '/eapi/login/qrcode/client/login') {
+        return _json({'code': 801, 'message': '等待扫码'});
+      }
+      if (uri.path == '/api/nuser/account/get') {
+        final cookie = request.headers['Cookie'] ?? '';
+        if (cookie.contains('MUSIC_U=manual-token')) {
+          return _json({
+            'code': 200,
+            'account': {'id': 42, 'userName': 'user', 'vipType': 11},
+            'profile': {
+              'userId': 42,
+              'nickname': '网易云测试用户',
+              'avatarUrl': 'http://p1.music.126.net/avatar.jpg',
+              'vipType': 11,
+            },
+          });
+        }
+        return _json({'code': 200, 'account': null, 'profile': null});
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final vault = MemoryCredentialVault();
+    final controller = PlatformLoginController(
+      vault: vault,
+      providers: [NeteaseLoginProvider(transport: transport)],
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    final store = await _settingsFor(vault);
+
+    await _pump(
+      tester,
+      PlatformLoginPage(controller: controller, settings: store),
+    );
+    await tester.tap(find.byKey(const ValueKey('platform-login-netease')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('platform-qr-image')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('platform-qr-manual-login')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('platform-qr-manual-login')));
+    await tester.pumpAndSettle();
+    expect(find.text('粘贴 Cookie 登录'), findsWidgets);
+    await tester.enterText(find.byType(TextField).last, 'bad-token');
+    await tester.tap(find.text('登录'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cookie 无效或已过期，请重新获取'), findsOneWidget);
+    expect(find.byKey(const ValueKey('platform-qr-image')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('platform-qr-manual-login')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextField).last,
+      'MUSIC_U=manual-token; __csrf=manual-csrf',
+    );
+    await tester.tap(find.text('登录'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('platform-qr-image')), findsNothing);
+    expect(find.text('已登录：网易云测试用户'), findsOneWidget);
+    expect(find.text('网易云音乐登录成功'), findsOneWidget);
+    expect(controller.isLoggedIn('netease'), isTrue);
+    final credential =
+        jsonDecode(controller.credentialFor('netease')) as Map<String, dynamic>;
+    expect(credential['musicU'], 'manual-token');
+    expect(credential['csrf'], 'manual-csrf');
+    expect(vault.values['platform_login:netease'], contains('网易云测试用户'));
   });
 
   testWidgets('扫码二维码过期后不自动刷新，手动点刷新才重新获取', (tester) async {

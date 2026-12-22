@@ -2,12 +2,16 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-/// 网易云音乐网页端 `weapi` 请求加密（AES-128-CBC 两次 + RSA）。
+import 'package:crypto/crypto.dart';
+
+/// 网易云音乐请求加密工具。
 ///
-/// 只用于用户主动触发的账号读写请求（收藏 / 歌单增删 / 新建歌单）；不用于
-/// 音频解密，也不调用 VIP 整曲或特殊加密音频接口。
+/// `weapi` 用于用户主动触发的账号读写请求（收藏 / 歌单增删 / 新建歌单），
+/// `eapi` 用于扫码登录请求；两者都不用于音频解密，也不调用 VIP 整曲或特殊
+/// 加密音频接口。
 const String _presetKey = '0CoJUm6Qyw8W8jud';
 const String _iv = '0102030405060708';
+const String _eapiKey = 'e82ckenh8dichen8';
 const String _base62 =
     'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const String _publicKeyHex =
@@ -34,6 +38,37 @@ const String _publicExponentHex = '010001';
   final reversed = key.split('').reversed.join();
   final encSecKey = _rsaEncryptHex(reversed);
   return (params: params, encSecKey: encSecKey);
+}
+
+/// 生成 `eapi` 请求表单字段 `params`（AES-128-ECB + MD5 digest 的十六进制）。
+///
+/// [route] 为 `/api/...` 形式的原始路径（用于摘要拼接），[data] 为明文参数。
+String neteaseEapiEncrypt(String route, Map<String, dynamic> data) {
+  final text = jsonEncode(data);
+  final digest = md5
+      .convert(utf8.encode('nobody${route}use${text}md5forencrypt'))
+      .toString();
+  final plain = '$route-36cd479b6b5-$text-36cd479b6b5-$digest';
+  final bytes = utf8.encode(plain);
+  final paddedLength = ((bytes.length ~/ 16) + 1) * 16;
+  final padded = Uint8List(paddedLength);
+  padded.setRange(0, bytes.length, bytes);
+  final pad = paddedLength - bytes.length;
+  for (var i = bytes.length; i < paddedLength; i += 1) {
+    padded[i] = pad;
+  }
+  final expanded = _expandAes128Key(utf8.encode(_eapiKey));
+  final out = Uint8List(paddedLength);
+  for (var offset = 0; offset < paddedLength; offset += 16) {
+    final block = Uint8List.fromList(padded.sublist(offset, offset + 16));
+    final encrypted = _aesEncryptBlock(block, expanded);
+    out.setRange(offset, offset + 16, encrypted);
+  }
+  final buffer = StringBuffer();
+  for (final byte in out) {
+    buffer.write(byte.toRadixString(16).padLeft(2, '0'));
+  }
+  return buffer.toString();
 }
 
 String _randomSecretKey() {
