@@ -217,6 +217,15 @@ class _SodaPlaylistPageState extends State<SodaPlaylistPage> {
           final error = state.status == SodaTrackListStatus.error
               ? (state.error ?? '歌单歌曲加载失败，请稍后重试')
               : null;
+          final totalCount = playlist.trackCount;
+          final loadedCount = totalCount ?? tracks.length;
+          final countLabel = totalCount != null
+              ? (isLiked ? '共 $totalCount 首喜欢歌曲' : '共 $totalCount 首歌曲')
+              : tracks.isEmpty && state.status != SodaTrackListStatus.ready
+              ? null
+              : state.hasMore
+              ? (isLiked ? '已加载 $loadedCount 首喜欢歌曲' : '已加载 $loadedCount 首歌曲')
+              : (isLiked ? '共 $loadedCount 首喜欢歌曲' : '共 $loadedCount 首歌曲');
           return PixelPageList(
             children: [
               PixelPageHeader(
@@ -234,13 +243,10 @@ class _SodaPlaylistPageState extends State<SodaPlaylistPage> {
                   ),
                 ),
               ),
-              SizedBox(height: t.metrics.sm),
-              Text(
-                isLiked
-                    ? '共 ${playlist.trackCount > 0 ? playlist.trackCount : tracks.length} 首喜欢歌曲'
-                    : '共 ${playlist.trackCount > 0 ? playlist.trackCount : tracks.length} 首歌曲',
-                style: t.type.caption,
-              ),
+              if (countLabel != null) ...[
+                SizedBox(height: t.metrics.sm),
+                Text(countLabel, style: t.type.caption),
+              ],
               SizedBox(height: t.metrics.sm),
               if (loading)
                 Padding(

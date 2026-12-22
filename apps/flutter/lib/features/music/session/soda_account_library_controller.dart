@@ -81,6 +81,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
   List<SodaAccountPlaylist> _collectedPlaylists = const [];
   SodaPlaylistTracksState _favoritesState = const SodaPlaylistTracksState();
   final Map<String, SodaPlaylistTracksState> _playlistStates = {};
+  final Set<String> _countVerifiedIds = {};
   final Map<String, bool> _favoriteOverrides = {};
   final Map<String, MusicTrack> _favoriteAdditions = {};
   final Set<String> _favoritePending = {};
@@ -88,6 +89,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
   Future<void>? _refreshing;
   Future<void>? _favoritesLoading;
   final Map<String, Future<void>> _playlistLoading = {};
+  final Map<String, Future<void>> _countSyncing = {};
 
   bool get isLoggedIn => platformLogin.isLoggedIn(sodaAccountProviderId);
 
@@ -182,6 +184,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
     _collectedPlaylists = const [];
     _favoritesState = const SodaPlaylistTracksState();
     _playlistStates.clear();
+    _countVerifiedIds.clear();
     _favoriteOverrides.clear();
     _favoriteAdditions.clear();
     _favoritePending.clear();
@@ -189,6 +192,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
     _refreshing = null;
     _favoritesLoading = null;
     _playlistLoading.clear();
+    _countSyncing.clear();
   }
 
   Future<void> ensureLoaded() async {
@@ -234,15 +238,27 @@ class SodaAccountLibraryController extends ChangeNotifier {
     _status = SodaLibraryStatus.loading;
     _error = null;
     notifyListeners();
+    final previousCounts = <String, int>{
+      for (final playlist in [..._playlists, ..._collectedPlaylists])
+        if (playlist.trackCount != null) playlist.id: playlist.trackCount!,
+    };
     try {
       final result = await _withAccount((api) async {
-        final own = await _fetchAllMyPlaylists(api);
+        var own = _restoreKnownCounts(
+          await _fetchAllMyPlaylists(api),
+          previousCounts,
+        );
         var collected = const <SodaAccountPlaylist>[];
         try {
-          collected = await _fetchAllCollectedPlaylists(api);
+          collected = _restoreKnownCounts(
+            await _fetchAllCollectedPlaylists(api),
+            previousCounts,
+          );
         } catch (_) {
           // 收藏歌单读取失败不影响自建歌单与喜欢歌曲
         }
+        own = await _hydrateUnknownTrackCounts(api, own);
+        collected = await _hydrateUnknownTrackCounts(api, collected);
         return (own: own, collected: collected);
       });
       if (_disposed || generation != _generation) return;
@@ -316,6 +332,178 @@ class SodaAccountLibraryController extends ChangeNotifier {
       cursor = result.nextCursor;
     }
     return items;
+  }
+
+  List<SodaAccountPlaylist> _restoreKnownCounts(
+    List<SodaAccountPlaylist> playlists,
+    Map<String, int> previousCounts,
+  ) => [
+    for (final playlist in playlists)
+      if (previousCounts[playlist.id] != null &&
+          (playlist.trackCount == null ||
+              (playlist.trackCount == 0 && previousCounts[playlist.id]! > 0)))
+        playlist.copyWith(trackCount: previousCounts[playlist.id])
+      else
+        playlist,
+  ];
+
+  Future<List<SodaAccountPlaylist>> _hydrateUnknownTrackCounts(
+    SodaCarAccountApi api,
+    List<SodaAccountPlaylist> playlists,
+  ) async {
+    final result = List<SodaAccountPlaylist>.of(playlists);
+    for (var index = 0; index < result.length; index += 1) {
+      final playlist = result[index];
+      final needsCount =
+          playlist.trackCount == null ||
+          (playlist.trackCount == 0 &&
+              !_countVerifiedIds.contains(playlist.id));
+      if (!needsCount) continue;
+      final count = await _fetchAuthoritativeTrackCount(api, playlist);
+      if (count != null) {
+        _countVerifiedIds.add(playlist.id);
+        result[index] = playlist.copyWith(trackCount: count);
+      }
+    }
+    return result;
+  }
+
+  Future<int?> _fetchAuthoritativeTrackCount(
+    SodaCarAccountApi api,
+    SodaAccountPlaylist playlist,
+  ) async {
+    try {
+      final first = await api.fetchPlaylistTracks(playlist);
+      final metadataCount = first.playlist?.trackCount;
+      if (metadataCount != null &&
+          (metadataCount > 0 || first.tracks.isEmpty)) {
+        return metadataCount;
+      }
+      final seen = first.tracks.map((track) => track.id).toSet();
+      var count = seen.length;
+      var hasMore = first.hasMore;
+      var cursor = first.nextCursor;
+      final seenCursors = <String>{};
+      for (var page = 0; page < 19 && hasMore; page += 1) {
+        if (cursor.isEmpty || !seenCursors.add(cursor)) break;
+        final next = await api.fetchPlaylistTracks(playlist, cursor: cursor);
+        final nextMetadataCount = next.playlist?.trackCount;
+        if (nextMetadataCount != null &&
+            (nextMetadataCount > 0 || next.tracks.isEmpty)) {
+          return nextMetadataCount;
+        }
+        for (final track in next.tracks) {
+          if (seen.add(track.id)) count += 1;
+        }
+        hasMore = next.hasMore;
+        cursor = next.nextCursor;
+      }
+      return hasMore ? null : count;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _updatePlaylist(
+    String playlistId,
+    SodaAccountPlaylist Function(SodaAccountPlaylist) update,
+  ) {
+    var changed = false;
+    List<SodaAccountPlaylist> updateList(List<SodaAccountPlaylist> list) {
+      final next = <SodaAccountPlaylist>[];
+      for (final playlist in list) {
+        if (playlist.id != playlistId) {
+          next.add(playlist);
+          continue;
+        }
+        final updated = update(playlist);
+        if (!identical(updated, playlist)) changed = true;
+        next.add(updated);
+      }
+      return next;
+    }
+
+    final nextOwn = updateList(_playlists);
+    final nextCollected = updateList(_collectedPlaylists);
+    if (!changed) return;
+    _playlists = List.unmodifiable(nextOwn);
+    _collectedPlaylists = List.unmodifiable(nextCollected);
+  }
+
+  void _applyPlaylistTrackCount(String playlistId, int count) {
+    if (count < 0) return;
+    _updatePlaylist(playlistId, (playlist) {
+      if (playlist.trackCount == count) return playlist;
+      return playlist.copyWith(trackCount: count);
+    });
+  }
+
+  void _applyPlaylistMetadata(
+    String playlistId,
+    SodaAccountPlaylist? metadata, {
+    int? authoritativeCount,
+  }) {
+    final metadataCount = metadata?.trackCount;
+    if (authoritativeCount != null ||
+        (metadataCount != null && metadataCount > 0)) {
+      _countVerifiedIds.add(playlistId);
+    }
+    _updatePlaylist(playlistId, (playlist) {
+      final title = metadata != null && metadata.title.isNotEmpty
+          ? metadata.title
+          : playlist.title;
+      final coverUrl = metadata?.coverUrl ?? playlist.coverUrl;
+      final description = metadata != null && metadata.description.isNotEmpty
+          ? metadata.description
+          : playlist.description;
+      final trackCount =
+          authoritativeCount ??
+          (metadataCount != null && metadataCount > 0
+              ? metadataCount
+              : playlist.trackCount);
+      if (title == playlist.title &&
+          coverUrl == playlist.coverUrl &&
+          description == playlist.description &&
+          trackCount == playlist.trackCount) {
+        return playlist;
+      }
+      return playlist.copyWith(
+        title: title,
+        coverUrl: coverUrl,
+        description: description,
+        trackCount: trackCount,
+      );
+    });
+  }
+
+  Future<void> _syncPlaylistCount(String playlistId) {
+    final pending = _countSyncing[playlistId];
+    if (pending != null) return pending;
+    final future = _syncPlaylistCountInternal(playlistId);
+    _countSyncing[playlistId] = future;
+    future.whenComplete(() {
+      if (identical(_countSyncing[playlistId], future)) {
+        _countSyncing.remove(playlistId);
+      }
+    });
+    return future;
+  }
+
+  Future<void> _syncPlaylistCountInternal(String playlistId) async {
+    final playlist = playlistById(playlistId);
+    if (playlist == null || !isLoggedIn) return;
+    final generation = _generation;
+    try {
+      final count = await _withAccount(
+        (api) => _fetchAuthoritativeTrackCount(api, playlist),
+      );
+      if (_disposed || generation != _generation || count == null) return;
+      _countVerifiedIds.add(playlistId);
+      _applyPlaylistTrackCount(playlistId, count);
+      notifyListeners();
+    } catch (_) {
+      // 计数补齐失败时保持未知，不影响已经成功的写操作。
+    }
   }
 
   Future<void> ensureFavoritesLoaded() async {
@@ -392,6 +580,11 @@ class SodaAccountLibraryController extends ChangeNotifier {
         final id = mapped.remote?.id ?? mapped.progressKey;
         if (seen.add(id)) tracks.add(mapped);
       }
+      _applyPlaylistMetadata(
+        liked.id,
+        page.playlist,
+        authoritativeCount: page.hasMore ? null : tracks.length,
+      );
       _favoritesState = SodaPlaylistTracksState(
         status: SodaTrackListStatus.ready,
         tracks: List.unmodifiable(tracks),
@@ -441,6 +634,11 @@ class SodaAccountLibraryController extends ChangeNotifier {
         final id = mapped.remote?.id ?? mapped.progressKey;
         if (seen.add(id)) next.add(mapped);
       }
+      _applyPlaylistMetadata(
+        liked.id,
+        page.playlist,
+        authoritativeCount: page.hasMore ? null : next.length,
+      );
       _favoritesState = state.copyWith(
         tracks: List.unmodifiable(next),
         hasMore: page.hasMore,
@@ -523,6 +721,11 @@ class SodaAccountLibraryController extends ChangeNotifier {
         (api) => api.fetchPlaylistTracks(playlist),
       );
       if (_disposed || generation != _generation) return;
+      _applyPlaylistMetadata(
+        playlist.id,
+        page.playlist,
+        authoritativeCount: page.hasMore ? null : page.tracks.length,
+      );
       _playlistStates[playlist.id] = SodaPlaylistTracksState(
         status: SodaTrackListStatus.ready,
         tracks: List.unmodifiable([
@@ -576,6 +779,11 @@ class SodaAccountLibraryController extends ChangeNotifier {
         final id = mapped.remote?.id ?? mapped.progressKey;
         if (seen.add(id)) next.add(mapped);
       }
+      _applyPlaylistMetadata(
+        playlist.id,
+        page.playlist,
+        authoritativeCount: page.hasMore ? null : next.length,
+      );
       _playlistStates[playlist.id] = state.copyWith(
         tracks: List.unmodifiable(next),
         hasMore: page.hasMore,
@@ -636,7 +844,19 @@ class SodaAccountLibraryController extends ChangeNotifier {
           );
         }
       }
-      _adjustLikedCount(next ? 1 : -1);
+      final liked = likedPlaylist;
+      if (liked != null) {
+        final favoritesReady =
+            _favoritesState.status == SodaTrackListStatus.ready;
+        if (favoritesReady && !_favoritesState.hasMore) {
+          _applyPlaylistTrackCount(liked.id, _favoritesState.tracks.length);
+        } else if (liked.trackCount != null && liked.trackCount! > 0) {
+          final count = liked.trackCount! + (next ? 1 : -1);
+          _applyPlaylistTrackCount(liked.id, count < 0 ? 0 : count);
+        } else {
+          await _syncPlaylistCount(liked.id);
+        }
+      }
       return next;
     } catch (_) {
       if (generation == _generation) {
@@ -675,6 +895,12 @@ class SodaAccountLibraryController extends ChangeNotifier {
     if (!playlist.isEditable) {
       throw const MusicFeedException('UNSUPPORTED', '系统歌单只能查看，不能添加歌曲');
     }
+    final existingState = _playlistStates[playlist.id];
+    if (existingState != null &&
+        existingState.status == SodaTrackListStatus.ready &&
+        existingState.tracks.any((item) => item.remote?.id == remote.id)) {
+      return false;
+    }
     if (_playlistPending.contains(playlist.id)) return false;
     _playlistPending.add(playlist.id);
     notifyListeners();
@@ -684,17 +910,33 @@ class SodaAccountLibraryController extends ChangeNotifier {
         retryOnAuthExpired: false,
       );
       if (_disposed) return true;
-      _adjustPlaylistCount(playlist.id, 1);
+      final current = playlistById(playlist.id) ?? playlist;
       final state = _playlistStates[playlist.id];
-      if (state != null &&
-          state.status == SodaTrackListStatus.ready &&
-          !state.tracks.any((item) => item.remote?.id == remote.id)) {
+      if (state != null && state.status == SodaTrackListStatus.ready) {
+        final exists = state.tracks.any((item) => item.remote?.id == remote.id);
         final added = track.copyWith(
           remote: remote.copyWith(collected: isFavorite(track)),
         );
-        _playlistStates[playlist.id] = state.copyWith(
-          tracks: List.unmodifiable([...state.tracks, added]),
-        );
+        final nextTracks = exists ? state.tracks : [...state.tracks, added];
+        if (!exists) {
+          _playlistStates[playlist.id] = state.copyWith(
+            tracks: List.unmodifiable(nextTracks),
+          );
+        }
+        if (!state.hasMore) {
+          _applyPlaylistTrackCount(playlist.id, nextTracks.length);
+        } else if (current.trackCount != null && current.trackCount! > 0) {
+          _applyPlaylistTrackCount(
+            playlist.id,
+            current.trackCount! + (exists ? 0 : 1),
+          );
+        } else if (!exists) {
+          await _syncPlaylistCount(playlist.id);
+        }
+      } else if (current.trackCount != null && current.trackCount! > 0) {
+        _applyPlaylistTrackCount(playlist.id, current.trackCount! + 1);
+      } else {
+        await _syncPlaylistCount(playlist.id);
       }
       return true;
     } finally {
@@ -726,14 +968,37 @@ class SodaAccountLibraryController extends ChangeNotifier {
         retryOnAuthExpired: false,
       );
       if (_disposed) return;
-      _adjustPlaylistCount(playlist.id, -1);
+      final current = playlistById(playlist.id) ?? playlist;
       final state = _playlistStates[playlist.id];
       if (state != null && state.status == SodaTrackListStatus.ready) {
-        _playlistStates[playlist.id] = state.copyWith(
-          tracks: List.unmodifiable(
-            state.tracks.where((item) => item.remote?.id != remote.id),
-          ),
+        final existed = state.tracks.any(
+          (item) => item.remote?.id == remote.id,
         );
+        final nextTracks = existed
+            ? state.tracks
+                  .where((item) => item.remote?.id != remote.id)
+                  .toList(growable: false)
+            : state.tracks;
+        if (existed) {
+          _playlistStates[playlist.id] = state.copyWith(
+            tracks: List.unmodifiable(nextTracks),
+          );
+        }
+        if (!existed) {
+          await _syncPlaylistCount(playlist.id);
+        } else if (!state.hasMore) {
+          _applyPlaylistTrackCount(playlist.id, nextTracks.length);
+        } else if (current.trackCount != null && current.trackCount! > 0) {
+          final count = current.trackCount! - 1;
+          _applyPlaylistTrackCount(playlist.id, count < 0 ? 0 : count);
+        } else {
+          await _syncPlaylistCount(playlist.id);
+        }
+      } else if (current.trackCount != null && current.trackCount! > 0) {
+        final count = current.trackCount! - 1;
+        _applyPlaylistTrackCount(playlist.id, count < 0 ? 0 : count);
+      } else {
+        await _syncPlaylistCount(playlist.id);
       }
     } finally {
       _playlistPending.remove(playlist.id);
@@ -766,38 +1031,6 @@ class SodaAccountLibraryController extends ChangeNotifier {
         );
       }
     }
-  }
-
-  void _adjustLikedCount(int delta) {
-    var changed = false;
-    final next = [
-      for (final playlist in _playlists)
-        if (playlist.isLiked)
-          (() {
-            changed = true;
-            final count = playlist.trackCount + delta;
-            return playlist.copyWith(trackCount: count < 0 ? 0 : count);
-          })()
-        else
-          playlist,
-    ];
-    if (changed) _playlists = List.unmodifiable(next);
-  }
-
-  void _adjustPlaylistCount(String playlistId, int delta) {
-    var changed = false;
-    final next = [
-      for (final playlist in _playlists)
-        if (playlist.id == playlistId)
-          (() {
-            changed = true;
-            final count = playlist.trackCount + delta;
-            return playlist.copyWith(trackCount: count < 0 ? 0 : count);
-          })()
-        else
-          playlist,
-    ];
-    if (changed) _playlists = List.unmodifiable(next);
   }
 
   MusicTrack _toTrack(SodaTrack track, {bool collectedFallback = false}) =>

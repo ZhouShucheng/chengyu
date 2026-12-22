@@ -354,7 +354,7 @@ class _SodaAccountTabState extends State<SodaAccountTab> {
             _SodaPlaylistRow(
               key: ValueKey('soda-system-playlist-${playlist.id}'),
               playlist: playlist,
-              subtitle: '${playlist.trackCount} 首 · 只读',
+              subtitle: _playlistMetaSubtitle(playlist, '只读'),
               onTap: () => _openPlaylist(playlist),
             ),
             SizedBox(height: t.metrics.xs),
@@ -368,7 +368,7 @@ class _SodaAccountTabState extends State<SodaAccountTab> {
             _SodaPlaylistRow(
               key: ValueKey('soda-collected-playlist-${playlist.id}'),
               playlist: playlist,
-              subtitle: '${playlist.trackCount} 首 · 收藏',
+              subtitle: _playlistMetaSubtitle(playlist, '收藏'),
               onTap: () => _openPlaylist(playlist),
             ),
             SizedBox(height: t.metrics.xs),
@@ -377,6 +377,11 @@ class _SodaAccountTabState extends State<SodaAccountTab> {
       ],
     );
   }
+}
+
+String _playlistMetaSubtitle(SodaAccountPlaylist playlist, String suffix) {
+  final count = playlist.trackCount;
+  return count == null ? suffix : '$count 首 · $suffix';
 }
 
 class _SodaPlaylistRow extends StatelessWidget {
@@ -399,6 +404,13 @@ class _SodaPlaylistRow extends StatelessWidget {
     final m = t.music;
     final url = playlist.coverUrl?.trim() ?? '';
     final count = playlist.trackCount;
+    final subtitleText =
+        subtitle ??
+        (playlist.isLiked
+            ? '我喜欢的音乐'
+            : count == null
+            ? null
+            : '$count 首');
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -447,13 +459,15 @@ class _SodaPlaylistRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  SizedBox(height: t.metrics.xs / 2),
-                  Text(
-                    subtitle ?? (playlist.isLiked ? '我喜欢的音乐' : '$count 首'),
-                    style: t.type.caption.copyWith(color: m.muted),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  if (subtitleText != null) ...[
+                    SizedBox(height: t.metrics.xs / 2),
+                    Text(
+                      subtitleText,
+                      style: t.type.caption.copyWith(color: m.muted),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ],
               ),
             ),

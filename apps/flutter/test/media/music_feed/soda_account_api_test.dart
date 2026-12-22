@@ -123,6 +123,72 @@ void main() {
     }
   });
 
+  test('歌单歌曲数兼容嵌套字段，缺失时保持未知而不是 0', () async {
+    final api = SodaCarAccountApi(
+      transport: FakeMusicFeedTransport(
+        (_) => _json({
+          'err_no': 0,
+          'data': {
+            'has_more': false,
+            'playlists': [
+              {
+                'playlist': {
+                  'base_info': {
+                    'id': 'nested',
+                    'title': '嵌套计数',
+                    'type': 2,
+                    'owner_id': 'u1',
+                    'resource_cnt': {'track_cnt': 7},
+                  },
+                },
+              },
+              {
+                'playlist': {
+                  'base_info': {
+                    'id': 'stats',
+                    'title': '统计计数',
+                    'type': 2,
+                    'owner_id': 'u1',
+                  },
+                  'stats_info': {'count_tracks': 5},
+                },
+              },
+              {
+                'playlist': {
+                  'base_info': {
+                    'id': 'missing',
+                    'title': '缺少计数',
+                    'type': 2,
+                    'owner_id': 'u1',
+                  },
+                },
+              },
+              {
+                'playlist': {
+                  'base_info': {
+                    'id': 'zero',
+                    'title': '空歌单',
+                    'type': 2,
+                    'owner_id': 'u1',
+                    'track_count': 0,
+                  },
+                },
+              },
+            ],
+          },
+        }),
+      ),
+      credential: testSodaCredential(),
+      now: () => testSodaAccountNow,
+    );
+    final page = await api.fetchMyPlaylists();
+    final byId = {for (final playlist in page.items) playlist.id: playlist};
+    expect(byId['nested']?.trackCount, 7);
+    expect(byId['stats']?.trackCount, 5);
+    expect(byId['missing']?.trackCount, isNull);
+    expect(byId['zero']?.trackCount, 0);
+  });
+
   test('读取收藏歌单：解析 mixed_collections 并跳过专辑', () async {
     final transport = FakeMusicFeedTransport((request) {
       final body = jsonDecode(request.body!) as Map<String, dynamic>;

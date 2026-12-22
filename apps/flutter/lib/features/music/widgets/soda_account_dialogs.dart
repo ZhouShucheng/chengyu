@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../capabilities/music_feed/music_feed_types.dart';
+import '../../../capabilities/music_feed/sources/soda/soda_car_account.dart';
 import '../../../ui/ui.dart';
 import '../../platform_login/qr_login_dialog.dart';
 import '../session/soda_account_library_controller.dart';
@@ -36,6 +37,11 @@ Future<bool> ensureSodaAccountLogin(
   return ok;
 }
 
+String _playlistLabel(SodaAccountPlaylist playlist) {
+  final count = playlist.trackCount;
+  return count == null ? playlist.title : '${playlist.title}（$count）';
+}
+
 /// 把汽水推荐曲目加入官方歌单；只列出可写目标（「我喜欢的音乐」与
 /// `type` 为 `2 / 3 / 11` 的自建歌单）。系统歌单只读，车机协议也不支持新建歌单。
 Future<void> showSodaAddToPlaylistSheet(
@@ -63,7 +69,7 @@ Future<void> showSodaAddToPlaylistSheet(
     actions.add(
       PixelSheetAction(
         icon: t.icons.favorite,
-        label: '${liked.title}（${liked.trackCount}）',
+        label: _playlistLabel(liked),
         value: liked.id,
       ),
     );
@@ -72,7 +78,7 @@ Future<void> showSodaAddToPlaylistSheet(
     actions.add(
       PixelSheetAction(
         icon: t.icons.playlist,
-        label: '${playlist.title}（${playlist.trackCount}）',
+        label: _playlistLabel(playlist),
         value: playlist.id,
       ),
     );

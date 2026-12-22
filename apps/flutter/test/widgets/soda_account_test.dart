@@ -73,6 +73,64 @@ FakeMusicFeedTransport _accountTransport({
   return _json({'err_no': 0});
 });
 
+Map<String, dynamic> _playlistRow(
+  String id,
+  String title, {
+  int? count,
+  int type = 2,
+}) => {
+  'playlist': {
+    'base_info': {
+      'id': id,
+      'title': title,
+      'type': type,
+      'owner_id': 'u1',
+      'track_count': ?count,
+    },
+    'owner_info': {'id': 'u1', 'nickname': '测试用户'},
+  },
+};
+
+Map<String, dynamic> _detailPage(
+  String id,
+  String title,
+  List<String> trackIds, {
+  int? count,
+}) => {
+  'err_no': 0,
+  'data': {
+    'has_more': false,
+    'next_cursor': '',
+    'playlist': {
+      'base_info': {
+        'id': id,
+        'title': title,
+        'type': 2,
+        'owner_id': 'u1',
+        'track_count': ?count,
+      },
+      'owner_info': {'id': 'u1', 'nickname': '测试用户'},
+    },
+    'media_entities': [
+      for (final trackId in trackIds)
+        {
+          'track_entity': {
+            'base_info': {
+              'id': trackId,
+              'name': '曲目$trackId',
+              'duration_ms': 180000,
+            },
+            'related_info': {
+              'artist_links': [
+                {'id': 'ar-$trackId', 'name': '歌手'},
+              ],
+            },
+          },
+        },
+    ],
+  },
+};
+
 class _NoopRunner implements MediaTaskRunner {
   @override
   bool get supportsAudioExtraction => true;
@@ -624,6 +682,7 @@ void main() {
     // 可加入「我喜欢的音乐」，走官方收藏接口。
     await tester.tap(find.byKey(const ValueKey('soda-more-add')));
     await tester.pumpAndSettle();
+    expect(find.text('通勤歌单（3）'), findsOneWidget);
     await tester.tap(find.text('我喜欢的音乐（2）'));
     await tester.pumpAndSettle();
     expect(
@@ -635,5 +694,73 @@ void main() {
       isTrue,
     );
     expect(find.text('已加入歌单：我喜欢的音乐'), findsOneWidget);
+  });
+
+  testWidgets('列表缺少歌曲数时显示详情补齐后的数量，刷新后不归零', (tester) async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    final transport = _accountTransport(
+      respond: (path, body) {
+        if (path.endsWith('/me/playlist/')) {
+          return _json({
+            'err_no': 0,
+            'data': {
+              'has_more': false,
+              'playlists': [_playlistRow('pl-1', '通勤歌单')],
+            },
+          });
+        }
+        if (path.endsWith('/me/collection/mixed/')) {
+          return _json({
+            'err_no': 0,
+            'data': {'has_more': false, 'mixed_collections': []},
+          });
+        }
+        if (path.endsWith('/playlist/detail/')) {
+          return _json(_detailPage('pl-1', '通勤歌单', ['1001', '1002'], count: 2));
+        }
+        return null;
+      },
+    );
+    final sodaLibrary = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(sodaLibrary.dispose);
+    final session = _session(FakeMusicPlaybackEngine());
+    final tasks = MediaTaskStore(
+      runner: _NoopRunner(),
+      history: _NullHistory(),
+    );
+    addTearDown(tasks.dispose);
+    final musicLibrary = MusicLibraryController(
+      library: FakeMusicLibrary(permission: MusicLibraryPermission.granted),
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(musicLibrary.dispose);
+
+    await _pump(
+      tester,
+      MusicHomePage(
+        tasks: tasks,
+        session: session,
+        library: musicLibrary,
+        sodaLibrary: sodaLibrary,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('music-tab-soda')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('歌单').last);
+    await tester.pumpAndSettle();
+    expect(find.text('2 首'), findsOneWidget);
+    expect(find.text('0 首'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('soda-playlist-pl-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('共 2 首歌曲'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('soda-playlist-refresh')));
+    await tester.pumpAndSettle();
+    expect(find.text('共 2 首歌曲'), findsOneWidget);
   });
 }

@@ -21,7 +21,7 @@ class SodaAccountPlaylist {
     this.ownerId = '',
     this.ownerName = '',
     this.coverUrl,
-    this.trackCount = 0,
+    this.trackCount,
     this.isOwned = true,
     this.isLiked = false,
     this.type,
@@ -33,7 +33,11 @@ class SodaAccountPlaylist {
   final String ownerId;
   final String ownerName;
   final String? coverUrl;
-  final int trackCount;
+
+  /// 官方返回的歌曲数量；`null` 表示列表接口没有返回或暂时无法确定，
+  /// 不能当成 0 首展示。
+  final int? trackCount;
+
   final bool isOwned;
   final bool isLiked;
   final int? type;
@@ -534,28 +538,89 @@ SodaAccountPlaylist? _parsePlaylist(
       _coverUrl(pl['url_cover']) ??
       _coverUrl(pl['cover_url']);
   final stats = _map(pl['stats_info']);
-  final trackCount =
-      _int(base['track_count']) ??
-      _int(base['track_cnt']) ??
-      _int(base['media_count']) ??
-      _int(base['count_tracks']) ??
-      _int(pl['track_count']) ??
-      _int(pl['count_tracks']) ??
-      _int(stats?['track_count']) ??
-      _int(stats?['count_tracks']) ??
-      0;
+  final trackCount = _playlistTrackCount(pl, base, stats);
   return SodaAccountPlaylist(
     id: id,
     title: isLiked && title.isEmpty ? '我喜欢的音乐' : title,
     ownerId: ownerId,
     ownerName: ownerName,
     coverUrl: coverUrl,
-    trackCount: trackCount < 0 ? 0 : trackCount,
+    trackCount: trackCount == null ? null : (trackCount < 0 ? 0 : trackCount),
     isOwned: owned,
     isLiked: isLiked,
     type: type,
     description: _string(base['desc']) ?? _string(pl['desc']) ?? '',
   );
+}
+
+const List<String> _trackCountKeys = [
+  'track_count',
+  'track_cnt',
+  'count_tracks',
+  'media_count',
+  'song_count',
+  'song_cnt',
+];
+
+int? _playlistTrackCount(
+  Map<String, dynamic> pl,
+  Map<String, dynamic> base,
+  Map<String, dynamic>? stats,
+) {
+  int? readMap(Map<String, dynamic>? map) {
+    if (map == null) return null;
+    for (final key in _trackCountKeys) {
+      final value = _int(map[key]);
+      if (value != null) return value;
+    }
+    for (final key in const [
+      'resource_cnt',
+      'resource_count',
+      'stats_info',
+      'stats',
+      'stat_info',
+    ]) {
+      final nested = _map(map[key]);
+      if (nested == null) continue;
+      for (final countKey in _trackCountKeys) {
+        final value = _int(nested[countKey]);
+        if (value != null) return value;
+      }
+    }
+    return null;
+  }
+
+  return readMap(base) ??
+      readMap(pl) ??
+      readMap(stats) ??
+      _searchTrackCount(pl, 0);
+}
+
+int? _searchTrackCount(Object? raw, int depth) {
+  if (depth > 4) return null;
+  final map = _map(raw);
+  if (map == null) return null;
+  for (final key in _trackCountKeys) {
+    final value = _int(map[key]);
+    if (value != null) return value;
+  }
+  for (final entry in map.entries) {
+    if (const {
+      'owner_info',
+      'relation_info',
+      'display_info',
+      'url_cover',
+      'cover_url',
+    }.contains(entry.key)) {
+      continue;
+    }
+    final value = entry.value;
+    if (value is Map) {
+      final found = _searchTrackCount(value, depth + 1);
+      if (found != null) return found;
+    }
+  }
+  return null;
 }
 
 String? _coverUrl(Object? raw) {

@@ -25,6 +25,65 @@ MusicTrack _sodaTrack(String id, {bool collected = false}) => MusicTrack(
   ),
 );
 
+Map<String, dynamic> _playlistRow(
+  String id,
+  String title, {
+  int? count,
+  int type = 2,
+}) => {
+  'playlist': {
+    'base_info': {
+      'id': id,
+      'title': title,
+      'type': type,
+      'owner_id': 'u1',
+      'track_count': ?count,
+    },
+    'owner_info': {'id': 'u1', 'nickname': '测试用户'},
+  },
+};
+
+Map<String, dynamic> _detailPage(
+  String id,
+  String title,
+  List<String> trackIds, {
+  bool hasMore = false,
+  int? count,
+}) => {
+  'err_no': 0,
+  'data': {
+    'has_more': hasMore,
+    'next_cursor': hasMore ? 'next' : '',
+    'playlist': {
+      'base_info': {
+        'id': id,
+        'title': title,
+        'type': 2,
+        'owner_id': 'u1',
+        'track_count': ?count,
+      },
+      'owner_info': {'id': 'u1', 'nickname': '测试用户'},
+    },
+    'media_entities': [
+      for (final trackId in trackIds)
+        {
+          'track_entity': {
+            'base_info': {
+              'id': trackId,
+              'name': '曲目$trackId',
+              'duration_ms': 180000,
+            },
+            'related_info': {
+              'artist_links': [
+                {'id': 'ar-$trackId', 'name': '歌手'},
+              ],
+            },
+          },
+        },
+    ],
+  },
+};
+
 FakeMusicFeedTransport _accountTransport({
   void Function(String path, Map<String, dynamic> body)? onRequest,
   MusicFeedHttpResponse? Function(String path, Map<String, dynamic> body)?
@@ -132,6 +191,183 @@ void main() {
       isTrue,
     );
     expect(library.isFavorite(_sodaTrack('2001')), isTrue);
+  });
+
+  test('列表缺少歌曲数时通过详情补齐，刷新后保持且加歌从正确总数递增', () async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    var detailCalls = 0;
+    final transport = _accountTransport(
+      respond: (path, body) {
+        if (path.endsWith('/me/playlist/')) {
+          return _json({
+            'err_no': 0,
+            'data': {
+              'has_more': false,
+              'playlists': [
+                _playlistRow('pl-1', '通勤歌单'),
+                _playlistRow('pl-empty', '空歌单'),
+              ],
+            },
+          });
+        }
+        if (path.endsWith('/me/collection/mixed/')) {
+          return _json({
+            'err_no': 0,
+            'data': {'has_more': false, 'mixed_collections': []},
+          });
+        }
+        if (path.endsWith('/playlist/detail/')) {
+          detailCalls += 1;
+          if (body['playlist_id'] == 'pl-1') {
+            return _json(
+              _detailPage('pl-1', '通勤歌单', ['1001', '1002'], count: 2),
+            );
+          }
+          if (body['playlist_id'] == 'pl-empty') {
+            return _json(_detailPage('pl-empty', '空歌单', []));
+          }
+        }
+        return null;
+      },
+    );
+    final library = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(library.dispose);
+
+    await library.ensureLoaded();
+    expect(detailCalls, 2);
+    expect(library.playlistById('pl-1')?.trackCount, 2);
+    expect(library.playlistById('pl-empty')?.trackCount, 0);
+
+    await library.refresh();
+    expect(detailCalls, 2);
+    expect(library.playlistById('pl-1')?.trackCount, 2);
+
+    final own = library.playlistById('pl-1')!;
+    expect(await library.addToPlaylist(own, _sodaTrack('1003')), isTrue);
+    expect(library.playlistById('pl-1')?.trackCount, 3);
+
+    await library.refresh();
+    expect(library.playlistById('pl-1')?.trackCount, 3);
+  });
+
+  test('列表明确返回 0 首时也通过详情校正，加歌后不会从 1 开始', () async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    var failDetail = true;
+    var appended = false;
+    final transport = _accountTransport(
+      respond: (path, body) {
+        if (path.endsWith('/me/playlist/')) {
+          return _json({
+            'err_no': 0,
+            'data': {
+              'has_more': false,
+              'playlists': [_playlistRow('pl-1', '通勤歌单', count: 0)],
+            },
+          });
+        }
+        if (path.endsWith('/me/collection/mixed/')) {
+          return _json({
+            'err_no': 0,
+            'data': {'has_more': false, 'mixed_collections': []},
+          });
+        }
+        if (path.endsWith('/playlist/append/')) {
+          appended = true;
+          return _json({'err_no': 0});
+        }
+        if (path.endsWith('/playlist/detail/')) {
+          if (failDetail) {
+            return _json({'err_no': 28035006, 'err_msg': 'busy'});
+          }
+          return _json(
+            _detailPage(
+              'pl-1',
+              '通勤歌单',
+              appended ? ['1001', '1002', '1003'] : ['1001', '1002'],
+              count: appended ? 3 : 2,
+            ),
+          );
+        }
+        return null;
+      },
+    );
+    final library = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(library.dispose);
+
+    await library.ensureLoaded();
+    expect(library.playlistById('pl-1')?.trackCount, 0);
+
+    failDetail = false;
+    final own = library.playlistById('pl-1')!;
+    expect(await library.addToPlaylist(own, _sodaTrack('1003')), isTrue);
+    expect(library.playlistById('pl-1')?.trackCount, 3);
+  });
+
+  test('详情也缺歌曲数时用实际曲目数校正，重复加歌不增加数量', () async {
+    final login = await loggedInSodaLoginController();
+    addTearDown(login.dispose);
+    final requests = <String>[];
+    final transport = _accountTransport(
+      onRequest: (path, body) => requests.add('$path:${jsonEncode(body)}'),
+      respond: (path, body) {
+        if (path.endsWith('/me/playlist/')) {
+          return _json({
+            'err_no': 0,
+            'data': {
+              'has_more': false,
+              'playlists': [_playlistRow('pl-1', '通勤歌单')],
+            },
+          });
+        }
+        if (path.endsWith('/me/collection/mixed/')) {
+          return _json({
+            'err_no': 0,
+            'data': {'has_more': false, 'mixed_collections': []},
+          });
+        }
+        if (path.endsWith('/playlist/detail/')) {
+          return _json(_detailPage('pl-1', '通勤歌单', ['1001', '1002']));
+        }
+        return null;
+      },
+    );
+    final library = SodaAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+      now: () => testSodaAccountNow,
+    );
+    addTearDown(library.dispose);
+
+    await library.ensureLoaded();
+    expect(library.playlistById('pl-1')?.trackCount, 2);
+    final own = library.playlistById('pl-1')!;
+    await library.ensurePlaylistTracks(own);
+    expect(library.playlistTracksState('pl-1').tracks, hasLength(2));
+
+    expect(await library.addToPlaylist(own, _sodaTrack('1001')), isFalse);
+    expect(library.playlistById('pl-1')?.trackCount, 2);
+    expect(
+      requests.where((request) => request.contains('/playlist/append/')),
+      isEmpty,
+    );
+
+    expect(await library.addToPlaylist(own, _sodaTrack('1003')), isTrue);
+    expect(library.playlistById('pl-1')?.trackCount, 3);
+    expect(library.playlistTracksState('pl-1').tracks, hasLength(3));
+
+    await library.removeFromPlaylist(own, _sodaTrack('1003'));
+    expect(library.playlistById('pl-1')?.trackCount, 2);
+    expect(library.playlistTracksState('pl-1').tracks, hasLength(2));
   });
 
   test('收藏 / 取消收藏直接调用官方接口并更新列表，失败回滚状态', () async {
@@ -385,7 +621,8 @@ void main() {
     var failDetail = true;
     final transport = _accountTransport(
       respond: (path, body) {
-        if (path.endsWith('/playlist/detail/') && body['type'] == null) {
+        if (path.endsWith('/playlist/detail/') &&
+            body['playlist_id'] == 'pl-1') {
           detailCalls += 1;
           if (failDetail) {
             return _json({'err_no': 28035006, 'err_msg': 'busy'});
