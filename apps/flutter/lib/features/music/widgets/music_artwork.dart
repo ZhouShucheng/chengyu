@@ -71,6 +71,11 @@ class _MusicArtworkState extends State<MusicArtwork> {
       _provider = null;
       return;
     }
+    if (cover.startsWith(cachedCoverPrefix)) {
+      final path = cover.substring(cachedCoverPrefix.length);
+      _provider = path.isEmpty ? null : musicArtworkFileImage(path);
+      return;
+    }
     if (cover.startsWith(localArtworkPrefix)) {
       final uri = cover.substring(localArtworkPrefix.length);
       if (MusicArtworkCache.contains(uri)) {

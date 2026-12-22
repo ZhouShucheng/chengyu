@@ -19,6 +19,7 @@ import 'package:chengyu_app/features/settings/account_page.dart';
 import 'package:chengyu_app/features/settings/account_store.dart';
 import 'package:chengyu_app/features/settings/media_settings.dart';
 import 'package:chengyu_app/features/settings/media_settings_page.dart';
+import 'package:chengyu_app/features/settings/music_settings_page.dart';
 import 'package:chengyu_app/features/settings/settings_page.dart';
 import 'package:chengyu_app/features/settings/sync_backup_page.dart';
 import 'package:chengyu_app/features/themes/motion_preset_page.dart';
@@ -695,6 +696,28 @@ void main() {
     expect(find.byType(MediaSettingsPage), findsOneWidget);
     expect(find.text('默认画质'), findsOneWidget);
     expect(find.text('文件名模板'), findsOneWidget);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('设置页新增音乐入口，点击打开音乐设置子页', (tester) async {
+    final e = await env();
+    await pumpSettings(tester, e);
+
+    await tester.scrollUntilVisible(find.text('音乐'), 240);
+    await tester.ensureVisible(find.text('音乐'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('音乐'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MusicSettingsPage), findsOneWidget);
+    expect(find.text('最近播放'), findsOneWidget);
+    expect(find.text('在线缓存'), findsOneWidget);
+    expect(find.text('缓存目录'), findsOneWidget);
+    expect(find.text('保存数量设置'), findsOneWidget);
+    expect(find.text('保存目录'), findsOneWidget);
 
     e.account.dispose();
     e.settings.dispose();

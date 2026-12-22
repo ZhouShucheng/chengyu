@@ -125,6 +125,16 @@ class MusicCoverColorCache {
   ) async {
     final cover = track.cover?.trim() ?? '';
     if (cover.isEmpty) return null;
+    if (cover.startsWith(cachedCoverPrefix)) {
+      final path = cover.substring(cachedCoverPrefix.length);
+      if (path.isEmpty) return null;
+      final provider = musicArtworkFileImage(path);
+      if (provider == null) return null;
+      final image = await _resolveProvider(provider);
+      if (image == null) return null;
+      final resized = await _downscale(image, 48);
+      return _profileFromImage(resized);
+    }
     if (cover.startsWith(localArtworkPrefix)) {
       final uri = cover.substring(localArtworkPrefix.length);
       final bytes = await MusicArtworkCache.load(uri);

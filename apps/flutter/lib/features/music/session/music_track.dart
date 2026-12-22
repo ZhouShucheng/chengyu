@@ -1,5 +1,8 @@
 import '../../../capabilities/files/app_files.dart';
 
+/// 在线缓存封面在 `MusicTrack.cover` 里的前缀，后面跟本地封面文件路径。
+const String cachedCoverPrefix = 'cachefile:';
+
 /// 循环模式：顺序播放 / 列表循环 / 单曲循环。
 enum MusicRepeatMode { off, all, one }
 

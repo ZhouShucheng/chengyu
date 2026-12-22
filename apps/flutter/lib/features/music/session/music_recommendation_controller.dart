@@ -6,6 +6,7 @@ import '../../../capabilities/music_feed/music_feed.dart';
 import '../../platform_login/platform_login_controller.dart';
 import '../../settings/media_settings.dart';
 import 'music_lyrics.dart';
+import 'music_online_cache_controller.dart';
 import 'music_session.dart';
 import 'music_track.dart';
 
@@ -38,6 +39,7 @@ class MusicRecommendationController extends ChangeNotifier {
     this.neteaseIdentityStore,
     this.platformLogin,
     this.shouldAutoPlay,
+    this.onlineCache,
   }) {
     _lastObservedSource = settings.settings.musicFeedSource;
     _settingsWasReady = settings.loaded;
@@ -55,6 +57,9 @@ class MusicRecommendationController extends ChangeNotifier {
   final QqIdentityStore? qqIdentityStore;
   final NeteaseIdentityStore? neteaseIdentityStore;
   final PlatformLoginController? platformLogin;
+
+  /// 在线缓存控制器：用于优先读取已缓存歌词，并在离线时使用缓存歌词。
+  final MusicOnlineCacheController? onlineCache;
 
   /// 自动加载推荐流时是否自动播放；返回 false 时只加载暂停态（普通播放器有歌时不抢播）。
   final bool Function()? shouldAutoPlay;
@@ -128,10 +133,16 @@ class MusicRecommendationController extends ChangeNotifier {
   }
 
   /// 当前会话内该曲目的歌词状态；未开始加载时为 idle。
+  /// 已缓存的在线曲目优先返回缓存目录里的歌词。
   MusicLyricsState lyricsFor(MusicTrack? track) {
     final remote = track?.remote;
     if (remote == null) return const MusicLyricsState.idle();
-    return _lyrics[_lyricsKey(remote)] ?? const MusicLyricsState.idle();
+    final key = _lyricsKey(remote);
+    final cached = _lyrics[key];
+    if (cached != null) return cached;
+    final offline = onlineCache?.cachedLyricsFor(remote);
+    if (offline != null) return MusicLyricsState.ready(offline);
+    return const MusicLyricsState.idle();
   }
 
   String _lyricsKey(RemoteMusicInfo remote) =>
@@ -150,6 +161,12 @@ class MusicRecommendationController extends ChangeNotifier {
     if (!supportsLyricsFor(track)) return;
     final key = _lyricsKey(remote);
     if (_lyrics.containsKey(key)) return;
+    final cachedLyrics = onlineCache?.cachedLyricsFor(remote);
+    if (cachedLyrics != null) {
+      _lyrics[key] = MusicLyricsState.ready(cachedLyrics);
+      notifyListeners();
+      return;
+    }
     final generation = _lyricsGeneration;
     var source = _activeSource;
     if (source == null) {
@@ -701,6 +718,24 @@ class MusicRecommendationController extends ChangeNotifier {
         collected: remote.collected,
       ),
     );
+  }
+
+  /// 为在线缓存主动抓取某个音源的公开歌词；不支持歌词或失败时返回 null。
+  Future<MusicFeedLyrics?> fetchLyricsFor(
+    String sourceId,
+    String trackId,
+  ) async {
+    final descriptor = MusicFeedRegistry.descriptor(sourceId);
+    if (!descriptor.supportsLyrics) return null;
+    final source = _createSource(descriptor, settings.settings);
+    try {
+      if (source is! MusicFeedLyricsSource) return null;
+      return await (source as MusicFeedLyricsSource).fetchLyrics(trackId);
+    } catch (_) {
+      return null;
+    } finally {
+      unawaited(source.close());
+    }
   }
 
   @override

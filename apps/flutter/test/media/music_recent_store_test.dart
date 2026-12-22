@@ -2,12 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
+import 'package:chengyu_app/features/music/session/music_recent_controller.dart';
 import 'package:chengyu_app/features/music/session/music_recent_store.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
+import 'package:chengyu_app/features/settings/media_settings.dart';
 
 import '../support/fake_ios_files.dart';
+import '../support/fake_music_feed.dart';
 import '../support/fake_music_playback.dart';
 
 MusicTrack _track(String name, String path) => MusicTrack(
@@ -75,7 +78,7 @@ void main() {
     expect(await store.load(), isEmpty);
   });
 
-  test('会话只在成功开始播放时记录最近播放，去重前置、上限 100 并支持清空', () async {
+  test('会话只在成功开始播放时记录最近播放，去重前置、默认上限 500 并支持清空', () async {
     final engine = FakeMusicPlaybackEngine();
     final recentStore = MemoryMusicRecentStore();
     final session = _session(engine, recentStore);
@@ -102,23 +105,71 @@ void main() {
     expect(session.recentTracks.where((track) => track.title == 'C').length, 1);
     expect(session.recentTracks.first.title, 'C');
 
-    // 最多保留 100 首。
-    for (var index = 0; index < 105; index += 1) {
+    // 默认最多保留 500 首。
+    for (var index = 0; index < 505; index += 1) {
       await session.playQueue([
         _track('曲目$index', '/track$index.m4a'),
       ], startIndex: 0);
     }
-    expect(session.recentTracks.length, 100);
-    expect(session.recentTracks.first.title, '曲目104');
+    expect(session.recentTracks.length, 500);
+    expect(session.recentTracks.first.title, '曲目504');
     expect(session.recentTracks.any((track) => track.title == '曲目4'), isFalse);
 
+    // 调小上限立即截断最旧记录。
+    await session.recent.setLimit(2);
+    expect(session.recentTracks.map((track) => track.title), [
+      '曲目504',
+      '曲目503',
+    ]);
     await session.flush();
-    expect(recentStore.tracks.length, 100);
+    expect(recentStore.tracks.length, 2);
 
     await session.clearRecent();
     expect(session.recentTracks, isEmpty);
     await session.flush();
     expect(recentStore.tracks, isEmpty);
+  });
+
+  test('最近播放接受在线曲目，按设置上限截断，0 表示关闭记录', () async {
+    final settings = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await settings.init();
+    final store = MemoryMusicRecentStore();
+    final recent = MusicRecentController(store: store, settings: settings);
+    addTearDown(recent.dispose);
+
+    final remote = MusicTrack(
+      title: '在线曲目',
+      artist: '在线作者',
+      source: '网易云音乐',
+      remote: const RemoteMusicInfo(
+        id: 'r1',
+        sourceId: 'netease',
+        streamUrl: 'https://cdn.example/r1.mp3',
+      ),
+    );
+    await recent.record(remote);
+    expect(recent.tracks.single.remote?.id, 'r1');
+    expect(recent.tracks.single.progressKey, 'remote:netease:r1');
+
+    for (var i = 0; i < 5; i += 1) {
+      await recent.record(_track('曲目$i', '/limit$i.m4a'));
+    }
+    await settings.setRecentLimit(2);
+    await Future<void>.delayed(Duration.zero);
+    expect(recent.tracks.map((track) => track.title), ['曲目4', '曲目3']);
+    await recent.flush();
+    expect(store.tracks, hasLength(2));
+
+    await settings.setRecentLimit(0);
+    await Future<void>.delayed(Duration.zero);
+    expect(recent.tracks, isEmpty);
+    await recent.record(_track('不记录', '/none.m4a'));
+    expect(recent.tracks, isEmpty);
+    await recent.flush();
+    expect(store.tracks, isEmpty);
   });
 
   test('新会话 init 恢复最近播放记录，且不会因为启动恢复重复计数', () async {

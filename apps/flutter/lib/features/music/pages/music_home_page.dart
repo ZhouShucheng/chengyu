@@ -6,6 +6,7 @@ import '../../../capabilities/music_feed/music_feed_types.dart';
 import '../../../capabilities/playback/playback.dart';
 import '../../../capabilities/player_system/player_system.dart';
 import '../../../ui/ui.dart';
+import '../../media/media_format.dart';
 import '../../media/task.dart';
 import '../../media/tasks_page.dart';
 import '../../player/video_progress_store.dart';
@@ -14,6 +15,7 @@ import 'local_music_page.dart';
 import 'music_playlist_page.dart';
 import '../player/music_navigation.dart';
 import '../session/music_library_controller.dart';
+import '../session/music_online_cache_controller.dart';
 import 'music_search_page.dart';
 import '../session/music_session.dart';
 import '../session/netease_account_library_controller.dart';
@@ -27,6 +29,7 @@ import '../widgets/netease_account_dialogs.dart';
 import '../widgets/netease_account_tab.dart';
 import '../widgets/qq_account_tab.dart';
 import '../widgets/soda_account_tab.dart';
+import 'online_cache_page.dart';
 import 'recent_music_page.dart';
 
 /// 首页「音乐」模块：仿 MusicFree 的音乐首页。
@@ -46,11 +49,13 @@ class MusicHomePage extends StatefulWidget {
     this.sodaLibrary,
     this.qqLibrary,
     this.neteaseLibrary,
+    this.onlineCache,
   });
 
   final MediaTaskStore tasks;
   final MusicPlaybackSession session;
   final MusicLibraryController library;
+  final MusicOnlineCacheController? onlineCache;
   final SodaAccountLibraryController? sodaLibrary;
   final QqAccountLibraryController? qqLibrary;
   final NeteaseAccountLibraryController? neteaseLibrary;
@@ -101,7 +106,24 @@ class _MusicHomePageState extends State<MusicHomePage> {
     Navigator.of(context).push(
       pixelRoute<void>(
         context,
-        (_) => RecentMusicPage(session: widget.session),
+        (_) => RecentMusicPage(
+          session: widget.session,
+          onlineCache: widget.onlineCache,
+        ),
+      ),
+    );
+  }
+
+  void _openOnlineCache() {
+    final cache = widget.onlineCache;
+    if (cache == null) {
+      _placeholder();
+      return;
+    }
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => OnlineCachePage(session: widget.session, cache: cache),
       ),
     );
   }
@@ -241,6 +263,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
         ?sodaLibrary,
         ?qqLibrary,
         ?neteaseLibrary,
+        ?widget.onlineCache,
       ]),
       builder: (context, _) {
         final tracks = downloadedMusicTracks(widget.tasks);
@@ -265,8 +288,23 @@ class _MusicHomePageState extends State<MusicHomePage> {
             SizedBox(height: t.metrics.sm),
             _RecentCard(
               key: const ValueKey('music-home-recent'),
+              icon: t.icons.history,
+              title: '最近播放',
               subtitle: latest ?? '还没有播放记录',
               onTap: _openRecent,
+            ),
+            SizedBox(height: t.metrics.sm),
+            _RecentCard(
+              key: const ValueKey('music-home-online-cache'),
+              icon: t.icons.download,
+              title: '在线缓存',
+              subtitle: widget.onlineCache == null
+                  ? '还没有缓存歌曲'
+                  : widget.onlineCache!.entries.isEmpty
+                  ? '还没有缓存歌曲'
+                  : '${widget.onlineCache!.entries.length} 首 · '
+                        '${formatBytes(widget.onlineCache!.totalBytes)}',
+              onTap: _openOnlineCache,
             ),
             SizedBox(height: t.metrics.md),
             Row(
@@ -576,8 +614,16 @@ class _SearchBar extends StatelessWidget {
 }
 
 class _RecentCard extends StatelessWidget {
-  const _RecentCard({super.key, required this.subtitle, required this.onTap});
+  const _RecentCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
 
+  final ThemeIcon icon;
+  final String title;
   final String subtitle;
   final VoidCallback onTap;
 
@@ -589,14 +635,14 @@ class _RecentCard extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          _IconTile(icon: t.icons.history),
+          _IconTile(icon: icon),
           SizedBox(width: t.metrics.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '最近播放',
+                  title,
                   style: t.type.label.copyWith(color: m.foreground),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

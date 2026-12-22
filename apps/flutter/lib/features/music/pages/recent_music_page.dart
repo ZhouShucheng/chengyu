@@ -4,15 +4,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/ui.dart';
 import '../player/music_navigation.dart';
+import '../session/music_online_cache_controller.dart';
 import '../session/music_session.dart';
 import '../session/music_track.dart';
 import '../widgets/music_track_tile.dart';
 
 /// 最近播放：按播放时间倒序展示最近成功播放过的曲目，可清空记录。
 class RecentMusicPage extends StatelessWidget {
-  const RecentMusicPage({super.key, required this.session});
+  const RecentMusicPage({super.key, required this.session, this.onlineCache});
 
   final MusicPlaybackSession session;
+  final MusicOnlineCacheController? onlineCache;
 
   Future<void> _showActions(BuildContext context, MusicTrack track) async {
     final t = context.tokens;
@@ -46,7 +48,10 @@ class RecentMusicPage extends StatelessWidget {
       child: ListenableBuilder(
         listenable: session,
         builder: (context, _) {
-          final tracks = session.recentTracks;
+          final tracks = [
+            for (final track in session.recentTracks)
+              onlineCache?.decorateTrack(track) ?? track,
+          ];
           return PixelPageList(
             children: [
               PixelPageHeader(

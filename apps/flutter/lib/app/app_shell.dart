@@ -11,6 +11,7 @@ import '../capabilities/notify/notify.dart';
 import '../capabilities/platform_login/platform_login.dart';
 import '../capabilities/playback/playback.dart';
 import '../capabilities/player_system/player_system.dart';
+import '../capabilities/storage/local_database.dart';
 import '../capabilities/sync/sync.dart';
 import '../capabilities/system/system_navigation.dart';
 import '../capabilities/vault/vault.dart';
@@ -26,10 +27,13 @@ import '../features/music/pages/music_recommendation_settings_page.dart';
 import '../features/music/pages/music_search_page.dart';
 import '../features/music/player/music_navigation.dart';
 import '../features/music/player/music_player_stage.dart';
+import '../features/music/session/music_database.dart';
 import '../features/music/session/music_library_controller.dart';
 import '../features/music/session/music_library_store.dart';
+import '../features/music/session/music_online_cache_controller.dart';
 import '../features/music/session/music_player_mode.dart';
 import '../features/music/session/music_progress_store.dart';
+import '../features/music/session/music_recent_controller.dart';
 import '../features/music/session/music_recent_store.dart';
 import '../features/music/session/music_recommendation_controller.dart';
 import '../features/music/session/music_session.dart';
@@ -76,6 +80,7 @@ class AppShell extends StatefulWidget {
     this.musicFeedSession,
     this.musicLibrary,
     this.musicPlayerMode,
+    this.onlineCache,
     this.settings,
     this.platformLogin,
     this.sodaLibrary,
@@ -112,6 +117,9 @@ class AppShell extends StatefulWidget {
   final MusicPlaybackSession? musicFeedSession;
   final MusicLibraryController? musicLibrary;
   final MusicPlayerModeController? musicPlayerMode;
+
+  /// 在线缓存控制器；生产环境由根节点注入，独立渲染时自建。
+  final MusicOnlineCacheController? onlineCache;
 
   /// 在线推荐等媒体设置；单独渲染或测试时替换默认原生实现。
   final MediaSettingsStore? settings;
@@ -158,6 +166,9 @@ class _AppShellState extends State<AppShell>
   late final ValueNotifier<bool> _hasMusicTrack;
   late final MediaSettingsStore _settings;
   late final bool _ownsSettings;
+  late final MusicOnlineCacheController _onlineCache;
+  late final bool _ownsOnlineCache;
+  MusicRecentController? _fallbackRecent;
   late final SodaIdentityStore _sodaIdentityStore;
   late final QqIdentityStore _qqIdentityStore;
   late final NeteaseIdentityStore _neteaseIdentityStore;
@@ -208,16 +219,56 @@ class _AppShellState extends State<AppShell>
     _musicPlayerMode.addListener(_onMusicPlayerModeChanged);
     _videoProgressStore =
         widget.videoProgressStore ?? JsonVideoProgressStore(files: _files);
+    final vault = createCredentialVault();
+    _ownsSettings = widget.settings == null;
+    if (widget.settings != null) {
+      _settings = widget.settings!;
+    } else {
+      _settings = MediaSettingsStore(
+        sink: JsonMediaSettingsSink(_files),
+        vault: vault,
+      );
+      unawaited(_settings.init());
+    }
+    LocalDatabase? fallbackDb;
+    MusicDatabase? fallbackDatabase;
+    if (widget.musicSession == null || widget.onlineCache == null) {
+      fallbackDb = createLocalDatabase(
+        directory: _files.supportDir,
+        fileName: 'music.db',
+      );
+      fallbackDatabase = fallbackDb == null
+          ? null
+          : MusicDatabase(files: _files, db: fallbackDb);
+    }
+    _ownsOnlineCache = widget.onlineCache == null;
+    if (widget.onlineCache != null) {
+      _onlineCache = widget.onlineCache!;
+    } else {
+      _onlineCache = MusicOnlineCacheController(
+        settings: _settings,
+        database: fallbackDatabase,
+      );
+      unawaited(_onlineCache.init());
+    }
     _ownsMusicSession = widget.musicSession == null;
     if (widget.musicSession != null) {
       _musicSession = widget.musicSession!;
     } else {
+      final recent = MusicRecentController(
+        store: fallbackDatabase == null
+            ? JsonMusicRecentStore(files: _files)
+            : SqliteMusicRecentStore(database: fallbackDatabase),
+        settings: _settings,
+      );
+      _fallbackRecent = recent;
       final session = MusicPlaybackSession(
         engine: _playback,
         progressStore: JsonMusicProgressStore(files: _files),
         sessionStore: JsonMusicSessionStore(files: _files),
-        recentStore: JsonMusicRecentStore(files: _files),
+        recentController: recent,
         tasteStore: JsonMusicTasteStore(files: _files),
+        onlineCache: _onlineCache,
       );
       _musicSession = session;
       unawaited(session.init());
@@ -232,6 +283,7 @@ class _AppShellState extends State<AppShell>
         sessionStore: MemoryMusicSessionStore(),
         recentController: _musicSession.recent,
         tasteController: _musicSession.taste,
+        onlineCache: _onlineCache,
         snapshotEnabled: false,
       );
       _feedSession = feed;
@@ -251,17 +303,6 @@ class _AppShellState extends State<AppShell>
     _ownsMotionPresets = widget.motionPresets == null;
     _motionPresets = widget.motionPresets ?? MotionPresetStore(files: _files);
     if (_ownsMotionPresets) unawaited(_motionPresets.init());
-    final vault = createCredentialVault();
-    _ownsSettings = widget.settings == null;
-    if (widget.settings != null) {
-      _settings = widget.settings!;
-    } else {
-      _settings = MediaSettingsStore(
-        sink: JsonMediaSettingsSink(_files),
-        vault: vault,
-      );
-      unawaited(_settings.init());
-    }
     _sodaIdentityStore = JsonSodaIdentityStore(files: _files);
     _qqIdentityStore = JsonQqIdentityStore(files: _files);
     _neteaseIdentityStore = JsonNeteaseIdentityStore(files: _files);
@@ -295,6 +336,7 @@ class _AppShellState extends State<AppShell>
       qqIdentityStore: _qqIdentityStore,
       neteaseIdentityStore: _neteaseIdentityStore,
       shouldAutoPlay: () => !_musicSession.hasTrack,
+      onlineCache: _onlineCache,
       localSource: LocalMusicFeedSource(
         loadLocal: _loadLocalFeedItems,
         loadDownloaded: _loadDownloadedFeedItems,
@@ -306,6 +348,8 @@ class _AppShellState extends State<AppShell>
     );
     _musicSession.refreshRemoteTrack =
         _musicRecommendations.resolveLibraryPlayback;
+    _onlineCache.lyricsFetcher = _musicRecommendations.fetchLyricsFor;
+    _onlineCache.isPlayingCachedTrack = _isPlayingCachedTrack;
     _ownsMediaTasks = widget.mediaTasks == null;
     if (widget.mediaTasks != null) {
       _mediaTasks = widget.mediaTasks!;
@@ -372,6 +416,20 @@ class _AppShellState extends State<AppShell>
     if (_feedSession.playing && _musicSession.hasTrack) {
       unawaited(_musicSession.close());
     }
+  }
+
+  bool _isPlayingCachedTrack() {
+    final normal = _musicSession.currentTrack;
+    if (_musicSession.playing &&
+        normal != null &&
+        _onlineCache.isCached(normal)) {
+      return true;
+    }
+    final feed = _feedSession.currentTrack;
+    if (_feedSession.playing && feed != null && _onlineCache.isCached(feed)) {
+      return true;
+    }
+    return false;
   }
 
   void _pauseMusicForVideo() {
@@ -483,6 +541,7 @@ class _AppShellState extends State<AppShell>
           tasks: _mediaTasks,
           session: _musicSession,
           library: _musicLibrary,
+          onlineCache: _onlineCache,
           sodaLibrary: _sodaLibrary,
           qqLibrary: _qqLibrary,
           neteaseLibrary: _neteaseLibrary,
@@ -541,6 +600,7 @@ class _AppShellState extends State<AppShell>
       tasks: _mediaTasks,
       session: _musicSession,
       library: _musicLibrary,
+      onlineCache: _onlineCache,
       sodaLibrary: _sodaLibrary,
       qqLibrary: _qqLibrary,
       neteaseLibrary: _neteaseLibrary,
@@ -591,6 +651,8 @@ class _AppShellState extends State<AppShell>
     _drawerController.dispose();
     _homeLayout.dispose();
     _musicRecommendations.dispose();
+    if (_ownsOnlineCache) _onlineCache.dispose();
+    _fallbackRecent?.dispose();
     if (_ownsSodaLibrary) _sodaLibrary.dispose();
     if (_ownsQqLibrary) _qqLibrary.dispose();
     if (_ownsNeteaseLibrary) _neteaseLibrary.dispose();
@@ -773,6 +835,7 @@ class _AppShellState extends State<AppShell>
           SettingsPage(
             settings: _settings,
             theme: _theme,
+            onlineCache: _onlineCache,
             account: _account,
             homeLayout: _homeLayout,
             files: _files,
@@ -1001,6 +1064,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
     required this.tasks,
     required this.session,
     required this.library,
+    required this.onlineCache,
     required this.sodaLibrary,
     required this.qqLibrary,
     required this.neteaseLibrary,
@@ -1013,6 +1077,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
   final MediaTaskStore tasks;
   final MusicPlaybackSession session;
   final MusicLibraryController library;
+  final MusicOnlineCacheController onlineCache;
   final SodaAccountLibraryController sodaLibrary;
   final QqAccountLibraryController qqLibrary;
   final NeteaseAccountLibraryController neteaseLibrary;
@@ -1036,6 +1101,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
               tasks: tasks,
               session: session,
               library: library,
+              onlineCache: onlineCache,
               sodaLibrary: sodaLibrary,
               qqLibrary: qqLibrary,
               neteaseLibrary: neteaseLibrary,

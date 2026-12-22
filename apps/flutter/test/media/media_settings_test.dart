@@ -152,6 +152,52 @@ void main() {
     reloaded.dispose();
   });
 
+  test('音乐设置默认 500 / 100 与 chengyu/Cache，可持久化并校验范围', () async {
+    const defaults = MediaSettings();
+    expect(defaults.recentLimit, 500);
+    expect(defaults.onlineCacheLimit, 100);
+    expect(defaults.cacheFolder, 'chengyu/Cache');
+
+    final files = _MemoryFiles();
+    final store = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(files),
+      vault: _FakeVault(),
+    );
+    await store.init();
+    await store.setRecentLimit(1200);
+    await store.setOnlineCacheLimit(35);
+    await store.setCacheFolder('music/Cache');
+    expect(store.settings.recentLimit, 1200);
+    expect(store.settings.onlineCacheLimit, 35);
+    expect(store.settings.cacheFolder, 'music/Cache');
+
+    await store.setRecentLimit(-5);
+    await store.setOnlineCacheLimit(99999);
+    expect(store.settings.recentLimit, 0);
+    expect(store.settings.onlineCacheLimit, 9999);
+
+    final reloaded = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(files),
+      vault: _FakeVault(),
+    );
+    await reloaded.init();
+    expect(reloaded.settings.recentLimit, 0);
+    expect(reloaded.settings.onlineCacheLimit, 9999);
+    expect(reloaded.settings.cacheFolder, 'music/Cache');
+
+    // 损坏 / 非法缓存目录回退默认。
+    expect(
+      MediaSettings.fromJson({'cacheFolder': '../escape'}).cacheFolder,
+      'chengyu/Cache',
+    );
+    expect(
+      MediaSettings.fromJson({'cacheFolder': '/abs/path'}).cacheFolder,
+      'chengyu/Cache',
+    );
+    store.dispose();
+    reloaded.dispose();
+  });
+
   test('下载目录默认 chengyu，可自定义并持久化，拒绝路径逃逸', () async {
     const defaults = MediaSettings();
     expect(defaults.downloadFolder, defaultDownloadFolder);

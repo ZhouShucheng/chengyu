@@ -172,7 +172,7 @@ Future<_Env> _createEnv(
 }
 
 void main() {
-  test('在线推荐曲目走过期刷新与失败重试，不写会话快照、最近播放与进度', () async {
+  test('在线推荐曲目走过期刷新与失败重试，记录最近播放但不写会话快照与进度', () async {
     final engine = FakeMusicPlaybackEngine();
     final sessionStore = MemoryMusicSessionStore();
     final progress = MemoryMusicProgressStore();
@@ -219,7 +219,7 @@ void main() {
       engine.remoteSources.last.headers['Referer'],
       'https://music.example.com/',
     );
-    expect(session.recentTracks, isEmpty);
+    expect(session.recentTracks.map((track) => track.remote?.id), ['old']);
     expect(sessionStore.snapshot, isNull);
     await session.flush();
     expect(progress.positions, isEmpty);
@@ -239,7 +239,10 @@ void main() {
     );
     expect(session.error, isNull);
     expect(sessionStore.snapshot, isNull);
-    expect(session.recentTracks, isEmpty);
+    expect(session.recentTracks.map((track) => track.remote?.id), [
+      'bad',
+      'old',
+    ]);
   });
 
   test('推荐控制器分页预取、追加不打断当前播放，失败可重试', () async {
@@ -291,7 +294,7 @@ void main() {
     );
     expect(transport.requests, hasLength(1));
     expect(env.sessionStore.snapshot, isNull);
-    expect(env.session.recentTracks, isEmpty);
+    expect(env.session.recentTracks.map((track) => track.remote?.id), ['t1']);
 
     // 滑到倒数第三首时自动预取下一页；第二页失败不打断当前曲。
     await env.session.jumpTo(2);

@@ -14,6 +14,7 @@ import '../../core/home/home_edit_method.dart';
 import '../../ui/ui.dart';
 import '../home/home_layout_store.dart';
 import '../music/pages/music_recommendation_settings_page.dart';
+import '../music/session/music_online_cache_controller.dart';
 import '../platform_login/platform_login_controller.dart';
 import '../platform_login/platform_login_page.dart';
 import '../themes/appearance_panel.dart';
@@ -26,6 +27,7 @@ import 'account_page.dart';
 import 'account_store.dart';
 import 'media_settings.dart';
 import 'media_settings_page.dart';
+import 'music_settings_page.dart';
 import 'sync_backup_page.dart';
 
 /// 设置页：账号、外观、下载、解析与诊断入口。样式全部来自主题 token。
@@ -44,6 +46,7 @@ class SettingsPage extends StatefulWidget {
     this.sodaIdentityStore,
     this.qqIdentityStore,
     this.neteaseIdentityStore,
+    this.onlineCache,
     this.active = true,
   });
 
@@ -67,6 +70,9 @@ class SettingsPage extends StatefulWidget {
 
   /// 网易云匿名轮换状态；为空时按当前文件能力创建。
   final NeteaseIdentityStore? neteaseIdentityStore;
+
+  /// 在线缓存控制器；为空时音乐设置页直接读写设置项。
+  final MusicOnlineCacheController? onlineCache;
 
   /// 设置页是否是当前底部标签；切回来时把强调图标重置到第一行。
   final bool active;
@@ -177,6 +183,18 @@ class _SettingsPageState extends State<SettingsPage> {
           sodaIdentityStore: _sodaIdentityStore,
           qqIdentityStore: _qqIdentityStore,
           neteaseIdentityStore: _neteaseIdentityStore,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMusicSettings() {
+    return Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => MusicSettingsPage(
+          store: widget.settings,
+          onlineCache: widget.onlineCache,
         ),
       ),
     );
@@ -537,11 +555,12 @@ class _SettingsPageState extends State<SettingsPage> {
           PixelPanel(
             padding: EdgeInsets.zero,
             child: PixelNavRow(
-              icon: t.icons.lock,
-              title: '平台登录管理',
+              key: const ValueKey('settings-music'),
+              icon: t.icons.music,
+              title: '音乐',
               accent: _accented == 7,
               padding: navPadding,
-              onTap: _openPlatformLogin,
+              onTap: _openMusicSettings,
             ),
           ),
         ),
@@ -551,9 +570,23 @@ class _SettingsPageState extends State<SettingsPage> {
           PixelPanel(
             padding: EdgeInsets.zero,
             child: PixelNavRow(
+              icon: t.icons.lock,
+              title: '平台登录管理',
+              accent: _accented == 8,
+              padding: navPadding,
+              onTap: _openPlatformLogin,
+            ),
+          ),
+        ),
+        SizedBox(height: t.metrics.lg),
+        _touchSection(
+          9,
+          PixelPanel(
+            padding: EdgeInsets.zero,
+            child: PixelNavRow(
               icon: t.icons.backup,
               title: '同步与备份',
-              accent: _accented == 8,
+              accent: _accented == 9,
               padding: navPadding,
               onTap: _openSyncBackup,
             ),
@@ -566,7 +599,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         SizedBox(height: t.metrics.lg),
         _touchSection(
-          9,
+          10,
           PixelPanel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -576,7 +609,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: PixelSectionTitle(
                     icon: t.icons.health,
                     text: '诊断',
-                    accent: _accented == 9,
+                    accent: _accented == 10,
                   ),
                 ),
                 SizedBox(height: t.metrics.md),

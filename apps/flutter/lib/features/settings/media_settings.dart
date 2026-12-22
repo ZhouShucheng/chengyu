@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../../capabilities/files/app_files.dart';
+import '../../capabilities/music_cache/music_cache_types.dart';
 import '../../capabilities/parse/parse_types.dart';
 import '../../capabilities/vault/vault.dart';
 import '../platform_login/platform_login_controller.dart';
@@ -29,6 +30,9 @@ class MediaSettings {
     this.cookies = const {},
     this.downloadConcurrency = 2,
     this.downloadFolder = defaultDownloadFolder,
+    this.recentLimit = 500,
+    this.onlineCacheLimit = 100,
+    this.cacheFolder = defaultMusicCacheFolder,
   });
 
   /// 主视频短边上限；null 表示取平台最高档。
@@ -53,6 +57,15 @@ class MediaSettings {
 
   /// 媒体下载目录（存储内的相对文件夹名）；默认 `chengyu`。
   final String downloadFolder;
+
+  /// 最近播放最多记录多少首（0 表示关闭）；默认 500。
+  final int recentLimit;
+
+  /// 在线缓存最多保存多少首（0 表示关闭）；默认 100。
+  final int onlineCacheLimit;
+
+  /// 在线缓存目录（公共 Download 下的相对路径）；默认 `chengyu/Cache`。
+  final String cacheFolder;
 
   bool get hasMusicFeed =>
       musicFeedEnabled &&
@@ -79,6 +92,9 @@ class MediaSettings {
     Map<String, String>? cookies,
     int? downloadConcurrency,
     String? downloadFolder,
+    int? recentLimit,
+    int? onlineCacheLimit,
+    String? cacheFolder,
   }) {
     return MediaSettings(
       maxHeight: identical(maxHeight, _unset)
@@ -97,6 +113,9 @@ class MediaSettings {
       cookies: cookies ?? this.cookies,
       downloadConcurrency: downloadConcurrency ?? this.downloadConcurrency,
       downloadFolder: downloadFolder ?? this.downloadFolder,
+      recentLimit: recentLimit ?? this.recentLimit,
+      onlineCacheLimit: onlineCacheLimit ?? this.onlineCacheLimit,
+      cacheFolder: cacheFolder ?? this.cacheFolder,
     );
   }
 
@@ -113,12 +132,19 @@ class MediaSettings {
     if (musicFeedUrl.trim().isNotEmpty) 'musicFeedUrl': musicFeedUrl.trim(),
     'downloadConcurrency': downloadConcurrency,
     'downloadFolder': downloadFolder,
+    'recentLimit': recentLimit,
+    'onlineCacheLimit': onlineCacheLimit,
+    'cacheFolder': cacheFolder,
   };
 
   factory MediaSettings.fromJson(Map<String, dynamic> json) {
     final savedFolder = json['downloadFolder'] is String
         ? normalizeDownloadFolder(json['downloadFolder'] as String)
         : defaultDownloadFolder;
+    final rawCacheFolder = json['cacheFolder'];
+    final cacheFolder = rawCacheFolder is String
+        ? normalizeMusicCacheFolder(rawCacheFolder) ?? defaultMusicCacheFolder
+        : defaultMusicCacheFolder;
     final rawMusicFeedSource = json['musicFeedSource'];
     final legacyCustomSource =
         json['musicFeedEnabled'] == true &&
@@ -141,6 +167,13 @@ class MediaSettings {
       downloadConcurrency: ((json['downloadConcurrency'] as num?)?.toInt() ?? 2)
           .clamp(1, 4),
       downloadFolder: savedFolder,
+      recentLimit: ((json['recentLimit'] as num?)?.toInt() ?? 500).clamp(
+        0,
+        9999,
+      ),
+      onlineCacheLimit: ((json['onlineCacheLimit'] as num?)?.toInt() ?? 100)
+          .clamp(0, 9999),
+      cacheFolder: cacheFolder,
     );
   }
 
@@ -293,6 +326,30 @@ class MediaSettingsStore extends ChangeNotifier {
     final next = normalizeDownloadFolder(folder);
     if (next == _settings.downloadFolder) return;
     _settings = _settings.copyWith(downloadFolder: next);
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  Future<void> setRecentLimit(int value) async {
+    final next = value.clamp(0, 9999);
+    if (next == _settings.recentLimit) return;
+    _settings = _settings.copyWith(recentLimit: next);
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  Future<void> setOnlineCacheLimit(int value) async {
+    final next = value.clamp(0, 9999);
+    if (next == _settings.onlineCacheLimit) return;
+    _settings = _settings.copyWith(onlineCacheLimit: next);
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  Future<void> setCacheFolder(String folder) async {
+    final next = normalizeMusicCacheFolder(folder) ?? defaultMusicCacheFolder;
+    if (next == _settings.cacheFolder) return;
+    _settings = _settings.copyWith(cacheFolder: next);
     notifyListeners();
     await sink.save(_settings);
   }

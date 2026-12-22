@@ -8,10 +8,13 @@ import 'app/app_route_tracker.dart';
 import 'app/app_shell.dart';
 import 'capabilities/files/app_files.dart';
 import 'capabilities/music_feed/sources/soda/soda_identity.dart';
+import 'capabilities/storage/local_database.dart';
 import 'capabilities/platform_login/platform_login.dart';
 import 'capabilities/vault/vault.dart';
 import 'capabilities/playback/playback.dart';
 import 'features/music/widgets/music_overlay_host.dart';
+import 'features/music/session/music_database.dart';
+import 'features/music/session/music_online_cache_controller.dart';
 import 'features/music/session/music_player_mode.dart';
 import 'features/music/session/music_progress_store.dart';
 import 'features/music/session/music_recent_controller.dart';
@@ -23,6 +26,7 @@ import 'features/music/session/netease_account_library_controller.dart';
 import 'features/music/session/qq_account_library_controller.dart';
 import 'features/music/session/soda_account_library_controller.dart';
 import 'features/platform_login/platform_login_controller.dart';
+import 'features/settings/media_settings.dart';
 import 'features/themes/motion_preset_controller.dart';
 import 'features/themes/theme_controller.dart';
 import 'ui/ui.dart';
@@ -43,6 +47,9 @@ class ChengyuApp extends StatefulWidget {
 
 class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final AppFiles _files;
+  late final MediaSettingsStore _settings;
+  late final MusicRecentController _recent;
+  late final MusicOnlineCacheController _onlineCache;
   late final ThemeController _theme;
   late final MotionPresetStore _motionPresets;
   late final PlaybackEngine _playback;
@@ -65,30 +72,51 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _files = createAppFiles();
     _playback = createPlaybackEngine();
-    final progress = JsonMusicProgressStore(files: _files);
-    final recent = MusicRecentController(
-      store: JsonMusicRecentStore(files: _files),
+    final vault = createCredentialVault();
+    _settings = MediaSettingsStore(
+      sink: JsonMediaSettingsSink(_files),
+      vault: vault,
     );
+    final db = createLocalDatabase(
+      directory: _files.supportDir,
+      fileName: 'music.db',
+    );
+    final musicDatabase = db == null
+        ? null
+        : MusicDatabase(files: _files, db: db);
+    _recent = MusicRecentController(
+      store: musicDatabase == null
+          ? JsonMusicRecentStore(files: _files)
+          : SqliteMusicRecentStore(database: musicDatabase),
+      settings: _settings,
+    );
+    _onlineCache = MusicOnlineCacheController(
+      settings: _settings,
+      database: musicDatabase,
+    );
+    final progress = JsonMusicProgressStore(files: _files);
     _musicSession = MusicPlaybackSession(
       engine: _playback,
       progressStore: progress,
       sessionStore: JsonMusicSessionStore(files: _files),
-      recentController: recent,
+      recentController: _recent,
       tasteStore: JsonMusicTasteStore(files: _files),
+      onlineCache: _onlineCache,
     );
     _musicFeedSession = MusicPlaybackSession(
       engine: _playback,
       progressStore: progress,
       sessionStore: MemoryMusicSessionStore(),
-      recentController: recent,
+      recentController: _recent,
       tasteController: _musicSession.taste,
+      onlineCache: _onlineCache,
       snapshotEnabled: false,
     );
     _musicPlayerMode = MusicPlayerModeController(
       store: JsonMusicPlayerModeStore(files: _files),
     );
     _platformLogin = PlatformLoginController(
-      vault: createCredentialVault(),
+      vault: vault,
       providers: PlatformLoginRegistry.createDefaultProviders(
         sodaIdentityStore: JsonSodaIdentityStore(files: _files),
       ),
@@ -112,6 +140,8 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
 
   /// 先读取听歌模式，再决定普通播放器是否恢复 / 保存会话快照。
   Future<void> _bootstrapMusic() async {
+    await _settings.init();
+    await _onlineCache.init();
     await _musicPlayerMode.init();
     if (_musicPlayerMode.isSoda) {
       await _musicSession.setSnapshotEnabled(false);
@@ -165,8 +195,11 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _neteaseLibrary.dispose();
     _platformLogin.dispose();
     _musicPlayerMode.dispose();
+    _onlineCache.dispose();
     _musicFeedSession.dispose();
     _musicSession.dispose();
+    _recent.dispose();
+    _settings.dispose();
     _routeTracker.dispose();
     _motionPresets.dispose();
     _theme.dispose();
@@ -194,6 +227,8 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
             sodaLibrary: _sodaLibrary,
             qqLibrary: _qqLibrary,
             neteaseLibrary: _neteaseLibrary,
+            settings: _settings,
+            onlineCache: _onlineCache,
             navigatorKey: _navigatorKey,
             routeTracker: _routeTracker,
           ),
@@ -215,6 +250,8 @@ class _App extends StatelessWidget {
     required this.sodaLibrary,
     required this.qqLibrary,
     required this.neteaseLibrary,
+    required this.settings,
+    required this.onlineCache,
     required this.navigatorKey,
     required this.routeTracker,
   });
@@ -229,6 +266,8 @@ class _App extends StatelessWidget {
   final SodaAccountLibraryController sodaLibrary;
   final QqAccountLibraryController qqLibrary;
   final NeteaseAccountLibraryController neteaseLibrary;
+  final MediaSettingsStore settings;
+  final MusicOnlineCacheController onlineCache;
   final GlobalKey<NavigatorState> navigatorKey;
   final AppRouteTracker routeTracker;
 
@@ -287,6 +326,8 @@ class _App extends StatelessWidget {
         sodaLibrary: sodaLibrary,
         qqLibrary: qqLibrary,
         neteaseLibrary: neteaseLibrary,
+        settings: settings,
+        onlineCache: onlineCache,
       ),
     );
   }

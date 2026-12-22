@@ -3,10 +3,12 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
+import '../../../capabilities/files/app_files.dart';
 import '../../../capabilities/music_feed/music_feed_types.dart';
 import '../../../capabilities/playback/audio_focus.dart';
 import '../../../capabilities/playback/playback.dart';
 import 'music_format.dart';
+import 'music_online_cache_controller.dart';
 import 'music_progress_store.dart';
 import 'music_recent_controller.dart';
 import 'music_recent_store.dart';
@@ -47,6 +49,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     Random? random,
     MusicTasteStore? tasteStore,
     MusicTasteController? tasteController,
+    this.onlineCache,
     this.snapshotEnabled = true,
   }) : _progress = progressStore ?? JsonMusicProgressStore(),
        _store = sessionStore ?? JsonMusicSessionStore(),
@@ -80,6 +83,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 当前会话使用的最近播放控制器（两个会话可共享同一实例）。
   MusicRecentController get recent => _recent;
+
+  /// 在线缓存控制器（两个会话共享）；为空时不缓存在线歌曲。
+  final MusicOnlineCacheController? onlineCache;
 
   /// 在线推荐歌曲的播放地址刷新回调（由推荐控制器注入）；返回更新后的曲目，
   /// 失败返回 null 或抛错。没有回调时直接使用曲目里已有的地址。
@@ -166,7 +172,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     return '${track.progressKey}#$id';
   }
 
-  /// 最近成功播放过的曲目（最新在前，最多 100 首）。
+  /// 最近成功播放过的曲目（最新在前，最多由音乐设置决定）。
   List<MusicTrack> get recentTracks => _recent.tracks;
 
   int get index => _index;
@@ -614,6 +620,10 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (track != null) {
       await _recordRecent(track);
       _recordPlayStartIfNeeded(track);
+      _notifyOnlineCacheStarted(
+        track,
+        fromCache: onlineCache?.isCached(track) ?? false,
+      );
     }
     _resumeAfterInterruption = false;
     notifyListeners();
@@ -829,6 +839,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     _noticeTimer?.cancel();
     _noticeTimer = null;
     _notice = null;
+    onlineCache?.cancelActiveDownload();
     final token = ++_token;
     final controller = _controller;
     _controller = null;
@@ -937,8 +948,19 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _recordRecent(MusicTrack track) async {
-    if (track.isRemote || _disposed) return;
-    await _recent.record(track);
+    if (_disposed) return;
+    final cached = onlineCache?.entryFor(track);
+    await _recent.record(cached?.track ?? track);
+  }
+
+  void _notifyOnlineCacheStarted(MusicTrack track, {bool fromCache = false}) {
+    final cache = onlineCache;
+    if (cache == null || !track.isRemote) return;
+    if (fromCache) {
+      unawaited(cache.markPlayed(track));
+    } else {
+      cache.startCaching(track, onFailure: _showNotice);
+    }
   }
 
   Future<void> _openCandidates(
@@ -968,6 +990,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (_disposed || token != _token) return;
 
+    onlineCache?.cancelActiveDownload();
     _progressTimer?.cancel();
     _progressTimer = null;
     var skipped = 0;
@@ -990,8 +1013,12 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
       var track = _queue[candidate];
       MediaPlaybackController controller;
+      var fromCache = false;
       try {
-        controller = await _openTrackAudio(track, candidate);
+        final opened = await _openTrackAudio(track, candidate);
+        controller = opened.controller;
+        track = opened.track;
+        fromCache = opened.fromCache;
       } catch (_) {
         skipped += 1;
         continue;
@@ -1000,7 +1027,10 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
         unawaited(controller.close());
         return;
       }
-      track = candidate < _queue.length ? _queue[candidate] : track;
+      if (candidate < _queue.length &&
+          _queue[candidate].progressKey == track.progressKey) {
+        _queue[candidate] = track;
+      }
       controller.addListener(_onControllerChanged);
       final targetSpeed = speed;
       if ((targetSpeed - 1.0).abs() > 0.0001) {
@@ -1057,7 +1087,10 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
       if (_disposed || token != _token) return;
-      if (autoPlay) await _recordRecent(track);
+      if (autoPlay) {
+        await _recordRecent(track);
+        _notifyOnlineCacheStarted(track, fromCache: fromCache);
+      }
       if (_disposed || token != _token) return;
       if (skipped > 0 && showSkipNotice) {
         _showNotice('已跳过 $skipped 首不可播放的曲目');
@@ -1084,11 +1117,32 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     _persistNow();
   }
 
-  Future<MediaPlaybackController> _openTrackAudio(
-    MusicTrack track,
-    int candidate,
-  ) async {
-    if (!track.isRemote) return engine.openAudio(track.location);
+  Future<
+    ({MediaPlaybackController controller, MusicTrack track, bool fromCache})
+  >
+  _openTrackAudio(MusicTrack track, int candidate) async {
+    if (!track.isRemote) {
+      return (
+        controller: await engine.openAudio(track.location),
+        track: track,
+        fromCache: false,
+      );
+    }
+    final cache = onlineCache;
+    if (cache != null) {
+      final cachedPath = await cache.cachedAudioPathFor(track);
+      if (cachedPath != null) {
+        try {
+          final controller = await engine.openAudio(
+            DownloadLocation.file(cachedPath),
+          );
+          final decorated = cache.decorateTrack(track);
+          return (controller: controller, track: decorated, fromCache: true);
+        } catch (_) {
+          await cache.handleCachedPlaybackFailed(track);
+        }
+      }
+    }
     final remoteEngine = engine is RemoteAudioPlaybackEngine
         ? engine as RemoteAudioPlaybackEngine
         : null;
@@ -1103,24 +1157,34 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       if (updated != null) current = updated;
       refreshTried = true;
     }
+    if (current.remote!.streamUrl.trim().isEmpty) {
+      _remoteError ??= '当前离线，该歌曲尚未缓存';
+      throw StateError('在线播放地址为空');
+    }
     try {
-      return await remoteEngine.openRemoteAudio(
+      final controller = await remoteEngine.openRemoteAudio(
         RemoteAudioSource(
           url: current.remote!.streamUrl,
           headers: current.remote!.headers,
         ),
       );
+      return (controller: controller, track: current, fromCache: false);
     } catch (_) {
       if (refreshTried) rethrow;
       final updated = await _refreshRemoteAt(candidate);
       if (updated == null) rethrow;
       current = updated;
-      return remoteEngine.openRemoteAudio(
+      if (current.remote!.streamUrl.trim().isEmpty) {
+        _remoteError ??= '当前离线，该歌曲尚未缓存';
+        throw StateError('在线播放地址为空');
+      }
+      final controller = await remoteEngine.openRemoteAudio(
         RemoteAudioSource(
           url: current.remote!.streamUrl,
           headers: current.remote!.headers,
         ),
       );
+      return (controller: controller, track: current, fromCache: false);
     }
   }
 
@@ -1141,7 +1205,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       return updated;
     } catch (error) {
       if (error is MusicFeedException && error.message.trim().isNotEmpty) {
-        _remoteError = error.message.trim();
+        _remoteError = error.code == 'NETWORK' || error.code == 'TIMEOUT'
+            ? '当前离线，该歌曲尚未缓存'
+            : error.message.trim();
       }
       return null;
     }
@@ -1372,6 +1438,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed) return;
     _disposed = true;
     _token += 1;
+    onlineCache?.cancelActiveDownload();
     _cancelSaveTimer();
     _progressTimer?.cancel();
     _noticeTimer?.cancel();

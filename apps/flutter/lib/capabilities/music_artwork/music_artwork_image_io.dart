@@ -5,6 +5,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+/// 创建本地缓存封面图片 provider（仅 IO 平台）。
+ImageProvider? musicArtworkFileImage(String path) => FileImage(File(path));
+
 /// 创建音乐封面网络图片 provider。
 ///
 /// 与 [NetworkImage] 不同，这里的 [headers] 通过 `headers.set` 写入，可以覆盖
