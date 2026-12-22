@@ -305,6 +305,8 @@ void main() {
     expect(find.byKey(const ValueKey('soda-more-sheet')), findsOneWidget);
     for (final key in [
       'soda-more-add',
+      'soda-more-speed',
+      'soda-more-info',
       'soda-more-playmode',
       'soda-more-timer',
       'soda-more-download',
@@ -312,9 +314,13 @@ void main() {
     ]) {
       expect(find.byKey(ValueKey(key)), findsOneWidget);
     }
-    for (final label in ['加歌单', '定时关闭', '下载', '少推荐']) {
+    for (final label in ['加歌单', '曲目信息', '定时关闭', '下载', '少推荐']) {
       expect(find.text(label), findsOneWidget);
     }
+    // 倍速按钮文字直接显示当前倍速；底部不再有播放速度 / 曲目信息链接行。
+    expect(find.text('1.0x'), findsOneWidget);
+    expect(find.text('播放速度'), findsNothing);
+    expect(find.byKey(const ValueKey('music-close-playback')), findsOneWidget);
     expect(find.text('顺序播放'), findsNWidgets(2));
     expect(find.text('播放列表'), findsOneWidget);
 
@@ -382,10 +388,11 @@ void main() {
     expect(session.queue.map((track) => track.title), isNot(contains('第四首')));
     await _closeSheetByBarrier(tester);
 
-    // 播放速度 / 曲目信息改为入口行：点击后收起更多并弹出独立底部弹窗。
+    // 播放速度 / 曲目信息是顶部圆形按钮：点击后切到独立底部弹窗。
     await _openMore(tester);
-    expect(find.text('播放速度'), findsOneWidget);
-    expect(find.text('曲目信息'), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-more-speed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-more-info')), findsOneWidget);
+    expect(find.text('1.0x'), findsOneWidget);
     expect(find.text('0.5x'), findsNothing);
     expect(find.text('标题'), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('soda-more-speed')));

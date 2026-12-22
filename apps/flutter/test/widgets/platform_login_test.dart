@@ -541,12 +541,12 @@ void main() {
     // 来源与账号分成两个 tab：默认只显示来源，账号入口在「登录可选」。
     expect(find.text('推荐源'), findsWidgets);
     expect(find.text('登录可选'), findsOneWidget);
-    expect(find.text('未登录'), findsNothing);
+    expect(find.text('未登录').hitTestable(), findsNothing);
     await tester.tap(find.text('登录可选'));
     await tester.pumpAndSettle();
-    expect(find.text('本地'), findsNothing);
-    expect(find.text('未登录'), findsOneWidget);
-    await tester.tap(find.text('汽水音乐'));
+    expect(find.text('本地').hitTestable(), findsNothing);
+    expect(find.text('未登录').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('汽水音乐').hitTestable());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('platform-qr-image')), findsOneWidget);
     expect(createCount, 1);

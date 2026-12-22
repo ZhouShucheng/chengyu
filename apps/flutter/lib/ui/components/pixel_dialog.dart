@@ -453,13 +453,46 @@ class _PixelSheetBodyState<T> extends State<_PixelSheetBody<T>> {
                       onChanged: _select,
                     ),
                   ),
-                for (final action in actions) _actionRow(t, action),
+                ..._actionsArea(context, t, tabs, actions),
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// 动作区：多 tab 时用 [IndexedStack] 按最高 tab 固定高度，切换 tab 不改变
+  /// 面板高度；单 tab / 无 tab 保持按内容自适应。
+  List<Widget> _actionsArea(
+    BuildContext context,
+    ThemeTokens t,
+    List<PixelSheetTab<T>>? tabs,
+    List<PixelSheetAction<T>> actions,
+  ) {
+    if (tabs == null || tabs.length < 2) {
+      return [for (final action in actions) _actionRow(t, action)];
+    }
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.8;
+    return [
+      ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: IndexedStack(
+          index: _index.clamp(0, tabs.length - 1),
+          children: [
+            for (final tab in tabs)
+              SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final action in tab.actions) _actionRow(t, action),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    ];
   }
 
   Widget _actionRow(ThemeTokens t, PixelSheetAction<T> action) {

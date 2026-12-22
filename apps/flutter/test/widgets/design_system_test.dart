@@ -353,15 +353,29 @@ void main() {
       await tester.tap(find.text('打开'));
       await tester.pumpAndSettle();
       // 默认停在第一组：只显示来源动作，不显示账号动作。
-      expect(find.text('在线源'), findsOneWidget);
-      expect(find.text('汽水音乐'), findsNothing);
+      expect(find.text('在线源').hitTestable(), findsOneWidget);
+      expect(find.text('汽水音乐').hitTestable(), findsNothing);
+      final tallSize = tester.getSize(
+        find.ancestor(
+          of: find.text('在线源'),
+          matching: find.byType(IndexedStack),
+        ),
+      );
 
       await tester.tap(find.text('登录可选'));
       await tester.pumpAndSettle();
-      expect(find.text('在线源'), findsNothing);
-      expect(find.text('未登录'), findsOneWidget);
+      expect(find.text('在线源').hitTestable(), findsNothing);
+      expect(find.text('未登录').hitTestable(), findsOneWidget);
+      // 切到较矮的一组后面板高度不变，按最高一组固定。
+      final shortSize = tester.getSize(
+        find.ancestor(
+          of: find.text('未登录'),
+          matching: find.byType(IndexedStack),
+        ),
+      );
+      expect(shortSize.height, tallSize.height);
 
-      await tester.tap(find.text('汽水音乐'));
+      await tester.tap(find.text('汽水音乐').hitTestable());
       await tester.pumpAndSettle();
       expect(picked, 'account');
     });

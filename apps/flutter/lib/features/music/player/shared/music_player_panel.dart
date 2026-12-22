@@ -365,27 +365,7 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
           SizedBox(height: t.metrics.sm),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: t.metrics.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _SodaLinkRow(
-                  key: const ValueKey('soda-more-speed'),
-                  title: '播放速度',
-                  value: formatMusicSpeed(session.speed),
-                  palette: palette,
-                  onTap: () => widget.onSwitchPanel(MusicPlayerPanelKind.speed),
-                ),
-                Container(height: t.metrics.border / 2, color: palette.outline),
-                _SodaLinkRow(
-                  key: const ValueKey('soda-more-info'),
-                  title: '曲目信息',
-                  palette: palette,
-                  onTap: () => widget.onSwitchPanel(MusicPlayerPanelKind.info),
-                ),
-                Container(height: t.metrics.border / 2, color: palette.outline),
-                _closePlaybackRow(context),
-              ],
-            ),
+            child: _closePlaybackRow(context),
           ),
         ],
       ),
@@ -530,6 +510,18 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
         t.icons.add,
         '加歌单',
         widget.onAddToPlaylist ?? placeholder,
+      ),
+      (
+        const ValueKey('soda-more-speed'),
+        t.icons.speed,
+        formatMusicSpeed(session.speed),
+        () => widget.onSwitchPanel(MusicPlayerPanelKind.speed),
+      ),
+      (
+        const ValueKey('soda-more-info'),
+        t.icons.info,
+        '曲目信息',
+        () => widget.onSwitchPanel(MusicPlayerPanelKind.info),
       ),
       (
         const ValueKey('soda-more-playmode'),
@@ -779,55 +771,6 @@ class _CollapsibleSectionState extends State<_CollapsibleSection> {
             child: widget.child,
           ),
       ],
-    );
-  }
-}
-
-class _SodaLinkRow extends StatelessWidget {
-  const _SodaLinkRow({
-    super.key,
-    required this.title,
-    this.value,
-    required this.palette,
-    required this.onTap,
-  });
-
-  final String title;
-  final String? value;
-  final MusicPlayerPalette palette;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: t.type.body.copyWith(color: palette.foreground),
-              ),
-            ),
-            if (value != null) ...[
-              Text(
-                value!,
-                style: t.type.caption.copyWith(color: palette.muted),
-              ),
-              SizedBox(width: t.metrics.xs),
-            ],
-            PixelIcon(
-              t.icons.chevronRight,
-              size: t.metrics.iconSmall,
-              color: palette.muted,
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
