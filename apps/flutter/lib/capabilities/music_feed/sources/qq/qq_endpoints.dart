@@ -3,7 +3,7 @@
 /// 这里只包含公开匿名元数据 / 歌词与登录后的普通播放、账号接口；不包含
 /// 加密音频格式接口。
 const String qqMusicGateway = 'https://u.y.qq.com/cgi-bin/musicu.fcg';
-const String qqMusicSignedGateway = 'https://u6.y.qq.com/cgi-bin/musics.fcg';
+const String qqMusicSignedGateway = 'https://u.y.qq.com/cgi-bin/musics.fcg';
 const String qqMusicReferer = 'https://y.qq.com/';
 const String qqMusicUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '

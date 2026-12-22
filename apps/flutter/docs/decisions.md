@@ -1461,3 +1461,15 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：`qq_login_provider_test.dart` 覆盖 `xlogin` → `xui /ssl/ptqrshow` / `/ssl/ptqrlogin` → `check_sig` → `login_jump` → `authorize` → `QQLogin` 全链路、空值 / 过期 Cookie 覆盖、`switch=` 表单编码、过期 / 取消与缺少会话参数失败；同步推荐流、架构、能力、兼容性、测试、计划文档与 AGENTS；版本升 `1.0.93+94`。
 
 **后果**：QQ 音乐扫码登录恢复可用；登录协议继续只走 QQ 官方接口，不引入第三方代理、Cookie 或音频解密；真实账号已通过 Dart 版 `QqLoginProvider` 端到端验证取码、扫码确认、`check_sig` / `login_jump`、OAuth code、`QQLogin` 换票与资料读取成功。
+
+## ADR-0100 QQ 音乐收藏写接口改用 `u.y.qq.com` 签名网关
+
+**背景**：真机登录后歌单数据可以同步，但收藏 / 取消收藏均提示「无法建立安全连接，请检查服务地址」。排查确认读取接口走 `u.y.qq.com` / `c.y.qq.com`，而红心写接口走 `u6.y.qq.com/cgi-bin/musics.fcg`；当前网络下 `u6.y.qq.com` 解析到不可用节点，TLS 握手直接失败（Dart `HandshakeException`），同一域名的其他解析结果与 `u.y.qq.com` 均正常。
+
+**决定**：
+
+- **网关**：`qq_endpoints.dart` 的 `qqMusicSignedGateway` 改为 `https://u.y.qq.com/cgi-bin/musics.fcg`；该官方域名同时承载 `musicu.fcg` 与支持签名 / ag-1 的 `musics.fcg`，与账号读取共用域名，避免依赖 `u6` 的解析节点。
+- **边界**：签名、ag-1 请求加密、Cookie 与错误处理保持不变；写操作仍不自动重试，避免重复收藏 / 取消。
+- **测试与文档**：`qq_account_api_test.dart` 断言红心写请求使用 `u.y.qq.com`；同步推荐流、兼容性与测试文档；版本升 `1.0.94+95`。
+
+**后果**：收藏 / 取消收藏不再经过当前网络不可达的 `u6.y.qq.com`；签名与加密通道不变，待真机复测写操作成功。

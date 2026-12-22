@@ -116,6 +116,9 @@ void main() {
     await api.collectTrack('001lVP1700Fxgw');
     final signed = transport.requests.last;
     final signedUri = Uri.parse(signed.url);
+    // 必须使用与普通接口同一官方域名的签名网关；u6.y.qq.com 在部分网络
+    // 解析到不可用节点，TLS 握手失败会导致收藏 / 取消收藏全部失败。
+    expect(signedUri.host, 'u.y.qq.com');
     expect(signedUri.path, endsWith('/musics.fcg'));
     expect(signedUri.queryParameters['encoding'], 'ag-1');
     expect(signedUri.queryParameters['sign'], startsWith('zzc'));
