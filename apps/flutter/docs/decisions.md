@@ -1579,3 +1579,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：`test/widgets/music_cache_ui_test.dart` 新增仿汽水模式从在线缓存页点歌进入全屏播放页显示缓存歌词 / 离线打开歌词面板测试；`test/media/music_lyrics_test.dart` 新增普通会话按音源独立读取歌词测试；更新测试、架构、能力、计划文档与 AGENTS；版本升 `1.0.102+103`。
 
 **后果**：从在线缓存、最近播放、歌单、账号库与迷你播放条进入全屏仿汽水播放页都能显示歌词；已缓存歌词离线可用，普通会话在线曲目可按音源加载歌词；不引入新依赖，不影响经典模式与推荐流队列逻辑。
+
+## ADR-0109 在线缓存封面大图下载、缺失封面补抓与公开请求头回退
+
+**背景**：用户缓存的 5 首网易云推荐歌曲中有一首在线缓存列表里没有封面，但在线播放时封面正常。排查发现 `MusicOnlineCacheController._cacheCover` 使用 `MusicFeedTransport` 下载封面，而 `IoMusicFeedTransport` 对所有响应统一限制 2 MB（原本给 JSON 接口使用），大封面会抛 `BAD_RESPONSE` 并被 `_cacheCover` 吞掉；封面下载失败 / 被切歌取消后，已有条目 `coverFile` 为空且不会重试；同时存库会剥离 `coverHeaders`，网易云封面 CDN 需要浏览器 UA，缺封面文件时回退远程地址也加载失败；另外网易云封面解析对空字符串 `picUrl` 不会继续回退 `blurPicUrl`。
+
+**决定**：
+
+- **响应体上限按请求配置**：`MusicFeedHttpRequest` 增加可选 `maxBodyBytes`，`IoMusicFeedTransport` 默认仍为 2 MB，`_cacheCover` 使用 10 MB 上限下载封面原图。
+- **公开封面请求头不落库**：`MusicFeedSourceInfo` 增加公开静态 `coverHeaders`（网易云为浏览器 UA），`_cacheCover` 与 `decorateTrack` 在曲目没有 `coverHeaders` 时按 `sourceId` 回退使用；数据库继续不保存请求头 / 凭据。
+- **缺失封面自动补抓**：`MusicOnlineCacheController.refreshMissingCovers` 在启动 `pruneMissing` / 打开在线缓存页 / 播放缺封面缓存曲目时后台运行，按原封面地址补抓并写入 `$基础名.cover.<ext>`，更新数据库 `cover_file` 与内存索引并通知界面；失败静默、下次打开重试，跳过正在缓存中的条目并处理补抓期间条目被删除 / 淘汰的情况。
+- **网易云封面字段解析**：按 `al.picUrl` → `al.blurPicUrl` → 顶层 `picUrl` → 顶层 `blurPicUrl` 顺序选择第一个非空且合法的 HTTPS 地址。
+- **测试与文档**：`test/media/music_feed/music_feed_http_test.dart` 校验默认 2 MB 限制与 `maxBodyBytes` 放宽；`music_online_cache_test.dart` 校验缺失封面补抓、数据库更新、公开 UA 回退与封面请求上限；`netease_source_test.dart` 校验空 `picUrl` 回退 `blurPicUrl` / 顶层字段；更新测试、架构、能力、计划文档与 AGENTS；版本升 `1.0.103+104`。
+
+**后果**：大封面可正常缓存，已有缺封面条目升级后自动补齐，缺封面时远程回退也能带公开 UA 正常显示；不引入新依赖，数据库仍不保存任何请求头或凭据。

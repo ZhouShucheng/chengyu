@@ -36,6 +36,7 @@ class NeteaseMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
     description: '每日推荐、推荐新歌与榜单；免费歌曲与试听片段无需登录，登录后可听账号权益内完整歌曲',
     requiresConfig: false,
     supportsLyrics: true,
+    coverHeaders: {'User-Agent': neteaseUserAgent},
   );
 
   final MusicFeedTransport _transport;

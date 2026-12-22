@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../capabilities/music_cache/music_cache_storage.dart';
 import '../../../capabilities/music_feed/music_feed_http.dart';
+import '../../../capabilities/music_feed/music_feed_registry.dart';
 import '../../../capabilities/music_feed/music_feed_types.dart';
 import '../../settings/media_settings.dart';
 import 'music_database.dart';
@@ -53,6 +54,10 @@ class MusicOnlineCacheController extends ChangeNotifier {
   final Map<String, MusicFeedLyrics> _lyricsByKey = {};
   _ActiveCacheDownload? _active;
   bool _changingFolder = false;
+  Future<void>? _coverRepairRun;
+
+  /// 封面原图可能超过 JSON 接口默认的 2 MB 上限。
+  static const int _maxCoverBytes = 10 * 1024 * 1024;
 
   /// 歌词抓取回调（由推荐控制器注入）：按音源 + 曲目 id 获取公开歌词。
   Future<MusicFeedLyrics?> Function(String sourceId, String trackId)?
@@ -175,14 +180,31 @@ class MusicOnlineCacheController extends ChangeNotifier {
     await _removeEntry(entry);
   }
 
-  /// 用本地缓存封面替换远程封面（缓存页 / 最近播放 / 播放器共用）。
+  /// 用本地缓存封面替换远程封面（缓存页 / 最近播放 / 播放器共用）；
+  /// 封面文件缺失时回退远程地址，并补上音源的公开静态请求头。
   MusicTrack decorateTrack(MusicTrack track) {
     final entry = _byKey[track.progressKey];
     final coverFile = entry?.coverFile;
-    if (entry == null || coverFile == null) return track;
+    if (entry == null || coverFile == null) {
+      return _withPublicCoverHeaders(track);
+    }
     final path = _pathFor(coverFile);
-    if (path == null) return track;
+    if (path == null) return _withPublicCoverHeaders(track);
     return track.copyWith(cover: '$cachedCoverPrefix$path');
+  }
+
+  Map<String, String> _coverHeadersFor(MusicTrack track) {
+    if (track.coverHeaders.isNotEmpty) return track.coverHeaders;
+    final sourceId = track.remote?.sourceId;
+    if (sourceId == null || sourceId.isEmpty) return const {};
+    return MusicFeedRegistry.descriptor(sourceId).coverHeaders;
+  }
+
+  MusicTrack _withPublicCoverHeaders(MusicTrack track) {
+    if (track.coverHeaders.isNotEmpty) return track;
+    final headers = _coverHeadersFor(track);
+    if (headers.isEmpty) return track;
+    return track.copyWith(coverHeaders: headers);
   }
 
   MusicFeedLyrics? cachedLyricsFor(RemoteMusicInfo remote) =>
@@ -202,6 +224,7 @@ class MusicOnlineCacheController extends ChangeNotifier {
     } catch (_) {
       // 索引更新失败不影响播放
     }
+    if (entry.coverFile == null) unawaited(refreshMissingCovers());
   }
 
   /// 开始后台缓存当前在线曲目；同一时间只保留一个未完成任务。
@@ -431,8 +454,9 @@ class MusicOnlineCacheController extends ChangeNotifier {
         MusicFeedHttpRequest(
           method: 'GET',
           url: coverUrl,
-          headers: track.coverHeaders,
+          headers: _coverHeadersFor(track),
           timeout: const Duration(seconds: 20),
+          maxBodyBytes: _maxCoverBytes,
         ),
       );
       if (token.isCancelled) return null;
@@ -449,6 +473,68 @@ class MusicOnlineCacheController extends ChangeNotifier {
     } catch (_) {
       return null;
     }
+  }
+
+  /// 为已缓存但缺少封面的条目后台补抓封面；失败静默，下次打开再重试。
+  Future<void> refreshMissingCovers() {
+    if (_disposed || !supported) return Future.value();
+    final existing = _coverRepairRun;
+    if (existing != null) return existing;
+    late final Future<void> future;
+    future = _repairMissingCovers().whenComplete(() {
+      if (identical(_coverRepairRun, future)) _coverRepairRun = null;
+    });
+    _coverRepairRun = future;
+    return future;
+  }
+
+  Future<void> _repairMissingCovers() async {
+    if (_disposed) return;
+    if (_root == null) await _refreshRoot();
+    final root = _root;
+    if (root == null) return;
+    for (final snapshot in List<MusicCacheEntry>.of(_entries)) {
+      if (_disposed) return;
+      if (snapshot.coverFile != null) continue;
+      if (_active?.track.progressKey == snapshot.progressKey) continue;
+      final base = _baseNameForAudioFile(snapshot.audioFile);
+      if (base == null) continue;
+      final name = await _cacheCover(
+        root,
+        base,
+        snapshot.track,
+        MusicCacheCancelToken(),
+      );
+      if (name == null || _disposed) continue;
+      final index = _entries.indexWhere(
+        (item) => item.cacheId == snapshot.cacheId,
+      );
+      if (index < 0) {
+        await _storage.deleteFile('$root/$name');
+        continue;
+      }
+      final updated = _entries[index].copyWith(coverFile: name);
+      _entries[index] = updated;
+      _rebuildIndex();
+      try {
+        await database?.ready();
+        await database?.updateCacheFiles(
+          snapshot.cacheId,
+          coverFile: name,
+          lyricsFile: updated.lyricsFile,
+        );
+      } catch (_) {
+        // 补抓索引更新失败时文件仍在，下次打开可继续修复
+      }
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  String? _baseNameForAudioFile(String audioFile) {
+    if (audioFile.isEmpty) return null;
+    final dot = audioFile.lastIndexOf('.');
+    if (dot <= 0) return audioFile;
+    return audioFile.substring(0, dot);
   }
 
   Future<MusicFeedLyrics?> _fetchLyrics(RemoteMusicInfo remote) async {
@@ -704,6 +790,7 @@ class MusicOnlineCacheController extends ChangeNotifier {
     if (!_disposed && (removed.isNotEmpty || changedEntries.isNotEmpty)) {
       notifyListeners();
     }
+    if (!_disposed) unawaited(refreshMissingCovers());
   }
 
   Future<void> _loadLyrics() async {

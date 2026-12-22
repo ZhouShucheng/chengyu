@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
 import 'package:chengyu_app/capabilities/music_feed/sources/netease/netease_credential.dart';
+import 'package:chengyu_app/capabilities/music_feed/sources/netease/netease_models.dart';
 
 import '../../support/fake_music_feed.dart';
 
@@ -39,6 +40,37 @@ MusicFeedHttpResponse _handler(MusicFeedHttpRequest request) {
 }
 
 void main() {
+  test('网易云曲目封面：跳过空 picUrl 回退 blurPicUrl 与顶层字段', () {
+    final albumFallback = parseNeteaseTrack({
+      'id': 9001,
+      'name': '封面回退',
+      'ar': [
+        {'name': '歌手'},
+      ],
+      'al': {
+        'name': '专辑',
+        'picUrl': '',
+        'blurPicUrl': 'http://p1.music.126.net/fallback.jpg',
+      },
+      'dt': 180000,
+      'fee': 0,
+    });
+    expect(albumFallback?.coverUrl, 'https://p1.music.126.net/fallback.jpg');
+
+    final topLevel = parseNeteaseTrack({
+      'id': 9002,
+      'name': '顶层封面',
+      'ar': [
+        {'name': '歌手'},
+      ],
+      'al': {'name': '专辑'},
+      'picUrl': 'https://p2.music.126.net/top.jpg',
+      'dt': 180000,
+      'fee': 0,
+    });
+    expect(topLevel?.coverUrl, 'https://p2.music.126.net/top.jpg');
+  });
+
   test('网易云音乐推荐源：每日推荐 + 新歌 + 榜单混合去重，过滤付费专辑且匿名无 Cookie', () async {
     final transport = FakeMusicFeedTransport(_handler);
     final identity = MemoryNeteaseIdentityStore();

@@ -25,6 +25,7 @@ class MusicFeedHttpRequest {
     this.timeout = const Duration(seconds: 15),
     this.followRedirects = true,
     this.maxRedirects = 5,
+    this.maxBodyBytes,
   });
 
   final String method;
@@ -36,6 +37,10 @@ class MusicFeedHttpRequest {
   /// 登录 OAuth 等流程需要读取 302 Location，不能自动跟随跳转。
   final bool followRedirects;
   final int maxRedirects;
+
+  /// 单次响应体大小上限（字节）；为空时使用传输层默认值（JSON 2 MB）。
+  /// 封面等二进制下载可单独放宽，不影响普通接口限制。
+  final int? maxBodyBytes;
 }
 
 class MusicFeedHttpResponse {

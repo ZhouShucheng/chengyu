@@ -8,6 +8,7 @@ class MusicFeedSourceInfo {
     required this.description,
     this.requiresConfig = false,
     this.supportsLyrics = false,
+    this.coverHeaders = const {},
   });
 
   final String id;
@@ -19,6 +20,9 @@ class MusicFeedSourceInfo {
 
   /// true 表示该音源的在线曲目支持获取公开歌词。
   final bool supportsLyrics;
+
+  /// 公开静态封面请求头（不含凭据）；曲目未携带请求头时用于封面下载 / 展示回退。
+  final Map<String, String> coverHeaders;
 }
 
 /// 所有推荐音源的统一接口。

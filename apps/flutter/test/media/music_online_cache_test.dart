@@ -162,6 +162,10 @@ void main() {
       'Bearer secret',
     );
     expect(env.transport.requests.single.url, 'https://cover.example/1001.jpg');
+    expect(
+      env.transport.requests.single.maxBodyBytes,
+      greaterThan(2 * 1024 * 1024),
+    );
 
     final root = await env.storage.rootPath(defaultMusicCacheFolder);
     expect(env.storage.files.containsKey('$root/${entry.audioFile}'), isTrue);
@@ -235,6 +239,64 @@ void main() {
       env.storage.files.keys.where((path) => path.startsWith(newRoot)),
       isEmpty,
     );
+  });
+
+  test('在线缓存：缺失封面自动补抓，失败时回退远程封面并带上公开请求头', () async {
+    final env = await _createEnv();
+    addTearDown(() async {
+      env.controller.dispose();
+      env.settings.dispose();
+      if (await env.temp.exists()) await env.temp.delete(recursive: true);
+    });
+    var allowCover = false;
+    env.transport.handler = (request) {
+      if (request.url.startsWith('https://cover.example/')) {
+        if (!allowCover) {
+          return const MusicFeedHttpResponse(status: 500, body: '');
+        }
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: '',
+          headers: const {'content-type': 'image/jpeg'},
+          bodyBytes: Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xD9]),
+        );
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    };
+    final track = _remote('5001', title: '缺封面', coverHeaders: const {});
+    env.controller.startCaching(track);
+    await _waitFor(
+      () => env.controller.entries.isNotEmpty && !env.controller.caching,
+    );
+    final entry = env.controller.entries.single;
+    expect(entry.coverFile, isNull);
+    expect(entry.track.cover, 'https://cover.example/5001.jpg');
+
+    final fallback = env.controller.decorateTrack(entry.track);
+    expect(fallback.cover, 'https://cover.example/5001.jpg');
+    expect(fallback.coverHeaders['User-Agent'], contains('Mozilla/5.0'));
+    final coverRequests = env.transport.requests
+        .where((request) => request.url.startsWith('https://cover.example/'))
+        .toList();
+    expect(coverRequests, isNotEmpty);
+    expect(coverRequests.first.headers['User-Agent'], contains('Mozilla/5.0'));
+    expect(coverRequests.first.maxBodyBytes, greaterThan(2 * 1024 * 1024));
+
+    allowCover = true;
+    await env.controller.refreshMissingCovers();
+    final repaired = env.controller.entries.single;
+    expect(repaired.coverFile, '在线作者 - 缺封面.cover.jpg');
+    final root = await env.storage.rootPath(defaultMusicCacheFolder);
+    expect(
+      env.storage.files.containsKey('$root/${repaired.coverFile}'),
+      isTrue,
+    );
+    expect(
+      env.controller.decorateTrack(entry.track).cover,
+      startsWith(cachedCoverPrefix),
+    );
+    final rows = await env.database.loadCacheEntries();
+    expect(rows.single.coverFile, repaired.coverFile);
   });
 
   test('在线缓存：下载失败提示、目录不可写提示与上限 0 关闭缓存', () async {

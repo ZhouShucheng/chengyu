@@ -50,10 +50,11 @@ class IoMusicFeedTransport implements MusicFeedTransport {
         headers[lower] = values.join(', ');
         if (lower == 'set-cookie') setCookies.addAll(values);
       });
+      final limit = request.maxBodyBytes ?? _maxBodyBytes;
       final builder = BytesBuilder(copy: false);
       await for (final chunk in response.timeout(request.timeout)) {
         builder.add(chunk);
-        if (builder.length > _maxBodyBytes) {
+        if (builder.length > limit) {
           throw const MusicFeedException('BAD_RESPONSE', '服务响应内容过大');
         }
       }

@@ -68,9 +68,7 @@ NeteaseTrack? parseNeteaseTrack(Object? raw) {
 
   final albumMap = neteaseMap(map['al']) ?? neteaseMap(map['album']);
   final album = neteaseString(albumMap?['name']);
-  final coverUrl = neteaseCoverUrl(
-    albumMap?['picUrl'] ?? map['picUrl'] ?? albumMap?['blurPicUrl'],
-  );
+  final coverUrl = _neteaseTrackCoverUrl(albumMap, map);
 
   final rawDuration =
       neteaseInt(map['dt']) ??
@@ -181,4 +179,21 @@ class NeteaseAccountTrackPage {
   final bool hasMore;
   final int nextOffset;
   final NeteaseAccountPlaylist? playlist;
+}
+
+String? _neteaseTrackCoverUrl(
+  Map<String, dynamic>? album,
+  Map<String, dynamic> track,
+) {
+  final candidates = <Object?>[
+    album?['picUrl'],
+    album?['blurPicUrl'],
+    track['picUrl'],
+    track['blurPicUrl'],
+  ];
+  for (final raw in candidates) {
+    final url = neteaseCoverUrl(raw);
+    if (url != null) return url;
+  }
+  return null;
 }
