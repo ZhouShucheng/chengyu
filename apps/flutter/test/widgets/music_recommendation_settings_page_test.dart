@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -207,5 +208,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('鉴权失败，请检查访问 Token'), findsOneWidget);
     expect(transport.requests, hasLength(1));
+  });
+
+  testWidgets('在线推荐设置页：网易云音乐匿名源无需登录可测试连接', (tester) async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    addTearDown(store.dispose);
+    String fixture(String name) =>
+        File('test/fixtures/music_feed/netease/$name').readAsStringSync();
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/api/v3/discovery/recommend/songs')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: fixture('daily_songs.json'),
+        );
+      }
+      if (uri.path.endsWith('/api/personalized/newsong')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: fixture('new_songs.json'),
+        );
+      }
+      if (uri.path.endsWith('/api/v6/playlist/detail')) {
+        return MusicFeedHttpResponse(status: 200, body: fixture('chart.json'));
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    await pumpPage(tester, store, transport);
+    await tester.tap(find.byKey(const ValueKey('music-feed-source-netease')));
+    await tester.pumpAndSettle();
+    expect(store.settings.musicFeedSource, 'netease');
+    expect(find.text('当前使用：网易云音乐'), findsOneWidget);
+    expect(find.text('无需登录即可使用；免费歌曲完整播放，会员歌曲仅播放试听片段。'), findsOneWidget);
+    expect(find.text('网易云音乐账号（可选）'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('music-feed-netease-login')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('music-feed-test')));
+    await tester.pumpAndSettle();
+    expect(find.text('连接成功，已返回 1 首推荐歌曲'), findsOneWidget);
+    expect(transport.requests, hasLength(3));
+    for (final request in transport.requests) {
+      expect(request.headers.containsKey('Cookie'), isFalse);
+    }
   });
 }

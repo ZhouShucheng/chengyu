@@ -55,7 +55,7 @@ class RemoteMusicInfo {
 
   final String id;
 
-  /// 音源 id：`soda` / `custom` / 以后新增的 `qq`、`netease` 等。
+  /// 音源 id：`soda` / `qq` / `netease` / `custom` 等。
   final String sourceId;
   final String streamUrl;
   final String? album;

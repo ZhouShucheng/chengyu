@@ -670,4 +670,145 @@ void main() {
     expect(session.activeQueueLength, 9);
     expect(radioCalls, 3);
   });
+
+  test('网易云音乐推荐流：首批 9 首，滑到倒数第三首自动补 6 首', () async {
+    final store = MediaSettingsStore(
+      sink: _MemorySettingsSink(),
+      vault: _FakeVault(),
+    );
+    await store.init();
+    await store.setMusicFeedSource('netease');
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    final transport = _ScriptedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/api/v3/discovery/recommend/songs')) {
+        return _json({
+          'code': 200,
+          'data': {
+            'dailySongs': [
+              for (var i = 1; i <= 10; i += 1)
+                {
+                  'id': 1000 + i,
+                  'name': '每日$i',
+                  'ar': [
+                    {'name': '歌手$i'},
+                  ],
+                  'al': {'name': '专辑$i'},
+                  'dt': 180000,
+                  'fee': 8,
+                },
+            ],
+          },
+        });
+      }
+      if (uri.path.endsWith('/api/personalized/newsong')) {
+        return _json({
+          'code': 200,
+          'result': [
+            for (var i = 1; i <= 10; i += 1)
+              {
+                'song': {
+                  'id': 2000 + i,
+                  'name': '新歌$i',
+                  'artists': [
+                    {'name': '新歌手$i'},
+                  ],
+                  'album': {'name': '新专辑$i'},
+                  'duration': 190000,
+                  'fee': 8,
+                },
+              },
+          ],
+        });
+      }
+      if (uri.path.endsWith('/api/v6/playlist/detail')) {
+        return _json({
+          'code': 200,
+          'playlist': {
+            'tracks': [
+              for (var i = 1; i <= 10; i += 1)
+                {
+                  'id': 3000 + i,
+                  'name': '榜单$i',
+                  'ar': [
+                    {'name': '榜单歌手$i'},
+                  ],
+                  'al': {'name': '榜单专辑$i'},
+                  'dt': 200000,
+                  'fee': 8,
+                },
+            ],
+          },
+        });
+      }
+      if (uri.path.endsWith('/api/song/enhance/player/url')) {
+        final id = uri.queryParameters['id'] ?? '0';
+        return _json({
+          'code': 200,
+          'data': [
+            {
+              'id': int.tryParse(id) ?? 0,
+              'url': 'https://m701.music.126.net/$id.mp3',
+              'br': 128000,
+              'size': 3000000,
+              'fee': 8,
+              'time': 180000,
+              'expi': 1200,
+              'freeTrialInfo': null,
+              'code': 200,
+            },
+          ],
+        });
+      }
+      if (uri.path.endsWith('/api/song/lyric')) {
+        return _json({
+          'code': 200,
+          'lrc': {'lyric': '[00:01.000]歌词'},
+        });
+      }
+      return _json({'code': 200});
+    });
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: (descriptor, settings) => NeteaseMusicFeedSource(
+        transport: transport,
+        identityStore: MemoryNeteaseIdentityStore(),
+      ),
+    );
+    addTearDown(controller.dispose);
+    addTearDown(session.dispose);
+    addTearDown(store.dispose);
+
+    await controller.startFresh();
+    await _settle();
+    expect(controller.status, MusicRecommendationStatus.ready);
+    expect(session.queue, hasLength(9));
+    expect(session.queue.map((track) => track.remote?.id), [
+      '1001',
+      '1002',
+      '2001',
+      '3001',
+      '1003',
+      '1004',
+      '2002',
+      '3002',
+      '1005',
+    ]);
+
+    for (var i = 0; i < 6; i += 1) {
+      await session.skipNext();
+      await _settle();
+    }
+    expect(session.currentTrack?.remote?.id, '2002');
+    expect(session.queue, hasLength(15));
+    expect(session.activeQueueLength, 9);
+  });
 }

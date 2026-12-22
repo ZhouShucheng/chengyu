@@ -1,0 +1,38 @@
+{
+  "code": 200,
+  "result": [
+    {
+      "song": {
+        "id": 2001,
+        "name": "新歌一",
+        "artists": [{ "name": "新歌手甲" }],
+        "album": {
+          "name": "新专辑甲",
+          "picUrl": "http://p2.music.126.net/newcover1.jpg"
+        },
+        "duration": 195000,
+        "fee": 8
+      }
+    },
+    {
+      "song": {
+        "id": 2002,
+        "name": "新歌二",
+        "artists": [{ "name": "新歌手乙" }],
+        "album": { "name": "新专辑乙", "picUrl": "https://p2.music.126.net/newcover2.jpg" },
+        "duration": 205000,
+        "fee": 0
+      }
+    },
+    {
+      "song": {
+        "id": 2003,
+        "name": "新歌付费专辑",
+        "artists": [{ "name": "新歌手丙" }],
+        "album": { "name": "新专辑丙", "picUrl": "https://p2.music.126.net/newcover3.jpg" },
+        "duration": 215000,
+        "fee": 4
+      }
+    }
+  ]
+}

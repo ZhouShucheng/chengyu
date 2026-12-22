@@ -1,0 +1,37 @@
+{
+  "code": 200,
+  "data": {
+    "dailySongs": [
+      {
+        "id": 1001,
+        "name": "每日歌曲一",
+        "ar": [{ "name": "歌手甲" }],
+        "al": {
+          "name": "专辑甲",
+          "picUrl": "http://p1.music.126.net/cover1.jpg"
+        },
+        "dt": 200000,
+        "fee": 8
+      },
+      {
+        "id": 1002,
+        "name": "每日歌曲二",
+        "ar": [{ "name": "歌手乙" }, { "name": "歌手丙" }],
+        "al": {
+          "name": "专辑乙",
+          "picUrl": "https://p1.music.126.net/cover2.jpg"
+        },
+        "dt": 180000,
+        "fee": 0
+      },
+      {
+        "id": 1003,
+        "name": "每日会员歌",
+        "ar": [{ "name": "歌手丁" }],
+        "al": { "name": "专辑丙", "picUrl": "http://p1.music.126.net/cover3.jpg" },
+        "dt": 210000,
+        "fee": 1
+      }
+    ]
+  }
+}

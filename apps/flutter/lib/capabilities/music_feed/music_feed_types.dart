@@ -5,7 +5,7 @@ import '../files/app_files.dart';
 /// 推荐音源的网络层与数据契约。
 ///
 /// 内置音源只读取平台公开匿名数据与平台允许的试听片段；自定义音源只连接用户
-/// 配置的授权接口。客户端不包含 Cookie、签名器、VIP 整曲或音频解密逻辑。
+/// 配置的授权接口。客户端不包含账号 Cookie、签名器、VIP 整曲或音频解密逻辑。
 class MusicFeedException implements Exception {
   const MusicFeedException(this.code, this.message);
 

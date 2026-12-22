@@ -28,6 +28,8 @@ Future<String?> pickMusicFeedSource(
             ? t.icons.flame
             : item.id == QqMusicFeedSource.sourceInfo.id
             ? t.icons.music
+            : item.id == NeteaseMusicFeedSource.sourceInfo.id
+            ? t.icons.music
             : t.icons.public,
         label: item.id == currentId ? '${item.name}（当前）' : item.name,
         value: item.id,

@@ -1,0 +1,18 @@
+{
+  "code": 200,
+  "data": [
+    {
+      "id": 3003,
+      "url": null,
+      "br": 0,
+      "size": 0,
+      "fee": 4,
+      "time": 0,
+      "expi": 1200,
+      "freeTrialInfo": null,
+      "code": -110,
+      "level": null,
+      "type": null
+    }
+  ]
+}

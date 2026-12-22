@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/download/browser_download.dart';
 import '../../capabilities/files/app_files.dart';
+import '../../capabilities/music_feed/sources/netease/netease_identity.dart';
 import '../../capabilities/music_feed/sources/qq/qq_identity.dart';
 import '../../capabilities/music_feed/sources/soda/soda_identity.dart';
 import '../../capabilities/parse/self_test.dart';
@@ -42,6 +43,7 @@ class SettingsPage extends StatefulWidget {
     this.platformLogin,
     this.sodaIdentityStore,
     this.qqIdentityStore,
+    this.neteaseIdentityStore,
     this.active = true,
   });
 
@@ -63,6 +65,9 @@ class SettingsPage extends StatefulWidget {
   /// QQ 匿名设备身份；为空时按当前文件能力创建。
   final QqIdentityStore? qqIdentityStore;
 
+  /// 网易云匿名轮换状态；为空时按当前文件能力创建。
+  final NeteaseIdentityStore? neteaseIdentityStore;
+
   /// 设置页是否是当前底部标签；切回来时把强调图标重置到第一行。
   final bool active;
 
@@ -79,6 +84,7 @@ class _SettingsPageState extends State<SettingsPage> {
   late final bool _ownsMotionPresets;
   late final SodaIdentityStore _sodaIdentityStore;
   late final QqIdentityStore _qqIdentityStore;
+  late final NeteaseIdentityStore _neteaseIdentityStore;
   late final PlatformLoginController _platformLogin;
   late final bool _ownsPlatformLogin;
   bool _testing = false;
@@ -102,6 +108,8 @@ class _SettingsPageState extends State<SettingsPage> {
         widget.sodaIdentityStore ?? JsonSodaIdentityStore(files: _files);
     _qqIdentityStore =
         widget.qqIdentityStore ?? JsonQqIdentityStore(files: _files);
+    _neteaseIdentityStore =
+        widget.neteaseIdentityStore ?? JsonNeteaseIdentityStore(files: _files);
     _ownsPlatformLogin = widget.platformLogin == null;
     _platformLogin =
         widget.platformLogin ??
@@ -168,6 +176,7 @@ class _SettingsPageState extends State<SettingsPage> {
           platformLogin: _platformLogin,
           sodaIdentityStore: _sodaIdentityStore,
           qqIdentityStore: _qqIdentityStore,
+          neteaseIdentityStore: _neteaseIdentityStore,
         ),
       ),
     );

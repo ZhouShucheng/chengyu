@@ -155,6 +155,7 @@ class _AppShellState extends State<AppShell>
   late final bool _ownsSettings;
   late final SodaIdentityStore _sodaIdentityStore;
   late final QqIdentityStore _qqIdentityStore;
+  late final NeteaseIdentityStore _neteaseIdentityStore;
   late final PlatformLoginController _platformLogin;
   late final bool _ownsPlatformLogin;
   late final SodaAccountLibraryController _sodaLibrary;
@@ -256,6 +257,7 @@ class _AppShellState extends State<AppShell>
     }
     _sodaIdentityStore = JsonSodaIdentityStore(files: _files);
     _qqIdentityStore = JsonQqIdentityStore(files: _files);
+    _neteaseIdentityStore = JsonNeteaseIdentityStore(files: _files);
     _ownsPlatformLogin = widget.platformLogin == null;
     _platformLogin =
         widget.platformLogin ??
@@ -280,6 +282,7 @@ class _AppShellState extends State<AppShell>
       platformLogin: _platformLogin,
       sodaIdentityStore: _sodaIdentityStore,
       qqIdentityStore: _qqIdentityStore,
+      neteaseIdentityStore: _neteaseIdentityStore,
       shouldAutoPlay: () => !_musicSession.hasTrack,
       localSource: LocalMusicFeedSource(
         loadLocal: _loadLocalFeedItems,
@@ -489,6 +492,7 @@ class _AppShellState extends State<AppShell>
           platformLogin: _platformLogin,
           sodaIdentityStore: _sodaIdentityStore,
           qqIdentityStore: _qqIdentityStore,
+          neteaseIdentityStore: _neteaseIdentityStore,
         ),
       ),
     );
@@ -758,6 +762,7 @@ class _AppShellState extends State<AppShell>
             platformLogin: _platformLogin,
             sodaIdentityStore: _sodaIdentityStore,
             qqIdentityStore: _qqIdentityStore,
+            neteaseIdentityStore: _neteaseIdentityStore,
             active: _index == _settingsTab,
           ),
         ],

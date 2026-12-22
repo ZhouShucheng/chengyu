@@ -1485,3 +1485,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：`qq_source_test.dart` 覆盖每批 5 首多批去重凑够 9 首与连续补歌、重复批次有界回退公开池；`music_recommendation_test.dart` 覆盖登录后推荐流首批 9 首、滑过第 5 首后自动补到 15 首；同步推荐流、能力、兼容性、测试文档与 AGENTS；版本升 `1.0.95+96`。
 
 **后果**：QQ 音乐登录后的猜你喜欢不再停在 5 首，按滑动窗口持续取新歌；匿名模式与公开池兜底保持不变，不新增第三方接口或凭据使用。
+
+## ADR-0102 新增网易云音乐匿名推荐源
+
+**背景**：推荐流架构已按平台分目录预留网易云扩展点，用户希望先实现与汽水 / QQ 一致的匿名推荐流。实测网易云公开匿名接口：`/api/v3/discovery/recommend/songs` 返回 32 首每日推荐，`/api/personalized/newsong?limit=100` 返回 100 首新歌，`/api/v6/playlist/detail` 可读取榜单 100 首（普通推荐歌单详情匿名只返回前 10 首，因此不用于主池）；`/api/song/enhance/player/url` 对免费歌曲返回完整 128k MP3，附带静态客户端参数 `os=pc; appver=8.9.70` 时对会员歌曲返回 30 秒试听片段并带 `freeTrialInfo`，付费专辑无地址；`/api/song/lyric` 返回标准 LRC。平台接口不需要登录、签名或解密。
+
+**决定**：
+
+- **音源与推荐池**：新增 `capabilities/music_feed/sources/netease/`（`netease_source.dart` / `netease_endpoints.dart` / `netease_models.dart` / `netease_protocol.dart` / `netease_lyrics.dart` / `netease_identity.dart`），注册表登记 `netease`（显示「网易云音乐」，`supportsLyrics: true`，无需配置）。每日推荐 + 推荐新歌 + 按轮换计数切换的榜单按 2:1:1 去重混合，过滤付费专辑（`fee=4`），保留免费与可试听会员歌曲；`<support>/netease-anonymous.json` 只保存轮换计数，用于切换榜单并按 `rotation × 9` 旋转推荐池起点实现「换一批」；复用 `MusicFeedPool` 分页与过滤。
+- **播放与试听**：`resolvePlayback` 请求公开 `song/enhance/player/url`，只附带桌面 UA / Referer 与静态客户端参数 `os=pc; appver=8.9.70`（非账号 Cookie），不发送账号 Cookie、签名或解密参数；免费歌曲返回完整 128k MP3，会员歌曲返回 30 秒试听并标记 `preview: true`，无地址 / `code=-110` 提示需要会员或暂无版权；媒体地址统一 `https` 并校验 `.music.126.net` 白名单，按 `expi` 设置过期时间。
+- **歌词**：调用公开 `song/lyric` 读取 `lrc.lyric`，把 QQ 通用 LRC 解析抽到 `shared/music_feed_lrc.dart` 复用，按曲目缓存最近 24 首；无歌词返回 null，错误抛 `MusicFeedException`。
+- **界面与边界**：推荐源面板与在线推荐设置页新增「网易云音乐」，设置页显示匿名说明、不显示账号区块；试听标记 / 歌词 / 曲目信息沿用通用播放器逻辑；本期不做网易云登录、账号库、收藏同步，收藏 / 加歌单保持占位提示；不调用 VIP 整曲接口、不移植签名器或音频解密。
+- **测试与文档**：新增 `test/fixtures/music_feed/netease/` 与 `netease_source_test.dart` 覆盖混合去重 / 轮换 / 降级 / 免费完整播放 / 会员试听 / 付费无地址 / 非法地址 / 歌词解析缓存；补充推荐流控制器与设置页测试；更新 `music_recommendation_settings.png` golden 并同步推荐流、架构、能力、兼容性、测试、计划文档与 AGENTS；版本升 `1.0.96+97`。
+
+**后果**：推荐源新增「网易云音乐」匿名选项，可连续刷歌、播放免费歌曲、试听会员歌曲并显示 LRC 歌词；不需要登录或额外配置，不涉及账号 Cookie、请求签名或音频解密；平台接口改版或限流时按现有降级 / 重试规则处理。

@@ -1,0 +1,39 @@
+{
+  "code": 200,
+  "playlist": {
+    "id": 19723756,
+    "name": "飙升榜",
+    "tracks": [
+      {
+        "id": 3001,
+        "name": "榜单歌一",
+        "ar": [{ "name": "榜单歌手甲" }],
+        "al": {
+          "name": "榜单专辑甲",
+          "picUrl": "http://p1.music.126.net/chartcover1.jpg"
+        },
+        "dt": 220000,
+        "fee": 8
+      },
+      {
+        "id": 3002,
+        "name": "榜单歌二",
+        "ar": [{ "name": "榜单歌手乙" }],
+        "al": {
+          "name": "榜单专辑乙",
+          "picUrl": "https://p1.music.126.net/chartcover2.jpg"
+        },
+        "dt": 230000,
+        "fee": 1
+      },
+      {
+        "id": 3003,
+        "name": "榜单付费专辑",
+        "ar": [{ "name": "榜单歌手丙" }],
+        "al": { "name": "榜单专辑丙", "picUrl": "https://p1.music.126.net/chartcover3.jpg" },
+        "dt": 240000,
+        "fee": 4
+      }
+    ]
+  }
+}
