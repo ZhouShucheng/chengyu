@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
+import 'package:chengyu_app/capabilities/music_feed/sources/qq/qq_credential.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/capabilities/vault/vault.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
@@ -561,5 +562,112 @@ void main() {
     expect(env.session.queue, hasLength(15));
     expect(env.session.activeQueueLength, 9);
     expect(transport.requests, hasLength(2));
+  });
+
+  test('QQ 音乐登录后推荐流：首批 9 首，滑过第 5 首后继续自动补歌', () async {
+    final store = MediaSettingsStore(
+      sink: _MemorySettingsSink(),
+      vault: _FakeVault(),
+    );
+    await store.init();
+    await store.setMusicFeedSource('qq');
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    var radioCalls = 0;
+    final transport = _ScriptedTransport((request) {
+      final body = request.body == null
+          ? const <String, dynamic>{}
+          : jsonDecode(request.body!) as Map<String, dynamic>;
+      final block = body['req_0'] as Map<String, dynamic>? ?? const {};
+      final module = block['module'] as String? ?? '';
+      if (module == 'music.radioProxy.MbTrackRadioSvr') {
+        radioCalls += 1;
+        final start = (radioCalls - 1) * 5 + 1;
+        return _json({
+          'code': 0,
+          'req_0': {
+            'code': 0,
+            'data': {
+              'tracks': [
+                for (var i = start; i < start + 5; i += 1)
+                  {
+                    'id': 800000 + i,
+                    'mid': 'radio${i.toString().padLeft(4, '0')}',
+                    'name': '电台歌曲$i',
+                    'interval': 180,
+                    'singer': [
+                      {'name': '歌手$i'},
+                    ],
+                    'album': {'mid': 'alb$i', 'name': '专辑$i'},
+                    'file': {
+                      'media_mid': 'radio${i.toString().padLeft(4, '0')}',
+                    },
+                    'pay': {'pay_play': 0},
+                  },
+              ],
+            },
+          },
+        });
+      }
+      if (module == 'music.vkey.GetVkey' || module == 'vkey.GetVkeyServer') {
+        final param = block['param'] as Map<String, dynamic>? ?? const {};
+        final filenames = (param['filename'] as List?) ?? const [];
+        final filename = filenames.isEmpty ? '' : '${filenames.first}';
+        return _json({
+          'code': 0,
+          'req_0': {
+            'code': 0,
+            'data': {
+              'sip': ['https://isure.stream.qqmusic.qq.com/'],
+              'midurlinfo': [
+                {'purl': '$filename?vkey=test'},
+              ],
+            },
+          },
+        });
+      }
+      return _json({
+        'code': 0,
+        'req_0': {'code': 0, 'data': <String, dynamic>{}},
+      });
+    });
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: (descriptor, settings) => QqMusicFeedSource(
+        transport: transport,
+        identityStore: MemoryQqIdentityStore(),
+        qqCredential: const QqCredential(
+          uin: '10001',
+          musicKey: 'music-key',
+        ).toJsonString(),
+      ),
+    );
+    addTearDown(controller.dispose);
+    addTearDown(session.dispose);
+    addTearDown(store.dispose);
+
+    await controller.startFresh();
+    await _settle();
+    expect(controller.status, MusicRecommendationStatus.ready);
+    expect(session.queue, hasLength(9));
+    expect(session.queue.map((track) => track.remote?.id), [
+      for (var i = 1; i <= 9; i += 1) 'radio${i.toString().padLeft(4, '0')}',
+    ]);
+
+    for (var i = 0; i < 6; i += 1) {
+      await session.skipNext();
+      await _settle();
+    }
+    expect(session.currentTrack?.remote?.id, 'radio0007');
+    expect(session.queue, hasLength(15));
+    expect(session.activeQueueLength, 9);
+    expect(radioCalls, 3);
   });
 }

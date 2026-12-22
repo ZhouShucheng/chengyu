@@ -41,6 +41,36 @@ MusicFeedHttpResponse _poolHandler(
   return const MusicFeedHttpResponse(status: 404, body: '{}');
 }
 
+MusicFeedHttpResponse _radioResponse(Iterable<int> indexes) =>
+    MusicFeedHttpResponse(
+      status: 200,
+      body: jsonEncode({
+        'code': 0,
+        'req_0': {
+          'code': 0,
+          'data': {
+            'tracks': [
+              for (final index in indexes)
+                {
+                  'id': 800000 + index,
+                  'mid': 'radio${index.toString().padLeft(4, '0')}',
+                  'name': '电台歌曲$index',
+                  'interval': 180,
+                  'singer': [
+                    {'name': '电台歌手$index'},
+                  ],
+                  'album': {'mid': 'radioalb$index', 'name': '电台专辑$index'},
+                  'file': {
+                    'media_mid': 'radio${index.toString().padLeft(4, '0')}',
+                  },
+                  'pay': {'pay_play': 0},
+                },
+            ],
+          },
+        },
+      }),
+    );
+
 void main() {
   test('QQ 音乐推荐源：公开推荐歌单 + 推荐新歌混合分页、过滤已播放且匿名无 Cookie', () async {
     final transport = FakeMusicFeedTransport(_poolHandler);
@@ -226,6 +256,102 @@ void main() {
     expect(trialParam['uin'], '0');
     expect(trialParam['loginflag'], 0);
     expect(trialRequest.headers['Cookie'], isNull);
+    await source.close();
+  });
+
+  test('QQ 音乐登录后猜你喜欢：每批 5 首多批去重，持续按需补歌', () async {
+    var radioCalls = 0;
+    const batches = <List<int>>[
+      [1, 2, 3, 4, 5],
+      [6, 7, 8, 9, 10],
+      [9, 10, 11, 12, 13],
+      [12, 13, 14, 15, 16],
+    ];
+    final transport = FakeMusicFeedTransport((request) {
+      final body = request.body == null
+          ? const <String, dynamic>{}
+          : jsonDecode(request.body!) as Map<String, dynamic>;
+      final block = body['req_0'] as Map<String, dynamic>? ?? const {};
+      if (block['module'] == 'music.radioProxy.MbTrackRadioSvr') {
+        final param = block['param'] as Map<String, dynamic>;
+        expect(param['num'], 5);
+        final batch = batches[radioCalls.clamp(0, batches.length - 1)];
+        radioCalls += 1;
+        return _radioResponse(batch);
+      }
+      return _poolHandler(request);
+    });
+    final credential = const QqCredential(uin: '10001', musicKey: 'music-key');
+    final source = QqMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryQqIdentityStore(),
+      qqCredential: credential.toJsonString(),
+    );
+
+    final first = await source.fetchRecommendations(
+      const MusicFeedQuery(limit: 9),
+    );
+    expect(first.items.map((item) => item.id), [
+      for (var i = 1; i <= 9; i += 1) 'radio${i.toString().padLeft(4, '0')}',
+    ]);
+    expect(first.hasMore, isTrue);
+    expect(radioCalls, 2);
+    expect(
+      transport.requests.first.headers['Cookie'],
+      contains('qm_keyst=music-key'),
+    );
+
+    final second = await source.fetchRecommendations(
+      MusicFeedQuery(
+        limit: 6,
+        excludeIds: first.items.map((item) => item.id).toList(),
+      ),
+    );
+    expect(second.items.map((item) => item.id), [
+      'radio0010',
+      'radio0011',
+      'radio0012',
+      'radio0013',
+      'radio0014',
+      'radio0015',
+    ]);
+    expect(second.hasMore, isTrue);
+    expect(radioCalls, 4);
+    expect(
+      transport.requests.where(
+        (request) => request.body?.contains('PlaylistSquare') ?? false,
+      ),
+      isEmpty,
+    );
+    await source.close();
+  });
+
+  test('QQ 音乐登录后猜你喜欢：重复批次有界并回退公开池', () async {
+    var radioCalls = 0;
+    final transport = FakeMusicFeedTransport((request) {
+      final body = request.body == null
+          ? const <String, dynamic>{}
+          : jsonDecode(request.body!) as Map<String, dynamic>;
+      final block = body['req_0'] as Map<String, dynamic>? ?? const {};
+      if (block['module'] == 'music.radioProxy.MbTrackRadioSvr') {
+        radioCalls += 1;
+        return _radioResponse(const [1, 2, 3, 4, 5]);
+      }
+      return _poolHandler(request);
+    });
+    final credential = const QqCredential(uin: '10001', musicKey: 'music-key');
+    final source = QqMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryQqIdentityStore(),
+      qqCredential: credential.toJsonString(),
+    );
+
+    final page = await source.fetchRecommendations(
+      const MusicFeedQuery(limit: 9),
+    );
+    expect(radioCalls, 8);
+    expect(page.items, isNotEmpty);
+    expect(page.items.first.id, '001lVP1700Fxgw');
     await source.close();
   });
 

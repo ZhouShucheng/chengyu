@@ -59,6 +59,16 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
   Future<void>? _poolLoading;
   QqMusicClient? _client;
 
+  static const int _radioBatchSize = 5;
+  static const int _radioMaxAttempts = 8;
+
+  /// 猜你喜欢接口每次最多返回 5 首且无游标，需要多次取批、去重并保留未消费
+  /// 的余量，后续补歌时继续按需拉取。
+  final List<QqTrack> _radioBuffer = [];
+  final Set<String> _radioKnownIds = {};
+  bool _radioStarted = false;
+  bool _radioUnavailable = false;
+
   QqCredential? get _credential =>
       QqCredential.tryParse(credentialProvider?.call() ?? qqCredential);
 
@@ -83,11 +93,100 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
 
   @override
   Future<MusicFeedPage> fetchRecommendations(MusicFeedQuery query) async {
+    final radioPage = await _fetchRadioRecommendations(query);
+    if (radioPage != null) return radioPage;
     await _ensurePool();
     return _pool.page(
       cursor: query.cursor,
       limit: query.limit,
       excludeIds: [...query.excludeIds, ...query.recentTrackIds],
+    );
+  }
+
+  Future<MusicFeedPage?> _fetchRadioRecommendations(
+    MusicFeedQuery query,
+  ) async {
+    final credential = _credential;
+    if (credential == null || !credential.isValid || _radioUnavailable) {
+      return null;
+    }
+    final limit = query.limit.clamp(1, 50);
+    final excluded = <String>{...query.excludeIds, ...query.recentTrackIds};
+    final result = <QqTrack>[];
+
+    void takeBuffered() {
+      if (_radioBuffer.isEmpty) return;
+      final remaining = <QqTrack>[];
+      for (final track in _radioBuffer) {
+        if (excluded.contains(track.id)) continue;
+        if (result.length < limit) {
+          result.add(track);
+        } else {
+          remaining.add(track);
+        }
+      }
+      _radioBuffer
+        ..clear()
+        ..addAll(remaining);
+    }
+
+    takeBuffered();
+    final client = _getClient();
+    Object? lastError;
+    var attempts = 0;
+    while (result.length < limit && attempts < _radioMaxAttempts) {
+      attempts += 1;
+      List<QqTrack> batch;
+      try {
+        final data = await client.postMusicu(
+          module: 'music.radioProxy.MbTrackRadioSvr',
+          method: 'get_radio_track',
+          param: {
+            'id': 99,
+            'num': _radioBatchSize,
+            'from': 0,
+            'scene': 0,
+            'song_ids': const <int>[],
+          },
+        );
+        batch = parseQqTracks(data['tracks']);
+      } catch (error) {
+        lastError = error;
+        break;
+      }
+      if (batch.isEmpty) break;
+      var added = 0;
+      for (final track in batch) {
+        if (!_radioKnownIds.add(track.id)) continue;
+        _rememberTrack(track);
+        added += 1;
+        if (!excluded.contains(track.id)) _radioBuffer.add(track);
+      }
+      takeBuffered();
+      if (added == 0) continue;
+    }
+
+    if (result.isEmpty) {
+      if (!_radioStarted) {
+        _radioUnavailable = true;
+        _radioBuffer.clear();
+        return null;
+      }
+      final error = lastError;
+      if (error is MusicFeedException) throw error;
+      throw const MusicFeedException('UPSTREAM', 'QQ 音乐暂时不可用，请稍后重试');
+    }
+    if (!_radioStarted && result.length < limit) {
+      // 首次加载拿不到足够歌曲时回退公开池，避免只剩少量推荐就结束。
+      _radioUnavailable = true;
+      _radioBuffer.clear();
+      return null;
+    }
+    _radioStarted = true;
+    return MusicFeedPage(
+      items: List.unmodifiable(result.map((track) => track.toFeedItem())),
+      nextCursor: null,
+      hasMore: true,
     );
   }
 
@@ -113,32 +212,7 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
       // 轮换计数写入失败不影响本次加载
     }
     final client = _getClient();
-    final credential = _credential;
     Object? lastError;
-
-    // 登录后优先尝试账号个性化推荐；失败自动回退公开匿名池。
-    if (credential != null && credential.isValid) {
-      try {
-        final data = await client.postMusicu(
-          module: 'music.radioProxy.MbTrackRadioSvr',
-          method: 'get_radio_track',
-          param: {
-            'id': 99,
-            'num': 20,
-            'from': 0,
-            'scene': 0,
-            'song_ids': const <int>[],
-          },
-        );
-        final tracks = parseQqTracks(data['tracks']);
-        if (tracks.isNotEmpty) {
-          _setPool(tracks);
-          return;
-        }
-      } catch (error) {
-        lastError = error;
-      }
-    }
 
     final playlists = <({String id, String title})>[];
     try {
@@ -226,13 +300,17 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
     _setPool(mixed);
   }
 
+  void _rememberTrack(QqTrack track) {
+    _tracksById[track.id] = track;
+    if (track.mediaMid != null && track.mediaMid!.trim().isNotEmpty) {
+      _mediaMids[track.id] = track.mediaMid!.trim();
+    }
+    if (track.sizeTry != null) _sizeTries[track.id] = track.sizeTry!;
+  }
+
   void _setPool(List<QqTrack> tracks) {
     for (final track in tracks) {
-      _tracksById[track.id] = track;
-      if (track.mediaMid != null && track.mediaMid!.trim().isNotEmpty) {
-        _mediaMids[track.id] = track.mediaMid!.trim();
-      }
-      if (track.sizeTry != null) _sizeTries[track.id] = track.sizeTry!;
+      _rememberTrack(track);
     }
     _pool.replace(tracks.map((track) => track.toFeedItem()).toList());
   }
@@ -515,6 +593,10 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
   @override
   Future<void> close() async {
     _pool.clear();
+    _radioBuffer.clear();
+    _radioKnownIds.clear();
+    _radioStarted = false;
+    _radioUnavailable = false;
     _tracksById.clear();
     _mediaMids.clear();
     _sizeTries.clear();
