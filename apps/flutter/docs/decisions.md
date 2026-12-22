@@ -1449,3 +1449,15 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：覆盖匿名完整播放 / 匿名试听 / 匿名无可用地址 / 登录后播放与试听回退；同步推荐流、架构、能力、兼容性、测试、计划文档与 AGENTS；版本升 `1.0.92+93`。
 
 **后果**：QQ 音乐推荐流匿名与登录状态都可直接刷歌播放：免费歌曲完整播放，会员 / 无权益歌曲播放 60 秒公开试听并显示「试听」；账号库与账号权益内完整歌曲仍由可选 QQ 扫码登录提供；不新增第三方代理解析或音频解密。
+
+## ADR-0099 QQ 音乐扫码登录改用官方 xui 通道
+
+**背景**：真机反馈 QQ 音乐扫码登录不可用：App 用直连 `https://ssl.ptlogin2.qq.com/ptqrshow` 生成的二维码，手机 QQ 扫码提示「糟糕发送错误了，点击屏幕重新尝试」，截图扫码打开 QQ 下载页。对照测试中 QQ 空间二维码同样失败，但用官方 QQ 登录页（`xui.ptlogin2.qq.com/cgi-bin/xlogin` + `https://xui.ptlogin2.qq.com/ssl/ptqrshow` / `/ssl/ptqrlogin`，带 `xlogin` 会话 Cookie 与 `login_sig`）生成的二维码可以正常确认。
+
+**决定**：
+
+- **官方通道**：`qq_login_provider.dart` 取码前先请求官方 `xlogin` 页面，保存 `pt_login_sig` / `pt_local_token` 等 `.ptlogin2.qq.com` 会话 Cookie；二维码改用 `https://xui.ptlogin2.qq.com/ssl/ptqrshow`，轮询改用 `https://xui.ptlogin2.qq.com/ssl/ptqrlogin`，补齐 `login_sig`、`pt_uistyle=40`、`js_ver=26111016` 等官方参数，并按域名过滤 Cookie。
+- **换票校验**：确认后直接使用回调的 `check_sig` 地址（校验 HTTPS、主机与路径），跟随 302 到 `graph.qq.com/oauth2.0/login_jump` 收集 `p_uin` / `p_skey` / `pt_oauth_token`；忽略 `Set-Cookie` 中空值与 `Max-Age=0` 的删除项（`check_sig` 会返回 `Domain=qq.com` 的空 `p_skey` 覆盖项，不能覆盖 `Domain=graph.qq.com` 的有效值）；OAuth authorize 使用随机 `state` 并校验回调 `state`，表单编码保留空值（`switch=`，`Uri(queryParameters:)` 会丢掉等号导致 QQ 跳回登录页），随后沿用 `QQConnectLogin.LoginServer/QQLogin` 换 `musicid` / `musickey`。
+- **测试与文档**：`qq_login_provider_test.dart` 覆盖 `xlogin` → `xui /ssl/ptqrshow` / `/ssl/ptqrlogin` → `check_sig` → `login_jump` → `authorize` → `QQLogin` 全链路、空值 / 过期 Cookie 覆盖、`switch=` 表单编码、过期 / 取消与缺少会话参数失败；同步推荐流、架构、能力、兼容性、测试、计划文档与 AGENTS；版本升 `1.0.93+94`。
+
+**后果**：QQ 音乐扫码登录恢复可用；登录协议继续只走 QQ 官方接口，不引入第三方代理、Cookie 或音频解密；真实账号已通过 Dart 版 `QqLoginProvider` 端到端验证取码、扫码确认、`check_sig` / `login_jump`、OAuth code、`QQLogin` 换票与资料读取成功。
