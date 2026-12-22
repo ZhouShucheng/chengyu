@@ -44,7 +44,7 @@ class SodaLoginProvider implements PlatformLoginProvider {
   String get id => providerId;
 
   @override
-  String get name => '汽水音乐·车机版';
+  String get name => '汽水音乐';
 
   @override
   PlatformLoginCategory get category => PlatformLoginCategory.music;

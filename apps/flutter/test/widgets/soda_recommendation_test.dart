@@ -201,8 +201,11 @@ void main() {
     expect(find.text('顺序播放'), findsNWidgets(2));
     // 推荐流只有顺序播放 / 单曲循环两态，圆形按钮与胶囊都可切换。
     await tester.tap(find.byKey(const ValueKey('soda-more-playmode')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(session.playMode, MusicPlayMode.repeatOne);
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('soda-more')));
+    await tester.pumpAndSettle();
     expect(find.text('单曲循环'), findsNWidgets(2));
     await tester.tap(find.byKey(const ValueKey('soda-playlist-mode')));
     await tester.pump();

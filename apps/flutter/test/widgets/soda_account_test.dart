@@ -210,7 +210,7 @@ Future<void> _frames(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('音乐首页在收藏右侧新增汽水音乐·车机版 tab，未登录显示登录空态', (tester) async {
+  testWidgets('音乐首页在收藏右侧新增汽水音乐 tab，未登录显示登录空态', (tester) async {
     final session = _session(FakeMusicPlaybackEngine());
     final tasks = MediaTaskStore(
       runner: _NoopRunner(),
@@ -247,7 +247,7 @@ void main() {
     expect(find.byKey(const ValueKey('music-tab-mine')), findsOneWidget);
     expect(find.byKey(const ValueKey('music-tab-favorites')), findsOneWidget);
     expect(find.byKey(const ValueKey('music-tab-soda')), findsOneWidget);
-    expect(find.text('汽水音乐·车机版'), findsOneWidget);
+    expect(find.text('汽水音乐'), findsOneWidget);
     // 本地「我的」与「收藏」内容保持不变。
     expect(find.text('已下载音乐'), findsOneWidget);
 
@@ -255,7 +255,7 @@ void main() {
     await _frames(tester);
     expect(find.byKey(const ValueKey('music-home-add')), findsNothing);
     expect(find.byKey(const ValueKey('soda-account-login')), findsOneWidget);
-    expect(find.text('登录汽水音乐·车机版后查看收藏和歌单。'), findsOneWidget);
+    expect(find.text('登录汽水音乐后查看收藏和歌单。'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('soda-account-login-button')),
       findsOneWidget,
@@ -326,7 +326,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('soda-account-login-button')));
     await tester.pumpAndSettle();
     await _frames(tester);
-    expect(find.text('汽水音乐·车机版扫码登录'), findsOneWidget);
+    expect(find.text('汽水音乐扫码登录'), findsOneWidget);
     expect(
       transport.requests.where(
         (request) => request.url.contains('/oauth/get_qrcode/'),
@@ -662,6 +662,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('soda-more-add')));
     await tester.pumpAndSettle();
     expect(find.text('我喜欢的音乐（2）'), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
     expect(find.text('通勤歌单（2）'), findsOneWidget);
     expect(find.text('新建歌单'), findsNothing);
     expect(find.textContaining('抖音收藏的音乐'), findsNothing);
@@ -680,6 +681,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // 可加入「我喜欢的音乐」，走官方收藏接口。
+    await tester.tap(find.byKey(const ValueKey('soda-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('soda-more-add')));
     await tester.pumpAndSettle();
     expect(find.text('通勤歌单（3）'), findsOneWidget);

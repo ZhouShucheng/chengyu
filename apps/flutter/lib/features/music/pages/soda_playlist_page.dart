@@ -12,7 +12,7 @@ import '../session/soda_account_library_controller.dart';
 import '../widgets/music_track_tile.dart';
 import '../widgets/soda_account_dialogs.dart';
 
-/// 汽水音乐车机版歌单详情：查看官方歌单歌曲、播放、移除自建歌单歌曲。
+/// 汽水音乐歌单详情：查看官方歌单歌曲、播放、移除自建歌单歌曲。
 class SodaPlaylistPage extends StatefulWidget {
   const SodaPlaylistPage({
     super.key,
@@ -172,9 +172,9 @@ class _SodaPlaylistPageState extends State<SodaPlaylistPage> {
                   PixelEmptyState(
                     key: const ValueKey('soda-playlist-login'),
                     icon: t.icons.person,
-                    message: '登录汽水音乐·车机版后查看歌单。',
+                    message: '登录汽水音乐后查看歌单。',
                     action: PixelButton(
-                      label: '登录汽水音乐·车机版',
+                      label: '登录汽水音乐',
                       primary: true,
                       onTap: () =>
                           unawaited(ensureSodaAccountLogin(context, library)),

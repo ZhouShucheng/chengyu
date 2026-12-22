@@ -109,12 +109,36 @@ class _MusicCoverThemeState extends State<MusicCoverTheme> {
     final active = profile == null
         ? base
         : coverTintedTheme(base, profile.ambient);
-    return AppThemeScope(
-      theme: active,
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: systemUiOverlayStyleFor(active, transparentNavigationBar: true),
-        child: Theme(data: buildMaterialTheme(active), child: widget.child),
+    return MusicBaseThemeScope(
+      theme: base,
+      child: AppThemeScope(
+        theme: active,
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: systemUiOverlayStyleFor(
+            active,
+            transparentNavigationBar: true,
+          ),
+          child: Theme(data: buildMaterialTheme(active), child: widget.child),
+        ),
       ),
     );
   }
+}
+
+/// 封面取色时保留外层 App 主题，供底部面板 / 弹出面板使用与主题一致的配色。
+class MusicBaseThemeScope extends InheritedWidget {
+  const MusicBaseThemeScope({
+    super.key,
+    required this.theme,
+    required super.child,
+  });
+
+  final AppTheme theme;
+
+  static AppTheme? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MusicBaseThemeScope>()?.theme;
+
+  @override
+  bool updateShouldNotify(MusicBaseThemeScope oldWidget) =>
+      oldWidget.theme != theme;
 }

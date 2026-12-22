@@ -9,7 +9,7 @@ import '../../platform_login/qr_login_dialog.dart';
 import '../session/soda_account_library_controller.dart';
 import '../session/music_track.dart';
 
-/// 未登录时弹出汽水音乐车机版扫码登录；已登录直接返回 true。
+/// 未登录时弹出汽水音乐扫码登录；已登录直接返回 true。
 Future<bool> ensureSodaAccountLogin(
   BuildContext context,
   SodaAccountLibraryController library,

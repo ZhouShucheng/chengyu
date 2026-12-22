@@ -292,7 +292,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
                         SizedBox(width: t.metrics.lg),
                         _HomeTab(
                           key: const ValueKey('music-tab-soda'),
-                          label: '汽水音乐·车机版',
+                          label: '汽水音乐',
                           selected: _tab == 2,
                           onTap: () {
                             setState(() => _tab = 2);
@@ -329,7 +329,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
                   ? PixelEmptyState(
                       key: const ValueKey('soda-account-unavailable'),
                       icon: t.icons.person,
-                      message: '登录汽水音乐·车机版后查看收藏和歌单。',
+                      message: '登录汽水音乐后查看收藏和歌单。',
                     )
                   : SodaAccountTab(
                       library: sodaLibrary,

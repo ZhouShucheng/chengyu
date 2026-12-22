@@ -185,7 +185,7 @@ void main() {
       PlatformLoginPage(controller: controller, settings: store),
     );
     expect(find.text('平台登录管理'), findsOneWidget);
-    expect(find.text('汽水音乐·车机版'), findsOneWidget);
+    expect(find.text('汽水音乐'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('platform-login-status-soda')),
       findsOneWidget,
@@ -214,7 +214,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('platform-qr-image')), findsNothing);
     expect(find.text('已登录：测试昵称'), findsOneWidget);
-    expect(find.text('汽水音乐·车机版登录成功'), findsOneWidget);
+    expect(find.text('汽水音乐登录成功'), findsOneWidget);
     expect(controller.isLoggedIn('soda'), isTrue);
     final credential =
         jsonDecode(controller.credentialFor('soda')) as Map<String, dynamic>;
@@ -314,7 +314,7 @@ void main() {
       tester,
       PlatformLoginPage(controller: controller, settings: store),
     );
-    expect(find.text('汽水音乐·车机版'), findsOneWidget);
+    expect(find.text('汽水音乐'), findsOneWidget);
     expect(find.text('已登录：已有用户'), findsOneWidget);
     expect(find.text('账号 ID：u1'), findsOneWidget);
     expect(find.text('会员账号'), findsOneWidget);
@@ -381,7 +381,7 @@ void main() {
       find.byKey(const ValueKey('music-feed-soda-account-status')),
       findsOneWidget,
     );
-    expect(find.text('汽水音乐·车机版账号（可选）'), findsOneWidget);
+    expect(find.text('汽水音乐账号（可选）'), findsOneWidget);
     expect(find.text('未登录'), findsOneWidget);
     expect(find.byKey(const ValueKey('music-feed-soda-login')), findsOneWidget);
     expect(find.text('默认加载官方推荐流；登录后按账号推荐，未登录也可匿名使用。'), findsOneWidget);
@@ -461,8 +461,8 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('open-picker')));
     await tester.pumpAndSettle();
-    expect(find.text('汽水音乐·车机版账号：未登录（点击登录）'), findsOneWidget);
-    await tester.tap(find.text('汽水音乐·车机版账号：未登录（点击登录）'));
+    expect(find.text('汽水音乐账号：未登录（点击登录）'), findsOneWidget);
+    await tester.tap(find.text('汽水音乐账号：未登录（点击登录）'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('platform-qr-image')), findsOneWidget);
     expect(createCount, 1);

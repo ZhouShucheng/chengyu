@@ -7,6 +7,9 @@ import '../session/music_player_mode.dart';
 import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
 import '../session/soda_account_library_controller.dart';
+import '../widgets/music_cover_theme.dart';
+import '../widgets/music_playlist_dialogs.dart';
+import '../widgets/soda_account_dialogs.dart';
 import 'classic/classic_music_player.dart';
 import 'shared/music_player_panel.dart';
 import 'shared/music_player_source_picker.dart';
@@ -184,11 +187,33 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
   Future<void> _openSourcePickerFromPanel() async {
     final rec = widget.recommendations;
     if (rec == null) return;
+    if (_overlayOpen) _closeActiveOverlay();
     final picked = await pickMusicFeedSource(context, rec);
     if (!mounted || picked == null) return;
-    _closePanel();
     await rec.switchSource(picked);
   }
+
+  void _handleSodaAddToPlaylist() {
+    final track = session.currentTrack;
+    if (_overlayOpen) _closeActiveOverlay();
+    if (track == null) return;
+    final localTrack = !track.isRemote ? track : null;
+    if (localTrack != null) {
+      unawaited(showAddToPlaylistSheet(context, session, localTrack));
+      return;
+    }
+    final library = _resolveSodaLibrary(context);
+    if (track.remote?.sourceId == 'soda' && library != null) {
+      unawaited(showSodaAddToPlaylistSheet(context, library, track));
+      return;
+    }
+    _showPlaceholderNotice();
+  }
+
+  VoidCallback _closePanelThen(VoidCallback action) => () {
+    if (_overlayOpen) _closeActiveOverlay();
+    action();
+  };
 
   Future<void> _closePlayback() async {
     await session.close();
@@ -211,6 +236,10 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
       builder: (context, _) {
         final soda = modeController.isSoda;
         final palette = musicPlayerPaletteFor(t, soda: soda);
+        final baseTheme = MusicBaseThemeScope.maybeOf(context);
+        final panelPalette = MusicPlayerPalette.fromMusic(
+          (baseTheme ?? AppThemeScope.of(context)).tokens.music,
+        );
         final sodaLibrary = _resolveSodaLibrary(context);
         final track = session.currentTrack;
         final notice = _localNotice ?? session.notice;
@@ -222,28 +251,45 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                 embedded: widget.embedded,
                 active: widget.active,
                 bottomOverlayInset: widget.bottomOverlayInset,
-                onCollapse: widget.onCollapse,
-                onOpenLibrary: widget.onOpenLibrary ?? widget.onCollapse,
-                onOpenSearch: widget.onOpenSearch,
-                onOpenLocal: widget.onOpenLocal,
-                onOpenDownloaded: widget.onOpenDownloaded,
+                onCollapse: _closePanelThen(widget.onCollapse),
+                onOpenLibrary: _closePanelThen(
+                  widget.onOpenLibrary ?? widget.onCollapse,
+                ),
+                onOpenSearch: widget.onOpenSearch == null
+                    ? null
+                    : _closePanelThen(widget.onOpenSearch!),
+                onOpenLocal: widget.onOpenLocal == null
+                    ? null
+                    : _closePanelThen(widget.onOpenLocal!),
+                onOpenDownloaded: widget.onOpenDownloaded == null
+                    ? null
+                    : _closePanelThen(widget.onOpenDownloaded!),
                 recommendations: widget.recommendations,
                 sodaLibrary: sodaLibrary,
                 onOpenRecommendationSettings:
-                    widget.onOpenRecommendationSettings,
+                    widget.onOpenRecommendationSettings == null
+                    ? null
+                    : _closePanelThen(widget.onOpenRecommendationSettings!),
+                onOpenSourcePicker: widget.recommendations == null
+                    ? null
+                    : () => unawaited(_openSourcePickerFromPanel()),
                 onOpenLyrics: _openLyrics,
                 onOpenMore: () => _openPanel(MusicPlayerPanelKind.more),
                 onShowPlaceholder: _showPlaceholderNotice,
-                onToggleMode: () => unawaited(modeController.toggle()),
+                onToggleMode: _closePanelThen(
+                  () => unawaited(modeController.toggle()),
+                ),
               )
             : ClassicMusicPlayerBody(
                 session: session,
                 palette: palette,
-                onCollapse: widget.onCollapse,
+                onCollapse: _closePanelThen(widget.onCollapse),
                 onOpenQueue: () => _openPanel(MusicPlayerPanelKind.queue),
                 onOpenMore: () => _openPanel(MusicPlayerPanelKind.more),
                 onShowPlaceholder: _showPlaceholderNotice,
-                onToggleMode: () => unawaited(modeController.toggle()),
+                onToggleMode: _closePanelThen(
+                  () => unawaited(modeController.toggle()),
+                ),
               );
         final content = Stack(
           fit: StackFit.expand,
@@ -276,12 +322,12 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                 return MusicPlayerPanelSheet(
                   panel: panel,
                   session: session,
-                  palette: palette,
+                  palette: panelPalette,
                   soda: soda,
-                  sodaLibrary: sodaLibrary,
                   onClose: _closePanel,
                   onSwitchPanel: _openPanel,
                   onClosePlayback: () => unawaited(_closePlayback()),
+                  onAddToPlaylist: _handleSodaAddToPlaylist,
                   onOpenSourcePicker: widget.recommendations == null
                       ? null
                       : () => unawaited(_openSourcePickerFromPanel()),

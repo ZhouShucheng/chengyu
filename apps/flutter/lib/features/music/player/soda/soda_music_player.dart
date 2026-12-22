@@ -40,6 +40,7 @@ class SodaMusicPlayerBody extends StatefulWidget {
     this.recommendations,
     this.sodaLibrary,
     this.onOpenRecommendationSettings,
+    this.onOpenSourcePicker,
     required this.onOpenLyrics,
     required this.onOpenMore,
     required this.onShowPlaceholder,
@@ -68,6 +69,7 @@ class SodaMusicPlayerBody extends StatefulWidget {
   final MusicRecommendationController? recommendations;
   final SodaAccountLibraryController? sodaLibrary;
   final VoidCallback? onOpenRecommendationSettings;
+  final VoidCallback? onOpenSourcePicker;
   final VoidCallback onOpenLyrics;
   final VoidCallback onOpenMore;
   final VoidCallback onShowPlaceholder;
@@ -568,7 +570,9 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
               title: '推荐源',
               sourceName: rec.currentSourceInfo.name,
               palette: palette,
-              onTap: () => unawaited(showMusicFeedSourcePicker(context, rec)),
+              onTap:
+                  widget.onOpenSourcePicker ??
+                  () => unawaited(showMusicFeedSourcePicker(context, rec)),
             ),
         ],
       ),

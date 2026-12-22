@@ -6,9 +6,6 @@ import '../../../../ui/ui.dart';
 import '../../session/music_format.dart';
 import '../../session/music_session.dart';
 import '../../session/music_track.dart';
-import '../../session/soda_account_library_controller.dart';
-import '../../widgets/music_playlist_dialogs.dart';
-import '../../widgets/soda_account_dialogs.dart';
 import 'music_player_style.dart';
 import 'music_player_widgets.dart';
 
@@ -32,7 +29,7 @@ class MusicPlayerPanelSheet extends StatefulWidget {
     required this.onClosePlayback,
     this.soda = false,
     this.onOpenSourcePicker,
-    this.sodaLibrary,
+    this.onAddToPlaylist,
   });
 
   final MusicPlayerPanelKind panel;
@@ -50,8 +47,8 @@ class MusicPlayerPanelSheet extends StatefulWidget {
   /// 仿汽水「更多」面板第一位的「推荐源」按钮回调；为空时不显示该按钮。
   final VoidCallback? onOpenSourcePicker;
 
-  /// 汽水账号库控制器：汽水推荐曲目的「加歌单」同步到官方账号。
-  final SodaAccountLibraryController? sodaLibrary;
+  /// 仿汽水「更多」面板「加歌单」按钮回调；由宿主关闭面板后再打开对应歌单面板。
+  final VoidCallback? onAddToPlaylist;
 
   @override
   State<MusicPlayerPanelSheet> createState() => _MusicPlayerPanelSheetState();
@@ -498,7 +495,9 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
   Future<void> _toggleDislike(BuildContext context, MusicTrack track) async {
     final next = !session.taste.isDisliked(track.progressKey);
     await session.taste.toggleDisliked(track);
-    if (context.mounted) showPixelToast(context, next ? '已减少推荐' : '已恢复推荐');
+    if (!context.mounted) return;
+    showPixelToast(context, next ? '已减少推荐' : '已恢复推荐');
+    widget.onClose();
   }
 
   Widget _sodaActionRow(BuildContext context) {
@@ -513,7 +512,11 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
       MusicPlayMode.repeatOne => t.icons.repeatOneRounded,
       MusicPlayMode.shuffle => t.icons.shuffleRounded,
     };
-    void placeholder() => showPixelToast(context, '暂未支持');
+    void placeholder() {
+      showPixelToast(context, '暂未支持');
+      widget.onClose();
+    }
+
     final actions = <(Key, ThemeIcon, String, VoidCallback)>[
       if (widget.onOpenSourcePicker != null)
         (
@@ -526,23 +529,16 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
         const ValueKey('soda-more-add'),
         t.icons.add,
         '加歌单',
-        localTrack != null
-            ? () => unawaited(
-                showAddToPlaylistSheet(context, session, localTrack),
-              )
-            : track != null &&
-                  track.remote?.sourceId == 'soda' &&
-                  widget.sodaLibrary != null
-            ? () => unawaited(
-                showSodaAddToPlaylistSheet(context, widget.sodaLibrary!, track),
-              )
-            : placeholder,
+        widget.onAddToPlaylist ?? placeholder,
       ),
       (
         const ValueKey('soda-more-playmode'),
         modeIcon,
         mode.label,
-        feed ? session.cycleFeedPlayMode : session.cyclePlayMode,
+        () {
+          (feed ? session.cycleFeedPlayMode : session.cyclePlayMode)();
+          widget.onClose();
+        },
       ),
       (
         const ValueKey('soda-more-timer'),

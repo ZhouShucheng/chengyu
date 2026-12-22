@@ -49,7 +49,7 @@ class SodaPlaylistTracksState {
   );
 }
 
-/// 汽水音乐车机版账号库：读取官方收藏（我喜欢的音乐）与歌单，并把播放器里的
+/// 汽水音乐账号库：读取官方收藏（我喜欢的音乐）与歌单，并把播放器里的
 /// 收藏 / 加入歌单操作同步到官方账号。
 ///
 /// 数据只在会话内存缓存，不写入本地口味数据；所有写操作直接请求官方接口，
@@ -804,7 +804,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
       throw const MusicFeedException('UNSUPPORTED', '暂不支持收藏该曲目');
     }
     if (!isLoggedIn) {
-      throw const MusicFeedException('AUTH_EXPIRED', '请先登录汽水音乐·车机版');
+      throw const MusicFeedException('AUTH_EXPIRED', '请先登录汽水音乐');
     }
     final id = remote.id;
     if (_favoritePending.contains(id)) return isFavorite(track);
@@ -882,7 +882,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
       throw const MusicFeedException('UNSUPPORTED', '暂不支持加入该歌单');
     }
     if (!isLoggedIn) {
-      throw const MusicFeedException('AUTH_EXPIRED', '请先登录汽水音乐·车机版');
+      throw const MusicFeedException('AUTH_EXPIRED', '请先登录汽水音乐');
     }
     if (playlist.isLiked) {
       if (isFavorite(track)) return false;
@@ -954,7 +954,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
       throw const MusicFeedException('UNSUPPORTED', '暂不支持该歌单操作');
     }
     if (!isLoggedIn) {
-      throw const MusicFeedException('AUTH_EXPIRED', '请先登录汽水音乐·车机版');
+      throw const MusicFeedException('AUTH_EXPIRED', '请先登录汽水音乐');
     }
     if (!playlist.isEditable) {
       throw const MusicFeedException('UNSUPPORTED', '只能管理自建歌单');
@@ -1057,7 +1057,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
     bool retryOnAuthExpired = true,
   }) async {
     if (!isLoggedIn) {
-      throw const MusicFeedException('AUTH_EXPIRED', '请先登录汽水音乐·车机版');
+      throw const MusicFeedException('AUTH_EXPIRED', '请先登录汽水音乐');
     }
     final credential = SodaCarCredential.tryParse(
       platformLogin.credentialFor(sodaAccountProviderId),

@@ -13,7 +13,7 @@ import '../session/soda_account_library_controller.dart';
 import 'music_track_tile.dart';
 import 'soda_account_dialogs.dart';
 
-/// 音乐首页「汽水音乐·车机版」tab：专门展示与管理官方账号收藏和歌单。
+/// 音乐首页「汽水音乐」tab：专门展示与管理官方账号收藏和歌单。
 class SodaAccountTab extends StatefulWidget {
   const SodaAccountTab({
     super.key,
@@ -150,10 +150,10 @@ class _SodaAccountTabState extends State<SodaAccountTab> {
           return PixelEmptyState(
             key: const ValueKey('soda-account-login'),
             icon: t.icons.person,
-            message: '登录汽水音乐·车机版后查看收藏和歌单。',
+            message: '登录汽水音乐后查看收藏和歌单。',
             action: PixelButton(
               key: const ValueKey('soda-account-login-button'),
-              label: '登录汽水音乐·车机版',
+              label: '登录汽水音乐',
               primary: true,
               onTap: () => unawaited(ensureSodaAccountLogin(context, library)),
             ),

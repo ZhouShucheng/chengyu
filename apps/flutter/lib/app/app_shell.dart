@@ -115,7 +115,7 @@ class AppShell extends StatefulWidget {
   /// 平台登录管理控制器；单独渲染或测试时可注入。
   final PlatformLoginController? platformLogin;
 
-  /// 汽水音乐车机版账号库控制器；单独渲染或测试时可注入。
+  /// 汽水音乐账号库控制器；单独渲染或测试时可注入。
   final SodaAccountLibraryController? sodaLibrary;
 
   @override

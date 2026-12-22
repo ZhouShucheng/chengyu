@@ -242,8 +242,8 @@ void main() {
     Future<void> cycleMode() async {
       await _openMore(tester);
       await tester.tap(find.byKey(const ValueKey('soda-more-playmode')));
-      await tester.pump();
-      await _closeSheetByBarrier(tester);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
     }
 
     // 向上滑 = 下一首。
@@ -318,17 +318,21 @@ void main() {
     expect(find.text('顺序播放'), findsNWidgets(2));
     expect(find.text('播放列表'), findsOneWidget);
 
-    // 占位圆形按钮提示「暂未支持」；加歌单 / 少推荐对本地曲目已是真实功能。
+    // 占位圆形按钮提示「暂未支持」并自动关闭更多面板；加歌单 / 少推荐对本地曲目已是真实功能。
     await tester.tap(find.byKey(const ValueKey('soda-more-timer')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('暂未支持'), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
     await tester.pump(const Duration(seconds: 4));
     expect(find.text('暂未支持'), findsNothing);
 
-    // 圆形播放模式按钮四态循环，播放列表胶囊同步显示当前模式。
+    // 圆形播放模式按钮四态循环并自动关闭更多面板，播放列表胶囊同步显示当前模式。
+    await _openMore(tester);
     await tester.tap(find.byKey(const ValueKey('soda-more-playmode')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(session.playMode, MusicPlayMode.repeatAll);
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
+    await _openMore(tester);
     expect(find.text('列表循环'), findsNWidgets(2));
     await tester.tap(find.byKey(const ValueKey('soda-playlist-mode')));
     await tester.pump();
@@ -564,6 +568,46 @@ void main() {
     expect(second.end, isNot(first.end));
   });
 
+  testWidgets('仿汽水更多面板与弹出动作面板跟随外层主题而非封面取色', (tester) async {
+    MusicCoverColorCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    const green = Color(0xFF44AA66);
+    MusicCoverColorCache.profileLoaderOverride = (_) async =>
+        const MusicCoverProfile(color: green, lightDirection: Offset(-1, -1));
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([
+      _track('第一首', '/a.m4a', cover: 'https://example.com/a.jpg'),
+    ], startIndex: 0);
+    final mode = _mode(MusicPlayerMode.soda);
+    const theme = DeepseekLightTheme();
+    await _pump(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+      theme: theme,
+    );
+    await tester.pumpAndSettle();
+    final baseTokens = theme.tokens;
+    await _openMore(tester);
+    final sheet = tester.widget<Container>(
+      find.byKey(const ValueKey('soda-more-sheet')),
+    );
+    final decoration = sheet.decoration! as BoxDecoration;
+    expect(decoration.color, baseTokens.music.sheet);
+
+    await tester.tap(find.byKey(const ValueKey('soda-more-add')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
+    expect(find.text('加入歌单'), findsOneWidget);
+    final materials = tester.widgetList<Material>(
+      find.ancestor(of: find.text('加入歌单'), matching: find.byType(Material)),
+    );
+    expect(
+      materials.any((material) => material.color == baseTokens.colors.panel),
+      isTrue,
+    );
+  });
+
   testWidgets('仿汽水本地曲目：喜欢 / 加歌单 / 少推荐真实生效', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _session(engine);
@@ -591,6 +635,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('soda-more-add')));
     await tester.pumpAndSettle();
     expect(find.text('加入歌单'), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
     await tester.tap(find.text('新建歌单'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '通勤');
@@ -602,6 +647,7 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
 
+    await _openMore(tester);
     await tester.tap(find.byKey(const ValueKey('soda-more-add')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('通勤（1）'));
@@ -610,18 +656,22 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
 
-    // 少推荐切换。
+    // 少推荐切换并自动关闭更多面板。
+    await _openMore(tester);
     await tester.ensureVisible(find.byKey(const ValueKey('soda-more-dislike')));
     await tester.tap(find.byKey(const ValueKey('soda-more-dislike')));
     await tester.pumpAndSettle();
     expect(session.taste.isDisliked(key), isTrue);
     expect(find.text('已减少推荐'), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
+    await _openMore(tester);
     await tester.ensureVisible(find.byKey(const ValueKey('soda-more-dislike')));
     await tester.tap(find.byKey(const ValueKey('soda-more-dislike')));
     await tester.pumpAndSettle();
     expect(session.taste.isDisliked(key), isFalse);
     expect(find.text('已恢复推荐'), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-more-sheet')), findsNothing);
   });
 }
