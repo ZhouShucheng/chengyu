@@ -125,6 +125,22 @@ Future<_Env> _createEnv() async {
   );
 }
 
+Future<void> _disposeEnv(_Env env) async {
+  env.controller.cancelActiveDownload();
+  await Future<void>.delayed(const Duration(milliseconds: 50));
+  env.controller.dispose();
+  env.settings.dispose();
+  for (var i = 0; i < 20; i += 1) {
+    if (!await env.temp.exists()) return;
+    try {
+      await env.temp.delete(recursive: true);
+      return;
+    } catch (_) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+  }
+}
+
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
@@ -133,11 +149,7 @@ void main() {
 
   test('在线缓存：后台下载音频 / 封面 / 歌词、文件名、LRU、目录切换与清理', () async {
     final env = await _createEnv();
-    addTearDown(() async {
-      env.controller.dispose();
-      env.settings.dispose();
-      if (await env.temp.exists()) await env.temp.delete(recursive: true);
-    });
+    addTearDown(() => _disposeEnv(env));
     final track = _remote('1001');
     env.controller.startCaching(track);
     await _waitFor(
@@ -243,11 +255,7 @@ void main() {
 
   test('在线缓存：缺失封面自动补抓，失败时回退远程封面并带上公开请求头', () async {
     final env = await _createEnv();
-    addTearDown(() async {
-      env.controller.dispose();
-      env.settings.dispose();
-      if (await env.temp.exists()) await env.temp.delete(recursive: true);
-    });
+    addTearDown(() => _disposeEnv(env));
     var allowCover = false;
     env.transport.handler = (request) {
       if (request.url.startsWith('https://cover.example/')) {
@@ -301,11 +309,7 @@ void main() {
 
   test('在线缓存：下载失败提示、目录不可写提示与上限 0 关闭缓存', () async {
     final env = await _createEnv();
-    addTearDown(() async {
-      env.controller.dispose();
-      env.settings.dispose();
-      if (await env.temp.exists()) await env.temp.delete(recursive: true);
-    });
+    addTearDown(() => _disposeEnv(env));
     final failures = <String>[];
     env.storage.downloadHandler = ({
       required url,
@@ -333,11 +337,7 @@ void main() {
 
   test('播放会话：在线播放触发缓存、再次播放直接本地文件、最近播放记录在线曲目', () async {
     final env = await _createEnv();
-    addTearDown(() async {
-      env.controller.dispose();
-      env.settings.dispose();
-      if (await env.temp.exists()) await env.temp.delete(recursive: true);
-    });
+    addTearDown(() => _disposeEnv(env));
     final engine = FakeMusicPlaybackEngine();
     final recentStore = MemoryMusicRecentStore();
     final recent = MusicRecentController(
@@ -405,11 +405,7 @@ void main() {
 
   test('缓存封面缺失 / 缓存音频打开失败时回退远程封面并清掉失效 cachefile', () async {
     final env = await _createEnv();
-    addTearDown(() async {
-      env.controller.dispose();
-      env.settings.dispose();
-      if (await env.temp.exists()) await env.temp.delete(recursive: true);
-    });
+    addTearDown(() => _disposeEnv(env));
     final track = _remote('6001', title: '封面回退');
     env.controller.startCaching(track);
     await _waitFor(
@@ -493,11 +489,7 @@ void main() {
 
   test('推荐流上下滑切歌优先读取已缓存本地文件，不请求远程音频', () async {
     final env = await _createEnv();
-    addTearDown(() async {
-      env.controller.dispose();
-      env.settings.dispose();
-      if (await env.temp.exists()) await env.temp.delete(recursive: true);
-    });
+    addTearDown(() => _disposeEnv(env));
     final first = _remote('7001', title: '缓存一');
     final second = _remote('7002', title: '缓存二');
     env.controller.startCaching(first);
@@ -538,11 +530,7 @@ void main() {
 
   test('推荐控制器优先使用缓存目录里的歌词（离线可用）', () async {
     final env = await _createEnv();
-    addTearDown(() async {
-      env.controller.dispose();
-      env.settings.dispose();
-      if (await env.temp.exists()) await env.temp.delete(recursive: true);
-    });
+    addTearDown(() => _disposeEnv(env));
     final engine = FakeMusicPlaybackEngine();
     final session = MusicPlaybackSession(
       engine: engine,
