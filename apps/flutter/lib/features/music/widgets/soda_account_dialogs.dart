@@ -37,7 +37,7 @@ Future<bool> ensureSodaAccountLogin(
 }
 
 /// 把汽水推荐曲目加入官方歌单；只列出可写目标（「我喜欢的音乐」与
-/// `type == 0` 的自建歌单）。系统歌单只读，车机协议也不支持新建歌单。
+/// `type` 为 `2 / 3 / 11` 的自建歌单）。系统歌单只读，车机协议也不支持新建歌单。
 Future<void> showSodaAddToPlaylistSheet(
   BuildContext context,
   SodaAccountLibraryController library,

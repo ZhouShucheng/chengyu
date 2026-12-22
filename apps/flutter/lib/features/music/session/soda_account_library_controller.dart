@@ -109,7 +109,7 @@ class SodaAccountLibraryController extends ChangeNotifier {
     return null;
   }
 
-  /// 用户自建歌单（`base_info.type == 0`），可加入 / 移除歌曲。
+  /// 用户自建歌单（`base_info.type` 为 `2 / 3 / 11`），可加入 / 移除歌曲。
   List<SodaAccountPlaylist> get editablePlaylists => [
     for (final playlist in _playlists)
       if (playlist.isEditable) playlist,

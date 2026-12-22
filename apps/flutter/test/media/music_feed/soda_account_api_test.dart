@@ -69,6 +69,60 @@ void main() {
     expect(second.hasMore, isFalse);
   });
 
+  test('歌单类型决定可写性：2 / 3 / 11 可编辑，1 / 4 / 10 / 未知只读', () async {
+    Map<String, dynamic> row(String id, {int? type, bool omitType = false}) => {
+      'playlist': {
+        'base_info': {
+          'id': id,
+          'title': id,
+          if (!omitType) 'type': type,
+          'track_count': 0,
+          'owner_id': 'u1',
+        },
+      },
+    };
+    final rows = [
+      row('liked', type: 1),
+      row('created-2', type: 2),
+      row('created-3', type: 3),
+      row('douyin', type: 4),
+      row('system-10', type: 10),
+      row('unknown-0', type: 0),
+      row('unknown-none', omitType: true),
+      row('created-11', type: 11),
+    ];
+    final api = SodaCarAccountApi(
+      transport: FakeMusicFeedTransport(
+        (_) => _json({
+          'err_no': 0,
+          'data': {'has_more': false, 'playlists': rows},
+        }),
+      ),
+      credential: testSodaCredential(),
+      now: () => testSodaAccountNow,
+    );
+    final page = await api.fetchMyPlaylists();
+    final byId = {for (final playlist in page.items) playlist.id: playlist};
+    for (final id in ['created-2', 'created-3', 'created-11']) {
+      expect(byId[id]?.isEditable, isTrue, reason: id);
+      expect(byId[id]?.isReadOnly, isFalse, reason: id);
+    }
+    for (final id in [
+      'liked',
+      'douyin',
+      'system-10',
+      'unknown-0',
+      'unknown-none',
+    ]) {
+      expect(byId[id]?.isEditable, isFalse, reason: id);
+      expect(byId[id]?.isReadOnly, isTrue, reason: id);
+    }
+    expect(byId['liked']?.isLiked, isTrue);
+    for (final id in ['douyin', 'system-10', 'unknown-0', 'unknown-none']) {
+      expect(byId[id]?.isSystem, isTrue, reason: id);
+    }
+  });
+
   test('读取收藏歌单：解析 mixed_collections 并跳过专辑', () async {
     final transport = FakeMusicFeedTransport((request) {
       final body = jsonDecode(request.body!) as Map<String, dynamic>;

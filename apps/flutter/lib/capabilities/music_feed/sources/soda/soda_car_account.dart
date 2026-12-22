@@ -10,9 +10,10 @@ import 'soda_models.dart';
 /// 汽水车机账号歌单：包含系统「我喜欢的音乐」（`isLiked`）、系统歌单
 /// （如「抖音收藏的音乐」）、用户自建歌单与收藏歌单。
 ///
-/// 车机协议中只有 `base_info.type == 0` 的用户自建歌单可以通过
-/// `/playlist/append/` 与 `/playlist/delete/` 修改；`type == 1` 的喜欢歌单
-/// 走收藏接口，其余系统歌单只读。
+/// 官方歌单类型：`type == 1` 是「我喜欢的音乐」，`2 / 3 / 11` 是用户自建歌单，
+/// `4`（以及部分账号的 `10`）是抖音收藏等系统歌单。只有 `2 / 3 / 11` 的
+/// 自建歌单可以通过 `/playlist/append/` 与 `/playlist/delete/` 修改；
+/// 喜欢歌单走收藏接口，其余系统歌单与未知类型只读。
 class SodaAccountPlaylist {
   const SodaAccountPlaylist({
     required this.id,
@@ -38,7 +39,7 @@ class SodaAccountPlaylist {
   final int? type;
   final String description;
 
-  bool get isEditable => isOwned && !isLiked && type == 0;
+  bool get isEditable => isOwned && !isLiked && const {2, 3, 11}.contains(type);
 
   bool get isSystem => isOwned && !isLiked && !isEditable;
 

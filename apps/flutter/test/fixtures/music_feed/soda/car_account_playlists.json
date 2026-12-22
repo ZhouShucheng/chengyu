@@ -25,7 +25,7 @@
           "base_info": {
             "id": "pl-1",
             "title": "通勤歌单",
-            "type": 0,
+            "type": 2,
             "track_count": 2,
             "owner_id": "u1",
             "desc": "开车听"
@@ -48,7 +48,7 @@
           "base_info": {
             "id": "pl-system",
             "title": "抖音收藏的音乐",
-            "type": 2,
+            "type": 4,
             "track_count": 1,
             "owner_id": "u1"
           },
