@@ -92,7 +92,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-picker')));
     await tester.pumpAndSettle();
     expect(find.text('QQ 音乐'), findsOneWidget);
-    expect(find.text('QQ 音乐账号：未登录（点击登录）'), findsOneWidget);
+    expect(find.text('未登录'), findsNothing);
+    await tester.tap(find.text('登录可选'));
+    await tester.pumpAndSettle();
+    expect(find.text('QQ 音乐'), findsOneWidget);
+    expect(find.text('未登录'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

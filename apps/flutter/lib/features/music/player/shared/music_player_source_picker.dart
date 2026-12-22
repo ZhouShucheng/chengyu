@@ -10,7 +10,8 @@ import '../../session/music_recommendation_controller.dart';
 
 const _accountActionPrefix = '__account__:';
 
-/// 弹出统一样式的「推荐源」选择面板，返回选中的来源 id；取消返回 null。
+/// 弹出统一样式的「推荐源」选择面板：顶部「推荐源 / 登录可选」两个 tab，
+/// 来源与账号分开展示；返回选中的来源 id 或账号动作，取消返回 null。
 Future<String?> pickMusicFeedSource(
   BuildContext context,
   MusicRecommendationController recommendations,
@@ -18,9 +19,10 @@ Future<String?> pickMusicFeedSource(
   final t = context.tokens;
   final currentId = recommendations.currentSourceInfo.id;
   final login = recommendations.platformLogin;
-  final actions = <PixelSheetAction<String>>[];
+  final sources = <PixelSheetAction<String>>[];
+  final accounts = <PixelSheetAction<String>>[];
   for (final item in MusicFeedRegistry.descriptors) {
-    actions.add(
+    sources.add(
       PixelSheetAction(
         icon: item.id == MusicFeedRegistry.localSourceInfo.id
             ? t.icons.folder
@@ -38,22 +40,25 @@ Future<String?> pickMusicFeedSource(
     final provider = login?.provider(item.id);
     if (provider != null) {
       final account = login!.account(item.id);
-      final accountName = provider.name;
-      actions.add(
+      accounts.add(
         PixelSheetAction(
           icon: t.icons.person,
-          label: account == null
-              ? '$accountName账号：未登录（点击登录）'
-              : '$accountName账号：${account.displayName}（点击管理）',
+          label: provider.name,
+          trailing: account == null ? '未登录' : account.displayName,
           value: '$_accountActionPrefix${item.id}',
         ),
       );
     }
   }
-  final picked = await showPixelActionSheet<String>(
+  final tabs = <PixelSheetTab<String>>[
+    PixelSheetTab(icon: t.icons.playlist, label: '推荐源', actions: sources),
+    if (accounts.isNotEmpty)
+      PixelSheetTab(icon: t.icons.person, label: '登录可选', actions: accounts),
+  ];
+  final picked = await showPixelTabbedActionSheet<String>(
     context: context,
     title: '推荐源',
-    actions: actions,
+    tabs: tabs,
   );
   if (picked == null || !picked.startsWith(_accountActionPrefix)) return picked;
   final providerId = picked.substring(_accountActionPrefix.length);

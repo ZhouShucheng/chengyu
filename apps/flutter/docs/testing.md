@@ -12,12 +12,12 @@
 | 集成        | 真机 / CI APK（计划 `integration_test`）    | 解析 → 下载 → 合流 → 保存                                           |
 | 体积        | CI 脚本                                     | APK / Web 产物体积预算                                              |
 
-当前 `flutter test` 共 884 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 215 个测试（共享包另含 `packages/media-core` 12 个与 `packages/contract` 6 个）。
+当前 `flutter test` 共 886 个测试；Android JVM 单测 6 个；服务端 `pnpm -C apps/services/media-resolver test` 共 215 个测试（共享包另含 `packages/media-core` 12 个与 `packages/contract` 6 个）。
 
 ## 2. Golden 基线
 
 - 音乐播放器 3 张 golden 使用 0.1% 像素容差（`_TolerantGoldenComparator`）：黑胶唱片 / 唱臂 / 渐变光晕由 `CustomPainter` 绘制，arm64 本机与 x64 CI 的抗锯齿边缘会有极少量取整差异；mini 与其它页面仍逐像素比较。
-- 当前：57 张（书签 / 设置 / 工具 / 首页 / 首页编辑态 / 侧边栏（含错峰折叠）/ 占位页 / 解析 / 解析结果视频版 / 解析结果图文版 / 解析结果可裁剪视频 / 选择视频画质弹层 / 只下载其中一段弹窗 / 解析结果轮廓 / 下载任务 / 解析历史 / 媒体查看器 / 音乐播放器（像素深 / 浅色 / 夜间）/ 音乐播放器·仿汽水音乐（像素深 / 浅色 / 夜间 / 空态 / 更多面板 / 倍速弹窗 / 推荐流 / 推荐流播放列表 / 封面取色与明暗方向渐变 / 日间主题封面氛围底）与仿汽水音乐 tab 播放键覆盖、tab 内更多面板盖住底栏、仿汽水 tab 普通播放器迷你条/ 在线推荐设置页 / 平台登录管理（全部 / 解析） / 仿汽水歌词与全屏歌词面板 / 迷你播放条（像素深 / 浅色 / 夜间）/ 音乐首页（像素深 / 浅色 / 夜间，含「汽水音乐」第三个 tab、「QQ 音乐」第四个 tab 与「网易云音乐」第五个 tab）与 QQ 音乐 / 网易云音乐账号 tab/ 本地音乐 / 已下载音乐列表 / 视频播放器（竖屏）/ 视频播放器（横屏）/ 本地视频库 / 自定义动画 / 特殊位置动画 / 拼装编辑页 / 主题色面板 / 轻提示原子组件），在 `test/golden/goldens/`
+- 当前：59 张（书签 / 设置 / 工具 / 首页 / 首页编辑态 / 侧边栏（含错峰折叠）/ 占位页 / 解析 / 解析结果视频版 / 解析结果图文版 / 解析结果可裁剪视频 / 选择视频画质弹层 / 推荐源分组动作表（来源 / 登录可选）/ 只下载其中一段弹窗 / 解析结果轮廓 / 下载任务 / 解析历史 / 媒体查看器 / 音乐播放器（像素深 / 浅色 / 夜间）/ 音乐播放器·仿汽水音乐（像素深 / 浅色 / 夜间 / 空态 / 更多面板 / 倍速弹窗 / 推荐流 / 推荐流播放列表 / 封面取色与明暗方向渐变 / 日间主题封面氛围底）与仿汽水音乐 tab 播放键覆盖、tab 内更多面板盖住底栏、仿汽水 tab 普通播放器迷你条/ 在线推荐设置页 / 平台登录管理（全部 / 解析） / 仿汽水歌词与全屏歌词面板 / 迷你播放条（像素深 / 浅色 / 夜间）/ 音乐首页（像素深 / 浅色 / 夜间，含「汽水音乐」第三个 tab、「QQ 音乐」第四个 tab 与「网易云音乐」第五个 tab）与 QQ 音乐 / 网易云音乐账号 tab/ 本地音乐 / 已下载音乐列表 / 视频播放器（竖屏）/ 视频播放器（横屏）/ 本地视频库 / 自定义动画 / 特殊位置动画 / 拼装编辑页 / 主题色面板 / 轻提示原子组件），在 `test/golden/goldens/`
 - 4 套内置主题已落地；页面 golden 仍以像素（深）为主，音乐播放器（经典 + 仿汽水）、迷你播放条与音乐首页额外覆盖浅色 / 夜间；浅色 / 深色 golden 在测试里把 FusionPixel 同时注册为 `sans-serif` 以检查布局与配色，真机仍用系统字体
 - 字体必须用 `FontLoader` 显式加载，否则图标和点阵字都会退化成方框
 - 本机没有 GPU，headless Chromium 跑 Flutter Web 会丢 WebGL 上下文并回退 CPU 渲染，只用于 Playwright 功能冒烟，不用于像素对比；视觉基线一律走 golden
@@ -64,7 +64,7 @@
   L1–L3 `text` / L4 `label` / L5 `muted`、对比度递减与 `fontScale` 整体缩放
 - 主题色派生：`test/media/theme_color_test.dart` 校验字体色向页面靠拢、label / muted / disabled 层级、对比度保护、自动调整与高对比 / 柔和预设
 - 主题色自定义与分级颜色：`test/media/theme_controller_test.dart` 校验自定义预设保存七级分级色与图标色、派生层级、不覆盖成功 / 危险色、重启恢复和可选 `colors.icon`；`test/media/theme_settings_page_test.dart` 校验草稿低对比自动调整与分级色只改对应级别；`test/widgets/pixel_color_picker_test.dart` 校验浮层贴锚点、页面仍可见与实时回传；浮层含渐变不在 golden 中锁像素，避免跨机器抗锯齿差异
-- 强调色状态：`test/widgets/design_system_test.dart` 校验 `PixelPanel` 状态描边、`PixelSegmented` 选中描边与端头圆角、`PixelSectionTitle` 强调图标、`PixelSelect` 激活态；页面 golden 覆盖设置 / 书签 / 任务页
+- 强调色状态：`test/widgets/design_system_test.dart` 校验 `PixelPanel` 状态描边、`PixelSegmented` 选中描边与端头圆角、`PixelSectionTitle` 强调图标、`PixelSelect` 激活态、分组动作表默认第一组与切换 tab 返回对应动作；页面 golden 覆盖设置 / 书签 / 任务页
 - 轻提示：`test/widgets/pixel_toast_test.dart` 校验原子组件默认 token 样式与样式覆盖、浮层轻提示不继承 MaterialApp 的调试文本样式（无黄色双下划线）、有锚点时在操作行下方居中、底部不足翻到上方、边缘夹取、无锚点回落底部与居中落点（优先于锚点）、自定义动画配方 / 停留时长与减少动画保持可见；`test/media/theme_settings_page_test.dart` 校验删除内置主题的提示出现在操作按钮行下方；golden 覆盖像素主题下的默认与自定义轻提示
 - 页面滚动留白：`test/widgets/page_scroll_test.dart` 校验内置 / 兜底主题 `pagePadding.bottom` 为 24、内容略高于视口时 `PixelPageList` 不产生额外可滚动空白、首页内容不足时不会因快捷按钮产生滚动、标签页恢复普通底部边距
 - 快捷主题按钮：`test/widgets/quick_button_test.dart` 校验按钮悬浮显示、点击循环主题、长按拖动到目标位置、松手保存并在新控制器中恢复、越界拖动仍完整留在安全内容区

@@ -444,6 +444,95 @@ void main() {
     );
   });
 
+  testWidgets('推荐源分组动作表', (tester) async {
+    final tokens = defaultTheme.tokens;
+    await renderPage(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) => PixelButton(
+            label: '打开推荐源',
+            onTap: () {
+              showPixelTabbedActionSheet<String>(
+                context: context,
+                title: '推荐源',
+                tabs: [
+                  PixelSheetTab(
+                    icon: tokens.icons.playlist,
+                    label: '推荐源',
+                    actions: [
+                      PixelSheetAction(
+                        icon: tokens.icons.folder,
+                        label: '本地',
+                        value: 'local',
+                      ),
+                      PixelSheetAction(
+                        icon: tokens.icons.flame,
+                        label: '汽水音乐（当前）',
+                        value: 'soda',
+                      ),
+                      PixelSheetAction(
+                        icon: tokens.icons.music,
+                        label: 'QQ 音乐',
+                        value: 'qq',
+                      ),
+                      PixelSheetAction(
+                        icon: tokens.icons.music,
+                        label: '网易云音乐',
+                        value: 'netease',
+                      ),
+                      PixelSheetAction(
+                        icon: tokens.icons.public,
+                        label: '自定义授权音源',
+                        value: 'custom',
+                      ),
+                    ],
+                  ),
+                  PixelSheetTab(
+                    icon: tokens.icons.person,
+                    label: '登录可选',
+                    actions: [
+                      PixelSheetAction(
+                        icon: tokens.icons.person,
+                        label: '汽水音乐',
+                        trailing: '未登录',
+                        value: 'soda-account',
+                      ),
+                      PixelSheetAction(
+                        icon: tokens.icons.person,
+                        label: 'QQ 音乐',
+                        trailing: '未登录',
+                        value: 'qq-account',
+                      ),
+                      PixelSheetAction(
+                        icon: tokens.icons.person,
+                        label: '网易云音乐',
+                        trailing: '云村用户',
+                        value: 'netease-account',
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开推荐源'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/sheet_tabs_source.png'),
+    );
+    await tester.tap(find.text('登录可选'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/sheet_tabs_account.png'),
+    );
+  });
+
   testWidgets('只下载其中一段弹窗', (tester) async {
     await renderPage(
       tester,

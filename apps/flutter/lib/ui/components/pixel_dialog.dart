@@ -309,12 +309,29 @@ class PixelSheetAction<T> {
     required this.label,
     required this.value,
     this.danger = false,
+    this.trailing,
   });
 
   final ThemeIcon icon;
   final String label;
   final T value;
   final bool danger;
+
+  /// 右侧状态 / 动作文字（如「未登录」「昵称」）；为空时不占位。
+  final String? trailing;
+}
+
+/// 底部动作表的分组：面板顶部用分段控件切换，每组各自带动作行。
+class PixelSheetTab<T> {
+  const PixelSheetTab({
+    required this.icon,
+    required this.label,
+    required this.actions,
+  });
+
+  final ThemeIcon icon;
+  final String label;
+  final List<PixelSheetAction<T>> actions;
 }
 
 /// 统一样式的底部动作表；页面不要手写 `showModalBottomSheet + 列表`。
@@ -322,6 +339,21 @@ Future<T?> showPixelActionSheet<T>({
   required BuildContext context,
   required List<PixelSheetAction<T>> actions,
   String? title,
+}) => _showPixelSheet<T>(context: context, title: title, actions: actions);
+
+/// 带 tab 分组的底部动作表：默认选中第一组，切换 tab 不关闭面板；
+/// 点击动作行直接返回对应 `value`。
+Future<T?> showPixelTabbedActionSheet<T>({
+  required BuildContext context,
+  required List<PixelSheetTab<T>> tabs,
+  String? title,
+}) => _showPixelSheet<T>(context: context, title: title, tabs: tabs);
+
+Future<T?> _showPixelSheet<T>({
+  required BuildContext context,
+  String? title,
+  List<PixelSheetAction<T>>? actions,
+  List<PixelSheetTab<T>>? tabs,
 }) {
   final base = context.tokens;
   final open = motionRecipeFor(context, MotionEvent.sheetOpen);
@@ -333,71 +365,8 @@ Future<T?> showPixelActionSheet<T>({
       barrierColor: base.colors.overlay,
       transitionDuration: motionDurationFor(context, open),
       reverseDuration: motionDurationFor(context, close),
-      pageBuilder: (sheetContext, _, _) {
-        final t = sheetContext.tokens;
-        return Align(
-          alignment: Alignment.bottomCenter,
-          child: Material(
-            color: t.colors.panel,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: t.metrics.md),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (title != null)
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          t.metrics.lg,
-                          t.metrics.xs,
-                          t.metrics.lg,
-                          t.metrics.sm,
-                        ),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(title, style: t.type.label),
-                        ),
-                      ),
-                    for (final action in actions)
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () =>
-                            Navigator.of(sheetContext).pop(action.value),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: t.metrics.lg,
-                            vertical: t.metrics.md - 2,
-                          ),
-                          child: Row(
-                            children: [
-                              PixelIcon(
-                                action.icon,
-                                size: t.metrics.icon,
-                                color: action.danger
-                                    ? t.colors.danger
-                                    : t.colors.icon,
-                              ),
-                              SizedBox(width: t.metrics.md),
-                              Text(
-                                action.label,
-                                style: action.danger
-                                    ? t.type.body.copyWith(
-                                        color: t.colors.danger,
-                                      )
-                                    : t.type.body,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+      pageBuilder: (sheetContext, _, _) =>
+          _PixelSheetBody<T>(title: title, actions: actions, tabs: tabs),
       transitionBuilder: (sheetContext, animation, _, child) {
         return buildMotionTransition(
           sheetContext,
@@ -409,6 +378,133 @@ Future<T?> showPixelActionSheet<T>({
       },
     ),
   );
+}
+
+class _PixelSheetBody<T> extends StatefulWidget {
+  const _PixelSheetBody({this.title, this.actions, this.tabs});
+
+  final String? title;
+  final List<PixelSheetAction<T>>? actions;
+  final List<PixelSheetTab<T>>? tabs;
+
+  @override
+  State<_PixelSheetBody<T>> createState() => _PixelSheetBodyState<T>();
+}
+
+class _PixelSheetBodyState<T> extends State<_PixelSheetBody<T>> {
+  int _index = 0;
+
+  void _select(int index) {
+    if (index == _index) return;
+    setState(() => _index = index);
+  }
+
+  void _pick(PixelSheetAction<T> action) {
+    Navigator.of(context).pop(action.value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final tabs = widget.tabs;
+    final current = tabs == null || tabs.isEmpty
+        ? null
+        : tabs[_index.clamp(0, tabs.length - 1)];
+    final actions =
+        current?.actions ?? widget.actions ?? <PixelSheetAction<T>>[];
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Material(
+        color: t.colors.panel,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: t.metrics.md),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.title != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      t.metrics.lg,
+                      t.metrics.xs,
+                      t.metrics.lg,
+                      t.metrics.sm,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(widget.title!, style: t.type.label),
+                    ),
+                  ),
+                if (tabs != null && tabs.length > 1)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      t.metrics.lg,
+                      0,
+                      t.metrics.lg,
+                      t.metrics.sm,
+                    ),
+                    child: PixelSegmented(
+                      options: [
+                        for (final tab in tabs)
+                          (icon: tab.icon, label: tab.label),
+                      ],
+                      selected: _index,
+                      onChanged: _select,
+                    ),
+                  ),
+                for (final action in actions) _actionRow(t, action),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _actionRow(ThemeTokens t, PixelSheetAction<T> action) {
+    final trailing = action.trailing?.trim() ?? '';
+    return GestureDetector(
+      key: ValueKey('sheet-action-${action.value}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _pick(action),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: t.metrics.lg,
+          vertical: t.metrics.md - 2,
+        ),
+        child: Row(
+          children: [
+            PixelIcon(
+              action.icon,
+              size: t.metrics.icon,
+              color: action.danger ? t.colors.danger : t.colors.icon,
+            ),
+            SizedBox(width: t.metrics.md),
+            Expanded(
+              child: Text(
+                action.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: action.danger
+                    ? t.type.body.copyWith(color: t.colors.danger)
+                    : t.type.body,
+              ),
+            ),
+            if (trailing.isNotEmpty) ...[
+              SizedBox(width: t.metrics.sm),
+              Text(
+                trailing,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: t.type.caption.copyWith(color: t.colors.label),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// 支持分别设置进入 / 退出时长的底部动作表路由。

@@ -308,6 +308,64 @@ void main() {
       expect(picked, 'delete');
     });
 
+    testWidgets('分组动作表默认第一组，切换 tab 后返回对应动作并显示右侧状态', (tester) async {
+      String? picked;
+      await pump(
+        tester,
+        Builder(
+          builder: (context) => PixelButton(
+            label: '打开',
+            onTap: () async {
+              picked = await showPixelTabbedActionSheet<String>(
+                context: context,
+                title: '来源',
+                tabs: [
+                  PixelSheetTab(
+                    icon: defaultTheme.tokens.icons.playlist,
+                    label: '推荐源',
+                    actions: [
+                      PixelSheetAction(
+                        icon: defaultTheme.tokens.icons.music,
+                        label: '在线源',
+                        value: 'online',
+                      ),
+                    ],
+                  ),
+                  PixelSheetTab(
+                    icon: defaultTheme.tokens.icons.person,
+                    label: '登录可选',
+                    actions: [
+                      PixelSheetAction(
+                        icon: defaultTheme.tokens.icons.person,
+                        label: '汽水音乐',
+                        trailing: '未登录',
+                        value: 'account',
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+      // 默认停在第一组：只显示来源动作，不显示账号动作。
+      expect(find.text('在线源'), findsOneWidget);
+      expect(find.text('汽水音乐'), findsNothing);
+
+      await tester.tap(find.text('登录可选'));
+      await tester.pumpAndSettle();
+      expect(find.text('在线源'), findsNothing);
+      expect(find.text('未登录'), findsOneWidget);
+
+      await tester.tap(find.text('汽水音乐'));
+      await tester.pumpAndSettle();
+      expect(picked, 'account');
+    });
+
     testWidgets('半选复选框显示减号', (tester) async {
       await pump(
         tester,
