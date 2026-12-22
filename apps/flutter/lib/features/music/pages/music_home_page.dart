@@ -21,6 +21,7 @@ import '../session/music_session.dart';
 import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
+import '../session/music_recommendation_controller.dart';
 import '../session/music_sources.dart';
 import '../session/music_taste_store.dart';
 import '../session/music_track.dart';
@@ -31,6 +32,7 @@ import '../widgets/qq_account_tab.dart';
 import '../widgets/soda_account_tab.dart';
 import 'online_cache_page.dart';
 import 'recent_music_page.dart';
+import 'recommended_playlists_page.dart';
 
 /// 首页「音乐」模块：仿 MusicFree 的音乐首页。
 ///
@@ -124,6 +126,23 @@ class _MusicHomePageState extends State<MusicHomePage> {
       pixelRoute<void>(
         context,
         (_) => OnlineCachePage(session: widget.session, cache: cache),
+      ),
+    );
+  }
+
+  void _openRecommendedPlaylists() {
+    final recommendations = MusicRecommendationScope.maybeOf(context);
+    if (recommendations == null) {
+      _placeholder();
+      return;
+    }
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => RecommendedPlaylistsPage(
+          session: widget.session,
+          recommendations: recommendations,
+        ),
       ),
     );
   }
@@ -345,7 +364,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
                     key: const ValueKey('music-tile-playlists'),
                     icon: t.icons.flame,
                     label: '推荐歌单',
-                    onTap: _placeholder,
+                    onTap: _openRecommendedPlaylists,
                   ),
                 ),
               ],

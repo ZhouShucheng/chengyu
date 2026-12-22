@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import '../../music_feed_http.dart';
+import '../../music_feed_playlists.dart';
 import '../../music_feed_source.dart';
 import '../../music_feed_types.dart';
 import '../../shared/music_feed_pool.dart';
@@ -16,7 +18,8 @@ import 'netease_protocol.dart';
 /// 推荐池匿名读取每日推荐、推荐新歌与轮换榜单，过滤无法匿名播放的付费专辑；
 /// 播放地址走公开匿名接口：免费歌曲完整播放，会员歌曲返回公开 30 秒试听片段
 /// 并标记「试听」。不携带账号登录态，不调用 VIP 整曲接口，不做签名或解密。
-class NeteaseMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
+class NeteaseMusicFeedSource
+    implements MusicFeedSource, MusicFeedLyricsSource, MusicFeedPlaylistSource {
   NeteaseMusicFeedSource({
     MusicFeedTransport? transport,
     DateTime Function()? now,
@@ -322,6 +325,142 @@ class NeteaseMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
       }
     }
     return parsed;
+  }
+
+  @override
+  Future<MusicFeedPlaylistPage> fetchPlaylists({
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    final size = limit.clamp(1, 30);
+    final data = await _getClient().getJson(
+      '/api/personalized/playlist',
+      query: {'limit': '$size', 'offset': '$offset'},
+    );
+    final rows = neteaseList(data['result']) ?? const [];
+    final items = <MusicFeedPlaylist>[];
+    final seen = <String>{};
+    for (final raw in rows) {
+      final row = neteaseMap(raw);
+      if (row == null) continue;
+      final id = neteaseIdString(row['id']);
+      final title = neteaseString(row['name']) ?? neteaseString(row['title']);
+      if (id == null || title == null || !seen.add(id)) continue;
+      final creator = neteaseMap(row['creator']);
+      items.add(
+        MusicFeedPlaylist(
+          id: id,
+          title: title,
+          coverUrl: neteaseCoverUrl(row['picUrl']),
+          coverHeaders: sourceInfo.coverHeaders,
+          trackCount: neteaseInt(row['trackNumber']),
+          playCount: neteaseInt(row['playCount']),
+          owner: neteaseString(creator?['nickname']),
+          description: neteaseString(row['copywriter']),
+        ),
+      );
+    }
+    if (items.isEmpty) {
+      throw const MusicFeedException('UPSTREAM', '网易云音乐暂时没有推荐歌单，请稍后重试');
+    }
+    return MusicFeedPlaylistPage(
+      items: items,
+      hasMore: rows.length >= size,
+      nextOffset: offset + items.length,
+    );
+  }
+
+  @override
+  Future<MusicFeedPlaylistTrackPage> fetchPlaylistTracks(
+    String playlistId, {
+    int offset = 0,
+    int limit = 100,
+    String? cursor,
+  }) async {
+    final id = playlistId.trim();
+    if (id.isEmpty) {
+      throw const MusicFeedException('BAD_RESPONSE', '歌单标识不能为空');
+    }
+    final size = limit.clamp(1, 100);
+    final client = _getClient();
+    final detail = await client.getJson(
+      '/api/v6/playlist/detail',
+      query: {'id': id, 'n': '100000', 's': '8'},
+    );
+    final map = neteaseMap(detail['playlist']);
+    if (map == null) {
+      throw const MusicFeedException('BAD_RESPONSE', '网易云音乐歌单数据格式不正确');
+    }
+    final meta = _playlistFromDetail(map, fallbackId: id);
+    final ids = <String>[];
+    final seen = <String>{};
+    for (final raw in neteaseList(map['trackIds']) ?? const <Object?>[]) {
+      final value = neteaseIdString(neteaseMap(raw)?['id'] ?? raw);
+      if (value != null && seen.add(value)) ids.add(value);
+    }
+    if (ids.isEmpty) {
+      final inline = parseNeteaseTracks(map['tracks']);
+      final start = offset.clamp(0, inline.length);
+      final end = (start + size).clamp(0, inline.length);
+      return MusicFeedPlaylistTrackPage(
+        items: [
+          for (final track in inline.sublist(start, end)) track.toFeedItem(),
+        ],
+        hasMore: end < inline.length,
+        nextOffset: end,
+        playlist: meta,
+      );
+    }
+    final start = offset.clamp(0, ids.length);
+    final end = (start + size).clamp(0, ids.length);
+    final slice = ids.sublist(start, end);
+    final songs = <String, NeteaseTrack>{};
+    for (var i = 0; i < slice.length; i += 100) {
+      final batch = slice.sublist(
+        i,
+        i + 100 > slice.length ? slice.length : i + 100,
+      );
+      final query = jsonEncode([
+        for (final value in batch) {'id': int.tryParse(value) ?? value},
+      ]);
+      final root = await client.getJson(
+        '/api/v3/song/detail',
+        query: {'c': query},
+      );
+      for (final track in parseNeteaseTracks(root['songs'])) {
+        songs[track.id] = track;
+      }
+    }
+    final ordered = <NeteaseTrack>[];
+    for (final value in slice) {
+      final track = songs[value];
+      if (track != null) ordered.add(track);
+    }
+    return MusicFeedPlaylistTrackPage(
+      items: [for (final track in ordered) track.toFeedItem()],
+      hasMore: end < ids.length,
+      nextOffset: end,
+      playlist: meta,
+    );
+  }
+
+  MusicFeedPlaylist _playlistFromDetail(
+    Map<String, dynamic> map, {
+    required String fallbackId,
+  }) {
+    final creator = neteaseMap(map['creator']);
+    return MusicFeedPlaylist(
+      id: neteaseIdString(map['id']) ?? fallbackId,
+      title:
+          neteaseString(map['name']) ?? neteaseString(map['title']) ?? '网易云歌单',
+      coverUrl:
+          neteaseCoverUrl(map['coverImgUrl']) ?? neteaseCoverUrl(map['picUrl']),
+      coverHeaders: sourceInfo.coverHeaders,
+      trackCount:
+          neteaseInt(map['trackCount']) ?? neteaseInt(map['trackNumber']),
+      owner: neteaseString(creator?['nickname']),
+      description: neteaseString(map['description']),
+    );
   }
 
   @override

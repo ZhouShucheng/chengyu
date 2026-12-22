@@ -600,3 +600,108 @@ double? _firstDouble(Map<String, dynamic> map, List<String> keys) {
   }
   return null;
 }
+
+/// 汽水推荐歌单摘要：PC 发现页歌单块、App 发现页与歌单详情共用。
+class SodaPlaylistInfo {
+  const SodaPlaylistInfo({
+    required this.id,
+    required this.title,
+    this.description,
+    this.coverUrl,
+    this.trackCount,
+  });
+
+  final String id;
+  final String title;
+  final String? description;
+  final String? coverUrl;
+  final int? trackCount;
+}
+
+SodaPlaylistInfo? parseSodaPlaylistInfo(Object? raw) {
+  final map = _map(raw);
+  if (map == null) return null;
+  final id = _idString(map['id']);
+  if (id == null) return null;
+  final title =
+      _string(map['title']) ??
+      _string(map['public_title']) ??
+      _string(map['name']);
+  if (title == null) return null;
+  final cover =
+      _carCoverUrl(map['url_cover']) ??
+      _carCoverUrl(map['cover_url']) ??
+      _stationCover(map['cover_url_list']);
+  final resourceCnt = _map(map['resource_cnt']);
+  final count =
+      _int(map['count_tracks']) ??
+      _int(resourceCnt?['track_cnt']) ??
+      _int(map['track_count']);
+  return SodaPlaylistInfo(
+    id: id,
+    title: title,
+    description: _string(map['desc']),
+    coverUrl: cover,
+    trackCount: count,
+  );
+}
+
+/// PC 发现页歌单块（`discover_playlist_mix`）里的歌单。
+List<SodaPlaylistInfo> parseSodaDiscoverMixPlaylists(
+  Map<String, dynamic> json,
+) {
+  checkSodaStatus(json);
+  final blocks = _list(json['inner_block']);
+  if (blocks == null) return const [];
+  final result = <SodaPlaylistInfo>[];
+  final seen = <String>{};
+  for (final rawBlock in blocks) {
+    final block = _map(rawBlock);
+    final resources = _list(block?['resources']);
+    if (resources == null) continue;
+    for (final rawResource in resources) {
+      final resource = _map(rawResource);
+      if (resource == null) continue;
+      final type = _string(resource['type']);
+      if (type != null && type != 'playlist') continue;
+      final entity = _map(resource['entity']);
+      final info =
+          parseSodaPlaylistInfo(entity?['playlist']) ??
+          parseSodaPlaylistInfo(entity) ??
+          parseSodaPlaylistInfo(resource);
+      if (info != null && seen.add(info.id)) result.add(info);
+    }
+  }
+  return result;
+}
+
+/// App 发现页解析出的歌单转成统一摘要。
+List<SodaPlaylistInfo> sodaDiscoverPlaylistInfos(SodaDiscover discover) => [
+  for (final station in discover.playlists)
+    SodaPlaylistInfo(
+      id: station.id,
+      title: station.title,
+      description: station.description,
+      coverUrl: station.coverUrl,
+    ),
+];
+
+/// 歌单详情的一页：曲目、下一游标与歌单信息。
+class SodaPlaylistTrackPage {
+  const SodaPlaylistTrackPage({
+    required this.tracks,
+    this.nextCursor,
+    this.playlist,
+  });
+
+  final List<SodaTrack> tracks;
+  final String? nextCursor;
+  final SodaPlaylistInfo? playlist;
+}
+
+SodaPlaylistTrackPage parseSodaPlaylistTrackPage(Map<String, dynamic> json) =>
+    SodaPlaylistTrackPage(
+      tracks: parseSodaPlaylistTracks(json),
+      nextCursor: _string(json['next_cursor']),
+      playlist: parseSodaPlaylistInfo(json['playlist']),
+    );

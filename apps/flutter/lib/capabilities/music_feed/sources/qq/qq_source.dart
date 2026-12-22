@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../music_feed_http.dart';
+import '../../music_feed_playlists.dart';
 import '../../music_feed_source.dart';
 import '../../music_feed_types.dart';
 import '../../shared/music_feed_pool.dart';
@@ -18,7 +19,8 @@ import 'qq_protocol.dart';
 /// 会员 / 无权限歌曲回退公开 60 秒试听片段；登录后按账号权益请求普通音频，
 /// 失败同样回退公开试听；只请求普通音频 / 公开试听流，不调用 VIP 整曲或
 /// 加密格式接口。
-class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
+class QqMusicFeedSource
+    implements MusicFeedSource, MusicFeedLyricsSource, MusicFeedPlaylistSource {
   QqMusicFeedSource({
     MusicFeedTransport? transport,
     DateTime Function()? now,
@@ -588,6 +590,126 @@ class QqMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
     while (_lyrics.length > 24) {
       _lyrics.remove(_lyrics.keys.first);
     }
+  }
+
+  static const _playlistCoverHeaders = <String, String>{};
+
+  @override
+  Future<MusicFeedPlaylistPage> fetchPlaylists({
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    final size = limit.clamp(1, 30);
+    final client = _getClient();
+    final data = await client.postMusicu(
+      module: 'music.playlist.PlaylistSquare',
+      method: 'GetRecommendFeed',
+      param: {'From': offset, 'Size': size},
+    );
+    final rows = qqList(data['List']) ?? const [];
+    final items = <MusicFeedPlaylist>[];
+    final seen = <String>{};
+    for (final raw in rows) {
+      final playlist = qqMap(raw);
+      final basic =
+          qqMap(playlist?['Playlist'])?['basic'] as Map? ??
+          qqMap(playlist?['basic']);
+      final map = basic?.cast<String, dynamic>();
+      final id = qqIdString(map?['tid']) ?? qqIdString(map?['id']);
+      final title = qqString(map?['title']) ?? qqString(map?['name']) ?? '';
+      if (id == null || title.isEmpty || !seen.add(id)) continue;
+      items.add(
+        MusicFeedPlaylist(
+          id: id,
+          title: title,
+          coverUrl:
+              qqString(map?['cover']) ??
+              qqString(map?['coverUrl']) ??
+              qqString(map?['picurl']) ??
+              qqString(map?['logo']),
+          coverHeaders: _playlistCoverHeaders,
+          trackCount: qqInt(map?['songnum']) ?? qqInt(map?['song_cnt']),
+          owner: qqString(map?['host_nick']) ?? qqString(map?['nick']),
+        ),
+      );
+    }
+    if (items.isEmpty) {
+      throw const MusicFeedException('UPSTREAM', 'QQ 音乐暂时没有推荐歌单，请稍后重试');
+    }
+    return MusicFeedPlaylistPage(
+      items: items,
+      hasMore: rows.length >= size,
+      nextOffset: offset + items.length,
+    );
+  }
+
+  @override
+  Future<MusicFeedPlaylistTrackPage> fetchPlaylistTracks(
+    String playlistId, {
+    int offset = 0,
+    int limit = 100,
+    String? cursor,
+  }) async {
+    final id = playlistId.trim();
+    if (id.isEmpty) {
+      throw const MusicFeedException('BAD_RESPONSE', '歌单标识不能为空');
+    }
+    final size = limit.clamp(1, 100);
+    final client = _getClient();
+    final data = await client.postMusicu(
+      module: 'music.srfDissInfo.aiDissInfo',
+      method: 'uniform_get_Dissinfo',
+      param: {
+        'disstid': int.tryParse(id) ?? id,
+        'enc_host_uin': '',
+        'tag': 1,
+        'userinfo': 1,
+        'song_begin': offset,
+        'song_num': size,
+        'onlysonglist': 0,
+        'orderlist': 1,
+      },
+    );
+    final tracks = parseQqTracks(data['songlist']);
+    final dirinfo = qqMap(data['dirinfo']);
+    final meta = _playlistFromDirinfo(dirinfo, fallbackId: id);
+    final total = qqInt(dirinfo?['songnum']) ?? qqInt(dirinfo?['song_cnt']);
+    final hasMore =
+        tracks.isNotEmpty &&
+        (total != null
+            ? offset + tracks.length < total
+            : tracks.length >= size);
+    return MusicFeedPlaylistTrackPage(
+      items: [for (final track in tracks) track.toFeedItem()],
+      hasMore: hasMore,
+      nextOffset: offset + tracks.length,
+      playlist: meta,
+    );
+  }
+
+  MusicFeedPlaylist? _playlistFromDirinfo(
+    Map<String, dynamic>? dirinfo, {
+    required String fallbackId,
+  }) {
+    if (dirinfo == null) return null;
+    final creator = qqMap(dirinfo['creator']);
+    final title =
+        qqString(dirinfo['title']) ??
+        qqString(dirinfo['diss_name']) ??
+        qqString(dirinfo['name']);
+    if (title == null) return null;
+    return MusicFeedPlaylist(
+      id: qqIdString(dirinfo['id']) ?? fallbackId,
+      title: title,
+      coverUrl: qqString(dirinfo['picurl']) ?? qqString(dirinfo['logo']),
+      coverHeaders: _playlistCoverHeaders,
+      trackCount: qqInt(dirinfo['songnum']) ?? qqInt(dirinfo['song_cnt']),
+      owner:
+          qqString(dirinfo['host_nick']) ??
+          qqString(creator?['nick']) ??
+          qqString(creator?['name']),
+      description: qqString(dirinfo['desc']),
+    );
   }
 
   @override

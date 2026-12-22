@@ -760,6 +760,47 @@ class MusicRecommendationController extends ChangeNotifier {
     }
   }
 
+  /// 推荐歌单能力使用的独立音源实例：列表与详情共用一条连接，和推荐流 /
+  /// 账号库播放解析互不影响。
+  final Map<String, MusicFeedSource> _playlistSources = {};
+
+  /// 平台公开推荐歌单列表（匿名，不读账号数据）。
+  Future<MusicFeedPlaylistPage> fetchRecommendedPlaylists(
+    String sourceId, {
+    int offset = 0,
+    int limit = 20,
+  }) =>
+      _playlistSourceFor(sourceId).fetchPlaylists(offset: offset, limit: limit);
+
+  /// 平台公开歌单歌曲；QQ 的详情还会带回歌单信息用于补卡片封面。
+  Future<MusicFeedPlaylistTrackPage> fetchPlaylistTracks(
+    String sourceId,
+    String playlistId, {
+    int offset = 0,
+    int limit = 100,
+    String? cursor,
+  }) => _playlistSourceFor(sourceId).fetchPlaylistTracks(
+    playlistId,
+    offset: offset,
+    limit: limit,
+    cursor: cursor,
+  );
+
+  MusicFeedPlaylistSource _playlistSourceFor(String sourceId) {
+    final existing = _playlistSources[sourceId];
+    if (existing is MusicFeedPlaylistSource) {
+      return existing as MusicFeedPlaylistSource;
+    }
+    final descriptor = MusicFeedRegistry.descriptor(sourceId);
+    final created = _createSource(descriptor, settings.settings);
+    _playlistSources[sourceId] = created;
+    if (created is MusicFeedPlaylistSource) {
+      return created as MusicFeedPlaylistSource;
+    }
+    unawaited(created.close());
+    throw const MusicFeedException('UNSUPPORTED', '该音源不支持推荐歌单');
+  }
+
   @override
   void dispose() {
     if (_disposed) return;
@@ -780,9 +821,18 @@ class MusicRecommendationController extends ChangeNotifier {
     _libraryPlaybackSource = null;
     final lyricsSources = _lyricsSources.values.toList();
     _lyricsSources.clear();
+    final playlistSources = _playlistSources.values.toList();
+    _playlistSources.clear();
     _clearLyrics();
     if (source != null) unawaited(source.close());
     if (librarySource != null) unawaited(librarySource.close());
+    for (final playlistSource in playlistSources) {
+      if (!identical(playlistSource, source) &&
+          !identical(playlistSource, librarySource) &&
+          !lyricsSources.any((item) => identical(item, playlistSource))) {
+        unawaited(playlistSource.close());
+      }
+    }
     for (final lyricsSource in lyricsSources) {
       if (!identical(lyricsSource, source) &&
           !identical(lyricsSource, librarySource)) {

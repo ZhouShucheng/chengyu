@@ -1630,3 +1630,18 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试**：`design_system_test` 增加切换 tab 后高度一致的断言，隐藏 tab 的断言改用 `.hitTestable()`；`soda_music_player_test` 断言圆形行包含两个新按钮、倍速按钮显示当前值、底部不再有播放速度 / 曲目信息链接行；重出 `soda_more_sheet`、`soda_music_tab_more` 与两张推荐源面板 golden。
 
 **后果**：推荐源面板切 tab 不再跳高度；更多面板入口风格统一，倍速与曲目信息在首屏可见（占位按钮排到后面需要横滑）；无新增依赖与主题 token。
+
+## ADR-0113 音乐首页推荐歌单：三平台公开匿名推荐 + 只读歌单详情
+
+**背景**：音乐首页「推荐歌单」磁贴一直是占位。汽水 / QQ / 网易云三个在线音源已经接入推荐流与账号库，但都只把歌单当作推荐池原料，没有面向用户的「发现推荐歌单 → 打开歌单 → 播放整张歌单」路径。
+
+**决定**：
+
+- **能力层**：新增 `capabilities/music_feed/music_feed_playlists.dart`，定义可选接口 `MusicFeedPlaylistSource`（`fetchPlaylists` / `fetchPlaylistTracks`）与 `MusicFeedPlaylist` / `MusicFeedPlaylistPage` / `MusicFeedPlaylistTrackPage`。汽水 / QQ / 网易云三个源各自实现，不改现有 `MusicFeedSource` 签名；本地与自定义源不实现，界面按不可用处理。
+- **数据来源（只读公开匿名）**：汽水用 PC `discover/mix` 的 `discover_playlist_mix` 块（8 张 / 次，`has_more`，失败回退 App 发现页歌单），歌曲走 App `playlist/detail` 游标翻页；QQ 用 `PlaylistSquare/GetRecommendFeed`（只有 id + 标题）加 `uniform_get_Dissinfo` 的 `dirinfo` / `songlist`（`song_begin` / `song_num`）；网易云用 `/api/personalized/playlist?limit=&offset=` 与 `/api/v6/playlist/detail` 的 `trackIds` + `/api/v3/song/detail`（每批 100 首，客户端按 100 首切片，因为接口忽略 `offset`）。
+- **控制器与状态**：`MusicRecommendationController` 为推荐歌单分配独立音源实例（与推荐流、账号库播放解析分开），提供 `fetchRecommendedPlaylists` / `fetchPlaylistTracks`；`session/music_playlists_controller.dart` 管理三个 tab 的加载 / 换一批整批替换 / 重复批次检测 / 会话内缓存 / QQ 封面并发 2 张后台补抓，并把上次 tab 写入 `<support>/music-playlists-tab.json`（失败静默）。
+- **播放**：歌单曲目转成带空 `streamUrl` 的在线 `MusicTrack`，播放时沿用普通播放器的 `refreshRemoteTrack`（`resolveLibraryPlayback`）匿名解析与过期刷新；试听标记、最近播放、在线缓存沿用现有在线曲目规则，不新增例外、不写本地进度 / 会话快照。
+- **界面**：`pages/recommended_playlists_page.dart`（`PixelSegmented` 三平台 tab、2 列封面网格、换一批、错误重试、会话内缓存、tab 记忆）与 `recommended_playlist_page.dart`（头部信息 + 播放全部 + 曲目「下一首播放」+ 加载更多），只组合设计系统组件、全走 tokens；首页「推荐歌单」磁贴接线，「榜单」磁贴保持占位。
+- **边界**：不读账号私有歌单、不做收藏 / 关注 / 下载歌单、不跨源回退、不伪造数量；汽水歌单数量由平台决定，可能只有个位数，换一批可能提示「暂时没有更多歌单」。
+
+**后果**：音乐首页多了一条公开歌单发现路径，歌单曲目仍复用既有在线播放 / 缓存链路；代价是 QQ 卡片需要额外的详情请求补封面，失败时卡片仅保留标题与占位封面，不影响打开歌单。无新增依赖与主题 token。

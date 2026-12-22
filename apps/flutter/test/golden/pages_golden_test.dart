@@ -44,6 +44,9 @@ import 'package:chengyu_app/features/music/pages/music_home_page.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
 import 'package:chengyu_app/features/music/pages/music_recommendation_settings_page.dart';
+import 'package:chengyu_app/features/music/pages/recommended_playlist_page.dart';
+import 'package:chengyu_app/features/music/pages/recommended_playlists_page.dart';
+import 'package:chengyu_app/features/music/session/music_playlists_controller.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/netease/netease_login_provider.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/qq/qq_login_provider.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/soda/soda_login_provider.dart';
@@ -841,6 +844,110 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/soda_more_sheet.png'),
+    );
+  });
+
+  testWidgets('推荐歌单页', (tester) async {
+    final session = MusicPlaybackSession(
+      engine: FakeMusicPlaybackEngine(),
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final controller = MusicRecommendedPlaylistsController(
+      tabStore: MemoryMusicPlaylistsTabStore('soda'),
+      playlistFetcher: (sourceId, {offset = 0, limit = 20}) async =>
+          const MusicFeedPlaylistPage(
+            items: [
+              MusicFeedPlaylist(id: 'pl-1', title: '深夜松弛歌单', trackCount: 42),
+              MusicFeedPlaylist(id: 'pl-2', title: '通勤路上的低音炮', trackCount: 18),
+              MusicFeedPlaylist(id: 'pl-3', title: '午后咖啡馆爵士', trackCount: 27),
+              MusicFeedPlaylist(id: 'pl-4', title: '周末公路旅行', trackCount: 35),
+            ],
+            nextOffset: 4,
+          ),
+      tracksFetcher: (
+        sourceId,
+        playlistId, {
+        offset = 0,
+        limit = 100,
+        cursor,
+      }) async => const MusicFeedPlaylistTrackPage(items: []),
+    );
+    addTearDown(controller.dispose);
+    await renderPage(
+      tester,
+      RecommendedPlaylistsPage(session: session, controller: controller),
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/recommended_playlists.png'),
+    );
+  });
+
+  testWidgets('推荐歌单详情页', (tester) async {
+    final session = MusicPlaybackSession(
+      engine: FakeMusicPlaybackEngine(),
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final controller = MusicRecommendedPlaylistsController(
+      tabStore: MemoryMusicPlaylistsTabStore('soda'),
+      playlistFetcher: (sourceId, {offset = 0, limit = 20}) async =>
+          const MusicFeedPlaylistPage(items: []),
+      tracksFetcher:
+          (sourceId, playlistId, {offset = 0, limit = 100, cursor}) async =>
+              const MusicFeedPlaylistTrackPage(
+                items: [
+                  MusicFeedItem(
+                    id: 't1',
+                    title: '晚风',
+                    artist: '示例歌手甲',
+                    source: '汽水音乐',
+                  ),
+                  MusicFeedItem(
+                    id: 't2',
+                    title: '雨停之前',
+                    artist: '示例歌手乙',
+                    source: '汽水音乐',
+                  ),
+                  MusicFeedItem(
+                    id: 't3',
+                    title: '旧唱片',
+                    artist: '示例歌手丙',
+                    source: '汽水音乐',
+                  ),
+                ],
+                nextOffset: 3,
+                playlist: MusicFeedPlaylist(
+                  id: 'pl-1',
+                  title: '深夜松弛歌单',
+                  trackCount: 3,
+                  owner: '汽水音乐',
+                  description: '给加班后的夜晚一点留白。',
+                ),
+              ),
+    );
+    addTearDown(controller.dispose);
+    await renderPage(
+      tester,
+      RecommendedPlaylistPage(
+        session: session,
+        controller: controller,
+        sourceId: 'soda',
+        playlist: const MusicFeedPlaylist(
+          id: 'pl-1',
+          title: '深夜松弛歌单',
+          trackCount: 3,
+        ),
+      ),
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/recommended_playlist.png'),
     );
   });
 

@@ -164,6 +164,19 @@ lib/capabilities/music_feed/
 - 账号库控制器与界面：`features/music/session/netease_account_library_controller.dart` 只在会话内存缓存，不写 `music-taste.json`，登录变化自动加载 / 退出清空，支持刷新去重、加载更多、手动重试、收藏乐观回滚与歌单数量校正；音乐首页在「QQ 音乐」后新增第五个 tab「网易云音乐」（横向滚动，未登录登录空态；登录后收藏 / 歌单二级切换、刷新；收藏列表播放 / 下一首 / 取消收藏 / 加载更多 / 重试；歌单列表含「我喜欢的音乐」「我创建的歌单」「收藏的歌单」；歌单详情支持播放 / 自建歌单移除 / 喜欢歌单取消收藏；`+` 可新建网易云歌单）；仿汽水播放页收藏与更多面板加歌单对网易云曲目同步账号（未登录先扫码登录，加歌单列出「我喜欢的音乐」、自建歌单与新建歌单，收藏歌单只读）；普通播放器播放网易云账号库曲目时通过音源动态读取登录凭据解析播放地址（无权益回退公开试听），不写本地历史 / 会话快照；
 - 界面与边界：仿汽水播放页歌词区与全屏歌词面板、歌名旁「试听」标签、曲目信息弹窗沿用现有通用逻辑；推荐源面板账号行、平台登录管理（全部 / 音乐）与在线推荐设置页均提供网易云音乐账号入口；登录请求 eapi 与账号写接口 weapi 仅用于登录 / 账号请求，不调用 VIP 整曲接口、不做音频解密；Web 端按现有保险库能力禁用登录 / 账号库，匿名推荐与歌词仍可用。
 
+## 音乐首页推荐歌单
+
+音乐首页「推荐歌单」磁贴进入独立页面，展示三个已接入平台各自的**公开匿名推荐歌单**（不读账号私有歌单；账号收藏 / 自建歌单仍在音乐首页「汽水音乐 / QQ 音乐 / 网易云音乐」tab）。「榜单」磁贴保持占位。
+
+- **页面**：顶部「汽水音乐 / QQ 音乐 / 网易云音乐」三个平台 tab（`PixelSegmented`），每 tab 首次点进才加载；2 列封面网格（封面 / 标题两行 / 歌曲数，网易云有播放量时显示播放量），封面缺失显示主题占位块。右侧「换一批」整批替换当前 tab（三个平台都可能换不出新内容，此时轻提示「暂时没有更多歌单」并不改动列表）；加载失败显示错误态与「重试」；切换 tab 即时生效并持久化到 `<support>/music-playlists-tab.json`，下次进入回到上次平台。
+- **歌单详情**：卡片点开进入 `RecommendedPlaylistPage`，头部为封面 / 标题 / 歌曲数 / 作者 / 描述（有才显示），提供「播放全部」；曲目列表复用 `MusicTrackTile`，点某首从该首开始播放整张歌单，曲目行「更多」只有「下一首播放」；首屏 100 首，平台还有更多时底部「加载更多」。歌单只读，不提供收藏 / 关注 / 下载到下载目录。
+- **能力层**：`music_feed_playlists.dart` 定义可选接口 `MusicFeedPlaylistSource`（`fetchPlaylists` / `fetchPlaylistTracks`）与 `MusicFeedPlaylist` / `MusicFeedPlaylistPage` / `MusicFeedPlaylistTrackPage`；汽水 / QQ / 网易云三个源各自实现，`MusicRecommendationController` 用独立音源实例（与推荐流、账号库播放解析分开）转发列表与详情请求；`session/music_playlists_controller.dart` 持有三个 tab 的加载 / 换一批 / 会话内缓存 / QQ 封面补抓 / tab 记忆。
+- **汽水**：PC 公开 `POST https://api.qishui.com/luna/pc/discover/mix`（`block_type=discover_playlist_mix`）解析 `inner_block[].resources[].entity.playlist`（标题 / 封面 `url_cover` / 简介 / `count_tracks`，`has_more` 决定能否换一批），失败回退 App `POST beta-luna.douyin.com/luna/discover` 的推荐歌单块（数量少）；歌单歌曲用 App `luna/playlist/detail`（`playlist_id` + `cursor` + `count`，`next_cursor` 翻页），失败回退 PC `luna/pc/playlist/detail`。
+- **QQ**：匿名 `music.playlist.PlaylistSquare / GetRecommendFeed`（`From` / `Size`，只返回歌单 id 与标题）；卡片先按标题渲染，后台按 `uniform_get_Dissinfo` 的 `dirinfo`（`picurl` / `songnum` / `host_nick` / `desc`）并发 2 张补封面、歌曲数与作者，失败保留占位；歌单歌曲用同一详情接口的 `songlist`（`song_begin` / `song_num` 分页）。
+- **网易云**：匿名 `GET /api/personalized/playlist?limit=&offset=` 返回 id / 名称 / 封面 / 播放量 / 歌曲数；歌单详情 `GET /api/v6/playlist/detail?id=&n=100000&s=8` 取 `trackIds` 顺序，本机按 100 首切片，再用 `/api/v3/song/detail` 每批 100 首补曲目（接口忽略 `offset`，分页在客户端完成）。
+- **播放**：曲目转换成 `MusicTrack(remote: RemoteMusicInfo(id, sourceId, streamUrl: ''))`，播放时由普通播放器的 `refreshRemoteTrack`（`resolveLibraryPlayback`）匿名解析并处理过期刷新；汽水 / QQ / 网易云沿用现有规则：免费歌曲完整播放、无权益 / 会员歌曲播放公开试听片段并标记「试听」、写共享最近播放并按规则在线缓存，不写本地进度与会话快照。
+- **边界**：不登录、不读账号歌单、不跨源回退（某平台接口失败只在该 tab 显示错误并可重试）；汽水歌单数量由平台决定，可能只有个位数，不伪造条目、不混入榜单与电台。
+
 ## 自定义授权音源（可选）
 
 设置页选择「自定义授权音源」后，配置 HTTPS 服务地址与访问 Token；Token 只保存在本机凭据保险库（`music_feed` 键），不写普通设置、不回显、不进日志。未配置完整时不会发起请求，空态仍给本地音乐 / 已下载音乐入口。

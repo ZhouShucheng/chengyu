@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../music_feed_http.dart';
+import '../../music_feed_playlists.dart';
 import '../../music_feed_source.dart';
 import '../../music_feed_types.dart';
 import '../../shared/music_feed_pool.dart';
@@ -13,7 +14,8 @@ import 'soda_models.dart';
 /// 汽水音乐公开推荐音源：默认读取车机官方推荐流（匿名 client_token，登录后
 /// 附加账号标识），失败时回退发现页匿名电台 / 推荐歌单 / 热歌榜；播放地址
 /// 仍走公开匿名歌曲详情 / 播放信息接口，不使用 VIP 整曲接口或音频解密。
-class SodaMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
+class SodaMusicFeedSource
+    implements MusicFeedSource, MusicFeedLyricsSource, MusicFeedPlaylistSource {
   SodaMusicFeedSource({
     MusicFeedTransport? transport,
     DateTime Function()? now,
@@ -448,6 +450,144 @@ class SodaMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
     } on MusicFeedException catch (error) {
       throw MusicFeedException('BAD_RESPONSE', error.message);
     }
+  }
+
+  static const _playlistHeaders = <String, String>{};
+
+  @override
+  Future<MusicFeedPlaylistPage> fetchPlaylists({
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    final size = limit.clamp(1, 40);
+    final identity = await _identityStore.load();
+    Object? lastError;
+    try {
+      final json = await _postJson(
+        sodaDiscoverMixUrl(
+          now: _now(),
+          deviceId: identity.deviceId,
+          installId: identity.installId,
+          fp: identity.fp,
+        ),
+        sodaPcHeaders(jsonBody: true),
+        const {
+          'block_type': 'discover_playlist_mix',
+          'feed_discover_extra': <String, dynamic>{},
+          'latest_douyin_liked_playlist_show_ts': 0,
+          'sub_channel_id': 0,
+        },
+      );
+      final infos = parseSodaDiscoverMixPlaylists(json);
+      if (infos.isNotEmpty) {
+        final items = _toPlaylists(infos.take(size).toList());
+        return MusicFeedPlaylistPage(
+          items: items,
+          hasMore: json['has_more'] == true,
+          nextOffset: offset + items.length,
+        );
+      }
+    } catch (error) {
+      lastError = error;
+    }
+    try {
+      final json = await _postJson(
+        sodaAppDiscoverUrl(),
+        sodaAppHeaders(),
+        const {'first_request': true},
+      );
+      final infos = sodaDiscoverPlaylistInfos(parseSodaDiscover(json));
+      if (infos.isNotEmpty) {
+        final items = _toPlaylists(infos.take(size).toList());
+        return MusicFeedPlaylistPage(
+          items: items,
+          hasMore: infos.length > size,
+          nextOffset: offset + items.length,
+        );
+      }
+    } catch (error) {
+      lastError = error;
+    }
+    if (lastError is MusicFeedException) throw lastError;
+    throw const MusicFeedException('UPSTREAM', '汽水音乐推荐歌单暂时不可用，请稍后重试');
+  }
+
+  @override
+  Future<MusicFeedPlaylistTrackPage> fetchPlaylistTracks(
+    String playlistId, {
+    int offset = 0,
+    int limit = 100,
+    String? cursor,
+  }) async {
+    final id = playlistId.trim();
+    if (id.isEmpty) {
+      throw const MusicFeedException('BAD_RESPONSE', '歌单标识不能为空');
+    }
+    final count = limit.clamp(1, 200);
+    final cursorValue = cursor ?? (offset > 0 ? '$offset' : '');
+    try {
+      final json = await _postJson(
+        sodaAppPlaylistDetailUrl(),
+        sodaAppHeaders(),
+        {
+          'playlist_id': id,
+          'playlist_type': 0,
+          'cursor': cursorValue,
+          'count': count,
+        },
+      );
+      return _toTrackPage(parseSodaPlaylistTrackPage(json), offset: offset);
+    } catch (_) {
+      final identity = await _identityStore.load();
+      final json = await _getJson(
+        sodaPlaylistDetailUrl(
+          id,
+          cursor: cursorValue,
+          count: count,
+          now: _now(),
+          deviceId: identity.deviceId,
+          installId: identity.installId,
+          fp: identity.fp,
+        ),
+        sodaPcHeaders(),
+      );
+      return _toTrackPage(parseSodaPlaylistTrackPage(json), offset: offset);
+    }
+  }
+
+  List<MusicFeedPlaylist> _toPlaylists(List<SodaPlaylistInfo> infos) => [
+    for (final info in infos)
+      MusicFeedPlaylist(
+        id: info.id,
+        title: info.title,
+        coverUrl: info.coverUrl,
+        coverHeaders: _playlistHeaders,
+        trackCount: info.trackCount,
+        description: info.description,
+      ),
+  ];
+
+  MusicFeedPlaylistTrackPage _toTrackPage(
+    SodaPlaylistTrackPage page, {
+    required int offset,
+  }) {
+    final info = page.playlist;
+    return MusicFeedPlaylistTrackPage(
+      items: [for (final track in page.tracks) track.toFeedItem()],
+      hasMore: page.nextCursor != null && page.tracks.isNotEmpty,
+      nextOffset: offset + page.tracks.length,
+      nextCursor: page.nextCursor,
+      playlist: info == null
+          ? null
+          : MusicFeedPlaylist(
+              id: info.id,
+              title: info.title,
+              coverUrl: info.coverUrl,
+              coverHeaders: _playlistHeaders,
+              trackCount: info.trackCount,
+              description: info.description,
+            ),
+    );
   }
 
   @override
