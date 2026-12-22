@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../capabilities/music_feed/music_feed_types.dart';
 import '../../../capabilities/playback/playback.dart';
 import '../../../capabilities/player_system/player_system.dart';
 import '../../../ui/ui.dart';
@@ -15,12 +16,15 @@ import '../player/music_navigation.dart';
 import '../session/music_library_controller.dart';
 import 'music_search_page.dart';
 import '../session/music_session.dart';
+import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
 import '../session/music_sources.dart';
 import '../session/music_taste_store.dart';
 import '../session/music_track.dart';
 import '../widgets/music_track_tile.dart';
+import '../widgets/netease_account_dialogs.dart';
+import '../widgets/netease_account_tab.dart';
 import '../widgets/qq_account_tab.dart';
 import '../widgets/soda_account_tab.dart';
 import 'recent_music_page.dart';
@@ -41,6 +45,7 @@ class MusicHomePage extends StatefulWidget {
     this.onVideoPlaybackStarted,
     this.sodaLibrary,
     this.qqLibrary,
+    this.neteaseLibrary,
   });
 
   final MediaTaskStore tasks;
@@ -48,6 +53,7 @@ class MusicHomePage extends StatefulWidget {
   final MusicLibraryController library;
   final SodaAccountLibraryController? sodaLibrary;
   final QqAccountLibraryController? qqLibrary;
+  final NeteaseAccountLibraryController? neteaseLibrary;
   final PlaybackEngine? playback;
   final PlayerSystem? playerSystem;
   final VideoProgressStore? progressStore;
@@ -151,6 +157,34 @@ class _MusicHomePageState extends State<MusicHomePage> {
   }
 
   Future<void> _createPlaylist() async {
+    if (_tab == 4) {
+      final library =
+          widget.neteaseLibrary ?? NeteaseAccountLibraryScope.maybeOf(context);
+      if (library == null) {
+        _placeholder();
+        return;
+      }
+      final loggedIn = await ensureNeteaseAccountLogin(context, library);
+      if (!loggedIn || !mounted) return;
+      final name = await showPixelTextInputDialog(
+        context: context,
+        title: '新建歌单',
+        hint: '歌单名称',
+        confirmLabel: '创建',
+        validator: (value) => value.trim().isEmpty ? '请输入歌单名称' : null,
+      );
+      if (!mounted || name == null) return;
+      try {
+        final playlist = await library.createPlaylist(name);
+        if (!mounted) return;
+        showPixelToast(context, '已创建歌单：${playlist.title}');
+      } on MusicFeedException catch (failure) {
+        if (mounted) showPixelToast(context, failure.message);
+      } catch (_) {
+        if (mounted) showPixelToast(context, '新建歌单失败，请稍后重试');
+      }
+      return;
+    }
     final name = await showPixelTextInputDialog(
       context: context,
       title: '新建歌单',
@@ -197,6 +231,8 @@ class _MusicHomePageState extends State<MusicHomePage> {
         widget.sodaLibrary ?? SodaAccountLibraryScope.maybeOf(context);
     final qqLibrary =
         widget.qqLibrary ?? QqAccountLibraryScope.maybeOf(context);
+    final neteaseLibrary =
+        widget.neteaseLibrary ?? NeteaseAccountLibraryScope.maybeOf(context);
     return ListenableBuilder(
       listenable: Listenable.merge([
         widget.tasks,
@@ -204,6 +240,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
         widget.session.taste,
         ?sodaLibrary,
         ?qqLibrary,
+        ?neteaseLibrary,
       ]),
       builder: (context, _) {
         final tracks = downloadedMusicTracks(widget.tasks);
@@ -316,6 +353,16 @@ class _MusicHomePageState extends State<MusicHomePage> {
                             unawaited(qqLibrary?.ensureLoaded());
                           },
                         ),
+                        SizedBox(width: t.metrics.lg),
+                        _HomeTab(
+                          key: const ValueKey('music-tab-netease'),
+                          label: '网易云音乐',
+                          selected: _tab == 4,
+                          onTap: () {
+                            setState(() => _tab = 4);
+                            unawaited(neteaseLibrary?.ensureLoaded());
+                          },
+                        ),
                       ],
                     ),
                   ),
@@ -360,6 +407,17 @@ class _MusicHomePageState extends State<MusicHomePage> {
                       message: '登录 QQ 音乐后查看收藏和歌单。',
                     )
                   : QqAccountTab(library: qqLibrary, session: widget.session)
+            else if (_tab == 4)
+              neteaseLibrary == null
+                  ? PixelEmptyState(
+                      key: const ValueKey('netease-account-unavailable'),
+                      icon: t.icons.person,
+                      message: '登录网易云音乐后查看收藏和歌单。',
+                    )
+                  : NeteaseAccountTab(
+                      library: neteaseLibrary,
+                      session: widget.session,
+                    )
             else if (_tab == 0) ...[
               _DownloadedPlaylistRow(
                 key: const ValueKey('music-playlist-downloaded'),

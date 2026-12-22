@@ -7,6 +7,7 @@ import '../../../ui/ui.dart';
 import 'mini_music_player.dart';
 import '../player/music_navigation.dart';
 import '../session/music_session.dart';
+import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
 
@@ -23,6 +24,7 @@ class MusicOverlayHost extends StatefulWidget {
     required this.child,
     this.sodaLibrary,
     this.qqLibrary,
+    this.neteaseLibrary,
   });
 
   final MusicPlaybackSession session;
@@ -30,6 +32,7 @@ class MusicOverlayHost extends StatefulWidget {
   final AppRouteTracker routeTracker;
   final SodaAccountLibraryController? sodaLibrary;
   final QqAccountLibraryController? qqLibrary;
+  final NeteaseAccountLibraryController? neteaseLibrary;
   final Widget child;
 
   @override
@@ -101,6 +104,7 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
                           widget.session,
                           sodaLibrary: widget.sodaLibrary,
                           qqLibrary: widget.qqLibrary,
+                          neteaseLibrary: widget.neteaseLibrary,
                         ),
                       );
                     },

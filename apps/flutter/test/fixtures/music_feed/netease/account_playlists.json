@@ -1,0 +1,35 @@
+{
+  "more": false,
+  "playlist": [
+    {
+      "id": 9001,
+      "name": "我喜欢的音乐",
+      "coverImgUrl": "http://p1.music.126.net/liked.jpg",
+      "trackCount": 2,
+      "specialType": 5,
+      "subscribed": false,
+      "creator": { "userId": 42, "nickname": "测试用户" },
+      "description": ""
+    },
+    {
+      "id": 9002,
+      "name": "我的歌单",
+      "coverImgUrl": "http://p1.music.126.net/own.jpg",
+      "trackCount": 2,
+      "specialType": 0,
+      "subscribed": false,
+      "creator": { "userId": 42, "nickname": "测试用户" },
+      "description": "自建歌单"
+    },
+    {
+      "id": 9003,
+      "name": "收藏歌单",
+      "coverImgUrl": "https://p1.music.126.net/collected.jpg",
+      "trackCount": 1,
+      "specialType": 0,
+      "subscribed": true,
+      "creator": { "userId": 99, "nickname": "别人" },
+      "description": ""
+    }
+  ]
+}

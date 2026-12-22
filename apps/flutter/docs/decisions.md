@@ -1511,3 +1511,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 测试：`test/media/music_artwork_image_test.dart` 用本地 `HttpServer` 模拟拒绝 Dart UA 的 CDN，验证覆盖 UA 可加载、未覆盖时失败；网易云源与推荐流测试断言封面请求头透传。
 
 **后果**：网易云推荐曲目在 Android / iOS 正常显示封面并可提取氛围色；平台差异收敛在 `capabilities/music_artwork/`，后续其他需要自定义请求头的封面可直接复用。
+
+## ADR-0104 网易云音乐扫码登录、账号库与 weapi 边界
+
+**背景**：网易云推荐源上线后，用户要求补齐登录相关能力，对齐 QQ 音乐的扫码登录、账号库与播放页同步。实测匿名接口 `/api/login/qrcode/unikey`（`type=1`）可返回 `unikey`，轮询 `/api/login/qrcode/client/login` 返回 `801` 等待扫码；二维码没有直接 PNG 接口，官方网页使用登录页地址由客户端生成二维码；账号只读接口可用登录 Cookie 普通 GET，写接口（红心 / 歌单增删 / 新建歌单）走网页端 `weapi` 加密。
+
+**决定**：
+
+- **扫码登录**：新增 `capabilities/platform_login/providers/netease/netease_login_provider.dart`；`unikey` + 本地二维码内容 `https://music.163.com/login?codekey=...`，新增纯 Dart `qr` 依赖（无原生代码，体积远小于 2 MB）生成矩阵，并用现有 `archive` zlib 写极简 PNG 编码器，复用现有扫码弹窗；轮询 `800/801/802/803`，成功提取 `MUSIC_U` / `__csrf`（缺失补生成）并读取 `/api/nuser/account/get` 资料；凭据 JSON 只存保险库 `platform_login:netease`，扫码 Cookie 不走 `/login/refresh`，失效重新扫码。
+- **账号库与请求加密**：`netease_account.dart` 读取 `/api/user/playlist`（`specialType == 5` 喜欢歌单、`creator.userId` 区分自建 / 收藏）、`/api/v6/playlist/detail` 的完整 `trackIds` + `/api/v3/song/detail` 每批 100 首补详情、`/api/song/like/get` 红心集合；写接口 `/weapi/radio/like`、`/weapi/playlist/manipulate/tracks`（512 重复 id 重试一次，502 视为已存在）、`/weapi/playlist/create` 使用 `netease_crypto.dart` 的 weapi 加密（AES-128-CBC 两次 + RSA，固定向量单测）；**仅用于账号读写请求，不用于音频解密**，边界与 QQ zzc / ag-1 一致。写操作登录失效不自动重放；错误映射 301/302 登录失效、405 频繁、400/401 不可操作、502 已存在。
+- **播放策略（用户确认）**：未登录 / 账号无权益继续匿名静态参数 30 秒试听；登录后播放请求携带本人账号 Cookie，账号权益内歌曲走官方普通 `/api/song/enhance/player/url` 完整播放，无权益 / 失效 / 无地址回退一次匿名静态参数请求；不调用特殊 VIP 整曲接口，不移植签名器或音频解密。登录后推荐池每日推荐优先携带账号 Cookie，失败 / 为空回退匿名每日推荐。
+- **界面与账号库**：`NeteaseAccountLibraryController` 仅会话内存缓存，退出登录清空，不写 `music-taste.json`；音乐首页新增第五个 tab「网易云音乐」（收藏 / 歌单 / 歌单详情 / 新建歌单），仿汽水播放页收藏与加歌单同步账号（未登录先扫码，加歌单含「我喜欢的音乐」、自建歌单与新建歌单，收藏歌单只读）；普通播放器播放账号库曲目通过 `neteaseCredentialProvider` 解析；平台登录管理、推荐源面板与在线推荐设置页自动 / 增量接入网易云账号入口。
+- **测试与文档**：新增 `netease_crypto_test.dart`、`netease_login_provider_test.dart`、`netease_account_api_test.dart`、`netease_account_library_test.dart`、`widgets/netease_account_test.dart`、账号 fixtures 与 `netease_account_tab.png` golden；补充源测试的登录播放 / 每日推荐回退；更新推荐流、能力、兼容性、测试、架构、计划文档与 AGENTS；版本升 `1.0.98+99`。
+
+**后果**：网易云音乐支持扫码登录、账号收藏与歌单读写、播放页同步与登录后账号权益内完整播放；账号凭据只进保险库，账号库不落盘；weapi 仅用于账号请求，不引入音频解密或 VIP 绕过；真实账号的扫码确认、写接口与账号权益播放仍需真机联调确认。

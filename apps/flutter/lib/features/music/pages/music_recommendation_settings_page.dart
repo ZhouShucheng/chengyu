@@ -11,8 +11,8 @@ import '../../platform_login/qr_login_dialog.dart';
 import '../../settings/media_settings.dart';
 
 /// 在线推荐音源设置：内置汽水 / QQ 音乐 / 网易云音乐无需配置即可使用，
-/// 也可切换到用户配置的自定义授权音源；选中汽水音乐或 QQ 音乐时提供
-/// 可选账号登录入口，网易云音乐第一版只提供匿名推荐。
+/// 也可切换到用户配置的自定义授权音源；选中内置在线源时提供可选账号登录
+/// 入口（网易云音乐登录后支持账号权益内播放与收藏 / 歌单同步）。
 ///
 /// 自定义源的开关与地址写普通设置，Token 与汽水登录态只写入凭据保险库（不落
 /// 明文设置文件、不打印、不回显）。内置汽水源未登录也可匿名使用，也不包含
@@ -197,6 +197,11 @@ class _MusicRecommendationSettingsPageState
           ? _platformLogin.credentialFor(QqMusicFeedSource.sourceInfo.id)
           : '',
       neteaseIdentityStore: widget.neteaseIdentityStore,
+      neteaseCredential: _source == NeteaseMusicFeedSource.sourceInfo.id
+          ? _platformLogin.credentialFor(NeteaseMusicFeedSource.sourceInfo.id)
+          : '',
+      neteaseCredentialProvider: () =>
+          _platformLogin.credentialFor(NeteaseMusicFeedSource.sourceInfo.id),
     );
     try {
       final page = await source.fetchRecommendations(
@@ -312,7 +317,7 @@ class _MusicRecommendationSettingsPageState
                           : _source == QqMusicFeedSource.sourceInfo.id
                           ? '无需登录即可播放免费歌曲与试听片段；登录后可播放账号权益内完整歌曲并同步收藏与歌单。'
                           : _source == NeteaseMusicFeedSource.sourceInfo.id
-                          ? '无需登录即可使用；免费歌曲完整播放，会员歌曲仅播放试听片段。'
+                          ? '无需登录即可播放免费歌曲与试听片段；登录后可播放账号权益内完整歌曲并同步收藏与歌单。'
                           : '从你配置的授权推荐服务加载歌曲与播放地址；请填写服务地址和访问 Token。',
                       style: t.type.caption,
                     ),
@@ -349,7 +354,8 @@ class _MusicRecommendationSettingsPageState
                       ),
                     ],
                     if (_source == SodaMusicFeedSource.sourceInfo.id ||
-                        _source == QqMusicFeedSource.sourceInfo.id) ...[
+                        _source == QqMusicFeedSource.sourceInfo.id ||
+                        _source == NeteaseMusicFeedSource.sourceInfo.id) ...[
                       SizedBox(height: t.metrics.md),
                       const PixelDivider(spacing: false),
                       SizedBox(height: t.metrics.md),

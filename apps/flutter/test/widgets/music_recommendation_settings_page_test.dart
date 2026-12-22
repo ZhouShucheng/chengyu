@@ -210,7 +210,7 @@ void main() {
     expect(transport.requests, hasLength(1));
   });
 
-  testWidgets('在线推荐设置页：网易云音乐匿名源无需登录可测试连接', (tester) async {
+  testWidgets('在线推荐设置页：网易云音乐无需登录可测试连接，登录后可同步收藏与歌单', (tester) async {
     final store = MediaSettingsStore(
       sink: MemoryMediaSettingsSink(),
       vault: MemoryCredentialVault(),
@@ -243,11 +243,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.settings.musicFeedSource, 'netease');
     expect(find.text('当前使用：网易云音乐'), findsOneWidget);
-    expect(find.text('无需登录即可使用；免费歌曲完整播放，会员歌曲仅播放试听片段。'), findsOneWidget);
-    expect(find.text('网易云音乐账号（可选）'), findsNothing);
+    expect(
+      find.text('无需登录即可播放免费歌曲与试听片段；登录后可播放账号权益内完整歌曲并同步收藏与歌单。'),
+      findsOneWidget,
+    );
+    expect(find.text('网易云音乐账号（可选）'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('music-feed-netease-login')),
-      findsNothing,
+      findsOneWidget,
     );
 
     await tester.tap(find.byKey(const ValueKey('music-feed-test')));

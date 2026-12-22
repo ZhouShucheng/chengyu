@@ -19,6 +19,7 @@ import 'features/music/session/music_recent_store.dart';
 import 'features/music/session/music_session.dart';
 import 'features/music/session/music_session_store.dart';
 import 'features/music/session/music_taste_store.dart';
+import 'features/music/session/netease_account_library_controller.dart';
 import 'features/music/session/qq_account_library_controller.dart';
 import 'features/music/session/soda_account_library_controller.dart';
 import 'features/platform_login/platform_login_controller.dart';
@@ -51,6 +52,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final PlatformLoginController _platformLogin;
   late final SodaAccountLibraryController _sodaLibrary;
   late final QqAccountLibraryController _qqLibrary;
+  late final NeteaseAccountLibraryController _neteaseLibrary;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final AppRouteTracker _routeTracker = AppRouteTracker();
   bool _motionReady = false;
@@ -94,6 +96,9 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     unawaited(_platformLogin.init());
     _sodaLibrary = SodaAccountLibraryController(platformLogin: _platformLogin);
     _qqLibrary = QqAccountLibraryController(platformLogin: _platformLogin);
+    _neteaseLibrary = NeteaseAccountLibraryController(
+      platformLogin: _platformLogin,
+    );
     unawaited(_bootstrapMusic());
     _motionPresets = MotionPresetStore(files: _files);
     _theme = ThemeController(
@@ -157,6 +162,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _theme.removeListener(_syncMotionTheme);
     _sodaLibrary.dispose();
     _qqLibrary.dispose();
+    _neteaseLibrary.dispose();
     _platformLogin.dispose();
     _musicPlayerMode.dispose();
     _musicFeedSession.dispose();
@@ -187,6 +193,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
             platformLogin: _platformLogin,
             sodaLibrary: _sodaLibrary,
             qqLibrary: _qqLibrary,
+            neteaseLibrary: _neteaseLibrary,
             navigatorKey: _navigatorKey,
             routeTracker: _routeTracker,
           ),
@@ -207,6 +214,7 @@ class _App extends StatelessWidget {
     required this.platformLogin,
     required this.sodaLibrary,
     required this.qqLibrary,
+    required this.neteaseLibrary,
     required this.navigatorKey,
     required this.routeTracker,
   });
@@ -220,6 +228,7 @@ class _App extends StatelessWidget {
   final PlatformLoginController platformLogin;
   final SodaAccountLibraryController sodaLibrary;
   final QqAccountLibraryController qqLibrary;
+  final NeteaseAccountLibraryController neteaseLibrary;
   final GlobalKey<NavigatorState> navigatorKey;
   final AppRouteTracker routeTracker;
 
@@ -245,17 +254,21 @@ class _App extends StatelessWidget {
             value: systemUiOverlayStyleFor(active),
             child: QqAccountLibraryScope(
               controller: qqLibrary,
-              child: SodaAccountLibraryScope(
-                controller: sodaLibrary,
-                child: MusicPlayerModeScope(
-                  controller: musicPlayerMode,
-                  child: MusicOverlayHost(
-                    session: musicSession,
-                    navigatorKey: navigatorKey,
-                    routeTracker: routeTracker,
-                    sodaLibrary: sodaLibrary,
-                    qqLibrary: qqLibrary,
-                    child: child ?? const SizedBox.shrink(),
+              child: NeteaseAccountLibraryScope(
+                controller: neteaseLibrary,
+                child: SodaAccountLibraryScope(
+                  controller: sodaLibrary,
+                  child: MusicPlayerModeScope(
+                    controller: musicPlayerMode,
+                    child: MusicOverlayHost(
+                      session: musicSession,
+                      navigatorKey: navigatorKey,
+                      routeTracker: routeTracker,
+                      sodaLibrary: sodaLibrary,
+                      qqLibrary: qqLibrary,
+                      neteaseLibrary: neteaseLibrary,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),
@@ -273,6 +286,7 @@ class _App extends StatelessWidget {
         platformLogin: platformLogin,
         sodaLibrary: sodaLibrary,
         qqLibrary: qqLibrary,
+        neteaseLibrary: neteaseLibrary,
       ),
     );
   }

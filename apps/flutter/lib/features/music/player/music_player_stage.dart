@@ -6,10 +6,12 @@ import '../../../ui/ui.dart';
 import '../session/music_player_mode.dart';
 import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
+import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
 import '../widgets/music_cover_theme.dart';
 import '../widgets/music_playlist_dialogs.dart';
+import '../widgets/netease_account_dialogs.dart';
 import '../widgets/qq_account_dialogs.dart';
 import '../widgets/soda_account_dialogs.dart';
 import 'classic/classic_music_player.dart';
@@ -29,6 +31,7 @@ class MusicPlayerStage extends StatefulWidget {
     this.modeController,
     this.sodaLibrary,
     this.qqLibrary,
+    this.neteaseLibrary,
     this.embedded = false,
     this.active = true,
     this.bottomOverlayInset = 0,
@@ -45,6 +48,7 @@ class MusicPlayerStage extends StatefulWidget {
   final MusicPlayerModeController? modeController;
   final SodaAccountLibraryController? sodaLibrary;
   final QqAccountLibraryController? qqLibrary;
+  final NeteaseAccountLibraryController? neteaseLibrary;
 
   /// true 表示嵌在底部「音乐」tab 里；false 表示独立全屏路由。
   final bool embedded;
@@ -100,6 +104,10 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
 
   QqAccountLibraryController? _resolveQqLibrary(BuildContext context) =>
       widget.qqLibrary ?? QqAccountLibraryScope.maybeOf(context);
+
+  NeteaseAccountLibraryController? _resolveNeteaseLibrary(
+    BuildContext context,
+  ) => widget.neteaseLibrary ?? NeteaseAccountLibraryScope.maybeOf(context);
 
   bool get _overlayOpen => _panel != null || _lyricsOpen;
 
@@ -222,6 +230,12 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
         unawaited(showQqAddToPlaylistSheet(context, library, track));
         return;
       }
+    } else if (remoteSource == 'netease') {
+      final library = _resolveNeteaseLibrary(context);
+      if (library != null) {
+        unawaited(showNeteaseAddToPlaylistSheet(context, library, track));
+        return;
+      }
     }
     _showPlaceholderNotice();
   }
@@ -258,12 +272,22 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
         );
         final sodaLibrary = _resolveSodaLibrary(context);
         final qqLibrary = _resolveQqLibrary(context);
+        final neteaseLibrary = _resolveNeteaseLibrary(context);
         final track = session.currentTrack;
         if (qqLibrary != null &&
             qqLibrary.isLoggedIn &&
             track?.remote?.sourceId == 'qq') {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) unawaited(qqLibrary.ensureFavoriteStatus(track!));
+          });
+        }
+        if (neteaseLibrary != null &&
+            neteaseLibrary.isLoggedIn &&
+            track?.remote?.sourceId == 'netease') {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              unawaited(neteaseLibrary.ensureFavoriteStatus(track!));
+            }
           });
         }
         final notice = _localNotice ?? session.notice;

@@ -4,6 +4,7 @@ import '../../../ui/ui.dart';
 import '../session/music_player_mode.dart';
 import '../session/music_session.dart';
 import '../session/music_track.dart';
+import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
 import 'music_player_page.dart';
@@ -15,10 +16,12 @@ Future<void> openMusicPlayer(
   MusicPlayerModeController? modeController,
   SodaAccountLibraryController? sodaLibrary,
   QqAccountLibraryController? qqLibrary,
+  NeteaseAccountLibraryController? neteaseLibrary,
 }) {
   final mode = modeController ?? MusicPlayerModeScope.maybeOf(context);
   final library = sodaLibrary ?? SodaAccountLibraryScope.read(context);
   final qq = qqLibrary ?? QqAccountLibraryScope.read(context);
+  final netease = neteaseLibrary ?? NeteaseAccountLibraryScope.read(context);
   return Navigator.of(context).push(
     pixelRoute<void>(
       context,
@@ -27,6 +30,7 @@ Future<void> openMusicPlayer(
         modeController: mode,
         sodaLibrary: library,
         qqLibrary: qq,
+        neteaseLibrary: netease,
       ),
     ),
   );
@@ -39,12 +43,15 @@ Future<void> openMusicPlayerFromNavigator(
   MusicPlayerModeController? modeController,
   SodaAccountLibraryController? sodaLibrary,
   QqAccountLibraryController? qqLibrary,
+  NeteaseAccountLibraryController? neteaseLibrary,
 }) {
   final mode =
       modeController ?? MusicPlayerModeScope.maybeOf(navigator.context);
   final library =
       sodaLibrary ?? SodaAccountLibraryScope.read(navigator.context);
   final qq = qqLibrary ?? QqAccountLibraryScope.read(navigator.context);
+  final netease =
+      neteaseLibrary ?? NeteaseAccountLibraryScope.read(navigator.context);
   return navigator.push(
     pixelRoute<void>(
       navigator.context,
@@ -53,6 +60,7 @@ Future<void> openMusicPlayerFromNavigator(
         modeController: mode,
         sodaLibrary: library,
         qqLibrary: qq,
+        neteaseLibrary: netease,
       ),
     ),
   );
@@ -67,6 +75,7 @@ Future<void> playMusicQueue(
   int startIndex = 0,
   SodaAccountLibraryController? sodaLibrary,
   QqAccountLibraryController? qqLibrary,
+  NeteaseAccountLibraryController? neteaseLibrary,
 }) async {
   await session.playQueue(tracks, startIndex: startIndex);
   if (!context.mounted) return;
@@ -78,6 +87,7 @@ Future<void> playMusicQueue(
       modeController: mode,
       sodaLibrary: sodaLibrary,
       qqLibrary: qqLibrary,
+      neteaseLibrary: neteaseLibrary,
     );
   }
 }

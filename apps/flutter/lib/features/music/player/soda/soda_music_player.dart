@@ -9,9 +9,11 @@ import '../../session/music_lyrics.dart';
 import '../../session/music_recommendation_controller.dart';
 import '../../session/music_session.dart';
 import '../../session/music_track.dart';
+import '../../session/netease_account_library_controller.dart';
 import '../../session/qq_account_library_controller.dart';
 import '../../session/soda_account_library_controller.dart';
 import '../../widgets/music_artwork.dart';
+import '../../widgets/netease_account_dialogs.dart';
 import '../../widgets/qq_account_dialogs.dart';
 import '../../widgets/soda_account_dialogs.dart';
 import '../shared/music_player_style.dart';
@@ -884,6 +886,7 @@ class _SodaTrackPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final qqLibrary = QqAccountLibraryScope.maybeOf(context);
+    final neteaseLibrary = NeteaseAccountLibraryScope.maybeOf(context);
     final source = track.displaySource;
     final preview = track.remote?.preview == true;
     final showSourceTag = preview || !track.isRemote;
@@ -990,7 +993,10 @@ class _SodaTrackPage extends StatelessWidget {
               Expanded(
                 child: ListenableBuilder(
                   listenable:
-                      track.remote?.sourceId == 'qq' && qqLibrary != null
+                      track.remote?.sourceId == 'netease' &&
+                          neteaseLibrary != null
+                      ? neteaseLibrary
+                      : track.remote?.sourceId == 'qq' && qqLibrary != null
                       ? qqLibrary
                       : track.remote?.sourceId == 'soda' && sodaLibrary != null
                       ? sodaLibrary!
@@ -1001,15 +1007,25 @@ class _SodaTrackPage extends StatelessWidget {
                         remote != null && remote.sourceId == 'soda';
                     final isQqRemote =
                         remote != null && remote.sourceId == 'qq';
+                    final isNeteaseRemote =
+                        remote != null && remote.sourceId == 'netease';
                     final canSyncSoda = isSodaRemote && sodaLibrary != null;
                     final canSyncQq = isQqRemote && qqLibrary != null;
-                    final favorite = isQqRemote
+                    final canSyncNetease =
+                        isNeteaseRemote && neteaseLibrary != null;
+                    final favorite = isNeteaseRemote
+                        ? (neteaseLibrary?.isFavorite(track) ??
+                              remote.collected)
+                        : isQqRemote
                         ? (qqLibrary?.isFavorite(track) ?? remote.collected)
                         : isSodaRemote
                         ? (sodaLibrary?.isFavorite(track) ?? remote.collected)
                         : (!track.isRemote &&
                               session.taste.isFavorite(track.progressKey));
-                    final pending = isQqRemote
+                    final pending = isNeteaseRemote
+                        ? (neteaseLibrary?.isFavoritePending(remote.id) ??
+                              false)
+                        : isQqRemote
                         ? (qqLibrary?.isFavoritePending(remote.id) ?? false)
                         : isSodaRemote &&
                               (sodaLibrary?.isFavoritePending(remote.id) ??
@@ -1020,9 +1036,28 @@ class _SodaTrackPage extends StatelessWidget {
                           ? t.icons.favoriteFilled
                           : t.icons.favorite,
                       label: favorite ? '已喜欢' : '喜欢',
-                      placeholder: track.isRemote && !canSyncSoda && !canSyncQq,
+                      placeholder:
+                          track.isRemote &&
+                          !canSyncSoda &&
+                          !canSyncQq &&
+                          !canSyncNetease,
                       color: favorite ? palette.played : palette.muted,
                       onTap: () {
+                        if (isNeteaseRemote) {
+                          if (neteaseLibrary == null) {
+                            onShowPlaceholder();
+                            return;
+                          }
+                          if (pending) return;
+                          unawaited(
+                            toggleNeteaseAccountFavorite(
+                              context,
+                              neteaseLibrary,
+                              track,
+                            ),
+                          );
+                          return;
+                        }
                         if (isQqRemote) {
                           if (qqLibrary == null) {
                             onShowPlaceholder();

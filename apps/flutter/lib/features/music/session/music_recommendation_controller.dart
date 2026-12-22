@@ -234,6 +234,9 @@ class MusicRecommendationController extends ChangeNotifier {
       qqCredential: platformLogin?.credentialFor('qq') ?? '',
       qqCredentialProvider: () => platformLogin?.credentialFor('qq') ?? '',
       neteaseIdentityStore: neteaseIdentityStore,
+      neteaseCredential: platformLogin?.credentialFor('netease') ?? '',
+      neteaseCredentialProvider: () =>
+          platformLogin?.credentialFor('netease') ?? '',
     );
   }
 

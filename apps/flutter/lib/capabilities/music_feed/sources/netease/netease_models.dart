@@ -109,3 +109,76 @@ List<NeteaseTrack> parseNeteaseTracks(Object? raw) {
   }
   return result;
 }
+
+/// 网易云账号歌单。
+class NeteaseAccountPlaylist {
+  const NeteaseAccountPlaylist({
+    required this.id,
+    required this.title,
+    this.ownerId = '',
+    this.ownerName = '',
+    this.coverUrl,
+    this.trackCount,
+    this.isOwned = true,
+    this.isLiked = false,
+    this.description = '',
+  });
+
+  final String id;
+  final String title;
+  final String ownerId;
+  final String ownerName;
+  final String? coverUrl;
+  final int? trackCount;
+  final bool isOwned;
+  final bool isLiked;
+  final String description;
+
+  /// 「我喜欢的音乐」和自建歌单可写；收藏的歌单只读。
+  bool get isEditable => isOwned && !isLiked;
+
+  bool get isReadOnly => !isEditable;
+
+  NeteaseAccountPlaylist copyWith({
+    String? title,
+    String? coverUrl,
+    int? trackCount,
+    String? description,
+  }) => NeteaseAccountPlaylist(
+    id: id,
+    title: title ?? this.title,
+    ownerId: ownerId,
+    ownerName: ownerName,
+    coverUrl: coverUrl ?? this.coverUrl,
+    trackCount: trackCount ?? this.trackCount,
+    isOwned: isOwned,
+    isLiked: isLiked,
+    description: description ?? this.description,
+  );
+}
+
+class NeteaseAccountPlaylistPage {
+  const NeteaseAccountPlaylistPage({
+    required this.items,
+    required this.hasMore,
+    required this.nextOffset,
+  });
+
+  final List<NeteaseAccountPlaylist> items;
+  final bool hasMore;
+  final int nextOffset;
+}
+
+class NeteaseAccountTrackPage {
+  const NeteaseAccountTrackPage({
+    required this.tracks,
+    required this.hasMore,
+    required this.nextOffset,
+    this.playlist,
+  });
+
+  final List<NeteaseTrack> tracks;
+  final bool hasMore;
+  final int nextOffset;
+  final NeteaseAccountPlaylist? playlist;
+}

@@ -4,6 +4,7 @@ import '../../music_feed_http.dart';
 import '../../music_feed_source.dart';
 import '../../music_feed_types.dart';
 import '../../shared/music_feed_pool.dart';
+import 'netease_credential.dart';
 import 'netease_endpoints.dart';
 import 'netease_identity.dart';
 import 'netease_lyrics.dart';
@@ -20,6 +21,8 @@ class NeteaseMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
     MusicFeedTransport? transport,
     DateTime Function()? now,
     NeteaseIdentityStore? identityStore,
+    this.neteaseCredential = '',
+    this.credentialProvider,
     this.timeout = const Duration(seconds: 15),
   }) : _transport = transport ?? createMusicFeedTransport(),
        _ownsTransport = transport == null,
@@ -30,7 +33,7 @@ class NeteaseMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
   static const sourceInfo = MusicFeedSourceInfo(
     id: 'netease',
     name: '网易云音乐',
-    description: '每日推荐、推荐新歌与榜单；免费歌曲完整播放，会员歌曲仅播放试听片段',
+    description: '每日推荐、推荐新歌与榜单；免费歌曲与试听片段无需登录，登录后可听账号权益内完整歌曲',
     requiresConfig: false,
     supportsLyrics: true,
   );
@@ -39,8 +42,26 @@ class NeteaseMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
   final bool _ownsTransport;
   final DateTime Function() _now;
   final NeteaseIdentityStore _identityStore;
+  final String neteaseCredential;
+
+  /// 动态读取当前登录凭据；登录 / 退出后无需重建音源实例。
+  final String Function()? credentialProvider;
   final MusicFeedPool _pool;
   final Duration timeout;
+
+  NeteaseCredential? get _credential {
+    final raw = credentialProvider?.call() ?? neteaseCredential;
+    final parsed = NeteaseCredential.tryParse(raw);
+    return parsed != null && parsed.isValid ? parsed : null;
+  }
+
+  String get _credentialKey {
+    final credential = _credential;
+    if (credential == null) return '';
+    return '${credential.uid}:${credential.musicU.hashCode}';
+  }
+
+  String _lastPoolCredentialKey = '';
 
   final Map<String, MusicFeedLyrics?> _lyrics = {};
   final Map<String, Future<MusicFeedLyrics?>> _lyricRequests = {};
@@ -65,7 +86,7 @@ class NeteaseMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
   }
 
   Future<void> _ensurePool() async {
-    if (_pool.isFresh) return;
+    if (_pool.isFresh && _lastPoolCredentialKey == _credentialKey) return;
     final pending = _poolLoading;
     if (pending != null) return pending;
     final future = _loadPool();
@@ -88,13 +109,32 @@ class NeteaseMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
     final client = _getClient();
     Object? lastError;
 
+    final credential = _credential;
+    _lastPoolCredentialKey = _credentialKey;
     final daily = <NeteaseTrack>[];
-    try {
-      final data = await client.getJson('/api/v3/discovery/recommend/songs');
-      final rows = neteaseList(neteaseMap(data['data'])?['dailySongs']);
-      daily.addAll(
-        parseNeteaseTracks(rows).where((track) => track.isAnonymouslyPlayable),
+    Future<List<NeteaseTrack>> loadDaily(String? cookie) async {
+      final data = await client.getJson(
+        '/api/v3/discovery/recommend/songs',
+        cookie: cookie,
       );
+      final rows = neteaseList(neteaseMap(data['data'])?['dailySongs']);
+      return parseNeteaseTracks(rows)
+          .where((track) => track.isAnonymouslyPlayable)
+          .toList();
+    }
+
+    try {
+      final cookie = credential?.cookieHeader;
+      if (cookie != null) {
+        try {
+          daily.addAll(await loadDaily(cookie));
+        } catch (error) {
+          lastError ??= error;
+          daily.addAll(await loadDaily(null));
+        }
+      } else {
+        daily.addAll(await loadDaily(null));
+      }
     } catch (error) {
       lastError ??= error;
     }
@@ -185,10 +225,36 @@ class NeteaseMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
     if (id.isEmpty) {
       throw const MusicFeedException('BAD_RESPONSE', '歌曲标识不能为空');
     }
+    final credential = _credential;
+    if (credential != null) {
+      try {
+        final playback = await _requestPlayback(
+          id,
+          cookie: credential.playbackCookieHeader,
+        );
+        if (playback != null) return playback;
+      } on MusicFeedException catch (error) {
+        if (error.code != 'AUTH_EXPIRED' && error.code != 'UNSUPPORTED') {
+          rethrow;
+        }
+      }
+    }
+    final playback = await _requestPlayback(id);
+    if (playback == null) {
+      throw const MusicFeedException('UNSUPPORTED', '该歌曲需要会员或暂无版权，暂不支持播放');
+    }
+    return playback;
+  }
+
+  Future<MusicFeedPlayback?> _requestPlayback(
+    String id, {
+    String? cookie,
+  }) async {
     final data = await _getClient().getJson(
       '/api/song/enhance/player/url',
       query: {'id': id, 'ids': '[$id]', 'br': '128000'},
       playback: true,
+      cookie: cookie,
     );
     final rows = neteaseList(data['data']);
     final item = rows == null || rows.isEmpty ? null : neteaseMap(rows.first);
@@ -196,9 +262,7 @@ class NeteaseMusicFeedSource implements MusicFeedSource, MusicFeedLyricsSource {
       throw const MusicFeedException('BAD_RESPONSE', '网易云音乐返回数据格式不正确');
     }
     final rawUrl = neteaseString(item['url']);
-    if (rawUrl == null) {
-      throw const MusicFeedException('UNSUPPORTED', '该歌曲需要会员或暂无版权，暂不支持播放');
-    }
+    if (rawUrl == null) return null;
     final streamUrl = neteaseNormalizeMediaUrl(rawUrl);
     if (!isValidNeteaseMediaUrl(streamUrl)) {
       throw const MusicFeedException('BAD_RESPONSE', '播放地址不合法');

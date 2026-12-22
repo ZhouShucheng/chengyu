@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
+import 'package:chengyu_app/capabilities/music_feed/sources/netease/netease_credential.dart';
 
 import '../../support/fake_music_feed.dart';
 
@@ -313,5 +315,148 @@ void main() {
       ),
     );
     await failing.close();
+  });
+
+  test('网易云音乐登录播放：携带账号 Cookie 完整播放，无地址回退匿名试听', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/api/song/enhance/player/url')) {
+        final cookie = request.headers['Cookie'] ?? '';
+        final id = uri.queryParameters['id'];
+        if (cookie.contains('MUSIC_U=user-token')) {
+          if (id == '1003') return _fixtureResponse('play_url_empty.json');
+          return _fixtureResponse('play_url.json');
+        }
+        return _fixtureResponse('play_url_trial.json');
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final credential = const NeteaseCredential(
+      musicU: 'user-token',
+      csrf: 'csrf-token',
+      uid: '42',
+    ).toJsonString();
+    final source = NeteaseMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryNeteaseIdentityStore(),
+      credentialProvider: () => credential,
+    );
+
+    final free = await source.resolvePlayback('1001');
+    expect(free.streamUrl, 'https://m701.music.126.net/test.mp3?x=1');
+    expect(free.preview, isFalse);
+    final firstRequest = transport.requests.last;
+    expect(
+      firstRequest.headers['Cookie'],
+      'MUSIC_U=user-token; __csrf=csrf-token; os=pc; appver=8.9.70',
+    );
+
+    final trial = await source.resolvePlayback('1003');
+    expect(trial.streamUrl, 'https://m801.music.126.net/trial.mp3');
+    expect(trial.preview, isTrue);
+    final playbackRequests = transport.requests
+        .where((request) => request.url.contains('player/url'))
+        .toList();
+    expect(playbackRequests, hasLength(3));
+    expect(
+      playbackRequests[1].headers['Cookie'],
+      contains('MUSIC_U=user-token'),
+    );
+    expect(playbackRequests[2].headers['Cookie'], isNot(contains('MUSIC_U')));
+    await source.close();
+  });
+
+  test('网易云音乐登录推荐池：每日推荐携带账号 Cookie，失败回退匿名每日推荐', () async {
+    var failLoggedInDaily = false;
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/api/v3/discovery/recommend/songs')) {
+        final cookie = request.headers['Cookie'] ?? '';
+        if (cookie.contains('MUSIC_U=user-token')) {
+          if (failLoggedInDaily) {
+            return const MusicFeedHttpResponse(status: 500, body: '{}');
+          }
+          return MusicFeedHttpResponse(
+            status: 200,
+            body: jsonEncode({
+              'code': 200,
+              'data': {
+                'dailySongs': [
+                  {
+                    'id': 4001,
+                    'name': '账号每日推荐',
+                    'ar': [
+                      {'name': '账号歌手'},
+                    ],
+                    'al': {
+                      'name': '账号专辑',
+                      'picUrl': 'http://p1.music.126.net/account.jpg',
+                    },
+                    'dt': 200000,
+                    'fee': 8,
+                  },
+                ],
+              },
+            }),
+          );
+        }
+        return _fixtureResponse('daily_songs.json');
+      }
+      return _handler(request);
+    });
+    final credential = const NeteaseCredential(
+      musicU: 'user-token',
+      csrf: 'csrf-token',
+      uid: '42',
+    ).toJsonString();
+    final source = NeteaseMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryNeteaseIdentityStore(),
+      credentialProvider: () => credential,
+    );
+    final page = await source.fetchRecommendations(
+      const MusicFeedQuery(limit: 9),
+    );
+    expect(page.items.first.id, '4001');
+    final dailyRequest = transport.requests.firstWhere(
+      (request) => request.url.contains('/api/v3/discovery/recommend/songs'),
+    );
+    expect(dailyRequest.headers['Cookie'], contains('MUSIC_U=user-token'));
+    await source.close();
+
+    failLoggedInDaily = true;
+    final fallbackTransport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path.endsWith('/api/v3/discovery/recommend/songs')) {
+        final cookie = request.headers['Cookie'] ?? '';
+        if (cookie.contains('MUSIC_U=user-token')) {
+          return const MusicFeedHttpResponse(status: 500, body: '{}');
+        }
+        return _fixtureResponse('daily_songs.json');
+      }
+      return _handler(request);
+    });
+    final fallbackSource = NeteaseMusicFeedSource(
+      transport: fallbackTransport,
+      identityStore: MemoryNeteaseIdentityStore(),
+      credentialProvider: () => credential,
+    );
+    final fallbackPage = await fallbackSource.fetchRecommendations(
+      const MusicFeedQuery(limit: 9),
+    );
+    expect(fallbackPage.items.first.id, '1001');
+    final dailyRequests = fallbackTransport.requests
+        .where(
+          (request) =>
+              request.url.contains('/api/v3/discovery/recommend/songs'),
+        )
+        .toList();
+    expect(dailyRequests, hasLength(2));
+    expect(
+      dailyRequests.first.headers['Cookie'],
+      contains('MUSIC_U=user-token'),
+    );
+    expect(dailyRequests.last.headers.containsKey('Cookie'), isFalse);
+    await fallbackSource.close();
   });
 }

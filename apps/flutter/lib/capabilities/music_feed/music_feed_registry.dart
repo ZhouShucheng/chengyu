@@ -45,6 +45,8 @@ class MusicFeedRegistry {
     String qqCredential = '',
     String Function()? qqCredentialProvider,
     NeteaseIdentityStore? neteaseIdentityStore,
+    String neteaseCredential = '',
+    String Function()? neteaseCredentialProvider,
   }) {
     switch (id) {
       case 'custom':
@@ -70,6 +72,8 @@ class MusicFeedRegistry {
         return NeteaseMusicFeedSource(
           transport: transport,
           identityStore: neteaseIdentityStore,
+          neteaseCredential: neteaseCredential,
+          credentialProvider: neteaseCredentialProvider,
         );
       default:
         throw UnsupportedError('推荐源 $id 不支持在线加载');

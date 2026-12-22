@@ -32,16 +32,19 @@ import 'package:chengyu_app/features/media/task.dart';
 import 'package:chengyu_app/features/media/tasks_page.dart';
 import 'package:chengyu_app/capabilities/music_library/music_library.dart';
 import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
+import 'package:chengyu_app/capabilities/music_feed/sources/netease/netease_credential.dart';
 import 'package:chengyu_app/capabilities/music_feed/sources/qq/qq_credential.dart';
 import 'package:chengyu_app/features/music/pages/downloaded_music_page.dart';
 import 'package:chengyu_app/features/music/pages/local_music_page.dart';
 import 'package:chengyu_app/features/music/widgets/mini_music_player.dart';
+import 'package:chengyu_app/features/music/widgets/netease_account_tab.dart';
 import 'package:chengyu_app/features/music/widgets/qq_account_tab.dart';
 import 'package:chengyu_app/features/music/widgets/music_artwork_loader.dart';
 import 'package:chengyu_app/features/music/pages/music_home_page.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
 import 'package:chengyu_app/features/music/pages/music_recommendation_settings_page.dart';
+import 'package:chengyu_app/capabilities/platform_login/providers/netease/netease_login_provider.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/qq/qq_login_provider.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/soda/soda_login_provider.dart';
 import 'package:chengyu_app/capabilities/platform_login/platform_login_types.dart';
@@ -57,6 +60,7 @@ import 'package:chengyu_app/features/music/session/music_recommendation_controll
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
+import 'package:chengyu_app/features/music/session/netease_account_library_controller.dart';
 import 'package:chengyu_app/features/music/session/qq_account_library_controller.dart';
 import 'package:chengyu_app/features/settings/media_settings.dart';
 
@@ -1006,7 +1010,11 @@ void main() {
     final vault = MemoryCredentialVault();
     final controller = PlatformLoginController(
       vault: vault,
-      providers: [SodaLoginProvider(), QqLoginProvider()],
+      providers: [
+        SodaLoginProvider(),
+        QqLoginProvider(),
+        NeteaseLoginProvider(),
+      ],
     );
     await controller.init();
     addTearDown(controller.dispose);
@@ -1537,6 +1545,66 @@ void main() {
     await expectLater(
       find.byType(PixelPage),
       matchesGoldenFile('goldens/qq_account_tab.png'),
+    );
+  });
+
+  testWidgets('网易云音乐账号 tab', (tester) async {
+    final fixture = await musicHomeFixture();
+    String fixtureText(String name) =>
+        File('test/fixtures/music_feed/netease/$name').readAsStringSync();
+    MusicFeedHttpResponse fixtureResponse(String name) =>
+        MusicFeedHttpResponse(status: 200, body: fixtureText(name));
+    final transport = FakeMusicFeedTransport((request) {
+      final uri = Uri.parse(request.url);
+      if (uri.path == '/api/user/playlist') {
+        return fixtureResponse('account_playlists.json');
+      }
+      if (uri.path == '/api/v6/playlist/detail') {
+        return fixtureResponse('account_liked_detail.json');
+      }
+      if (uri.path == '/api/v3/song/detail') {
+        return fixtureResponse('account_songs.json');
+      }
+      if (uri.path == '/api/song/like/get') {
+        return fixtureResponse('account_liked_ids.json');
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final login = PlatformLoginController(
+      vault: MemoryCredentialVault(),
+      providers: [NeteaseLoginProvider(transport: transport)],
+    );
+    await login.init();
+    addTearDown(login.dispose);
+    await login.completeLogin(
+      'netease',
+      PlatformLoginResult(
+        credential: const NeteaseCredential(
+          musicU: 'music-u',
+          csrf: 'csrf-token',
+          uid: '42',
+          nickname: '网易云测试用户',
+        ).toJsonString(),
+        profile: const PlatformAccountProfile(id: '42', nickname: '网易云测试用户'),
+      ),
+    );
+    final library = NeteaseAccountLibraryController(
+      platformLogin: login,
+      transport: transport,
+    );
+    addTearDown(library.dispose);
+    await library.ensureLoaded();
+    await library.ensureFavoritesLoaded();
+    await renderPage(
+      tester,
+      PixelPage(
+        child: NeteaseAccountTab(library: library, session: fixture.session),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(PixelPage),
+      matchesGoldenFile('goldens/netease_account_tab.png'),
     );
   });
 

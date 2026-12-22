@@ -1,0 +1,15 @@
+{
+  "code": 200,
+  "playlist": {
+    "id": 9001,
+    "name": "我喜欢的音乐",
+    "coverImgUrl": "http://p1.music.126.net/liked.jpg",
+    "trackCount": 2,
+    "specialType": 5,
+    "subscribed": false,
+    "creator": { "userId": 42, "nickname": "测试用户" },
+    "description": "",
+    "trackIds": [{ "id": 1001 }, { "id": 1002 }],
+    "tracks": []
+  }
+}

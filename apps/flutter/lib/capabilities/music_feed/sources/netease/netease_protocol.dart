@@ -17,12 +17,18 @@ class NeteaseClient {
     String path, {
     Map<String, String>? query,
     bool playback = false,
+    String? cookie,
   }) async {
+    final headers = neteaseHeaders(playback: playback);
+    final trimmedCookie = cookie?.trim() ?? '';
+    if (trimmedCookie.isNotEmpty) {
+      headers['Cookie'] = trimmedCookie;
+    }
     final response = await transport.send(
       MusicFeedHttpRequest(
         method: 'GET',
         url: neteaseUrl(path, query),
-        headers: neteaseHeaders(playback: playback),
+        headers: headers,
         timeout: timeout,
       ),
     );
@@ -30,6 +36,9 @@ class NeteaseClient {
     final root = _decodeJson(response.body);
     final code = neteaseInt(root['code']);
     if (code != null && code != 200) {
+      if (code == 301 || code == 302) {
+        throw const MusicFeedException('AUTH_EXPIRED', '登录状态已失效，请重新扫码');
+      }
       throw const MusicFeedException('UPSTREAM', '网易云音乐暂时不可用，请稍后重试');
     }
     return root;

@@ -1,6 +1,6 @@
 # 推荐音源
 
-仿汽水音乐「音乐」tab 的推荐流默认使用**本地**（本地音乐库 + 已下载音频合并去重），首次安装默认本地；顶部居中「推荐源」按钮可切换为内置 **汽水公开推荐**、**QQ 音乐**、**网易云音乐**（均无需部署服务器或配置）或 **自定义授权音源**（可选），切换后持久化并在下次打开软件时自动使用上次来源。汽水音乐默认匿名读取官方推荐流，可选扫码登录（车机 OAuth 凭据只存本机保险库）；播放解析仍走公开匿名接口，客户端不包含账号 Cookie、官方客户端签名器、VIP 整曲接口或音频解密逻辑。QQ 音乐匿名读取公开推荐池与歌词，并匿名播放免费歌曲完整流；会员 / 无权限歌曲匿名回退公开 60 秒试听片段并标记「试听」，账号库与账号权益内完整歌曲需要可选 QQ 扫码登录；账号写接口使用纯 Dart 的 QQ 网页请求签名与 ag-1 请求加密，不涉及音频解密。网易云音乐目前提供匿名推荐源：每日推荐、推荐新歌与轮换榜单混合，免费歌曲完整播放，会员歌曲播放公开 30 秒试听片段并标记「试听」，公开 LRC 歌词；不需要登录，不包含账号库或账号 Cookie。
+仿汽水音乐「音乐」tab 的推荐流默认使用**本地**（本地音乐库 + 已下载音频合并去重），首次安装默认本地；顶部居中「推荐源」按钮可切换为内置 **汽水公开推荐**、**QQ 音乐**、**网易云音乐**（均无需部署服务器或配置）或 **自定义授权音源**（可选），切换后持久化并在下次打开软件时自动使用上次来源。汽水音乐默认匿名读取官方推荐流，可选扫码登录（车机 OAuth 凭据只存本机保险库）；播放解析仍走公开匿名接口，客户端不包含账号 Cookie、官方客户端签名器、VIP 整曲接口或音频解密逻辑。QQ 音乐匿名读取公开推荐池与歌词，并匿名播放免费歌曲完整流；会员 / 无权限歌曲匿名回退公开 60 秒试听片段并标记「试听」，账号库与账号权益内完整歌曲需要可选 QQ 扫码登录；账号写接口使用纯 Dart 的 QQ 网页请求签名与 ag-1 请求加密，不涉及音频解密。网易云音乐匿名推荐无需登录：每日推荐、推荐新歌与轮换榜单混合，免费歌曲完整播放，会员歌曲播放公开 30 秒试听片段并标记「试听」，公开 LRC 歌词；可选扫码登录（凭据只存本机保险库 `platform_login:netease`），登录后推荐每日接口优先使用账号 Cookie（失败回退匿名），播放请求可携带账号 Cookie 完整播放账号权益内歌曲（无权益回退匿名试听），并支持音乐首页第五个 tab「网易云音乐」的收藏 / 歌单、播放页收藏与加歌单同步；账号读写请求使用纯 Dart 的 weapi（AES-128-CBC + RSA）请求加密，仅用于账号请求，不用于音频解密。
 
 - 本地推荐源实现：`lib/capabilities/music_feed/sources/local/`
 - 内置汽水源实现：`lib/capabilities/music_feed/sources/soda/`
@@ -50,12 +50,16 @@ lib/capabilities/music_feed/
       qq_crypto.dart              # zzc 请求签名 + ag-1 AES-128-GCM
       qq_login_provider.dart      # 位于 capabilities/platform_login/providers/qq/
     netease/
-      netease_source.dart         # 匿名推荐池 / 公开播放与试听 / LRC 歌词
+      netease_source.dart         # 推荐池 / 播放与试听（登录态账号权益优先）/ LRC 歌词
       netease_endpoints.dart      # 接口地址、静态请求头、榜单与 CDN 白名单
-      netease_models.dart         # 每日推荐 / 新歌 / 榜单曲目解析
+      netease_models.dart         # 每日推荐 / 新歌 / 榜单曲目与账号歌单模型
       netease_protocol.dart       # GET JSON 与错误映射
       netease_lyrics.dart         # LRC 歌词解析
       netease_identity.dart       # 匿名轮换计数
+      netease_credential.dart     # 登录凭据（MUSIC_U / __csrf / uid）
+      netease_crypto.dart         # weapi 请求加密（仅账号请求）
+      netease_qr.dart             # 本地二维码 PNG 生成
+      netease_account.dart        # 账号歌单 / 收藏读取与写接口
 ```
 
 新增平台时：
@@ -113,17 +117,17 @@ lib/capabilities/music_feed/
 
 扫码登录与平台账号管理是公共能力，不绑定推荐源或音乐播放器：
 
-- 能力层：`lib/capabilities/platform_login/` 定义通用的 `PlatformLoginProvider`（二维码创建 / 状态轮询 / 资料读取 / 凭据格式校验）、`PlatformQrLogin` / `PlatformQrStatus` / `PlatformAccountProfile`、二维码图片 data URL 解码与 `PlatformLoginRegistry`；具体平台实现在 `providers/<id>/`，当前已接入 `providers/soda/`（汽水音乐 / 抖音开放平台车机 OAuth，含纯 Dart P-256 ECDSA / PKCS#10 CSR / ticket-guard 签名工具 `soda_car_crypto.dart`）与 `providers/qq/`（QQ 音乐 / QQ 扫码 + OAuth code 换音乐登录态，不新增依赖）；后续网易云照此新增。
+- 能力层：`lib/capabilities/platform_login/` 定义通用的 `PlatformLoginProvider`（二维码创建 / 状态轮询 / 资料读取 / 凭据格式校验）、`PlatformQrLogin` / `PlatformQrStatus` / `PlatformAccountProfile`、二维码图片 data URL 解码与 `PlatformLoginRegistry`；具体平台实现在 `providers/<id>/`，当前已接入 `providers/soda/`（汽水音乐 / 抖音开放平台车机 OAuth，含纯 Dart P-256 ECDSA / PKCS#10 CSR / ticket-guard 签名工具 `soda_car_crypto.dart`）、`providers/qq/`（QQ 音乐 / QQ 扫码 + OAuth code 换音乐登录态）与 `providers/netease/`（网易云音乐 / unikey 扫码 + 本地二维码 PNG + 账号资料，不新增原生依赖）。
 - 通用界面与控制器：`lib/features/platform_login/` 提供 `PlatformLoginController`、通用扫码弹窗（`qr_login_dialog.dart`）、设置页「平台登录管理」子页（`platform_login_page.dart`）与解析平台 Cookie 卡片（`platform_cookie_panel.dart`）。平台登录提供方带 `PlatformLoginCategory`（`parse` / `music`），登录管理页按它分 Tab 展示。
-- 设置入口：设置 tab「平台登录管理」顶部提供「全部 / 解析 / 音乐」三个 Tab（默认「全部」）；「全部」显示全部登录账号与解析平台 Cookie，「解析」显示抖音 / 快手 / B 站平台 Cookie（以及后续解析类登录），「音乐」显示汽水音乐与 QQ 音乐登录卡（以及后续音乐类登录）。账号卡显示昵称 / 账号 ID / 会员标记，可扫码登录、刷新资料、确认退出，已登录时「刷新资料」与「退出登录」固定同一行；Cookie 卡以密文输入保存 / 清除，已保存的值不回显，仍使用原保险库键与 `MediaSettingsStore` 读写，同步与备份不受影响。设置→解析页只保留默认画质、文件名模板与第三方解析兜底。
-- 源相关第二入口：仿汽水「推荐源」面板在汽水音乐 / QQ 音乐选项下方分别显示「汽水音乐账号」「QQ 音乐账号」状态行（未登录点击登录 / 已登录点击管理）；推荐源选项与登录账号名保持一致，账号行以「…账号」区分；「在线推荐」设置页选中汽水音乐或 QQ 音乐时显示对应账号（可选）区块（扫码登录 / 账号管理 / 退出登录）。仿汽水「更多」面板的 5 个圆形按钮保持不变；界面名称统一为「汽水音乐」，账号数据全平台通用同步，仅接口调用来自车机开放平台。
+- 设置入口：设置 tab「平台登录管理」顶部提供「全部 / 解析 / 音乐」三个 Tab（默认「全部」）；「全部」显示全部登录账号与解析平台 Cookie，「解析」显示抖音 / 快手 / B 站平台 Cookie（以及后续解析类登录），「音乐」显示汽水音乐、QQ 音乐与网易云音乐登录卡（以及后续音乐类登录）。账号卡显示昵称 / 账号 ID / 会员标记，可扫码登录、刷新资料、确认退出，已登录时「刷新资料」与「退出登录」固定同一行；Cookie 卡以密文输入保存 / 清除，已保存的值不回显，仍使用原保险库键与 `MediaSettingsStore` 读写，同步与备份不受影响。设置→解析页只保留默认画质、文件名模板与第三方解析兜底。
+- 源相关第二入口：仿汽水「推荐源」面板在汽水音乐 / QQ 音乐 / 网易云音乐选项下方分别显示「汽水音乐账号」「QQ 音乐账号」「网易云音乐账号」状态行（未登录点击登录 / 已登录点击管理）；推荐源选项与登录账号名保持一致，账号行以「…账号」区分；「在线推荐」设置页选中内置在线源时显示对应账号（可选）区块（扫码登录 / 账号管理 / 退出登录）。仿汽水「更多」面板的 5 个圆形按钮保持不变；界面名称统一为「汽水音乐」，账号数据全平台通用同步，仅接口调用来自车机开放平台。
 - 扫码与换票：`GET https://open.douyin.com/oauth/get_qrcode/`（`aid=1128` 与车机 `client_key` / `signature` / `app_identity` 等固定参数）返回 `data.token` 与 `data.qrcode` PNG，二维码内容为 `aweme://authorizedy?...` 深链，抖音 App 可直接扫码确认；`GET /oauth/check_qrcode/` 每 2 秒查询状态（`new` / `scanned` / `confirmed` / `expired` / `refused`），确认后带 `code` 调 `GET https://open.qishui.com/api/luna/v1/platform/access/code/get/` 取 `access_code` / `open_id`；用本机新生成的 P-256 密钥与 PKCS#10 CSR 调 `POST https://open-client.douyin.com/passport/open/get_access_ticket/` 换取 `bd-ticket-guard-server-data`（ticket / ts_sign / client_cert）；再以 ticket-guard 签名头调用 `POST https://open.douyin.com/api/luna/v1/platform/me/info/` 读取账号资料。**2 秒是查询扫码状态，不会刷新二维码**；二维码有效期约 5 分钟，可截图后切到抖音 App 扫码；切后台暂停轮询、回前台立即查询一次；过期显示「二维码已过期」与手动「刷新二维码」按钮，不自动刷新；关闭弹窗停止轮询并清理临时二维码状态。
 - 安全存储与续期：车机登录凭据（`ticket` / 本机 P-256 私钥 `guardKey` / `guardCert` / `guardTsSign` / `accessCode` / `openId` / `userId` / `deviceId` / `expiresAt`）与最近账号资料以 JSON 存入 `CredentialVault` 的 `platform_login:soda`，不写 `media-settings.json`，并从平台解析 Cookie 映射中排除；不打印、不回显、不拼进 URL；临近过期（小于 1 小时）刷新资料时用 `access/code/refresh/` + 旧 `guardCert` 换票；登录失效或旧版不兼容凭据在初始化 / 刷新时清理并恢复未登录。保险库不支持的平台禁用登录并提示「当前平台不支持安全保存登录状态」。
-- 登录态使用：`PlatformLoginController` 同时注入设置页、推荐源面板、在线推荐设置页、`MusicRecommendationController` 与 `SodaAccountLibraryController`；汽水推荐源通过 `sodaCredential` 只在车机 `feed/song-tab` 请求的 `common_params.user_id` 中附带账号标识；车机官方账号库（音乐首页「汽水音乐」tab 与播放页收藏 / 歌单同步）使用同一登录凭据与 `common_params.user_id`，凭据共享模型在 `soda_car_credential.dart`，`refreshProfile(..., forceRefresh: true)` 可强制换票重试一次。播放地址解析始终走匿名公开 H5 SEO / Web `track_v2`，不带 Cookie / 登录凭据、不调用 App 整曲接口、不移植解密。退出登录移除保险库键、清空账号库内存缓存并恢复匿名推荐；登录后进入推荐流或点「换一批」时使用新登录态。
+- 登录态使用：`PlatformLoginController` 同时注入设置页、推荐源面板、在线推荐设置页、`MusicRecommendationController` 与各平台账号库控制器；汽水推荐源通过 `sodaCredential` 只在车机 `feed/song-tab` 请求的 `common_params.user_id` 中附带账号标识；车机官方账号库（音乐首页「汽水音乐」tab 与播放页收藏 / 歌单同步）使用同一登录凭据与 `common_params.user_id`，凭据共享模型在 `soda_car_credential.dart`，`refreshProfile(..., forceRefresh: true)` 可强制换票重试一次。播放地址解析始终走匿名公开 H5 SEO / Web `track_v2`，不带 Cookie / 登录凭据、不调用 App 整曲接口、不移植解密。网易云音乐通过 `neteaseCredential` / `neteaseCredentialProvider` 将登录凭据注入推荐源，账号库与播放解析共用 `platform_login:netease`；QQ 音乐通过 `qqCredential` / `qqCredentialProvider` 注入。退出登录移除保险库键、清空账号库内存缓存并恢复匿名推荐；登录后进入推荐流或点「换一批」时使用新登录态。
 
 ## 汽水音乐官方账号库（可选）
 
-扫码登录后，音乐首页在现有「我的 / 收藏」右侧新增第三个 tab「汽水音乐」，专门展示与管理官方账号的收藏和歌单；不改动现有「我的 / 收藏」内容。界面统一显示「汽水音乐」，不再区分车机版（账号数据全平台通用同步，仅登录与账号接口调用来自车机开放平台）。未登录时显示登录空态与「登录汽水音乐」按钮（打开通用扫码弹窗）；登录后顶部为「收藏 / 歌单」二级切换（`PixelSegmented`）与刷新按钮；车机协议没有新建歌单接口，汽水 tab 不显示 `+`（其他 tab 仍新建本地歌单），官方新建歌单需在汽水音乐 App 创建后刷新。
+扫码登录后，音乐首页在现有「我的 / 收藏」右侧新增「汽水音乐」tab（后续「QQ 音乐」「网易云音乐」为第四 / 第五个 tab），专门展示与管理官方账号的收藏和歌单；不改动现有「我的 / 收藏」内容。界面统一显示「汽水音乐」，不再区分车机版（账号数据全平台通用同步，仅登录与账号接口调用来自车机开放平台）。未登录时显示登录空态与「登录汽水音乐」按钮（打开通用扫码弹窗）；登录后顶部为「收藏 / 歌单」二级切换（`PixelSegmented`）与刷新按钮；车机协议没有新建歌单接口，汽水 tab 不显示 `+`（其他 tab 仍新建本地歌单），官方新建歌单需在汽水音乐 App 创建后刷新。
 
 - 能力层 `capabilities/music_feed/sources/soda/soda_car_account.dart`：`SodaCarAccountApi` 使用与登录相同的 ticket-guard 签名头与 `common_params.user_id` 请求 `https://open.douyin.com/api/luna/v1/platform/` 下的车机开放平台账号接口：`me/playlist/`（我的歌单，含系统「我喜欢的音乐」`base_info.type == 1`、用户自建歌单 `type` 为 `2 / 3 / 11` 与只读系统歌单，如 `type == 4` 的「抖音收藏的音乐」；未知类型按只读处理）、`me/collection/mixed/`（收藏的歌单，只读）、`playlist/detail/`（歌单曲目分页使用公开 `client_token` 读取，先请求 `open.qishui.com/api/luna/v1/platform/client/token/get/` 并在实例内缓存，携带车机公共参数与 `common_params.user_id`；喜欢歌单 `type: 1` 且首屏 `cursor` 为空字符串、普通歌单首屏 `cursor` 为 `'0'`，始终发送 `owner_id`；令牌过期错误码 `28001008` 等刷新一次并重试一次，仍失败映射为「汽水音乐暂时不可用」，不会误报登录失效或触发重新扫码）、`media/collect/` 与 `media/cancel/collect/`（收藏 / 取消收藏单曲）、`playlist/append/` 与 `playlist/delete/`（只用于 `base_info.type` 为 `2 / 3 / 11` 的用户自建歌单）；写操作允许平台成功时不返回 `data`。车机协议没有新建歌单端点，不调用 `playlist/create/`。账号 ticket-guard 接口登录失效错误码 `28001003 / 28001007 / 28001008 / 10007 / 28003048` 映射 `AUTH_EXPIRED`，`28035006` 映射 `UNSUPPORTED`；读取遇到 `AUTH_EXPIRED` 时强制刷新资料换票并重试一次，写操作（收藏 / 加歌单 / 移出歌单）不自动换票重放；公开 `client_token` 接口的鉴权失败只刷新客户端令牌，不会让账号退出或提示重新扫码。
 - 曲目解析：`parseSodaCarTrack` 兼容推荐流 `entity.media.track_entity`、歌单详情 `media_entities` 与 App `track_wrapper.track` 结构，解析 `base_info` / `related_info` / `display_info` 与封面，并读取 `media_state.is_collected` 作为初始收藏状态（`SodaTrack.collected` → `MusicFeedItem.collected` → `RemoteMusicInfo.collected`）。
@@ -146,16 +150,19 @@ lib/capabilities/music_feed/
 - 账号库控制器与界面：`features/music/session/qq_account_library_controller.dart` 只在会话内存缓存，不写 `music-taste.json`，登录变化自动加载 / 退出清空，支持刷新去重、加载更多、手动重试、收藏乐观回滚与歌单数量校正；音乐首页在「我的 / 收藏 / 汽水音乐」后新增第四个 tab「QQ 音乐」（横向滚动，未登录登录空态；登录后收藏 / 歌单二级切换、刷新；收藏列表播放 / 下一首 / 取消收藏 / 加载更多 / 重试；歌单列表含「我喜欢的音乐」「我创建的歌单」「收藏的歌单」；歌单详情支持播放 / 自建歌单移除 / 喜欢歌单取消收藏）；仿汽水播放页收藏与更多面板加歌单对 QQ 曲目同步账号（未登录先扫码登录，加歌单只列「我喜欢的音乐」与自建歌单）；普通播放器播放 QQ 账号库曲目时用当前登录凭据解析播放地址（无权益回退公开试听），不写本地历史 / 会话快照；
 - 边界：QQ 登录凭据仅用于登录后的播放地址、账号库与用户主动触发的账号写请求；匿名播放只请求公开 vkey / 公开试听片段且不携带 Cookie；`qq_crypto.dart` 的 zzc / ag-1 仅用于账号写请求，不用于音频解密；不调用 VIP 整曲、加密音频或第三方代理解析；Web 端按现有保险库能力禁用登录 / 账号库 / QQ 播放，匿名推荐与歌词仍可用。
 
-## 内置网易云音乐匿名推荐
+## 内置网易云音乐推荐与账号库
 
-来源 id 为 `netease`，显示「网易云音乐」，不需要服务地址、Token 或登录。推荐池匿名读取每日推荐、推荐新歌与轮换榜单，过滤无法匿名播放的付费专辑；播放地址走公开匿名接口：免费歌曲完整播放，会员歌曲返回公开 30 秒试听片段并标记「试听」，公开 LRC 歌词；第一版不含网易云登录、账号库或收藏同步。
+来源 id 为 `netease`，显示「网易云音乐」，不需要服务地址或 Token。匿名可读取每日推荐、推荐新歌与轮换榜单，过滤无法匿名播放的付费专辑；播放地址走公开接口：未登录或账号无权益时免费歌曲完整播放、会员歌曲返回公开 30 秒试听片段并标记「试听」，公开 LRC 歌词。可选扫码登录：登录后播放请求携带本人账号 Cookie，账号权益内歌曲走官方普通播放接口完整播放，无权益 / 失效 / 无地址回退匿名静态参数试听；并同步账号收藏与歌单。不调用特殊 VIP 整曲接口，不做 DRM / 音频解密。
 
-- 推荐池：每日推荐 `GET https://music.163.com/api/v3/discovery/recommend/songs`（`data.dailySongs`，匿名公开结果，非账号个性化）；推荐新歌 `GET https://music.163.com/api/personalized/newsong?limit=100`（`result[].song`）；榜单 `GET https://music.163.com/api/v6/playlist/detail?id=<榜单ID>&n=100`（`playlist.tracks`，按轮换计数在飙升榜 `19723756` / 新歌榜 `3779629` / 原创榜 `2884035` / 热歌榜 `3778678` 之间切换）。三类歌曲按 2 份每日推荐 : 1 份新歌 : 1 份榜单去重混合；过滤 `fee == 4` 等无公开地址的付费专辑，保留免费（`fee=0/8`）与可试听的会员歌曲（`fee=1`）；
-- 匿名身份与轮换：`<support>/netease-anonymous.json` 只保存轮换计数，每次重新加载推荐池递增计数，用于切换榜单并按 `rotation × 9` 旋转推荐池起点，实现「换一批」；候选池复用 `MusicFeedPool` 的 10 分钟缓存、游标分页、排除 id；单个子接口失败时使用剩余来源，全部失败提示「网易云音乐暂时不可用，请稍后重试」；
-- 播放地址：`GET https://music.163.com/api/song/enhance/player/url?id=<id>&ids=[<id>]&br=128000`；请求只带桌面 UA、`Referer: https://music.163.com/` 与静态客户端参数 `Cookie: os=pc; appver=8.9.70`（非账号 Cookie，不含登录态），不保存 / 发送账号 Cookie、签名或解密参数；免费歌曲返回完整 128k MP3，会员歌曲返回公开 30 秒试听片段并带 `freeTrialInfo`，解析为 `preview: true`（同时兼容 `fee == 1` 且时长不超过 61 秒的试听响应）；无地址或 `code == -110` 时提示「该歌曲需要会员或暂无版权，暂不支持播放」；媒体地址统一 `http` 升级为 `https` 并校验 `.music.126.net` 域名白名单，按响应 `expi` 设置 `expiresAt` 过期前自动刷新；
+- 推荐池：每日推荐 `GET https://music.163.com/api/v3/discovery/recommend/songs`（`data.dailySongs`；登录后携带账号 Cookie 获取个性化每日推荐，失败或为空回退匿名请求）；推荐新歌 `GET https://music.163.com/api/personalized/newsong?limit=100`（`result[].song`）；榜单 `GET https://music.163.com/api/v6/playlist/detail?id=<榜单ID>&n=100`（`playlist.tracks`，按轮换计数在飙升榜 `19723756` / 新歌榜 `3779629` / 原创榜 `2884035` / 热歌榜 `3778678` 之间切换）。三类歌曲按 2 份每日推荐 : 1 份新歌 : 1 份榜单去重混合；过滤 `fee == 4` 等无公开地址的付费专辑，保留免费（`fee=0/8`）与可试听的会员歌曲（`fee=1`）；
+- 匿名身份与轮换：`<support>/netease-anonymous.json` 只保存轮换计数，每次重新加载推荐池递增计数，用于切换榜单并按 `rotation × 9` 旋转推荐池起点，实现「换一批」；候选池复用 `MusicFeedPool` 的 10 分钟缓存、游标分页、排除 id；登录状态变化后下一次加载检测凭据变化重新生成候选池；单个子接口失败时使用剩余来源，全部失败提示「网易云音乐暂时不可用，请稍后重试」；
+- 扫码登录：`POST /api/login/qrcode/unikey`（`type=1`）获取 `unikey`，二维码内容为 `https://music.163.com/login?codekey=<unikey>`，客户端用纯 Dart `qr` 依赖生成矩阵并用 `archive` zlib 编码为 PNG data URL（不请求第三方二维码服务）；轮询 `POST /api/login/qrcode/client/login`（`key, type=1`）映射 `800` 过期 / `801` 等待 / `802` 已扫码 / `803` 成功；成功后从响应 `cookie` 与 `Set-Cookie` 提取 `MUSIC_U`、`__csrf`（缺失时补生成），并请求 `GET /api/nuser/account/get` 读取 `userId` / `nickname` / `vipType` 作为账号资料。凭据（`MUSIC_U` / `__csrf` / `uid` 等）只保存到保险库 `platform_login:netease`；扫码 Cookie 不走 `/login/refresh`，失效后重新扫码；
+- 账号库：`netease_account.dart` 读取 `GET /api/user/playlist?uid=&limit=&offset=&includeVideo=true`（`specialType == 5` 识别「我喜欢的音乐」，`creator.userId == uid` 区分自建与收藏歌单），`GET /api/v6/playlist/detail?id=&n=100000&s=8` 获取完整 `trackIds` 顺序，再按每批 100 首调用 `GET /api/v3/song/detail?c=[{"id":...}]` 补歌曲详情并按页返回；`GET /api/song/like/get?uid=` 读取红心 id 集合补全初始收藏状态；写接口通过 `netease_crypto.dart` 的 weapi 请求加密（AES-128-CBC 两次 + RSA，仅用于账号读写请求，不用于音频解密）：`/weapi/radio/like` 红心 / 取消（`alg=itembased, trackId, like, time=3`）、`/weapi/playlist/manipulate/tracks` 加 / 删歌（`op=add|del, pid, trackIds=JSON数组, imme=true`，返回 `512` 时按官方行为把 id 列表重复一遍重试一次，`502` 视为已存在）、`/weapi/playlist/create` 新建歌单（`name, privacy=0, type=NORMAL`）；`301/302` 登录失效、`405` 操作频繁、`400/401` 歌曲不可操作按错误映射提示；写操作登录失效不自动重放；
+- 播放地址：`GET https://music.163.com/api/song/enhance/player/url?id=<id>&ids=[<id>]&br=128000`；未登录只带桌面 UA、`Referer: https://music.163.com/` 与静态客户端参数 `Cookie: os=pc; appver=8.9.70`（非账号 Cookie），免费歌曲返回完整 128k MP3，会员歌曲返回公开 30 秒试听片段并带 `freeTrialInfo`，解析为 `preview: true`（同时兼容 `fee == 1` 且时长不超过 61 秒的试听响应）；登录后请求携带 `MUSIC_U` / `__csrf` 与静态参数，账号权益内完整播放，无地址 / 登录失效 / 无权益回退一次匿名静态参数请求；无地址或 `code == -110` 时提示「该歌曲需要会员或暂无版权，暂不支持播放」；媒体地址统一 `http` 升级为 `https` 并校验 `.music.126.net` 域名白名单，按响应 `expi` 设置 `expiresAt` 过期前自动刷新；
 - 封面：专辑封面使用网易云 CDN 地址并统一升级为 HTTPS；CDN 拒绝 Dart 默认 `User-Agent`（403），因此在线推荐条目携带浏览器 UA 封面请求头（`MusicFeedItem.coverHeaders` → `MusicTrack.coverHeaders`），由 `capabilities/music_artwork/` 的图片 provider 用 `headers.set` 加载（Flutter 内置 `NetworkImage` 的 `add` 会因重复 `user-agent` 抛异常）；Web 端委托浏览器 `NetworkImage`；播放页、队列、迷你条与封面取色 / 氛围底共用同一 provider；
 - 歌词：`GET https://music.163.com/api/song/lyric?id=<id>&lv=1&kv=1&tv=-1`，读取 `lrc.lyric` 并由共享 `shared/music_feed_lrc.dart` 解析为行级时间轴（与 QQ 共用 LRC 解析，支持一行多时间标签）；同一音源实例内缓存最近 24 首，无歌词返回 null，网络 / 格式错误抛 `MusicFeedException` 供播放页重试；
-- 界面与边界：仿汽水播放页歌词区与全屏歌词面板、歌名旁「试听」标签、曲目信息弹窗「网易云音乐 · 试听」沿用现有通用逻辑；推荐源面板与在线推荐设置页新增「网易云音乐」选项，设置页提供匿名使用说明，不显示账号区块；收藏 / 加歌单对网易云远程曲目保持占位提示；不调用 VIP 整曲接口、不做签名器或音频解密。
+- 账号库控制器与界面：`features/music/session/netease_account_library_controller.dart` 只在会话内存缓存，不写 `music-taste.json`，登录变化自动加载 / 退出清空，支持刷新去重、加载更多、手动重试、收藏乐观回滚与歌单数量校正；音乐首页在「QQ 音乐」后新增第五个 tab「网易云音乐」（横向滚动，未登录登录空态；登录后收藏 / 歌单二级切换、刷新；收藏列表播放 / 下一首 / 取消收藏 / 加载更多 / 重试；歌单列表含「我喜欢的音乐」「我创建的歌单」「收藏的歌单」；歌单详情支持播放 / 自建歌单移除 / 喜欢歌单取消收藏；`+` 可新建网易云歌单）；仿汽水播放页收藏与更多面板加歌单对网易云曲目同步账号（未登录先扫码登录，加歌单列出「我喜欢的音乐」、自建歌单与新建歌单，收藏歌单只读）；普通播放器播放网易云账号库曲目时通过音源动态读取登录凭据解析播放地址（无权益回退公开试听），不写本地历史 / 会话快照；
+- 界面与边界：仿汽水播放页歌词区与全屏歌词面板、歌名旁「试听」标签、曲目信息弹窗沿用现有通用逻辑；推荐源面板账号行、平台登录管理（全部 / 音乐）与在线推荐设置页均提供网易云音乐账号入口；账号写接口 weapi 仅用于账号请求，不调用 VIP 整曲接口、不做音频解密；Web 端按现有保险库能力禁用登录 / 账号库，匿名推荐与歌词仍可用。
 
 ## 自定义授权音源（可选）
 
@@ -254,7 +261,7 @@ Accept: application/json
 
 ## 合规边界
 
-客户端默认只请求公开匿名数据或平台允许的试听片段；用户主动扫码登录时只保存对应平台登录凭据到本机保险库：汽水音乐仅在官方推荐流与账号库请求中附带账号标识且播放解析保持匿名；QQ 音乐匿名播放只请求公开 vkey / 公开试听片段且不携带 Cookie，登录后的凭据仅用于账号权益内播放地址、账号库与用户主动触发的账号写请求，账号写请求使用纯 Dart 的 QQ 网页请求签名（zzc）与 ag-1 请求加密，不用于音频解密；网易云音乐匿名推荐与歌词不携带 Cookie / 登录态，播放请求仅附带静态客户端参数 `os=pc; appver=8.9.70`（非账号 Cookie），只获取免费歌曲完整流或公开 30 秒试听片段；不读取或保存平台解析 Cookie，不调用 VIP 整曲接口，不破解 DRM / 加密音频。自定义授权音源由用户按合法授权部署，客户端只连接配置的服务地址并播放其返回的合法地址。
+客户端默认只请求公开匿名数据或平台允许的试听片段；用户主动扫码登录时只保存对应平台登录凭据到本机保险库：汽水音乐仅在官方推荐流与账号库请求中附带账号标识且播放解析保持匿名；QQ 音乐匿名播放只请求公开 vkey / 公开试听片段且不携带 Cookie，登录后的凭据仅用于账号权益内播放地址、账号库与用户主动触发的账号写请求，账号写请求使用纯 Dart 的 QQ 网页请求签名（zzc）与 ag-1 请求加密，不用于音频解密；网易云音乐匿名推荐与歌词不携带 Cookie / 登录态，未登录播放只附带静态客户端参数 `os=pc; appver=8.9.70`（非账号 Cookie），登录后的凭据仅用于账号权益内普通播放接口、账号库与用户主动触发的账号读写请求，账号读写使用纯 Dart weapi（AES-128-CBC + RSA）请求加密，不用于音频解密；不读取或保存平台解析 Cookie，不调用特殊 VIP 整曲接口，不破解 DRM / 加密音频。自定义授权音源由用户按合法授权部署，客户端只连接配置的服务地址并播放其返回的合法地址。
 
 ## 参考与许可边界
 
