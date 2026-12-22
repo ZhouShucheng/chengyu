@@ -89,7 +89,7 @@ Future<void> playMusicQueue(
   await session.playQueue(tracks, startIndex: startIndex);
   if (!context.mounted) return;
   final mode = MusicPlayerModeScope.maybeOf(context);
-  if (mode?.isSoda ?? false) {
+  if ((mode?.isSoda ?? false) && session.hasTrack) {
     await openMusicPlayer(
       context,
       session,

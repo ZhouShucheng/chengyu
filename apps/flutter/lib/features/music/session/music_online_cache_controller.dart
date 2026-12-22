@@ -159,6 +159,8 @@ class MusicOnlineCacheController extends ChangeNotifier {
   }
 
   /// 缓存优先：存在且可读时返回本地音频路径；明确缺失时清理索引。
+  /// 同时校验封面文件，缺失 / 空文件时清掉索引封面并触发补抓，避免播放页
+  /// 拿到失效的 `cachefile:` 路径。
   Future<String?> cachedAudioPathFor(MusicTrack track) async {
     final entry = _byKey[track.progressKey];
     if (entry == null) return null;
@@ -166,11 +168,44 @@ class MusicOnlineCacheController extends ChangeNotifier {
     final path = _pathFor(entry.audioFile);
     if (path == null) return null;
     final exists = await _storage.fileExists(path);
-    if (exists == true) return path;
     if (exists == false) {
       await _removeEntry(entry);
+      return null;
     }
-    return null;
+    if (exists != true) return null;
+    final coverFile = entry.coverFile;
+    if (coverFile != null) {
+      final coverPath = _pathFor(coverFile);
+      final coverExists = coverPath == null
+          ? false
+          : await _storage.fileExists(coverPath);
+      final coverEmpty =
+          coverExists == true &&
+          (coverPath != null && (await _storage.fileSize(coverPath) ?? 1) <= 0);
+      if (coverExists == false || coverEmpty) {
+        final updated = entry.copyWith(coverFile: null);
+        final index = _entries.indexWhere(
+          (item) => item.cacheId == entry.cacheId,
+        );
+        if (index >= 0) {
+          _entries[index] = updated;
+          _rebuildIndex();
+        }
+        try {
+          await database?.ready();
+          await database?.updateCacheFiles(
+            entry.cacheId,
+            coverFile: null,
+            lyricsFile: updated.lyricsFile,
+          );
+        } catch (_) {
+          // 索引更新失败不影响音频播放
+        }
+        notifyListeners();
+        unawaited(refreshMissingCovers());
+      }
+    }
+    return path;
   }
 
   /// 缓存播放失败时清理损坏或缺失的缓存条目，下一次播放回退在线解析。
@@ -181,16 +216,31 @@ class MusicOnlineCacheController extends ChangeNotifier {
   }
 
   /// 用本地缓存封面替换远程封面（缓存页 / 最近播放 / 播放器共用）；
-  /// 封面文件缺失时回退远程地址，并补上音源的公开静态请求头。
+  /// 封面文件缺失或曲目仍带失效 `cachefile:` 时回退远程封面，并补上音源的
+  /// 公开静态请求头。
   MusicTrack decorateTrack(MusicTrack track) {
     final entry = _byKey[track.progressKey];
-    final coverFile = entry?.coverFile;
-    if (entry == null || coverFile == null) {
-      return _withPublicCoverHeaders(track);
+    if (entry == null) {
+      return _withPublicCoverHeaders(_fallbackCoverTrack(track, null));
     }
-    final path = _pathFor(coverFile);
-    if (path == null) return _withPublicCoverHeaders(track);
-    return track.copyWith(cover: '$cachedCoverPrefix$path');
+    final coverFile = entry.coverFile;
+    if (coverFile != null) {
+      final path = _pathFor(coverFile);
+      if (path != null) {
+        return track.copyWith(cover: '$cachedCoverPrefix$path');
+      }
+    }
+    return _withPublicCoverHeaders(_fallbackCoverTrack(track, entry.track));
+  }
+
+  MusicTrack _fallbackCoverTrack(MusicTrack track, MusicTrack? storedTrack) {
+    final current = track.cover?.trim() ?? '';
+    if (!current.startsWith(cachedCoverPrefix)) return track;
+    final stored = storedTrack?.cover?.trim() ?? '';
+    if (stored.isNotEmpty && !stored.startsWith(cachedCoverPrefix)) {
+      return track.copyWith(cover: stored);
+    }
+    return track.copyWith(cover: '');
   }
 
   Map<String, String> _coverHeadersFor(MusicTrack track) {

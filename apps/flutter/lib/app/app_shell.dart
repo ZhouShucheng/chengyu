@@ -168,6 +168,7 @@ class _AppShellState extends State<AppShell>
   late final MusicPlayerModeController _musicPlayerMode;
   late final bool _ownsMusicPlayerMode;
   late final ValueNotifier<bool> _hasMusicTrack;
+  bool _feedWasPlaying = false;
   late final MediaSettingsStore _settings;
   late final bool _ownsSettings;
   late final MusicOnlineCacheController _onlineCache;
@@ -299,6 +300,7 @@ class _AppShellState extends State<AppShell>
         MusicLibraryController(store: JsonMusicLibraryStore(files: _files));
     if (_ownsMusicLibrary) unawaited(_musicLibrary.load());
     _hasMusicTrack = ValueNotifier<bool>(_musicSession.hasTrack);
+    _feedWasPlaying = _feedSession.playing;
     _musicSession.addListener(_onMusicSessionChanged);
     _feedSession.addListener(_onFeedSessionChanged);
     _ownsTheme = widget.theme == null;
@@ -411,15 +413,20 @@ class _AppShellState extends State<AppShell>
   void _onMusicSessionChanged() {
     final hasTrack = _musicSession.hasTrack;
     if (_hasMusicTrack.value != hasTrack) _hasMusicTrack.value = hasTrack;
-    // 普通播放器开始播放：推荐流暂停并记住当前曲 / 位置。
-    if (_musicSession.playing && _feedSession.playing) {
+    // 普通播放器开始加载 / 播放：立即暂停推荐流并记住当前曲 / 位置，
+    // 避免推荐流在普通会话加载期间继续通知而误清空普通会话。
+    if (_musicSession.hasTrack && _feedSession.playing) {
       unawaited(_feedSession.pause());
     }
   }
 
   void _onFeedSessionChanged() {
-    // 推荐流开始播放：普通播放器停止并清空（迷你条随之消失）。
-    if (_feedSession.playing && _musicSession.hasTrack) {
+    final playing = _feedSession.playing;
+    final started = playing && !_feedWasPlaying;
+    _feedWasPlaying = playing;
+    // 只在推荐流真正从暂停变为播放时关闭普通播放器（迷你条随之消失）；
+    // 播放中的位置 / 状态通知不应关闭正在加载或播放的普通会话。
+    if (started && _musicSession.hasTrack) {
       unawaited(_musicSession.close());
     }
   }

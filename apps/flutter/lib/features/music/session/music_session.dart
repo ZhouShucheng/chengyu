@@ -1129,7 +1129,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       );
     }
     final cache = onlineCache;
+    var fallbackTrack = track;
     if (cache != null) {
+      final storedTrack = cache.entryFor(track)?.track;
       final cachedPath = await cache.cachedAudioPathFor(track);
       if (cachedPath != null) {
         try {
@@ -1140,8 +1142,16 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
           return (controller: controller, track: decorated, fromCache: true);
         } catch (_) {
           await cache.handleCachedPlaybackFailed(track);
+          fallbackTrack = cache.decorateTrack(storedTrack ?? track);
         }
+      } else {
+        fallbackTrack = cache.decorateTrack(storedTrack ?? track);
       }
+    }
+    if (candidate >= 0 &&
+        candidate < _queue.length &&
+        _queue[candidate].progressKey == fallbackTrack.progressKey) {
+      _queue[candidate] = fallbackTrack;
     }
     final remoteEngine = engine is RemoteAudioPlaybackEngine
         ? engine as RemoteAudioPlaybackEngine
@@ -1149,7 +1159,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (remoteEngine == null) {
       throw UnsupportedError('当前平台不支持在线音频播放');
     }
-    var current = track;
+    var current = fallbackTrack;
     var refreshTried = false;
     final remote = current.remote!;
     if (remote.streamUrl.trim().isEmpty || remote.isExpiredAt(DateTime.now())) {

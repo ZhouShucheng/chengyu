@@ -255,6 +255,49 @@ void main() {
     expect(feedSession.currentTrack?.title, '推荐曲');
   });
 
+  testWidgets('推荐流播放中普通会话开始加载时不会被推荐流通知清空', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _newSession(engine);
+    final feedSession = _newFeedSession(engine);
+    await feedSession.playFeedQueue([
+      const MusicTrack(
+        title: '推荐曲',
+        location: DownloadLocation.file('/feed.m4a'),
+        artist: '推荐歌手',
+        source: '本地音乐',
+      ),
+    ], startIndex: 0);
+    expect(feedSession.playing, isTrue);
+    final feedController = engine.opened['/feed.m4a']!;
+    final tasks = _newTasks();
+    await _pumpShell(
+      tester,
+      engine: engine,
+      tasks: tasks,
+      session: session,
+      feedSession: feedSession,
+    );
+
+    final future = session.playQueue([
+      const MusicTrack(
+        title: '普通曲',
+        location: DownloadLocation.file('/normal.m4a'),
+        artist: '普通歌手',
+        source: '本地音乐',
+      ),
+    ], startIndex: 0);
+    // 普通会话队列已建立但还在打开音频；此时推荐流仍有位置 / 状态通知。
+    expect(session.hasTrack, isTrue);
+    expect(session.playing, isFalse);
+    feedController.setPosition(const Duration(seconds: 5));
+    await tester.pump();
+    await future;
+    await tester.pumpAndSettle();
+    expect(session.hasTrack, isTrue);
+    expect(session.playing, isTrue);
+    expect(feedSession.playing, isFalse);
+  });
+
   testWidgets('仿汽水音乐封面取色只在音乐 tab 与全屏 page 生效，且整屏滑动铺满', (tester) async {
     MusicCoverColorCache.resetForTest();
     addTearDown(MusicCoverColorCache.resetForTest);

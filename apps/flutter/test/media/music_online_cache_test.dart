@@ -403,6 +403,136 @@ void main() {
     expect(session.error, '当前离线，该歌曲尚未缓存');
   });
 
+  test('缓存封面缺失 / 缓存音频打开失败时回退远程封面并清掉失效 cachefile', () async {
+    final env = await _createEnv();
+    addTearDown(() async {
+      env.controller.dispose();
+      env.settings.dispose();
+      if (await env.temp.exists()) await env.temp.delete(recursive: true);
+    });
+    final track = _remote('6001', title: '封面回退');
+    env.controller.startCaching(track);
+    await _waitFor(
+      () =>
+          env.controller.entries.isNotEmpty &&
+          env.controller.entries.single.coverFile != null &&
+          !env.controller.caching,
+    );
+    final entry = env.controller.entries.single;
+    final root = (await env.storage.rootPath(defaultMusicCacheFolder))!;
+    final decorated = env.controller.decorateTrack(entry.track);
+    expect(decorated.cover, startsWith(cachedCoverPrefix));
+
+    // 封面文件被外部删除且补抓暂时失败：清理失效索引，装饰回退远程封面 + 公开 UA。
+    env.transport.handler = (_) =>
+        const MusicFeedHttpResponse(status: 500, body: '{}');
+    await env.storage.deleteFile('$root/${entry.coverFile}');
+    expect(
+      await env.controller.cachedAudioPathFor(entry.track),
+      '$root/${entry.audioFile}',
+    );
+    await env.controller.refreshMissingCovers();
+    expect(env.controller.entries.single.coverFile, isNull);
+    final fallback = env.controller.decorateTrack(decorated);
+    expect(fallback.cover, 'https://cover.example/6001.jpg');
+    expect(fallback.coverHeaders['User-Agent'], contains('Mozilla/5.0'));
+
+    // 允许补抓后恢复本地封面。
+    env.transport.handler = (request) {
+      if (request.url.startsWith('https://cover.example/')) {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: '',
+          headers: const {'content-type': 'image/jpeg'},
+          bodyBytes: Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xD9]),
+        );
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    };
+    await env.controller.refreshMissingCovers();
+    final repaired = env.controller.entries.single;
+    expect(repaired.coverFile, '在线作者 - 封面回退.cover.jpg');
+    final repairedDecorated = env.controller.decorateTrack(entry.track);
+    expect(repairedDecorated.cover, startsWith(cachedCoverPrefix));
+
+    // 缓存音频打开失败：删除条目回退在线播放时，队列曲目仍应恢复远程封面。
+    final engine = FakeMusicPlaybackEngine();
+    engine.failLocations.add('$root/${entry.audioFile}');
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+      onlineCache: env.controller,
+    );
+    addTearDown(session.dispose);
+    session.refreshRemoteTrack = (current) async => current.copyWith(
+      remote: RemoteMusicInfo(
+        id: current.remote!.id,
+        sourceId: current.remote!.sourceId,
+        streamUrl: 'https://cdn.example.com/fallback-6001.mp3',
+        preview: current.remote!.preview,
+      ),
+    );
+    await session.playQueue([repairedDecorated], startIndex: 0);
+    expect(env.controller.entries, isEmpty);
+    expect(
+      engine.remoteOpened.containsKey(
+        'https://cdn.example.com/fallback-6001.mp3',
+      ),
+      isTrue,
+    );
+    expect(session.currentTrack?.cover, 'https://cover.example/6001.jpg');
+    expect(
+      session.currentTrack?.coverHeaders['User-Agent'],
+      contains('Mozilla/5.0'),
+    );
+  });
+
+  test('推荐流上下滑切歌优先读取已缓存本地文件，不请求远程音频', () async {
+    final env = await _createEnv();
+    addTearDown(() async {
+      env.controller.dispose();
+      env.settings.dispose();
+      if (await env.temp.exists()) await env.temp.delete(recursive: true);
+    });
+    final first = _remote('7001', title: '缓存一');
+    final second = _remote('7002', title: '缓存二');
+    env.controller.startCaching(first);
+    await _waitFor(
+      () => env.controller.entries.length == 1 && !env.controller.caching,
+    );
+    env.controller.startCaching(second);
+    await _waitFor(
+      () => env.controller.entries.length == 2 && !env.controller.caching,
+    );
+    final root = (await env.storage.rootPath(defaultMusicCacheFolder))!;
+    final entries = List<MusicCacheEntry>.of(env.controller.entries);
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+      onlineCache: env.controller,
+      snapshotEnabled: false,
+    );
+    addTearDown(session.dispose);
+    await session.playFeedQueue([first, second], startIndex: 0);
+    expect(engine.remoteOpened, isEmpty);
+    final firstEntry = entries.firstWhere((item) => item.trackId == '7001');
+    expect(engine.opened.containsKey('$root/${firstEntry.audioFile}'), isTrue);
+
+    await session.skipNext();
+    final secondEntry = entries.firstWhere((item) => item.trackId == '7002');
+    expect(engine.opened.containsKey('$root/${secondEntry.audioFile}'), isTrue);
+    expect(engine.remoteOpened, isEmpty);
+
+    await session.skipPrevious();
+    expect(session.currentTrack?.remote?.id, '7001');
+    expect(engine.remoteOpened, isEmpty);
+  });
+
   test('推荐控制器优先使用缓存目录里的歌词（离线可用）', () async {
     final env = await _createEnv();
     addTearDown(() async {

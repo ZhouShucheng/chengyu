@@ -1593,3 +1593,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **测试与文档**：`test/media/music_feed/music_feed_http_test.dart` 校验默认 2 MB 限制与 `maxBodyBytes` 放宽；`music_online_cache_test.dart` 校验缺失封面补抓、数据库更新、公开 UA 回退与封面请求上限；`netease_source_test.dart` 校验空 `picUrl` 回退 `blurPicUrl` / 顶层字段；更新测试、架构、能力、计划文档与 AGENTS；版本升 `1.0.103+104`。
 
 **后果**：大封面可正常缓存，已有缺封面条目升级后自动补齐，缺封面时远程回退也能带公开 UA 正常显示；不引入新依赖，数据库仍不保存任何请求头或凭据。
+
+## ADR-0110 在线缓存列表点歌空播放器竞态与失效缓存封面回退
+
+**背景**：用户反馈仿汽水音乐 tab 推荐流播放时，从在线缓存列表点歌，部分歌曲第一次打开显示「还没有可播放的歌曲」，第二次打开没有封面。排查发现两个问题：`AppShell._onFeedSessionChanged` 在推荐流播放中每次通知都检查 `_musicSession.hasTrack` 并关闭普通会话，而普通会话 `playQueue` 先写入队列再异步打开本地音频，此时 `hasTrack=true` 但 `playing=false`；推荐流在加载期间的位置 / 状态通知会误把普通会话清空，随后全屏播放器拿到空队列显示空态。另一个问题是缓存列表曲目会带 `cachefile:` 本地封面路径，缓存封面文件缺失或缓存音频打开失败删除条目后，会话队列仍保留失效 `cachefile:` 路径，`decorateTrack` 未回退数据库保存的远程封面，播放页只能显示占位图。
+
+**决定**：
+
+- **会话切换竞态**：`AppShell` 记录 `_feedWasPlaying`，`_onFeedSessionChanged` 只在推荐流从暂停变为播放时关闭普通会话；`_onMusicSessionChanged` 在普通会话一建立队列（`hasTrack`）且推荐流仍在播放时立即暂停推荐流，不等 `playing=true`；`playMusicQueue` 在仿汽水模式打开全屏播放器前检查 `session.hasTrack`，避免打开空播放器。
+- **失效缓存封面回退**：`MusicOnlineCacheController.decorateTrack` 在条目缺失、`coverFile` 为空或曲目仍带 `cachefile:` 时回退 `entry.track.cover` 的远程封面并补公开静态请求头；`cachedAudioPathFor` 同时校验封面文件存在且非空，失效时清空索引 `cover_file` 并触发补抓；`MusicPlaybackSession._openTrackAudio` 在缓存音频打开失败 / 条目缺失回退在线解析前，保存并恢复数据库曲目的远程封面，清除失效 `cachefile:`。
+- **推荐流切歌缓存**：确认推荐流 `_feedSession` 与普通会话共享 `onlineCache`，`skipNext` / `skipPrevious` / `jumpTo` 最终经 `_openTrackAudio` 先查 `cachedAudioPathFor`；新增测试锁定该行为，不请求远程音频。
+- **测试与文档**：`test/media/music_online_cache_test.dart` 新增封面缺失 / 缓存音频打开失败回退远程封面测试与推荐流上下滑切歌命中缓存测试；`test/widgets/music_integration_test.dart` 新增推荐流播放中普通会话加载不被清空测试；更新测试、架构、能力、计划文档与 AGENTS；版本升 `1.0.104+105`。
+
+**后果**：从在线缓存列表点歌不会再出现偶发空播放器；缓存封面缺失或音频打开失败回退在线时仍能显示远程封面；推荐流上下滑切歌稳定优先使用缓存本地文件。
