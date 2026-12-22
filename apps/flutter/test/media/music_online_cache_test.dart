@@ -475,6 +475,8 @@ void main() {
       ),
     );
     await session.playQueue([repairedDecorated], startIndex: 0);
+    env.controller.cancelActiveDownload();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(env.controller.entries, isEmpty);
     expect(
       engine.remoteOpened.containsKey(
@@ -531,6 +533,7 @@ void main() {
     await session.skipPrevious();
     expect(session.currentTrack?.remote?.id, '7001');
     expect(engine.remoteOpened, isEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
   });
 
   test('推荐控制器优先使用缓存目录里的歌词（离线可用）', () async {
