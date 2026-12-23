@@ -76,6 +76,29 @@ const YoutubeClientProfile youtubeWebEmbeddedProfile = YoutubeClientProfile(
   usesWebClientVersion: true,
 );
 
+/// 电视端 Samsung/Tizen 客户端 UA（`/tv` 页面与 `tv_samsung` 播放请求共用）。
+const String youtubeTvUserAgent =
+    'Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) '
+    'AppleWebKit/538.1 (KHTML, like Gecko) '
+    'Version/2.4.0 TV Safari/538.1';
+
+const Map<String, dynamic> youtubeTvClientExtra = {
+  'deviceMake': 'Samsung',
+  'deviceModel': 'SmartTV',
+  'osName': 'Tizen',
+  'osVersion': '2.4.0',
+  'browserName': 'Safari',
+};
+
+/// 电视客户端：支持 Cookie，部分账号 / 会话可返回直链音频且不依赖 PO Token。
+const YoutubeClientProfile youtubeTvSamsungProfile = YoutubeClientProfile(
+  clientName: 'TVHTML5',
+  clientVersion: youtubeWebClientVersion,
+  clientNumber: '7',
+  userAgent: youtubeTvUserAgent,
+  extra: youtubeTvClientExtra,
+);
+
 /// 当前可返回直链音频且不依赖 PO Token 的客户端（优先用于播放提取）。
 const YoutubeClientProfile youtubeVisionOsProfile = YoutubeClientProfile(
   clientName: 'VISIONOS',

@@ -1754,3 +1754,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 新增固定样本测试覆盖登录首页会话读取 / 缓存、会话 `visitorData` 与完整上下文 / 请求头、`WEB_EMBEDDED` 直链、`WEB_SAFARI` HLS 音频子清单与路径过期、HLS 解析边界、冷却不重复请求；更新 Cookie 白名单测试。
 
 **后果**：登录态播放不再依赖只返回 SABR 的 `WEB`，Cookie 会话与 `visitorData` 保持一致，允许嵌入或具备可信 HLS 的视频可在不使用 WebView / 本地 JS 引擎的前提下播放；若网络出口被 YouTube 整体 botgate（所有客户端均返回机器人校验），仍需更换网络 / 重新粘贴当前浏览器完整 Cookie 才能恢复，项目不引入 WebView、本地 JS 引擎或自动 PO Token 绕过。账号歌单接口仍需真机用真实 Cookie 回归。
+
+## ADR-0121 修正 YouTube embed 页会话参数、补充 TVHTML5 Cookie 回退与会话缓存键
+
+**背景**：ADR-0120 后真机登录态仍提示“要求登录验证”，但账号资料 / 收藏 / 歌单正常且浏览器可正常播放。排查发现当前 `WEB_EMBEDDED_PLAYER` 直接复用了首页登录会话的 `visitorData`，没有请求视频 embed 页，也没有携带该页签发的 `encryptedHostFlags` 与 embedded 客户端上下文；参数不匹配时 YouTube 返回“此视频不能观看 / Error 152-18”，不会给直链。同时缺少带 Cookie 的 TVHTML5 备用路径；登录态会话缓存与冷却只按 `SAPISID` 区分，重新粘贴同一浏览器 Cookie 时可能不刷新旧会话；错误汇总又只要匿名回退出现机器人校验就覆盖为登录验证提示。
+
+**决定**：
+
+- `YoutubeClient` 增加 `fetchEmbedSession`（Cookie + Safari UA 请求 `embed/<videoId>?html5=1`，解析 embed 专属 `VISITOR_DATA`、embedded 客户端上下文、`encryptedHostFlags` 与 `playerJsUrl`）与 `fetchTvSession`（Cookie + Samsung/Tizen UA 请求 `/tv`，解析 TVHTML5 会话）；新增 `fetchSignatureTimestamp` / `parseYoutubeSignatureTimestamp`，只下载播放器 JS 并正则提取 `signatureTimestamp`，不执行 JS。
+- 登录态播放链：`WEB_EMBEDDED_PLAYER`（embed 页 visitor / 上下文 / `encryptedHostFlags` + `thirdParty.embedUrl`，embed 页失败回退首页会话）→ `WEB_SAFARI`（HLS 音频子清单，并兼容 `streamingData.formats` 中的 HLS 清单）→ `TVHTML5`（`/tv` 会话 + player JS STS + Cookie + `SAPISIDHASH` + `X-Youtube-Bootstrap-Logged-In`，只接受直链 / HLS，跳过 DRM / SABR / cipher）→ 匿名 `VISIONOS` / `IOS_PRODUCER` / `ANDROID_VR`。
+- 登录态会话缓存键改为完整 Cookie 摘要，重新粘贴 Cookie 后刷新首页 / embed / TV 会话并清除旧播放冷却；embed 页会话按视频缓存、player JS STS 按 URL 缓存。
+- 错误处理改为：只有全部 Cookie-capable 客户端都返回机器人校验时才提示重新粘贴 Cookie / 切换网络；若 Cookie 客户端返回非机器人错误（如未拿到直链 / 视频不可嵌入），优先抛该错误，避免误导。
+- 新增固定样本测试覆盖 embed 页 visitor + `encryptedHostFlags` + STS、TV `/tv` 会话 + player JS STS 直链回退、重新粘贴 Cookie 清除冷却，以及原有 HLS / 登录态测试。
+
+**后果**：登录态播放优先走参数完整的 embed 播放器，并在不允许嵌入或 SABR 实验中回退 TVHTML5；仍不引入 WebView、本地 JS 引擎或自动 PO Token 绕过。若网络出口被 YouTube 整体 botgate（所有 Cookie-capable 客户端都返回机器人校验），仍需更换网络或重新获取当前浏览器完整 Cookie；账号与播放接口需真机用真实 Cookie 回归。

@@ -19,6 +19,8 @@ class YoutubeWebSession {
     this.sessionIndex = 0,
     this.delegatedSessionId = '',
     this.sts,
+    this.encryptedHostFlags = '',
+    this.playerJsUrl = '',
   });
 
   final String apiKey;
@@ -29,6 +31,8 @@ class YoutubeWebSession {
   final int sessionIndex;
   final String delegatedSessionId;
   final int? sts;
+  final String encryptedHostFlags;
+  final String playerJsUrl;
 }
 
 /// YouTube InnerTube 客户端：统一处理不同客户端配置、Cookie 认证、
@@ -195,6 +199,120 @@ class YoutubeClient {
     }
   }
 
+  /// 用当前 Cookie 请求视频 embed 页面，读取该视频专属的 visitorData、
+  /// embedded 客户端上下文、`encryptedHostFlags` 与播放器 JS 地址。
+  Future<YoutubeWebSession?> fetchEmbedSession(
+    String videoId, {
+    String? cookie,
+    bool auth = false,
+  }) async {
+    final id = videoId.trim();
+    if (id.isEmpty) return null;
+    final trimmedCookie = cookie?.trim() ?? '';
+    final headers = <String, String>{
+      'Accept': 'text/html,application/xhtml+xml',
+      'User-Agent': youtubeSafariUserAgent,
+      'Accept-Language': 'zh-CN,zh;q=0.9',
+      'Referer': 'https://www.reddit.com/',
+    };
+    if (trimmedCookie.isNotEmpty) headers['Cookie'] = trimmedCookie;
+    try {
+      final response = await transport.send(
+        MusicFeedHttpRequest(
+          method: 'GET',
+          url: Uri.https(youtubeApiHost, '/embed/$id', {
+            'html5': '1',
+          }).toString(),
+          headers: headers,
+          timeout: timeout,
+        ),
+      );
+      if (response.status < 200 || response.status >= 300) return null;
+      final session = parseYoutubeWebSession(
+        response.body,
+        cookieAuthenticated: auth && trimmedCookie.isNotEmpty,
+      );
+      if (session.visitorData.trim().isEmpty) return null;
+      return session;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 用当前 Cookie 请求 `/tv`，读取 TVHTML5 会话上下文、visitorData、
+  /// 客户端版本与 TV 播放器 JS 地址。
+  Future<YoutubeWebSession?> fetchTvSession({
+    String? cookie,
+    bool auth = false,
+  }) async {
+    final trimmedCookie = cookie?.trim() ?? '';
+    final headers = <String, String>{
+      'Accept': 'text/html,application/xhtml+xml',
+      'User-Agent': youtubeTvUserAgent,
+      'Accept-Language': 'zh-CN,zh;q=0.9',
+    };
+    if (trimmedCookie.isNotEmpty) headers['Cookie'] = trimmedCookie;
+    try {
+      final response = await transport.send(
+        MusicFeedHttpRequest(
+          method: 'GET',
+          url: '$youtubeOrigin/tv',
+          headers: headers,
+          timeout: timeout,
+        ),
+      );
+      if (response.status < 200 || response.status >= 300) return null;
+      final session = parseYoutubeWebSession(
+        response.body,
+        cookieAuthenticated: auth && trimmedCookie.isNotEmpty,
+      );
+      if (session.visitorData.trim().isEmpty) return null;
+      return session;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 读取播放器 JS 并提取 `signatureTimestamp`；只做正则解析，不执行 JS。
+  Future<int?> fetchSignatureTimestamp(
+    String jsUrl, {
+    required String userAgent,
+  }) async {
+    final raw = jsUrl.trim();
+    if (raw.isEmpty) return null;
+    final Uri uri;
+    try {
+      uri = raw.startsWith('http')
+          ? Uri.parse(raw)
+          : Uri.parse('$youtubeOrigin$raw');
+    } catch (_) {
+      return null;
+    }
+    final host = uri.host.toLowerCase();
+    if (uri.scheme != 'https' ||
+        (host != 'youtube.com' && !host.endsWith('.youtube.com'))) {
+      return null;
+    }
+    try {
+      final response = await transport.send(
+        MusicFeedHttpRequest(
+          method: 'GET',
+          url: uri.toString(),
+          headers: {
+            'User-Agent': userAgent,
+            'Accept': '*/*',
+            'Accept-Language': 'zh-CN,zh;q=0.9',
+          },
+          timeout: Duration(milliseconds: timeout.inMilliseconds * 2),
+        ),
+      );
+      if (response.status < 200 || response.status >= 300) return null;
+      return parseYoutubeSignatureTimestamp(response.body);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Map<String, dynamic> _handleResponse(MusicFeedHttpResponse response) {
     if (response.status == 401 || response.status == 403) {
       throw const MusicFeedException('AUTH_EXPIRED', '登录状态已失效，请重新粘贴 Cookie');
@@ -293,10 +411,10 @@ YoutubeWebSession parseYoutubeWebSession(
   if (cfg != null) {
     final context = youtubeMap(cfg['INNERTUBE_CONTEXT']);
     final client = youtubeMap(context?['client']);
-    final visitor =
-        youtubeString(cfg['VISITOR_DATA']) ??
-        youtubeString(client?['visitorData']) ??
-        '';
+    final visitor = _normalizeVisitorData(
+      youtubeString(cfg['VISITOR_DATA']) ??
+          youtubeString(client?['visitorData']),
+    );
     return YoutubeWebSession(
       apiKey: youtubeString(cfg['INNERTUBE_API_KEY']) ?? youtubePublicApiKey,
       clientVersion:
@@ -310,6 +428,8 @@ YoutubeWebSession parseYoutubeWebSession(
       sessionIndex: youtubeInt(cfg['SESSION_INDEX']) ?? 0,
       delegatedSessionId: youtubeString(cfg['DELEGATED_SESSION_ID']) ?? '',
       sts: youtubeInt(cfg['STS']),
+      encryptedHostFlags: _extractEncryptedHostFlags(cfg),
+      playerJsUrl: _extractPlayerJsUrl(cfg),
     );
   }
   final key = RegExp(r'"INNERTUBE_API_KEY":"([^"]+)"')
@@ -331,6 +451,56 @@ YoutubeWebSession parseYoutubeWebSession(
     loggedIn: cookieAuthenticated,
     sts: sts == null ? null : int.tryParse(sts),
   );
+}
+
+String _normalizeVisitorData(String? raw) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty || !value.contains('%')) return value;
+  try {
+    return Uri.decodeComponent(value);
+  } catch (_) {
+    return value;
+  }
+}
+
+String _extractPlayerJsUrl(Map<String, dynamic> cfg) {
+  final configs = youtubeMap(cfg['WEB_PLAYER_CONTEXT_CONFIGS']);
+  if (configs != null) {
+    const preferred = [
+      'WEB_PLAYER_CONTEXT_CONFIG_ID_EMBEDDED_PLAYER',
+      'WEB_PLAYER_CONTEXT_CONFIG_ID_LIVING_ROOM_WATCH',
+      'WEB_PLAYER_CONTEXT_CONFIG_ID_KEVLAR_WATCH',
+    ];
+    for (final id in preferred) {
+      final map = youtubeMap(configs[id]);
+      final url = youtubeString(map?['jsUrl']);
+      if (url != null) return url;
+    }
+    for (final value in configs.values) {
+      final map = youtubeMap(value);
+      final url = youtubeString(map?['jsUrl']);
+      if (url != null) return url;
+    }
+  }
+  return youtubeString(cfg['PLAYER_JS_URL']) ?? '';
+}
+
+String _extractEncryptedHostFlags(Map<String, dynamic> cfg) {
+  final configs = youtubeMap(cfg['WEB_PLAYER_CONTEXT_CONFIGS']);
+  if (configs == null) return '';
+  final embedded = youtubeMap(
+    configs['WEB_PLAYER_CONTEXT_CONFIG_ID_EMBEDDED_PLAYER'],
+  );
+  return youtubeString(embedded?['encryptedHostFlags']) ?? '';
+}
+
+/// 从 YouTube 播放器 JS 中提取 `signatureTimestamp`；只做正则提取，不执行 JS。
+int? parseYoutubeSignatureTimestamp(String js) {
+  final match = RegExp(
+    r'''(?:signatureTimestamp|sts)\s*["']?\s*:\s*["']?(\d{5,8})''',
+  ).firstMatch(js);
+  if (match == null) return null;
+  return int.tryParse(match.group(1) ?? '');
 }
 
 Map<String, dynamic> youtubeClientContext(

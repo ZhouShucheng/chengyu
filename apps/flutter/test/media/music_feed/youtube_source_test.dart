@@ -498,16 +498,9 @@ void main() {
       final client = (body['context'] as Map)['client']['clientName'];
       if (client == 'WEB_EMBEDDED_PLAYER' || client == 'WEB') {
         return fakeFeedJson({
-          'playabilityStatus': {'status': 'OK'},
-          'streamingData': {
-            'adaptiveFormats': [
-              {
-                'itag': 140,
-                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
-                'bitrate': 128000,
-                'signatureCipher': 's=abc&url=https%3A%2F%2Fexample.com',
-              },
-            ],
+          'playabilityStatus': {
+            'status': 'LOGIN_REQUIRED',
+            'reason': '请登录，以便我们确认你不是聊天机器人',
           },
         });
       }
@@ -766,6 +759,236 @@ video-high.m3u8
       transport.requests.where((request) => _path(request) == 'player'),
       hasLength(2),
     );
+    await source.close();
+  });
+
+  test('YouTube 登录态播放：embed 页 visitor 与 encryptedHostFlags 命中内嵌直链', () async {
+    const embedUrl = 'https://www.youtube.com/embed/v1?html5=1';
+    const embedJsUrl = 'https://www.youtube.com/s/player/embed.js';
+    const embedHtml = '''
+<html><script>ytcfg.set({"INNERTUBE_API_KEY":"embed-key","INNERTUBE_CLIENT_VERSION":"2.20261223.00.00","VISITOR_DATA":"embed-visitor","LOGGED_IN":true,"INNERTUBE_CONTEXT":{"client":{"clientName":"WEB_EMBEDDED_PLAYER","clientVersion":"2.20261223.00.00","hl":"zh-CN","gl":"US","userAgent":"Safari","visitorData":"embed-visitor","originalUrl":"https://www.youtube.com/embed/v1?html5=1","browserName":"Safari","deviceMake":"Apple"}},"WEB_PLAYER_CONTEXT_CONFIGS":{"WEB_PLAYER_CONTEXT_CONFIG_ID_EMBEDDED_PLAYER":{"jsUrl":"/s/player/embed.js","encryptedHostFlags":"flags-123"}}});</script></html>
+''';
+    final transport = FakeMusicFeedTransport((request) {
+      if (request.method == 'GET' && request.url == embedUrl) {
+        expect(request.headers['Cookie'], contains('SAPISID=sapisid-value'));
+        expect(request.headers['User-Agent'], contains('Safari'));
+        expect(request.headers['Referer'], 'https://www.reddit.com/');
+        return const MusicFeedHttpResponse(status: 200, body: embedHtml);
+      }
+      if (request.method == 'GET' && request.url == embedJsUrl) {
+        expect(request.headers['Cookie'], isNull);
+        expect(request.headers['User-Agent'], contains('Safari'));
+        return const MusicFeedHttpResponse(
+          status: 200,
+          body: 'var x={signatureTimestamp:20999};',
+        );
+      }
+      if (_path(request) == 'player') {
+        expect(request.url, contains('key=embed-key'));
+        final body = _body(request);
+        final context = body['context'] as Map;
+        final client = context['client'] as Map;
+        expect(client['clientName'], 'WEB_EMBEDDED_PLAYER');
+        expect(client['clientVersion'], '2.20261223.00.00');
+        expect(client['visitorData'], 'embed-visitor');
+        expect(client['originalUrl'], embedUrl);
+        expect(client['browserName'], 'Safari');
+        expect(client['deviceMake'], 'Apple');
+        expect((context['thirdParty'] as Map)['embedUrl'], contains('reddit'));
+        expect(request.headers['X-Goog-Visitor-Id'], 'embed-visitor');
+        expect(request.headers['Cookie'], contains('SAPISID=sapisid-value'));
+        expect(request.headers['Authorization'], startsWith('SAPISIDHASH '));
+        expect(request.headers['X-Youtube-Bootstrap-Logged-In'], 'true');
+        expect(request.headers['X-YouTube-Client-Name'], '56');
+        final playbackContext =
+            (body['playbackContext'] as Map)['contentPlaybackContext'] as Map;
+        expect(playbackContext['encryptedHostFlags'], 'flags-123');
+        expect(playbackContext['signatureTimestamp'], 20999);
+        expect(body['contentCheckOk'], isTrue);
+        return _fixtureResponse('player_audio.json');
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      credentialProvider: () => _credential().toJsonString(),
+      now: () => DateTime(2026, 12, 23, 12),
+    );
+    final playback = await source.resolvePlayback('v1');
+    expect(playback.streamUrl, contains('id=aac128'));
+    expect(playback.headers['User-Agent'], contains('Safari'));
+    await source.resolvePlayback('v1');
+    expect(
+      transport.requests.where((request) => request.url == embedUrl),
+      hasLength(1),
+    );
+    expect(
+      transport.requests.where((request) => request.url == embedJsUrl),
+      hasLength(1),
+    );
+    await source.close();
+  });
+
+  test(
+    'YouTube 登录态播放：内嵌 / Safari 未拿到直链时回退 TVHTML5 + Cookie + STS 直链',
+    () async {
+      const embedUrl = 'https://www.youtube.com/embed/v1?html5=1';
+      const tvJsUrl = 'https://www.youtube.com/s/player/tv.js';
+      const sessionHtml =
+          '<html>"INNERTUBE_API_KEY":"home-key",'
+          '"INNERTUBE_CLIENT_VERSION":"2.20261223.00.00",'
+          '"VISITOR_DATA":"login-visitor","STS":20802,'
+          '"INNERTUBE_CONTEXT":{"client":{"clientName":"WEB",'
+          '"clientVersion":"2.20261223.00.00","hl":"zh-CN","gl":"US",'
+          '"userAgent":"Mozilla/5.0","visitorData":"login-visitor"}}</html>';
+      const tvHtml = '''
+<html><script>ytcfg.set({"INNERTUBE_API_KEY":"tv-key","INNERTUBE_CLIENT_VERSION":"7.20261220.19.00","VISITOR_DATA":"tv-visitor","LOGGED_IN":true,"SESSION_INDEX":1,"INNERTUBE_CONTEXT":{"client":{"clientName":"TVHTML5","clientVersion":"7.20261220.19.00","hl":"zh-CN","gl":"US","userAgent":"Tizen","visitorData":"tv-visitor","deviceMake":"Samsung","deviceModel":"SmartTV","osName":"Tizen","osVersion":"2.4.0","browserName":"Safari","originalUrl":"https://www.youtube.com/tv"}},"WEB_PLAYER_CONTEXT_CONFIGS":{"WEB_PLAYER_CONTEXT_CONFIG_ID_LIVING_ROOM_WATCH":{"jsUrl":"/s/player/tv.js"}}});</script></html>
+''';
+      final transport = FakeMusicFeedTransport((request) {
+        if (request.method == 'GET' && request.url == embedUrl) {
+          return const MusicFeedHttpResponse(status: 404, body: '{}');
+        }
+        if (request.method == 'GET' &&
+            request.url == 'https://www.youtube.com') {
+          return const MusicFeedHttpResponse(status: 200, body: sessionHtml);
+        }
+        if (request.method == 'GET' &&
+            request.url == 'https://www.youtube.com/tv') {
+          expect(request.headers['Cookie'], contains('SAPISID=sapisid-value'));
+          expect(request.headers['User-Agent'], contains('SMART-TV'));
+          return const MusicFeedHttpResponse(status: 200, body: tvHtml);
+        }
+        if (request.method == 'GET' && request.url == tvJsUrl) {
+          expect(request.headers['Cookie'], isNull);
+          expect(request.headers['User-Agent'], contains('SMART-TV'));
+          return const MusicFeedHttpResponse(
+            status: 200,
+            body: 'var x={signatureTimestamp:20888};',
+          );
+        }
+        if (_path(request) == 'player') {
+          final body = _body(request);
+          final client = (body['context'] as Map)['client'] as Map;
+          if (client['clientName'] == 'WEB_EMBEDDED_PLAYER' ||
+              client['clientName'] == 'WEB') {
+            if (client['clientName'] == 'WEB_EMBEDDED_PLAYER') {
+              return fakeFeedJson({
+                'playabilityStatus': {
+                  'status': 'LOGIN_REQUIRED',
+                  'reason': '请登录，以便我们确认你不是聊天机器人',
+                },
+              });
+            }
+            return fakeFeedJson({
+              'playabilityStatus': {'status': 'OK'},
+              'streamingData': {
+                'serverAbrStreamingUrl':
+                    'https://rr1---sn.googlevideo.com/videoplayback?id=sabr',
+                'adaptiveFormats': [
+                  {
+                    'itag': 140,
+                    'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                    'bitrate': 128000,
+                  },
+                ],
+              },
+            });
+          }
+          expect(client['clientName'], 'TVHTML5');
+          expect(client['visitorData'], 'tv-visitor');
+          expect(client['deviceMake'], 'Samsung');
+          expect(client['osName'], 'Tizen');
+          expect(request.url, contains('key=tv-key'));
+          expect(request.headers['X-Goog-Visitor-Id'], 'tv-visitor');
+          expect(request.headers['Cookie'], contains('SAPISID=sapisid-value'));
+          expect(request.headers['Authorization'], startsWith('SAPISIDHASH '));
+          expect(request.headers['X-Youtube-Bootstrap-Logged-In'], 'true');
+          expect(request.headers['X-Goog-AuthUser'], '1');
+          expect(request.headers['X-YouTube-Client-Name'], '7');
+          expect(
+            request.headers['X-YouTube-Client-Version'],
+            '7.20261220.19.00',
+          );
+          expect(request.headers['User-Agent'], contains('SMART-TV'));
+          final playbackContext =
+              (body['playbackContext'] as Map)['contentPlaybackContext'] as Map;
+          expect(playbackContext['signatureTimestamp'], 20888);
+          return _fixtureResponse('player_audio.json');
+        }
+        return const MusicFeedHttpResponse(status: 404, body: '{}');
+      });
+      final source = YoutubeMusicFeedSource(
+        transport: transport,
+        identityStore: MemoryYoutubeIdentityStore(),
+        credentialProvider: () => _credential().toJsonString(),
+        now: () => DateTime(2026, 12, 23, 12),
+      );
+      final playback = await source.resolvePlayback('v1');
+      expect(playback.streamUrl, contains('id=aac128'));
+      expect(playback.headers['User-Agent'], contains('SMART-TV'));
+      final players = transport.requests
+          .where((request) => _path(request) == 'player')
+          .toList();
+      expect(players, hasLength(3));
+      expect(
+        players.map(
+          (request) =>
+              (_body(request)['context'] as Map)['client']['clientName'],
+        ),
+        ['WEB_EMBEDDED_PLAYER', 'WEB', 'TVHTML5'],
+      );
+      await source.close();
+    },
+  );
+
+  test('YouTube 登录态播放：重新粘贴完整 Cookie 后清掉旧冷却并恢复播放', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      if (_path(request) != 'player') {
+        return const MusicFeedHttpResponse(status: 404, body: '{}');
+      }
+      final cookie = request.headers['Cookie'] ?? '';
+      if (cookie.contains('__Secure-1PSIDTS=ts-value')) {
+        return _fixtureResponse('player_audio.json');
+      }
+      return fakeFeedJson({
+        'playabilityStatus': {
+          'status': 'LOGIN_REQUIRED',
+          'reason': '请登录，以便我们确认你不是聊天机器人',
+        },
+      });
+    });
+    var credentialJson = _credential().toJsonString();
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      credentialProvider: () => credentialJson,
+      now: () => DateTime(2026, 12, 23, 12),
+    );
+    await expectLater(
+      source.resolvePlayback('v1'),
+      throwsA(
+        isA<MusicFeedException>().having(
+          (error) => error.message,
+          'message',
+          'YouTube 要求登录验证，请重新粘贴当前浏览器的完整 Cookie，或切换网络后重试',
+        ),
+      ),
+    );
+    final afterFirst = transport.requests.length;
+    credentialJson = const YoutubeCredential(
+      cookies: {
+        'SAPISID': 'sapisid-value',
+        'SID': 'sid-value',
+        '__Secure-1PSIDTS': 'ts-value',
+      },
+      channelId: 'UC1',
+      nickname: '测试频道',
+    ).toJsonString();
+    final playback = await source.resolvePlayback('v1');
+    expect(playback.streamUrl, contains('id=aac128'));
+    expect(transport.requests.length, greaterThan(afterFirst));
+    expect(transport.requests.last.headers['Cookie'], contains('1PSIDTS'));
     await source.close();
   });
 }

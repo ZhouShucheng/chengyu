@@ -65,6 +65,10 @@ class YoutubeMusicFeedSource
   String? _visitorDataCache;
   String _loggedInSessionKey = '';
   YoutubeWebSession? _loggedInSession;
+  String _tvSessionKey = '';
+  YoutubeWebSession? _tvSession;
+  final Map<String, YoutubeWebSession> _embedSessions = {};
+  final Map<String, int> _signatureTimestamps = {};
   DateTime? _lastVisitorRefresh;
   DateTime? _playerBlockedUntil;
   String _playerBlockedKey = '';
@@ -79,7 +83,7 @@ class YoutubeMusicFeedSource
   String get _credentialKey {
     final credential = _credential;
     if (credential == null) return '';
-    return '${credential.channelId}:${credential.sapisid.hashCode}';
+    return '${credential.channelId}:${credential.cookieHeader.hashCode}';
   }
 
   @override
@@ -167,6 +171,62 @@ class YoutubeMusicFeedSource
     _loggedInSession = session;
     _loggedInSessionKey = key;
     return session;
+  }
+
+  Future<YoutubeWebSession?> _embedSessionFor(
+    String videoId,
+    YoutubeCredential credential,
+  ) async {
+    final key = '$_credentialKey:$videoId';
+    final cached = _embedSessions[key];
+    if (cached != null) return cached;
+    if (_embedSessions.length >= 12) _embedSessions.clear();
+    final session = await _client.fetchEmbedSession(
+      videoId,
+      cookie: credential.cookieHeader,
+      auth: true,
+    );
+    if (session == null) return null;
+    _embedSessions[key] = session;
+    return session;
+  }
+
+  Future<YoutubeWebSession?> _tvSessionFor(YoutubeCredential credential) async {
+    final key = _credentialKey;
+    final cached = _tvSession;
+    if (cached != null && _tvSessionKey == key) return cached;
+    final session = await _client.fetchTvSession(
+      cookie: credential.cookieHeader,
+      auth: true,
+    );
+    if (session == null) return null;
+    _tvSession = session;
+    _tvSessionKey = key;
+    return session;
+  }
+
+  Future<int?> _signatureTimestampFor(
+    String jsUrl, {
+    required YoutubeClientProfile profile,
+  }) async {
+    final url = jsUrl.trim();
+    if (url.isEmpty) return null;
+    final cached = _signatureTimestamps[url];
+    if (cached != null) return cached;
+    final sts = await _client.fetchSignatureTimestamp(
+      url,
+      userAgent: profile.userAgent,
+    );
+    if (sts != null) _signatureTimestamps[url] = sts;
+    return sts;
+  }
+
+  void _resetLoggedInSessions() {
+    _loggedInSession = null;
+    _loggedInSessionKey = '';
+    _tvSession = null;
+    _tvSessionKey = '';
+    _embedSessions.clear();
   }
 
   Future<Map<String, dynamic>> _postPublic(
@@ -456,6 +516,9 @@ class YoutubeMusicFeedSource
     }
     final credential = _credential;
     final blockKey = _credentialKey;
+    if (_playerBlockedUntil != null && _playerBlockedKey != blockKey) {
+      _playerBlockedUntil = null;
+    }
     final blockedUntil = _playerBlockedUntil;
     if (blockedUntil != null &&
         _playerBlockedKey == blockKey &&
@@ -469,73 +532,53 @@ class YoutubeMusicFeedSource
     }
 
     final anonymousVisitor = await _visitorData();
-    YoutubeWebSession? session;
-    if (credential != null) {
-      session = await _webSessionFor(credential);
-    }
-    final sessionVisitor = session?.visitorData.trim() ?? '';
-    final authVisitor = sessionVisitor.isNotEmpty
-        ? sessionVisitor
-        : (anonymousVisitor ?? '');
-    final sts = session?.sts;
-    final attempts = <_PlaybackAttempt>[
-      if (credential != null) ...[
-        _PlaybackAttempt(
-          profile: youtubeWebEmbeddedProfile,
-          cookie: credential.cookieHeader,
-          auth: true,
-          visitorData: authVisitor,
-          clientContext: session?.webClientContext,
-          extraContext: const {
-            'thirdParty': {'embedUrl': 'https://www.reddit.com/'},
-          },
-          bootstrapLoggedIn: true,
-          sessionIndex: session?.sessionIndex ?? 0,
-          delegatedSessionId: session?.delegatedSessionId,
-          clientVersionOverride: session?.clientVersion,
-          apiKeyOverride: session?.apiKey,
-          sts: sts,
-        ),
-        _PlaybackAttempt(
-          profile: youtubeWebSafariProfile,
-          cookie: credential.cookieHeader,
-          auth: true,
-          visitorData: authVisitor,
-          clientContext: session?.webClientContext,
-          bootstrapLoggedIn: true,
-          sessionIndex: session?.sessionIndex ?? 0,
-          delegatedSessionId: session?.delegatedSessionId,
-          clientVersionOverride: session?.clientVersion,
-          apiKeyOverride: session?.apiKey,
-          sts: sts,
-        ),
-      ],
-      _PlaybackAttempt(
-        profile: youtubeVisionOsProfile,
-        visitorData: anonymousVisitor ?? '',
-      ),
-      _PlaybackAttempt(
-        profile: youtubeIosProducerProfile,
-        visitorData: anonymousVisitor ?? '',
-      ),
-      _PlaybackAttempt(
-        profile: youtubeAndroidVrProfile,
-        visitorData: anonymousVisitor ?? '',
-      ),
-    ];
     final errors = <MusicFeedException>[];
-    for (final attempt in attempts) {
+    final accountErrors = <MusicFeedException>[];
+    final stages = <String>[
+      if (credential != null) ...['web_embedded', 'web_safari', 'tv'],
+      'visionos',
+      'ios_producer',
+      'android_vr',
+    ];
+    for (final stage in stages) {
+      _PlaybackAttempt? attempt;
+      if (stage == 'web_embedded') {
+        attempt = await _buildEmbedAttempt(
+          videoId,
+          credential!,
+          anonymousVisitor,
+        );
+      } else if (stage == 'web_safari') {
+        attempt = await _buildSafariAttempt(credential!, anonymousVisitor);
+      } else if (stage == 'tv') {
+        attempt = await _buildTvAttempt(credential!);
+      } else {
+        final profile = switch (stage) {
+          'visionos' => youtubeVisionOsProfile,
+          'ios_producer' => youtubeIosProducerProfile,
+          _ => youtubeAndroidVrProfile,
+        };
+        attempt = _PlaybackAttempt(
+          profile: profile,
+          visitorData: anonymousVisitor ?? '',
+        );
+      }
+      if (attempt == null) continue;
       try {
         final playback = await _requestPlayback(videoId, attempt);
         if (playback != null) return playback;
       } on MusicFeedException catch (failure) {
         if (_isTerminalPlaybackError(failure)) rethrow;
         errors.add(failure);
+        if (attempt.auth) accountErrors.add(failure);
       }
     }
-    final botChecked = errors.any(_isBotCheckError);
-    if (botChecked) {
-      if (credential != null) {
+
+    if (credential != null) {
+      final allAccountBot =
+          accountErrors.isNotEmpty && accountErrors.every(_isBotCheckError);
+      if (allAccountBot) {
+        _resetLoggedInSessions();
         _playerBlockedUntil = _now().add(const Duration(minutes: 2));
         _playerBlockedKey = blockKey;
         throw const MusicFeedException(
@@ -543,6 +586,17 @@ class YoutubeMusicFeedSource
           'YouTube 要求登录验证，请重新粘贴当前浏览器的完整 Cookie，或切换网络后重试',
         );
       }
+      if (accountErrors.isNotEmpty) {
+        final nonBot = accountErrors
+            .where((failure) => !_isBotCheckError(failure))
+            .toList();
+        if (nonBot.isNotEmpty) throw nonBot.last;
+        throw accountErrors.last;
+      }
+    }
+
+    final botChecked = errors.any(_isBotCheckError);
+    if (botChecked) {
       _refreshAnonymousVisitorData();
       _playerBlockedUntil = _now().add(const Duration(minutes: 2));
       _playerBlockedKey = blockKey;
@@ -558,6 +612,123 @@ class YoutubeMusicFeedSource
       throw errors.last;
     }
     throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持播放');
+  }
+
+  Future<_PlaybackAttempt> _buildEmbedAttempt(
+    String videoId,
+    YoutubeCredential credential,
+    String? anonymousVisitor,
+  ) async {
+    final embed = await _embedSessionFor(videoId, credential);
+    final fallback = embed == null ? await _webSessionFor(credential) : null;
+    final session = embed ?? fallback;
+    final sessionVisitor = session?.visitorData.trim() ?? '';
+    final visitor = sessionVisitor.isNotEmpty
+        ? sessionVisitor
+        : (anonymousVisitor ?? '');
+    Map<String, dynamic>? context;
+    if (session != null && session.webClientContext.isNotEmpty) {
+      context = <String, dynamic>{
+        ...session.webClientContext,
+        'originalUrl': 'https://www.youtube.com/embed/$videoId?html5=1',
+      };
+    }
+    var sts = embed?.sts ?? fallback?.sts;
+    if (sts == null) {
+      final jsUrl = embed?.playerJsUrl.trim().isNotEmpty == true
+          ? embed!.playerJsUrl.trim()
+          : fallback?.playerJsUrl.trim() ?? '';
+      if (jsUrl.isNotEmpty) {
+        sts = await _signatureTimestampFor(
+          jsUrl,
+          profile: youtubeWebEmbeddedProfile,
+        );
+      }
+    }
+    return _PlaybackAttempt(
+      profile: youtubeWebEmbeddedProfile,
+      cookie: credential.cookieHeader,
+      auth: true,
+      visitorData: visitor,
+      clientContext: context,
+      extraContext: const {
+        'thirdParty': {'embedUrl': 'https://www.reddit.com/'},
+      },
+      bootstrapLoggedIn: true,
+      sessionIndex: session?.sessionIndex ?? 0,
+      delegatedSessionId: session?.delegatedSessionId,
+      clientVersionOverride: session?.clientVersion,
+      apiKeyOverride: session?.apiKey,
+      sts: sts,
+      encryptedHostFlags: embed?.encryptedHostFlags ?? '',
+    );
+  }
+
+  Future<_PlaybackAttempt> _buildSafariAttempt(
+    YoutubeCredential credential,
+    String? anonymousVisitor,
+  ) async {
+    final session = await _webSessionFor(credential);
+    final sessionVisitor = session?.visitorData.trim() ?? '';
+    final visitor = sessionVisitor.isNotEmpty
+        ? sessionVisitor
+        : (anonymousVisitor ?? '');
+    var sts = session?.sts;
+    final jsUrl = session?.playerJsUrl.trim() ?? '';
+    if (sts == null && jsUrl.isNotEmpty) {
+      sts = await _signatureTimestampFor(
+        jsUrl,
+        profile: youtubeWebSafariProfile,
+      );
+    }
+    return _PlaybackAttempt(
+      profile: youtubeWebSafariProfile,
+      cookie: credential.cookieHeader,
+      auth: true,
+      visitorData: visitor,
+      clientContext: session?.webClientContext,
+      bootstrapLoggedIn: true,
+      sessionIndex: session?.sessionIndex ?? 0,
+      delegatedSessionId: session?.delegatedSessionId,
+      clientVersionOverride: session?.clientVersion,
+      apiKeyOverride: session?.apiKey,
+      sts: sts,
+    );
+  }
+
+  Future<_PlaybackAttempt?> _buildTvAttempt(
+    YoutubeCredential credential,
+  ) async {
+    final session = await _tvSessionFor(credential);
+    if (session == null) return null;
+    final visitor = session.visitorData.trim();
+    if (visitor.isEmpty) return null;
+    var sts = session.sts;
+    if (sts == null && session.playerJsUrl.trim().isNotEmpty) {
+      sts = await _signatureTimestampFor(
+        session.playerJsUrl,
+        profile: youtubeTvSamsungProfile,
+      );
+    }
+    if (sts == null) return null;
+    final context = <String, dynamic>{
+      ...session.webClientContext,
+      if (session.webClientContext['originalUrl'] == null)
+        'originalUrl': '$youtubeOrigin/tv',
+    };
+    return _PlaybackAttempt(
+      profile: youtubeTvSamsungProfile,
+      cookie: credential.cookieHeader,
+      auth: true,
+      visitorData: visitor,
+      clientContext: context,
+      bootstrapLoggedIn: true,
+      sessionIndex: session.sessionIndex,
+      delegatedSessionId: session.delegatedSessionId,
+      clientVersionOverride: session.clientVersion,
+      apiKeyOverride: session.apiKey,
+      sts: sts,
+    );
   }
 
   bool _isBotCheckError(MusicFeedException failure) {
@@ -578,6 +749,8 @@ class YoutubeMusicFeedSource
   ) async {
     final playbackContext = <String, dynamic>{
       'html5Preference': 'HTML5_PREF_WANTS',
+      if (attempt.encryptedHostFlags.trim().isNotEmpty)
+        'encryptedHostFlags': attempt.encryptedHostFlags.trim(),
       if (attempt.sts != null) 'signatureTimestamp': attempt.sts,
     };
     final root = await _postPublic(
@@ -622,6 +795,7 @@ class YoutubeMusicFeedSource
       throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持提取音频');
     }
     final candidates = <({String url, int bitrate, int priority})>[];
+    final hlsCandidates = <({String url, int bitrate})>[];
     void addFormats(Object? raw) {
       final list = youtubeList(raw);
       if (list == null) return;
@@ -629,9 +803,16 @@ class YoutubeMusicFeedSource
         final map = youtubeMap(item);
         if (map == null) continue;
         final mime = youtubeString(map['mimeType']) ?? '';
-        if (!mime.startsWith('audio/')) continue;
         final url = youtubeNormalizeMediaUrl(youtubeString(map['url']));
         if (url == null) continue;
+        if (_isHlsManifestUrl(url)) {
+          hlsCandidates.add((
+            url: url,
+            bitrate: youtubeInt(map['bitrate']) ?? 0,
+          ));
+          continue;
+        }
+        if (!mime.startsWith('audio/')) continue;
         final priority = mime.startsWith('audio/mp4')
             ? 3
             : mime.startsWith('audio/webm')
@@ -667,9 +848,15 @@ class YoutubeMusicFeedSource
         preview: false,
       );
     }
-    final hlsUrl = youtubeNormalizeMediaUrl(
+    var hlsUrl = youtubeNormalizeMediaUrl(
       youtubeString(streaming['hlsManifestUrl']),
     );
+    if (hlsUrl == null && hlsCandidates.isNotEmpty) {
+      hlsCandidates.sort(
+        (left, right) => left.bitrate.compareTo(right.bitrate),
+      );
+      hlsUrl = hlsCandidates.first.url;
+    }
     if (hlsUrl != null) {
       final audioUrl = await _resolveHlsAudioUrl(hlsUrl, profile);
       if (audioUrl != null) {
@@ -683,6 +870,13 @@ class YoutubeMusicFeedSource
       }
     }
     throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持提取音频');
+  }
+
+  bool _isHlsManifestUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    final path = uri.path.toLowerCase();
+    return path.endsWith('.m3u8') || path.contains('hls_playlist');
   }
 
   Future<String?> _resolveHlsAudioUrl(
@@ -1014,6 +1208,10 @@ class YoutubeMusicFeedSource
     _visitorDataCache = null;
     _loggedInSession = null;
     _loggedInSessionKey = '';
+    _tvSession = null;
+    _tvSessionKey = '';
+    _embedSessions.clear();
+    _signatureTimestamps.clear();
     _playerBlockedUntil = null;
     _playerBlockedKey = '';
     _chartBuffers.clear();
@@ -1035,6 +1233,7 @@ class _PlaybackAttempt {
     this.clientVersionOverride,
     this.apiKeyOverride,
     this.sts,
+    this.encryptedHostFlags = '',
   });
 
   final YoutubeClientProfile profile;
@@ -1049,6 +1248,7 @@ class _PlaybackAttempt {
   final String? clientVersionOverride;
   final String? apiKeyOverride;
   final int? sts;
+  final String encryptedHostFlags;
 }
 
 class _YoutubeChartBuffer {
