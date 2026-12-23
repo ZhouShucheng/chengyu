@@ -13,19 +13,14 @@ import {
 
 test('签名服务：只允许 YouTube 播放器脚本与 googlevideo 媒体地址', () => {
   assert.equal(
-    isAllowedPlayerUrl(
-      'https://www.youtube.com/s/player/abc123/player_ias.vflset/en_US/base.js'
-    ),
+    isAllowedPlayerUrl('https://www.youtube.com/s/player/abc123/player_ias.vflset/en_US/base.js'),
     true
   )
   assert.equal(isAllowedPlayerUrl('https://evil.example.com/s/player/a/base.js'), false)
   assert.equal(isAllowedPlayerUrl('http://www.youtube.com/s/player/a/base.js'), true)
   assert.equal(isAllowedPlayerUrl('https://www.youtube.com/watch?v=1'), false)
 
-  assert.equal(
-    isAllowedMediaUrl('https://rr1---sn-abc.googlevideo.com/videoplayback?n=1'),
-    true
-  )
+  assert.equal(isAllowedMediaUrl('https://rr1---sn-abc.googlevideo.com/videoplayback?n=1'), true)
   assert.equal(isAllowedMediaUrl('https://evil.example.com/videoplayback?n=1'), false)
   assert.equal(isAllowedMediaUrl('not a url'), false)
 })
@@ -35,10 +30,7 @@ test('签名服务：用解替换 n，缺解与无 n 的地址原样保留', () 
   const other = 'https://rr1---sn-abc.googlevideo.com/videoplayback?id=b&n=missing'
   const plain = 'https://rr1---sn-abc.googlevideo.com/videoplayback?id=c'
   const fixed = applySolvedNsig([raw, other, plain], new Map([['raw-value', 'solved-value']]))
-  assert.equal(
-    fixed[0],
-    'https://rr1---sn-abc.googlevideo.com/videoplayback?id=a&n=solved-value'
-  )
+  assert.equal(fixed[0], 'https://rr1---sn-abc.googlevideo.com/videoplayback?id=a&n=solved-value')
   assert.equal(fixed[1], other)
   assert.equal(fixed[2], plain)
 })
@@ -55,8 +47,7 @@ test('签名服务：缺少求解器脚本时给出明确的不可用错误', as
           ['https://rr1---sn-abc.googlevideo.com/videoplayback?n=raw'],
           AbortSignal.timeout(5000)
         ),
-      (error: unknown) =>
-        error instanceof AppError && error.code === 'NSIG_UNAVAILABLE'
+      (error: unknown) => error instanceof AppError && error.code === 'NSIG_UNAVAILABLE'
     )
   } finally {
     config.ejsSolverDir = previousDir

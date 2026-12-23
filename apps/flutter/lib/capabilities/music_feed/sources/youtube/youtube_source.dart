@@ -1136,6 +1136,9 @@ class YoutubeMusicFeedSource
       if (jsUrl.isEmpty) return candidates;
       final fixed = await _requestNsig(jsUrl, pending);
       _solvedNsig.addAll(fixed);
+      while (_solvedNsig.length > 64) {
+        _solvedNsig.remove(_solvedNsig.keys.first);
+      }
     }
     if (_solvedNsig.isEmpty) return candidates;
     return [
@@ -1953,6 +1956,8 @@ class YoutubeMusicFeedSource
     _embedSessions.clear();
     _signatureTimestamps.clear();
     _failedMediaUrls.clear();
+    _solvedNsig.clear();
+    _signBlockedUntil = null;
     _playerBlockedUntil = null;
     _playerBlockedKey = '';
     _chartBuffers.clear();

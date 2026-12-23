@@ -310,6 +310,36 @@ ALLOW_SERVER_DOWNLOAD=0
   需要在服务端配置 `YOUTUBE_COOKIE` 或换出口）、`EXTRACTOR_FAILED`、`TIMEOUT`。
 - 解析器固定串行执行，避免小实例被并发任务拖垮；单次超时由 `YOUTUBE_EXTRACT_TIMEOUT_MS` 控制。
 
+## POST /api/youtube/nsig
+
+补上客户端算不了的那一步：YouTube 给音乐内容的音频直链带**未解 `n` 挑战**，未解时
+`googlevideo` 直接返回 `403`；解掉之后客户端可以直连播放。**纯计算**：不访问播放接口、
+不接收 Cookie、不转发媒体字节，因此机房 IP 也能用。
+
+请求（需要 `Authorization: Bearer <token>`）：
+
+```json
+{
+  "jsUrl": "https://www.youtube.com/s/player/e03ac44d/player_es6_tcl.vflset/zh_CN/base.js",
+  "urls": ["https://rr1---sn-xxx.googlevideo.com/videoplayback?id=...&n=raw-challenge"]
+}
+```
+
+响应：
+
+```json
+{
+  "urls": ["https://rr1---sn-xxx.googlevideo.com/videoplayback?id=...&n=solved-value"],
+  "solved": 1,
+  "cached": 0
+}
+```
+
+- `jsUrl` 必须是 `youtube.com/s/player/...js`；`urls` 只接受 `*.googlevideo.com`，最多 8 条。
+- `solved` 是本次新算的挑战数，`cached` 是命中缓存的条数；缺失解的地址原样返回。
+- 播放器脚本与解按 `jsUrl` 缓存 30 分钟；求解器固定串行，单次超时 `NSIG_TIMEOUT_MS`。
+- 错误：`NSIG_UNAVAILABLE`（镜像未带求解脚本）、`NSIG_FAILED`（求解失败，通常在 YouTube 改版后需要更新 `yt-dlp-ejs`）、`BAD_REQUEST`（地址不合法）。
+
 ## GET /api/youtube/selftest
 
 部署自检，不占用主 Token：只接受 `YOUTUBE_SELFTEST_KEY` 设的短密钥，未配置时返回 404。
@@ -604,6 +634,8 @@ ALLOW_SERVER_DOWNLOAD=0
 | `EXTRACTOR_UNAVAILABLE`    | 503       | 服务端未安装 YouTube 解析器                    |
 | `EXTRACTOR_FAILED`         | 502       | 解析器没有返回可用音频地址                     |
 | `YOUTUBE_GATED`            | 502       | YouTube 要求登录验证（配置 Cookie / 换出口）   |
+| `NSIG_UNAVAILABLE`         | 503       | 服务端未安装签名求解脚本                       |
+| `NSIG_FAILED`              | 502       | 签名求解失败（YouTube 改版后需更新求解器）     |
 | `AUTH_DISABLED`            | 403 / 503 | 部署未开启账号功能                             |
 | `INVITE_INVALID`           | 403       | 邀请码无效、已用或当前不开放注册               |
 | `NOT_FOUND`                | 404       | 任务 / 文件不存在或已过期                      |

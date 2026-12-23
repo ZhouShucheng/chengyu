@@ -211,10 +211,7 @@ async function runSolver(
 }
 
 /** 用已求得的解替换地址里的 `n`；缺解的条目原样保留。 */
-export function applySolvedNsig(
-  urls: string[],
-  solved: Map<string, string>
-): string[] {
+export function applySolvedNsig(urls: string[], solved: Map<string, string>): string[] {
   return urls.map((raw) => {
     const uri = safeUrl(raw)
     const value = uri?.searchParams.get('n')

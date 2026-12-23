@@ -1826,3 +1826,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - Android `AppChannel` 新增 `openUrl`（`ACTION_VIEW`，仅接受 http / https），`SystemNavigation` 增加 `openExternalUrl`；仿汽水播放页对 YouTube 曲目在播放失败卡片上提供「在浏览器打开」，不再只给一个反复失败的重试。
 
 **后果**：下次真机失败可以拿到「哪条线路、哪个分片、什么状态码」的确切记录：若登录态某条线路的直链探测是 206 且字节非空，只需调整线路优先级即可真正修好；若全部线路都是 403 且地址里没有 `pot`，则确认客户端无解，只能走服务端 `poToken` 解析桥或自建 yt-dlp 音源。仍然不引入 WebView、本地 JS 引擎、ffmpeg 或新依赖。
+
+## ADR-0126 用「签名服务」解开 YouTube 音频 403，客户端保持纯 Dart
+
+**背景**：ADR-0125 拿到诊断后发现真实瓶颈只有一处：客户端（含登录态 `WEB_CREATOR`）拿到的音频直链带**未解的 `n` 挑战**，探测一律 `403 text/plain`；HLS 那条路的真实分片同样 403。服务端方案原本想整段解析，但实测确认 Render 这类机房 IP 会被 YouTube 整体拒绝（同一份 Cookie 在本机 `LOGGED_IN:true`、在 Render `loggedIn:false`），整段解析必然失败。反过来验证：把同一个地址的 `n` 解掉之后，**同一份地址从手机直连就能拿到 206 + 真实音频字节**，不需要 `poToken`、不需要把 Cookie 放服务器、也不需要干净出口。
+
+**决定**：
+
+- 服务端新增 `src/youtube-nsig.ts` 与 `POST /api/youtube/nsig`：接收客户端已拿到的 `jsUrl`（播放器脚本）与带未解 `n` 的媒体地址，执行 YouTube 播放器 JS（`yt-dlp-ejs` 的 `lib` + `core` 驱动）算出真正的 `n`，返回替换后的地址。**纯计算**：不访问播放接口、不接收 Cookie、不转发媒体字节；只允许 `www.youtube.com/s/player/...` 的脚本与 `*.googlevideo.com` 的地址，避免变成任意 URL 代理。播放器脚本与解按 `jsUrl` 缓存 30 分钟。
+- 客户端 `YoutubeMusicFeedSource` 增加 `youtubeSignUrl` / `youtubeSignToken`：候选直链里带 `n` 的先批量（≤8 条）交给签名服务换地址，再按原逻辑探测与播放；服务不可用时 2 分钟熔断并沿用原有失败提示，不阻塞其它音源。
+- 设置项：地址写设置文件，Token 只进本机保险库；入口在「平台登录管理 → 音乐 → YouTube」卡片的「YouTube 签名服务」。
+- 服务端 Dockerfile 由 `yt-dlp[default,deno]` 提供 EJS 求解脚本并导出到 `/opt/ejs`（`EJS_SOLVER_DIR`）；`/api/youtube/audio`（整段解析）保留为备用能力，但不再依赖它做应用内播放。
+
+**后果**：应用内播放不再依赖机房出口，播放链路回到「设备直连 CDN」，服务端只承担一次几毫秒的纯计算，媒体流量为零、Cookie 不出本机。代价是签名算法随 YouTube 播放器改版会失效（更新 `yt-dlp-ejs` 即可），以及设置里需要填一次服务地址与 Token。
