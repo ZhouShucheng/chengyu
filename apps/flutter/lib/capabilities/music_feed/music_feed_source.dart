@@ -43,3 +43,9 @@ abstract interface class MusicFeedLyricsSource {
   /// 返回歌词；平台没有歌词时返回 null，网络 / 格式错误抛 [MusicFeedException]。
   Future<MusicFeedLyrics?> fetchLyrics(String trackId);
 }
+
+/// 可选能力：播放器打开 / 播放某个在线流失败后把失效地址反馈给音源，
+/// 音源下次解析时跳过该地址，避免刷新后仍拿到同一个坏地址。
+abstract interface class MusicFeedPlaybackFeedback {
+  void reportPlaybackFailure(String streamUrl);
+}

@@ -114,6 +114,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   bool _loading = false;
   String? _error;
   String? _remoteError;
+  bool _playbackRecoveryAvailable = false;
+  MediaPlaybackController? _failedController;
 
   /// 全局倍速（持久化到会话快照）。
   double _speed = 1.0;
@@ -613,6 +615,21 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       _completedHandled = false;
       await controller.play();
     } catch (_) {
+      final track = currentTrack;
+      if (track?.isRemote == true && _playbackRecoveryAvailable) {
+        _playbackRecoveryAvailable = false;
+        unawaited(
+          _openCandidates(
+            [_index],
+            autoPlay: true,
+            forceRefreshRemote: true,
+            allowFailureRecovery: false,
+            persistPrevious: false,
+            showResumeNotice: false,
+          ),
+        );
+        return;
+      }
       _setFailure();
       return;
     }
@@ -720,7 +737,8 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> retry() async {
     if (_disposed || _queue.isEmpty) return;
-    await _openCandidates([_index], autoPlay: true);
+    final remote = currentTrack?.isRemote == true && _error != null;
+    await _openCandidates([_index], autoPlay: true, forceRefreshRemote: remote);
   }
 
   Future<void> setSpeed(
@@ -970,10 +988,14 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     Duration? startPosition,
     bool showResumeNotice = true,
     bool persistPrevious = true,
+    bool forceRefreshRemote = false,
+    bool allowFailureRecovery = true,
   }) async {
     if (_disposed || candidates.isEmpty) return;
     final token = ++_token;
     _clearNotice();
+    _failedController = null;
+    _playbackRecoveryAvailable = allowFailureRecovery;
     final oldController = _controller;
     if (persistPrevious && oldController != null) {
       final payload = _captureProgress(oldController, currentTrack);
@@ -1015,7 +1037,11 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       MediaPlaybackController controller;
       var fromCache = false;
       try {
-        final opened = await _openTrackAudio(track, candidate);
+        final opened = await _openTrackAudio(
+          track,
+          candidate,
+          forceRefresh: forceRefreshRemote,
+        );
         controller = opened.controller;
         track = opened.track;
         fromCache = opened.fromCache;
@@ -1107,7 +1133,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     _loading = false;
     _error =
         _queue.isNotEmpty && _queue[_index.clamp(0, _queue.length - 1)].isRemote
-        ? (_remoteError ?? '播放失败，请稍后重试')
+        ? (_remoteError ?? '音频加载失败，请稍后重试')
         : '文件已不存在或无法打开';
     _lastPosition = Duration.zero;
     if (skipped > 0 && showSkipNotice) {
@@ -1120,7 +1146,11 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<
     ({MediaPlaybackController controller, MusicTrack track, bool fromCache})
   >
-  _openTrackAudio(MusicTrack track, int candidate) async {
+  _openTrackAudio(
+    MusicTrack track,
+    int candidate, {
+    bool forceRefresh = false,
+  }) async {
     if (!track.isRemote) {
       return (
         controller: await engine.openAudio(track.location),
@@ -1162,7 +1192,16 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     var current = fallbackTrack;
     var refreshTried = false;
     final remote = current.remote!;
-    if (remote.streamUrl.trim().isEmpty || remote.isExpiredAt(DateTime.now())) {
+    if (forceRefresh) {
+      final updated = await _refreshRemoteAt(candidate);
+      if (updated == null) {
+        _remoteError ??= '在线播放地址已失效，请稍后重试';
+        throw StateError('无法刷新在线播放地址');
+      }
+      current = updated;
+      refreshTried = true;
+    } else if (remote.streamUrl.trim().isEmpty ||
+        remote.isExpiredAt(DateTime.now())) {
       final updated = await _refreshRemoteAt(candidate);
       if (updated != null) current = updated;
       refreshTried = true;
@@ -1227,12 +1266,53 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed) return;
     final controller = _controller;
     if (controller == null) return;
+    if (controller.failure != null) {
+      if (!identical(_failedController, controller)) {
+        _failedController = controller;
+        unawaited(_handlePlaybackFailure(controller));
+      }
+      return;
+    }
     _lastPosition = controller.position;
     if (controller.completed && !_completedHandled) {
       _completedHandled = true;
       unawaited(_handleCompletion());
     }
     notifyListeners();
+  }
+
+  Future<void> _handlePlaybackFailure(
+    MediaPlaybackController controller,
+  ) async {
+    if (_disposed || !identical(_controller, controller)) return;
+    final track = currentTrack;
+    if (track == null) return;
+    if (track.isRemote && _playbackRecoveryAvailable) {
+      _playbackRecoveryAvailable = false;
+      await _openCandidates(
+        [_index],
+        autoPlay: true,
+        forceRefreshRemote: true,
+        allowFailureRecovery: false,
+        persistPrevious: false,
+        showResumeNotice: false,
+      );
+      return;
+    }
+    final index = _index;
+    controller.removeListener(_onControllerChanged);
+    _controller = null;
+    try {
+      await controller.close();
+    } catch (_) {
+      // 释放失败不影响错误显示
+    }
+    if (_disposed || index != _index) return;
+    _loading = false;
+    _lastPosition = Duration.zero;
+    _error = track.isRemote ? (_remoteError ?? '音频加载失败，请稍后重试') : '文件已不存在或无法打开';
+    notifyListeners();
+    _persistNow();
   }
 
   Future<void> _handleCompletion() async {
@@ -1302,7 +1382,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
 
   void _setFailure() {
     _loading = false;
-    _error = currentTrack?.isRemote == true ? '播放失败，请稍后重试' : '文件已不存在或无法打开';
+    _error = currentTrack?.isRemote == true
+        ? (_remoteError ?? '音频加载失败，请稍后重试')
+        : '文件已不存在或无法打开';
     notifyListeners();
   }
 

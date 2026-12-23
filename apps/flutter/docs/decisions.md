@@ -1768,3 +1768,19 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 新增固定样本测试覆盖 embed 页 visitor + `encryptedHostFlags` + STS、TV `/tv` 会话 + player JS STS 直链回退、重新粘贴 Cookie 清除冷却，以及原有 HLS / 登录态测试。
 
 **后果**：登录态播放优先走参数完整的 embed 播放器，并在不允许嵌入或 SABR 实验中回退 TVHTML5；仍不引入 WebView、本地 JS 引擎或自动 PO Token 绕过。若网络出口被 YouTube 整体 botgate（所有 Cookie-capable 客户端都返回机器人校验），仍需更换网络或重新获取当前浏览器完整 Cookie；账号与播放接口需真机用真实 Cookie 回归。
+
+## ADR-0122 播放地址预检、DRM 过滤与播放器异步失败重试
+
+**背景**：ADR-0121 后真机不再提示登录验证，但出现两种新现象：有时“播放失败，请稍后重试”，有时封面正常但始终不出声且进度停在 0:00 / 0:00。排查发现 `resolvePlayback` 拿到首个带 `url` 的格式就直接返回，未检查媒体地址是否真的可访问，也未检查 YouTube 可能返回的 `drm` / `licenseInfos` 或加密 HLS；例如 `TVHTML5` 在部分账号实验中只返回 DRM 格式时，会截断后面的匿名可用直链。另一方面 `_AudioPlaybackController.play()` 以 `unawaited(_player.play())` 调用且未监听 `just_audio` 的 `errorStream`，ExoPlayer 异步失败被吞掉，播放会话停在未知时长的加载完成态。
+
+**决定**：
+
+- YouTube 候选提取拆成直链与 HLS：跳过带 `drm` / `licenseInfos` 的格式、SABR / cipher 与无效 URL；直链按 AAC 优先 / 码率排序。
+- 返回前用与播放器一致的 UA / Referer 对直链发 `Range: bytes=0-1023` 探测，只接受 200/206 且音频内容类型；403 / 404 / 410 / 其它状态继续下一个格式或下一个客户端，不把坏地址交给播放器。
+- HLS 校验主清单与音频子清单：必须是 `#EXTM3U`，媒体清单需含 `#EXTINF`；允许未加密 / `AES-128`，拒绝 `SAMPLE-AES` 等 DRM 加密。`TVHTML5` 只返回 DRM 格式时回退后续客户端。
+- 所有候选失败时区分并返回明确中文错误：`YouTube 音频地址无法访问，请切换网络后重试`、`YouTube 音频地址暂时不可用，请稍后重试`、`该视频的音频受保护，暂不支持播放`、`YouTube 当前未返回可播放的音频，请稍后重试`，保留原机器人校验提示。
+- 登录态 embed / TV 会话缺少 `SESSION_INDEX`、`DELEGATED_SESSION_ID` 或 `STS` 时从首页登录会话补齐，但播放器自身 JS 地址提取的 STS 优先于首页 STS。
+- 播放能力层新增 `MediaPlaybackFailure` 与 `MediaPlaybackController.failure`；`_AudioPlaybackController` 监听 `just_audio.errorStream` 并捕获 `play()` 异步异常，`setAudioSource` 增加 20 秒超时。
+- 播放会话收到异步失败后刷新地址（通过可选接口 `MusicFeedPlaybackFeedback.reportPlaybackFailure` 把失效地址反馈给音源，音源在 10 分钟内跳过该地址）并重开一次，仍失败则清空加载态、释放控制器并显示“音频加载失败，请稍后重试”，不再停在 0:00 / 0:00；手动重试同样强制刷新并继续跳过已失效地址。
+
+**后果**：只有实际可访问、非 DRM 的音频地址会进入播放器，TV DRM / 坏直链 / 加密 HLS 不再截断可用回退；播放器异步失败会触发一次刷新重试并给出明确错误。仍不引入 WebView、本地 JS 引擎、ffmpeg 或新依赖；若网络出口整体拒绝所有媒体地址或 YouTube 要求 PO Token，则会显示“音频地址无法访问 / 暂时不可用”，不会伪装成登录失效。

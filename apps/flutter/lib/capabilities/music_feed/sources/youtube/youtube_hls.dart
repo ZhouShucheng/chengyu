@@ -1,3 +1,47 @@
+/// HLS 清单是否可安全交给系统播放器：必须是合法 M3U8，且不能是 DRM / 受保护加密。
+///
+/// [media] 为 true 时要求是带 `#EXTINF` 的媒体清单（音频子清单）；主清单只包含
+/// `#EXT-X-STREAM-INF` / `#EXT-X-MEDIA`。允许 `AES-128`（ExoPlayer / AVPlayer 可
+/// 直接解密），拒绝 `SAMPLE-AES` 等 DRM 方法。
+bool youtubeHlsPlayable(String manifest, {required bool media}) {
+  final trimmed = manifest.trimLeft();
+  if (!trimmed.startsWith('#EXTM3U')) return false;
+  final lines = trimmed
+      .split(RegExp(r'\r?\n'))
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty)
+      .toList();
+  var hasMediaSegment = false;
+  for (final line in lines) {
+    if (line.startsWith('#EXTINF')) hasMediaSegment = true;
+  }
+  if (media && !hasMediaSegment) return false;
+  return !youtubeHlsHasDrm(manifest);
+}
+
+/// HLS 清单是否包含需要许可证 / 不能被系统播放器直接解密的 DRM 加密。
+bool youtubeHlsHasDrm(String manifest) {
+  final lines = manifest
+      .split(RegExp(r'\r?\n'))
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty);
+  for (final line in lines) {
+    if (!line.startsWith('#EXT-X-KEY:') &&
+        !line.startsWith('#EXT-X-SESSION-KEY:')) {
+      continue;
+    }
+    final raw = line.startsWith('#EXT-X-KEY:')
+        ? line.substring('#EXT-X-KEY:'.length)
+        : line.substring('#EXT-X-SESSION-KEY:'.length);
+    final attrs = _parseAttributes(raw);
+    final method = (attrs['METHOD'] ?? '').trim().toUpperCase();
+    if (method.isNotEmpty && method != 'NONE' && method != 'AES-128') {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// 解析 YouTube HLS 主清单，提取纯音频子清单地址。
 ///
 /// 优先选择与最高码率视频变体关联的 `TYPE=AUDIO` 子清单；没有独立音频轨时

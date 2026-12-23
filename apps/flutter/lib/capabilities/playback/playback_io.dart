@@ -81,12 +81,14 @@ class IoPlaybackEngine implements PlaybackEngine, RemoteAudioPlaybackEngine {
     // Android 9+ 默认拦截明文流量，导致所有带请求头的在线音频都打不开。
     final player = AudioPlayer(useProxyForRequestHeaders: false);
     try {
-      await player.setAudioSource(
-        AudioSource.uri(
-          Uri.parse(source.url),
-          headers: source.headers.isEmpty ? null : source.headers,
-        ),
-      );
+      await player
+          .setAudioSource(
+            AudioSource.uri(
+              Uri.parse(source.url),
+              headers: source.headers.isEmpty ? null : source.headers,
+            ),
+          )
+          .timeout(const Duration(seconds: 20));
     } catch (_) {
       try {
         await player.dispose();
@@ -187,12 +189,23 @@ class _AudioPlaybackController extends MediaPlaybackController {
       _player.playerStateStream.listen((_) => notifyListeners()),
       _player.positionStream.listen((_) => notifyListeners()),
       _player.durationStream.listen((_) => notifyListeners()),
+      _player.errorStream.listen((error) {
+        _failure = MediaPlaybackFailure(
+          code: '${error.code}',
+          message: error.message ?? '',
+        );
+        if (!_closed) notifyListeners();
+      }),
     ]);
   }
 
   final AudioPlayer _player;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   bool _closed = false;
+  MediaPlaybackFailure? _failure;
+
+  @override
+  MediaPlaybackFailure? get failure => _failure;
 
   @override
   bool get playing =>
@@ -220,8 +233,17 @@ class _AudioPlaybackController extends MediaPlaybackController {
     if (_player.processingState == ProcessingState.completed) {
       await _player.seek(Duration.zero);
     }
-    // just_audio 的 play() 会等到暂停 / 播完才完成，这里不阻塞调用方。
-    unawaited(_player.play());
+    // just_audio 的 play() 会等到暂停 / 播完才完成，这里不阻塞调用方；
+    // 异步失败通过 errorStream 写入 failure，由播放会话重试或显示错误。
+    unawaited(
+      _player.play().catchError((Object error, StackTrace stack) {
+        _failure = MediaPlaybackFailure(
+          code: error is PlayerException ? '${error.code}' : '',
+          message: error is PlayerException ? error.message ?? '' : '',
+        );
+        if (!_closed) notifyListeners();
+      }),
+    );
     if (!_closed) notifyListeners();
   }
 

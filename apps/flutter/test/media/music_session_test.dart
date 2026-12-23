@@ -560,4 +560,60 @@ void main() {
     await sessionB.flush();
     expect(recentStore.tracks.map((track) => track.title), ['B', 'A']);
   });
+
+  test('在线播放异步失败：刷新地址重试一次，再次失败显示错误而不是停在 0:00 / 0:00', () async {
+    final engine = FakeMusicPlaybackEngine(duration: Duration.zero);
+    final session = _session(engine);
+    addTearDown(session.dispose);
+    var refreshes = 0;
+    session.refreshRemoteTrack = (track) async {
+      refreshes += 1;
+      return track.copyWith(
+        remote: RemoteMusicInfo(
+          id: 'v1',
+          sourceId: 'youtube',
+          streamUrl: 'https://cdn.example.com/fresh-$refreshes.mp3',
+          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        ),
+      );
+    };
+    await session.playQueue([
+      const MusicTrack(
+        title: '在线曲',
+        artist: '作者',
+        source: 'YouTube',
+        remote: RemoteMusicInfo(
+          id: 'v1',
+          sourceId: 'youtube',
+          streamUrl: 'https://cdn.example.com/old.mp3',
+        ),
+      ),
+    ], startIndex: 0);
+    final first = engine.remoteOpened['https://cdn.example.com/old.mp3']!;
+    expect(first.playCalls, 1);
+    expect(session.playing, isTrue);
+    expect(session.duration, Duration.zero);
+
+    // 播放器异步报错（例如地址被拒绝 / 解码失败）：刷新地址并重新打开一次。
+    first.failAsync();
+    await _settle();
+    expect(refreshes, 1);
+    expect(
+      engine.remoteOpened.containsKey('https://cdn.example.com/fresh-1.mp3'),
+      isTrue,
+    );
+    expect(session.error, isNull);
+    expect(session.loading, isFalse);
+    expect(session.playing, isTrue);
+
+    // 续解析出的地址仍失败：只重试一次，结束加载态并给出错误。
+    final second = engine.remoteOpened['https://cdn.example.com/fresh-1.mp3']!;
+    second.failAsync();
+    await _settle();
+    expect(refreshes, 1);
+    expect(session.error, '音频加载失败，请稍后重试');
+    expect(session.loading, isFalse);
+    expect(session.playing, isFalse);
+    expect(second.closed, isTrue);
+  });
 }

@@ -55,4 +55,45 @@ video.m3u8
 ''';
     expect(parseYoutubeHlsAudioUrl(body, manifest), isNull);
   });
+
+  test('YouTube HLS：允许 AES-128，拒绝 SAMPLE-AES 等 DRM 清单', () {
+    const aes = '''
+#EXTM3U
+#EXT-X-TARGETDURATION:10
+#EXT-X-KEY:METHOD=AES-128,URI="key.bin"
+#EXTINF:10,
+segment.m4s
+''';
+    expect(youtubeHlsHasDrm(aes), isFalse);
+    expect(youtubeHlsPlayable(aes, media: true), isTrue);
+
+    const fairplay = '''
+#EXTM3U
+#EXT-X-TARGETDURATION:10
+#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://fairplay"
+#EXTINF:10,
+segment.m4s
+''';
+    expect(youtubeHlsHasDrm(fairplay), isTrue);
+    expect(youtubeHlsPlayable(fairplay, media: true), isFalse);
+
+    const master = '''
+#EXTM3U
+#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES-CTR,URI="https://license.example/key"
+#EXT-X-MEDIA:URI="audio.m3u8",TYPE=AUDIO,GROUP-ID="a"
+#EXT-X-STREAM-INF:BANDWIDTH=1000,AUDIO="a"
+video.m3u8
+''';
+    expect(youtubeHlsHasDrm(master), isTrue);
+    expect(youtubeHlsPlayable(master, media: false), isFalse);
+
+    const masterNoSegment = '''
+#EXTM3U
+#EXT-X-MEDIA:URI="audio.m3u8",TYPE=AUDIO,GROUP-ID="a"
+#EXT-X-STREAM-INF:BANDWIDTH=1000,AUDIO="a"
+video.m3u8
+''';
+    expect(youtubeHlsPlayable(masterNoSegment, media: false), isTrue);
+    expect(youtubeHlsPlayable(masterNoSegment, media: true), isFalse);
+  });
 }

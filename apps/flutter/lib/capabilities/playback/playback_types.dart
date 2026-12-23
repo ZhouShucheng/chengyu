@@ -4,6 +4,14 @@ import 'package:flutter/widgets.dart';
 
 import '../files/app_files.dart';
 
+/// 播放器异步失败信息：只带错误码和简短信息，页面不直接展示底层实现细节。
+class MediaPlaybackFailure {
+  const MediaPlaybackFailure({this.code = '', this.message = ''});
+
+  final String code;
+  final String message;
+}
+
 /// 单个视频 / 音频的播放控制器；状态变化通过 [ChangeNotifier] 通知。
 ///
 /// 平台插件类型（ExoPlayer / AVPlayer / just_audio）收敛在能力层实现里，
@@ -14,6 +22,9 @@ abstract class MediaPlaybackController extends ChangeNotifier {
   Duration get position;
 
   Duration get duration;
+
+  /// 最近一次异步播放失败；没有失败时为 null。
+  MediaPlaybackFailure? get failure => null;
 
   /// 视频宽高比；音频或未知时为 null。
   double? get aspectRatio => null;

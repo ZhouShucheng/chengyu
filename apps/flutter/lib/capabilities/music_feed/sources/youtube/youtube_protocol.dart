@@ -16,7 +16,7 @@ class YoutubeWebSession {
     this.visitorData = '',
     this.webClientContext = const {},
     this.loggedIn = false,
-    this.sessionIndex = 0,
+    this.sessionIndex,
     this.delegatedSessionId = '',
     this.sts,
     this.encryptedHostFlags = '',
@@ -28,7 +28,7 @@ class YoutubeWebSession {
   final String visitorData;
   final Map<String, dynamic> webClientContext;
   final bool loggedIn;
-  final int sessionIndex;
+  final int? sessionIndex;
   final String delegatedSessionId;
   final int? sts;
   final String encryptedHostFlags;
@@ -425,7 +425,7 @@ YoutubeWebSession parseYoutubeWebSession(
           ? const {}
           : Map.unmodifiable(Map<String, dynamic>.from(client)),
       loggedIn: cfg['LOGGED_IN'] == true || cookieAuthenticated,
-      sessionIndex: youtubeInt(cfg['SESSION_INDEX']) ?? 0,
+      sessionIndex: youtubeInt(cfg['SESSION_INDEX']),
       delegatedSessionId: youtubeString(cfg['DELEGATED_SESSION_ID']) ?? '',
       sts: youtubeInt(cfg['STS']),
       encryptedHostFlags: _extractEncryptedHostFlags(cfg),

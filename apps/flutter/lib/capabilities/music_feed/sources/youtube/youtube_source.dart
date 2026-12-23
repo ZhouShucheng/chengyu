@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 
 import '../../music_feed_charts.dart';
 import '../../music_feed_http.dart';
@@ -22,7 +25,11 @@ import 'youtube_protocol.dart';
 /// 失败回退匿名流；不绕过会员 / 年龄 / 地区 / 直播限制。推荐歌单使用公开
 /// 播放列表搜索，榜单为内置主题榜单（公开搜索 + 相关推荐生成）。
 class YoutubeMusicFeedSource
-    implements MusicFeedSource, MusicFeedPlaylistSource, MusicFeedChartSource {
+    implements
+        MusicFeedSource,
+        MusicFeedPlaylistSource,
+        MusicFeedChartSource,
+        MusicFeedPlaybackFeedback {
   YoutubeMusicFeedSource({
     MusicFeedTransport? transport,
     DateTime Function()? now,
@@ -69,6 +76,7 @@ class YoutubeMusicFeedSource
   YoutubeWebSession? _tvSession;
   final Map<String, YoutubeWebSession> _embedSessions = {};
   final Map<String, int> _signatureTimestamps = {};
+  final Map<String, DateTime> _failedMediaUrls = {};
   DateTime? _lastVisitorRefresh;
   DateTime? _playerBlockedUntil;
   String _playerBlockedKey = '';
@@ -534,6 +542,7 @@ class YoutubeMusicFeedSource
     final anonymousVisitor = await _visitorData();
     final errors = <MusicFeedException>[];
     final accountErrors = <MusicFeedException>[];
+    final probe = _YoutubePlaybackProbe();
     final stages = <String>[
       if (credential != null) ...['web_embedded', 'web_safari', 'tv'],
       'visionos',
@@ -565,8 +574,38 @@ class YoutubeMusicFeedSource
       }
       if (attempt == null) continue;
       try {
-        final playback = await _requestPlayback(videoId, attempt);
-        if (playback != null) return playback;
+        final extraction = await _requestPlaybackCandidates(videoId, attempt);
+        if (extraction.sawDrm) probe.sawDrm = true;
+        final headers = _playbackHeaders(attempt.profile);
+        for (final candidate in extraction.candidates) {
+          if (candidate.hls) {
+            probe.hadCandidate = true;
+            if (_isRecentlyFailed(candidate.url)) {
+              probe.unavailable = true;
+              continue;
+            }
+            final result = await _resolveHlsPlayback(candidate.url, headers);
+            if (result.playback != null) return result.playback!;
+            if (result.drm) probe.sawDrm = true;
+            if (result.denied) probe.denied = true;
+            if (result.unavailable) probe.unavailable = true;
+            continue;
+          }
+          probe.hadCandidate = true;
+          if (_isRecentlyFailed(candidate.url)) {
+            probe.unavailable = true;
+            continue;
+          }
+          final outcome = await _probeMediaUrl(candidate.url, headers);
+          switch (outcome) {
+            case _YoutubeProbeOutcome.playable:
+              return _playbackFromUrl(candidate.url, headers);
+            case _YoutubeProbeOutcome.denied:
+              probe.denied = true;
+            case _YoutubeProbeOutcome.unavailable:
+              probe.unavailable = true;
+          }
+        }
       } on MusicFeedException catch (failure) {
         if (_isTerminalPlaybackError(failure)) rethrow;
         errors.add(failure);
@@ -586,13 +625,21 @@ class YoutubeMusicFeedSource
           'YouTube 要求登录验证，请重新粘贴当前浏览器的完整 Cookie，或切换网络后重试',
         );
       }
-      if (accountErrors.isNotEmpty) {
-        final nonBot = accountErrors
-            .where((failure) => !_isBotCheckError(failure))
-            .toList();
-        if (nonBot.isNotEmpty) throw nonBot.last;
-        throw accountErrors.last;
-      }
+    }
+
+    if (probe.denied) {
+      throw const MusicFeedException('UPSTREAM', 'YouTube 音频地址无法访问，请切换网络后重试');
+    }
+    if (probe.unavailable) {
+      throw const MusicFeedException('UPSTREAM', 'YouTube 音频地址暂时不可用，请稍后重试');
+    }
+
+    if (credential != null && accountErrors.isNotEmpty) {
+      final nonBot = accountErrors
+          .where((failure) => !_isBotCheckError(failure))
+          .toList();
+      if (nonBot.isNotEmpty) throw nonBot.last;
+      throw accountErrors.last;
     }
 
     final botChecked = errors.any(_isBotCheckError);
@@ -605,13 +652,19 @@ class YoutubeMusicFeedSource
         'YouTube 要求登录验证，请稍后重试或将完整 Cookie 粘贴到平台登录管理',
       );
     }
+    if (probe.sawDrm) {
+      throw const MusicFeedException('UNSUPPORTED', '该视频的音频受保护，暂不支持播放');
+    }
     if (errors.isNotEmpty) {
       for (final failure in errors) {
         if (failure.code == 'AUTH_REQUIRED') throw failure;
       }
       throw errors.last;
     }
-    throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持播放');
+    if (probe.hadCandidate) {
+      throw const MusicFeedException('UPSTREAM', 'YouTube 音频地址暂时不可用，请稍后重试');
+    }
+    throw const MusicFeedException('UNSUPPORTED', 'YouTube 当前未返回可播放的音频，请稍后重试');
   }
 
   Future<_PlaybackAttempt> _buildEmbedAttempt(
@@ -620,8 +673,9 @@ class YoutubeMusicFeedSource
     String? anonymousVisitor,
   ) async {
     final embed = await _embedSessionFor(videoId, credential);
-    final fallback = embed == null ? await _webSessionFor(credential) : null;
-    final session = embed ?? fallback;
+    // 首页登录会话补充 embed 页可能没有的多账号序号 / 委托账号 / STS。
+    final web = await _webSessionFor(credential);
+    final session = embed ?? web;
     final sessionVisitor = session?.visitorData.trim() ?? '';
     final visitor = sessionVisitor.isNotEmpty
         ? sessionVisitor
@@ -633,18 +687,26 @@ class YoutubeMusicFeedSource
         'originalUrl': 'https://www.youtube.com/embed/$videoId?html5=1',
       };
     }
-    var sts = embed?.sts ?? fallback?.sts;
+    var sts = embed?.sts;
+    final embedJsUrl = embed?.playerJsUrl.trim() ?? '';
+    if (sts == null && embedJsUrl.isNotEmpty) {
+      sts = await _signatureTimestampFor(
+        embedJsUrl,
+        profile: youtubeWebEmbeddedProfile,
+      );
+    }
+    sts ??= web?.sts;
     if (sts == null) {
-      final jsUrl = embed?.playerJsUrl.trim().isNotEmpty == true
-          ? embed!.playerJsUrl.trim()
-          : fallback?.playerJsUrl.trim() ?? '';
-      if (jsUrl.isNotEmpty) {
+      final webJsUrl = web?.playerJsUrl.trim() ?? '';
+      if (webJsUrl.isNotEmpty) {
         sts = await _signatureTimestampFor(
-          jsUrl,
+          webJsUrl,
           profile: youtubeWebEmbeddedProfile,
         );
       }
     }
+    final embedDelegated = embed?.delegatedSessionId.trim() ?? '';
+    final webDelegated = web?.delegatedSessionId.trim() ?? '';
     return _PlaybackAttempt(
       profile: youtubeWebEmbeddedProfile,
       cookie: credential.cookieHeader,
@@ -655,10 +717,12 @@ class YoutubeMusicFeedSource
         'thirdParty': {'embedUrl': 'https://www.reddit.com/'},
       },
       bootstrapLoggedIn: true,
-      sessionIndex: session?.sessionIndex ?? 0,
-      delegatedSessionId: session?.delegatedSessionId,
-      clientVersionOverride: session?.clientVersion,
-      apiKeyOverride: session?.apiKey,
+      sessionIndex: embed?.sessionIndex ?? web?.sessionIndex ?? 0,
+      delegatedSessionId: embedDelegated.isNotEmpty
+          ? embedDelegated
+          : (webDelegated.isNotEmpty ? webDelegated : null),
+      clientVersionOverride: embed?.clientVersion ?? web?.clientVersion,
+      apiKeyOverride: embed?.apiKey ?? web?.apiKey,
       sts: sts,
       encryptedHostFlags: embed?.encryptedHostFlags ?? '',
     );
@@ -701,6 +765,7 @@ class YoutubeMusicFeedSource
   ) async {
     final session = await _tvSessionFor(credential);
     if (session == null) return null;
+    final web = await _webSessionFor(credential);
     final visitor = session.visitorData.trim();
     if (visitor.isEmpty) return null;
     var sts = session.sts;
@@ -710,12 +775,24 @@ class YoutubeMusicFeedSource
         profile: youtubeTvSamsungProfile,
       );
     }
+    sts ??= web?.sts;
+    if (sts == null && session.playerJsUrl.trim().isEmpty) {
+      final webJsUrl = web?.playerJsUrl.trim() ?? '';
+      if (webJsUrl.isNotEmpty) {
+        sts = await _signatureTimestampFor(
+          webJsUrl,
+          profile: youtubeTvSamsungProfile,
+        );
+      }
+    }
     if (sts == null) return null;
     final context = <String, dynamic>{
       ...session.webClientContext,
       if (session.webClientContext['originalUrl'] == null)
         'originalUrl': '$youtubeOrigin/tv',
     };
+    final tvDelegated = session.delegatedSessionId.trim();
+    final webDelegated = web?.delegatedSessionId.trim() ?? '';
     return _PlaybackAttempt(
       profile: youtubeTvSamsungProfile,
       cookie: credential.cookieHeader,
@@ -723,8 +800,10 @@ class YoutubeMusicFeedSource
       visitorData: visitor,
       clientContext: context,
       bootstrapLoggedIn: true,
-      sessionIndex: session.sessionIndex,
-      delegatedSessionId: session.delegatedSessionId,
+      sessionIndex: session.sessionIndex ?? web?.sessionIndex ?? 0,
+      delegatedSessionId: tvDelegated.isNotEmpty
+          ? tvDelegated
+          : (webDelegated.isNotEmpty ? webDelegated : null),
       clientVersionOverride: session.clientVersion,
       apiKeyOverride: session.apiKey,
       sts: sts,
@@ -743,7 +822,7 @@ class YoutubeMusicFeedSource
     return markers.any(failure.message.contains);
   }
 
-  Future<MusicFeedPlayback?> _requestPlayback(
+  Future<_YoutubePlaybackExtraction> _requestPlaybackCandidates(
     String videoId,
     _PlaybackAttempt attempt,
   ) async {
@@ -773,14 +852,13 @@ class YoutubeMusicFeedSource
       clientVersionOverride: attempt.clientVersionOverride,
       apiKeyOverride: attempt.apiKeyOverride,
     );
-    return _extractPlayback(root, videoId, attempt.profile);
+    return _extractPlaybackCandidates(root, attempt.profile);
   }
 
-  Future<MusicFeedPlayback?> _extractPlayback(
+  _YoutubePlaybackExtraction _extractPlaybackCandidates(
     Map<String, dynamic> root,
-    String videoId,
     YoutubeClientProfile profile,
-  ) async {
+  ) {
     final status = youtubeMap(root['playabilityStatus']);
     final state = youtubeString(status?['status']) ?? '';
     final details = youtubeMap(root['videoDetails']);
@@ -792,10 +870,17 @@ class YoutubeMusicFeedSource
     }
     final streaming = youtubeMap(root['streamingData']);
     if (streaming == null) {
-      throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持提取音频');
+      throw const MusicFeedException(
+        'UNSUPPORTED',
+        'YouTube 当前未返回可播放的音频，请稍后重试',
+      );
     }
-    final candidates = <({String url, int bitrate, int priority})>[];
-    final hlsCandidates = <({String url, int bitrate})>[];
+    final direct = <_YoutubeMediaCandidate>[];
+    final hls = <_YoutubeMediaCandidate>[];
+    var sawDrm = false;
+    final streamingDrm =
+        _hasDrmMarker(streaming['drm']) ||
+        _hasDrmMarker(streaming['licenseInfos']);
     void addFormats(Object? raw) {
       final list = youtubeList(raw);
       if (list == null) return;
@@ -805,11 +890,21 @@ class YoutubeMusicFeedSource
         final mime = youtubeString(map['mimeType']) ?? '';
         final url = youtubeNormalizeMediaUrl(youtubeString(map['url']));
         if (url == null) continue;
+        if (streamingDrm ||
+            _hasDrmMarker(map['drm']) ||
+            _hasDrmMarker(map['licenseInfos'])) {
+          sawDrm = true;
+          continue;
+        }
         if (_isHlsManifestUrl(url)) {
-          hlsCandidates.add((
-            url: url,
-            bitrate: youtubeInt(map['bitrate']) ?? 0,
-          ));
+          hls.add(
+            _YoutubeMediaCandidate(
+              url: url,
+              bitrate: youtubeInt(map['bitrate']) ?? 0,
+              priority: 0,
+              hls: true,
+            ),
+          );
           continue;
         }
         if (!mime.startsWith('audio/')) continue;
@@ -818,58 +913,48 @@ class YoutubeMusicFeedSource
             : mime.startsWith('audio/webm')
             ? 2
             : 1;
-        candidates.add((
-          url: url,
-          bitrate: youtubeInt(map['bitrate']) ?? 0,
-          priority: priority,
-        ));
+        direct.add(
+          _YoutubeMediaCandidate(
+            url: url,
+            bitrate: youtubeInt(map['bitrate']) ?? 0,
+            priority: priority,
+            hls: false,
+          ),
+        );
       }
     }
 
     addFormats(streaming['adaptiveFormats']);
     addFormats(streaming['formats']);
-    final headers = {
-      'User-Agent': profile.userAgent,
-      'Referer': youtubeReferer,
-      'Accept': '*/*',
-    };
-    if (candidates.isNotEmpty) {
-      candidates.sort((left, right) {
-        final byPriority = right.priority.compareTo(left.priority);
-        if (byPriority != 0) return byPriority;
-        return right.bitrate.compareTo(left.bitrate);
-      });
-      final chosen = candidates.first.url;
-      return MusicFeedPlayback(
-        streamUrl: chosen,
-        expiresAt:
-            _expiryFromUrl(chosen) ?? _now().add(const Duration(hours: 2)),
-        headers: headers,
-        preview: false,
-      );
-    }
-    var hlsUrl = youtubeNormalizeMediaUrl(
+    final hlsManifestUrl = youtubeNormalizeMediaUrl(
       youtubeString(streaming['hlsManifestUrl']),
     );
-    if (hlsUrl == null && hlsCandidates.isNotEmpty) {
-      hlsCandidates.sort(
-        (left, right) => left.bitrate.compareTo(right.bitrate),
+    if (hlsManifestUrl != null) {
+      // 主清单优先；只有平台给出的具体变体地址时再按码率选择。
+      hls.insert(
+        0,
+        _YoutubeMediaCandidate(
+          url: hlsManifestUrl,
+          bitrate: 1 << 30,
+          priority: 0,
+          hls: true,
+        ),
       );
-      hlsUrl = hlsCandidates.first.url;
     }
-    if (hlsUrl != null) {
-      final audioUrl = await _resolveHlsAudioUrl(hlsUrl, profile);
-      if (audioUrl != null) {
-        return MusicFeedPlayback(
-          streamUrl: audioUrl,
-          expiresAt:
-              _expiryFromUrl(hlsUrl) ?? _now().add(const Duration(hours: 2)),
-          headers: headers,
-          preview: false,
-        );
-      }
+    direct.sort((left, right) {
+      final byPriority = right.priority.compareTo(left.priority);
+      if (byPriority != 0) return byPriority;
+      return right.bitrate.compareTo(left.bitrate);
+    });
+    hls.sort((left, right) => right.bitrate.compareTo(left.bitrate));
+    final candidates = <_YoutubeMediaCandidate>[...direct, ...hls];
+    if (candidates.isEmpty && !sawDrm) {
+      throw const MusicFeedException(
+        'UNSUPPORTED',
+        'YouTube 当前未返回可播放的音频，请稍后重试',
+      );
     }
-    throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持提取音频');
+    return _YoutubePlaybackExtraction(candidates: candidates, sawDrm: sawDrm);
   }
 
   bool _isHlsManifestUrl(String url) {
@@ -879,29 +964,156 @@ class YoutubeMusicFeedSource
     return path.endsWith('.m3u8') || path.contains('hls_playlist');
   }
 
-  Future<String?> _resolveHlsAudioUrl(
-    String manifestUrl,
-    YoutubeClientProfile profile,
+  bool _hasDrmMarker(Object? raw) {
+    if (raw == null) return false;
+    if (raw is bool) return raw;
+    if (raw is List) return raw.isNotEmpty;
+    if (raw is Map) return raw.isNotEmpty;
+    if (raw is String) return raw.trim().isNotEmpty;
+    return true;
+  }
+
+  Map<String, String> _playbackHeaders(YoutubeClientProfile profile) => {
+    'User-Agent': profile.userAgent,
+    'Referer': youtubeReferer,
+    'Accept': '*/*',
+  };
+
+  MusicFeedPlayback _playbackFromUrl(String url, Map<String, String> headers) =>
+      MusicFeedPlayback(
+        streamUrl: url,
+        expiresAt: _expiryFromUrl(url) ?? _now().add(const Duration(hours: 2)),
+        headers: headers,
+        preview: false,
+      );
+
+  Future<_YoutubeProbeOutcome> _probeMediaUrl(
+    String url,
+    Map<String, String> headers,
   ) async {
     try {
       final response = await _transport.send(
         MusicFeedHttpRequest(
           method: 'GET',
+          url: url,
+          headers: {...headers, 'Range': 'bytes=0-1023'},
+          timeout: timeout,
+          maxBodyBytes: 64 * 1024,
+        ),
+      );
+      if (response.status == 200 || response.status == 206) {
+        final contentType = (response.headers['content-type'] ?? '')
+            .trim()
+            .toLowerCase();
+        if (contentType.isNotEmpty && !contentType.startsWith('audio/')) {
+          return _YoutubeProbeOutcome.unavailable;
+        }
+        return _YoutubeProbeOutcome.playable;
+      }
+      if (response.status == 401 ||
+          response.status == 403 ||
+          response.status == 404 ||
+          response.status == 410) {
+        return _YoutubeProbeOutcome.denied;
+      }
+      return _YoutubeProbeOutcome.unavailable;
+    } on MusicFeedException catch (error) {
+      return error.code == 'NETWORK' || error.code == 'TIMEOUT'
+          ? _YoutubeProbeOutcome.unavailable
+          : _YoutubeProbeOutcome.denied;
+    } catch (_) {
+      return _YoutubeProbeOutcome.unavailable;
+    }
+  }
+
+  Future<_YoutubeHlsResult> _resolveHlsPlayback(
+    String manifestUrl,
+    Map<String, String> headers,
+  ) async {
+    try {
+      final master = await _transport.send(
+        MusicFeedHttpRequest(
+          method: 'GET',
           url: manifestUrl,
-          headers: {
-            'User-Agent': profile.userAgent,
-            'Referer': youtubeReferer,
-            'Accept': '*/*',
-          },
+          headers: headers,
           timeout: timeout,
         ),
       );
-      if (response.status < 200 || response.status >= 300) return null;
-      return parseYoutubeHlsAudioUrl(response.body, manifestUrl);
+      if (master.status < 200 || master.status >= 300) {
+        return _YoutubeHlsResult.failure(
+          denied:
+              master.status == 401 ||
+              master.status == 403 ||
+              master.status == 404 ||
+              master.status == 410,
+        );
+      }
+      if (youtubeHlsHasDrm(master.body)) {
+        return const _YoutubeHlsResult.failure(drm: true);
+      }
+      if (!youtubeHlsPlayable(master.body, media: false)) {
+        return const _YoutubeHlsResult.failure(unavailable: true);
+      }
+      final audioUrl = parseYoutubeHlsAudioUrl(master.body, manifestUrl);
+      if (audioUrl == null || _isRecentlyFailed(audioUrl)) {
+        return const _YoutubeHlsResult.failure(unavailable: true);
+      }
+      final media = await _transport.send(
+        MusicFeedHttpRequest(
+          method: 'GET',
+          url: audioUrl,
+          headers: headers,
+          timeout: timeout,
+        ),
+      );
+      if (media.status < 200 || media.status >= 300) {
+        return _YoutubeHlsResult.failure(
+          denied:
+              media.status == 401 ||
+              media.status == 403 ||
+              media.status == 404 ||
+              media.status == 410,
+        );
+      }
+      if (youtubeHlsHasDrm(media.body)) {
+        return const _YoutubeHlsResult.failure(drm: true);
+      }
+      if (!youtubeHlsPlayable(media.body, media: true)) {
+        return const _YoutubeHlsResult.failure(unavailable: true);
+      }
+      return _YoutubeHlsResult(playback: _playbackFromUrl(audioUrl, headers));
+    } on MusicFeedException catch (error) {
+      return _YoutubeHlsResult.failure(
+        denied: error.code != 'NETWORK' && error.code != 'TIMEOUT',
+        unavailable: error.code == 'NETWORK' || error.code == 'TIMEOUT',
+      );
     } catch (_) {
-      return null;
+      return const _YoutubeHlsResult.failure(unavailable: true);
     }
   }
+
+  @override
+  void reportPlaybackFailure(String streamUrl) {
+    final url = streamUrl.trim();
+    if (url.isEmpty) return;
+    _failedMediaUrls[_mediaUrlKey(url)] = _now();
+    while (_failedMediaUrls.length > 32) {
+      final oldest = _failedMediaUrls.entries.reduce(
+        (left, right) => left.value.isBefore(right.value) ? left : right,
+      );
+      _failedMediaUrls.remove(oldest.key);
+    }
+  }
+
+  bool _isRecentlyFailed(String url) {
+    final now = _now();
+    _failedMediaUrls.removeWhere(
+      (_, failedAt) => now.difference(failedAt) > const Duration(minutes: 10),
+    );
+    return _failedMediaUrls.containsKey(_mediaUrlKey(url));
+  }
+
+  String _mediaUrlKey(String url) => sha1.convert(utf8.encode(url)).toString();
 
   MusicFeedException _playabilityError(
     String state,
@@ -1212,11 +1424,63 @@ class YoutubeMusicFeedSource
     _tvSessionKey = '';
     _embedSessions.clear();
     _signatureTimestamps.clear();
+    _failedMediaUrls.clear();
     _playerBlockedUntil = null;
     _playerBlockedKey = '';
     _chartBuffers.clear();
     if (_ownsTransport) await _transport.close();
   }
+}
+
+class _YoutubeMediaCandidate {
+  const _YoutubeMediaCandidate({
+    required this.url,
+    required this.bitrate,
+    required this.priority,
+    required this.hls,
+  });
+
+  final String url;
+  final int bitrate;
+  final int priority;
+  final bool hls;
+}
+
+class _YoutubePlaybackExtraction {
+  const _YoutubePlaybackExtraction({
+    required this.candidates,
+    required this.sawDrm,
+  });
+
+  final List<_YoutubeMediaCandidate> candidates;
+  final bool sawDrm;
+}
+
+enum _YoutubeProbeOutcome { playable, denied, unavailable }
+
+class _YoutubePlaybackProbe {
+  bool hadCandidate = false;
+  bool sawDrm = false;
+  bool denied = false;
+  bool unavailable = false;
+}
+
+class _YoutubeHlsResult {
+  const _YoutubeHlsResult({this.playback})
+    : drm = false,
+      denied = false,
+      unavailable = false;
+
+  const _YoutubeHlsResult.failure({
+    this.drm = false,
+    this.denied = false,
+    this.unavailable = false,
+  }) : playback = null;
+
+  final MusicFeedPlayback? playback;
+  final bool drm;
+  final bool denied;
+  final bool unavailable;
 }
 
 class _PlaybackAttempt {

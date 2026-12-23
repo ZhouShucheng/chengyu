@@ -710,6 +710,7 @@ class MusicRecommendationController extends ChangeNotifier {
       source = _createSource(descriptor, settings.settings);
       _activeSource = source;
     }
+    _reportPlaybackFailure(source, remote.streamUrl);
     final playback = await source.resolvePlayback(remote.id);
     return track.copyWith(
       remote: RemoteMusicInfo(
@@ -723,6 +724,14 @@ class MusicRecommendationController extends ChangeNotifier {
         collected: remote.collected,
       ),
     );
+  }
+
+  void _reportPlaybackFailure(MusicFeedSource source, String streamUrl) {
+    final url = streamUrl.trim();
+    if (url.isEmpty) return;
+    if (source is MusicFeedPlaybackFeedback) {
+      (source as MusicFeedPlaybackFeedback).reportPlaybackFailure(url);
+    }
   }
 
   MusicFeedSource? _libraryPlaybackSource;
@@ -741,6 +750,7 @@ class MusicRecommendationController extends ChangeNotifier {
       source = _createSource(descriptor, current);
       _libraryPlaybackSource = source;
     }
+    _reportPlaybackFailure(source, remote.streamUrl);
     final playback = await source.resolvePlayback(remote.id);
     return track.copyWith(
       remote: RemoteMusicInfo(

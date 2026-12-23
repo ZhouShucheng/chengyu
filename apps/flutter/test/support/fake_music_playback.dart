@@ -28,8 +28,12 @@ class FakeMusicController extends MediaPlaybackController {
   final List<double> speedCalls = [];
   final List<double> volumeCalls = [];
   bool failPlay = false;
+  MediaPlaybackFailure? _failure;
 
   bool get closed => _closed;
+
+  @override
+  MediaPlaybackFailure? get failure => _failure;
 
   @override
   bool get playing => _playing;
@@ -98,6 +102,14 @@ class FakeMusicController extends MediaPlaybackController {
     _playing = false;
     _completed = true;
     _position = duration;
+    notifyListeners();
+  }
+
+  void failAsync([
+    MediaPlaybackFailure failure = const MediaPlaybackFailure(),
+  ]) {
+    _failure = failure;
+    _playing = false;
     notifyListeners();
   }
 
