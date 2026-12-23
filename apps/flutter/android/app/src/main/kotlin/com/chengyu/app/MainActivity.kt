@@ -3,6 +3,7 @@ package com.chengyu.app
 import android.content.Intent
 import android.os.Bundle
 import com.chengyu.app.channels.AppChannel
+import com.chengyu.app.network.LoopbackProxySelector
 import com.chengyu.app.channels.FfmpegChannel
 import com.chengyu.app.channels.FilesChannel
 import com.chengyu.app.channels.MusicLibraryChannel
@@ -30,6 +31,7 @@ class MainActivity : FlutterActivity() {
     private var networkProxyChannel: NetworkProxyChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        LoopbackProxySelector.install()
         super.onCreate(savedInstanceState)
         notifyChannel?.requestNotificationPermission()
     }

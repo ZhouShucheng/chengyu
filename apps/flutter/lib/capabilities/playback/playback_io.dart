@@ -7,14 +7,18 @@ import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
 
 import '../files/app_files.dart';
+import '../network/system_proxy.dart';
 import 'playback_types.dart';
+import 'remote_audio_proxy_io.dart';
 
 const MethodChannel _filesChannel = MethodChannel('chengyu/files');
 
 /// 原生平台播放实现：视频走 video_player（Android Media3 / iOS AVPlayer），
 /// 音频走 just_audio（Android Media3 / iOS AVPlayer）。
 class IoPlaybackEngine implements PlaybackEngine, RemoteAudioPlaybackEngine {
-  const IoPlaybackEngine();
+  const IoPlaybackEngine({this.proxyResolver});
+
+  final SystemProxyResolver? proxyResolver;
 
   @override
   bool get supported => true;
@@ -76,27 +80,28 @@ class IoPlaybackEngine implements PlaybackEngine, RemoteAudioPlaybackEngine {
   Future<MediaPlaybackController> openRemoteAudio(
     RemoteAudioSource source,
   ) async {
-    // 关闭 just_audio 自带的 127.0.0.1 明文请求头代理；请求仍由 ExoPlayer /
-    // AVPlayer 按 Android 系统网络、系统代理与 VPN 发送，不固定直连或代理。
+    final proxy = await RemoteAudioLoopbackProxy.start(
+      source: source,
+      proxyResolver: proxyResolver,
+    );
+    // 关闭 just_audio 自带的不走系统代理通道的明文代理，改由应用自己的
+    // 本机回环网关经 SystemHttpClients 按系统代理 / VPN 统一请求并透传真实错误。
     final player = AudioPlayer(useProxyForRequestHeaders: false);
     try {
       await player
-          .setAudioSource(
-            AudioSource.uri(
-              Uri.parse(source.url),
-              headers: source.headers.isEmpty ? null : source.headers,
-            ),
-          )
+          .setAudioSource(AudioSource.uri(proxy.localUri))
           .timeout(const Duration(seconds: 20));
     } catch (error) {
+      final upstreamFailure = proxy.lastFailure;
       try {
         await player.dispose();
       } catch (_) {
         // 初始化失败的播放器释放失败不影响错误上报
       }
-      throw _remotePlaybackFailure(error);
+      await proxy.close();
+      throw upstreamFailure ?? _remotePlaybackFailure(error);
     }
-    return _AudioPlaybackController(player);
+    return _AudioPlaybackController(player, proxy: proxy);
   }
 
   @override
@@ -183,22 +188,22 @@ class _VideoPlaybackController extends MediaPlaybackController {
 }
 
 class _AudioPlaybackController extends MediaPlaybackController {
-  _AudioPlaybackController(this._player) {
+  _AudioPlaybackController(this._player, {this.proxy}) {
     _subscriptions.addAll([
       _player.playerStateStream.listen((_) => notifyListeners()),
       _player.positionStream.listen((_) => notifyListeners()),
       _player.durationStream.listen((_) => notifyListeners()),
       _player.errorStream.listen((error) {
-        _failure = MediaPlaybackFailure.fromCode(
-          '${error.code}',
-          error.message ?? '',
-        );
+        _failure =
+            proxy?.lastFailure ??
+            MediaPlaybackFailure.fromCode('${error.code}', error.message ?? '');
         if (!_closed) notifyListeners();
       }),
     ]);
   }
 
   final AudioPlayer _player;
+  final RemoteAudioLoopbackProxy? proxy;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   bool _closed = false;
   MediaPlaybackFailure? _failure;
@@ -236,7 +241,7 @@ class _AudioPlaybackController extends MediaPlaybackController {
     // 异步失败通过 errorStream 写入 failure，由播放会话重试或显示错误。
     unawaited(
       _player.play().catchError((Object error, StackTrace stack) {
-        _failure = _remotePlaybackFailure(error);
+        _failure = proxy?.lastFailure ?? _remotePlaybackFailure(error);
         if (!_closed) notifyListeners();
       }),
     );
@@ -278,6 +283,10 @@ class _AudioPlaybackController extends MediaPlaybackController {
     try {
       await _player.dispose();
     } finally {
+      final loopback = proxy;
+      if (loopback != null) {
+        await loopback.close();
+      }
       dispose();
     }
   }

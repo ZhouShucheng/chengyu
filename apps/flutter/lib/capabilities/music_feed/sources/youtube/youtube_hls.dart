@@ -125,6 +125,87 @@ String? parseYoutubeHlsAudioUrl(String manifest, String manifestUrl) {
   return lowestVariant;
 }
 
+/// HLS 音频子清单预检目标：初始化片段（`#EXT-X-MAP`）与首个媒体分片。
+class YoutubeHlsProbeTarget {
+  const YoutubeHlsProbeTarget({required this.url, this.range = 'bytes=0-1023'});
+
+  final String url;
+  final String range;
+}
+
+/// 从 HLS 音频子清单中提取需要预检字节可达性的首个媒体分片（及可选的 `#EXT-X-MAP`）。
+///
+/// YouTube 部分网页客户端在缺少 `poToken` 时，主清单与音频子清单仍返回 200，
+/// 但实际 `googlevideo.com/videoplayback` 分片会直接返回 403；预检首个真实分片
+/// 可避免把无法播放的清单交给播放器。任何分片越出 `googlevideo.com` 时返回空列表。
+List<YoutubeHlsProbeTarget> parseYoutubeHlsProbeTargets(
+  String manifest,
+  String manifestUrl,
+) {
+  final base = Uri.tryParse(manifestUrl);
+  if (base == null) return const [];
+  final lines = manifest
+      .split(RegExp(r'\r?\n'))
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty);
+  final targets = <YoutubeHlsProbeTarget>[];
+  var sawMap = false;
+  String? pendingRange;
+  for (final line in lines) {
+    if (line.startsWith('#EXT-X-MAP:')) {
+      if (sawMap) continue;
+      final attrs = _parseAttributes(line.substring('#EXT-X-MAP:'.length));
+      final rawUri = attrs['URI'];
+      if (rawUri != null && rawUri.trim().isNotEmpty) {
+        final resolved = _resolve(base, rawUri);
+        if (resolved == null) return const [];
+        sawMap = true;
+        targets.add(
+          YoutubeHlsProbeTarget(
+            url: resolved,
+            range: _boundedByteRange(attrs['BYTERANGE']) ?? 'bytes=0-1023',
+          ),
+        );
+      }
+      continue;
+    }
+    if (line.startsWith('#EXT-X-BYTERANGE:')) {
+      pendingRange = _boundedByteRange(
+        line.substring('#EXT-X-BYTERANGE:'.length),
+      );
+      continue;
+    }
+    if (line.startsWith('#')) continue;
+    final resolved = _resolve(base, line);
+    if (resolved == null) return const [];
+    targets.add(
+      YoutubeHlsProbeTarget(
+        url: resolved,
+        range: pendingRange ?? 'bytes=0-1023',
+      ),
+    );
+    return targets;
+  }
+  return const [];
+}
+
+String? _boundedByteRange(String? raw) {
+  if (raw == null) return null;
+  var value = raw.trim();
+  if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+    value = value.substring(1, value.length - 1).trim();
+  }
+  if (value.isEmpty) return null;
+  final parts = value.split('@');
+  final length = int.tryParse(parts[0].trim());
+  final offset = parts.length > 1 ? int.tryParse(parts[1].trim()) : 0;
+  if (length == null || length <= 0 || offset == null || offset < 0) {
+    return null;
+  }
+  final window = length < 1024 ? length : 1024;
+  return 'bytes=$offset-${offset + window - 1}';
+}
+
 Map<String, String> _parseAttributes(String input) {
   final result = <String, String>{};
   for (final match in RegExp(

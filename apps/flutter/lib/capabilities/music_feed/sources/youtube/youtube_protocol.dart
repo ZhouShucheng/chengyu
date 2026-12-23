@@ -539,15 +539,27 @@ Map<String, String> youtubeAuthHeaders({
   int sessionIndex = 0,
   String? delegatedSessionId,
 }) {
-  final sapisid = _cookieValue(cookie, 'SAPISID') ?? '';
+  final sapisid =
+      _cookieValue(cookie, 'SAPISID') ??
+      _cookieValue(cookie, '__Secure-3PAPISID') ??
+      _cookieValue(cookie, '__Secure-1PAPISID') ??
+      '';
   if (sapisid.isEmpty) return const {};
   final timestamp = (now.millisecondsSinceEpoch ~/ 1000).toString();
-  final digest = sha1
-      .convert(utf8.encode('$timestamp $sapisid $youtubeOrigin'))
-      .toString();
+  String buildHash(String token) =>
+      sha1.convert(utf8.encode('$timestamp $token $youtubeOrigin')).toString();
+  final authParts = <String>['SAPISIDHASH ${timestamp}_${buildHash(sapisid)}'];
+  final sapisid1p = _cookieValue(cookie, '__Secure-1PAPISID');
+  if (sapisid1p != null) {
+    authParts.add('SAPISID1PHASH ${timestamp}_${buildHash(sapisid1p)}');
+  }
+  final sapisid3p = _cookieValue(cookie, '__Secure-3PAPISID');
+  if (sapisid3p != null) {
+    authParts.add('SAPISID3PHASH ${timestamp}_${buildHash(sapisid3p)}');
+  }
   final delegated = delegatedSessionId?.trim() ?? '';
   return {
-    'Authorization': 'SAPISIDHASH ${timestamp}_$digest',
+    'Authorization': authParts.join(' '),
     'X-Origin': youtubeOrigin,
     'X-Goog-AuthUser': '$sessionIndex',
     if (delegated.isNotEmpty) 'X-Goog-PageId': delegated,

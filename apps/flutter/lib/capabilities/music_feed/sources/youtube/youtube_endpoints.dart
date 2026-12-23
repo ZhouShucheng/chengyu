@@ -66,6 +66,19 @@ const YoutubeClientProfile youtubeWebSafariProfile = YoutubeClientProfile(
   usesWebClientVersion: true,
 );
 
+const String youtubeWebCreatorClientVersion = '1.20261220.00.00';
+
+/// 创作者后台 Safari 客户端：支持 Cookie，不触发普通网页端 GVS poToken 拦截，
+/// 在 Safari UA 下可返回预签名 HLS 清单或可用直链（必须使用独立的 1.x 版本号）。
+const YoutubeClientProfile youtubeWebCreatorSafariProfile =
+    YoutubeClientProfile(
+      clientName: 'WEB_CREATOR',
+      clientVersion: youtubeWebCreatorClientVersion,
+      clientNumber: '62',
+      userAgent: youtubeSafariUserAgent,
+      extra: youtubeSafariClientExtra,
+    );
+
 /// 嵌入式播放器：支持 Cookie，允许嵌入的视频可返回直链音频。
 const YoutubeClientProfile youtubeWebEmbeddedProfile = YoutubeClientProfile(
   clientName: 'WEB_EMBEDDED_PLAYER',

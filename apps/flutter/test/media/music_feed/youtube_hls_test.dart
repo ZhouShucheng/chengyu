@@ -96,4 +96,41 @@ video.m3u8
     expect(youtubeHlsPlayable(masterNoSegment, media: false), isTrue);
     expect(youtubeHlsPlayable(masterNoSegment, media: true), isFalse);
   });
+
+  test('YouTube HLS：提取初始化片段与首个媒体分片作为预检目标', () {
+    const media = '''
+#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:10
+#EXT-X-MAP:URI="init.mp4",BYTERANGE="100@0"
+#EXT-X-TARGETDURATION:10
+#EXTINF:10.0,
+#EXT-X-BYTERANGE:200@100
+https://rr1---sn.googlevideo.com/videoplayback?id=seg-audio
+#EXTINF:10.0,
+https://rr1---sn.googlevideo.com/videoplayback?id=seg-next
+''';
+    final targets = parseYoutubeHlsProbeTargets(media, manifest);
+    expect(targets, hasLength(2));
+    expect(
+      targets[0].url,
+      'https://manifest.googlevideo.com/api/manifest/hls_playlist/'
+      'expire/1798031683/id/abc/playlist/init.mp4',
+    );
+    expect(targets[0].range, 'bytes=0-99');
+    expect(
+      targets[1].url,
+      'https://rr1---sn.googlevideo.com/videoplayback?id=seg-audio',
+    );
+    expect(targets[1].range, 'bytes=100-299');
+  });
+
+  test('YouTube HLS：预检目标拒绝非 googlevideo 分片', () {
+    const media = '''
+#EXTM3U
+#EXTINF:10.0,
+https://evil.example.com/seg.ts
+''';
+    expect(parseYoutubeHlsProbeTargets(media, manifest), isEmpty);
+  });
 }

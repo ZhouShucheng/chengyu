@@ -20,6 +20,10 @@ void main() {
       MediaPlaybackFailureKind.format,
     );
     expect(
+      MediaPlaybackFailure.fromCode('1', 'Source error').kind,
+      MediaPlaybackFailureKind.format,
+    );
+    expect(
       MediaPlaybackFailure.fromCode('6000', 'Source error').kind,
       MediaPlaybackFailureKind.protectedContent,
     );

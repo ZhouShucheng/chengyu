@@ -1798,3 +1798,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 拆开“首次解析地址”与“失败后重试”：首次解析后打开失败仍刷新一次地址并重试；播放中异步失败同样刷新地址重试一次，仍失败才释放控制器并显示错误（失败地址继续通过 `MusicFeedPlaybackFeedback` 在 10 分钟内跳过）。
 
 **后果**：Android 系统代理（Wi-Fi / 系统 HTTP 代理）与 VPN 对所有 Dart 请求和媒体播放保持一致；应用内不再出现“预检直连通过但播放器走系统路径失败”的分裂；失败时能区分网络 / 超时 / HTTP / 格式 / 受保护原因。仍不引入 WebView、本地 JS 引擎、ffmpeg 或新依赖；若系统代理 / 网络本身拒绝媒体地址，预检会直接显示对应的 YouTube 错误或播放器网络错误，便于继续定位。
+
+## ADR-0124 在线音频经本机回环网关统一网络与错误，YouTube 补齐 WEB_CREATOR 并预检 HLS 真实分片
+
+**背景**：ADR-0123 后真机 YouTube 推荐流仍显示“音频加载失败，请稍后重试”，且切歌时几乎没有音频下载流量。核对网络与代码发现：当前代理 / VPN 出口下匿名客户端均返回机器人校验，登录态实际走到 `WEB_SAFARI` 的 HLS 分支；YouTube 对 `googlevideo.com` 媒体分片启用 `poToken` 限制时，两级 `manifest.googlevideo.com` 的 `.m3u8` 清单仍返回 200，但真实音频分片返回 403，而 `_resolveHlsPlayback` 只校验了清单文本未探测分片，导致该分支假阳性通过且每次刷新出新的签名地址绕过单 URL 黑名单；`_probeMediaUrl` 也接受 0 字节 200（SABR 空响应），媒体头缺少 `Origin`。同时 `just_audio` Android 原生端把 `ExoPlaybackException` 只传 `exoError.type` 与 `"Source error"`，真实的 403 / 网络 / 超时全部被压成 `(0) Source error`，Dart 侧只能兜底同一句提示；Dart 预检走 `SystemHttpClients` 而 ExoPlayer 走 Java `HttpURLConnection`，两者网络栈与错误可见性不一致。
+
+**决定**：
+
+- 登录态播放阶段新增优先项 `WEB_CREATOR`（客户端名 `WEB_CREATOR`、客户端号 `62`、独立 `1.x` 客户端版本 `youtubeWebCreatorClientVersion` + Safari UA，携带 Cookie / `SAPISIDHASH` / 会话 `visitorData`），随后 `WEB_EMBEDDED_PLAYER` → `WEB_SAFARI` → `TVHTML5` → 匿名 `VISIONOS` → `IOS_PRODUCER` → `ANDROID_VR`；`SAPISIDHASH` 同时生成 `SAPISID1PHASH` / `SAPISID3PHASH` 并兼容 `__Secure-3PAPISID`；仅 `WEB_CREATOR` 返回通用“该视频需要登录后观看”不记入账号级错误；`UNPLAYABLE` 的机器人校验同样映射为验证错误，内嵌限制映射为可继续回退的提示而非终止性错误。
+- 所有播放 / 媒体请求头补齐 `Origin: https://www.youtube.com`。`_probeMediaUrl` 要求 200/206 且响应体非空、内容类型为音频 / `video/mp2t` / `video/mp4` / 八位字节 / HLS，拒绝 SABR 0 字节与 HTML / JSON / UMP 错误页；`youtube_hls.dart` 增加 `parseYoutubeHlsProbeTargets` 提取 `#EXT-X-MAP` 初始化片段与首个媒体分片（支持 `#EXT-X-BYTERANGE` 并限制在 `googlevideo.com`），`_resolveHlsPlayback` 对每个目标做 Range 探测，首分片 403 立即淘汰该客户端阶段。近期失败阶段按账号凭据在 10 分钟内排到阶段列表末尾，避免切歌重复先试不可用路径。
+- 新增 `lib/capabilities/playback/remote_audio_proxy_io.dart` 的 `RemoteAudioLoopbackProxy`：随 `openRemoteAudio` 启动、随控制器关闭销毁，仅绑定 `127.0.0.1` 随机端口，纯流式转发不落盘；直链透传 `Range` / `If-Range` 与响应头，HLS 清单把 `#EXT-X-MEDIA` / `#EXT-X-MAP` / 变体 / 分片地址重写回本机网关并拒绝受保护 Key；所有上游请求统一经 `SystemHttpClients`（遵循 Android 系统代理 / VPN 决定，保留 `User-Agent` / `Referer` / `Origin` 等请求头并手动处理最多 5 次重定向，跨域重定向剥离 Cookie / Authorization），直接用 Dart 捕获 403 / 空响应 / HTML / DRM / 连接失败 / 超时并写入精确 `MediaPlaybackFailure`。
+- `IoPlaybackEngine.openRemoteAudio` 改为播放本机回环网关地址（仍关闭 `just_audio` 自带请求头代理），初始化或 `errorStream` / `play()` 异步失败优先取网关记录的精确失败；Android 新增 `network_security_config.xml` 仅对 `127.0.0.1` / `localhost` 放行明文 HTTP，`MainActivity.onCreate` 安装 `LoopbackProxySelector` 仅让本机回环绕过系统代理、其它外部地址仍委托原系统 `ProxySelector`；iOS `Info.plist` 开启 `NSAllowsLocalNetworking`。`MediaPlaybackFailure` 将 `ExoPlaybackException.TYPE_RENDERER (1)` 归类为格式失败，`music_online_cache_controller` 将 `hls_variant` 一并视为 HLS 不按单文件缓存。
+- 新增 / 扩展测试：`test/media/remote_audio_proxy_test.dart`（直链系统代理与 Range 头透传、上游 403 / 0 字节 / HTML 分类、HLS 两级清单改写与分片 Range 拉取、DRM 拒绝、连接失败 / 超时）、`test/media/music_feed/youtube_source_test.dart`（`WEB_CREATOR` 优先与请求头、SABR 空响应跳过、HLS 首分片 403 回退与失败阶段排后、内嵌限制继续回退）、`youtube_hls_test.dart`（初始化片段 / 首分片预检目标）、`playback_failure_test.dart`（TYPE_RENDERER 归类）。
+
+**后果**：预检通过的地址与播放器实际拉取使用同一套 Dart 网络 / 系统代理路径和请求头，HLS 分片 403 或 SABR 空响应不会被误判可播放，坏客户端阶段自动降权，播放失败可准确区分网络 / 超时 / HTTP / 格式 / 受保护原因并显示对应中文提示。仍然不引入 WebView、本地 JS 引擎、ffmpeg、签名器或新依赖；若当前网络出口对所有客户端都要求 `poToken` 或登录验证，仍会明确提示地址不可访问或需要登录，不会伪装成成功播放。

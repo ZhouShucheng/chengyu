@@ -646,7 +646,9 @@ class MusicOnlineCacheController extends ChangeNotifier {
     final uri = Uri.tryParse(url);
     if (uri == null) return false;
     final path = uri.path.toLowerCase();
-    return path.endsWith('.m3u8') || path.contains('hls_playlist');
+    return path.endsWith('.m3u8') ||
+        path.contains('hls_playlist') ||
+        path.contains('hls_variant');
   }
 
   static String _audioExtension(String contentType, String url) {

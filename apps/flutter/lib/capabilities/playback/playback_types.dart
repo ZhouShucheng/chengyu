@@ -41,6 +41,8 @@ class MediaPlaybackFailure implements Exception {
 MediaPlaybackFailureKind _classifyPlaybackFailure(String code, String message) {
   final numeric = int.tryParse(code.trim());
   if (numeric != null) {
+    // just_audio Android 端会把 ExoPlaybackException.TYPE_RENDERER (1) 作为错误码传回。
+    if (numeric == 1) return MediaPlaybackFailureKind.format;
     if (numeric == 2002) return MediaPlaybackFailureKind.timeout;
     if (numeric == 2001 ||
         numeric == 2006 ||

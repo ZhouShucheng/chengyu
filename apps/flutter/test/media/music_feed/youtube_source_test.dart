@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:chengyu_app/capabilities/music_feed/music_feed.dart';
 import 'package:chengyu_app/capabilities/music_feed/sources/youtube/youtube_credential.dart';
@@ -38,10 +39,11 @@ bool _isMediaProbeRequest(MusicFeedHttpRequest request) {
       !path.contains('hls_variant');
 }
 
-MusicFeedHttpResponse _probeOk() => const MusicFeedHttpResponse(
+MusicFeedHttpResponse _probeOk() => MusicFeedHttpResponse(
   status: 206,
   body: '',
-  headers: {'content-type': 'audio/mp4'},
+  headers: const {'content-type': 'audio/mp4'},
+  bodyBytes: Uint8List.fromList(const [1, 2, 3, 4]),
 );
 
 YoutubeCredential _credential() => const YoutubeCredential(
@@ -288,7 +290,7 @@ void main() {
     final playerRequests = fallbackTransport.requests
         .where((request) => _path(request) == 'player')
         .toList();
-    expect(playerRequests, hasLength(3));
+    expect(playerRequests, hasLength(4));
     expect(
       playerRequests[0].headers['Authorization'],
       startsWith('SAPISIDHASH '),
@@ -296,10 +298,10 @@ void main() {
     expect(playerRequests[0].headers['Cookie'], isNotNull);
     expect(playerRequests[0].headers['Cookie'], contains('SAPISID'));
     expect(playerRequests[1].headers['Cookie'], isNotNull);
-    expect(playerRequests[1].headers['X-Youtube-Bootstrap-Logged-In'], 'true');
-    expect(playerRequests[2].headers['Cookie'], isNull);
+    expect(playerRequests[2].headers['X-Youtube-Bootstrap-Logged-In'], 'true');
+    expect(playerRequests[3].headers['Cookie'], isNull);
     expect(
-      (_body(playerRequests[2])['context'] as Map)['client']['clientName'],
+      (_body(playerRequests[3])['context'] as Map)['client']['clientName'],
       'VISIONOS',
     );
     await loggedIn.close();
@@ -567,13 +569,13 @@ void main() {
     final playerRequests = requests
         .where((request) => _path(request) == 'player')
         .toList();
-    expect(playerRequests, hasLength(5));
+    expect(playerRequests, hasLength(6));
     expect(
       playerRequests[0].headers['Authorization'],
       startsWith('SAPISIDHASH '),
     );
     expect(playerRequests[0].headers['Cookie'], isNotNull);
-    expect(playerRequests[2].headers['Cookie'], isNull);
+    expect(playerRequests[3].headers['Cookie'], isNull);
     final requestCount = requests.length;
     await expectLater(
       source.resolvePlayback('v1'),
@@ -673,6 +675,30 @@ void main() {
           final body = _body(request);
           final context = body['context'] as Map;
           final client = context['client'] as Map;
+          if (client['clientName'] == 'WEB_CREATOR') {
+            expect(client['clientVersion'], youtubeWebCreatorClientVersion);
+            expect(client['visitorData'], 'login-visitor');
+            expect(request.headers['X-YouTube-Client-Name'], '62');
+            expect(
+              request.headers['X-YouTube-Client-Version'],
+              youtubeWebCreatorClientVersion,
+            );
+            expect(
+              request.headers['Cookie'],
+              contains('SAPISID=sapisid-value'),
+            );
+            expect(
+              request.headers['Authorization'],
+              startsWith('SAPISIDHASH '),
+            );
+            expect(request.headers['User-Agent'], contains('Safari'));
+            return fakeFeedJson({
+              'playabilityStatus': {
+                'status': 'LOGIN_REQUIRED',
+                'reason': '请登录',
+              },
+            });
+          }
           expect(client['clientName'], 'WEB_EMBEDDED_PLAYER');
           expect(client['clientVersion'], '2.20261223.00.00');
           expect(client['visitorData'], 'login-visitor');
@@ -760,14 +786,29 @@ video-high.m3u8
           request.url.endsWith('/playlist/audio-high.m3u8')) {
         expect(request.headers['Cookie'], isNull);
         expect(request.headers['User-Agent'], contains('Safari'));
+        expect(request.headers['Origin'], 'https://www.youtube.com');
         expect(request.headers['Range'], isNull);
         return const MusicFeedHttpResponse(
           status: 200,
-          body: '#EXTM3U\n#EXTINF:10,\nsegment.m4s\n#EXT-X-ENDLIST\n',
+          body:
+              '#EXTM3U\n#EXTINF:10,\n'
+              'https://rr1---sn.googlevideo.com/videoplayback?id=seg-audio\n'
+              '#EXT-X-ENDLIST\n',
         );
+      }
+      if (_isMediaProbeRequest(request)) {
+        expect(request.url, contains('id=seg-audio'));
+        expect(request.headers['Range'], 'bytes=0-1023');
+        expect(request.headers['Origin'], 'https://www.youtube.com');
+        return _probeOk();
       }
       if (_path(request) == 'player') {
         final client = (_body(request)['context'] as Map)['client'] as Map;
+        if (client['clientName'] == 'WEB_CREATOR') {
+          return fakeFeedJson({
+            'playabilityStatus': {'status': 'LOGIN_REQUIRED', 'reason': '请登录'},
+          });
+        }
         if (client['clientName'] == 'WEB_EMBEDDED_PLAYER') {
           return fakeFeedJson({
             'playabilityStatus': {'status': 'OK'},
@@ -806,7 +847,7 @@ video-high.m3u8
     expect(playback.headers['User-Agent'], contains('Safari'));
     expect(
       transport.requests.where((request) => _path(request) == 'player'),
-      hasLength(2),
+      hasLength(3),
     );
     await source.close();
   });
@@ -833,10 +874,15 @@ video-high.m3u8
         );
       }
       if (_path(request) == 'player') {
-        expect(request.url, contains('key=embed-key'));
         final body = _body(request);
         final context = body['context'] as Map;
         final client = context['client'] as Map;
+        if (client['clientName'] == 'WEB_CREATOR') {
+          return fakeFeedJson({
+            'playabilityStatus': {'status': 'LOGIN_REQUIRED', 'reason': '请登录'},
+          });
+        }
+        expect(request.url, contains('key=embed-key'));
         expect(client['clientName'], 'WEB_EMBEDDED_PLAYER');
         expect(client['clientVersion'], '2.20261223.00.00');
         expect(client['visitorData'], 'embed-visitor');
@@ -920,6 +966,14 @@ video-high.m3u8
         if (_path(request) == 'player') {
           final body = _body(request);
           final client = (body['context'] as Map)['client'] as Map;
+          if (client['clientName'] == 'WEB_CREATOR') {
+            return fakeFeedJson({
+              'playabilityStatus': {
+                'status': 'LOGIN_REQUIRED',
+                'reason': '请登录',
+              },
+            });
+          }
           if (client['clientName'] == 'WEB_EMBEDDED_PLAYER' ||
               client['clientName'] == 'WEB') {
             if (client['clientName'] == 'WEB_EMBEDDED_PLAYER') {
@@ -981,13 +1035,13 @@ video-high.m3u8
       final players = transport.requests
           .where((request) => _path(request) == 'player')
           .toList();
-      expect(players, hasLength(3));
+      expect(players, hasLength(4));
       expect(
         players.map(
           (request) =>
               (_body(request)['context'] as Map)['client']['clientName'],
         ),
-        ['WEB_EMBEDDED_PLAYER', 'WEB', 'TVHTML5'],
+        ['WEB_CREATOR', 'WEB_EMBEDDED_PLAYER', 'WEB', 'TVHTML5'],
       );
       await source.close();
     },
@@ -1070,6 +1124,15 @@ video-high.m3u8
       if (_path(request) == 'player') {
         final client =
             (_body(request)['context'] as Map)['client']['clientName'];
+        if (client == 'WEB_CREATOR') {
+          return fakeFeedJson({
+            'playabilityStatus': {'status': 'OK'},
+            'streamingData': {
+              'serverAbrStreamingUrl':
+                  'https://rr1---sn.googlevideo.com/videoplayback?id=sabr',
+            },
+          });
+        }
         if (client == 'WEB_EMBEDDED_PLAYER' || client == 'WEB') {
           return fakeFeedJson({
             'playabilityStatus': {'status': 'OK'},
@@ -1139,7 +1202,13 @@ video-high.m3u8
               (_body(request)['context'] as Map)['client']['clientName'],
         )
         .toList();
-    expect(players, ['WEB_EMBEDDED_PLAYER', 'WEB', 'TVHTML5', 'VISIONOS']);
+    expect(players, [
+      'WEB_CREATOR',
+      'WEB_EMBEDDED_PLAYER',
+      'WEB',
+      'TVHTML5',
+      'VISIONOS',
+    ]);
     await source.close();
   });
 
@@ -1360,9 +1429,15 @@ segment.m4s
       }
       if (_isMediaProbeRequest(request)) return _probeOk();
       if (_path(request) == 'player') {
+        final body = _body(request);
+        final client = (body['context'] as Map)['client'] as Map;
+        if (client['clientName'] == 'WEB_CREATOR') {
+          return fakeFeedJson({
+            'playabilityStatus': {'status': 'LOGIN_REQUIRED', 'reason': '请登录'},
+          });
+        }
         expect(request.headers['X-Goog-AuthUser'], '2');
         expect(request.headers['X-Goog-PageId'], 'delegated-1');
-        final body = _body(request);
         final playbackContext =
             (body['playbackContext'] as Map)['contentPlaybackContext'] as Map;
         expect(playbackContext['signatureTimestamp'], 20802);
@@ -1379,6 +1454,279 @@ segment.m4s
     );
     final playback = await source.resolvePlayback('v1');
     expect(playback.streamUrl, contains('id=aac128'));
+    await source.close();
+  });
+
+  test(
+    'YouTube 登录态播放优先 WEB_CREATOR：独立 1.x 版本与 Safari UA 返回预签名 HLS 并通过首分片预检',
+    () async {
+      const sessionHtml = '''
+<html><script>ytcfg.set({"INNERTUBE_API_KEY":"login-key","INNERTUBE_CLIENT_VERSION":"2.20261223.00.00","VISITOR_DATA":"login-visitor","LOGGED_IN":true,"SESSION_INDEX":2,"DELEGATED_SESSION_ID":"delegated-1","STS":20802,"INNERTUBE_CONTEXT":{"client":{"clientName":"WEB","clientVersion":"2.20261223.00.00","hl":"zh-CN","gl":"US","userAgent":"Mozilla/5.0","visitorData":"login-visitor"}}});</script></html>
+''';
+      const manifestUrl =
+          'https://manifest.googlevideo.com/api/manifest/hls_playlist/'
+          'expire/1798031683/id/creator/playlist/index.m3u8';
+      const audioUrl =
+          'https://manifest.googlevideo.com/api/manifest/hls_playlist/'
+          'expire/1798031683/id/creator/playlist/audio-high.m3u8';
+      final transport = FakeMusicFeedTransport((request) {
+        if (request.method == 'GET' &&
+            request.url == 'https://www.youtube.com') {
+          return const MusicFeedHttpResponse(status: 200, body: sessionHtml);
+        }
+        if (request.method == 'GET' && request.url == manifestUrl) {
+          expect(request.headers['Origin'], 'https://www.youtube.com');
+          return const MusicFeedHttpResponse(
+            status: 200,
+            body:
+                '#EXTM3U\n'
+                '#EXT-X-MEDIA:URI="audio-high.m3u8",TYPE=AUDIO,GROUP-ID="high",DEFAULT=YES,AUTOSELECT=YES\n'
+                '#EXT-X-STREAM-INF:BANDWIDTH=1200000,AUDIO="high"\n'
+                'video-high.m3u8\n',
+          );
+        }
+        if (request.method == 'GET' && request.url == audioUrl) {
+          return const MusicFeedHttpResponse(
+            status: 200,
+            body:
+                '#EXTM3U\n#EXTINF:10,\n'
+                'https://rr1---sn.googlevideo.com/videoplayback?id=creator-seg&expire=1798031683\n'
+                '#EXT-X-ENDLIST\n',
+          );
+        }
+        if (_isMediaProbeRequest(request)) {
+          expect(request.url, contains('id=creator-seg'));
+          expect(request.headers['Range'], 'bytes=0-1023');
+          expect(request.headers['Origin'], 'https://www.youtube.com');
+          return _probeOk();
+        }
+        if (_path(request) == 'player') {
+          final body = _body(request);
+          final client = (body['context'] as Map)['client'] as Map;
+          expect(client['clientName'], 'WEB_CREATOR');
+          expect(client['clientVersion'], youtubeWebCreatorClientVersion);
+          expect(client['visitorData'], 'login-visitor');
+          expect(client['browserName'], 'Safari');
+          expect(request.url, contains('key=login-key'));
+          expect(request.headers['X-YouTube-Client-Name'], '62');
+          expect(
+            request.headers['X-YouTube-Client-Version'],
+            youtubeWebCreatorClientVersion,
+          );
+          expect(request.headers['Cookie'], contains('SAPISID=sapisid-value'));
+          expect(request.headers['Authorization'], startsWith('SAPISIDHASH '));
+          expect(request.headers['User-Agent'], contains('Safari'));
+          expect(request.headers['X-Goog-AuthUser'], '2');
+          return fakeFeedJson({
+            'playabilityStatus': {'status': 'OK'},
+            'streamingData': {'hlsManifestUrl': manifestUrl},
+          });
+        }
+        return const MusicFeedHttpResponse(status: 404, body: '{}');
+      });
+      final source = YoutubeMusicFeedSource(
+        transport: transport,
+        identityStore: MemoryYoutubeIdentityStore(),
+        credentialProvider: () => _credential().toJsonString(),
+        now: () => DateTime(2026, 12, 23, 12),
+      );
+      final playback = await source.resolvePlayback('v1');
+      expect(playback.streamUrl, audioUrl);
+      expect(playback.expiresAt?.millisecondsSinceEpoch, 1798031683 * 1000);
+      expect(playback.headers['Origin'], 'https://www.youtube.com');
+      expect(
+        transport.requests.where((request) => _path(request) == 'player'),
+        hasLength(1),
+      );
+      await source.close();
+    },
+  );
+
+  test('YouTube 播放：SABR 200 OK 空响应体不视为可播放，继续下一候选', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      if (_isMediaProbeRequest(request)) {
+        if (request.url.contains('id=aac128')) {
+          return const MusicFeedHttpResponse(
+            status: 200,
+            body: '',
+            headers: {'content-type': 'audio/mp4'},
+          );
+        }
+        return _probeOk();
+      }
+      if (_path(request) == 'player') {
+        return _fixtureResponse('player_audio.json');
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      now: () => DateTime(2026, 12, 23, 12),
+    );
+    final playback = await source.resolvePlayback('v1');
+    expect(playback.streamUrl, contains('id=aac64'));
+    final probes = transport.requests
+        .where(_isMediaProbeRequest)
+        .map((request) => request.url)
+        .toList();
+    expect(probes, hasLength(2));
+    await source.close();
+  });
+
+  test('YouTube 播放：HLS 首分片 403 时跳过该阶段并继续下一客户端，10 分钟内不再先试失败阶段', () async {
+    const manifestUrl =
+        'https://manifest.googlevideo.com/api/manifest/hls_playlist/'
+        'expire/1798031683/id/hls403/playlist/index.m3u8';
+    const audioUrl =
+        'https://manifest.googlevideo.com/api/manifest/hls_playlist/'
+        'expire/1798031683/id/hls403/playlist/audio-high.m3u8';
+    final transport = FakeMusicFeedTransport((request) {
+      if (request.method == 'GET' && request.url == manifestUrl) {
+        return const MusicFeedHttpResponse(
+          status: 200,
+          body:
+              '#EXTM3U\n'
+              '#EXT-X-MEDIA:URI="audio-high.m3u8",TYPE=AUDIO,GROUP-ID="high",DEFAULT=YES,AUTOSELECT=YES\n'
+              '#EXT-X-STREAM-INF:BANDWIDTH=1200000,AUDIO="high"\n'
+              'video-high.m3u8\n',
+        );
+      }
+      if (request.method == 'GET' && request.url == audioUrl) {
+        return const MusicFeedHttpResponse(
+          status: 200,
+          body:
+              '#EXTM3U\n#EXTINF:10,\n'
+              'https://rr1---sn.googlevideo.com/videoplayback?id=hls403-seg\n'
+              '#EXT-X-ENDLIST\n',
+        );
+      }
+      if (_isMediaProbeRequest(request)) {
+        if (request.url.contains('id=hls403-seg')) {
+          return const MusicFeedHttpResponse(
+            status: 403,
+            body: '',
+            headers: {'content-type': 'audio/mp4'},
+          );
+        }
+        return _probeOk();
+      }
+      if (_path(request) == 'player') {
+        final client =
+            (_body(request)['context'] as Map)['client']['clientName'];
+        if (client == 'VISIONOS') {
+          return fakeFeedJson({
+            'playabilityStatus': {'status': 'OK'},
+            'streamingData': {'hlsManifestUrl': manifestUrl},
+          });
+        }
+        if (client == 'IOS_PRODUCER') {
+          return fakeFeedJson({
+            'playabilityStatus': {'status': 'OK'},
+            'streamingData': {
+              'adaptiveFormats': [
+                {
+                  'itag': 140,
+                  'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                  'bitrate': 128000,
+                  'url': 'https://rr1---sn.googlevideo.com/videoplayback?id=ios-ok',
+                },
+              ],
+            },
+          });
+        }
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      now: () => DateTime(2026, 12, 23, 12),
+    );
+    final first = await source.resolvePlayback('v1');
+    expect(first.streamUrl, contains('id=ios-ok'));
+    final firstPlayers = transport.requests
+        .where((request) => _path(request) == 'player')
+        .map(
+          (request) =>
+              (_body(request)['context'] as Map)['client']['clientName'],
+        )
+        .toList();
+    expect(firstPlayers, ['VISIONOS', 'IOS_PRODUCER']);
+
+    final second = await source.resolvePlayback('v1');
+    expect(second.streamUrl, contains('id=ios-ok'));
+    final allPlayers = transport.requests
+        .where((request) => _path(request) == 'player')
+        .map(
+          (request) =>
+              (_body(request)['context'] as Map)['client']['clientName'],
+        )
+        .toList();
+    expect(allPlayers, ['VISIONOS', 'IOS_PRODUCER', 'IOS_PRODUCER']);
+    await source.close();
+  });
+
+  test('YouTube 登录态播放：内嵌限制不终止回退，继续尝试后续可用客户端', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      if (_isMediaProbeRequest(request)) {
+        expect(request.url, contains('id=vision-ok'));
+        return _probeOk();
+      }
+      if (_path(request) == 'player') {
+        final client =
+            (_body(request)['context'] as Map)['client']['clientName'];
+        if (client == 'WEB_CREATOR') {
+          return fakeFeedJson({
+            'playabilityStatus': {'status': 'LOGIN_REQUIRED', 'reason': '请登录'},
+          });
+        }
+        if (client == 'WEB_EMBEDDED_PLAYER') {
+          return fakeFeedJson({
+            'playabilityStatus': {
+              'status': 'UNPLAYABLE',
+              'reason': 'Playback on other websites has been disabled by the video owner',
+            },
+          });
+        }
+        if (client == 'WEB') {
+          return fakeFeedJson({
+            'playabilityStatus': {'status': 'LOGIN_REQUIRED', 'reason': '请登录'},
+          });
+        }
+        expect(client, 'VISIONOS');
+        return fakeFeedJson({
+          'playabilityStatus': {'status': 'OK'},
+          'streamingData': {
+            'adaptiveFormats': [
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'url': 'https://rr1---sn.googlevideo.com/videoplayback?id=vision-ok',
+              },
+            ],
+          },
+        });
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      credentialProvider: () => _credential().toJsonString(),
+      now: () => DateTime(2026, 12, 23, 12),
+    );
+    final playback = await source.resolvePlayback('v1');
+    expect(playback.streamUrl, contains('id=vision-ok'));
+    final players = transport.requests
+        .where((request) => _path(request) == 'player')
+        .map(
+          (request) =>
+              (_body(request)['context'] as Map)['client']['clientName'],
+        )
+        .toList();
+    expect(players, containsAllInOrder(['WEB_EMBEDDED_PLAYER', 'VISIONOS']));
     await source.close();
   });
 }
