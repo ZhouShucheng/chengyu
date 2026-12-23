@@ -37,6 +37,7 @@ import { listThirdParty, removeThirdParty, setThirdParty } from './third-party-s
 import {
   cookieFileForDiagnostics,
   extractorAvailable,
+  probeYoutubeLogin,
   probeYoutubeStream,
   resolveYoutubeAudio,
   youtubeSelfTestAllowed,
@@ -836,10 +837,19 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           })
         }
       }
+      let loggedIn: boolean | null = null
+      if (available) {
+        try {
+          loggedIn = await probeYoutubeLogin(AbortSignal.timeout(15_000))
+        } catch {
+          loggedIn = null
+        }
+      }
       return {
         extractor: {
           available,
-          cookies: cookieFileForDiagnostics()
+          cookies: cookieFileForDiagnostics(),
+          loggedIn
         },
         results
       }

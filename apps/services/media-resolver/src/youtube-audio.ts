@@ -301,6 +301,28 @@ export async function probeYoutubeStream(
   }
 }
 
+/** 部署自检用：判断这份 Cookie 在当前出口 IP 上是否仍处于登录态。 */
+export async function probeYoutubeLogin(signal: AbortSignal): Promise<boolean> {
+  const cookie = config.youtubeCookie.trim()
+  if (!cookie) return false
+  try {
+    const response = await fetch('https://www.youtube.com/feed/you', {
+      headers: {
+        cookie,
+        'user-agent': config.userAgent,
+        'accept-language': 'en-US,en;q=0.9'
+      },
+      redirect: 'manual',
+      signal
+    })
+    if (response.status >= 300 && response.status < 400) return false
+    const html = await response.text()
+    return html.includes('"LOGGED_IN":true') || html.includes('logged-in')
+  } catch {
+    return false
+  }
+}
+
 /** 自检时使用的固定对照组，方便区分「内容限制」与「部署问题」。 */
 export const youtubeSelfTestVideos = {
   music: 'jBNw6ojz_Ps',
