@@ -513,6 +513,31 @@ class SodaMusicFeedSource
   }
 
   @override
+  Future<MusicFeedPlaylistPage> searchPlaylists(
+    String query, {
+    int offset = 0,
+    int limit = 20,
+    String? cursor,
+  }) async {
+    final keyword = query.trim();
+    if (keyword.isEmpty) return const MusicFeedPlaylistPage(items: []);
+    final size = limit.clamp(1, 40);
+    final json = await _getJson(
+      sodaSearchPlaylistUrl(query: keyword, cursor: cursor ?? ''),
+      sodaSearchHeaders(),
+    );
+    final page = parseSodaSearchPlaylists(json);
+    final items = _toPlaylists(page.items.take(size).toList());
+    final hasMore = page.hasMore && page.nextCursor != null;
+    return MusicFeedPlaylistPage(
+      items: items,
+      hasMore: hasMore,
+      nextOffset: offset + items.length,
+      nextCursor: hasMore ? page.nextCursor : null,
+    );
+  }
+
+  @override
   Future<MusicFeedPlaylistTrackPage> fetchPlaylistTracks(
     String playlistId, {
     int offset = 0,

@@ -57,6 +57,17 @@ String qqLegacyLyricUrl(String songMid) {
   return uri.toString();
 }
 
+/// 歌单搜索使用 PC 端网页公共参数（与推荐歌单广场的 `comm` 不同）：匿名即可
+/// 返回歌单结果，请求参数为 `search_type=3`、`remoteplace=sizer.newclient.playlist`。
+Map<String, dynamic> qqSearchCommOverrides() => {
+  'ct': '19',
+  'cv': '2276',
+  '_channelid': '20',
+  '_os_version': '6.2.9200-2',
+  'patch': '118',
+  'tmeAppID': 'qqmusic',
+};
+
 /// QQ 音乐网页端通用请求信封（未登录 / 登录均可用）。
 Map<String, dynamic> qqWebComm({String uin = '0'}) => {
   'ct': 24,

@@ -772,6 +772,17 @@ class MusicRecommendationController extends ChangeNotifier {
   }) =>
       _playlistSourceFor(sourceId).fetchPlaylists(offset: offset, limit: limit);
 
+  /// 平台公开歌单搜索（匿名，搜平台全部公开歌单）。
+  Future<MusicFeedPlaylistPage> searchPlaylists(
+    String sourceId,
+    String query, {
+    int offset = 0,
+    int limit = 20,
+    String? cursor,
+  }) =>
+      _playlistSourceFor(sourceId)
+          .searchPlaylists(query, offset: offset, limit: limit, cursor: cursor);
+
   /// 平台公开歌单歌曲；QQ 的详情还会带回歌单信息用于补卡片封面。
   Future<MusicFeedPlaylistTrackPage> fetchPlaylistTracks(
     String sourceId,

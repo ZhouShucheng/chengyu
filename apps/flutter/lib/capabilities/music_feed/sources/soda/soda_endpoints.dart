@@ -126,6 +126,25 @@ String sodaPlaylistDetailUrl(
 
 String sodaAppDiscoverUrl() => '$sodaAppApiBase/luna/discover';
 
+Map<String, String> sodaSearchHeaders() => {
+  ...sodaWebHeaders(),
+  'Referer': 'https://www.qishui.com/',
+};
+
+/// 汽水 PC 公开歌单搜索（`q` + `cursor`，游标翻页）。
+String sodaSearchPlaylistUrl({required String query, String cursor = ''}) =>
+    Uri.parse('$sodaPcApiBase/search/playlist')
+        .replace(
+          queryParameters: {
+            'aid': '386088',
+            'device_platform': 'web',
+            'channel': 'pc_web',
+            'q': query,
+            'cursor': cursor,
+          },
+        )
+        .toString();
+
 String sodaAppRadioTracksUrl() => '$sodaAppApiBase/luna/feed/radio/tracks';
 
 String sodaAppPlaylistDetailUrl() => '$sodaAppApiBase/luna/playlist/detail';

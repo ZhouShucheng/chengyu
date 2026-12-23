@@ -647,6 +647,78 @@ class QqMusicFeedSource
   }
 
   @override
+  Future<MusicFeedPlaylistPage> searchPlaylists(
+    String query, {
+    int offset = 0,
+    int limit = 20,
+    String? cursor,
+  }) async {
+    final keyword = query.trim();
+    if (keyword.isEmpty) return const MusicFeedPlaylistPage(items: []);
+    final size = limit.clamp(1, 30);
+    final cursorPage = int.tryParse(cursor ?? '');
+    final pageNum = cursorPage ?? (offset ~/ size + 1);
+    final data = await _getClient().postMusicu(
+      module: 'music.search.SearchCgiService',
+      method: 'DoSearchForQQMusicDesktop',
+      param: {
+        'query': keyword,
+        'search_type': 3,
+        'num_per_page': size,
+        'page_num': pageNum < 1 ? 1 : pageNum,
+        'remoteplace': 'sizer.newclient.playlist',
+        'grp': 1,
+      },
+      commOverrides: qqSearchCommOverrides(),
+    );
+    final body = qqMap(data['body']);
+    final rows = qqList(qqMap(body?['songlist'])?['list']) ?? const [];
+    final items = <MusicFeedPlaylist>[];
+    final seen = <String>{};
+    for (final raw in rows) {
+      final row = qqMap(raw);
+      final id = qqIdString(row?['dissid']) ?? qqIdString(row?['id']);
+      final title = _stripQqHighlight(
+        qqString(row?['dissname']) ?? qqString(row?['title']),
+      );
+      if (id == null || title == null || title.isEmpty || !seen.add(id)) {
+        continue;
+      }
+      final creator = qqMap(row?['creator']);
+      items.add(
+        MusicFeedPlaylist(
+          id: id,
+          title: title,
+          coverUrl:
+              _qqCoverUrl(row?['imgurl']) ??
+              _qqCoverUrl(row?['imgUrl']) ??
+              _qqCoverUrl(row?['cover']),
+          coverHeaders: _playlistCoverHeaders,
+          trackCount: qqInt(row?['song_count']) ?? qqInt(row?['songcnt']),
+          playCount: qqInt(row?['listennum']) ?? qqInt(row?['play_count']),
+          owner:
+              qqString(creator?['name']) ??
+              qqString(creator?['nick']) ??
+              qqString(row?['nickname']),
+          description:
+              qqString(row?['introduction']) ?? qqString(row?['description']),
+        ),
+      );
+    }
+    final meta = qqMap(data['meta']);
+    final total = qqInt(meta?['estimate_sum']);
+    final hasMore =
+        items.isNotEmpty &&
+        (total != null ? offset + items.length < total : rows.length >= size);
+    return MusicFeedPlaylistPage(
+      items: items,
+      hasMore: hasMore,
+      nextOffset: offset + items.length,
+      nextCursor: hasMore ? '${pageNum + 1}' : null,
+    );
+  }
+
+  @override
   Future<MusicFeedPlaylistTrackPage> fetchPlaylistTracks(
     String playlistId, {
     int offset = 0,
@@ -751,4 +823,12 @@ String? _qqHttpsUrl(String? raw) {
   if (value.isEmpty) return null;
   if (value.startsWith('http://')) return 'https://${value.substring(7)}';
   return value;
+}
+
+/// QQ 搜索结果标题会带 `<em>` 高亮标签，展示前剥离。
+String? _stripQqHighlight(String? raw) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty) return null;
+  final cleaned = value.replaceAll(RegExp(r'<[^>]*>'), '').trim();
+  return cleaned.isEmpty ? null : cleaned;
 }

@@ -371,6 +371,64 @@ class NeteaseMusicFeedSource
   }
 
   @override
+  Future<MusicFeedPlaylistPage> searchPlaylists(
+    String query, {
+    int offset = 0,
+    int limit = 20,
+    String? cursor,
+  }) async {
+    final keyword = query.trim();
+    if (keyword.isEmpty) return const MusicFeedPlaylistPage(items: []);
+    final size = limit.clamp(1, 30);
+    final data = await _getClient().getJson(
+      '/api/search/get/web',
+      query: {
+        's': keyword,
+        'type': '1000',
+        'offset': '$offset',
+        'limit': '$size',
+        'total': 'true',
+      },
+    );
+    final result = neteaseMap(data['result']);
+    final rows = neteaseList(result?['playlists']) ?? const [];
+    final items = <MusicFeedPlaylist>[];
+    final seen = <String>{};
+    for (final raw in rows) {
+      final row = neteaseMap(raw);
+      if (row == null) continue;
+      final id = neteaseIdString(row['id']);
+      final title = neteaseString(row['name']) ?? neteaseString(row['title']);
+      if (id == null || title == null || !seen.add(id)) continue;
+      final creator = neteaseMap(row['creator']);
+      items.add(
+        MusicFeedPlaylist(
+          id: id,
+          title: title,
+          coverUrl:
+              neteaseCoverUrl(row['coverImgUrl']) ??
+              neteaseCoverUrl(row['picUrl']),
+          coverHeaders: sourceInfo.coverHeaders,
+          trackCount:
+              neteaseInt(row['trackCount']) ?? neteaseInt(row['trackNumber']),
+          playCount: neteaseInt(row['playCount']),
+          owner: neteaseString(creator?['nickname']),
+          description: neteaseString(row['description']),
+        ),
+      );
+    }
+    final total = neteaseInt(result?['playlistCount']);
+    final hasMore =
+        items.isNotEmpty &&
+        (total != null ? offset + items.length < total : rows.length >= size);
+    return MusicFeedPlaylistPage(
+      items: items,
+      hasMore: hasMore,
+      nextOffset: offset + items.length,
+    );
+  }
+
+  @override
   Future<MusicFeedPlaylistTrackPage> fetchPlaylistTracks(
     String playlistId, {
     int offset = 0,

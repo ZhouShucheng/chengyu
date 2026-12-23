@@ -155,4 +155,244 @@ void main() {
       expect(playlists[i].trackCount, 5);
     }
   });
+
+  test('推荐歌单控制器：搜索按 tab 独立保留、清搜索恢复推荐、搜索翻页去重', () async {
+    final searchCalls = <String>[];
+    final controller = MusicRecommendedPlaylistsController(
+      tabStore: MemoryMusicPlaylistsTabStore('soda'),
+      playlistFetcher: (sourceId, {offset = 0, limit = 20}) async =>
+          MusicFeedPlaylistPage(
+            items: [_playlist('$sourceId-rec')],
+            nextOffset: 1,
+          ),
+      searchFetcher: (sourceId, query, {offset = 0, limit = 20, cursor}) async {
+        searchCalls.add('$sourceId:$query:$offset:${cursor ?? ''}');
+        if (offset == 0) {
+          return MusicFeedPlaylistPage(
+            items: [
+              _playlist('$sourceId-$query-a'),
+              _playlist('$sourceId-$query-b'),
+            ],
+            hasMore: true,
+            nextOffset: 2,
+            nextCursor: 'cursor-2',
+          );
+        }
+        return MusicFeedPlaylistPage(
+          items: [
+            _playlist('$sourceId-$query-b'),
+            _playlist('$sourceId-$query-c'),
+          ],
+          nextOffset: 4,
+        );
+      },
+      tracksFetcher: (
+        sourceId,
+        playlistId, {
+        offset = 0,
+        limit = 100,
+        cursor,
+      }) async => const MusicFeedPlaylistTrackPage(items: []),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.init();
+    expect(controller.currentState.search.isActive, isFalse);
+    await controller.search('jay');
+    expect(controller.currentState.search.status, MusicPlaylistsStatus.ready);
+    expect(controller.currentState.search.query, 'jay');
+    expect(controller.currentState.search.playlists.map((item) => item.id), [
+      'soda-jay-a',
+      'soda-jay-b',
+    ]);
+    expect(controller.currentState.search.hasMore, isTrue);
+    expect(controller.currentState.search.nextCursor, 'cursor-2');
+    expect(controller.currentState.playlists.map((item) => item.id), [
+      'soda-rec',
+    ]);
+
+    await controller.loadMore();
+    expect(searchCalls.last, 'soda:jay:2:cursor-2');
+    expect(controller.currentState.search.playlists.map((item) => item.id), [
+      'soda-jay-a',
+      'soda-jay-b',
+      'soda-jay-c',
+    ]);
+    expect(controller.currentState.search.hasMore, isFalse);
+    expect(controller.currentState.search.nextCursor, isNull);
+
+    controller.selectTab(1);
+    await _drain();
+    expect(controller.currentState.search.isActive, isFalse);
+    expect(controller.currentState.playlists.map((item) => item.id), [
+      'qq-rec',
+    ]);
+    await controller.search('jay');
+    expect(controller.currentState.search.playlists.map((item) => item.id), [
+      'qq-jay-a',
+      'qq-jay-b',
+    ]);
+
+    controller.selectTab(0);
+    await _drain();
+    expect(controller.currentState.search.isActive, isTrue);
+    expect(controller.currentState.search.query, 'jay');
+    expect(controller.currentState.search.playlists.map((item) => item.id), [
+      'soda-jay-a',
+      'soda-jay-b',
+      'soda-jay-c',
+    ]);
+
+    controller.clearSearch();
+    expect(controller.currentState.search.isActive, isFalse);
+    expect(controller.currentState.search.status, MusicPlaylistsStatus.idle);
+    expect(controller.currentState.playlists.map((item) => item.id), [
+      'soda-rec',
+    ]);
+
+    controller.selectTab(1);
+    expect(controller.currentState.search.query, 'jay');
+    expect(controller.currentState.search.playlists.map((item) => item.id), [
+      'qq-jay-a',
+      'qq-jay-b',
+    ]);
+    controller.clearSearch();
+    expect(controller.currentState.playlists.map((item) => item.id), [
+      'qq-rec',
+    ]);
+  });
+
+  test('推荐歌单控制器：搜索失败保留关键词与推荐状态，重试可恢复，空结果为空列表', () async {
+    var mode = 'fail';
+    final controller = MusicRecommendedPlaylistsController(
+      tabStore: MemoryMusicPlaylistsTabStore('netease'),
+      playlistFetcher: (sourceId, {offset = 0, limit = 20}) async =>
+          MusicFeedPlaylistPage(
+            items: [_playlist('netease-rec')],
+            nextOffset: 1,
+          ),
+      searchFetcher: (sourceId, query, {offset = 0, limit = 20, cursor}) async {
+        if (mode == 'fail') {
+          throw const MusicFeedException('UPSTREAM', '搜索暂时不可用');
+        }
+        if (query == 'none') {
+          return const MusicFeedPlaylistPage(items: []);
+        }
+        return MusicFeedPlaylistPage(
+          items: [_playlist('found')],
+          nextOffset: 1,
+        );
+      },
+    );
+    addTearDown(controller.dispose);
+
+    await controller.init();
+    expect(controller.currentState.playlists.single.id, 'netease-rec');
+
+    await controller.search('bad');
+    expect(controller.currentState.search.status, MusicPlaylistsStatus.error);
+    expect(controller.currentState.search.query, 'bad');
+    expect(controller.currentState.search.error, '搜索暂时不可用');
+    expect(controller.currentState.playlists.single.id, 'netease-rec');
+
+    mode = 'ok';
+    await controller.search(controller.currentState.search.query);
+    expect(controller.currentState.search.status, MusicPlaylistsStatus.ready);
+    expect(controller.currentState.search.playlists.single.id, 'found');
+
+    await controller.search('none');
+    expect(controller.currentState.search.status, MusicPlaylistsStatus.ready);
+    expect(controller.currentState.search.playlists, isEmpty);
+    expect(controller.currentState.search.hasMore, isFalse);
+
+    controller.clearSearch();
+    expect(controller.currentState.search.isActive, isFalse);
+    expect(controller.currentState.playlists.single.id, 'netease-rec');
+  });
+
+  test('推荐歌单查看更多：去重追加、hasMore=false 后不再请求、失败保留列表可重试', () async {
+    var failMore = true;
+    final requests = <String>[];
+    final controller = MusicRecommendedPlaylistsController(
+      tabStore: MemoryMusicPlaylistsTabStore('soda'),
+      playlistFetcher: (sourceId, {offset = 0, limit = 20}) async {
+        requests.add('$sourceId@$offset');
+        if (offset == 0) {
+          return MusicFeedPlaylistPage(
+            items: [_playlist('a'), _playlist('b')],
+            hasMore: true,
+            nextOffset: 2,
+          );
+        }
+        if (failMore) {
+          throw const MusicFeedException('UPSTREAM', '加载更多失败');
+        }
+        return MusicFeedPlaylistPage(
+          items: [_playlist('b'), _playlist('c')],
+          nextOffset: 4,
+        );
+      },
+    );
+    addTearDown(controller.dispose);
+
+    await controller.init();
+    await controller.loadMore();
+    expect(requests, ['soda@0', 'soda@2']);
+    expect(controller.currentState.status, MusicPlaylistsStatus.ready);
+    expect(controller.currentState.playlists.map((item) => item.id), [
+      'a',
+      'b',
+    ]);
+    expect(controller.currentState.loadMoreError, '加载更多失败');
+    expect(controller.currentState.loadingMore, isFalse);
+
+    failMore = false;
+    await controller.loadMore();
+    expect(controller.currentState.playlists.map((item) => item.id), [
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(controller.currentState.hasMore, isFalse);
+    expect(controller.currentState.loadMoreError, isNull);
+
+    await controller.loadMore();
+    expect(requests, ['soda@0', 'soda@2', 'soda@2']);
+  });
+
+  test('QQ 搜索缺封面时按详情补齐搜索状态，不影响推荐列表', () async {
+    final controller = MusicRecommendedPlaylistsController(
+      tabStore: MemoryMusicPlaylistsTabStore('qq'),
+      playlistFetcher: (sourceId, {offset = 0, limit = 20}) async =>
+          MusicFeedPlaylistPage(items: [_playlist('qq-rec')], nextOffset: 1),
+      searchFetcher:
+          (sourceId, query, {offset = 0, limit = 20, cursor}) async =>
+              MusicFeedPlaylistPage(
+                items: [_playlist('qq-search')],
+                nextOffset: 1,
+              ),
+      tracksFetcher:
+          (sourceId, playlistId, {offset = 0, limit = 100, cursor}) async =>
+              MusicFeedPlaylistTrackPage(
+                items: const [],
+                playlist: _playlist(
+                  playlistId,
+                  coverUrl: 'https://cdn.example.com/$playlistId.jpg',
+                  trackCount: 12,
+                ),
+              ),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.init();
+    await _drain();
+    await controller.search('jay');
+    await _drain();
+    expect(
+      controller.currentState.search.playlists.single.coverUrl,
+      'https://cdn.example.com/qq-search.jpg',
+    );
+    expect(controller.currentState.search.playlists.single.trackCount, 12);
+    expect(controller.currentState.playlists.single.id, 'qq-rec');
+  });
 }

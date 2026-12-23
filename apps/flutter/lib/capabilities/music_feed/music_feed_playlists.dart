@@ -56,13 +56,17 @@ class MusicFeedPlaylistPage {
     required this.items,
     this.hasMore = false,
     this.nextOffset = 0,
+    this.nextCursor,
   });
 
   final List<MusicFeedPlaylist> items;
 
-  /// 是否还有下一批（用于「换一批」）。
+  /// 是否还有下一批（用于「换一批」与「查看更多」）。
   final bool hasMore;
   final int nextOffset;
+
+  /// 平台使用游标翻页时的下一页游标（例如汽水搜索、QQ 搜索页号）。
+  final String? nextCursor;
 }
 
 /// 歌单歌曲的一页；[playlist] 是平台随详情返回的歌单信息（例如 QQ 的
@@ -94,6 +98,14 @@ abstract interface class MusicFeedPlaylistSource {
   Future<MusicFeedPlaylistPage> fetchPlaylists({
     int offset = 0,
     int limit = 20,
+  });
+
+  /// 平台公开匿名歌单搜索（搜平台全部公开歌单，不读账号私有歌单）。
+  Future<MusicFeedPlaylistPage> searchPlaylists(
+    String query, {
+    int offset = 0,
+    int limit = 20,
+    String? cursor,
   });
 
   Future<MusicFeedPlaylistTrackPage> fetchPlaylistTracks(

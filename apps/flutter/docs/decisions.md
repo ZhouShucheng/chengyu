@@ -1664,3 +1664,15 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 测试：新增 `pixel_image_test.dart`（拒绝 Dart UA 的本机 HttpServer 验证自定义 UA 生效）、`music_cover_fallback_test.dart`、QQ 列表 `basic.cover` 解析用例、控制器 6 张卡片补全用例，更新 QQ 源封面地址期望。
 
 **后果**：QQ 歌单列表首屏即有封面与歌曲数；网易云歌单封面恢复；QQ 曲目封面走主站同域并具备双域名回退。无新增依赖与主题 token。
+
+## ADR-0115 推荐歌单查看更多、平台歌单搜索与固定顶栏
+
+**背景**：推荐歌单首版每个平台只提供固定一页（汽水 PC `discover/mix` 约 8 张，QQ / 网易云 20 张），无法继续浏览；需要不局限于已加载推荐、按当前平台搜索平台全部公开歌单，并把顶部操作区固定。
+
+**决定**：
+
+- 接口 `MusicFeedPlaylistSource` 新增 `searchPlaylists(query, offset, limit, cursor)`，`MusicFeedPlaylistPage` 新增可选 `nextCursor`；三个平台走各自匿名公开歌单搜索接口（汽水 `luna/pc/search/playlist`、QQ `SearchCgiService/DoSearchForQQMusicDesktop` 搜索专用 PC comm、网易云 `/api/search/get/web?type=1000`），只搜公开歌单、不读账号私有数据。
+- 控制器把每个 tab 状态拆成推荐列表与搜索状态（关键词 / 结果 / 翻页 / 加载更多 / 错误），按会话内存独立保留；搜索与推荐共用底部「查看更多」追加去重；汽水推荐无游标，按「再取一批随机并去重、空批重试一次后提示但不标记到底」处理；清搜索只回到推荐，不动推荐已加载页；换一批只作用于推荐并整批替换，搜索模式隐藏；QQ 缺封面补抓覆盖推荐与搜索结果。
+- 页面改为固定顶栏（标题栏 / 搜索行 / 平台 tab）+ 下方独立滚动内容区；搜索按钮与回车触发、不实时搜索，空关键词提示，清除 × 恢复推荐；切换 tab / 新搜索 / 换一批回顶；错误 / 空态在内容区且不影响推荐状态。
+
+**后果**：三个平台可继续加载更多推荐与搜索结果，搜索覆盖平台全量公开歌单；状态复杂度上升但集中在控制器；汽水推荐并非严格分页，可能偶尔查不到新条目。无新增依赖、无新增主题 token。

@@ -646,6 +646,51 @@ SodaPlaylistInfo? parseSodaPlaylistInfo(Object? raw) {
   );
 }
 
+/// 汽水歌单搜索的一页：歌单信息、游标与是否还有下一页。
+class SodaPlaylistSearchPage {
+  const SodaPlaylistSearchPage({
+    required this.items,
+    this.nextCursor,
+    this.hasMore = false,
+  });
+
+  final List<SodaPlaylistInfo> items;
+  final String? nextCursor;
+  final bool hasMore;
+}
+
+/// 解析 `luna/pc/search/playlist`：`result_groups[].data[].entity.playlist`。
+SodaPlaylistSearchPage parseSodaSearchPlaylists(Map<String, dynamic> json) {
+  checkSodaStatus(json);
+  final groups = _list(json['result_groups']) ?? const [];
+  final result = <SodaPlaylistInfo>[];
+  final seen = <String>{};
+  String? nextCursor;
+  var hasMore = false;
+  for (final rawGroup in groups) {
+    final group = _map(rawGroup);
+    if (group == null) continue;
+    final data = _list(group['data']) ?? const [];
+    for (final rawItem in data) {
+      final item = _map(rawItem);
+      final entity = _map(item?['entity']);
+      final info =
+          parseSodaPlaylistInfo(entity?['playlist']) ??
+          parseSodaPlaylistInfo(entity) ??
+          parseSodaPlaylistInfo(item);
+      if (info != null && seen.add(info.id)) result.add(info);
+    }
+    final cursor = _string(group['next_cursor']);
+    if (cursor != null) nextCursor = cursor;
+    if (group['has_more'] == true) hasMore = true;
+  }
+  return SodaPlaylistSearchPage(
+    items: result,
+    nextCursor: nextCursor,
+    hasMore: hasMore,
+  );
+}
+
 /// PC 发现页歌单块（`discover_playlist_mix`）里的歌单。
 List<SodaPlaylistInfo> parseSodaDiscoverMixPlaylists(
   Map<String, dynamic> json,

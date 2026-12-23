@@ -171,4 +171,300 @@ void main() {
     expect(find.text('汽水音乐暂时不可用'), findsOneWidget);
     expect(find.byKey(const ValueKey('music-playlists-retry')), findsOneWidget);
   });
+
+  testWidgets('推荐歌单页：固定顶栏不随内容滚动，底部查看更多追加并显示没有更多', (tester) async {
+    final session = _session();
+    final controller = MusicRecommendedPlaylistsController(
+      tabStore: MemoryMusicPlaylistsTabStore('soda'),
+      playlistFetcher: (sourceId, {offset = 0, limit = 20}) async {
+        if (offset == 0) {
+          return MusicFeedPlaylistPage(
+            items: [
+              for (var i = 1; i <= 8; i += 1)
+                _playlist('s$i', '歌单$i', trackCount: i),
+            ],
+            hasMore: true,
+            nextOffset: 8,
+          );
+        }
+        return MusicFeedPlaylistPage(
+          items: [_playlist('s9', '追加歌单九', trackCount: 9)],
+          nextOffset: 9,
+        );
+      },
+      tracksFetcher: (
+        sourceId,
+        playlistId, {
+        offset = 0,
+        limit = 100,
+        cursor,
+      }) async => const MusicFeedPlaylistTrackPage(items: []),
+    );
+    addTearDown(controller.dispose);
+    await _pump(
+      tester,
+      RecommendedPlaylistsPage(session: session, controller: controller),
+    );
+
+    final titleBefore = tester.getTopLeft(find.text('推荐歌单'));
+    final content = find.byKey(const ValueKey('music-playlists-content'));
+    expect(content, findsOneWidget);
+    await tester.drag(content, const Offset(0, -400));
+    await tester.pumpAndSettle();
+
+    // 顶部标题、搜索行与平台 tab 仍固定在原位且可点击。
+    expect(tester.getTopLeft(find.text('推荐歌单')), titleBefore);
+    expect(
+      find.byKey(const ValueKey('music-playlists-tabs')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('music-playlists-search-field')).hitTestable(),
+      findsOneWidget,
+    );
+
+    final loadMore = find.byKey(const ValueKey('music-playlists-load-more'));
+    await tester.ensureVisible(loadMore);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('推荐歌单')), titleBefore);
+    await tester.tap(loadMore);
+    await tester.pumpAndSettle();
+
+    expect(find.text('追加歌单九'), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('music-playlists-no-more')),
+      content,
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('没有更多歌单了'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('music-playlists-load-more')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('推荐歌单页：搜索按钮 / 回车、空关键词提示、清除恢复推荐、每 tab 独立搜索', (tester) async {
+    final session = _session();
+    final searchCalls = <String>[];
+    final controller = MusicRecommendedPlaylistsController(
+      tabStore: MemoryMusicPlaylistsTabStore('soda'),
+      playlistFetcher: (sourceId, {offset = 0, limit = 20}) async =>
+          MusicFeedPlaylistPage(
+            items: [_playlist('$sourceId-rec', '$sourceId 推荐歌单')],
+            nextOffset: 1,
+          ),
+      searchFetcher: (sourceId, query, {offset = 0, limit = 20, cursor}) async {
+        searchCalls.add('$sourceId:$query:$offset');
+        return MusicFeedPlaylistPage(
+          items: [
+            _playlist('$sourceId-search-1', '$sourceId 搜索一 $query'),
+            _playlist('$sourceId-search-2', '$sourceId 搜索二 $query'),
+          ],
+          hasMore: true,
+          nextOffset: 2,
+        );
+      },
+      tracksFetcher: (
+        sourceId,
+        playlistId, {
+        offset = 0,
+        limit = 100,
+        cursor,
+      }) async => const MusicFeedPlaylistTrackPage(items: []),
+    );
+    addTearDown(controller.dispose);
+    await _pump(
+      tester,
+      RecommendedPlaylistsPage(session: session, controller: controller),
+    );
+
+    final field = find.descendant(
+      of: find.byKey(const ValueKey('music-playlists-search-field')),
+      matching: find.byType(TextField),
+    );
+    expect(find.text('soda 推荐歌单'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('music-playlists-change-batch')),
+      findsOneWidget,
+    );
+
+    // 空关键词只提示，不改动当前推荐列表。
+    await tester.tap(
+      find.byKey(const ValueKey('music-playlists-search-button')),
+    );
+    await tester.pump();
+    expect(find.text('请输入搜索关键词'), findsOneWidget);
+    expect(find.text('soda 推荐歌单'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+
+    // 回车触发搜索：展示搜索结果，隐藏换一批。
+    await tester.enterText(field, '周杰伦');
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('music-playlists-search-clear')),
+      findsOneWidget,
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('soda 搜索一 周杰伦'), findsOneWidget);
+    expect(find.text('soda 推荐歌单'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('music-playlists-change-batch')),
+      findsNothing,
+    );
+    expect(searchCalls, ['soda:周杰伦:0']);
+
+    // 切到 QQ：搜索框反映该 tab 自己的状态，不自动发搜索请求。
+    await tester.tap(find.text('QQ 音乐'));
+    await tester.pumpAndSettle();
+    expect(find.text('qq 推荐歌单'), findsOneWidget);
+    expect(find.text('soda 搜索一 周杰伦'), findsNothing);
+    PixelTextField qqField = tester.widget<PixelTextField>(
+      find.byKey(const ValueKey('music-playlists-search-field')),
+    );
+    expect(qqField.controller.text, isEmpty);
+    expect(
+      find.byKey(const ValueKey('music-playlists-change-batch')),
+      findsOneWidget,
+    );
+    expect(searchCalls.length, 1);
+
+    // 在 QQ 搜索后切回汽水，两边各自保留搜索结果与关键词。
+    await tester.enterText(field, '林俊杰');
+    await tester.tap(
+      find.byKey(const ValueKey('music-playlists-search-button')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('qq 搜索一 林俊杰'), findsOneWidget);
+    expect(searchCalls, ['soda:周杰伦:0', 'qq:林俊杰:0']);
+
+    await tester.tap(find.text('汽水音乐'));
+    await tester.pumpAndSettle();
+    expect(find.text('soda 搜索一 周杰伦'), findsOneWidget);
+    PixelTextField sodaField = tester.widget<PixelTextField>(
+      find.byKey(const ValueKey('music-playlists-search-field')),
+    );
+    expect(sodaField.controller.text, '周杰伦');
+    expect(
+      find.byKey(const ValueKey('music-playlists-change-batch')),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('QQ 音乐'));
+    await tester.pumpAndSettle();
+    expect(find.text('qq 搜索一 林俊杰'), findsOneWidget);
+    expect(searchCalls.length, 2);
+
+    // 清除搜索回到推荐列表，恢复换一批，不重发请求。
+    await tester.tap(
+      find.byKey(const ValueKey('music-playlists-search-clear')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('qq 推荐歌单'), findsOneWidget);
+    expect(find.text('qq 搜索一 林俊杰'), findsNothing);
+    qqField = tester.widget<PixelTextField>(
+      find.byKey(const ValueKey('music-playlists-search-field')),
+    );
+    expect(qqField.controller.text, isEmpty);
+    expect(
+      find.byKey(const ValueKey('music-playlists-change-batch')),
+      findsOneWidget,
+    );
+    expect(searchCalls.length, 2);
+  });
+
+  testWidgets('推荐歌单页：搜索失败重试、无结果空态与搜索结果查看更多', (tester) async {
+    final session = _session();
+    var failSearch = true;
+    final searchRequests = <String>[];
+    final controller = MusicRecommendedPlaylistsController(
+      tabStore: MemoryMusicPlaylistsTabStore('soda'),
+      playlistFetcher: (sourceId, {offset = 0, limit = 20}) async =>
+          MusicFeedPlaylistPage(
+            items: [_playlist('rec', '初始歌单')],
+            nextOffset: 1,
+          ),
+      searchFetcher: (sourceId, query, {offset = 0, limit = 20, cursor}) async {
+        searchRequests.add('$query@$offset@${cursor ?? ''}');
+        if (query == '错误' && failSearch) {
+          throw const MusicFeedException('UPSTREAM', '搜索暂时不可用');
+        }
+        if (query == '没有') {
+          return const MusicFeedPlaylistPage(items: []);
+        }
+        if (offset == 0) {
+          return MusicFeedPlaylistPage(
+            items: [
+              _playlist('$query-1', '$query结果一'),
+              _playlist('$query-2', '$query结果二'),
+            ],
+            hasMore: true,
+            nextOffset: 2,
+            nextCursor: '$query-next',
+          );
+        }
+        return MusicFeedPlaylistPage(
+          items: [_playlist('$query-3', '$query结果三')],
+          nextOffset: 3,
+        );
+      },
+      tracksFetcher: (
+        sourceId,
+        playlistId, {
+        offset = 0,
+        limit = 100,
+        cursor,
+      }) async => const MusicFeedPlaylistTrackPage(items: []),
+    );
+    addTearDown(controller.dispose);
+    await _pump(
+      tester,
+      RecommendedPlaylistsPage(session: session, controller: controller),
+    );
+
+    final field = find.descendant(
+      of: find.byKey(const ValueKey('music-playlists-search-field')),
+      matching: find.byType(TextField),
+    );
+    final searchButton = find.byKey(
+      const ValueKey('music-playlists-search-button'),
+    );
+
+    await tester.enterText(field, '错误');
+    await tester.tap(searchButton);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('music-playlists-error')), findsOneWidget);
+    expect(find.text('搜索暂时不可用'), findsOneWidget);
+    PixelTextField errorField = tester.widget<PixelTextField>(
+      find.byKey(const ValueKey('music-playlists-search-field')),
+    );
+    expect(errorField.controller.text, '错误');
+    expect(find.text('初始歌单'), findsNothing);
+
+    failSearch = false;
+    await tester.tap(find.byKey(const ValueKey('music-playlists-retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('错误结果一'), findsOneWidget);
+    expect(find.text('错误结果二'), findsOneWidget);
+
+    await tester.enterText(field, '没有');
+    await tester.tap(searchButton);
+    await tester.pumpAndSettle();
+    expect(find.text('没有找到相关歌单'), findsOneWidget);
+    expect(find.text('错误结果一'), findsNothing);
+
+    await tester.enterText(field, '分页');
+    await tester.tap(searchButton);
+    await tester.pumpAndSettle();
+    expect(find.text('分页结果一'), findsOneWidget);
+    final loadMore = find.byKey(const ValueKey('music-playlists-load-more'));
+    await tester.ensureVisible(loadMore);
+    await tester.pumpAndSettle();
+    await tester.tap(loadMore);
+    await tester.pumpAndSettle();
+    expect(find.text('分页结果三'), findsOneWidget);
+    expect(find.text('没有更多歌单了'), findsOneWidget);
+    expect(searchRequests, contains('分页@2@分页-next'));
+  });
 }
