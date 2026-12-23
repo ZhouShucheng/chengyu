@@ -831,7 +831,8 @@ export function buildServer(options: ServerOptions): FastifyInstance {
             videoId,
             ok: false,
             code: publicError.code,
-            message: publicError.message
+            message: publicError.message,
+            detail: publicError.hint ?? null
           })
         }
       }

@@ -216,6 +216,7 @@ function canonicalHeaderName(name: string): string {
 /** 把解析器错误翻译成客户端可读的错误码，避免把原始 stderr 透给前端。 */
 export function mapExtractorFailure(stderr: string, code: number): AppError {
   const text = stderr.toLowerCase()
+  const raw = lastStderrLine(stderr)
   if (
     text.includes('confirm you') ||
     text.includes('not a bot') ||
@@ -225,16 +226,29 @@ export function mapExtractorFailure(stderr: string, code: number): AppError {
     return new AppError(
       'YOUTUBE_GATED',
       'YouTube 要求登录验证，请在服务端配置 Cookie 或换网络出口后重试',
-      502
+      502,
+      { hint: raw }
     )
   }
   if (text.includes('private video') || text.includes('video unavailable')) {
-    return new AppError('NO_MEDIA', '该视频当前不可播放', 404)
+    return new AppError('NO_MEDIA', '该视频当前不可播放', 404, { hint: raw })
   }
   if (code === -1 || text.includes('timed out') || text.includes('timeout')) {
-    return new AppError('TIMEOUT', '解析器超时，请稍后重试', 504)
+    return new AppError('TIMEOUT', '解析器超时，请稍后重试', 504, { hint: raw })
   }
-  return new AppError('EXTRACTOR_FAILED', '服务端未能解析出音频地址，请稍后重试', 502)
+  return new AppError('EXTRACTOR_FAILED', '服务端未能解析出音频地址，请稍后重试', 502, {
+    hint: raw
+  })
+}
+
+/** 取 stderr 最后一条非空行，截断后作为排查提示；不含完整媒体地址。 */
+function lastStderrLine(stderr: string): string {
+  const lines = stderr
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const last = lines.length > 0 ? lines[lines.length - 1] : ''
+  return last.length > 200 ? `${last.slice(0, 200)}…` : last
 }
 
 // 解析器是外部进程，固定串行执行，避免云端小实例被并发任务拖垮。
