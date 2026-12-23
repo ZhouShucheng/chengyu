@@ -1690,3 +1690,21 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 新增三平台榜单源固定样本测试、控制器与 widget 测试，并新增 `charts.png` / `chart_detail.png` golden。
 
 **后果**：音乐首页四个磁贴全部有真实功能；榜单目录与详情走现有在线音频链路。汽水因平台无公开目录只能内置 4 个官方榜，网易云 / QQ 为全量目录分批展示。无新增依赖、无新增主题 token。
+
+## ADR-0117 音乐在线平台接入 B 站：视频当歌曲、纯音频流与收藏夹账号库
+
+**背景**：音乐首页与在线推荐需要新增第四个在线平台「B 站」。B 站音乐内容以视频 / MV 为主，没有独立音频曲库与歌曲 LRC；公开接口可拿到音乐区排行榜、最新 / 相关推荐、视频详情与 `playurl` 的 DASH 纯音频流，登录后可读取账号收藏夹；B 站没有公开的推荐歌单目录与合集搜索接口。
+
+**决定**：
+
+- 新增 `capabilities/music_feed/sources/bilibili/` 独立目录实现 `MusicFeedSource`、`MusicFeedPlaylistSource`、`MusicFeedChartSource`；`MusicRecommendationController` 与 `MusicFeedRegistry` 登记为第四个内置在线源，名称「B 站」。
+- 一个视频（`bvid`）对应一首歌，多 P 只播放第一 P，不按时长过滤；标题 / UP 主 / 封面 / 时长作为曲目信息，来源显示「B 站」；`supportsLyrics: false`，不接第三方歌词。
+- 匿名推荐池 = 音乐区排行榜 + 音乐区最新 + 相关推荐按 2:1:1 去重混合，复用 `MusicFeedPool` 轮换与 10 分钟缓存；登录后优先尝试首页推荐过滤音乐区视频，失败回退匿名池，不混入账号收藏夹。匿名 `buvid3` / `buvid4` 存 `bilibili-anonymous.json`，412 刷新重试一次。
+- 播放走 `playurl`（`fnval=4048`）：优先 FLAC / 杜比，其次最高码率 DASH 音轨，无 DASH 回退 `durl` 渐进 MP4；播放头带浏览器 UA 与视频 Referer，按 `deadline` 设过期时间。登录后带账号 Cookie，失败回退匿名公开流；不绕过会员 / 充电专属 / 地区限制，不提供试听片段，不调用 ffmpeg，不写下载历史。
+- 推荐歌单用公开视频合集（`ugc_season`）：从音乐区排行榜 / 最新 / 相关视频抽样读取详情提取合集并去重，详情走 `seasons_archives_list` 分页；B 站 tab 保留搜索框，提交搜索提示「B 站暂不支持搜索歌单」且不发请求。
+- 榜单内置音乐区总榜 + 11 个音乐子分区榜（原创 / 翻唱 / VOCALOID·UTAU / 演奏 / 音乐现场 / 音乐综合 / MV / 乐评盘点 / 电台 / AI 音乐 / 音乐教学）；总榜走 `ranking/v2`，子分区走 `ranking/region?day=7`；目录不预取封面，详情取首曲封面。
+- 登录独立于解析页 B 站 Cookie：`platform_login/providers/bilibili/` 使用官方网页扫码（本地 `qr` + `archive` 生成 PNG）+ 粘贴完整 Cookie 兜底（必须含 `SESSDATA` 与 `bili_jct`），凭据只存 `platform_login:bilibili`。
+- 账号库读取收藏夹列表与收藏夹曲目，默认收藏夹按标题「默认收藏夹」识别并排第一（否则列表第一个，无收藏夹时首次收藏自动创建）；红心 = 加入 / 移出默认收藏夹，加歌单 = 选择或新建收藏夹；写操作走 `fav/resource/deal` 与 `fav/folder/add`（CSRF），失败回滚且不自动重放；不做点赞、稍后再看、他人合集。
+- 音乐首页新增第六个 tab「B 站」、推荐歌单与榜单新增第四个平台 tab、推荐源面板 / 在线推荐设置页 / 平台登录管理「音乐」同步接入；播放页红心与更多面板加歌单对 B 站曲目同步收藏夹；新增固定样本源 / 登录 / 账号库 / widget 测试并更新三张受影响 golden。
+
+**后果**：B 站与汽水 / QQ / 网易云共用推荐流、推荐歌单、榜单、普通播放器、最近播放与在线缓存；无新增依赖与主题 token。B 站推荐歌单依赖合集抽样发现，数量受可发现合集影响；榜单目录卡片无官方封面使用主题占位；B 站接口均为公开网页接口，平台改版时需同步更新固定样本测试。

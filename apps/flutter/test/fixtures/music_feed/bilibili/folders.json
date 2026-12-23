@@ -1,0 +1,24 @@
+{
+  "code": 0,
+  "data": {
+    "count": 2,
+    "list": [
+      {
+        "id": 2002,
+        "fid": 2002,
+        "mid": 1,
+        "title": "跑步",
+        "media_count": 3,
+        "cover": "http://i0.hdslb.com/bfs/archive/folder2.jpg"
+      },
+      {
+        "id": 2001,
+        "fid": 2001,
+        "mid": 1,
+        "title": "默认收藏夹",
+        "media_count": 5,
+        "cover": "http://i0.hdslb.com/bfs/archive/folder1.jpg"
+      }
+    ]
+  }
+}

@@ -1,5 +1,6 @@
 import '../music_feed/sources/soda/soda_identity.dart';
 import 'platform_login_types.dart';
+import 'providers/bilibili/bilibili_login_provider.dart';
 import 'providers/netease/netease_login_provider.dart';
 import 'providers/qq/qq_login_provider.dart';
 import 'providers/soda/soda_login_provider.dart';
@@ -18,5 +19,6 @@ class PlatformLoginRegistry {
     SodaLoginProvider(transport: transport, identityStore: sodaIdentityStore),
     QqLoginProvider(transport: transport),
     NeteaseLoginProvider(transport: transport),
+    BilibiliLoginProvider(transport: transport),
   ];
 }

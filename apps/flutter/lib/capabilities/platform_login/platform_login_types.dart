@@ -137,6 +137,9 @@ abstract interface class PlatformManualLoginProvider {
   /// 输入框下方的使用说明。
   String get manualLoginHint;
 
+  /// 输入框占位提示。
+  String get manualLoginInputHint;
+
   /// 校验并换取登录结果；输入无效或过期时抛出 [PlatformLoginException]。
   Future<PlatformLoginResult> loginWithManualCredential(String input);
 }

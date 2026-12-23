@@ -20,6 +20,7 @@ const List<MusicPlaylistsPlatform> musicPlaylistsPlatforms = [
   MusicPlaylistsPlatform(id: 'soda', name: '汽水音乐'),
   MusicPlaylistsPlatform(id: 'qq', name: 'QQ 音乐'),
   MusicPlaylistsPlatform(id: 'netease', name: '网易云音乐'),
+  MusicPlaylistsPlatform(id: 'bilibili', name: 'B 站'),
 ];
 
 enum MusicPlaylistsStatus { idle, loading, ready, error }

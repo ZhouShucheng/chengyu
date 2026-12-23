@@ -1,0 +1,38 @@
+{
+  "code": 0,
+  "data": {
+    "archives": [
+      {
+        "bvid": "BV7",
+        "aid": 107,
+        "cid": null,
+        "title": "循环歌单一",
+        "pic": "http://i5.hdslb.com/bfs/archive/g.jpg",
+        "duration": 180,
+        "stat": {
+          "view": 5000
+        },
+        "owner": null
+      },
+      {
+        "bvid": "BV8",
+        "aid": 108,
+        "cid": null,
+        "title": "循环歌单二",
+        "pic": "http://i5.hdslb.com/bfs/archive/h.jpg",
+        "duration": 200,
+        "stat": {
+          "view": 6000
+        },
+        "owner": null
+      }
+    ],
+    "meta": {
+      "page": {
+        "page_num": 1,
+        "page_size": 30,
+        "total": 2
+      }
+    }
+  }
+}

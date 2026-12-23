@@ -75,6 +75,11 @@ class _RecommendedPlaylistsPageState extends State<RecommendedPlaylistsPage> {
       return;
     }
     FocusScope.of(context).unfocus();
+    final platform = musicPlaylistsPlatforms[_controller.selected];
+    if (platform.id == 'bilibili') {
+      showPixelToast(context, 'B 站暂不支持搜索歌单');
+      return;
+    }
     unawaited(_controller.search(keyword));
     _resetScroll();
   }
@@ -123,6 +128,7 @@ class _RecommendedPlaylistsPageState extends State<RecommendedPlaylistsPage> {
   ThemeIcon _platformIcon(String id, ThemeTokens t) => switch (id) {
     'soda' => t.icons.flame,
     'qq' => t.icons.music,
+    'bilibili' => t.icons.public,
     _ => t.icons.playlist,
   };
 

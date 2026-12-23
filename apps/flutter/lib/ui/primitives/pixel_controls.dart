@@ -95,24 +95,29 @@ class PixelSegmented extends StatelessWidget {
                   child: MotionReplay(
                     event: MotionEvent.selectionToggle,
                     trigger: index == selected,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        PixelIcon(
-                          options[index].icon,
-                          size: t.metrics.iconSmall,
-                          color: index == selected
-                              ? t.colors.text
-                              : t.colors.icon,
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PixelIcon(
+                              options[index].icon,
+                              size: t.metrics.iconSmall,
+                              color: index == selected
+                                  ? t.colors.text
+                                  : t.colors.icon,
+                            ),
+                            SizedBox(width: t.metrics.iconGap),
+                            Text(
+                              options[index].label,
+                              style: index == selected
+                                  ? t.type.body.copyWith(color: t.colors.text)
+                                  : t.type.body.copyWith(color: t.colors.label),
+                            ),
+                          ],
                         ),
-                        SizedBox(width: t.metrics.iconGap),
-                        Text(
-                          options[index].label,
-                          style: index == selected
-                              ? t.type.body.copyWith(color: t.colors.text)
-                              : t.type.body.copyWith(color: t.colors.label),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

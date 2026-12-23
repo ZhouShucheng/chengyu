@@ -60,6 +60,9 @@ class NeteaseLoginProvider
       '在浏览器打开 music.163.com 登录后，复制 Cookie 中的 MUSIC_U 或整段 Cookie 粘贴到这里';
 
   @override
+  String get manualLoginInputHint => 'MUSIC_U=... 或完整 Cookie';
+
+  @override
   Future<PlatformQrLogin> createQrLogin() async {
     final response = await _sendEapi(_unikeyRoute, const {'type': 5});
     if (response.status < 200 || response.status >= 300) {

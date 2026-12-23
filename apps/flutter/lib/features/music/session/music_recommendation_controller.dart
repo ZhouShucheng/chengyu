@@ -38,6 +38,7 @@ class MusicRecommendationController extends ChangeNotifier {
     this.sodaIdentityStore,
     this.qqIdentityStore,
     this.neteaseIdentityStore,
+    this.bilibiliIdentityStore,
     this.platformLogin,
     this.shouldAutoPlay,
     this.onlineCache,
@@ -62,6 +63,7 @@ class MusicRecommendationController extends ChangeNotifier {
   final SodaIdentityStore? sodaIdentityStore;
   final QqIdentityStore? qqIdentityStore;
   final NeteaseIdentityStore? neteaseIdentityStore;
+  final BilibiliIdentityStore? bilibiliIdentityStore;
   final PlatformLoginController? platformLogin;
 
   /// 在线缓存控制器：用于优先读取已缓存歌词，并在离线时使用缓存歌词。
@@ -278,6 +280,10 @@ class MusicRecommendationController extends ChangeNotifier {
       neteaseCredential: platformLogin?.credentialFor('netease') ?? '',
       neteaseCredentialProvider: () =>
           platformLogin?.credentialFor('netease') ?? '',
+      bilibiliIdentityStore: bilibiliIdentityStore,
+      bilibiliCredential: platformLogin?.credentialFor('bilibili') ?? '',
+      bilibiliCredentialProvider: () =>
+          platformLogin?.credentialFor('bilibili') ?? '',
     );
   }
 

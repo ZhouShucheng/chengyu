@@ -1,0 +1,12 @@
+{
+  "code": 0,
+  "data": {
+    "quality": 64,
+    "durl": [
+      {
+        "url": "https://upos.bilivideo.com/video-only.mp4",
+        "backup_url": ["https://backup.bilivideo.com/video-only.mp4"]
+      }
+    ]
+  }
+}

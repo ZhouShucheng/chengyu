@@ -7,6 +7,8 @@ export 'music_feed_types.dart';
 export 'shared/music_feed_lrc.dart';
 export 'shared/music_feed_pool.dart';
 export 'shared/music_feed_validation.dart';
+export 'sources/bilibili/bilibili_identity.dart';
+export 'sources/bilibili/bilibili_source.dart';
 export 'sources/custom/custom_contract_source.dart';
 export 'sources/local/local_source.dart';
 export 'sources/netease/netease_identity.dart';

@@ -32,6 +32,8 @@ Future<String?> pickMusicFeedSource(
             ? t.icons.music
             : item.id == NeteaseMusicFeedSource.sourceInfo.id
             ? t.icons.music
+            : item.id == BilibiliMusicFeedSource.sourceInfo.id
+            ? t.icons.public
             : t.icons.public,
         label: item.id == currentId ? '${item.name}（当前）' : item.name,
         value: item.id,

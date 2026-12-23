@@ -1,0 +1,39 @@
+{
+  "code": 0,
+  "data": {
+    "archives": [
+      {
+        "bvid": "BV2",
+        "aid": 102,
+        "cid": 1002,
+        "title": "热歌二",
+        "pic": "//i1.hdslb.com/bfs/archive/b.jpg",
+        "duration": 240,
+        "owner": {
+          "name": "UP乙"
+        },
+        "stat": {
+          "view": 20000
+        },
+        "tid": 31,
+        "tname": "翻唱"
+      },
+      {
+        "bvid": "BV3",
+        "aid": 103,
+        "cid": 1003,
+        "title": "新歌三",
+        "pic": "https://i2.hdslb.com/bfs/archive/c.jpg",
+        "duration": 200,
+        "owner": {
+          "name": "UP丙"
+        },
+        "stat": {
+          "view": 30000
+        },
+        "tid": 3,
+        "tname": "音乐"
+      }
+    ]
+  }
+}

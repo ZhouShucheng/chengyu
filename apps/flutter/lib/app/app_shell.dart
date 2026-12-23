@@ -39,6 +39,7 @@ import '../features/music/session/music_recommendation_controller.dart';
 import '../features/music/session/music_session.dart';
 import '../features/music/session/music_session_store.dart';
 import '../features/music/session/music_taste_store.dart';
+import '../features/music/session/bilibili_account_library_controller.dart';
 import '../features/music/session/netease_account_library_controller.dart';
 import '../features/music/session/qq_account_library_controller.dart';
 import '../features/music/session/soda_account_library_controller.dart';
@@ -87,6 +88,7 @@ class AppShell extends StatefulWidget {
     this.sodaLibrary,
     this.qqLibrary,
     this.neteaseLibrary,
+    this.bilibiliLibrary,
   });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
@@ -139,6 +141,7 @@ class AppShell extends StatefulWidget {
 
   /// 网易云音乐账号库控制器；单独渲染或测试时可注入。
   final NeteaseAccountLibraryController? neteaseLibrary;
+  final BilibiliAccountLibraryController? bilibiliLibrary;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -177,6 +180,7 @@ class _AppShellState extends State<AppShell>
   late final SodaIdentityStore _sodaIdentityStore;
   late final QqIdentityStore _qqIdentityStore;
   late final NeteaseIdentityStore _neteaseIdentityStore;
+  late final BilibiliIdentityStore _bilibiliIdentityStore;
   late final PlatformLoginController _platformLogin;
   late final bool _ownsPlatformLogin;
   late final SodaAccountLibraryController _sodaLibrary;
@@ -185,6 +189,8 @@ class _AppShellState extends State<AppShell>
   late final bool _ownsQqLibrary;
   late final NeteaseAccountLibraryController _neteaseLibrary;
   late final bool _ownsNeteaseLibrary;
+  late final BilibiliAccountLibraryController _bilibiliLibrary;
+  late final bool _ownsBilibiliLibrary;
   late final MusicRecommendationController _musicRecommendations;
   late final BookmarkStore _bookmarks;
   late final AccountStore _account;
@@ -312,6 +318,7 @@ class _AppShellState extends State<AppShell>
     _sodaIdentityStore = JsonSodaIdentityStore(files: _files);
     _qqIdentityStore = JsonQqIdentityStore(files: _files);
     _neteaseIdentityStore = JsonNeteaseIdentityStore(files: _files);
+    _bilibiliIdentityStore = JsonBilibiliIdentityStore(files: _files);
     _ownsPlatformLogin = widget.platformLogin == null;
     _platformLogin =
         widget.platformLogin ??
@@ -334,6 +341,10 @@ class _AppShellState extends State<AppShell>
     _neteaseLibrary =
         widget.neteaseLibrary ??
         NeteaseAccountLibraryController(platformLogin: _platformLogin);
+    _ownsBilibiliLibrary = widget.bilibiliLibrary == null;
+    _bilibiliLibrary =
+        widget.bilibiliLibrary ??
+        BilibiliAccountLibraryController(platformLogin: _platformLogin);
     _musicRecommendations = MusicRecommendationController(
       session: _feedSession,
       normalSession: _musicSession,
@@ -342,6 +353,7 @@ class _AppShellState extends State<AppShell>
       sodaIdentityStore: _sodaIdentityStore,
       qqIdentityStore: _qqIdentityStore,
       neteaseIdentityStore: _neteaseIdentityStore,
+      bilibiliIdentityStore: _bilibiliIdentityStore,
       shouldAutoPlay: () => !_musicSession.hasTrack,
       onlineCache: _onlineCache,
       localSource: LocalMusicFeedSource(
@@ -558,6 +570,7 @@ class _AppShellState extends State<AppShell>
           sodaLibrary: _sodaLibrary,
           qqLibrary: _qqLibrary,
           neteaseLibrary: _neteaseLibrary,
+          bilibiliLibrary: _bilibiliLibrary,
           playback: _playback,
           playerSystem: _playerSystem,
           progressStore: _videoProgressStore,
@@ -577,6 +590,7 @@ class _AppShellState extends State<AppShell>
           sodaIdentityStore: _sodaIdentityStore,
           qqIdentityStore: _qqIdentityStore,
           neteaseIdentityStore: _neteaseIdentityStore,
+          bilibiliIdentityStore: _bilibiliIdentityStore,
         ),
       ),
     );
@@ -604,6 +618,7 @@ class _AppShellState extends State<AppShell>
             recommendations: _musicRecommendations,
             sodaLibrary: _sodaLibrary,
             neteaseLibrary: _neteaseLibrary,
+            bilibiliLibrary: _bilibiliLibrary,
             onOpenRecommendationSettings: _openMusicRecommendationSettings,
           );
         },
@@ -617,6 +632,7 @@ class _AppShellState extends State<AppShell>
       sodaLibrary: _sodaLibrary,
       qqLibrary: _qqLibrary,
       neteaseLibrary: _neteaseLibrary,
+      bilibiliLibrary: _bilibiliLibrary,
       playback: _playback,
       playerSystem: _playerSystem,
       progressStore: _videoProgressStore,
@@ -672,6 +688,7 @@ class _AppShellState extends State<AppShell>
     if (_ownsSodaLibrary) _sodaLibrary.dispose();
     if (_ownsQqLibrary) _qqLibrary.dispose();
     if (_ownsNeteaseLibrary) _neteaseLibrary.dispose();
+    if (_ownsBilibiliLibrary) _bilibiliLibrary.dispose();
     if (_ownsPlatformLogin) _platformLogin.dispose();
     if (_ownsSettings) _settings.dispose();
     _musicSession.removeListener(_onMusicSessionChanged);
@@ -778,32 +795,36 @@ class _AppShellState extends State<AppShell>
       controller: _qqLibrary,
       child: NeteaseAccountLibraryScope(
         controller: _neteaseLibrary,
-        child: MusicCoverTheme(
-          session: _onSodaMusicTab ? _feedSession : _musicSession,
-          enabled: _onSodaMusicTab,
-          child: Builder(
-            builder: (context) {
-              final t = context.tokens;
-              final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
-              if (!routeCurrent && (_exitArmed || _exitTimer != null)) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) _resetExitConfirmation();
-                });
-              }
-              final themeId = AppThemeScope.of(context).id;
-              final tabs = [
-                PixelTabItem(icon: t.icons.home, label: '首页'),
-                PixelTabItem(icon: t.icons.bookmark, label: '书签'),
-                if (_showMusic) PixelTabItem(icon: t.icons.music, label: '音乐'),
-                PixelTabItem(icon: t.icons.handyman, label: '工具'),
-                PixelTabItem(icon: t.icons.tune, label: '设置'),
-              ];
-              return MotionReplay(
-                event: MotionEvent.themeSwitch,
-                trigger: themeId,
-                child: _shell(context, t, tabs, routeCurrent: routeCurrent),
-              );
-            },
+        child: BilibiliAccountLibraryScope(
+          controller: _bilibiliLibrary,
+          child: MusicCoverTheme(
+            session: _onSodaMusicTab ? _feedSession : _musicSession,
+            enabled: _onSodaMusicTab,
+            child: Builder(
+              builder: (context) {
+                final t = context.tokens;
+                final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
+                if (!routeCurrent && (_exitArmed || _exitTimer != null)) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _resetExitConfirmation();
+                  });
+                }
+                final themeId = AppThemeScope.of(context).id;
+                final tabs = [
+                  PixelTabItem(icon: t.icons.home, label: '首页'),
+                  PixelTabItem(icon: t.icons.bookmark, label: '书签'),
+                  if (_showMusic)
+                    PixelTabItem(icon: t.icons.music, label: '音乐'),
+                  PixelTabItem(icon: t.icons.handyman, label: '工具'),
+                  PixelTabItem(icon: t.icons.tune, label: '设置'),
+                ];
+                return MotionReplay(
+                  event: MotionEvent.themeSwitch,
+                  trigger: themeId,
+                  child: _shell(context, t, tabs, routeCurrent: routeCurrent),
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -860,6 +881,7 @@ class _AppShellState extends State<AppShell>
             sodaIdentityStore: _sodaIdentityStore,
             qqIdentityStore: _qqIdentityStore,
             neteaseIdentityStore: _neteaseIdentityStore,
+            bilibiliIdentityStore: _bilibiliIdentityStore,
             active: _index == _settingsTab,
           ),
         ],
@@ -1086,6 +1108,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
     required this.sodaLibrary,
     required this.qqLibrary,
     required this.neteaseLibrary,
+    required this.bilibiliLibrary,
     required this.playback,
     required this.playerSystem,
     required this.progressStore,
@@ -1099,6 +1122,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
   final SodaAccountLibraryController sodaLibrary;
   final QqAccountLibraryController qqLibrary;
   final NeteaseAccountLibraryController neteaseLibrary;
+  final BilibiliAccountLibraryController bilibiliLibrary;
   final PlaybackEngine playback;
   final PlayerSystem playerSystem;
   final VideoProgressStore progressStore;
@@ -1123,6 +1147,7 @@ class _MusicLibraryRoutePage extends StatelessWidget {
               sodaLibrary: sodaLibrary,
               qqLibrary: qqLibrary,
               neteaseLibrary: neteaseLibrary,
+              bilibiliLibrary: bilibiliLibrary,
               playback: playback,
               playerSystem: playerSystem,
               progressStore: progressStore,

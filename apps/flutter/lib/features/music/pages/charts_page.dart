@@ -82,6 +82,7 @@ class _ChartsPageState extends State<ChartsPage> {
   ThemeIcon _platformIcon(String id, ThemeTokens t) => switch (id) {
     'soda' => t.icons.flame,
     'qq' => t.icons.music,
+    'bilibili' => t.icons.public,
     _ => t.icons.playlist,
   };
 

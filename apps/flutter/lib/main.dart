@@ -23,6 +23,7 @@ import 'features/music/session/music_recommendation_controller.dart';
 import 'features/music/session/music_session.dart';
 import 'features/music/session/music_session_store.dart';
 import 'features/music/session/music_taste_store.dart';
+import 'features/music/session/bilibili_account_library_controller.dart';
 import 'features/music/session/netease_account_library_controller.dart';
 import 'features/music/session/qq_account_library_controller.dart';
 import 'features/music/session/soda_account_library_controller.dart';
@@ -63,6 +64,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final SodaAccountLibraryController _sodaLibrary;
   late final QqAccountLibraryController _qqLibrary;
   late final NeteaseAccountLibraryController _neteaseLibrary;
+  late final BilibiliAccountLibraryController _bilibiliLibrary;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final AppRouteTracker _routeTracker = AppRouteTracker();
   bool _motionReady = false;
@@ -128,6 +130,9 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _sodaLibrary = SodaAccountLibraryController(platformLogin: _platformLogin);
     _qqLibrary = QqAccountLibraryController(platformLogin: _platformLogin);
     _neteaseLibrary = NeteaseAccountLibraryController(
+      platformLogin: _platformLogin,
+    );
+    _bilibiliLibrary = BilibiliAccountLibraryController(
       platformLogin: _platformLogin,
     );
     unawaited(_bootstrapMusic());
@@ -196,6 +201,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _sodaLibrary.dispose();
     _qqLibrary.dispose();
     _neteaseLibrary.dispose();
+    _bilibiliLibrary.dispose();
     _platformLogin.dispose();
     _musicRecommendations.value = null;
     _musicRecommendations.dispose();
@@ -233,6 +239,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
             sodaLibrary: _sodaLibrary,
             qqLibrary: _qqLibrary,
             neteaseLibrary: _neteaseLibrary,
+            bilibiliLibrary: _bilibiliLibrary,
             settings: _settings,
             onlineCache: _onlineCache,
             navigatorKey: _navigatorKey,
@@ -257,6 +264,7 @@ class _App extends StatelessWidget {
     required this.sodaLibrary,
     required this.qqLibrary,
     required this.neteaseLibrary,
+    required this.bilibiliLibrary,
     required this.settings,
     required this.onlineCache,
     required this.navigatorKey,
@@ -274,6 +282,7 @@ class _App extends StatelessWidget {
   final SodaAccountLibraryController sodaLibrary;
   final QqAccountLibraryController qqLibrary;
   final NeteaseAccountLibraryController neteaseLibrary;
+  final BilibiliAccountLibraryController bilibiliLibrary;
   final MediaSettingsStore settings;
   final MusicOnlineCacheController onlineCache;
   final GlobalKey<NavigatorState> navigatorKey;
@@ -305,18 +314,22 @@ class _App extends StatelessWidget {
                 controller: qqLibrary,
                 child: NeteaseAccountLibraryScope(
                   controller: neteaseLibrary,
-                  child: SodaAccountLibraryScope(
-                    controller: sodaLibrary,
-                    child: MusicPlayerModeScope(
-                      controller: musicPlayerMode,
-                      child: MusicOverlayHost(
-                        session: musicSession,
-                        navigatorKey: navigatorKey,
-                        routeTracker: routeTracker,
-                        sodaLibrary: sodaLibrary,
-                        qqLibrary: qqLibrary,
-                        neteaseLibrary: neteaseLibrary,
-                        child: child ?? const SizedBox.shrink(),
+                  child: BilibiliAccountLibraryScope(
+                    controller: bilibiliLibrary,
+                    child: SodaAccountLibraryScope(
+                      controller: sodaLibrary,
+                      child: MusicPlayerModeScope(
+                        controller: musicPlayerMode,
+                        child: MusicOverlayHost(
+                          session: musicSession,
+                          navigatorKey: navigatorKey,
+                          routeTracker: routeTracker,
+                          sodaLibrary: sodaLibrary,
+                          qqLibrary: qqLibrary,
+                          neteaseLibrary: neteaseLibrary,
+                          bilibiliLibrary: bilibiliLibrary,
+                          child: child ?? const SizedBox.shrink(),
+                        ),
                       ),
                     ),
                   ),
@@ -338,6 +351,7 @@ class _App extends StatelessWidget {
         sodaLibrary: sodaLibrary,
         qqLibrary: qqLibrary,
         neteaseLibrary: neteaseLibrary,
+        bilibiliLibrary: bilibiliLibrary,
         settings: settings,
         onlineCache: onlineCache,
       ),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../capabilities/download/browser_download.dart';
 import '../../capabilities/files/app_files.dart';
+import '../../capabilities/music_feed/sources/bilibili/bilibili_identity.dart';
 import '../../capabilities/music_feed/sources/netease/netease_identity.dart';
 import '../../capabilities/music_feed/sources/qq/qq_identity.dart';
 import '../../capabilities/music_feed/sources/soda/soda_identity.dart';
@@ -46,6 +47,7 @@ class SettingsPage extends StatefulWidget {
     this.sodaIdentityStore,
     this.qqIdentityStore,
     this.neteaseIdentityStore,
+    this.bilibiliIdentityStore,
     this.onlineCache,
     this.active = true,
   });
@@ -71,6 +73,9 @@ class SettingsPage extends StatefulWidget {
   /// 网易云匿名轮换状态；为空时按当前文件能力创建。
   final NeteaseIdentityStore? neteaseIdentityStore;
 
+  /// B 站匿名指纹与轮换状态；为空时按当前文件能力创建。
+  final BilibiliIdentityStore? bilibiliIdentityStore;
+
   /// 在线缓存控制器；为空时音乐设置页直接读写设置项。
   final MusicOnlineCacheController? onlineCache;
 
@@ -91,6 +96,7 @@ class _SettingsPageState extends State<SettingsPage> {
   late final SodaIdentityStore _sodaIdentityStore;
   late final QqIdentityStore _qqIdentityStore;
   late final NeteaseIdentityStore _neteaseIdentityStore;
+  late final BilibiliIdentityStore _bilibiliIdentityStore;
   late final PlatformLoginController _platformLogin;
   late final bool _ownsPlatformLogin;
   bool _testing = false;
@@ -116,6 +122,9 @@ class _SettingsPageState extends State<SettingsPage> {
         widget.qqIdentityStore ?? JsonQqIdentityStore(files: _files);
     _neteaseIdentityStore =
         widget.neteaseIdentityStore ?? JsonNeteaseIdentityStore(files: _files);
+    _bilibiliIdentityStore =
+        widget.bilibiliIdentityStore ??
+        JsonBilibiliIdentityStore(files: _files);
     _ownsPlatformLogin = widget.platformLogin == null;
     _platformLogin =
         widget.platformLogin ??
@@ -183,6 +192,7 @@ class _SettingsPageState extends State<SettingsPage> {
           sodaIdentityStore: _sodaIdentityStore,
           qqIdentityStore: _qqIdentityStore,
           neteaseIdentityStore: _neteaseIdentityStore,
+          bilibiliIdentityStore: _bilibiliIdentityStore,
         ),
       ),
     );

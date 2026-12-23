@@ -1,5 +1,7 @@
 import 'music_feed_source.dart';
 import 'music_feed_types.dart';
+import 'sources/bilibili/bilibili_identity.dart';
+import 'sources/bilibili/bilibili_source.dart';
 import 'sources/custom/custom_contract_source.dart';
 import 'sources/local/local_source.dart';
 import 'sources/netease/netease_identity.dart';
@@ -24,6 +26,7 @@ class MusicFeedRegistry {
     SodaMusicFeedSource.sourceInfo,
     QqMusicFeedSource.sourceInfo,
     NeteaseMusicFeedSource.sourceInfo,
+    BilibiliMusicFeedSource.sourceInfo,
     CustomContractSource.sourceInfo,
   ];
 
@@ -47,6 +50,9 @@ class MusicFeedRegistry {
     NeteaseIdentityStore? neteaseIdentityStore,
     String neteaseCredential = '',
     String Function()? neteaseCredentialProvider,
+    BilibiliIdentityStore? bilibiliIdentityStore,
+    String bilibiliCredential = '',
+    String Function()? bilibiliCredentialProvider,
   }) {
     switch (id) {
       case 'custom':
@@ -74,6 +80,13 @@ class MusicFeedRegistry {
           identityStore: neteaseIdentityStore,
           neteaseCredential: neteaseCredential,
           credentialProvider: neteaseCredentialProvider,
+        );
+      case 'bilibili':
+        return BilibiliMusicFeedSource(
+          transport: transport,
+          identityStore: bilibiliIdentityStore,
+          bilibiliCredential: bilibiliCredential,
+          credentialProvider: bilibiliCredentialProvider,
         );
       default:
         throw UnsupportedError('推荐源 $id 不支持在线加载');

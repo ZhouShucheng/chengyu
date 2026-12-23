@@ -1,0 +1,37 @@
+{
+  "code": 0,
+  "data": [
+    {
+      "bvid": "BV3",
+      "aid": 103,
+      "cid": 1003,
+      "title": "新歌三",
+      "pic": "https://i2.hdslb.com/bfs/archive/c.jpg",
+      "duration": 200,
+      "owner": {
+        "name": "UP丙"
+      },
+      "stat": {
+        "view": 30000
+      },
+      "tid": 3,
+      "tname": "音乐"
+    },
+    {
+      "bvid": "BV4",
+      "aid": 104,
+      "cid": 1004,
+      "title": "相关四",
+      "pic": "https://i3.hdslb.com/bfs/archive/d.jpg",
+      "duration": 150,
+      "owner": {
+        "name": "UP丁"
+      },
+      "stat": {
+        "view": 40000
+      },
+      "tid": 29,
+      "tname": "音乐现场"
+    }
+  ]
+}

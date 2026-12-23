@@ -1,0 +1,26 @@
+{
+  "code": 0,
+  "data": [
+    {
+      "bvid": "BV5",
+      "aid": "105",
+      "title": "原创一",
+      "pic": "http://i4.hdslb.com/bfs/archive/e.jpg",
+      "duration": "3:05",
+      "author": "UP戊",
+      "play": 12345,
+      "mid": 5,
+      "typename": "原创音乐"
+    },
+    {
+      "bvid": "BV6",
+      "aid": "106",
+      "title": "原创二",
+      "pic": "http://i4.hdslb.com/bfs/archive/f.jpg",
+      "duration": "1:02:03",
+      "author": "UP己",
+      "play": 6789,
+      "mid": 6
+    }
+  ]
+}

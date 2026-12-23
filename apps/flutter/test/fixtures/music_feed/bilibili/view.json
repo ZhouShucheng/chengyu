@@ -1,0 +1,32 @@
+{
+  "code": 0,
+  "data": {
+    "bvid": "BV1",
+    "aid": 101,
+    "cid": 1001,
+    "title": "热歌一",
+    "pic": "http://i0.hdslb.com/bfs/archive/a.jpg",
+    "duration": 180,
+    "owner": {
+      "mid": 1,
+      "name": "UP甲"
+    },
+    "stat": {
+      "view": 10000
+    },
+    "tid": 3,
+    "tname": "音乐",
+    "pages": [
+      {
+        "cid": 1001,
+        "page": 1,
+        "part": "第一P"
+      },
+      {
+        "cid": 1009,
+        "page": 2,
+        "part": "第二P"
+      }
+    ]
+  }
+}

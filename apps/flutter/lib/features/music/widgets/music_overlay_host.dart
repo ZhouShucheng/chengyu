@@ -8,6 +8,7 @@ import 'mini_music_player.dart';
 import '../player/music_navigation.dart';
 import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
+import '../session/bilibili_account_library_controller.dart';
 import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
@@ -26,6 +27,7 @@ class MusicOverlayHost extends StatefulWidget {
     this.sodaLibrary,
     this.qqLibrary,
     this.neteaseLibrary,
+    this.bilibiliLibrary,
     this.recommendations,
   });
 
@@ -35,6 +37,7 @@ class MusicOverlayHost extends StatefulWidget {
   final SodaAccountLibraryController? sodaLibrary;
   final QqAccountLibraryController? qqLibrary;
   final NeteaseAccountLibraryController? neteaseLibrary;
+  final BilibiliAccountLibraryController? bilibiliLibrary;
   final MusicRecommendationController? recommendations;
   final Widget child;
 
@@ -108,6 +111,7 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
                           sodaLibrary: widget.sodaLibrary,
                           qqLibrary: widget.qqLibrary,
                           neteaseLibrary: widget.neteaseLibrary,
+                          bilibiliLibrary: widget.bilibiliLibrary,
                           recommendations:
                               widget.recommendations ??
                               MusicRecommendationScope.maybeOf(context),

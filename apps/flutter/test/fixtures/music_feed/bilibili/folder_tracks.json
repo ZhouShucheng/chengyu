@@ -1,0 +1,42 @@
+{
+  "code": 0,
+  "data": {
+    "info": {
+      "id": 2001,
+      "title": "默认收藏夹",
+      "media_count": 2,
+      "cover": "http://i0.hdslb.com/bfs/archive/folder1.jpg"
+    },
+    "medias": [
+      {
+        "id": 101,
+        "bvid": "BV1",
+        "title": "收藏一",
+        "cover": "http://i0.hdslb.com/bfs/archive/a.jpg",
+        "upper": {
+          "mid": 1,
+          "name": "UP甲"
+        },
+        "duration": 180,
+        "cnt_info": {
+          "play": 1000
+        }
+      },
+      {
+        "id": 102,
+        "bvid": "BV2",
+        "title": "收藏二",
+        "cover": "http://i1.hdslb.com/bfs/archive/b.jpg",
+        "upper": {
+          "mid": 2,
+          "name": "UP乙"
+        },
+        "duration": 240,
+        "cnt_info": {
+          "play": 2000
+        }
+      }
+    ],
+    "has_more": false
+  }
+}

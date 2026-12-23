@@ -26,6 +26,7 @@ class MusicRecommendationSettingsPage extends StatefulWidget {
     this.sodaIdentityStore,
     this.qqIdentityStore,
     this.neteaseIdentityStore,
+    this.bilibiliIdentityStore,
   });
 
   final MediaSettingsStore store;
@@ -44,6 +45,9 @@ class MusicRecommendationSettingsPage extends StatefulWidget {
 
   /// 网易云匿名轮换状态；为空时使用内存默认身份。
   final NeteaseIdentityStore? neteaseIdentityStore;
+
+  /// B 站匿名指纹与轮换状态；为空时使用内存默认身份。
+  final BilibiliIdentityStore? bilibiliIdentityStore;
 
   @override
   State<MusicRecommendationSettingsPage> createState() =>
@@ -202,6 +206,12 @@ class _MusicRecommendationSettingsPageState
           : '',
       neteaseCredentialProvider: () =>
           _platformLogin.credentialFor(NeteaseMusicFeedSource.sourceInfo.id),
+      bilibiliIdentityStore: widget.bilibiliIdentityStore,
+      bilibiliCredential: _source == BilibiliMusicFeedSource.sourceInfo.id
+          ? _platformLogin.credentialFor(BilibiliMusicFeedSource.sourceInfo.id)
+          : '',
+      bilibiliCredentialProvider: () =>
+          _platformLogin.credentialFor(BilibiliMusicFeedSource.sourceInfo.id),
     );
     try {
       final page = await source.fetchRecommendations(
@@ -318,6 +328,8 @@ class _MusicRecommendationSettingsPageState
                           ? '无需登录即可播放免费歌曲与试听片段；登录后可播放账号权益内完整歌曲并同步收藏与歌单。'
                           : _source == NeteaseMusicFeedSource.sourceInfo.id
                           ? '无需登录即可播放免费歌曲与试听片段；登录后可播放账号权益内完整歌曲并同步收藏与歌单。'
+                          : _source == BilibiliMusicFeedSource.sourceInfo.id
+                          ? '无需登录即可播放公开视频音频；登录后可同步收藏夹并播放账号权益内内容。'
                           : '从你配置的授权推荐服务加载歌曲与播放地址；请填写服务地址和访问 Token。',
                       style: t.type.caption,
                     ),
@@ -355,7 +367,8 @@ class _MusicRecommendationSettingsPageState
                     ],
                     if (_source == SodaMusicFeedSource.sourceInfo.id ||
                         _source == QqMusicFeedSource.sourceInfo.id ||
-                        _source == NeteaseMusicFeedSource.sourceInfo.id) ...[
+                        _source == NeteaseMusicFeedSource.sourceInfo.id ||
+                        _source == BilibiliMusicFeedSource.sourceInfo.id) ...[
                       SizedBox(height: t.metrics.md),
                       const PixelDivider(spacing: false),
                       SizedBox(height: t.metrics.md),

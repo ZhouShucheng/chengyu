@@ -203,7 +203,7 @@ class _PlatformQrLoginBodyState extends State<_PlatformQrLoginBody>
       context: context,
       title: provider.manualLoginLabel,
       subtitle: provider.manualLoginHint,
-      hint: 'MUSIC_U=... 或完整 Cookie',
+      hint: provider.manualLoginInputHint,
       obscure: true,
       confirmLabel: '登录',
       validator: (value) => value.trim().isEmpty ? '请粘贴登录凭据' : null,

@@ -1,0 +1,40 @@
+{
+  "code": 0,
+  "data": {
+    "bvid": "BV7",
+    "aid": 107,
+    "cid": 1007,
+    "title": "循环歌单一",
+    "pic": "http://i5.hdslb.com/bfs/archive/g.jpg",
+    "duration": 180,
+    "owner": {
+      "mid": 500,
+      "name": "歌单UP"
+    },
+    "stat": {
+      "view": 5000
+    },
+    "tid": 3,
+    "tname": "音乐",
+    "ugc_season": {
+      "id": 9001,
+      "title": "循环歌单合集",
+      "cover": "http://i5.hdslb.com/bfs/archive/season.jpg",
+      "mid": 500,
+      "intro": "合集简介",
+      "ep_count": 2,
+      "sections": [
+        {
+          "episodes": [
+            {
+              "bvid": "BV7",
+              "aid": 107,
+              "cid": 1007,
+              "title": "循环歌单一"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

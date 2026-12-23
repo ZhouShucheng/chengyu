@@ -6,11 +6,13 @@ import '../../../ui/ui.dart';
 import '../session/music_player_mode.dart';
 import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
+import '../session/bilibili_account_library_controller.dart';
 import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
 import '../widgets/music_cover_theme.dart';
 import '../widgets/music_playlist_dialogs.dart';
+import '../widgets/bilibili_account_dialogs.dart';
 import '../widgets/netease_account_dialogs.dart';
 import '../widgets/qq_account_dialogs.dart';
 import '../widgets/soda_account_dialogs.dart';
@@ -32,6 +34,7 @@ class MusicPlayerStage extends StatefulWidget {
     this.sodaLibrary,
     this.qqLibrary,
     this.neteaseLibrary,
+    this.bilibiliLibrary,
     this.embedded = false,
     this.active = true,
     this.bottomOverlayInset = 0,
@@ -49,6 +52,7 @@ class MusicPlayerStage extends StatefulWidget {
   final SodaAccountLibraryController? sodaLibrary;
   final QqAccountLibraryController? qqLibrary;
   final NeteaseAccountLibraryController? neteaseLibrary;
+  final BilibiliAccountLibraryController? bilibiliLibrary;
 
   /// true 表示嵌在底部「音乐」tab 里；false 表示独立全屏路由。
   final bool embedded;
@@ -108,6 +112,10 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
   NeteaseAccountLibraryController? _resolveNeteaseLibrary(
     BuildContext context,
   ) => widget.neteaseLibrary ?? NeteaseAccountLibraryScope.maybeOf(context);
+
+  BilibiliAccountLibraryController? _resolveBilibiliLibrary(
+    BuildContext context,
+  ) => widget.bilibiliLibrary ?? BilibiliAccountLibraryScope.maybeOf(context);
 
   bool get _overlayOpen => _panel != null || _lyricsOpen;
 
@@ -236,6 +244,12 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
         unawaited(showNeteaseAddToPlaylistSheet(context, library, track));
         return;
       }
+    } else if (remoteSource == 'bilibili') {
+      final library = _resolveBilibiliLibrary(context);
+      if (library != null) {
+        unawaited(showBilibiliAddToPlaylistSheet(context, library, track));
+        return;
+      }
     }
     _showPlaceholderNotice();
   }
@@ -273,6 +287,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
         final sodaLibrary = _resolveSodaLibrary(context);
         final qqLibrary = _resolveQqLibrary(context);
         final neteaseLibrary = _resolveNeteaseLibrary(context);
+        final bilibiliLibrary = _resolveBilibiliLibrary(context);
         final track = session.currentTrack;
         if (qqLibrary != null &&
             qqLibrary.isLoggedIn &&
@@ -287,6 +302,15 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
               unawaited(neteaseLibrary.ensureFavoriteStatus(track!));
+            }
+          });
+        }
+        if (bilibiliLibrary != null &&
+            bilibiliLibrary.isLoggedIn &&
+            track?.remote?.sourceId == 'bilibili') {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              unawaited(bilibiliLibrary.ensureFavoriteStatus(track!));
             }
           });
         }

@@ -18,6 +18,7 @@ import '../session/music_library_controller.dart';
 import '../session/music_online_cache_controller.dart';
 import 'music_search_page.dart';
 import '../session/music_session.dart';
+import '../session/bilibili_account_library_controller.dart';
 import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
@@ -26,6 +27,8 @@ import '../session/music_sources.dart';
 import '../session/music_taste_store.dart';
 import '../session/music_track.dart';
 import '../widgets/music_track_tile.dart';
+import '../widgets/bilibili_account_dialogs.dart';
+import '../widgets/bilibili_account_tab.dart';
 import '../widgets/netease_account_dialogs.dart';
 import '../widgets/netease_account_tab.dart';
 import '../widgets/qq_account_tab.dart';
@@ -52,6 +55,7 @@ class MusicHomePage extends StatefulWidget {
     this.sodaLibrary,
     this.qqLibrary,
     this.neteaseLibrary,
+    this.bilibiliLibrary,
     this.onlineCache,
   });
 
@@ -62,6 +66,7 @@ class MusicHomePage extends StatefulWidget {
   final SodaAccountLibraryController? sodaLibrary;
   final QqAccountLibraryController? qqLibrary;
   final NeteaseAccountLibraryController? neteaseLibrary;
+  final BilibiliAccountLibraryController? bilibiliLibrary;
   final PlaybackEngine? playback;
   final PlayerSystem? playerSystem;
   final VideoProgressStore? progressStore;
@@ -216,6 +221,35 @@ class _MusicHomePageState extends State<MusicHomePage> {
   }
 
   Future<void> _createPlaylist() async {
+    if (_tab == 5) {
+      final library =
+          widget.bilibiliLibrary ??
+          BilibiliAccountLibraryScope.maybeOf(context);
+      if (library == null) {
+        _placeholder();
+        return;
+      }
+      final loggedIn = await ensureBilibiliAccountLogin(context, library);
+      if (!loggedIn || !mounted) return;
+      final name = await showPixelTextInputDialog(
+        context: context,
+        title: '新建收藏夹',
+        hint: '收藏夹名称',
+        confirmLabel: '创建',
+        validator: (value) => value.trim().isEmpty ? '请输入收藏夹名称' : null,
+      );
+      if (!mounted || name == null) return;
+      try {
+        final folder = await library.createPlaylist(name);
+        if (!mounted) return;
+        showPixelToast(context, '已创建收藏夹：${folder.title}');
+      } on MusicFeedException catch (failure) {
+        if (mounted) showPixelToast(context, failure.message);
+      } catch (_) {
+        if (mounted) showPixelToast(context, '新建收藏夹失败，请稍后重试');
+      }
+      return;
+    }
     if (_tab == 4) {
       final library =
           widget.neteaseLibrary ?? NeteaseAccountLibraryScope.maybeOf(context);
@@ -292,6 +326,8 @@ class _MusicHomePageState extends State<MusicHomePage> {
         widget.qqLibrary ?? QqAccountLibraryScope.maybeOf(context);
     final neteaseLibrary =
         widget.neteaseLibrary ?? NeteaseAccountLibraryScope.maybeOf(context);
+    final bilibiliLibrary =
+        widget.bilibiliLibrary ?? BilibiliAccountLibraryScope.maybeOf(context);
     return ListenableBuilder(
       listenable: Listenable.merge([
         widget.tasks,
@@ -300,6 +336,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
         ?sodaLibrary,
         ?qqLibrary,
         ?neteaseLibrary,
+        ?bilibiliLibrary,
         ?widget.onlineCache,
       ]),
       builder: (context, _) {
@@ -438,6 +475,16 @@ class _MusicHomePageState extends State<MusicHomePage> {
                             unawaited(neteaseLibrary?.ensureLoaded());
                           },
                         ),
+                        SizedBox(width: t.metrics.lg),
+                        _HomeTab(
+                          key: const ValueKey('music-tab-bilibili'),
+                          label: 'B 站',
+                          selected: _tab == 5,
+                          onTap: () {
+                            setState(() => _tab = 5);
+                            unawaited(bilibiliLibrary?.ensureLoaded());
+                          },
+                        ),
                       ],
                     ),
                   ),
@@ -491,6 +538,17 @@ class _MusicHomePageState extends State<MusicHomePage> {
                     )
                   : NeteaseAccountTab(
                       library: neteaseLibrary,
+                      session: widget.session,
+                    )
+            else if (_tab == 5)
+              bilibiliLibrary == null
+                  ? PixelEmptyState(
+                      key: const ValueKey('bilibili-account-unavailable'),
+                      icon: t.icons.person,
+                      message: '登录 B 站后查看收藏和歌单。',
+                    )
+                  : BilibiliAccountTab(
+                      library: bilibiliLibrary,
                       session: widget.session,
                     )
             else if (_tab == 0) ...[

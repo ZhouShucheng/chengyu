@@ -1,0 +1,29 @@
+{
+  "code": 0,
+  "data": {
+    "quality": 64,
+    "dash": {
+      "audio": [
+        {
+          "id": 30216,
+          "bandwidth": 64000,
+          "codecs": "mp4a.40.5",
+          "baseUrl": "https://upos.bilivideo.com/audio-low.m4a?deadline=1798000000"
+        },
+        {
+          "id": 30280,
+          "bandwidth": 192000,
+          "codecs": "mp4a.40.2",
+          "base_url": "https://upos.bilivideo.com/audio-high.m4a?deadline=1798000000",
+          "backupUrl": ["https://backup.bilivideo.com/audio-high.m4a"]
+        }
+      ],
+      "flac": {
+        "audio": null
+      },
+      "dolby": {
+        "audio": null
+      }
+    }
+  }
+}
