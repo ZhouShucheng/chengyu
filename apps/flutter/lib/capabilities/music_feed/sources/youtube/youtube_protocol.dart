@@ -5,6 +5,32 @@ import 'package:crypto/crypto.dart';
 import '../../music_feed_types.dart';
 import 'youtube_endpoints.dart';
 
+/// 从 YouTube 首页 HTML 解析出的网页会话配置。
+///
+/// 登录态播放使用当前 Cookie 会话的 `visitorData` 与完整客户端上下文，
+/// 避免把匿名 `visitorData` 配到登录 Cookie 上。
+class YoutubeWebSession {
+  const YoutubeWebSession({
+    this.apiKey = youtubePublicApiKey,
+    this.clientVersion = youtubeWebClientVersion,
+    this.visitorData = '',
+    this.webClientContext = const {},
+    this.loggedIn = false,
+    this.sessionIndex = 0,
+    this.delegatedSessionId = '',
+    this.sts,
+  });
+
+  final String apiKey;
+  final String clientVersion;
+  final String visitorData;
+  final Map<String, dynamic> webClientContext;
+  final bool loggedIn;
+  final int sessionIndex;
+  final String delegatedSessionId;
+  final int? sts;
+}
+
 /// YouTube InnerTube 客户端：统一处理不同客户端配置、Cookie 认证、
 /// SAPISIDHASH 请求头、HTTP / 业务错误与公开配置刷新。
 class YoutubeClient {
@@ -31,9 +57,18 @@ class YoutubeClient {
     YoutubeClientProfile profile = youtubeWebProfile,
     String? visitorData,
     String? referer,
+    Map<String, dynamic>? clientContext,
+    Map<String, dynamic>? extraContext,
+    bool bootstrapLoggedIn = false,
+    int sessionIndex = 0,
+    String? delegatedSessionId,
+    String? clientVersionOverride,
+    String? apiKeyOverride,
   }) async {
-    final isWeb = profile.clientName == 'WEB';
-    final version = isWeb ? clientVersion : profile.clientVersion;
+    final baseVersion = profile.usesWebClientVersion
+        ? clientVersion
+        : profile.clientVersion;
+    final version = clientVersionOverride ?? baseVersion;
     final effectiveVisitor = visitorData ?? this.visitorData;
     final headers = youtubeClientHeaders(
       profile,
@@ -48,18 +83,53 @@ class YoutubeClient {
     final trimmedCookie = cookie?.trim() ?? '';
     if (trimmedCookie.isNotEmpty) headers['Cookie'] = trimmedCookie;
     if (auth) {
-      headers.addAll(youtubeAuthHeaders(cookie: trimmedCookie, now: _now()));
+      headers.addAll(
+        youtubeAuthHeaders(
+          cookie: trimmedCookie,
+          now: _now(),
+          sessionIndex: sessionIndex,
+          delegatedSessionId: delegatedSessionId,
+        ),
+      );
+      if (bootstrapLoggedIn) {
+        headers['X-Youtube-Bootstrap-Logged-In'] = 'true';
+      }
     }
-    final context = youtubeClientContext(
-      profile,
-      visitorData: effectiveVisitor,
-      clientVersion: version,
-    );
+    final context = <String, dynamic>{};
+    if (clientContext != null && clientContext.isNotEmpty) {
+      final client = Map<String, dynamic>.from(clientContext);
+      client['clientName'] = profile.clientName;
+      client['clientVersion'] = version;
+      client['userAgent'] = profile.userAgent;
+      client['hl'] = 'zh-CN';
+      client['gl'] = 'US';
+      for (final entry in profile.extra.entries) {
+        client[entry.key] = entry.value;
+      }
+      if (effectiveVisitor != null && effectiveVisitor.trim().isNotEmpty) {
+        client['visitorData'] = effectiveVisitor.trim();
+      }
+      context['client'] = client;
+    } else {
+      context.addAll(
+        youtubeClientContext(
+          profile,
+          visitorData: effectiveVisitor,
+          clientVersion: version,
+        ),
+      );
+    }
+    if (extraContext != null) {
+      for (final entry in extraContext.entries) {
+        if (entry.key == 'client') continue;
+        context[entry.key] = entry.value;
+      }
+    }
     final payload = jsonEncode({'context': context, ...body});
     final response = await transport.send(
       MusicFeedHttpRequest(
         method: 'POST',
-        url: youtubeApiUrl(path, apiKey: apiKey),
+        url: youtubeApiUrl(path, apiKey: apiKeyOverride ?? apiKey),
         headers: headers,
         body: payload,
         timeout: timeout,
@@ -83,22 +153,45 @@ class YoutubeClient {
       ),
     );
     if (response.status < 200 || response.status >= 300) return;
-    final html = response.body;
-    final key = RegExp(r'"INNERTUBE_API_KEY":"([^"]+)"')
-        .firstMatch(html)
-        ?.group(1);
-    final version = RegExp(r'"INNERTUBE_CLIENT_VERSION":"([^"]+)"')
-        .firstMatch(html)
-        ?.group(1);
-    final visitor = RegExp(r'"VISITOR_DATA":"([^"]+)"')
-        .firstMatch(html)
-        ?.group(1);
-    if (key != null && key.trim().isNotEmpty) apiKey = key.trim();
-    if (version != null && version.trim().isNotEmpty) {
-      clientVersion = version.trim();
+    final session = parseYoutubeWebSession(response.body);
+    apiKey = session.apiKey;
+    clientVersion = session.clientVersion;
+    if (session.visitorData.trim().isNotEmpty) {
+      visitorData = session.visitorData.trim();
     }
-    if (visitor != null && visitor.trim().isNotEmpty) {
-      visitorData = visitor.trim();
+  }
+
+  /// 用登录 Cookie 读取网页会话配置（`visitorData`、完整客户端上下文、
+  /// 客户端版本、`STS` 与会话序号）；失败时返回 `null` 由调用方回退。
+  Future<YoutubeWebSession?> fetchWebSession({
+    String? cookie,
+    bool auth = false,
+    int sessionIndex = 0,
+    String? delegatedSessionId,
+  }) async {
+    final trimmedCookie = cookie?.trim() ?? '';
+    final headers = <String, String>{
+      'Accept': 'text/html,application/xhtml+xml',
+      'User-Agent': youtubeUserAgent,
+      'Accept-Language': 'zh-CN,zh;q=0.9',
+    };
+    if (trimmedCookie.isNotEmpty) headers['Cookie'] = trimmedCookie;
+    try {
+      final response = await transport.send(
+        MusicFeedHttpRequest(
+          method: 'GET',
+          url: youtubeOrigin,
+          headers: headers,
+          timeout: timeout,
+        ),
+      );
+      if (response.status < 200 || response.status >= 300) return null;
+      return parseYoutubeWebSession(
+        response.body,
+        cookieAuthenticated: auth && trimmedCookie.isNotEmpty,
+      );
+    } catch (_) {
+      return null;
     }
   }
 
@@ -168,6 +261,78 @@ class YoutubeClient {
   }
 }
 
+/// 解析首页 HTML 中的 `ytcfg.set({...})`；部分旧样本 / 精简页面没有 ytcfg，
+/// 调用方会回退到字段正则。
+Map<String, dynamic>? parseYoutubeYtCfg(String html) {
+  final matches = RegExp(
+    r'ytcfg\.set\s*\(\s*(\{.+?\})\s*\)\s*;',
+    dotAll: true,
+  ).allMatches(html);
+  for (final match in matches) {
+    try {
+      final decoded = jsonDecode(match.group(1)!);
+      if (decoded is! Map) continue;
+      final map = decoded.cast<String, dynamic>();
+      if (map['INNERTUBE_API_KEY'] != null ||
+          map['INNERTUBE_CONTEXT'] != null ||
+          map['VISITOR_DATA'] != null) {
+        return map;
+      }
+    } catch (_) {
+      // 单个 ytcfg 解析失败时继续尝试下一个
+    }
+  }
+  return null;
+}
+
+YoutubeWebSession parseYoutubeWebSession(
+  String html, {
+  bool cookieAuthenticated = false,
+}) {
+  final cfg = parseYoutubeYtCfg(html);
+  if (cfg != null) {
+    final context = youtubeMap(cfg['INNERTUBE_CONTEXT']);
+    final client = youtubeMap(context?['client']);
+    final visitor =
+        youtubeString(cfg['VISITOR_DATA']) ??
+        youtubeString(client?['visitorData']) ??
+        '';
+    return YoutubeWebSession(
+      apiKey: youtubeString(cfg['INNERTUBE_API_KEY']) ?? youtubePublicApiKey,
+      clientVersion:
+          youtubeString(cfg['INNERTUBE_CLIENT_VERSION']) ??
+          youtubeWebClientVersion,
+      visitorData: visitor,
+      webClientContext: client == null
+          ? const {}
+          : Map.unmodifiable(Map<String, dynamic>.from(client)),
+      loggedIn: cfg['LOGGED_IN'] == true || cookieAuthenticated,
+      sessionIndex: youtubeInt(cfg['SESSION_INDEX']) ?? 0,
+      delegatedSessionId: youtubeString(cfg['DELEGATED_SESSION_ID']) ?? '',
+      sts: youtubeInt(cfg['STS']),
+    );
+  }
+  final key = RegExp(r'"INNERTUBE_API_KEY":"([^"]+)"')
+      .firstMatch(html)
+      ?.group(1);
+  final version = RegExp(r'"INNERTUBE_CLIENT_VERSION":"([^"]+)"')
+      .firstMatch(html)
+      ?.group(1);
+  final visitor = RegExp(r'"VISITOR_DATA":"([^"]+)"')
+      .firstMatch(html)
+      ?.group(1);
+  final sts = RegExp(r'"STS":(\d+)').firstMatch(html)?.group(1);
+  return YoutubeWebSession(
+    apiKey: key?.trim().isNotEmpty == true ? key!.trim() : youtubePublicApiKey,
+    clientVersion: version?.trim().isNotEmpty == true
+        ? version!.trim()
+        : youtubeWebClientVersion,
+    visitorData: visitor?.trim() ?? '',
+    loggedIn: cookieAuthenticated,
+    sts: sts == null ? null : int.tryParse(sts),
+  );
+}
+
 Map<String, dynamic> youtubeClientContext(
   YoutubeClientProfile profile, {
   String? visitorData,
@@ -201,6 +366,8 @@ Map<String, dynamic> youtubeVrContext({String? visitorData}) =>
 Map<String, String> youtubeAuthHeaders({
   required String cookie,
   required DateTime now,
+  int sessionIndex = 0,
+  String? delegatedSessionId,
 }) {
   final sapisid = _cookieValue(cookie, 'SAPISID') ?? '';
   if (sapisid.isEmpty) return const {};
@@ -208,10 +375,12 @@ Map<String, String> youtubeAuthHeaders({
   final digest = sha1
       .convert(utf8.encode('$timestamp $sapisid $youtubeOrigin'))
       .toString();
+  final delegated = delegatedSessionId?.trim() ?? '';
   return {
     'Authorization': 'SAPISIDHASH ${timestamp}_$digest',
     'X-Origin': youtubeOrigin,
-    'X-Goog-AuthUser': '0',
+    'X-Goog-AuthUser': '$sessionIndex',
+    if (delegated.isNotEmpty) 'X-Goog-PageId': delegated,
   };
 }
 

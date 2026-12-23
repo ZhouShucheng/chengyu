@@ -1740,3 +1740,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 新增固定样本测试覆盖客户端回退、网页直链格式失败继续回退、登录态全部失败提示、visitorData 首页获取 / 响应更新 / 持久化与 `FEplaylist_aggregation` 请求。
 
 **后果**：播放不再依赖单一 `ANDROID_VR` 客户端，匿名可用性提升；登录 Cookie 仍只用于账号接口与 `WEB` 播放尝试，不绕过 PO Token / 会员 / 年龄 / 地区限制。账号歌单接口需在真机用真实 Cookie 回归；若 YouTube 调整客户端配置或风控策略，需要更新 `sources/youtube/` 的客户端配置与固定样本。
+
+## ADR-0120 修复 YouTube 登录态播放会话、SABR-only 回退与机器人校验处理
+
+**背景**：YouTube 上线推荐与歌单后真机仍播放失败：账号收藏 / 歌单已同步但点击播放显示“要求验证当前网络”。排查确认：当前 YouTube `WEB` 客户端播放响应即使 `OK` 也主要只有 SABR（`serverAbrStreamingUrl`），没有直链 `audio/*`；我们的解析器只接受直链，因此登录态 `WEB` 尝试必然失败；随后回退的 `VISIONOS` / `IOS_PRODUCER` / `ANDROID_VR` 不带 Cookie，且在当前网络/会话上被 YouTube 以 `LOGIN_REQUIRED`“请登录，以便我们确认你不是聊天机器人”拦截，最终错误被统一翻译成网络提示。另外登录态 `WEB` 使用的仍是匿名 `visitorData`，网页上下文 / UA 不完整，Cookie 白名单缺少 `__Secure-1PSIDTS` / `__Secure-3PSIDTS` 等较新会话 Cookie。
+
+**决定**：
+
+- `YoutubeClient` 增加用 Cookie 读取 YouTube 首页 `ytcfg` 的 `fetchWebSession` / `parseYoutubeWebSession`：提取会话 `VISITOR_DATA`、完整 `INNERTUBE_CONTEXT.client`、客户端版本、`STS`、`SESSION_INDEX` 与 `DELEGATED_SESSION_ID`；登录态播放请求携带当前会话 `visitorData`、Cookie、`SAPISIDHASH`、`X-Goog-AuthUser` / `X-Goog-PageId` 与 `X-Youtube-Bootstrap-Logged-In`；Cookie 白名单补充 `__Secure-1PSIDTS` / `__Secure-3PSIDTS` / `OSID` / `CONSENT` / `SOCS` / `YSC`。
+- 播放客户端链调整：登录态先试 Cookie-capable 的 `WEB_EMBEDDED_PLAYER`（Safari UA + `thirdParty.embedUrl`，允许嵌入视频返回直链）与 `WEB_SAFARI`（返回 `hlsManifestUrl` 时解析 `#EXT-X-MEDIA:TYPE=AUDIO` 与 `#EXT-X-STREAM-INF`，选择最高码率视频关联的音频子清单），再回退匿名 `VISIONOS` → `IOS_PRODUCER` → `ANDROID_VR`；`WEB` 不再作为播放尝试（当前只返回 SABR）。所有播放请求带 `playbackContext`（含 `signatureTimestamp`）、`contentCheckOk`、`racyCheckOk`。
+- 新增 `youtube_hls.dart` 纯 Dart HLS 主清单解析（拒绝非 `googlevideo` 地址；路径 `/expire/<秒>/` 参与过期时间）；在线缓存跳过 `.m3u8` / `hls_playlist` 地址，避免把清单当音频缓存。
+- 机器人校验在所有客户端失败后：匿名状态按 10 分钟节流刷新 `visitorData`，登录态与匿名均设置短时（2 分钟）播放冷却，错误改为“YouTube 要求登录验证，请重新粘贴当前浏览器的完整 Cookie，或切换网络后重试”。
+- 新增固定样本测试覆盖登录首页会话读取 / 缓存、会话 `visitorData` 与完整上下文 / 请求头、`WEB_EMBEDDED` 直链、`WEB_SAFARI` HLS 音频子清单与路径过期、HLS 解析边界、冷却不重复请求；更新 Cookie 白名单测试。
+
+**后果**：登录态播放不再依赖只返回 SABR 的 `WEB`，Cookie 会话与 `visitorData` 保持一致，允许嵌入或具备可信 HLS 的视频可在不使用 WebView / 本地 JS 引擎的前提下播放；若网络出口被 YouTube 整体 botgate（所有客户端均返回机器人校验），仍需更换网络 / 重新粘贴当前浏览器完整 Cookie 才能恢复，项目不引入 WebView、本地 JS 引擎或自动 PO Token 绕过。账号歌单接口仍需真机用真实 Cookie 回归。

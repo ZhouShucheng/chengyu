@@ -40,7 +40,7 @@ class YoutubeLoginProvider
 
   @override
   String get manualLoginHint =>
-      '在浏览器打开 youtube.com 登录后，复制包含 SAPISID、SID、HSID、SSID 和 APISID 的完整 Cookie 粘贴到这里';
+      '在浏览器打开 youtube.com 登录后，复制包含 SAPISID、SID、HSID、SSID、APISID 以及 __Secure-1PSIDTS / __Secure-3PSIDTS 的完整 Cookie 粘贴到这里';
 
   @override
   String get manualLoginInputHint => 'SAPISID=...; SID=...; HSID=...';

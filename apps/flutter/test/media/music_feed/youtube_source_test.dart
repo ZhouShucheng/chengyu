@@ -251,12 +251,23 @@ void main() {
     );
     final result = await loggedIn.resolvePlayback('v1');
     expect(result.streamUrl, contains('id=aac128'));
-    expect(fallbackTransport.requests, hasLength(2));
+    final playerRequests = fallbackTransport.requests
+        .where((request) => _path(request) == 'player')
+        .toList();
+    expect(playerRequests, hasLength(3));
     expect(
-      fallbackTransport.requests[0].headers['Authorization'],
+      playerRequests[0].headers['Authorization'],
       startsWith('SAPISIDHASH '),
     );
-    expect(fallbackTransport.requests[1].headers['Cookie'], isNull);
+    expect(playerRequests[0].headers['Cookie'], isNotNull);
+    expect(playerRequests[0].headers['Cookie'], contains('SAPISID'));
+    expect(playerRequests[1].headers['Cookie'], isNotNull);
+    expect(playerRequests[1].headers['X-Youtube-Bootstrap-Logged-In'], 'true');
+    expect(playerRequests[2].headers['Cookie'], isNull);
+    expect(
+      (_body(playerRequests[2])['context'] as Map)['client']['clientName'],
+      'VISIONOS',
+    );
     await loggedIn.close();
   });
 
@@ -476,7 +487,7 @@ void main() {
     await source.close();
   });
 
-  test('YouTube 播放：网页直链无音频格式时继续回退客户端，登录态全部失败提示网络验证', () async {
+  test('YouTube 播放：登录态客户端与匿名客户端都被机器人校验时提示会话验证', () async {
     final requests = <MusicFeedHttpRequest>[];
     final transport = FakeMusicFeedTransport((request) {
       requests.add(request);
@@ -485,7 +496,7 @@ void main() {
       }
       final body = _body(request);
       final client = (body['context'] as Map)['client']['clientName'];
-      if (client == 'WEB') {
+      if (client == 'WEB_EMBEDDED_PLAYER' || client == 'WEB') {
         return fakeFeedJson({
           'playabilityStatus': {'status': 'OK'},
           'streamingData': {
@@ -518,13 +529,32 @@ void main() {
         isA<MusicFeedException>().having(
           (error) => error.message,
           'message',
-          'YouTube 要求验证当前网络，请切换网络后重试',
+          'YouTube 要求登录验证，请重新粘贴当前浏览器的完整 Cookie，或切换网络后重试',
         ),
       ),
     );
-    expect(requests, hasLength(4));
-    expect(requests.first.headers['Authorization'], startsWith('SAPISIDHASH '));
-    expect(requests[1].headers['Cookie'], isNull);
+    final playerRequests = requests
+        .where((request) => _path(request) == 'player')
+        .toList();
+    expect(playerRequests, hasLength(5));
+    expect(
+      playerRequests[0].headers['Authorization'],
+      startsWith('SAPISIDHASH '),
+    );
+    expect(playerRequests[0].headers['Cookie'], isNotNull);
+    expect(playerRequests[2].headers['Cookie'], isNull);
+    final requestCount = requests.length;
+    await expectLater(
+      source.resolvePlayback('v1'),
+      throwsA(
+        isA<MusicFeedException>().having(
+          (error) => error.message,
+          'message',
+          'YouTube 要求登录验证，请重新粘贴当前浏览器的完整 Cookie，或切换网络后重试',
+        ),
+      ),
+    );
+    expect(requests, hasLength(requestCount));
     await source.close();
   });
 
@@ -591,6 +621,151 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(identity.identity.visitorData, 'fresh-visitor');
     expect(transport.requests.first.method, 'GET');
+    await source.close();
+  });
+
+  test(
+    'YouTube 登录态播放：读取登录首页会话并携带会话 visitorData / 上下文 / Cookie 命中内嵌直链',
+    () async {
+      const sessionHtml = '''
+<html><script>ytcfg.set({"INNERTUBE_API_KEY":"login-key","INNERTUBE_CLIENT_VERSION":"2.20261223.00.00","VISITOR_DATA":"login-visitor","LOGGED_IN":true,"SESSION_INDEX":2,"DELEGATED_SESSION_ID":"delegated-1","STS":20802,"INNERTUBE_CONTEXT":{"client":{"clientName":"WEB","clientVersion":"2.20261223.00.00","hl":"zh-CN","gl":"US","userAgent":"Mozilla/5.0","visitorData":"login-visitor","platform":"DESKTOP"}}});</script></html>
+''';
+      final transport = FakeMusicFeedTransport((request) {
+        if (request.method == 'GET' &&
+            request.url == 'https://www.youtube.com') {
+          expect(request.headers['Cookie'], contains('SAPISID=sapisid-value'));
+          expect(request.headers['Authorization'], isNull);
+          return const MusicFeedHttpResponse(status: 200, body: sessionHtml);
+        }
+        if (_path(request) == 'player') {
+          expect(request.url, contains('key=login-key'));
+          final body = _body(request);
+          final context = body['context'] as Map;
+          final client = context['client'] as Map;
+          expect(client['clientName'], 'WEB_EMBEDDED_PLAYER');
+          expect(client['clientVersion'], '2.20261223.00.00');
+          expect(client['visitorData'], 'login-visitor');
+          expect(client['platform'], 'DESKTOP');
+          expect(
+            (context['thirdParty'] as Map)['embedUrl'],
+            contains('reddit'),
+          );
+          expect(request.headers['X-Goog-Visitor-Id'], 'login-visitor');
+          expect(request.headers['Cookie'], contains('SAPISID=sapisid-value'));
+          expect(request.headers['Authorization'], startsWith('SAPISIDHASH '));
+          expect(request.headers['X-Youtube-Bootstrap-Logged-In'], 'true');
+          expect(request.headers['X-Goog-AuthUser'], '2');
+          expect(request.headers['X-Goog-PageId'], 'delegated-1');
+          expect(request.headers['X-YouTube-Client-Name'], '56');
+          expect(
+            (body['playbackContext']
+                as Map)['contentPlaybackContext']['signatureTimestamp'],
+            20802,
+          );
+          expect(body['contentCheckOk'], isTrue);
+          expect(body['racyCheckOk'], isTrue);
+          return _fixtureResponse('player_audio.json');
+        }
+        return const MusicFeedHttpResponse(status: 404, body: '{}');
+      });
+      final source = YoutubeMusicFeedSource(
+        transport: transport,
+        identityStore: MemoryYoutubeIdentityStore(),
+        credentialProvider: () => _credential().toJsonString(),
+        now: () => DateTime(2026, 12, 23, 12),
+      );
+      final playback = await source.resolvePlayback('v1');
+      expect(playback.streamUrl, contains('id=aac128'));
+      expect(playback.headers['User-Agent'], contains('Safari'));
+      expect(
+        transport.requests.where(
+          (request) =>
+              request.method == 'GET' &&
+              request.url == 'https://www.youtube.com',
+        ),
+        hasLength(1),
+      );
+      await source.resolvePlayback('v1');
+      expect(
+        transport.requests.where(
+          (request) =>
+              request.method == 'GET' &&
+              request.url == 'https://www.youtube.com',
+        ),
+        hasLength(1),
+      );
+      await source.close();
+    },
+  );
+
+  test('YouTube 登录态播放：WEB_SAFARI 返回 HLS 时解析音频子清单并取路径过期时间', () async {
+    const sessionHtml =
+        '<html>"INNERTUBE_API_KEY":"key-1",'
+        '"INNERTUBE_CLIENT_VERSION":"2.20261223.00.00",'
+        '"VISITOR_DATA":"login-visitor"</html>';
+    const manifestUrl =
+        'https://manifest.googlevideo.com/api/manifest/hls_playlist/'
+        'expire/1798031683/id/abc/playlist/index.m3u8';
+    const manifest = '''
+#EXTM3U
+#EXT-X-MEDIA:URI="audio-low.m3u8",TYPE=AUDIO,GROUP-ID="low",DEFAULT=YES,AUTOSELECT=YES
+#EXT-X-MEDIA:URI="audio-high.m3u8",TYPE=AUDIO,GROUP-ID="high",DEFAULT=YES,AUTOSELECT=YES
+#EXT-X-STREAM-INF:BANDWIDTH=300000,AUDIO="low"
+video-low.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=1200000,AUDIO="high"
+video-high.m3u8
+''';
+    final transport = FakeMusicFeedTransport((request) {
+      if (request.method == 'GET' && request.url == 'https://www.youtube.com') {
+        return const MusicFeedHttpResponse(status: 200, body: sessionHtml);
+      }
+      if (request.method == 'GET' && request.url == manifestUrl) {
+        expect(request.headers['Cookie'], isNull);
+        expect(request.headers['User-Agent'], contains('Safari'));
+        return const MusicFeedHttpResponse(status: 200, body: manifest);
+      }
+      if (_path(request) == 'player') {
+        final client = (_body(request)['context'] as Map)['client'] as Map;
+        if (client['clientName'] == 'WEB_EMBEDDED_PLAYER') {
+          return fakeFeedJson({
+            'playabilityStatus': {'status': 'OK'},
+            'streamingData': {
+              'adaptiveFormats': [
+                {
+                  'itag': 140,
+                  'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                  'bitrate': 128000,
+                  'signatureCipher': 's=abc&url=https%3A%2F%2Fexample.com',
+                },
+              ],
+            },
+          });
+        }
+        expect(client['clientName'], 'WEB');
+        expect(client['visitorData'], 'login-visitor');
+        expect(request.headers['X-YouTube-Client-Name'], '1');
+        expect(request.headers['X-YouTube-Client-Version'], '2.20261223.00.00');
+        return fakeFeedJson({
+          'playabilityStatus': {'status': 'OK'},
+          'streamingData': {'hlsManifestUrl': manifestUrl},
+        });
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      credentialProvider: () => _credential().toJsonString(),
+      now: () => DateTime(2026, 12, 23, 12),
+    );
+    final playback = await source.resolvePlayback('v1');
+    expect(playback.streamUrl, endsWith('/playlist/audio-high.m3u8'));
+    expect(playback.expiresAt?.millisecondsSinceEpoch, 1798031683 * 1000);
+    expect(playback.headers['User-Agent'], contains('Safari'));
+    expect(
+      transport.requests.where((request) => _path(request) == 'player'),
+      hasLength(2),
+    );
     await source.close();
   });
 }

@@ -55,13 +55,14 @@ void main() {
 
     final result = await provider.loginWithManualCredential(
       'cookie: SID=sid-value; HSID=hsid-value; SSID=ssid-value; '
-      'APISID=api-value; SAPISID=sapi-value; PREF=hl=zh; EXTRA=ignore',
+      'APISID=api-value; SAPISID=sapi-value; __Secure-1PSIDTS=ts-value; PREF=hl=zh; EXTRA=ignore',
     );
     expect(result.profile.id, 'UC123');
     expect(result.profile.displayName, '测试频道');
     final credential = YoutubeCredential.tryParse(result.credential)!;
     expect(credential.sapisid, 'sapi-value');
     expect(credential.cookies['SID'], 'sid-value');
+    expect(credential.cookies['__Secure-1PSIDTS'], 'ts-value');
     expect(credential.cookies.containsKey('EXTRA'), isFalse);
     expect(credential.channelId, 'UC123');
     expect(credential.nickname, '测试频道');

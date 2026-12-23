@@ -123,8 +123,12 @@ const Set<String> youtubeCredentialCookieNames = {
   'APISID',
   '__Secure-1PSID',
   '__Secure-3PSID',
+  '__Secure-1PSIDTS',
+  '__Secure-3PSIDTS',
   '__Secure-1PAPISID',
   '__Secure-3PAPISID',
+  'OSID',
+  '__Secure-OSID',
   'LOGIN_INFO',
   'SIDCC',
   '__Secure-1PSIDCC',
@@ -132,6 +136,9 @@ const Set<String> youtubeCredentialCookieNames = {
   'VISITOR_INFO1_LIVE',
   'VISITOR_PRIVACY_METADATA',
   'PREF',
+  'CONSENT',
+  'SOCS',
+  'YSC',
 };
 
 bool youtubeAllowedCredentialCookie(String name) =>

@@ -9,6 +9,7 @@ import '../../shared/music_feed_pool.dart';
 import 'youtube_account.dart';
 import 'youtube_credential.dart';
 import 'youtube_endpoints.dart';
+import 'youtube_hls.dart';
 import 'youtube_identity.dart';
 import 'youtube_models.dart';
 import 'youtube_protocol.dart';
@@ -62,6 +63,11 @@ class YoutubeMusicFeedSource
   Future<void>? _poolLoading;
   String _lastPoolCredentialKey = '';
   String? _visitorDataCache;
+  String _loggedInSessionKey = '';
+  YoutubeWebSession? _loggedInSession;
+  DateTime? _lastVisitorRefresh;
+  DateTime? _playerBlockedUntil;
+  String _playerBlockedKey = '';
   final Map<String, _YoutubeChartBuffer> _chartBuffers = {};
 
   YoutubeCredential? get _credential {
@@ -95,6 +101,7 @@ class YoutubeMusicFeedSource
       // 匿名身份读取失败时继续从首页获取访客标识
     }
     try {
+      _lastVisitorRefresh = _now();
       await _client.refreshConfig();
       final fetched = _client.visitorData?.trim() ?? '';
       if (fetched.isNotEmpty) {
@@ -127,14 +134,58 @@ class YoutubeMusicFeedSource
     unawaited(_saveVisitorData(visitor));
   }
 
+  Future<void> _refreshAnonymousVisitorData() async {
+    final now = _now();
+    final last = _lastVisitorRefresh;
+    if (last != null && now.difference(last) < const Duration(minutes: 10)) {
+      return;
+    }
+    _lastVisitorRefresh = now;
+    try {
+      await _client.refreshConfig();
+      final fetched = _client.visitorData?.trim() ?? '';
+      if (fetched.isNotEmpty) {
+        _visitorDataCache = fetched;
+        unawaited(_saveVisitorData(fetched));
+      }
+    } catch (_) {
+      // 首页配置获取失败时保留旧访客标识
+    }
+  }
+
+  Future<YoutubeWebSession?> _webSessionFor(
+    YoutubeCredential credential,
+  ) async {
+    final key = _credentialKey;
+    final cached = _loggedInSession;
+    if (cached != null && _loggedInSessionKey == key) return cached;
+    final session = await _client.fetchWebSession(
+      cookie: credential.cookieHeader,
+      auth: true,
+    );
+    if (session == null) return null;
+    _loggedInSession = session;
+    _loggedInSessionKey = key;
+    return session;
+  }
+
   Future<Map<String, dynamic>> _postPublic(
     String path,
     Map<String, dynamic> body, {
     String? cookie,
     bool auth = false,
     YoutubeClientProfile profile = youtubeWebProfile,
+    String? visitorData,
+    Map<String, dynamic>? clientContext,
+    Map<String, dynamic>? extraContext,
+    bool bootstrapLoggedIn = false,
+    int sessionIndex = 0,
+    String? delegatedSessionId,
+    String? clientVersionOverride,
+    String? apiKeyOverride,
   }) async {
-    var visitor = await _visitorData();
+    final explicitVisitor = visitorData != null;
+    var visitor = visitorData ?? await _visitorData();
     Future<Map<String, dynamic>> call(String? visitorData) => _client.postJson(
       path,
       body,
@@ -142,10 +193,17 @@ class YoutubeMusicFeedSource
       auth: auth,
       profile: profile,
       visitorData: visitorData,
+      clientContext: clientContext,
+      extraContext: extraContext,
+      bootstrapLoggedIn: bootstrapLoggedIn,
+      sessionIndex: sessionIndex,
+      delegatedSessionId: delegatedSessionId,
+      clientVersionOverride: clientVersionOverride,
+      apiKeyOverride: apiKeyOverride,
     );
     try {
       final root = await call(visitor);
-      _rememberVisitorData(root);
+      if (!explicitVisitor) _rememberVisitorData(root);
       return root;
     } on MusicFeedException catch (failure) {
       if (failure.code != 'CONFIG_EXPIRED') rethrow;
@@ -155,13 +213,13 @@ class YoutubeMusicFeedSource
         throw failure;
       }
       final refreshed = _client.visitorData?.trim() ?? '';
-      if (refreshed.isNotEmpty) {
+      if (refreshed.isNotEmpty && !explicitVisitor) {
         visitor = refreshed;
         _visitorDataCache = refreshed;
         unawaited(_saveVisitorData(refreshed));
       }
       final root = await call(visitor);
-      _rememberVisitorData(root);
+      if (!explicitVisitor) _rememberVisitorData(root);
       return root;
     }
   }
@@ -397,46 +455,115 @@ class YoutubeMusicFeedSource
       throw const MusicFeedException('BAD_RESPONSE', '视频标识不能为空');
     }
     final credential = _credential;
-    final attempts =
-        <({YoutubeClientProfile profile, String cookie, bool auth})>[
-          if (credential != null)
-            (
-              profile: youtubeWebProfile,
-              cookie: credential.cookieHeader,
-              auth: true,
-            ),
-          (profile: youtubeVisionOsProfile, cookie: '', auth: false),
-          (profile: youtubeIosProducerProfile, cookie: '', auth: false),
-          (profile: youtubeAndroidVrProfile, cookie: '', auth: false),
-        ];
+    final blockKey = _credentialKey;
+    final blockedUntil = _playerBlockedUntil;
+    if (blockedUntil != null &&
+        _playerBlockedKey == blockKey &&
+        blockedUntil.isAfter(_now())) {
+      throw MusicFeedException(
+        'AUTH_REQUIRED',
+        credential != null
+            ? 'YouTube 要求登录验证，请重新粘贴当前浏览器的完整 Cookie，或切换网络后重试'
+            : 'YouTube 要求登录验证，请在平台登录管理粘贴 Cookie 后重试',
+      );
+    }
+
+    final anonymousVisitor = await _visitorData();
+    YoutubeWebSession? session;
+    if (credential != null) {
+      session = await _webSessionFor(credential);
+    }
+    final sessionVisitor = session?.visitorData.trim() ?? '';
+    final authVisitor = sessionVisitor.isNotEmpty
+        ? sessionVisitor
+        : (anonymousVisitor ?? '');
+    final sts = session?.sts;
+    final attempts = <_PlaybackAttempt>[
+      if (credential != null) ...[
+        _PlaybackAttempt(
+          profile: youtubeWebEmbeddedProfile,
+          cookie: credential.cookieHeader,
+          auth: true,
+          visitorData: authVisitor,
+          clientContext: session?.webClientContext,
+          extraContext: const {
+            'thirdParty': {'embedUrl': 'https://www.reddit.com/'},
+          },
+          bootstrapLoggedIn: true,
+          sessionIndex: session?.sessionIndex ?? 0,
+          delegatedSessionId: session?.delegatedSessionId,
+          clientVersionOverride: session?.clientVersion,
+          apiKeyOverride: session?.apiKey,
+          sts: sts,
+        ),
+        _PlaybackAttempt(
+          profile: youtubeWebSafariProfile,
+          cookie: credential.cookieHeader,
+          auth: true,
+          visitorData: authVisitor,
+          clientContext: session?.webClientContext,
+          bootstrapLoggedIn: true,
+          sessionIndex: session?.sessionIndex ?? 0,
+          delegatedSessionId: session?.delegatedSessionId,
+          clientVersionOverride: session?.clientVersion,
+          apiKeyOverride: session?.apiKey,
+          sts: sts,
+        ),
+      ],
+      _PlaybackAttempt(
+        profile: youtubeVisionOsProfile,
+        visitorData: anonymousVisitor ?? '',
+      ),
+      _PlaybackAttempt(
+        profile: youtubeIosProducerProfile,
+        visitorData: anonymousVisitor ?? '',
+      ),
+      _PlaybackAttempt(
+        profile: youtubeAndroidVrProfile,
+        visitorData: anonymousVisitor ?? '',
+      ),
+    ];
     final errors = <MusicFeedException>[];
     for (final attempt in attempts) {
       try {
-        final playback = await _requestPlayback(
-          videoId,
-          profile: attempt.profile,
-          cookie: attempt.cookie,
-          auth: attempt.auth,
-        );
+        final playback = await _requestPlayback(videoId, attempt);
         if (playback != null) return playback;
       } on MusicFeedException catch (failure) {
         if (_isTerminalPlaybackError(failure)) rethrow;
         errors.add(failure);
       }
     }
-    for (final failure in errors) {
-      if (failure.code == 'AUTH_REQUIRED') {
-        if (credential != null) {
-          throw const MusicFeedException(
-            'AUTH_REQUIRED',
-            'YouTube 要求验证当前网络，请切换网络后重试',
-          );
-        }
-        throw failure;
+    final botChecked = errors.any(_isBotCheckError);
+    if (botChecked) {
+      if (credential != null) {
+        _playerBlockedUntil = _now().add(const Duration(minutes: 2));
+        _playerBlockedKey = blockKey;
+        throw const MusicFeedException(
+          'AUTH_REQUIRED',
+          'YouTube 要求登录验证，请重新粘贴当前浏览器的完整 Cookie，或切换网络后重试',
+        );
       }
+      _refreshAnonymousVisitorData();
+      _playerBlockedUntil = _now().add(const Duration(minutes: 2));
+      _playerBlockedKey = blockKey;
+      throw const MusicFeedException(
+        'AUTH_REQUIRED',
+        'YouTube 要求登录验证，请稍后重试或将完整 Cookie 粘贴到平台登录管理',
+      );
     }
-    if (errors.isNotEmpty) throw errors.last;
+    if (errors.isNotEmpty) {
+      for (final failure in errors) {
+        if (failure.code == 'AUTH_REQUIRED') throw failure;
+      }
+      throw errors.last;
+    }
     throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持播放');
+  }
+
+  bool _isBotCheckError(MusicFeedException failure) {
+    if (failure.code != 'AUTH_REQUIRED') return false;
+    final message = failure.message;
+    return message.contains('机器人') || message.contains('登录验证');
   }
 
   bool _isTerminalPlaybackError(MusicFeedException failure) {
@@ -446,26 +573,41 @@ class YoutubeMusicFeedSource
   }
 
   Future<MusicFeedPlayback?> _requestPlayback(
-    String videoId, {
-    required YoutubeClientProfile profile,
-    String cookie = '',
-    bool auth = false,
-  }) async {
+    String videoId,
+    _PlaybackAttempt attempt,
+  ) async {
+    final playbackContext = <String, dynamic>{
+      'html5Preference': 'HTML5_PREF_WANTS',
+      if (attempt.sts != null) 'signatureTimestamp': attempt.sts,
+    };
     final root = await _postPublic(
       'player',
-      {'videoId': videoId},
-      cookie: cookie,
-      auth: auth,
-      profile: profile,
+      {
+        'videoId': videoId,
+        'playbackContext': {'contentPlaybackContext': playbackContext},
+        'contentCheckOk': true,
+        'racyCheckOk': true,
+      },
+      cookie: attempt.cookie,
+      auth: attempt.auth,
+      profile: attempt.profile,
+      visitorData: attempt.visitorData,
+      clientContext: attempt.clientContext,
+      extraContext: attempt.extraContext,
+      bootstrapLoggedIn: attempt.bootstrapLoggedIn,
+      sessionIndex: attempt.sessionIndex,
+      delegatedSessionId: attempt.delegatedSessionId,
+      clientVersionOverride: attempt.clientVersionOverride,
+      apiKeyOverride: attempt.apiKeyOverride,
     );
-    return _extractPlayback(root, videoId, profile);
+    return _extractPlayback(root, videoId, attempt.profile);
   }
 
-  MusicFeedPlayback? _extractPlayback(
+  Future<MusicFeedPlayback?> _extractPlayback(
     Map<String, dynamic> root,
     String videoId,
     YoutubeClientProfile profile,
-  ) {
+  ) async {
     final status = youtubeMap(root['playabilityStatus']);
     final state = youtubeString(status?['status']) ?? '';
     final details = youtubeMap(root['videoDetails']);
@@ -505,25 +647,66 @@ class YoutubeMusicFeedSource
 
     addFormats(streaming['adaptiveFormats']);
     addFormats(streaming['formats']);
-    if (candidates.isEmpty) {
-      throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持提取音频');
+    final headers = {
+      'User-Agent': profile.userAgent,
+      'Referer': youtubeReferer,
+      'Accept': '*/*',
+    };
+    if (candidates.isNotEmpty) {
+      candidates.sort((left, right) {
+        final byPriority = right.priority.compareTo(left.priority);
+        if (byPriority != 0) return byPriority;
+        return right.bitrate.compareTo(left.bitrate);
+      });
+      final chosen = candidates.first.url;
+      return MusicFeedPlayback(
+        streamUrl: chosen,
+        expiresAt:
+            _expiryFromUrl(chosen) ?? _now().add(const Duration(hours: 2)),
+        headers: headers,
+        preview: false,
+      );
     }
-    candidates.sort((left, right) {
-      final byPriority = right.priority.compareTo(left.priority);
-      if (byPriority != 0) return byPriority;
-      return right.bitrate.compareTo(left.bitrate);
-    });
-    final chosen = candidates.first.url;
-    return MusicFeedPlayback(
-      streamUrl: chosen,
-      expiresAt: _expiryFromUrl(chosen) ?? _now().add(const Duration(hours: 2)),
-      headers: {
-        'User-Agent': profile.userAgent,
-        'Referer': youtubeReferer,
-        'Accept': '*/*',
-      },
-      preview: false,
+    final hlsUrl = youtubeNormalizeMediaUrl(
+      youtubeString(streaming['hlsManifestUrl']),
     );
+    if (hlsUrl != null) {
+      final audioUrl = await _resolveHlsAudioUrl(hlsUrl, profile);
+      if (audioUrl != null) {
+        return MusicFeedPlayback(
+          streamUrl: audioUrl,
+          expiresAt:
+              _expiryFromUrl(hlsUrl) ?? _now().add(const Duration(hours: 2)),
+          headers: headers,
+          preview: false,
+        );
+      }
+    }
+    throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持提取音频');
+  }
+
+  Future<String?> _resolveHlsAudioUrl(
+    String manifestUrl,
+    YoutubeClientProfile profile,
+  ) async {
+    try {
+      final response = await _transport.send(
+        MusicFeedHttpRequest(
+          method: 'GET',
+          url: manifestUrl,
+          headers: {
+            'User-Agent': profile.userAgent,
+            'Referer': youtubeReferer,
+            'Accept': '*/*',
+          },
+          timeout: timeout,
+        ),
+      );
+      if (response.status < 200 || response.status >= 300) return null;
+      return parseYoutubeHlsAudioUrl(response.body, manifestUrl);
+    } catch (_) {
+      return null;
+    }
   }
 
   MusicFeedException _playabilityError(
@@ -591,9 +774,15 @@ class YoutubeMusicFeedSource
 
   DateTime? _expiryFromUrl(String url) {
     final uri = Uri.tryParse(url);
-    final expire = int.tryParse(uri?.queryParameters['expire'] ?? '');
-    if (expire == null || expire <= 0) return null;
-    return DateTime.fromMillisecondsSinceEpoch(expire * 1000);
+    if (uri == null) return null;
+    final expire = int.tryParse(uri.queryParameters['expire'] ?? '');
+    if (expire != null && expire > 0) {
+      return DateTime.fromMillisecondsSinceEpoch(expire * 1000);
+    }
+    final match = RegExp(r'/expire/(\d+)').firstMatch(uri.path);
+    final pathExpire = int.tryParse(match?.group(1) ?? '');
+    if (pathExpire == null || pathExpire <= 0) return null;
+    return DateTime.fromMillisecondsSinceEpoch(pathExpire * 1000);
   }
 
   Future<void> _ensurePlaylistPool({required bool refresh}) async {
@@ -823,9 +1012,43 @@ class YoutubeMusicFeedSource
     _playlistPoolLoading = null;
     _poolLoading = null;
     _visitorDataCache = null;
+    _loggedInSession = null;
+    _loggedInSessionKey = '';
+    _playerBlockedUntil = null;
+    _playerBlockedKey = '';
     _chartBuffers.clear();
     if (_ownsTransport) await _transport.close();
   }
+}
+
+class _PlaybackAttempt {
+  const _PlaybackAttempt({
+    required this.profile,
+    this.cookie = '',
+    this.auth = false,
+    this.visitorData = '',
+    this.clientContext,
+    this.extraContext,
+    this.bootstrapLoggedIn = false,
+    this.sessionIndex = 0,
+    this.delegatedSessionId,
+    this.clientVersionOverride,
+    this.apiKeyOverride,
+    this.sts,
+  });
+
+  final YoutubeClientProfile profile;
+  final String cookie;
+  final bool auth;
+  final String visitorData;
+  final Map<String, dynamic>? clientContext;
+  final Map<String, dynamic>? extraContext;
+  final bool bootstrapLoggedIn;
+  final int sessionIndex;
+  final String? delegatedSessionId;
+  final String? clientVersionOverride;
+  final String? apiKeyOverride;
+  final int? sts;
 }
 
 class _YoutubeChartBuffer {

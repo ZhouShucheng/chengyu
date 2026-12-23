@@ -8,7 +8,13 @@ const String youtubeApiHost = 'www.youtube.com';
 const String youtubeUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
     'AppleWebKit/537.36 (KHTML, like Gecko) '
-    'Chrome/131.0.0.0 Safari/537.36';
+    'Chrome/143.0.0.0 Safari/537.36';
+
+/// 网页 Safari 客户端（HLS 直链 / 登录态播放尝试）使用的 UA。
+const String youtubeSafariUserAgent =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
+    'AppleWebKit/605.1.15 (KHTML, like Gecko) '
+    'Version/15.5 Safari/605.1.15,gzip(gfe)';
 
 /// 可切换的 YouTube 客户端配置：网页接口、播放提取与账号接口共用。
 class YoutubeClientProfile {
@@ -18,6 +24,7 @@ class YoutubeClientProfile {
     required this.clientNumber,
     required this.userAgent,
     this.extra = const {},
+    this.usesWebClientVersion = false,
   });
 
   final String clientName;
@@ -25,6 +32,9 @@ class YoutubeClientProfile {
   final String clientNumber;
   final String userAgent;
   final Map<String, dynamic> extra;
+
+  /// 使用 `YoutubeClient.clientVersion`（从首页刷新）而不是固定值。
+  final bool usesWebClientVersion;
 }
 
 const YoutubeClientProfile youtubeWebProfile = YoutubeClientProfile(
@@ -32,6 +42,38 @@ const YoutubeClientProfile youtubeWebProfile = YoutubeClientProfile(
   clientVersion: youtubeWebClientVersion,
   clientNumber: '1',
   userAgent: youtubeUserAgent,
+  usesWebClientVersion: true,
+);
+
+const Map<String, dynamic> youtubeSafariClientExtra = {
+  'deviceMake': 'Apple',
+  'deviceModel': '',
+  'osName': 'Macintosh',
+  'osVersion': '10_15_7',
+  'platform': 'DESKTOP',
+  'browserName': 'Safari',
+  'browserVersion': '15.5',
+  'acceptHeader': 'text/html',
+};
+
+/// 网页 Safari 客户端：支持 Cookie，部分可信 / 登录会话会返回 HLS。
+const YoutubeClientProfile youtubeWebSafariProfile = YoutubeClientProfile(
+  clientName: 'WEB',
+  clientVersion: youtubeWebClientVersion,
+  clientNumber: '1',
+  userAgent: youtubeSafariUserAgent,
+  extra: youtubeSafariClientExtra,
+  usesWebClientVersion: true,
+);
+
+/// 嵌入式播放器：支持 Cookie，允许嵌入的视频可返回直链音频。
+const YoutubeClientProfile youtubeWebEmbeddedProfile = YoutubeClientProfile(
+  clientName: 'WEB_EMBEDDED_PLAYER',
+  clientVersion: youtubeWebClientVersion,
+  clientNumber: '56',
+  userAgent: youtubeSafariUserAgent,
+  extra: youtubeSafariClientExtra,
+  usesWebClientVersion: true,
 );
 
 /// 当前可返回直链音频且不依赖 PO Token 的客户端（优先用于播放提取）。

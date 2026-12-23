@@ -285,6 +285,7 @@ class MusicOnlineCacheController extends ChangeNotifier {
     if (_disposed || !supported || _limit <= 0) return;
     final remote = track.remote;
     if (remote == null || remote.streamUrl.trim().isEmpty) return;
+    if (_isHlsUrl(remote.streamUrl)) return;
     if (_byKey.containsKey(track.progressKey)) return;
     final active = _active;
     if (active != null) {
@@ -638,6 +639,14 @@ class MusicOnlineCacheController extends ChangeNotifier {
     }
     value = value.replaceAll(RegExp(r'[. ]+$'), '');
     return value.isEmpty ? '未命名' : value;
+  }
+
+  /// HLS 清单不是单个音频文件，不按单文件在线缓存处理。
+  static bool _isHlsUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    final path = uri.path.toLowerCase();
+    return path.endsWith('.m3u8') || path.contains('hls_playlist');
   }
 
   static String _audioExtension(String contentType, String url) {
