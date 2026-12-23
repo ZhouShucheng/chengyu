@@ -1,0 +1,176 @@
+{
+  "contents": {
+    "twoColumnBrowseResultsRenderer": {
+      "tabs": [
+        {
+          "tabRenderer": {
+            "content": {
+              "sectionListRenderer": {
+                "contents": [
+                  {
+                    "itemSectionRenderer": {
+                      "contents": [
+                        {
+                          "lockupViewModel": {
+                            "contentImage": {
+                              "collectionThumbnailViewModel": {
+                                "primaryThumbnail": {
+                                  "thumbnailViewModel": {
+                                    "image": {
+                                      "sources": [
+                                        {
+                                          "url": "https://i.ytimg.com/vi/PL_A/hqdefault.jpg",
+                                          "width": 360,
+                                          "height": 202
+                                        }
+                                      ]
+                                    },
+                                    "overlays": [
+                                      {
+                                        "thumbnailOverlayBadgeViewModel": {
+                                          "thumbnailBadges": [
+                                            {
+                                              "thumbnailBadgeViewModel": {
+                                                "text": "2 个视频"
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "metadata": {
+                              "lockupMetadataViewModel": {
+                                "title": {
+                                  "content": "我的歌单一"
+                                },
+                                "metadata": {
+                                  "contentMetadataViewModel": {
+                                    "metadataRows": [
+                                      {
+                                        "metadataParts": [
+                                          {
+                                            "text": {
+                                              "content": "测试频道"
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "metadataParts": [
+                                          {
+                                            "text": {
+                                              "content": "播放列表"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "rendererContext": {
+                              "commandContext": {
+                                "onTap": {
+                                  "innertubeCommand": {
+                                    "browseEndpoint": {
+                                      "browseId": "VLPL_A"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "lockupViewModel": {
+                            "contentImage": {
+                              "collectionThumbnailViewModel": {
+                                "primaryThumbnail": {
+                                  "thumbnailViewModel": {
+                                    "image": {
+                                      "sources": [
+                                        {
+                                          "url": "https://i.ytimg.com/vi/PL_B/hqdefault.jpg",
+                                          "width": 360,
+                                          "height": 202
+                                        }
+                                      ]
+                                    },
+                                    "overlays": [
+                                      {
+                                        "thumbnailOverlayBadgeViewModel": {
+                                          "thumbnailBadges": [
+                                            {
+                                              "thumbnailBadgeViewModel": {
+                                                "text": "0 个视频"
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "metadata": {
+                              "lockupMetadataViewModel": {
+                                "title": {
+                                  "content": "我的歌单二"
+                                },
+                                "metadata": {
+                                  "contentMetadataViewModel": {
+                                    "metadataRows": [
+                                      {
+                                        "metadataParts": [
+                                          {
+                                            "text": {
+                                              "content": "测试频道"
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "metadataParts": [
+                                          {
+                                            "text": {
+                                              "content": "播放列表"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "rendererContext": {
+                              "commandContext": {
+                                "onTap": {
+                                  "innertubeCommand": {
+                                    "browseEndpoint": {
+                                      "browseId": "VLPL_B"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

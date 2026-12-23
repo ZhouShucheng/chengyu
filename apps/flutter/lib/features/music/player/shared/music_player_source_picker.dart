@@ -83,7 +83,7 @@ Future<String?> pickMusicFeedSource(
     );
     return null;
   }
-  final ok = await showPlatformQrLoginDialog(
+  final ok = await showPlatformLoginDialog(
     context,
     provider: provider,
     controller: login,

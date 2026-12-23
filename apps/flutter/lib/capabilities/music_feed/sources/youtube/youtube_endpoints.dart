@@ -1,0 +1,214 @@
+/// YouTube 音乐公开接口地址、静态请求头、内置主题榜单与推荐主题。
+///
+/// 只使用标准 YouTube 公开网页接口（InnerTube）与公开音频流；不绕过会员、
+/// 年龄、地区限制，也不解密受保护内容。
+const String youtubeOrigin = 'https://www.youtube.com';
+const String youtubeReferer = 'https://www.youtube.com/';
+const String youtubeApiHost = 'www.youtube.com';
+const String youtubeUserAgent =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+    'AppleWebKit/537.36 (KHTML, like Gecko) '
+    'Chrome/131.0.0.0 Safari/537.36';
+const String youtubeVrUserAgent =
+    'com.google.android.apps.youtube.vr.oculus/1.60.19 '
+    '(Linux; U; Android 12; en_US; Quest 3 Build/SQ3A.220605.009.A1) gzip';
+
+/// 公开网页客户端使用的 InnerTube 参数；接口返回 400 时会从首页重新读取。
+const String youtubePublicApiKey = 'AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8';
+const String youtubeWebClientVersion = '2.20261222.00.00';
+const String youtubeVrClientVersion = '1.60.19';
+
+/// 搜索结果里“播放列表”筛选项对应的 params。
+const String youtubePlaylistSearchParams = 'EgIQAw%3D%3D';
+
+/// 允许的媒体 / 封面 CDN 域名后缀。
+const List<String> youtubeMediaHostSuffixes = ['.googlevideo.com'];
+const List<String> youtubeCoverHostSuffixes = [
+  '.ytimg.com',
+  '.ggpht.com',
+  '.googleusercontent.com',
+];
+
+/// 封面图片的公开静态请求头（不含账号凭据）。
+const Map<String, String> youtubeCoverHeaders = {
+  'User-Agent': youtubeUserAgent,
+};
+
+Map<String, String> youtubeWebHeaders({
+  String? visitorData,
+  bool withOrigin = false,
+}) => {
+  'Accept': 'application/json',
+  'User-Agent': youtubeUserAgent,
+  'Referer': youtubeReferer,
+  'X-YouTube-Client-Name': '1',
+  'X-YouTube-Client-Version': youtubeWebClientVersion,
+  if (withOrigin) 'Origin': youtubeOrigin,
+  if (visitorData != null && visitorData.trim().isNotEmpty)
+    'X-Goog-Visitor-Id': visitorData.trim(),
+};
+
+Map<String, String> youtubeVrHeaders({String? visitorData}) => {
+  'Accept': 'application/json',
+  'User-Agent': youtubeVrUserAgent,
+  'X-YouTube-Client-Name': '28',
+  'X-YouTube-Client-Version': youtubeVrClientVersion,
+  'X-Goog-Api-Format-Version': '2',
+  if (visitorData != null && visitorData.trim().isNotEmpty)
+    'X-Goog-Visitor-Id': visitorData.trim(),
+};
+
+String youtubeApiUrl(String path, {String apiKey = youtubePublicApiKey}) =>
+    Uri.https(youtubeApiHost, '/youtubei/v1/$path', {
+      'key': apiKey,
+      'prettyPrint': 'false',
+    }).toString();
+
+String? youtubeNormalizeMediaUrl(String? raw) {
+  var value = raw?.trim() ?? '';
+  if (value.isEmpty) return null;
+  if (value.startsWith('//')) value = 'https:$value';
+  if (value.startsWith('http://')) {
+    value = 'https://${value.substring('http://'.length)}';
+  }
+  final uri = Uri.tryParse(value);
+  if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
+  final host = uri.host.toLowerCase();
+  final allowed = youtubeMediaHostSuffixes.any(
+    (suffix) => host == suffix.substring(1) || host.endsWith(suffix),
+  );
+  return allowed ? value : null;
+}
+
+String? youtubeNormalizeCoverUrl(String? raw) {
+  var value = raw?.trim() ?? '';
+  if (value.isEmpty) return null;
+  if (value.startsWith('//')) value = 'https:$value';
+  if (value.startsWith('http://')) {
+    value = 'https://${value.substring('http://'.length)}';
+  }
+  final uri = Uri.tryParse(value);
+  if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
+  final host = uri.host.toLowerCase();
+  final allowed = youtubeCoverHostSuffixes.any(
+    (suffix) => host == suffix.substring(1) || host.endsWith(suffix),
+  );
+  return allowed ? value : null;
+}
+
+/// 内置主题榜单：由公开搜索与相关推荐生成，不标榜官方实时榜。
+class YoutubeChartDefinition {
+  const YoutubeChartDefinition({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.query,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final String query;
+}
+
+const List<YoutubeChartDefinition> youtubeChartDefinitions = [
+  YoutubeChartDefinition(
+    id: 'popular-mv',
+    title: '音乐热门 MV',
+    description: 'YouTube 热门音乐视频与 MV',
+    query: '热门音乐 MV',
+  ),
+  YoutubeChartDefinition(
+    id: 'mandopop',
+    title: '华语流行',
+    description: '华语流行歌曲与 MV',
+    query: '华语流行 新歌 MV',
+  ),
+  YoutubeChartDefinition(
+    id: 'western-pop',
+    title: '欧美流行',
+    description: '欧美流行歌曲与 MV',
+    query: '欧美流行 热门歌曲',
+  ),
+  YoutubeChartDefinition(
+    id: 'jpop-kpop',
+    title: '日韩流行',
+    description: '日本与韩国流行音乐',
+    query: '日韩流行 热门歌曲',
+  ),
+  YoutubeChartDefinition(
+    id: 'hiphop',
+    title: '说唱',
+    description: '说唱与嘻哈音乐',
+    query: '说唱 嘻哈 热门歌曲',
+  ),
+  YoutubeChartDefinition(
+    id: 'electronic',
+    title: '电子',
+    description: '电子音乐与舞曲',
+    query: '电子音乐 热门',
+  ),
+  YoutubeChartDefinition(
+    id: 'rock',
+    title: '摇滚',
+    description: '摇滚歌曲与现场',
+    query: '摇滚 经典歌曲',
+  ),
+  YoutubeChartDefinition(
+    id: 'folk',
+    title: '民谣',
+    description: '民谣与唱作歌曲',
+    query: '民谣 歌曲',
+  ),
+  YoutubeChartDefinition(
+    id: 'live',
+    title: '现场',
+    description: '音乐现场与演唱会',
+    query: '音乐现场 Live',
+  ),
+  YoutubeChartDefinition(
+    id: 'new',
+    title: '新歌',
+    description: '近期新歌与 MV',
+    query: '最新 MV 2026',
+  ),
+  YoutubeChartDefinition(
+    id: 'classic',
+    title: '经典',
+    description: '经典老歌',
+    query: '经典老歌',
+  ),
+  YoutubeChartDefinition(
+    id: 'instrumental',
+    title: '纯音乐',
+    description: '纯音乐与轻音乐',
+    query: '纯音乐 轻音乐',
+  ),
+];
+
+YoutubeChartDefinition? youtubeChartById(String id) {
+  for (final chart in youtubeChartDefinitions) {
+    if (chart.id == id) return chart;
+  }
+  return null;
+}
+
+/// 匿名推荐池使用的搜索主题（轮换换一批）。
+const List<String> youtubeRecommendationQueries = [
+  '最新 MV',
+  '热门音乐',
+  '华语新歌',
+  '欧美流行',
+  '日韩音乐',
+  '说唱 音乐',
+];
+
+/// 推荐歌单使用的搜索主题（轮换换一批）。
+const List<String> youtubePlaylistQueries = [
+  '华语流行 歌单',
+  '欧美流行 歌单',
+  '日韩音乐 歌单',
+  '说唱 歌单',
+  '电子音乐 歌单',
+  '纯音乐 歌单',
+];

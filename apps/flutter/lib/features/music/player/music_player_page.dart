@@ -8,6 +8,7 @@ import '../session/music_player_mode.dart';
 import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
 import '../session/bilibili_account_library_controller.dart';
+import '../session/youtube_account_library_controller.dart';
 import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
@@ -28,6 +29,7 @@ class MusicPlayerPage extends StatefulWidget {
     this.qqLibrary,
     this.neteaseLibrary,
     this.bilibiliLibrary,
+    this.youtubeLibrary,
     this.recommendations,
   });
 
@@ -37,6 +39,7 @@ class MusicPlayerPage extends StatefulWidget {
   final QqAccountLibraryController? qqLibrary;
   final NeteaseAccountLibraryController? neteaseLibrary;
   final BilibiliAccountLibraryController? bilibiliLibrary;
+  final YoutubeAccountLibraryController? youtubeLibrary;
   final MusicRecommendationController? recommendations;
 
   @override
@@ -106,6 +109,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                 qqLibrary: widget.qqLibrary,
                 neteaseLibrary: widget.neteaseLibrary,
                 bilibiliLibrary: widget.bilibiliLibrary,
+                youtubeLibrary: widget.youtubeLibrary,
                 recommendations: recommendations,
                 onCollapse: () => Navigator.of(context).maybePop(),
               ),

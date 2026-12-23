@@ -1708,3 +1708,22 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 音乐首页新增第六个 tab「B 站」、推荐歌单与榜单新增第四个平台 tab、推荐源面板 / 在线推荐设置页 / 平台登录管理「音乐」同步接入；播放页红心与更多面板加歌单对 B 站曲目同步收藏夹；新增固定样本源 / 登录 / 账号库 / widget 测试并更新三张受影响 golden。
 
 **后果**：B 站与汽水 / QQ / 网易云共用推荐流、推荐歌单、榜单、普通播放器、最近播放与在线缓存；无新增依赖与主题 token。B 站推荐歌单依赖合集抽样发现，数量受可发现合集影响；榜单目录卡片无官方封面使用主题占位；B 站接口均为公开网页接口，平台改版时需同步更新固定样本测试。
+
+## ADR-0118 音乐在线平台接入 YouTube：公开 InnerTube、主题搜索与 Cookie 账号库
+
+**背景**：音乐 tab 需要新增第五个在线平台「YouTube」。YouTube 官方 Data API 不提供音频流，播放只能走非官方 InnerTube；项目硬约束禁止 WebView / 本地 JS 引擎，在线播放不调用 ffmpeg、不中转媒体字节，也不绕过会员 / 年龄 / 地区限制。
+
+**决定**：
+
+- 新增 `capabilities/music_feed/sources/youtube/` 独立目录实现 `MusicFeedSource`、`MusicFeedPlaylistSource`、`MusicFeedChartSource`，在 `MusicFeedRegistry` 登记为 `youtube`，名称「YouTube」。
+- 一个视频（`videoId`）对应一首歌，不按时长过滤、Shorts 计入；标题 / 频道名 / 缩略图作为曲目信息，来源显示「YouTube」；`supportsLyrics: false`。
+- 匿名推荐池 = 主题榜单搜索 + 主题新歌搜索 + 相关推荐按 2:1:1 去重混合，复用 `MusicFeedPool` 10 分钟缓存与轮换；发现列表过滤直播 / 首播。登录后优先用账号喜欢视频 + 播放列表作种子拉相关推荐，失败或为空回退匿名池。匿名 `visitorData` 与轮换计数存 `youtube-anonymous.json`；接口返回 400 时从首页刷新公开 API Key / 客户端版本重试一次。
+- 播放请求公开 `player` 接口（`ANDROID_VR` 上下文 + 浏览器 UA + `visitorData`），优先 `audio/mp4`（AAC）最高码率，其次 `audio/webm`（Opus），只接受直链 `url`；按 URL `expire` 设过期时间，带客户端 UA / Referer / Origin；登录后带账号 Cookie 与 `SAPISIDHASH`，失败回退匿名公开流。直播 / 会员 / 年龄 / 地区 / 首播限制映射为可读错误，不提供试听片段，不调用 ffmpeg、不写下载历史。
+- 推荐歌单使用公开播放列表搜索（主题轮换 + 关键词搜索 + continuation 分页），详情走 `browse` `VL<playlistId>`；B 站 tab 保留“暂不支持搜索歌单”，YouTube tab 支持搜索。
+- 榜单内置 12 个主题榜单（音乐热门 MV / 华语流行 / 欧美流行 / 日韩流行 / 说唱 / 电子 / 摇滚 / 民谣 / 现场 / 新歌 / 经典 / 纯音乐），由公开搜索 + 相关推荐结果生成并缓存，不标榜官方实时榜；目录卡片使用主题占位，详情头部取首曲封面。
+- 登录只支持粘贴浏览器 Cookie（必须含 `SAPISID`，保留认证相关最小 Cookie 集），通过 `PlatformManualOnlyLoginProvider` 在登录管理与弹窗中直接提供「粘贴 Cookie 登录」，不显示扫码；保存前请求 `account/account_menu` 校验并读取频道资料，凭据只存 `platform_login:youtube`。
+- 账号库使用 Cookie + `SAPISIDHASH`：喜欢视频（`VLLL`）与 `FEplaylists` 播放列表、`VL<playlistId>` 歌单曲目分页；写操作走 `like/like` / `like/removelike`、`playlist/create`、`browse/edit_playlist`（加 / 移除视频），失败回滚且不自动重放；不做稍后再看、订阅、评论，不删除 / 重命名歌单。
+- 音乐首页新增第七个 tab「YouTube」、推荐歌单与榜单新增第五个平台 tab；推荐源面板 / 在线推荐设置页 / 平台登录管理同步接入；播放页红心与更多面板加歌单对 YouTube 曲目同步喜欢视频与歌单。YouTube 参与最近播放与自动在线缓存。
+- 新增固定样本源 / 登录 / 账号库 / widget 测试并更新三张受影响 golden；无新增依赖与主题 token。
+
+**后果**：YouTube 与现有在线平台共用推荐流、推荐歌单、榜单、普通播放器、最近播放与在线缓存；推荐列表 / 播放依赖非官方 InnerTube 接口，平台改版或机器人校验时可能失效，需要在 `sources/youtube/` 内更新固定样本与解析；匿名播放遇到机器人登录验证时提示粘贴 Cookie；账号写接口需用真实账号在真机回归。Web 端按现有规则隐藏音乐模块与登录。

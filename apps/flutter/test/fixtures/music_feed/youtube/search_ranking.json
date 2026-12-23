@@ -1,0 +1,118 @@
+{
+  "responseContext": {
+    "visitorData": "resp-visitor"
+  },
+  "contents": {
+    "twoColumnSearchResultsRenderer": {
+      "primaryContents": {
+        "sectionListRenderer": {
+          "contents": [
+            {
+              "itemSectionRenderer": {
+                "contents": [
+                  {
+                    "videoRenderer": {
+                      "videoId": "v1",
+                      "title": {
+                        "runs": [
+                          {
+                            "text": "榜单视频一"
+                          }
+                        ]
+                      },
+                      "ownerText": {
+                        "runs": [
+                          {
+                            "text": "频道甲"
+                          }
+                        ]
+                      },
+                      "lengthText": {
+                        "simpleText": "3:30"
+                      },
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "url": "https://i.ytimg.com/vi/v1/hqdefault.jpg",
+                            "width": 336,
+                            "height": 188
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "videoRenderer": {
+                      "videoId": "v2",
+                      "title": {
+                        "runs": [
+                          {
+                            "text": "榜单视频二"
+                          }
+                        ]
+                      },
+                      "ownerText": {
+                        "runs": [
+                          {
+                            "text": "频道乙"
+                          }
+                        ]
+                      },
+                      "lengthText": {
+                        "simpleText": "3:30"
+                      },
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "url": "https://i.ytimg.com/vi/v2/hqdefault.jpg",
+                            "width": 336,
+                            "height": 188
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "videoRenderer": {
+                      "videoId": "v_live",
+                      "title": {
+                        "runs": [
+                          {
+                            "text": "直播视频"
+                          }
+                        ]
+                      },
+                      "ownerText": {
+                        "runs": [
+                          {
+                            "text": "频道丙"
+                          }
+                        ]
+                      },
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "url": "https://i.ytimg.com/vi/v_live/hqdefault.jpg",
+                            "width": 336,
+                            "height": 188
+                          }
+                        ]
+                      },
+                      "badges": [
+                        {
+                          "metadataBadgeRenderer": {
+                            "label": "LIVE"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

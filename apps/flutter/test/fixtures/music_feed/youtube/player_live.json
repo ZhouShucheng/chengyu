@@ -1,0 +1,13 @@
+{
+  "playabilityStatus": {
+    "status": "OK"
+  },
+  "videoDetails": {
+    "videoId": "v_live",
+    "title": "直播视频",
+    "isLive": true
+  },
+  "streamingData": {
+    "adaptiveFormats": []
+  }
+}

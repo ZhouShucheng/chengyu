@@ -1,0 +1,779 @@
+import 'dart:async';
+
+import '../../music_feed_charts.dart';
+import '../../music_feed_http.dart';
+import '../../music_feed_playlists.dart';
+import '../../music_feed_source.dart';
+import '../../music_feed_types.dart';
+import '../../shared/music_feed_pool.dart';
+import 'youtube_account.dart';
+import 'youtube_credential.dart';
+import 'youtube_endpoints.dart';
+import 'youtube_identity.dart';
+import 'youtube_models.dart';
+import 'youtube_protocol.dart';
+
+/// YouTube 音乐公开音源。
+///
+/// 推荐池匿名混合主题榜单、主题新歌搜索与相关推荐；登录后优先使用账号
+/// 喜欢视频 / 歌单作为种子拉相关推荐，失败或为空时回退匿名池。播放使用
+/// 公开 `player` 接口提取音频直链，优先 AAC（mp4a），失败回退 Opus，登录请求
+/// 失败回退匿名流；不绕过会员 / 年龄 / 地区 / 直播限制。推荐歌单使用公开
+/// 播放列表搜索，榜单为内置主题榜单（公开搜索 + 相关推荐生成）。
+class YoutubeMusicFeedSource
+    implements MusicFeedSource, MusicFeedPlaylistSource, MusicFeedChartSource {
+  YoutubeMusicFeedSource({
+    MusicFeedTransport? transport,
+    DateTime Function()? now,
+    YoutubeIdentityStore? identityStore,
+    this.youtubeCredential = '',
+    this.credentialProvider,
+    this.timeout = const Duration(seconds: 15),
+  }) : _transport = transport ?? createMusicFeedTransport(),
+       _ownsTransport = transport == null,
+       _now = now ?? DateTime.now,
+       _identityStore = identityStore ?? MemoryYoutubeIdentityStore(),
+       _pool = MusicFeedPool(now: now) {
+    _client = YoutubeClient(transport: _transport, timeout: timeout, now: _now);
+  }
+
+  static const sourceInfo = MusicFeedSourceInfo(
+    id: 'youtube',
+    name: 'YouTube',
+    description: '热门音乐视频、公开播放列表与主题榜单；在线提取音频播放，登录后可同步喜欢视频与歌单',
+    requiresConfig: false,
+    supportsLyrics: false,
+    coverHeaders: youtubeCoverHeaders,
+  );
+
+  final MusicFeedTransport _transport;
+  final bool _ownsTransport;
+  final DateTime Function() _now;
+  final YoutubeIdentityStore _identityStore;
+  final String youtubeCredential;
+  final String Function()? credentialProvider;
+  final Duration timeout;
+  final MusicFeedPool _pool;
+  late YoutubeClient _client;
+
+  List<YoutubePlaylist> _playlistPool = const [];
+  bool _playlistPoolLoaded = false;
+  Future<void>? _playlistPoolLoading;
+  Future<void>? _poolLoading;
+  String _lastPoolCredentialKey = '';
+  String? _visitorDataCache;
+  final Map<String, _YoutubeChartBuffer> _chartBuffers = {};
+
+  YoutubeCredential? get _credential {
+    final raw = credentialProvider?.call() ?? youtubeCredential;
+    final parsed = YoutubeCredential.tryParse(raw);
+    return parsed != null && parsed.isValid ? parsed : null;
+  }
+
+  String get _credentialKey {
+    final credential = _credential;
+    if (credential == null) return '';
+    return '${credential.channelId}:${credential.sapisid.hashCode}';
+  }
+
+  @override
+  MusicFeedSourceInfo get info => YoutubeMusicFeedSource.sourceInfo;
+
+  Future<String?> _visitorData() async {
+    if (_visitorDataCache != null) {
+      return _visitorDataCache!.isEmpty ? null : _visitorDataCache;
+    }
+    try {
+      final identity = await _identityStore.load();
+      _visitorDataCache = identity.visitorData.trim();
+    } catch (_) {
+      _visitorDataCache = '';
+    }
+    return _visitorDataCache!.isEmpty ? null : _visitorDataCache;
+  }
+
+  Future<Map<String, dynamic>> _postPublic(
+    String path,
+    Map<String, dynamic> body, {
+    String? cookie,
+    bool auth = false,
+    bool vr = false,
+  }) async {
+    final visitor = await _visitorData();
+    Future<Map<String, dynamic>> call() => _client.postJson(
+      path,
+      body,
+      cookie: cookie,
+      auth: auth,
+      vr: vr,
+      visitorData: visitor,
+    );
+    try {
+      return await call();
+    } on MusicFeedException catch (failure) {
+      if (failure.code != 'CONFIG_EXPIRED') rethrow;
+      try {
+        await _client.refreshConfig();
+      } catch (_) {
+        throw failure;
+      }
+      return call();
+    }
+  }
+
+  Future<List<YoutubeVideo>> _searchVideos(
+    String query, {
+    int limitPages = 1,
+  }) async {
+    var root = await _postPublic('search', {'query': query});
+    final result = <YoutubeVideo>[];
+    final seen = <String>{};
+    void addRoot(Object? node) {
+      for (final video in parseYoutubeVideos(node)) {
+        if (seen.add(video.videoId)) result.add(video);
+      }
+    }
+
+    addRoot(root);
+    var pages = 1;
+    var cursor = parseYoutubeContinuation(root);
+    while (cursor != null && pages < limitPages) {
+      root = await _postPublic('search', {'continuation': cursor});
+      addRoot(root);
+      cursor = parseYoutubeContinuation(root);
+      pages += 1;
+    }
+    return result;
+  }
+
+  Future<List<YoutubePlaylist>> _searchPlaylistsPage(
+    String query, {
+    String? cursor,
+  }) async {
+    final body = <String, dynamic>{
+      'query': query,
+      'params': youtubePlaylistSearchParams,
+      if (cursor != null && cursor.isNotEmpty) 'continuation': cursor,
+    };
+    final root = await _postPublic('search', body);
+    return parseYoutubePlaylists(root);
+  }
+
+  Future<List<YoutubeVideo>> _relatedVideos(String videoId) async {
+    final root = await _postPublic('next', {'videoId': videoId});
+    return [
+      for (final video in parseYoutubeVideos(root))
+        if (video.videoId != videoId) video,
+    ];
+  }
+
+  @override
+  Future<MusicFeedPage> fetchRecommendations(MusicFeedQuery query) async {
+    await _ensurePool();
+    return _pool.page(
+      cursor: query.cursor,
+      limit: query.limit,
+      excludeIds: [...query.excludeIds, ...query.recentTrackIds],
+    );
+  }
+
+  Future<void> _ensurePool() async {
+    if (_pool.isFresh && _lastPoolCredentialKey == _credentialKey) return;
+    final pending = _poolLoading;
+    if (pending != null) return pending;
+    final future = _loadPool();
+    _poolLoading = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_poolLoading, future)) _poolLoading = null;
+    }
+  }
+
+  Future<void> _loadPool() async {
+    final identity = await _identityStore.load();
+    final rotation = identity.rotation;
+    try {
+      await _identityStore.advanceRotation();
+    } catch (_) {
+      // 轮换计数写入失败不影响本次加载
+    }
+    final credential = _credential;
+    _lastPoolCredentialKey = _credentialKey;
+    Object? lastError;
+
+    var ranking = const <YoutubeVideo>[];
+    try {
+      final chart =
+          youtubeChartDefinitions[rotation % youtubeChartDefinitions.length];
+      ranking = await _searchVideos(chart.query);
+    } catch (error) {
+      lastError = error;
+    }
+
+    var latest = const <YoutubeVideo>[];
+    try {
+      final query =
+          youtubeRecommendationQueries[rotation %
+              youtubeRecommendationQueries.length];
+      latest = await _searchVideos(query);
+    } catch (error) {
+      lastError ??= error;
+    }
+
+    var third = const <YoutubeVideo>[];
+    if (credential != null) {
+      try {
+        third = await _fetchPersonalized(credential);
+      } catch (error) {
+        lastError ??= error;
+      }
+    }
+    if (third.isEmpty) {
+      final seeds = ranking.isNotEmpty ? ranking : latest;
+      if (seeds.isNotEmpty) {
+        final seed = seeds[rotation % seeds.length];
+        try {
+          third = await _relatedVideos(seed.videoId);
+        } catch (error) {
+          lastError ??= error;
+        }
+      }
+    }
+
+    final mixed = _mixVideos(ranking, latest, third);
+    if (mixed.isEmpty) {
+      final error = lastError;
+      if (error is MusicFeedException) throw error;
+      throw const MusicFeedException('UPSTREAM', 'YouTube 暂时不可用，请稍后重试');
+    }
+    _pool.replace([
+      for (final video in _rotateVideos(mixed, rotation * 9))
+        video.toFeedItem(),
+    ]);
+  }
+
+  Future<List<YoutubeVideo>> _fetchPersonalized(
+    YoutubeCredential credential,
+  ) async {
+    final api = YoutubeAccountApi(
+      transport: _transport,
+      credential: credential,
+      timeout: timeout,
+      now: _now,
+    );
+    final seeds = <YoutubeVideo>[];
+    try {
+      final liked = await api.fetchLikedTracks(offset: 0, limit: 12);
+      seeds.addAll(liked.videos);
+    } catch (_) {
+      // 喜欢视频读取失败时继续尝试歌单种子
+    }
+    if (seeds.length < 3) {
+      try {
+        final playlists = await api.fetchPlaylists();
+        for (final playlist in playlists.take(2)) {
+          try {
+            final page = await api.fetchPlaylistTracks(
+              playlist.id,
+              offset: 0,
+              limit: 8,
+            );
+            seeds.addAll(page.videos);
+          } catch (_) {
+            // 单个歌单读取失败不影响其余种子
+          }
+          if (seeds.length >= 6) break;
+        }
+      } catch (_) {
+        // 歌单列表读取失败时仅使用已有种子
+      }
+    }
+    final related = <YoutubeVideo>[];
+    final seen = <String>{};
+    for (final seed in seeds.take(3)) {
+      try {
+        final videos = await _relatedVideos(seed.videoId);
+        for (final video in videos) {
+          if (seen.add(video.videoId)) related.add(video);
+        }
+      } catch (_) {
+        // 单条种子相关推荐失败不影响其余条目
+      }
+      if (related.length >= 30) break;
+    }
+    return related;
+  }
+
+  List<YoutubeVideo> _mixVideos(
+    List<YoutubeVideo> ranking,
+    List<YoutubeVideo> latest,
+    List<YoutubeVideo> third,
+  ) {
+    final result = <YoutubeVideo>[];
+    final seen = <String>{};
+    void add(YoutubeVideo video) {
+      if (seen.add(video.videoId)) result.add(video);
+    }
+
+    var rankingIndex = 0;
+    var latestIndex = 0;
+    var thirdIndex = 0;
+    while (rankingIndex < ranking.length ||
+        latestIndex < latest.length ||
+        thirdIndex < third.length) {
+      for (var i = 0; i < 2 && rankingIndex < ranking.length; i += 1) {
+        add(ranking[rankingIndex]);
+        rankingIndex += 1;
+      }
+      if (latestIndex < latest.length) {
+        add(latest[latestIndex]);
+        latestIndex += 1;
+      }
+      if (thirdIndex < third.length) {
+        add(third[thirdIndex]);
+        thirdIndex += 1;
+      }
+    }
+    return result;
+  }
+
+  List<YoutubeVideo> _rotateVideos(List<YoutubeVideo> videos, int start) {
+    if (videos.isEmpty) return const [];
+    final offset = start % videos.length;
+    if (offset == 0) return videos;
+    return [...videos.sublist(offset), ...videos.sublist(0, offset)];
+  }
+
+  @override
+  Future<MusicFeedPlayback> resolvePlayback(String trackId) async {
+    final videoId = trackId.trim();
+    if (videoId.isEmpty) {
+      throw const MusicFeedException('BAD_RESPONSE', '视频标识不能为空');
+    }
+    final credential = _credential;
+    MusicFeedException? authError;
+    if (credential != null) {
+      try {
+        final playback = await _requestPlayback(
+          videoId,
+          cookie: credential.cookieHeader,
+          auth: true,
+        );
+        if (playback != null) return playback;
+      } on MusicFeedException catch (failure) {
+        authError = failure;
+      }
+    }
+    try {
+      final playback = await _requestPlayback(videoId);
+      if (playback != null) return playback;
+    } on MusicFeedException catch (failure) {
+      if (credential != null &&
+          failure.code == 'AUTH_REQUIRED' &&
+          authError != null) {
+        throw authError;
+      }
+      rethrow;
+    }
+    final error = authError;
+    if (error != null) throw error;
+    throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持播放');
+  }
+
+  Future<MusicFeedPlayback?> _requestPlayback(
+    String videoId, {
+    String cookie = '',
+    bool auth = false,
+  }) async {
+    final root = await _postPublic(
+      'player',
+      {'videoId': videoId},
+      cookie: cookie,
+      auth: auth,
+      vr: true,
+    );
+    return _extractPlayback(root, videoId);
+  }
+
+  MusicFeedPlayback? _extractPlayback(
+    Map<String, dynamic> root,
+    String videoId,
+  ) {
+    final status = youtubeMap(root['playabilityStatus']);
+    final state = youtubeString(status?['status']) ?? '';
+    final details = youtubeMap(root['videoDetails']);
+    if (details?['isLive'] == true) {
+      throw const MusicFeedException('UNSUPPORTED', '直播暂不支持播放');
+    }
+    if (state != 'OK') {
+      throw _playabilityError(state, status, root);
+    }
+    final streaming = youtubeMap(root['streamingData']);
+    if (streaming == null) {
+      throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持提取音频');
+    }
+    final candidates = <({String url, int bitrate, int priority})>[];
+    void addFormats(Object? raw) {
+      final list = youtubeList(raw);
+      if (list == null) return;
+      for (final item in list) {
+        final map = youtubeMap(item);
+        if (map == null) continue;
+        final mime = youtubeString(map['mimeType']) ?? '';
+        if (!mime.startsWith('audio/')) continue;
+        final url = youtubeNormalizeMediaUrl(youtubeString(map['url']));
+        if (url == null) continue;
+        final priority = mime.startsWith('audio/mp4')
+            ? 3
+            : mime.startsWith('audio/webm')
+            ? 2
+            : 1;
+        candidates.add((
+          url: url,
+          bitrate: youtubeInt(map['bitrate']) ?? 0,
+          priority: priority,
+        ));
+      }
+    }
+
+    addFormats(streaming['adaptiveFormats']);
+    addFormats(streaming['formats']);
+    if (candidates.isEmpty) {
+      throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持提取音频');
+    }
+    candidates.sort((left, right) {
+      final byPriority = right.priority.compareTo(left.priority);
+      if (byPriority != 0) return byPriority;
+      return right.bitrate.compareTo(left.bitrate);
+    });
+    final chosen = candidates.first.url;
+    return MusicFeedPlayback(
+      streamUrl: chosen,
+      expiresAt: _expiryFromUrl(chosen) ?? _now().add(const Duration(hours: 2)),
+      headers: {
+        'User-Agent': youtubeVrUserAgent,
+        'Referer': youtubeReferer,
+        'Origin': youtubeOrigin,
+      },
+      preview: false,
+    );
+  }
+
+  MusicFeedException _playabilityError(
+    String state,
+    Map<String, dynamic>? status,
+    Map<String, dynamic> root,
+  ) {
+    final reason = youtubeString(status?['reason']) ?? '';
+    final lower = reason.toLowerCase();
+    final details = youtubeMap(root['videoDetails']);
+    if (details?['isLive'] == true ||
+        lower.contains('live stream') ||
+        reason.contains('直播')) {
+      return const MusicFeedException('UNSUPPORTED', '直播暂不支持播放');
+    }
+    if (state == 'LOGIN_REQUIRED') {
+      if (lower.contains('not a bot') ||
+          lower.contains("confirm you're not a bot") ||
+          lower.contains('confirm you are not a bot') ||
+          lower.contains('robot') ||
+          reason.contains('机器人') ||
+          reason.contains('不是机器人')) {
+        return const MusicFeedException(
+          'AUTH_REQUIRED',
+          'YouTube 要求登录验证，请在平台登录管理粘贴 Cookie 后重试',
+        );
+      }
+      if (lower.contains('age') ||
+          lower.contains('confirm your age') ||
+          reason.contains('年龄')) {
+        return const MusicFeedException('UNSUPPORTED', '该视频有年龄限制，暂不支持播放');
+      }
+      return const MusicFeedException('AUTH_REQUIRED', '该视频需要登录后观看');
+    }
+    if (lower.contains('member') ||
+        reason.contains('会员') ||
+        lower.contains('sponsor')) {
+      return const MusicFeedException('UNSUPPORTED', '该视频需要频道会员，暂不支持播放');
+    }
+    if (lower.contains('private') || reason.contains('私享')) {
+      return const MusicFeedException('UNSUPPORTED', '该视频为私享视频，暂不支持播放');
+    }
+    if (lower.contains('country') ||
+        lower.contains('region') ||
+        reason.contains('地区') ||
+        reason.contains('国家')) {
+      return const MusicFeedException('UNSUPPORTED', '该视频在当前地区不可用');
+    }
+    if (lower.contains('copyright') || reason.contains('版权')) {
+      return const MusicFeedException('UNSUPPORTED', '该视频已下架或存在版权限制');
+    }
+    if (lower.contains('premiere') ||
+        lower.contains('upcoming') ||
+        reason.contains('首播')) {
+      return const MusicFeedException('UNSUPPORTED', '首播视频暂不支持播放');
+    }
+    if (state == 'ERROR') {
+      return const MusicFeedException('UPSTREAM', 'YouTube 暂时不可用，请稍后重试');
+    }
+    return MusicFeedException(
+      'UNSUPPORTED',
+      reason.isNotEmpty && reason.length <= 40 ? reason : '该视频暂不支持播放',
+    );
+  }
+
+  DateTime? _expiryFromUrl(String url) {
+    final uri = Uri.tryParse(url);
+    final expire = int.tryParse(uri?.queryParameters['expire'] ?? '');
+    if (expire == null || expire <= 0) return null;
+    return DateTime.fromMillisecondsSinceEpoch(expire * 1000);
+  }
+
+  Future<void> _ensurePlaylistPool({required bool refresh}) async {
+    if (!refresh && _playlistPoolLoaded) return;
+    final pending = _playlistPoolLoading;
+    if (pending != null) return pending;
+    final future = _loadPlaylistPool();
+    _playlistPoolLoading = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_playlistPoolLoading, future)) _playlistPoolLoading = null;
+    }
+  }
+
+  Future<void> _loadPlaylistPool() async {
+    final identity = await _identityStore.load();
+    final rotation = identity.rotation;
+    try {
+      await _identityStore.advanceRotation();
+    } catch (_) {
+      // 轮换计数写入失败不影响本次加载
+    }
+    final queries = <String>[];
+    for (var i = 0; i < 2; i += 1) {
+      queries.add(
+        youtubePlaylistQueries[(rotation + i) % youtubePlaylistQueries.length],
+      );
+    }
+    final items = <YoutubePlaylist>[];
+    final seen = <String>{};
+    Object? lastError;
+    for (final query in queries) {
+      try {
+        final page = await _searchPlaylistsPage(query);
+        for (final playlist in page) {
+          if (seen.add(playlist.id)) items.add(playlist);
+        }
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (items.isEmpty) {
+      final error = lastError;
+      if (error is MusicFeedException) throw error;
+      throw const MusicFeedException('UPSTREAM', 'YouTube 暂时不可用，请稍后重试');
+    }
+    _playlistPool = List.unmodifiable(_rotatePlaylists(items, rotation * 8));
+    _playlistPoolLoaded = true;
+  }
+
+  List<YoutubePlaylist> _rotatePlaylists(
+    List<YoutubePlaylist> items,
+    int start,
+  ) {
+    if (items.isEmpty) return const [];
+    final offset = start % items.length;
+    if (offset == 0) return items;
+    return [...items.sublist(offset), ...items.sublist(0, offset)];
+  }
+
+  @override
+  Future<MusicFeedPlaylistPage> fetchPlaylists({
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    final size = limit.clamp(1, 20);
+    await _ensurePlaylistPool(refresh: offset == 0);
+    final total = _playlistPool.length;
+    final start = offset.clamp(0, total);
+    final end = (start + size).clamp(0, total);
+    return MusicFeedPlaylistPage(
+      items: [
+        for (final playlist in _playlistPool.sublist(start, end))
+          playlist.toPlaylist(),
+      ],
+      hasMore: end < total,
+      nextOffset: end,
+    );
+  }
+
+  @override
+  Future<MusicFeedPlaylistPage> searchPlaylists(
+    String query, {
+    int offset = 0,
+    int limit = 20,
+    String? cursor,
+  }) async {
+    final keyword = query.trim();
+    if (keyword.isEmpty) {
+      throw const MusicFeedException('BAD_RESPONSE', '请输入搜索关键词');
+    }
+    final root = await _postPublic('search', {
+      'query': keyword,
+      'params': youtubePlaylistSearchParams,
+      if (cursor != null && cursor.isNotEmpty) 'continuation': cursor,
+    });
+    final items = parseYoutubePlaylists(root);
+    final nextCursor = parseYoutubeContinuation(root);
+    return MusicFeedPlaylistPage(
+      items: [for (final playlist in items) playlist.toPlaylist()],
+      hasMore: nextCursor != null,
+      nextOffset: offset + items.length,
+      nextCursor: nextCursor,
+    );
+  }
+
+  @override
+  Future<MusicFeedPlaylistTrackPage> fetchPlaylistTracks(
+    String playlistId, {
+    int offset = 0,
+    int limit = 100,
+    String? cursor,
+  }) async {
+    final id = playlistId.trim();
+    if (id.isEmpty) {
+      throw const MusicFeedException('BAD_RESPONSE', '歌单标识不能为空');
+    }
+    final root = await _postPublic('browse', {
+      if (cursor != null && cursor.isNotEmpty)
+        'continuation': cursor
+      else
+        'browseId': 'VL$id',
+    });
+    final videos = parseYoutubeVideos(root, includeLive: true);
+    final nextCursor = parseYoutubeContinuation(root);
+    return MusicFeedPlaylistTrackPage(
+      items: [for (final video in videos) video.toFeedItem()],
+      hasMore: nextCursor != null,
+      nextOffset: offset + videos.length,
+      nextCursor: nextCursor,
+    );
+  }
+
+  @override
+  Future<MusicFeedChartPage> fetchCharts() async {
+    return MusicFeedChartPage(
+      items: [
+        for (final chart in youtubeChartDefinitions)
+          MusicFeedChart(
+            id: chart.id,
+            title: chart.title,
+            coverHeaders: youtubeCoverHeaders,
+            description: chart.description,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<MusicFeedChartTrackPage> fetchChartTracks(
+    String chartId, {
+    int offset = 0,
+    int limit = 100,
+  }) async {
+    final definition = youtubeChartById(chartId.trim());
+    if (definition == null) {
+      throw const MusicFeedException('BAD_RESPONSE', 'YouTube 榜单标识无效');
+    }
+    final size = limit.clamp(1, 100);
+    final buffer = _chartBuffers.putIfAbsent(
+      definition.id,
+      _YoutubeChartBuffer.new,
+    );
+    if (offset == 0) {
+      buffer.reset();
+    }
+    if (!buffer.started) {
+      final root = await _postPublic('search', {'query': definition.query});
+      _appendChartPage(buffer, root);
+    }
+    while (!buffer.exhausted &&
+        buffer.videos.length < offset + size &&
+        buffer.pages < 8) {
+      final cursor = buffer.nextCursor;
+      if (cursor == null || cursor.isEmpty) {
+        buffer.exhausted = true;
+        break;
+      }
+      final root = await _postPublic('search', {'continuation': cursor});
+      _appendChartPage(buffer, root);
+    }
+    final total = buffer.exhausted ? buffer.videos.length : null;
+    final start = offset.clamp(0, buffer.videos.length);
+    final end = (start + size).clamp(0, buffer.videos.length);
+    final slice = buffer.videos.sublist(start, end);
+    final hasMore =
+        end < buffer.videos.length ||
+        (!buffer.exhausted &&
+            buffer.nextCursor != null &&
+            buffer.nextCursor!.isNotEmpty);
+    final cover = buffer.videos.isNotEmpty
+        ? buffer.videos.first.coverUrl
+        : null;
+    return MusicFeedChartTrackPage(
+      items: [for (final video in slice) video.toFeedItem()],
+      hasMore: hasMore,
+      nextOffset: end,
+      chart: MusicFeedChart(
+        id: definition.id,
+        title: definition.title,
+        coverUrl: cover,
+        coverHeaders: youtubeCoverHeaders,
+        trackCount: total,
+        description: definition.description,
+      ),
+    );
+  }
+
+  void _appendChartPage(_YoutubeChartBuffer buffer, Map<String, dynamic> root) {
+    buffer.started = true;
+    final seen = {for (final video in buffer.videos) video.videoId};
+    for (final video in parseYoutubeVideos(root)) {
+      if (seen.add(video.videoId)) buffer.videos.add(video);
+    }
+    final cursor = parseYoutubeContinuation(root);
+    buffer.nextCursor = cursor;
+    buffer.pages += 1;
+    if (cursor == null || cursor.isEmpty) buffer.exhausted = true;
+  }
+
+  @override
+  Future<void> close() async {
+    _pool.clear();
+    _playlistPool = const [];
+    _playlistPoolLoaded = false;
+    _playlistPoolLoading = null;
+    _poolLoading = null;
+    _visitorDataCache = null;
+    _chartBuffers.clear();
+    if (_ownsTransport) await _transport.close();
+  }
+}
+
+class _YoutubeChartBuffer {
+  final List<YoutubeVideo> videos = [];
+  String? nextCursor;
+  bool exhausted = false;
+  bool started = false;
+  int pages = 0;
+
+  void reset() {
+    videos.clear();
+    nextCursor = null;
+    exhausted = false;
+    started = false;
+    pages = 0;
+  }
+}

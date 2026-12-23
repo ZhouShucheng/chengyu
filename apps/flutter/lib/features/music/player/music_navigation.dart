@@ -6,6 +6,7 @@ import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
 import '../session/music_track.dart';
 import '../session/bilibili_account_library_controller.dart';
+import '../session/youtube_account_library_controller.dart';
 import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
@@ -20,6 +21,7 @@ Future<void> openMusicPlayer(
   QqAccountLibraryController? qqLibrary,
   NeteaseAccountLibraryController? neteaseLibrary,
   BilibiliAccountLibraryController? bilibiliLibrary,
+  YoutubeAccountLibraryController? youtubeLibrary,
   MusicRecommendationController? recommendations,
 }) {
   final mode = modeController ?? MusicPlayerModeScope.maybeOf(context);
@@ -27,6 +29,7 @@ Future<void> openMusicPlayer(
   final qq = qqLibrary ?? QqAccountLibraryScope.read(context);
   final netease = neteaseLibrary ?? NeteaseAccountLibraryScope.read(context);
   final bilibili = bilibiliLibrary ?? BilibiliAccountLibraryScope.read(context);
+  final youtube = youtubeLibrary ?? YoutubeAccountLibraryScope.read(context);
   final rec = recommendations ?? MusicRecommendationScope.maybeOf(context);
   return Navigator.of(context).push(
     pixelRoute<void>(
@@ -38,6 +41,7 @@ Future<void> openMusicPlayer(
         qqLibrary: qq,
         neteaseLibrary: netease,
         bilibiliLibrary: bilibili,
+        youtubeLibrary: youtube,
         recommendations: rec,
       ),
     ),
@@ -53,6 +57,7 @@ Future<void> openMusicPlayerFromNavigator(
   QqAccountLibraryController? qqLibrary,
   NeteaseAccountLibraryController? neteaseLibrary,
   BilibiliAccountLibraryController? bilibiliLibrary,
+  YoutubeAccountLibraryController? youtubeLibrary,
   MusicRecommendationController? recommendations,
 }) {
   final mode =
@@ -64,6 +69,8 @@ Future<void> openMusicPlayerFromNavigator(
       neteaseLibrary ?? NeteaseAccountLibraryScope.read(navigator.context);
   final bilibili =
       bilibiliLibrary ?? BilibiliAccountLibraryScope.read(navigator.context);
+  final youtube =
+      youtubeLibrary ?? YoutubeAccountLibraryScope.read(navigator.context);
   final rec =
       recommendations ?? MusicRecommendationScope.maybeOf(navigator.context);
   return navigator.push(
@@ -76,6 +83,7 @@ Future<void> openMusicPlayerFromNavigator(
         qqLibrary: qq,
         neteaseLibrary: netease,
         bilibiliLibrary: bilibili,
+        youtubeLibrary: youtube,
         recommendations: rec,
       ),
     ),
@@ -93,6 +101,7 @@ Future<void> playMusicQueue(
   QqAccountLibraryController? qqLibrary,
   NeteaseAccountLibraryController? neteaseLibrary,
   BilibiliAccountLibraryController? bilibiliLibrary,
+  YoutubeAccountLibraryController? youtubeLibrary,
   MusicRecommendationController? recommendations,
 }) async {
   await session.playQueue(tracks, startIndex: startIndex);
@@ -107,6 +116,7 @@ Future<void> playMusicQueue(
       qqLibrary: qqLibrary,
       neteaseLibrary: neteaseLibrary,
       bilibiliLibrary: bilibiliLibrary,
+      youtubeLibrary: youtubeLibrary,
       recommendations:
           recommendations ?? MusicRecommendationScope.maybeOf(context),
     );

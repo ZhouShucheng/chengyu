@@ -1,0 +1,83 @@
+{
+  "responseContext": {
+    "visitorData": "resp-visitor"
+  },
+  "contents": {
+    "twoColumnSearchResultsRenderer": {
+      "primaryContents": {
+        "sectionListRenderer": {
+          "contents": [
+            {
+              "itemSectionRenderer": {
+                "contents": [
+                  {
+                    "videoRenderer": {
+                      "videoId": "v3",
+                      "title": {
+                        "runs": [
+                          {
+                            "text": "新歌视频三"
+                          }
+                        ]
+                      },
+                      "ownerText": {
+                        "runs": [
+                          {
+                            "text": "频道丁"
+                          }
+                        ]
+                      },
+                      "lengthText": {
+                        "simpleText": "3:30"
+                      },
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "url": "https://i.ytimg.com/vi/v3/hqdefault.jpg",
+                            "width": 336,
+                            "height": 188
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "videoRenderer": {
+                      "videoId": "v6",
+                      "title": {
+                        "runs": [
+                          {
+                            "text": "重复视频六"
+                          }
+                        ]
+                      },
+                      "ownerText": {
+                        "runs": [
+                          {
+                            "text": "频道戊"
+                          }
+                        ]
+                      },
+                      "lengthText": {
+                        "simpleText": "3:30"
+                      },
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "url": "https://i.ytimg.com/vi/v6/hqdefault.jpg",
+                            "width": 336,
+                            "height": 188
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -22,6 +22,7 @@ import '../session/bilibili_account_library_controller.dart';
 import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
+import '../session/youtube_account_library_controller.dart';
 import '../session/music_recommendation_controller.dart';
 import '../session/music_sources.dart';
 import '../session/music_taste_store.dart';
@@ -33,6 +34,8 @@ import '../widgets/netease_account_dialogs.dart';
 import '../widgets/netease_account_tab.dart';
 import '../widgets/qq_account_tab.dart';
 import '../widgets/soda_account_tab.dart';
+import '../widgets/youtube_account_dialogs.dart';
+import '../widgets/youtube_account_tab.dart';
 import 'online_cache_page.dart';
 import 'charts_page.dart';
 import 'recent_music_page.dart';
@@ -56,6 +59,7 @@ class MusicHomePage extends StatefulWidget {
     this.qqLibrary,
     this.neteaseLibrary,
     this.bilibiliLibrary,
+    this.youtubeLibrary,
     this.onlineCache,
   });
 
@@ -67,6 +71,7 @@ class MusicHomePage extends StatefulWidget {
   final QqAccountLibraryController? qqLibrary;
   final NeteaseAccountLibraryController? neteaseLibrary;
   final BilibiliAccountLibraryController? bilibiliLibrary;
+  final YoutubeAccountLibraryController? youtubeLibrary;
   final PlaybackEngine? playback;
   final PlayerSystem? playerSystem;
   final VideoProgressStore? progressStore;
@@ -250,6 +255,34 @@ class _MusicHomePageState extends State<MusicHomePage> {
       }
       return;
     }
+    if (_tab == 6) {
+      final library =
+          widget.youtubeLibrary ?? YoutubeAccountLibraryScope.maybeOf(context);
+      if (library == null) {
+        _placeholder();
+        return;
+      }
+      final loggedIn = await ensureYoutubeAccountLogin(context, library);
+      if (!loggedIn || !mounted) return;
+      final name = await showPixelTextInputDialog(
+        context: context,
+        title: '新建歌单',
+        hint: '歌单名称',
+        confirmLabel: '创建',
+        validator: (value) => value.trim().isEmpty ? '请输入歌单名称' : null,
+      );
+      if (!mounted || name == null) return;
+      try {
+        final playlist = await library.createPlaylist(name);
+        if (!mounted) return;
+        showPixelToast(context, '已创建歌单：${playlist.title}');
+      } on MusicFeedException catch (failure) {
+        if (mounted) showPixelToast(context, failure.message);
+      } catch (_) {
+        if (mounted) showPixelToast(context, '新建歌单失败，请稍后重试');
+      }
+      return;
+    }
     if (_tab == 4) {
       final library =
           widget.neteaseLibrary ?? NeteaseAccountLibraryScope.maybeOf(context);
@@ -328,6 +361,8 @@ class _MusicHomePageState extends State<MusicHomePage> {
         widget.neteaseLibrary ?? NeteaseAccountLibraryScope.maybeOf(context);
     final bilibiliLibrary =
         widget.bilibiliLibrary ?? BilibiliAccountLibraryScope.maybeOf(context);
+    final youtubeLibrary =
+        widget.youtubeLibrary ?? YoutubeAccountLibraryScope.maybeOf(context);
     return ListenableBuilder(
       listenable: Listenable.merge([
         widget.tasks,
@@ -337,6 +372,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
         ?qqLibrary,
         ?neteaseLibrary,
         ?bilibiliLibrary,
+        ?youtubeLibrary,
         ?widget.onlineCache,
       ]),
       builder: (context, _) {
@@ -485,6 +521,16 @@ class _MusicHomePageState extends State<MusicHomePage> {
                             unawaited(bilibiliLibrary?.ensureLoaded());
                           },
                         ),
+                        SizedBox(width: t.metrics.lg),
+                        _HomeTab(
+                          key: const ValueKey('music-tab-youtube'),
+                          label: 'YouTube',
+                          selected: _tab == 6,
+                          onTap: () {
+                            setState(() => _tab = 6);
+                            unawaited(youtubeLibrary?.ensureLoaded());
+                          },
+                        ),
                       ],
                     ),
                   ),
@@ -549,6 +595,17 @@ class _MusicHomePageState extends State<MusicHomePage> {
                     )
                   : BilibiliAccountTab(
                       library: bilibiliLibrary,
+                      session: widget.session,
+                    )
+            else if (_tab == 6)
+              youtubeLibrary == null
+                  ? PixelEmptyState(
+                      key: const ValueKey('youtube-account-unavailable'),
+                      icon: t.icons.person,
+                      message: '登录 YouTube 后查看喜欢视频和歌单。',
+                    )
+                  : YoutubeAccountTab(
+                      library: youtubeLibrary,
                       session: widget.session,
                     )
             else if (_tab == 0) ...[

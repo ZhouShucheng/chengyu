@@ -1,0 +1,52 @@
+{
+  "responseContext": {
+    "visitorData": "resp-visitor"
+  },
+  "contents": {
+    "twoColumnSearchResultsRenderer": {
+      "primaryContents": {
+        "sectionListRenderer": {
+          "contents": [
+            {
+              "itemSectionRenderer": {
+                "contents": [
+                  {
+                    "videoRenderer": {
+                      "videoId": "c3",
+                      "title": {
+                        "runs": [
+                          {
+                            "text": "榜单曲三"
+                          }
+                        ]
+                      },
+                      "ownerText": {
+                        "runs": [
+                          {
+                            "text": "频道丙"
+                          }
+                        ]
+                      },
+                      "lengthText": {
+                        "simpleText": "3:30"
+                      },
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "url": "https://i.ytimg.com/vi/c3/hqdefault.jpg",
+                            "width": 336,
+                            "height": 188
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

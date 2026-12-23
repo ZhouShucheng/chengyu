@@ -11,6 +11,64 @@ import 'platform_login_controller.dart';
 /// （平台返回的 expireAt，通常约 5 分钟）内保持不变，可截图后去平台 App 扫码。
 const Duration platformQrPollInterval = Duration(seconds: 2);
 
+/// 通用平台登录入口：只支持手动登录的平台直接打开粘贴凭据弹窗，其余平台
+/// 打开扫码弹窗（内部仍可提供手动兜底）。
+Future<bool> showPlatformLoginDialog(
+  BuildContext context, {
+  required PlatformLoginProvider provider,
+  required PlatformLoginController controller,
+}) {
+  if (provider is PlatformManualOnlyLoginProvider) {
+    return showPlatformManualLoginDialog(
+      context,
+      provider: provider,
+      controller: controller,
+    );
+  }
+  return showPlatformQrLoginDialog(
+    context,
+    provider: provider,
+    controller: controller,
+  );
+}
+
+/// 手动粘贴凭据登录弹窗：校验并保存后返回 true；失败时提示错误并返回 false。
+Future<bool> showPlatformManualLoginDialog(
+  BuildContext context, {
+  required PlatformLoginProvider provider,
+  required PlatformLoginController controller,
+}) async {
+  final manual = provider is PlatformManualLoginProvider
+      ? provider as PlatformManualLoginProvider
+      : null;
+  if (manual == null) {
+    showPixelToast(context, '${provider.name}暂不支持手动登录');
+    return false;
+  }
+  final input = await showPixelTextInputDialog(
+    context: context,
+    title: manual.manualLoginLabel,
+    subtitle: manual.manualLoginHint,
+    hint: manual.manualLoginInputHint,
+    obscure: true,
+    confirmLabel: '登录',
+    validator: (value) => value.trim().isEmpty ? '请粘贴登录凭据' : null,
+  );
+  if (!context.mounted || input == null) return false;
+  try {
+    final result = await manual.loginWithManualCredential(input);
+    await controller.completeLogin(provider.id, result);
+    if (context.mounted) showPixelToast(context, '${provider.name}登录成功');
+    return true;
+  } on PlatformLoginException catch (failure) {
+    if (context.mounted) showPixelToast(context, failure.message);
+    return false;
+  } catch (_) {
+    if (context.mounted) showPixelToast(context, '登录失败，请稍后重试');
+    return false;
+  }
+}
+
 /// 通用平台扫码登录弹窗：二维码创建、状态轮询、过期后手动刷新、确认后保存
 /// 登录态；与具体平台、推荐源和音乐播放器解耦。
 Future<bool> showPlatformQrLoginDialog(

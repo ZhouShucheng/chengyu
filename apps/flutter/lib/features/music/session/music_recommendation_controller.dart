@@ -39,6 +39,7 @@ class MusicRecommendationController extends ChangeNotifier {
     this.qqIdentityStore,
     this.neteaseIdentityStore,
     this.bilibiliIdentityStore,
+    this.youtubeIdentityStore,
     this.platformLogin,
     this.shouldAutoPlay,
     this.onlineCache,
@@ -64,6 +65,7 @@ class MusicRecommendationController extends ChangeNotifier {
   final QqIdentityStore? qqIdentityStore;
   final NeteaseIdentityStore? neteaseIdentityStore;
   final BilibiliIdentityStore? bilibiliIdentityStore;
+  final YoutubeIdentityStore? youtubeIdentityStore;
   final PlatformLoginController? platformLogin;
 
   /// 在线缓存控制器：用于优先读取已缓存歌词，并在离线时使用缓存歌词。
@@ -284,6 +286,10 @@ class MusicRecommendationController extends ChangeNotifier {
       bilibiliCredential: platformLogin?.credentialFor('bilibili') ?? '',
       bilibiliCredentialProvider: () =>
           platformLogin?.credentialFor('bilibili') ?? '',
+      youtubeIdentityStore: youtubeIdentityStore,
+      youtubeCredential: platformLogin?.credentialFor('youtube') ?? '',
+      youtubeCredentialProvider: () =>
+          platformLogin?.credentialFor('youtube') ?? '',
     );
   }
 

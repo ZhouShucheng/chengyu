@@ -1,0 +1,34 @@
+{
+  "header": {
+    "activeAccountHeaderRenderer": {
+      "accountName": {
+        "runs": [
+          {
+            "text": "测试频道"
+          }
+        ]
+      },
+      "accountPhoto": {
+        "thumbnails": [
+          {
+            "url": "https://yt3.ggpht.com/avatar.jpg",
+            "width": 88,
+            "height": 88
+          }
+        ]
+      },
+      "channelHandle": {
+        "runs": [
+          {
+            "text": "@test"
+          }
+        ]
+      },
+      "navigationEndpoint": {
+        "browseEndpoint": {
+          "browseId": "UC123"
+        }
+      }
+    }
+  }
+}

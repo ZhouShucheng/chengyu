@@ -10,6 +10,8 @@ import 'sources/qq/qq_identity.dart';
 import 'sources/qq/qq_source.dart';
 import 'sources/soda/soda_identity.dart';
 import 'sources/soda/soda_source.dart';
+import 'sources/youtube/youtube_identity.dart';
+import 'sources/youtube/youtube_source.dart';
 
 /// 内置推荐音源注册表：设置页与控制器只通过这里发现 / 创建音源。
 ///
@@ -27,6 +29,7 @@ class MusicFeedRegistry {
     QqMusicFeedSource.sourceInfo,
     NeteaseMusicFeedSource.sourceInfo,
     BilibiliMusicFeedSource.sourceInfo,
+    YoutubeMusicFeedSource.sourceInfo,
     CustomContractSource.sourceInfo,
   ];
 
@@ -53,6 +56,9 @@ class MusicFeedRegistry {
     BilibiliIdentityStore? bilibiliIdentityStore,
     String bilibiliCredential = '',
     String Function()? bilibiliCredentialProvider,
+    YoutubeIdentityStore? youtubeIdentityStore,
+    String youtubeCredential = '',
+    String Function()? youtubeCredentialProvider,
   }) {
     switch (id) {
       case 'custom':
@@ -87,6 +93,13 @@ class MusicFeedRegistry {
           identityStore: bilibiliIdentityStore,
           bilibiliCredential: bilibiliCredential,
           credentialProvider: bilibiliCredentialProvider,
+        );
+      case 'youtube':
+        return YoutubeMusicFeedSource(
+          transport: transport,
+          identityStore: youtubeIdentityStore,
+          youtubeCredential: youtubeCredential,
+          credentialProvider: youtubeCredentialProvider,
         );
       default:
         throw UnsupportedError('推荐源 $id 不支持在线加载');

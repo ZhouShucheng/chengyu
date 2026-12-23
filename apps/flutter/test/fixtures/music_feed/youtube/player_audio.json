@@ -1,0 +1,41 @@
+{
+  "playabilityStatus": {
+    "status": "OK"
+  },
+  "videoDetails": {
+    "videoId": "v1",
+    "title": "榜单视频一",
+    "author": "频道甲",
+    "lengthSeconds": "210",
+    "isLive": false
+  },
+  "streamingData": {
+    "expiresInSeconds": "21540",
+    "adaptiveFormats": [
+      {
+        "itag": 251,
+        "mimeType": "audio/webm; codecs=\"opus\"",
+        "bitrate": 160000,
+        "url": "https://rr1---sn.googlevideo.com/videoplayback?id=opus&expire=1798000000"
+      },
+      {
+        "itag": 140,
+        "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+        "bitrate": 128000,
+        "url": "https://rr1---sn.googlevideo.com/videoplayback?id=aac128&expire=1798000000"
+      },
+      {
+        "itag": 139,
+        "mimeType": "audio/mp4; codecs=\"mp4a.40.5\"",
+        "bitrate": 64000,
+        "url": "https://rr1---sn.googlevideo.com/videoplayback?id=aac64&expire=1798000000"
+      },
+      {
+        "itag": 137,
+        "mimeType": "video/mp4; codecs=\"avc1.640028\"",
+        "bitrate": 2500000,
+        "url": "https://rr1---sn.googlevideo.com/videoplayback?id=video&expire=1798000000"
+      }
+    ]
+  }
+}

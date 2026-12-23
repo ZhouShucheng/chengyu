@@ -4,6 +4,7 @@ import 'providers/bilibili/bilibili_login_provider.dart';
 import 'providers/netease/netease_login_provider.dart';
 import 'providers/qq/qq_login_provider.dart';
 import 'providers/soda/soda_login_provider.dart';
+import 'providers/youtube/youtube_login_provider.dart';
 
 /// 平台登录提供方注册表：设置页「平台登录管理」按这里登记的提供方展示。
 ///
@@ -20,5 +21,6 @@ class PlatformLoginRegistry {
     QqLoginProvider(transport: transport),
     NeteaseLoginProvider(transport: transport),
     BilibiliLoginProvider(transport: transport),
+    YoutubeLoginProvider(transport: transport),
   ];
 }

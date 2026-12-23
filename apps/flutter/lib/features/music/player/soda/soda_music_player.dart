@@ -10,11 +10,13 @@ import '../../session/music_recommendation_controller.dart';
 import '../../session/music_session.dart';
 import '../../session/music_track.dart';
 import '../../session/bilibili_account_library_controller.dart';
+import '../../session/youtube_account_library_controller.dart';
 import '../../session/netease_account_library_controller.dart';
 import '../../session/qq_account_library_controller.dart';
 import '../../session/soda_account_library_controller.dart';
 import '../../widgets/music_artwork.dart';
 import '../../widgets/bilibili_account_dialogs.dart';
+import '../../widgets/youtube_account_dialogs.dart';
 import '../../widgets/netease_account_dialogs.dart';
 import '../../widgets/qq_account_dialogs.dart';
 import '../../widgets/soda_account_dialogs.dart';
@@ -890,6 +892,7 @@ class _SodaTrackPage extends StatelessWidget {
     final qqLibrary = QqAccountLibraryScope.maybeOf(context);
     final neteaseLibrary = NeteaseAccountLibraryScope.maybeOf(context);
     final bilibiliLibrary = BilibiliAccountLibraryScope.maybeOf(context);
+    final youtubeLibrary = YoutubeAccountLibraryScope.maybeOf(context);
     final source = track.displaySource;
     final preview = track.remote?.preview == true;
     final showSourceTag = preview || !track.isRemote;
@@ -1006,6 +1009,9 @@ class _SodaTrackPage extends StatelessWidget {
                       : track.remote?.sourceId == 'bilibili' &&
                             bilibiliLibrary != null
                       ? bilibiliLibrary
+                      : track.remote?.sourceId == 'youtube' &&
+                            youtubeLibrary != null
+                      ? youtubeLibrary
                       : session.taste,
                   builder: (context, _) {
                     final remote = track.remote;
@@ -1017,12 +1023,16 @@ class _SodaTrackPage extends StatelessWidget {
                         remote != null && remote.sourceId == 'netease';
                     final isBilibiliRemote =
                         remote != null && remote.sourceId == 'bilibili';
+                    final isYoutubeRemote =
+                        remote != null && remote.sourceId == 'youtube';
                     final canSyncSoda = isSodaRemote && sodaLibrary != null;
                     final canSyncQq = isQqRemote && qqLibrary != null;
                     final canSyncNetease =
                         isNeteaseRemote && neteaseLibrary != null;
                     final canSyncBilibili =
                         isBilibiliRemote && bilibiliLibrary != null;
+                    final canSyncYoutube =
+                        isYoutubeRemote && youtubeLibrary != null;
                     final favorite = isNeteaseRemote
                         ? (neteaseLibrary?.isFavorite(track) ??
                               remote.collected)
@@ -1033,6 +1043,9 @@ class _SodaTrackPage extends StatelessWidget {
                         : isBilibiliRemote
                         ? (bilibiliLibrary?.isFavorite(track) ??
                               remote.collected)
+                        : isYoutubeRemote
+                        ? (youtubeLibrary?.isFavorite(track) ??
+                              remote.collected)
                         : (!track.isRemote &&
                               session.taste.isFavorite(track.progressKey));
                     final pending = isNeteaseRemote
@@ -1042,8 +1055,11 @@ class _SodaTrackPage extends StatelessWidget {
                         ? (qqLibrary?.isFavoritePending(remote.id) ?? false)
                         : isSodaRemote
                         ? (sodaLibrary?.isFavoritePending(remote.id) ?? false)
-                        : isBilibiliRemote &&
-                              (bilibiliLibrary?.isFavoritePending(remote.id) ??
+                        : isBilibiliRemote
+                        ? (bilibiliLibrary?.isFavoritePending(remote.id) ??
+                              false)
+                        : isYoutubeRemote &&
+                              (youtubeLibrary?.isFavoritePending(remote.id) ??
                                   false);
                     return MusicPlayerActionButton(
                       key: const ValueKey('soda-action-favorite'),
@@ -1056,7 +1072,8 @@ class _SodaTrackPage extends StatelessWidget {
                           !canSyncSoda &&
                           !canSyncQq &&
                           !canSyncNetease &&
-                          !canSyncBilibili,
+                          !canSyncBilibili &&
+                          !canSyncYoutube,
                       color: favorite ? palette.played : palette.muted,
                       onTap: () {
                         if (isNeteaseRemote) {
@@ -1110,6 +1127,21 @@ class _SodaTrackPage extends StatelessWidget {
                             toggleBilibiliAccountFavorite(
                               context,
                               bilibiliLibrary,
+                              track,
+                            ),
+                          );
+                          return;
+                        }
+                        if (isYoutubeRemote) {
+                          if (youtubeLibrary == null) {
+                            onShowPlaceholder();
+                            return;
+                          }
+                          if (pending) return;
+                          unawaited(
+                            toggleYoutubeAccountFavorite(
+                              context,
+                              youtubeLibrary,
                               track,
                             ),
                           );

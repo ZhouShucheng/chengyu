@@ -1,6 +1,6 @@
 # 推荐音源
 
-仿汽水音乐「音乐」tab 的推荐流默认使用**本地**（本地音乐库 + 已下载音频合并去重），首次安装默认本地；顶部居中「推荐源」按钮可切换为内置 **汽水公开推荐**、**QQ 音乐**、**网易云音乐**（均无需部署服务器或配置）或 **自定义授权音源**（可选），切换后持久化并在下次打开软件时自动使用上次来源。汽水音乐默认匿名读取官方推荐流，可选扫码登录（车机 OAuth 凭据只存本机保险库）；播放解析仍走公开匿名接口，客户端不包含账号 Cookie、官方客户端签名器、VIP 整曲接口或音频解密逻辑。QQ 音乐匿名读取公开推荐池与歌词，并匿名播放免费歌曲完整流；会员 / 无权限歌曲匿名回退公开 60 秒试听片段并标记「试听」，账号库与账号权益内完整歌曲需要可选 QQ 扫码登录；账号写接口使用纯 Dart 的 QQ 网页请求签名与 ag-1 请求加密，不涉及音频解密。网易云音乐匿名推荐无需登录：每日推荐、推荐新歌与轮换榜单混合，免费歌曲完整播放，会员歌曲播放公开 30 秒试听片段并标记「试听」，公开 LRC 歌词；可选新版 PC 协议扫码登录或粘贴 Cookie 兜底登录（凭据只存本机保险库 `platform_login:netease`），登录后推荐每日接口优先使用账号 Cookie（失败回退匿名），播放请求可携带账号 Cookie 完整播放账号权益内歌曲（无权益回退匿名试听），并支持音乐首页第五个 tab「网易云音乐」的收藏 / 歌单、播放页收藏与加歌单同步；登录请求使用纯 Dart 的 eapi 加密、账号读写请求使用纯 Dart 的 weapi（AES-128-CBC + RSA）请求加密，均只用于对应请求，不用于音频解密。B 站匿名混合音乐区排行榜、音乐区最新视频与相关推荐作为推荐池，登录后优先尝试首页推荐中筛选出的音乐区视频（失败回退匿名池）；视频按一首歌处理，播放时请求公开 `playurl` 取最高可用 DASH 纯音频流（无 DASH 时回退渐进 MP4），不绕过会员 / 充电专属，不提供试听片段与歌词；可选 B 站官方网页扫码登录（支持粘贴完整 Cookie 兜底，凭据只存本机保险库 `platform_login:bilibili`，与解析页原有 B 站 Cookie 互不影响），登录后支持音乐首页第六个 tab「B 站」的收藏夹 / 歌单、播放页收藏与加收藏夹同步；推荐歌单使用公开视频合集，榜单内置音乐区总榜与 11 个音乐子分区榜。
+仿汽水音乐「音乐」tab 的推荐流默认使用**本地**（本地音乐库 + 已下载音频合并去重），首次安装默认本地；顶部居中「推荐源」按钮可切换为内置 **汽水公开推荐**、**QQ 音乐**、**网易云音乐**、**B 站**、**YouTube**（均无需部署服务器或配置）或 **自定义授权音源**（可选），切换后持久化并在下次打开软件时自动使用上次来源。汽水音乐默认匿名读取官方推荐流，可选扫码登录（车机 OAuth 凭据只存本机保险库）；播放解析仍走公开匿名接口，客户端不包含账号 Cookie、官方客户端签名器、VIP 整曲接口或音频解密逻辑。QQ 音乐匿名读取公开推荐池与歌词，并匿名播放免费歌曲完整流；会员 / 无权限歌曲匿名回退公开 60 秒试听片段并标记「试听」，账号库与账号权益内完整歌曲需要可选 QQ 扫码登录；账号写接口使用纯 Dart 的 QQ 网页请求签名与 ag-1 请求加密，不涉及音频解密。网易云音乐匿名推荐无需登录：每日推荐、推荐新歌与轮换榜单混合，免费歌曲完整播放，会员歌曲播放公开 30 秒试听片段并标记「试听」，公开 LRC 歌词；可选新版 PC 协议扫码登录或粘贴 Cookie 兜底登录（凭据只存本机保险库 `platform_login:netease`），登录后推荐每日接口优先使用账号 Cookie（失败回退匿名），播放请求可携带账号 Cookie 完整播放账号权益内歌曲（无权益回退匿名试听），并支持音乐首页第五个 tab「网易云音乐」的收藏 / 歌单、播放页收藏与加歌单同步；登录请求使用纯 Dart 的 eapi 加密、账号读写请求使用纯 Dart 的 weapi（AES-128-CBC + RSA）请求加密，均只用于对应请求，不用于音频解密。B 站匿名混合音乐区排行榜、音乐区最新视频与相关推荐作为推荐池，登录后优先尝试首页推荐中筛选出的音乐区视频（失败回退匿名池）；视频按一首歌处理，播放时请求公开 `playurl` 取最高可用 DASH 纯音频流（无 DASH 时回退渐进 MP4），不绕过会员 / 充电专属，不提供试听片段与歌词；可选 B 站官方网页扫码登录（支持粘贴完整 Cookie 兜底，凭据只存本机保险库 `platform_login:bilibili`，与解析页原有 B 站 Cookie 互不影响），登录后支持音乐首页第六个 tab「B 站」的收藏夹 / 歌单、播放页收藏与加收藏夹同步；推荐歌单使用公开视频合集，榜单内置音乐区总榜与 11 个音乐子分区榜。YouTube 匿名混合主题搜索 + 相关推荐 + 榜单曲目作为推荐池，登录后优先使用账号喜欢视频 / 歌单作为种子（失败回退匿名池）；视频按一首歌处理，播放时请求公开 `player` 接口提取最高可用音频直链（优先 AAC，回退 Opus），不绕过会员 / 年龄 / 地区 / 直播限制，不提供试听片段与歌词；只支持粘贴包含 `SAPISID` 的浏览器 Cookie 登录（凭据只存本机保险库 `platform_login:youtube`），登录后支持音乐首页第七个 tab「YouTube」的喜欢视频 / 歌单、播放页收藏与加歌单同步；推荐歌单使用公开播放列表搜索并支持关键词搜索，榜单内置 12 个主题榜单。
 
 - 本地推荐源实现：`lib/capabilities/music_feed/sources/local/`
 - 内置汽水源实现：`lib/capabilities/music_feed/sources/soda/`
@@ -28,7 +28,7 @@ lib/capabilities/music_feed/
     music_feed_lrc.dart          # 通用行级 LRC 歌词解析
     music_feed_pool.dart          # 候选池缓存、轮转游标、排除 id
     music_feed_validation.dart    # 地址 / 请求头 / 错误映射
-  sources/                # 每个推荐源一个子目录：本地 / 汽水 / QQ / 网易云 / B 站 / 自定义
+  sources/                # 每个推荐源一个子目录：本地 / 汽水 / QQ / 网易云 / B 站 / YouTube / 自定义
     local/
       local_source.dart         # 本地音乐 + 已下载音频合并去重（数据由 AppShell 注入）
     soda/
@@ -69,6 +69,14 @@ lib/capabilities/music_feed/
       bilibili_account.dart       # 账号收藏夹 / 收藏夹曲目 / 收藏写接口
       bilibili_protocol.dart      # 请求头、HTTP / 业务错误与 JSON 解析
       bilibili_qr.dart            # 本地生成扫码登录二维码 PNG
+    youtube/
+      youtube_source.dart         # 主题搜索推荐池 / player 音频播放 / 公开播放列表 / 主题榜单
+      youtube_models.dart         # 视频 / 播放列表 / 账号资料解析
+      youtube_endpoints.dart      # 接口地址、静态请求头、12 个主题榜单定义
+      youtube_identity.dart       # 匿名 visitorData 与轮换计数
+      youtube_credential.dart     # 登录凭据（SAPISID 等最小 Cookie 集）
+      youtube_account.dart        # 喜欢视频 / 播放列表 / 点赞与歌单写接口
+      youtube_protocol.dart       # InnerTube 请求上下文、SAPISIDHASH 与错误映射
 ```
 
 新增平台时：
@@ -187,28 +195,43 @@ lib/capabilities/music_feed/
 - **控制器与界面**：`features/music/session/bilibili_account_library_controller.dart` 只在会话内存缓存收藏夹与曲目、登录变化自动加载 / 退出清空、刷新去重、加载更多、手动重试、收藏乐观更新失败回滚、新建收藏夹、移除曲目与计数校正；音乐首页第六个 tab「B 站」提供「收藏 / 歌单」二级切换（收藏 = 默认收藏夹曲目，歌单 = 全部收藏夹，支持新建收藏夹与查看 / 移除曲目），播放页红心同步默认收藏夹、更多面板「加歌单」列出收藏夹并支持新建；无收藏夹时首次收藏自动创建「默认收藏夹」。`+` 在 B 站 tab 新建收藏夹；收藏夹数据不写 `music-taste.json`。
 - **边界**：只读取平台公开匿名数据与用户本人登录后的收藏夹 / 视频信息；不映射点赞、稍后再看、他人合集；不下载视频 / 音频到下载目录；不调用付费 / 充电专属 / DRM 绕过接口；Web 端按现有规则隐藏音乐模块与登录。
 
+## 内置 YouTube 音乐推荐与账号库
+
+来源 id 为 `youtube`，显示「YouTube」，不需要服务地址或 Token。匿名即可读取公开搜索、相关推荐与公开播放列表并播放公开音频流；只支持粘贴浏览器 Cookie 登录（必须含 `SAPISID`，凭据只存保险库 `platform_login:youtube`，与解析页的平台 Cookie 互不影响）。
+
+- **内容模型**：一个视频（`videoId`）对应一首歌，不按时长过滤，Shorts 也计入；标题取视频标题、歌手取频道名、封面取视频缩略图并升级 HTTPS，来源显示「YouTube」。不提供歌词（`supportsLyrics: false`），不接入第三方歌词源。
+- **推荐池**：匿名请求主题搜索（榜单主题 + 新歌主题）与相关推荐，按 2:1:1 去重混合，复用 `MusicFeedPool` 10 分钟缓存、轮换起点与「换一批」；发现列表过滤直播 / 首播条目。登录后优先读取账号喜欢视频与歌单作为种子拉相关推荐，失败或为空时回退匿名池，不混入账号数据到匿名请求。匿名 `visitorData` 与轮换计数保存在 `<support>/youtube-anonymous.json`；接口返回 400 时从 YouTube 首页刷新公开 API Key / 客户端版本重试一次。
+- **播放**：`resolvePlayback` 请求公开 `player` 接口（`ANDROID_VR` 客户端上下文，带浏览器 UA 与 `visitorData`），优先 `audio/mp4`（AAC）最高码率音轨，其次 `audio/webm`（Opus）及其它音频，只接受直链 `url`，不处理 `signatureCipher`；播放请求头带客户端 `User-Agent`、`Referer` 与 `Origin`，过期时间取 URL `expire`（缺失时 2 小时）。登录后播放请求携带账号 Cookie 与 `SAPISIDHASH`，失败回退匿名公开流；不绕过会员 / 年龄 / 地区 / 直播 / 首播限制，机器人登录验证提示粘贴 Cookie 后重试，没有「试听」片段，不调用 ffmpeg、不写下载历史。
+- **推荐歌单**：使用 YouTube 公开播放列表搜索（`params=EgIQAw%3D%3D`），按主题轮换换一批，支持关键词搜索与 continuation 翻页；歌单详情使用 `browse` 的 `VL<playlistId>` 与 continuation 分页，首屏最多 100 首并可加载更多；歌单只读，不提供收藏 / 关注。
+- **榜单**：内置 12 个主题榜单目录（音乐热门 MV / 华语流行 / 欧美流行 / 日韩流行 / 说唱 / 电子 / 摇滚 / 民谣 / 现场 / 新歌 / 经典 / 纯音乐），由公开搜索与相关推荐结果生成并缓存，界面不标榜官方实时榜；目录卡片使用主题占位封面，详情头部取第一首曲目封面，首屏 100 首可加载更多。
+- **登录**：`capabilities/platform_login/providers/youtube/youtube_login_provider.dart` 只支持粘贴浏览器 Cookie（登录管理直接显示「粘贴 Cookie 登录」，不显示扫码）；解析时只保留认证相关最小 Cookie 集（必须含 `SAPISID`，并保留 `SID` / `HSID` / `SSID` / `APISID` / `__Secure-3PSID` 等），保存前请求 `account/account_menu` 校验并读取频道 ID / 昵称 / 头像；凭据只存 `platform_login:youtube`，不打印、不回显，失效时提示重新粘贴。
+- **账号库**：`youtube_account.dart` 使用 Cookie + `SAPISIDHASH` 请求头读取 `account/account_menu`（资料）、`browse` `FEplaylists`（账号播放列表）、`browse` `VLLL`（喜欢视频）与 `browse` `VL<playlistId>`（歌单曲目，continuation 分页）；写操作使用 `like/like` / `like/removelike`（喜欢 / 取消喜欢）、`playlist/create`（新建歌单，默认私享）、`browse/edit_playlist`（`ACTION_ADD_VIDEO` / `ACTION_REMOVE_VIDEO` 加歌 / 移除）。写操作失败不自动重放，登录失效不自动换凭据重放。
+- **控制器与界面**：`features/music/session/youtube_account_library_controller.dart` 只在会话内存缓存喜欢视频与歌单、登录变化自动加载 / 退出清空、刷新去重、加载更多、手动重试、喜欢乐观更新失败回滚、新建歌单、加歌 / 移除与计数校正；音乐首页第七个 tab「YouTube」提供「收藏 / 歌单」二级切换（收藏 = 喜欢视频，歌单 = 全部播放列表，支持新建歌单与查看 / 移除曲目），播放页红心同步喜欢视频、更多面板「加歌单」列出「喜欢视频」、全部播放列表并支持新建；`+` 在 YouTube tab 新建歌单；账号库数据不写 `music-taste.json`。
+- **边界**：只读取平台公开匿名数据与用户本人登录后的喜欢视频 / 播放列表信息；不映射稍后再看、订阅、评论；不下载视频 / 音频到下载目录；不绕过会员 / 年龄 / 地区 / 付费内容；Web 端按现有规则隐藏音乐模块与登录。
+
 ## 音乐首页推荐歌单
 
-音乐首页「推荐歌单」磁贴进入独立页面，展示四个已接入平台各自的**公开匿名推荐歌单**（不读账号私有歌单；账号收藏 / 自建歌单仍在音乐首页「汽水音乐 / QQ 音乐 / 网易云音乐 / B 站」tab）。音乐首页「榜单」磁贴进入独立的榜单页面（见下节）。
+音乐首页「推荐歌单」磁贴进入独立页面，展示五个已接入平台各自的**公开匿名推荐歌单**（不读账号私有歌单；账号收藏 / 自建歌单仍在音乐首页「汽水音乐 / QQ 音乐 / 网易云音乐 / B 站 / YouTube」tab）。音乐首页「榜单」磁贴进入独立的榜单页面（见下节）。
 
-- **页面**：顶部标题栏（返回 / 推荐歌单 / 换一批）、搜索行（`PixelTextField` + 「搜索」按钮，输入非空时显示清除 ×）与「汽水音乐 / QQ 音乐 / 网易云音乐 / B 站」四个平台 tab（`PixelSegmented`）整体固定不随内容滚动，只有下方内容区独立滚动；键盘弹出只压缩内容区。每 tab 的推荐与搜索状态（关键词 / 结果 / 翻页位置 / 加载更多 / 错误）按会话在内存中独立保留，切 tab 恢复该 tab 上次视图且不自动请求，搜索框文本跟随当前 tab 关键词。搜索按钮与键盘回车触发搜索，不实时搜索；空 / 纯空格提示「请输入搜索关键词」不改动列表；清除 × 清空关键词并回到该 tab 推荐列表（推荐已加载页与 offset 保留）；新搜索整批替换搜索结果并回顶；搜索模式隐藏「换一批」。2 列封面网格（封面 / 标题两行 / 歌曲数，网易云有播放量时显示播放量），封面缺失显示主题占位块。所有封面（歌单卡片 `PixelThumb` 与曲目 `MusicArtwork`）都走 `headers.set` 写入请求头的封面 provider（`PixelImage` 不再用 `Image.network` 的 `headers.add`），避免网易云 CDN 因默认 Dart UA 或重复 UA 返回 403。右侧「换一批」只作用于推荐列表：按当前 offset 取下一批整批替换（没有更多时回 0），清空已追加页；三个平台都可能换不出新内容，此时轻提示「暂时没有更多歌单」并不改动列表。底部「查看更多」推荐与搜索共用：按平台接口返回一页去重追加（QQ 推荐 `From` 20 张 / 页、QQ 搜索按 `page_num` 20 张 / 页、网易云推荐与搜索 20 张 / 页、汽水搜索按 `cursor` 20 张 / 页；汽水推荐 `discover/mix` 无游标，每次约 8–10 张随机，去重后新增为 0 时自动重试一次，仍为 0 只轻提示「暂时没有更多歌单」并保留列表与按钮，不标记到底）；加载中按钮禁用，加载更多失败保留列表并底部显示错误与「重试」，`hasMore=false` 底部显示「没有更多歌单了」。加载失败显示错误态与「重试」，搜索错误保留关键词且不影响推荐状态；切换 tab 即时生效并持久化到 `<support>/music-playlists-tab.json`，下次进入回到上次平台。
+- **页面**：顶部标题栏（返回 / 推荐歌单 / 换一批）、搜索行（`PixelTextField` + 「搜索」按钮，输入非空时显示清除 ×）与「汽水音乐 / QQ 音乐 / 网易云音乐 / B 站 / YouTube」五个平台 tab（`PixelSegmented`）整体固定不随内容滚动，只有下方内容区独立滚动；键盘弹出只压缩内容区。每 tab 的推荐与搜索状态（关键词 / 结果 / 翻页位置 / 加载更多 / 错误）按会话在内存中独立保留，切 tab 恢复该 tab 上次视图且不自动请求，搜索框文本跟随当前 tab 关键词。搜索按钮与键盘回车触发搜索，不实时搜索；空 / 纯空格提示「请输入搜索关键词」不改动列表；清除 × 清空关键词并回到该 tab 推荐列表（推荐已加载页与 offset 保留）；新搜索整批替换搜索结果并回顶；搜索模式隐藏「换一批」。2 列封面网格（封面 / 标题两行 / 歌曲数，网易云有播放量时显示播放量），封面缺失显示主题占位块。所有封面（歌单卡片 `PixelThumb` 与曲目 `MusicArtwork`）都走 `headers.set` 写入请求头的封面 provider（`PixelImage` 不再用 `Image.network` 的 `headers.add`），避免网易云 CDN 因默认 Dart UA 或重复 UA 返回 403。右侧「换一批」只作用于推荐列表：按当前 offset 取下一批整批替换（没有更多时回 0），清空已追加页；三个平台都可能换不出新内容，此时轻提示「暂时没有更多歌单」并不改动列表。底部「查看更多」推荐与搜索共用：按平台接口返回一页去重追加（QQ 推荐 `From` 20 张 / 页、QQ 搜索按 `page_num` 20 张 / 页、网易云推荐与搜索 20 张 / 页、汽水搜索按 `cursor` 20 张 / 页；汽水推荐 `discover/mix` 无游标，每次约 8–10 张随机，去重后新增为 0 时自动重试一次，仍为 0 只轻提示「暂时没有更多歌单」并保留列表与按钮，不标记到底）；加载中按钮禁用，加载更多失败保留列表并底部显示错误与「重试」，`hasMore=false` 底部显示「没有更多歌单了」。加载失败显示错误态与「重试」，搜索错误保留关键词且不影响推荐状态；切换 tab 即时生效并持久化到 `<support>/music-playlists-tab.json`，下次进入回到上次平台。
 - **歌单详情**：卡片点开进入 `RecommendedPlaylistPage`，头部为封面 / 标题 / 歌曲数 / 作者 / 描述（有才显示），提供「播放全部」；曲目列表复用 `MusicTrackTile`，点某首从该首开始播放整张歌单，曲目行「更多」只有「下一首播放」；首屏 100 首，平台还有更多时底部「加载更多」。歌单只读，不提供收藏 / 关注 / 下载到下载目录。
-- **能力层**：`music_feed_playlists.dart` 定义可选接口 `MusicFeedPlaylistSource`（`fetchPlaylists` / `searchPlaylists` / `fetchPlaylistTracks`）与 `MusicFeedPlaylist` / `MusicFeedPlaylistPage` / `MusicFeedPlaylistTrackPage`；`MusicFeedPlaylistPage` 新增可选 `nextCursor` 供游标 / 页号翻页。汽水 / QQ / 网易云 / B 站四个源各自实现，`MusicRecommendationController` 用独立音源实例（与推荐流、账号库播放解析分开）转发列表、搜索与详情请求；`session/music_playlists_controller.dart` 持有四个 tab 的推荐与搜索独立状态、加载 / 搜索 / 清除 / 查看更多 / 换一批 / 会话内缓存 / QQ 缺封面补抓（覆盖推荐与搜索结果）/ tab 记忆。
+- **能力层**：`music_feed_playlists.dart` 定义可选接口 `MusicFeedPlaylistSource`（`fetchPlaylists` / `searchPlaylists` / `fetchPlaylistTracks`）与 `MusicFeedPlaylist` / `MusicFeedPlaylistPage` / `MusicFeedPlaylistTrackPage`；`MusicFeedPlaylistPage` 新增可选 `nextCursor` 供游标 / 页号翻页。汽水 / QQ / 网易云 / B 站 / YouTube 五个源各自实现，`MusicRecommendationController` 用独立音源实例（与推荐流、账号库播放解析分开）转发列表、搜索与详情请求；`session/music_playlists_controller.dart` 持有五个 tab 的推荐与搜索独立状态、加载 / 搜索 / 清除 / 查看更多 / 换一批 / 会话内缓存 / QQ 缺封面补抓（覆盖推荐与搜索结果）/ tab 记忆。
 - **汽水**：PC 公开 `POST https://api.qishui.com/luna/pc/discover/mix`（`block_type=discover_playlist_mix`）解析 `inner_block[].resources[].entity.playlist`（标题 / 封面 `url_cover` / 简介 / `count_tracks`，`has_more` 决定能否换一批），失败回退 App `POST beta-luna.douyin.com/luna/discover` 的推荐歌单块（数量少）；歌单歌曲用 App `luna/playlist/detail`（`playlist_id` + `cursor` + `count`，`next_cursor` 翻页），失败回退 PC `luna/pc/playlist/detail`。歌单搜索 `GET https://api.qishui.com/luna/pc/search/playlist`（`aid=386088&device_platform=web&channel=pc_web&q=&cursor=`，解析 `result_groups[].data[].entity.playlist`，`next_cursor` / `has_more` 翻页，空结果返回空列表不报错）。
 - **QQ**：匿名 `music.playlist.PlaylistSquare / GetRecommendFeed`（`From` / `Size`）列表自带 `basic.cover` 对象（`medium_url` / `big_url` / `small_url`，统一升级 HTTPS）、`song_cnt` 与 `creator.nick`，首屏直接出封面 / 歌曲数 / 作者；个别缺封面时后台按 `uniform_get_Dissinfo` 的 `dirinfo`（`picurl` / `songnum` / `host_nick` / `desc`）并发 2 张按固定待补 id 列表补齐（不漏项），失败保留占位。歌单歌曲用同一详情接口的 `songlist`（`song_begin` / `song_num` 分页）；曲目专辑封面地址用 QQ 主站同域的 `https://y.qq.com/music/photo_new/T002R300x300M000{album.mid}.jpg`（与 `y.gtimg.cn` 同一张图，封面 provider 在主域名失败时自动回退到另一域名），封面请求统一带浏览器 `User-Agent` 与 `Referer: https://y.qq.com/`。歌单搜索匿名 `music.search.SearchCgiService / DoSearchForQQMusicDesktop`（PC 端网页 `comm`：`ct=19` / `cv=2276` / `tmeAppID=qqmusic`，`search_type=3`、`remoteplace=sizer.newclient.playlist`、`num_per_page`、`page_num` 从 1 开始，按页号游标翻页），解析 `data.body.songlist.list` 的 `dissid` / `dissname`（剥离 `<em>` 高亮）/ `imgurl`（升级 HTTPS、带封面头）/ `song_count` / `listennum` / `creator.name` / `introduction`，空结果返回空列表不报错。
 - **网易云**：匿名 `GET /api/personalized/playlist?limit=&offset=` 返回 id / 名称 / 封面 / 播放量 / 歌曲数；歌单详情 `GET /api/v6/playlist/detail?id=&n=100000&s=8` 取 `trackIds` 顺序，本机按 100 首切片，再用 `/api/v3/song/detail` 每批 100 首补曲目（接口忽略 `offset`，分页在客户端完成）。歌单搜索 `GET /api/search/get/web?s=&type=1000&limit=&offset=&total=true`，解析 `result.playlists`（`coverImgUrl` 升级 HTTPS、带封面 UA 头、`trackCount` / `playCount` / `creator.nickname` / `description`），按 `result.playlistCount` 判断 `hasMore`，空结果返回空列表不报错。
-- **播放**：曲目转换成 `MusicTrack(remote: RemoteMusicInfo(id, sourceId, streamUrl: ''))`，播放时由普通播放器的 `refreshRemoteTrack`（`resolveLibraryPlayback`）匿名解析并处理过期刷新；汽水 / QQ / 网易云沿用现有规则：免费歌曲完整播放、无权益 / 会员歌曲播放公开试听片段并标记「试听」；B 站直接播放公开视频音频流，无试听片段、写共享最近播放并按规则在线缓存，不写本地进度与会话快照。
+- **播放**：曲目转换成 `MusicTrack(remote: RemoteMusicInfo(id, sourceId, streamUrl: ''))`，播放时由普通播放器的 `refreshRemoteTrack`（`resolveLibraryPlayback`）匿名解析并处理过期刷新；汽水 / QQ / 网易云沿用现有规则：免费歌曲完整播放、无权益 / 会员歌曲播放公开试听片段并标记「试听」；B 站直接播放公开视频音频流，无试听片段、写共享最近播放并按规则在线缓存；YouTube 直接播放公开音频流，无试听片段、写共享最近播放并按规则在线缓存，不写本地进度与会话快照。
 - **边界**：不登录、不读账号歌单、不跨源回退（某平台接口失败只在该 tab 显示错误并可重试）；搜索只搜平台公开歌单、不清空或混入推荐列表、不落盘；汽水推荐歌单数量由平台决定（约 8–10 张 / 批，可能只有个位数），查看更多是再取随机批并去重，不伪造条目、不混入榜单与电台。
 
 - **B 站**：推荐歌单使用从音乐区排行榜 / 最新 / 相关视频中发现的公开合集（`ugc_season`），卡片显示合集名 / UP 主 / 集数，详情按 30 条分页并支持加载更多；B 站没有公开合集搜索接口，tab 保留搜索框但提交搜索时轻提示「B 站暂不支持搜索歌单」且不发网络请求；搜索模式、换一批、查看更多与上次 tab 记忆沿用现有控制器。
+- **YouTube**：推荐歌单使用公开播放列表搜索（主题轮换 + 关键词搜索 + continuation 翻页），详情走 `browse` `VL<playlistId>` 分页；tab 支持关键词搜索，空结果 / 错误沿用现有控制器。
 
 ## 音乐首页榜单
 
-音乐首页「榜单」磁贴进入 `ChartsPage`，展示四个已接入平台各自的**公开匿名榜单目录**（不读账号私有数据；不搜索、不换一批、不落盘）。
+音乐首页「榜单」磁贴进入 `ChartsPage`，展示五个已接入平台各自的**公开匿名榜单目录**（不读账号私有数据；不搜索、不换一批、不落盘）。
 
-- **页面**：顶部标题栏（返回 / 榜单）与「汽水音乐 / QQ 音乐 / 网易云音乐 / B 站」四个平台 tab（`PixelSegmented`）固定不随内容滚动，只有下方内容区独立滚动；2 列封面网格（封面 / 标题 / 副标题：更新说明或歌曲数，QQ 无歌曲数时显示播放量，汽水无更新信息时显示简介），缺封面显示主题占位块。每个 tab 首次进入时请求一次全量目录，页面先展示前 8 个，底部「查看更多」每次从内存追加下一批 8 个、不再发网络请求，目录取完后显示「没有更多榜单了」；汽水只有 4 个内置榜，直接到底。切 tab 各自保留已展开批次且不重复请求，退出榜单页再进重新拉目录；上次平台 tab 单独持久化到 `<support>/music-charts-tab.json`。加载失败在内容区显示错误与「重试」；空目录显示空态；切换 tab 回顶。
+- **页面**：顶部标题栏（返回 / 榜单）与「汽水音乐 / QQ 音乐 / 网易云音乐 / B 站 / YouTube」五个平台 tab（`PixelSegmented`）固定不随内容滚动，只有下方内容区独立滚动；2 列封面网格（封面 / 标题 / 副标题：更新说明或歌曲数，QQ 无歌曲数时显示播放量，汽水无更新信息时显示简介），缺封面显示主题占位块。每个 tab 首次进入时请求一次全量目录，页面先展示前 8 个，底部「查看更多」每次从内存追加下一批 8 个、不再发网络请求，目录取完后显示「没有更多榜单了」；汽水只有 4 个内置榜，直接到底。切 tab 各自保留已展开批次且不重复请求，退出榜单页再进重新拉目录；上次平台 tab 单独持久化到 `<support>/music-charts-tab.json`。加载失败在内容区显示错误与「重试」；空目录显示空态；切换 tab 回顶。
 - **榜单详情**：卡片点开进入 `ChartDetailPage`，头部为封面 / 榜单名 / 歌曲数 / 更新说明 / 描述（有才显示），提供「播放全部」；曲目按名次显示序号（1、2、3…，前 3 名用强调色，不显示升降 / 上榜周数），点某首从该首开始播放整张已加载榜单，曲目行「更多」只有「下一首播放」；首屏 100 首，平台还有更多时底部「加载更多」，名次延续。榜单只读，不提供收藏 / 关注 / 下载到下载目录。
-- **能力层**：新增 `music_feed_charts.dart` 定义可选接口 `MusicFeedChartSource`（`fetchCharts` / `fetchChartTracks`）与 `MusicFeedChart` / `MusicFeedChartPage` / `MusicFeedChartTrackPage`；汽水 / QQ / 网易云 / B 站四个源各自实现，`MusicRecommendationController` 用独立音源实例（与推荐流、推荐歌单、账号库播放解析分开）转发目录与详情；`session/music_charts_controller.dart` 持有四个 tab 的目录状态、8 个一批展示 / 追加、加载失败重试、上次 tab 记忆。
+- **能力层**：新增 `music_feed_charts.dart` 定义可选接口 `MusicFeedChartSource`（`fetchCharts` / `fetchChartTracks`）与 `MusicFeedChart` / `MusicFeedChartPage` / `MusicFeedChartTrackPage`；汽水 / QQ / 网易云 / B 站 / YouTube 五个源各自实现，`MusicRecommendationController` 用独立音源实例（与推荐流、推荐歌单、账号库播放解析分开）转发目录与详情；`session/music_charts_controller.dart` 持有五个 tab 的目录状态、8 个一批展示 / 追加、加载失败重试、上次 tab 记忆。
 - **网易云**：`GET /api/toplist` 一次返回 66 个榜单（含 id / 名称 / 封面 / 更新频率 / 歌曲数 / 播放量 / 描述）；目录把飙升榜（`19723756`）/ 新歌榜（`3779629`）/ 原创榜（`2884035`）/ 热歌榜（`3778678`）显式置顶，其余按接口原顺序全量保留。榜单详情复用 `/api/v6/playlist/detail?id=&n=100000&s=8` 的 `trackIds` 顺序并按 100 首客户端切片，再用 `/api/v3/song/detail` 分批补曲目。
 - **QQ**：匿名 `GET c.y.qq.com/v8/fcg-bin/fcg_myqq_toplist.fcg` 一次返回 25 个榜单（`topTitle` / `picUrl` 升级 HTTPS / `listenCount` / Top3 歌曲名），过滤没有可播放歌曲的「巅峰榜·MV」（201）与「有声榜」（75）后剩 23 个；把热歌（26）/ 流行指数（4）/ 新歌（27）/ 飙升（62）四个巅峰榜核心置顶，其余原顺序保留；封面请求带浏览器 `User-Agent` 与 `Referer: https://y.qq.com/`。详情走 `musicToplist.ToplistInfoServer / GetDetail`（`topId` / `offset` / `num`），按 `data.data.totalNum` 判断 `hasMore` 并解析 `songInfoList`。
 - **汽水**：匿名接口没有公开榜单目录，内置 4 个公开可用官方榜（热歌榜 `7036274230471712007` / 新歌榜 `7060812597884869927` / 欧美榜 `7061475546400005410` / 音乐人歌曲榜 `7415959718721494311`），卡片封面内置已实测可加载的官方封面静态地址（失败回退占位），简介来自内置官方说明；详情 `GET /luna/pc/charts/{id}` 解析 `chart.track_ranks[]` 顺序，按 `offset` / `limit` 切片返回（单榜 27–50 首）。
@@ -216,6 +239,7 @@ lib/capabilities/music_feed/
 - **边界**：不登录、不读账号私有数据、不做收藏 / 关注 / 下载榜单、不跨源回退、不伪造条目；某平台接口失败只在该 tab 显示错误并可重试；榜单详情为空 / 失败在该详情页显示错误与重试。
 
 - **B 站**：内置 12 个榜单（音乐区总榜 + 11 个音乐子分区榜），总榜走 `ranking/v2?rid=3`，子分区榜走 `ranking/region?rid=&day=7`；目录卡片不预取封面，使用主题占位与说明副标题，详情头部取该榜第一首曲目封面；曲目按视频名次展示，不显示升降 / 周数，首屏 100 首并可加载更多。
+- **YouTube**：内置 12 个主题榜单（音乐热门 MV / 华语流行 / 欧美流行 / 日韩流行 / 说唱 / 电子 / 摇滚 / 民谣 / 现场 / 新歌 / 经典 / 纯音乐），由公开搜索 + 相关推荐结果生成并缓存（不标榜官方实时榜）；目录卡片使用主题占位，详情头部取第一首曲目封面，首屏 100 首并可加载更多。
 
 ## 自定义授权音源（可选）
 
@@ -316,7 +340,7 @@ Accept: application/json
 
 - **存储**：最近播放与在线缓存使用独立 SQLite `<support>/music.db`（`MusicDatabase`，表 `music_recent` / `online_cache` / `music_meta`），不与解析 / 下载历史的 `chengyu.db` 混用 schema 版本；首次建库把旧 `<support>/music-recent.json` 一次性导入最近播放表，旧文件保留但不再写入；设置项存 `media-settings.json`：`recentLimit`（默认 500）、`onlineCacheLimit`（默认 100）、`cacheFolder`（默认 `chengyu/Cache`），均只接受 0–9999 整数，0 表示关闭对应功能。
 - **最近播放**：记录所有成功开始播放的曲目（本地 / 已下载 / 在线推荐流 / 账号库在线曲目），按 `progressKey` 去重前置，最多保留 `recentLimit` 首；在线曲目只存元数据（来源 / 曲目 id / 专辑 / 试听 / 收藏状态，不存播放直链与请求头），未缓存的在线记录点开时按来源重新解析在线播放；调小上限立即截断最旧记录；最近播放与在线缓存的上限 / 清空互不影响；退出账号不清空。
-- **在线缓存**：只缓存在线曲目（本地 / 已下载不参与），覆盖汽水 / QQ / 网易云 / B 站 / 自定义在线源及公开试听片段并保留「试听」标记。在线曲目成功开始播放后边播边在后台下载完整音频，同一时间只缓存当前播放的一首；切歌 / 关闭播放取消未完成下载，完整下载后才写入缓存索引。已缓存曲目再次播放直接读本地文件、不联网；文件缺失或损坏时自动清理索引并回退在线解析。缓存目录不可写 / Android 10 拒绝存储权限时不缓存并轻提示，不静默改用私有目录；下载失败 / 磁盘满不打断播放、不自动重试，仅轻提示一次。
+- **在线缓存**：只缓存在线曲目（本地 / 已下载不参与），覆盖汽水 / QQ / 网易云 / B 站 / YouTube / 自定义在线源及公开试听片段并保留「试听」标记。在线曲目成功开始播放后边播边在后台下载完整音频，同一时间只缓存当前播放的一首；切歌 / 关闭播放取消未完成下载，完整下载后才写入缓存索引。已缓存曲目再次播放直接读本地文件、不联网；文件缺失或损坏时自动清理索引并回退在线解析。缓存目录不可写 / Android 10 拒绝存储权限时不缓存并轻提示，不静默改用私有目录；下载失败 / 磁盘满不打断播放、不自动重试，仅轻提示一次。
 - **文件与离线元数据**：音频、封面、歌词都放在缓存目录（默认 `Download/chengyu/Cache/`，Android 11+ 直写，Android 10 首次写入申请公共存储权限），共用基础文件名：`作者 - 标题.<ext>`、`作者 - 标题.cover.<ext>`、`作者 - 标题.lrc`；重名 / 过长统一追加短 id。音频完整下载后先入索引，再主动请求封面与歌词（支持歌词的音源）；封面 / 歌词失败不影响音频缓存；下载时使用的请求头 / 凭据不写入数据库。只删除数据库记录过的文件，不清空目录中的其他文件。
 - **淘汰与目录**：超过 `onlineCacheLimit` 或调小上限时按最近播放时间 LRU 淘汰最久未播放条目并删除音频 / 封面 / 歌词与数据库记录；在线缓存页按最近播放优先、其次缓存时间倒序，播放缓存曲目后置顶。缓存目录独立于下载目录，支持手动填写 Download 下相对路径（目录不存在自动创建）与文件夹选择器（仅 Download 内）；非法路径、绝对路径、`..` 拒绝保存；修改目录时移动现有文件失败回滚，正在播放缓存歌曲时拒绝修改；外部删除的音频文件在打开缓存页 / 播放时自动清理索引。离线点开未缓存歌曲提示「当前离线，该歌曲尚未缓存」。
 - **界面**：音乐首页「最近播放」下方新增「在线缓存」行（显示缓存首数与占用大小），进入 `OnlineCachePage` 查看 / 离线播放 / 单首删除 / 清空全部；设置页新增「音乐」入口进入 `MusicSettingsPage`，包含「最近播放 记录 n 首」「在线缓存 保存 n 首」「缓存目录」与恢复默认。第一版仅 Android 启用（Web 隐藏音乐模块，iOS 留能力层接口后续接）；缓存能力在 `lib/capabilities/music_cache/`。

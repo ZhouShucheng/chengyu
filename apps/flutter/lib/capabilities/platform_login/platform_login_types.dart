@@ -144,6 +144,11 @@ abstract interface class PlatformManualLoginProvider {
   Future<PlatformLoginResult> loginWithManualCredential(String input);
 }
 
+/// 可选能力：只支持粘贴凭据登录，不提供二维码扫码。
+///
+/// 登录管理页与通用登录弹窗据此直接打开手动登录入口，不请求二维码。
+abstract interface class PlatformManualOnlyLoginProvider {}
+
 /// 解析 `data:image/...;base64,...` 二维码图片；非图片或损坏返回 null。
 Uint8List? decodePlatformQrImage(String dataUrl) {
   final comma = dataUrl.indexOf(',');

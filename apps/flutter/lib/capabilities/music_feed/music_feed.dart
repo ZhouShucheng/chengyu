@@ -17,3 +17,5 @@ export 'sources/qq/qq_identity.dart';
 export 'sources/qq/qq_source.dart';
 export 'sources/soda/soda_identity.dart';
 export 'sources/soda/soda_source.dart';
+export 'sources/youtube/youtube_identity.dart';
+export 'sources/youtube/youtube_source.dart';

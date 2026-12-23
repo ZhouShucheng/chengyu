@@ -58,7 +58,7 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
       return;
     }
     setState(() => _message = null);
-    final ok = await showPlatformQrLoginDialog(
+    final ok = await showPlatformLoginDialog(
       context,
       provider: provider,
       controller: widget.controller,
@@ -236,7 +236,9 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
           if (!loggedIn)
             PixelButton(
               key: ValueKey('platform-login-${provider.id}'),
-              label: '扫码登录',
+              label: provider is PlatformManualOnlyLoginProvider
+                  ? '粘贴 Cookie 登录'
+                  : '扫码登录',
               primary: true,
               onTap: widget.controller.vaultSupported
                   ? () => unawaited(_login(provider))

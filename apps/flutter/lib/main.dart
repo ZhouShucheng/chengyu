@@ -27,6 +27,7 @@ import 'features/music/session/bilibili_account_library_controller.dart';
 import 'features/music/session/netease_account_library_controller.dart';
 import 'features/music/session/qq_account_library_controller.dart';
 import 'features/music/session/soda_account_library_controller.dart';
+import 'features/music/session/youtube_account_library_controller.dart';
 import 'features/platform_login/platform_login_controller.dart';
 import 'features/settings/media_settings.dart';
 import 'features/themes/motion_preset_controller.dart';
@@ -65,6 +66,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final QqAccountLibraryController _qqLibrary;
   late final NeteaseAccountLibraryController _neteaseLibrary;
   late final BilibiliAccountLibraryController _bilibiliLibrary;
+  late final YoutubeAccountLibraryController _youtubeLibrary;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final AppRouteTracker _routeTracker = AppRouteTracker();
   bool _motionReady = false;
@@ -135,6 +137,9 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _bilibiliLibrary = BilibiliAccountLibraryController(
       platformLogin: _platformLogin,
     );
+    _youtubeLibrary = YoutubeAccountLibraryController(
+      platformLogin: _platformLogin,
+    );
     unawaited(_bootstrapMusic());
     _motionPresets = MotionPresetStore(files: _files);
     _theme = ThemeController(
@@ -202,6 +207,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _qqLibrary.dispose();
     _neteaseLibrary.dispose();
     _bilibiliLibrary.dispose();
+    _youtubeLibrary.dispose();
     _platformLogin.dispose();
     _musicRecommendations.value = null;
     _musicRecommendations.dispose();
@@ -240,6 +246,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
             qqLibrary: _qqLibrary,
             neteaseLibrary: _neteaseLibrary,
             bilibiliLibrary: _bilibiliLibrary,
+            youtubeLibrary: _youtubeLibrary,
             settings: _settings,
             onlineCache: _onlineCache,
             navigatorKey: _navigatorKey,
@@ -265,6 +272,7 @@ class _App extends StatelessWidget {
     required this.qqLibrary,
     required this.neteaseLibrary,
     required this.bilibiliLibrary,
+    required this.youtubeLibrary,
     required this.settings,
     required this.onlineCache,
     required this.navigatorKey,
@@ -283,6 +291,7 @@ class _App extends StatelessWidget {
   final QqAccountLibraryController qqLibrary;
   final NeteaseAccountLibraryController neteaseLibrary;
   final BilibiliAccountLibraryController bilibiliLibrary;
+  final YoutubeAccountLibraryController youtubeLibrary;
   final MediaSettingsStore settings;
   final MusicOnlineCacheController onlineCache;
   final GlobalKey<NavigatorState> navigatorKey;
@@ -316,19 +325,23 @@ class _App extends StatelessWidget {
                   controller: neteaseLibrary,
                   child: BilibiliAccountLibraryScope(
                     controller: bilibiliLibrary,
-                    child: SodaAccountLibraryScope(
-                      controller: sodaLibrary,
-                      child: MusicPlayerModeScope(
-                        controller: musicPlayerMode,
-                        child: MusicOverlayHost(
-                          session: musicSession,
-                          navigatorKey: navigatorKey,
-                          routeTracker: routeTracker,
-                          sodaLibrary: sodaLibrary,
-                          qqLibrary: qqLibrary,
-                          neteaseLibrary: neteaseLibrary,
-                          bilibiliLibrary: bilibiliLibrary,
-                          child: child ?? const SizedBox.shrink(),
+                    child: YoutubeAccountLibraryScope(
+                      controller: youtubeLibrary,
+                      child: SodaAccountLibraryScope(
+                        controller: sodaLibrary,
+                        child: MusicPlayerModeScope(
+                          controller: musicPlayerMode,
+                          child: MusicOverlayHost(
+                            session: musicSession,
+                            navigatorKey: navigatorKey,
+                            routeTracker: routeTracker,
+                            sodaLibrary: sodaLibrary,
+                            qqLibrary: qqLibrary,
+                            neteaseLibrary: neteaseLibrary,
+                            bilibiliLibrary: bilibiliLibrary,
+                            youtubeLibrary: youtubeLibrary,
+                            child: child ?? const SizedBox.shrink(),
+                          ),
                         ),
                       ),
                     ),
@@ -352,6 +365,7 @@ class _App extends StatelessWidget {
         qqLibrary: qqLibrary,
         neteaseLibrary: neteaseLibrary,
         bilibiliLibrary: bilibiliLibrary,
+        youtubeLibrary: youtubeLibrary,
         settings: settings,
         onlineCache: onlineCache,
       ),

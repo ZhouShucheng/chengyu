@@ -7,12 +7,14 @@ import '../session/music_player_mode.dart';
 import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
 import '../session/bilibili_account_library_controller.dart';
+import '../session/youtube_account_library_controller.dart';
 import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
 import '../widgets/music_cover_theme.dart';
 import '../widgets/music_playlist_dialogs.dart';
 import '../widgets/bilibili_account_dialogs.dart';
+import '../widgets/youtube_account_dialogs.dart';
 import '../widgets/netease_account_dialogs.dart';
 import '../widgets/qq_account_dialogs.dart';
 import '../widgets/soda_account_dialogs.dart';
@@ -35,6 +37,7 @@ class MusicPlayerStage extends StatefulWidget {
     this.qqLibrary,
     this.neteaseLibrary,
     this.bilibiliLibrary,
+    this.youtubeLibrary,
     this.embedded = false,
     this.active = true,
     this.bottomOverlayInset = 0,
@@ -53,6 +56,7 @@ class MusicPlayerStage extends StatefulWidget {
   final QqAccountLibraryController? qqLibrary;
   final NeteaseAccountLibraryController? neteaseLibrary;
   final BilibiliAccountLibraryController? bilibiliLibrary;
+  final YoutubeAccountLibraryController? youtubeLibrary;
 
   /// true 表示嵌在底部「音乐」tab 里；false 表示独立全屏路由。
   final bool embedded;
@@ -116,6 +120,10 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
   BilibiliAccountLibraryController? _resolveBilibiliLibrary(
     BuildContext context,
   ) => widget.bilibiliLibrary ?? BilibiliAccountLibraryScope.maybeOf(context);
+
+  YoutubeAccountLibraryController? _resolveYoutubeLibrary(
+    BuildContext context,
+  ) => widget.youtubeLibrary ?? YoutubeAccountLibraryScope.maybeOf(context);
 
   bool get _overlayOpen => _panel != null || _lyricsOpen;
 
@@ -250,6 +258,12 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
         unawaited(showBilibiliAddToPlaylistSheet(context, library, track));
         return;
       }
+    } else if (remoteSource == 'youtube') {
+      final library = _resolveYoutubeLibrary(context);
+      if (library != null) {
+        unawaited(showYoutubeAddToPlaylistSheet(context, library, track));
+        return;
+      }
     }
     _showPlaceholderNotice();
   }
@@ -288,6 +302,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
         final qqLibrary = _resolveQqLibrary(context);
         final neteaseLibrary = _resolveNeteaseLibrary(context);
         final bilibiliLibrary = _resolveBilibiliLibrary(context);
+        final youtubeLibrary = _resolveYoutubeLibrary(context);
         final track = session.currentTrack;
         if (qqLibrary != null &&
             qqLibrary.isLoggedIn &&
@@ -311,6 +326,15 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
               unawaited(bilibiliLibrary.ensureFavoriteStatus(track!));
+            }
+          });
+        }
+        if (youtubeLibrary != null &&
+            youtubeLibrary.isLoggedIn &&
+            track?.remote?.sourceId == 'youtube') {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              unawaited(youtubeLibrary.ensureFavoriteStatus(track!));
             }
           });
         }

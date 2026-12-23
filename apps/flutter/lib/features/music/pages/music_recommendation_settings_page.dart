@@ -27,6 +27,7 @@ class MusicRecommendationSettingsPage extends StatefulWidget {
     this.qqIdentityStore,
     this.neteaseIdentityStore,
     this.bilibiliIdentityStore,
+    this.youtubeIdentityStore,
   });
 
   final MediaSettingsStore store;
@@ -48,6 +49,9 @@ class MusicRecommendationSettingsPage extends StatefulWidget {
 
   /// B 站匿名指纹与轮换状态；为空时使用内存默认身份。
   final BilibiliIdentityStore? bilibiliIdentityStore;
+
+  /// YouTube 匿名访客标识与轮换状态；为空时使用内存默认身份。
+  final YoutubeIdentityStore? youtubeIdentityStore;
 
   @override
   State<MusicRecommendationSettingsPage> createState() =>
@@ -212,6 +216,12 @@ class _MusicRecommendationSettingsPageState
           : '',
       bilibiliCredentialProvider: () =>
           _platformLogin.credentialFor(BilibiliMusicFeedSource.sourceInfo.id),
+      youtubeIdentityStore: widget.youtubeIdentityStore,
+      youtubeCredential: _source == YoutubeMusicFeedSource.sourceInfo.id
+          ? _platformLogin.credentialFor(YoutubeMusicFeedSource.sourceInfo.id)
+          : '',
+      youtubeCredentialProvider: () =>
+          _platformLogin.credentialFor(YoutubeMusicFeedSource.sourceInfo.id),
     );
     try {
       final page = await source.fetchRecommendations(
@@ -242,7 +252,7 @@ class _MusicRecommendationSettingsPageState
       return;
     }
     setState(() => _message = null);
-    final ok = await showPlatformQrLoginDialog(
+    final ok = await showPlatformLoginDialog(
       context,
       provider: provider,
       controller: _platformLogin,
@@ -330,6 +340,8 @@ class _MusicRecommendationSettingsPageState
                           ? '无需登录即可播放免费歌曲与试听片段；登录后可播放账号权益内完整歌曲并同步收藏与歌单。'
                           : _source == BilibiliMusicFeedSource.sourceInfo.id
                           ? '无需登录即可播放公开视频音频；登录后可同步收藏夹并播放账号权益内内容。'
+                          : _source == YoutubeMusicFeedSource.sourceInfo.id
+                          ? '无需登录即可播放公开视频音频；登录后可同步喜欢视频与歌单。'
                           : '从你配置的授权推荐服务加载歌曲与播放地址；请填写服务地址和访问 Token。',
                       style: t.type.caption,
                     ),
@@ -368,7 +380,8 @@ class _MusicRecommendationSettingsPageState
                     if (_source == SodaMusicFeedSource.sourceInfo.id ||
                         _source == QqMusicFeedSource.sourceInfo.id ||
                         _source == NeteaseMusicFeedSource.sourceInfo.id ||
-                        _source == BilibiliMusicFeedSource.sourceInfo.id) ...[
+                        _source == BilibiliMusicFeedSource.sourceInfo.id ||
+                        _source == YoutubeMusicFeedSource.sourceInfo.id) ...[
                       SizedBox(height: t.metrics.md),
                       const PixelDivider(spacing: false),
                       SizedBox(height: t.metrics.md),
@@ -397,7 +410,11 @@ class _MusicRecommendationSettingsPageState
                           if (!_platformLogin.isLoggedIn(_source))
                             PixelButton(
                               key: ValueKey('music-feed-$_source-login'),
-                              label: '扫码登录',
+                              label:
+                                  _platformLogin.provider(_source)
+                                      is PlatformManualOnlyLoginProvider
+                                  ? '粘贴 Cookie 登录'
+                                  : '扫码登录',
                               primary: true,
                               onTap: _platformLogin.vaultSupported
                                   ? () => unawaited(_loginAccount(_source))

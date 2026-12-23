@@ -8,7 +8,7 @@ import '../../../capabilities/music_feed/music_feed_playlists.dart';
 import '../../../capabilities/music_feed/music_feed_types.dart';
 import 'music_recommendation_controller.dart';
 
-/// 推荐歌单页的在线平台：三个已接入音源的公开匿名推荐歌单。
+/// 推荐歌单页的在线平台：已接入音源的公开匿名推荐歌单。
 class MusicPlaylistsPlatform {
   const MusicPlaylistsPlatform({required this.id, required this.name});
 
@@ -21,6 +21,7 @@ const List<MusicPlaylistsPlatform> musicPlaylistsPlatforms = [
   MusicPlaylistsPlatform(id: 'qq', name: 'QQ 音乐'),
   MusicPlaylistsPlatform(id: 'netease', name: '网易云音乐'),
   MusicPlaylistsPlatform(id: 'bilibili', name: 'B 站'),
+  MusicPlaylistsPlatform(id: 'youtube', name: 'YouTube'),
 ];
 
 enum MusicPlaylistsStatus { idle, loading, ready, error }

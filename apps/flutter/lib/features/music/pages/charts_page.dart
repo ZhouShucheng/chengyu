@@ -83,6 +83,7 @@ class _ChartsPageState extends State<ChartsPage> {
     'soda' => t.icons.flame,
     'qq' => t.icons.music,
     'bilibili' => t.icons.public,
+    'youtube' => t.icons.public,
     _ => t.icons.playlist,
   };
 
