@@ -797,6 +797,39 @@ class MusicRecommendationController extends ChangeNotifier {
     cursor: cursor,
   );
 
+  /// 榜单能力使用的独立音源实例：目录与详情共用一条连接，和推荐流 /
+  /// 推荐歌单 / 账号库播放解析互不影响。
+  final Map<String, MusicFeedSource> _chartSources = {};
+
+  /// 平台公开榜单目录（匿名，不读账号数据）。
+  Future<MusicFeedChartPage> fetchCharts(String sourceId) =>
+      _chartSourceFor(sourceId).fetchCharts();
+
+  /// 平台公开榜单歌曲。
+  Future<MusicFeedChartTrackPage> fetchChartTracks(
+    String sourceId,
+    String chartId, {
+    int offset = 0,
+    int limit = 100,
+  }) =>
+      _chartSourceFor(sourceId)
+          .fetchChartTracks(chartId, offset: offset, limit: limit);
+
+  MusicFeedChartSource _chartSourceFor(String sourceId) {
+    final existing = _chartSources[sourceId];
+    if (existing is MusicFeedChartSource) {
+      return existing as MusicFeedChartSource;
+    }
+    final descriptor = MusicFeedRegistry.descriptor(sourceId);
+    final created = _createSource(descriptor, settings.settings);
+    _chartSources[sourceId] = created;
+    if (created is MusicFeedChartSource) {
+      return created as MusicFeedChartSource;
+    }
+    unawaited(created.close());
+    throw const MusicFeedException('UNSUPPORTED', '该音源不支持榜单');
+  }
+
   MusicFeedPlaylistSource _playlistSourceFor(String sourceId) {
     final existing = _playlistSources[sourceId];
     if (existing is MusicFeedPlaylistSource) {
@@ -834,6 +867,8 @@ class MusicRecommendationController extends ChangeNotifier {
     _lyricsSources.clear();
     final playlistSources = _playlistSources.values.toList();
     _playlistSources.clear();
+    final chartSources = _chartSources.values.toList();
+    _chartSources.clear();
     _clearLyrics();
     if (source != null) unawaited(source.close());
     if (librarySource != null) unawaited(librarySource.close());
@@ -842,6 +877,13 @@ class MusicRecommendationController extends ChangeNotifier {
           !identical(playlistSource, librarySource) &&
           !lyricsSources.any((item) => identical(item, playlistSource))) {
         unawaited(playlistSource.close());
+      }
+    }
+    for (final chartSource in chartSources) {
+      if (!identical(chartSource, source) &&
+          !identical(chartSource, librarySource) &&
+          !playlistSources.any((item) => identical(item, chartSource))) {
+        unawaited(chartSource.close());
       }
     }
     for (final lyricsSource in lyricsSources) {

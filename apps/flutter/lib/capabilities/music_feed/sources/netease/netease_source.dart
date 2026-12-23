@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../../music_feed_http.dart';
+import '../../music_feed_charts.dart';
 import '../../music_feed_playlists.dart';
 import '../../music_feed_source.dart';
 import '../../music_feed_types.dart';
@@ -19,7 +20,11 @@ import 'netease_protocol.dart';
 /// 播放地址走公开匿名接口：免费歌曲完整播放，会员歌曲返回公开 30 秒试听片段
 /// 并标记「试听」。不携带账号登录态，不调用 VIP 整曲接口，不做签名或解密。
 class NeteaseMusicFeedSource
-    implements MusicFeedSource, MusicFeedLyricsSource, MusicFeedPlaylistSource {
+    implements
+        MusicFeedSource,
+        MusicFeedLyricsSource,
+        MusicFeedPlaylistSource,
+        MusicFeedChartSource {
   NeteaseMusicFeedSource({
     MusicFeedTransport? transport,
     DateTime Function()? now,
@@ -325,6 +330,81 @@ class NeteaseMusicFeedSource
       }
     }
     return parsed;
+  }
+
+  @override
+  Future<MusicFeedChartPage> fetchCharts() async {
+    final data = await _getClient().getJson('/api/toplist');
+    final rows = neteaseList(data['list']) ?? const [];
+    final items = <MusicFeedChart>[];
+    final seen = <String>{};
+    for (final raw in rows) {
+      final row = neteaseMap(raw);
+      if (row == null) continue;
+      final id = neteaseIdString(row['id']);
+      final title = neteaseString(row['name']) ?? neteaseString(row['title']);
+      if (id == null || title == null || title.isEmpty || !seen.add(id)) {
+        continue;
+      }
+      items.add(
+        MusicFeedChart(
+          id: id,
+          title: title,
+          coverUrl:
+              neteaseCoverUrl(row['coverImgUrl']) ??
+              neteaseCoverUrl(row['coverImageUrl']),
+          coverHeaders: sourceInfo.coverHeaders,
+          trackCount: neteaseInt(row['trackCount']),
+          playCount: neteaseInt(row['playCount']),
+          updateFrequency: neteaseString(row['updateFrequency']),
+          description: neteaseString(row['description']),
+        ),
+      );
+    }
+    if (items.isEmpty) {
+      throw const MusicFeedException('UPSTREAM', '网易云音乐暂时没有榜单，请稍后重试');
+    }
+    final byId = {for (final item in items) item.id: item};
+    final coreIds = <String>{};
+    final ordered = <MusicFeedChart>[];
+    for (final id in neteaseChartIds) {
+      final key = '$id';
+      final chart = byId[key];
+      if (chart != null && coreIds.add(key)) ordered.add(chart);
+    }
+    for (final item in items) {
+      if (!coreIds.contains(item.id)) ordered.add(item);
+    }
+    return MusicFeedChartPage(items: ordered);
+  }
+
+  @override
+  Future<MusicFeedChartTrackPage> fetchChartTracks(
+    String chartId, {
+    int offset = 0,
+    int limit = 100,
+  }) async {
+    final id = chartId.trim();
+    if (id.isEmpty) {
+      throw const MusicFeedException('BAD_RESPONSE', '网易云音乐榜单标识不能为空');
+    }
+    final page = await fetchPlaylistTracks(id, offset: offset, limit: limit);
+    final meta = page.playlist;
+    return MusicFeedChartTrackPage(
+      items: page.items,
+      hasMore: page.hasMore,
+      nextOffset: page.nextOffset,
+      chart: meta == null
+          ? null
+          : MusicFeedChart(
+              id: id,
+              title: meta.title,
+              coverUrl: meta.coverUrl,
+              coverHeaders: meta.coverHeaders,
+              trackCount: meta.trackCount,
+              description: meta.description,
+            ),
+    );
   }
 
   @override

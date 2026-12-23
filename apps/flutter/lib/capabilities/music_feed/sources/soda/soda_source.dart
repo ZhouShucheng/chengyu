@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../../music_feed_http.dart';
 import '../../music_feed_playlists.dart';
 import '../../music_feed_source.dart';
+import '../../music_feed_charts.dart';
 import '../../music_feed_types.dart';
 import '../../shared/music_feed_pool.dart';
 import '../../shared/music_feed_validation.dart';
@@ -15,7 +16,11 @@ import 'soda_models.dart';
 /// 附加账号标识），失败时回退发现页匿名电台 / 推荐歌单 / 热歌榜；播放地址
 /// 仍走公开匿名歌曲详情 / 播放信息接口，不使用 VIP 整曲接口或音频解密。
 class SodaMusicFeedSource
-    implements MusicFeedSource, MusicFeedLyricsSource, MusicFeedPlaylistSource {
+    implements
+        MusicFeedSource,
+        MusicFeedLyricsSource,
+        MusicFeedPlaylistSource,
+        MusicFeedChartSource {
   SodaMusicFeedSource({
     MusicFeedTransport? transport,
     DateTime Function()? now,
@@ -612,6 +617,52 @@ class SodaMusicFeedSource
               trackCount: info.trackCount,
               description: info.description,
             ),
+    );
+  }
+
+  @override
+  Future<MusicFeedChartPage> fetchCharts() async => MusicFeedChartPage(
+    items: [
+      for (final chart in sodaOfficialCharts)
+        MusicFeedChart(
+          id: chart.id,
+          title: chart.title,
+          coverUrl: chart.coverUrl,
+          coverHeaders: _playlistHeaders,
+          description: chart.description,
+        ),
+    ],
+  );
+
+  @override
+  Future<MusicFeedChartTrackPage> fetchChartTracks(
+    String chartId, {
+    int offset = 0,
+    int limit = 100,
+  }) async {
+    final id = chartId.trim();
+    if (id.isEmpty) {
+      throw const MusicFeedException('BAD_RESPONSE', '榜单标识不能为空');
+    }
+    final identity = await _identityStore.load();
+    final json = await _getJson(
+      sodaChartUrl(
+        id,
+        now: _now(),
+        deviceId: identity.deviceId,
+        installId: identity.installId,
+        fp: identity.fp,
+      ),
+      sodaPcHeaders(),
+    );
+    final all = parseSodaChartTracks(json);
+    final size = limit.clamp(1, 200);
+    final start = offset.clamp(0, all.length);
+    final end = (start + size).clamp(0, all.length);
+    return MusicFeedChartTrackPage(
+      items: [for (final track in all.sublist(start, end)) track.toFeedItem()],
+      hasMore: end < all.length,
+      nextOffset: end,
     );
   }
 

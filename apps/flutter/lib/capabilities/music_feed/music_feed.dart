@@ -1,3 +1,4 @@
+export 'music_feed_charts.dart';
 export 'music_feed_http.dart';
 export 'music_feed_playlists.dart';
 export 'music_feed_registry.dart';

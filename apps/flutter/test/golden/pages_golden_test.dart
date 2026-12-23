@@ -46,7 +46,10 @@ import 'package:chengyu_app/features/music/session/music_library_store.dart';
 import 'package:chengyu_app/features/music/pages/music_recommendation_settings_page.dart';
 import 'package:chengyu_app/features/music/pages/recommended_playlist_page.dart';
 import 'package:chengyu_app/features/music/pages/recommended_playlists_page.dart';
+import 'package:chengyu_app/features/music/pages/chart_detail_page.dart';
+import 'package:chengyu_app/features/music/pages/charts_page.dart';
 import 'package:chengyu_app/features/music/session/music_playlists_controller.dart';
+import 'package:chengyu_app/features/music/session/music_charts_controller.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/netease/netease_login_provider.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/qq/qq_login_provider.dart';
 import 'package:chengyu_app/capabilities/platform_login/providers/soda/soda_login_provider.dart';
@@ -948,6 +951,99 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/recommended_playlist.png'),
+    );
+  });
+
+  testWidgets('榜单页', (tester) async {
+    final session = MusicPlaybackSession(
+      engine: FakeMusicPlaybackEngine(),
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final controller = MusicRecommendedChartsController(
+      tabStore: MemoryMusicChartsTabStore('soda'),
+      chartsFetcher: (sourceId) async => MusicFeedChartPage(
+        items: [
+          for (var i = 1; i <= 9; i += 1)
+            MusicFeedChart(
+              id: 'ch-$i',
+              title: i == 1 ? '热歌榜' : '汽水榜 $i',
+              updateFrequency: i == 1 ? '每周四更新' : null,
+              trackCount: i == 1 ? 50 : null,
+            ),
+        ],
+      ),
+      tracksFetcher: (sourceId, chartId, {offset = 0, limit = 100}) async =>
+          const MusicFeedChartTrackPage(items: []),
+    );
+    addTearDown(controller.dispose);
+    await renderPage(
+      tester,
+      ChartsPage(session: session, controller: controller),
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/charts.png'),
+    );
+  });
+
+  testWidgets('榜单详情页', (tester) async {
+    final session = MusicPlaybackSession(
+      engine: FakeMusicPlaybackEngine(),
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final controller = MusicRecommendedChartsController(
+      tabStore: MemoryMusicChartsTabStore('soda'),
+      chartsFetcher: (sourceId) async => const MusicFeedChartPage(items: []),
+      tracksFetcher: (sourceId, chartId, {offset = 0, limit = 100}) async =>
+          const MusicFeedChartTrackPage(
+            items: [
+              MusicFeedItem(
+                id: 't1',
+                title: '晚风',
+                artist: '示例歌手甲',
+                source: '汽水音乐',
+              ),
+              MusicFeedItem(
+                id: 't2',
+                title: '雨停之前',
+                artist: '示例歌手乙',
+                source: '汽水音乐',
+              ),
+              MusicFeedItem(
+                id: 't3',
+                title: '旧唱片',
+                artist: '示例歌手丙',
+                source: '汽水音乐',
+              ),
+            ],
+            nextOffset: 3,
+            chart: MusicFeedChart(
+              id: 'ch-1',
+              title: '热歌榜',
+              trackCount: 3,
+              description: '汽水音乐内每周热度最高的50首歌，每周四更新',
+            ),
+          ),
+    );
+    addTearDown(controller.dispose);
+    await renderPage(
+      tester,
+      ChartDetailPage(
+        session: session,
+        controller: controller,
+        sourceId: 'soda',
+        chart: const MusicFeedChart(id: 'ch-1', title: '热歌榜', trackCount: 3),
+      ),
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/chart_detail.png'),
     );
   });
 

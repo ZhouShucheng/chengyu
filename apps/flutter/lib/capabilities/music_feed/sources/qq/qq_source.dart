@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import '../../music_feed_charts.dart';
 import '../../music_feed_http.dart';
 import '../../music_feed_playlists.dart';
 import '../../music_feed_source.dart';
@@ -20,7 +22,11 @@ import 'qq_protocol.dart';
 /// 失败同样回退公开试听；只请求普通音频 / 公开试听流，不调用 VIP 整曲或
 /// 加密格式接口。
 class QqMusicFeedSource
-    implements MusicFeedSource, MusicFeedLyricsSource, MusicFeedPlaylistSource {
+    implements
+        MusicFeedSource,
+        MusicFeedLyricsSource,
+        MusicFeedPlaylistSource,
+        MusicFeedChartSource {
   QqMusicFeedSource({
     MusicFeedTransport? transport,
     DateTime Function()? now,
@@ -593,6 +599,128 @@ class QqMusicFeedSource
   }
 
   static const _playlistCoverHeaders = qqCoverHeaders;
+
+  @override
+  Future<MusicFeedChartPage> fetchCharts() async {
+    final response = await _transport.send(
+      MusicFeedHttpRequest(
+        method: 'GET',
+        url: qqChartDirectoryUrl(),
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': qqMusicUserAgent,
+          'Referer': qqMusicReferer,
+        },
+        timeout: timeout,
+      ),
+    );
+    if (response.status < 200 || response.status >= 300) {
+      throw const MusicFeedException('UPSTREAM', 'QQ 音乐暂时不可用，请稍后重试');
+    }
+    Object? decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } catch (_) {
+      throw const MusicFeedException('BAD_RESPONSE', 'QQ 音乐榜单目录数据格式不正确');
+    }
+    final root = qqMap(decoded);
+    if (root == null) {
+      throw const MusicFeedException('BAD_RESPONSE', 'QQ 音乐榜单目录数据格式不正确');
+    }
+    final code = qqInt(root['code']);
+    if (code != null && code != 0) {
+      throw const MusicFeedException('UPSTREAM', 'QQ 音乐暂时不可用，请稍后重试');
+    }
+    final rows = qqList(qqMap(root['data'])?['topList']) ?? const [];
+    final items = <MusicFeedChart>[];
+    final seen = <String>{};
+    for (final raw in rows) {
+      final row = qqMap(raw);
+      if (row == null) continue;
+      final numericId = qqInt(row['id']);
+      if (numericId != null && qqNonSongChartIds.contains(numericId)) continue;
+      final id = qqIdString(row['id']);
+      final title = qqString(row['topTitle']) ?? qqString(row['title']);
+      if (id == null || title == null || title.isEmpty || !seen.add(id)) {
+        continue;
+      }
+      items.add(
+        MusicFeedChart(
+          id: id,
+          title: title,
+          coverUrl: _qqCoverUrl(row['picUrl']),
+          coverHeaders: _playlistCoverHeaders,
+          playCount: qqInt(row['listenCount']),
+        ),
+      );
+    }
+    if (items.isEmpty) {
+      throw const MusicFeedException('UPSTREAM', 'QQ 音乐暂时没有榜单，请稍后重试');
+    }
+    final core = <MusicFeedChart>[];
+    final rest = <MusicFeedChart>[];
+    final byNumericId = <int, MusicFeedChart>{};
+    for (final item in items) {
+      final numericId = int.tryParse(item.id);
+      if (numericId != null) byNumericId[numericId] = item;
+    }
+    final coreIds = <String>{};
+    for (final id in qqCoreChartIds) {
+      final chart = byNumericId[id];
+      if (chart != null && coreIds.add(chart.id)) core.add(chart);
+    }
+    for (final item in items) {
+      if (!coreIds.contains(item.id)) rest.add(item);
+    }
+    return MusicFeedChartPage(items: [...core, ...rest]);
+  }
+
+  @override
+  Future<MusicFeedChartTrackPage> fetchChartTracks(
+    String chartId, {
+    int offset = 0,
+    int limit = 100,
+  }) async {
+    final id = chartId.trim();
+    final topId = int.tryParse(id);
+    if (id.isEmpty || topId == null) {
+      throw const MusicFeedException('BAD_RESPONSE', 'QQ 音乐榜单标识不能为空');
+    }
+    final size = limit.clamp(1, 100);
+    final data = await _getClient().postMusicu(
+      module: 'musicToplist.ToplistInfoServer',
+      method: 'GetDetail',
+      param: {'topId': topId, 'offset': offset, 'num': size, 'period': ''},
+    );
+    final info = qqMap(data['data']);
+    final rows =
+        qqList(data['songInfoList']) ??
+        qqList(info?['songInfoList']) ??
+        const [];
+    final tracks = parseQqTracks(rows);
+    final total = qqInt(info?['totalNum']);
+    final hasMore =
+        tracks.isNotEmpty &&
+        (total != null
+            ? offset + tracks.length < total
+            : tracks.length >= size);
+    final title = qqString(info?['title']);
+    final meta = title == null
+        ? null
+        : MusicFeedChart(
+            id: id,
+            title: title,
+            coverHeaders: _playlistCoverHeaders,
+            trackCount: total,
+            description: qqString(info?['intro']),
+          );
+    return MusicFeedChartTrackPage(
+      items: [for (final track in tracks) track.toFeedItem()],
+      hasMore: hasMore,
+      nextOffset: offset + tracks.length,
+      chart: meta,
+    );
+  }
 
   @override
   Future<MusicFeedPlaylistPage> fetchPlaylists({

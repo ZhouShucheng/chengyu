@@ -13,6 +13,25 @@ const String qqMusicUserAgent =
 /// 热歌榜；作为公开推荐池的兜底。
 const int qqHotChartId = 26;
 
+/// 榜单目录排序：热歌 / 流行指数 / 新歌 / 飙升四个巅峰榜核心置顶。
+const List<int> qqCoreChartIds = [26, 4, 27, 62];
+
+/// 榜单目录中非歌曲榜单（巅峰榜·MV、有声榜），没有可播放歌曲，直接从目录过滤。
+const Set<int> qqNonSongChartIds = {201, 75};
+
+/// QQ 音乐公开榜单目录（旧版 fcg，返回全部榜单与 Top3 / 封面 / 听歌量）。
+String qqChartDirectoryUrl() =>
+    Uri.https('c.y.qq.com', '/v8/fcg-bin/fcg_myqq_toplist.fcg', const {
+      'g_tk': '5381',
+      'uin': '0',
+      'format': 'json',
+      'inCharset': 'utf-8',
+      'outCharset': 'utf-8',
+      'notice': '0',
+      'platform': 'h5',
+      'needNewCode': '1',
+    }).toString();
+
 /// 推荐新歌类型：1 内地 / 2 欧美 / 3 日本 / 4 韩国 / 5 最新 / 6 港台。
 const List<int> qqNewSongTypes = [5, 1, 2, 6, 4, 3];
 

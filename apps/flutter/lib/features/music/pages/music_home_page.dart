@@ -31,6 +31,7 @@ import '../widgets/netease_account_tab.dart';
 import '../widgets/qq_account_tab.dart';
 import '../widgets/soda_account_tab.dart';
 import 'online_cache_page.dart';
+import 'charts_page.dart';
 import 'recent_music_page.dart';
 import 'recommended_playlists_page.dart';
 
@@ -126,6 +127,23 @@ class _MusicHomePageState extends State<MusicHomePage> {
       pixelRoute<void>(
         context,
         (_) => OnlineCachePage(session: widget.session, cache: cache),
+      ),
+    );
+  }
+
+  void _openCharts() {
+    final recommendations = MusicRecommendationScope.maybeOf(context);
+    if (recommendations == null) {
+      _placeholder();
+      return;
+    }
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => ChartsPage(
+          session: widget.session,
+          recommendations: recommendations,
+        ),
       ),
     );
   }
@@ -355,7 +373,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
                     key: const ValueKey('music-tile-charts'),
                     icon: t.icons.trophy,
                     label: '榜单',
-                    onTap: _placeholder,
+                    onTap: _openCharts,
                   ),
                 ),
                 SizedBox(width: t.metrics.md),
