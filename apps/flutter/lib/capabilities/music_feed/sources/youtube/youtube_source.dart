@@ -85,11 +85,46 @@ class YoutubeMusicFeedSource
     }
     try {
       final identity = await _identityStore.load();
-      _visitorDataCache = identity.visitorData.trim();
+      final stored = identity.visitorData.trim();
+      if (stored.isNotEmpty) {
+        _visitorDataCache = stored;
+        _client.visitorData = stored;
+        return stored;
+      }
     } catch (_) {
-      _visitorDataCache = '';
+      // 匿名身份读取失败时继续从首页获取访客标识
     }
-    return _visitorDataCache!.isEmpty ? null : _visitorDataCache;
+    try {
+      await _client.refreshConfig();
+      final fetched = _client.visitorData?.trim() ?? '';
+      if (fetched.isNotEmpty) {
+        _visitorDataCache = fetched;
+        unawaited(_saveVisitorData(fetched));
+        return fetched;
+      }
+    } catch (_) {
+      // 首页配置获取失败时仍尝试公开接口
+    }
+    _visitorDataCache = '';
+    return null;
+  }
+
+  Future<void> _saveVisitorData(String visitor) async {
+    try {
+      await _identityStore.saveVisitorData(visitor);
+    } catch (_) {
+      // 写失败不影响当前会话
+    }
+  }
+
+  void _rememberVisitorData(Map<String, dynamic> root) {
+    final visitor = youtubeString(
+      youtubeMap(root['responseContext'])?['visitorData'],
+    );
+    if (visitor == null || visitor == _visitorDataCache) return;
+    _visitorDataCache = visitor;
+    _client.visitorData = visitor;
+    unawaited(_saveVisitorData(visitor));
   }
 
   Future<Map<String, dynamic>> _postPublic(
@@ -97,19 +132,21 @@ class YoutubeMusicFeedSource
     Map<String, dynamic> body, {
     String? cookie,
     bool auth = false,
-    bool vr = false,
+    YoutubeClientProfile profile = youtubeWebProfile,
   }) async {
-    final visitor = await _visitorData();
-    Future<Map<String, dynamic>> call() => _client.postJson(
+    var visitor = await _visitorData();
+    Future<Map<String, dynamic>> call(String? visitorData) => _client.postJson(
       path,
       body,
       cookie: cookie,
       auth: auth,
-      vr: vr,
-      visitorData: visitor,
+      profile: profile,
+      visitorData: visitorData,
     );
     try {
-      return await call();
+      final root = await call(visitor);
+      _rememberVisitorData(root);
+      return root;
     } on MusicFeedException catch (failure) {
       if (failure.code != 'CONFIG_EXPIRED') rethrow;
       try {
@@ -117,7 +154,15 @@ class YoutubeMusicFeedSource
       } catch (_) {
         throw failure;
       }
-      return call();
+      final refreshed = _client.visitorData?.trim() ?? '';
+      if (refreshed.isNotEmpty) {
+        visitor = refreshed;
+        _visitorDataCache = refreshed;
+        unawaited(_saveVisitorData(refreshed));
+      }
+      final root = await call(visitor);
+      _rememberVisitorData(root);
+      return root;
     }
   }
 
@@ -352,37 +397,57 @@ class YoutubeMusicFeedSource
       throw const MusicFeedException('BAD_RESPONSE', '视频标识不能为空');
     }
     final credential = _credential;
-    MusicFeedException? authError;
-    if (credential != null) {
+    final attempts =
+        <({YoutubeClientProfile profile, String cookie, bool auth})>[
+          if (credential != null)
+            (
+              profile: youtubeWebProfile,
+              cookie: credential.cookieHeader,
+              auth: true,
+            ),
+          (profile: youtubeVisionOsProfile, cookie: '', auth: false),
+          (profile: youtubeIosProducerProfile, cookie: '', auth: false),
+          (profile: youtubeAndroidVrProfile, cookie: '', auth: false),
+        ];
+    final errors = <MusicFeedException>[];
+    for (final attempt in attempts) {
       try {
         final playback = await _requestPlayback(
           videoId,
-          cookie: credential.cookieHeader,
-          auth: true,
+          profile: attempt.profile,
+          cookie: attempt.cookie,
+          auth: attempt.auth,
         );
         if (playback != null) return playback;
       } on MusicFeedException catch (failure) {
-        authError = failure;
+        if (_isTerminalPlaybackError(failure)) rethrow;
+        errors.add(failure);
       }
     }
-    try {
-      final playback = await _requestPlayback(videoId);
-      if (playback != null) return playback;
-    } on MusicFeedException catch (failure) {
-      if (credential != null &&
-          failure.code == 'AUTH_REQUIRED' &&
-          authError != null) {
-        throw authError;
+    for (final failure in errors) {
+      if (failure.code == 'AUTH_REQUIRED') {
+        if (credential != null) {
+          throw const MusicFeedException(
+            'AUTH_REQUIRED',
+            'YouTube 要求验证当前网络，请切换网络后重试',
+          );
+        }
+        throw failure;
       }
-      rethrow;
     }
-    final error = authError;
-    if (error != null) throw error;
+    if (errors.isNotEmpty) throw errors.last;
     throw const MusicFeedException('UNSUPPORTED', '该视频暂不支持播放');
+  }
+
+  bool _isTerminalPlaybackError(MusicFeedException failure) {
+    if (failure.code != 'UNSUPPORTED') return false;
+    const markers = ['直播', '会员', '年龄', '地区', '私享', '版权', '首播'];
+    return markers.any(failure.message.contains);
   }
 
   Future<MusicFeedPlayback?> _requestPlayback(
     String videoId, {
+    required YoutubeClientProfile profile,
     String cookie = '',
     bool auth = false,
   }) async {
@@ -391,14 +456,15 @@ class YoutubeMusicFeedSource
       {'videoId': videoId},
       cookie: cookie,
       auth: auth,
-      vr: true,
+      profile: profile,
     );
-    return _extractPlayback(root, videoId);
+    return _extractPlayback(root, videoId, profile);
   }
 
   MusicFeedPlayback? _extractPlayback(
     Map<String, dynamic> root,
     String videoId,
+    YoutubeClientProfile profile,
   ) {
     final status = youtubeMap(root['playabilityStatus']);
     final state = youtubeString(status?['status']) ?? '';
@@ -452,9 +518,9 @@ class YoutubeMusicFeedSource
       streamUrl: chosen,
       expiresAt: _expiryFromUrl(chosen) ?? _now().add(const Duration(hours: 2)),
       headers: {
-        'User-Agent': youtubeVrUserAgent,
+        'User-Agent': profile.userAgent,
         'Referer': youtubeReferer,
-        'Origin': youtubeOrigin,
+        'Accept': '*/*',
       },
       preview: false,
     );

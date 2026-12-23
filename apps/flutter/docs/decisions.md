@@ -1727,3 +1727,16 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 新增固定样本源 / 登录 / 账号库 / widget 测试并更新三张受影响 golden；无新增依赖与主题 token。
 
 **后果**：YouTube 与现有在线平台共用推荐流、推荐歌单、榜单、普通播放器、最近播放与在线缓存；推荐列表 / 播放依赖非官方 InnerTube 接口，平台改版或机器人校验时可能失效，需要在 `sources/youtube/` 内更新固定样本与解析；匿名播放遇到机器人登录验证时提示粘贴 Cookie；账号写接口需用真实账号在真机回归。Web 端按现有规则隐藏音乐模块与登录。
+
+## ADR-0119 修复 YouTube 播放客户端链、visitorData 与账号歌单入口
+
+**背景**：YouTube 上线后真机反馈匿名 / 登录均无法播放，登录后账号歌单不同步。排查发现：播放只使用 `ANDROID_VR 1.60.19` 且从未保存或携带 `visitorData`，容易被 YouTube 机器人校验拦截；登录后仍用同一个不认网页 Cookie 的客户端，所以登录态不改善播放；账号歌单请求使用错误的 `FEplaylists`（返回 401），实际 `/feed/playlists` 使用 `FEplaylist_aggregation`。
+
+**决定**：
+
+- `YoutubeClient` 支持可切换的客户端配置（`YoutubeClientProfile`）：网页、`VISIONOS`、`IOS_PRODUCER`、`ANDROID_VR`；首页刷新解析 `VISITOR_DATA`，任意接口响应里的 `responseContext.visitorData` 同步写回 `youtube-anonymous.json`，所有请求携带 `visitorData` 与 `X-Goog-Visitor-Id`。
+- 播放改为多客户端回退链：登录时先试 `WEB`（Cookie + `SAPISIDHASH`，只接受直链音频），再试 `VISIONOS`、`IOS_PRODUCER`、`ANDROID_VR`；匿名直接 `VISIONOS` → `IOS_PRODUCER` → `ANDROID_VR`。直播 / 会员 / 年龄 / 地区 / 版权 / 首播错误立即终止，机器人校验或无直链则继续尝试下一个客户端；播放头使用获胜客户端的 UA + Referer。已实测 `VISIONOS` / `IOS_PRODUCER` 返回直链音频，`googlevideo` Range 请求返回 `206 audio/mp4`。
+- 账号歌单改用 `browse` `FEplaylist_aggregation`，保留 continuation 分页；播放列表解析兼容 `lockupViewModel`、`playlistRenderer`、`gridPlaylistRenderer`，并在缺少顶层 `playlistId` 时从 `browseEndpoint` 兜底提取。
+- 新增固定样本测试覆盖客户端回退、网页直链格式失败继续回退、登录态全部失败提示、visitorData 首页获取 / 响应更新 / 持久化与 `FEplaylist_aggregation` 请求。
+
+**后果**：播放不再依赖单一 `ANDROID_VR` 客户端，匿名可用性提升；登录 Cookie 仍只用于账号接口与 `WEB` 播放尝试，不绕过 PO Token / 会员 / 年龄 / 地区限制。账号歌单接口需在真机用真实 Cookie 回归；若 YouTube 调整客户端配置或风控策略，需要更新 `sources/youtube/` 的客户端配置与固定样本。

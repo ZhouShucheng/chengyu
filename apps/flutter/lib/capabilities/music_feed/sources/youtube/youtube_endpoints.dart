@@ -9,14 +9,81 @@ const String youtubeUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
     'AppleWebKit/537.36 (KHTML, like Gecko) '
     'Chrome/131.0.0.0 Safari/537.36';
-const String youtubeVrUserAgent =
-    'com.google.android.apps.youtube.vr.oculus/1.60.19 '
-    '(Linux; U; Android 12; en_US; Quest 3 Build/SQ3A.220605.009.A1) gzip';
+
+/// 可切换的 YouTube 客户端配置：网页接口、播放提取与账号接口共用。
+class YoutubeClientProfile {
+  const YoutubeClientProfile({
+    required this.clientName,
+    required this.clientVersion,
+    required this.clientNumber,
+    required this.userAgent,
+    this.extra = const {},
+  });
+
+  final String clientName;
+  final String clientVersion;
+  final String clientNumber;
+  final String userAgent;
+  final Map<String, dynamic> extra;
+}
+
+const YoutubeClientProfile youtubeWebProfile = YoutubeClientProfile(
+  clientName: 'WEB',
+  clientVersion: youtubeWebClientVersion,
+  clientNumber: '1',
+  userAgent: youtubeUserAgent,
+);
+
+/// 当前可返回直链音频且不依赖 PO Token 的客户端（优先用于播放提取）。
+const YoutubeClientProfile youtubeVisionOsProfile = YoutubeClientProfile(
+  clientName: 'VISIONOS',
+  clientVersion: '1.02',
+  clientNumber: '101',
+  userAgent:
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) '
+      'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+  extra: {
+    'deviceMake': 'Apple',
+    'deviceModel': 'RealityDevice17,1',
+    'osName': 'visionOS',
+    'osVersion': '26.5.23O471',
+  },
+);
+
+const YoutubeClientProfile youtubeIosProducerProfile = YoutubeClientProfile(
+  clientName: 'IOS_PRODUCER',
+  clientVersion: '0.147.945',
+  clientNumber: '92',
+  userAgent:
+      'com.google.ios.youtubeproducer/0.147.945 '
+      '(iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
+  extra: {
+    'deviceMake': 'Apple',
+    'deviceModel': 'iPhone16,2',
+    'osName': 'iPhone',
+    'osVersion': '18.3.2.22D82',
+  },
+);
+
+const YoutubeClientProfile youtubeAndroidVrProfile = YoutubeClientProfile(
+  clientName: 'ANDROID_VR',
+  clientVersion: '1.60.19',
+  clientNumber: '28',
+  userAgent:
+      'com.google.android.apps.youtube.vr.oculus/1.60.19 '
+      '(Linux; U; Android 12; en_US; Quest 3 Build/SQ3A.220605.009.A1) gzip',
+  extra: {
+    'deviceMake': 'Oculus',
+    'deviceModel': 'Quest 3',
+    'androidSdkVersion': 32,
+    'osName': 'Android',
+    'osVersion': '12',
+  },
+);
 
 /// 公开网页客户端使用的 InnerTube 参数；接口返回 400 时会从首页重新读取。
 const String youtubePublicApiKey = 'AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8';
 const String youtubeWebClientVersion = '2.20261222.00.00';
-const String youtubeVrClientVersion = '1.60.19';
 
 /// 搜索结果里“播放列表”筛选项对应的 params。
 const String youtubePlaylistSearchParams = 'EgIQAw%3D%3D';
@@ -34,29 +101,36 @@ const Map<String, String> youtubeCoverHeaders = {
   'User-Agent': youtubeUserAgent,
 };
 
-Map<String, String> youtubeWebHeaders({
+Map<String, String> youtubeClientHeaders(
+  YoutubeClientProfile profile, {
   String? visitorData,
   bool withOrigin = false,
+  String? clientVersion,
 }) => {
   'Accept': 'application/json',
-  'User-Agent': youtubeUserAgent,
+  'User-Agent': profile.userAgent,
   'Referer': youtubeReferer,
-  'X-YouTube-Client-Name': '1',
-  'X-YouTube-Client-Version': youtubeWebClientVersion,
+  'X-YouTube-Client-Name': profile.clientNumber,
+  'X-YouTube-Client-Version': clientVersion ?? profile.clientVersion,
+  'X-Goog-Api-Format-Version': '2',
   if (withOrigin) 'Origin': youtubeOrigin,
   if (visitorData != null && visitorData.trim().isNotEmpty)
     'X-Goog-Visitor-Id': visitorData.trim(),
 };
 
-Map<String, String> youtubeVrHeaders({String? visitorData}) => {
-  'Accept': 'application/json',
-  'User-Agent': youtubeVrUserAgent,
-  'X-YouTube-Client-Name': '28',
-  'X-YouTube-Client-Version': youtubeVrClientVersion,
-  'X-Goog-Api-Format-Version': '2',
-  if (visitorData != null && visitorData.trim().isNotEmpty)
-    'X-Goog-Visitor-Id': visitorData.trim(),
-};
+Map<String, String> youtubeWebHeaders({
+  String? visitorData,
+  bool withOrigin = false,
+  String? clientVersion,
+}) => youtubeClientHeaders(
+  youtubeWebProfile,
+  visitorData: visitorData,
+  withOrigin: withOrigin,
+  clientVersion: clientVersion,
+);
+
+Map<String, String> youtubeVrHeaders({String? visitorData}) =>
+    youtubeClientHeaders(youtubeAndroidVrProfile, visitorData: visitorData);
 
 String youtubeApiUrl(String path, {String apiKey = youtubePublicApiKey}) =>
     Uri.https(youtubeApiHost, '/youtubei/v1/$path', {

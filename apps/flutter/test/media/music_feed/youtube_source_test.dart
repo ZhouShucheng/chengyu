@@ -226,15 +226,12 @@ void main() {
       playback.streamUrl,
       'https://rr1---sn.googlevideo.com/videoplayback?id=aac128&expire=1798000000',
     );
-    expect(playback.headers['User-Agent'], contains('youtube.vr.oculus'));
+    expect(playback.headers['User-Agent'], contains('Safari'));
     expect(playback.headers['Referer'], 'https://www.youtube.com/');
     expect(playback.expiresAt?.millisecondsSinceEpoch, 1798000000 * 1000);
     expect(playback.preview, isFalse);
     final playerBody = _body(transport.requests.single);
-    expect(
-      (playerBody['context'] as Map)['client']['clientName'],
-      'ANDROID_VR',
-    );
+    expect((playerBody['context'] as Map)['client']['clientName'], 'VISIONOS');
     await source.close();
 
     final fallbackTransport = FakeMusicFeedTransport((request) {
@@ -422,6 +419,178 @@ void main() {
     expect(page.chart?.coverUrl, 'https://i.ytimg.com/vi/c1/hqdefault.jpg');
     expect(transport.requests, hasLength(2));
     expect(_body(transport.requests[1])['continuation'], 'chart-cursor');
+    await source.close();
+  });
+
+  test('YouTube 播放：首个客户端机器人校验或无直链时回退下一个客户端', () async {
+    final requests = <MusicFeedHttpRequest>[];
+    final transport = FakeMusicFeedTransport((request) {
+      requests.add(request);
+      if (_path(request) != 'player') {
+        return const MusicFeedHttpResponse(status: 404, body: '{}');
+      }
+      final client = (_body(request)['context'] as Map)['client']['clientName'];
+      if (client == 'VISIONOS') {
+        return fakeFeedJson({
+          'playabilityStatus': {
+            'status': 'LOGIN_REQUIRED',
+            'reason': '请登录，以便我们确认你不是聊天机器人',
+          },
+          'videoDetails': {'videoId': 'v1'},
+        });
+      }
+      if (client == 'IOS_PRODUCER') {
+        return fakeFeedJson({
+          'playabilityStatus': {'status': 'OK'},
+          'streamingData': {
+            'adaptiveFormats': [
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'url': 'https://rr1---sn.googlevideo.com/videoplayback?id=ios&expire=1798000000',
+              },
+            ],
+          },
+        });
+      }
+      return _fixtureResponse('player_audio.json');
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      now: () => DateTime(2026, 12, 23, 12),
+    );
+    final playback = await source.resolvePlayback('v1');
+    expect(playback.streamUrl, contains('id=ios'));
+    expect(playback.headers['User-Agent'], contains('youtubeproducer'));
+    expect(requests, hasLength(2));
+    expect(
+      (_body(requests[0])['context'] as Map)['client']['clientName'],
+      'VISIONOS',
+    );
+    expect(
+      (_body(requests[1])['context'] as Map)['client']['clientName'],
+      'IOS_PRODUCER',
+    );
+    await source.close();
+  });
+
+  test('YouTube 播放：网页直链无音频格式时继续回退客户端，登录态全部失败提示网络验证', () async {
+    final requests = <MusicFeedHttpRequest>[];
+    final transport = FakeMusicFeedTransport((request) {
+      requests.add(request);
+      if (_path(request) != 'player') {
+        return const MusicFeedHttpResponse(status: 404, body: '{}');
+      }
+      final body = _body(request);
+      final client = (body['context'] as Map)['client']['clientName'];
+      if (client == 'WEB') {
+        return fakeFeedJson({
+          'playabilityStatus': {'status': 'OK'},
+          'streamingData': {
+            'adaptiveFormats': [
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'signatureCipher': 's=abc&url=https%3A%2F%2Fexample.com',
+              },
+            ],
+          },
+        });
+      }
+      return fakeFeedJson({
+        'playabilityStatus': {
+          'status': 'LOGIN_REQUIRED',
+          'reason': '请登录，以便我们确认你不是聊天机器人',
+        },
+      });
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      credentialProvider: () => _credential().toJsonString(),
+    );
+    await expectLater(
+      source.resolvePlayback('v1'),
+      throwsA(
+        isA<MusicFeedException>().having(
+          (error) => error.message,
+          'message',
+          'YouTube 要求验证当前网络，请切换网络后重试',
+        ),
+      ),
+    );
+    expect(requests, hasLength(4));
+    expect(requests.first.headers['Authorization'], startsWith('SAPISIDHASH '));
+    expect(requests[1].headers['Cookie'], isNull);
+    await source.close();
+  });
+
+  test('YouTube 匿名身份：从首页获取并持久化 visitorData，响应 visitorData 同步更新', () async {
+    final identity = MemoryYoutubeIdentityStore(
+      const YoutubeAnonymousIdentity(),
+    );
+    final transport = FakeMusicFeedTransport((request) {
+      if (request.method == 'GET' && request.url == 'https://www.youtube.com') {
+        return MusicFeedHttpResponse(
+          status: 200,
+          body: '<html>"INNERTUBE_API_KEY":"key-1","INNERTUBE_CLIENT_VERSION":"2.20261222.00.00","VISITOR_DATA":"home-visitor"</html>',
+        );
+      }
+      if (_path(request) == 'search') {
+        final body = _body(request);
+        final client = (body['context'] as Map)['client'];
+        if (body['query'] == youtubeChartDefinitions[0].query) {
+          expect(client['visitorData'], 'home-visitor');
+          expect(request.headers['X-Goog-Visitor-Id'], 'home-visitor');
+          final ranking = jsonDecode(
+            _fixture('search_ranking.json'),
+          ) as Map<String, dynamic>;
+          ranking['responseContext'] = {'visitorData': 'fresh-visitor'};
+          return MusicFeedHttpResponse(status: 200, body: jsonEncode(ranking));
+        }
+        if (body['query'] == youtubeRecommendationQueries[0]) {
+          expect(client['visitorData'], 'fresh-visitor');
+          expect(request.headers['X-Goog-Visitor-Id'], 'fresh-visitor');
+          final latest = jsonDecode(
+            _fixture('search_latest.json'),
+          ) as Map<String, dynamic>;
+          latest['responseContext'] = {'visitorData': 'fresh-visitor'};
+          return MusicFeedHttpResponse(status: 200, body: jsonEncode(latest));
+        }
+      }
+      if (_path(request) == 'next') {
+        final body = _body(request);
+        expect(
+          (body['context'] as Map)['client']['visitorData'],
+          'fresh-visitor',
+        );
+        expect(request.headers['X-Goog-Visitor-Id'], 'fresh-visitor');
+        return _fixtureResponse('search_related.json');
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: identity,
+      now: () => DateTime(2026, 12, 23, 12),
+    );
+    final page = await source.fetchRecommendations(
+      const MusicFeedQuery(limit: 9),
+    );
+    expect(page.items.map((item) => item.id), [
+      'v1',
+      'v2',
+      'v3',
+      'v4',
+      'v6',
+      'v5',
+    ]);
+    await Future<void>.delayed(Duration.zero);
+    expect(identity.identity.visitorData, 'fresh-visitor');
+    expect(transport.requests.first.method, 'GET');
     await source.close();
   });
 }

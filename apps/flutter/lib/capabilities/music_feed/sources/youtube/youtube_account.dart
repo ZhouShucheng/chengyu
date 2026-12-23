@@ -63,7 +63,9 @@ class YoutubeAccountApi {
       }
     }
 
-    var root = await _post('browse', const {'browseId': 'FEplaylists'});
+    var root = await _post('browse', const {
+      'browseId': 'FEplaylist_aggregation',
+    });
     addAll(root);
     var cursor = parseYoutubeContinuation(root);
     var pages = 1;

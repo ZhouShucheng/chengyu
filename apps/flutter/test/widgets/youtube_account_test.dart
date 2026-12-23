@@ -49,7 +49,7 @@ FakeMusicFeedTransport _accountTransport() => FakeMusicFeedTransport((request) {
   final path = Uri.parse(request.url).path;
   if (path == '/youtubei/v1/browse') {
     final body = _body(request);
-    if (body['browseId'] == 'FEplaylists') {
+    if (body['browseId'] == 'FEplaylist_aggregation') {
       return _fixtureResponse('account_playlists.json');
     }
     if (body['browseId'] == 'VLLL') {

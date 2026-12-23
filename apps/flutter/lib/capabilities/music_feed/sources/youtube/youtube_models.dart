@@ -599,7 +599,7 @@ YoutubePlaylist? parseYoutubePlaylistLockup(Object? raw) {
 YoutubePlaylist? parseYoutubePlaylistRenderer(Object? raw) {
   final map = youtubeMap(raw);
   if (map == null) return null;
-  final id = youtubeString(map['playlistId']);
+  final id = youtubeString(map['playlistId']) ?? _findPlaylistId(map);
   final title = youtubeText(map['title']);
   if (id == null || title == null) return null;
   final owner =
@@ -622,7 +622,7 @@ YoutubePlaylist? parseYoutubePlaylistRenderer(Object? raw) {
 YoutubePlaylist? parseYoutubeGridPlaylistRenderer(Object? raw) {
   final map = youtubeMap(raw);
   if (map == null) return null;
-  final id = youtubeString(map['playlistId']);
+  final id = youtubeString(map['playlistId']) ?? _findPlaylistId(map);
   final title = youtubeText(map['title']);
   if (id == null || title == null) return null;
   final owner = youtubeText(map['shortBylineText']);

@@ -58,7 +58,7 @@ MusicFeedHttpResponse _accountHandler(MusicFeedHttpRequest request) {
   final path = Uri.parse(request.url).path;
   if (path == '/youtubei/v1/browse') {
     final body = _body(request);
-    if (body['browseId'] == 'FEplaylists') {
+    if (body['browseId'] == 'FEplaylist_aggregation') {
       return _fixtureResponse('account_playlists.json');
     }
     if (body['browseId'] == 'VLLL') {
@@ -96,6 +96,9 @@ void main() {
       if (Uri.parse(request.url).path == '/youtubei/v1/browse') {
         expect(request.headers['Cookie'], contains('SAPISID=sapi-value'));
         expect(request.headers['Authorization'], startsWith('SAPISIDHASH '));
+        if (_body(request)['browseId'] == 'FEplaylist_aggregation') {
+          expect(request.headers['Cookie'], contains('SAPISID=sapi-value'));
+        }
       }
       return _accountHandler(request);
     });
