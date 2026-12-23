@@ -11,6 +11,7 @@ import '../../music_feed_types.dart';
 import '../../shared/music_feed_pool.dart';
 import 'youtube_account.dart';
 import 'youtube_credential.dart';
+import 'youtube_diagnostics.dart';
 import 'youtube_endpoints.dart';
 import 'youtube_hls.dart';
 import 'youtube_identity.dart';
@@ -567,30 +568,12 @@ class YoutubeMusicFeedSource
       ...stages.where(stageFailed),
     ];
     for (final stage in orderedStages) {
-      _PlaybackAttempt? attempt;
-      if (stage == 'web_creator') {
-        attempt = await _buildCreatorAttempt(credential!, anonymousVisitor);
-      } else if (stage == 'web_embedded') {
-        attempt = await _buildEmbedAttempt(
-          videoId,
-          credential!,
-          anonymousVisitor,
-        );
-      } else if (stage == 'web_safari') {
-        attempt = await _buildSafariAttempt(credential!, anonymousVisitor);
-      } else if (stage == 'tv') {
-        attempt = await _buildTvAttempt(credential!);
-      } else {
-        final profile = switch (stage) {
-          'visionos' => youtubeVisionOsProfile,
-          'ios_producer' => youtubeIosProducerProfile,
-          _ => youtubeAndroidVrProfile,
-        };
-        attempt = _PlaybackAttempt(
-          profile: profile,
-          visitorData: anonymousVisitor ?? '',
-        );
-      }
+      final attempt = await _attemptForStage(
+        stage,
+        videoId,
+        credential,
+        anonymousVisitor,
+      );
       if (attempt == null) continue;
       var markStageFailed = false;
       try {
@@ -879,6 +862,38 @@ class YoutubeMusicFeedSource
     );
   }
 
+  /// 按线路 id 组装一次播放请求的身份；登录线路缺少凭据时返回 null。
+  Future<_PlaybackAttempt?> _attemptForStage(
+    String stage,
+    String videoId,
+    YoutubeCredential? credential,
+    String? anonymousVisitor,
+  ) async {
+    switch (stage) {
+      case 'web_creator':
+        if (credential == null) return null;
+        return _buildCreatorAttempt(credential, anonymousVisitor);
+      case 'web_embedded':
+        if (credential == null) return null;
+        return _buildEmbedAttempt(videoId, credential, anonymousVisitor);
+      case 'web_safari':
+        if (credential == null) return null;
+        return _buildSafariAttempt(credential, anonymousVisitor);
+      case 'tv':
+        if (credential == null) return null;
+        return _buildTvAttempt(credential);
+    }
+    final profile = switch (stage) {
+      'visionos' => youtubeVisionOsProfile,
+      'ios_producer' => youtubeIosProducerProfile,
+      _ => youtubeAndroidVrProfile,
+    };
+    return _PlaybackAttempt(
+      profile: profile,
+      visitorData: anonymousVisitor ?? '',
+    );
+  }
+
   bool _isBotCheckError(MusicFeedException failure) {
     if (failure.code != 'AUTH_REQUIRED') return false;
     final message = failure.message;
@@ -909,13 +924,22 @@ class YoutubeMusicFeedSource
     String videoId,
     _PlaybackAttempt attempt,
   ) async {
+    final root = await _requestPlayerRoot(videoId, attempt);
+    return _extractPlaybackCandidates(root, attempt.profile);
+  }
+
+  /// 原样返回 `player` 响应，供播放与诊断共用；可播放状态由调用方判断。
+  Future<Map<String, dynamic>> _requestPlayerRoot(
+    String videoId,
+    _PlaybackAttempt attempt,
+  ) {
     final playbackContext = <String, dynamic>{
       'html5Preference': 'HTML5_PREF_WANTS',
       if (attempt.encryptedHostFlags.trim().isNotEmpty)
         'encryptedHostFlags': attempt.encryptedHostFlags.trim(),
       if (attempt.sts != null) 'signatureTimestamp': attempt.sts,
     };
-    final root = await _postPublic(
+    return _postPublic(
       'player',
       {
         'videoId': videoId,
@@ -935,7 +959,6 @@ class YoutubeMusicFeedSource
       clientVersionOverride: attempt.clientVersionOverride,
       apiKeyOverride: attempt.apiKeyOverride,
     );
-    return _extractPlaybackCandidates(root, attempt.profile);
   }
 
   _YoutubePlaybackExtraction _extractPlaybackCandidates(
@@ -1207,6 +1230,264 @@ class YoutubeMusicFeedSource
       );
     } catch (_) {
       return const _YoutubeHlsResult.failure(unavailable: true);
+    }
+  }
+
+  /// 播放诊断：用当前登录状态把每条线路真实跑一遍，输出可分享的纯文本。
+  ///
+  /// 只记录状态码、格式数量、探测字节数与媒体域名，不含 Cookie 与完整地址。
+  /// 每条线路拿到可用媒体后立即停止，避免诊断本身耗时过长。
+  Future<String> diagnosePlayback() async {
+    final credential = _credential;
+    final anonymousVisitor = await _visitorData();
+    final stages = <String>[
+      if (credential != null) ...[
+        'web_creator',
+        'web_embedded',
+        'web_safari',
+        'tv',
+      ],
+      'visionos',
+      'ios_producer',
+      'android_vr',
+    ];
+    final results = <YoutubeDiagnosticStage>[];
+    for (final target in youtubeDiagnosticTargets) {
+      for (final stage in stages) {
+        final result = await _diagnoseStage(
+          target,
+          stage,
+          credential,
+          anonymousVisitor,
+        );
+        results.add(result);
+        if (result.playable) break;
+      }
+    }
+    return formatYoutubeDiagnostic(
+      now: _now(),
+      loggedIn: credential != null,
+      hasVisitor: (anonymousVisitor ?? '').trim().isNotEmpty,
+      stages: stages,
+      results: results,
+    );
+  }
+
+  Future<YoutubeDiagnosticStage> _diagnoseStage(
+    YoutubeDiagnosticTarget target,
+    String stage,
+    YoutubeCredential? credential,
+    String? anonymousVisitor,
+  ) async {
+    _PlaybackAttempt? attempt;
+    try {
+      attempt = await _attemptForStage(
+        stage,
+        target.videoId,
+        credential,
+        anonymousVisitor,
+      );
+    } catch (_) {
+      return YoutubeDiagnosticStage(
+        target: target,
+        stage: stage,
+        error: '会话获取失败',
+      );
+    }
+    if (attempt == null) {
+      return YoutubeDiagnosticStage(
+        target: target,
+        stage: stage,
+        skipped: true,
+      );
+    }
+    Map<String, dynamic> root;
+    try {
+      root = await _requestPlayerRoot(target.videoId, attempt);
+    } on MusicFeedException catch (failure) {
+      return YoutubeDiagnosticStage(
+        target: target,
+        stage: stage,
+        error: failure.code,
+      );
+    } catch (_) {
+      return YoutubeDiagnosticStage(
+        target: target,
+        stage: stage,
+        error: 'REQUEST_FAILED',
+      );
+    }
+    final status = youtubeMap(root['playabilityStatus']);
+    final streaming = youtubeMap(root['streamingData']);
+    final headers = _playbackHeaders(attempt.profile);
+    var directCount = 0;
+    var cipherCount = 0;
+    var drmCount = 0;
+    String? firstDirect;
+    String? hlsUrl;
+    final probes = <YoutubeDiagnosticProbe>[];
+    if (streaming != null) {
+      hlsUrl = youtubeNormalizeMediaUrl(
+        youtubeString(streaming['hlsManifestUrl']),
+      );
+      for (final key in const ['adaptiveFormats', 'formats']) {
+        for (final raw in youtubeList(streaming[key]) ?? const <Object>[]) {
+          final map = youtubeMap(raw);
+          if (map == null) continue;
+          final mime = youtubeString(map['mimeType']) ?? '';
+          if (_hasDrmMarker(map['drm']) || _hasDrmMarker(map['licenseInfos'])) {
+            drmCount += 1;
+            continue;
+          }
+          final url = youtubeNormalizeMediaUrl(youtubeString(map['url']));
+          if (url == null) {
+            if ((youtubeString(map['signatureCipher']) ?? '').isNotEmpty) {
+              cipherCount += 1;
+            }
+            continue;
+          }
+          if (!mime.startsWith('audio/') || _isHlsManifestUrl(url)) continue;
+          directCount += 1;
+          firstDirect ??= url;
+        }
+      }
+    }
+    if (firstDirect != null) {
+      probes.add(await _probeDetail('直链', firstDirect, headers));
+    }
+    if (hlsUrl != null) {
+      probes.addAll(await _diagnoseHlsProbes(hlsUrl, headers));
+    }
+    return YoutubeDiagnosticStage(
+      target: target,
+      stage: stage,
+      playability: youtubeString(status?['status']) ?? '',
+      reason: (youtubeString(status?['reason']) ?? '').trim(),
+      directCount: directCount,
+      cipherCount: cipherCount,
+      drmCount: drmCount,
+      hasHls: hlsUrl != null,
+      probes: probes,
+    );
+  }
+
+  Future<YoutubeDiagnosticProbe> _probeDetail(
+    String label,
+    String url,
+    Map<String, String> headers, {
+    String range = 'bytes=0-1023',
+  }) async {
+    try {
+      final response = await _transport.send(
+        MusicFeedHttpRequest(
+          method: 'GET',
+          url: url,
+          headers: {...headers, 'Range': range},
+          timeout: timeout,
+          maxBodyBytes: 64 * 1024,
+        ),
+      );
+      return YoutubeDiagnosticProbe(
+        label: label,
+        url: url,
+        status: response.status,
+        bytes: response.bodyBytes?.length ?? response.body.length,
+        contentType: (response.headers['content-type'] ?? '').trim(),
+      );
+    } on MusicFeedException catch (failure) {
+      return YoutubeDiagnosticProbe(
+        label: label,
+        url: url,
+        error: failure.code,
+      );
+    } catch (_) {
+      return YoutubeDiagnosticProbe(
+        label: label,
+        url: url,
+        error: 'REQUEST_FAILED',
+      );
+    }
+  }
+
+  /// 逐级记录 HLS：主清单、音频子清单、初始化片段与首个音频分片。
+  Future<List<YoutubeDiagnosticProbe>> _diagnoseHlsProbes(
+    String manifestUrl,
+    Map<String, String> headers,
+  ) async {
+    final probes = <YoutubeDiagnosticProbe>[];
+    final master = await _fetchManifest(manifestUrl, headers, 'HLS 主清单');
+    probes.add(master.probe);
+    final masterBody = master.body;
+    if (!master.probe.ok || masterBody == null) return probes;
+    final audioUrl = parseYoutubeHlsAudioUrl(masterBody, manifestUrl);
+    if (audioUrl == null) return probes;
+    final audio = await _fetchManifest(audioUrl, headers, 'HLS 音频子清单');
+    probes.add(audio.probe);
+    final mediaBody = audio.body;
+    if (!audio.probe.ok || mediaBody == null) return probes;
+    final targets = parseYoutubeHlsProbeTargets(mediaBody, audioUrl);
+    if (targets.isEmpty) return probes;
+    probes.add(
+      await _probeDetail(
+        'HLS 初始化片段',
+        targets.first.url,
+        headers,
+        range: targets.first.range,
+      ),
+    );
+    if (targets.length > 1) {
+      probes.add(
+        await _probeDetail(
+          'HLS 首分片',
+          targets[1].url,
+          headers,
+          range: targets[1].range,
+        ),
+      );
+    }
+    return probes;
+  }
+
+  Future<_ManifestFetch> _fetchManifest(
+    String url,
+    Map<String, String> headers,
+    String label,
+  ) async {
+    try {
+      final response = await _transport.send(
+        MusicFeedHttpRequest(
+          method: 'GET',
+          url: url,
+          headers: headers,
+          timeout: timeout,
+        ),
+      );
+      return _ManifestFetch(
+        probe: YoutubeDiagnosticProbe(
+          label: label,
+          url: url,
+          status: response.status,
+          bytes: response.body.length,
+          contentType: (response.headers['content-type'] ?? '').trim(),
+        ),
+        body: response.body,
+      );
+    } on MusicFeedException catch (failure) {
+      return _ManifestFetch(
+        probe: YoutubeDiagnosticProbe(
+          label: label,
+          url: url,
+          error: failure.code,
+        ),
+      );
+    } catch (_) {
+      return _ManifestFetch(
+        probe: YoutubeDiagnosticProbe(
+          label: label,
+          url: url,
+          error: 'REQUEST_FAILED',
+        ),
+      );
     }
   }
 
@@ -1598,6 +1879,14 @@ class _YoutubePlaybackExtraction {
 }
 
 enum _YoutubeProbeOutcome { playable, denied, unavailable }
+
+/// 诊断用：一次清单请求的探测结果与响应体。
+class _ManifestFetch {
+  const _ManifestFetch({required this.probe, this.body});
+
+  final YoutubeDiagnosticProbe probe;
+  final String? body;
+}
 
 class _YoutubePlaybackProbe {
   bool hadCandidate = false;

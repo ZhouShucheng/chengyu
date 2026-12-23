@@ -21,6 +21,22 @@ class IoSystemNavigation implements SystemNavigation {
       // 原生不支持时忽略，不影响当前页面
     }
   }
+
+  @override
+  Future<bool> openExternalUrl(String url) async {
+    final target = url.trim();
+    if (!target.startsWith('http://') && !target.startsWith('https://')) {
+      return false;
+    }
+    try {
+      final opened = await _channel.invokeMethod<bool>('openUrl', {
+        'url': target,
+      });
+      return opened ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 }
 
 SystemNavigation createSystemNavigation() => const IoSystemNavigation();

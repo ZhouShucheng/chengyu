@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../capabilities/files/app_files.dart';
+import '../../capabilities/music_feed/music_feed.dart';
 import '../../capabilities/platform_login/platform_login.dart';
 import '../../ui/ui.dart';
 import '../settings/media_settings.dart';
@@ -16,10 +18,14 @@ class PlatformLoginPage extends StatefulWidget {
     super.key,
     required this.controller,
     required this.settings,
+    this.appFiles,
   });
 
   final PlatformLoginController controller;
   final MediaSettingsStore settings;
+
+  /// 播放诊断日志的落盘能力；默认为当前平台实现。
+  final AppFiles? appFiles;
 
   @override
   State<PlatformLoginPage> createState() => _PlatformLoginPageState();
@@ -35,6 +41,8 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
   String? _message;
   bool _messageIsError = false;
   String? _busyProvider;
+  bool _diagnosing = false;
+  AppFiles? _appFiles;
 
   void _show(String message, {bool error = false}) {
     if (!mounted) return;
@@ -107,6 +115,51 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
     await widget.controller.logout(provider.id);
     if (!mounted) return;
     _show('已退出 ${provider.name} 登录');
+  }
+
+  /// 播放诊断：逐条线路记录 YouTube 播放失败发生在哪一步，并把记录保存到
+  /// 下载目录，便于把结果发出来定位（不含 Cookie 与完整地址）。
+  Future<void> _runYoutubeDiagnostic() async {
+    if (_diagnosing) return;
+    setState(() {
+      _diagnosing = true;
+      _message = null;
+    });
+    final credential = widget.controller.credentialFor('youtube');
+    final created = MusicFeedRegistry.create(
+      'youtube',
+      youtubeIdentityStore: MemoryYoutubeIdentityStore(),
+      youtubeCredential: credential,
+      youtubeCredentialProvider: () =>
+          widget.controller.credentialFor('youtube'),
+    );
+    if (created is! YoutubeMusicFeedSource) {
+      unawaited(created.close());
+      if (mounted) setState(() => _diagnosing = false);
+      return;
+    }
+    final source = created;
+    try {
+      final text = await source.diagnosePlayback();
+      final files = _appFiles ??= widget.appFiles ?? createAppFiles();
+      final dir = await files.supportDir();
+      final path = '$dir/youtube-diagnostic.txt';
+      await files.writeText(path, text);
+      final saved = await files.saveToDownloads(path, 'youtube-diagnostic.txt');
+      if (!mounted) return;
+      _show(
+        saved == path ? '播放诊断完成，记录已保存在：$saved' : '播放诊断完成，记录已保存到下载目录：$saved',
+      );
+    } on MusicFeedException catch (failure) {
+      if (!mounted) return;
+      _show('播放诊断失败：${failure.message}', error: true);
+    } catch (_) {
+      if (!mounted) return;
+      _show('播放诊断失败，请稍后重试', error: true);
+    } finally {
+      unawaited(source.close());
+      if (mounted) setState(() => _diagnosing = false);
+    }
   }
 
   bool _providerVisible(PlatformLoginProvider provider) {
@@ -270,6 +323,19 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
           if (!widget.controller.vaultSupported) ...[
             SizedBox(height: t.metrics.sm),
             Text('当前平台不支持安全保存登录状态。', style: t.type.caption),
+          ],
+          if (provider.id == YoutubeMusicFeedSource.sourceInfo.id) ...[
+            SizedBox(height: t.metrics.md),
+            PixelButton(
+              key: const ValueKey('platform-login-diagnose-youtube'),
+              label: _diagnosing ? '诊断中…' : '播放诊断',
+              expanded: true,
+              onTap: _diagnosing
+                  ? null
+                  : () => unawaited(_runYoutubeDiagnostic()),
+            ),
+            SizedBox(height: t.metrics.xs),
+            Text('播放失败时生成一份排查记录，保存到下载目录后可发送定位。', style: t.type.caption),
           ],
         ],
       ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/ui.dart';
+import '../../../../capabilities/system/system_navigation.dart';
 import '../../session/music_cover_color.dart';
 import '../../session/music_format.dart';
 import '../../session/music_lyrics.dart';
@@ -1198,9 +1199,21 @@ class _SodaTrackPage extends StatelessWidget {
     await session.retry();
   }
 
+  /// 站内无法播放时交给系统浏览器打开 YouTube 页面。
+  Future<void> _openInBrowser(BuildContext context, String videoId) async {
+    final opened = await createSystemNavigation().openExternalUrl(
+      'https://www.youtube.com/watch?v=$videoId',
+    );
+    if (opened) return;
+    if (!context.mounted) return;
+    showPixelToast(context, '当前平台不支持打开链接');
+  }
+
   Widget _buildCover(BuildContext context) {
     final t = context.tokens;
     if (current && session.error != null) {
+      final remote = session.currentTrack?.remote;
+      final youtubeId = remote?.sourceId == 'youtube' ? remote!.id.trim() : '';
       return Container(
         alignment: Alignment.center,
         padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
@@ -1234,6 +1247,16 @@ class _SodaTrackPage extends StatelessWidget {
               palette: palette,
               onTap: () => unawaited(_retryFromError()),
             ),
+            if (youtubeId.isNotEmpty) ...[
+              SizedBox(height: t.metrics.sm),
+              MusicPlayerPillButton(
+                key: const ValueKey('soda-open-youtube'),
+                label: '在浏览器打开',
+                icon: t.icons.link,
+                palette: palette,
+                onTap: () => unawaited(_openInBrowser(context, youtubeId)),
+              ),
+            ],
           ],
         ),
       );

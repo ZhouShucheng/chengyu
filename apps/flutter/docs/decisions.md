@@ -1812,3 +1812,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 新增 / 扩展测试：`test/media/remote_audio_proxy_test.dart`（直链系统代理与 Range 头透传、上游 403 / 0 字节 / HTML 分类、HLS 两级清单改写与分片 Range 拉取、DRM 拒绝、连接失败 / 超时）、`test/media/music_feed/youtube_source_test.dart`（`WEB_CREATOR` 优先与请求头、SABR 空响应跳过、HLS 首分片 403 回退与失败阶段排后、内嵌限制继续回退）、`youtube_hls_test.dart`（初始化片段 / 首分片预检目标）、`playback_failure_test.dart`（TYPE_RENDERER 归类）。
 
 **后果**：预检通过的地址与播放器实际拉取使用同一套 Dart 网络 / 系统代理路径和请求头，HLS 分片 403 或 SABR 空响应不会被误判可播放，坏客户端阶段自动降权，播放失败可准确区分网络 / 超时 / HTTP / 格式 / 受保护原因并显示对应中文提示。仍然不引入 WebView、本地 JS 引擎、ffmpeg、签名器或新依赖；若当前网络出口对所有客户端都要求 `poToken` 或登录验证，仍会明确提示地址不可访问或需要登录，不会伪装成成功播放。
+
+## ADR-0125 YouTube 播放诊断与失败时转入浏览器的兜底
+
+**背景**：ADR-0124 已让失败原因可读，但真机仍停在「音频地址无法访问」。用同一台设备做对照实验后确认，问题不在客户端实现：`yt-dlp`（同类软件的核心）在同一网络下对同一首歌报 `Sign in to confirm you're not a bot`，而公开可用的视频能正常取流；本项目 Dart 探测结果与之一致。也就是说，YouTube 对「音乐类内容 + 该网络出口 + 匿名身份」单独设了登录 / 反机器人门槛，登录态拿到的 HLS 清单还能读，但真实音频分片被 403 拒绝（分片需要 `poToken`，而生成它必须执行 YouTube 的反机器人 JS）。继续盲改客户端线路只会反复让你装包重试。
+
+**决定**：
+
+- 新增 `lib/capabilities/music_feed/sources/youtube/youtube_diagnostics.dart`：定义诊断目标、线路记录与纯文本格式化。固定用一首官方音乐视频（`jBNw6ojz_Ps`）与一首公开可用视频（`dQw4w9WgXcQ`）作对照，便于区分「内容限制」与「网络 / 登录问题」。
+- `YoutubeMusicFeedSource.diagnosePlayback()` 用当前凭据把每条线路各跑一次（`WEB_CREATOR` → `WEB_EMBEDDED` → `WEB_SAFARI` → `TVHTML5` → `VISIONOS` → `IOS_PRODUCER` → `ANDROID_VR`），记录 `player` 是否 2xx、可播放状态与原因、音频直链 / 仅签名 / 受保护格式数量、HLS 主清单与音频子清单状态、初始化片段与首个音频分片的 HTTP 状态与字节数。某条线路拿到非空媒体字节即停止后续线路，避免诊断本身过慢。线路身份组装抽成 `_attemptForStage`，播放与诊断共用，避免两套逻辑漂移；`_requestPlayerRoot` 让诊断能读取未抛异常的原始响应。
+- 隐私：诊断只写线路名、状态码、字节数、格式数量与媒体**域名**，并只标记地址里是否存在 `pot` / `n`；不写 Cookie、`Authorization`、签名参数值或完整地址，日志可以直接分享。
+- 设置 →「平台登录管理」→ 音乐分类的 YouTube 卡片新增「播放诊断」，结果写入应用目录后交给下载目录（`saveToDownloads`），页面显示保存位置。
+- Android `AppChannel` 新增 `openUrl`（`ACTION_VIEW`，仅接受 http / https），`SystemNavigation` 增加 `openExternalUrl`；仿汽水播放页对 YouTube 曲目在播放失败卡片上提供「在浏览器打开」，不再只给一个反复失败的重试。
+
+**后果**：下次真机失败可以拿到「哪条线路、哪个分片、什么状态码」的确切记录：若登录态某条线路的直链探测是 206 且字节非空，只需调整线路优先级即可真正修好；若全部线路都是 403 且地址里没有 `pot`，则确认客户端无解，只能走服务端 `poToken` 解析桥或自建 yt-dlp 音源。仍然不引入 WebView、本地 JS 引擎、ffmpeg 或新依赖。

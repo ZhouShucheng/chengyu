@@ -248,6 +248,9 @@ class _FakeSystemNavigation implements SystemNavigation {
   Future<void> moveToBackground() async {
     moveCount += 1;
   }
+
+  @override
+  Future<bool> openExternalUrl(String url) async => true;
 }
 
 class _FakeFiles implements AppFiles {

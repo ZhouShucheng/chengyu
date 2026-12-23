@@ -1729,4 +1729,76 @@ segment.m4s
     expect(players, containsAllInOrder(['WEB_EMBEDDED_PLAYER', 'VISIONOS']));
     await source.close();
   });
+
+  test('YouTube 播放诊断：逐条线路记录状态与分片结果，未登录只跑匿名线路且不泄露 Cookie', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      if (_isMediaProbeRequest(request)) {
+        if (request.url.contains('id=control-audio')) {
+          return MusicFeedHttpResponse(
+            status: 206,
+            body: '',
+            headers: const {'content-type': 'audio/mp4'},
+            bodyBytes: Uint8List.fromList(const [1, 2, 3, 4]),
+          );
+        }
+        return const MusicFeedHttpResponse(status: 403, body: '');
+      }
+      if (_path(request) == 'player') {
+        final videoId = _body(request)['videoId'];
+        if (videoId == 'jBNw6ojz_Ps') {
+          return fakeFeedJson({
+            'playabilityStatus': {
+              'status': 'LOGIN_REQUIRED',
+              'reason': 'Sign in to confirm you’re not a bot',
+            },
+          });
+        }
+        return fakeFeedJson({
+          'playabilityStatus': {'status': 'OK'},
+          'streamingData': {
+            'adaptiveFormats': [
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'url':
+                    'https://rr1---sn-abc.googlevideo.com/videoplayback'
+                    '?id=control-audio&expire=1798031683',
+              },
+            ],
+          },
+        });
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      now: () => DateTime(2026, 12, 23, 15, 4, 5),
+    );
+
+    final text = await source.diagnosePlayback();
+
+    expect(text, contains('登录状态：未登录'));
+    expect(text, contains('【音乐视频（曾播放失败）｜jBNw6ojz_Ps】'));
+    expect(text, contains('可播放状态 LOGIN_REQUIRED'));
+    expect(text, contains('原因：Sign in to confirm you’re not a bot'));
+    expect(text, contains('音频直链 1'));
+    expect(text, contains('rr1---sn-abc.googlevideo.com'));
+    expect(text, contains('HTTP 206，4 字节'));
+    expect(text, contains('可用线路：对照视频（公开可用） → VISIONOS（匿名）'));
+    expect(text, isNot(contains('WEB_CREATOR')));
+    expect(text, isNot(contains('sapisid-value')));
+    expect(text, isNot(contains('expire=')));
+    final players = transport.requests
+        .where((request) => _path(request) == 'player')
+        .map(
+          (request) =>
+              (_body(request)['context'] as Map)['client']['clientName'],
+        )
+        .toList();
+    // 音乐视频被拒后跑完 3 条匿名线路，对照视频在第一条可用线路就停止。
+    expect(players, ['VISIONOS', 'IOS_PRODUCER', 'ANDROID_VR', 'VISIONOS']);
+    await source.close();
+  });
 }
