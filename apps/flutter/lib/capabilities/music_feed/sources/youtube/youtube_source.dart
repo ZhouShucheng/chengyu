@@ -37,6 +37,8 @@ class YoutubeMusicFeedSource
     YoutubeIdentityStore? identityStore,
     this.youtubeCredential = '',
     this.credentialProvider,
+    this.youtubeSignUrl = '',
+    this.youtubeSignToken = '',
     this.timeout = const Duration(seconds: 15),
   }) : _transport = transport ?? createMusicFeedTransport(),
        _ownsTransport = transport == null,
@@ -61,6 +63,10 @@ class YoutubeMusicFeedSource
   final YoutubeIdentityStore _identityStore;
   final String youtubeCredential;
   final String Function()? credentialProvider;
+
+  /// 签名服务：负责把带未解 `n` 的媒体地址换成可播放地址（纯计算，不上传 Cookie）。
+  final String youtubeSignUrl;
+  final String youtubeSignToken;
   final Duration timeout;
   final MusicFeedPool _pool;
   late YoutubeClient _client;
@@ -79,6 +85,8 @@ class YoutubeMusicFeedSource
   final Map<String, int> _signatureTimestamps = {};
   final Map<String, DateTime> _failedMediaUrls = {};
   final Map<String, DateTime> _failedPlaybackStages = {};
+  final Map<String, String> _solvedNsig = {};
+  DateTime? _signBlockedUntil;
   DateTime? _lastVisitorRefresh;
   DateTime? _playerBlockedUntil;
   String _playerBlockedKey = '';
@@ -583,7 +591,8 @@ class YoutubeMusicFeedSource
           markStageFailed = true;
         }
         final headers = _playbackHeaders(attempt.profile);
-        for (final candidate in extraction.candidates) {
+        final candidates = await _applyNsig(extraction.candidates, credential);
+        for (final candidate in candidates) {
           if (candidate.hls) {
             probe.hadCandidate = true;
             if (_isRecentlyFailed(candidate.url)) {
@@ -1094,6 +1103,106 @@ class YoutubeMusicFeedSource
         preview: false,
       );
 
+  /// 签名服务是否可用（地址 + Token 都有，且未被短时熔断）。
+  bool get _signEnabled {
+    if (youtubeSignUrl.trim().isEmpty || youtubeSignToken.trim().isEmpty) {
+      return false;
+    }
+    final blocked = _signBlockedUntil;
+    return blocked == null || !blocked.isAfter(_now());
+  }
+
+  void _blockSign() {
+    _signBlockedUntil = _now().add(const Duration(minutes: 2));
+  }
+
+  /// 把带未解 `n` 的直链统一交给签名服务换地址；失败的地址保持原样。
+  Future<List<_YoutubeMediaCandidate>> _applyNsig(
+    List<_YoutubeMediaCandidate> candidates,
+    YoutubeCredential? credential,
+  ) async {
+    if (!_signEnabled) return candidates;
+    final pending = <String>[];
+    for (final candidate in candidates) {
+      if (candidate.hls) continue;
+      final n = Uri.tryParse(candidate.url)?.queryParameters['n'] ?? '';
+      if (n.isEmpty) continue;
+      if (_solvedNsig.containsKey(candidate.url)) continue;
+      pending.add(candidate.url);
+    }
+    if (pending.length > 8) pending.removeRange(8, pending.length);
+    if (pending.isNotEmpty) {
+      final jsUrl = await _playerJsUrl(credential);
+      if (jsUrl.isEmpty) return candidates;
+      final fixed = await _requestNsig(jsUrl, pending);
+      _solvedNsig.addAll(fixed);
+    }
+    if (_solvedNsig.isEmpty) return candidates;
+    return [
+      for (final candidate in candidates)
+        _solvedNsig.containsKey(candidate.url)
+            ? _YoutubeMediaCandidate(
+                url: _solvedNsig[candidate.url]!,
+                bitrate: candidate.bitrate,
+                priority: candidate.priority,
+                hls: candidate.hls,
+              )
+            : candidate,
+    ];
+  }
+
+  Future<String> _playerJsUrl(YoutubeCredential? credential) async {
+    if (credential == null) return '';
+    try {
+      final session = await _webSessionFor(credential);
+      return session?.playerJsUrl.trim() ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Future<Map<String, String>> _requestNsig(
+    String jsUrl,
+    List<String> urls,
+  ) async {
+    final base = youtubeSignUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    try {
+      final response = await _transport.send(
+        MusicFeedHttpRequest(
+          method: 'POST',
+          url: '$base/api/youtube/nsig',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': 'Bearer ${youtubeSignToken.trim()}',
+          },
+          body: jsonEncode({'jsUrl': jsUrl, 'urls': urls}),
+          timeout: const Duration(seconds: 60),
+        ),
+      );
+      if (response.status < 200 || response.status >= 300) {
+        _blockSign();
+        return const {};
+      }
+      final list = youtubeList(youtubeMap(jsonDecode(response.body))?['urls']);
+      if (list == null || list.length != urls.length) {
+        _blockSign();
+        return const {};
+      }
+      final solved = <String, String>{};
+      for (var index = 0; index < urls.length; index += 1) {
+        final value = youtubeString(list[index]);
+        if (value != null && value.isNotEmpty && value != urls[index]) {
+          solved[urls[index]] = value;
+        }
+      }
+      return solved;
+    } catch (_) {
+      _blockSign();
+      return const {};
+    }
+  }
+
   Future<_YoutubeProbeOutcome> _probeMediaUrl(
     String url,
     Map<String, String> headers, {
@@ -1353,6 +1462,15 @@ class YoutubeMusicFeedSource
       }
     }
     if (firstDirect != null) {
+      final fixed = await _applyNsig([
+        _YoutubeMediaCandidate(
+          url: firstDirect,
+          bitrate: 0,
+          priority: 0,
+          hls: false,
+        ),
+      ], credential);
+      firstDirect = fixed.first.url;
       probes.add(await _probeDetail('直链', firstDirect, headers));
     }
     if (hlsUrl != null) {

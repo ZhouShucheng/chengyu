@@ -27,6 +27,8 @@ class MediaSettings {
     this.musicFeedEnabled = false,
     this.musicFeedUrl = '',
     this.musicFeedToken = '',
+    this.youtubeSignUrl = '',
+    this.youtubeSignToken = '',
     this.cookies = const {},
     this.downloadConcurrency = 2,
     this.downloadFolder = defaultDownloadFolder,
@@ -50,7 +52,15 @@ class MediaSettings {
   final bool musicFeedEnabled;
   final String musicFeedUrl;
   final String musicFeedToken;
+
+  /// YouTube 签名服务：补上客户端无法计算的 `n` 签名（纯计算，不上传 Cookie）。
+  final String youtubeSignUrl;
+  final String youtubeSignToken;
   final Map<String, String> cookies;
+
+  /// 签名服务可用：地址与 Token 都填好。
+  bool get hasYoutubeSign =>
+      youtubeSignUrl.trim().isNotEmpty && youtubeSignToken.trim().isNotEmpty;
 
   /// 同时执行的下载任务数（1–4）；默认 2。
   final int downloadConcurrency;
@@ -89,6 +99,8 @@ class MediaSettings {
     bool? musicFeedEnabled,
     String? musicFeedUrl,
     String? musicFeedToken,
+    String? youtubeSignUrl,
+    String? youtubeSignToken,
     Map<String, String>? cookies,
     int? downloadConcurrency,
     String? downloadFolder,
@@ -110,6 +122,8 @@ class MediaSettings {
       musicFeedEnabled: musicFeedEnabled ?? this.musicFeedEnabled,
       musicFeedUrl: musicFeedUrl ?? this.musicFeedUrl,
       musicFeedToken: musicFeedToken ?? this.musicFeedToken,
+      youtubeSignUrl: youtubeSignUrl ?? this.youtubeSignUrl,
+      youtubeSignToken: youtubeSignToken ?? this.youtubeSignToken,
       cookies: cookies ?? this.cookies,
       downloadConcurrency: downloadConcurrency ?? this.downloadConcurrency,
       downloadFolder: downloadFolder ?? this.downloadFolder,
@@ -130,6 +144,8 @@ class MediaSettings {
     'musicFeedSource': musicFeedSource,
     'musicFeedEnabled': musicFeedEnabled,
     if (musicFeedUrl.trim().isNotEmpty) 'musicFeedUrl': musicFeedUrl.trim(),
+    if (youtubeSignUrl.trim().isNotEmpty)
+      'youtubeSignUrl': youtubeSignUrl.trim(),
     'downloadConcurrency': downloadConcurrency,
     'downloadFolder': downloadFolder,
     'recentLimit': recentLimit,
@@ -164,6 +180,7 @@ class MediaSettings {
           : 'local',
       musicFeedEnabled: json['musicFeedEnabled'] == true,
       musicFeedUrl: '${json['musicFeedUrl'] ?? ''}',
+      youtubeSignUrl: '${json['youtubeSignUrl'] ?? ''}',
       downloadConcurrency: ((json['downloadConcurrency'] as num?)?.toInt() ?? 2)
           .clamp(1, 4),
       downloadFolder: savedFolder,
@@ -266,6 +283,7 @@ class MediaSettingsStore extends ChangeNotifier {
   bool _disposed = false;
   static const _thirdPartyKey = 'thirdparty';
   static const _musicFeedTokenKey = 'music_feed';
+  static const _youtubeSignTokenKey = 'youtube_sign';
 
   MediaSettings get settings => _settings;
 
@@ -281,6 +299,7 @@ class MediaSettingsStore extends ChangeNotifier {
       for (final entry in secrets.entries)
         if (entry.key != _thirdPartyKey &&
             entry.key != _musicFeedTokenKey &&
+            entry.key != _youtubeSignTokenKey &&
             !entry.key.startsWith(platformLoginVaultPrefix) &&
             entry.value.trim().isNotEmpty)
           entry.key: entry.value,
@@ -289,6 +308,7 @@ class MediaSettingsStore extends ChangeNotifier {
       cookies: cookies,
       thirdPartyKey: secrets[_thirdPartyKey] ?? '',
       musicFeedToken: secrets[_musicFeedTokenKey] ?? '',
+      youtubeSignToken: secrets[_youtubeSignTokenKey] ?? '',
     );
     _loaded = true;
     notifyListeners();
@@ -413,6 +433,33 @@ class MediaSettingsStore extends ChangeNotifier {
       musicFeedUrl: '',
       musicFeedToken: '',
     );
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  /// 保存 YouTube 签名服务地址与 Token；Token 只写保险库。
+  Future<void> setYoutubeSign({
+    required String url,
+    required String token,
+  }) async {
+    final trimmedUrl = url.trim();
+    final trimmedToken = token.trim();
+    if (trimmedToken.isNotEmpty) {
+      await vault.save(_youtubeSignTokenKey, trimmedToken);
+    }
+    _settings = _settings.copyWith(
+      youtubeSignUrl: trimmedUrl,
+      youtubeSignToken: trimmedToken.isEmpty
+          ? _settings.youtubeSignToken
+          : trimmedToken,
+    );
+    notifyListeners();
+    await sink.save(_settings);
+  }
+
+  Future<void> clearYoutubeSign() async {
+    await vault.remove(_youtubeSignTokenKey);
+    _settings = _settings.copyWith(youtubeSignUrl: '', youtubeSignToken: '');
     notifyListeners();
     await sink.save(_settings);
   }

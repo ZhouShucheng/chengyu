@@ -29,6 +29,8 @@ export type ErrorCode =
   | 'EXTRACTOR_UNAVAILABLE'
   | 'EXTRACTOR_FAILED'
   | 'YOUTUBE_GATED'
+  | 'NSIG_UNAVAILABLE'
+  | 'NSIG_FAILED'
   | 'INTERNAL'
 
 /** 前端可以据此显示一个「下一步做什么」的按钮。 */
@@ -189,6 +191,16 @@ const ERROR_META: Record<ErrorCode, ErrorMeta> = {
     action: 'open-cookie-settings',
     retryable: true,
     hint: 'YouTube 要求登录验证；在服务端配置 YouTube Cookie 后再试。'
+  },
+  NSIG_UNAVAILABLE: {
+    action: 'none',
+    retryable: false,
+    hint: '当前服务未安装签名求解器，需要重新部署。'
+  },
+  NSIG_FAILED: {
+    action: 'retry',
+    retryable: true,
+    hint: '稍后重试；YouTube 改版后求解器需要更新。'
   },
   INTERNAL: {
     action: 'retry',

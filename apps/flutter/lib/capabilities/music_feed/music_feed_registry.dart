@@ -59,6 +59,8 @@ class MusicFeedRegistry {
     YoutubeIdentityStore? youtubeIdentityStore,
     String youtubeCredential = '',
     String Function()? youtubeCredentialProvider,
+    String youtubeSignUrl = '',
+    String youtubeSignToken = '',
   }) {
     switch (id) {
       case 'custom':
@@ -100,6 +102,8 @@ class MusicFeedRegistry {
           identityStore: youtubeIdentityStore,
           youtubeCredential: youtubeCredential,
           credentialProvider: youtubeCredentialProvider,
+          youtubeSignUrl: youtubeSignUrl,
+          youtubeSignToken: youtubeSignToken,
         );
       default:
         throw UnsupportedError('推荐源 $id 不支持在线加载');

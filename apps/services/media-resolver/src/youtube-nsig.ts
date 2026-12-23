@@ -1,0 +1,281 @@
+import { createHash } from 'node:crypto'
+import { execFile } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { config } from './config.ts'
+import { AppError } from './errors.ts'
+import { log } from './logger.ts'
+
+/**
+ * YouTube `n` 签名求解：把客户端拿到的 `n` 挑战换成可播放的值。
+ *
+ * 这一步是纯本地计算（执行 YouTube 播放器 JS），不需要访问 YouTube 的播放接口，
+ * 因此可以在被 YouTube 标记的机房 IP 上使用；也不接收任何 Cookie。
+ * 求解器脚本来自 `yt-dlp-ejs`（部署镜像里由 `yt-dlp[default]` 提供）。
+ */
+
+const PLAYER_HOSTS = ['www.youtube.com', 'youtube.com', 'm.youtube.com']
+const MEDIA_HOST_SUFFIX = '.googlevideo.com'
+
+interface CachedSolver {
+  at: number
+  player: string
+  solved: Map<string, string>
+}
+
+const solverCache = new Map<string, CachedSolver>()
+const MAX_CACHE = 6
+const CACHE_TTL_MS = 30 * 60_000
+
+export interface NsigResult {
+  urls: string[]
+  solved: number
+  cached: number
+}
+
+function cacheKey(jsUrl: string): string {
+  return createHash('sha1').update(jsUrl).digest('hex')
+}
+
+function bundleFile(name: 'core.min.js' | 'lib.min.js'): string {
+  const path = join(config.ejsSolverDir, name)
+  if (!existsSync(path)) {
+    throw new AppError('NSIG_UNAVAILABLE', '签名求解器未安装，请查看部署说明', 503, {
+      action: 'none',
+      retryable: false
+    })
+  }
+  return path
+}
+
+export function nsigAvailable(): boolean {
+  try {
+    bundleFile('core.min.js')
+    bundleFile('lib.min.js')
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 只允许改写 YouTube 播放器生成的媒体地址，避免变成任意 URL 代理。 */
+export function isAllowedMediaUrl(raw: string): boolean {
+  const uri = safeUrl(raw)
+  if (!uri) return false
+  const host = uri.hostname.toLowerCase()
+  return host === 'googlevideo.com' || host.endsWith(MEDIA_HOST_SUFFIX)
+}
+
+export function isAllowedPlayerUrl(raw: string): boolean {
+  const uri = safeUrl(raw)
+  if (!uri) return false
+  if (!PLAYER_HOSTS.includes(uri.hostname.toLowerCase())) return false
+  return uri.pathname.startsWith('/s/player/') && uri.pathname.endsWith('.js')
+}
+
+function safeUrl(raw: string): URL | null {
+  try {
+    return new URL(raw)
+  } catch {
+    return null
+  }
+}
+
+function trimCache(): void {
+  while (solverCache.size > MAX_CACHE) {
+    const oldest = [...solverCache.entries()].sort((a, b) => a[1].at - b[1].at)[0]
+    if (!oldest) break
+    solverCache.delete(oldest[0])
+  }
+}
+
+async function loadPlayerJs(jsUrl: string, signal: AbortSignal): Promise<string> {
+  const key = cacheKey(jsUrl)
+  const cached = solverCache.get(key)
+  const now = Date.now()
+  if (cached && now - cached.at < CACHE_TTL_MS && cached.player) return cached.player
+  let response: Response
+  try {
+    response = await fetch(jsUrl, {
+      headers: { 'user-agent': config.userAgent, accept: '*/*' },
+      signal
+    })
+  } catch (error) {
+    throw new AppError('NSIG_FAILED', '服务端读取播放器脚本失败，请稍后重试', 502, {
+      hint: error instanceof Error ? error.name : undefined
+    })
+  }
+  if (!response.ok) {
+    throw new AppError('NSIG_FAILED', '服务端读取播放器脚本失败，请稍后重试', 502, {
+      hint: `HTTP ${response.status}`
+    })
+  }
+  const player = await response.text()
+  if (player.length < 100_000 || !player.includes('function')) {
+    throw new AppError('NSIG_FAILED', '播放器脚本内容异常，请稍后重试', 502)
+  }
+  solverCache.set(key, { at: now, player, solved: cached?.solved ?? new Map() })
+  trimCache()
+  return player
+}
+
+function buildProgram(player: string, challenges: string[]): string {
+  const lib = readFileSync(bundleFile('lib.min.js'), 'utf8')
+  const core = readFileSync(bundleFile('core.min.js'), 'utf8')
+  const data = {
+    type: 'player',
+    player,
+    requests: [{ type: 'n', challenges }],
+    output_preprocessed: true
+  }
+  // 与 yt-dlp EJS provider 相同的驱动：lib + require 垫片 + core + jsc.default
+  return `${lib}
+function require(name) {
+  const result = (lib?.lib ?? lib)[name];
+  if (!result) { throw \`Missing library: \${name}\`; }
+  return result;
+}
+if (typeof structuredClone !== 'function') {
+  function structuredClone(x) { return JSON.parse(JSON.stringify(x)); }
+}
+${core}
+console.log('YTNSIG=' + JSON.stringify(jsc.default(${JSON.stringify(data)})));
+`
+}
+
+async function runSolver(
+  jsUrl: string,
+  player: string,
+  challenges: string[],
+  signal: AbortSignal
+): Promise<Map<string, string>> {
+  const dir = mkdtempSync(join(tmpdir(), 'yt-nsig-'))
+  const programPath = join(dir, 'solve.js')
+  try {
+    writeFileSync(programPath, buildProgram(player, challenges))
+    const stdout = await new Promise<string>((resolve, reject) => {
+      execFile(
+        config.nsigNodePath,
+        [programPath],
+        {
+          timeout: config.nsigTimeoutMs,
+          maxBuffer: 64 * 1024 * 1024,
+          signal
+        },
+        (error, out, err) => {
+          if (error) {
+            reject(
+              new AppError('NSIG_FAILED', '签名求解失败，请稍后重试', 502, {
+                hint: String(err || error.message)
+                  .trim()
+                  .slice(-160)
+              })
+            )
+            return
+          }
+          resolve(out ?? '')
+        }
+      )
+    })
+    const line = stdout
+      .split('\n')
+      .map((item) => item.trim())
+      .filter((item) => item.startsWith('YTNSIG='))
+      .pop()
+    if (!line) {
+      throw new AppError('NSIG_FAILED', '签名求解没有返回结果，请稍后重试', 502)
+    }
+    const parsed = JSON.parse(line.slice('YTNSIG='.length)) as {
+      responses?: Array<{ data?: Record<string, string> }>
+    }
+    const solved = new Map<string, string>()
+    for (const response of parsed.responses ?? []) {
+      for (const [challenge, value] of Object.entries(response.data ?? {})) {
+        if (typeof value === 'string' && value) solved.set(challenge, value)
+      }
+    }
+    if (solved.size === 0) {
+      throw new AppError('NSIG_FAILED', '签名求解没有返回结果，请稍后重试', 502)
+    }
+    log.info(`YouTube 签名求解完成：${solved.size} 条（播放器 ${cacheKey(jsUrl).slice(0, 7)}）`)
+    return solved
+  } finally {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+    } catch {
+      // 临时目录清理失败不影响结果
+    }
+  }
+}
+
+/** 用已求得的解替换地址里的 `n`；缺解的条目原样保留。 */
+export function applySolvedNsig(
+  urls: string[],
+  solved: Map<string, string>
+): string[] {
+  return urls.map((raw) => {
+    const uri = safeUrl(raw)
+    const value = uri?.searchParams.get('n')
+    if (!uri || !value) return raw
+    const solvedValue = solved.get(value)
+    if (!solvedValue) return raw
+    uri.searchParams.set('n', solvedValue)
+    return uri.toString()
+  })
+}
+
+/**
+ * 把带未解 `n` 的媒体地址换成可播放地址。
+ *
+ * 只处理 `googlevideo` 地址里带 `n` 的条目；其余原样返回，客户端按需重试。
+ */
+export async function solveYoutubeNsig(
+  jsUrl: string,
+  urls: string[],
+  signal: AbortSignal
+): Promise<NsigResult> {
+  if (!isAllowedPlayerUrl(jsUrl)) {
+    throw new AppError('BAD_REQUEST', '播放器脚本地址不合法', 400)
+  }
+  if (!nsigAvailable()) {
+    throw new AppError('NSIG_UNAVAILABLE', '签名求解器未安装，请查看部署说明', 503, {
+      action: 'none',
+      retryable: false
+    })
+  }
+  const key = cacheKey(jsUrl)
+  const challenged = new Map<string, string[]>()
+  for (const raw of urls) {
+    if (!isAllowedMediaUrl(raw)) continue
+    const uri = safeUrl(raw)
+    const value = uri?.searchParams.get('n')
+    if (!value) continue
+    challenged.set(value, [...(challenged.get(value) ?? []), raw])
+  }
+  if (challenged.size === 0) return { urls, solved: 0, cached: 0 }
+
+  const entry = solverCache.get(key)
+  const now = Date.now()
+  const fresh = entry && now - entry.at < CACHE_TTL_MS
+  const solvedMap = fresh ? entry!.solved : new Map<string, string>()
+  if (fresh) entry!.at = now
+  const missing = [...challenged.keys()].filter((value) => !solvedMap.has(value))
+  let solvedCount = 0
+  if (missing.length > 0) {
+    const player = await loadPlayerJs(jsUrl, signal)
+    const solved = await runSolver(jsUrl, player, missing, signal)
+    for (const [challenge, value] of solved) solvedMap.set(challenge, value)
+    solvedCount = solved.size
+    solverCache.set(key, { at: now, player, solved: solvedMap })
+    trimCache()
+  }
+
+  const fixed = applySolvedNsig(urls, solvedMap)
+  return {
+    urls: fixed,
+    solved: solvedCount,
+    cached: challenged.size - missing.length
+  }
+}

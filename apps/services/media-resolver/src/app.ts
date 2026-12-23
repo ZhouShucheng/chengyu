@@ -34,6 +34,7 @@ import { AppError, toPublicError } from './errors.ts'
 import { validateFileNameTemplates } from './filename.ts'
 import { toPublicDirectResult } from './direct.ts'
 import { listThirdParty, removeThirdParty, setThirdParty } from './third-party-store.ts'
+import { isAllowedMediaUrl, nsigAvailable, solveYoutubeNsig } from './youtube-nsig.ts'
 import {
   cookieFileForDiagnostics,
   extractorAvailable,
@@ -72,6 +73,7 @@ function isMachineOnlyPath(pathname: string) {
     pathname.startsWith('/api/credentials/') ||
     pathname === '/api/third-party' ||
     pathname === '/api/youtube/audio' ||
+    pathname === '/api/youtube/nsig' ||
     pathname === '/api/resolve' ||
     pathname === '/api/jobs' ||
     pathname.startsWith('/api/jobs/')
@@ -798,6 +800,44 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     }
   )
 
+  /**
+   * YouTube `n` 签名求解：客户端把带未解 `n` 的媒体地址发来，服务端执行播放器 JS
+   * 换出可播放地址。纯计算，不访问播放接口，也不需要 Cookie。
+   */
+  app.post<{ Body: { jsUrl?: string; urls?: string[] } }>(
+    '/api/youtube/nsig',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['jsUrl', 'urls'],
+          additionalProperties: false,
+          properties: {
+            jsUrl: { type: 'string', minLength: 1, maxLength: 2048 },
+            urls: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 8,
+              items: { type: 'string', minLength: 1, maxLength: 4096 }
+            }
+          }
+        }
+      }
+    },
+    async (request) => {
+      const jsUrl = request.body.jsUrl?.trim() ?? ''
+      const urls = (request.body.urls ?? []).map((item) => item.trim()).filter(Boolean)
+      if (!jsUrl || urls.length === 0) {
+        throw new AppError('BAD_REQUEST', '缺少播放器脚本地址或媒体地址', 400)
+      }
+      const disallowed = urls.find((item) => !isAllowedMediaUrl(item))
+      if (disallowed) {
+        throw new AppError('BAD_REQUEST', '只接受 YouTube 媒体地址', 400)
+      }
+      return solveYoutubeNsig(jsUrl, urls, AbortSignal.timeout(config.nsigTimeoutMs + 15_000))
+    }
+  )
+
   /** 部署自检：解析固定样本并做一次小 Range 探测，结果不含完整地址。 */
   app.get<{ Querystring: { video?: string; key?: string } }>(
     '/api/youtube/selftest',
@@ -851,6 +891,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           cookies: cookieFileForDiagnostics(),
           loggedIn
         },
+        nsig: { available: nsigAvailable() },
         results
       }
     }

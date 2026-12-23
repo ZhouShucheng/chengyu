@@ -222,6 +222,8 @@ class _MusicRecommendationSettingsPageState
           : '',
       youtubeCredentialProvider: () =>
           _platformLogin.credentialFor(YoutubeMusicFeedSource.sourceInfo.id),
+      youtubeSignUrl: widget.store.settings.youtubeSignUrl,
+      youtubeSignToken: widget.store.settings.youtubeSignToken,
     );
     try {
       final page = await source.fetchRecommendations(

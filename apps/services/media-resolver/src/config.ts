@@ -52,6 +52,9 @@ export const config = {
   youtubeCookie: process.env.YOUTUBE_COOKIE?.trim() ?? '',
   youtubeExtractTimeoutMs: Number(process.env.YOUTUBE_EXTRACT_TIMEOUT_MS ?? 45_000),
   youtubeSelfTestKey: process.env.YOUTUBE_SELFTEST_KEY?.trim() ?? '',
+  ejsSolverDir: process.env.EJS_SOLVER_DIR?.trim() ?? '/opt/ejs',
+  nsigNodePath: process.env.NSIG_NODE_PATH?.trim() ?? process.execPath,
+  nsigTimeoutMs: Number(process.env.NSIG_TIMEOUT_MS ?? 60_000),
   downloadTimeoutMs: Number(process.env.DOWNLOAD_TIMEOUT_MS ?? 10 * 60_000),
   version: '0.1.0',
   userAgent:

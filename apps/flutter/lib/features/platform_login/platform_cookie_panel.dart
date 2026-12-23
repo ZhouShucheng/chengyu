@@ -170,3 +170,167 @@ class _PlatformCookieCardState extends State<PlatformCookieCard> {
     );
   }
 }
+
+/// YouTube 签名服务卡片：补上客户端无法计算的 `n` 签名。
+///
+/// 服务端只做纯计算（执行播放器 JS），不接收 Cookie、不转发媒体字节；
+/// 地址保存在设置文件，Token 只进本机保险库。
+class YoutubeSignCard extends StatefulWidget {
+  const YoutubeSignCard({super.key, required this.store});
+
+  final MediaSettingsStore store;
+
+  @override
+  State<YoutubeSignCard> createState() => _YoutubeSignCardState();
+}
+
+class _YoutubeSignCardState extends State<YoutubeSignCard> {
+  final TextEditingController _url = TextEditingController();
+  final TextEditingController _token = TextEditingController();
+  String? _message;
+  bool _messageIsError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _url.text = widget.store.settings.youtubeSignUrl;
+  }
+
+  @override
+  void dispose() {
+    _url.dispose();
+    _token.dispose();
+    super.dispose();
+  }
+
+  void _show(String message, {bool error = false}) {
+    if (!mounted) return;
+    setState(() {
+      _message = message;
+      _messageIsError = error;
+    });
+  }
+
+  Future<void> _save() async {
+    final url = _url.text.trim();
+    if (url.isEmpty) {
+      _show('请填写服务地址', error: true);
+      return;
+    }
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      _show('地址需要以 http:// 或 https:// 开头', error: true);
+      return;
+    }
+    if (_token.text.trim().isEmpty &&
+        widget.store.settings.youtubeSignToken.isEmpty) {
+      _show('请填写服务 Token', error: true);
+      return;
+    }
+    try {
+      await widget.store.setYoutubeSign(url: url, token: _token.text);
+      _token.clear();
+      _show('已保存，下次播放生效');
+    } catch (error) {
+      _show('保存失败：$error', error: true);
+    }
+  }
+
+  Future<void> _clear() async {
+    try {
+      await widget.store.clearYoutubeSign();
+      _url.clear();
+      _token.clear();
+      _show('已删除签名服务配置');
+    } catch (error) {
+      _show('删除失败：$error', error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return ListenableBuilder(
+      listenable: widget.store,
+      builder: (context, _) {
+        final settings = widget.store.settings;
+        final configured = settings.hasYoutubeSign;
+        return PixelPanel(
+          key: const ValueKey('youtube-sign-card'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  PixelIcon(
+                    t.icons.lock,
+                    size: t.metrics.icon,
+                    color: t.colors.icon,
+                  ),
+                  SizedBox(width: t.metrics.sm),
+                  Expanded(child: Text('YouTube 签名服务', style: t.type.heading)),
+                  SizedBox(width: t.metrics.xs),
+                  PixelHelp(message: 'YouTube 的音乐音频需要额外的签名；填写自建服务后，应用内可直接播放。'),
+                ],
+              ),
+              SizedBox(height: t.metrics.md),
+              Text(
+                configured ? '已配置' : '未配置',
+                key: const ValueKey('youtube-sign-status'),
+                style: t.type.body.copyWith(
+                  color: configured ? t.colors.success : t.colors.label,
+                ),
+              ),
+              SizedBox(height: t.metrics.sm),
+              PixelTextField(
+                key: const ValueKey('youtube-sign-url'),
+                controller: _url,
+                hint: 'https://你的服务地址',
+              ),
+              SizedBox(height: t.metrics.sm),
+              PixelTextField(
+                key: const ValueKey('youtube-sign-token'),
+                controller: _token,
+                hint: configured ? '已保存，输入新值可覆盖' : '服务 Token',
+                obscure: true,
+              ),
+              SizedBox(height: t.metrics.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: PixelButton(
+                      key: const ValueKey('youtube-sign-save'),
+                      label: '保存',
+                      primary: true,
+                      expanded: true,
+                      onTap: () => unawaited(_save()),
+                    ),
+                  ),
+                  SizedBox(width: t.metrics.sm),
+                  Expanded(
+                    child: PixelButton(
+                      key: const ValueKey('youtube-sign-clear'),
+                      label: '清除',
+                      danger: true,
+                      expanded: true,
+                      onTap: () => unawaited(_clear()),
+                    ),
+                  ),
+                ],
+              ),
+              if (_message != null) ...[
+                SizedBox(height: t.metrics.sm),
+                Text(
+                  _message!,
+                  key: const ValueKey('youtube-sign-message'),
+                  style: t.type.caption.copyWith(
+                    color: _messageIsError ? t.colors.danger : t.colors.success,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

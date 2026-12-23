@@ -10,11 +10,15 @@ RUN npm install -g pnpm@10.18.3
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 python3-pip ca-certificates \
  && pip3 install --no-cache-dir --break-system-packages 'yt-dlp[default,deno]' \
+ && mkdir -p /opt/ejs \
+ && python3 -c "import pathlib, yt_dlp_ejs.yt.solver as s; d = pathlib.Path('/opt/ejs'); (d / 'core.min.js').write_text(s.core()); (d / 'lib.min.js').write_text(s.lib())" \
  && apt-get purge -y python3-pip \
  && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/* /root/.cache
 
 ENV YTDLP_PATH=/usr/local/bin/yt-dlp
+# `n` 签名求解器脚本（yt-dlp-ejs 提供），供 /api/youtube/nsig 使用。
+ENV EJS_SOLVER_DIR=/opt/ejs
 # EJS 求解脚本缓存放在容器内临时目录，冷启动重新下载几百 KB 即可。
 ENV XDG_CACHE_HOME=/tmp/yt-dlp-cache
 

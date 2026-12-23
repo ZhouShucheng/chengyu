@@ -290,6 +290,8 @@ class MusicRecommendationController extends ChangeNotifier {
       youtubeCredential: platformLogin?.credentialFor('youtube') ?? '',
       youtubeCredentialProvider: () =>
           platformLogin?.credentialFor('youtube') ?? '',
+      youtubeSignUrl: settings.settings.youtubeSignUrl,
+      youtubeSignToken: settings.settings.youtubeSignToken,
     );
   }
 

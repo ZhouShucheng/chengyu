@@ -132,6 +132,8 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
       youtubeCredential: credential,
       youtubeCredentialProvider: () =>
           widget.controller.credentialFor('youtube'),
+      youtubeSignUrl: widget.settings.settings.youtubeSignUrl,
+      youtubeSignToken: widget.settings.settings.youtubeSignToken,
     );
     if (created is! YoutubeMusicFeedSource) {
       unawaited(created.close());
@@ -325,6 +327,8 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
             Text('当前平台不支持安全保存登录状态。', style: t.type.caption),
           ],
           if (provider.id == YoutubeMusicFeedSource.sourceInfo.id) ...[
+            SizedBox(height: t.metrics.md),
+            YoutubeSignCard(store: widget.settings),
             SizedBox(height: t.metrics.md),
             PixelButton(
               key: const ValueKey('platform-login-diagnose-youtube'),
