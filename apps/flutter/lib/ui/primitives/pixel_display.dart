@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../capabilities/music_artwork/music_artwork_image.dart';
 import 'pixel_icon.dart';
 
 import '../motion/effects/motion_effect.dart';
@@ -287,11 +288,16 @@ class PixelImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Image.network(
-      url,
-      headers: headers,
+    // 用 headers.set 写入请求头的 provider：`Image.network` 对 user-agent
+    // 使用 add，和 Dart 默认 UA 冲突会被网易云等封面 CDN 拒绝。
+    final provider = ResizeImage.resizeIfNeeded(
+      cacheWidth,
+      null,
+      musicArtworkImage(url, headers: headers),
+    );
+    return Image(
+      image: provider,
       fit: fit,
-      cacheWidth: cacheWidth,
       gaplessPlayback: true,
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (frame == null) return child;

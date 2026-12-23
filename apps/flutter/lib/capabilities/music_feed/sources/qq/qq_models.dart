@@ -47,6 +47,7 @@ class QqTrack {
     album: album,
     duration: durationSeconds > 0 ? Duration(seconds: durationSeconds) : null,
     coverUrl: coverUrl,
+    coverHeaders: qqCoverHeaders,
     source: 'QQ 音乐',
     collected: collected,
   );

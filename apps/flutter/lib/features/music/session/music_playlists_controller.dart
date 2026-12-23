@@ -334,23 +334,25 @@ class MusicRecommendedPlaylistsController extends ChangeNotifier {
     );
   }
 
-  /// QQ 推荐歌单卡片只有标题：按详情并发 2 张补齐封面、歌曲数与作者。
+  /// QQ 推荐歌单卡片缺封面时间按详情并发 2 张补齐封面、歌曲数与作者；
+  /// 待补 id 列表固定不变，避免边补边缩短导致漏项。
   Future<void> _backfillQqCovers(int index, int generation) async {
     const concurrency = 2;
+    if (_disposed || _backfillGeneration[index] != generation) return;
+    final initial = _states[index];
+    if (initial.status != MusicPlaylistsStatus.ready) return;
+    final ids = [
+      for (final playlist in initial.playlists)
+        if (playlist.coverUrl == null) playlist.id,
+    ];
     var cursor = 0;
-    while (true) {
+    while (cursor < ids.length) {
       if (_disposed || _backfillGeneration[index] != generation) return;
-      final state = _states[index];
-      if (state.status != MusicPlaylistsStatus.ready) return;
-      final pending = [
-        for (final playlist in state.playlists)
-          if (playlist.coverUrl == null) playlist,
-      ];
-      if (pending.isEmpty || cursor >= pending.length) return;
-      final batch = pending.skip(cursor).take(concurrency).toList();
-      cursor += batch.length;
+      final end = (cursor + concurrency).clamp(cursor, ids.length);
+      final batch = ids.sublist(cursor, end);
+      cursor = end;
       final metas = await Future.wait([
-        for (final playlist in batch) _qqPlaylistMeta(playlist.id),
+        for (final id in batch) _qqPlaylistMeta(id),
       ]);
       if (_disposed || _backfillGeneration[index] != generation) return;
       if (metas.every((meta) => meta == null)) continue;

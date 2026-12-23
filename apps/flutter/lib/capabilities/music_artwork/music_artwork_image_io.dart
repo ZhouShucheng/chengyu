@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+import 'music_cover_fallback.dart';
+
 /// 创建本地缓存封面图片 provider（仅 IO 平台）。
 ImageProvider? musicArtworkFileImage(String path) => FileImage(File(path));
 
@@ -56,12 +58,29 @@ class MusicNetworkImage extends ImageProvider<MusicNetworkImage> {
     MusicNetworkImage key,
     ImageDecoderCallback decode,
   ) async {
+    final candidates = <String>[key.url, ...musicCoverFallbackUrls(key.url)];
+    Object? lastError;
+    for (final candidate in candidates) {
+      try {
+        return await _loadUrl(candidate, key.headers, decode);
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError ?? StateError('No cover URL to load');
+  }
+
+  Future<ui.Codec> _loadUrl(
+    String url,
+    Map<String, String> headers,
+    ImageDecoderCallback decode,
+  ) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 12);
-    final uri = Uri.parse(key.url);
+    final uri = Uri.parse(url);
     try {
       final request = await client.getUrl(uri).timeout(_timeout);
-      key.headers.forEach(request.headers.set);
+      headers.forEach(request.headers.set);
       final response = await request.close().timeout(_timeout);
       if (response.statusCode != HttpStatus.ok) {
         await response.drain<void>();

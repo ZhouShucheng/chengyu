@@ -99,8 +99,10 @@ void main() {
     expect(item.streamUrl, isEmpty);
     expect(
       item.coverUrl,
-      'https://y.gtimg.cn/music/photo_new/T002R300x300M000alb1.jpg',
+      'https://y.qq.com/music/photo_new/T002R300x300M000alb1.jpg',
     );
+    expect(item.coverHeaders['User-Agent'], contains('Mozilla'));
+    expect(item.coverHeaders['Referer'], 'https://y.qq.com/');
 
     final second = await source.fetchRecommendations(
       MusicFeedQuery(cursor: first.nextCursor, limit: 3),

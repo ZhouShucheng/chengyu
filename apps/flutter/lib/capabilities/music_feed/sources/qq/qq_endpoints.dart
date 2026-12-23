@@ -31,11 +31,20 @@ const List<String> qqMediaHostSuffixes = [
   '.qq.com',
 ];
 
+/// QQ 封面 CDN 的静态请求头（公开匿名，不含账号凭据）。
+const Map<String, String> qqCoverHeaders = {
+  'User-Agent': qqMusicUserAgent,
+  'Referer': qqMusicReferer,
+};
+
 /// 生成 QQ 专辑封面地址。
+///
+/// 走 QQ 主站同域的 `y.qq.com` 镜像（与 `y.gtimg.cn` 同图）；图片加载失败时
+/// 由封面 provider 自动回退到另一个域名。
 String? qqAlbumCoverUrl(String? albumMid) {
   final mid = albumMid?.trim() ?? '';
   if (mid.isEmpty) return null;
-  return 'https://y.gtimg.cn/music/photo_new/T002R300x300M000$mid.jpg';
+  return 'https://y.qq.com/music/photo_new/T002R300x300M000$mid.jpg';
 }
 
 /// 公开歌词兜底接口。

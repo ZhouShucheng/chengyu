@@ -1645,3 +1645,22 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - **边界**：不读账号私有歌单、不做收藏 / 关注 / 下载歌单、不跨源回退、不伪造数量；汽水歌单数量由平台决定，可能只有个位数，换一批可能提示「暂时没有更多歌单」。
 
 **后果**：音乐首页多了一条公开歌单发现路径，歌单曲目仍复用既有在线播放 / 缓存链路；代价是 QQ 卡片需要额外的详情请求补封面，失败时卡片仅保留标题与占位封面，不影响打开歌单。无新增依赖与主题 token。
+
+## ADR-0114 推荐歌单封面修复：道次请求头与 QQ 封面来源
+
+**背景**：真机实测推荐歌单里网易云歌单卡片无封面但歌曲有封面，QQ 歌单部分无封面且歌曲全部无封面，汽水正常。
+
+**原因**：
+
+- 网易云歌单卡片走 `PixelThumb` → `PixelImage` → `Image.network(headers: ...)`，Flutter 内置 `NetworkImage` 用 `HttpHeaders.add` 写 `User-Agent`，与 Dart 默认 UA 冲突后被网易云 CDN 403（不带 UA 同样 403）；曲目走 `MusicArtwork` 的 `MusicNetworkImage`（`headers.set`）所以正常。
+- QQ 歌单广场列表的 `basic.cover` 是对象（`medium_url` 等，且是 `http://`），旧实现按字符串读导致初始封面恒为空；后台补封面又用递增游标去索引不断缩短的待补列表，隔批漏项并提前结束。
+- QQ 曲目封面 `album.mid` 数据齐全，但旧地址走 `y.gtimg.cn` 且不带 UA / Referer，在手机网络上该 CDN 边缘节点可达性不稳定。
+
+**决定**：
+
+- `PixelImage` 改走 `musicArtworkImage`（IO 用 `headers.set` 覆盖请求头、Web 仍委托浏览器 `NetworkImage`），`cacheWidth` 通过 `ResizeImage.resizeIfNeeded` 包装；网易云歌单封面恢复，所有 `PixelThumb` 带请求头的场景一并修复。
+- QQ 列表直接解析 `basic.cover`（优先 `medium_url` / `big_url`，统一 `http://` → `https://`）、`song_cnt`、`creator.nick`；`dirinfo.picurl` 同样升级 HTTPS；补封面改为固定待补 id 列表按并发 2 分批，只作缺封面兜底，列表首屏不再依赖 20 次详情请求。
+- QQ 专辑封面地址改用 `https://y.qq.com/music/photo_new/T002R300x300M000{album.mid}.jpg`，QQ 封面统一带浏览器 `User-Agent` + `Referer: https://y.qq.com/`；`music_cover_fallback.dart` 提供 `/music/photo_new/` 路径的 `y.qq.com` ↔ `y.gtimg.cn` 双域名自动回退，由 `MusicNetworkImage` 在请求失败时重试备用地址。
+- 测试：新增 `pixel_image_test.dart`（拒绝 Dart UA 的本机 HttpServer 验证自定义 UA 生效）、`music_cover_fallback_test.dart`、QQ 列表 `basic.cover` 解析用例、控制器 6 张卡片补全用例，更新 QQ 源封面地址期望。
+
+**后果**：QQ 歌单列表首屏即有封面与歌曲数；网易云歌单封面恢复；QQ 曲目封面走主站同域并具备双域名回退。无新增依赖与主题 token。

@@ -12,7 +12,7 @@ MusicFeedPlaylist _playlist(String id, {String? coverUrl, int? trackCount}) =>
     );
 
 Future<void> _drain() async {
-  for (var i = 0; i < 12; i += 1) {
+  for (var i = 0; i < 40; i += 1) {
     await Future<void>.delayed(Duration.zero);
   }
 }
@@ -116,5 +116,43 @@ void main() {
     await controller.load(0, force: true);
     expect(controller.currentState.status, MusicPlaylistsStatus.ready);
     expect(controller.currentState.playlists.single.id, 'soda-1');
+  });
+
+  test('QQ 歌单补封面：待补 id 固定分批，6 张卡片全部补齐', () async {
+    final controller = MusicRecommendedPlaylistsController(
+      tabStore: MemoryMusicPlaylistsTabStore('qq'),
+      playlistFetcher: (sourceId, {offset = 0, limit = 20}) async =>
+          MusicFeedPlaylistPage(
+            items: [for (var i = 0; i < 6; i += 1) _playlist('qq-$i')],
+            nextOffset: 6,
+          ),
+      tracksFetcher:
+          (sourceId, playlistId, {offset = 0, limit = 100, cursor}) async =>
+              MusicFeedPlaylistTrackPage(
+                items: const [],
+                playlist: _playlist(
+                  playlistId,
+                  coverUrl: 'https://cdn.example.com/$playlistId.jpg',
+                  trackCount: 5,
+                ),
+              ),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.init();
+    await _drain();
+    final playlists = controller.currentState.playlists;
+    expect(playlists.map((item) => item.id).toList(), [
+      'qq-0',
+      'qq-1',
+      'qq-2',
+      'qq-3',
+      'qq-4',
+      'qq-5',
+    ]);
+    for (var i = 0; i < 6; i += 1) {
+      expect(playlists[i].coverUrl, 'https://cdn.example.com/qq-$i.jpg');
+      expect(playlists[i].trackCount, 5);
+    }
   });
 }

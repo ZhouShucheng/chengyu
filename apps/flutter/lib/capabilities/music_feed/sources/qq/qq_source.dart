@@ -592,7 +592,7 @@ class QqMusicFeedSource
     }
   }
 
-  static const _playlistCoverHeaders = <String, String>{};
+  static const _playlistCoverHeaders = qqCoverHeaders;
 
   @override
   Future<MusicFeedPlaylistPage> fetchPlaylists({
@@ -623,13 +623,16 @@ class QqMusicFeedSource
           id: id,
           title: title,
           coverUrl:
-              qqString(map?['cover']) ??
-              qqString(map?['coverUrl']) ??
-              qqString(map?['picurl']) ??
-              qqString(map?['logo']),
+              _qqCoverUrl(map?['cover']) ??
+              _qqCoverUrl(map?['coverUrl']) ??
+              _qqCoverUrl(map?['picurl']) ??
+              _qqCoverUrl(map?['logo']),
           coverHeaders: _playlistCoverHeaders,
           trackCount: qqInt(map?['songnum']) ?? qqInt(map?['song_cnt']),
-          owner: qqString(map?['host_nick']) ?? qqString(map?['nick']),
+          owner:
+              qqString(map?['host_nick']) ??
+              qqString(map?['nick']) ??
+              qqString(qqMap(map?['creator'])?['nick']),
         ),
       );
     }
@@ -701,7 +704,7 @@ class QqMusicFeedSource
     return MusicFeedPlaylist(
       id: qqIdString(dirinfo['id']) ?? fallbackId,
       title: title,
-      coverUrl: qqString(dirinfo['picurl']) ?? qqString(dirinfo['logo']),
+      coverUrl: _qqCoverUrl(dirinfo['picurl']) ?? _qqCoverUrl(dirinfo['logo']),
       coverHeaders: _playlistCoverHeaders,
       trackCount: qqInt(dirinfo['songnum']) ?? qqInt(dirinfo['song_cnt']),
       owner:
@@ -727,4 +730,25 @@ class QqMusicFeedSource
     _client = null;
     if (_ownsTransport) await _transport.close();
   }
+}
+
+/// QQ 封面地址统一升级 HTTPS；`basic.cover` 是对象（取 medium / big / small）。
+String? _qqCoverUrl(Object? raw) {
+  final map = qqMap(raw);
+  if (map != null) {
+    return _qqHttpsUrl(
+      qqString(map['medium_url']) ??
+          qqString(map['big_url']) ??
+          qqString(map['small_url']) ??
+          qqString(map['default_url']),
+    );
+  }
+  return _qqHttpsUrl(qqString(raw));
+}
+
+String? _qqHttpsUrl(String? raw) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty) return null;
+  if (value.startsWith('http://')) return 'https://${value.substring(7)}';
+  return value;
 }

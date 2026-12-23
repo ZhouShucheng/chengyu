@@ -74,6 +74,56 @@ void main() {
     expect(tracks.hasMore, isFalse);
   });
 
+  test('QQ 推荐歌单列表：basic.cover 对象取 medium_url 并升级 HTTPS，带歌曲数与作者', () async {
+    final transport = FakeMusicFeedTransport((request) {
+      final body = request.body == null
+          ? const <String, dynamic>{}
+          : jsonDecode(request.body!) as Map<String, dynamic>;
+      final block = body['req_0'] as Map<String, dynamic>? ?? const {};
+      if (block['module'] == 'music.playlist.PlaylistSquare') {
+        return fakeFeedJson({
+          'code': 0,
+          'req_0': {
+            'code': 0,
+            'data': {
+              'List': [
+                {
+                  'Playlist': {
+                    'basic': {
+                      'tid': 8967478774,
+                      'title': '抖音热歌',
+                      'song_cnt': 1126,
+                      'creator': {'nick': '歌单作者'},
+                      'cover': {
+                        'small_url': 'http://qpic.y.qq.com/music_cover/a/300',
+                        'medium_url': 'http://qpic.y.qq.com/music_cover/a/600',
+                        'big_url': 'http://qpic.y.qq.com/music_cover/a/600',
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        });
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = QqMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryQqIdentityStore(),
+    );
+    addTearDown(source.close);
+
+    final page = await source.fetchPlaylists(limit: 20);
+    final item = page.items.single;
+    expect(item.coverUrl, 'https://qpic.y.qq.com/music_cover/a/600');
+    expect(item.trackCount, 1126);
+    expect(item.owner, '歌单作者');
+    expect(item.coverHeaders['Referer'], 'https://y.qq.com/');
+    expect(page.hasMore, isFalse);
+  });
+
   test('网易云推荐歌单：personalized 列表支持 offset，详情按 trackIds 分批取歌', () async {
     final transport = FakeMusicFeedTransport((request) {
       if (request.url.contains('/personalized/playlist')) {
