@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../network/system_proxy.dart';
 import 'probe_types.dart';
 
 /// 设备侧封面探测：只读开头 64 KB，总大小取自 `Content-Range` 或
@@ -17,8 +18,12 @@ class IoCoverProbe implements CoverProbe {
   }) async {
     final uri = Uri.tryParse(url);
     if (uri == null || !uri.hasScheme) return null;
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    HttpClient? client;
     try {
+      client = await createSystemHttpClient(
+        uri,
+        connectionTimeout: const Duration(seconds: 8),
+      );
       final request = await client.getUrl(uri);
       headers.forEach(request.headers.set);
       request.headers.set(HttpHeaders.acceptHeader, 'image/*,*/*');
@@ -39,7 +44,7 @@ class IoCoverProbe implements CoverProbe {
     } catch (_) {
       return null;
     } finally {
-      client.close(force: true);
+      client?.close(force: true);
     }
   }
 

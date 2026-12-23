@@ -140,6 +140,7 @@ class FakeMusicPlaybackEngine
   final List<RemoteAudioSource> remoteSources = [];
   final Set<String> failLocations = {};
   final Set<String> failRemoteUrls = {};
+  final Map<String, MediaPlaybackFailure> remoteOpenFailures = {};
   final Map<String, Uint8List?> images = {};
 
   @override
@@ -161,6 +162,8 @@ class FakeMusicPlaybackEngine
     RemoteAudioSource source,
   ) async {
     remoteSources.add(source);
+    final failure = remoteOpenFailures[source.url];
+    if (failure != null) throw failure;
     if (failRemoteUrls.contains(source.url)) {
       throw StateError('remote audio failed');
     }

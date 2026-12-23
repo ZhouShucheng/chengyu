@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import '../../core/media/cancel.dart';
+import '../network/system_proxy.dart';
 import 'clip_types.dart';
 
 /// 设备本地回环 Range 代理：只监听 127.0.0.1，使用一次性路径令牌，
@@ -10,10 +11,13 @@ import 'clip_types.dart';
 ///
 /// 它不接收外部连接，也不允许任意 URL；没有日志输出，避免泄露签名直链。
 class IoClipRangeProxy implements ClipRangeProxy {
-  const IoClipRangeProxy({this.blockSize = 256 * 1024});
+  const IoClipRangeProxy({this.blockSize = 256 * 1024, this.proxyResolver});
 
   /// 单次向上游请求的最大字节数，避免 ffmpeg 的开放式 Range 把剩余文件一次拉完。
   final int blockSize;
+
+  /// 测试注入的系统代理决定；为空时读取 Android 系统代理设置。
+  final SystemProxyResolver? proxyResolver;
 
   @override
   bool get supported => true;
@@ -43,14 +47,17 @@ class IoClipRangeProxy implements ClipRangeProxy {
       throw const ClipProxyUnsupported('媒体地址不支持分段读取');
     }
 
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10);
+    final clients = SystemHttpClients(
+      resolver: proxyResolver ?? const PlatformSystemProxyResolver(),
+      connectionTimeout: const Duration(seconds: 10),
+    );
     _Probe? probe;
     Object? lastError;
     try {
       for (final uri in urls) {
         cancel.throwIfCanceled();
         try {
+          final client = await clients.clientFor(uri);
           final result = await _withCancel(
             _probe(client, uri, source.headers),
             cancel,
@@ -67,11 +74,11 @@ class IoClipRangeProxy implements ClipRangeProxy {
         }
       }
     } on CanceledException {
-      client.close(force: true);
+      clients.close();
       rethrow;
     }
     if (probe == null) {
-      client.close(force: true);
+      clients.close();
       if (lastError is ClipProxyUnsupported) throw lastError;
       throw ClipProxyFailure('RANGE_FAILED', '无法连接媒体地址：$lastError');
     }
@@ -90,8 +97,10 @@ class IoClipRangeProxy implements ClipRangeProxy {
       ).join();
       final safeExt = _safeExtension(source.fileName, probe.uri);
       final path = '/clip/$token/input.$safeExt';
+      final client = await clients.clientFor(probe.uri);
       final session = _IoProxySession(
         client: client,
+        closeClients: clients.close,
         server: bound,
         path: path,
         upstream: probe.uri,
@@ -109,11 +118,11 @@ class IoClipRangeProxy implements ClipRangeProxy {
         close: session.close,
       );
     } on CanceledException {
-      client.close(force: true);
+      clients.close();
       await server?.close(force: true);
       rethrow;
     } catch (error) {
-      client.close(force: true);
+      clients.close();
       await server?.close(force: true);
       if (error is ClipProxyFailure || error is ClipProxyUnsupported) rethrow;
       throw ClipProxyFailure('RANGE_FAILED', '分段读取准备失败：$error');
@@ -236,6 +245,7 @@ class _Probe {
 class _IoProxySession {
   _IoProxySession({
     required this.client,
+    required this.closeClients,
     required this.server,
     required this.path,
     required this.upstream,
@@ -248,6 +258,7 @@ class _IoProxySession {
   });
 
   final HttpClient client;
+  final void Function() closeClients;
   final HttpServer server;
   final String path;
   final Uri upstream;
@@ -280,7 +291,7 @@ class _IoProxySession {
       await subscription.cancel().catchError((_) {});
     }
     await server.close(force: true).catchError((_) {});
-    client.close(force: true);
+    closeClients();
   }
 
   Future<void> _handle(HttpRequest request) async {

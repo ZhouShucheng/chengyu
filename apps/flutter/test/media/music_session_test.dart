@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
+import 'package:chengyu_app/capabilities/playback/playback_types.dart';
 import 'package:chengyu_app/features/music/session/music_format.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_recent_controller.dart';
@@ -615,5 +616,95 @@ void main() {
     expect(session.loading, isFalse);
     expect(session.playing, isFalse);
     expect(second.closed, isTrue);
+  });
+
+  test('在线播放首次打开失败：刷新地址重试一次并继续播放', () async {
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 1),
+    );
+    final session = _session(engine);
+    addTearDown(session.dispose);
+    var refreshes = 0;
+    session.refreshRemoteTrack = (track) async {
+      refreshes += 1;
+      return track.copyWith(
+        remote: RemoteMusicInfo(
+          id: 'v1',
+          sourceId: 'youtube',
+          streamUrl: 'https://cdn.example.com/fresh-$refreshes.mp3',
+          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        ),
+      );
+    };
+    engine.remoteOpenFailures['https://cdn.example.com/fresh-1.mp3'] =
+        const MediaPlaybackFailure(
+          code: '2004',
+          kind: MediaPlaybackFailureKind.http,
+        );
+    await session.playQueue([
+      const MusicTrack(
+        title: '在线曲',
+        artist: '作者',
+        source: 'YouTube',
+        remote: RemoteMusicInfo(id: 'v1', sourceId: 'youtube', streamUrl: ''),
+      ),
+    ], startIndex: 0);
+    expect(refreshes, 2);
+    expect(
+      engine.remoteOpened.containsKey('https://cdn.example.com/fresh-2.mp3'),
+      isTrue,
+    );
+    expect(session.error, isNull);
+    expect(session.playing, isTrue);
+    expect(session.loading, isFalse);
+  });
+
+  test('在线播放失败：按失败类型显示可读提示', () async {
+    final engine = FakeMusicPlaybackEngine(duration: Duration.zero);
+    final session = _session(engine);
+    addTearDown(session.dispose);
+    var refreshes = 0;
+    session.refreshRemoteTrack = (track) async {
+      refreshes += 1;
+      return track.copyWith(
+        remote: RemoteMusicInfo(
+          id: 'v1',
+          sourceId: 'youtube',
+          streamUrl: 'https://cdn.example.com/fresh-$refreshes.mp3',
+          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        ),
+      );
+    };
+    await session.playQueue([
+      const MusicTrack(
+        title: '在线曲',
+        artist: '作者',
+        source: 'YouTube',
+        remote: RemoteMusicInfo(
+          id: 'v1',
+          sourceId: 'youtube',
+          streamUrl: 'https://cdn.example.com/old.mp3',
+        ),
+      ),
+    ], startIndex: 0);
+    final first = engine.remoteOpened['https://cdn.example.com/old.mp3']!;
+    first.failAsync(
+      const MediaPlaybackFailure(
+        code: '2001',
+        kind: MediaPlaybackFailureKind.network,
+      ),
+    );
+    await _settle();
+    final second = engine.remoteOpened['https://cdn.example.com/fresh-1.mp3']!;
+    second.failAsync(
+      const MediaPlaybackFailure(
+        code: '2004',
+        kind: MediaPlaybackFailureKind.http,
+      ),
+    );
+    await _settle();
+    expect(session.error, '音频地址无法访问，请切换网络后重试');
+    expect(session.loading, isFalse);
+    expect(session.playing, isFalse);
   });
 }

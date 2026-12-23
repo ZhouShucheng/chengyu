@@ -21,6 +21,17 @@ const _resumeThreshold = Duration(seconds: 5);
 const _progressTick = Duration(seconds: 5);
 const _noticeDelay = Duration(milliseconds: 2500);
 
+String _playbackFailureMessage(MediaPlaybackFailure failure) {
+  return switch (failure.kind) {
+    MediaPlaybackFailureKind.network => '网络连接失败，请检查网络后重试',
+    MediaPlaybackFailureKind.timeout => '网络连接超时，请检查网络后重试',
+    MediaPlaybackFailureKind.http => '音频地址无法访问，请切换网络后重试',
+    MediaPlaybackFailureKind.format => '音频格式暂不支持播放',
+    MediaPlaybackFailureKind.protectedContent => '该音频受保护，暂不支持播放',
+    MediaPlaybackFailureKind.unknown => '音频加载失败，请稍后重试',
+  };
+}
+
 class _ProgressPayload {
   const _ProgressPayload({
     required this.key,
@@ -1190,7 +1201,6 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       throw UnsupportedError('当前平台不支持在线音频播放');
     }
     var current = fallbackTrack;
-    var refreshTried = false;
     final remote = current.remote!;
     if (forceRefresh) {
       final updated = await _refreshRemoteAt(candidate);
@@ -1199,42 +1209,45 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
         throw StateError('无法刷新在线播放地址');
       }
       current = updated;
-      refreshTried = true;
     } else if (remote.streamUrl.trim().isEmpty ||
         remote.isExpiredAt(DateTime.now())) {
       final updated = await _refreshRemoteAt(candidate);
       if (updated != null) current = updated;
-      refreshTried = true;
     }
     if (current.remote!.streamUrl.trim().isEmpty) {
       _remoteError ??= '当前离线，该歌曲尚未缓存';
       throw StateError('在线播放地址为空');
     }
-    try {
-      final controller = await remoteEngine.openRemoteAudio(
-        RemoteAudioSource(
-          url: current.remote!.streamUrl,
-          headers: current.remote!.headers,
-        ),
-      );
-      return (controller: controller, track: current, fromCache: false);
-    } catch (_) {
-      if (refreshTried) rethrow;
-      final updated = await _refreshRemoteAt(candidate);
-      if (updated == null) rethrow;
-      current = updated;
-      if (current.remote!.streamUrl.trim().isEmpty) {
-        _remoteError ??= '当前离线，该歌曲尚未缓存';
-        throw StateError('在线播放地址为空');
+    Object? lastError;
+    MediaPlaybackFailure? lastFailure;
+    for (var attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        final controller = await remoteEngine.openRemoteAudio(
+          RemoteAudioSource(
+            url: current.remote!.streamUrl,
+            headers: current.remote!.headers,
+          ),
+        );
+        return (controller: controller, track: current, fromCache: false);
+      } catch (error) {
+        lastError = error;
+        if (error is MediaPlaybackFailure) lastFailure = error;
+        if (attempt == 1) break;
+        // 首次解析地址后若播放器打开失败，仍要刷新一次地址并重试。
+        final updated = await _refreshRemoteAt(candidate);
+        if (updated == null) break;
+        current = updated;
+        if (current.remote!.streamUrl.trim().isEmpty) {
+          _remoteError ??= '当前离线，该歌曲尚未缓存';
+          break;
+        }
       }
-      final controller = await remoteEngine.openRemoteAudio(
-        RemoteAudioSource(
-          url: current.remote!.streamUrl,
-          headers: current.remote!.headers,
-        ),
-      );
-      return (controller: controller, track: current, fromCache: false);
     }
+    if (lastFailure != null) {
+      _remoteError ??= _playbackFailureMessage(lastFailure);
+    }
+    if (lastError != null) throw lastError;
+    throw StateError('无法打开在线音频');
   }
 
   Future<MusicTrack?> _refreshRemoteAt(int index) async {
@@ -1287,6 +1300,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed || !identical(_controller, controller)) return;
     final track = currentTrack;
     if (track == null) return;
+    final failure = controller.failure;
     if (track.isRemote && _playbackRecoveryAvailable) {
       _playbackRecoveryAvailable = false;
       await _openCandidates(
@@ -1308,6 +1322,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       // 释放失败不影响错误显示
     }
     if (_disposed || index != _index) return;
+    if (failure != null) {
+      _remoteError ??= _playbackFailureMessage(failure);
+    }
     _loading = false;
     _lastPosition = Duration.zero;
     _error = track.isRemote ? (_remoteError ?? '音频加载失败，请稍后重试') : '文件已不存在或无法打开';

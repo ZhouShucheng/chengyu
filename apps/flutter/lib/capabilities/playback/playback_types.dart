@@ -4,12 +4,97 @@ import 'package:flutter/widgets.dart';
 
 import '../files/app_files.dart';
 
-/// 播放器异步失败信息：只带错误码和简短信息，页面不直接展示底层实现细节。
-class MediaPlaybackFailure {
-  const MediaPlaybackFailure({this.code = '', this.message = ''});
+/// 播放失败的大类：页面据此给出可读提示，不暴露底层实现细节。
+enum MediaPlaybackFailureKind {
+  network,
+  timeout,
+  http,
+  format,
+  protectedContent,
+  unknown,
+}
+
+/// 播放器失败信息：保留错误码与简短信息，同时归入可读的失败类别。
+class MediaPlaybackFailure implements Exception {
+  const MediaPlaybackFailure({
+    this.code = '',
+    this.message = '',
+    this.kind = MediaPlaybackFailureKind.unknown,
+  });
+
+  factory MediaPlaybackFailure.fromCode(String code, [String message = '']) {
+    return MediaPlaybackFailure(
+      code: code,
+      message: message,
+      kind: _classifyPlaybackFailure(code, message),
+    );
+  }
 
   final String code;
   final String message;
+  final MediaPlaybackFailureKind kind;
+
+  @override
+  String toString() => message.isEmpty ? code : '$code: $message';
+}
+
+MediaPlaybackFailureKind _classifyPlaybackFailure(String code, String message) {
+  final numeric = int.tryParse(code.trim());
+  if (numeric != null) {
+    if (numeric == 2002) return MediaPlaybackFailureKind.timeout;
+    if (numeric == 2001 ||
+        numeric == 2006 ||
+        numeric == 2007 ||
+        numeric == 2000) {
+      return MediaPlaybackFailureKind.network;
+    }
+    if (numeric == 2003 ||
+        numeric == 2004 ||
+        numeric == 2005 ||
+        numeric == 2008) {
+      return MediaPlaybackFailureKind.http;
+    }
+    if (numeric >= 3000 && numeric < 6000) {
+      return MediaPlaybackFailureKind.format;
+    }
+    if (numeric >= 6000 && numeric < 7000) {
+      return MediaPlaybackFailureKind.protectedContent;
+    }
+  }
+  final lower = message.toLowerCase();
+  if (lower.contains('timeout') || lower.contains('timed out')) {
+    return MediaPlaybackFailureKind.timeout;
+  }
+  if (lower.contains('cleartext') ||
+      lower.contains('network') ||
+      lower.contains('connection') ||
+      lower.contains('unable to resolve host') ||
+      lower.contains('failed to connect') ||
+      lower.contains('socket') ||
+      lower.contains('handshake') ||
+      lower.contains('ssl')) {
+    return MediaPlaybackFailureKind.network;
+  }
+  if (lower.contains('http') ||
+      lower.contains('status code') ||
+      lower.contains('403') ||
+      lower.contains('404') ||
+      lower.contains('410')) {
+    return MediaPlaybackFailureKind.http;
+  }
+  if (lower.contains('drm') || lower.contains('license')) {
+    return MediaPlaybackFailureKind.protectedContent;
+  }
+  if (lower.contains('parser') ||
+      lower.contains('container') ||
+      lower.contains('malformed') ||
+      lower.contains('decoder') ||
+      lower.contains('codec') ||
+      lower.contains('unsupported') ||
+      lower.contains('format')) {
+    return MediaPlaybackFailureKind.format;
+  }
+  return MediaPlaybackFailureKind.unknown;
 }
 
 /// 单个视频 / 音频的播放控制器；状态变化通过 [ChangeNotifier] 通知。

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/merge/merge.dart';
+import 'package:chengyu_app/capabilities/network/system_proxy.dart';
 import 'package:chengyu_app/capabilities/notify/notify.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/capabilities/player_system/player_system.dart';
@@ -27,6 +28,7 @@ void main() {
   const appChannel = MethodChannel('chengyu/app');
   const playerSystemChannel = MethodChannel('chengyu/player_system');
   const videoLibraryChannel = MethodChannel('chengyu/video_library');
+  const networkProxyChannel = MethodChannel('chengyu/network_proxy');
 
   tearDown(() {
     messenger.setMockMethodCallHandler(filesChannel, null);
@@ -36,6 +38,7 @@ void main() {
     messenger.setMockMethodCallHandler(appChannel, null);
     messenger.setMockMethodCallHandler(playerSystemChannel, null);
     messenger.setMockMethodCallHandler(videoLibraryChannel, null);
+    messenger.setMockMethodCallHandler(networkProxyChannel, null);
   });
 
   test('chengyu/files 通道与 DownloadStorage 契约', () async {
@@ -453,5 +456,23 @@ void main() {
       'width': 200,
       'height': 200,
     });
+  });
+
+  test('chengyu/network_proxy 通道返回系统代理决定', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(networkProxyChannel, (call) async {
+      calls.add(call);
+      if (call.method == 'resolveProxy') {
+        final args = call.arguments as Map;
+        expect(args['url'], 'https://www.youtube.com/embed/dQw4w9WgXcQ');
+        return 'PROXY 127.0.0.1:8080';
+      }
+      return null;
+    });
+    final rule = await const AndroidSystemProxyResolver().resolve(
+      Uri.parse('https://www.youtube.com/embed/dQw4w9WgXcQ'),
+    );
+    expect(rule, 'PROXY 127.0.0.1:8080');
+    expect(calls.map((call) => call.method), ['resolveProxy']);
   });
 }

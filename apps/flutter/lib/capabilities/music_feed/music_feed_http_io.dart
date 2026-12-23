@@ -3,35 +3,31 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../network/system_proxy.dart';
 import 'music_feed_types.dart';
 
 /// 设备端网络实现：只用于推荐 / 播放地址的 JSON 请求，不代理媒体字节。
 class IoMusicFeedTransport implements MusicFeedTransport {
-  IoMusicFeedTransport();
+  IoMusicFeedTransport({SystemProxyResolver? proxyResolver})
+    : _clients = SystemHttpClients(
+        resolver: proxyResolver ?? const PlatformSystemProxyResolver(),
+        connectionTimeout: const Duration(seconds: 12),
+        autoUncompress: true,
+      );
 
-  HttpClient? _client;
+  final SystemHttpClients _clients;
   bool _closed = false;
 
   static const _maxBodyBytes = 2 * 1024 * 1024;
-
-  HttpClient get _http {
-    final existing = _client;
-    if (existing != null) return existing;
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 12)
-      ..autoUncompress = true;
-    _client = client;
-    return client;
-  }
 
   @override
   Future<MusicFeedHttpResponse> send(MusicFeedHttpRequest request) async {
     if (_closed) {
       throw const MusicFeedException('NETWORK', '网络连接已关闭');
     }
-    final client = _http;
     final uri = Uri.parse(request.url);
     try {
+      final client = await _clients.clientFor(uri);
       final httpRequest = await client
           .openUrl(request.method, uri)
           .timeout(request.timeout);
@@ -84,8 +80,7 @@ class IoMusicFeedTransport implements MusicFeedTransport {
   @override
   Future<void> close() async {
     _closed = true;
-    _client?.close(force: true);
-    _client = null;
+    _clients.close();
   }
 }
 

@@ -6,6 +6,7 @@ import com.chengyu.app.channels.AppChannel
 import com.chengyu.app.channels.FfmpegChannel
 import com.chengyu.app.channels.FilesChannel
 import com.chengyu.app.channels.MusicLibraryChannel
+import com.chengyu.app.channels.NetworkProxyChannel
 import com.chengyu.app.channels.NotifyChannel
 import com.chengyu.app.channels.PlayerSystemChannel
 import com.chengyu.app.channels.VaultChannel
@@ -26,6 +27,7 @@ class MainActivity : FlutterActivity() {
     private var videoLibraryChannel: VideoLibraryChannel? = null
     private var musicLibraryChannel: MusicLibraryChannel? = null
     private var playerSystemChannel: PlayerSystemChannel? = null
+    private var networkProxyChannel: NetworkProxyChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,6 +45,7 @@ class MainActivity : FlutterActivity() {
         videoLibraryChannel = VideoLibraryChannel(this).also { it.register(messenger) }
         musicLibraryChannel = MusicLibraryChannel(this).also { it.register(messenger) }
         playerSystemChannel = PlayerSystemChannel(this).also { it.register(messenger) }
+        networkProxyChannel = NetworkProxyChannel(this).also { it.register(messenger) }
         filesChannel?.acceptShareIntent(intent)
     }
 
@@ -78,6 +81,7 @@ class MainActivity : FlutterActivity() {
         videoLibraryChannel?.dispose()
         musicLibraryChannel?.dispose()
         playerSystemChannel?.dispose()
+        networkProxyChannel?.dispose()
         filesChannel = null
         notifyChannel = null
         vaultChannel = null
@@ -86,6 +90,7 @@ class MainActivity : FlutterActivity() {
         videoLibraryChannel = null
         musicLibraryChannel = null
         playerSystemChannel = null
+        networkProxyChannel = null
         super.onDestroy()
     }
 }

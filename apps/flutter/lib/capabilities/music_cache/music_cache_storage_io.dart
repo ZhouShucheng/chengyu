@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../network/system_proxy.dart';
 import 'music_cache_types.dart';
 
 const MethodChannel _channel = MethodChannel('chengyu/files');
@@ -218,17 +219,24 @@ class IoMusicCacheStorage implements MusicCacheStorage {
     }
     final tempPath = '$targetPath.part';
     final tempFile = File(tempPath);
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
-    void abort() => client.close(force: true);
+    HttpClient? client;
+    void abort() => client?.close(force: true);
     cancelToken?.addListener(abort);
     IOSink? sink;
     var cancelled = false;
     try {
       await tempFile.parent.create(recursive: true);
       if (await tempFile.exists()) await tempFile.delete();
+      final uri = Uri.parse(url);
+      client = await createSystemHttpClient(
+        uri,
+        connectionTimeout: const Duration(seconds: 15),
+      );
+      if (cancelToken?.isCancelled ?? false) {
+        return const MusicCacheDownloadResult.cancelled();
+      }
       final request = await client
-          .getUrl(Uri.parse(url))
+          .getUrl(uri)
           .timeout(const Duration(seconds: 20));
       request.followRedirects = true;
       request.maxRedirects = 5;
@@ -286,7 +294,7 @@ class IoMusicCacheStorage implements MusicCacheStorage {
           ? const MusicCacheDownloadResult.cancelled()
           : const MusicCacheDownloadResult.failed();
     } finally {
-      client.close(force: true);
+      client?.close(force: true);
     }
   }
 

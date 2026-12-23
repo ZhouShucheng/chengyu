@@ -3,33 +3,31 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../network/system_proxy.dart';
 import 'parse_types.dart';
 
 /// 设备端网络实现：`dart:io HttpClient`。只取文本（解析响应都是 JSON / HTML）。
 class IoParseTransport implements ParseTransport {
-  IoParseTransport({this.defaultTimeoutMs = 25000});
+  IoParseTransport({
+    this.defaultTimeoutMs = 25000,
+    SystemProxyResolver? proxyResolver,
+  }) : _clients = SystemHttpClients(
+         resolver: proxyResolver ?? const PlatformSystemProxyResolver(),
+         connectionTimeout: const Duration(seconds: 15),
+         autoUncompress: true,
+       );
 
   final int defaultTimeoutMs;
-  HttpClient? _client;
+  final SystemHttpClients _clients;
   bool _closed = false;
 
   static const _maxBodyBytes = 8 * 1024 * 1024;
 
-  HttpClient get _http {
-    final existing = _client;
-    if (existing != null) return existing;
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15)
-      ..autoUncompress = true;
-    _client = client;
-    return client;
-  }
-
   @override
   Future<ParseHttpResponse> send(ParseHttpRequest request) async {
     if (_closed) throw const TransportClosedError();
-    final client = _http;
     final uri = Uri.parse(request.url);
+    final client = await _clients.clientFor(uri);
     final httpRequest = await client
         .openUrl(request.method, uri)
         .timeout(const Duration(seconds: 20));
@@ -85,8 +83,7 @@ class IoParseTransport implements ParseTransport {
   @override
   Future<void> close() async {
     _closed = true;
-    _client?.close(force: true);
-    _client = null;
+    _clients.close();
   }
 }
 

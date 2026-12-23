@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../network/system_proxy.dart';
 import 'sync_types.dart';
 
 /// 设备直连云端的账号 / 同步客户端；只用 Bearer，不依赖 Cookie。
@@ -250,9 +251,12 @@ class HttpSyncApi implements SyncApi {
         message: '服务地址必须使用 https（仅本机调试允许 http）',
       );
     }
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
+    HttpClient? client;
     try {
+      client = await createSystemHttpClient(
+        uri,
+        connectionTimeout: const Duration(seconds: 15),
+      );
       final request = await client.openUrl(method, uri);
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
       if (body != null) {
@@ -293,7 +297,7 @@ class HttpSyncApi implements SyncApi {
         retryable: true,
       );
     } finally {
-      client.close(force: true);
+      client?.close(force: true);
     }
   }
 

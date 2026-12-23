@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import '../network/system_proxy.dart';
 import 'download_types.dart';
 
 /// 原生平台下载：分块 + 断点续传，只做字节复制。
@@ -12,7 +13,11 @@ class IoDownloader implements Downloader {
     this.probeTimeout = const Duration(seconds: 10),
     this.chunkTimeout = const Duration(seconds: 30),
     this.hedgeDelay = const Duration(milliseconds: 300),
+    this.proxyResolver,
   });
+
+  /// 测试注入的系统代理决定；为空时读取 Android 系统代理设置。
+  final SystemProxyResolver? proxyResolver;
 
   /// 连接 / TLS 握手超时；超时后其它候选地址已经并发探测。
   final Duration connectionTimeout;
@@ -124,33 +129,48 @@ class IoDownloader implements Downloader {
       if (settled || index >= urls.length) return;
       next = index + 1;
       pending += 1;
-      final client = HttpClient()..connectionTimeout = connectionTimeout;
-      clients.add(client);
-      _probe(client, urls[index], headers).then<void>(
-        (probe) {
+      final url = urls[index];
+      createSystemHttpClient(
+        Uri.parse(url),
+        resolver: proxyResolver ?? const PlatformSystemProxyResolver(),
+        connectionTimeout: connectionTimeout,
+      ).then<void>(
+        (client) {
           if (settled) {
             client.close(force: true);
             return;
           }
-          if (probe.total == null || probe.total! <= 0) {
-            client.close(force: true);
-            fail(
-              const DownloadFailure('DOWNLOAD_FAILED', '服务器没有返回文件大小'),
-              StackTrace.current,
-            );
-            return;
-          }
-          settled = true;
-          hedgeTimer?.cancel();
-          for (final other in clients) {
-            if (!identical(other, client)) other.close(force: true);
-          }
-          completer.complete(
-            _ProbedUrl(url: urls[index], probe: probe, client: client),
+          clients.add(client);
+          _probe(client, url, headers).then<void>(
+            (probe) {
+              if (settled) {
+                client.close(force: true);
+                return;
+              }
+              if (probe.total == null || probe.total! <= 0) {
+                client.close(force: true);
+                fail(
+                  const DownloadFailure('DOWNLOAD_FAILED', '服务器没有返回文件大小'),
+                  StackTrace.current,
+                );
+                return;
+              }
+              settled = true;
+              hedgeTimer?.cancel();
+              for (final other in clients) {
+                if (!identical(other, client)) other.close(force: true);
+              }
+              completer.complete(
+                _ProbedUrl(url: url, probe: probe, client: client),
+              );
+            },
+            onError: (Object error, StackTrace stack) {
+              client.close(force: true);
+              fail(error, stack);
+            },
           );
         },
         onError: (Object error, StackTrace stack) {
-          client.close(force: true);
           fail(error, stack);
         },
       );

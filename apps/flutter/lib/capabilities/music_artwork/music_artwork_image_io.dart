@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+import '../network/system_proxy.dart';
 import 'music_cover_fallback.dart';
 
 /// 创建本地缓存封面图片 provider（仅 IO 平台）。
@@ -75,10 +76,13 @@ class MusicNetworkImage extends ImageProvider<MusicNetworkImage> {
     Map<String, String> headers,
     ImageDecoderCallback decode,
   ) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 12);
     final uri = Uri.parse(url);
+    HttpClient? client;
     try {
+      client = await createSystemHttpClient(
+        uri,
+        connectionTimeout: const Duration(seconds: 12),
+      );
       final request = await client.getUrl(uri).timeout(_timeout);
       headers.forEach(request.headers.set);
       final response = await request.close().timeout(_timeout);
@@ -100,7 +104,7 @@ class MusicNetworkImage extends ImageProvider<MusicNetworkImage> {
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
       return await decode(buffer);
     } finally {
-      client.close(force: true);
+      client?.close(force: true);
     }
   }
 

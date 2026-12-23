@@ -1784,3 +1784,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 播放会话收到异步失败后刷新地址（通过可选接口 `MusicFeedPlaybackFeedback.reportPlaybackFailure` 把失效地址反馈给音源，音源在 10 分钟内跳过该地址）并重开一次，仍失败则清空加载态、释放控制器并显示“音频加载失败，请稍后重试”，不再停在 0:00 / 0:00；手动重试同样强制刷新并继续跳过已失效地址。
 
 **后果**：只有实际可访问、非 DRM 的音频地址会进入播放器，TV DRM / 坏直链 / 加密 HLS 不再截断可用回退；播放器异步失败会触发一次刷新重试并给出明确错误。仍不引入 WebView、本地 JS 引擎、ffmpeg 或新依赖；若网络出口整体拒绝所有媒体地址或 YouTube 要求 PO Token，则会显示“音频地址无法访问 / 暂时不可用”，不会伪装成登录失效。
+
+## ADR-0123 所有 Dart 网络请求按 Android 系统代理路由，细化播放失败诊断
+
+**背景**：ADR-0122 后真机播放 YouTube 仍出现无进度条时长并显示“音频加载失败，请稍后重试”。排查发现存在两层不一致：所有非媒体 Dart 请求（推荐列表、`player` 取流、Range 预检、封面、下载、解析、同步、缓存、裁剪代理）使用 `dart:io HttpClient`，其默认 `findProxyFromEnvironment` 在 Android 无 `http_proxy` 环境变量时等价于直连，会绕过 Android 系统 HTTP 代理；播放侧 `just_audio` 的 `useProxyForRequestHeaders: false` 只是关闭 just_audio 自己的 `127.0.0.1` 明文头代理，并不是强制直连，ExoPlayer 的 `HttpURLConnection` 按 Android 系统网络 / 系统代理 / VPN 发送。结果预检与播放器可能走不同路径，且播放器打开失败与异步失败都被统一兜底为同一提示；首次解析地址后打开失败还会被当作已重试而不再刷新地址。
+
+**决定**：
+
+- 新增 `lib/capabilities/network/system_proxy.dart` 与 Android `NetworkProxyChannel`（`chengyu/network_proxy`，Manifest 增加 `ACCESS_NETWORK_STATE`）：优先读取当前活动网络 `LinkProperties.httpProxy`，否则调用系统 `ProxySelector.getDefault().select(uri)`，按 Android 的决定返回 `DIRECT` 或 `PROXY host:port`；支持代理排除列表与 IPv6 地址格式化，不在应用内写死直连或某个代理。
+- `SystemHttpClients` / `createSystemHttpClient` 先异步解析目标 URI 的系统规则，再按规则创建 / 复用独立 `HttpClient` 并设置 `findProxy`；规则变化后切换新客户端。所有 `HttpClient` 调用点（`music_feed_http_io`、`parse_transport_io`、`probe_io`、`download_io`、`sync_io`、`range_proxy_io`、`music_artwork_image_io`、`music_cache_storage_io`）统一接入；非 Android IO 平台沿用环境代理，Web 由浏览器决定。
+- 媒体播放继续使用 `AudioPlayer(useProxyForRequestHeaders: false)` 仅关闭本机明文 loopback 请求头代理，请求由 ExoPlayer / AVPlayer 按 Android 系统网络 / 系统代理 / VPN 发送，不增加应用内代理开关；Dart 预检与播放器统一使用系统决定的网络路径。
+- `MediaPlaybackFailure` 增加失败类别（网络 / 超时 / HTTP / 格式 / 受保护 / 未知），按 ExoPlayer 错误码与错误信息归类；`openRemoteAudio` 与 `errorStream` / `play()` 异步异常都转换为该失败信息，播放会话按类别显示可读错误。
+- 拆开“首次解析地址”与“失败后重试”：首次解析后打开失败仍刷新一次地址并重试；播放中异步失败同样刷新地址重试一次，仍失败才释放控制器并显示错误（失败地址继续通过 `MusicFeedPlaybackFeedback` 在 10 分钟内跳过）。
+
+**后果**：Android 系统代理（Wi-Fi / 系统 HTTP 代理）与 VPN 对所有 Dart 请求和媒体播放保持一致；应用内不再出现“预检直连通过但播放器走系统路径失败”的分裂；失败时能区分网络 / 超时 / HTTP / 格式 / 受保护原因。仍不引入 WebView、本地 JS 引擎、ffmpeg 或新依赖；若系统代理 / 网络本身拒绝媒体地址，预检会直接显示对应的 YouTube 错误或播放器网络错误，便于继续定位。

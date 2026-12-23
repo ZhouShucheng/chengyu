@@ -76,9 +76,8 @@ class IoPlaybackEngine implements PlaybackEngine, RemoteAudioPlaybackEngine {
   Future<MediaPlaybackController> openRemoteAudio(
     RemoteAudioSource source,
   ) async {
-    // 直接交给 ExoPlayer / AVPlayer 发送请求头。默认的
-    // useProxyForRequestHeaders=true 会改写为 http://127.0.0.1 本机明文代理，
-    // Android 9+ 默认拦截明文流量，导致所有带请求头的在线音频都打不开。
+    // 关闭 just_audio 自带的 127.0.0.1 明文请求头代理；请求仍由 ExoPlayer /
+    // AVPlayer 按 Android 系统网络、系统代理与 VPN 发送，不固定直连或代理。
     final player = AudioPlayer(useProxyForRequestHeaders: false);
     try {
       await player
@@ -89,13 +88,13 @@ class IoPlaybackEngine implements PlaybackEngine, RemoteAudioPlaybackEngine {
             ),
           )
           .timeout(const Duration(seconds: 20));
-    } catch (_) {
+    } catch (error) {
       try {
         await player.dispose();
       } catch (_) {
         // 初始化失败的播放器释放失败不影响错误上报
       }
-      rethrow;
+      throw _remotePlaybackFailure(error);
     }
     return _AudioPlaybackController(player);
   }
@@ -190,9 +189,9 @@ class _AudioPlaybackController extends MediaPlaybackController {
       _player.positionStream.listen((_) => notifyListeners()),
       _player.durationStream.listen((_) => notifyListeners()),
       _player.errorStream.listen((error) {
-        _failure = MediaPlaybackFailure(
-          code: '${error.code}',
-          message: error.message ?? '',
+        _failure = MediaPlaybackFailure.fromCode(
+          '${error.code}',
+          error.message ?? '',
         );
         if (!_closed) notifyListeners();
       }),
@@ -237,10 +236,7 @@ class _AudioPlaybackController extends MediaPlaybackController {
     // 异步失败通过 errorStream 写入 failure，由播放会话重试或显示错误。
     unawaited(
       _player.play().catchError((Object error, StackTrace stack) {
-        _failure = MediaPlaybackFailure(
-          code: error is PlayerException ? '${error.code}' : '',
-          message: error is PlayerException ? error.message ?? '' : '',
-        );
+        _failure = _remotePlaybackFailure(error);
         if (!_closed) notifyListeners();
       }),
     );
@@ -285,6 +281,38 @@ class _AudioPlaybackController extends MediaPlaybackController {
       dispose();
     }
   }
+}
+
+MediaPlaybackFailure _remotePlaybackFailure(Object error) {
+  if (error is MediaPlaybackFailure) return error;
+  if (error is PlayerException) {
+    return MediaPlaybackFailure.fromCode('${error.code}', error.message ?? '');
+  }
+  if (error is TimeoutException) {
+    return MediaPlaybackFailure(
+      code: 'TIMEOUT',
+      message: error.toString(),
+      kind: MediaPlaybackFailureKind.timeout,
+    );
+  }
+  if (error is SocketException || error is HandshakeException) {
+    return MediaPlaybackFailure(
+      code: 'NETWORK',
+      message: error.toString(),
+      kind: MediaPlaybackFailureKind.network,
+    );
+  }
+  if (error is HttpException) {
+    return MediaPlaybackFailure(
+      code: 'HTTP',
+      message: error.toString(),
+      kind: MediaPlaybackFailureKind.http,
+    );
+  }
+  if (error is PlatformException) {
+    return MediaPlaybackFailure.fromCode(error.code, error.message ?? '');
+  }
+  return MediaPlaybackFailure(message: error.toString());
 }
 
 PlaybackEngine createPlaybackEngine() => const IoPlaybackEngine();
