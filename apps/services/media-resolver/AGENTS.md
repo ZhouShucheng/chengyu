@@ -144,7 +144,7 @@ test/                单元测试（固定样本，不访问真实平台）
 ## YouTube 音频解析（服务端兜底，可选）
 
 YouTube 对音乐类内容要求 `poToken` / 签名，客户端拿不到可播放地址。`src/youtube-audio.ts`
-调用外部 `yt-dlp`（Dockerfile 已安装 `yt-dlp[default]`）换出音频地址，`POST /api/youtube/audio`
+调用外部 `yt-dlp`（Dockerfile 安装 `yt-dlp[default,deno]`：EJS 负责解 `n` 签名，deno 提供其 JS 运行时；缺运行时只返回 storyboard）换出音频地址，`POST /api/youtube/audio`
 只返回 `stream.url` / `headers` / `kind` / `expiresAt`，**不转发媒体字节**（客户端直连 CDN）。
 解析器固定串行执行，单次超时 `YOUTUBE_EXTRACT_TIMEOUT_MS`；`YOUTUBE_COOKIE` 转成
 `$DATA_DIR/state/ytdlp-cookies.txt`（600），错误统一映射为 `EXTRACTOR_UNAVAILABLE` /

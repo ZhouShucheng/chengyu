@@ -67,7 +67,8 @@ ALLOWED_ORIGINS=https://web.example.com,https://www.example.com
 YouTube 对音乐类内容要求 `poToken` / 签名，纯 Dart 客户端拿不到可播放地址。开启后由服务端
 用 yt-dlp 换出地址，**客户端直连 CDN 取字节，服务端不转发媒体流量**（每次解析只有几 KB JSON）。
 
-Dockerfile 已安装 `yt-dlp[default]`（自带 EJS 签名求解），对应环境变量：
+Dockerfile 已安装 `yt-dlp[default,deno]`：`default` 提供 EJS 签名求解脚本，`deno` 提供运行它
+所需的 JS 运行时（**没有运行时时 YouTube 只返回 storyboard，一条音频格式都不会给**）。对应环境变量：
 
 ```bash
 YTDLP_PATH=/usr/local/bin/yt-dlp          # 镜像内已设好，一般不用改
@@ -91,6 +92,9 @@ https://<服务名>.onrender.com/api/youtube/selftest?key=<YOUTUBE_SELFTEST_KEY>
 `YOUTUBE_GATED` 表示还需要 Cookie 或换出口。
 
 - 自检只做 512 字节 Range 探测，不会拉完整音频，几乎不产生出站流量。
+- 仍返回 `YOUTUBE_GATED` 表示该出口 IP 被 YouTube 标记（常见于共享机房 IP），
+  `poToken` 不能绕过 IP 级登录限制；可选自建 provider 后通过 `YTDLP_POT_BASE_URL` 接入，
+  或把服务换到干净出口。
 
 ## Render Free 部署步骤
 

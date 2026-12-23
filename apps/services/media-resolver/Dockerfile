@@ -4,16 +4,19 @@ ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 RUN npm install -g pnpm@10.18.3
 
-# YouTube 音频解析器：只用于服务端补上客户端拿不到的 poToken / 签名，
-# 不转发媒体字节。yt-dlp[default] 自带 EJS 签名求解，无需额外 JS 运行时。
+# YouTube 音频解析器：只用于服务端补上客户端拿不到的签名 / poToken，
+# 不转发媒体字节。`deno` 额外项提供 EJS 的 JS 运行时，用来解决 n 签名挑战；
+# 没有它 YouTube 只返回 storyboard，一条音频格式都不会给。
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 python3-pip ca-certificates \
- && pip3 install --no-cache-dir --break-system-packages 'yt-dlp[default]' \
+ && pip3 install --no-cache-dir --break-system-packages 'yt-dlp[default,deno]' \
  && apt-get purge -y python3-pip \
  && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/* /root/.cache
 
 ENV YTDLP_PATH=/usr/local/bin/yt-dlp
+# EJS 求解脚本缓存放在容器内临时目录，冷启动重新下载几百 KB 即可。
+ENV XDG_CACHE_HOME=/tmp/yt-dlp-cache
 
 WORKDIR /app
 
