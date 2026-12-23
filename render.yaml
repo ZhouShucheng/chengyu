@@ -31,3 +31,13 @@ services:
         sync: false
       - key: BILIBILI_COOKIE
         sync: false
+      # YouTube 音频解析：只返回地址，不转发媒体字节。
+      # YOUTUBE_COOKIE 与客户端粘贴的 Cookie 相同（含 SAPISID 的完整 Cookie）。
+      - key: YOUTUBE_COOKIE
+        sync: false
+      - key: YOUTUBE_SELFTEST_KEY
+        sync: false
+      - key: YTDLP_PLAYER_CLIENT
+        value: ''
+      - key: YTDLP_POT_BASE_URL
+        sync: false

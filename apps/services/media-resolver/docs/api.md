@@ -273,6 +273,70 @@ ALLOW_SERVER_DOWNLOAD=0
 
 完整字段与校验规则见 [`packages/contract/schema/media-plan.schema.json`](../../../../packages/contract/schema/media-plan.schema.json)。客户端统一用 `packages/media-core` 的 `HttpResolver` 调用，不直接拼接口参数。
 
+## POST /api/youtube/audio
+
+给客户端补上「YouTube 音乐内容需要 `poToken` / 签名」这一步：服务端用外部解析器（yt-dlp）
+换出可播放的音频地址，**只返回地址与请求头，不转发媒体字节**，音频由设备直连 `googlevideo` CDN。
+
+请求（需要 `Authorization: Bearer <token>`）：
+
+```json
+{ "videoId": "jBNw6ojz_Ps" }
+```
+
+响应：
+
+```json
+{
+  "video": {
+    "id": "jBNw6ojz_Ps",
+    "title": "示例曲目",
+    "durationSec": 2208,
+    "formatId": "251-1",
+    "protocol": "https"
+  },
+  "stream": {
+    "url": "https://rr4---sn-xxx.googlevideo.com/videoplayback?...",
+    "kind": "file",
+    "headers": { "User-Agent": "...", "Referer": "https://www.youtube.com/" },
+    "expiresAt": "2026-12-24T08:00:00.000Z"
+  }
+}
+```
+
+- `kind`：`file` 直链，`hls` 音频 HLS 清单（客户端先解析子清单再播放）。
+- `headers`：解析器给出的必要请求头，客户端播放 / 下载时必须原样带上。
+- 错误：`EXTRACTOR_UNAVAILABLE`（未安装解析器）、`YOUTUBE_GATED`（YouTube 要求登录验证，
+  需要在服务端配置 `YOUTUBE_COOKIE` 或换出口）、`EXTRACTOR_FAILED`、`TIMEOUT`。
+- 解析器固定串行执行，避免小实例被并发任务拖垮；单次超时由 `YOUTUBE_EXTRACT_TIMEOUT_MS` 控制。
+
+## GET /api/youtube/selftest
+
+部署自检，不占用主 Token：只接受 `YOUTUBE_SELFTEST_KEY` 设的短密钥，未配置时返回 404。
+
+```text
+/api/youtube/selftest?key=<YOUTUBE_SELFTEST_KEY>&video=<可选，指定单个视频>
+```
+
+不带 `video` 时跑两个固定样本（一首官方音乐视频、一首公开可用视频），并在**服务器端**对返回的
+音频地址做一次 512 字节 Range 探测，用来判断「地址在服务器侧是否真的可读」。响应不含完整地址：
+
+```json
+{
+  "extractor": { "available": true, "cookies": "cookies=yes size=2048" },
+  "results": [
+    {
+      "videoId": "jBNw6ojz_Ps",
+      "ok": true,
+      "kind": "file",
+      "host": "rr4---sn-xxx.googlevideo.com",
+      "expiresAt": "2026-12-24T08:00:00.000Z",
+      "probe": { "status": 206, "bytes": 512, "contentType": "audio/webm" }
+    }
+  ]
+}
+```
+
 ## POST /api/resolve
 
 请求：
@@ -537,6 +601,9 @@ ALLOW_SERVER_DOWNLOAD=0
 | `INVALID_TEMPLATE`         | 400       | 文件名模板为空、过长或含未知字段               |
 | `UNAUTHORIZED`             | 401       | Token / 会话缺失或错误                         |
 | `SERVER_DOWNLOAD_DISABLED` | 403       | 当前部署只提供直链解析                         |
+| `EXTRACTOR_UNAVAILABLE`    | 503       | 服务端未安装 YouTube 解析器                    |
+| `EXTRACTOR_FAILED`         | 502       | 解析器没有返回可用音频地址                     |
+| `YOUTUBE_GATED`            | 502       | YouTube 要求登录验证（配置 Cookie / 换出口）   |
 | `AUTH_DISABLED`            | 403 / 503 | 部署未开启账号功能                             |
 | `INVITE_INVALID`           | 403       | 邀请码无效、已用或当前不开放注册               |
 | `NOT_FOUND`                | 404       | 任务 / 文件不存在或已过期                      |

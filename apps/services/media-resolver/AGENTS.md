@@ -6,7 +6,7 @@
 
 ```text
 server.ts            启动入口：建目录、读 Token、起队列、监听 8787
-src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由、分块下载、解析缓存、直链探测（direct.ts）、命名映射（naming.ts）、宿主接口（host.ts / host-node.ts）
+src/                 与平台无关的核心：配置、凭据、错误、任务队列、HTTP 路由、分块下载、解析缓存、直链探测（direct.ts）、命名映射（naming.ts）、宿主接口（host.ts / host-node.ts）、YouTube 音频解析（youtube-audio.ts）
 src/parse-entry.ts   解析入口（可打包为 JS bundle 供测试 / 其他 JS 宿主；Flutter 客户端已改用 Dart 解析器，不再加载）
 src/parsers.ts       纯解析器注册表（不含下载）
 src/db.ts            账号数据库（libsql / Turso），只在 AUTH_ENABLED 时加载
@@ -140,6 +140,17 @@ test/                单元测试（固定样本，不访问真实平台）
 - 图文取 `pics[].large.url`（`mw2000` 最大可用原图），`pics[].url`（`orj360`）作 `fallbackSources`；尺寸取 `large.geo`，缺失回退 `original`。图文不额外叠加水印。
 - 媒体白名单：`*.sinaimg.cn`、`*.weibocdn.com`；下载必须带 `Referer: https://weibo.com/`，否则 403。CDN 不返回 `ACAO: *`，浏览器只能打开页面，App 走 `/api/plan` 的 `headers` 本地直连下载。
 - 转发微博顶层无媒体时回退读取 `retweeted_status`；纯文字、直播、文章、无媒体地址返回 `NO_MEDIA`。详情见 `docs/probe-weibo.md`。
+
+## YouTube 音频解析（服务端兜底，可选）
+
+YouTube 对音乐类内容要求 `poToken` / 签名，客户端拿不到可播放地址。`src/youtube-audio.ts`
+调用外部 `yt-dlp`（Dockerfile 已安装 `yt-dlp[default]`）换出音频地址，`POST /api/youtube/audio`
+只返回 `stream.url` / `headers` / `kind` / `expiresAt`，**不转发媒体字节**（客户端直连 CDN）。
+解析器固定串行执行，单次超时 `YOUTUBE_EXTRACT_TIMEOUT_MS`；`YOUTUBE_COOKIE` 转成
+`$DATA_DIR/state/ytdlp-cookies.txt`（600），错误统一映射为 `EXTRACTOR_UNAVAILABLE` /
+`YOUTUBE_GATED` / `EXTRACTOR_FAILED` / `TIMEOUT`。`GET /api/youtube/selftest?key=` 用
+`YOUTUBE_SELFTEST_KEY` 单独鉴权，在服务器侧对结果做 512 字节 Range 探测，用于部署后确认
+「地址在服务器侧可读」；未配置该密钥时返回 404。细节见 `docs/api.md` 与 `docs/deploy.md`。
 
 ## 平台凭据
 

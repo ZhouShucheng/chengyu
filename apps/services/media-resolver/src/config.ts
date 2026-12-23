@@ -45,6 +45,13 @@ export const config = {
   appDownloadUrl: process.env.APP_DOWNLOAD_URL ?? '',
   ffmpegPath: process.env.FFMPEG_PATH ?? 'ffmpeg',
   ffprobePath: process.env.FFPROBE_PATH ?? 'ffprobe',
+  ytdlpPath: process.env.YTDLP_PATH ?? 'yt-dlp',
+  ytdlpCookiesFile: process.env.YTDLP_COOKIES_FILE?.trim() ?? '',
+  ytdlpPlayerClient: process.env.YTDLP_PLAYER_CLIENT?.trim() ?? '',
+  ytdlpPotBaseUrl: process.env.YTDLP_POT_BASE_URL?.trim() ?? '',
+  youtubeCookie: process.env.YOUTUBE_COOKIE?.trim() ?? '',
+  youtubeExtractTimeoutMs: Number(process.env.YOUTUBE_EXTRACT_TIMEOUT_MS ?? 45_000),
+  youtubeSelfTestKey: process.env.YOUTUBE_SELFTEST_KEY?.trim() ?? '',
   downloadTimeoutMs: Number(process.env.DOWNLOAD_TIMEOUT_MS ?? 10 * 60_000),
   version: '0.1.0',
   userAgent:

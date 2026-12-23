@@ -26,6 +26,9 @@ export type ErrorCode =
   | 'NOT_READY'
   | 'CANCELED'
   | 'BAD_REQUEST'
+  | 'EXTRACTOR_UNAVAILABLE'
+  | 'EXTRACTOR_FAILED'
+  | 'YOUTUBE_GATED'
   | 'INTERNAL'
 
 /** 前端可以据此显示一个「下一步做什么」的按钮。 */
@@ -172,6 +175,21 @@ const ERROR_META: Record<ErrorCode, ErrorMeta> = {
   NOT_READY: { action: 'none', retryable: true },
   CANCELED: { action: 'none', retryable: false },
   BAD_REQUEST: { action: 'none', retryable: false },
+  EXTRACTOR_UNAVAILABLE: {
+    action: 'none',
+    retryable: false,
+    hint: '当前服务未安装 YouTube 解析器，需要重新部署并配置 Cookie。'
+  },
+  EXTRACTOR_FAILED: {
+    action: 'retry',
+    retryable: true,
+    hint: '稍后重试；连续失败时查看服务端日志。'
+  },
+  YOUTUBE_GATED: {
+    action: 'open-cookie-settings',
+    retryable: true,
+    hint: 'YouTube 要求登录验证；在服务端配置 YouTube Cookie 后再试。'
+  },
   INTERNAL: {
     action: 'retry',
     retryable: true,

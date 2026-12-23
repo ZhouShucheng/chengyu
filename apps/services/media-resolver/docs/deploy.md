@@ -62,6 +62,36 @@ ALLOWED_ORIGINS=https://web.example.com,https://www.example.com
 
 云端已具备：`RESOLVER_TOKEN` 固定 Token、客户端 120 秒冷启动超时、`BILIBILI_COOKIE` 环境变量。
 
+## YouTube 音乐音频解析（可选）
+
+YouTube 对音乐类内容要求 `poToken` / 签名，纯 Dart 客户端拿不到可播放地址。开启后由服务端
+用 yt-dlp 换出地址，**客户端直连 CDN 取字节，服务端不转发媒体流量**（每次解析只有几 KB JSON）。
+
+Dockerfile 已安装 `yt-dlp[default]`（自带 EJS 签名求解），对应环境变量：
+
+```bash
+YTDLP_PATH=/usr/local/bin/yt-dlp          # 镜像内已设好，一般不用改
+YOUTUBE_COOKIE=...                        # 与客户端粘贴的完整 Cookie 相同（含 SAPISID）
+YOUTUBE_EXTRACT_TIMEOUT_MS=45000
+YOUTUBE_SELFTEST_KEY=<随机短串>            # 只用于部署自检，可随时删除
+YTDLP_PLAYER_CLIENT=                      # 可选，例如 web_safari,web
+YTDLP_POT_BASE_URL=                       # 可选，自建 poToken provider 的地址
+YTDLP_COOKIES_FILE=                       # 可选，直接给 Netscape Cookie 文件路径
+```
+
+- `YOUTUBE_COOKIE` 只写进 `$DATA_DIR/state/ytdlp-cookies.txt`（权限 600），不打印到日志。
+- 没有 Cookie 时，音乐类视频会返回 `YOUTUBE_GATED`；公开视频仍可解析。
+- 部署后先跑自检（浏览器直接打开，不占主 Token）：
+
+```text
+https://<服务名>.onrender.com/api/youtube/selftest?key=<YOUTUBE_SELFTEST_KEY>
+```
+
+看 `results[].probe.status`：`206` + 非零 `bytes` 表示地址在服务器侧可读；
+`YOUTUBE_GATED` 表示还需要 Cookie 或换出口。
+
+- 自检只做 512 字节 Range 探测，不会拉完整音频，几乎不产生出站流量。
+
 ## Render Free 部署步骤
 
 仓库根已有 `render.yaml` 和 `apps/services/media-resolver/Dockerfile`。

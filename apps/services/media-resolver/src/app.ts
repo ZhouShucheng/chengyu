@@ -34,6 +34,14 @@ import { AppError, toPublicError } from './errors.ts'
 import { validateFileNameTemplates } from './filename.ts'
 import { toPublicDirectResult } from './direct.ts'
 import { listThirdParty, removeThirdParty, setThirdParty } from './third-party-store.ts'
+import {
+  cookieFileForDiagnostics,
+  extractorAvailable,
+  probeYoutubeStream,
+  resolveYoutubeAudio,
+  youtubeSelfTestAllowed,
+  youtubeSelfTestVideos
+} from './youtube-audio.ts'
 import { sendFile } from './files.ts'
 import { nodeHost } from './host-node.ts'
 import {
@@ -62,6 +70,7 @@ function isMachineOnlyPath(pathname: string) {
     pathname === '/api/credentials' ||
     pathname.startsWith('/api/credentials/') ||
     pathname === '/api/third-party' ||
+    pathname === '/api/youtube/audio' ||
     pathname === '/api/resolve' ||
     pathname === '/api/jobs' ||
     pathname.startsWith('/api/jobs/')
@@ -135,6 +144,8 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     }
     if (/^\/api\/jobs\/[^/]+\/(?:file|cover)$/.test(pathname)) return
     if (pathname === '/api/config' || pathname.startsWith('/api/auth/')) return
+    // 部署自检用独立短密钥校验，避免把主 Token 写进浏览器地址栏。
+    if (pathname === '/api/youtube/selftest') return
 
     const machineToken = safeEqual(bearerOf(request.headers.authorization), options.token)
     if (config.authEnabled) {
@@ -743,6 +754,94 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         nodeHost
       )
       return { plan: toMediaPlan(resolved, templates, nodeHost) }
+    }
+  )
+
+  /**
+   * YouTube 音乐音频解析：只返回可播放地址与请求头，不转发媒体字节。
+   *
+   * 客户端拿不到可直接播放的音频时（YouTube 对音乐内容要求 poToken / 签名），
+   * 由服务端外部解析器补上这部分能力。
+   */
+  app.post<{ Body: { videoId?: string } }>(
+    '/api/youtube/audio',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['videoId'],
+          additionalProperties: false,
+          properties: {
+            videoId: { type: 'string', pattern: '^[A-Za-z0-9_-]{11}$' }
+          }
+        }
+      }
+    },
+    async (request) => {
+      const videoId = request.body.videoId?.trim() ?? ''
+      if (!videoId) throw new AppError('BAD_REQUEST', '缺少视频标识', 400)
+      const result = await resolveYoutubeAudio(
+        videoId,
+        AbortSignal.timeout(config.youtubeExtractTimeoutMs)
+      )
+      return {
+        video: {
+          id: result.videoId,
+          title: result.title,
+          durationSec: result.durationSec,
+          formatId: result.formatId,
+          protocol: result.protocol
+        },
+        stream: result.stream
+      }
+    }
+  )
+
+  /** 部署自检：解析固定样本并做一次小 Range 探测，结果不含完整地址。 */
+  app.get<{ Querystring: { video?: string; key?: string } }>(
+    '/api/youtube/selftest',
+    async (request, reply) => {
+      if (!youtubeSelfTestAllowed(request.query.key)) {
+        return reply.code(404).send({
+          error: { code: 'NOT_FOUND', message: '未开启部署自检' }
+        })
+      }
+      const available = extractorAvailable()
+      const single = (request.query.video ?? '').trim()
+      const ids = single ? [single] : [youtubeSelfTestVideos.music, youtubeSelfTestVideos.control]
+      const results: Array<Record<string, unknown>> = []
+      for (const videoId of ids) {
+        try {
+          const resolved = await resolveYoutubeAudio(
+            videoId,
+            AbortSignal.timeout(config.youtubeExtractTimeoutMs)
+          )
+          const probe = await probeYoutubeStream(resolved.stream, AbortSignal.timeout(15_000))
+          results.push({
+            videoId,
+            ok: true,
+            kind: resolved.stream.kind,
+            host: new URL(resolved.stream.url).host,
+            expiresAt: resolved.stream.expiresAt ?? null,
+            probe
+          })
+        } catch (error) {
+          const publicError = toPublicError(error)
+          results.push({
+            videoId,
+            ok: false,
+            code: publicError.code,
+            message: publicError.message
+          })
+        }
+      }
+      return {
+        extractor: {
+          available,
+          cookies: cookieFileForDiagnostics()
+        },
+        results
+      }
     }
   )
 
