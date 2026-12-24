@@ -86,6 +86,7 @@ class YoutubeMusicFeedSource
   final Map<String, DateTime> _failedMediaUrls = {};
   final Map<String, DateTime> _failedPlaybackStages = {};
   final Map<String, String> _solvedNsig = {};
+  final Map<String, String> _solvedCipher = {};
   DateTime? _signBlockedUntil;
   DateTime? _lastVisitorRefresh;
   DateTime? _playerBlockedUntil;
@@ -576,71 +577,94 @@ class YoutubeMusicFeedSource
       ...stages.where(stageFailed),
     ];
     for (final stage in orderedStages) {
-      final attempt = await _attemptForStage(
-        stage,
-        videoId,
-        credential,
-        anonymousVisitor,
-      );
-      if (attempt == null) continue;
-      var markStageFailed = false;
-      try {
-        final extraction = await _requestPlaybackCandidates(videoId, attempt);
-        if (extraction.sawDrm) probe.sawDrm = true;
-        if (extraction.candidates.isEmpty && !extraction.sawDrm) {
-          markStageFailed = true;
-        }
-        final headers = _playbackHeaders(attempt.profile);
-        final candidates = await _applyNsig(extraction.candidates, credential);
-        for (final candidate in candidates) {
-          if (candidate.hls) {
+      // `STS` 过期时 YouTube 会判「需要重新加载页面」：重取会话后重试一次。
+      for (var sessionRetry = 0; sessionRetry < 2; sessionRetry += 1) {
+        final attempt = await _attemptForStage(
+          stage,
+          videoId,
+          credential,
+          anonymousVisitor,
+        );
+        if (attempt == null) break;
+        var markStageFailed = false;
+        var retryStage = false;
+        try {
+          final extraction = await _requestPlaybackCandidates(videoId, attempt);
+          if (extraction.sawDrm) probe.sawDrm = true;
+          if (extraction.candidates.isEmpty && !extraction.sawDrm) {
+            markStageFailed = true;
+          }
+          final headers = _playbackHeaders(attempt.profile);
+          final candidates = await _applySignatures(
+            extraction.candidates,
+            credential,
+          );
+          for (final candidate in candidates) {
+            if (candidate.hls) {
+              probe.hadCandidate = true;
+              if (_isRecentlyFailed(candidate.url)) {
+                probe.unavailable = true;
+                markStageFailed = true;
+                continue;
+              }
+              final result = await _resolveHlsPlayback(candidate.url, headers);
+              if (result.playback != null) return result.playback!;
+              markStageFailed = true;
+              if (result.drm) probe.sawDrm = true;
+              if (result.denied) probe.denied = true;
+              if (result.unavailable) probe.unavailable = true;
+              continue;
+            }
+            if (candidate.needsSign) {
+              // 换不出地址就不去探测，403 只会把真实原因掩盖成网络问题。
+              probe.signatureRequired = true;
+              markStageFailed = true;
+              continue;
+            }
             probe.hadCandidate = true;
             if (_isRecentlyFailed(candidate.url)) {
               probe.unavailable = true;
               markStageFailed = true;
               continue;
             }
-            final result = await _resolveHlsPlayback(candidate.url, headers);
-            if (result.playback != null) return result.playback!;
-            markStageFailed = true;
-            if (result.drm) probe.sawDrm = true;
-            if (result.denied) probe.denied = true;
-            if (result.unavailable) probe.unavailable = true;
-            continue;
+            final outcome = await _probeMediaUrl(candidate.url, headers);
+            switch (outcome) {
+              case _YoutubeProbeOutcome.playable:
+                return _playbackFromUrl(candidate.url, headers);
+              case _YoutubeProbeOutcome.denied:
+                probe.denied = true;
+                markStageFailed = true;
+              case _YoutubeProbeOutcome.unavailable:
+                probe.unavailable = true;
+                markStageFailed = true;
+            }
           }
-          probe.hadCandidate = true;
-          if (_isRecentlyFailed(candidate.url)) {
-            probe.unavailable = true;
-            markStageFailed = true;
-            continue;
-          }
-          final outcome = await _probeMediaUrl(candidate.url, headers);
-          switch (outcome) {
-            case _YoutubeProbeOutcome.playable:
-              return _playbackFromUrl(candidate.url, headers);
-            case _YoutubeProbeOutcome.denied:
-              probe.denied = true;
+        } on MusicFeedException catch (failure) {
+          if (sessionRetry == 0 &&
+              attempt.auth &&
+              _isStaleSessionError(failure)) {
+            _resetLoggedInSessions();
+            retryStage = true;
+          } else {
+            if (_isTerminalPlaybackError(failure)) {
+              _markPlaybackStageFailed(blockKey, stage);
+              rethrow;
+            }
+            errors.add(failure);
+            if (failure.code != 'NETWORK' && failure.code != 'TIMEOUT') {
               markStageFailed = true;
-            case _YoutubeProbeOutcome.unavailable:
-              probe.unavailable = true;
-              markStageFailed = true;
+            }
+            if (attempt.auth &&
+                !(stage == 'web_creator' && _isOptionalLoginError(failure))) {
+              accountErrors.add(failure);
+            }
+          }
+        } finally {
+          if (!retryStage && markStageFailed) {
+            _markPlaybackStageFailed(blockKey, stage);
           }
         }
-      } on MusicFeedException catch (failure) {
-        if (_isTerminalPlaybackError(failure)) {
-          _markPlaybackStageFailed(blockKey, stage);
-          rethrow;
-        }
-        errors.add(failure);
-        if (failure.code != 'NETWORK' && failure.code != 'TIMEOUT') {
-          markStageFailed = true;
-        }
-        if (attempt.auth &&
-            !(stage == 'web_creator' && _isOptionalLoginError(failure))) {
-          accountErrors.add(failure);
-        }
-      } finally {
-        if (markStageFailed) _markPlaybackStageFailed(blockKey, stage);
+        if (!retryStage) break;
       }
     }
 
@@ -658,6 +682,14 @@ class YoutubeMusicFeedSource
       }
     }
 
+    if (probe.signatureRequired) {
+      throw MusicFeedException(
+        'SIGN_REQUIRED',
+        _signConfigured
+            ? 'YouTube 播放暂时无法完成签名计算，请稍后重试'
+            : 'YouTube 播放需要先在「设置 → 平台登录管理 → YouTube」完成签名服务',
+      );
+    }
     if (probe.denied) {
       throw const MusicFeedException('UPSTREAM', 'YouTube 音频地址无法访问，请切换网络后重试');
     }
@@ -909,6 +941,13 @@ class YoutubeMusicFeedSource
     return message.contains('机器人') || message.contains('登录验证');
   }
 
+  /// 会话 `STS` / 播放器 JS 过期时 YouTube 返回的提示，重取会话即可恢复。
+  bool _isStaleSessionError(MusicFeedException failure) {
+    final message = failure.message;
+    return message.contains('重新加载页面') ||
+        message.toLowerCase().contains('reload');
+  }
+
   bool _isOptionalLoginError(MusicFeedException failure) =>
       failure.code == 'AUTH_REQUIRED' && failure.message == '该视频需要登录后观看';
 
@@ -1003,7 +1042,10 @@ class YoutubeMusicFeedSource
         final map = youtubeMap(item);
         if (map == null) continue;
         final mime = youtubeString(map['mimeType']) ?? '';
-        final url = youtubeNormalizeMediaUrl(youtubeString(map['url']));
+        final cipher = _parseSignatureCipher(map['signatureCipher']);
+        final url = youtubeNormalizeMediaUrl(
+          youtubeString(map['url']) ?? cipher?.url,
+        );
         if (url == null) continue;
         if (streamingDrm ||
             _hasDrmMarker(map['drm']) ||
@@ -1034,6 +1076,8 @@ class YoutubeMusicFeedSource
             bitrate: youtubeInt(map['bitrate']) ?? 0,
             priority: priority,
             hls: false,
+            signature: cipher?.challenge ?? '',
+            signatureParam: cipher?.param ?? 'signature',
           ),
         );
       }
@@ -1072,6 +1116,27 @@ class YoutubeMusicFeedSource
     return _YoutubePlaybackExtraction(candidates: candidates, sawDrm: sawDrm);
   }
 
+  /// `signatureCipher` 是查询串（`url=..&s=..&sp=..`），先解码再当媒体地址用。
+  _YoutubeSignatureCipher? _parseSignatureCipher(Object? raw) {
+    final value = youtubeString(raw) ?? '';
+    if (value.trim().isEmpty) return null;
+    Map<String, String> fields;
+    try {
+      fields = Uri.splitQueryString(value);
+    } catch (_) {
+      return null;
+    }
+    final url = (fields['url'] ?? '').trim();
+    final challenge = (fields['s'] ?? '').trim();
+    if (url.isEmpty || challenge.isEmpty) return null;
+    final param = (fields['sp'] ?? '').trim();
+    return _YoutubeSignatureCipher(
+      url: url,
+      challenge: challenge,
+      param: param.isEmpty ? 'signature' : param,
+    );
+  }
+
   bool _isHlsManifestUrl(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null) return false;
@@ -1103,11 +1168,13 @@ class YoutubeMusicFeedSource
         preview: false,
       );
 
-  /// 签名服务是否可用（地址 + Token 都有，且未被短时熔断）。
+  /// 签名服务配置齐全（地址 + Token）。
+  bool get _signConfigured =>
+      youtubeSignUrl.trim().isNotEmpty && youtubeSignToken.trim().isNotEmpty;
+
+  /// 签名服务当前可用：已配置且未被短时熔断。
   bool get _signEnabled {
-    if (youtubeSignUrl.trim().isEmpty || youtubeSignToken.trim().isEmpty) {
-      return false;
-    }
+    if (!_signConfigured) return false;
     final blocked = _signBlockedUntil;
     return blocked == null || !blocked.isAfter(_now());
   }
@@ -1116,59 +1183,92 @@ class YoutubeMusicFeedSource
     _signBlockedUntil = _now().add(const Duration(minutes: 2));
   }
 
-  /// 把带未解 `n` 的直链统一交给签名服务换地址；失败的地址保持原样。
-  Future<List<_YoutubeMediaCandidate>> _applyNsig(
+  /// 把带 `s`（`signatureCipher`）或未解 `n` 的候选统一交给签名服务换地址。
+  ///
+  /// 换不出来时保留原始候选：调用方看到 [needsSign] 仍然为真就跳过探测，
+  /// 避免拿一个注定 403 的地址去请求。
+  Future<List<_YoutubeMediaCandidate>> _applySignatures(
     List<_YoutubeMediaCandidate> candidates,
     YoutubeCredential? credential,
   ) async {
     if (!_signEnabled) return candidates;
-    final pending = <String>[];
+    final pendingUrls = <String>[];
+    final pendingCiphers = <_YoutubeSignatureCipher>[];
     for (final candidate in candidates) {
-      if (candidate.hls) continue;
-      final n = Uri.tryParse(candidate.url)?.queryParameters['n'] ?? '';
-      if (n.isEmpty) continue;
-      if (_solvedNsig.containsKey(candidate.url)) continue;
-      pending.add(candidate.url);
-    }
-    if (pending.length > 8) pending.removeRange(8, pending.length);
-    if (pending.isNotEmpty) {
-      final jsUrl = await _playerJsUrl(credential);
-      if (jsUrl.isEmpty) return candidates;
-      final fixed = await _requestNsig(jsUrl, pending);
-      _solvedNsig.addAll(fixed);
-      while (_solvedNsig.length > 64) {
-        _solvedNsig.remove(_solvedNsig.keys.first);
+      if (!candidate.needsSign) continue;
+      if (candidate.needsSignature) {
+        if (_solvedCipher.containsKey(candidate.signature)) continue;
+        pendingCiphers.add(
+          _YoutubeSignatureCipher(
+            url: candidate.url,
+            challenge: candidate.signature,
+            param: candidate.signatureParam,
+          ),
+        );
+        continue;
       }
+      if (_solvedNsig.containsKey(candidate.url)) continue;
+      pendingUrls.add(candidate.url);
     }
-    if (_solvedNsig.isEmpty) return candidates;
-    return [
-      for (final candidate in candidates)
-        _solvedNsig.containsKey(candidate.url)
-            ? _YoutubeMediaCandidate(
-                url: _solvedNsig[candidate.url]!,
-                bitrate: candidate.bitrate,
-                priority: candidate.priority,
-                hls: candidate.hls,
-              )
-            : candidate,
-    ];
+    if (pendingUrls.isEmpty && pendingCiphers.isEmpty) {
+      return _replaceSignedCandidates(candidates);
+    }
+    final jsUrl = await _playerJsUrl(credential);
+    if (jsUrl.isEmpty) return candidates;
+    const limit = 8;
+    final urls = pendingUrls.take(limit).toList();
+    final ciphers = pendingCiphers.take(limit).toList();
+    final result = await _requestSignatures(
+      jsUrl,
+      urls: urls,
+      ciphers: ciphers,
+    );
+    _solvedNsig.addAll(result.urls);
+    _solvedCipher.addAll(result.ciphers);
+    while (_solvedNsig.length > 64) {
+      _solvedNsig.remove(_solvedNsig.keys.first);
+    }
+    while (_solvedCipher.length > 64) {
+      _solvedCipher.remove(_solvedCipher.keys.first);
+    }
+    if (_solvedNsig.isEmpty && _solvedCipher.isEmpty) return candidates;
+    return _replaceSignedCandidates(candidates);
   }
+
+  List<_YoutubeMediaCandidate> _replaceSignedCandidates(
+    List<_YoutubeMediaCandidate> candidates,
+  ) => [
+    for (final candidate in candidates)
+      switch (candidate) {
+        _
+            when candidate.needsSignature &&
+                _solvedCipher.containsKey(candidate.signature) =>
+          candidate.withUrl(_solvedCipher[candidate.signature]!),
+        _ when !candidate.hls && _solvedNsig.containsKey(candidate.url) =>
+          candidate.withUrl(_solvedNsig[candidate.url]!),
+        _ => candidate,
+      },
+  ];
 
   Future<String> _playerJsUrl(YoutubeCredential? credential) async {
     if (credential == null) return '';
     try {
       final session = await _webSessionFor(credential);
-      return session?.playerJsUrl.trim() ?? '';
+      return normalizeYoutubePlayerUrl(session?.playerJsUrl);
     } catch (_) {
       return '';
     }
   }
 
-  Future<Map<String, String>> _requestNsig(
-    String jsUrl,
-    List<String> urls,
-  ) async {
+  /// 请签名服务换出可播放地址：`urls` 返回解完 `n` 的地址，
+  /// `ciphers` 返回解完 `s`（顺带 `n`）的完整地址。
+  Future<_YoutubeSignatureResult> _requestSignatures(
+    String jsUrl, {
+    required List<String> urls,
+    required List<_YoutubeSignatureCipher> ciphers,
+  }) async {
     final base = youtubeSignUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    const empty = _YoutubeSignatureResult();
     try {
       final response = await _transport.send(
         MusicFeedHttpRequest(
@@ -1179,30 +1279,62 @@ class YoutubeMusicFeedSource
             'Accept': 'application/json',
             'Authorization': 'Bearer ${youtubeSignToken.trim()}',
           },
-          body: jsonEncode({'jsUrl': jsUrl, 'urls': urls}),
-          timeout: const Duration(seconds: 60),
+          body: jsonEncode({
+            'jsUrl': jsUrl,
+            if (urls.isNotEmpty) 'urls': urls,
+            if (ciphers.isNotEmpty)
+              'ciphers': [
+                for (final cipher in ciphers)
+                  {
+                    'url': cipher.url,
+                    's': cipher.challenge,
+                    'sp': cipher.param,
+                  },
+              ],
+          }),
+          // 免费实例冷启动可能要几十秒，留出比普通请求更长的余量。
+          timeout: const Duration(seconds: 90),
         ),
       );
       if (response.status < 200 || response.status >= 300) {
         _blockSign();
-        return const {};
+        return empty;
       }
-      final list = youtubeList(youtubeMap(jsonDecode(response.body))?['urls']);
-      if (list == null || list.length != urls.length) {
+      final root = youtubeMap(jsonDecode(response.body));
+      if (root == null) {
         _blockSign();
-        return const {};
+        return empty;
       }
-      final solved = <String, String>{};
-      for (var index = 0; index < urls.length; index += 1) {
-        final value = youtubeString(list[index]);
-        if (value != null && value.isNotEmpty && value != urls[index]) {
-          solved[urls[index]] = value;
+      final solvedUrls = <String, String>{};
+      if (urls.isNotEmpty) {
+        final list = youtubeList(root['urls']);
+        if (list == null || list.length != urls.length) {
+          _blockSign();
+          return empty;
+        }
+        for (var index = 0; index < urls.length; index += 1) {
+          final value = youtubeString(list[index]);
+          if (value != null && value.isNotEmpty && value != urls[index]) {
+            solvedUrls[urls[index]] = value;
+          }
         }
       }
-      return solved;
+      final solvedCiphers = <String, String>{};
+      if (ciphers.isNotEmpty) {
+        final list = youtubeList(root['ciphers']);
+        if (list != null && list.length == ciphers.length) {
+          for (var index = 0; index < ciphers.length; index += 1) {
+            final value = youtubeString(list[index]);
+            if (value != null && value.isNotEmpty) {
+              solvedCiphers[ciphers[index].challenge] = value;
+            }
+          }
+        }
+      }
+      return _YoutubeSignatureResult(urls: solvedUrls, ciphers: solvedCiphers);
     } catch (_) {
       _blockSign();
-      return const {};
+      return empty;
     }
   }
 
@@ -1382,6 +1514,9 @@ class YoutubeMusicFeedSource
       hasVisitor: (anonymousVisitor ?? '').trim().isNotEmpty,
       stages: stages,
       results: results,
+      signConfigured: _signConfigured,
+      signReady: _signEnabled,
+      signedCount: _solvedNsig.length + _solvedCipher.length,
     );
   }
 
@@ -1464,8 +1599,9 @@ class YoutubeMusicFeedSource
         }
       }
     }
+    var signApplied = false;
     if (firstDirect != null) {
-      final fixed = await _applyNsig([
+      final fixed = await _applySignatures([
         _YoutubeMediaCandidate(
           url: firstDirect,
           bitrate: 0,
@@ -1473,6 +1609,7 @@ class YoutubeMusicFeedSource
           hls: false,
         ),
       ], credential);
+      signApplied = fixed.first.url != firstDirect;
       firstDirect = fixed.first.url;
       probes.add(await _probeDetail('直链', firstDirect, headers));
     }
@@ -1488,6 +1625,8 @@ class YoutubeMusicFeedSource
       cipherCount: cipherCount,
       drmCount: drmCount,
       hasHls: hlsUrl != null,
+      hasSts: attempt.sts != null,
+      signApplied: signApplied,
       probes: probes,
     );
   }
@@ -1581,6 +1720,7 @@ class YoutubeMusicFeedSource
           url: url,
           headers: headers,
           timeout: timeout,
+          maxBodyBytes: youtubeHtmlMaxBytes,
         ),
       );
       return _ManifestFetch(
@@ -1590,6 +1730,7 @@ class YoutubeMusicFeedSource
           status: response.status,
           bytes: response.body.length,
           contentType: (response.headers['content-type'] ?? '').trim(),
+          media: false,
         ),
         body: response.body,
       );
@@ -1957,6 +2098,7 @@ class YoutubeMusicFeedSource
     _signatureTimestamps.clear();
     _failedMediaUrls.clear();
     _solvedNsig.clear();
+    _solvedCipher.clear();
     _signBlockedUntil = null;
     _playerBlockedUntil = null;
     _playerBlockedKey = '';
@@ -1983,12 +2125,47 @@ class _YoutubeMediaCandidate {
     required this.bitrate,
     required this.priority,
     required this.hls,
+    this.signature = '',
+    this.signatureParam = 'signature',
+    this.signed = false,
   });
 
   final String url;
   final int bitrate;
   final int priority;
   final bool hls;
+
+  /// `signatureCipher` 里的 `s`：需要执行播放器 JS 才能换出可播放地址。
+  /// 直链与 HLS 为空；为空时 `url` 已经可以直接探测。
+  final String signature;
+
+  /// `s` 解出后写回查询串的参数名（`signatureCipher` 的 `sp`，默认 `signature`）。
+  final String signatureParam;
+
+  /// 地址已经过签名服务处理（`s` 已解密、`n` 已换值），可以直接探测。
+  final bool signed;
+
+  bool get needsSignature => !hls && signature.isNotEmpty;
+
+  String get nsigChallenge {
+    if (hls) return '';
+    return Uri.tryParse(url)?.queryParameters['n'] ?? '';
+  }
+
+  bool get needsNsig => nsigChallenge.isNotEmpty;
+
+  /// 是否还需要签名服务（`s` 解密或未解 `n`）。
+  bool get needsSign => !hls && !signed && (needsSignature || needsNsig);
+
+  _YoutubeMediaCandidate withUrl(String value) => _YoutubeMediaCandidate(
+    url: value,
+    bitrate: bitrate,
+    priority: priority,
+    hls: hls,
+    signature: '',
+    signatureParam: signatureParam,
+    signed: true,
+  );
 }
 
 class _YoutubePlaybackExtraction {
@@ -2016,6 +2193,35 @@ class _YoutubePlaybackProbe {
   bool sawDrm = false;
   bool denied = false;
   bool unavailable = false;
+
+  /// 有候选需要签名服务，但这次没能换出可播放地址。
+  bool signatureRequired = false;
+}
+
+/// `signatureCipher` 解析结果：`url` 是未解密的媒体地址，`challenge` 是 `s`。
+class _YoutubeSignatureCipher {
+  const _YoutubeSignatureCipher({
+    required this.url,
+    required this.challenge,
+    required this.param,
+  });
+
+  final String url;
+  final String challenge;
+  final String param;
+}
+
+class _YoutubeSignatureResult {
+  const _YoutubeSignatureResult({
+    this.urls = const {},
+    this.ciphers = const {},
+  });
+
+  /// 原始地址 → 解完 `n` 的地址。
+  final Map<String, String> urls;
+
+  /// `s` 挑战 → 解完 `s`（顺带 `n`）的完整地址。
+  final Map<String, String> ciphers;
 }
 
 class _YoutubeHlsResult {

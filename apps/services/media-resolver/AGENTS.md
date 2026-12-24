@@ -143,7 +143,11 @@ test/                单元测试（固定样本，不访问真实平台）
 
 ## YouTube 音频解析（服务端兜底，可选）
 
-YouTube 对音乐类内容要求 `poToken` / 签名，客户端拿不到可播放地址。`src/youtube-audio.ts`
+YouTube 对音乐类内容要求 `poToken` / 签名，客户端拿不到可播放地址。`src/youtube-nsig.ts`
+提供「纯计算」求解：客户端把带未解 `n` 或 `signatureCipher`（`s`）的媒体地址与播放器 JS
+地址发到 `POST /api/youtube/nsig`，服务端执行播放器 JS 返回可播放地址（`ciphers` 会一并
+拼好 `sp` 参数与 `n`）；不接收 Cookie、不访问播放接口、不转发媒体字节，因此被标记的机房
+出口也能用，播放器脚本与解按 `jsUrl` 缓存 30 分钟。`src/youtube-audio.ts`
 调用外部 `yt-dlp`（Dockerfile 安装 `yt-dlp[default,deno]`：EJS 负责解 `n` 签名，deno 提供其 JS 运行时；缺运行时只返回 storyboard）换出音频地址，`POST /api/youtube/audio`
 只返回 `stream.url` / `headers` / `kind` / `expiresAt`，**不转发媒体字节**（客户端直连 CDN）。
 解析器固定串行执行，单次超时 `YOUTUBE_EXTRACT_TIMEOUT_MS`；`YOUTUBE_COOKIE` 转成

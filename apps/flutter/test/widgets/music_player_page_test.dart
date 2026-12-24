@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/music_feed/music_feed_types.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/features/music/player/music_navigation.dart';
 import 'package:chengyu_app/features/music/player/music_player_page.dart';
@@ -362,6 +363,33 @@ void main() {
     expect(find.text('文件已不存在或无法打开'), findsNothing);
     expect(find.text('B'), findsOneWidget);
     expect(engine2.opened['/b.m4a']!.playCalls, 1);
+  });
+
+  testWidgets('在线曲目缺少签名设置时给出「去设置」入口', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    session.refreshRemoteTrack = (track) async =>
+        throw const MusicFeedException(
+          'SIGN_REQUIRED',
+          'YouTube 播放需要先完成签名服务设置',
+        );
+    await session.playQueue([
+      const MusicTrack(
+        title: '在线曲目',
+        artist: '作者乙',
+        source: 'YouTube',
+        remote: RemoteMusicInfo(id: 'v1', sourceId: 'youtube', streamUrl: ''),
+      ),
+    ], startIndex: 0);
+    await _pump(tester, MusicPlayerPage(session: session));
+    expect(session.errorAction, MusicPlaybackErrorAction.platformLogin);
+    expect(find.text('YouTube 播放需要先完成签名服务设置'), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-retry')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('music-open-playback-settings')),
+      findsOneWidget,
+    );
+    expect(find.text('去设置'), findsOneWidget);
   });
 
   testWidgets('播放时黑胶唱片缓慢旋转，暂停停住，减少动画时静止', (tester) async {

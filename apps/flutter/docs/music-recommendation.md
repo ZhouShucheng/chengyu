@@ -123,7 +123,7 @@ lib/capabilities/music_feed/
 - 兜底：车机推荐流失败时回退公开发现页（App 发现页失败再回退公开 PC `POST /luna/pc/discover/mix`，`block_type=discover_playlist_mix`，`sub_channel_id=0` 取歌单）；电台与歌单全部失败时回退公开热歌榜 `GET https://api.qishui.com/luna/pc/charts/7036274230471712007`；
 - 缓存：服务端无部署，客户端内存缓存候选池 10 分钟；同一批内分页与「换一批」由 `MusicFeedPool` 的本地轮转游标完成；
 - 推荐列表：只返回标题 / 作者 / 专辑 / 封面 / 时长 / 来源，不预取播放地址；`excludeIds` 与 `recentTrackIds` 会过滤掉已拿过和正在播放的歌；
-- 播放地址解析：保持匿名公开接口，优先 `GET https://beta-luna.douyin.com/luna/h5/seo_track`，失败时回退公开 Web `GET https://api.qishui.com/luna/pc/track_v2`（`device_platform=web`），再请求返回的 `url_player_info` 获取 `PlayInfoList`，选择无需 `PlayAuth` 的最佳候选；不携带 Cookie 或登录凭据、不调用 App 整曲接口、不移植解密；直链带未解 `n` 时先经「YouTube 签名服务」（`POST /api/youtube/nsig`）换成可播放地址，服务端只做纯计算、不接收 Cookie、不转发媒体字节；音频由 `just_audio` 播放本机 `127.0.0.1` 回环网关转发的 CDN 流（按系统代理 / VPN 与完整请求头流式透传、不落盘、不下载），音频字节不经过远端服务器；
+- 播放地址解析：保持匿名公开接口，优先 `GET https://beta-luna.douyin.com/luna/h5/seo_track`，失败时回退公开 Web `GET https://api.qishui.com/luna/pc/track_v2`（`device_platform=web`），再请求返回的 `url_player_info` 获取 `PlayInfoList`，选择无需 `PlayAuth` 的最佳候选；不携带 Cookie 或登录凭据、不调用 App 整曲接口、不移植解密；直链带未解 `n` 或 `signatureCipher` 的 `s` 时先经「YouTube 签名服务」（`POST /api/youtube/nsig`）换成可播放地址，服务端只做纯计算、不接收 Cookie、不转发媒体字节；音频由 `just_audio` 播放本机 `127.0.0.1` 回环网关转发的 CDN 流（按系统代理 / VPN 与完整请求头流式透传、不落盘、不下载），音频字节不经过远端服务器；
 - 歌词：复用同一匿名 `seo_track` 响应里的 `lyric.content`（KRC 逐字格式，兼容 `seo_track.lyric` 与普通 LRC 行），`soda_lyrics.dart` 解析为行级时间轴（起始时间 / 时长 / 去掉 `<...>` 逐字标签后的正文）；同一音源实例内缓存 `seo_track` 结果，让播放解析与歌词读取共享一次请求；没有正文返回 null，不携带 Cookie / 登录 / 签名，不请求新域名；第一版不做逐字动画、翻译、导出或第三方歌词源；
 - 试听标记：公开接口只返回会员歌曲的试听片段时，`resolvePlayback` 返回 `preview: true`，歌名旁标签仅显示「试听」（不再拼接来源名），普通在线曲目歌名右侧不显示来源标签，信息弹窗也标记「试听」；
 - 拒绝解密：候选流带非空 `PlayAuth` 时直接返回错误「该歌曲需要会员，暂不支持播放完整版本」，不做任何解密；若候选列表同时有需要解密的流和无需解密的公开流，只选择无需解密的流；

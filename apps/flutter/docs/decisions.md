@@ -1839,3 +1839,17 @@ Flutter 的 release 模板默认沿用 debug 签名，但 CI 的 `~/.android/deb
 - 服务端 Dockerfile 由 `yt-dlp[default,deno]` 提供 EJS 求解脚本并导出到 `/opt/ejs`（`EJS_SOLVER_DIR`）；`/api/youtube/audio`（整段解析）保留为备用能力，但不再依赖它做应用内播放。
 
 **后果**：应用内播放不再依赖机房出口，播放链路回到「设备直连 CDN」，服务端只承担一次几毫秒的纯计算，媒体流量为零、Cookie 不出本机。代价是签名算法随 YouTube 播放器改版会失效（更新 `yt-dlp-ejs` 即可），以及设置里需要填一次服务地址与 Token。
+
+## ADR-0127 YouTube 会话 STS 与签名服务覆盖 `signatureCipher`
+
+**背景**：ADR-0126 的签名服务上线后仍然不能播放。用同一份 Cookie 在设备上复现后确认：YouTube 首页 HTML 已经 2.4 MB，而客户端传输层给普通请求的响应体上限是 2 MiB，`fetchWebSession` 直接抛 `BAD_RESPONSE` 后静默返回 `null`，于是登录态播放请求没有带 `signatureTimestamp`；对同一个视频，带 `STS` 返回 `OK` + 4 条直链，不带则返回 `UNPLAYABLE / 需要重新加载页面。` —— 与诊断日志完全一致。另一个独立问题：YouTube 现在对多数视频只给 `signatureCipher`（`s` 需要执行播放器 JS 解密），抽样 9 首里 8 首如此，客户端此前直接丢弃这类格式；同时 `PLAYER_JS_URL` 是 `/s/player/...` 相对路径，签名服务白名单只认绝对地址。
+
+**决定**：
+
+- 客户端页面请求（首页 / embed / tv / 配置刷新）单独放宽到 8 MB（`youtubeHtmlMaxBytes`），JSON 接口仍保持 2 MiB 默认上限；HLS 清单读取也用同一上限。
+- `parseYoutubeWebSession` 把相对 `PLAYER_JS_URL` 补成绝对地址，STS 提取与签名服务都拿到合法 URL。
+- 会话被判「需要重新加载页面」（STS 过期）时丢掉缓存会话、重取一次并重试同一线路。
+- 签名服务扩展为同时解 `s` 与 `n`：客户端把 `signatureCipher` 也当候选，`POST /api/youtube/nsig` 接收 `ciphers[{url,s,sp}]`，一次 EJS 运行算完两类挑战，返回拼好 `sp` 与 `n` 的完整地址；换不出来的候选**跳过探测**，避免把「没配置签名服务」误报成「网络问题」，缺配置时抛出 `SIGN_REQUIRED` 并给「去设置」入口跳到平台登录管理。
+- 诊断补「签名服务」状态行与每条线路的 `STS` 有无，并把「可播放」判定改成必须真实媒体字节 200/206（HLS 主清单 200 不算），避免诊断提前收尾掩盖后续线路。
+
+**后果**：登录态 `WEB_CREATOR` 重新成为主线路，直链与 `signatureCipher` 都能换出可播放地址，公开视频也不再依赖匿名兜底线路；代价是签名服务必须把 `s` 也一起解（失败时客户端仍然安全跳过）。YouTube 再次改版时只需更新镜像里的 `yt-dlp-ejs`，客户端不必重装。

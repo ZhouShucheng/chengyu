@@ -5,6 +5,10 @@ import 'package:crypto/crypto.dart';
 import '../../music_feed_types.dart';
 import 'youtube_endpoints.dart';
 
+/// YouTube 页面 HTML 的体积上限：首页现在 2 MB 以上（约 2.4 MB），
+/// 沿用传输层 2 MB 的 JSON 默认上限会直接截断，会话拿不到 `STS`。
+const int youtubeHtmlMaxBytes = 8 * 1024 * 1024;
+
 /// 从 YouTube 首页 HTML 解析出的网页会话配置。
 ///
 /// 登录态播放使用当前 Cookie 会话的 `visitorData` 与完整客户端上下文，
@@ -154,6 +158,7 @@ class YoutubeClient {
           'Accept-Language': 'zh-CN,zh;q=0.9',
         },
         timeout: timeout,
+        maxBodyBytes: youtubeHtmlMaxBytes,
       ),
     );
     if (response.status < 200 || response.status >= 300) return;
@@ -187,6 +192,7 @@ class YoutubeClient {
           url: youtubeOrigin,
           headers: headers,
           timeout: timeout,
+          maxBodyBytes: youtubeHtmlMaxBytes,
         ),
       );
       if (response.status < 200 || response.status >= 300) return null;
@@ -225,6 +231,7 @@ class YoutubeClient {
           }).toString(),
           headers: headers,
           timeout: timeout,
+          maxBodyBytes: youtubeHtmlMaxBytes,
         ),
       );
       if (response.status < 200 || response.status >= 300) return null;
@@ -259,6 +266,7 @@ class YoutubeClient {
           url: '$youtubeOrigin/tv',
           headers: headers,
           timeout: timeout,
+          maxBodyBytes: youtubeHtmlMaxBytes,
         ),
       );
       if (response.status < 200 || response.status >= 300) return null;
@@ -429,7 +437,7 @@ YoutubeWebSession parseYoutubeWebSession(
       delegatedSessionId: youtubeString(cfg['DELEGATED_SESSION_ID']) ?? '',
       sts: youtubeInt(cfg['STS']),
       encryptedHostFlags: _extractEncryptedHostFlags(cfg),
-      playerJsUrl: _extractPlayerJsUrl(cfg),
+      playerJsUrl: normalizeYoutubePlayerUrl(_extractPlayerJsUrl(cfg)),
     );
   }
   final key = RegExp(r'"INNERTUBE_API_KEY":"([^"]+)"')

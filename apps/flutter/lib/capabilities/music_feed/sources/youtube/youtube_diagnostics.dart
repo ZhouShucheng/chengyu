@@ -39,6 +39,7 @@ class YoutubeDiagnosticProbe {
     this.bytes = 0,
     this.contentType = '',
     this.error,
+    this.media = true,
   });
 
   final String label;
@@ -47,6 +48,10 @@ class YoutubeDiagnosticProbe {
   final int bytes;
   final String contentType;
   final String? error;
+
+  /// true 表示这条探测直接读的是媒体字节（直链 / 初始化片段 / 分片），
+  /// false 是 HLS 清单：清单 200 不代表能播。
+  final bool media;
 
   bool get ok => (status == 200 || status == 206) && bytes > 0;
 }
@@ -64,6 +69,8 @@ class YoutubeDiagnosticStage {
     this.cipherCount = 0,
     this.drmCount = 0,
     this.hasHls = false,
+    this.hasSts = false,
+    this.signApplied = false,
     this.error,
     this.probes = const [],
   });
@@ -78,11 +85,19 @@ class YoutubeDiagnosticStage {
   final int cipherCount;
   final int drmCount;
   final bool hasHls;
+
+  /// 该线路的播放请求是否带上了 `STS`（签名时间戳）；缺失会被判「需要重新加载页面」。
+  final bool hasSts;
+
+  /// 本次是否通过签名服务把直链换成了可播放地址。
+  final bool signApplied;
+
   final String? error;
   final List<YoutubeDiagnosticProbe> probes;
 
-  /// 只要有一条真实媒体探测拿到非空字节，就说明该线路可用。
-  bool get playable => probes.any((probe) => probe.ok);
+  /// 只有真实媒体字节（直链 / 初始化片段 / 分片）拿到 200/206 才算可播放；
+  /// HLS 清单能取到不算。
+  bool get playable => probes.any((probe) => probe.media && probe.ok);
 }
 
 /// 只取媒体域名，不输出路径与参数，避免把签名地址写进日志。
@@ -132,11 +147,20 @@ String formatYoutubeDiagnostic({
   required bool hasVisitor,
   required List<String> stages,
   required List<YoutubeDiagnosticStage> results,
+  bool signConfigured = false,
+  bool signReady = false,
+  int signedCount = 0,
 }) {
+  final signState = !signConfigured
+      ? '未配置'
+      : signReady
+      ? '已配置（本次解 $signedCount 条）'
+      : '已配置（临时停用中）';
   final buffer = StringBuffer()
     ..writeln('YouTube 播放诊断 ${_stamp(now)}')
     ..writeln('登录状态：${loggedIn ? '已登录' : '未登录'}')
     ..writeln('访客标识：${_yesNo(hasVisitor)}')
+    ..writeln('签名服务：$signState')
     ..writeln('尝试线路：${stages.map(_stageLabel).join(' / ')}')
     ..writeln();
 
@@ -176,6 +200,10 @@ String formatYoutubeDiagnostic({
         ..writeln(
           '    音频直链 ${result.directCount}，仅签名 ${result.cipherCount}，'
           '受保护 ${result.drmCount}，HLS 主清单 $hasHls',
+        )
+        ..writeln(
+          '    STS ${_yesNo(result.hasSts)}'
+          '${result.signApplied ? '，直链已换签名' : ''}',
         );
       for (final probe in result.probes) {
         buffer.writeln(_probeLine(probe));

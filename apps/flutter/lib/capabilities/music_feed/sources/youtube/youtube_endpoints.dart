@@ -216,6 +216,16 @@ String youtubeApiUrl(String path, {String apiKey = youtubePublicApiKey}) =>
       'prettyPrint': 'false',
     }).toString();
 
+/// `PLAYER_JS_URL` / `jsUrl` 常是 `/s/player/.../base.js` 这种相对路径；
+/// 补成绝对地址，否则取 `STS` 与签名服务都会拿到非法 URL。
+String normalizeYoutubePlayerUrl(String? raw) {
+  var value = raw?.trim() ?? '';
+  if (value.isEmpty) return '';
+  if (value.startsWith('//')) value = 'https:$value';
+  if (value.startsWith('/')) return '$youtubeOrigin$value';
+  return value;
+}
+
 String? youtubeNormalizeMediaUrl(String? raw) {
   var value = raw?.trim() ?? '';
   if (value.isEmpty) return null;

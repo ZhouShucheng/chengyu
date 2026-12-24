@@ -125,6 +125,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   bool _loading = false;
   String? _error;
   String? _remoteError;
+
+  /// 在线播放失败时客户端能做的下一步；默认只需重试。
+  MusicPlaybackErrorAction _remoteErrorAction = MusicPlaybackErrorAction.none;
   bool _playbackRecoveryAvailable = false;
   MediaPlaybackController? _failedController;
 
@@ -211,6 +214,9 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   bool get loading => _loading;
 
   String? get error => _error;
+
+  /// 当前错误对应的操作提示；`platformLogin` 时播放器显示「去设置」。
+  MusicPlaybackErrorAction get errorAction => _remoteErrorAction;
 
   String? get notice => _notice;
 
@@ -1028,6 +1034,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     _progressTimer = null;
     var skipped = 0;
     _remoteError = null;
+    _remoteErrorAction = MusicPlaybackErrorAction.none;
     for (final candidate in candidates) {
       if (_disposed || token != _token) return;
       if (candidate < 0 || candidate >= _queue.length) continue;
@@ -1266,10 +1273,15 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
       }
       return updated;
     } catch (error) {
-      if (error is MusicFeedException && error.message.trim().isNotEmpty) {
-        _remoteError = error.code == 'NETWORK' || error.code == 'TIMEOUT'
-            ? '当前离线，该歌曲尚未缓存'
-            : error.message.trim();
+      if (error is MusicFeedException) {
+        _remoteErrorAction = error.code == 'SIGN_REQUIRED'
+            ? MusicPlaybackErrorAction.platformLogin
+            : MusicPlaybackErrorAction.none;
+        if (error.message.trim().isNotEmpty) {
+          _remoteError = error.code == 'NETWORK' || error.code == 'TIMEOUT'
+              ? '当前离线，该歌曲尚未缓存'
+              : error.message.trim();
+        }
       }
       return null;
     }
@@ -1572,4 +1584,13 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_ownsTaste) taste.dispose();
     super.dispose();
   }
+}
+
+/// 在线播放失败时客户端能提供的下一步操作。
+enum MusicPlaybackErrorAction {
+  /// 只显示重试。
+  none,
+
+  /// 需要先在「平台登录管理 → YouTube」完成签名服务设置。
+  platformLogin,
 }

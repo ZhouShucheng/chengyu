@@ -30,6 +30,7 @@ import 'features/music/session/soda_account_library_controller.dart';
 import 'features/music/session/youtube_account_library_controller.dart';
 import 'features/platform_login/platform_login_controller.dart';
 import 'features/settings/media_settings.dart';
+import 'features/settings/media_settings_scope.dart';
 import 'features/themes/motion_preset_controller.dart';
 import 'features/themes/theme_controller.dart';
 import 'ui/ui.dart';
@@ -315,32 +316,36 @@ class _App extends StatelessWidget {
         return MotionScope(
           reduceMotion: reduce,
           preset: motionPresets.activePreset,
-          child: AnnotatedRegion<SystemUiOverlayStyle>(
-            value: systemUiOverlayStyleFor(active),
-            child: MusicRecommendationScope(
-              controller: recommendationsSlot,
-              child: QqAccountLibraryScope(
-                controller: qqLibrary,
-                child: NeteaseAccountLibraryScope(
-                  controller: neteaseLibrary,
-                  child: BilibiliAccountLibraryScope(
-                    controller: bilibiliLibrary,
-                    child: YoutubeAccountLibraryScope(
-                      controller: youtubeLibrary,
-                      child: SodaAccountLibraryScope(
-                        controller: sodaLibrary,
-                        child: MusicPlayerModeScope(
-                          controller: musicPlayerMode,
-                          child: MusicOverlayHost(
-                            session: musicSession,
-                            navigatorKey: navigatorKey,
-                            routeTracker: routeTracker,
-                            sodaLibrary: sodaLibrary,
-                            qqLibrary: qqLibrary,
-                            neteaseLibrary: neteaseLibrary,
-                            bilibiliLibrary: bilibiliLibrary,
-                            youtubeLibrary: youtubeLibrary,
-                            child: child ?? const SizedBox.shrink(),
+          child: MediaSettingsScope(
+            settings: settings,
+            platformLogin: platformLogin,
+            child: AnnotatedRegion<SystemUiOverlayStyle>(
+              value: systemUiOverlayStyleFor(active),
+              child: MusicRecommendationScope(
+                controller: recommendationsSlot,
+                child: QqAccountLibraryScope(
+                  controller: qqLibrary,
+                  child: NeteaseAccountLibraryScope(
+                    controller: neteaseLibrary,
+                    child: BilibiliAccountLibraryScope(
+                      controller: bilibiliLibrary,
+                      child: YoutubeAccountLibraryScope(
+                        controller: youtubeLibrary,
+                        child: SodaAccountLibraryScope(
+                          controller: sodaLibrary,
+                          child: MusicPlayerModeScope(
+                            controller: musicPlayerMode,
+                            child: MusicOverlayHost(
+                              session: musicSession,
+                              navigatorKey: navigatorKey,
+                              routeTracker: routeTracker,
+                              sodaLibrary: sodaLibrary,
+                              qqLibrary: qqLibrary,
+                              neteaseLibrary: neteaseLibrary,
+                              bilibiliLibrary: bilibiliLibrary,
+                              youtubeLibrary: youtubeLibrary,
+                              child: child ?? const SizedBox.shrink(),
+                            ),
                           ),
                         ),
                       ),

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/ui.dart';
 import '../../../../capabilities/system/system_navigation.dart';
+import '../../../platform_login/platform_login_page.dart';
 import '../../session/music_cover_color.dart';
 import '../../session/music_format.dart';
 import '../../session/music_lyrics.dart';
@@ -1247,6 +1248,17 @@ class _SodaTrackPage extends StatelessWidget {
               palette: palette,
               onTap: () => unawaited(_retryFromError()),
             ),
+            if (session.errorAction ==
+                MusicPlaybackErrorAction.platformLogin) ...[
+              SizedBox(height: t.metrics.sm),
+              MusicPlayerPillButton(
+                key: const ValueKey('soda-open-playback-settings'),
+                label: '去设置',
+                icon: t.icons.settings,
+                palette: palette,
+                onTap: () => unawaited(openPlatformLoginPage(context)),
+              ),
+            ],
             if (youtubeId.isNotEmpty) ...[
               SizedBox(height: t.metrics.sm),
               MusicPlayerPillButton(

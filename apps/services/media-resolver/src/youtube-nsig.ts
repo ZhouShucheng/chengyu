@@ -9,7 +9,7 @@ import { AppError } from './errors.ts'
 import { log } from './logger.ts'
 
 /**
- * YouTube `n` 签名求解：把客户端拿到的 `n` 挑战换成可播放的值。
+ * YouTube 签名求解：把客户端拿到的 `n` 挑战与 `signatureCipher`（`s`）换成可播放地址。
  *
  * 这一步是纯本地计算（执行 YouTube 播放器 JS），不需要访问 YouTube 的播放接口，
  * 因此可以在被 YouTube 标记的机房 IP 上使用；也不接收任何 Cookie。
@@ -18,19 +18,30 @@ import { log } from './logger.ts'
 
 const PLAYER_HOSTS = ['www.youtube.com', 'youtube.com', 'm.youtube.com']
 const MEDIA_HOST_SUFFIX = '.googlevideo.com'
+const MAX_CHALLENGES = 16
+const DEFAULT_SIGNATURE_PARAM = 'signature'
 
 interface CachedSolver {
   at: number
   player: string
-  solved: Map<string, string>
+  nsig: Map<string, string>
+  sig: Map<string, string>
 }
 
 const solverCache = new Map<string, CachedSolver>()
 const MAX_CACHE = 6
 const CACHE_TTL_MS = 30 * 60_000
 
+/** 客户端传来的 `signatureCipher`：`url` + 未解密的 `s` + 写回参数名 `sp`。 */
+export interface NsigCipherRequest {
+  url: string
+  s: string
+  sp?: string
+}
+
 export interface NsigResult {
   urls: string[]
+  ciphers: string[]
   solved: number
   cached: number
 }
@@ -116,18 +127,31 @@ async function loadPlayerJs(jsUrl: string, signal: AbortSignal): Promise<string>
   if (player.length < 100_000 || !player.includes('function')) {
     throw new AppError('NSIG_FAILED', '播放器脚本内容异常，请稍后重试', 502)
   }
-  solverCache.set(key, { at: now, player, solved: cached?.solved ?? new Map() })
+  solverCache.set(key, {
+    at: now,
+    player,
+    nsig: cached?.nsig ?? new Map(),
+    sig: cached?.sig ?? new Map()
+  })
   trimCache()
   return player
 }
 
-function buildProgram(player: string, challenges: string[]): string {
+interface SolverRequests {
+  n: string[]
+  sig: string[]
+}
+
+function buildProgram(player: string, requests: SolverRequests): string {
   const lib = readFileSync(bundleFile('lib.min.js'), 'utf8')
   const core = readFileSync(bundleFile('core.min.js'), 'utf8')
-  const data = {
+  const payload = {
     type: 'player',
     player,
-    requests: [{ type: 'n', challenges }],
+    requests: [
+      ...(requests.n.length > 0 ? [{ type: 'n', challenges: requests.n }] : []),
+      ...(requests.sig.length > 0 ? [{ type: 'sig', challenges: requests.sig }] : [])
+    ],
     output_preprocessed: true
   }
   // 与 yt-dlp EJS provider 相同的驱动：lib + require 垫片 + core + jsc.default
@@ -141,20 +165,25 @@ if (typeof structuredClone !== 'function') {
   function structuredClone(x) { return JSON.parse(JSON.stringify(x)); }
 }
 ${core}
-console.log('YTNSIG=' + JSON.stringify(jsc.default(${JSON.stringify(data)})));
+console.log('YTNSIG=' + JSON.stringify(jsc.default(${JSON.stringify(payload)})));
 `
+}
+
+interface SolverOutput {
+  nsig: Map<string, string>
+  sig: Map<string, string>
 }
 
 async function runSolver(
   jsUrl: string,
   player: string,
-  challenges: string[],
+  requests: SolverRequests,
   signal: AbortSignal
-): Promise<Map<string, string>> {
+): Promise<SolverOutput> {
   const dir = mkdtempSync(join(tmpdir(), 'yt-nsig-'))
   const programPath = join(dir, 'solve.js')
   try {
-    writeFileSync(programPath, buildProgram(player, challenges))
+    writeFileSync(programPath, buildProgram(player, requests))
     const stdout = await new Promise<string>((resolve, reject) => {
       execFile(
         config.nsigNodePath,
@@ -199,8 +228,21 @@ async function runSolver(
     if (solved.size === 0) {
       throw new AppError('NSIG_FAILED', '签名求解没有返回结果，请稍后重试', 502)
     }
-    log.info(`YouTube 签名求解完成：${solved.size} 条（播放器 ${cacheKey(jsUrl).slice(0, 7)}）`)
-    return solved
+    // 两类挑战不会相同，按请求集合分开即可。
+    const nsig = new Map<string, string>()
+    const sig = new Map<string, string>()
+    for (const challenge of requests.n) {
+      const value = solved.get(challenge)
+      if (value) nsig.set(challenge, value)
+    }
+    for (const challenge of requests.sig) {
+      const value = solved.get(challenge)
+      if (value) sig.set(challenge, value)
+    }
+    log.info(
+      `YouTube 签名求解完成：n ${nsig.size} 条 / s ${sig.size} 条（播放器 ${cacheKey(jsUrl).slice(0, 7)}）`
+    )
+    return { nsig, sig }
   } finally {
     try {
       rmSync(dir, { recursive: true, force: true })
@@ -223,18 +265,66 @@ export function applySolvedNsig(urls: string[], solved: Map<string, string>): st
   })
 }
 
+/** 把解出的 `s` 写回查询串（`sp` 缺省 `signature`），构造可播放地址。 */
+export function buildCipherUrl(
+  url: string,
+  signature: string,
+  param = DEFAULT_SIGNATURE_PARAM
+): string {
+  const uri = safeUrl(url)
+  if (!uri) return url
+  uri.searchParams.set(param, signature)
+  return uri.toString()
+}
+
 /**
- * 把带未解 `n` 的媒体地址换成可播放地址。
+ * 把带未解 `n` / `signatureCipher` 的媒体地址换成可播放地址。
  *
- * 只处理 `googlevideo` 地址里带 `n` 的条目；其余原样返回，客户端按需重试。
+ * `urls` 返回解完 `n` 的地址，`ciphers` 返回解完 `s`（顺带 `n`）的完整地址；
+ * 缺解的条目原样返回，客户端按需重试。
  */
 export async function solveYoutubeNsig(
   jsUrl: string,
   urls: string[],
+  ciphers: NsigCipherRequest[],
   signal: AbortSignal
 ): Promise<NsigResult> {
   if (!isAllowedPlayerUrl(jsUrl)) {
     throw new AppError('BAD_REQUEST', '播放器脚本地址不合法', 400)
+  }
+  const cipherTargets = ciphers
+    .map((cipher) => ({
+      url: cipher.url,
+      challenge: cipher.s.trim(),
+      param: cipher.sp?.trim() || DEFAULT_SIGNATURE_PARAM
+    }))
+    .filter((cipher) => cipher.url && cipher.challenge)
+  if (urls.length === 0 && cipherTargets.length === 0) {
+    throw new AppError('BAD_REQUEST', '缺少媒体地址', 400)
+  }
+
+  const challengedN = new Map<string, true>()
+  for (const raw of urls) {
+    if (!isAllowedMediaUrl(raw)) continue
+    const value = safeUrl(raw)?.searchParams.get('n')
+    if (value) challengedN.set(value, true)
+  }
+  for (const target of cipherTargets) {
+    // 解密前的地址也带 `n`，可以提前一起算掉，省一次求解。
+    const value = safeUrl(target.url)?.searchParams.get('n')
+    if (value) challengedN.set(value, true)
+  }
+  const challengedS = new Map<string, true>()
+  for (const target of cipherTargets) {
+    if (target.challenge) challengedS.set(target.challenge, true)
+  }
+  if (challengedN.size === 0 && challengedS.size === 0) {
+    return {
+      urls,
+      ciphers: cipherTargets.map((target) => target.url),
+      solved: 0,
+      cached: 0
+    }
   }
   if (!nsigAvailable()) {
     throw new AppError('NSIG_UNAVAILABLE', '签名求解器未安装，请查看部署说明', 503, {
@@ -242,37 +332,42 @@ export async function solveYoutubeNsig(
       retryable: false
     })
   }
-  const key = cacheKey(jsUrl)
-  const challenged = new Map<string, string[]>()
-  for (const raw of urls) {
-    if (!isAllowedMediaUrl(raw)) continue
-    const uri = safeUrl(raw)
-    const value = uri?.searchParams.get('n')
-    if (!value) continue
-    challenged.set(value, [...(challenged.get(value) ?? []), raw])
-  }
-  if (challenged.size === 0) return { urls, solved: 0, cached: 0 }
 
-  const entry = solverCache.get(key)
+  const key = cacheKey(jsUrl)
   const now = Date.now()
+  const entry = solverCache.get(key)
   const fresh = entry && now - entry.at < CACHE_TTL_MS
-  const solvedMap = fresh ? entry!.solved : new Map<string, string>()
+  const nsigMap = fresh ? entry!.nsig : new Map<string, string>()
+  const sigMap = fresh ? entry!.sig : new Map<string, string>()
   if (fresh) entry!.at = now
-  const missing = [...challenged.keys()].filter((value) => !solvedMap.has(value))
+  const missingN = [...challengedN.keys()].filter((value) => !nsigMap.has(value))
+  const missingS = [...challengedS.keys()].filter((value) => !sigMap.has(value))
   let solvedCount = 0
-  if (missing.length > 0) {
+  if (missingN.length > 0 || missingS.length > 0) {
     const player = await loadPlayerJs(jsUrl, signal)
-    const solved = await runSolver(jsUrl, player, missing, signal)
-    for (const [challenge, value] of solved) solvedMap.set(challenge, value)
-    solvedCount = solved.size
-    solverCache.set(key, { at: now, player, solved: solvedMap })
+    const solved = await runSolver(
+      jsUrl,
+      player,
+      { n: missingN.slice(0, MAX_CHALLENGES), sig: missingS.slice(0, MAX_CHALLENGES) },
+      signal
+    )
+    for (const [challenge, value] of solved.nsig) nsigMap.set(challenge, value)
+    for (const [challenge, value] of solved.sig) sigMap.set(challenge, value)
+    solvedCount = solved.nsig.size + solved.sig.size
+    solverCache.set(key, { at: now, player, nsig: nsigMap, sig: sigMap })
     trimCache()
   }
 
-  const fixed = applySolvedNsig(urls, solvedMap)
+  const fixedUrls = applySolvedNsig(urls, nsigMap)
+  const fixedCiphers = cipherTargets.map((target) => {
+    const signature = sigMap.get(target.challenge)
+    if (!signature) return target.url
+    return applySolvedNsig([buildCipherUrl(target.url, signature, target.param)], nsigMap)[0]
+  })
   return {
-    urls: fixed,
+    urls: fixedUrls,
+    ciphers: fixedCiphers,
     solved: solvedCount,
-    cached: challenged.size - missing.length
+    cached: challengedN.size + challengedS.size - missingN.length - missingS.length
   }
 }

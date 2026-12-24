@@ -1799,7 +1799,7 @@ segment.m4s
     await source.close();
   });
 
-  test('YouTube 签名服务：服务不可用时沿用原始地址，不影响原有失败提示', () async {
+  test('YouTube 签名服务：服务不可用时报告需要签名设置，不误报成网络问题', () async {
     const sessionHtml =
         '<html><script>ytcfg.set({'
         '"INNERTUBE_API_KEY":"login-key",'
@@ -1848,13 +1848,277 @@ segment.m4s
     await expectLater(
       source.resolvePlayback('v1'),
       throwsA(
-        isA<MusicFeedException>().having(
-          (error) => error.message,
-          'message',
-          contains('音频地址无法访问'),
-        ),
+        isA<MusicFeedException>()
+            .having((error) => error.code, 'code', 'SIGN_REQUIRED')
+            .having((error) => error.message, 'message', contains('无法完成签名计算')),
       ),
     );
+    await source.close();
+  });
+
+  test('YouTube 会话：页面请求放宽体积上限，相对播放器脚本地址补成绝对地址', () async {
+    const sessionHtml =
+        '<html><script>ytcfg.set({'
+        '"INNERTUBE_API_KEY":"login-key",'
+        '"VISITOR_DATA":"login-visitor","LOGGED_IN":true,"STS":20802,'
+        '"PLAYER_JS_URL":"/s/player/abc/player_ias.vflset/en_US/base.js"'
+        '});</script></html>';
+    const rawUrl =
+        'https://rr1---sn-abc.googlevideo.com/videoplayback'
+        '?id=audio&expire=1798031683&n=raw-challenge';
+    const fixedUrl =
+        'https://rr1---sn-abc.googlevideo.com/videoplayback'
+        '?id=audio&expire=1798031683&n=solved-value';
+    var sessionBytesLimit = 0;
+    final transport = FakeMusicFeedTransport((request) {
+      if (request.method == 'GET' && request.url == 'https://www.youtube.com') {
+        sessionBytesLimit = request.maxBodyBytes ?? 0;
+        return const MusicFeedHttpResponse(status: 200, body: sessionHtml);
+      }
+      if (request.method == 'POST' &&
+          request.url == 'https://sign.example.com/api/youtube/nsig') {
+        expect(
+          _body(request)['jsUrl'],
+          'https://www.youtube.com/s/player/abc/player_ias.vflset/en_US/base.js',
+        );
+        return fakeFeedJson({
+          'urls': [fixedUrl],
+          'solved': 1,
+          'cached': 0,
+        });
+      }
+      if (_isMediaProbeRequest(request)) {
+        expect(request.url, fixedUrl);
+        return _probeOk();
+      }
+      if (_path(request) == 'player') {
+        expect(
+          (_body(request)['playbackContext']
+              as Map)['contentPlaybackContext']['signatureTimestamp'],
+          20802,
+        );
+        return fakeFeedJson({
+          'playabilityStatus': {'status': 'OK'},
+          'streamingData': {
+            'adaptiveFormats': [
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'url': rawUrl,
+              },
+            ],
+          },
+        });
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      credentialProvider: () => _credential().toJsonString(),
+      youtubeSignUrl: 'https://sign.example.com',
+      youtubeSignToken: 'sign-token',
+      now: () => DateTime(2026, 12, 23, 12),
+    );
+    final playback = await source.resolvePlayback('v1');
+    expect(playback.streamUrl, fixedUrl);
+    // 首页 HTML 已经 2 MB 以上，必须放宽到 2 MB 默认上限之上才能拿到 STS。
+    expect(sessionBytesLimit, greaterThanOrEqualTo(4 * 1024 * 1024));
+    await source.close();
+  });
+
+  test('YouTube 签名服务：只有 signatureCipher 的音频也能换出可播放地址', () async {
+    const sessionHtml =
+        '<html><script>ytcfg.set({'
+        '"INNERTUBE_API_KEY":"login-key",'
+        '"VISITOR_DATA":"login-visitor","LOGGED_IN":true,"STS":20802,'
+        '"PLAYER_JS_URL":"https://www.youtube.com/s/player/abc/player_ias.vflset/en_US/base.js"'
+        '});</script></html>';
+    const cipherUrl =
+        'https://rr1---sn-abc.googlevideo.com/videoplayback'
+        '?id=audio&expire=1798031683&n=raw-challenge';
+    const fixedUrl =
+        'https://rr1---sn-abc.googlevideo.com/videoplayback'
+        '?id=audio&expire=1798031683&n=solved-value&signature=signed-value';
+    final transport = FakeMusicFeedTransport((request) {
+      if (request.method == 'GET' && request.url == 'https://www.youtube.com') {
+        return const MusicFeedHttpResponse(status: 200, body: sessionHtml);
+      }
+      if (request.method == 'POST' &&
+          request.url == 'https://sign.example.com/api/youtube/nsig') {
+        final body = _body(request);
+        expect(body['urls'], isNull);
+        final ciphers = body['ciphers'] as List;
+        expect(ciphers.length, 1);
+        expect((ciphers.first as Map)['url'], cipherUrl);
+        expect((ciphers.first as Map)['s'], 'raw-signature');
+        expect((ciphers.first as Map)['sp'], 'signature');
+        return fakeFeedJson({
+          'urls': const [],
+          'ciphers': [fixedUrl],
+          'solved': 2,
+          'cached': 0,
+        });
+      }
+      if (_isMediaProbeRequest(request)) {
+        expect(request.url, fixedUrl);
+        return _probeOk();
+      }
+      if (_path(request) == 'player') {
+        return fakeFeedJson({
+          'playabilityStatus': {'status': 'OK'},
+          'streamingData': {
+            'adaptiveFormats': [
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'signatureCipher':
+                    'url=${Uri.encodeComponent(cipherUrl)}'
+                    '&s=raw-signature&sp=signature',
+              },
+            ],
+          },
+        });
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      credentialProvider: () => _credential().toJsonString(),
+      youtubeSignUrl: 'https://sign.example.com',
+      youtubeSignToken: 'sign-token',
+      now: () => DateTime(2026, 12, 23, 12),
+    );
+    final playback = await source.resolvePlayback('v1');
+    expect(playback.streamUrl, fixedUrl);
+    await source.close();
+  });
+
+  test('YouTube 会话：STS 过期时重取会话并重试同一线路', () async {
+    const sessionHtml =
+        '<html><script>ytcfg.set({'
+        '"INNERTUBE_API_KEY":"login-key",'
+        '"VISITOR_DATA":"login-visitor","LOGGED_IN":true,"STS":20802,'
+        '"PLAYER_JS_URL":"https://www.youtube.com/s/player/abc/player_ias.vflset/en_US/base.js"'
+        '});</script></html>';
+    const directUrl =
+        'https://rr1---sn-abc.googlevideo.com/videoplayback'
+        '?id=audio&expire=1798031683';
+    var sessions = 0;
+    var creators = 0;
+    final transport = FakeMusicFeedTransport((request) {
+      if (request.method == 'GET' && request.url == 'https://www.youtube.com') {
+        sessions += 1;
+        return const MusicFeedHttpResponse(status: 200, body: sessionHtml);
+      }
+      if (_isMediaProbeRequest(request)) return _probeOk();
+      if (_path(request) == 'player') {
+        final client = (_body(request)['context'] as Map)['client'] as Map;
+        if (client['clientName'] == 'WEB_CREATOR') {
+          creators += 1;
+          if (creators == 1) {
+            return fakeFeedJson({
+              'playabilityStatus': {
+                'status': 'UNPLAYABLE',
+                'reason': '需要重新加载页面。',
+              },
+            });
+          }
+        }
+        return fakeFeedJson({
+          'playabilityStatus': {'status': 'OK'},
+          'streamingData': {
+            'adaptiveFormats': [
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'url': directUrl,
+              },
+            ],
+          },
+        });
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      credentialProvider: () => _credential().toJsonString(),
+      now: () => DateTime(2026, 12, 23, 12),
+    );
+    final playback = await source.resolvePlayback('v1');
+    expect(playback.streamUrl, directUrl);
+    expect(creators, 2);
+    expect(sessions, greaterThanOrEqualTo(2));
+    await source.close();
+  });
+
+  test('YouTube 播放诊断：报告 STS 与签名服务状态，HLS 清单 200 不算可播放', () async {
+    const sessionHtml =
+        '<html><script>ytcfg.set({'
+        '"INNERTUBE_API_KEY":"login-key",'
+        '"VISITOR_DATA":"login-visitor","LOGGED_IN":true,"STS":20802,'
+        '"PLAYER_JS_URL":"/s/player/abc/player_ias.vflset/en_US/base.js"'
+        '});</script></html>';
+    const manifestUrl =
+        'https://manifest.googlevideo.com/api/manifest/hls_playlist/'
+        'expire/1798031683/id/abc/playlist/index.m3u8';
+    const manifestBody =
+        '#EXTM3U\n'
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",URI="'
+        'https://manifest.googlevideo.com/api/manifest/hls_playlist/'
+        'expire/1798031683/id/abc/audio/index.m3u8"\n';
+    final transport = FakeMusicFeedTransport((request) {
+      if (request.method == 'GET' && request.url == 'https://www.youtube.com') {
+        return const MusicFeedHttpResponse(status: 200, body: sessionHtml);
+      }
+      if (request.url.startsWith('https://manifest.googlevideo.com/')) {
+        return const MusicFeedHttpResponse(status: 200, body: manifestBody);
+      }
+      if (_isMediaProbeRequest(request)) {
+        return const MusicFeedHttpResponse(status: 403, body: '');
+      }
+      if (_path(request) == 'player') {
+        return fakeFeedJson({
+          'playabilityStatus': {'status': 'OK'},
+          'streamingData': {
+            'hlsManifestUrl': manifestUrl,
+            'adaptiveFormats': [
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'signatureCipher':
+                    'url=https%3A%2F%2Frr1---sn-abc.googlevideo.com'
+                    '%2Fvideoplayback%3Fid%3Daudio%26expire%3D1798031683'
+                    '&s=raw-signature&sp=signature',
+              },
+            ],
+          },
+        });
+      }
+      return const MusicFeedHttpResponse(status: 404, body: '{}');
+    });
+    final source = YoutubeMusicFeedSource(
+      transport: transport,
+      identityStore: MemoryYoutubeIdentityStore(),
+      credentialProvider: () => _credential().toJsonString(),
+      now: () => DateTime(2026, 12, 23, 16),
+    );
+
+    final text = await source.diagnosePlayback();
+
+    expect(text, contains('STS 有'));
+    expect(text, contains('签名服务：未配置'));
+    expect(text, contains('仅签名 1'));
+    expect(text, contains('HLS 主清单 有'));
+    expect(text, contains('结论：该线路不可播放'));
+    expect(text, contains('不可用：音乐视频（曾播放失败） 无'));
+    expect(text, isNot(contains('hls_playlist/expire')));
     await source.close();
   });
 
@@ -1914,6 +2178,7 @@ segment.m4s
     expect(text, contains('音频直链 1'));
     expect(text, contains('rr1---sn-abc.googlevideo.com'));
     expect(text, contains('HTTP 206，4 字节'));
+    expect(text, contains('签名服务：未配置'));
     expect(text, contains('可用线路：对照视频（公开可用） → VISIONOS（匿名）'));
     expect(text, isNot(contains('WEB_CREATOR')));
     expect(text, isNot(contains('sapisid-value')));

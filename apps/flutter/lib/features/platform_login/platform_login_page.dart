@@ -7,6 +7,7 @@ import '../../capabilities/music_feed/music_feed.dart';
 import '../../capabilities/platform_login/platform_login.dart';
 import '../../ui/ui.dart';
 import '../settings/media_settings.dart';
+import '../settings/media_settings_scope.dart';
 import 'platform_cookie_panel.dart';
 import 'platform_login_controller.dart';
 import 'qr_login_dialog.dart';
@@ -345,4 +346,19 @@ class _PlatformLoginPageState extends State<PlatformLoginPage> {
       ),
     );
   }
+}
+
+/// 从播放器等深层页面打开「平台登录管理」，用于补齐播放所需配置。
+Future<void> openPlatformLoginPage(BuildContext context) async {
+  final scope = MediaSettingsScope.read(context);
+  if (scope == null) return;
+  await Navigator.of(context).push(
+    pixelRoute<void>(
+      context,
+      (_) => PlatformLoginPage(
+        controller: scope.platformLogin,
+        settings: scope.settings,
+      ),
+    ),
+  );
 }

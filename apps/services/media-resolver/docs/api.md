@@ -312,16 +312,24 @@ ALLOW_SERVER_DOWNLOAD=0
 
 ## POST /api/youtube/nsig
 
-补上客户端算不了的那一步：YouTube 给音乐内容的音频直链带**未解 `n` 挑战**，未解时
-`googlevideo` 直接返回 `403`；解掉之后客户端可以直连播放。**纯计算**：不访问播放接口、
-不接收 Cookie、不转发媒体字节，因此机房 IP 也能用。
+补上客户端算不了的那一步：YouTube 现在同时用**未解 `n` 挑战**与
+**`signatureCipher`（`s` 解密）**卡播放；没解开的 `googlevideo` 地址返回 `403`，
+解开之后客户端可以直连播放。**纯计算**：不访问播放接口、不接收 Cookie、
+不转发媒体字节，因此机房 IP 也能用。
 
 请求（需要 `Authorization: Bearer <token>`）：
 
 ```json
 {
   "jsUrl": "https://www.youtube.com/s/player/e03ac44d/player_es6_tcl.vflset/zh_CN/base.js",
-  "urls": ["https://rr1---sn-xxx.googlevideo.com/videoplayback?id=...&n=raw-challenge"]
+  "urls": ["https://rr1---sn-xxx.googlevideo.com/videoplayback?id=...&n=raw-challenge"],
+  "ciphers": [
+    {
+      "url": "https://rr1---sn-xxx.googlevideo.com/videoplayback?id=...&n=raw-challenge",
+      "s": "raw-signature",
+      "sp": "signature"
+    }
+  ]
 }
 ```
 
@@ -330,15 +338,20 @@ ALLOW_SERVER_DOWNLOAD=0
 ```json
 {
   "urls": ["https://rr1---sn-xxx.googlevideo.com/videoplayback?id=...&n=solved-value"],
-  "solved": 1,
+  "ciphers": [
+    "https://rr1---sn-xxx.googlevideo.com/videoplayback?id=...&n=solved-value&signature=signed-value"
+  ],
+  "solved": 2,
   "cached": 0
 }
 ```
 
-- `jsUrl` 必须是 `youtube.com/s/player/...js`；`urls` 只接受 `*.googlevideo.com`，最多 8 条。
-- `solved` 是本次新算的挑战数，`cached` 是命中缓存的条数；缺失解的地址原样返回。
+- `urls` 与 `ciphers` 至少给一组，各最多 8 条；`url` 只接受 `*.googlevideo.com`，
+  `jsUrl` 必须是 `youtube.com/s/player/...js`；`sp` 缺省 `signature`。
+- `ciphers` 返回的是**已经拼好 `sp` 解并顺带解掉 `n`** 的完整地址；`urls` 返回只差 `n` 的地址。
+- `solved` 是本次新算的挑战数，`cached` 是命中缓存的条数；缺解的条目原样返回。
 - 播放器脚本与解按 `jsUrl` 缓存 30 分钟；求解器固定串行，单次超时 `NSIG_TIMEOUT_MS`。
-- 错误：`NSIG_UNAVAILABLE`（镜像未带求解脚本）、`NSIG_FAILED`（求解失败，通常在 YouTube 改版后需要更新 `yt-dlp-ejs`）、`BAD_REQUEST`（地址不合法）。
+- 错误：`NSIG_UNAVAILABLE`（镜像未带求解脚本）、`NSIG_FAILED`（求解失败，通常在 YouTube 改版后需要更新 `yt-dlp-ejs`）、`BAD_REQUEST`（地址不合法或没有挑战）。
 
 ## GET /api/youtube/selftest
 

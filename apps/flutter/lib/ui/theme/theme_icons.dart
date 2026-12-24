@@ -352,6 +352,7 @@ class AppIcons {
       _icon('screen_rotation', Icons.screen_rotation);
   ThemeIcon get sd => _icon('sd_outlined', Icons.sd_outlined);
   ThemeIcon get search => _icon('search', Icons.search);
+  ThemeIcon get settings => _icon('settings', Icons.settings);
   ThemeIcon get share => _icon('share', Icons.share_outlined);
   ThemeIcon get thumbDown =>
       _icon('thumb_down_outlined', Icons.thumb_down_outlined);
