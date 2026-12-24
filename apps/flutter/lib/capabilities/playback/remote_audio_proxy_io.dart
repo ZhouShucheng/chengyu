@@ -33,6 +33,12 @@ class RemoteAudioLoopbackProxy {
   }
 
   static const int _maxPlaylistBytes = 2 * 1024 * 1024;
+
+  /// 上游单次请求的最大区间。YouTube 对超过 ~8 MB 的整段请求会限速到十几 KB/s，
+  /// 4 MB 以内实测满速；首段更小以便尽快起播。
+  static const int _upstreamChunkBytes = 4 * 1024 * 1024;
+  static const int _upstreamFirstChunkBytes = 512 * 1024;
+  static const int _chunkRetryLimit = 2;
   static const int _maxRedirects = 5;
 
   final HttpServer _server;
@@ -257,14 +263,19 @@ class RemoteAudioLoopbackProxy {
   }
 
   Future<void> _serveBinaryStream(HttpRequest request, Uri targetUri) async {
-    final range = request.headers.value(HttpHeaders.rangeHeader);
+    final playerRange = _parseRangeHeader(
+      request.headers.value(HttpHeaders.rangeHeader),
+    );
     final ifRange = request.headers.value(HttpHeaders.ifRangeHeader);
-    final HttpClientResponse upstream;
+    final start = playerRange?.start ?? 0;
+    final playerEnd = playerRange?.end;
+
+    final HttpClientResponse first;
     try {
-      upstream = await _openUpstream(
+      first = await _openUpstream(
         method: request.method,
         targetUri: targetUri,
-        range: range,
+        range: _chunkRangeHeader(start, _upstreamFirstChunkBytes, playerEnd),
         ifRange: ifRange,
       );
     } on MediaPlaybackFailure catch (failure) {
@@ -273,9 +284,9 @@ class RemoteAudioLoopbackProxy {
       return;
     }
 
-    final status = upstream.statusCode;
+    final status = first.statusCode;
     if (status != HttpStatus.ok && status != HttpStatus.partialContent) {
-      await _drainQuietly(upstream);
+      await _drainQuietly(first);
       _recordFailure(
         MediaPlaybackFailure(
           code: 'HTTP_$status',
@@ -288,11 +299,11 @@ class RemoteAudioLoopbackProxy {
     }
 
     final contentType =
-        (upstream.headers.value(HttpHeaders.contentTypeHeader) ?? '')
+        (first.headers.value(HttpHeaders.contentTypeHeader) ?? '')
             .trim()
             .toLowerCase();
     if (_isErrorPayloadContentType(contentType)) {
-      await _drainQuietly(upstream);
+      await _drainQuietly(first);
       _recordFailure(
         MediaPlaybackFailure(
           code: 'UNSUPPORTED_CONTENT_TYPE',
@@ -304,29 +315,66 @@ class RemoteAudioLoopbackProxy {
       return;
     }
 
-    if (request.method == 'HEAD') {
-      await _drainQuietly(upstream);
-      final response = request.response;
-      response.statusCode = status;
-      _copyMediaResponseHeaders(upstream.headers, response.headers);
+    // 上游真的按分段返回时才能逐段续取；否则保持整段直通。
+    final totalBytes =
+        _totalFromContentRange(
+          first.headers.value(HttpHeaders.contentRangeHeader),
+        ) ??
+        (status == HttpStatus.ok && first.contentLength > 0
+            ? first.contentLength
+            : null);
+    final chunked =
+        status == HttpStatus.partialContent &&
+        totalBytes != null &&
+        totalBytes > 0;
+    if (chunked && start >= totalBytes) {
+      await _drainQuietly(first);
+      final response = request.response
+        ..statusCode = HttpStatus.requestedRangeNotSatisfiable
+        ..headers.set(HttpHeaders.contentRangeHeader, 'bytes */$totalBytes');
       try {
         await response.close();
       } catch (_) {}
       return;
     }
 
-    final iterator = StreamIterator<List<int>>(upstream);
-    List<int>? firstChunk;
-    try {
-      while (await iterator.moveNext().timeout(readTimeout)) {
-        final chunk = iterator.current;
-        if (chunk.isNotEmpty) {
-          firstChunk = chunk;
-          break;
-        }
+    if (request.method == 'HEAD') {
+      await _drainQuietly(first);
+      final response = request.response;
+      response.statusCode = status;
+      _copyMediaResponseHeaders(first.headers, response.headers);
+      if (chunked && playerRange != null) {
+        final lastByte = _lastByteFor(playerEnd, totalBytes);
+        response.statusCode = HttpStatus.partialContent;
+        response.headers.set(
+          HttpHeaders.contentRangeHeader,
+          'bytes $start-$lastByte/$totalBytes',
+        );
+        response.headers.set(
+          HttpHeaders.contentLengthHeader,
+          lastByte - start + 1,
+        );
       }
+      try {
+        await response.close();
+      } catch (_) {}
+      return;
+    }
+
+    // 第一段必须先拿到非空字节再回写本地响应头，才能把空响应 / 超时分类出来。
+    List<int>? firstChunk;
+    final firstIterator = StreamIterator<List<int>>(first);
+    try {
+      while (await firstIterator.moveNext().timeout(readTimeout)) {
+        final chunk = firstIterator.current;
+        if (chunk.isEmpty) continue;
+        firstChunk = chunk;
+        break;
+      }
+    } on MediaPlaybackFailure {
+      rethrow;
     } on TimeoutException catch (error) {
-      await _cancelIteratorQuietly(iterator);
+      await _cancelIteratorQuietly(firstIterator);
       _recordFailure(
         MediaPlaybackFailure(
           code: 'TIMEOUT',
@@ -337,7 +385,7 @@ class RemoteAudioLoopbackProxy {
       await _closeQuietly(request.response, HttpStatus.gatewayTimeout);
       return;
     } on SocketException catch (error) {
-      await _cancelIteratorQuietly(iterator);
+      await _cancelIteratorQuietly(firstIterator);
       _recordFailure(
         MediaPlaybackFailure(
           code: 'NETWORK',
@@ -348,7 +396,7 @@ class RemoteAudioLoopbackProxy {
       await _closeQuietly(request.response, HttpStatus.badGateway);
       return;
     } on HandshakeException catch (error) {
-      await _cancelIteratorQuietly(iterator);
+      await _cancelIteratorQuietly(firstIterator);
       _recordFailure(
         MediaPlaybackFailure(
           code: 'TLS',
@@ -359,7 +407,7 @@ class RemoteAudioLoopbackProxy {
       await _closeQuietly(request.response, HttpStatus.badGateway);
       return;
     } on HttpException catch (error) {
-      await _cancelIteratorQuietly(iterator);
+      await _cancelIteratorQuietly(firstIterator);
       _recordFailure(
         MediaPlaybackFailure(
           code: 'NETWORK',
@@ -372,7 +420,7 @@ class RemoteAudioLoopbackProxy {
     }
 
     if (firstChunk == null) {
-      await _cancelIteratorQuietly(iterator);
+      await _cancelIteratorQuietly(firstIterator);
       _recordFailure(
         const MediaPlaybackFailure(
           code: 'EMPTY_BODY',
@@ -386,62 +434,132 @@ class RemoteAudioLoopbackProxy {
 
     final response = request.response;
     response.bufferOutput = false;
-    response.statusCode = status;
-    _copyMediaResponseHeaders(upstream.headers, response.headers);
+    // 分段模式下本地响应按播放器自己的 Range 决定 200 / 206。
+    response.statusCode = !chunked
+        ? status
+        : playerRange != null
+        ? HttpStatus.partialContent
+        : HttpStatus.ok;
+    _copyMediaResponseHeaders(first.headers, response.headers);
+    if (chunked) {
+      final total = totalBytes;
+      final lastByte = _lastByteFor(playerEnd, total);
+      if (playerRange != null) {
+        response.headers.set(
+          HttpHeaders.contentRangeHeader,
+          'bytes $start-$lastByte/$total',
+        );
+        response.headers.set(
+          HttpHeaders.contentLengthHeader,
+          lastByte - start + 1,
+        );
+      } else {
+        response.headers.set(HttpHeaders.contentLengthHeader, total);
+      }
+      response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+    }
 
     try {
       response.add(firstChunk);
     } catch (_) {
-      // 本地播放器主动断开（例如拖动进度或切歌）不记为上游播放错误。
-      await _cancelIteratorQuietly(iterator);
+      await _cancelIteratorQuietly(firstIterator);
       return;
     }
+    var sent = firstChunk.length;
 
-    while (!_closed) {
-      final bool hasMore;
+    // 依次把当前段剩余部分写下去；每段结束后再从下一偏移开一段新的带上界请求。
+    var current = firstIterator;
+    var retriesLeft = _chunkRetryLimit;
+    var failed = false;
+    while (true) {
+      MediaPlaybackFailure? failure;
       try {
-        hasMore = await iterator.moveNext().timeout(readTimeout);
+        while (await current.moveNext().timeout(readTimeout)) {
+          final chunk = current.current;
+          if (chunk.isEmpty) continue;
+          sent += chunk.length;
+          try {
+            response.add(chunk);
+          } catch (_) {
+            await _cancelIteratorQuietly(current);
+            return;
+          }
+        }
       } on TimeoutException catch (error) {
-        await _cancelIteratorQuietly(iterator);
-        _recordFailure(
-          MediaPlaybackFailure(
-            code: 'TIMEOUT',
-            message: error.toString(),
-            kind: MediaPlaybackFailureKind.timeout,
-          ),
+        failure = MediaPlaybackFailure(
+          code: 'TIMEOUT',
+          message: error.toString(),
+          kind: MediaPlaybackFailureKind.timeout,
         );
-        break;
       } on SocketException catch (error) {
-        await _cancelIteratorQuietly(iterator);
-        _recordFailure(
-          MediaPlaybackFailure(
-            code: 'NETWORK',
-            message: error.toString(),
-            kind: MediaPlaybackFailureKind.network,
-          ),
+        failure = MediaPlaybackFailure(
+          code: 'NETWORK',
+          message: error.toString(),
+          kind: MediaPlaybackFailureKind.network,
         );
-        break;
       } on HttpException catch (error) {
-        await _cancelIteratorQuietly(iterator);
+        failure = MediaPlaybackFailure(
+          code: 'NETWORK',
+          message: error.toString(),
+          kind: MediaPlaybackFailureKind.network,
+        );
+      } on HandshakeException catch (error) {
+        failure = MediaPlaybackFailure(
+          code: 'TLS',
+          message: error.toString(),
+          kind: MediaPlaybackFailureKind.network,
+        );
+      }
+
+      if (failure != null) {
+        await _cancelIteratorQuietly(current);
+        if (retriesLeft <= 0) {
+          _recordFailure(failure);
+          failed = true;
+          break;
+        }
+        retriesLeft -= 1;
+      }
+
+      if (!chunked) break;
+      final total = totalBytes;
+      final nextOffset = start + sent;
+      if (!failed && nextOffset >= total) break;
+      if (!failed && playerEnd != null && nextOffset > playerEnd) break;
+      if (failed) {
+        failed = false;
+      }
+
+      final remaining = total - nextOffset;
+      final nextLength = remaining < _upstreamChunkBytes
+          ? remaining
+          : _upstreamChunkBytes;
+      final HttpClientResponse next;
+      try {
+        next = await _openUpstream(
+          method: 'GET',
+          targetUri: targetUri,
+          range: _chunkRangeHeader(nextOffset, nextLength, playerEnd),
+          ifRange: ifRange,
+        );
+      } on MediaPlaybackFailure catch (error) {
+        _recordFailure(error);
+        break;
+      }
+      if (next.statusCode != HttpStatus.partialContent &&
+          next.statusCode != HttpStatus.ok) {
+        await _drainQuietly(next);
         _recordFailure(
           MediaPlaybackFailure(
-            code: 'NETWORK',
-            message: error.toString(),
-            kind: MediaPlaybackFailureKind.network,
+            code: 'HTTP_${next.statusCode}',
+            message: 'HTTP ${next.statusCode}',
+            kind: MediaPlaybackFailureKind.http,
           ),
         );
         break;
       }
-      if (!hasMore) break;
-      final chunk = iterator.current;
-      if (chunk.isEmpty) continue;
-      try {
-        response.add(chunk);
-      } catch (_) {
-        // 本地播放器已关闭回环连接，及时中断上游读取即可。
-        await _cancelIteratorQuietly(iterator);
-        return;
-      }
+      if (next.statusCode == HttpStatus.ok) break;
+      current = StreamIterator<List<int>>(next);
     }
 
     try {
@@ -555,6 +673,43 @@ class RemoteAudioLoopbackProxy {
       message: 'Too many redirects',
       kind: MediaPlaybackFailureKind.http,
     );
+  }
+
+  /// 只处理单区间 `bytes=N-` / `bytes=N-M`；多区间或不合法时按无 Range 处理。
+  ({int start, int? end})? _parseRangeHeader(String? raw) {
+    final value = raw?.trim() ?? '';
+    if (value.isEmpty) return null;
+    final match = RegExp(
+      r'^bytes=(\d+)-(\d*)$',
+      caseSensitive: false,
+    ).firstMatch(value);
+    if (match == null) return null;
+    final start = int.tryParse(match.group(1) ?? '');
+    if (start == null || start < 0) return null;
+    final endText = match.group(2) ?? '';
+    if (endText.isEmpty) return (start: start, end: null);
+    final end = int.tryParse(endText);
+    if (end == null || end < start) return null;
+    return (start: start, end: end);
+  }
+
+  String _chunkRangeHeader(int start, int length, int? playerEnd) {
+    var last = start + length - 1;
+    if (playerEnd != null && playerEnd < last) last = playerEnd;
+    return 'bytes=$start-$last';
+  }
+
+  int? _totalFromContentRange(String? raw) {
+    final match = RegExp(
+      r'bytes[ =]+\d+-\d+/(\d+)',
+      caseSensitive: false,
+    ).firstMatch(raw ?? '');
+    return match == null ? null : int.tryParse(match.group(1) ?? '');
+  }
+
+  int _lastByteFor(int? playerEnd, int total) {
+    if (playerEnd == null || playerEnd >= total) return total - 1;
+    return playerEnd;
   }
 
   void _applyUpstreamHeaders(

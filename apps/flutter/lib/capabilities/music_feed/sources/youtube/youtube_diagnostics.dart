@@ -38,6 +38,7 @@ class YoutubeDiagnosticProbe {
     this.status,
     this.bytes = 0,
     this.contentType = '',
+    this.elapsedMs = 0,
     this.error,
     this.media = true,
   });
@@ -47,6 +48,9 @@ class YoutubeDiagnosticProbe {
   final int? status;
   final int bytes;
   final String contentType;
+
+  /// 这条探测从发起到读完字节的耗时；0 表示未计时。
+  final int elapsedMs;
   final String? error;
 
   /// true 表示这条探测直接读的是媒体字节（直链 / 初始化片段 / 分片），
@@ -136,8 +140,12 @@ String _probeLine(YoutubeDiagnosticProbe probe) {
     return '    · ${probe.label} @$where（$tokens）：请求失败（${probe.error}）';
   }
   final type = probe.contentType.isEmpty ? '未知类型' : probe.contentType;
+  final speed = probe.elapsedMs > 0 && probe.bytes > 0
+      ? '，${(probe.elapsedMs / 1000).toStringAsFixed(1)} 秒'
+            '（${(probe.bytes / 1024 / (probe.elapsedMs / 1000)).round()} KB/s）'
+      : '';
   return '    · ${probe.label} @$where（$tokens）：'
-      'HTTP ${probe.status}，${probe.bytes} 字节，$type';
+      'HTTP ${probe.status}，${probe.bytes} 字节，$type$speed';
 }
 
 /// 生成可直接分享的诊断文本。

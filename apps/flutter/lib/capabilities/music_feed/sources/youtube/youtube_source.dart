@@ -1611,7 +1611,10 @@ class YoutubeMusicFeedSource
       ], credential);
       signApplied = fixed.first.url != firstDirect;
       firstDirect = fixed.first.url;
-      probes.add(await _probeDetail('直链', firstDirect, headers));
+      // 512 KB 有界探测：既能验证可播放，也能量出真实吞吐。
+      probes.add(
+        await _probeDetail('直链', firstDirect, headers, range: 'bytes=0-524287'),
+      );
     }
     if (hlsUrl != null) {
       probes.addAll(await _diagnoseHlsProbes(hlsUrl, headers));
@@ -1637,6 +1640,7 @@ class YoutubeMusicFeedSource
     Map<String, String> headers, {
     String range = 'bytes=0-1023',
   }) async {
+    final stopwatch = Stopwatch()..start();
     try {
       final response = await _transport.send(
         MusicFeedHttpRequest(
@@ -1647,12 +1651,14 @@ class YoutubeMusicFeedSource
           maxBodyBytes: 64 * 1024,
         ),
       );
+      stopwatch.stop();
       return YoutubeDiagnosticProbe(
         label: label,
         url: url,
         status: response.status,
         bytes: response.bodyBytes?.length ?? response.body.length,
         contentType: (response.headers['content-type'] ?? '').trim(),
+        elapsedMs: stopwatch.elapsedMilliseconds,
       );
     } on MusicFeedException catch (failure) {
       return YoutubeDiagnosticProbe(

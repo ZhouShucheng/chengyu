@@ -111,6 +111,94 @@ void main() {
     expect(seenHeaders['accept-encoding'], 'identity');
   });
 
+  test('本机回环网关：整段流被限速时改用有界分段续取，拖动从新位置继续', () async {
+    // 模拟 googlevideo 行为：不带长度上界的整段流极慢，带上界的分段请求立刻返回。
+    const total = 3 * 1024 * 1024;
+    final ranges = <String>[];
+    final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => upstream.close(force: true));
+    upstream.listen((request) async {
+      final range = request.headers.value(HttpHeaders.rangeHeader) ?? '';
+      ranges.add(range);
+      final match = RegExp(r'^bytes=(\d+)-(\d+)$').firstMatch(range);
+      if (match == null) {
+        // 整段直通：每 100ms 只给 4KB。
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.set('content-type', 'audio/mp4')
+          ..headers.set('content-length', '$total');
+        for (var index = 0; index < 40; index += 1) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          request.response.add(List<int>.filled(4096, 7));
+        }
+        await request.response.close();
+        return;
+      }
+      final from = int.parse(match.group(1)!);
+      final requestedTo = int.parse(match.group(2)!);
+      final to = requestedTo < total - 1 ? requestedTo : total - 1;
+      final slice = List<int>.generate(
+        to - from + 1,
+        (index) => (from + index) % 251,
+      );
+      request.response
+        ..statusCode = HttpStatus.partialContent
+        ..headers.set('content-type', 'audio/mp4')
+        ..headers.set('accept-ranges', 'bytes')
+        ..headers.set('content-range', 'bytes $from-$to/$total')
+        ..headers.set('content-length', '${slice.length}')
+        ..add(slice);
+      await request.response.close();
+    });
+
+    await _withRealHttp(() async {
+      final start = DateTime.now();
+      final proxy = await RemoteAudioLoopbackProxy.start(
+        source: RemoteAudioSource(
+          url: 'http://127.0.0.1:${upstream.port}/song.m4a',
+        ),
+        proxyResolver: _RecordingResolver(systemProxyDirect),
+      );
+      try {
+        final client = HttpClient();
+        try {
+          final request = await client.getUrl(proxy.localUri);
+          final response = await request.close();
+          expect(response.statusCode, HttpStatus.ok);
+          expect(response.headers.value('content-length'), '$total');
+          final bytes = await _readAll(response);
+          final elapsed = DateTime.now().difference(start);
+          expect(bytes.length, total);
+          // 整段限速下 3MB 需要 75s，分段续取应在几秒内完成。
+          expect(elapsed, lessThan(const Duration(seconds: 15)));
+
+          final seek = await client.getUrl(proxy.localUri);
+          seek.headers.set(HttpHeaders.rangeHeader, 'bytes=1048576-');
+          final seekResponse = await seek.close();
+          expect(seekResponse.statusCode, HttpStatus.partialContent);
+          expect(
+            seekResponse.headers.value('content-range'),
+            'bytes 1048576-${total - 1}/$total',
+          );
+          final tail = await _readAll(seekResponse);
+          expect(tail.length, total - 1048576);
+          expect(tail.first, (1048576) % 251);
+        } finally {
+          client.close(force: true);
+        }
+      } finally {
+        await proxy.close();
+      }
+    });
+
+    // 所有上游请求都必须带长度上界；首段刻意小一些便于起播。
+    expect(ranges.first, 'bytes=0-524287');
+    expect(
+      ranges.where((range) => !RegExp(r'^bytes=\d+-\d+$').hasMatch(range)),
+      isEmpty,
+    );
+  });
+
   test('本机回环网关：上游 403、空响应体与 HTML 错误页保留精确失败分类', () async {
     final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => upstream.close(force: true));

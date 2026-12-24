@@ -13,6 +13,10 @@ const MethodChannel _channel = MethodChannel('chengyu/files');
 /// Android 11+ 通过 FUSE 直写 Download；Android 10 首次写入前申请
 /// WRITE_EXTERNAL_STORAGE。目录不可写时不静默回退，交给功能层提示用户。
 class IoMusicCacheStorage implements MusicCacheStorage {
+  /// 单次上游 Range 请求的最大字节数。YouTube 对超过 ~8 MB 的整段请求限速，
+  /// 4 MB 以内实测满速。
+  static const int _maxRangeBytes = 4 * 1024 * 1024;
+
   String? _publicRoot;
   bool _accessRequested = false;
 
@@ -141,6 +145,22 @@ class IoMusicCacheStorage implements MusicCacheStorage {
     }
   }
 
+  Future<void> _deleteQuietly(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // 清理临时文件失败不影响结果
+    }
+  }
+
+  int? _totalFromContentRange(String? raw) {
+    final match = RegExp(
+      r'bytes[ =]+\d+-\d+/(\d+)',
+      caseSensitive: false,
+    ).firstMatch(raw ?? '');
+    return match == null ? null : int.tryParse(match.group(1) ?? '');
+  }
+
   @override
   Future<bool> deleteFile(String path) async {
     try {
@@ -207,6 +227,10 @@ class IoMusicCacheStorage implements MusicCacheStorage {
     }
   }
 
+  /// 在线缓存下载：按不超过 4 MB 的有界分段续取。
+  ///
+  /// YouTube 会对不带长度上界的整段流限速到十几 KB/s（实测），带上界的分段
+  /// 请求则是满速；因此这里逐段请求并连续写盘，整首 35 MB 的曲目几秒到十几秒即可落盘。
   @override
   Future<MusicCacheDownloadResult> downloadFile({
     required String url,
@@ -231,32 +255,63 @@ class IoMusicCacheStorage implements MusicCacheStorage {
       client = await createSystemHttpClient(
         uri,
         connectionTimeout: const Duration(seconds: 15),
+        // 媒体字节禁止自动解压，保证 Range 区间与字节数一致。
+        autoUncompress: false,
       );
       if (cancelToken?.isCancelled ?? false) {
         return const MusicCacheDownloadResult.cancelled();
       }
-      final request = await client
-          .getUrl(uri)
-          .timeout(const Duration(seconds: 20));
-      request.followRedirects = true;
-      request.maxRedirects = 5;
-      headers.forEach(request.headers.set);
-      final response = await request.close().timeout(
-        const Duration(seconds: 20),
-      );
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        await response.drain<void>();
-        return const MusicCacheDownloadResult.failed();
-      }
       sink = tempFile.openWrite();
       var bytes = 0;
-      await for (final chunk in response.timeout(const Duration(seconds: 60))) {
-        if (cancelToken?.isCancelled ?? false) {
-          cancelled = true;
-          break;
+      var total = -1;
+      var mime = '';
+      while (true) {
+        final remaining = total > 0 ? total - bytes : _maxRangeBytes;
+        if (remaining <= 0) break;
+        final length = remaining < _maxRangeBytes ? remaining : _maxRangeBytes;
+        final request = await client
+            .getUrl(uri)
+            .timeout(const Duration(seconds: 20));
+        request.followRedirects = true;
+        request.maxRedirects = 5;
+        headers.forEach(request.headers.set);
+        request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+        request.headers.set(
+          HttpHeaders.rangeHeader,
+          'bytes=$bytes-${bytes + length - 1}',
+        );
+        final response = await request.close().timeout(
+          const Duration(seconds: 20),
+        );
+        final status = response.statusCode;
+        if (status != HttpStatus.ok && status != HttpStatus.partialContent) {
+          await response.drain<void>();
+          return const MusicCacheDownloadResult.failed();
         }
-        sink.add(chunk);
-        bytes += chunk.length;
+        if (status == HttpStatus.partialContent) {
+          total =
+              _totalFromContentRange(
+                response.headers.value(HttpHeaders.contentRangeHeader),
+              ) ??
+              total;
+        }
+        final type = response.headers.contentType?.mimeType;
+        if (type != null && type.isNotEmpty) mime = type;
+        await for (final chunk in response.timeout(
+          const Duration(seconds: 60),
+        )) {
+          if (cancelToken?.isCancelled ?? false) {
+            cancelled = true;
+            break;
+          }
+          if (chunk.isEmpty) continue;
+          sink.add(chunk);
+          bytes += chunk.length;
+        }
+        if (cancelled) break;
+        // 上游忽略 Range（200 整段）或不知道总长度时一次就结束。
+        if (status != HttpStatus.partialContent || total <= 0) break;
+        if (bytes >= total) break;
       }
       await sink.flush();
       await sink.close();
@@ -272,7 +327,6 @@ class IoMusicCacheStorage implements MusicCacheStorage {
       final target = File(targetPath);
       if (await target.exists()) await target.delete();
       await tempFile.rename(targetPath);
-      final mime = response.headers.contentType?.mimeType ?? '';
       return MusicCacheDownloadResult(
         ok: true,
         contentType: mime,
@@ -295,14 +349,6 @@ class IoMusicCacheStorage implements MusicCacheStorage {
           : const MusicCacheDownloadResult.failed();
     } finally {
       client?.close(force: true);
-    }
-  }
-
-  Future<void> _deleteQuietly(File file) async {
-    try {
-      if (await file.exists()) await file.delete();
-    } catch (_) {
-      // 清理临时文件失败不影响结果
     }
   }
 
