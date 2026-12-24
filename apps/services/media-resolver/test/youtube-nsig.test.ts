@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -131,19 +131,25 @@ test('签名服务：没有 n / s 挑战时原样返回，不调用求解器', a
 })
 
 /** 用假的求解器脚本 + 假播放器请求跑完整链路，验证拼装与缓存。 */
-async function withStubSolver<T>(body: (jsUrl: string) => Promise<T>): Promise<T> {
+async function withStubSolver<T>(
+  body: (jsUrl: string, modes: () => string[]) => Promise<T>
+): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), 'yt-nsig-test-'))
-  writeFileSync(join(dir, 'lib.min.js'), 'var lib = { mark: function (name) { return name; } };\n')
+  const modeLog = join(dir, 'modes.log')
+  writeFileSync(join(dir, 'lib.min.js'), 'var lib = {};\n')
   writeFileSync(
     join(dir, 'core.min.js'),
     `var jsc = { default: function (data) {
-  return { responses: data.requests.map(function (request) {
-    var out = {};
+  try { module.require('node:fs').appendFileSync(${JSON.stringify(modeLog)}, data.type + '\\n'); } catch (e) {}
+  var out = { responses: data.requests.map(function (request) {
+    var map = {};
     request.challenges.forEach(function (challenge) {
-      out[challenge] = 'solved-' + challenge;
+      map[challenge] = 'solved-' + challenge;
     });
-    return { data: out };
+    return { data: map };
   }) };
+  if (data.output_preprocessed) out.preprocessed_player = 'stub-preprocessed';
+  return out;
 } };
 `
   )
@@ -156,10 +162,16 @@ async function withStubSolver<T>(body: (jsUrl: string) => Promise<T>): Promise<T
       status: 200,
       headers: { 'content-type': 'text/javascript' }
     })) as typeof fetch
+  const modes = () => {
+    try {
+      return readFileSync(modeLog, 'utf8').split('\n').filter(Boolean)
+    } catch {
+      return []
+    }
+  }
   try {
-    return await body(
-      `https://www.youtube.com/s/player/stub-${Date.now()}-${Math.random()}/player_ias.vflset/en_US/base.js`
-    )
+    const jsUrl = `https://www.youtube.com/s/player/stub-${Date.now()}-${Math.random()}/player_ias.vflset/en_US/base.js`
+    return await body(jsUrl, modes)
   } finally {
     config.ejsSolverDir = previousDir
     globalThis.fetch = originalFetch
@@ -167,8 +179,8 @@ async function withStubSolver<T>(body: (jsUrl: string) => Promise<T>): Promise<T
   }
 }
 
-test('签名服务：urls 与 ciphers 一次算完，第二次命中缓存', async () => {
-  await withStubSolver(async (jsUrl) => {
+test('签名服务：urls 与 ciphers 一次算完，第二次命中缓存并复用预处理脚本', async () => {
+  await withStubSolver(async (jsUrl, modes) => {
     const rawUrl = 'https://rr1---sn-abc.googlevideo.com/videoplayback?id=a&n=raw-n'
     const cipher = {
       url: 'https://rr1---sn-abc.googlevideo.com/videoplayback?id=b&n=raw-n2',
@@ -189,6 +201,13 @@ test('签名服务：urls 与 ciphers 一次算完，第二次命中缓存', asy
     assert.equal(second.cached, 3)
     assert.equal(second.urls[0], first.urls[0])
     assert.equal(second.ciphers[0], first.ciphers[0])
+
+    // 新挑战：应当复用预处理脚本，而不是重新解析 3 MB 播放器。
+    const fresh = 'https://rr1---sn-abc.googlevideo.com/videoplayback?id=c&n=raw-n3'
+    const third = await solveYoutubeNsig(jsUrl, [fresh], [], AbortSignal.timeout(30_000))
+    assert.equal(third.solved, 1)
+    assert.match(third.urls[0], /n=solved-raw-n3/)
+    assert.deepEqual(modes(), ['player', 'preprocessed'])
   })
 })
 

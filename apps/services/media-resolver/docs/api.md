@@ -350,7 +350,7 @@ ALLOW_SERVER_DOWNLOAD=0
   `jsUrl` 必须是 `youtube.com/s/player/...js`；`sp` 缺省 `signature`。
 - `ciphers` 返回的是**已经拼好 `sp` 解并顺带解掉 `n`** 的完整地址；`urls` 返回只差 `n` 的地址。
 - `solved` 是本次新算的挑战数，`cached` 是命中缓存的条数；缺解的条目原样返回。
-- 播放器脚本与解按 `jsUrl` 缓存 6 小时；求解器**固定串行**（一次 EJS 子进程峰值约 300 MB，512 MB 实例不能并发），排队超过 4 个返回可重试的 `NSIG_FAILED`；单次超时 `NSIG_TIMEOUT_MS`，子进程堆上限 256 MB。
+- 播放器脚本与解按 `jsUrl` 缓存 6 小时；首次会缓存 EJS 预处理脚本，之后的挑战直接复用（实测 307 MB / 1.28 秒 → 94 MB / 0.29 秒）。求解器**固定串行**（原始脚本一次 EJS 子进程峰值约 300 MB，512 MB 实例不能并发），排队超过 4 个返回可重试的 `NSIG_FAILED`；单次超时 `NSIG_TIMEOUT_MS`，子进程堆上限 256 MB。
 - 错误：`NSIG_UNAVAILABLE`（镜像未带求解脚本）、`NSIG_FAILED`（求解失败，通常在 YouTube 改版后需要更新 `yt-dlp-ejs`）、`BAD_REQUEST`（地址不合法或没有挑战）。
 
 ## GET /api/youtube/selftest

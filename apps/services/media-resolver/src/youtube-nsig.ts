@@ -25,6 +25,8 @@ const DEFAULT_SIGNATURE_PARAM = 'signature'
 interface CachedSolver {
   at: number
   player: string
+  /** EJS 预处理脚本：后续挑战直接复用，内存与时延都低一个数量级。 */
+  preprocessed: string
   nsig: Map<string, string>
   sig: Map<string, string>
 }
@@ -44,7 +46,7 @@ export interface NsigResult {
 }
 
 const solverCache = new Map<string, CachedSolver>()
-const MAX_CACHE = 3
+const MAX_CACHE = 2
 // 求解器一次约 300 MB，缓存键是播放器脚本地址（改版时才变），可以放心放长。
 const CACHE_TTL_MS = 6 * 60 * 60_000
 
@@ -138,6 +140,7 @@ async function loadPlayerJs(jsUrl: string, signal: AbortSignal): Promise<string>
   solverCache.set(key, {
     at: now,
     player,
+    preprocessed: cached?.preprocessed ?? '',
     nsig: cached?.nsig ?? new Map(),
     sig: cached?.sig ?? new Map()
   })
@@ -150,17 +153,20 @@ interface SolverRequests {
   sig: string[]
 }
 
-function buildProgram(player: string, requests: SolverRequests): string {
+type SolverInput = { mode: 'player'; source: string } | { mode: 'preprocessed'; source: string }
+
+function buildProgram(input: SolverInput, requests: SolverRequests): string {
   const lib = readFileSync(bundleFile('lib.min.js'), 'utf8')
   const core = readFileSync(bundleFile('core.min.js'), 'utf8')
-  const payload = {
-    type: 'player',
-    player,
-    requests: [
-      ...(requests.n.length > 0 ? [{ type: 'n', challenges: requests.n }] : []),
-      ...(requests.sig.length > 0 ? [{ type: 'sig', challenges: requests.sig }] : [])
-    ]
-  }
+  const challenges = [
+    ...(requests.n.length > 0 ? [{ type: 'n', challenges: requests.n }] : []),
+    ...(requests.sig.length > 0 ? [{ type: 'sig', challenges: requests.sig }] : [])
+  ]
+  // 原始脚本顺带回吐预处理结果，下一次直接复用；复用时不回吐。
+  const payload =
+    input.mode === 'player'
+      ? { type: 'player', player: input.source, requests: challenges, output_preprocessed: true }
+      : { type: 'preprocessed', preprocessed_player: input.source, requests: challenges }
   // 与 yt-dlp EJS provider 相同的驱动：lib + require 垫片 + core + jsc.default
   return `${lib}
 function require(name) {
@@ -179,18 +185,20 @@ console.log('YTNSIG=' + JSON.stringify(jsc.default(${JSON.stringify(payload)})))
 interface SolverOutput {
   nsig: Map<string, string>
   sig: Map<string, string>
+  /** 仅原始脚本模式返回：下一次求解可直接复用。 */
+  preprocessed: string
 }
 
 async function runSolver(
   jsUrl: string,
-  player: string,
+  input: SolverInput,
   requests: SolverRequests,
   signal: AbortSignal
 ): Promise<SolverOutput> {
   const dir = mkdtempSync(join(tmpdir(), 'yt-nsig-'))
   const programPath = join(dir, 'solve.js')
   try {
-    writeFileSync(programPath, buildProgram(player, requests))
+    writeFileSync(programPath, buildProgram(input, requests))
     const stdout = await new Promise<string>((resolve, reject) => {
       execFile(
         config.nsigNodePath,
@@ -225,6 +233,7 @@ async function runSolver(
     }
     const parsed = JSON.parse(line.slice('YTNSIG='.length)) as {
       responses?: Array<{ data?: Record<string, string> }>
+      preprocessed_player?: string
     }
     const solved = new Map<string, string>()
     for (const response of parsed.responses ?? []) {
@@ -247,9 +256,9 @@ async function runSolver(
       if (value) sig.set(challenge, value)
     }
     log.info(
-      `YouTube 签名求解完成：n ${nsig.size} 条 / s ${sig.size} 条（播放器 ${cacheKey(jsUrl).slice(0, 7)}）`
+      `YouTube 签名求解完成：n ${nsig.size} 条 / s ${sig.size} 条（${input.mode}，播放器 ${cacheKey(jsUrl).slice(0, 7)}）`
     )
-    return { nsig, sig }
+    return { nsig, sig, preprocessed: parsed.preprocessed_player ?? '' }
   } finally {
     try {
       rmSync(dir, { recursive: true, force: true })
@@ -346,6 +355,7 @@ export async function solveYoutubeNsig(
   const fresh = entry && now - entry.at < CACHE_TTL_MS
   const nsigMap = fresh ? entry!.nsig : new Map<string, string>()
   const sigMap = fresh ? entry!.sig : new Map<string, string>()
+  const preprocessed = fresh ? entry!.preprocessed : ''
   if (fresh) entry!.at = now
   const missingN = [...challengedN.keys()].filter((value) => !nsigMap.has(value))
   const missingS = [...challengedS.keys()].filter((value) => !sigMap.has(value))
@@ -354,24 +364,39 @@ export async function solveYoutubeNsig(
     const player = await loadPlayerJs(jsUrl, signal)
     // 串行执行，并在拿到闸门后重新确认：排队期间别的请求可能已经算完了同一批挑战。
     const solved = await solverQueue
-      .run(() => {
+      .run(async () => {
         if (signal.aborted) {
           throw new AppError('NSIG_FAILED', '签名求解已取消', 502, { retryable: true })
         }
         const stillN = [...challengedN.keys()].filter((value) => !nsigMap.has(value))
         const stillS = [...challengedS.keys()].filter((value) => !sigMap.has(value))
         if (stillN.length === 0 && stillS.length === 0) {
-          return Promise.resolve({
+          return {
             nsig: new Map<string, string>(),
-            sig: new Map<string, string>()
-          })
+            sig: new Map<string, string>(),
+            preprocessed: ''
+          }
         }
-        return runSolver(
-          jsUrl,
-          player,
-          { n: stillN.slice(0, MAX_CHALLENGES), sig: stillS.slice(0, MAX_CHALLENGES) },
-          signal
-        )
+        const requests = {
+          n: stillN.slice(0, MAX_CHALLENGES),
+          sig: stillS.slice(0, MAX_CHALLENGES)
+        }
+        // 已经有预处理脚本时先走复用路径：内存 ~90 MB、耗时 0.3 秒级；
+        // 只有拿到原始脚本时才需要 300 MB / 1.3 秒的完整预处理。
+        if (preprocessed) {
+          const fast = await runSolver(
+            jsUrl,
+            { mode: 'preprocessed', source: preprocessed },
+            requests,
+            signal
+          )
+          const unresolved =
+            requests.n.filter((value) => !fast.nsig.has(value)).length +
+            requests.sig.filter((value) => !fast.sig.has(value)).length
+          if (unresolved === 0) return fast
+          log.warn('YouTube 预处理脚本不可用，回退到原始播放器脚本重新预处理')
+        }
+        return runSolver(jsUrl, { mode: 'player', source: player }, requests, signal)
       })
       .catch((error: unknown) => {
         if (error instanceof Error && error.message === 'queue_full') {
@@ -384,8 +409,15 @@ export async function solveYoutubeNsig(
     for (const [challenge, value] of solved.nsig) nsigMap.set(challenge, value)
     for (const [challenge, value] of solved.sig) sigMap.set(challenge, value)
     solvedCount = solved.nsig.size + solved.sig.size
-    if (solvedCount > 0) {
-      solverCache.set(key, { at: now, player, nsig: nsigMap, sig: sigMap })
+    const nextPreprocessed = solved.preprocessed || preprocessed
+    if (solvedCount > 0 || nextPreprocessed) {
+      solverCache.set(key, {
+        at: now,
+        player,
+        preprocessed: nextPreprocessed,
+        nsig: nsigMap,
+        sig: sigMap
+      })
       trimCache()
     }
   }
