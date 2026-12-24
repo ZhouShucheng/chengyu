@@ -88,6 +88,8 @@ class YoutubeMusicFeedSource
   final Map<String, String> _solvedNsig = {};
   final Map<String, String> _solvedCipher = {};
   DateTime? _signBlockedUntil;
+  bool _signAuthFailed = false;
+  DateTime? _lastSignWarmup;
   DateTime? _lastVisitorRefresh;
   DateTime? _playerBlockedUntil;
   String _playerBlockedKey = '';
@@ -533,6 +535,8 @@ class YoutubeMusicFeedSource
     if (videoId.isEmpty) {
       throw const MusicFeedException('BAD_RESPONSE', '视频标识不能为空');
     }
+    // 免费实例会休眠：解析播放地址的同时先把它叫醒，别等签名时才等冷启动。
+    unawaited(_warmSignService());
     final credential = _credential;
     final blockKey = _credentialKey;
     if (_playerBlockedUntil != null && _playerBlockedKey != blockKey) {
@@ -685,9 +689,11 @@ class YoutubeMusicFeedSource
     if (probe.signatureRequired) {
       throw MusicFeedException(
         'SIGN_REQUIRED',
-        _signConfigured
-            ? 'YouTube 播放暂时无法完成签名计算，请稍后重试'
-            : 'YouTube 播放需要先在「设置 → 平台登录管理 → YouTube」完成签名服务',
+        !_signConfigured
+            ? 'YouTube 播放需要先在「设置 → 平台登录管理 → YouTube」完成签名服务'
+            : _signAuthFailed
+            ? 'YouTube 签名服务鉴权失败，请在「平台登录管理 → YouTube」检查 Token'
+            : 'YouTube 播放暂时无法完成签名计算，请稍后重试',
       );
     }
     if (probe.denied) {
@@ -1179,8 +1185,37 @@ class YoutubeMusicFeedSource
     return blocked == null || !blocked.isAfter(_now());
   }
 
-  void _blockSign() {
-    _signBlockedUntil = _now().add(const Duration(minutes: 2));
+  /// 熔断签名服务；短暂失败只停一会儿，鉴权 / 求解器问题才停久一点。
+  void _blockSign(Duration duration) {
+    _signBlockedUntil = _now().add(duration);
+  }
+
+  /// 后台叫醒签名服务（免费实例会休眠，第一次请求要等它冷启动）。
+  Future<void> _warmSignService() async {
+    if (!_signConfigured) return;
+    final now = _now();
+    final last = _lastSignWarmup;
+    if (last != null && now.difference(last) < const Duration(minutes: 10)) {
+      return;
+    }
+    _lastSignWarmup = now;
+    final base = youtubeSignUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    try {
+      await _transport.send(
+        MusicFeedHttpRequest(
+          method: 'GET',
+          url: '$base/api/config',
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': 'Bearer ${youtubeSignToken.trim()}',
+          },
+          timeout: const Duration(seconds: 75),
+          maxBodyBytes: 256 * 1024,
+        ),
+      );
+    } catch (_) {
+      // 预热失败不影响播放；真正签名时会给出明确提示。
+    }
   }
 
   /// 把带 `s`（`signatureCipher`）或未解 `n` 的候选统一交给签名服务换地址。
@@ -1215,7 +1250,8 @@ class YoutubeMusicFeedSource
     }
     final jsUrl = await _playerJsUrl(credential);
     if (jsUrl.isEmpty) return candidates;
-    const limit = 8;
+    // 一批少算几条：求解器内存固定，批量越大越慢，前几条足够起播。
+    const limit = 4;
     final urls = pendingUrls.take(limit).toList();
     final ciphers = pendingCiphers.take(limit).toList();
     final result = await _requestSignatures(
@@ -1269,73 +1305,97 @@ class YoutubeMusicFeedSource
   }) async {
     final base = youtubeSignUrl.trim().replaceAll(RegExp(r'/+$'), '');
     const empty = _YoutubeSignatureResult();
-    try {
-      final response = await _transport.send(
-        MusicFeedHttpRequest(
-          method: 'POST',
-          url: '$base/api/youtube/nsig',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'Authorization': 'Bearer ${youtubeSignToken.trim()}',
-          },
-          body: jsonEncode({
-            'jsUrl': jsUrl,
-            if (urls.isNotEmpty) 'urls': urls,
-            if (ciphers.isNotEmpty)
-              'ciphers': [
-                for (final cipher in ciphers)
-                  {
-                    'url': cipher.url,
-                    's': cipher.challenge,
-                    'sp': cipher.param,
-                  },
-              ],
-          }),
-          // 免费实例冷启动可能要几十秒，留出比普通请求更长的余量。
-          timeout: const Duration(seconds: 90),
-        ),
-      );
-      if (response.status < 200 || response.status >= 300) {
-        _blockSign();
-        return empty;
-      }
-      final root = youtubeMap(jsonDecode(response.body));
-      if (root == null) {
-        _blockSign();
-        return empty;
-      }
-      final solvedUrls = <String, String>{};
-      if (urls.isNotEmpty) {
-        final list = youtubeList(root['urls']);
-        if (list == null || list.length != urls.length) {
-          _blockSign();
+    const attempts = 2;
+    for (var attempt = 1; attempt <= attempts; attempt += 1) {
+      final retryable = attempt < attempts;
+      try {
+        final response = await _transport.send(
+          MusicFeedHttpRequest(
+            method: 'POST',
+            url: '$base/api/youtube/nsig',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Authorization': 'Bearer ${youtubeSignToken.trim()}',
+            },
+            body: jsonEncode({
+              'jsUrl': jsUrl,
+              if (urls.isNotEmpty) 'urls': urls,
+              if (ciphers.isNotEmpty)
+                'ciphers': [
+                  for (final cipher in ciphers)
+                    {
+                      'url': cipher.url,
+                      's': cipher.challenge,
+                      'sp': cipher.param,
+                    },
+                ],
+            }),
+            // 免费实例冷启动可能要几十秒，留出比普通请求更长的余量。
+            timeout: const Duration(seconds: 90),
+          ),
+        );
+        final status = response.status;
+        if (status == 401 || status == 403) {
+          // Token 不对，重试没有意义。
+          _signAuthFailed = true;
+          _blockSign(const Duration(minutes: 10));
           return empty;
         }
-        for (var index = 0; index < urls.length; index += 1) {
-          final value = youtubeString(list[index]);
-          if (value != null && value.isNotEmpty && value != urls[index]) {
-            solvedUrls[urls[index]] = value;
+        if (status < 200 || status >= 300) {
+          // 5xx / 408 / 429：容器被杀或正在冷启动，稍等再试一次。
+          if (retryable) {
+            await Future<void>.delayed(const Duration(milliseconds: 1200));
+            continue;
           }
+          _blockSign(const Duration(seconds: 20));
+          return empty;
         }
-      }
-      final solvedCiphers = <String, String>{};
-      if (ciphers.isNotEmpty) {
-        final list = youtubeList(root['ciphers']);
-        if (list != null && list.length == ciphers.length) {
-          for (var index = 0; index < ciphers.length; index += 1) {
+        final root = youtubeMap(jsonDecode(response.body));
+        if (root == null) {
+          if (retryable) continue;
+          _blockSign(const Duration(seconds: 20));
+          return empty;
+        }
+        _signAuthFailed = false;
+        final solvedUrls = <String, String>{};
+        if (urls.isNotEmpty) {
+          final list = youtubeList(root['urls']);
+          if (list == null || list.length != urls.length) {
+            if (retryable) continue;
+            _blockSign(const Duration(seconds: 20));
+            return empty;
+          }
+          for (var index = 0; index < urls.length; index += 1) {
             final value = youtubeString(list[index]);
-            if (value != null && value.isNotEmpty) {
-              solvedCiphers[ciphers[index].challenge] = value;
+            if (value != null && value.isNotEmpty && value != urls[index]) {
+              solvedUrls[urls[index]] = value;
             }
           }
         }
+        final solvedCiphers = <String, String>{};
+        if (ciphers.isNotEmpty) {
+          final list = youtubeList(root['ciphers']);
+          if (list != null && list.length == ciphers.length) {
+            for (var index = 0; index < ciphers.length; index += 1) {
+              final value = youtubeString(list[index]);
+              if (value != null && value.isNotEmpty) {
+                solvedCiphers[ciphers[index].challenge] = value;
+              }
+            }
+          }
+        }
+        return _YoutubeSignatureResult(
+          urls: solvedUrls,
+          ciphers: solvedCiphers,
+        );
+      } catch (_) {
+        if (retryable) continue;
+        _blockSign(const Duration(seconds: 20));
+        return empty;
       }
-      return _YoutubeSignatureResult(urls: solvedUrls, ciphers: solvedCiphers);
-    } catch (_) {
-      _blockSign();
-      return empty;
     }
+    return empty;
   }
 
   Future<_YoutubeProbeOutcome> _probeMediaUrl(
@@ -1648,7 +1708,8 @@ class YoutubeMusicFeedSource
           url: url,
           headers: {...headers, 'Range': range},
           timeout: timeout,
-          maxBodyBytes: 64 * 1024,
+          // 直链探测会拉 512 KB 量速度，上限太紧会被误判成响应过大。
+          maxBodyBytes: 1024 * 1024,
         ),
       );
       stopwatch.stop();

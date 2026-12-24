@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { config } from './config.ts'
 import { AppError } from './errors.ts'
 import { log } from './logger.ts'
+import { SerialQueue } from './serial-queue.ts'
 
 /**
  * YouTube 签名求解：把客户端拿到的 `n` 挑战与 `signatureCipher`（`s`）换成可播放地址。
@@ -28,10 +29,6 @@ interface CachedSolver {
   sig: Map<string, string>
 }
 
-const solverCache = new Map<string, CachedSolver>()
-const MAX_CACHE = 6
-const CACHE_TTL_MS = 30 * 60_000
-
 /** 客户端传来的 `signatureCipher`：`url` + 未解密的 `s` + 写回参数名 `sp`。 */
 export interface NsigCipherRequest {
   url: string
@@ -45,6 +42,17 @@ export interface NsigResult {
   solved: number
   cached: number
 }
+
+const solverCache = new Map<string, CachedSolver>()
+const MAX_CACHE = 3
+// 求解器一次约 300 MB，缓存键是播放器脚本地址（改版时才变），可以放心放长。
+const CACHE_TTL_MS = 6 * 60 * 60_000
+
+/**
+ * 求解器串行闸门：一次 EJS 子进程峰值约 300 MB，512 MB 的实例同时跑两个
+ * 必然被 OOM 杀掉，所以只允许一个在跑，其余排队（并限量）。
+ */
+const solverQueue = new SerialQueue(4)
 
 function cacheKey(jsUrl: string): string {
   return createHash('sha1').update(jsUrl).digest('hex')
@@ -151,8 +159,7 @@ function buildProgram(player: string, requests: SolverRequests): string {
     requests: [
       ...(requests.n.length > 0 ? [{ type: 'n', challenges: requests.n }] : []),
       ...(requests.sig.length > 0 ? [{ type: 'sig', challenges: requests.sig }] : [])
-    ],
-    output_preprocessed: true
+    ]
   }
   // 与 yt-dlp EJS provider 相同的驱动：lib + require 垫片 + core + jsc.default
   return `${lib}
@@ -187,7 +194,7 @@ async function runSolver(
     const stdout = await new Promise<string>((resolve, reject) => {
       execFile(
         config.nsigNodePath,
-        [programPath],
+        ['--max-old-space-size=256', programPath],
         {
           timeout: config.nsigTimeoutMs,
           maxBuffer: 64 * 1024 * 1024,
@@ -345,17 +352,42 @@ export async function solveYoutubeNsig(
   let solvedCount = 0
   if (missingN.length > 0 || missingS.length > 0) {
     const player = await loadPlayerJs(jsUrl, signal)
-    const solved = await runSolver(
-      jsUrl,
-      player,
-      { n: missingN.slice(0, MAX_CHALLENGES), sig: missingS.slice(0, MAX_CHALLENGES) },
-      signal
-    )
+    // 串行执行，并在拿到闸门后重新确认：排队期间别的请求可能已经算完了同一批挑战。
+    const solved = await solverQueue
+      .run(() => {
+        if (signal.aborted) {
+          throw new AppError('NSIG_FAILED', '签名求解已取消', 502, { retryable: true })
+        }
+        const stillN = [...challengedN.keys()].filter((value) => !nsigMap.has(value))
+        const stillS = [...challengedS.keys()].filter((value) => !sigMap.has(value))
+        if (stillN.length === 0 && stillS.length === 0) {
+          return Promise.resolve({
+            nsig: new Map<string, string>(),
+            sig: new Map<string, string>()
+          })
+        }
+        return runSolver(
+          jsUrl,
+          player,
+          { n: stillN.slice(0, MAX_CHALLENGES), sig: stillS.slice(0, MAX_CHALLENGES) },
+          signal
+        )
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.message === 'queue_full') {
+          throw new AppError('NSIG_FAILED', '签名服务繁忙，请稍后重试', 503, {
+            retryable: true
+          })
+        }
+        throw error
+      })
     for (const [challenge, value] of solved.nsig) nsigMap.set(challenge, value)
     for (const [challenge, value] of solved.sig) sigMap.set(challenge, value)
     solvedCount = solved.nsig.size + solved.sig.size
-    solverCache.set(key, { at: now, player, nsig: nsigMap, sig: sigMap })
-    trimCache()
+    if (solvedCount > 0) {
+      solverCache.set(key, { at: now, player, nsig: nsigMap, sig: sigMap })
+      trimCache()
+    }
   }
 
   const fixedUrls = applySolvedNsig(urls, nsigMap)

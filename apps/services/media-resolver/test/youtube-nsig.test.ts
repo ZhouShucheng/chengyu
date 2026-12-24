@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { config } from '../src/config.ts'
@@ -125,4 +128,81 @@ test('签名服务：没有 n / s 挑战时原样返回，不调用求解器', a
   } finally {
     config.ejsSolverDir = previousDir
   }
+})
+
+/** 用假的求解器脚本 + 假播放器请求跑完整链路，验证拼装与缓存。 */
+async function withStubSolver<T>(body: (jsUrl: string) => Promise<T>): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), 'yt-nsig-test-'))
+  writeFileSync(join(dir, 'lib.min.js'), 'var lib = { mark: function (name) { return name; } };\n')
+  writeFileSync(
+    join(dir, 'core.min.js'),
+    `var jsc = { default: function (data) {
+  return { responses: data.requests.map(function (request) {
+    var out = {};
+    request.challenges.forEach(function (challenge) {
+      out[challenge] = 'solved-' + challenge;
+    });
+    return { data: out };
+  }) };
+} };
+`
+  )
+  const previousDir = config.ejsSolverDir
+  const originalFetch = globalThis.fetch
+  const player = 'function solver() {}\n' + 'x'.repeat(200_000)
+  config.ejsSolverDir = dir
+  globalThis.fetch = (async () =>
+    new Response(player, {
+      status: 200,
+      headers: { 'content-type': 'text/javascript' }
+    })) as typeof fetch
+  try {
+    return await body(
+      `https://www.youtube.com/s/player/stub-${Date.now()}-${Math.random()}/player_ias.vflset/en_US/base.js`
+    )
+  } finally {
+    config.ejsSolverDir = previousDir
+    globalThis.fetch = originalFetch
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+test('签名服务：urls 与 ciphers 一次算完，第二次命中缓存', async () => {
+  await withStubSolver(async (jsUrl) => {
+    const rawUrl = 'https://rr1---sn-abc.googlevideo.com/videoplayback?id=a&n=raw-n'
+    const cipher = {
+      url: 'https://rr1---sn-abc.googlevideo.com/videoplayback?id=b&n=raw-n2',
+      s: 'raw-signature',
+      sp: 'sig'
+    }
+    const first = await solveYoutubeNsig(jsUrl, [rawUrl], [cipher], AbortSignal.timeout(30_000))
+    // 两个 n 挑战（直链 + cipher 的原始地址）加一个 s 挑战。
+    assert.equal(first.solved, 3)
+    assert.equal(first.cached, 0)
+    assert.match(first.urls[0], /n=solved-raw-n/)
+    assert.match(first.ciphers[0], /sig=solved-raw-signature/)
+    assert.match(first.ciphers[0], /n=solved-raw-n2/)
+    assert.match(first.ciphers[0], /id=b/)
+
+    const second = await solveYoutubeNsig(jsUrl, [rawUrl], [cipher], AbortSignal.timeout(30_000))
+    assert.equal(second.solved, 0)
+    assert.equal(second.cached, 3)
+    assert.equal(second.urls[0], first.urls[0])
+    assert.equal(second.ciphers[0], first.ciphers[0])
+  })
+})
+
+test('签名服务：并发请求串行执行，不会互相打乱结果', async () => {
+  await withStubSolver(async (jsUrl) => {
+    const urls = [
+      'https://rr1---sn-abc.googlevideo.com/videoplayback?id=a&n=raw-a',
+      'https://rr1---sn-abc.googlevideo.com/videoplayback?id=b&n=raw-b'
+    ]
+    const [left, right] = await Promise.all([
+      solveYoutubeNsig(jsUrl, [urls[0]], [], AbortSignal.timeout(30_000)),
+      solveYoutubeNsig(jsUrl, [urls[1]], [], AbortSignal.timeout(30_000))
+    ])
+    assert.match(left.urls[0], /n=solved-raw-a/)
+    assert.match(right.urls[0], /n=solved-raw-b/)
+  })
 })
