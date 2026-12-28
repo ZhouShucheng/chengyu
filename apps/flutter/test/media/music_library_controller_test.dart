@@ -51,6 +51,8 @@ void main() {
     final loaded = await JsonMusicLibraryStore(files: files).load();
     expect(loaded, isNotNull);
     expect(loaded!.mode, MusicLibraryMode.folders);
+    expect(loaded.artistSource, MusicLibraryMode.all);
+    expect(loaded.albumSource, MusicLibraryMode.all);
     expect(loaded.folders.single.name, 'Music');
     expect(loaded.askedAudioPermission, isTrue);
     expect(loaded.allItems.single.title, '晴天');
@@ -227,5 +229,65 @@ void main() {
     expect(local.progressKey, downloaded.progressKey);
     expect(local, downloaded);
     expect(local.cover, 'embedded:${item.uri}');
+  });
+
+  test('艺术家 / 专辑各自记来源：互不影响，切换后持久化并可重新读取', () async {
+    final store = MemoryMusicLibraryStore();
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+    );
+    final controller = MusicLibraryController(library: library, store: store);
+    addTearDown(controller.dispose);
+    await controller.load();
+
+    await controller.setViewSource(MusicLibraryMode.folders, artist: true);
+    expect(controller.artistSource, MusicLibraryMode.folders);
+    expect(controller.albumSource, MusicLibraryMode.all);
+    // 歌曲列表的来源不受影响。
+    expect(controller.mode, MusicLibraryMode.all);
+    expect(store.data!.artistSource, MusicLibraryMode.folders);
+
+    await controller.setViewSource(MusicLibraryMode.folders, artist: false);
+    expect(store.data!.albumSource, MusicLibraryMode.folders);
+
+    final reloaded = MusicLibraryController(
+      library: FakeMusicLibrary(permission: MusicLibraryPermission.granted),
+      store: store,
+    );
+    addTearDown(reloaded.dispose);
+    await reloaded.load();
+    expect(reloaded.artistSource, MusicLibraryMode.folders);
+    expect(reloaded.albumSource, MusicLibraryMode.folders);
+    expect(reloaded.mode, MusicLibraryMode.all);
+  });
+
+  test('refreshSource 只更新那一路缓存，不改动歌曲列表来源', () async {
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+      allItems: [_item('1', '晴天')],
+      folderItems: [_item('2', '夜曲')],
+    );
+    final store = MemoryMusicLibraryStore(
+      const MusicLibraryData(
+        mode: MusicLibraryMode.all,
+        folders: [MusicFolder(uri: 'tree://music', name: 'Music')],
+      ),
+    );
+    final controller = MusicLibraryController(library: library, store: store);
+    addTearDown(controller.dispose);
+    await controller.load();
+    expect(controller.itemsFor(MusicLibraryMode.all), isEmpty);
+
+    await controller.refreshSource(MusicLibraryMode.folders);
+    expect(controller.itemsFor(MusicLibraryMode.folders).single.title, '夜曲');
+    expect(controller.itemsFor(MusicLibraryMode.all), isEmpty);
+    expect(controller.mode, MusicLibraryMode.all);
+    expect(controller.items, isEmpty);
+
+    await controller.refreshSource(MusicLibraryMode.all);
+    expect(controller.itemsFor(MusicLibraryMode.all).single.title, '晴天');
+    expect(controller.items.single.title, '晴天');
+    expect(library.folderScans, 1);
+    expect(library.allScans, 1);
   });
 }

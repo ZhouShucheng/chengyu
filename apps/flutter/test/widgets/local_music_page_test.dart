@@ -21,6 +21,7 @@ LocalMusicItem _item(
   String id,
   String title, {
   String? artist = '歌手',
+  String? album,
   String folder = 'Music',
   Duration duration = const Duration(minutes: 3),
   String? filePath,
@@ -30,6 +31,7 @@ LocalMusicItem _item(
   uri: 'content://media/external/audio/media/$id',
   title: title,
   artist: artist,
+  album: album,
   duration: duration,
   folder: folder,
   filePath: filePath ?? '/storage/emulated/0/Music/$id.mp3',
@@ -237,6 +239,147 @@ void main() {
     await tester.tap(find.text('按时长'));
     await _frames(tester);
     expect(bar, findsNothing);
+  });
+
+  testWidgets('艺术家视图：按艺术家分组、索引条跳转、点开进入曲目列表', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final items = <LocalMusicItem>[
+      for (var i = 0; i < 9; i += 1)
+        for (var j = 0; j < 2; j += 1)
+          _item(
+            'a$i$j',
+            '${String.fromCharCode(65 + i)} 的歌$j',
+            artist: '${String.fromCharCode(65 + i)} 歌手',
+            filePath: '/storage/emulated/0/Music/a$i$j.mp3',
+          ),
+      _item('n1', '无主', artist: null),
+    ];
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+      allItems: items,
+    );
+    final controller = MusicLibraryController(
+      library: library,
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(controller.dispose);
+
+    await _pump(tester, controller, session);
+    await tester.tap(find.byKey(const ValueKey('local-music-view-artists')));
+    await _frames(tester);
+
+    expect(find.text('共 10 位艺术家'), findsOneWidget);
+    expect(find.byKey(const ValueKey('local-music-section-A')), findsOneWidget);
+    expect(find.byKey(const ValueKey('local-music-index')), findsOneWidget);
+    expect(find.text('A 歌手'), findsOneWidget);
+    // 点第一个艺术家进入详情：曲目列表 + 播放全部。
+    await tester.tap(find.byKey(const ValueKey('local-music-group-A 歌手')));
+    await _frames(tester);
+    expect(find.text('A 的歌0'), findsOneWidget);
+    expect(find.text('A 的歌1'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('local-music-group-play-all')));
+    await tester.pump();
+    expect(session.queue.length, 2);
+    expect(session.currentTrack?.title, 'A 的歌0');
+  });
+
+  testWidgets('专辑视图：两列网格、按专辑 + 艺术家拆分、点开详情可播整张', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final items = <LocalMusicItem>[
+      _item(
+        '1',
+        '晴天',
+        artist: '周杰伦',
+        album: '叶惠美',
+        filePath: '/storage/emulated/0/Music/1.mp3',
+      ),
+      _item(
+        '2',
+        '以父之名',
+        artist: '周杰伦',
+        album: '叶惠美',
+        filePath: '/storage/emulated/0/Music/2.mp3',
+      ),
+      _item(
+        '3',
+        '同名歌',
+        artist: '别的歌手',
+        album: '叶惠美',
+        filePath: '/storage/emulated/0/Music/3.mp3',
+      ),
+    ];
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+      allItems: items,
+    );
+    final controller = MusicLibraryController(
+      library: library,
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(controller.dispose);
+
+    await _pump(tester, controller, session);
+    await tester.tap(find.byKey(const ValueKey('local-music-view-albums')));
+    await _frames(tester);
+
+    // 同名专辑、艺术家不同 → 两张。
+    expect(find.text('共 2 张专辑'), findsOneWidget);
+
+    // 专辑名相同、艺术家不同 → 两张，前两张并排（同一行 y 相同）。
+    expect(find.text('叶惠美'), findsNWidgets(2));
+    final first = tester.getTopLeft(find.text('叶惠美').first);
+    final second = tester.getTopLeft(find.text('叶惠美').last);
+    expect(second.dy, closeTo(first.dy, 1));
+    expect(second.dx, greaterThan(first.dx));
+
+    // 点开周杰伦那张：详情页有封面头图与播放全部。
+    await tester.tap(
+      find.byKey(const ValueKey('local-music-album-叶惠美-周杰伦 · 2 首')),
+    );
+    await _frames(tester);
+    expect(find.text('周杰伦 · 2 首'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('local-music-group-play-all')));
+    await tester.pump();
+    expect(session.queue.length, 2);
+  });
+
+  testWidgets('艺术家 / 专辑各自记来源：视图内切换来源不影响歌曲列表', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+      allItems: [_item('1', '晴天', artist: '周杰伦')],
+      folderItems: [_item('2', '夜曲', artist: '周杰伦', folder: 'Music/周杰伦')],
+    );
+    final store = MemoryMusicLibraryStore(
+      const MusicLibraryData(
+        folders: [MusicFolder(uri: 'tree://music', name: 'Music')],
+      ),
+    );
+    final controller = MusicLibraryController(library: library, store: store);
+    addTearDown(controller.dispose);
+
+    await _pump(tester, controller, session);
+    await tester.tap(find.byKey(const ValueKey('local-music-view-artists')));
+    await _frames(tester);
+    expect(find.text('共 1 位艺术家'), findsOneWidget);
+
+    // 视图内切到文件夹来源：只剩文件夹里的那一首。
+    final source = find.byKey(const ValueKey('local-music-view-source'));
+    expect(source, findsOneWidget);
+    await tester.tap(find.descendant(of: source, matching: find.text('文件夹')));
+    await _frames(tester);
+    expect(controller.artistSource, MusicLibraryMode.folders);
+    expect(controller.mode, MusicLibraryMode.all);
+    expect(find.text('共 1 位艺术家'), findsOneWidget);
+
+    // 回到歌曲列表仍是全部音乐，不受艺术家视图的来源影响。
+    await tester.tap(find.byKey(const ValueKey('local-music-view-all')));
+    await _frames(tester);
+    expect(find.text('晴天'), findsOneWidget);
+    expect(find.text('共 1 首音频'), findsOneWidget);
   });
 
   testWidgets('权限被拒绝时显示去授权与打开设置，授权后加载列表', (tester) async {

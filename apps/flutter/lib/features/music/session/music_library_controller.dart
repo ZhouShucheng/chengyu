@@ -19,6 +19,8 @@ class MusicLibraryController extends ChangeNotifier {
   final MusicLibraryStore _store;
 
   MusicLibraryMode _mode = MusicLibraryMode.all;
+  MusicLibraryMode _artistSource = MusicLibraryMode.all;
+  MusicLibraryMode _albumSource = MusicLibraryMode.all;
   List<MusicFolder> _folders = const [];
   List<LocalMusicItem> _items = const [];
   List<LocalMusicItem> _allCache = const [];
@@ -37,6 +39,15 @@ class MusicLibraryController extends ChangeNotifier {
   bool get supported => _library.supported;
 
   MusicLibraryMode get mode => _mode;
+
+  MusicLibraryMode get artistSource => _artistSource;
+
+  MusicLibraryMode get albumSource => _albumSource;
+
+  /// 某个来源已缓存的条目（没有来源偏好时用它取数据，不改动当前歌曲列表）。
+  List<LocalMusicItem> itemsFor(MusicLibraryMode source) => List.unmodifiable(
+    source == MusicLibraryMode.all ? _allCache : _folderCache,
+  );
 
   List<MusicFolder> get folders => List.unmodifiable(_folders);
 
@@ -60,6 +71,8 @@ class MusicLibraryController extends ChangeNotifier {
       final data = await _store.load();
       if (data != null) {
         _mode = data.mode;
+        _artistSource = data.artistSource;
+        _albumSource = data.albumSource;
         _folders = List.unmodifiable(data.folders);
         _askedAudioPermission = data.askedAudioPermission;
         _allCache = List.unmodifiable(data.allItems);
@@ -124,6 +137,67 @@ class MusicLibraryController extends ChangeNotifier {
       _error = '扫描本地音乐失败，请稍后重试。';
       _notify();
     }
+  }
+
+  /// 只扫某一个来源，不改动其它视图正在用的缓存。
+  ///
+  /// 艺术家 / 专辑视图各自记来源，所以不能复用 `refresh()`（它跟随 `_mode`）。
+  Future<void> refreshSource(MusicLibraryMode source) async {
+    if (!supported || _disposed) return;
+    final token = ++_scanToken;
+    _scanning = true;
+    _error = null;
+    _notify();
+    try {
+      final List<LocalMusicItem> scanned;
+      if (source == MusicLibraryMode.all) {
+        if (_permission == MusicLibraryPermission.denied) {
+          scanned = const [];
+        } else {
+          final raw = await _library.listAllMusic();
+          if (token != _scanToken || _disposed) return;
+          scanned = _dedupe(raw);
+        }
+        _allCache = scanned;
+        if (_mode == MusicLibraryMode.all) _items = scanned;
+      } else {
+        if (_folders.isEmpty) {
+          scanned = const [];
+        } else {
+          final raw = await _library.listMusicInFolders([
+            for (final folder in _folders) folder.uri,
+          ]);
+          if (token != _scanToken || _disposed) return;
+          scanned = _dedupe(raw);
+        }
+        _folderCache = scanned;
+        if (_mode == MusicLibraryMode.folders) _items = scanned;
+      }
+      if (token != _scanToken || _disposed) return;
+      _scanning = false;
+      await _persist();
+      _notify();
+    } catch (_) {
+      if (token != _scanToken || _disposed) return;
+      _scanning = false;
+      _error = '扫描本地音乐失败，请稍后重试。';
+      _notify();
+    }
+  }
+
+  /// 切换艺术家 / 专辑视图各自的来源并持久化。
+  Future<void> setViewSource(
+    MusicLibraryMode source, {
+    required bool artist,
+  }) async {
+    if (artist ? _artistSource == source : _albumSource == source) return;
+    if (artist) {
+      _artistSource = source;
+    } else {
+      _albumSource = source;
+    }
+    await _persist();
+    _notify();
   }
 
   /// 不弹权限申请、只使用已有授权在后台刷新（供搜索页使用）。
@@ -236,6 +310,8 @@ class MusicLibraryController extends ChangeNotifier {
       await _store.save(
         MusicLibraryData(
           mode: _mode,
+          artistSource: _artistSource,
+          albumSource: _albumSource,
           folders: _folders,
           askedAudioPermission: _askedAudioPermission,
           allItems: _allCache,

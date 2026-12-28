@@ -2092,6 +2092,81 @@ void main() {
     );
   });
 
+  testWidgets('本地音乐（艺术家 / 专辑视图）', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final artists = [
+      'A 歌手',
+      'B 歌手',
+      '周杰伦',
+      '陈奕迅',
+      'Coldplay',
+      '林俊杰',
+      '五月天',
+      '薛之谦',
+      '李荣浩',
+      '邓紫棋',
+    ];
+    final albums = [
+      '叶惠美',
+      '十一月的萧邦',
+      'U87',
+      '认了吧',
+      'Parachutes',
+      '第二天堂',
+      '自传',
+      '绅士',
+      '模特',
+      '新的心跳',
+    ];
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+      allItems: [
+        for (var i = 0; i < 10; i += 1)
+          for (var j = 0; j < 2; j += 1)
+            LocalMusicItem(
+              id: 'g$i$j',
+              uri: 'content://media/external/audio/media/g$i$j',
+              title: '${artists[i]} 的曲目$j',
+              artist: artists[i],
+              album: albums[i],
+              duration: const Duration(minutes: 3),
+              folder: 'Music',
+              filePath: '/storage/emulated/0/Music/g$i$j.mp3',
+            ),
+      ],
+    );
+    final controller = MusicLibraryController(
+      library: library,
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(controller.dispose);
+    await renderPage(
+      tester,
+      LocalMusicPage(controller: controller, session: session),
+    );
+    await tester.tap(find.byKey(const ValueKey('local-music-view-artists')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(LocalMusicPage),
+      matchesGoldenFile('goldens/local_music_artists.png'),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('local-music-view-albums')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(LocalMusicPage),
+      matchesGoldenFile('goldens/local_music_albums.png'),
+    );
+  });
+
   testWidgets('视频播放器（竖屏）', (tester) async {
     await renderPage(
       tester,

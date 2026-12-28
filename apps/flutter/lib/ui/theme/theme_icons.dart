@@ -32,6 +32,7 @@ class ThemeIcon {
 const Map<String, IconData> themeIconCatalog = {
   // 当前 UI 使用
   'add': Icons.add,
+  'album': Icons.album,
   'add_link': Icons.add_link,
   'animation': Icons.animation,
   'arrow_back': Icons.arrow_back,
@@ -230,6 +231,8 @@ class AppIcons {
   );
 
   ThemeIcon get add => _icon('add', Icons.add);
+
+  ThemeIcon get album => _icon('album', Icons.album);
   ThemeIcon get addLink => _icon('add_link', Icons.add_link);
   ThemeIcon get animation => _icon('animation', Icons.animation);
   ThemeIcon get arrowBack => _icon('arrow_back', Icons.arrow_back);

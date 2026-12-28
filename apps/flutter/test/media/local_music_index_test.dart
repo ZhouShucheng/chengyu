@@ -6,6 +6,7 @@ LocalMusicItem _item(
   String id, {
   required String title,
   String? artist,
+  String? album,
   String folder = 'Music',
   Duration duration = const Duration(minutes: 3),
   DateTime? modifiedAt,
@@ -14,6 +15,7 @@ LocalMusicItem _item(
   uri: 'content://media/$id',
   title: title,
   artist: artist,
+  album: album,
   folder: folder,
   duration: duration,
   modifiedAt: modifiedAt,
@@ -171,5 +173,66 @@ void main() {
     ]);
     expect(sections.first.items.length, 1);
     expect(sections.last.items.single.displayTitle, '八度空间');
+  });
+
+  group('艺术家 / 专辑分组', () {
+    test('艺术家按名字归并（忽略大小写），缺名字落 #', () {
+      final items = [
+        _item('a', title: '晴天', artist: 'Jay'),
+        _item('b', title: '稻香', artist: 'jay '),
+        _item('c', title: '夜曲', artist: '周杰伦'),
+        _item('d', title: '无主', artist: null),
+      ];
+      final groups = localMusicArtistGroups(items);
+      // 缺名字的组落在 `#`，排在字母之后。
+      expect(groups.map((group) => group.name).toList(), [
+        'Jay',
+        '周杰伦',
+        '未知作者',
+      ]);
+      expect(groups.first.items.length, 2);
+      expect(groups.first.subtitle, '2 首');
+      expect(groups.last.bucket, localMusicOtherBucket);
+      expect(groups[1].bucket, 'Z');
+    });
+
+    test('专辑按「专辑名 + 艺术家」拆分，缺专辑名落 #', () {
+      final items = [
+        _item('a', title: '晴天', artist: '周杰伦', album: '叶惠美'),
+        _item('b', title: '以父之名', artist: '周杰伦', album: '叶惠美'),
+        _item('c', title: '同名', artist: '别的歌手', album: '叶惠美'),
+        _item('d', title: '单曲', artist: '周杰伦', album: null),
+      ];
+      final groups = localMusicAlbumGroups(items);
+      final names = groups.map((group) => '${group.name}|${group.subtitle}');
+      expect(names, contains('叶惠美|周杰伦 · 2 首'));
+      expect(names, contains('叶惠美|别的歌手 · 1 首'));
+      final unknown = groups.firstWhere((group) => group.name == '未知专辑');
+      expect(unknown.bucket, localMusicOtherBucket);
+      expect(unknown.subtitle, '周杰伦 · 1 首');
+    });
+
+    test('艺术家 / 专辑搜索支持中文与拼音，不匹配时为空', () {
+      final items = [
+        _item('a', title: '晴天', artist: '周杰伦', album: '叶惠美'),
+        _item('b', title: 'Yellow', artist: 'Coldplay', album: 'Parachutes'),
+      ];
+      expect(
+        localMusicArtistGroups(
+          items,
+          query: 'zhoujielun',
+        ).map((group) => group.name).toList(),
+        ['周杰伦'],
+      );
+      expect(
+        localMusicAlbumGroups(
+          items,
+          query: '叶惠',
+        ).map((group) => group.name).toList(),
+        ['叶惠美'],
+      );
+      expect(localMusicArtistGroups(items, query: '不存在'), isEmpty);
+      expect(localMusicAlbumGroups(items, query: 'zzz'), isEmpty);
+    });
   });
 }

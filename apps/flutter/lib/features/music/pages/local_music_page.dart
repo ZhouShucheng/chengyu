@@ -4,15 +4,23 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../capabilities/music_library/music_library.dart';
 import '../../../ui/ui.dart';
-import '../session/music_library_controller.dart';
 import '../session/local_music_index.dart';
+import '../session/music_library_controller.dart';
 import '../session/music_library_store.dart';
 import '../session/music_session.dart';
 import '../player/music_navigation.dart';
 import '../session/music_sources.dart';
+import '../widgets/music_artwork.dart';
 import '../widgets/music_track_tile.dart';
+import 'local_music_group_page.dart';
+
+/// 本地音乐的浏览方式：歌曲列表（按来源）/ 艺术家 / 专辑。
+enum _LocalView { songs, artists, albums }
 
 /// 本地音乐：系统媒体库全部音频或用户指定文件夹的扫描列表。
+///
+/// 顶部一行是四种浏览方式；艺术家 / 专辑视图各自记住自己的来源（全部音乐 /
+/// 指定文件夹），互不影响，也在各自视图里切换。
 class LocalMusicPage extends StatefulWidget {
   const LocalMusicPage({
     super.key,
@@ -32,17 +40,24 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
   LocalMusicSort _sort = LocalMusicSort.name;
   String _query = '';
   bool _bootstrapped = false;
+  _LocalView _view = _LocalView.songs;
 
   /// 拼音 / 分组缓存，页面生命周期内复用（833 首每首只算一次）。
   final LocalMusicSortIndex _index = LocalMusicSortIndex();
   final ScrollController _listScroll = ScrollController();
 
+  /// 已经在本页触发过扫描的来源，避免每次重建都重扫。
+  final Set<MusicLibraryMode> _ensuredSources = <MusicLibraryMode>{};
+
   /// 首行 / 首个分组标题实测高度，用于把分组换算成准确滚动位置。
   final GlobalKey _firstTileKey = GlobalKey();
   final GlobalKey _firstHeaderKey = GlobalKey();
-  double? _tileExtent;
+  double? _rowExtent;
   double? _headerExtent;
   bool _measuring = false;
+
+  /// 当前视图的行高已经用真实渲染量过。
+  bool _measured = false;
 
   /// 当前列表顶端所在分组，驱动索引条高亮。
   String? _activeBucket;
@@ -55,10 +70,20 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
   Timer? _bubbleStay;
   Timer? _bubbleClear;
 
-  /// 少于这个数量不显示字母分组与索引条：几首歌挂一条 A–Z 没有意义。
+  /// 歌曲列表的分组 / 索引阈值；分组视图按「有多少组」算，阈值低一些。
   static const int _indexThreshold = 30;
+  static const int _groupIndexThreshold = 8;
 
   MusicLibraryController get controller => widget.controller;
+
+  /// 当前视图使用的来源。
+  MusicLibraryMode get _source => switch (_view) {
+    _LocalView.songs => controller.mode,
+    _LocalView.artists => controller.artistSource,
+    _LocalView.albums => controller.albumSource,
+  };
+
+  List<LocalMusicItem> get _sourceItems => controller.itemsFor(_source);
 
   @override
   void initState() {
@@ -80,11 +105,29 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
       await controller.refreshPermission();
       if (!mounted) return;
       if (controller.permission == MusicLibraryPermission.granted) {
-        await controller.refresh();
+        await _ensureSource(MusicLibraryMode.all);
       }
       return;
     }
-    await controller.refresh();
+    await _ensureSource(MusicLibraryMode.folders);
+  }
+
+  /// 某个来源还没准备好数据就扫一次（艺术家 / 专辑各记来源，不能只靠 mode）。
+  Future<void> _ensureSource(MusicLibraryMode source) async {
+    if (!controller.supported) return;
+    if (source == MusicLibraryMode.all) {
+      await controller.refreshPermission();
+      if (!mounted) return;
+      if (controller.permission == MusicLibraryPermission.denied) {
+        if (!controller.askedAudioPermission) {
+          await controller.requestPermission();
+        }
+        return;
+      }
+    }
+    if (_ensuredSources.contains(source)) return;
+    _ensuredSources.add(source);
+    await controller.refreshSource(source);
   }
 
   @override
@@ -109,6 +152,41 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
     }
   }
 
+  Future<void> _selectView(int index) async {
+    final view = switch (index) {
+      0 || 1 => _LocalView.songs,
+      2 => _LocalView.artists,
+      _ => _LocalView.albums,
+    };
+    if (view == _view && index < 2) {
+      await _changeMode(index);
+      return;
+    }
+    _dismissBubble();
+    setState(() {
+      _view = view;
+      _rowExtent = null;
+      _measured = false;
+    });
+    if (view == _LocalView.songs) {
+      await _changeMode(index);
+      return;
+    }
+    await _ensureSource(_source);
+  }
+
+  Future<void> _changeViewSource(int index) async {
+    final source = MusicLibraryMode.values[index];
+    final artist = _view == _LocalView.artists;
+    await controller.setViewSource(source, artist: artist);
+    if (!mounted) return;
+    setState(() {
+      _rowExtent = null;
+      _measured = false;
+    });
+    await _ensureSource(source);
+  }
+
   Future<void> _openSort() async {
     final picked = await showPixelChoiceDialog<LocalMusicSort>(
       context: context,
@@ -125,7 +203,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
     if (picked != null && mounted) setState(() => _sort = picked);
   }
 
-  List<LocalMusicItem> _visibleItems() => visibleLocalMusicItems(
+  List<LocalMusicItem> _visibleSongs() => visibleLocalMusicItems(
     controller.items,
     sort: _sort,
     query: _query,
@@ -148,6 +226,19 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
       ],
     );
     if (picked == 'next') unawaited(widget.session.playNext(track));
+  }
+
+  void _openGroup(LocalMusicGroup group, {required bool album}) {
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => LocalMusicGroupPage(
+          session: widget.session,
+          group: group,
+          album: album,
+        ),
+      ),
+    );
   }
 
   Future<void> _openFolderManager() async {
@@ -237,7 +328,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
               ],
             );
           }
-          final visible = _visibleItems();
+          final count = _viewCount();
           final page = Column(
             children: [
               Padding(
@@ -248,14 +339,13 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                     PixelPageHeader(
                       title: '本地音乐',
                       showBack: true,
-                      subtitle: visible.isEmpty && controller.items.isEmpty
-                          ? null
-                          : '共 ${visible.length} 首音频',
+                      subtitle: count == null ? null : _countLine(count),
                       actions: [
                         PixelHeaderAction(
                           icon: t.icons.refresh,
                           label: '刷新',
-                          onTap: () => unawaited(controller.refresh()),
+                          onTap: () =>
+                              unawaited(controller.refreshSource(_source)),
                         ),
                         PixelHeaderAction(
                           icon: t.icons.more,
@@ -265,13 +355,23 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                       ],
                     ),
                     SizedBox(height: t.metrics.md),
-                    PixelSegmented(
+                    PixelChipTabs(
+                      key: const ValueKey('local-music-views'),
                       options: [
                         (icon: t.icons.music, label: '全部音乐'),
                         (icon: t.icons.folder, label: '指定文件夹'),
+                        (icon: t.icons.person, label: '艺术家'),
+                        (icon: t.icons.album, label: '专辑'),
                       ],
-                      selected: controller.mode.index,
-                      onChanged: (index) => unawaited(_changeMode(index)),
+                      selected: _selectedChip,
+                      onChanged: (index) => unawaited(_selectView(index)),
+                      contentPadding: EdgeInsets.zero,
+                      itemKeys: const [
+                        ValueKey('local-music-view-all'),
+                        ValueKey('local-music-view-folders'),
+                        ValueKey('local-music-view-artists'),
+                        ValueKey('local-music-view-albums'),
+                      ],
                     ),
                     SizedBox(height: t.metrics.sm),
                     Row(
@@ -280,21 +380,55 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                           child: PixelTextField(
                             key: const ValueKey('local-music-search'),
                             controller: _search,
-                            hint: '搜索本地音乐',
+                            hint: _searchHint,
                             onChanged: (value) =>
                                 setState(() => _query = value),
                           ),
                         ),
-                        SizedBox(width: t.metrics.xs),
-                        PixelIconButton(
-                          key: const ValueKey('local-music-sort'),
-                          icon: t.icons.sort,
-                          label: '排序',
-                          onTap: () => unawaited(_openSort()),
-                        ),
+                        if (_view == _LocalView.songs) ...[
+                          SizedBox(width: t.metrics.xs),
+                          PixelIconButton(
+                            key: const ValueKey('local-music-sort'),
+                            icon: t.icons.sort,
+                            label: '排序',
+                            onTap: () => unawaited(_openSort()),
+                          ),
+                        ],
                       ],
                     ),
-                    if (controller.scanning && controller.items.isNotEmpty)
+                    if (_view != _LocalView.songs) ...[
+                      SizedBox(height: t.metrics.sm),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _view == _LocalView.artists
+                                  ? '按当前来源的艺术家浏览'
+                                  : '按当前来源的专辑浏览',
+                              style: t.type.caption.copyWith(
+                                color: t.music.muted,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          SizedBox(
+                            width: t.metrics.selectAllButton * 2 + t.metrics.sm,
+                            child: PixelSegmented(
+                              key: const ValueKey('local-music-view-source'),
+                              options: [
+                                (icon: t.icons.music, label: '全部'),
+                                (icon: t.icons.folder, label: '文件夹'),
+                              ],
+                              selected: _source.index,
+                              onChanged: (index) =>
+                                  unawaited(_changeViewSource(index)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (controller.scanning)
                       Padding(
                         padding: EdgeInsets.only(top: t.metrics.xs),
                         child: LinearProgressIndicator(
@@ -307,7 +441,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                   ],
                 ),
               ),
-              Expanded(child: _buildBody(context, visible)),
+              Expanded(child: _buildBody(context)),
             ],
           );
           return Stack(
@@ -334,6 +468,43 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
         },
       ),
     );
+  }
+
+  int get _selectedChip => switch (_view) {
+    _LocalView.songs => controller.mode.index,
+    _LocalView.artists => 2,
+    _LocalView.albums => 3,
+  };
+
+  String get _searchHint => switch (_view) {
+    _LocalView.songs => '搜索本地音乐',
+    _LocalView.artists => '搜索艺术家',
+    _LocalView.albums => '搜索专辑',
+  };
+
+  int? _viewCount() {
+    if (_view == _LocalView.songs) {
+      final visible = _visibleSongs();
+      if (visible.isEmpty && controller.items.isEmpty) return null;
+      return visible.length;
+    }
+    final groups = _groups();
+    if (groups.isEmpty && _sourceItems.isEmpty) return null;
+    return groups.length;
+  }
+
+  String _countLine(int count) => switch (_view) {
+    _LocalView.songs => '共 $count 首音频',
+    _LocalView.artists => '共 $count 位艺术家',
+    _LocalView.albums => '共 $count 张专辑',
+  };
+
+  List<LocalMusicGroup> _groups() {
+    final items = _sourceItems;
+    if (items.isEmpty) return const [];
+    return _view == _LocalView.artists
+        ? localMusicArtistGroups(items, index: _index, query: _query)
+        : localMusicAlbumGroups(items, index: _index, query: _query);
   }
 
   /// 索引条按住 / 松开：按住时立刻显示大字母，松开后停一会儿再淡出。
@@ -372,68 +543,13 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
     });
   }
 
-  Widget _buildBody(BuildContext context, List<LocalMusicItem> visible) {
+  Widget _buildBody(BuildContext context) {
     final t = context.tokens;
-    if (controller.mode == MusicLibraryMode.all &&
+    if (_source == MusicLibraryMode.all &&
         controller.permission == MusicLibraryPermission.denied) {
-      return ListView(
-        padding: t.metrics.pagePadding.copyWith(top: t.metrics.md),
-        children: [
-          PixelPanel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    PixelIcon(
-                      t.icons.music,
-                      size: t.metrics.icon,
-                      color: t.music.played,
-                    ),
-                    SizedBox(width: t.metrics.sm),
-                    Expanded(
-                      child: Text(
-                        '允许访问本机音乐',
-                        style: t.type.heading.copyWith(
-                          color: t.music.foreground,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: t.metrics.sm),
-                Text(
-                  '本地音乐只在本机读取系统里的音频，用于浏览和播放，不会上传文件。',
-                  style: t.type.caption.copyWith(color: t.music.muted),
-                ),
-                SizedBox(height: t.metrics.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: PixelButton(
-                        key: const ValueKey('local-music-grant'),
-                        label: '去授权',
-                        primary: true,
-                        expanded: true,
-                        onTap: () => unawaited(controller.requestPermission()),
-                      ),
-                    ),
-                    SizedBox(width: t.metrics.sm),
-                    PixelButton(
-                      key: const ValueKey('local-music-settings'),
-                      label: '打开设置',
-                      onTap: () => unawaited(controller.openSettings()),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      );
+      return _permissionCard(context);
     }
-    if (controller.mode == MusicLibraryMode.folders &&
-        controller.folders.isEmpty) {
+    if (_source == MusicLibraryMode.folders && controller.folders.isEmpty) {
       return PixelEmptyState(
         icon: t.icons.folder,
         message: '还没有添加扫描文件夹。',
@@ -446,10 +562,79 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
       );
     }
     if (controller.scanning &&
-        controller.items.isEmpty &&
+        _sourceItems.isEmpty &&
         controller.error == null) {
       return Center(child: CircularProgressIndicator(color: t.colors.accent));
     }
+    return switch (_view) {
+      _LocalView.songs => _buildSongs(context),
+      _LocalView.artists => _buildGroups(context),
+      _LocalView.albums => _buildAlbums(context),
+    };
+  }
+
+  Widget _permissionCard(BuildContext context) {
+    final t = context.tokens;
+    return ListView(
+      padding: t.metrics.pagePadding.copyWith(top: t.metrics.md),
+      children: [
+        PixelPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  PixelIcon(
+                    t.icons.music,
+                    size: t.metrics.icon,
+                    color: t.music.played,
+                  ),
+                  SizedBox(width: t.metrics.sm),
+                  Expanded(
+                    child: Text(
+                      '允许访问本机音乐',
+                      style: t.type.heading.copyWith(color: t.music.foreground),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: t.metrics.sm),
+              Text(
+                '本地音乐只在本机读取系统里的音频，用于浏览和播放，不会上传文件。',
+                style: t.type.caption.copyWith(color: t.music.muted),
+              ),
+              SizedBox(height: t.metrics.md),
+              Row(
+                children: [
+                  Expanded(
+                    child: PixelButton(
+                      key: const ValueKey('local-music-grant'),
+                      label: '去授权',
+                      primary: true,
+                      expanded: true,
+                      onTap: () => unawaited(controller.requestPermission()),
+                    ),
+                  ),
+                  SizedBox(width: t.metrics.sm),
+                  PixelButton(
+                    key: const ValueKey('local-music-settings'),
+                    label: '打开设置',
+                    onTap: () => unawaited(controller.openSettings()),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------- 歌曲列表
+
+  Widget _buildSongs(BuildContext context) {
+    final t = context.tokens;
+    final visible = _visibleSongs();
     if (visible.isEmpty) {
       final query = _query.trim();
       return PixelEmptyState(
@@ -467,70 +652,15 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
         _sort.grouped &&
         _query.trim().isEmpty &&
         visible.length >= _indexThreshold;
-    final rows = _buildRows(visible, grouped);
-    _prepareOffsets(rows, t, grouped);
-    return Column(
-      children: [
-        if (controller.error != null)
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: t.metrics.pagePadding.left,
-              vertical: t.metrics.xs,
-            ),
-            child: Text(
-              controller.error!,
-              style: t.type.caption.copyWith(color: t.music.error),
-            ),
-          ),
-        Expanded(
-          child: Stack(
-            children: [
-              ListView.builder(
-                key: const ValueKey('local-music-list'),
-                controller: _listScroll,
-                padding: t.metrics.pagePadding.copyWith(
-                  top: t.metrics.xs,
-                  right: grouped
-                      ? t.metrics.pagePadding.right +
-                            t.metrics.indexBarWidth +
-                            t.metrics.xs
-                      : t.metrics.pagePadding.right,
-                ),
-                itemCount: rows.length,
-                itemBuilder: (context, index) => _buildRow(
-                  context,
-                  rows,
-                  index,
-                  visible,
-                  firstTile: grouped ? 1 : 0,
-                ),
-              ),
-              if (grouped)
-                Positioned(
-                  right: t.metrics.xs,
-                  top: t.metrics.xs,
-                  bottom: t.metrics.xs,
-                  child: PixelIndexBar(
-                    labels: _bucketOrder,
-                    active: _activeBucket,
-                    onSelected: _jumpToBucket,
-                    onDragged: _dragToBucket,
-                    onInteractionEnd: _syncActiveBucket,
-                    onPressedLabel: _onIndexPressed,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
+    final rows = _songRows(visible, grouped);
+    return _indexedBody(context, rows, grouped: grouped);
   }
 
-  List<_LocalRow> _buildRows(List<LocalMusicItem> visible, bool grouped) {
+  List<_LocalRow> _songRows(List<LocalMusicItem> visible, bool grouped) {
     final rows = <_LocalRow>[];
     if (!grouped) {
       for (var index = 0; index < visible.length; index += 1) {
-        rows.add(_LocalRow.item(visible[index], index));
+        rows.add(_LocalRow.track(visible[index], index));
       }
       return rows;
     }
@@ -540,90 +670,334 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
       sort: _sort,
       index: _index,
     )) {
-      rows.add(_LocalRow.section(section));
+      rows.add(_LocalRow.header(section.bucket));
       for (final item in section.items) {
-        rows.add(_LocalRow.item(item, index));
+        rows.add(_LocalRow.track(item, index));
         index += 1;
       }
     }
     return rows;
   }
 
+  // ------------------------------------------------------------ 艺术家 / 专辑
+
+  Widget _buildGroups(BuildContext context) {
+    final t = context.tokens;
+    final groups = _groups();
+    if (groups.isEmpty) {
+      final query = _query.trim();
+      return PixelEmptyState(
+        icon: t.icons.person,
+        message: controller.error != null
+            ? controller.error!
+            : query.isNotEmpty
+            ? '没有找到相关艺术家。'
+            : '没有找到艺术家信息。',
+      );
+    }
+    final indexed = _query.trim().isEmpty;
+    final rows = <_LocalRow>[];
+    String? bucket;
+    for (final group in groups) {
+      if (group.bucket != bucket) {
+        bucket = group.bucket;
+        rows.add(_LocalRow.header(group.bucket));
+      }
+      rows.add(_LocalRow.group(group));
+    }
+    return _indexedBody(
+      context,
+      rows,
+      grouped: indexed && groups.length >= _groupIndexThreshold,
+    );
+  }
+
+  Widget _buildAlbums(BuildContext context) {
+    final t = context.tokens;
+    final groups = _groups();
+    if (groups.isEmpty) {
+      final query = _query.trim();
+      return PixelEmptyState(
+        icon: t.icons.album,
+        message: controller.error != null
+            ? controller.error!
+            : query.isNotEmpty
+            ? '没有找到相关专辑。'
+            : '没有找到专辑信息。',
+      );
+    }
+    final indexed = _query.trim().isEmpty;
+    final rows = <_LocalRow>[];
+    // 网格里两两一行、整体填满，不为分组留半格；字母靠右侧索引条与居中提示。
+    final bucketRows = <String, int>{};
+    for (var index = 0; index < groups.length; index += 2) {
+      final rowIndex = rows.length;
+      final pair = <LocalMusicGroup>[
+        groups[index],
+        if (index + 1 < groups.length) groups[index + 1],
+      ];
+      for (final group in pair) {
+        bucketRows.putIfAbsent(group.bucket, () => rowIndex);
+      }
+      rows.add(_LocalRow.albums(pair));
+    }
+    return _indexedBody(
+      context,
+      rows,
+      grouped: indexed && groups.length >= _groupIndexThreshold,
+      bucketRowStarts: bucketRows,
+    );
+  }
+
+  // ------------------------------------------------------------ 公共列表外壳
+
+  Widget _indexedBody(
+    BuildContext context,
+    List<_LocalRow> rows, {
+    required bool grouped,
+    Map<String, int>? bucketRowStarts,
+  }) {
+    final t = context.tokens;
+    _prepareOffsets(rows, t, grouped, bucketRowStarts: bucketRowStarts);
+    return Stack(
+      children: [
+        ListView.builder(
+          key: const ValueKey('local-music-list'),
+          controller: _listScroll,
+          padding: t.metrics.pagePadding.copyWith(
+            top: t.metrics.xs,
+            right: grouped
+                ? t.metrics.pagePadding.right +
+                      t.metrics.indexBarWidth +
+                      t.metrics.xs
+                : t.metrics.pagePadding.right,
+          ),
+          itemCount: rows.length,
+          itemBuilder: (context, index) =>
+              _buildRow(context, rows, index, firstTile: grouped ? 1 : 0),
+        ),
+        if (grouped)
+          Positioned(
+            right: t.metrics.xs,
+            top: t.metrics.xs,
+            bottom: t.metrics.xs,
+            child: PixelIndexBar(
+              labels: _bucketOrder,
+              active: _activeBucket,
+              onSelected: _jumpToBucket,
+              onDragged: _dragToBucket,
+              onInteractionEnd: _syncActiveBucket,
+              onPressedLabel: _onIndexPressed,
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _buildRow(
     BuildContext context,
     List<_LocalRow> rows,
-    int index,
-    List<LocalMusicItem> visible, {
+    int index, {
     required int firstTile,
   }) {
     final t = context.tokens;
     final row = rows[index];
-    final section = row.section;
-    if (section != null) {
+    if (row.kind == _RowKind.header) {
       final header = Padding(
-        key: ValueKey('local-music-section-${section.bucket}'),
+        key: ValueKey('local-music-section-${row.label}'),
         padding: EdgeInsets.only(
           left: t.metrics.sm,
           top: index == 0 ? t.metrics.xs : t.metrics.md,
           bottom: t.metrics.xs,
         ),
         child: Text(
-          section.label,
+          row.label!,
           style: t.type.caption.copyWith(color: t.music.muted),
         ),
       );
-      // 首个分组标题挂测量 key，用来把分组换算成准确滚动位置。
       return index == 0
           ? KeyedSubtree(key: _firstHeaderKey, child: header)
           : header;
     }
-    final item = row.item!;
+    final Widget content = switch (row.kind) {
+      _RowKind.track => _trackTile(row.item!, row.itemIndex),
+      _RowKind.group => _groupRow(row.group!),
+      _RowKind.albums => _albumRow(row.albums),
+      _RowKind.header => const SizedBox.shrink(),
+    };
+    return index == firstTile
+        ? KeyedSubtree(key: _firstTileKey, child: content)
+        : content;
+  }
+
+  Widget _trackTile(LocalMusicItem item, int itemIndex) {
     final track = localMusicTrack(item);
     final highlighted =
         widget.session.currentTrack?.progressKey == track.progressKey;
-    final tile = MusicTrackTile(
+    return MusicTrackTile(
       key: ValueKey('local-music-${localMusicIdentity(item)}'),
       track: track,
       subtitle: localMusicSubtitle(item),
       highlighted: highlighted,
-      onTap: () => unawaited(_play(visible, row.visibleIndex)),
+      onTap: () => unawaited(_play(_visibleSongs(), itemIndex)),
       onMore: () => unawaited(_showItemActions(item)),
-      moreKey: ValueKey('local-music-more-${row.visibleIndex}'),
+      moreKey: ValueKey('local-music-more-$itemIndex'),
     );
-    // 首个曲目行挂测量 key：行高一致，量一行就能算出全部分组位置。
-    return index == firstTile
-        ? KeyedSubtree(key: _firstTileKey, child: tile)
-        : tile;
+  }
+
+  Widget _groupRow(LocalMusicGroup group) {
+    final t = context.tokens;
+    final track = localMusicTrack(group.coverItem);
+    return GestureDetector(
+      key: ValueKey('local-music-group-${group.name}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openGroup(group, album: _view == _LocalView.albums),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: t.metrics.sm,
+          vertical: t.metrics.sm,
+        ),
+        child: Row(
+          children: [
+            MusicArtwork(
+              track: track,
+              size: t.metrics.historyThumb,
+              radius: t.metrics.thumbRadius,
+            ),
+            SizedBox(width: t.metrics.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    group.name,
+                    style: t.type.label.copyWith(color: t.music.foreground),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  SizedBox(height: t.metrics.xs / 2),
+                  Text(
+                    group.subtitle,
+                    style: t.type.caption.copyWith(color: t.music.muted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            PixelIcon(
+              t.icons.chevronRight,
+              size: t.metrics.iconSmall,
+              color: t.music.muted,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _albumRow(List<LocalMusicGroup> albums) {
+    final t = context.tokens;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = (constraints.maxWidth - t.metrics.md) / 2;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var index = 0; index < 2; index += 1) ...[
+              if (index > 0) SizedBox(width: t.metrics.md),
+              Expanded(
+                child: index < albums.length
+                    ? _albumCell(albums[index], width)
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _albumCell(LocalMusicGroup album, double width) {
+    final t = context.tokens;
+    final track = localMusicTrack(album.coverItem);
+    return GestureDetector(
+      key: ValueKey('local-music-album-${album.name}-${album.subtitle}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openGroup(album, album: true),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MusicArtwork(
+            track: track,
+            size: width,
+            radius: t.metrics.thumbRadius,
+          ),
+          SizedBox(height: t.metrics.xs),
+          Text(
+            album.name,
+            style: t.type.label.copyWith(color: t.music.foreground),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            album.subtitle,
+            style: t.type.caption.copyWith(color: t.music.muted),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
   }
 
   /// 记录每个分组的滚动位置；分组顺序与索引条一致。
-  void _prepareOffsets(List<_LocalRow> rows, ThemeTokens t, bool grouped) {
+  void _prepareOffsets(
+    List<_LocalRow> rows,
+    ThemeTokens t,
+    bool grouped, {
+    Map<String, int>? bucketRowStarts,
+  }) {
     _bucketOrder = <String>[];
     _bucketOffsets = <String, double>{};
     if (!grouped) {
       _dismissBubble();
       return;
     }
-    final tileExtent = _tileExtent ??=
-        t.metrics.historyThumb + t.metrics.sm * 2;
+    final rowExtent = _rowExtent ??= _rowEstimate(t);
+    if (bucketRowStarts != null) {
+      // 网格没有分组标题：按「该组第一张所在行」算位置。
+      for (final entry in bucketRowStarts.entries) {
+        _bucketOrder.add(entry.key);
+        _bucketOffsets[entry.key] = t.metrics.xs + entry.value * rowExtent;
+      }
+      _scheduleMeasure();
+      return;
+    }
     final headerExtent = _headerExtent ??= t.metrics.lg;
     var top = t.metrics.xs;
     for (final row in rows) {
-      final section = row.section;
-      if (section != null) {
-        _bucketOrder.add(section.bucket);
-        _bucketOffsets[section.bucket] = top;
+      if (row.kind == _RowKind.header) {
+        _bucketOrder.add(row.label!);
+        _bucketOffsets[row.label!] = top;
         top += headerExtent;
       } else {
-        top += tileExtent;
+        top += rowExtent;
       }
     }
     _scheduleMeasure();
   }
 
+  /// 首帧前的估算值：实测后会被真实高度替换。
+  double _rowEstimate(ThemeTokens t) => switch (_view) {
+    _LocalView.songs => t.metrics.historyThumb + t.metrics.sm * 2,
+    _LocalView.artists => t.metrics.historyThumb + t.metrics.sm * 2,
+    _LocalView.albums => t.metrics.actionButtonHeight * 2,
+  };
+
   /// 首帧之后用真实行高替换估算值，再算一次分组位置。
   void _scheduleMeasure() {
-    if (_measuring || (_tileExtent != null && _headerExtent != null)) return;
+    if (_measuring || _measured) return;
     _measuring = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _measuring = false;
@@ -631,8 +1005,8 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
       var changed = false;
       final tile = _firstTileKey.currentContext?.findRenderObject();
       if (tile is RenderBox && tile.hasSize && tile.size.height > 0) {
-        if (_tileExtent != tile.size.height) {
-          _tileExtent = tile.size.height;
+        if (_rowExtent != tile.size.height) {
+          _rowExtent = tile.size.height;
           changed = true;
         }
       }
@@ -643,7 +1017,10 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
           changed = true;
         }
       }
-      if (changed) setState(() {});
+      if (changed) {
+        _measured = true;
+        setState(() {});
+      }
     });
   }
 
@@ -696,15 +1073,38 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
   }
 }
 
-/// 分组标题或曲目行；[visibleIndex] 是它在过滤后列表里的下标（播放整表要用）。
-class _LocalRow {
-  const _LocalRow.section(LocalMusicSection this.section)
-    : item = null,
-      visibleIndex = 0;
-  const _LocalRow.item(LocalMusicItem this.item, this.visibleIndex)
-    : section = null;
+enum _RowKind { header, track, group, albums }
 
-  final LocalMusicSection? section;
+/// 列表里的一行：分组标题 / 曲目 / 艺术家 / 专辑行（两两一行）。
+class _LocalRow {
+  const _LocalRow.header(this.label)
+    : kind = _RowKind.header,
+      item = null,
+      group = null,
+      albums = const [],
+      itemIndex = 0;
+  const _LocalRow.track(LocalMusicItem this.item, this.itemIndex)
+    : kind = _RowKind.track,
+      label = null,
+      group = null,
+      albums = const [];
+  const _LocalRow.group(this.group)
+    : kind = _RowKind.group,
+      label = null,
+      item = null,
+      albums = const [],
+      itemIndex = 0;
+  const _LocalRow.albums(this.albums)
+    : kind = _RowKind.albums,
+      label = null,
+      item = null,
+      group = null,
+      itemIndex = 0;
+
+  final _RowKind kind;
+  final String? label;
   final LocalMusicItem? item;
-  final int visibleIndex;
+  final LocalMusicGroup? group;
+  final List<LocalMusicGroup> albums;
+  final int itemIndex;
 }

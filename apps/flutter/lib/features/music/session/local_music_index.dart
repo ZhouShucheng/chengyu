@@ -220,6 +220,136 @@ int _compare(
   return localMusicIdentity(a).compareTo(localMusicIdentity(b));
 }
 
+/// 本地音乐的分组卡片：艺术家视图与专辑视图共用。
+class LocalMusicGroup {
+  const LocalMusicGroup({
+    required this.name,
+    required this.subtitle,
+    required this.items,
+    required this.bucket,
+    required this.coverItem,
+  });
+
+  /// 卡片标题（艺术家名 / 专辑名）。
+  final String name;
+
+  /// 副标题（艺术家视图为「N 首」，专辑视图为「艺术家 · N 首」）。
+  final String subtitle;
+
+  final List<LocalMusicItem> items;
+
+  /// 索引条分组；缺标签的条目统一放 `#`。
+  final String bucket;
+
+  /// 卡片封面取组内第一条的内嵌封面。
+  final LocalMusicItem coverItem;
+}
+
+const String unknownArtistName = '未知作者';
+const String unknownAlbumName = '未知专辑';
+
+String _normalizeKey(String value) => value.trim().toLowerCase();
+
+bool _nameMatches(String name, String keyword, LocalMusicSortIndex index) {
+  if (keyword.isEmpty) return true;
+  final lower = name.toLowerCase();
+  if (lower.contains(keyword)) return true;
+  if (!RegExp(r'^[a-z0-9]+$').hasMatch(keyword)) return false;
+  if (index.pinyin(name).contains(keyword)) return true;
+  if (keyword.length >= 2 && index.initials(name).contains(keyword)) {
+    return true;
+  }
+  return false;
+}
+
+/// 按艺术家分组并排序（缺名字的归「未知作者」，落 `#` 组）。
+List<LocalMusicGroup> localMusicArtistGroups(
+  List<LocalMusicItem> items, {
+  LocalMusicSortIndex? index,
+  String query = '',
+}) {
+  final idx = index ?? LocalMusicSortIndex();
+  final keyword = query.trim().toLowerCase();
+  final buckets = <String, List<LocalMusicItem>>{};
+  final names = <String, String>{};
+  for (final item in items) {
+    final raw = item.displayArtist?.trim() ?? '';
+    final key = raw.isEmpty ? '' : _normalizeKey(raw);
+    buckets.putIfAbsent(key, () => <LocalMusicItem>[]).add(item);
+    names.putIfAbsent(key, () => raw.isEmpty ? unknownArtistName : raw);
+  }
+  final groups = <LocalMusicGroup>[];
+  for (final entry in buckets.entries) {
+    final name = names[entry.key]!;
+    if (!_nameMatches(name, keyword, idx)) continue;
+    groups.add(
+      LocalMusicGroup(
+        name: name,
+        subtitle: '${entry.value.length} 首',
+        items: entry.value,
+        bucket: entry.key.isEmpty ? localMusicOtherBucket : idx.bucket(name),
+        coverItem: entry.value.first,
+      ),
+    );
+  }
+  _sortGroups(groups, idx);
+  return groups;
+}
+
+/// 按「专辑名 + 艺术家」分组并排序（同名但不同艺术家分开）。
+List<LocalMusicGroup> localMusicAlbumGroups(
+  List<LocalMusicItem> items, {
+  LocalMusicSortIndex? index,
+  String query = '',
+}) {
+  final idx = index ?? LocalMusicSortIndex();
+  final keyword = query.trim().toLowerCase();
+  final buckets = <String, List<LocalMusicItem>>{};
+  final names = <String, String>{};
+  final artists = <String, String>{};
+  for (final item in items) {
+    final album = item.album?.trim() ?? '';
+    final artist = item.displayArtist?.trim() ?? '';
+    final key =
+        '${album.isEmpty ? '' : _normalizeKey(album)}\u0000${artist.isEmpty ? '' : _normalizeKey(artist)}';
+    buckets.putIfAbsent(key, () => <LocalMusicItem>[]).add(item);
+    names.putIfAbsent(key, () => album.isEmpty ? unknownAlbumName : album);
+    artists.putIfAbsent(key, () => artist.isEmpty ? unknownArtistName : artist);
+  }
+  final groups = <LocalMusicGroup>[];
+  for (final entry in buckets.entries) {
+    final name = names[entry.key]!;
+    final artist = artists[entry.key]!;
+    final albumKnown = !entry.key.startsWith('\u0000');
+    if (!_nameMatches(name, keyword, idx) &&
+        !_nameMatches(artist, keyword, idx)) {
+      continue;
+    }
+    groups.add(
+      LocalMusicGroup(
+        name: name,
+        subtitle: '$artist · ${entry.value.length} 首',
+        items: entry.value,
+        bucket: albumKnown ? idx.bucket(name) : localMusicOtherBucket,
+        coverItem: entry.value.first,
+      ),
+    );
+  }
+  _sortGroups(groups, idx);
+  return groups;
+}
+
+void _sortGroups(List<LocalMusicGroup> groups, LocalMusicSortIndex idx) {
+  groups.sort((a, b) {
+    final rank = localMusicBucketRank(a.bucket)
+        .compareTo(localMusicBucketRank(b.bucket));
+    if (rank != 0) return rank;
+    final byName = idx.pinyin(a.name).compareTo(idx.pinyin(b.name));
+    if (byName != 0) return byName;
+    return a.subtitle.compareTo(b.subtitle);
+  });
+}
+
 /// 把已排序的条目切成连续的字母分区。
 List<LocalMusicSection> groupLocalMusicItems(
   List<LocalMusicItem> sorted, {
