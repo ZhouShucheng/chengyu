@@ -46,6 +46,7 @@ export 'primitives/pixel_color_option.dart';
 export 'primitives/pixel_display.dart';
 export 'primitives/pixel_help.dart';
 export 'primitives/pixel_icon.dart';
+export 'primitives/pixel_index_bar.dart';
 export 'primitives/pixel_menu_button.dart';
 export 'primitives/pixel_panel.dart';
 export 'primitives/pixel_pattern.dart';

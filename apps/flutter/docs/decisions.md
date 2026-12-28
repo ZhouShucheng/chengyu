@@ -1912,3 +1912,17 @@ server_failed  reason: { oomKilled: { memoryLimit: "512Mi" } }
 - `PixelSegmented` 保持原样：它是 18 处 2~4 个短选项的「一眼看全」分段控件，改成可滚动反而破坏这些页面。
 
 **后果**：5 个平台不再被压字，390dp 上一屏看到 4 个 + 半个 YouTube；代价是不能一眼看全所有平台，需要滑一下，且两份 golden（推荐歌单 / 榜单）随之更新。新增 `test/widgets/pixel_chip_tabs_test.dart` 覆盖「可滑动到最后一个 / 挂载时滚进视野 / 点按不滚动」，页面测试改为按 tab key 断言固定顶栏仍可点击。
+
+## ADR-0131 本地音乐页收成一行，中文按拼音排序并加右侧字母索引
+
+**背景**：本地音乐页顶部原有三行：分段控件 / 搜索框 + 排序 / 总数 + 播放全部。三个问题：① 总数与播放全部各占一整行，833 首的列表里白白占掉一行高度；② 「播放全部」与「点列表任意一行」等价（两者都是 `playMusicQueue(visible, startIndex)`），它的实际作用更多是误触一次入队 833 首；③ 排序用 `toLowerCase().compareTo()`，中文按 Unicode 码位排，既不符合直觉，也没法做字母索引。
+
+**决定**：
+
+- 删除「播放全部」按钮；「共 N 首音频」移到 `PixelPageHeader.subtitle`；顶部只留「搜索框 + 排序」一行。
+- 新增 `pinyin 3.3.0`（纯 Dart 字典表，源包 1.3 MB、零传递依赖）：按名称 / 按作者的排序键改为「分组桶 → 拼音串 → 身份」；排序键去掉空格与标点（`A 示例曲目` 不能排在 `安静` 前面）。
+- 新增 `lib/features/music/session/local_music_index.dart`（纯函数，页面只做组合）：分组桶 `0-9 / A–Z / #`，中文取首字拼音首字母，开头标点会被跳过（《七里香》归 Q）；搜索保留原有关键词包含，另支持拼音（含前缀）与首字母缩写；每条的拼音与桶在页面生命周期内缓存一次。
+- 新增 `lib/ui/primitives/pixel_index_bar.dart`（`PixelIndexBar`）：右侧竖排字母，`onPanDown` 立即回调（点按不延迟）、拖动逐格回调；页面用「实测首行高度 × 行数」把分组换算成准确滚动位置，点按走 `t.motion.fast` 动画、拖动直接跳；索引条宽度进 `AppMetrics.indexBarWidth`（主题可覆盖）。
+- 显示条件：按名称 / 按作者 + 无搜索关键词 + 条目 ≥ 30；其余情况（时长 / 最近修改 / 搜索结果）保持普通列表。
+
+**后果**：顶部少一行、少一个误触按钮；「按名称 / 按作者」的中文顺序从码位序变成拼音序（可见行为变化，多音字首字母偶有不准）。索引条依赖行高一致来换算位置——曲目行本来就等高（`maxLines: 1`），首帧后实测一次即可，文字放大时也跟着实测值走，不写死数字。新增 `local_music_index_test.dart` / `pixel_index_bar_test.dart` 与 `local_music_indexed.png` golden。

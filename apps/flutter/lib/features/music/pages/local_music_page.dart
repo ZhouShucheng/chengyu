@@ -5,22 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../capabilities/music_library/music_library.dart';
 import '../../../ui/ui.dart';
 import '../session/music_library_controller.dart';
+import '../session/local_music_index.dart';
 import '../session/music_library_store.dart';
 import '../session/music_session.dart';
 import '../player/music_navigation.dart';
 import '../session/music_sources.dart';
 import '../widgets/music_track_tile.dart';
-
-enum _LocalSort { name, artist, duration, modified }
-
-extension on _LocalSort {
-  String get label => switch (this) {
-    _LocalSort.name => '按名称',
-    _LocalSort.artist => '按作者',
-    _LocalSort.duration => '按时长',
-    _LocalSort.modified => '按最近修改',
-  };
-}
 
 /// 本地音乐：系统媒体库全部音频或用户指定文件夹的扫描列表。
 class LocalMusicPage extends StatefulWidget {
@@ -39,15 +29,35 @@ class LocalMusicPage extends StatefulWidget {
 
 class _LocalMusicPageState extends State<LocalMusicPage> {
   final TextEditingController _search = TextEditingController();
-  _LocalSort _sort = _LocalSort.name;
+  LocalMusicSort _sort = LocalMusicSort.name;
   String _query = '';
   bool _bootstrapped = false;
+
+  /// 拼音 / 分组缓存，页面生命周期内复用（833 首每首只算一次）。
+  final LocalMusicSortIndex _index = LocalMusicSortIndex();
+  final ScrollController _listScroll = ScrollController();
+
+  /// 首行 / 首个分组标题实测高度，用于把分组换算成准确滚动位置。
+  final GlobalKey _firstTileKey = GlobalKey();
+  final GlobalKey _firstHeaderKey = GlobalKey();
+  double? _tileExtent;
+  double? _headerExtent;
+  bool _measuring = false;
+
+  /// 当前列表顶端所在分组，驱动索引条高亮。
+  String? _activeBucket;
+  List<String> _bucketOrder = const [];
+  Map<String, double> _bucketOffsets = const {};
+
+  /// 少于这个数量不显示字母分组与索引条：几首歌挂一条 A–Z 没有意义。
+  static const int _indexThreshold = 30;
 
   MusicLibraryController get controller => widget.controller;
 
   @override
   void initState() {
     super.initState();
+    _listScroll.addListener(_syncActiveBucket);
     unawaited(_bootstrap());
   }
 
@@ -74,6 +84,9 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
   @override
   void dispose() {
     _search.dispose();
+    _listScroll
+      ..removeListener(_syncActiveBucket)
+      ..dispose();
     super.dispose();
   }
 
@@ -89,11 +102,11 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
   }
 
   Future<void> _openSort() async {
-    final picked = await showPixelChoiceDialog<_LocalSort>(
+    final picked = await showPixelChoiceDialog<LocalMusicSort>(
       context: context,
       title: '排序方式',
       options: [
-        for (final sort in _LocalSort.values)
+        for (final sort in LocalMusicSort.values)
           PixelChoiceOption(
             value: sort,
             title: sort.label,
@@ -104,34 +117,12 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
     if (picked != null && mounted) setState(() => _sort = picked);
   }
 
-  List<LocalMusicItem> _visibleItems() {
-    final query = _query.trim().toLowerCase();
-    final list = [
-      for (final item in controller.items)
-        if (query.isEmpty ||
-            item.displayTitle.toLowerCase().contains(query) ||
-            (item.displayArtist ?? '').toLowerCase().contains(query) ||
-            item.folder.toLowerCase().contains(query))
-          item,
-    ];
-    list.sort((a, b) {
-      final result = switch (_sort) {
-        _LocalSort.name => a.displayTitle.toLowerCase().compareTo(
-          b.displayTitle.toLowerCase(),
-        ),
-        _LocalSort.artist => localMusicArtist(
-          a,
-        ).toLowerCase().compareTo(localMusicArtist(b).toLowerCase()),
-        _LocalSort.duration => b.duration.compareTo(a.duration),
-        _LocalSort.modified => (b.modifiedAt ?? DateTime(0)).compareTo(
-          a.modifiedAt ?? DateTime(0),
-        ),
-      };
-      if (result != 0) return result;
-      return localMusicIdentity(a).compareTo(localMusicIdentity(b));
-    });
-    return list;
-  }
+  List<LocalMusicItem> _visibleItems() => visibleLocalMusicItems(
+    controller.items,
+    sort: _sort,
+    query: _query,
+    index: _index,
+  );
 
   Future<void> _play(List<LocalMusicItem> visible, int index) async {
     final tracks = [for (final item in visible) localMusicTrack(item)];
@@ -249,6 +240,9 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                     PixelPageHeader(
                       title: '本地音乐',
                       showBack: true,
+                      subtitle: visible.isEmpty && controller.items.isEmpty
+                          ? null
+                          : '共 ${visible.length} 首音频',
                       actions: [
                         PixelHeaderAction(
                           icon: t.icons.refresh,
@@ -404,33 +398,14 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
             : '这些文件夹里没有找到音频。',
       );
     }
+    final grouped =
+        _sort.grouped &&
+        _query.trim().isEmpty &&
+        visible.length >= _indexThreshold;
+    final rows = _buildRows(visible, grouped);
+    _prepareOffsets(rows, t, grouped);
     return Column(
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            t.metrics.pagePadding.left,
-            t.metrics.md,
-            t.metrics.pagePadding.right,
-            t.metrics.xs,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '共 ${visible.length} 首音频',
-                  style: t.type.caption.copyWith(color: t.music.muted),
-                ),
-              ),
-              PixelButton(
-                key: const ValueKey('local-music-play-all'),
-                label: '播放全部',
-                primary: true,
-                compact: true,
-                onTap: () => unawaited(_play(visible, 0)),
-              ),
-            ],
-          ),
-        ),
         if (controller.error != null)
           Padding(
             padding: EdgeInsets.symmetric(
@@ -443,27 +418,224 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
             ),
           ),
         Expanded(
-          child: ListView.builder(
-            padding: t.metrics.pagePadding.copyWith(top: t.metrics.xs),
-            itemCount: visible.length,
-            itemBuilder: (context, index) {
-              final item = visible[index];
-              final track = localMusicTrack(item);
-              final highlighted =
-                  widget.session.currentTrack?.progressKey == track.progressKey;
-              return MusicTrackTile(
-                key: ValueKey('local-music-${localMusicIdentity(item)}'),
-                track: track,
-                subtitle: localMusicSubtitle(item),
-                highlighted: highlighted,
-                onTap: () => unawaited(_play(visible, index)),
-                onMore: () => unawaited(_showItemActions(item)),
-                moreKey: ValueKey('local-music-more-$index'),
-              );
-            },
+          child: Stack(
+            children: [
+              ListView.builder(
+                key: const ValueKey('local-music-list'),
+                controller: _listScroll,
+                padding: t.metrics.pagePadding.copyWith(
+                  top: t.metrics.xs,
+                  right: grouped
+                      ? t.metrics.pagePadding.right +
+                            t.metrics.indexBarWidth +
+                            t.metrics.xs
+                      : t.metrics.pagePadding.right,
+                ),
+                itemCount: rows.length,
+                itemBuilder: (context, index) => _buildRow(
+                  context,
+                  rows,
+                  index,
+                  visible,
+                  firstTile: grouped ? 1 : 0,
+                ),
+              ),
+              if (grouped)
+                Positioned(
+                  right: t.metrics.xs,
+                  top: t.metrics.xs,
+                  bottom: t.metrics.xs,
+                  child: PixelIndexBar(
+                    labels: _bucketOrder,
+                    active: _activeBucket,
+                    onSelected: _jumpToBucket,
+                    onDragged: _dragToBucket,
+                    onInteractionEnd: _syncActiveBucket,
+                  ),
+                ),
+            ],
           ),
         ),
       ],
     );
   }
+
+  List<_LocalRow> _buildRows(List<LocalMusicItem> visible, bool grouped) {
+    final rows = <_LocalRow>[];
+    if (!grouped) {
+      for (var index = 0; index < visible.length; index += 1) {
+        rows.add(_LocalRow.item(visible[index], index));
+      }
+      return rows;
+    }
+    var index = 0;
+    for (final section in groupLocalMusicItems(
+      visible,
+      sort: _sort,
+      index: _index,
+    )) {
+      rows.add(_LocalRow.section(section));
+      for (final item in section.items) {
+        rows.add(_LocalRow.item(item, index));
+        index += 1;
+      }
+    }
+    return rows;
+  }
+
+  Widget _buildRow(
+    BuildContext context,
+    List<_LocalRow> rows,
+    int index,
+    List<LocalMusicItem> visible, {
+    required int firstTile,
+  }) {
+    final t = context.tokens;
+    final row = rows[index];
+    final section = row.section;
+    if (section != null) {
+      final header = Padding(
+        key: ValueKey('local-music-section-${section.bucket}'),
+        padding: EdgeInsets.only(
+          left: t.metrics.sm,
+          top: index == 0 ? t.metrics.xs : t.metrics.md,
+          bottom: t.metrics.xs,
+        ),
+        child: Text(
+          section.label,
+          style: t.type.caption.copyWith(color: t.music.muted),
+        ),
+      );
+      // 首个分组标题挂测量 key，用来把分组换算成准确滚动位置。
+      return index == 0
+          ? KeyedSubtree(key: _firstHeaderKey, child: header)
+          : header;
+    }
+    final item = row.item!;
+    final track = localMusicTrack(item);
+    final highlighted =
+        widget.session.currentTrack?.progressKey == track.progressKey;
+    final tile = MusicTrackTile(
+      key: ValueKey('local-music-${localMusicIdentity(item)}'),
+      track: track,
+      subtitle: localMusicSubtitle(item),
+      highlighted: highlighted,
+      onTap: () => unawaited(_play(visible, row.visibleIndex)),
+      onMore: () => unawaited(_showItemActions(item)),
+      moreKey: ValueKey('local-music-more-${row.visibleIndex}'),
+    );
+    // 首个曲目行挂测量 key：行高一致，量一行就能算出全部分组位置。
+    return index == firstTile
+        ? KeyedSubtree(key: _firstTileKey, child: tile)
+        : tile;
+  }
+
+  /// 记录每个分组的滚动位置；分组顺序与索引条一致。
+  void _prepareOffsets(List<_LocalRow> rows, ThemeTokens t, bool grouped) {
+    _bucketOrder = <String>[];
+    _bucketOffsets = <String, double>{};
+    if (!grouped) return;
+    final tileExtent = _tileExtent ??=
+        t.metrics.historyThumb + t.metrics.sm * 2;
+    final headerExtent = _headerExtent ??= t.metrics.lg;
+    var top = t.metrics.xs;
+    for (final row in rows) {
+      final section = row.section;
+      if (section != null) {
+        _bucketOrder.add(section.bucket);
+        _bucketOffsets[section.bucket] = top;
+        top += headerExtent;
+      } else {
+        top += tileExtent;
+      }
+    }
+    _scheduleMeasure();
+  }
+
+  /// 首帧之后用真实行高替换估算值，再算一次分组位置。
+  void _scheduleMeasure() {
+    if (_measuring || (_tileExtent != null && _headerExtent != null)) return;
+    _measuring = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measuring = false;
+      if (!mounted) return;
+      var changed = false;
+      final tile = _firstTileKey.currentContext?.findRenderObject();
+      if (tile is RenderBox && tile.hasSize && tile.size.height > 0) {
+        if (_tileExtent != tile.size.height) {
+          _tileExtent = tile.size.height;
+          changed = true;
+        }
+      }
+      final header = _firstHeaderKey.currentContext?.findRenderObject();
+      if (header is RenderBox && header.hasSize && header.size.height > 0) {
+        if (_headerExtent != header.size.height) {
+          _headerExtent = header.size.height;
+          changed = true;
+        }
+      }
+      if (changed) setState(() {});
+    });
+  }
+
+  /// 点按 / 拖动索引条：跳到该分组；拖动中直接跳，点按用一次短动画。
+  void _jumpToBucket(String bucket) {
+    final offset = _bucketOffsets[bucket];
+    if (offset == null || !_listScroll.hasClients) return;
+    final position = _listScroll.position;
+    final target = offset.clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    final t = context.tokens;
+    unawaited(
+      _listScroll.animateTo(
+        target,
+        duration: t.motion.fast,
+        curve: t.motion.standard,
+      ),
+    );
+    if (_activeBucket != bucket) setState(() => _activeBucket = bucket);
+  }
+
+  /// 拖动索引条：直接跳，不做动画。
+  void _dragToBucket(String bucket) {
+    final offset = _bucketOffsets[bucket];
+    if (offset == null || !_listScroll.hasClients) return;
+    final position = _listScroll.position;
+    _listScroll.jumpTo(
+      offset.clamp(position.minScrollExtent, position.maxScrollExtent),
+    );
+    if (_activeBucket != bucket) setState(() => _activeBucket = bucket);
+  }
+
+  /// 列表滚动时更新当前分组高亮。
+  void _syncActiveBucket() {
+    if (_bucketOffsets.isEmpty || !_listScroll.hasClients) return;
+    final offset = _listScroll.offset + _headerExtent! * 0.5;
+    String? current;
+    for (final bucket in _bucketOrder) {
+      final start = _bucketOffsets[bucket];
+      if (start == null) continue;
+      if (start <= offset) {
+        current = bucket;
+      } else {
+        break;
+      }
+    }
+    if (current != _activeBucket) setState(() => _activeBucket = current);
+  }
+}
+
+/// 分组标题或曲目行；[visibleIndex] 是它在过滤后列表里的下标（播放整表要用）。
+class _LocalRow {
+  const _LocalRow.section(LocalMusicSection this.section)
+    : item = null,
+      visibleIndex = 0;
+  const _LocalRow.item(LocalMusicItem this.item, this.visibleIndex)
+    : section = null;
+
+  final LocalMusicSection? section;
+  final LocalMusicItem? item;
+  final int visibleIndex;
 }

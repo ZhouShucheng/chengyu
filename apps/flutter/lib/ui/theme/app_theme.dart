@@ -403,6 +403,7 @@ class AppMetrics {
     required this.progressHeight,
     required this.coverThumb,
     required this.historyThumb,
+    required this.indexBarWidth,
     required this.tabBarHeight,
     required this.quickButton,
     required this.selectAllButton,
@@ -465,6 +466,9 @@ class AppMetrics {
   final double progressHeight;
   final double coverThumb;
   final double historyThumb;
+
+  /// 本地音乐字母索引条的宽度（右侧可滑动的那一列）。
+  final double indexBarWidth;
   final double tabBarHeight;
   final double quickButton;
 
@@ -832,6 +836,7 @@ class _DefaultTheme implements AppTheme {
       progressHeight: 8,
       coverThumb: 88,
       historyThumb: 56,
+      indexBarWidth: 18,
       tabBarHeight: 60,
       quickButton: 40,
       selectAllButton: 68,

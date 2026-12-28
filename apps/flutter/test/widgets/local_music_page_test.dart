@@ -146,10 +146,12 @@ void main() {
       isTrue,
     );
 
-    // 播放全部从第一首开始。
-    await tester.tap(find.byKey(const ValueKey('local-music-play-all')));
+    // 「播放全部」已移除：点列表第一首就是从第一首开始播整表。
+    expect(find.byKey(const ValueKey('local-music-play-all')), findsNothing);
+    await tester.tap(find.text('晴天'));
     await _frames(tester);
     expect(session.currentTrack?.title, '晴天');
+    expect(session.queue.map((track) => track.title), ['晴天', '夜曲', '稻香']);
 
     // 行尾更多 → 下一首播放。
     await tester.tap(find.byKey(const ValueKey('local-music-more-2')));
@@ -157,6 +159,65 @@ void main() {
     await tester.tap(find.text('下一首播放'));
     await _frames(tester);
     expect(session.queue.map((track) => track.title), ['晴天', '稻香', '夜曲']);
+  });
+
+  testWidgets('条目较多时按字母分组，右侧索引条可跳转且随排序 / 搜索隐藏', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    // 26 个拉丁字母 + 数字 + 中文，够触发分组（>= 30 首）。
+    final items = <LocalMusicItem>[
+      for (var i = 0; i < 26; i += 1)
+        _item('l$i', '${String.fromCharCode(65 + i)} 曲目$i', artist: '歌手$i'),
+      _item('digit', '2002年的第一场雪', artist: '刀郎'),
+      _item('cn-a', '安静', artist: '周杰伦'),
+      _item('cn-d', '稻香', artist: '周杰伦'),
+      _item('cn-q', '七里香', artist: '周杰伦'),
+      _item('cn-y', '夜曲', artist: '周杰伦'),
+    ];
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+      allItems: items,
+    );
+    final controller = MusicLibraryController(
+      library: library,
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(controller.dispose);
+
+    await _pump(tester, controller, session);
+    expect(find.text('共 31 首音频'), findsOneWidget);
+
+    // 分组标题与索引条都出现，顺序是数字 → A–Z。
+    final bar = find.byKey(const ValueKey('local-music-index'));
+    expect(bar, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('local-music-section-0-9')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('local-music-section-A')), findsOneWidget);
+
+    // 点索引条上的 M：列表跳到 M 分组。
+    final letter = find.descendant(of: bar, matching: find.text('M'));
+    expect(letter, findsOneWidget);
+    await tester.tapAt(tester.getCenter(letter));
+    await tester.pumpAndSettle();
+    expect(find.text('M 曲目12').hitTestable(), findsOneWidget);
+    expect(find.text('A 曲目0').hitTestable(), findsNothing);
+
+    // 搜索时隐藏索引条与分组标题。
+    await tester.enterText(find.byType(TextField), '稻香');
+    await _frames(tester);
+    expect(bar, findsNothing);
+    expect(find.byKey(const ValueKey('local-music-section-D')), findsNothing);
+    await tester.enterText(find.byType(TextField), '');
+    await _frames(tester);
+
+    // 按时长排序没有字母概念，索引条隐藏。
+    await tester.tap(find.byKey(const ValueKey('local-music-sort')));
+    await _frames(tester);
+    await tester.tap(find.text('按时长'));
+    await _frames(tester);
+    expect(bar, findsNothing);
   });
 
   testWidgets('权限被拒绝时显示去授权与打开设置，授权后加载列表', (tester) async {

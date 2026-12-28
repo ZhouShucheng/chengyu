@@ -2000,6 +2000,98 @@ void main() {
     );
   });
 
+  testWidgets('本地音乐（字母索引）', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+      allItems: [
+        for (var i = 0; i < 26; i += 1)
+          LocalMusicItem(
+            id: 'l$i',
+            uri: 'content://media/external/audio/media/l$i',
+            title: '${String.fromCharCode(65 + i)} 示例曲目',
+            artist: '歌手$i',
+            duration: const Duration(minutes: 3),
+            modifiedAt: DateTime(2026, 12, 19 - (i % 18)),
+            folder: 'Music',
+            filePath: '/storage/emulated/0/Music/l$i.mp3',
+          ),
+        LocalMusicItem(
+          id: 'digit',
+          uri: 'content://media/external/audio/media/digit',
+          title: '2002年的第一场雪',
+          artist: '刀郎',
+          duration: const Duration(minutes: 4),
+          modifiedAt: DateTime(2026, 12, 17),
+          folder: 'Music',
+          filePath: '/storage/emulated/0/Music/digit.mp3',
+        ),
+        LocalMusicItem(
+          id: 'cn1',
+          uri: 'content://media/external/audio/media/cn1',
+          title: '安静',
+          artist: '周杰伦',
+          duration: const Duration(minutes: 5),
+          modifiedAt: DateTime(2026, 12, 16),
+          folder: 'Music/周杰伦',
+          filePath: '/storage/emulated/0/Music/cn1.mp3',
+        ),
+        LocalMusicItem(
+          id: 'cn2',
+          uri: 'content://media/external/audio/media/cn2',
+          title: '稻香',
+          artist: '周杰伦',
+          duration: const Duration(minutes: 3),
+          modifiedAt: DateTime(2026, 12, 15),
+          folder: 'Music/周杰伦',
+          filePath: '/storage/emulated/0/Music/cn2.mp3',
+        ),
+        LocalMusicItem(
+          id: 'cn3',
+          uri: 'content://media/external/audio/media/cn3',
+          title: '七里香',
+          artist: '周杰伦',
+          duration: const Duration(minutes: 4),
+          modifiedAt: DateTime(2026, 12, 14),
+          folder: 'Music/周杰伦',
+          filePath: '/storage/emulated/0/Music/cn3.mp3',
+        ),
+        LocalMusicItem(
+          id: 'cn4',
+          uri: 'content://media/external/audio/media/cn4',
+          title: '夜曲',
+          artist: '周杰伦',
+          duration: const Duration(minutes: 4),
+          modifiedAt: DateTime(2026, 12, 13),
+          folder: 'Music/周杰伦',
+          filePath: '/storage/emulated/0/Music/cn4.mp3',
+        ),
+      ],
+    );
+    final controller = MusicLibraryController(
+      library: library,
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(controller.dispose);
+    await renderPage(
+      tester,
+      LocalMusicPage(controller: controller, session: session),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(LocalMusicPage),
+      matchesGoldenFile('goldens/local_music_indexed.png'),
+    );
+  });
+
   testWidgets('视频播放器（竖屏）', (tester) async {
     await renderPage(
       tester,
