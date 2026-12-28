@@ -1899,3 +1899,16 @@ server_failed  reason: { oomKilled: { memoryLimit: "512Mi" } }
 - 修掉上一轮诊断的回归：直链探测要拉 512 KB 量吞吐，但响应体上限还是 64 KB，导致所有探测都被判 `BAD_RESPONSE`、日志结论不可信；上限改为 1 MB。
 
 **后果**：单次求解仍在 ~300 MB，但不再叠加；512 MB 免费实例够用，播放不再因容器被杀而误报「无法完成签名计算」。代价是并发请求要排队（单次求解约 1~3 秒），以及鉴权错误与瞬时错误的提示 / 冷却策略不同。若再出现 OOM，下一步是常驻 worker（播放器只解析一次）或升级到 1 GB 实例。
+
+## ADR-0130 平台 tab 改为可横向滑动的独立标签，不再压缩文字塞进一屏
+
+**背景**：推荐歌单与榜单两页都是 5 个平台（汽水音乐 / QQ 音乐 / 网易云音乐 / B 站 / YouTube），原先用 `PixelSegmented`：`Row` + `Expanded` + `FittedBox(scaleDown)`，永远把 5 项塞进一屏，代价是**文字被等比缩小**，390dp 屏上已小到低于 `caption` 级，既挤又违反 `docs/typography.md`（字号只允许五级）。`PixelChoiceChip`（独立标签、图标 + 文字、选中 `shade` + `accent` 描边）当时已在设计系统里但零使用。
+
+**决定**：
+
+- 新增 `lib/ui/primitives/pixel_chip_tabs.dart` 的 `PixelChipTabs`：横向 `SingleChildScrollView` + 独立 `PixelChoiceChip`，每项按内容宽度展开；选中切换回放 `MotionEvent.selectionToggle`，主题动画照旧生效。
+- **只保证选中项完整可见**：恢复上次 tab（`music-playlists-tab.json` / `music-charts-tab.json`）或程序化切换时，用 `RenderAbstractViewport.getOffsetToReveal` 算出最小滚动量并 `jumpTo`；用户点按引发的切换不滚动（点得到就说明够用）。
+- **布局**：tab 条移出标题 / 搜索行的横向内边距，自身铺满宽度，左右留白改由内容内边距（`contentPadding` = `pagePadding` 左右）提供，因此滚动中下一项会露在屏幕边缘提示可继续滑；左端仍内缩，避开 Android 边缘返回手势。
+- `PixelSegmented` 保持原样：它是 18 处 2~4 个短选项的「一眼看全」分段控件，改成可滚动反而破坏这些页面。
+
+**后果**：5 个平台不再被压字，390dp 上一屏看到 4 个 + 半个 YouTube；代价是不能一眼看全所有平台，需要滑一下，且两份 golden（推荐歌单 / 榜单）随之更新。新增 `test/widgets/pixel_chip_tabs_test.dart` 覆盖「可滑动到最后一个 / 挂载时滚进视野 / 点按不滚动」，页面测试改为按 tab key 断言固定顶栏仍可点击。

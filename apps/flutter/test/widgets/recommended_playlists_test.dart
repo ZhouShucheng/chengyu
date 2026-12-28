@@ -207,6 +207,8 @@ void main() {
     );
 
     final titleBefore = tester.getTopLeft(find.text('推荐歌单'));
+    final tabs = find.byKey(const ValueKey('music-playlists-tabs'));
+    final tabsBefore = tester.getTopLeft(tabs);
     final content = find.byKey(const ValueKey('music-playlists-content'));
     expect(content, findsOneWidget);
     await tester.drag(content, const Offset(0, -400));
@@ -214,8 +216,9 @@ void main() {
 
     // 顶部标题、搜索行与平台 tab 仍固定在原位且可点击。
     expect(tester.getTopLeft(find.text('推荐歌单')), titleBefore);
+    expect(tester.getTopLeft(tabs), tabsBefore);
     expect(
-      find.byKey(const ValueKey('music-playlists-tabs')).hitTestable(),
+      find.byKey(const ValueKey('music-playlists-tab-soda')).hitTestable(),
       findsOneWidget,
     );
     expect(
@@ -466,5 +469,44 @@ void main() {
     expect(find.text('分页结果三'), findsOneWidget);
     expect(find.text('没有更多歌单了'), findsOneWidget);
     expect(searchRequests, contains('分页@2@分页-next'));
+  });
+
+  testWidgets('推荐歌单页：恢复上次 YouTube tab 时滚进视野，滑回左侧可切汽水', (tester) async {
+    final session = _session();
+    final controller = MusicRecommendedPlaylistsController(
+      tabStore: MemoryMusicPlaylistsTabStore('youtube'),
+      playlistFetcher: (sourceId, {offset = 0, limit = 20}) async =>
+          MusicFeedPlaylistPage(
+            items: [_playlist('$sourceId-1', '$sourceId 歌单')],
+            nextOffset: 1,
+          ),
+      tracksFetcher: (
+        sourceId,
+        playlistId, {
+        offset = 0,
+        limit = 100,
+        cursor,
+      }) async => const MusicFeedPlaylistTrackPage(items: []),
+    );
+    addTearDown(controller.dispose);
+    await _pump(
+      tester,
+      RecommendedPlaylistsPage(session: session, controller: controller),
+    );
+
+    // 平台列表比一屏宽，上次的 YouTube 会自动滚到可见位置。
+    expect(
+      find.byKey(const ValueKey('music-playlists-tab-youtube')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.text('youtube 歌单'), findsOneWidget);
+
+    // 往左滑回开头，汽水 tab 重新可见并可点。
+    final tabs = find.byKey(const ValueKey('music-playlists-tabs'));
+    await tester.drag(tabs, const Offset(320, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('music-playlists-tab-soda')));
+    await tester.pumpAndSettle();
+    expect(find.text('soda 歌单'), findsOneWidget);
   });
 }

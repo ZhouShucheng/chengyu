@@ -107,20 +107,26 @@ class _ChartsPageState extends State<ChartsPage> {
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    PixelPageHeader(title: '榜单', showBack: true),
-                    SizedBox(height: t.metrics.sm),
-                    PixelSegmented(
-                      key: const ValueKey('music-charts-tabs'),
-                      options: [
-                        for (final item in musicChartPlatforms)
-                          (icon: _platformIcon(item.id, t), label: item.name),
-                      ],
-                      selected: selected,
-                      onChanged: _selectTab,
-                    ),
-                  ],
+                  children: [PixelPageHeader(title: '榜单', showBack: true)],
                 ),
+              ),
+              SizedBox(height: t.metrics.sm),
+              PixelChipTabs(
+                key: const ValueKey('music-charts-tabs'),
+                options: [
+                  for (final item in musicChartPlatforms)
+                    (icon: _platformIcon(item.id, t), label: item.name),
+                ],
+                selected: selected,
+                onChanged: _selectTab,
+                contentPadding: EdgeInsets.only(
+                  left: t.metrics.pagePadding.left,
+                  right: t.metrics.pagePadding.right,
+                ),
+                itemKeys: [
+                  for (final item in musicChartPlatforms)
+                    ValueKey('music-charts-tab-${item.id}'),
+                ],
               ),
               Expanded(child: _buildContent(context, selected, platform)),
             ],

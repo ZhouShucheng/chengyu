@@ -40,6 +40,7 @@ export 'motion/runtime/motion_progress.dart';
 export 'motion/runtime/motion_reorder.dart';
 export 'motion/runtime/motion_scope.dart';
 export 'motion/runtime/motion_transition.dart';
+export 'primitives/pixel_chip_tabs.dart';
 export 'primitives/pixel_controls.dart';
 export 'primitives/pixel_color_option.dart';
 export 'primitives/pixel_display.dart';

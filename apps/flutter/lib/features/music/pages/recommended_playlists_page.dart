@@ -172,18 +172,26 @@ class _RecommendedPlaylistsPageState extends State<RecommendedPlaylistsPage> {
                     ),
                     SizedBox(height: t.metrics.sm),
                     _buildSearchBar(context),
-                    SizedBox(height: t.metrics.sm),
-                    PixelSegmented(
-                      key: const ValueKey('music-playlists-tabs'),
-                      options: [
-                        for (final item in musicPlaylistsPlatforms)
-                          (icon: _platformIcon(item.id, t), label: item.name),
-                      ],
-                      selected: selected,
-                      onChanged: _selectTab,
-                    ),
                   ],
                 ),
+              ),
+              SizedBox(height: t.metrics.sm),
+              PixelChipTabs(
+                key: const ValueKey('music-playlists-tabs'),
+                options: [
+                  for (final item in musicPlaylistsPlatforms)
+                    (icon: _platformIcon(item.id, t), label: item.name),
+                ],
+                selected: selected,
+                onChanged: _selectTab,
+                contentPadding: EdgeInsets.only(
+                  left: t.metrics.pagePadding.left,
+                  right: t.metrics.pagePadding.right,
+                ),
+                itemKeys: [
+                  for (final item in musicPlaylistsPlatforms)
+                    ValueKey('music-playlists-tab-${item.id}'),
+                ],
               ),
               Expanded(child: _buildContent(context, selected, platform)),
             ],

@@ -123,12 +123,15 @@ void main() {
     expect(requests, ['soda', 'qq']);
 
     final titleBefore = tester.getTopLeft(find.text('榜单'));
+    final tabs = find.byKey(const ValueKey('music-charts-tabs'));
+    final tabsBefore = tester.getTopLeft(tabs);
     final content = find.byKey(const ValueKey('music-charts-content'));
     await tester.drag(content, const Offset(0, -400));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('榜单')), titleBefore);
+    expect(tester.getTopLeft(tabs), tabsBefore);
     expect(
-      find.byKey(const ValueKey('music-charts-tabs')).hitTestable(),
+      find.byKey(const ValueKey('music-charts-tab-qq')).hitTestable(),
       findsOneWidget,
     );
 
