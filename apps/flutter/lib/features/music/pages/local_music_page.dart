@@ -49,6 +49,12 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
   List<String> _bucketOrder = const [];
   Map<String, double> _bucketOffsets = const {};
 
+  /// 索引条按住的大字母提示：先停留一会儿再淡出。
+  String? _bubbleLabel;
+  bool _bubbleVisible = false;
+  Timer? _bubbleStay;
+  Timer? _bubbleClear;
+
   /// 少于这个数量不显示字母分组与索引条：几首歌挂一条 A–Z 没有意义。
   static const int _indexThreshold = 30;
 
@@ -83,6 +89,8 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
 
   @override
   void dispose() {
+    _bubbleStay?.cancel();
+    _bubbleClear?.cancel();
     _search.dispose();
     _listScroll
       ..removeListener(_syncActiveBucket)
@@ -230,7 +238,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
             );
           }
           final visible = _visibleItems();
-          return Column(
+          final page = Column(
             children: [
               Padding(
                 padding: t.metrics.pagePadding.copyWith(bottom: 0),
@@ -302,9 +310,66 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
               Expanded(child: _buildBody(context, visible)),
             ],
           );
+          return Stack(
+            children: [
+              page,
+              if (_bubbleLabel != null)
+                Positioned(
+                  right:
+                      t.metrics.xs +
+                      t.metrics.indexBarWidth +
+                      t.metrics.indexBubbleGap,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: AnimatedOpacity(
+                      opacity: _bubbleVisible ? 1 : 0,
+                      duration: t.motion.fast,
+                      child: PixelIndexBubble(label: _bubbleLabel!),
+                    ),
+                  ),
+                ),
+            ],
+          );
         },
       ),
     );
+  }
+
+  /// 索引条按住 / 松开：按住时立刻显示大字母，松开后停一会儿再淡出。
+  void _onIndexPressed(String? label) {
+    final t = context.tokens;
+    _bubbleStay?.cancel();
+    _bubbleClear?.cancel();
+    if (label != null) {
+      setState(() {
+        _bubbleLabel = label;
+        _bubbleVisible = true;
+      });
+      return;
+    }
+    _bubbleStay = Timer(t.motion.base, () {
+      if (!mounted) return;
+      setState(() => _bubbleVisible = false);
+      _bubbleClear = Timer(t.motion.fast, () {
+        if (!mounted) return;
+        setState(() => _bubbleLabel = null);
+      });
+    });
+  }
+
+  /// 索引条消失（切排序 / 开始搜索）时把提示一并收掉。
+  void _dismissBubble() {
+    if (_bubbleLabel == null && _bubbleStay == null) return;
+    _bubbleStay?.cancel();
+    _bubbleClear?.cancel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _bubbleLabel = null;
+        _bubbleVisible = false;
+      });
+    });
   }
 
   Widget _buildBody(BuildContext context, List<LocalMusicItem> visible) {
@@ -451,6 +516,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                     onSelected: _jumpToBucket,
                     onDragged: _dragToBucket,
                     onInteractionEnd: _syncActiveBucket,
+                    onPressedLabel: _onIndexPressed,
                   ),
                 ),
             ],
@@ -534,7 +600,10 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
   void _prepareOffsets(List<_LocalRow> rows, ThemeTokens t, bool grouped) {
     _bucketOrder = <String>[];
     _bucketOffsets = <String, double>{};
-    if (!grouped) return;
+    if (!grouped) {
+      _dismissBubble();
+      return;
+    }
     final tileExtent = _tileExtent ??=
         t.metrics.historyThumb + t.metrics.sm * 2;
     final headerExtent = _headerExtent ??= t.metrics.lg;

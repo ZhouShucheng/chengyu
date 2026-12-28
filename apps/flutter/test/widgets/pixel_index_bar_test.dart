@@ -1,4 +1,5 @@
 import 'package:chengyu_app/ui/ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +9,8 @@ Future<void> _pump(
   required ValueChanged<String> onSelected,
   ValueChanged<String>? onDragged,
   VoidCallback? onInteractionEnd,
+  ValueChanged<String?>? onPressedLabel,
+  bool haptics = true,
   String? active,
 }) async {
   tester.view.physicalSize = const Size(390, 512);
@@ -29,6 +32,8 @@ Future<void> _pump(
                 onSelected: onSelected,
                 onDragged: onDragged,
                 onInteractionEnd: onInteractionEnd,
+                onPressedLabel: onPressedLabel,
+                haptics: haptics,
               ),
             ),
           ),
@@ -98,5 +103,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(colorOf('B'), t.colors.accent);
     expect(colorOf('C'), t.colors.label);
+  });
+
+  testWidgets('每跨一格轻震一次，并上报按住的字母', (tester) async {
+    final hapticCalls = <String>[];
+    final pressed = <String?>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            hapticCalls.add('${call.arguments}');
+          }
+          return null;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    await _pump(
+      tester,
+      labels: labels,
+      onSelected: (_) {},
+      onDragged: (_) {},
+      onPressedLabel: pressed.add,
+    );
+
+    final rect = tester.getRect(find.byType(PixelIndexBar));
+    final gesture = await tester.startGesture(
+      Offset(rect.center.dx, rect.top + rect.height * 0.1),
+    );
+    await tester.pump();
+    // 一格格往下拖：0-9 → A → B → C → D。
+    for (var step = 1; step <= 4; step += 1) {
+      await gesture.moveTo(
+        Offset(rect.center.dx, rect.top + rect.height * (0.1 + step * 0.2)),
+      );
+      await tester.pump();
+    }
+    await gesture.up();
+    await tester.pump();
+
+    expect(pressed, ['0-9', 'A', 'B', 'C', 'D', null]);
+    expect(hapticCalls.length, 5);
+    expect(hapticCalls.toSet(), {'HapticFeedbackType.selectionClick'});
+
+    // 同一格内来回移动不再多震。
+    final second = await tester.startGesture(
+      Offset(rect.center.dx, rect.top + rect.height * 0.9),
+    );
+    await tester.pump();
+    await second.moveTo(Offset(rect.center.dx, rect.top + rect.height * 0.85));
+    await tester.pump();
+    await second.up();
+    await tester.pump();
+    expect(hapticCalls.length, 6);
   });
 }

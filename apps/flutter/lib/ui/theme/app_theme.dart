@@ -404,6 +404,8 @@ class AppMetrics {
     required this.coverThumb,
     required this.historyThumb,
     required this.indexBarWidth,
+    required this.indexBubbleSize,
+    required this.indexBubbleGap,
     required this.tabBarHeight,
     required this.quickButton,
     required this.selectAllButton,
@@ -469,6 +471,12 @@ class AppMetrics {
 
   /// 本地音乐字母索引条的宽度（右侧可滑动的那一列）。
   final double indexBarWidth;
+
+  /// 索引条互动时居中显示的大字母方块边长。
+  final double indexBubbleSize;
+
+  /// 大字母方块与索引条之间的间距，约一个手指宽。
+  final double indexBubbleGap;
   final double tabBarHeight;
   final double quickButton;
 
@@ -837,6 +845,8 @@ class _DefaultTheme implements AppTheme {
       coverThumb: 88,
       historyThumb: 56,
       indexBarWidth: 18,
+      indexBubbleSize: 72,
+      indexBubbleGap: 44,
       tabBarHeight: 60,
       quickButton: 40,
       selectAllButton: 68,

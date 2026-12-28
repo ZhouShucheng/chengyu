@@ -919,6 +919,8 @@ ThemeTokens buildTokens(
       coverThumb: metric('coverThumb', 88),
       historyThumb: metric('historyThumb', 56),
       indexBarWidth: metric('indexBarWidth', 18),
+      indexBubbleSize: metric('indexBubbleSize', 72),
+      indexBubbleGap: metric('indexBubbleGap', 44),
       tabBarHeight: metric('tabBarHeight', 60),
       quickButton: metric('quickButton', 40),
       selectAllButton: metric('selectAllButton', 68),

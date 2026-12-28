@@ -1926,3 +1926,17 @@ server_failed  reason: { oomKilled: { memoryLimit: "512Mi" } }
 - 显示条件：按名称 / 按作者 + 无搜索关键词 + 条目 ≥ 30；其余情况（时长 / 最近修改 / 搜索结果）保持普通列表。
 
 **后果**：顶部少一行、少一个误触按钮；「按名称 / 按作者」的中文顺序从码位序变成拼音序（可见行为变化，多音字首字母偶有不准）。索引条依赖行高一致来换算位置——曲目行本来就等高（`maxLines: 1`），首帧后实测一次即可，文字放大时也跟着实测值走，不写死数字。新增 `local_music_index_test.dart` / `pixel_index_bar_test.dart` 与 `local_music_indexed.png` golden。
+
+## ADR-0132 索引条加轻震与屏幕居中的大字母提示
+
+**背景**：ADR-0131 的字母索引条只有颜色高亮，手指压在条上时既没有触感反馈，也看不清当前停在哪个字母——字母本身只有 `micro` 大小，拖动时手指还会盖住索引条。
+
+**决定**：
+
+- 每跨过一格调一次 `HapticFeedback.selectionClick()`（系统级轻震），同一格反复移动不重复震，松手不额外震；不做 App 内开关，跟随系统「触摸振动」设置，Web / 桌面自动无效。
+- 新增 `PixelIndexBubble`（与索引条同文件）：`PixelPanel` 风格方块 + `t.type.display` 大字母，`IgnorePointer` + `ExcludeSemantics`（不挡手势、不被读屏重复播报）。
+- 位置固定在**页面垂直正中**、索引条左侧一个手指宽处；不跟手指上下移动，只随字母变化。宽度 / 间距进 `AppMetrics.indexBubbleSize`（72）/ `indexBubbleGap`（44），主题可覆盖。
+- 松手后停留 `t.motion.base`（200ms）再以 `t.motion.fast`（120ms）淡出，让点按也能看清跳到哪一组；按住时立即出现。
+- 索引条消失（切到时长 / 最近修改、开始搜索）时一并清掉按压状态与气泡。
+
+**后果**：滑动时有明确的触感与大字反馈，代价是多了两条位置 token 与两个定时器；震动强度由系统决定，部分 Android 定制系统关闭触感时表现为无振动（符合预期，不作为故障处理）。

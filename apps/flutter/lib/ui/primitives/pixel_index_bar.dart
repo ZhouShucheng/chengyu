@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import 'pixel_panel.dart';
 
 /// 右侧字母索引条：竖排分组字母，点按或上下拖动跳到对应分组。
 ///
@@ -14,6 +18,8 @@ class PixelIndexBar extends StatefulWidget {
     required this.onSelected,
     this.onDragged,
     this.onInteractionEnd,
+    this.onPressedLabel,
+    this.haptics = true,
   });
 
   /// 有内容的分组字母，顺序与列表分组顺序一致（例如 `0-9`、`A`…`Z`、`#`）。
@@ -30,6 +36,12 @@ class PixelIndexBar extends StatefulWidget {
 
   /// 拖动 / 点按结束，页面可据此恢复被动高亮。
   final VoidCallback? onInteractionEnd;
+
+  /// 当前按住哪一格（松开为 null）；页面用它显示居中的大字母提示。
+  final ValueChanged<String?>? onPressedLabel;
+
+  /// 每跨过一格震一下；测试里可以关掉。
+  final bool haptics;
 
   @override
   State<PixelIndexBar> createState() => _PixelIndexBarState();
@@ -48,6 +60,11 @@ class _PixelIndexBarState extends State<PixelIndexBar> {
     final label = widget.labels[index];
     if (label == _pressed) return;
     setState(() => _pressed = label);
+    if (widget.haptics) {
+      // 系统级轻震：尊重系统「触摸振动」开关，Web / 桌面自动无效。
+      unawaited(HapticFeedback.selectionClick());
+    }
+    widget.onPressedLabel?.call(label);
     if (dragging) {
       (widget.onDragged ?? widget.onSelected)(label);
     } else {
@@ -58,6 +75,7 @@ class _PixelIndexBarState extends State<PixelIndexBar> {
   void _release() {
     if (_pressed == null) return;
     setState(() => _pressed = null);
+    widget.onPressedLabel?.call(null);
     widget.onInteractionEnd?.call();
   }
 
@@ -110,6 +128,37 @@ class _PixelIndexBarState extends State<PixelIndexBar> {
           ),
         );
       },
+    );
+  }
+}
+
+/// 索引条互动时居中显示的大字母方块：只是提示，不接收点击。
+class PixelIndexBubble extends StatelessWidget {
+  const PixelIndexBubble({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final size = t.metrics.indexBubbleSize;
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: PixelPanel(
+          padding: EdgeInsets.zero,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 1,
+                style: t.type.display.copyWith(color: t.colors.text),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

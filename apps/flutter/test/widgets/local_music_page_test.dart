@@ -196,11 +196,30 @@ void main() {
     );
     expect(find.byKey(const ValueKey('local-music-section-A')), findsOneWidget);
 
-    // 点索引条上的 M：列表跳到 M 分组。
+    // 按住索引条上的 M：屏幕中间出现大字母提示，松开后停一会儿再消失。
     final letter = find.descendant(of: bar, matching: find.text('M'));
     expect(letter, findsOneWidget);
-    await tester.tapAt(tester.getCenter(letter));
+    final gesture = await tester.startGesture(tester.getCenter(letter));
+    await tester.pump();
+    final bubble = find.byType(PixelIndexBubble);
+    expect(bubble, findsOneWidget);
+    expect(
+      find.descendant(of: bubble, matching: find.text('M')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getCenter(bubble).dy,
+      closeTo(tester.getRect(find.byType(LocalMusicPage)).center.dy, 2),
+    );
+
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    // 停留期内还在，之后淡出。
+    expect(bubble, findsOneWidget);
     await tester.pumpAndSettle();
+    expect(bubble, findsNothing);
+
+    // 松手即跳：列表停在 M 分组。
     expect(find.text('M 曲目12').hitTestable(), findsOneWidget);
     expect(find.text('A 曲目0').hitTestable(), findsNothing);
 
