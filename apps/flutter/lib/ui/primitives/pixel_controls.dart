@@ -673,19 +673,23 @@ class PixelSlider extends StatelessWidget {
   }
 }
 
-/// 可选中的小标签：媒体查看器里的成品切换等。
+/// 可选中的小标签：媒体查看器里的成品切换、下拉式的来源选择等。
 class PixelChoiceChip extends StatelessWidget {
   const PixelChoiceChip({
     super.key,
     required this.icon,
     required this.label,
     required this.selected,
+    this.trailing,
     this.onTap,
   });
 
   final ThemeIcon icon;
   final String label;
   final bool selected;
+
+  /// 尾部图标，例如下拉选择器的 `expandMore`；不传就只有前置图标。
+  final ThemeIcon? trailing;
   final VoidCallback? onTap;
 
   @override
@@ -709,22 +713,41 @@ class PixelChoiceChip extends StatelessWidget {
               width: t.metrics.border,
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PixelIcon(
-                icon,
-                size: t.metrics.iconSmall,
-                color: selected ? t.colors.text : t.colors.icon,
-              ),
-              SizedBox(width: t.metrics.iconGap),
-              Text(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final text = Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: t.type.body.copyWith(
                   color: selected ? t.colors.text : t.colors.label,
                 ),
-              ),
-            ],
+              );
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PixelIcon(
+                    icon,
+                    size: t.metrics.iconSmall,
+                    color: selected ? t.colors.text : t.colors.icon,
+                  ),
+                  SizedBox(width: t.metrics.iconGap),
+                  // 宽度被父级限住时才参与收窄；无限宽（靠内容撑开）时保持原样。
+                  if (constraints.hasBoundedWidth)
+                    Flexible(child: text)
+                  else
+                    text,
+                  if (trailing != null) ...[
+                    SizedBox(width: t.metrics.iconGap),
+                    PixelIcon(
+                      trailing!,
+                      size: t.metrics.iconSmall,
+                      color: selected ? t.colors.text : t.colors.icon,
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
         ),
       ),

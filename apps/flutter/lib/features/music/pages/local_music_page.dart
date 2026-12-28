@@ -76,14 +76,27 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
 
   MusicLibraryController get controller => widget.controller;
 
-  /// 当前视图使用的来源。
-  MusicLibraryMode get _source => switch (_view) {
-    _LocalView.songs => controller.mode,
-    _LocalView.artists => controller.artistSource,
-    _LocalView.albums => controller.albumSource,
+  /// 艺术家 / 专辑视图选中的来源文件夹；`null` = 全部音乐（歌曲列表不用它）。
+  String? get _viewFolder => switch (_view) {
+    _LocalView.artists => controller.artistFolder,
+    _LocalView.albums => controller.albumFolder,
+    _LocalView.songs => null,
   };
 
-  List<LocalMusicItem> get _sourceItems => controller.itemsFor(_source);
+  /// 当前视图要扫的那一路：选了文件夹就是文件夹那一路，否则全部音乐。
+  MusicLibraryMode get _source => switch (_view) {
+    _LocalView.songs => controller.mode,
+    _LocalView.artists || _LocalView.albums =>
+      _viewFolder == null ? MusicLibraryMode.all : MusicLibraryMode.folders,
+  };
+
+  List<LocalMusicItem> get _sourceItems {
+    if (_view == _LocalView.songs) return controller.items;
+    final folder = _viewFolder;
+    return folder == null
+        ? controller.itemsFor(MusicLibraryMode.all)
+        : controller.itemsInFolder(folder);
+  }
 
   @override
   void initState() {
@@ -175,16 +188,48 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
     await _ensureSource(_source);
   }
 
-  Future<void> _changeViewSource(int index) async {
-    final source = MusicLibraryMode.values[index];
+  /// 打开来源列表：全部音乐 + 每个已添加文件夹（有缓存时带首数）。
+  Future<void> _openViewSource() async {
     final artist = _view == _LocalView.artists;
-    await controller.setViewSource(source, artist: artist);
+    final current = _viewFolder;
+    final folders = controller.folders;
+    final folderItems = controller.itemsFor(MusicLibraryMode.folders);
+    final allItems = controller.itemsFor(MusicLibraryMode.all);
+    final picked = await showPixelChoiceDialog<String>(
+      context: context,
+      title: '浏览来源',
+      subtitle: folders.isEmpty ? '还没有添加扫描文件夹。' : null,
+      options: [
+        PixelChoiceOption(
+          value: '',
+          title: '全部音乐',
+          detail: allItems.isEmpty ? null : '${allItems.length} 首',
+          selected: current == null,
+        ),
+        for (final folder in folders)
+          PixelChoiceOption(
+            value: folder.uri,
+            title: folder.name,
+            // 文件夹那一路还没扫过时先不显示首数，避免显示成 0。
+            detail: folderItems.isEmpty
+                ? null
+                : '${controller.countInFolder(folder.uri)} 首',
+            selected: current == folder.uri,
+          ),
+      ],
+    );
+    if (!mounted || picked == null) return;
+    final uri = picked.isEmpty ? null : picked;
+    if (uri == current) return;
+    await controller.setViewFolder(uri, artist: artist);
     if (!mounted) return;
     setState(() {
       _rowExtent = null;
       _measured = false;
     });
-    await _ensureSource(source);
+    await _ensureSource(
+      uri == null ? MusicLibraryMode.all : MusicLibraryMode.folders,
+    );
   }
 
   Future<void> _openSort() async {
@@ -397,32 +442,26 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                       ],
                     ),
                     if (_view != _LocalView.songs) ...[
-                      SizedBox(height: t.metrics.sm),
+                      SizedBox(height: t.metrics.xs),
                       Row(
                         children: [
-                          Expanded(
-                            child: Text(
-                              _view == _LocalView.artists
-                                  ? '按当前来源的艺术家浏览'
-                                  : '按当前来源的专辑浏览',
-                              style: t.type.caption.copyWith(
-                                color: t.music.muted,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                          Text(
+                            '来源',
+                            style: t.type.caption.copyWith(
+                              color: t.music.muted,
                             ),
                           ),
-                          SizedBox(
-                            width: t.metrics.selectAllButton * 2 + t.metrics.sm,
-                            child: PixelSegmented(
+                          SizedBox(width: t.metrics.sm),
+                          Flexible(
+                            child: PixelChoiceChip(
                               key: const ValueKey('local-music-view-source'),
-                              options: [
-                                (icon: t.icons.music, label: '全部'),
-                                (icon: t.icons.folder, label: '文件夹'),
-                              ],
-                              selected: _source.index,
-                              onChanged: (index) =>
-                                  unawaited(_changeViewSource(index)),
+                              icon: _viewFolder == null
+                                  ? t.icons.music
+                                  : t.icons.folder,
+                              label: _sourceLabel,
+                              selected: true,
+                              trailing: t.icons.expandMore,
+                              onTap: () => unawaited(_openViewSource()),
                             ),
                           ),
                         ],
@@ -475,6 +514,16 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
     _LocalView.artists => 2,
     _LocalView.albums => 3,
   };
+
+  /// 来源标签：文件夹名过长由 chip 自己省略。
+  String get _sourceLabel {
+    final folder = _viewFolder;
+    if (folder == null) return '全部音乐';
+    for (final entry in controller.folders) {
+      if (entry.uri == folder) return entry.name;
+    }
+    return '全部音乐';
+  }
 
   String get _searchHint => switch (_view) {
     _LocalView.songs => '搜索本地音乐',
@@ -692,6 +741,8 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
             ? controller.error!
             : query.isNotEmpty
             ? '没有找到相关艺术家。'
+            : _viewFolder != null
+            ? '这个文件夹里没有找到艺术家信息。'
             : '没有找到艺术家信息。',
       );
     }
@@ -723,6 +774,8 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
             ? controller.error!
             : query.isNotEmpty
             ? '没有找到相关专辑。'
+            : _viewFolder != null
+            ? '这个文件夹里没有找到专辑信息。'
             : '没有找到专辑信息。',
       );
     }

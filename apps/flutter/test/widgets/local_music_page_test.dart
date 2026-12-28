@@ -345,13 +345,13 @@ void main() {
     expect(session.queue.length, 2);
   });
 
-  testWidgets('艺术家 / 专辑各自记来源：视图内切换来源不影响歌曲列表', (tester) async {
+  testWidgets('艺术家视图的来源用列表选择：可选已添加文件夹，且不影响歌曲列表', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _session(engine);
     final library = FakeMusicLibrary(
       permission: MusicLibraryPermission.granted,
       allItems: [_item('1', '晴天', artist: '周杰伦')],
-      folderItems: [_item('2', '夜曲', artist: '周杰伦', folder: 'Music/周杰伦')],
+      folderItems: [_item('2', '夜曲', artist: '陈奕迅', folder: 'Music/陈奕迅')],
     );
     final store = MemoryMusicLibraryStore(
       const MusicLibraryData(
@@ -365,21 +365,71 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('local-music-view-artists')));
     await _frames(tester);
     expect(find.text('共 1 位艺术家'), findsOneWidget);
+    expect(find.text('周杰伦'), findsOneWidget);
 
-    // 视图内切到文件夹来源：只剩文件夹里的那一首。
+    // 默认来源是全部音乐，按钮上直接写着当前来源。
     final source = find.byKey(const ValueKey('local-music-view-source'));
     expect(source, findsOneWidget);
-    await tester.tap(find.descendant(of: source, matching: find.text('文件夹')));
+    expect(
+      find.descendant(of: source, matching: find.text('全部音乐')),
+      findsOneWidget,
+    );
+
+    // 点开是列表：全部音乐 + 已添加的文件夹。
+    await tester.tap(source);
     await _frames(tester);
-    expect(controller.artistSource, MusicLibraryMode.folders);
+    expect(find.text('浏览来源'), findsOneWidget);
+    expect(find.text('Music'), findsOneWidget);
+    await tester.tap(find.text('Music'));
+    await _frames(tester);
+
+    expect(controller.artistFolder, 'tree://music');
+    expect(controller.sourceFor(artist: true), MusicLibraryMode.folders);
     expect(controller.mode, MusicLibraryMode.all);
-    expect(find.text('共 1 位艺术家'), findsOneWidget);
+    // 只剩文件夹里的那位艺术家，按钮也跟着换成文件夹名。
+    expect(find.text('陈奕迅'), findsOneWidget);
+    expect(find.text('周杰伦'), findsNothing);
+    expect(
+      find.descendant(of: source, matching: find.text('Music')),
+      findsOneWidget,
+    );
 
     // 回到歌曲列表仍是全部音乐，不受艺术家视图的来源影响。
     await tester.tap(find.byKey(const ValueKey('local-music-view-all')));
     await _frames(tester);
     expect(find.text('晴天'), findsOneWidget);
     expect(find.text('共 1 首音频'), findsOneWidget);
+  });
+
+  testWidgets('专辑视图来源同样可选文件夹，空文件夹给出对应空态', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+      allItems: [_item('1', '晴天', artist: '周杰伦', album: '叶惠美')],
+      folderItems: const [],
+    );
+    final store = MemoryMusicLibraryStore(
+      const MusicLibraryData(
+        folders: [MusicFolder(uri: 'tree://music', name: 'Music')],
+      ),
+    );
+    final controller = MusicLibraryController(library: library, store: store);
+    addTearDown(controller.dispose);
+
+    await _pump(tester, controller, session);
+    await tester.tap(find.byKey(const ValueKey('local-music-view-albums')));
+    await _frames(tester);
+    expect(find.text('共 1 张专辑'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('local-music-view-source')));
+    await _frames(tester);
+    await tester.tap(find.text('Music'));
+    await _frames(tester);
+
+    expect(controller.albumFolder, 'tree://music');
+    expect(controller.artistFolder, isNull);
+    expect(find.text('这个文件夹里没有找到专辑信息。'), findsOneWidget);
   });
 
   testWidgets('权限被拒绝时显示去授权与打开设置，授权后加载列表', (tester) async {

@@ -51,8 +51,8 @@ void main() {
     final loaded = await JsonMusicLibraryStore(files: files).load();
     expect(loaded, isNotNull);
     expect(loaded!.mode, MusicLibraryMode.folders);
-    expect(loaded.artistSource, MusicLibraryMode.all);
-    expect(loaded.albumSource, MusicLibraryMode.all);
+    expect(loaded.artistFolder, isNull);
+    expect(loaded.albumFolder, isNull);
     expect(loaded.folders.single.name, 'Music');
     expect(loaded.askedAudioPermission, isTrue);
     expect(loaded.allItems.single.title, '晴天');
@@ -231,24 +231,31 @@ void main() {
     expect(local.cover, 'embedded:${item.uri}');
   });
 
-  test('艺术家 / 专辑各自记来源：互不影响，切换后持久化并可重新读取', () async {
-    final store = MemoryMusicLibraryStore();
+  test('艺术家 / 专辑各自记来源文件夹：互不影响，切换后持久化并可重新读取', () async {
+    final store = MemoryMusicLibraryStore(
+      const MusicLibraryData(
+        folders: [MusicFolder(uri: 'tree://music', name: 'Music')],
+      ),
+    );
     final library = FakeMusicLibrary(
       permission: MusicLibraryPermission.granted,
     );
     final controller = MusicLibraryController(library: library, store: store);
     addTearDown(controller.dispose);
     await controller.load();
+    expect(controller.sourceFor(artist: true), MusicLibraryMode.all);
 
-    await controller.setViewSource(MusicLibraryMode.folders, artist: true);
-    expect(controller.artistSource, MusicLibraryMode.folders);
-    expect(controller.albumSource, MusicLibraryMode.all);
+    await controller.setViewFolder('tree://music', artist: true);
+    expect(controller.artistFolder, 'tree://music');
+    expect(controller.albumFolder, isNull);
+    expect(controller.sourceFor(artist: true), MusicLibraryMode.folders);
+    expect(controller.sourceFor(artist: false), MusicLibraryMode.all);
     // 歌曲列表的来源不受影响。
     expect(controller.mode, MusicLibraryMode.all);
-    expect(store.data!.artistSource, MusicLibraryMode.folders);
+    expect(store.data!.artistFolder, 'tree://music');
 
-    await controller.setViewSource(MusicLibraryMode.folders, artist: false);
-    expect(store.data!.albumSource, MusicLibraryMode.folders);
+    await controller.setViewFolder('tree://music', artist: false);
+    expect(store.data!.albumFolder, 'tree://music');
 
     final reloaded = MusicLibraryController(
       library: FakeMusicLibrary(permission: MusicLibraryPermission.granted),
@@ -256,9 +263,89 @@ void main() {
     );
     addTearDown(reloaded.dispose);
     await reloaded.load();
-    expect(reloaded.artistSource, MusicLibraryMode.folders);
-    expect(reloaded.albumSource, MusicLibraryMode.folders);
+    expect(reloaded.artistFolder, 'tree://music');
+    expect(reloaded.albumFolder, 'tree://music');
     expect(reloaded.mode, MusicLibraryMode.all);
+  });
+
+  test('文件夹被移除后艺术家 / 专辑来源回落全部音乐', () async {
+    final store = MemoryMusicLibraryStore(
+      const MusicLibraryData(
+        artistFolder: 'tree://music',
+        albumFolder: 'tree://music',
+        folders: [MusicFolder(uri: 'tree://music', name: 'Music')],
+      ),
+    );
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+    );
+    final controller = MusicLibraryController(library: library, store: store);
+    addTearDown(controller.dispose);
+    await controller.load();
+    expect(controller.artistFolder, 'tree://music');
+
+    await controller.removeFolder('tree://music');
+    expect(controller.artistFolder, isNull);
+    expect(controller.albumFolder, isNull);
+    expect(store.data!.artistFolder, isNull);
+    expect(store.data!.albumFolder, isNull);
+
+    // 载入时文件夹已不在授权列表里，也回落全部音乐。
+    final stale = MusicLibraryController(
+      library: FakeMusicLibrary(permission: MusicLibraryPermission.granted),
+      store: MemoryMusicLibraryStore(
+        const MusicLibraryData(artistFolder: 'tree://gone'),
+      ),
+    );
+    addTearDown(stale.dispose);
+    await stale.load();
+    expect(stale.artistFolder, isNull);
+  });
+
+  test('itemsInFolder 只保留该文件夹（含子目录）的条目', () async {
+    final store = MemoryMusicLibraryStore(
+      const MusicLibraryData(
+        folders: [
+          MusicFolder(uri: 'tree://music', name: 'Music'),
+          MusicFolder(uri: 'tree://music2', name: 'Music2'),
+        ],
+        folderItems: [
+          LocalMusicItem(
+            id: '1',
+            uri: 'content://media/external/audio/media/1',
+            title: '根目录',
+            folder: 'Music',
+          ),
+          LocalMusicItem(
+            id: '2',
+            uri: 'content://media/external/audio/media/2',
+            title: '子目录',
+            folder: 'Music/周杰伦',
+          ),
+          LocalMusicItem(
+            id: '3',
+            uri: 'content://media/external/audio/media/3',
+            title: '同前缀',
+            folder: 'Music2/别的',
+          ),
+        ],
+      ),
+    );
+    final controller = MusicLibraryController(
+      library: FakeMusicLibrary(permission: MusicLibraryPermission.granted),
+      store: store,
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+
+    expect(controller.itemsInFolder('tree://music').map((item) => item.title), [
+      '根目录',
+      '子目录',
+    ]);
+    expect(controller.countInFolder('tree://music'), 2);
+    expect(controller.countInFolder('tree://music2'), 1);
+    // 未知 uri 退回整路缓存，而不是空列表。
+    expect(controller.itemsInFolder('tree://gone').length, 3);
   });
 
   test('refreshSource 只更新那一路缓存，不改动歌曲列表来源', () async {

@@ -10,8 +10,8 @@ enum MusicLibraryMode { all, folders }
 class MusicLibraryData {
   const MusicLibraryData({
     this.mode = MusicLibraryMode.all,
-    this.artistSource = MusicLibraryMode.all,
-    this.albumSource = MusicLibraryMode.all,
+    this.artistFolder,
+    this.albumFolder,
     this.folders = const [],
     this.askedAudioPermission = false,
     this.allItems = const [],
@@ -21,11 +21,13 @@ class MusicLibraryData {
   /// 歌曲列表用的来源。
   final MusicLibraryMode mode;
 
-  /// 艺术家视图用的来源（各视图独立记忆，互不影响）。
-  final MusicLibraryMode artistSource;
+  /// 艺术家视图选中的来源文件夹 uri；`null` 表示「全部音乐」。
+  ///
+  /// 艺术家 / 专辑各记自己的来源，互不影响（也不影响歌曲列表的 [mode]）。
+  final String? artistFolder;
 
-  /// 专辑视图用的来源。
-  final MusicLibraryMode albumSource;
+  /// 专辑视图选中的来源文件夹 uri；`null` 表示「全部音乐」。
+  final String? albumFolder;
   final List<MusicFolder> folders;
   final bool askedAudioPermission;
   final List<LocalMusicItem> allItems;
@@ -34,8 +36,8 @@ class MusicLibraryData {
   Map<String, dynamic> toJson() => {
     'version': 1,
     'mode': mode.name,
-    'artistSource': artistSource.name,
-    'albumSource': albumSource.name,
+    'artistFolder': artistFolder,
+    'albumFolder': albumFolder,
     'folders': [for (final folder in folders) folder.toJson()],
     'askedAudioPermission': askedAudioPermission,
     'allItems': [for (final item in allItems) item.toJson()],
@@ -61,12 +63,11 @@ class MusicLibraryData {
     final mode = raw['mode'] == MusicLibraryMode.folders.name
         ? MusicLibraryMode.folders
         : MusicLibraryMode.all;
-    MusicLibraryMode parseMode(Object? value, MusicLibraryMode fallback) =>
-        value == MusicLibraryMode.folders.name
-        ? MusicLibraryMode.folders
-        : value == MusicLibraryMode.all.name
-        ? MusicLibraryMode.all
-        : fallback;
+    String? parseFolder(Object? value) {
+      final text = '${value ?? ''}'.trim();
+      return text.isEmpty ? null : text;
+    }
+
     final folders = <MusicFolder>[];
     final rawFolders = raw['folders'];
     if (rawFolders is List) {
@@ -81,8 +82,8 @@ class MusicLibraryData {
     }
     return MusicLibraryData(
       mode: mode,
-      artistSource: parseMode(raw['artistSource'], mode),
-      albumSource: parseMode(raw['albumSource'], mode),
+      artistFolder: parseFolder(raw['artistFolder']),
+      albumFolder: parseFolder(raw['albumFolder']),
       folders: List.unmodifiable(folders),
       askedAudioPermission: raw['askedAudioPermission'] == true,
       allItems: List.unmodifiable(_parseItems(raw['allItems'])),

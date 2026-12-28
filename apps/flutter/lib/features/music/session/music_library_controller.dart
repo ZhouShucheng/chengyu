@@ -19,8 +19,8 @@ class MusicLibraryController extends ChangeNotifier {
   final MusicLibraryStore _store;
 
   MusicLibraryMode _mode = MusicLibraryMode.all;
-  MusicLibraryMode _artistSource = MusicLibraryMode.all;
-  MusicLibraryMode _albumSource = MusicLibraryMode.all;
+  String? _artistFolder;
+  String? _albumFolder;
   List<MusicFolder> _folders = const [];
   List<LocalMusicItem> _items = const [];
   List<LocalMusicItem> _allCache = const [];
@@ -40,14 +40,60 @@ class MusicLibraryController extends ChangeNotifier {
 
   MusicLibraryMode get mode => _mode;
 
-  MusicLibraryMode get artistSource => _artistSource;
+  /// 艺术家视图选中的来源文件夹 uri；`null` = 全部音乐。
+  String? get artistFolder => _artistFolder;
 
-  MusicLibraryMode get albumSource => _albumSource;
+  /// 专辑视图选中的来源文件夹 uri；`null` = 全部音乐。
+  String? get albumFolder => _albumFolder;
 
   /// 某个来源已缓存的条目（没有来源偏好时用它取数据，不改动当前歌曲列表）。
   List<LocalMusicItem> itemsFor(MusicLibraryMode source) => List.unmodifiable(
     source == MusicLibraryMode.all ? _allCache : _folderCache,
   );
+
+  /// 某个视图要读哪一路缓存：选了文件夹就是文件夹那一路，否则全部音乐。
+  MusicLibraryMode sourceFor({required bool artist}) =>
+      _viewFolder(artist: artist) == null
+      ? MusicLibraryMode.all
+      : MusicLibraryMode.folders;
+
+  String? _viewFolder({required bool artist}) =>
+      artist ? _artistFolder : _albumFolder;
+
+  /// 某个已添加文件夹（含子目录）里的条目；文件夹已不存在时退回整路缓存。
+  ///
+  /// 只在文件夹那一路的扫描缓存里筛，不会混入系统媒体库的条目。
+  List<LocalMusicItem> itemsInFolder(String uri) {
+    final name = _folderName(uri);
+    if (name == null) return itemsFor(MusicLibraryMode.folders);
+    return List.unmodifiable([
+      for (final item in _folderCache)
+        if (_isUnderFolder(item.folder, name)) item,
+    ]);
+  }
+
+  /// 文件夹（含子目录）里的条目数，用于来源列表里的首数。
+  int countInFolder(String uri) => itemsInFolder(uri).length;
+
+  String? _folderName(String uri) {
+    for (final folder in _folders) {
+      if (folder.uri == uri) return folder.name;
+    }
+    return null;
+  }
+
+  /// 扫描结果里的 `folder` 是「根名」或「根名/子目录」，按段匹配避免同名前缀误伤。
+  static bool _isUnderFolder(String folder, String root) {
+    final value = folder.trim();
+    if (value.isEmpty) return false;
+    return value == root || value.startsWith('$root/');
+  }
+
+  /// 加载 / 移除文件夹后校正：文件夹已经不在了就回落「全部音乐」。
+  String? _validFolder(String? uri) {
+    if (uri == null) return null;
+    return _folderName(uri) == null ? null : uri;
+  }
 
   List<MusicFolder> get folders => List.unmodifiable(_folders);
 
@@ -71,9 +117,9 @@ class MusicLibraryController extends ChangeNotifier {
       final data = await _store.load();
       if (data != null) {
         _mode = data.mode;
-        _artistSource = data.artistSource;
-        _albumSource = data.albumSource;
         _folders = List.unmodifiable(data.folders);
+        _artistFolder = _validFolder(data.artistFolder);
+        _albumFolder = _validFolder(data.albumFolder);
         _askedAudioPermission = data.askedAudioPermission;
         _allCache = List.unmodifiable(data.allItems);
         _folderCache = List.unmodifiable(data.folderItems);
@@ -185,16 +231,15 @@ class MusicLibraryController extends ChangeNotifier {
     }
   }
 
-  /// 切换艺术家 / 专辑视图各自的来源并持久化。
-  Future<void> setViewSource(
-    MusicLibraryMode source, {
-    required bool artist,
-  }) async {
-    if (artist ? _artistSource == source : _albumSource == source) return;
+  /// 切换艺术家 / 专辑视图的来源文件夹（`null` = 全部音乐）并持久化。
+  Future<void> setViewFolder(String? uri, {required bool artist}) async {
+    final current = _viewFolder(artist: artist);
+    final next = _validFolder(uri);
+    if (current == next) return;
     if (artist) {
-      _artistSource = source;
+      _artistFolder = next;
     } else {
-      _albumSource = source;
+      _albumFolder = next;
     }
     await _persist();
     _notify();
@@ -289,6 +334,8 @@ class MusicLibraryController extends ChangeNotifier {
     _folders = List.unmodifiable(_folders.where((folder) => folder.uri != uri));
     if (_folders.length == before) return;
     await _library.releaseFolder(uri);
+    if (_artistFolder == uri) _artistFolder = null;
+    if (_albumFolder == uri) _albumFolder = null;
     _folderCache = const [];
     if (_mode == MusicLibraryMode.folders) _items = const [];
     await _persist();
@@ -310,8 +357,8 @@ class MusicLibraryController extends ChangeNotifier {
       await _store.save(
         MusicLibraryData(
           mode: _mode,
-          artistSource: _artistSource,
-          albumSource: _albumSource,
+          artistFolder: _artistFolder,
+          albumFolder: _albumFolder,
           folders: _folders,
           askedAudioPermission: _askedAudioPermission,
           allItems: _allCache,
