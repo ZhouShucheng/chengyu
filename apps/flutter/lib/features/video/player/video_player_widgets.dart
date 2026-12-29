@@ -99,13 +99,14 @@ class _VideoGlyphPainter extends CustomPainter {
           ),
           paint,
         );
+        // 手机竖直居中，右侧圆角框下沉到下半部、底边接近手机底部。
         final right = Path()
           ..moveTo(16.6, 8.4)
           ..lineTo(19.4, 8.4)
           ..quadraticBezierTo(21, 8.4, 21, 10)
-          ..lineTo(21, 14)
-          ..quadraticBezierTo(21, 15.6, 19.4, 15.6)
-          ..lineTo(16.6, 15.6);
+          ..lineTo(21, 18.2)
+          ..quadraticBezierTo(21, 19.8, 19.4, 19.8)
+          ..lineTo(16.6, 19.8);
         canvas.drawPath(right, paint);
       case VideoGlyphKind.clearToLean:
         _drawClearCorners(canvas, paint);
@@ -1489,15 +1490,6 @@ class VideoLandscapeOverlay extends StatelessWidget {
                           icon: t.icons.shareFilled,
                           label: '分享',
                           onTap: onShare,
-                        ),
-                        const Spacer(),
-                        VideoChromeButton(
-                          key: const ValueKey('video-landscape-speed'),
-                          icon: t.icons.speed,
-                          label: '倍速',
-                          labelText: videoSpeedLabel(session.prefs.speed),
-                          showLabel: true,
-                          onTap: onMore,
                         ),
                       ],
                     ),

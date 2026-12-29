@@ -883,9 +883,9 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     final clean = _level == VideoClearLevel.clean;
     final showTop = !clean || _cleanControls;
     final showBottom = !clean || _cleanControls;
-    final title = series.episodeCount > 1
+    final episodeTitle = series.episodeCount > 1
         ? '第 ${session.episodeIndex + 1} 集'
-        : series.title;
+        : '';
     return [
       if (!clean || _cleanControls)
         VideoPortraitScrims(
@@ -921,22 +921,14 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                         ),
                         SizedBox(width: t.metrics.xs),
                         Expanded(
-                          child: Text(
-                            title,
-                            style: p.type.heading,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        VideoChromeButton(
-                          key: const ValueKey('video-series-speed'),
-                          icon: t.icons.speed,
-                          label: '倍速',
-                          labelText: widget.prefs.speed == 1
-                              ? '倍速'
-                              : videoSpeedLabel(widget.prefs.speed),
-                          showLabel: true,
-                          onTap: () => unawaited(_openMore()),
+                          child: episodeTitle.isEmpty
+                              ? const SizedBox.shrink()
+                              : Text(
+                                  episodeTitle,
+                                  style: p.type.heading,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                         ),
                         VideoChromeButton(
                           key: const ValueKey('video-series-more'),
@@ -998,19 +990,29 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              series.title,
-                              style: p.type.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            if (series.subtitle.isNotEmpty) ...[
-                              SizedBox(height: t.metrics.xs),
-                              VideoPlayerTag(
-                                series.subtitle,
-                                style: p.type.meta,
+                            Padding(
+                              padding: EdgeInsets.only(
+                                right: p.actionTouchSize + t.metrics.sm,
                               ),
-                            ],
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    series.title,
+                                    style: p.type.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  if (series.subtitle.isNotEmpty) ...[
+                                    SizedBox(height: t.metrics.xs),
+                                    VideoPlayerTag(
+                                      series.subtitle,
+                                      style: p.type.meta,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
                             SizedBox(height: t.metrics.sm),
                           ],
                         ),

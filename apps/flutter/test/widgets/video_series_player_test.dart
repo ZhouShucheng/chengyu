@@ -150,9 +150,22 @@ void main() {
     final harness = await _pump(tester, series: fakeMultiEpisodeSeries('三集短剧'));
 
     expect(harness.system.calls, containsAllInOrder(['portrait', 'immersive']));
-    expect(find.text('第 1 集'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-series-top')),
+        matching: find.text('第 1 集'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-series-top')),
+        matching: find.text('三集短剧'),
+      ),
+      findsNothing,
+    );
     expect(find.byKey(const ValueKey('video-series-back')), findsOneWidget);
-    expect(find.byKey(const ValueKey('video-series-speed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-speed')), findsNothing);
     expect(find.byKey(const ValueKey('video-series-more')), findsOneWidget);
     expect(find.byKey(const ValueKey('video-series-favorite')), findsOneWidget);
     expect(find.byKey(const ValueKey('video-series-share')), findsOneWidget);
@@ -184,6 +197,20 @@ void main() {
       aspect: 16 / 9,
     );
     expect(find.textContaining('选集'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-series-top')),
+        matching: find.text('单集'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-series-top')),
+        matching: find.byType(Text),
+      ),
+      findsNothing,
+    );
     expect(
       find.byKey(const ValueKey('video-series-fullscreen')),
       findsOneWidget,
@@ -540,6 +567,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('video-series-fullscreen')));
     await tester.pump();
     expect(find.byKey(const ValueKey('video-landscape-exit')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-landscape-more')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-landscape-speed')), findsNothing);
+    expect(find.text('倍速'), findsNothing);
 
     // 播放中 3 秒自动隐藏。
     await tester.pump(const Duration(seconds: 3));
@@ -684,6 +714,23 @@ void main() {
 
     await _pressSystemBack(tester);
     expect(find.byKey(const ValueKey('open-series')), findsOneWidget);
+  });
+
+  testWidgets('竖屏长剧名单行省略且不遮挡右侧操作栏', (tester) async {
+    const longTitle = '空间系异能从F级开始一路逆袭成为最强异能者拯救世界的超长标题';
+    await _pump(tester, series: fakeMultiEpisodeSeries(longTitle, episodes: 3));
+    final title = tester.widget<Text>(find.text(longTitle));
+    expect(title.maxLines, 1);
+    expect(title.overflow, TextOverflow.ellipsis);
+    final titleRect = tester.getRect(find.text(longTitle));
+    final favorite = tester.getRect(
+      find.byKey(const ValueKey('video-series-favorite')),
+    );
+    final share = tester.getRect(
+      find.byKey(const ValueKey('video-series-share')),
+    );
+    expect(titleRect.right, lessThanOrEqualTo(favorite.left));
+    expect(titleRect.right, lessThanOrEqualTo(share.left));
   });
 
   testWidgets('清屏按钮两级使用不同递进图标', (tester) async {

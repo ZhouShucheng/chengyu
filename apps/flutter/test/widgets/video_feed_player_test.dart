@@ -157,6 +157,31 @@ void main() {
     expect(seek.thumb, tokens.player.thumb);
   });
 
+  testWidgets('推荐流长剧名单行省略且不遮挡右侧操作栏，横屏不显示倍速按钮', (tester) async {
+    const longTitle = '空间系异能从F级开始一路逆袭成为最强异能者拯救世界的超长标题';
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries(longTitle, index: 0)],
+    );
+    final title = tester.widget<Text>(find.text(longTitle));
+    expect(title.maxLines, 1);
+    expect(title.overflow, TextOverflow.ellipsis);
+    final titleRect = tester.getRect(find.text(longTitle));
+    final favorite = tester.getRect(
+      find.byKey(const ValueKey('video-feed-favorite')),
+    );
+    expect(titleRect.right, lessThanOrEqualTo(favorite.left));
+
+    final controller = harness.session.controller! as FakeVideoController;
+    controller.setAspect(16 / 9);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('video-feed-fullscreen')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-landscape-more')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-landscape-speed')), findsNothing);
+    expect(find.text('倍速'), findsNothing);
+  });
+
   testWidgets('顶部两行来源按钮，首屏显示剧名、进度，点收藏会写入收藏', (tester) async {
     final harness = await _pump(
       tester,

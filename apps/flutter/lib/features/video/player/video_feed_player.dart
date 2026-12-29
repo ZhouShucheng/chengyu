@@ -765,7 +765,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
               Padding(
                 padding: EdgeInsets.only(
                   left: t.metrics.md,
-                  right: t.metrics.tabBarHeight * 1.6,
+                  right: p.actionTouchSize + t.metrics.md + t.metrics.sm,
                 ),
                 child: IgnorePointer(
                   ignoring: _scrubbing,
@@ -801,7 +801,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
                                     child: Text(
                                       series.title,
                                       style: p.type.title,
-                                      maxLines: 2,
+                                      maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
