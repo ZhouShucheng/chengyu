@@ -1,0 +1,290 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/playback/playback.dart';
+import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
+import 'package:chengyu_app/capabilities/video_library/video_library.dart';
+import 'package:chengyu_app/features/video/session/video_models.dart';
+import 'package:chengyu_app/ui/ui.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// 可注入的播放能力：记录打开的位置，控制器状态可手动推进。
+class FakeVideoEngine implements PlaybackEngine {
+  FakeVideoEngine({this.duration = const Duration(minutes: 2)});
+
+  final Duration duration;
+  final List<String> opened = <String>[];
+  final List<FakeVideoController> controllers = <FakeVideoController>[];
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<MediaPlaybackController> openVideo(DownloadLocation location) async {
+    opened.add(location.value);
+    final controller = FakeVideoController(duration: duration);
+    controllers.add(controller);
+    return controller;
+  }
+
+  @override
+  Future<MediaPlaybackController> openAudio(DownloadLocation location) =>
+      Future.error(UnsupportedError('audio'));
+
+  @override
+  Future<Uint8List?> loadImage(DownloadLocation location) async => null;
+}
+
+class FakeVideoController extends MediaPlaybackController {
+  FakeVideoController({required this.duration});
+
+  @override
+  final Duration duration;
+  Duration _position = Duration.zero;
+  bool _playing = false;
+  bool _completed = false;
+  double _speed = 1;
+  double? _aspect;
+  bool closed = false;
+
+  List<Duration> seeks = <Duration>[];
+
+  @override
+  bool get playing => _playing;
+
+  @override
+  Duration get position => _position;
+
+  @override
+  bool get completed => _completed;
+
+  @override
+  double get speed => _speed;
+
+  @override
+  double? get aspectRatio => _aspect ?? 9 / 16;
+
+  @override
+  bool get buffering => false;
+
+  @override
+  Widget buildVideoView(BuildContext context) {
+    final t = context.tokens;
+    return ColoredBox(color: t.colors.sunk);
+  }
+
+  /// 模拟播放进度；播放到结尾时标记 completed。
+  void advance(Duration delta) {
+    _position = _position + delta;
+    if (_position >= duration) {
+      _position = duration;
+      _completed = true;
+      _playing = false;
+    }
+    notifyListeners();
+  }
+
+  void setAspect(double value) {
+    _aspect = value;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> play() async {
+    _playing = true;
+    _completed = false;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> pause() async {
+    _playing = false;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    seeks.add(position);
+    _position = position > duration ? duration : position;
+    _completed = false;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    _speed = speed;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {}
+
+  @override
+  Future<void> close() async {
+    closed = true;
+    _playing = false;
+  }
+}
+
+/// 可注入的本地视频库。
+class FakeVideoLibrary implements VideoLibrary {
+  FakeVideoLibrary({this.supported = true, this.items = const []});
+
+  @override
+  final bool supported;
+
+  List<LocalVideoItem> items;
+  int listCalls = 0;
+  bool granted = true;
+
+  @override
+  Future<VideoLibraryPermission> permissionStatus() async =>
+      granted ? VideoLibraryPermission.granted : VideoLibraryPermission.denied;
+
+  @override
+  Future<VideoLibraryPermission> requestPermission() async =>
+      permissionStatus();
+
+  @override
+  Future<void> openSettings() async {}
+
+  @override
+  Future<List<LocalVideoItem>> listVideos() async {
+    listCalls += 1;
+    return items;
+  }
+
+  @override
+  Future<Uint8List?> loadThumbnail(
+    String uri, {
+    int width = 320,
+    int height = 320,
+  }) async => null;
+}
+
+/// 生成一条本地单集剧。
+VideoSeries fakeSeries(
+  String title, {
+  int index = 0,
+  String folder = 'Download/chengyu',
+  Duration duration = const Duration(minutes: 2),
+  bool contentUri = false,
+}) {
+  final location = contentUri
+      ? DownloadLocation.contentUri(
+          'content://media/external/video/media/$index',
+        )
+      : DownloadLocation.file('/videos/$index.mp4');
+  return VideoSeries(
+    id: 'local:${location.kind.name}:${location.value}',
+    title: title,
+    sourceLabel: '本地视频',
+    folder: folder,
+    duration: duration,
+    width: 1080,
+    height: 1920,
+    episodes: [
+      VideoEpisodeInfo(
+        index: 0,
+        title: title,
+        location: location,
+        duration: duration,
+      ),
+    ],
+  );
+}
+
+/// 生成一条多集剧（选集面板 / 后续在线来源用）。
+VideoSeries fakeMultiEpisodeSeries(String title, {int episodes = 3}) {
+  return VideoSeries(
+    id: 'local:file:/videos/$title.mp4',
+    title: title,
+    sourceLabel: '红果短剧',
+    duration: const Duration(minutes: 2),
+    episodes: [
+      for (var index = 0; index < episodes; index += 1)
+        VideoEpisodeInfo(
+          index: index,
+          title: '第 ${index + 1} 集',
+          location: DownloadLocation.file('/videos/$title.$index.mp4'),
+          duration: const Duration(minutes: 2),
+        ),
+    ],
+  );
+}
+
+/// 只按 excludeIds / limit 分页的假来源，用来测控制器的窗口补量。
+class FakeVideoFeedSource implements VideoFeedSource {
+  FakeVideoFeedSource({
+    required this.total,
+    this.sourceInfo = const VideoFeedSourceInfo(
+      id: 'fake',
+      name: '假来源',
+      description: '测试用',
+    ),
+  });
+
+  final int total;
+  final VideoFeedSourceInfo sourceInfo;
+  final List<VideoFeedQuery> queries = <VideoFeedQuery>[];
+
+  @override
+  VideoFeedSourceInfo get info => sourceInfo;
+
+  @override
+  Future<VideoFeedPage> fetchRecommendations(VideoFeedQuery query) async {
+    queries.add(query);
+    final excluded = query.excludeIds.toSet();
+    final items = <VideoFeedItem>[];
+    for (var index = 0; index < total; index += 1) {
+      final id = 'fake:$index';
+      if (excluded.contains(id)) continue;
+      items.add(
+        VideoFeedItem(
+          id: id,
+          title: '第 $index 部',
+          source: '假来源',
+          location: DownloadLocation.file('/videos/$index.mp4'),
+          episodes: const [],
+        ),
+      );
+      if (items.length >= query.limit) break;
+    }
+    return VideoFeedPage(
+      items: items,
+      nextCursor: null,
+      hasMore: items.length < total,
+    );
+  }
+
+  @override
+  Future<VideoFeedItem> fetchSeries(String id) async =>
+      throw const VideoFeedException('NOT_FOUND', '没有这部剧');
+
+  @override
+  Future<VideoFeedPlayback> resolvePlayback(
+    String seriesId,
+    int episodeIndex,
+  ) async {
+    final index = int.tryParse(seriesId.split(':').last) ?? 0;
+    return VideoFeedPlayback(
+      location: DownloadLocation.file('/videos/$index.mp4'),
+    );
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
+/// 让测试里的进度条 / 时长文案有稳定数值。
+Duration clampVideoDuration(Duration value, Duration total) =>
+    value > total ? total : (value.isNegative ? Duration.zero : value);
+
+int ratioPercent(Duration position, Duration total) {
+  if (total <= Duration.zero) return 0;
+  return math.min(
+    100,
+    (position.inMilliseconds * 100 / total.inMilliseconds).round(),
+  );
+}

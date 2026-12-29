@@ -209,6 +209,29 @@ Web 没有真实应用目录：`WebAppFiles` 把 `/app/...` 映射到 OPFS（不
   `drawerFooter` 插槽；遮罩 / 关闭按钮 / 返回键关闭，不预放菜单项
 - 系统返回由 `AppShell` 的 `PopScope` 统一分发：抽屉打开先关抽屉；书签页按搜索 → 批量管理 → 上一级文件夹回退；其余情况（已在根页面）在 Android 第一次弹出「再返回一次回到桌面」轻提示，2 秒内第二次经 `SystemNavigation.moveToBackground` 把任务切到后台。浮层、对话框与设置子页由各自路由先消费返回；非 Android 平台不拦截系统返回
 
+### 4.3 视频 tab
+
+```text
+capabilities/video_feed/   来源契约 + 注册表（本轮只有 sources/local/，hongguo 为灰态占位）
+features/video/session/    VideoCatalog（媒体库 + 下载成品 → 剧） / VideoFeedSession（队列 + 控制器） /
+                           VideoFeedController（首批 9、剩 3 补 6、去重） / VideoPrefsController / 收藏最近存储
+features/video/player/     VideoFeedPlayer（PageView 竖滑） + 更多 / 选集面板 + 独立路由封装
+features/video/pages/      视频首页 / 搜索 / 收藏与最近 / 解析空态
+```
+
+- **剧集模型**：本地视频没有剧集概念，每个文件就是一部「单集剧」；`VideoSeries` 带 `episodes`，
+  为将来接入在线来源（多集）留好位置，`VideoFeedSession` 已经支持切集。
+- **单一控制器**：会话同时只保留当前一项的 `MediaPlaybackController`，切页先 `close()` 再打开新的；
+  进度用时间节流落盘（不用周期定时器），暂停 / 切页 / 播完 / 释放时都会落盘。
+- **手势分工**：上下滑归 `PageView`，单击 / 双击 / 水平拖 / 长按归 `GestureDetector`，
+  因此视频页不做垂直拖亮度音量（与翻页冲突），亮度 / 音量放进更多面板的滑杆。
+- **两个表面**：视频 tab 记住「推荐流 / 首页」，推荐流整屏无底纹、tab 栏透明悬浮且中间图标变播放键；
+  首页是普通列表 + 磁贴。系统返回在推荐流面先回首页。
+- **其他入口**：下载历史 / 本地视频库 / 搜索 / 收藏都通过 `openVideoSeriesPlayer` 打开同一套播放器，
+  偏好与收藏取 `VideoScope`（挂在 MaterialApp 之上，二级页面也能拿到）。
+- **未接通**：远程视频需要 `PlaybackEngine.openRemoteVideo` 与本机回环代理（透传 Range 与请求头），
+  与红果网关一起留到下一阶段；本轮 `VideoFeedPlayback` 只有本地 `location`。
+
 ## 5. 错误模型
 
 对齐现有服务端错误约定，Dart 侧统一结构：
@@ -234,7 +257,9 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   media-history.json       # 旧版下载历史（同上）
   home-layout.json         # 首页磁贴顺序 / 尺寸 / 形状与编辑入口（v1：editMethods[] / tiles[]）
   tasks.json               # 未结束任务：计划 / 选择 / 进度 / 片段范围 / .part 检查点
-  video-progress.json      # 公共视频播放器续播位置（来源 key → positionMs / durationMs）
+  video-progress.json      # 竖滑视频播放器的续播位置（`<剧 id>#<集下标>` → positionMs / durationMs）
+  video-collection.json    # 视频收藏与最近播放（按剧一条：标题 / 位置 / 集下标 / 位置 / 时间；最近上限 200）
+  video-feed.json          # 视频 tab 偏好：上次表面（feed / home）、推荐源、倍速、画幅、定时关闭
   music-progress.json      # 公共音乐播放器逐曲续播位置（来源 key → positionMs / durationMs）
   music-session.json       # 公共音乐播放器会话快照（队列 / 当前索引 / 位置 / 循环 / 随机 / 倍速 / 随机前原队列）
   music.db                 # 独立音乐 SQLite：最近播放 / 在线缓存索引 / 旧 JSON 迁移标记（music_recent / online_cache / music_meta）

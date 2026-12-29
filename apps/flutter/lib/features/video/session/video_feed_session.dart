@@ -1,0 +1,394 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../../capabilities/playback/playback.dart';
+import '../../../capabilities/video_feed/video_feed.dart';
+import 'video_models.dart';
+import 'video_prefs_controller.dart';
+import 'video_progress_store.dart';
+import 'video_stores.dart';
+
+/// 由控制器注入：某部剧某一集的播放地址（本地来源直接给文件位置）。
+typedef VideoPlaybackResolver = Future<VideoFeedPlayback> Function(
+  String seriesId,
+  int episodeIndex,
+);
+
+enum VideoFeedStatus { idle, loading, ready, error }
+
+/// 竖滑视频流的播放会话：队列、当前剧 / 集、控制器与续播进度。
+///
+/// 同一时间只保留一个 `MediaPlaybackController`（手机上同时开多个解码器会
+/// 被系统回收），切页先释放旧的再打开新的。
+class VideoFeedSession extends ChangeNotifier {
+  VideoFeedSession({
+    required this.engine,
+    required this.progress,
+    required this.collection,
+    required this.prefs,
+    required this.resolvePlayback,
+    this.onPlaybackStarted,
+  });
+
+  static const Duration _saveInterval = Duration(seconds: 5);
+
+  /// 播放到结尾前多少秒内视为「看完」，清掉续播位置。
+  static const Duration _finishedWindow = Duration(seconds: 2);
+
+  final PlaybackEngine engine;
+  final VideoProgressStore progress;
+  final VideoCollectionStore collection;
+  final VideoPrefsController prefs;
+  final VideoPlaybackResolver resolvePlayback;
+  final VoidCallback? onPlaybackStarted;
+
+  List<VideoSeries> _queue = const [];
+  int _index = 0;
+  int _episodeIndex = 0;
+  MediaPlaybackController? _controller;
+  VideoFeedStatus _status = VideoFeedStatus.idle;
+  String? _error;
+  bool _disposed = false;
+  bool _completed = false;
+  int _token = 0;
+  DateTime? _lastSaveAt;
+
+  List<VideoSeries> get queue => _queue;
+  int get index => _index;
+  int get episodeIndex => _episodeIndex;
+  VideoFeedStatus get status => _status;
+  String? get error => _error;
+
+  bool get hasQueue => _queue.isNotEmpty;
+
+  VideoSeries? get currentSeries =>
+      _index >= 0 && _index < _queue.length ? _queue[_index] : null;
+
+  MediaPlaybackController? get controller => _controller;
+
+  bool get playing => _controller?.playing ?? false;
+  bool get buffering => _controller?.buffering ?? false;
+  bool get completed => _completed || (_controller?.completed ?? false);
+  Duration get position => _controller?.position ?? Duration.zero;
+  Duration get duration => _controller?.duration ?? Duration.zero;
+  double? get aspectRatio => _controller?.aspectRatio;
+
+  bool get isFavorite {
+    final series = currentSeries;
+    return series != null && collection.isFavorite(series.id);
+  }
+
+  String get queueStepKey =>
+      currentSeries == null ? '' : '${currentSeries!.id}#$_index';
+
+  /// PageView 的页 key：同一部剧在历史里出现两次时也能区分。
+  String entryKeyAt(int index) {
+    if (index < 0 || index >= _queue.length) return 'entry-$index';
+    return '${_queue[index].id}#$index';
+  }
+
+  Future<void> playQueue(
+    List<VideoSeries> items, {
+    int startIndex = 0,
+    bool autoPlay = true,
+  }) async {
+    if (_disposed) return;
+    if (items.isEmpty) {
+      await close();
+      return;
+    }
+    _queue = List<VideoSeries>.of(items);
+    _index = startIndex.clamp(0, _queue.length - 1);
+    _episodeIndex = 0;
+    notifyListeners();
+    await _activate(_index, play: autoPlay);
+  }
+
+  /// 追加到当前窗口之后，去重（已出现的剧不再加）。
+  Future<void> appendToQueue(
+    List<VideoSeries> items, {
+    bool continueIfCompleted = true,
+  }) async {
+    if (_disposed || items.isEmpty) return;
+    final known = <String>{for (final item in _queue) item.id};
+    final added = <VideoSeries>[];
+    for (final item in items) {
+      if (!known.add(item.id)) continue;
+      added.add(item);
+    }
+    if (added.isEmpty) return;
+    _queue = [..._queue, ...added];
+    notifyListeners();
+    if (continueIfCompleted && completed && _index < _queue.length - 1) {
+      await _activate(_index + 1, play: true);
+    }
+  }
+
+  /// 用户上下滑或程序跳转；[play] 为空时沿用当前播放状态。
+  Future<void> jumpTo(int index, {bool? play}) async {
+    if (_disposed || index < 0 || index >= _queue.length) return;
+    await _activate(index, play: play ?? playing);
+  }
+
+  Future<void> skipNext() async {
+    if (_index >= _queue.length - 1) return;
+    await _activate(_index + 1, play: playing);
+  }
+
+  Future<void> skipPrevious() async {
+    if (_index <= 0) return;
+    await _activate(_index - 1, play: playing);
+  }
+
+  /// 切换同一部剧的集（多集来源才用得到）。
+  Future<void> setEpisode(int episode) async {
+    final series = currentSeries;
+    if (series == null) return;
+    final next = episode.clamp(0, series.episodeCount - 1);
+    if (next == _episodeIndex) return;
+    _episodeIndex = next;
+    await _activate(_index, play: playing || _status == VideoFeedStatus.error);
+  }
+
+  Future<void> togglePlay() async {
+    if (_disposed) return;
+    if (_status == VideoFeedStatus.error) {
+      await retry();
+      return;
+    }
+    final controller = _controller;
+    if (controller == null) {
+      await _activate(_index, play: true);
+      return;
+    }
+    if (controller.playing) {
+      await controller.pause();
+      await _persistProgress();
+    } else {
+      if (controller.completed) await controller.seek(Duration.zero);
+      onPlaybackStarted?.call();
+      await controller.play();
+    }
+    notifyListeners();
+  }
+
+  Future<void> seek(Duration position) async {
+    final controller = _controller;
+    if (controller == null) return;
+    final max = controller.duration;
+    final clamped = position < Duration.zero
+        ? Duration.zero
+        : (max > Duration.zero && position > max ? max : position);
+    await controller.seek(clamped);
+    notifyListeners();
+  }
+
+  Future<void> setSpeed(double speed) async {
+    prefs.setSpeed(speed);
+    await _controller?.setSpeed(prefs.speed);
+    notifyListeners();
+  }
+
+  void setFit(VideoFitMode fit) {
+    prefs.setFit(fit);
+    notifyListeners();
+  }
+
+  Future<bool> toggleFavorite() async {
+    final series = currentSeries;
+    if (series == null) return false;
+    final added = await collection.toggleFavorite(series);
+    notifyListeners();
+    return added;
+  }
+
+  Future<void> retry() async {
+    await _activate(_index, play: true);
+  }
+
+  Future<void> pause() async {
+    if (_disposed) return;
+    await _controller?.pause();
+    await _persistProgress();
+    notifyListeners();
+  }
+
+  Future<void> close() async {
+    if (_disposed) return;
+    _token++;
+    await _persistProgress();
+    await _disposeController();
+    _queue = const [];
+    _index = 0;
+    _episodeIndex = 0;
+    _status = VideoFeedStatus.idle;
+    _error = null;
+    _completed = false;
+    notifyListeners();
+  }
+
+  String _progressKey(VideoSeries series, int episode) =>
+      '${series.id}#$episode';
+
+  Future<void> _activate(int index, {required bool play}) async {
+    if (_disposed || _queue.isEmpty) return;
+    final safeIndex = index.clamp(0, _queue.length - 1);
+    _index = safeIndex;
+    final series = _queue[safeIndex];
+    if (_episodeIndex >= series.episodeCount) _episodeIndex = 0;
+    final episode = _episodeIndex;
+    final token = ++_token;
+
+    _status = VideoFeedStatus.loading;
+    _error = null;
+    _completed = false;
+    notifyListeners();
+    onPlaybackStarted?.call();
+
+    await _persistProgress();
+    await _disposeController();
+    _lastSaveAt = null;
+
+    try {
+      final playback = await resolvePlayback(series.id, episode);
+      if (_disposed || token != _token) return;
+      final location = playback.location;
+      if (location == null) {
+        throw const VideoFeedException(
+          'REMOTE_UNSUPPORTED',
+          '在线视频播放还没接通，先去「本地视频」看。',
+        );
+      }
+      final controller = await engine.openVideo(location);
+      if (_disposed || token != _token) {
+        unawaited(controller.close());
+        return;
+      }
+      _controller = controller;
+      controller.addListener(_onControllerChanged);
+
+      final saved = await progress.load(_progressKey(series, episode));
+      if (_disposed || token != _token) return;
+      if (saved != null && saved > Duration.zero) {
+        final total = controller.duration;
+        if (total <= Duration.zero || saved < total - _finishedWindow) {
+          await controller.seek(saved);
+        }
+      }
+      if (prefs.speed != 1) await controller.setSpeed(prefs.speed);
+      if (_disposed || token != _token) return;
+
+      _status = VideoFeedStatus.ready;
+      notifyListeners();
+      unawaited(
+        collection.markPlayed(
+          series,
+          episodeIndex: episode,
+          position: saved ?? Duration.zero,
+        ),
+      );
+      if (play) await controller.play();
+      notifyListeners();
+    } catch (error) {
+      if (_disposed || token != _token) return;
+      _status = VideoFeedStatus.error;
+      _error = _readable(error);
+      notifyListeners();
+    }
+  }
+
+  void _onControllerChanged() {
+    if (_disposed) return;
+    final controller = _controller;
+    if (controller == null) return;
+    final failure = controller.failure;
+    if (failure != null && _status != VideoFeedStatus.error) {
+      _status = VideoFeedStatus.error;
+      _error = _readable(failure);
+    }
+    if (controller.completed && !_completed) {
+      _completed = true;
+      unawaited(_persistProgress(completed: true));
+    }
+    _maybePersistTick();
+    notifyListeners();
+  }
+
+  /// 播放中按时间节流落盘（不用周期定时器，避免测试里留下待定计时器）。
+  void _maybePersistTick() {
+    if (_status != VideoFeedStatus.ready) return;
+    if (!(_controller?.playing ?? false)) return;
+    final now = DateTime.now();
+    final last = _lastSaveAt;
+    if (last != null && now.difference(last) < _saveInterval) return;
+    _lastSaveAt = now;
+    unawaited(_persistProgress());
+  }
+
+  Future<void> _persistProgress({bool completed = false}) async {
+    final controller = _controller;
+    final series = currentSeries;
+    if (controller == null || series == null) return;
+    final position = controller.position;
+    final duration = controller.duration;
+    final key = _progressKey(series, _episodeIndex);
+    if (completed ||
+        (duration > Duration.zero && position >= duration - _finishedWindow)) {
+      await progress.clear(key);
+    } else if (position > Duration.zero) {
+      await progress.save(key, position, duration);
+    }
+    if (position > Duration.zero) {
+      unawaited(
+        collection.updateProgress(
+          series,
+          position: position,
+          episodeIndex: _episodeIndex,
+        ),
+      );
+    }
+  }
+
+  Future<void> _disposeController() async {
+    final controller = _controller;
+    _controller = null;
+    if (controller == null) return;
+    controller.removeListener(_onControllerChanged);
+    try {
+      await controller.close();
+    } catch (_) {
+      // 释放失败不影响切页
+    }
+  }
+
+  String _readable(Object error) {
+    if (error is VideoFeedException) return error.message;
+    if (error is MediaPlaybackFailure) {
+      return switch (error.kind) {
+        MediaPlaybackFailureKind.network => '网络连接不上，检查网络后重试。',
+        MediaPlaybackFailureKind.timeout => '加载超时，稍后重试。',
+        MediaPlaybackFailureKind.http => '视频地址失效了，重新打开试试。',
+        MediaPlaybackFailureKind.format => '这个视频格式播不了。',
+        MediaPlaybackFailureKind.protectedContent => '这个视频有版权保护，播不了。',
+        MediaPlaybackFailureKind.unknown => '播放失败了，重试一次。',
+      };
+    }
+    if (error is StateError && error.message.isNotEmpty) return error.message;
+    return '播放失败了，重试一次。';
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _token++;
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) {
+      controller.removeListener(_onControllerChanged);
+      unawaited(controller.close());
+    }
+    unawaited(collection.flush());
+    super.dispose();
+  }
+}

@@ -12,9 +12,16 @@ import 'package:chengyu_app/capabilities/player_system/player_system.dart';
 import 'package:chengyu_app/capabilities/video_library/video_library.dart';
 import 'package:chengyu_app/features/media/media_viewer_page.dart';
 import 'package:chengyu_app/features/media/playable.dart';
-import 'package:chengyu_app/features/player/video_player_models.dart';
-import 'package:chengyu_app/features/player/video_player_page.dart';
-import 'package:chengyu_app/features/player/video_progress_store.dart';
+import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
+import 'package:chengyu_app/features/video/pages/video_home_page.dart';
+import 'package:chengyu_app/features/video/pages/video_lists_page.dart';
+import 'package:chengyu_app/features/video/player/video_feed_player.dart';
+import 'package:chengyu_app/features/video/session/video_catalog.dart';
+import 'package:chengyu_app/features/video/session/video_feed_session.dart';
+import 'package:chengyu_app/features/video/session/video_models.dart';
+import 'package:chengyu_app/features/video/session/video_prefs_controller.dart';
+import 'package:chengyu_app/features/video/session/video_progress_store.dart';
+import 'package:chengyu_app/features/video/session/video_stores.dart';
 import 'package:chengyu_app/features/video_library/video_library_page.dart';
 import 'package:chengyu_app/features/themes/motion_preset_controller.dart';
 import 'package:chengyu_app/features/themes/motion_clip_editor_page.dart';
@@ -56,6 +63,8 @@ import 'package:chengyu_app/capabilities/platform_login/providers/soda/soda_logi
 import 'package:chengyu_app/capabilities/platform_login/platform_login_types.dart';
 import 'package:chengyu_app/features/platform_login/platform_login_controller.dart';
 import 'package:chengyu_app/features/platform_login/platform_login_page.dart';
+import 'package:chengyu_app/features/bookmarks/bookmark_store.dart';
+import 'package:chengyu_app/features/bookmarks/bookmarks_page.dart';
 import 'package:chengyu_app/features/music/player/music_player_page.dart';
 import 'package:chengyu_app/features/music/player/music_player_stage.dart';
 import 'package:chengyu_app/features/music/session/music_cover_color.dart';
@@ -195,7 +204,7 @@ void main() {
   }
 
   testWidgets('设置页', (tester) async {
-    await render(tester, 3);
+    await render(tester, 4);
     await expectLater(
       find.byType(AppShell),
       matchesGoldenFile('goldens/settings.png'),
@@ -203,15 +212,35 @@ void main() {
   });
 
   testWidgets('书签页', (tester) async {
-    await render(tester, 1);
+    final files = _GoldenFiles();
+    final store = BookmarkStore(
+      sink: JsonBookmarkSink(files),
+      trashSink: JsonBookmarkTrashSink(files),
+    );
+    addTearDown(store.dispose);
+    await store.init();
+    final dev = store.addFolder('root', '开发')!;
+    store.addBookmark(dev.id, 'Flutter 文档', 'https://flutter.dev');
+    store.addBookmark(
+      'root',
+      '成屿仓库',
+      'https://github.com/ZhouShucheng/chengyu',
+    );
+    await renderPage(
+      tester,
+      PixelPage(
+        child: BookmarksPage(store: store, files: files, showBack: true),
+      ),
+    );
+    await tester.pumpAndSettle();
     await expectLater(
-      find.byType(AppShell),
+      find.byType(BookmarksPage),
       matchesGoldenFile('goldens/bookmarks.png'),
     );
   });
 
   testWidgets('工具页', (tester) async {
-    await render(tester, 2);
+    await render(tester, 3);
     await expectLater(
       find.byType(AppShell),
       matchesGoldenFile('goldens/tools.png'),
@@ -2167,50 +2196,166 @@ void main() {
     );
   });
 
-  testWidgets('视频播放器（竖屏）', (tester) async {
+  Future<VideoFeedSession> videoGoldenSession(
+    _GoldenPlaybackEngine engine, {
+    List<String> titles = const ['空间系异能从F级开始', '海边旅行'],
+    bool autoPlay = true,
+  }) async {
+    final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
+    final series = [
+      for (var index = 0; index < titles.length; index += 1)
+        VideoSeries(
+          id: 'local:file:/tmp/golden_$index.mp4',
+          title: titles[index],
+          sourceLabel: '本地视频',
+          folder: 'Download/chengyu',
+          duration: Duration(minutes: 2 + index),
+          width: 1080,
+          height: 1920,
+          episodes: [
+            VideoEpisodeInfo(
+              index: 0,
+              title: titles[index],
+              location: DownloadLocation.file('/tmp/golden_$index.mp4'),
+              duration: Duration(minutes: 2 + index),
+            ),
+          ],
+        ),
+    ];
+    final session = VideoFeedSession(
+      engine: engine,
+      progress: MemoryVideoProgressStore(),
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: (id, episode) async {
+        final item = series.firstWhere((entry) => entry.id == id);
+        return VideoFeedPlayback(location: item.episodes.first.location);
+      },
+    );
+    addTearDown(session.dispose);
+    addTearDown(prefs.dispose);
+    addTearDown(collection.dispose);
+    await session.playQueue(series, autoPlay: autoPlay);
+    return session;
+  }
+
+  testWidgets('视频首页', (tester) async {
+    final tasks = MediaTaskStore(
+      runner: _NoopRunner(),
+      history: _NullMediaHistory(),
+    );
+    addTearDown(tasks.dispose);
+    final session = await videoGoldenSession(
+      _GoldenPlaybackEngine(),
+      autoPlay: false,
+    );
     await renderPage(
       tester,
-      VideoPlayerPage(
-        engine: _GoldenPlaybackEngine(),
-        progressStore: MemoryVideoProgressStore(),
-        items: const [
-          VideoPlayerItem(
-            title: '示例视频一',
-            location: DownloadLocation.file('/tmp/示例视频一.mp4'),
+      Scaffold(
+        body: VideoHomePage(
+          session: session,
+          prefs: VideoPrefsController(sink: MemoryVideoPrefsSink()),
+          collection: session.collection,
+          catalog: VideoCatalog(
+            library: const _GoldenVideoLibrary(),
+            tasks: tasks,
           ),
-          VideoPlayerItem(
-            title: '示例视频二',
-            location: DownloadLocation.file('/tmp/示例视频二.mp4'),
-          ),
-        ],
+          library: const _GoldenVideoLibrary(),
+          tasks: tasks,
+          playback: _GoldenPlaybackEngine(),
+          progressStore: MemoryVideoProgressStore(),
+          onOpenFeed: () {},
+        ),
       ),
     );
     await tester.pumpAndSettle();
     await expectLater(
-      find.byType(VideoPlayerPage),
-      matchesGoldenFile('goldens/video_player_portrait.png'),
+      find.byType(VideoHomePage),
+      matchesGoldenFile('goldens/video_home.png'),
     );
   });
 
-  testWidgets('视频播放器（横屏）', (tester) async {
+  testWidgets('视频竖向推荐流', (tester) async {
+    final session = await videoGoldenSession(_GoldenPlaybackEngine());
     await renderPage(
       tester,
-      VideoPlayerPage(
-        engine: _GoldenPlaybackEngine(),
-        progressStore: MemoryVideoProgressStore(),
-        items: const [
-          VideoPlayerItem(
-            title: '示例视频一',
-            location: DownloadLocation.file('/tmp/示例视频一.mp4'),
-          ),
-        ],
+      Scaffold(
+        backgroundColor: defaultTheme.tokens.player.background,
+        body: VideoFeedPlayer(
+          session: session,
+          prefs: session.prefs,
+          embedded: false,
+          onHome: () {},
+        ),
       ),
-      size: const Size(844, 390),
     );
     await tester.pumpAndSettle();
     await expectLater(
-      find.byType(VideoPlayerPage),
-      matchesGoldenFile('goldens/video_player_landscape.png'),
+      find.byType(VideoFeedPlayer),
+      matchesGoldenFile('goldens/video_feed.png'),
+    );
+  });
+
+  testWidgets('视频更多面板', (tester) async {
+    final session = await videoGoldenSession(_GoldenPlaybackEngine());
+    await renderPage(
+      tester,
+      Scaffold(
+        backgroundColor: defaultTheme.tokens.player.background,
+        body: VideoFeedPlayer(
+          session: session,
+          prefs: session.prefs,
+          embedded: false,
+          onHome: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/video_more_panel.png'),
+    );
+  });
+
+  testWidgets('视频收藏列表', (tester) async {
+    final collection = VideoCollectionStore(
+      sink: MemoryVideoCollectionSink(
+        VideoCollection(
+          favorites: [
+            VideoCollectionEntry(
+              id: 'local:file:/tmp/golden_0.mp4',
+              title: '空间系异能从F级开始',
+              sourceLabel: '本地视频',
+              location: DownloadLocation.file('/tmp/golden_0.mp4'),
+              folder: 'Download/chengyu',
+              duration: const Duration(minutes: 3, seconds: 20),
+              width: 1080,
+              height: 1920,
+              updatedAt: DateTime(2026, 12, 20, 10),
+            ),
+          ],
+        ),
+      ),
+    );
+    addTearDown(collection.dispose);
+    await collection.load();
+    await renderPage(
+      tester,
+      VideoCollectionPage(
+        kind: VideoCollectionKind.favorites,
+        collection: collection,
+        library: const _GoldenVideoLibrary(),
+        playback: _GoldenPlaybackEngine(),
+        progressStore: MemoryVideoProgressStore(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(VideoCollectionPage),
+      matchesGoldenFile('goldens/video_collection.png'),
     );
   });
 

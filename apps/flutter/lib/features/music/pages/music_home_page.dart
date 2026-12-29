@@ -9,7 +9,7 @@ import '../../../ui/ui.dart';
 import '../../media/media_format.dart';
 import '../../media/task.dart';
 import '../../media/tasks_page.dart';
-import '../../player/video_progress_store.dart';
+import '../../video/session/video_progress_store.dart';
 import 'downloaded_music_page.dart';
 import 'local_music_page.dart';
 import 'music_playlist_page.dart';

@@ -11,10 +11,23 @@ import 'bookmark_store.dart';
 
 /// 书签页：文件夹导航、搜索、排序、批量管理与回收站。
 class BookmarksPage extends StatefulWidget {
-  const BookmarksPage({super.key, required this.store, this.files});
+  const BookmarksPage({
+    super.key,
+    required this.store,
+    this.files,
+    this.showBack = false,
+    this.onBack,
+  });
 
   final BookmarkStore store;
   final AppFiles? files;
+
+  /// 作为二级页面打开时显示返回键（底部 tab 里由外壳承担导航）。
+  final bool showBack;
+
+  /// 返回键与系统返回的统一处理：先退搜索 / 批量管理 / 上一级文件夹，
+  /// 由外层决定是否真的关闭页面。
+  final VoidCallback? onBack;
 
   @override
   State<BookmarksPage> createState() => BookmarksPageState();
@@ -557,40 +570,54 @@ class BookmarksPageState extends State<BookmarksPage> {
             t.metrics.lg,
             t.metrics.sm,
           ),
-          child: PixelPageHeader(
-            key: _headerKey,
-            title: '书签',
-            display: true,
-            actions: [
-              PixelHeaderAction(
-                icon: context.tokens.icons.search,
-                label: '搜索',
-                onTap: () {
-                  setState(() {
-                    _searching = !_searching;
-                    _leaving.clear();
-                    if (!_searching) {
-                      _query = '';
-                      _search.clear();
-                    }
-                  });
-                },
-              ),
-              PixelHeaderAction(
-                icon: context.tokens.icons.createFolder,
-                label: '新建文件夹',
-                onTap: _addFolder,
-              ),
-              PixelHeaderAction(
-                icon: context.tokens.icons.addLink,
-                label: '添加书签',
-                onTap: _addBookmark,
-              ),
-              PixelHeaderAction(
-                icon: context.tokens.icons.moreHorizontal,
-                label: '更多',
-                anchorKey: _moreAnchorKey,
-                onTap: _showMore,
+          child: Row(
+            children: [
+              if (widget.showBack) ...[
+                PixelIconButton(
+                  icon: t.icons.arrowBack,
+                  label: '返回',
+                  onTap: widget.onBack ?? () => Navigator.of(context).pop(),
+                ),
+                SizedBox(width: t.metrics.sm),
+              ],
+              Expanded(
+                child: PixelPageHeader(
+                  key: _headerKey,
+                  title: '书签',
+                  display: true,
+                  actions: [
+                    PixelHeaderAction(
+                      icon: context.tokens.icons.search,
+                      label: '搜索',
+                      onTap: () {
+                        setState(() {
+                          _searching = !_searching;
+                          _leaving.clear();
+                          if (!_searching) {
+                            _query = '';
+                            _search.clear();
+                          }
+                        });
+                      },
+                    ),
+                    PixelHeaderAction(
+                      icon: context.tokens.icons.createFolder,
+                      label: '新建文件夹',
+                      onTap: _addFolder,
+                    ),
+                    PixelHeaderAction(
+                      icon: context.tokens.icons.addLink,
+                      label: '添加书签',
+                      onTap: _addBookmark,
+                    ),
+                    PixelHeaderAction(
+                      icon: context.tokens.icons.moreHorizontal,
+                      label: '更多',
+                      anchorKey: _moreAnchorKey,
+                      onTap: _showMore,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -1217,5 +1244,59 @@ class _BookmarkTrashPageState extends State<BookmarkTrashPage> {
             child: row,
           );
     return [widget, SizedBox(height: t.metrics.sm)];
+  }
+}
+
+/// 从首页磁贴 / 工具页 / 分享导入打开书签页：包一层返回键与文件夹返回处理。
+Future<void> openBookmarksPage(
+  BuildContext context, {
+  required BookmarkStore store,
+  AppFiles? files,
+}) {
+  return Navigator.of(context).push(
+    pixelRoute<void>(
+      context,
+      (_) => _BookmarksRoutePage(store: store, files: files),
+    ),
+  );
+}
+
+class _BookmarksRoutePage extends StatefulWidget {
+  const _BookmarksRoutePage({required this.store, this.files});
+
+  final BookmarkStore store;
+  final AppFiles? files;
+
+  @override
+  State<_BookmarksRoutePage> createState() => _BookmarksRoutePageState();
+}
+
+class _BookmarksRoutePageState extends State<_BookmarksRoutePage> {
+  final GlobalKey<BookmarksPageState> _key = GlobalKey<BookmarksPageState>();
+
+  void _handleBack() {
+    final state = _key.currentState;
+    if (state != null && state.handleSystemBack()) return;
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PixelPage(
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          _handleBack();
+        },
+        child: BookmarksPage(
+          key: _key,
+          store: widget.store,
+          files: widget.files,
+          showBack: true,
+          onBack: _handleBack,
+        ),
+      ),
+    );
   }
 }

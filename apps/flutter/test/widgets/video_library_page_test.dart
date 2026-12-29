@@ -7,8 +7,8 @@ import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/capabilities/player_system/player_system.dart';
 import 'package:chengyu_app/capabilities/video_library/video_library.dart';
-import 'package:chengyu_app/features/player/video_player_page.dart';
-import 'package:chengyu_app/features/player/video_progress_store.dart';
+import 'package:chengyu_app/features/video/player/video_feed_player.dart';
+import 'package:chengyu_app/features/video/session/video_progress_store.dart';
 import 'package:chengyu_app/features/video_library/video_library_page.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
@@ -183,15 +183,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('local-video-1')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(VideoPlayerPage), findsOneWidget);
-    final page = tester.widget<VideoPlayerPage>(find.byType(VideoPlayerPage));
-    expect(page.items.map((item) => item.title), ['第一段', '第二段']);
-    expect(page.initialIndex, 0);
+    expect(find.byType(VideoFeedPlayer), findsOneWidget);
+    final page = tester.widget<VideoFeedPlayer>(find.byType(VideoFeedPlayer));
+    expect(page.session.queue.map((item) => item.title), ['第一段', '第二段']);
+    expect(page.session.index, 0);
     expect(engine.opened, contains('content://media/external/video/media/1'));
 
-    await tester.tap(find.byKey(const ValueKey('player-back')));
+    await tester.tap(find.byKey(const ValueKey('video-feed-home')));
     await tester.pumpAndSettle();
-    expect(find.byType(VideoPlayerPage), findsNothing);
+    expect(find.byType(VideoFeedPlayer), findsNothing);
     expect(library.listCalls, callsBefore + 1);
   });
 

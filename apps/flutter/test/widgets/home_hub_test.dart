@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/app/app_shell.dart';
+import 'package:chengyu_app/features/bookmarks/bookmarks_page.dart';
 import 'package:chengyu_app/core/home/home_edit_method.dart';
 import 'package:chengyu_app/core/home/home_tile.dart';
 import 'package:chengyu_app/features/home/home_hub.dart';
@@ -297,7 +298,33 @@ void main() {
     data.store.dispose();
   });
 
-  testWidgets('底部改为 首页 / 书签 / 音乐 / 工具 / 设置，解析嵌入首页模块，占位页可切换', (tester) async {
+  testWidgets('首页书签胶囊磁贴打开书签页', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      AppThemeScope(
+        theme: defaultTheme,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          home: const AppShell(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final tile = find.byKey(const ValueKey('home-tile-bookmarks'));
+    expect(tile, findsOneWidget);
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BookmarksPage), findsOneWidget);
+    expect(find.text('书签'), findsWidgets);
+  });
+
+  testWidgets('底部改为 首页 / 视频 / 音乐 / 工具 / 设置，解析嵌入首页模块，占位页可切换', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -323,7 +350,7 @@ void main() {
     final tabBar = tester.widget<PixelTabBar>(find.byType(PixelTabBar));
     expect(tabBar.items.map((item) => item.label), [
       '首页',
-      '书签',
+      '视频',
       '音乐',
       '工具',
       '设置',

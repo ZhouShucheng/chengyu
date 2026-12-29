@@ -68,16 +68,17 @@ void main() {
     store.dispose();
   }
 
-  testWidgets('书签页系统返回按弹层、搜索、管理与文件夹层级回退，根目录才确认退出', (tester) async {
+  testWidgets('书签页从工具页打开后，系统返回按弹层、搜索、管理与文件夹层级回退', (tester) async {
     final files = _FakeFiles();
     await seedNestedBookmarks(files);
     final navigation = _FakeSystemNavigation();
-    await pumpShell(
-      tester,
-      files: files,
-      navigation: navigation,
-      initialIndex: 1,
+    await pumpShell(tester, files: files, navigation: navigation);
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('工具')),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tools-bookmarks')));
+    await tester.pumpAndSettle();
 
     expect(find.text('开发'), findsOneWidget);
     await tester.tap(find.text('开发'));
@@ -132,7 +133,12 @@ void main() {
     expect(find.text('完成'), findsNothing);
     expect(navigation.moveCount, 0);
 
-    // 书签根目录第一次提示，第二次才回到桌面。
+    // 根目录再返回一次关闭书签页（回到工具 tab），之后才开始退出确认。
+    await pressSystemBack(tester);
+    expect(find.text('开发'), findsNothing);
+    expect(find.text(confirmText), findsNothing);
+    expect(navigation.moveCount, 0);
+
     await pressSystemBack(tester);
     expect(find.text(confirmText), findsOneWidget);
     final toast = tester.getRect(find.byType(PixelToast));
@@ -144,15 +150,27 @@ void main() {
     expect(find.text(confirmText), findsNothing);
   });
 
-  for (final (tab, label) in [(0, '首页'), (1, '书签'), (2, '工具'), (3, '设置')]) {
+  for (final label in ['首页', '视频', '工具', '设置']) {
     testWidgets('$label 根页面系统返回第一次提示，第二次回到桌面', (tester) async {
       final navigation = _FakeSystemNavigation();
-      await pumpShell(
-        tester,
-        files: _FakeFiles(),
-        navigation: navigation,
-        initialIndex: tab,
+      await pumpShell(tester, files: _FakeFiles(), navigation: navigation);
+      final bar = tester.widget<PixelTabBar>(find.byType(PixelTabBar));
+      final index = bar.items.indexWhere((item) => item.label == label);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PixelTabBar),
+          matching: find.text(label),
+        ),
       );
+      await tester.pumpAndSettle();
+      expect(tester.widget<PixelTabBar>(find.byType(PixelTabBar)).index, index);
+
+      if (label == '视频') {
+        // feed 面先回视频首页，再按一次才进入退出确认。
+        await pressSystemBack(tester);
+        expect(find.text(confirmText), findsNothing);
+        expect(find.text('最近播放'), findsOneWidget);
+      }
 
       await pressSystemBack(tester);
       expect(find.text(confirmText), findsOneWidget);
@@ -188,10 +206,14 @@ void main() {
     await pressSystemBack(tester);
     expect(find.text(confirmText), findsOneWidget);
     final tabBar = find.byType(PixelTabBar);
-    await tester.tap(find.descendant(of: tabBar, matching: find.text('书签')));
+    final targetIndex = tester
+        .widget<PixelTabBar>(tabBar)
+        .items
+        .indexWhere((item) => item.label == '工具');
+    await tester.tap(find.descendant(of: tabBar, matching: find.text('工具')));
     await tester.pumpAndSettle();
     expect(find.text(confirmText), findsNothing);
-    expect(tester.widget<PixelTabBar>(tabBar).index, 1);
+    expect(tester.widget<PixelTabBar>(tabBar).index, targetIndex);
 
     await pressSystemBack(tester);
     expect(find.text(confirmText), findsOneWidget);

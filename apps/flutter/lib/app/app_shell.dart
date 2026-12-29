@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../capabilities/files/app_files.dart';
 import '../capabilities/music_feed/music_feed.dart';
+import '../capabilities/share/share.dart';
 import '../capabilities/music_library/music_library.dart';
 import '../capabilities/notify/notify.dart';
 import '../capabilities/platform_login/platform_login.dart';
@@ -48,7 +49,17 @@ import '../features/music/session/music_sources.dart';
 import '../features/music/widgets/mini_music_player.dart';
 import '../features/music/widgets/music_cover_theme.dart';
 import '../features/platform_login/platform_login_controller.dart';
-import '../features/player/video_progress_store.dart';
+import '../features/video/pages/video_home_page.dart';
+import '../features/video/pages/video_search_page.dart';
+import '../features/video/player/video_feed_player.dart';
+import '../features/video/session/video_catalog.dart';
+import '../features/video/session/video_feed_controller.dart';
+import '../features/video/session/video_feed_session.dart';
+import '../features/video/session/video_models.dart';
+import '../features/video/session/video_prefs_controller.dart';
+import '../features/video/session/video_progress_store.dart';
+import '../features/video/session/video_stores.dart';
+import '../features/video/widgets/video_source_sheet.dart';
 import '../ui/ui.dart';
 import '../features/bookmarks/bookmark_import.dart';
 import '../features/bookmarks/bookmark_store.dart';
@@ -91,6 +102,9 @@ class AppShell extends StatefulWidget {
     this.neteaseLibrary,
     this.bilibiliLibrary,
     this.youtubeLibrary,
+    this.videoPrefs,
+    this.videoCollection,
+    this.videoShare,
   });
 
   /// 截图与测试用；正常启动时由 `?tab=` 覆盖。
@@ -146,6 +160,11 @@ class AppShell extends StatefulWidget {
   final BilibiliAccountLibraryController? bilibiliLibrary;
   final YoutubeAccountLibraryController? youtubeLibrary;
 
+  /// 视频偏好、收藏 / 最近播放与分享；由根节点注入，独立渲染时自建。
+  final VideoPrefsController? videoPrefs;
+  final VideoCollectionStore? videoCollection;
+  final MediaShare? videoShare;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -155,8 +174,6 @@ class _AppShellState extends State<AppShell>
   static const _doubleBackWindow = Duration(seconds: 2);
 
   late int _index;
-  final GlobalKey<BookmarksPageState> _bookmarksKey =
-      GlobalKey<BookmarksPageState>();
   late final SystemNavigation _systemNavigation;
   late final AppFiles _files;
   late final VideoLibrary _videoLibrary;
@@ -199,6 +216,14 @@ class _AppShellState extends State<AppShell>
   late final bool _ownsYoutubeLibrary;
   late final MusicRecommendationController _musicRecommendations;
   late final BookmarkStore _bookmarks;
+  late final VideoPrefsController _videoPrefs;
+  late final bool _ownsVideoPrefs;
+  late final VideoCollectionStore _videoCollection;
+  late final bool _ownsVideoCollection;
+  late final MediaShare _videoShare;
+  late final VideoCatalog _videoCatalog;
+  late final VideoFeedSession _videoSession;
+  late final VideoFeedController _videoController;
   late final AccountStore _account;
   late final ThemeController _theme;
   late final bool _ownsTheme;
@@ -236,6 +261,18 @@ class _AppShellState extends State<AppShell>
     _musicPlayerMode.addListener(_onMusicPlayerModeChanged);
     _videoProgressStore =
         widget.videoProgressStore ?? JsonVideoProgressStore(files: _files);
+    _ownsVideoPrefs = widget.videoPrefs == null;
+    _videoPrefs =
+        widget.videoPrefs ??
+        VideoPrefsController(sink: JsonVideoPrefsSink(_files));
+    if (_ownsVideoPrefs) unawaited(_videoPrefs.load());
+    _videoPrefs.addListener(_onVideoPrefsChanged);
+    _ownsVideoCollection = widget.videoCollection == null;
+    _videoCollection =
+        widget.videoCollection ??
+        VideoCollectionStore(sink: JsonVideoCollectionSink(_files));
+    if (_ownsVideoCollection) unawaited(_videoCollection.load());
+    _videoShare = widget.videoShare ?? createMediaShare();
     final vault = createCredentialVault();
     _ownsSettings = widget.settings == null;
     if (widget.settings != null) {
@@ -400,6 +437,33 @@ class _AppShellState extends State<AppShell>
         concurrency: _settings.settings.downloadConcurrency,
       )..init();
     }
+    _bookmarks = BookmarkStore(
+      sink: JsonBookmarkSink(_files),
+      trashSink: JsonBookmarkTrashSink(_files),
+    );
+    _bookmarksReady = _bookmarks.init();
+    _videoCatalog = VideoCatalog(library: _videoLibrary, tasks: _mediaTasks);
+    final videoRouter = VideoPlaybackRouter();
+    _videoSession = VideoFeedSession(
+      engine: _playback,
+      progress: _videoProgressStore,
+      collection: _videoCollection,
+      prefs: _videoPrefs,
+      resolvePlayback: videoRouter.resolve,
+      onPlaybackStarted: _pauseMusicForVideo,
+    );
+    _videoController = VideoFeedController(
+      catalog: _videoCatalog,
+      collection: _videoCollection,
+      session: _videoSession,
+      prefs: _videoPrefs,
+      router: videoRouter,
+    );
+    if (_index == 1 && _playback.supported) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_videoController.ensureStarted());
+      });
+    }
     _homeCatalog = buildHomeModuleCatalog(
       settings: _settings,
       videoLibrary: _videoLibrary,
@@ -409,17 +473,14 @@ class _AppShellState extends State<AppShell>
       tasks: _mediaTasks,
       musicSession: _musicSession,
       musicLibrary: _musicLibrary,
+      bookmarks: _bookmarks,
+      files: _files,
       onVideoPlaybackStarted: _pauseMusicForVideo,
     );
     _homeLayout = HomeLayoutStore(
       sink: JsonHomeLayoutSink(_files),
       defaults: _homeCatalog.defaultTiles,
     )..init();
-    _bookmarks = BookmarkStore(
-      sink: JsonBookmarkSink(_files),
-      trashSink: JsonBookmarkTrashSink(_files),
-    );
-    _bookmarksReady = _bookmarks.init();
     _account = AccountStore(
       files: _files,
       vault: vault,
@@ -495,6 +556,15 @@ class _AppShellState extends State<AppShell>
 
   bool get _showMusic => _playback.supported;
 
+  bool get _showVideo => _playback.supported;
+
+  int get _videoTab => _showVideo ? 1 : -1;
+
+  bool get _onVideoFeedTab =>
+      _showVideo &&
+      _index == _videoTab &&
+      _videoPrefs.surface == VideoSurface.feed;
+
   int get _musicTab => _showMusic ? 2 : -1;
 
   int get _settingsTab => _showMusic ? 4 : 3;
@@ -504,6 +574,9 @@ class _AppShellState extends State<AppShell>
 
   void _handleHomeExternalModule(String id, {String? tileId}) {
     if (id == 'music' && _showMusic) _selectTab(_musicTab);
+    if (id == 'bookmarks') {
+      unawaited(openBookmarksPage(context, store: _bookmarks, files: _files));
+    }
   }
 
   void _openMusicSearch() {
@@ -610,6 +683,42 @@ class _AppShellState extends State<AppShell>
     );
   }
 
+  Widget _buildVideoTab({required bool active}) {
+    if (_videoPrefs.surface == VideoSurface.home) {
+      return VideoHomePage(
+        session: _videoSession,
+        prefs: _videoPrefs,
+        collection: _videoCollection,
+        catalog: _videoCatalog,
+        library: _videoLibrary,
+        tasks: _mediaTasks,
+        playback: _playback,
+        progressStore: _videoProgressStore,
+        playerSystem: _playerSystem,
+        share: _videoShare,
+        musicSession: _musicSession,
+        onVideoPlaybackStarted: _pauseMusicForVideo,
+        onOpenFeed: () => _setVideoSurface(VideoSurface.feed),
+      );
+    }
+    final t = context.tokens;
+    return VideoFeedPlayer(
+      session: _videoSession,
+      prefs: _videoPrefs,
+      system: _playerSystem,
+      share: _videoShare,
+      embedded: true,
+      active: active,
+      bottomInset:
+          t.metrics.tabBarHeight +
+          t.metrics.border +
+          MediaQuery.paddingOf(context).bottom,
+      onHome: () => _setVideoSurface(VideoSurface.home),
+      onSearch: _openVideoSearch,
+      onOpenSource: _openVideoSource,
+    );
+  }
+
   Widget _buildMusicTab({required bool active}) {
     if (_musicPlayerMode.isSoda) {
       return ValueListenableBuilder<bool>(
@@ -676,7 +785,7 @@ class _AppShellState extends State<AppShell>
       if (!mounted || files.isEmpty) return;
       final result = importBookmarkFiles(_bookmarks, files);
       if (!mounted) return;
-      _selectTab(1);
+      unawaited(openBookmarksPage(context, store: _bookmarks, files: _files));
       await showBookmarkImportResult(context, result, preferDialog: true);
     } on PickedFilesException catch (error) {
       if (!mounted) return;
@@ -708,6 +817,11 @@ class _AppShellState extends State<AppShell>
     if (_ownsYoutubeLibrary) _youtubeLibrary.dispose();
     if (_ownsPlatformLogin) _platformLogin.dispose();
     if (_ownsSettings) _settings.dispose();
+    _videoPrefs.removeListener(_onVideoPrefsChanged);
+    _videoController.dispose();
+    _videoSession.dispose();
+    if (_ownsVideoPrefs) _videoPrefs.dispose();
+    if (_ownsVideoCollection) _videoCollection.dispose();
     _musicSession.removeListener(_onMusicSessionChanged);
     _feedSession.removeListener(_onFeedSessionChanged);
     _musicPlayerMode.removeListener(_onMusicPlayerModeChanged);
@@ -756,6 +870,63 @@ class _AppShellState extends State<AppShell>
       _index = value;
       _drawerOpen = false;
     });
+    if (_playback.supported && value == 1) {
+      if (_videoPrefs.surface == VideoSurface.feed) {
+        unawaited(_videoController.ensureStarted());
+      }
+    } else {
+      unawaited(_videoSession.pause());
+    }
+  }
+
+  void _onVideoPrefsChanged() {
+    if (!mounted) return;
+    setState(() {});
+    if (_prefsOnFeedAndTab) {
+      unawaited(_videoController.ensureStarted());
+    }
+  }
+
+  bool get _prefsOnFeedAndTab =>
+      _playback.supported &&
+      _index == 1 &&
+      _videoPrefs.surface == VideoSurface.feed;
+
+  void _setVideoSurface(VideoSurface surface) {
+    if (_videoPrefs.surface == surface) return;
+    _videoPrefs.setSurface(surface);
+    if (surface == VideoSurface.home) {
+      unawaited(_videoSession.pause());
+    } else {
+      unawaited(_videoController.ensureStarted(autoPlay: true));
+    }
+  }
+
+  void _openVideoSearch() {
+    Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => VideoSearchPage(
+          catalog: _videoCatalog,
+          library: _videoLibrary,
+          playback: _playback,
+          progressStore: _videoProgressStore,
+          playerSystem: _playerSystem,
+          share: _videoShare,
+          onVideoPlaybackStarted: _pauseMusicForVideo,
+        ),
+      ),
+    );
+  }
+
+  void _openVideoSource() {
+    unawaited(
+      showVideoSourceSheet(
+        context,
+        selectedId: _videoPrefs.sourceId,
+        onSelected: (id) => unawaited(_videoController.switchSource(id)),
+      ),
+    );
   }
 
   void _resetExitConfirmation({bool dismissToast = true}) {
@@ -772,10 +943,10 @@ class _AppShellState extends State<AppShell>
       _closeDrawer();
       return;
     }
-    if (_index == 1) {
-      final handled = _bookmarksKey.currentState?.handleSystemBack() ?? false;
-      if (handled) {
+    if (_playback.supported && _index == 1) {
+      if (_videoPrefs.surface == VideoSurface.feed) {
         _resetExitConfirmation();
+        _setVideoSurface(VideoSurface.home);
         return;
       }
     }
@@ -831,7 +1002,8 @@ class _AppShellState extends State<AppShell>
                   final themeId = AppThemeScope.of(context).id;
                   final tabs = [
                     PixelTabItem(icon: t.icons.home, label: '首页'),
-                    PixelTabItem(icon: t.icons.bookmark, label: '书签'),
+                    if (_showVideo)
+                      PixelTabItem(icon: t.icons.movie, label: '视频'),
                     if (_showMusic)
                       PixelTabItem(icon: t.icons.music, label: '音乐'),
                     PixelTabItem(icon: t.icons.handyman, label: '工具'),
@@ -858,6 +1030,8 @@ class _AppShellState extends State<AppShell>
     required bool routeCurrent,
   }) {
     final sodaTab = _onSodaMusicTab;
+    final videoTab = _onVideoFeedTab;
+    final immersive = sodaTab || videoTab;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final drawerClip = effectiveOperationClip(
       context,
@@ -883,12 +1057,18 @@ class _AppShellState extends State<AppShell>
             layoutStore: _homeLayout,
             onOpenExternalModule: _handleHomeExternalModule,
           ),
-          BookmarksPage(key: _bookmarksKey, store: _bookmarks, files: _files),
+          if (_showVideo)
+            _buildVideoTab(
+              active:
+                  routeCurrent &&
+                  _index == _videoTab &&
+                  _videoPrefs.surface == VideoSurface.feed,
+            ),
           if (_showMusic)
             _buildMusicTab(
               active: routeCurrent && _index == _musicTab && _onSodaMusicTab,
             ),
-          const ToolsPage(),
+          ToolsPage(bookmarks: _bookmarks, files: _files),
           SettingsPage(
             settings: _settings,
             theme: _theme,
@@ -924,24 +1104,24 @@ class _AppShellState extends State<AppShell>
           body: Stack(
             fit: StackFit.expand,
             children: [
-              if (!sodaTab) const Positioned.fill(child: CheckerBackground()),
+              if (!immersive) const Positioned.fill(child: CheckerBackground()),
               Positioned.fill(
                 child: ValueListenableBuilder<bool>(
                   valueListenable: _hasMusicTrack,
                   builder: (context, hasTrack, _) {
                     // 仿汽水音乐 tab 整屏铺满，底部 tab 栏透明悬浮在其上；
                     // 普通页面仍为顶部安全区 + 底部迷你条 / tab 栏留白。
-                    final reserve = sodaTab
+                    final reserve = immersive
                         ? 0.0
                         : t.metrics.tabBarHeight +
                               t.metrics.border +
                               bottomInset +
                               (hasTrack ? MusicMiniPlayer.heightFor(t) : 0.0);
                     return SafeArea(
-                      top: !sodaTab,
+                      top: !immersive,
                       bottom: false,
-                      left: !sodaTab,
-                      right: !sodaTab,
+                      left: !immersive,
+                      right: !immersive,
                       child: Padding(
                         padding: EdgeInsets.only(bottom: reserve),
                         child: tabsStack,
@@ -951,7 +1131,7 @@ class _AppShellState extends State<AppShell>
                 ),
               ),
               if (_index != _settingsTab &&
-                  !sodaTab &&
+                  !immersive &&
                   _theme.quickButtonVisible)
                 Positioned.fill(
                   child: _QuickThemeButtonLayer(
@@ -969,6 +1149,20 @@ class _AppShellState extends State<AppShell>
                     _musicPlayerMode,
                   ]),
                   builder: (context, _) {
+                    if (videoTab) {
+                      return PixelTabBar(
+                        items: tabs,
+                        index: _index,
+                        onChanged: _selectTab,
+                        overlay: true,
+                        overrides: {
+                          if (_videoTab >= 0)
+                            _videoTab: _VideoTabPlayButton(
+                              session: _videoSession,
+                            ),
+                        },
+                      );
+                    }
                     if (sodaTab) {
                       return Column(
                         mainAxisSize: MainAxisSize.min,
@@ -1066,6 +1260,56 @@ class _AppShellState extends State<AppShell>
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 视频 feed 面覆盖底部「视频」tab 的播放 / 暂停圆键。
+class _VideoTabPlayButton extends StatelessWidget {
+  const _VideoTabPlayButton({required this.session});
+
+  final VideoFeedSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final p = t.player;
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) {
+        final hasError = session.status == VideoFeedStatus.error;
+        final label = hasError ? '重试' : (session.playing ? '暂停' : '播放');
+        final icon = hasError
+            ? t.icons.refresh
+            : (session.playing ? t.icons.pauseRounded : t.icons.playRounded);
+        final color = hasError ? p.error : p.foreground;
+        final size = t.metrics.buttonHeight + t.metrics.sm * 2;
+        return Semantics(
+          button: true,
+          label: label,
+          child: GestureDetector(
+            key: const ValueKey('video-tab-play'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () =>
+                unawaited(hasError ? session.retry() : session.togglePlay()),
+            child: Container(
+              width: size,
+              height: size,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: p.surface,
+                border: Border.all(color: color, width: t.metrics.border),
+              ),
+              child: PixelIcon(
+                icon,
+                size: t.metrics.icon + t.metrics.md,
+                color: color,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

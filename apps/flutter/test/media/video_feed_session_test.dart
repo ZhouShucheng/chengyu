@@ -1,0 +1,172 @@
+import 'dart:typed_data';
+
+import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/playback/playback.dart';
+import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
+import 'package:chengyu_app/features/video/session/video_feed_session.dart';
+import 'package:chengyu_app/features/video/session/video_models.dart';
+import 'package:chengyu_app/features/video/session/video_prefs_controller.dart';
+import 'package:chengyu_app/features/video/session/video_progress_store.dart';
+import 'package:chengyu_app/features/video/session/video_stores.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/video_fakes.dart';
+
+void main() {
+  late FakeVideoEngine engine;
+  late VideoCollectionStore collection;
+  late VideoPrefsController prefs;
+  late MemoryVideoProgressStore progress;
+  late List<VideoSeries> series;
+  late VideoFeedSession session;
+
+  Future<VideoFeedPlayback> resolve(String id, int episode) async {
+    final item = series.firstWhere((entry) => entry.id == id);
+    return VideoFeedPlayback(location: item.episodes[episode].location);
+  }
+
+  setUp(() async {
+    engine = FakeVideoEngine();
+    collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
+    prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    progress = MemoryVideoProgressStore();
+    await collection.load();
+    series = <VideoSeries>[
+      fakeSeries('第一部', index: 0),
+      fakeSeries('第二部', index: 1),
+    ];
+    session = VideoFeedSession(
+      engine: engine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: resolve,
+    );
+  });
+
+  tearDown(() {
+    session.dispose();
+    collection.dispose();
+    prefs.dispose();
+  });
+
+  test('playQueue 打开第一部、写入最近播放并开始播放', () async {
+    await session.playQueue(series);
+
+    expect(session.index, 0);
+    expect(session.currentSeries?.title, '第一部');
+    expect(engine.opened, ['/videos/0.mp4']);
+    expect(session.playing, isTrue);
+    expect(collection.recent.single.title, '第一部');
+    expect(session.status, VideoFeedStatus.ready);
+  });
+
+  test('跳页先释放旧控制器再打开新的', () async {
+    await session.playQueue(series);
+    final first = engine.controllers.first;
+
+    await session.jumpTo(1, play: true);
+
+    expect(first.closed, isTrue);
+    expect(engine.opened, ['/videos/0.mp4', '/videos/1.mp4']);
+    expect(session.currentSeries?.title, '第二部');
+    expect(session.index, 1);
+  });
+
+  test('续播：恢复上次位置，播完清掉进度', () async {
+    await session.playQueue(series);
+    final controller = engine.controllers.first;
+    controller.advance(const Duration(seconds: 30));
+    await session.pause();
+    final key = '${series.first.id}#0';
+    expect(progress.positions[key], const Duration(seconds: 30));
+
+    controller.advance(const Duration(minutes: 5));
+    await Future<void>.delayed(Duration.zero);
+    expect(session.completed, isTrue);
+    expect(progress.positions[key], isNull);
+  });
+
+  test('appendToQueue 去重并接着补到队尾', () async {
+    await session.playQueue(series);
+
+    await session.appendToQueue([series.first, fakeSeries('第三部', index: 2)]);
+
+    expect(session.queue.map((item) => item.title), ['第一部', '第二部', '第三部']);
+  });
+
+  test('收藏写入与取消都持久化', () async {
+    await session.playQueue(series);
+
+    expect(await session.toggleFavorite(), isTrue);
+    expect(collection.isFavorite(series.first.id), isTrue);
+    expect(session.isFavorite, isTrue);
+
+    expect(await session.toggleFavorite(), isFalse);
+    expect(collection.isFavorite(series.first.id), isFalse);
+  });
+
+  test('倍速与画幅写进偏好并应用到控制器', () async {
+    await session.playQueue(series);
+
+    await session.setSpeed(1.5);
+    expect(prefs.speed, 1.5);
+    expect(engine.controllers.first.speed, 1.5);
+
+    session.setFit(VideoFitMode.cover);
+    expect(prefs.fit, VideoFitMode.cover);
+  });
+
+  test('播放失败给出可读提示并可重试', () async {
+    final failing = VideoFeedSession(
+      engine: _FailingEngine(),
+      progress: MemoryVideoProgressStore(),
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: resolve,
+    );
+    addTearDown(failing.dispose);
+
+    await failing.playQueue([series.first]);
+
+    expect(failing.status, VideoFeedStatus.error);
+    expect(failing.error, '这个视频格式播不了。');
+  });
+
+  test('多集剧切集只换位置，不换剧', () async {
+    final multi = fakeMultiEpisodeSeries('短剧', episodes: 3);
+    final list = <VideoSeries>[multi];
+    final multiSession = VideoFeedSession(
+      engine: engine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: (id, episode) async =>
+          VideoFeedPlayback(location: list.first.episodes[episode].location),
+    );
+    addTearDown(multiSession.dispose);
+    await multiSession.playQueue(list);
+
+    await multiSession.setEpisode(2);
+
+    expect(multiSession.episodeIndex, 2);
+    expect(engine.opened.last, '/videos/短剧.2.mp4');
+  });
+}
+
+class _FailingEngine implements PlaybackEngine {
+  @override
+  bool get supported => true;
+
+  @override
+  Future<MediaPlaybackController> openVideo(DownloadLocation location) async {
+    throw MediaPlaybackFailure.fromCode('format', 'unsupported format');
+  }
+
+  @override
+  Future<MediaPlaybackController> openAudio(DownloadLocation location) =>
+      Future.error(UnsupportedError('audio'));
+
+  @override
+  Future<Uint8List?> loadImage(DownloadLocation location) async => null;
+}

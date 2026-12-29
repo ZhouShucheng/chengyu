@@ -8,9 +8,9 @@ import '../../core/media/clip.dart';
 import '../../ui/ui.dart';
 import '../music/player/music_navigation.dart';
 import '../music/session/music_session.dart';
-import '../player/video_player_models.dart';
-import '../player/video_player_page.dart';
-import '../player/video_progress_store.dart';
+import '../video/player/video_route.dart';
+import '../video/session/video_models.dart';
+import '../video/session/video_progress_store.dart';
 import 'audio_tracks.dart';
 import 'media_format.dart';
 import 'media_summary_header.dart';
@@ -246,22 +246,37 @@ class _TasksPageState extends State<TasksPage> {
     ];
     if (items.isEmpty) return;
     if (selectedKind == MediaPlayableKind.video) {
-      final playItems = [
+      final duration = entry.durationMs == null
+          ? Duration.zero
+          : Duration(milliseconds: entry.durationMs!);
+      final series = <VideoSeries>[
         for (final item in items)
-          VideoPlayerItem(title: item.name, location: item.location),
-      ];
-      unawaited(
-        Navigator.of(context).push(
-          pixelRoute<void>(
-            context,
-            (_) => VideoPlayerPage(
-              items: playItems,
-              engine: widget.playback,
-              system: widget.playerSystem,
-              progressStore: widget.progressStore,
-              onPlaybackStarted: widget.onVideoPlaybackStarted,
-            ),
+          VideoSeries(
+            id: 'local:${item.location.kind.name}:${item.location.value}',
+            title: item.name,
+            sourceLabel: '已下载',
+            duration: duration,
+            episodes: [
+              VideoEpisodeInfo(
+                index: 0,
+                title: item.name,
+                location: item.location,
+                duration: duration,
+              ),
+            ],
           ),
+      ];
+      final playback = widget.playback;
+      final progressStore = widget.progressStore;
+      if (playback == null || progressStore == null) return;
+      unawaited(
+        openVideoSeriesPlayer(
+          context,
+          series: series,
+          engine: playback,
+          progressStore: progressStore,
+          system: widget.playerSystem,
+          onPlaybackStarted: widget.onVideoPlaybackStarted,
         ),
       );
       return;

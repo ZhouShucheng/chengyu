@@ -128,7 +128,7 @@ void main() {
     final tabBar = tester.widget<PixelTabBar>(find.byType(PixelTabBar));
     expect(tabBar.items.map((item) => item.label), [
       '首页',
-      '书签',
+      '视频',
       '音乐',
       '工具',
       '设置',
@@ -153,9 +153,10 @@ void main() {
     await _pumpShell(tester, engine: engine, tasks: tasks, session: session);
 
     final tabBar = tester.widget<PixelTabBar>(find.byType(PixelTabBar));
-    expect(tabBar.items.map((item) => item.label), ['首页', '书签', '工具', '设置']);
+    expect(tabBar.items.map((item) => item.label), ['首页', '工具', '设置']);
     expect(find.byKey(const ValueKey('home-tile-music')), findsNothing);
     expect(find.text('音乐'), findsNothing);
+    expect(find.text('视频'), findsNothing);
   });
 
   testWidgets('侧边栏听歌模式切到仿汽水：推荐流与歌单播放器独立，迷你条与全屏页可切换', (tester) async {

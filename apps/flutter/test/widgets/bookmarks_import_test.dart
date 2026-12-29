@@ -207,7 +207,7 @@ void main() {
 
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
-    expect(tester.widget<PixelTabBar>(find.byType(PixelTabBar)).index, 1);
+    expect(find.byType(BookmarksPage), findsOneWidget);
     expect(find.text('书签 A'), findsOneWidget);
     expect(find.text('书签 B'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 350));
@@ -228,7 +228,7 @@ void main() {
     expect(find.textContaining('共 1 个文件，新增 2 条，跳过重复 0 条。'), findsOneWidget);
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
-    expect(tester.widget<PixelTabBar>(find.byType(PixelTabBar)).index, 1);
+    expect(find.byType(BookmarksPage), findsOneWidget);
     expect(find.text('书签 A'), findsOneWidget);
     expect(find.text('书签 C'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 350));
@@ -249,7 +249,8 @@ void main() {
     expect(find.text('不是书签.html'), findsOneWidget);
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
-    expect(tester.widget<PixelTabBar>(find.byType(PixelTabBar)).index, 1);
+    // 导入失败也会打开书签页，方便用户手动确认为什么没进来。
+    expect(find.byType(BookmarksPage), findsOneWidget);
   });
 }
 

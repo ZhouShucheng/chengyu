@@ -7,7 +7,7 @@ import '../../capabilities/playback/playback.dart';
 import '../../ui/ui.dart';
 import 'playable.dart';
 
-/// 下载历史里图片成品的查看器；视频由公共 `VideoPlayerPage`、音频由公共
+/// 下载历史里图片成品的查看器；视频由公共竖滑播放器（`VideoFeedPlayer`）、音频由公共
 /// 音乐播放器负责。
 class MediaViewerPage extends StatefulWidget {
   const MediaViewerPage({

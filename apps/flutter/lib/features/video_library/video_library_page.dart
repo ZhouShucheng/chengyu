@@ -8,9 +8,9 @@ import '../../capabilities/playback/playback.dart';
 import '../../capabilities/player_system/player_system.dart';
 import '../../capabilities/video_library/video_library.dart';
 import '../../ui/ui.dart';
-import '../player/video_player_models.dart';
-import '../player/video_player_page.dart';
-import '../player/video_progress_store.dart';
+import '../video/player/video_route.dart';
+import '../video/session/video_models.dart';
+import '../video/session/video_progress_store.dart';
 
 enum _LibrarySort { modified, name, duration, size }
 
@@ -32,6 +32,7 @@ class LocalVideoLibraryPage extends StatefulWidget {
     required this.playerSystem,
     required this.progressStore,
     this.onVideoPlaybackStarted,
+    this.showBack = false,
   });
 
   final VideoLibrary library;
@@ -41,6 +42,10 @@ class LocalVideoLibraryPage extends StatefulWidget {
 
   /// 视频开始播放时通知外部（例如暂停全局音乐会话）。
   final VoidCallback? onVideoPlaybackStarted;
+
+  /// 作为二级页面打开（视频 tab 首页磁贴）时显示标题与返回键；
+  /// 嵌入首页模块时由外壳承担导航。
+  final bool showBack;
 
   @override
   State<LocalVideoLibraryPage> createState() => _LocalVideoLibraryPageState();
@@ -200,35 +205,41 @@ class _LocalVideoLibraryPageState extends State<LocalVideoLibraryPage>
     final visible = _visibleItems;
     final index = visible.indexWhere((entry) => entry.id == item.id);
     if (index < 0) return;
-    final playItems = [
-      for (final entry in visible)
-        VideoPlayerItem(
-          title: entry.title,
-          location: DownloadLocation.contentUri(entry.uri),
-          info: VideoMediaInfo(
-            duration: entry.duration,
-            width: entry.width,
-            height: entry.height,
-            sizeBytes: entry.sizeBytes,
-            modifiedAt: entry.modifiedAt,
-            folder: entry.folder,
-          ),
-        ),
+    final series = <VideoSeries>[
+      for (final entry in visible) _seriesFrom(entry),
     ];
-    await Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) => VideoPlayerPage(
-          items: playItems,
-          initialIndex: index,
-          engine: widget.playback,
-          system: widget.playerSystem,
-          progressStore: widget.progressStore,
-          onPlaybackStarted: widget.onVideoPlaybackStarted,
-        ),
-      ),
+    await openVideoSeriesPlayer(
+      context,
+      series: series,
+      initialIndex: index,
+      engine: widget.playback,
+      progressStore: widget.progressStore,
+      system: widget.playerSystem,
+      onPlaybackStarted: widget.onVideoPlaybackStarted,
     );
     if (mounted) await _refresh();
+  }
+
+  VideoSeries _seriesFrom(LocalVideoItem item) {
+    final location = DownloadLocation.contentUri(item.uri);
+    return VideoSeries(
+      id: 'local:${location.kind.name}:${location.value}',
+      title: item.title,
+      sourceLabel: '本地视频',
+      folder: item.folder,
+      duration: item.duration,
+      width: item.width,
+      height: item.height,
+      sizeBytes: item.sizeBytes,
+      episodes: [
+        VideoEpisodeInfo(
+          index: 0,
+          title: item.title,
+          location: location,
+          duration: item.duration,
+        ),
+      ],
+    );
   }
 
   Future<void> _showInfo(LocalVideoItem item) {
@@ -336,6 +347,10 @@ class _LocalVideoLibraryPageState extends State<LocalVideoLibraryPage>
         physics: const AlwaysScrollableScrollPhysics(),
         padding: t.metrics.pagePadding.copyWith(top: t.metrics.sm),
         children: [
+          if (widget.showBack) ...[
+            PixelPageHeader(title: '本地视频', showBack: true),
+            SizedBox(height: t.metrics.md),
+          ],
           Row(
             children: [
               Expanded(

@@ -12,6 +12,7 @@ import 'capabilities/storage/local_database.dart';
 import 'capabilities/platform_login/platform_login.dart';
 import 'capabilities/vault/vault.dart';
 import 'capabilities/playback/playback.dart';
+import 'capabilities/share/share.dart';
 import 'features/music/widgets/music_overlay_host.dart';
 import 'features/music/session/music_database.dart';
 import 'features/music/session/music_online_cache_controller.dart';
@@ -31,6 +32,9 @@ import 'features/music/session/youtube_account_library_controller.dart';
 import 'features/platform_login/platform_login_controller.dart';
 import 'features/settings/media_settings.dart';
 import 'features/settings/media_settings_scope.dart';
+import 'features/video/session/video_prefs_controller.dart';
+import 'features/video/session/video_scope.dart';
+import 'features/video/session/video_stores.dart';
 import 'features/themes/motion_preset_controller.dart';
 import 'features/themes/theme_controller.dart';
 import 'ui/ui.dart';
@@ -60,6 +64,9 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final MusicPlaybackSession _musicSession;
   late final MusicPlaybackSession _musicFeedSession;
   late final MusicPlayerModeController _musicPlayerMode;
+  late final VideoPrefsController _videoPrefs;
+  late final VideoCollectionStore _videoCollection;
+  late final MediaShare _videoShare;
   final ValueNotifier<MusicRecommendationController?> _musicRecommendations =
       ValueNotifier(null);
   late final PlatformLoginController _platformLogin;
@@ -123,6 +130,13 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _musicPlayerMode = MusicPlayerModeController(
       store: JsonMusicPlayerModeStore(files: _files),
     );
+    _videoPrefs = VideoPrefsController(sink: JsonVideoPrefsSink(_files));
+    unawaited(_videoPrefs.load());
+    _videoCollection = VideoCollectionStore(
+      sink: JsonVideoCollectionSink(_files),
+    );
+    unawaited(_videoCollection.load());
+    _videoShare = createMediaShare();
     _platformLogin = PlatformLoginController(
       vault: vault,
       providers: PlatformLoginRegistry.createDefaultProviders(
@@ -213,6 +227,8 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _musicRecommendations.value = null;
     _musicRecommendations.dispose();
     _musicPlayerMode.dispose();
+    _videoPrefs.dispose();
+    _videoCollection.dispose();
     _onlineCache.dispose();
     _musicFeedSession.dispose();
     _musicSession.dispose();
@@ -250,6 +266,9 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
             youtubeLibrary: _youtubeLibrary,
             settings: _settings,
             onlineCache: _onlineCache,
+            videoPrefs: _videoPrefs,
+            videoCollection: _videoCollection,
+            videoShare: _videoShare,
             navigatorKey: _navigatorKey,
             routeTracker: _routeTracker,
           ),
@@ -276,6 +295,9 @@ class _App extends StatelessWidget {
     required this.youtubeLibrary,
     required this.settings,
     required this.onlineCache,
+    required this.videoPrefs,
+    required this.videoCollection,
+    required this.videoShare,
     required this.navigatorKey,
     required this.routeTracker,
   });
@@ -295,6 +317,9 @@ class _App extends StatelessWidget {
   final YoutubeAccountLibraryController youtubeLibrary;
   final MediaSettingsStore settings;
   final MusicOnlineCacheController onlineCache;
+  final VideoPrefsController videoPrefs;
+  final VideoCollectionStore videoCollection;
+  final MediaShare videoShare;
   final GlobalKey<NavigatorState> navigatorKey;
   final AppRouteTracker routeTracker;
 
@@ -319,32 +344,37 @@ class _App extends StatelessWidget {
           child: MediaSettingsScope(
             settings: settings,
             platformLogin: platformLogin,
-            child: AnnotatedRegion<SystemUiOverlayStyle>(
-              value: systemUiOverlayStyleFor(active),
-              child: MusicRecommendationScope(
-                controller: recommendationsSlot,
-                child: QqAccountLibraryScope(
-                  controller: qqLibrary,
-                  child: NeteaseAccountLibraryScope(
-                    controller: neteaseLibrary,
-                    child: BilibiliAccountLibraryScope(
-                      controller: bilibiliLibrary,
-                      child: YoutubeAccountLibraryScope(
-                        controller: youtubeLibrary,
-                        child: SodaAccountLibraryScope(
-                          controller: sodaLibrary,
-                          child: MusicPlayerModeScope(
-                            controller: musicPlayerMode,
-                            child: MusicOverlayHost(
-                              session: musicSession,
-                              navigatorKey: navigatorKey,
-                              routeTracker: routeTracker,
-                              sodaLibrary: sodaLibrary,
-                              qqLibrary: qqLibrary,
-                              neteaseLibrary: neteaseLibrary,
-                              bilibiliLibrary: bilibiliLibrary,
-                              youtubeLibrary: youtubeLibrary,
-                              child: child ?? const SizedBox.shrink(),
+            child: VideoScope(
+              prefs: videoPrefs,
+              collection: videoCollection,
+              share: videoShare,
+              child: AnnotatedRegion<SystemUiOverlayStyle>(
+                value: systemUiOverlayStyleFor(active),
+                child: MusicRecommendationScope(
+                  controller: recommendationsSlot,
+                  child: QqAccountLibraryScope(
+                    controller: qqLibrary,
+                    child: NeteaseAccountLibraryScope(
+                      controller: neteaseLibrary,
+                      child: BilibiliAccountLibraryScope(
+                        controller: bilibiliLibrary,
+                        child: YoutubeAccountLibraryScope(
+                          controller: youtubeLibrary,
+                          child: SodaAccountLibraryScope(
+                            controller: sodaLibrary,
+                            child: MusicPlayerModeScope(
+                              controller: musicPlayerMode,
+                              child: MusicOverlayHost(
+                                session: musicSession,
+                                navigatorKey: navigatorKey,
+                                routeTracker: routeTracker,
+                                sodaLibrary: sodaLibrary,
+                                qqLibrary: qqLibrary,
+                                neteaseLibrary: neteaseLibrary,
+                                bilibiliLibrary: bilibiliLibrary,
+                                youtubeLibrary: youtubeLibrary,
+                                child: child ?? const SizedBox.shrink(),
+                              ),
                             ),
                           ),
                         ),
@@ -373,6 +403,9 @@ class _App extends StatelessWidget {
         youtubeLibrary: youtubeLibrary,
         settings: settings,
         onlineCache: onlineCache,
+        videoPrefs: videoPrefs,
+        videoCollection: videoCollection,
+        videoShare: videoShare,
       ),
     );
   }

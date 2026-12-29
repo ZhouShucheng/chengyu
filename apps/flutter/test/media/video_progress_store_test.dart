@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chengyu_app/features/player/video_progress_store.dart';
+import 'package:chengyu_app/features/video/session/video_progress_store.dart';
 
 import '../support/fake_ios_files.dart';
 

@@ -10,6 +10,7 @@ import com.chengyu.app.channels.MusicLibraryChannel
 import com.chengyu.app.channels.NetworkProxyChannel
 import com.chengyu.app.channels.NotifyChannel
 import com.chengyu.app.channels.PlayerSystemChannel
+import com.chengyu.app.channels.ShareChannel
 import com.chengyu.app.channels.VaultChannel
 import com.chengyu.app.channels.VideoLibraryChannel
 import io.flutter.embedding.android.FlutterActivity
@@ -28,6 +29,7 @@ class MainActivity : FlutterActivity() {
     private var videoLibraryChannel: VideoLibraryChannel? = null
     private var musicLibraryChannel: MusicLibraryChannel? = null
     private var playerSystemChannel: PlayerSystemChannel? = null
+    private var shareChannel: ShareChannel? = null
     private var networkProxyChannel: NetworkProxyChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,6 +49,7 @@ class MainActivity : FlutterActivity() {
         videoLibraryChannel = VideoLibraryChannel(this).also { it.register(messenger) }
         musicLibraryChannel = MusicLibraryChannel(this).also { it.register(messenger) }
         playerSystemChannel = PlayerSystemChannel(this).also { it.register(messenger) }
+        shareChannel = ShareChannel(this).also { it.register(messenger) }
         networkProxyChannel = NetworkProxyChannel(this).also { it.register(messenger) }
         filesChannel?.acceptShareIntent(intent)
     }

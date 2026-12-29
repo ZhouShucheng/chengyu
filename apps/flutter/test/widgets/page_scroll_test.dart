@@ -89,11 +89,26 @@ void main() {
           ),
         )
         .position;
-    expect(homeScroll.maxScrollExtent, 0);
+    // 首页磁贴变多后允许滚动；这里只关心快捷按钮不会额外撑出滚动空白。
+    final before = homeScroll.maxScrollExtent;
 
     await theme.setQuickButtonVisible(false);
     await tester.pumpAndSettle();
     expect(find.byType(PixelFloatingButton), findsNothing);
+    final after = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(HomeOverviewPage),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Scrollable &&
+                  widget.axisDirection == AxisDirection.down,
+            ),
+          ),
+        )
+        .position
+        .maxScrollExtent;
+    expect(after, before);
     await tester.pumpWidget(const SizedBox());
     theme.dispose();
   });
