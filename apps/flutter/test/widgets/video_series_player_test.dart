@@ -1,4 +1,6 @@
 import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
+
+import 'package:chengyu_app/features/video/player/video_player_widgets.dart';
 import 'package:chengyu_app/features/video/player/video_series_player.dart';
 import 'package:chengyu_app/features/video/session/video_feed_session.dart';
 import 'package:chengyu_app/features/video/session/video_models.dart';
@@ -36,8 +38,9 @@ Future<_Harness> _pump(
   double? aspect,
   bool autoPlay = true,
   bool routed = false,
+  Uint8List? frameBytes,
 }) async {
-  final engine = FakeVideoEngine(aspect: aspect);
+  final engine = FakeVideoEngine(aspect: aspect, frameBytes: frameBytes);
   final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
   final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
   final system = FakePlayerSystem();
@@ -455,5 +458,65 @@ void main() {
 
     await _pressSystemBack(tester);
     expect(find.byKey(const ValueKey('open-series')), findsOneWidget);
+  });
+
+  testWidgets('清屏按钮两级使用不同递进图标', (tester) async {
+    await _pump(tester, series: fakeMultiEpisodeSeries('三集短剧'));
+    VideoGlyphIcon clearGlyph() => tester.widget<VideoGlyphIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-series-clear')),
+        matching: find.byType(VideoGlyphIcon),
+      ),
+    );
+    expect(clearGlyph().kind, VideoGlyphKind.clearToLean);
+
+    await tester.tap(find.byKey(const ValueKey('video-series-clear')));
+    await tester.pump();
+    expect(clearGlyph().kind, VideoGlyphKind.clearToClean);
+
+    await tester.tap(find.byKey(const ValueKey('video-series-clear')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-series-clear')), findsNothing);
+  });
+
+  testWidgets('竖屏整剧进度条点击与长按预览可用', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: fakeMultiEpisodeSeries('三集短剧'),
+      frameBytes: kTestVideoFrameBytes,
+    );
+    final controller = harness.session.controller! as FakeVideoController;
+    final bar = tester.getRect(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-series-seek')),
+        matching: find.byKey(const ValueKey('video-seek-track')),
+      ),
+    );
+
+    await tester.tapAt(Offset(bar.left + bar.width * 0.25, bar.center.dy));
+    await tester.pumpAndSettle();
+    expect(controller.seeks.single.inSeconds, closeTo(30, 2));
+    expect(harness.session.playing, isTrue);
+
+    final gesture = await tester.startGesture(
+      Offset(bar.left + bar.width * 0.5, bar.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-seek-preview')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('video-seek-preview-image')),
+      findsOneWidget,
+    );
+    final timeText = tester
+        .widget<Text>(find.byKey(const ValueKey('video-seek-preview-time')))
+        .textSpan!
+        .toPlainText();
+    expect(timeText, '1:00/2:00');
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(controller.seeks.length, 2);
+    expect(harness.session.playing, isTrue);
   });
 }

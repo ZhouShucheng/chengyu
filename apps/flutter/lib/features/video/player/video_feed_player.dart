@@ -77,6 +77,8 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
   bool _syncing = false;
   bool _landscape = false;
   bool _landscapeControls = true;
+  bool _scrubbing = false;
+  bool _interacting = false;
   bool _wasPlaying = false;
   Timer? _landscapeHideTimer;
   String? _hud;
@@ -230,6 +232,16 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       setState(() => _landscapeControls = true);
       _restartLandscapeHide();
     }
+  }
+
+  void _setScrubbing(bool value) {
+    if (_scrubbing == value) return;
+    setState(() => _scrubbing = value);
+  }
+
+  void _setInteracting(bool value) {
+    if (_interacting == value) return;
+    setState(() => _interacting = value);
   }
 
   void _handleSurfaceTap() {
@@ -441,6 +453,8 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     setState(() {
       _landscape = true;
       _landscapeControls = true;
+      _scrubbing = false;
+      _interacting = false;
       _wasPlaying = session.playing;
     });
     widget.onLandscapeChanged?.call(true);
@@ -456,6 +470,8 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     setState(() {
       _landscape = false;
       _landscapeControls = true;
+      _scrubbing = false;
+      _interacting = false;
     });
     widget.onLandscapeChanged?.call(false);
   }
@@ -556,8 +572,12 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
                         _landscapeTouch();
                       }
                     },
+                    scrubbing: _scrubbing,
+                    onScrubbingChanged: _setScrubbing,
                   ),
                 if (!_landscape &&
+                    !_scrubbing &&
+                    !_interacting &&
                     !session.playing &&
                     session.status == VideoFeedStatus.ready)
                   Center(
@@ -618,87 +638,92 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
           topHeight: p.topScrimHeight,
           bottomHeight: p.bottomScrimHeight,
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: t.metrics.sm,
-                vertical: t.metrics.xs,
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Row(
-                    children: [
-                      VideoChromeButton(
-                        key: const ValueKey('video-feed-home'),
-                        icon: widget.onHome != null
-                            ? t.icons.homeFilled
-                            : t.icons.arrowBack,
-                        label: widget.onHome != null ? '视频首页' : '返回',
-                        onTap:
-                            widget.onHome ??
-                            () => Navigator.of(context).maybePop(),
-                      ),
-                      const Spacer(),
-                      if (widget.onSearch != null)
+        if (!_scrubbing)
+          Positioned(
+            key: const ValueKey('video-feed-top'),
+            left: 0,
+            right: 0,
+            top: 0,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: t.metrics.sm,
+                  vertical: t.metrics.xs,
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Row(
+                      children: [
                         VideoChromeButton(
-                          key: const ValueKey('video-feed-search'),
-                          icon: t.icons.search,
-                          label: '搜索',
-                          onTap: widget.onSearch!,
+                          key: const ValueKey('video-feed-home'),
+                          icon: widget.onHome != null
+                              ? t.icons.homeFilled
+                              : t.icons.arrowBack,
+                          label: widget.onHome != null ? '视频首页' : '返回',
+                          onTap:
+                              widget.onHome ??
+                              () => Navigator.of(context).maybePop(),
                         ),
-                    ],
-                  ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: t.metrics.buttonHeight * 2 + t.metrics.sm,
+                        const Spacer(),
+                        if (widget.onSearch != null)
+                          VideoChromeButton(
+                            key: const ValueKey('video-feed-search'),
+                            icon: t.icons.search,
+                            label: '搜索',
+                            onTap: widget.onSearch!,
+                          ),
+                      ],
                     ),
-                    child: VideoSourceSwitchButton(
-                      key: const ValueKey('video-feed-source'),
-                      sourceName: sourceName,
-                      onTap: widget.onOpenSource,
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: t.metrics.buttonHeight * 2 + t.metrics.sm,
+                      ),
+                      child: VideoSourceSwitchButton(
+                        key: const ValueKey('video-feed-source'),
+                        sourceName: sourceName,
+                        onTap: widget.onOpenSource,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        Positioned(
-          right: t.metrics.sm,
-          bottom: widget.bottomInset + t.metrics.tabBarHeight * 2.1,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              VideoActionRailButton(
-                key: const ValueKey('video-feed-favorite'),
-                icon: t.icons.favoriteFilled,
-                label: session.isFavorite ? '已收藏' : '收藏',
-                onTap: () => unawaited(_toggleFavorite()),
-              ),
-              SizedBox(height: t.metrics.xs),
-              VideoActionRailButton(
-                key: const ValueKey('video-feed-share'),
-                icon: t.icons.shareFilled,
-                label: '分享',
-                onTap: () => unawaited(_shareCurrent()),
-              ),
-              SizedBox(height: t.metrics.xs),
-              VideoActionRailButton(
-                key: const ValueKey('video-feed-more'),
-                icon: t.icons.more,
-                label: '更多',
-                onTap: () => unawaited(_openMore()),
-              ),
-            ],
+        if (!_scrubbing)
+          Positioned(
+            key: const ValueKey('video-feed-rail'),
+            right: t.metrics.sm,
+            bottom: widget.bottomInset + t.metrics.tabBarHeight * 2.1,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                VideoActionRailButton(
+                  key: const ValueKey('video-feed-favorite'),
+                  icon: t.icons.favoriteFilled,
+                  label: session.isFavorite ? '已收藏' : '收藏',
+                  onTap: () => unawaited(_toggleFavorite()),
+                ),
+                SizedBox(height: t.metrics.xs),
+                VideoActionRailButton(
+                  key: const ValueKey('video-feed-share'),
+                  icon: t.icons.shareFilled,
+                  label: '分享',
+                  onTap: () => unawaited(_shareCurrent()),
+                ),
+                SizedBox(height: t.metrics.xs),
+                VideoActionRailButton(
+                  key: const ValueKey('video-feed-more'),
+                  icon: t.icons.more,
+                  label: '更多',
+                  onTap: () => unawaited(_openMore()),
+                ),
+              ],
+            ),
           ),
-        ),
         Positioned(
+          key: const ValueKey('video-feed-bottom'),
           left: t.metrics.md,
           right: t.metrics.tabBarHeight * 1.6,
           bottom: widget.bottomInset + t.metrics.md,
@@ -706,53 +731,65 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              GestureDetector(
-                key: const ValueKey('video-feed-open-series'),
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onOpenSeries ?? _openEpisodesFallback,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (series.episodeCount > 1)
-                      Padding(
-                        padding: EdgeInsets.only(bottom: t.metrics.xs),
-                        child: VideoPlayerTag(
-                          '第 ${session.episodeIndex + 1} 集 · 共 ${series.episodeCount} 集',
-                        ),
-                      ),
-                    Row(
+              IgnorePointer(
+                ignoring: _scrubbing,
+                child: Opacity(
+                  opacity: _scrubbing ? 0 : 1,
+                  child: GestureDetector(
+                    key: const ValueKey('video-feed-open-series'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onOpenSeries ?? _openEpisodesFallback,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Flexible(
-                          child: Text(
-                            series.title,
-                            style: p.type.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                        if (series.episodeCount > 1)
+                          Padding(
+                            padding: EdgeInsets.only(bottom: t.metrics.xs),
+                            child: VideoPlayerTag(
+                              '第 ${session.episodeIndex + 1} 集 · 共 ${series.episodeCount} 集',
+                            ),
                           ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                series.title,
+                                style: p.type.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (widget.onOpenSeries != null) ...[
+                              SizedBox(width: t.metrics.xs),
+                              PixelIcon(
+                                t.icons.chevronRight,
+                                size: t.metrics.icon + t.metrics.xs,
+                                color: p.foreground,
+                                shadows: p.iconShadows,
+                              ),
+                            ],
+                          ],
                         ),
-                        if (widget.onOpenSeries != null) ...[
-                          SizedBox(width: t.metrics.xs),
-                          PixelIcon(
-                            t.icons.chevronRight,
-                            size: t.metrics.icon + t.metrics.xs,
-                            color: p.foreground,
-                            shadows: p.iconShadows,
-                          ),
+                        if (series.subtitle.isNotEmpty) ...[
+                          SizedBox(height: t.metrics.xs),
+                          VideoPlayerTag(series.subtitle, style: p.type.meta),
                         ],
                       ],
                     ),
-                    if (series.subtitle.isNotEmpty) ...[
-                      SizedBox(height: t.metrics.xs),
-                      VideoPlayerTag(series.subtitle, style: p.type.meta),
-                    ],
-                  ],
+                  ),
                 ),
               ),
               SizedBox(height: t.metrics.sm),
               _buildProgress(context, t),
               if (session.queue.length > 1 && session.index == 0) ...[
                 SizedBox(height: t.metrics.xs),
-                Text('上滑看下一个', style: p.type.meta),
+                IgnorePointer(
+                  ignoring: _scrubbing,
+                  child: Opacity(
+                    opacity: _scrubbing ? 0 : 1,
+                    child: Text('上滑看下一个', style: p.type.meta),
+                  ),
+                ),
               ],
             ],
           ),
@@ -762,20 +799,12 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
   }
 
   Widget _buildProgress(BuildContext context, ThemeTokens t) {
-    final p = t.player;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        VideoProgressLine(session: session),
-        SizedBox(height: t.metrics.xs),
-        Row(
-          children: [
-            Text(formatVideoClock(session.position), style: p.type.time),
-            const Spacer(),
-            Text(formatVideoClock(session.duration), style: p.type.time),
-          ],
-        ),
-      ],
+    return VideoSeekBar(
+      key: const ValueKey('video-feed-seek'),
+      session: session,
+      showTimeRow: true,
+      onInteracting: _setInteracting,
+      onScrubbingChanged: _setScrubbing,
     );
   }
 }

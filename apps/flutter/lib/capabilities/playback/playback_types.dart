@@ -128,6 +128,13 @@ abstract class MediaPlaybackController extends ChangeNotifier {
   /// 视频画面；只对视频控制器有意义。
   Widget buildVideoView(BuildContext context) => const SizedBox.shrink();
 
+  /// 按时间点读取一帧预览图；平台不支持或读取失败时返回 null。
+  Future<Uint8List?> loadVideoFrame(
+    Duration position, {
+    int width = 320,
+    int height = 180,
+  }) async => null;
+
   Future<void> play();
 
   Future<void> pause();

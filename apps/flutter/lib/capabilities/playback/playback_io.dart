@@ -12,6 +12,28 @@ import 'playback_types.dart';
 import 'remote_audio_proxy_io.dart';
 
 const MethodChannel _filesChannel = MethodChannel('chengyu/files');
+const MethodChannel _videoFramesChannel = MethodChannel('chengyu/video_frames');
+
+Future<Uint8List?> _loadVideoFrame(
+  DownloadLocation location,
+  Duration position,
+  int width,
+  int height,
+) async {
+  try {
+    return await _videoFramesChannel
+        .invokeMethod<Uint8List>('loadFrame', {
+          'location': location.value,
+          'contentUri': location.isContentUri,
+          'timeMs': position.inMilliseconds,
+          'width': width,
+          'height': height,
+        })
+        .timeout(const Duration(seconds: 2));
+  } catch (_) {
+    return null;
+  }
+}
 
 /// 原生平台播放实现：视频走 video_player（Android Media3 / iOS AVPlayer），
 /// 音频走 just_audio（Android Media3 / iOS AVPlayer）。
@@ -46,7 +68,7 @@ class IoPlaybackEngine implements PlaybackEngine, RemoteAudioPlaybackEngine {
       }
       rethrow;
     }
-    return _VideoPlaybackController(inner);
+    return _VideoPlaybackController(inner, location);
   }
 
   @override
@@ -122,11 +144,12 @@ class IoPlaybackEngine implements PlaybackEngine, RemoteAudioPlaybackEngine {
 }
 
 class _VideoPlaybackController extends MediaPlaybackController {
-  _VideoPlaybackController(this._inner) {
+  _VideoPlaybackController(this._inner, this._location) {
     _inner.addListener(_onChanged);
   }
 
   final VideoPlayerController _inner;
+  final DownloadLocation _location;
 
   void _onChanged() => notifyListeners();
 
@@ -153,6 +176,13 @@ class _VideoPlaybackController extends MediaPlaybackController {
 
   @override
   Widget buildVideoView(BuildContext context) => VideoPlayer(_inner);
+
+  @override
+  Future<Uint8List?> loadVideoFrame(
+    Duration position, {
+    int width = 320,
+    int height = 180,
+  }) => _loadVideoFrame(_location, position, width, height);
 
   @override
   Future<void> play() async {

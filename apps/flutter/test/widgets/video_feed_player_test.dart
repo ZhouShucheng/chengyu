@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
 import 'package:chengyu_app/features/video/player/video_feed_player.dart';
 import 'package:chengyu_app/features/video/player/video_player_widgets.dart';
@@ -26,8 +28,9 @@ Future<_Harness> _pump(
   required List<VideoSeries> series,
   VoidCallback? onOpenSource,
   VoidCallback? onOpenSeries,
+  Uint8List? frameBytes,
 }) async {
-  final engine = FakeVideoEngine();
+  final engine = FakeVideoEngine(frameBytes: frameBytes);
   final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
   final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
   final system = FakePlayerSystem();
@@ -335,5 +338,222 @@ void main() {
     await tester.pump();
     expect(harness.system.calls, containsAllInOrder(['portrait', 'edge']));
     expect(find.byKey(const ValueKey('video-feed-fullscreen')), findsOneWidget);
+  });
+
+  testWidgets('暂停显示播放三角，播放结束显示环形重播，重播再暂停不再卡在重播图标', (tester) async {
+    final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+    final controller = harness.session.controller! as FakeVideoController;
+
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    var icon = tester.widget<PixelIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-feed-play')),
+        matching: find.byType(PixelIcon),
+      ),
+    );
+    expect(icon.icon.data, Icons.play_arrow_rounded);
+    expect(harness.session.completed, isFalse);
+
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(harness.session.playing, isTrue);
+    controller.advance(const Duration(minutes: 2));
+    await tester.pump();
+    expect(harness.session.completed, isTrue);
+
+    icon = tester.widget<PixelIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-feed-play')),
+        matching: find.byType(PixelIcon),
+      ),
+    );
+    expect(icon.icon.data, Icons.replay);
+
+    // 点中央重播：从 0 开始播放并清掉 completed。
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(harness.session.playing, isTrue);
+    expect(harness.session.completed, isFalse);
+    expect(controller.position, Duration.zero);
+
+    // 再点暂停：应显示播放三角，而不是后退 10 秒 / 重播。
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(harness.session.playing, isFalse);
+    icon = tester.widget<PixelIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-feed-play')),
+        matching: find.byType(PixelIcon),
+      ),
+    );
+    expect(icon.icon.data, Icons.play_arrow_rounded);
+  });
+
+  testWidgets('全屏观看使用同款自定义图标，横屏退出改为返回箭头', (tester) async {
+    final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+    final controller = harness.session.controller! as FakeVideoController;
+    controller.setAspect(16 / 9);
+    await tester.pump();
+
+    final glyph = tester.widget<VideoGlyphIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-feed-fullscreen')),
+        matching: find.byType(VideoGlyphIcon),
+      ),
+    );
+    expect(glyph.kind, VideoGlyphKind.fullscreenPortrait);
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-fullscreen')));
+    await tester.pump();
+    final exit = tester.widget<VideoChromeButton>(
+      find.byKey(const ValueKey('video-landscape-exit')),
+    );
+    expect(exit.label, '返回');
+    final exitIcon = tester.widget<PixelIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-landscape-exit')),
+        matching: find.byType(PixelIcon),
+      ),
+    );
+    expect(exitIcon.icon.data, Icons.arrow_back);
+
+    // 横屏进度条点击同样跳到对应时间并播放。
+    await tester.tap(find.byKey(const ValueKey('video-landscape-play')));
+    await tester.pump();
+    expect(harness.session.playing, isFalse);
+    final bar = tester.getRect(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-landscape-seek')),
+        matching: find.byKey(const ValueKey('video-seek-track')),
+      ),
+    );
+    await tester.tapAt(Offset(bar.left + bar.width * 0.5, bar.center.dy));
+    await tester.pumpAndSettle();
+    expect(controller.seeks, isNotEmpty);
+    expect(controller.seeks.last.inSeconds, closeTo(60, 2));
+    expect(harness.session.playing, isTrue);
+  });
+
+  testWidgets('进度条点击跳到对应时间并开始播放', (tester) async {
+    final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+    final controller = harness.session.controller! as FakeVideoController;
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(harness.session.playing, isFalse);
+
+    final bar = tester.getRect(find.byKey(const ValueKey('video-seek-track')));
+    await tester.tapAt(Offset(bar.left + bar.width * 0.25, bar.center.dy));
+    await tester.pumpAndSettle();
+
+    expect(controller.seeks.length, 1);
+    expect(controller.seeks.single.inSeconds, closeTo(30, 2));
+    expect(harness.session.playing, isTrue);
+    expect(find.byKey(const ValueKey('video-seek-preview')), findsNothing);
+  });
+
+  testWidgets('进度条直接拖动跟手且松手才提交，不放大不显示预览', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('第一部', index: 0)],
+      frameBytes: kTestVideoFrameBytes,
+    );
+    final controller = harness.session.controller! as FakeVideoController;
+    final bar = tester.getRect(find.byKey(const ValueKey('video-seek-track')));
+
+    final gesture = await tester.startGesture(
+      Offset(bar.left + bar.width * 0.2, bar.center.dy),
+    );
+    await tester.pump();
+    await gesture.moveTo(Offset(bar.left + bar.width * 0.6, bar.center.dy));
+    await tester.pump(const Duration(milliseconds: 60));
+
+    expect(controller.seeks, isEmpty);
+    expect(harness.session.playing, isFalse);
+    expect(find.byKey(const ValueKey('video-seek-preview')), findsNothing);
+    expect(controller.speed, 1);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(controller.seeks.length, 1);
+    expect(controller.seeks.single.inSeconds, closeTo(72, 2));
+    expect(harness.session.playing, isTrue);
+  });
+
+  testWidgets('长按进度条放大并显示预览小图与目标 / 总时间，松手恢复播放', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('第一部', index: 0)],
+      frameBytes: kTestVideoFrameBytes,
+    );
+    final controller = harness.session.controller! as FakeVideoController;
+    final bar = tester.getRect(find.byKey(const ValueKey('video-seek-track')));
+
+    String previewTime() => tester
+        .widget<Text>(find.byKey(const ValueKey('video-seek-preview-time')))
+        .textSpan!
+        .toPlainText();
+
+    final gesture = await tester.startGesture(
+      Offset(bar.left + bar.width * 0.5, bar.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('video-seek-preview')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('video-seek-preview-image')),
+      findsOneWidget,
+    );
+    expect(previewTime(), '1:00/2:00');
+    expect(controller.seeks, isEmpty);
+    expect(harness.session.playing, isFalse);
+    expect(controller.speed, 1);
+    expect(controller.frameRequests, isNotEmpty);
+
+    await gesture.moveTo(Offset(bar.left + bar.width * 0.25, bar.center.dy));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(previewTime(), isNot('1:00/2:00'));
+    expect(previewTime(), endsWith('/2:00'));
+    expect(controller.seeks, isEmpty);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-seek-preview')), findsNothing);
+    expect(controller.seeks.length, 1);
+    expect(controller.seeks.single.inSeconds, inInclusiveRange(20, 35));
+    expect(harness.session.playing, isTrue);
+  });
+
+  testWidgets('长按进度条松手时若原本暂停则停在目标时间点', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('第一部', index: 0)],
+      frameBytes: kTestVideoFrameBytes,
+    );
+    final controller = harness.session.controller! as FakeVideoController;
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(harness.session.playing, isFalse);
+
+    final bar = tester.getRect(find.byKey(const ValueKey('video-seek-track')));
+    final gesture = await tester.startGesture(
+      Offset(bar.left + bar.width * 0.5, bar.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    final timeText = tester
+        .widget<Text>(find.byKey(const ValueKey('video-seek-preview-time')))
+        .textSpan!
+        .toPlainText();
+    expect(timeText, '1:00/2:00');
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(controller.seeks.single.inSeconds, closeTo(60, 2));
+    expect(harness.session.playing, isFalse);
   });
 }

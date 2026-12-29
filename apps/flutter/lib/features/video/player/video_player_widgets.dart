@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../capabilities/playback/playback.dart';
 import '../../../ui/ui.dart';
 import '../session/video_feed_session.dart';
 import '../session/video_models.dart';
@@ -16,6 +19,141 @@ bool isLandscapeVideoAspect(double? aspect) =>
 String videoSpeedLabel(double speed) {
   final text = speed.toStringAsFixed(2);
   return '${text.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '')}x';
+}
+
+/// 视频播放器专属矢量图标：全屏旋转提示与两级清屏递进。
+enum VideoGlyphKind { fullscreenPortrait, clearToLean, clearToClean }
+
+class VideoGlyphIcon extends StatelessWidget {
+  const VideoGlyphIcon({
+    super.key,
+    required this.kind,
+    required this.size,
+    required this.color,
+    this.shadows = const [],
+  });
+
+  final VideoGlyphKind kind;
+  final double size;
+  final Color color;
+  final List<Shadow> shadows;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _VideoGlyphPainter(kind: kind, color: color, shadows: shadows),
+      ),
+    );
+  }
+}
+
+class _VideoGlyphPainter extends CustomPainter {
+  const _VideoGlyphPainter({
+    required this.kind,
+    required this.color,
+    required this.shadows,
+  });
+
+  final VideoGlyphKind kind;
+  final Color color;
+  final List<Shadow> shadows;
+
+  Paint _paint(Color color, {double width = 2.2}) => Paint()
+    ..color = color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.width / 24;
+    for (final shadow in shadows) {
+      canvas.save();
+      canvas.scale(scale);
+      canvas.translate(shadow.offset.dx / scale, shadow.offset.dy / scale);
+      final paint = _paint(shadow.color)
+        ..maskFilter = MaskFilter.blur(
+          BlurStyle.normal,
+          math.max(0.1, shadow.blurRadius / 2),
+        );
+      _draw(canvas, paint);
+      canvas.restore();
+    }
+    canvas.save();
+    canvas.scale(scale);
+    _draw(canvas, _paint(color));
+    canvas.restore();
+  }
+
+  Paint _like(Paint source, double width) => Paint()
+    ..color = source.color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+
+  void _draw(Canvas canvas, Paint paint) {
+    switch (kind) {
+      case VideoGlyphKind.fullscreenPortrait:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(3.2, 2.2, 10.8, 19.6),
+            const Radius.circular(2),
+          ),
+          paint,
+        );
+        final right = Path()
+          ..moveTo(16.6, 8.4)
+          ..lineTo(19.4, 8.4)
+          ..quadraticBezierTo(21, 8.4, 21, 10)
+          ..lineTo(21, 14)
+          ..quadraticBezierTo(21, 15.6, 19.4, 15.6)
+          ..lineTo(16.6, 15.6);
+        canvas.drawPath(right, paint);
+      case VideoGlyphKind.clearToLean:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(3, 4.4, 18, 15.2),
+            const Radius.circular(2.4),
+          ),
+          _like(paint, 1.9),
+        );
+        final marks = _like(paint, 2);
+        canvas.drawLine(const Offset(7, 8.4), const Offset(17, 8.4), marks);
+        canvas.drawLine(const Offset(7, 15.6), const Offset(17, 15.6), marks);
+        canvas.drawLine(
+          const Offset(17.4, 10.8),
+          const Offset(17.4, 13.2),
+          marks,
+        );
+      case VideoGlyphKind.clearToClean:
+        final corners = Path()
+          ..moveTo(4, 9.4)
+          ..lineTo(4, 5.6)
+          ..lineTo(7.8, 5.6)
+          ..moveTo(16.2, 5.6)
+          ..lineTo(20, 5.6)
+          ..lineTo(20, 9.4)
+          ..moveTo(4, 14.6)
+          ..lineTo(4, 18.4)
+          ..lineTo(7.8, 18.4)
+          ..moveTo(16.2, 18.4)
+          ..lineTo(20, 18.4)
+          ..lineTo(20, 14.6);
+        canvas.drawPath(corners, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VideoGlyphPainter oldDelegate) {
+    return oldDelegate.kind != kind ||
+        oldDelegate.color != color ||
+        oldDelegate.shadows != shadows;
+  }
 }
 
 /// 共享播放舞台：按当前会话状态渲染视频 / 加载 / 错误与画面比例。
@@ -201,15 +339,28 @@ class VideoPortraitScrims extends StatelessWidget {
 class VideoChromeButton extends StatelessWidget {
   const VideoChromeButton({
     super.key,
-    required this.icon,
+    required ThemeIcon icon,
     required this.label,
     required this.onTap,
     this.showLabel = false,
     this.labelText,
     this.iconSize,
-  });
+  }) : themeIcon = icon,
+       customIcon = null;
 
-  final ThemeIcon icon;
+  const VideoChromeButton.custom({
+    super.key,
+    required Widget icon,
+    required this.label,
+    required this.onTap,
+    this.showLabel = false,
+    this.labelText,
+    this.iconSize,
+  }) : customIcon = icon,
+       themeIcon = null;
+
+  final ThemeIcon? themeIcon;
+  final Widget? customIcon;
   final String label;
   final VoidCallback? onTap;
   final bool showLabel;
@@ -220,12 +371,14 @@ class VideoChromeButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final p = t.player;
-    final icon = PixelIcon(
-      this.icon,
-      size: iconSize ?? p.chromeIconSize,
-      color: p.foreground,
-      shadows: p.iconShadows,
-    );
+    final icon =
+        customIcon ??
+        PixelIcon(
+          themeIcon!,
+          size: iconSize ?? p.chromeIconSize,
+          color: p.foreground,
+          shadows: p.iconShadows,
+        );
     final child = showLabel
         ? Row(
             mainAxisSize: MainAxisSize.min,
@@ -436,8 +589,9 @@ class VideoFullscreenPill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PixelIcon(
-                t.icons.fullscreen,
+              VideoGlyphIcon(
+                key: const ValueKey('video-fullscreen-glyph'),
+                kind: VideoGlyphKind.fullscreenPortrait,
                 size: p.chromeIconSize - t.metrics.xs,
                 color: p.foreground,
                 shadows: p.iconShadows,
@@ -469,7 +623,7 @@ class VideoCenterPlayButton extends StatelessWidget {
       label: replay ? '重播' : '播放',
       child: IgnorePointer(
         child: PixelIcon(
-          replay ? t.icons.replay10 : t.icons.playRounded,
+          replay ? t.icons.replay : t.icons.playRounded,
           size: p.centerPlaySize,
           color: p.foreground,
           shadows: p.iconShadows,
@@ -479,169 +633,537 @@ class VideoCenterPlayButton extends StatelessWidget {
   }
 }
 
-/// 只读播放进度线（推荐流 / 竖屏整剧页）。
-class VideoProgressLine extends StatelessWidget {
-  const VideoProgressLine({super.key, required this.session});
-
-  final VideoFeedSession session;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final p = t.player;
-    final duration = session.duration;
-    final ratio = duration > Duration.zero
-        ? (session.position.inMilliseconds / duration.inMilliseconds).clamp(
-            0.0,
-            1.0,
-          )
-        : 0.0;
-    return SizedBox(
-      height: t.metrics.progressHeight + t.metrics.xs,
-      child: Stack(
-        alignment: Alignment.centerLeft,
-        children: [
-          Container(
-            height: t.metrics.progressHeight / 2,
-            decoration: BoxDecoration(
-              color: p.track,
-              borderRadius: t.metrics.badgeRadius ?? BorderRadius.zero,
-            ),
-          ),
-          FractionallySizedBox(
-            widthFactor: ratio,
-            child: Container(
-              height: t.metrics.progressHeight / 2,
-              decoration: BoxDecoration(
-                color: p.played,
-                borderRadius: t.metrics.badgeRadius ?? BorderRadius.zero,
-              ),
-            ),
-          ),
-          Align(
-            alignment: Alignment(ratio * 2 - 1, 0),
-            child: Container(
-              width: t.metrics.md,
-              height: t.metrics.md,
-              decoration: BoxDecoration(color: p.thumb, shape: BoxShape.circle),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 横屏底栏的可拖动进度条；拖动时回调 onInteracting 让外层暂停自动隐藏。
+/// 共享可交互进度条：点击跳转并播放、直接拖动跟手、长按放大并显示预览小图。
+///
+/// 竖屏推荐流 / 竖屏整剧页 / 横屏叠层共用这一套；画面其它区域的左右拖 seek、
+/// 双击 ±10 秒、长按 2x 由外层手势处理，进度条自己消费掉落在条上的手势。
 class VideoSeekBar extends StatefulWidget {
-  const VideoSeekBar({super.key, required this.session, this.onInteracting});
+  const VideoSeekBar({
+    super.key,
+    required this.session,
+    this.showTimeRow = false,
+    this.onInteracting,
+    this.onScrubbingChanged,
+  });
 
   final VideoFeedSession session;
+
+  /// 在进度条下方显示当前时间 / 总时长（竖屏推荐流）。
+  final bool showTimeRow;
+
+  /// 交互开始 / 结束回调：横屏用来暂停 / 恢复自动隐藏。
   final ValueChanged<bool>? onInteracting;
+
+  /// 长按预览开始 / 结束回调：页面据此临时隐藏其它浮层。
+  final ValueChanged<bool>? onScrubbingChanged;
 
   @override
   State<VideoSeekBar> createState() => _VideoSeekBarState();
 }
 
 class _VideoSeekBarState extends State<VideoSeekBar> {
-  double? _dragRatio;
+  static const int _frameBucketMs = 500;
+  static const int _frameCacheLimit = 24;
 
-  double get _ratio {
-    final drag = _dragRatio;
-    if (drag != null) return drag;
-    final duration = widget.session.duration;
-    if (duration <= Duration.zero) return 0;
-    return (widget.session.position.inMilliseconds / duration.inMilliseconds)
-        .clamp(0.0, 1.0);
+  final Map<int, Uint8List> _frameCache = <int, Uint8List>{};
+  MediaPlaybackController? _frameController;
+  int _frameGeneration = 0;
+  bool _frameLoading = false;
+  Duration? _pendingFrameTarget;
+  Uint8List? _previewBytes;
+
+  bool _expanded = false;
+  bool _wasPlaying = false;
+  Future<void>? _pauseFuture;
+  double? _targetRatio;
+  Duration? _targetDuration;
+
+  void _syncController() {
+    final controller = widget.session.controller;
+    if (identical(controller, _frameController)) return;
+    _frameController = controller;
+    _frameGeneration += 1;
+    _frameCache.clear();
+    _previewBytes = null;
+    _pendingFrameTarget = null;
+    _frameLoading = false;
   }
 
-  Future<void> _commit() async {
-    final ratio = _dragRatio;
-    if (ratio == null) return;
-    final duration = widget.session.duration;
-    setState(() => _dragRatio = null);
-    if (duration > Duration.zero) {
-      await widget.session.seek(
-        Duration(milliseconds: (duration.inMilliseconds * ratio).round()),
-      );
+  int _bucket(Duration value) => value.inMilliseconds ~/ _frameBucketMs;
+
+  double _ratioOf(Duration position, Duration total) {
+    if (total <= Duration.zero) return 0;
+    return (position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
+  }
+
+  double _ratioAt(double dx, double width, double inset) {
+    final span = width - inset * 2;
+    if (span <= 0) return 0;
+    return ((dx - inset) / span).clamp(0.0, 1.0);
+  }
+
+  Duration _durationAt(Duration total, double ratio) =>
+      Duration(milliseconds: (total.inMilliseconds * ratio).round());
+
+  void _rememberFrame(Duration target, Uint8List bytes) {
+    final bucket = _bucket(target);
+    _frameCache.remove(bucket);
+    _frameCache[bucket] = bytes;
+    while (_frameCache.length > _frameCacheLimit) {
+      _frameCache.remove(_frameCache.keys.first);
     }
+  }
+
+  void _requestFrame(Duration target) {
+    if (!_expanded) return;
+    if (_frameCache.containsKey(_bucket(target))) return;
+    final controller = widget.session.controller;
+    if (controller == null) return;
+    if (_frameLoading) {
+      _pendingFrameTarget = target;
+      return;
+    }
+    final generation = _frameGeneration;
+    _frameLoading = true;
+    final aspect = widget.session.aspectRatio ?? 16 / 9;
+    final longest = context.tokens.player.seekPreviewSampleSize.round();
+    final width = (aspect >= 1 ? longest : longest * aspect).round().clamp(
+      64,
+      1280,
+    );
+    final height = (aspect >= 1 ? longest / aspect : longest).round().clamp(
+      64,
+      1280,
+    );
+    unawaited(() async {
+      Uint8List? bytes;
+      try {
+        bytes = await controller.loadVideoFrame(
+          target,
+          width: width,
+          height: height,
+        );
+      } catch (_) {
+        bytes = null;
+      }
+      if (!mounted || generation != _frameGeneration) return;
+      _frameLoading = false;
+      if (bytes != null) {
+        _rememberFrame(target, bytes);
+        final current = _targetDuration;
+        if (_expanded &&
+            current != null &&
+            _bucket(current) == _bucket(target)) {
+          setState(() => _previewBytes = bytes);
+        }
+      }
+      final pending = _pendingFrameTarget;
+      _pendingFrameTarget = null;
+      if (_expanded && pending != null && _bucket(pending) != _bucket(target)) {
+        _requestFrame(pending);
+      }
+    }());
+  }
+
+  void _beginScrub() {
+    _wasPlaying = widget.session.playing;
+    if (_wasPlaying) {
+      _pauseFuture = widget.session.pause();
+    } else {
+      _pauseFuture = null;
+    }
+    widget.onInteracting?.call(true);
+  }
+
+  Future<void> _waitPause() async {
+    final pause = _pauseFuture;
+    _pauseFuture = null;
+    if (pause == null) return;
+    try {
+      await pause;
+    } catch (_) {
+      // 暂停失败不阻塞跳转
+    }
+  }
+
+  Future<void> _handleTap(Offset local, double width, double inset) async {
+    final total = widget.session.duration;
+    if (total <= Duration.zero) return;
+    final target = _durationAt(total, _ratioAt(local.dx, width, inset));
+    widget.onInteracting?.call(true);
+    try {
+      await widget.session.seek(target);
+      if (!widget.session.playing) {
+        await widget.session.togglePlay();
+      }
+    } finally {
+      widget.onInteracting?.call(false);
+    }
+  }
+
+  void _startDirectDrag(Offset local, double width, double inset) {
+    final total = widget.session.duration;
+    if (total <= Duration.zero) return;
+    final ratio = _ratioAt(local.dx, width, inset);
+    _beginScrub();
+    setState(() {
+      _expanded = false;
+      _targetRatio = ratio;
+      _targetDuration = _durationAt(total, ratio);
+    });
+  }
+
+  void _startLongPress(Offset local, double width, double inset) {
+    final total = widget.session.duration;
+    if (total <= Duration.zero) return;
+    final ratio = _ratioAt(local.dx, width, inset);
+    final target = _durationAt(total, ratio);
+    _beginScrub();
+    setState(() {
+      _expanded = true;
+      _targetRatio = ratio;
+      _targetDuration = target;
+      _previewBytes = _frameCache[_bucket(target)];
+    });
+    widget.onScrubbingChanged?.call(true);
+    _requestFrame(target);
+  }
+
+  void _updateTarget(Offset local, double width, double inset) {
+    if (_targetRatio == null) return;
+    final total = widget.session.duration;
+    if (total <= Duration.zero) return;
+    final ratio = _ratioAt(local.dx, width, inset);
+    final target = _durationAt(total, ratio);
+    if (ratio == _targetRatio && target == _targetDuration) return;
+    final cached = _expanded ? _frameCache[_bucket(target)] : null;
+    setState(() {
+      _targetRatio = ratio;
+      _targetDuration = target;
+      if (cached != null) _previewBytes = cached;
+    });
+    if (_expanded) _requestFrame(target);
+  }
+
+  Future<void> _finishScrub() async {
+    final target = _targetDuration;
+    if (_targetRatio == null || target == null) return;
+    final wasPlaying = _wasPlaying;
+    final wasScrubbing = _expanded;
+    _wasPlaying = false;
+    await _waitPause();
+    await widget.session.seek(target);
+    if (wasPlaying && mounted && !widget.session.playing) {
+      await widget.session.togglePlay();
+    }
+    if (!mounted) return;
+    setState(() {
+      _expanded = false;
+      _targetRatio = null;
+      _targetDuration = null;
+    });
+    if (wasScrubbing) widget.onScrubbingChanged?.call(false);
+    widget.onInteracting?.call(false);
+  }
+
+  Future<void> _cancelScrub() async {
+    if (_targetRatio == null) return;
+    final wasPlaying = _wasPlaying;
+    final wasScrubbing = _expanded;
+    _wasPlaying = false;
+    await _waitPause();
+    if (wasPlaying && mounted && !widget.session.playing) {
+      await widget.session.togglePlay();
+    }
+    if (!mounted) return;
+    setState(() {
+      _expanded = false;
+      _targetRatio = null;
+      _targetDuration = null;
+    });
+    if (wasScrubbing) widget.onScrubbingChanged?.call(false);
+    widget.onInteracting?.call(false);
+  }
+
+  Widget _buildPreview(BuildContext context, ThemeTokens t, double maxWidth) {
+    final p = t.player;
+    final duration = widget.session.duration;
+    final target = _targetDuration ?? widget.session.position;
+    final aspect = widget.session.aspectRatio ?? 16 / 9;
+    var previewWidth = math.min(p.seekPreviewMaxWidth, maxWidth);
+    var previewHeight = previewWidth / aspect;
+    if (previewHeight > p.seekPreviewMaxHeight) {
+      previewHeight = p.seekPreviewMaxHeight;
+      previewWidth = previewHeight * aspect;
+    }
+    final placeholder = Center(
+      child: PixelIcon(t.icons.movie, size: t.metrics.icon, color: p.muted),
+    );
+    final bytes = _previewBytes;
+    return Column(
+      key: const ValueKey('video-seek-preview'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: previewWidth,
+          height: previewHeight,
+          decoration: BoxDecoration(
+            color: p.surface,
+            borderRadius: BorderRadius.circular(p.seekPreviewRadius),
+            border: Border.all(color: p.track, width: p.seekPreviewBorderWidth),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: bytes == null
+              ? placeholder
+              : Image.memory(
+                  bytes,
+                  key: const ValueKey('video-seek-preview-image'),
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => placeholder,
+                ),
+        ),
+        SizedBox(height: t.metrics.sm),
+        Text.rich(
+          key: const ValueKey('video-seek-preview-time'),
+          TextSpan(
+            children: [
+              TextSpan(text: formatVideoClock(target), style: p.type.scrubTime),
+              TextSpan(
+                text: '/${formatVideoClock(duration)}',
+                style: p.type.scrubTotal,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final p = t.player;
-    final ratio = _ratio;
+    _syncController();
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        void update(Offset position) {
-          if (width <= 0) return;
-          setState(() {
-            _dragRatio = (position.dx / width).clamp(0.0, 1.0);
-          });
-        }
-
-        return GestureDetector(
+        final inset = math.max(p.seekThumbSize, p.seekExpandedThumbWidth) / 2;
+        final duration = widget.session.duration;
+        final currentRatio = _ratioOf(widget.session.position, duration);
+        final active = _targetRatio != null;
+        final targetRatio = _targetRatio ?? currentRatio;
+        final preview = _expanded ? _buildPreview(context, t, width) : null;
+        final bar = GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapDown: (details) {
-            widget.onInteracting?.call(true);
-            update(details.localPosition);
+          onTapUp: (details) {
+            unawaited(_handleTap(details.localPosition, width, inset));
           },
-          onTapUp: (_) => unawaited(
-            _commit().whenComplete(() {
-              widget.onInteracting?.call(false);
-            }),
-          ),
           onHorizontalDragStart: (details) {
-            widget.onInteracting?.call(true);
-            update(details.localPosition);
+            _startDirectDrag(details.localPosition, width, inset);
           },
-          onHorizontalDragUpdate: (details) => update(details.localPosition),
-          onHorizontalDragEnd: (_) => unawaited(
-            _commit().whenComplete(() {
-              widget.onInteracting?.call(false);
-            }),
-          ),
+          onHorizontalDragUpdate: (details) {
+            _updateTarget(details.localPosition, width, inset);
+          },
+          onHorizontalDragEnd: (_) => unawaited(_finishScrub()),
+          onHorizontalDragCancel: () => unawaited(_cancelScrub()),
+          onLongPressStart: (details) {
+            _startLongPress(details.localPosition, width, inset);
+          },
+          onLongPressMoveUpdate: (details) {
+            _updateTarget(details.localPosition, width, inset);
+          },
+          onLongPressEnd: (_) => unawaited(_finishScrub()),
+          onLongPressCancel: () => unawaited(_cancelScrub()),
           child: SizedBox(
-            height: t.metrics.buttonHeight,
-            child: Stack(
-              alignment: Alignment.centerLeft,
-              children: [
-                Container(
-                  height: t.metrics.progressHeight / 2,
-                  decoration: BoxDecoration(
-                    color: p.track,
-                    borderRadius: t.metrics.badgeRadius ?? BorderRadius.zero,
+            width: width,
+            height: p.seekTouchHeight,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: _expanded ? 1 : 0),
+              duration: t.motion.fast,
+              curve: Curves.easeOut,
+              builder: (context, expansion, _) {
+                return CustomPaint(
+                  key: const ValueKey('video-seek-track'),
+                  painter: _VideoSeekPainter(
+                    currentRatio: currentRatio,
+                    targetRatio: targetRatio,
+                    active: active,
+                    expansion: expansion,
+                    inset: inset,
+                    track: p.track,
+                    played: p.played,
+                    range: p.seekRange,
+                    thumb: p.thumb,
+                    normalHeight: p.seekNormalHeight,
+                    expandedHeight: p.seekExpandedHeight,
+                    thumbSize: p.seekThumbSize,
+                    expandedThumbWidth: p.seekExpandedThumbWidth,
+                    expandedThumbHeight: p.seekExpandedThumbHeight,
+                    markerWidth: p.seekMarkerWidth,
+                    markerHeight: p.seekMarkerHeight,
                   ),
-                ),
-                FractionallySizedBox(
-                  widthFactor: ratio,
-                  child: Container(
-                    height: t.metrics.progressHeight / 2,
-                    decoration: BoxDecoration(
-                      color: p.played,
-                      borderRadius: t.metrics.badgeRadius ?? BorderRadius.zero,
+                );
+              },
+            ),
+          ),
+        );
+        return SizedBox(
+          width: width,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  bar,
+                  if (preview != null)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: p.seekTouchHeight + t.metrics.sm,
+                      child: IgnorePointer(child: preview),
                     ),
-                  ),
-                ),
-                Align(
-                  alignment: Alignment(ratio * 2 - 1, 0),
-                  child: Container(
-                    width: t.metrics.md,
-                    height: t.metrics.md,
-                    decoration: BoxDecoration(
-                      color: p.thumb,
-                      shape: BoxShape.circle,
+                ],
+              ),
+              if (widget.showTimeRow && !_expanded) ...[
+                SizedBox(height: t.metrics.xs),
+                Row(
+                  children: [
+                    Text(
+                      formatVideoClock(widget.session.position),
+                      style: p.type.time,
                     ),
-                  ),
+                    const Spacer(),
+                    Text(formatVideoClock(duration), style: p.type.time),
+                  ],
                 ),
               ],
-            ),
+            ],
           ),
         );
       },
     );
+  }
+}
+
+class _VideoSeekPainter extends CustomPainter {
+  const _VideoSeekPainter({
+    required this.currentRatio,
+    required this.targetRatio,
+    required this.active,
+    required this.expansion,
+    required this.inset,
+    required this.track,
+    required this.played,
+    required this.range,
+    required this.thumb,
+    required this.normalHeight,
+    required this.expandedHeight,
+    required this.thumbSize,
+    required this.expandedThumbWidth,
+    required this.expandedThumbHeight,
+    required this.markerWidth,
+    required this.markerHeight,
+  });
+
+  final double currentRatio;
+  final double targetRatio;
+  final bool active;
+  final double expansion;
+  final double inset;
+  final Color track;
+  final Color played;
+  final Color range;
+  final Color thumb;
+  final double normalHeight;
+  final double expandedHeight;
+  final double thumbSize;
+  final double expandedThumbWidth;
+  final double expandedThumbHeight;
+  final double markerWidth;
+  final double markerHeight;
+
+  double _lerp(double a, double b) => a + (b - a) * expansion;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centerY = size.height / 2;
+    final span = math.max(0.0, size.width - inset * 2);
+    double xOf(double ratio) => inset + ratio * span;
+    final trackHeight = _lerp(normalHeight, expandedHeight);
+    final rect = Rect.fromLTWH(
+      0,
+      centerY - trackHeight / 2,
+      size.width,
+      trackHeight,
+    );
+    final trackRRect = RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(trackHeight / 2),
+    );
+    final currentX = xOf(currentRatio);
+    final targetX = xOf(targetRatio);
+    canvas.save();
+    canvas.clipRRect(trackRRect);
+    canvas.drawRect(rect, Paint()..color = track);
+    canvas.drawRect(
+      Rect.fromLTRB(0, rect.top, currentX, rect.bottom),
+      Paint()..color = played,
+    );
+    if (active && (targetX - currentX).abs() > 0.5) {
+      final left = math.min(currentX, targetX);
+      final right = math.max(currentX, targetX);
+      canvas.drawRect(
+        Rect.fromLTRB(left, rect.top, right, rect.bottom),
+        Paint()..color = range,
+      );
+    }
+    canvas.restore();
+    if (active) {
+      final markerH = _lerp(trackHeight, markerHeight);
+      final markerRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(currentX, centerY),
+          width: markerWidth,
+          height: markerH,
+        ),
+        Radius.circular(markerWidth / 2),
+      );
+      canvas.drawRRect(markerRect, Paint()..color = thumb);
+    }
+    final thumbW = _lerp(thumbSize, expandedThumbWidth);
+    final thumbH = _lerp(thumbSize, expandedThumbHeight);
+    final thumbRect = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(targetX, centerY),
+        width: thumbW,
+        height: thumbH,
+      ),
+      Radius.circular(math.min(thumbW, thumbH) / 2),
+    );
+    canvas.drawRRect(thumbRect, Paint()..color = thumb);
+  }
+
+  @override
+  bool shouldRepaint(covariant _VideoSeekPainter oldDelegate) {
+    return oldDelegate.currentRatio != currentRatio ||
+        oldDelegate.targetRatio != targetRatio ||
+        oldDelegate.active != active ||
+        oldDelegate.expansion != expansion ||
+        oldDelegate.inset != inset ||
+        oldDelegate.track != track ||
+        oldDelegate.played != played ||
+        oldDelegate.range != range ||
+        oldDelegate.thumb != thumb ||
+        oldDelegate.normalHeight != normalHeight ||
+        oldDelegate.expandedHeight != expandedHeight ||
+        oldDelegate.thumbSize != thumbSize ||
+        oldDelegate.expandedThumbWidth != expandedThumbWidth ||
+        oldDelegate.expandedThumbHeight != expandedThumbHeight ||
+        oldDelegate.markerWidth != markerWidth ||
+        oldDelegate.markerHeight != markerHeight;
   }
 }
 
@@ -690,6 +1212,8 @@ class VideoLandscapeOverlay extends StatelessWidget {
     required this.onToggleFavorite,
     required this.onShare,
     required this.onSeekingChanged,
+    required this.scrubbing,
+    required this.onScrubbingChanged,
   });
 
   final VideoFeedSession session;
@@ -700,6 +1224,8 @@ class VideoLandscapeOverlay extends StatelessWidget {
   final VoidCallback onToggleFavorite;
   final VoidCallback onShare;
   final ValueChanged<bool> onSeekingChanged;
+  final bool scrubbing;
+  final ValueChanged<bool> onScrubbingChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -745,98 +1271,134 @@ class VideoLandscapeOverlay extends StatelessWidget {
             ),
             child: Column(
               children: [
-                Row(
-                  children: [
-                    VideoChromeButton(
-                      key: const ValueKey('video-landscape-exit'),
-                      icon: t.icons.fullscreenExit,
-                      label: '退出全屏',
-                      onTap: onExit,
-                    ),
-                    SizedBox(width: t.metrics.xs),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              title,
-                              style: p.type.heading,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                IgnorePointer(
+                  ignoring: scrubbing,
+                  child: Opacity(
+                    opacity: scrubbing ? 0 : 1,
+                    child: Row(
+                      children: [
+                        VideoChromeButton(
+                          key: const ValueKey('video-landscape-exit'),
+                          icon: t.icons.arrowBack,
+                          label: '返回',
+                          onTap: onExit,
+                        ),
+                        SizedBox(width: t.metrics.xs),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  title,
+                                  style: p.type.heading,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (episodeLabel != null) ...[
+                                SizedBox(width: t.metrics.sm),
+                                Text(
+                                  episodeLabel!,
+                                  style: p.type.meta,
+                                  maxLines: 1,
+                                ),
+                              ],
+                            ],
                           ),
-                          if (episodeLabel != null) ...[
-                            SizedBox(width: t.metrics.sm),
-                            Text(
-                              episodeLabel!,
-                              style: p.type.meta,
-                              maxLines: 1,
-                            ),
-                          ],
-                        ],
-                      ),
+                        ),
+                        VideoChromeButton(
+                          key: const ValueKey('video-landscape-more'),
+                          icon: t.icons.more,
+                          label: '更多',
+                          onTap: onMore,
+                        ),
+                      ],
                     ),
-                    VideoChromeButton(
-                      key: const ValueKey('video-landscape-more'),
-                      icon: t.icons.more,
-                      label: '更多',
-                      onTap: onMore,
-                    ),
-                  ],
+                  ),
                 ),
                 const Spacer(),
                 Row(
                   children: [
-                    VideoChromeButton(
-                      key: const ValueKey('video-landscape-play'),
-                      icon: session.playing
-                          ? t.icons.pauseRounded
-                          : (session.completed
-                                ? t.icons.replay10
-                                : t.icons.playRounded),
-                      label: session.playing ? '暂停' : '播放',
-                      onTap: () => unawaited(session.togglePlay()),
+                    IgnorePointer(
+                      ignoring: scrubbing,
+                      child: Opacity(
+                        opacity: scrubbing ? 0 : 1,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            VideoChromeButton(
+                              key: const ValueKey('video-landscape-play'),
+                              icon: session.playing
+                                  ? t.icons.pauseRounded
+                                  : (session.completed
+                                        ? t.icons.replay
+                                        : t.icons.playRounded),
+                              label: session.playing ? '暂停' : '播放',
+                              onTap: () => unawaited(session.togglePlay()),
+                            ),
+                            SizedBox(width: t.metrics.xs),
+                            Text(
+                              formatVideoClock(position),
+                              style: p.type.time,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    SizedBox(width: t.metrics.xs),
-                    Text(formatVideoClock(position), style: p.type.time),
                     SizedBox(width: t.metrics.sm),
                     Expanded(
                       child: VideoSeekBar(
                         key: const ValueKey('video-landscape-seek'),
                         session: session,
                         onInteracting: onSeekingChanged,
+                        onScrubbingChanged: onScrubbingChanged,
                       ),
                     ),
                     SizedBox(width: t.metrics.sm),
-                    Text(formatVideoClock(duration), style: p.type.time),
+                    IgnorePointer(
+                      ignoring: scrubbing,
+                      child: Opacity(
+                        opacity: scrubbing ? 0 : 1,
+                        child: Text(
+                          formatVideoClock(duration),
+                          style: p.type.time,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 SizedBox(height: t.metrics.xs),
-                Row(
-                  children: [
-                    VideoActionRailButton(
-                      key: const ValueKey('video-landscape-favorite'),
-                      icon: t.icons.favoriteFilled,
-                      label: session.isFavorite ? '已收藏' : '收藏',
-                      onTap: onToggleFavorite,
+                IgnorePointer(
+                  ignoring: scrubbing,
+                  child: Opacity(
+                    opacity: scrubbing ? 0 : 1,
+                    child: Row(
+                      children: [
+                        VideoActionRailButton(
+                          key: const ValueKey('video-landscape-favorite'),
+                          icon: t.icons.favoriteFilled,
+                          label: session.isFavorite ? '已收藏' : '收藏',
+                          onTap: onToggleFavorite,
+                        ),
+                        SizedBox(width: t.metrics.md),
+                        VideoActionRailButton(
+                          key: const ValueKey('video-landscape-share'),
+                          icon: t.icons.shareFilled,
+                          label: '分享',
+                          onTap: onShare,
+                        ),
+                        const Spacer(),
+                        VideoChromeButton(
+                          key: const ValueKey('video-landscape-speed'),
+                          icon: t.icons.speed,
+                          label: '倍速',
+                          labelText: videoSpeedLabel(session.prefs.speed),
+                          showLabel: true,
+                          onTap: onMore,
+                        ),
+                      ],
                     ),
-                    SizedBox(width: t.metrics.md),
-                    VideoActionRailButton(
-                      key: const ValueKey('video-landscape-share'),
-                      icon: t.icons.shareFilled,
-                      label: '分享',
-                      onTap: onShare,
-                    ),
-                    const Spacer(),
-                    VideoChromeButton(
-                      key: const ValueKey('video-landscape-speed'),
-                      icon: t.icons.speed,
-                      label: '倍速',
-                      labelText: videoSpeedLabel(session.prefs.speed),
-                      showLabel: true,
-                      onTap: onMore,
-                    ),
-                  ],
+                  ),
                 ),
               ],
             ),

@@ -87,6 +87,30 @@ void main() {
     expect(progress.positions[key], isNull);
   });
 
+  test('播完后 seek 或重播会清掉 completed，暂停中不会残留重播状态', () async {
+    await session.playQueue([series.first]);
+    final controller = engine.controllers.first;
+    controller.advance(const Duration(minutes: 2));
+    await Future<void>.delayed(Duration.zero);
+    expect(session.completed, isTrue);
+
+    await session.seek(const Duration(seconds: 30));
+    expect(session.completed, isFalse);
+
+    controller.advance(const Duration(minutes: 2));
+    await Future<void>.delayed(Duration.zero);
+    expect(session.completed, isTrue);
+
+    await session.togglePlay();
+    expect(session.playing, isTrue);
+    expect(session.completed, isFalse);
+    expect(controller.position, Duration.zero);
+
+    await session.pause();
+    expect(session.playing, isFalse);
+    expect(session.completed, isFalse);
+  });
+
   test('appendToQueue 去重并接着补到队尾', () async {
     await session.playQueue(series);
 

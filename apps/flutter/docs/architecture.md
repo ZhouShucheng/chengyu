@@ -33,7 +33,7 @@ export 'merge_stub.dart'
 
 所有 Dart `HttpClient` 统一经 `capabilities/network/system_proxy.dart` 按 Android 系统代理决定路由：原生 `chengyu/network_proxy` 通道读取当前活动网络的 `LinkProperties.httpProxy` 与系统 `ProxySelector`，返回 `DIRECT` 或 `PROXY host:port`；`SystemHttpClients` / `createSystemHttpClient` 先异步取得系统规则，再按规则复用或切换独立 `HttpClient`，不固定直连或代理；非 Android IO 沿用环境代理，Web 由浏览器决定。
 
-下载历史回放由 `capabilities/playback/` 提供：`PlaybackEngine` / `MediaPlaybackController` 收敛平台播放器与图片读取。`playback_io.dart` 用 `video_player`（Android Media3 / ExoPlayer、iOS AVPlayer）与 `just_audio`（音频播放）打开已保存文件路径或 Android MediaStore `content://`，图片直接读文件或经 `chengyu/files.readMediaBytes` 读取 MediaStore 字节；控制器提供倍速、音量、缓冲与播放完成状态，音频 `play()` 不再阻塞等待播完；`playback_stub.dart` 不支持。`capabilities/playback/audio_focus*.dart` 通过 `audio_session` 提供音频焦点 / 临时打断 / duck / 拔出耳机事件，Web 与测试使用空实现。页面只通过抽象控制器渲染视频画面、读取状态与控制播放，不直接 import 插件；不使用 ffmpeg 或 WebView 做播放。**平台判断只允许出现在能力层。**
+下载历史回放由 `capabilities/playback/` 提供：`PlaybackEngine` / `MediaPlaybackController` 收敛平台播放器与图片读取。`playback_io.dart` 用 `video_player`（Android Media3 / ExoPlayer、iOS AVPlayer）与 `just_audio`（音频播放）打开已保存文件路径或 Android MediaStore `content://`，图片直接读文件或经 `chengyu/files.readMediaBytes` 读取 MediaStore 字节；控制器提供倍速、音量、缓冲与播放完成状态，并可通过 `loadVideoFrame` 按时间点读取预览帧（Android `chengyu/video_frames` 原生通道 `VideoFrameChannel` 用 `MediaMetadataRetriever` 抽帧，2 秒超时 / 失败返回 null 由页面显示占位），音频 `play()` 不再阻塞等待播完；`playback_stub.dart` 不支持。`capabilities/playback/audio_focus*.dart` 通过 `audio_session` 提供音频焦点 / 临时打断 / duck / 拔出耳机事件，Web 与测试使用空实现。页面只通过抽象控制器渲染视频画面、读取状态与控制播放，不直接 import 插件；不使用 ffmpeg 或 WebView 做播放。**平台判断只允许出现在能力层。**
 
 视频播放由两套竖屏形态共用一套会话与舞台：推荐流用 `features/video/player/video_feed_player.dart`（一屏一部、上下滑换剧、控件常驻、顶部两行来源按钮、紧凑操作列、单击暂停 / 继续）；其余入口统一下载历史 / 本地视频库 / 搜索 / 收藏与推荐流点标题进整剧都走 `video_series_player.dart`（只播选中这一部、竖屏三级清屏、上下滑切集、显式横屏全屏）。两者共用 `features/video/session/` 的 `VideoFeedSession`（同时只保留一个控制器、按集落盘续播、多集播完自动下一集）、`video_player_widgets.dart` 的播放舞台 / 进度条 / 横屏叠层与 `video_player_panels.dart` 的更多 / 选集面板；整剧页进入锁竖屏 + 沉浸式，横屏片按首帧显示宽高比识别并显式进入横屏，退出恢复。`capabilities/player_system` 提供窗口亮度、系统媒体音量、锁竖屏 / 锁横屏 / 恢复朝向与沉浸式系统栏（页面不直接调用 `SystemChrome`）。下载历史只把同类型视频列表传入；本地视频库在 `features/video_library/`，通过 `capabilities/video_library` 读取系统媒体库，2 列缩略图网格 + 搜索 / 排序 / 刷新 / 只读文件信息，点击后只播选中这一部；`onPlaybackStarted` 回调供宿主暂停音乐，不感知音乐会话。
 
@@ -230,6 +230,8 @@ features/video/pages/      视频首页 / 搜索 / 收藏与最近 / 解析空�
   默认的「适应」读取时迁移为「铺满」，升级后手动选「适应」以 v2 保存并保留。播放器浮层统一用
   `AppPlayerTokens.type` 的系统无衬线纯白字（带阴影）、纯白实心图标与纯白进度条，不跟随主题点阵字体
   与强调色；顶部「推荐源 / 当前来源」、标题、元信息、操作按钮与视频 tab 底栏共用这套令牌。
+  「全屏观看」使用自定义竖屏手机 + 小横屏图标，横屏退出改为左箭头返回；`VideoGlyphIcon` 绘制全屏图标
+  与两级清屏递进图标（颜色 / 尺寸 / 阴影来自 `player` 令牌）。
 - **两个竖向表面**：`VideoFeedPlayer` 只用于视频 tab 推荐流（一屏一部、上下滑换剧、竖屏控件常驻、
   单击暂停 / 继续、顶部两行来源按钮、紧凑透明操作列）；`VideoSeriesPlayer` 是除推荐流外所有入口的
   默认播放器（推荐流点标题进入、搜索、本地视频库、下载历史、收藏），只播选中的这一部，同一部剧
@@ -239,8 +241,16 @@ features/video/pages/      视频首页 / 搜索 / 收藏与最近 / 解析空�
   带返回键的 `VideoHomePage`），返回或「开始刷剧」pop 回推荐流。打开首页时暂停推荐流，pop 后若
   之前在播放则继续，队列 / 位置 / 控制器不变；旧 `video-feed.json` 的 `surface` 字段读取时忽略。
 - **整剧三级清屏**：完整（顶栏 / 操作列 / 标题信息 / 进度 / 选集 / 清屏）→ 精简（只留顶栏 / 视频 /
-  进度 / 选集 / 清屏）→ 全清（只剩视频）；等级 1、2 单击暂停继续，全清单击只弹「退出全屏」并回
-  完整级。竖屏系统返回直接从任意等级退出整剧页；等级只在本次页面内保留，切集与横屏往返不丢。
+  进度 / 选集 / 清屏）→ 全清（只剩视频）；清屏按钮两态显示不同递进图标（完整级屏幕内有界面示意，
+  精简级为空心四角）；等级 1、2 单击暂停继续，全清单击只弹「退出全屏」并回完整级。竖屏系统返回直接
+  从任意等级退出整剧页；等级只在本次页面内保留，切集与横屏往返不丢。
+- **可交互进度条与预览**：推荐流底部、竖屏整剧底部与横屏叠层共用 `VideoSeekBar`：点击跳到对应时间并
+  开始播放；直接横向拖动时滑块 / 目标位置实时跟手、松手才提交 seek；长按约 300ms 放大进度条并显示
+  预览小图与 `目标时间 / 总时长`，当前播放位置用竖向细标记与目标位置（白色胶囊滑块）区分，两者之间
+  用 `seekRange` 高亮段标出；长按 / 拖动期间暂停并临时隐藏其它浮层，松手 seek 后恢复原播放态（原本
+  暂停则停在目标帧）。预览帧经 `MediaPlaybackController.loadVideoFrame` 按 500ms 分桶缓存、串行节流
+  抽帧，失败 / 非 Android / 远程源回退带电影图标的占位卡片；进度条自己消费手势，避免触发画面长按 2x、
+  双击 ±10 秒或整页上下滑。
 - **横屏与朝向**：进入播放器锁竖屏 + 沉浸式，不按片源比例自动旋转；用播放器首帧显示宽高比
   （> 1.02）识别横屏片，完整 / 精简级在画面下方显示「全屏观看」，点了才锁横屏 + 沉浸式。横屏只
   由退出按钮 / 系统返回退出，不跟手机物理旋转；点击只显隐控件，播放中 3 秒无操作自动隐藏，暂停 /

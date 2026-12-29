@@ -12,6 +12,7 @@ import com.chengyu.app.channels.NotifyChannel
 import com.chengyu.app.channels.PlayerSystemChannel
 import com.chengyu.app.channels.ShareChannel
 import com.chengyu.app.channels.VaultChannel
+import com.chengyu.app.channels.VideoFrameChannel
 import com.chengyu.app.channels.VideoLibraryChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -27,6 +28,7 @@ class MainActivity : FlutterActivity() {
     private var ffmpegChannel: FfmpegChannel? = null
     private var appChannel: AppChannel? = null
     private var videoLibraryChannel: VideoLibraryChannel? = null
+    private var videoFrameChannel: VideoFrameChannel? = null
     private var musicLibraryChannel: MusicLibraryChannel? = null
     private var playerSystemChannel: PlayerSystemChannel? = null
     private var shareChannel: ShareChannel? = null
@@ -47,6 +49,7 @@ class MainActivity : FlutterActivity() {
         ffmpegChannel = FfmpegChannel(this).also { it.register(messenger) }
         appChannel = AppChannel(this).also { it.register(messenger) }
         videoLibraryChannel = VideoLibraryChannel(this).also { it.register(messenger) }
+        videoFrameChannel = VideoFrameChannel(this).also { it.register(messenger) }
         musicLibraryChannel = MusicLibraryChannel(this).also { it.register(messenger) }
         playerSystemChannel = PlayerSystemChannel(this).also { it.register(messenger) }
         shareChannel = ShareChannel(this).also { it.register(messenger) }
@@ -84,6 +87,7 @@ class MainActivity : FlutterActivity() {
         ffmpegChannel?.dispose()
         appChannel?.dispose()
         videoLibraryChannel?.dispose()
+        videoFrameChannel?.dispose()
         musicLibraryChannel?.dispose()
         playerSystemChannel?.dispose()
         networkProxyChannel?.dispose()
@@ -93,6 +97,7 @@ class MainActivity : FlutterActivity() {
         ffmpegChannel = null
         appChannel = null
         videoLibraryChannel = null
+        videoFrameChannel = null
         musicLibraryChannel = null
         playerSystemChannel = null
         networkProxyChannel = null

@@ -48,8 +48,31 @@ void main() {
       expect(tokens.player.type.title.shadows, isNotEmpty);
       expect(tokens.player.type.actionLabel.fontFamily, 'sans-serif');
       expect(tokens.player.type.actionLabel.color, const Color(0xFFFFFFFF));
+      expect(tokens.player.type.scrubTime.fontFamily, 'sans-serif');
+      expect(tokens.player.type.scrubTime.color, const Color(0xFFFFFFFF));
+      expect(tokens.player.type.scrubTotal.color, const Color(0x99FFFFFF));
+      expect(tokens.player.seekRange, const Color(0xFF8E8E93));
+      expect(
+        tokens.player.seekExpandedHeight,
+        greaterThan(tokens.player.seekNormalHeight),
+      );
       expect(tokens.player.tabMuted, const Color(0xD9FFFFFF));
     }
+  });
+
+  test('主题包可用 playerSeekRange 覆盖进度条拖动高亮段', () {
+    final json = pixelDarkPalette.toJson();
+    final colors = json['colors'] as Map<String, dynamic>;
+    colors['playerSeekRange'] = '#FF3366';
+    final parsed = ThemePalette.fromJson(json, base: pixelDarkPalette);
+    expect(parsed, isNotNull);
+    final tokens = buildTokens(parsed!);
+    expect(tokens.player.seekRange, const Color(0xFFFF3366));
+    expect(tokens.player.played, const Color(0xFFFFFFFF));
+    expect(
+      parsed.toJson()['colors'],
+      containsPair('playerSeekRange', '#FF3366'),
+    );
   });
 
   test('主题包可用 music* 额外颜色覆盖音乐播放器 token', () {

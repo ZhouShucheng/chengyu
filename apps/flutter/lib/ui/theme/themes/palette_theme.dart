@@ -347,6 +347,7 @@ class ThemePalette {
         'playerTrack',
         'playerPlayed',
         'playerThumb',
+        'playerSeekRange',
         'playerHud',
         'playerHudForeground',
         'playerError',
@@ -1020,6 +1021,8 @@ ThemeTokens buildTokens(
       hudForeground:
           palette.extraColors['playerHudForeground'] ?? const Color(0xFFFFFFFF),
       error: palette.extraColors['playerError'] ?? const Color(0xFFFF8A8F),
+      seekRange:
+          palette.extraColors['playerSeekRange'] ?? const Color(0xFF8E8E93),
     ),
     music: _buildMusicTokens(
       palette,

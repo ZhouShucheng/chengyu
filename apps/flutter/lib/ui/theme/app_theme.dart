@@ -165,6 +165,8 @@ class AppPlayerType {
     required this.chromeLabel,
     required this.sourceName,
     required this.time,
+    required this.scrubTime,
+    required this.scrubTotal,
     required this.tag,
     required this.hud,
     required this.tabLabel,
@@ -177,6 +179,8 @@ class AppPlayerType {
   final TextStyle chromeLabel;
   final TextStyle sourceName;
   final TextStyle time;
+  final TextStyle scrubTime;
+  final TextStyle scrubTotal;
   final TextStyle tag;
   final TextStyle hud;
   final TextStyle tabLabel;
@@ -239,6 +243,22 @@ const AppPlayerType defaultAppPlayerType = AppPlayerType(
     color: Color(0xF2FFFFFF),
     shadows: _playerTextShadows,
   ),
+  scrubTime: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 24,
+    height: 1.2,
+    fontWeight: FontWeight.w700,
+    color: Color(0xFFFFFFFF),
+    shadows: _playerTextShadows,
+  ),
+  scrubTotal: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 24,
+    height: 1.2,
+    fontWeight: FontWeight.w700,
+    color: Color(0x99FFFFFF),
+    shadows: _playerTextShadows,
+  ),
   tag: TextStyle(
     fontFamily: 'sans-serif',
     fontSize: 12,
@@ -295,6 +315,20 @@ class AppPlayerTokens {
     this.tabPlaySize = 52,
     this.tabPlayIconSize = 30,
     this.tabMuted = const Color(0xD9FFFFFF),
+    this.seekRange = const Color(0xFF8E8E93),
+    this.seekNormalHeight = 4,
+    this.seekExpandedHeight = 16,
+    this.seekThumbSize = 12,
+    this.seekExpandedThumbWidth = 8,
+    this.seekExpandedThumbHeight = 28,
+    this.seekMarkerWidth = 3,
+    this.seekMarkerHeight = 24,
+    this.seekTouchHeight = 36,
+    this.seekPreviewMaxWidth = 200,
+    this.seekPreviewMaxHeight = 200,
+    this.seekPreviewSampleSize = 360,
+    this.seekPreviewRadius = 12,
+    this.seekPreviewBorderWidth = 2,
   });
 
   /// 播放器舞台背景（视频 / 音乐共用）。
@@ -344,6 +378,32 @@ class AppPlayerTokens {
 
   /// 视频 tab 底部栏未选中态：半透明白。
   final Color tabMuted;
+
+  /// 拖动进度条时当前播放位置到目标位置之间的高亮段。
+  final Color seekRange;
+
+  /// 进度条普通 / 长按放大后的轨道高度。
+  final double seekNormalHeight;
+  final double seekExpandedHeight;
+
+  /// 普通状态圆形滑块直径；长按放大后改为竖向胶囊滑块。
+  final double seekThumbSize;
+  final double seekExpandedThumbWidth;
+  final double seekExpandedThumbHeight;
+
+  /// 拖动时当前播放位置的竖向标记线尺寸。
+  final double seekMarkerWidth;
+  final double seekMarkerHeight;
+
+  /// 进度条可点击 / 长按的触控带高度。
+  final double seekTouchHeight;
+
+  /// 长按进度条时的预览卡片上限尺寸、抽帧采样边长与圆角 / 描边。
+  final double seekPreviewMaxWidth;
+  final double seekPreviewMaxHeight;
+  final double seekPreviewSampleSize;
+  final double seekPreviewRadius;
+  final double seekPreviewBorderWidth;
 }
 
 /// 音乐播放器专属 token：跟随当前主题的日间 / 夜间色板派生，

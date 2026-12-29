@@ -2302,6 +2302,29 @@ void main() {
     );
   });
 
+  testWidgets('视频竖向推荐流（横屏片全屏按钮）', (tester) async {
+    final session = await videoGoldenSession(
+      _GoldenPlaybackEngine(aspect: 16 / 9),
+    );
+    await renderPage(
+      tester,
+      Scaffold(
+        backgroundColor: defaultTheme.tokens.player.background,
+        body: VideoFeedPlayer(
+          session: session,
+          prefs: session.prefs,
+          embedded: false,
+          onHome: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(VideoFeedPlayer),
+      matchesGoldenFile('goldens/video_feed_fullscreen_pill.png'),
+    );
+  });
+
   Future<VideoFeedSession> videoSeriesGoldenSession(
     _GoldenPlaybackEngine engine, {
     bool autoPlay = true,
@@ -2467,6 +2490,47 @@ void main() {
       find.byType(VideoSeriesPlayer),
       matchesGoldenFile('goldens/video_series_landscape.png'),
     );
+  });
+
+  testWidgets('整剧长按进度条预览', (tester) async {
+    final frame = File('test/fixtures/video_frame.jpg').readAsBytesSync();
+    final session = await videoSeriesGoldenSession(
+      _GoldenPlaybackEngine(aspect: 9 / 16, frameBytes: frame),
+      autoPlay: false,
+    );
+    await renderPage(
+      tester,
+      PixelMediaStage(
+        child: VideoSeriesPlayer(
+          session: session,
+          prefs: session.prefs,
+          system: const _GoldenPlayerSystem(),
+          share: _GoldenShare(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bar = tester.getRect(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-series-seek')),
+        matching: find.byKey(const ValueKey('video-seek-track')),
+      ),
+    );
+    final gesture = await tester.startGesture(
+      Offset(bar.left + bar.width * 0.5, bar.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+    await expectLater(
+      find.byType(VideoSeriesPlayer),
+      matchesGoldenFile('goldens/video_series_scrub.png'),
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('视频收藏列表', (tester) async {
@@ -2964,21 +3028,26 @@ class _GoldenPlayerSystem implements PlayerSystem {
 }
 
 class _GoldenPlaybackEngine implements PlaybackEngine {
-  _GoldenPlaybackEngine({this.images = const {}, this.aspect = 16 / 9});
+  _GoldenPlaybackEngine({
+    this.images = const {},
+    this.aspect = 16 / 9,
+    this.frameBytes,
+  });
 
   final Map<String, Uint8List> images;
   final double aspect;
+  final Uint8List? frameBytes;
 
   @override
   bool get supported => true;
 
   @override
   Future<MediaPlaybackController> openVideo(DownloadLocation location) async =>
-      _GoldenPlaybackController(aspect: aspect);
+      _GoldenPlaybackController(aspect: aspect, frameBytes: frameBytes);
 
   @override
   Future<MediaPlaybackController> openAudio(DownloadLocation location) async =>
-      _GoldenPlaybackController(aspect: aspect);
+      _GoldenPlaybackController(aspect: aspect, frameBytes: frameBytes);
 
   @override
   Future<Uint8List?> loadImage(DownloadLocation location) async =>
@@ -2986,9 +3055,10 @@ class _GoldenPlaybackEngine implements PlaybackEngine {
 }
 
 class _GoldenPlaybackController extends MediaPlaybackController {
-  _GoldenPlaybackController({required this.aspect});
+  _GoldenPlaybackController({required this.aspect, this.frameBytes});
 
   final double aspect;
+  final Uint8List? frameBytes;
 
   @override
   double? get aspectRatio => aspect;
@@ -3016,6 +3086,13 @@ class _GoldenPlaybackController extends MediaPlaybackController {
       ),
     );
   }
+
+  @override
+  Future<Uint8List?> loadVideoFrame(
+    Duration position, {
+    int width = 320,
+    int height = 180,
+  }) async => frameBytes;
 
   @override
   Future<void> play() async {}

@@ -62,6 +62,8 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   bool _exitPrompt = false;
   bool _landscape = false;
   bool _landscapeControls = true;
+  bool _scrubbing = false;
+  bool _interacting = false;
   bool _wasPlaying = false;
   Timer? _landscapeHideTimer;
   String? _hud;
@@ -228,6 +230,16 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       setState(() => _landscapeControls = true);
       _restartLandscapeHide();
     }
+  }
+
+  void _setScrubbing(bool value) {
+    if (_scrubbing == value) return;
+    setState(() => _scrubbing = value);
+  }
+
+  void _setInteracting(bool value) {
+    if (_interacting == value) return;
+    setState(() => _interacting = value);
   }
 
   void _handleSurfaceTap() {
@@ -477,6 +489,8 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     setState(() {
       _landscape = true;
       _landscapeControls = true;
+      _scrubbing = false;
+      _interacting = false;
       _exitPrompt = false;
       _wasPlaying = session.playing;
     });
@@ -492,6 +506,8 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     setState(() {
       _landscape = false;
       _landscapeControls = true;
+      _scrubbing = false;
+      _interacting = false;
     });
   }
 
@@ -613,10 +629,14 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                         _landscapeTouch();
                       }
                     },
+                    scrubbing: _scrubbing,
+                    onScrubbingChanged: _setScrubbing,
                   ),
                 if (!_landscape &&
                     series != null &&
                     _level != _SeriesClearLevel.clean &&
+                    !_scrubbing &&
+                    !_interacting &&
                     _showCenterPlay)
                   Center(
                     child: VideoCenterPlayButton(
@@ -658,8 +678,9 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
           topHeight: p.topScrimHeight,
           bottomHeight: p.bottomScrimHeight,
         ),
-      if (showTop)
+      if (showTop && !_scrubbing)
         Positioned(
+          key: const ValueKey('video-series-top'),
           left: t.metrics.sm,
           right: t.metrics.sm,
           top: 0,
@@ -705,8 +726,9 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
             ),
           ),
         ),
-      if (_level == _SeriesClearLevel.full)
+      if (_level == _SeriesClearLevel.full && !_scrubbing)
         Positioned(
+          key: const ValueKey('video-series-rail'),
           right: t.metrics.sm,
           bottom: t.metrics.tabBarHeight * 2.3,
           child: Column(
@@ -730,6 +752,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
         ),
       if (showBottom)
         Positioned(
+          key: const ValueKey('video-series-bottom'),
           left: t.metrics.md,
           right: t.metrics.md,
           bottom: t.metrics.md,
@@ -739,73 +762,102 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (_level == _SeriesClearLevel.full) ...[
-                  Text(
-                    series.title,
-                    style: p.type.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                if (_level == _SeriesClearLevel.full)
+                  IgnorePointer(
+                    ignoring: _scrubbing,
+                    child: Opacity(
+                      opacity: _scrubbing ? 0 : 1,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            series.title,
+                            style: p.type.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (series.subtitle.isNotEmpty) ...[
+                            SizedBox(height: t.metrics.xs),
+                            VideoPlayerTag(series.subtitle, style: p.type.meta),
+                          ],
+                          SizedBox(height: t.metrics.sm),
+                        ],
+                      ),
+                    ),
                   ),
-                  if (series.subtitle.isNotEmpty) ...[
-                    SizedBox(height: t.metrics.xs),
-                    VideoPlayerTag(series.subtitle, style: p.type.meta),
-                  ],
-                  SizedBox(height: t.metrics.sm),
-                ],
-                VideoProgressLine(session: session),
+                VideoSeekBar(
+                  key: const ValueKey('video-series-seek'),
+                  session: session,
+                  onInteracting: _setInteracting,
+                  onScrubbingChanged: _setScrubbing,
+                ),
                 SizedBox(height: t.metrics.sm),
-                Row(
-                  children: [
-                    if (series.episodeCount > 1)
-                      Expanded(
-                        child: GestureDetector(
-                          key: const ValueKey('video-series-episodes'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => unawaited(_openEpisodes()),
-                          child: Container(
-                            height: t.metrics.buttonHeight,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: t.metrics.md,
-                            ),
-                            decoration: BoxDecoration(
-                              color: p.surface,
-                              borderRadius: t.metrics.panelRadius,
-                              border: Border.all(
-                                color: p.surfaceAlt,
-                                width: t.metrics.border,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '选集 · 共 ${series.episodeCount} 集',
-                                    style: p.type.chromeLabel,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                IgnorePointer(
+                  ignoring: _scrubbing,
+                  child: Opacity(
+                    opacity: _scrubbing ? 0 : 1,
+                    child: Row(
+                      children: [
+                        if (series.episodeCount > 1)
+                          Expanded(
+                            child: GestureDetector(
+                              key: const ValueKey('video-series-episodes'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => unawaited(_openEpisodes()),
+                              child: Container(
+                                height: t.metrics.buttonHeight,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: t.metrics.md,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: p.surface,
+                                  borderRadius: t.metrics.panelRadius,
+                                  border: Border.all(
+                                    color: p.surfaceAlt,
+                                    width: t.metrics.border,
                                   ),
                                 ),
-                                PixelIcon(
-                                  t.icons.expandMore,
-                                  size: p.chromeIconSize - t.metrics.xs,
-                                  color: p.foreground,
-                                  shadows: p.iconShadows,
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '选集 · 共 ${series.episodeCount} 集',
+                                        style: p.type.chromeLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    PixelIcon(
+                                      t.icons.expandMore,
+                                      size: p.chromeIconSize - t.metrics.xs,
+                                      color: p.foreground,
+                                      shadows: p.iconShadows,
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
+                          )
+                        else
+                          const Spacer(),
+                        if (series.episodeCount > 1)
+                          SizedBox(width: t.metrics.sm),
+                        VideoChromeButton.custom(
+                          key: const ValueKey('video-series-clear'),
+                          icon: VideoGlyphIcon(
+                            kind: _level == _SeriesClearLevel.full
+                                ? VideoGlyphKind.clearToLean
+                                : VideoGlyphKind.clearToClean,
+                            size: p.chromeIconSize,
+                            color: p.foreground,
+                            shadows: p.iconShadows,
                           ),
+                          label: '清屏',
+                          onTap: _cycleClearLevel,
                         ),
-                      )
-                    else
-                      const Spacer(),
-                    if (series.episodeCount > 1) SizedBox(width: t.metrics.sm),
-                    VideoChromeButton(
-                      key: const ValueKey('video-series-clear'),
-                      icon: t.icons.fullscreen,
-                      label: '清屏',
-                      onTap: _cycleClearLevel,
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ],
             ),

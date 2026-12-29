@@ -50,6 +50,7 @@ const Map<String, IconData> themeIconCatalog = {
   'repeat_one': Icons.repeat_one,
   'repeat_one_rounded': Icons.repeat_one_rounded,
   'repeat_rounded': Icons.repeat_rounded,
+  'replay': Icons.replay,
   'replay_10': Icons.replay_10,
   'screen_rotation': Icons.screen_rotation,
   'shuffle': Icons.shuffle,
@@ -352,6 +353,7 @@ class AppIcons {
   ThemeIcon get repeatOneRounded =>
       _icon('repeat_one_rounded', Icons.repeat_one_rounded);
   ThemeIcon get repeatRounded => _icon('repeat_rounded', Icons.repeat_rounded);
+  ThemeIcon get replay => _icon('replay', Icons.replay);
   ThemeIcon get replay10 => _icon('replay_10', Icons.replay_10);
   ThemeIcon get schedule => _icon('schedule', Icons.schedule);
   ThemeIcon get screenRotation =>

@@ -174,7 +174,11 @@ class VideoFeedSession extends ChangeNotifier {
       await controller.pause();
       await _persistProgress();
     } else {
-      if (controller.completed) await controller.seek(Duration.zero);
+      final wasCompleted = completed;
+      _completed = false;
+      if (controller.completed || wasCompleted) {
+        await controller.seek(Duration.zero);
+      }
       onPlaybackStarted?.call();
       await controller.play();
     }
@@ -188,6 +192,7 @@ class VideoFeedSession extends ChangeNotifier {
     final clamped = position < Duration.zero
         ? Duration.zero
         : (max > Duration.zero && position > max ? max : position);
+    _completed = false;
     await controller.seek(clamped);
     notifyListeners();
   }

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -13,10 +14,15 @@ import 'package:material_ui/material_ui.dart';
 
 /// 可注入的播放能力：记录打开的位置，控制器状态可手动推进。
 class FakeVideoEngine implements PlaybackEngine {
-  FakeVideoEngine({this.duration = const Duration(minutes: 2), this.aspect});
+  FakeVideoEngine({
+    this.duration = const Duration(minutes: 2),
+    this.aspect,
+    this.frameBytes,
+  });
 
   final Duration duration;
   final double? aspect;
+  final Uint8List? frameBytes;
   final List<String> opened = <String>[];
   final List<FakeVideoController> controllers = <FakeVideoController>[];
 
@@ -29,6 +35,7 @@ class FakeVideoEngine implements PlaybackEngine {
     final controller = FakeVideoController(
       duration: duration,
       initialAspect: aspect,
+      frameBytes: frameBytes,
     );
     controllers.add(controller);
     return controller;
@@ -42,12 +49,22 @@ class FakeVideoEngine implements PlaybackEngine {
   Future<Uint8List?> loadImage(DownloadLocation location) async => null;
 }
 
+/// 1x1 透明 PNG，进度条长按预览测试里当作抽帧结果。
+final Uint8List kTestVideoFrameBytes = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+);
+
 class FakeVideoController extends MediaPlaybackController {
-  FakeVideoController({required this.duration, double? initialAspect})
-    : _aspect = initialAspect;
+  FakeVideoController({
+    required this.duration,
+    double? initialAspect,
+    this.frameBytes,
+  }) : _aspect = initialAspect;
 
   @override
   final Duration duration;
+  Uint8List? frameBytes;
+  final List<Duration> frameRequests = <Duration>[];
   Duration _position = Duration.zero;
   bool _playing = false;
   bool _buffering = false;
@@ -85,6 +102,16 @@ class FakeVideoController extends MediaPlaybackController {
   Widget buildVideoView(BuildContext context) {
     final t = context.tokens;
     return ColoredBox(color: t.colors.sunk);
+  }
+
+  @override
+  Future<Uint8List?> loadVideoFrame(
+    Duration position, {
+    int width = 320,
+    int height = 180,
+  }) async {
+    frameRequests.add(position);
+    return frameBytes;
   }
 
   /// 模拟播放进度；播放到结尾时标记 completed。
