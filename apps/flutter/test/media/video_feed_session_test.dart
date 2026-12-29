@@ -133,6 +133,57 @@ void main() {
     expect(failing.error, '这个视频格式播不了。');
   });
 
+  test('切集先按旧集落盘，保留暂停状态且不会写到新集', () async {
+    final multi = fakeMultiEpisodeSeries('短剧', episodes: 3);
+    final list = <VideoSeries>[multi];
+    final multiSession = VideoFeedSession(
+      engine: engine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: (id, episode) async =>
+          VideoFeedPlayback(location: list.first.episodes[episode].location),
+    );
+    addTearDown(multiSession.dispose);
+    await multiSession.playQueue(list);
+    final first = engine.controllers.last;
+    first.advance(const Duration(seconds: 24));
+    await multiSession.pause();
+
+    await multiSession.setEpisode(1);
+
+    expect(progress.positions['${multi.id}#0'], const Duration(seconds: 24));
+    expect(progress.positions['${multi.id}#1'], isNull);
+    expect(multiSession.playing, isFalse);
+    expect(engine.controllers.last.playing, isFalse);
+  });
+
+  test('多集播完自动进下一集并开始播放，最后一集停在重播', () async {
+    final multi = fakeMultiEpisodeSeries('短剧', episodes: 2);
+    final list = <VideoSeries>[multi];
+    final multiSession = VideoFeedSession(
+      engine: engine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: (id, episode) async =>
+          VideoFeedPlayback(location: list.first.episodes[episode].location),
+    );
+    addTearDown(multiSession.dispose);
+    await multiSession.playQueue(list);
+    engine.controllers.last.advance(const Duration(minutes: 2));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(multiSession.episodeIndex, 1);
+    expect(engine.opened.last, '/videos/短剧.1.mp4');
+    expect(multiSession.playing, isTrue);
+
+    engine.controllers.last.advance(const Duration(minutes: 2));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(multiSession.episodeIndex, 1);
+    expect(multiSession.completed, isTrue);
+  });
+
   test('多集剧切集只换位置，不换剧', () async {
     final multi = fakeMultiEpisodeSeries('短剧', episodes: 3);
     final list = <VideoSeries>[multi];

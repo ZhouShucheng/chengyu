@@ -7,7 +7,7 @@ import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/capabilities/player_system/player_system.dart';
 import 'package:chengyu_app/capabilities/video_library/video_library.dart';
-import 'package:chengyu_app/features/video/player/video_feed_player.dart';
+import 'package:chengyu_app/features/video/player/video_series_player.dart';
 import 'package:chengyu_app/features/video/session/video_progress_store.dart';
 import 'package:chengyu_app/features/video_library/video_library_page.dart';
 import 'package:chengyu_app/ui/ui.dart';
@@ -154,7 +154,7 @@ void main() {
     expect(library.listCalls, callsBefore + 1);
   });
 
-  testWidgets('点击视频打开公共播放器并传入当前列表队列，长按查看文件信息', (tester) async {
+  testWidgets('点击视频打开默认竖屏播放器只播选中这一部，长按查看文件信息', (tester) async {
     final engine = _FakePlaybackEngine();
     final library = _FakeVideoLibrary(
       items: [
@@ -183,15 +183,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('local-video-1')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(VideoFeedPlayer), findsOneWidget);
-    final page = tester.widget<VideoFeedPlayer>(find.byType(VideoFeedPlayer));
-    expect(page.session.queue.map((item) => item.title), ['第一段', '第二段']);
+    expect(find.byType(VideoSeriesPlayer), findsOneWidget);
+    final page = tester.widget<VideoSeriesPlayer>(
+      find.byType(VideoSeriesPlayer),
+    );
+    expect(page.session.queue.map((item) => item.title), ['第一段']);
     expect(page.session.index, 0);
     expect(engine.opened, contains('content://media/external/video/media/1'));
 
-    await tester.tap(find.byKey(const ValueKey('video-feed-home')));
+    await tester.tap(find.byKey(const ValueKey('video-series-back')));
     await tester.pumpAndSettle();
-    expect(find.byType(VideoFeedPlayer), findsNothing);
+    expect(find.byType(VideoSeriesPlayer), findsNothing);
     expect(library.listCalls, callsBefore + 1);
   });
 
@@ -325,4 +327,16 @@ class _FakePlayerSystem implements PlayerSystem {
 
   @override
   Future<void> setVolume(double value) async {}
+
+  @override
+  Future<void> lockPortrait() async {}
+
+  @override
+  Future<void> lockLandscape() async {}
+
+  @override
+  Future<void> restoreOrientation() async {}
+
+  @override
+  Future<void> setImmersive(bool immersive) async {}
 }

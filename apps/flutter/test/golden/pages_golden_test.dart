@@ -9,6 +9,7 @@ import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/capabilities/player_system/player_system.dart';
+import 'package:chengyu_app/capabilities/share/share.dart';
 import 'package:chengyu_app/capabilities/video_library/video_library.dart';
 import 'package:chengyu_app/features/media/media_viewer_page.dart';
 import 'package:chengyu_app/features/media/playable.dart';
@@ -16,6 +17,7 @@ import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
 import 'package:chengyu_app/features/video/pages/video_home_page.dart';
 import 'package:chengyu_app/features/video/pages/video_lists_page.dart';
 import 'package:chengyu_app/features/video/player/video_feed_player.dart';
+import 'package:chengyu_app/features/video/player/video_series_player.dart';
 import 'package:chengyu_app/features/video/session/video_catalog.dart';
 import 'package:chengyu_app/features/video/session/video_feed_session.dart';
 import 'package:chengyu_app/features/video/session/video_models.dart';
@@ -2297,6 +2299,47 @@ void main() {
     );
   });
 
+  Future<VideoFeedSession> videoSeriesGoldenSession(
+    _GoldenPlaybackEngine engine, {
+    bool autoPlay = true,
+  }) async {
+    final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
+    final series = VideoSeries(
+      id: 'local:series:golden',
+      title: '空间系异能从F级开始',
+      sourceLabel: '本地视频',
+      folder: 'Download/chengyu',
+      duration: const Duration(minutes: 2),
+      width: 1920,
+      height: 1080,
+      episodes: [
+        for (var index = 0; index < 3; index += 1)
+          VideoEpisodeInfo(
+            index: index,
+            title: '第 ${index + 1} 集',
+            location: DownloadLocation.file('/tmp/golden_ep_$index.mp4'),
+            duration: const Duration(minutes: 2),
+          ),
+      ],
+    );
+    final session = VideoFeedSession(
+      engine: engine,
+      progress: MemoryVideoProgressStore(),
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: (id, episode) async {
+        final index = episode.clamp(0, series.episodes.length - 1);
+        return VideoFeedPlayback(location: series.episodes[index].location);
+      },
+    );
+    addTearDown(session.dispose);
+    addTearDown(prefs.dispose);
+    addTearDown(collection.dispose);
+    await session.playQueue([series], autoPlay: autoPlay);
+    return session;
+  }
+
   testWidgets('视频更多面板', (tester) async {
     final session = await videoGoldenSession(_GoldenPlaybackEngine());
     await renderPage(
@@ -2317,6 +2360,107 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/video_more_panel.png'),
+    );
+  });
+
+  testWidgets('整剧完整级', (tester) async {
+    final session = await videoSeriesGoldenSession(
+      _GoldenPlaybackEngine(),
+      autoPlay: false,
+    );
+    await renderPage(
+      tester,
+      PixelMediaStage(
+        child: VideoSeriesPlayer(
+          session: session,
+          prefs: session.prefs,
+          system: const _GoldenPlayerSystem(),
+          share: _GoldenShare(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(VideoSeriesPlayer),
+      matchesGoldenFile('goldens/video_series_full.png'),
+    );
+  });
+
+  testWidgets('整剧精简级', (tester) async {
+    final session = await videoSeriesGoldenSession(
+      _GoldenPlaybackEngine(),
+      autoPlay: false,
+    );
+    await renderPage(
+      tester,
+      PixelMediaStage(
+        child: VideoSeriesPlayer(
+          session: session,
+          prefs: session.prefs,
+          system: const _GoldenPlayerSystem(),
+          share: _GoldenShare(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-series-clear')));
+    await tester.pump();
+    await expectLater(
+      find.byType(VideoSeriesPlayer),
+      matchesGoldenFile('goldens/video_series_lean.png'),
+    );
+  });
+
+  testWidgets('整剧全清', (tester) async {
+    final session = await videoSeriesGoldenSession(
+      _GoldenPlaybackEngine(),
+      autoPlay: false,
+    );
+    await renderPage(
+      tester,
+      PixelMediaStage(
+        child: VideoSeriesPlayer(
+          session: session,
+          prefs: session.prefs,
+          system: const _GoldenPlayerSystem(),
+          share: _GoldenShare(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-series-clear')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('video-series-clear')));
+    await tester.pump();
+    await expectLater(
+      find.byType(VideoSeriesPlayer),
+      matchesGoldenFile('goldens/video_series_clean.png'),
+    );
+  });
+
+  testWidgets('整剧横屏全屏', (tester) async {
+    final session = await videoSeriesGoldenSession(
+      _GoldenPlaybackEngine(),
+      autoPlay: false,
+    );
+    await renderPage(
+      tester,
+      PixelMediaStage(
+        child: VideoSeriesPlayer(
+          session: session,
+          prefs: session.prefs,
+          system: const _GoldenPlayerSystem(),
+          share: _GoldenShare(),
+        ),
+      ),
+      size: const Size(844, 390),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-series-fullscreen')));
+    await tester.pump();
+    await expectLater(
+      find.byType(VideoSeriesPlayer),
+      matchesGoldenFile('goldens/video_series_landscape.png'),
     );
   });
 
@@ -2773,6 +2917,16 @@ class _GoldenVideoLibrary implements VideoLibrary {
   }) async => null;
 }
 
+class _GoldenShare implements MediaShare {
+  const _GoldenShare();
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<void> shareFile(DownloadLocation location, {String? title}) async {}
+}
+
 class _GoldenPlayerSystem implements PlayerSystem {
   const _GoldenPlayerSystem();
 
@@ -2790,6 +2944,18 @@ class _GoldenPlayerSystem implements PlayerSystem {
 
   @override
   Future<void> setVolume(double value) async {}
+
+  @override
+  Future<void> lockPortrait() async {}
+
+  @override
+  Future<void> lockLandscape() async {}
+
+  @override
+  Future<void> restoreOrientation() async {}
+
+  @override
+  Future<void> setImmersive(bool immersive) async {}
 }
 
 class _GoldenPlaybackEngine implements PlaybackEngine {

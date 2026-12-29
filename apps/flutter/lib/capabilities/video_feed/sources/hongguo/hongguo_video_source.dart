@@ -20,6 +20,7 @@ class HongguoVideoFeedSource implements VideoFeedSource {
   static const VideoFeedSourceInfo sourceInfo = VideoFeedSourceInfo(
     id: 'hongguo',
     name: '红果短剧',
+    shortName: '红果短剧',
     description: '需要自建网关；本轮还没接通',
     requiresConfig: true,
     available: false,

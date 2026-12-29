@@ -189,6 +189,7 @@ class PixelPageHeader extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.showBack = false,
+    this.onBack,
     this.display = false,
     this.actions = const [],
     this.trailing,
@@ -198,6 +199,9 @@ class PixelPageHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
   final bool showBack;
+
+  /// 自定义返回行为；为空时按路由返回（`Navigator.maybePop`）。
+  final VoidCallback? onBack;
 
   /// 根页面用大号展示字；二级页面用 `heading`。
   final bool display;
@@ -225,7 +229,7 @@ class PixelPageHeader extends StatelessWidget {
               PixelIconButton(
                 icon: t.icons.arrowBack,
                 label: '返回',
-                onTap: () => Navigator.of(context).maybePop(),
+                onTap: onBack ?? () => Navigator.of(context).maybePop(),
               ),
               SizedBox(width: t.metrics.md),
             ],

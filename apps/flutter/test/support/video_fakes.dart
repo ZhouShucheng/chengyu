@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
+import 'package:chengyu_app/capabilities/player_system/player_system.dart';
+import 'package:chengyu_app/capabilities/share/share.dart';
 import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
 import 'package:chengyu_app/capabilities/video_library/video_library.dart';
 import 'package:chengyu_app/features/video/session/video_models.dart';
@@ -11,9 +13,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// 可注入的播放能力：记录打开的位置，控制器状态可手动推进。
 class FakeVideoEngine implements PlaybackEngine {
-  FakeVideoEngine({this.duration = const Duration(minutes: 2)});
+  FakeVideoEngine({this.duration = const Duration(minutes: 2), this.aspect});
 
   final Duration duration;
+  final double? aspect;
   final List<String> opened = <String>[];
   final List<FakeVideoController> controllers = <FakeVideoController>[];
 
@@ -23,7 +26,10 @@ class FakeVideoEngine implements PlaybackEngine {
   @override
   Future<MediaPlaybackController> openVideo(DownloadLocation location) async {
     opened.add(location.value);
-    final controller = FakeVideoController(duration: duration);
+    final controller = FakeVideoController(
+      duration: duration,
+      initialAspect: aspect,
+    );
     controllers.add(controller);
     return controller;
   }
@@ -37,12 +43,14 @@ class FakeVideoEngine implements PlaybackEngine {
 }
 
 class FakeVideoController extends MediaPlaybackController {
-  FakeVideoController({required this.duration});
+  FakeVideoController({required this.duration, double? initialAspect})
+    : _aspect = initialAspect;
 
   @override
   final Duration duration;
   Duration _position = Duration.zero;
   bool _playing = false;
+  bool _buffering = false;
   bool _completed = false;
   double _speed = 1;
   double? _aspect;
@@ -66,7 +74,12 @@ class FakeVideoController extends MediaPlaybackController {
   double? get aspectRatio => _aspect ?? 9 / 16;
 
   @override
-  bool get buffering => false;
+  bool get buffering => _buffering;
+
+  void setBuffering(bool value) {
+    _buffering = value;
+    notifyListeners();
+  }
 
   @override
   Widget buildVideoView(BuildContext context) {
@@ -287,4 +300,50 @@ int ratioPercent(Duration position, Duration total) {
     100,
     (position.inMilliseconds * 100 / total.inMilliseconds).round(),
   );
+}
+
+/// 记录朝向与沉浸式调用，测试里不触碰真实系统栏。
+class FakePlayerSystem implements PlayerSystem {
+  final List<String> calls = <String>[];
+
+  @override
+  Future<double> getBrightness() async => 0.5;
+
+  @override
+  Future<void> setBrightness(double value) async {}
+
+  @override
+  Future<void> resetBrightness() async {}
+
+  @override
+  Future<double> getVolume() async => 0.5;
+
+  @override
+  Future<void> setVolume(double value) async {}
+
+  @override
+  Future<void> lockPortrait() async => calls.add('portrait');
+
+  @override
+  Future<void> lockLandscape() async => calls.add('landscape');
+
+  @override
+  Future<void> restoreOrientation() async => calls.add('restore');
+
+  @override
+  Future<void> setImmersive(bool immersive) async =>
+      calls.add(immersive ? 'immersive' : 'edge');
+}
+
+/// 记录分享调用。
+class FakeMediaShare implements MediaShare {
+  final List<String> shared = <String>[];
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<void> shareFile(DownloadLocation location, {String? title}) async {
+    shared.add(title ?? location.value);
+  }
 }

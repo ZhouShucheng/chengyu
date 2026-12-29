@@ -9,7 +9,9 @@ import '../session/video_prefs_controller.dart';
 const List<double> _speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const List<int> _sleepOptions = [0, 15, 30, 60];
 
-/// 播放器「更多」面板：倍速 / 画面比例 / 亮度 / 音量 / 清屏 / 定时关闭 / 横屏 / 文件信息。
+/// 播放器「更多」面板：倍速 / 画面比例 / 亮度 / 音量 / 定时关闭 / 文件信息。
+///
+/// 清屏与横屏入口只在传入对应回调时显示；竖屏整剧页与横屏页不再重复摆入口。
 ///
 /// 本地来源没有清晰度档位与在线下载，所以不显示这两行（不留死按钮）。
 Future<void> showVideoMorePanel({
@@ -21,8 +23,8 @@ Future<void> showVideoMorePanel({
   required int sleepMinutes,
   required Duration? sleepRemaining,
   required ValueChanged<int> onSleepTimerChanged,
-  required VoidCallback onLandscape,
-  required VoidCallback onClearScreen,
+  VoidCallback? onLandscape,
+  VoidCallback? onClearScreen,
   required VoidCallback onShowInfo,
 }) {
   final t = context.tokens;
@@ -58,8 +60,8 @@ class _VideoMoreSheet extends StatefulWidget {
     required this.sleepMinutes,
     required this.sleepRemaining,
     required this.onSleepTimerChanged,
-    required this.onLandscape,
-    required this.onClearScreen,
+    this.onLandscape,
+    this.onClearScreen,
     required this.onShowInfo,
   });
 
@@ -70,8 +72,8 @@ class _VideoMoreSheet extends StatefulWidget {
   final int sleepMinutes;
   final Duration? sleepRemaining;
   final ValueChanged<int> onSleepTimerChanged;
-  final VoidCallback onLandscape;
-  final VoidCallback onClearScreen;
+  final VoidCallback? onLandscape;
+  final VoidCallback? onClearScreen;
   final VoidCallback onShowInfo;
 
   @override
@@ -198,22 +200,24 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
                 ),
               ),
               SizedBox(height: tokens.metrics.md),
-              _PanelAction(
-                icon: tokens.icons.fullscreen,
-                label: '清屏播放',
-                onTap: () {
-                  Navigator.of(context).pop();
-                  widget.onClearScreen();
-                },
-              ),
-              _PanelAction(
-                icon: tokens.icons.fullscreenExit,
-                label: '横屏全屏',
-                onTap: () {
-                  Navigator.of(context).pop();
-                  widget.onLandscape();
-                },
-              ),
+              if (widget.onClearScreen != null)
+                _PanelAction(
+                  icon: tokens.icons.fullscreen,
+                  label: '清屏播放',
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    widget.onClearScreen!();
+                  },
+                ),
+              if (widget.onLandscape != null)
+                _PanelAction(
+                  icon: tokens.icons.fullscreenExit,
+                  label: '横屏全屏',
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    widget.onLandscape!();
+                  },
+                ),
               _PanelRow(
                 icon: tokens.icons.schedule,
                 label: widget.sleepRemaining == null

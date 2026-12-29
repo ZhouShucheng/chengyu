@@ -16,7 +16,7 @@ import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
-import 'package:chengyu_app/features/video/player/video_feed_player.dart';
+import 'package:chengyu_app/features/video/player/video_series_player.dart';
 import 'package:chengyu_app/features/video/session/video_progress_store.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
@@ -165,14 +165,14 @@ void main() {
     }
 
     await openButton('视频');
-    expect(find.byType(VideoFeedPlayer), findsOneWidget);
-    final videoPage = tester.widget<VideoFeedPlayer>(
-      find.byType(VideoFeedPlayer),
+    expect(find.byType(VideoSeriesPlayer), findsOneWidget);
+    final videoPage = tester.widget<VideoSeriesPlayer>(
+      find.byType(VideoSeriesPlayer),
     );
     expect(videoPage.session.queue.map((item) => item.title), ['视频.mp4']);
     expect(engine.videoLocations, ['/v.mp4']);
     expect(find.byType(PixelChoiceChip), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('video-feed-home')));
+    await tester.tap(find.byKey(const ValueKey('video-series-back')));
     await tester.pumpAndSettle();
     expect(find.byType(TasksPage), findsOneWidget);
 
@@ -204,9 +204,9 @@ void main() {
 
     await tester.tap(find.text('少爷又在玩贴纸'));
     await tester.pumpAndSettle();
-    expect(find.byType(VideoFeedPlayer), findsOneWidget);
-    final defaultPage = tester.widget<VideoFeedPlayer>(
-      find.byType(VideoFeedPlayer),
+    expect(find.byType(VideoSeriesPlayer), findsOneWidget);
+    final defaultPage = tester.widget<VideoSeriesPlayer>(
+      find.byType(VideoSeriesPlayer),
     );
     expect(defaultPage.session.queue.map((item) => item.title), ['视频.mp4']);
   });
@@ -269,7 +269,7 @@ void main() {
     expect(session.playing, isTrue);
     await tester.tap(find.widgetWithText(PixelButton, '视频'));
     await tester.pumpAndSettle();
-    expect(find.byType(VideoFeedPlayer), findsOneWidget);
+    expect(find.byType(VideoSeriesPlayer), findsOneWidget);
     expect(session.playing, isFalse);
     expect(session.currentTrack?.fileName, '音频一.m4a');
   });
@@ -329,11 +329,11 @@ void main() {
     await tester.tap(find.text('旧记录'));
     await tester.pumpAndSettle();
     expect(find.byType(MediaViewerPage), findsNothing);
-    expect(find.byType(VideoFeedPlayer), findsNothing);
+    expect(find.byType(VideoSeriesPlayer), findsNothing);
     await tester.tap(find.text('失败记录'));
     await tester.pumpAndSettle();
     expect(find.byType(MediaViewerPage), findsNothing);
-    expect(find.byType(VideoFeedPlayer), findsNothing);
+    expect(find.byType(VideoSeriesPlayer), findsNothing);
   });
 
   testWidgets('进行中 / 已暂停任务卡使用统一头部并保留进度与操作', (tester) async {

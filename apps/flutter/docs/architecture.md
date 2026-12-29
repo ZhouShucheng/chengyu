@@ -35,7 +35,7 @@ export 'merge_stub.dart'
 
 下载历史回放由 `capabilities/playback/` 提供：`PlaybackEngine` / `MediaPlaybackController` 收敛平台播放器与图片读取。`playback_io.dart` 用 `video_player`（Android Media3 / ExoPlayer、iOS AVPlayer）与 `just_audio`（音频播放）打开已保存文件路径或 Android MediaStore `content://`，图片直接读文件或经 `chengyu/files.readMediaBytes` 读取 MediaStore 字节；控制器提供倍速、音量、缓冲与播放完成状态，音频 `play()` 不再阻塞等待播完；`playback_stub.dart` 不支持。`capabilities/playback/audio_focus*.dart` 通过 `audio_session` 提供音频焦点 / 临时打断 / duck / 拔出耳机事件，Web 与测试使用空实现。页面只通过抽象控制器渲染视频画面、读取状态与控制播放，不直接 import 插件；不使用 ffmpeg 或 WebView 做播放。**平台判断只允许出现在能力层。**
 
-公共视频播放器在 `features/player/`（`VideoPlayerPage` + `VideoPlayerItem` + 进度存储），不依赖下载任务或视频库页面：沉浸式 `PixelMediaStage` 舞台、默认深色半透明 `AppPlayerTokens` 浮层、控件 3 秒自动隐藏、点击显隐、锁定与解锁、倍速 / 画面比例 / 更多面板（文件信息、屏幕方向、播放队列）、左右滑动调进度、左右半屏亮度 / 音量、双击 ±10 秒、长按临时 2x、播完自动下一项与本地续播。下载历史只把同类型视频列表传入；本地视频库在 `features/video_library/`，通过 `capabilities/video_library` 读取系统媒体库，2 列缩略图网格 + 搜索 / 排序 / 刷新 / 只读文件信息，点击后把当前筛选排序列表传入播放器；`capabilities/player_system` 提供窗口亮度与系统媒体音量。`VideoPlayerPage` 另有可选 `onPlaybackStarted` 回调，供宿主暂停音乐，不感知音乐会话。
+视频播放由两套竖屏形态共用一套会话与舞台：推荐流用 `features/video/player/video_feed_player.dart`（一屏一部、上下滑换剧、控件常驻、顶部两行来源按钮、紧凑操作列、单击暂停 / 继续）；其余入口统一下载历史 / 本地视频库 / 搜索 / 收藏与推荐流点标题进整剧都走 `video_series_player.dart`（只播选中这一部、竖屏三级清屏、上下滑切集、显式横屏全屏）。两者共用 `features/video/session/` 的 `VideoFeedSession`（同时只保留一个控制器、按集落盘续播、多集播完自动下一集）、`video_player_widgets.dart` 的播放舞台 / 进度条 / 横屏叠层与 `video_player_panels.dart` 的更多 / 选集面板；整剧页进入锁竖屏 + 沉浸式，横屏片按首帧显示宽高比识别并显式进入横屏，退出恢复。`capabilities/player_system` 提供窗口亮度、系统媒体音量、锁竖屏 / 锁横屏 / 恢复朝向与沉浸式系统栏（页面不直接调用 `SystemChrome`）。下载历史只把同类型视频列表传入；本地视频库在 `features/video_library/`，通过 `capabilities/video_library` 读取系统媒体库，2 列缩略图网格 + 搜索 / 排序 / 刷新 / 只读文件信息，点击后只播选中这一部；`onPlaybackStarted` 回调供宿主暂停音乐，不感知音乐会话。
 
 公共音乐播放器在 `features/music/`，不复用视频页面、不依赖下载任务或曲库模型；目录按职责拆分为 `pages/`（音乐首页 / 本地音乐 / 最近播放 / 搜索 / 已下载音乐 / 在线推荐设置）、`player/`（模式分发壳 + `shared/` 共享面板与控件 + `classic/` 唱机页 + `soda/` 仿汽水竖滑页）、`session/`（会话 / 模型 / 存储 / 本地库控制器 / 听歌模式 / 在线推荐控制器）与 `widgets/`（迷你条 / 浮层 / 封面 / 曲目行）。
 
@@ -146,7 +146,7 @@ Web 端另有 `parse_engine_web.dart` / `direct_plan.dart`：不走 `ParseHost`�
 9. 下载项超过 2 个时（封面算一项）放进下载目录里的同名文件夹（文件夹名与旧 ZIP 主体一致，不含扩展名）；同批输出文件名重复时追加 `_2`、`_3` 避免互相覆盖，建文件夹或发布失败时退回逐个文件保存
 10. 点按结果卡封面缩略图打开放大预览弹窗，并可从弹窗直接下载封面；长按图文图片打开放大预览弹窗，不改变图片勾选状态
 11. 只下载其中一段：点剪刀打开时间范围弹窗，显示视频总时长、开始 / 结束的时 / 分 / 秒输入、`将下载 m:ss ~ m:ss，共 m:ss` 摘要与画质不变 / 开头可能提前几秒提示，校验顺序、总时长与分秒范围 0–59；确认后 `MediaTaskStore.submit(..., clip:)` 创建带 `clip` 的任务并持久化。任务执行器只对视频 / 音频项生效（图片与封面完整下载，实况动图暂不参与）：`ClipRangeProxy` 探测并启动本机回环代理，`MediaMerger.trim` 通过 ffmpeg `-ss <start> -i <loopback> -t <duration> -c copy` 只读取所需 Range 并无损封装；DASH 的视频 / 音频流分别裁同一范围后合流，抽轨音频从裁剪后的源视频提取。代理探测失败、服务器不支持 Range 或 ffmpeg 读取失败时，自动回退为完整下载后用同一 `trim` 裁剪并记任务警告；取消 / 暂停不误触发回退。片段文件名在扩展名前加 `_片段_<start>-<end>`，任务卡显示片段范围；裁剪结果先写隐藏临时名，防止进程中断留下半截文件被恢复复用。Web 隐藏剪刀且不引入 ffmpeg.wasm；iOS Phase 6 复用同一套 Dart 代理 / 模型 / 任务，仅把 `trim` 接到 AVFoundation 导出
-12. 下载历史与任务卡：解析结果卡的头部抽成共享 `MediaSummaryHeader`（封面、类型 / 平台 / 时长徽标、标题、作者），解析结果卡、进行中 / 已暂停任务卡与已完成 / 失败 / 取消历史卡统一使用。任务完成时把作品头部快照（`author` / `durationMs` / `cover` / `coverHeaders`）写入 `MediaHistoryEntry`；`media_history` schema v3 新增可空列，旧 v1 / v2 库逐级 `ALTER TABLE` 迁移且不重导旧 JSON，旧记录以占位封面 / 无作者时长兜底。任务执行器发布成品时，若存储实现 `PlayableDownloadStorage`，记录每个成品的类型、实际文件名与 `DownloadLocation`（Android 直写为真实文件路径，MediaStore 回退为 `content://` URI）；文件夹发布按输出顺序记录每个文件，`MediaTask.savedFiles` / `MediaHistoryEntry.downloadedFileCount` 按「一个视频 / 音频 / 图片各算一个文件」统计实际成品数（修正文件夹只显示 1 个文件的问题）。已完成历史卡改为独立 `PixelPanel`：头部下方左侧只用 `t.type.caption` 显示 `N 个文件 · X MB`（没有边框、底色，比右侧按钮文字小一级），右侧只显示已下载类型的 `图片` / `音频` / `视频` 紧凑按钮，按钮组整体贴卡片右边缘（`视频` 在最右，`图片` / `音频` 依次向左）；点击类型按钮时先按类型筛选 `playables`：视频传给公共 `VideoPlayerPage`，音频替换全局音乐会话队列并打开公共 `MusicPlayerPage`，图片传给只查看图片的 `MediaViewerPage`，点击卡片其他区域打开默认首项所属类型。查看器不再显示跨类型的 `视频` / `音频` / `图片` 选项：多图继续用 `PageView` 左右滑动 + 双指缩放，视频队列在 `VideoPlayerPage` 内切换，音频队列 / 循环 / 随机在音乐播放器内控制。进行中 / 已暂停卡保留进度、状态、片段范围与暂停 / 继续 / 取消；失败 / 取消卡保留状态提示与已有统计，不显示类型按钮。视频与图片同一时间只保留页面级控制器，离开页面或切后台暂停并释放；音乐由全局会话持有，切后台暂停、回前台保留位置，视频开始播放时自动暂停音乐；文件缺失提示并可重试，音乐自动连播会跳过缺失曲目并轻提示；旧记录、失败记录与 Web 不显示播放入口
+12. 下载历史与任务卡：解析结果卡的头部抽成共享 `MediaSummaryHeader`（封面、类型 / 平台 / 时长徽标、标题、作者），解析结果卡、进行中 / 已暂停任务卡与已完成 / 失败 / 取消历史卡统一使用。任务完成时把作品头部快照（`author` / `durationMs` / `cover` / `coverHeaders`）写入 `MediaHistoryEntry`；`media_history` schema v3 新增可空列，旧 v1 / v2 库逐级 `ALTER TABLE` 迁移且不重导旧 JSON，旧记录以占位封面 / 无作者时长兜底。任务执行器发布成品时，若存储实现 `PlayableDownloadStorage`，记录每个成品的类型、实际文件名与 `DownloadLocation`（Android 直写为真实文件路径，MediaStore 回退为 `content://` URI）；文件夹发布按输出顺序记录每个文件，`MediaTask.savedFiles` / `MediaHistoryEntry.downloadedFileCount` 按「一个视频 / 音频 / 图片各算一个文件」统计实际成品数（修正文件夹只显示 1 个文件的问题）。已完成历史卡改为独立 `PixelPanel`：头部下方左侧只用 `t.type.caption` 显示 `N 个文件 · X MB`（没有边框、底色，比右侧按钮文字小一级），右侧只显示已下载类型的 `图片` / `音频` / `视频` 紧凑按钮，按钮组整体贴卡片右边缘（`视频` 在最右，`图片` / `音频` 依次向左）；点击类型按钮时先按类型筛选 `playables`：视频传给默认竖屏整剧播放器 `VideoSeriesPlayer`，音频替换全局音乐会话队列并打开公共 `MusicPlayerPage`，图片传给只查看图片的 `MediaViewerPage`，点击卡片其他区域打开默认首项所属类型。查看器不再显示跨类型的 `视频` / `音频` / `图片` 选项：多图继续用 `PageView` 左右滑动 + 双指缩放，视频默认只播选中的这一部（同剧内切集），音频队列 / 循环 / 随机在音乐播放器内控制。进行中 / 已暂停卡保留进度、状态、片段范围与暂停 / 继续 / 取消；失败 / 取消卡保留状态提示与已有统计，不显示类型按钮。视频与图片同一时间只保留页面级控制器，离开页面或切后台暂停并释放；音乐由全局会话持有，切后台暂停、回前台保留位置，视频开始播放时自动暂停音乐；文件缺失提示并可重试，音乐自动连播会跳过缺失曲目并轻提示；旧记录、失败记录与 Web 不显示播放入口
 
 解析历史与下载历史存入本地 SQLite：`<support>/chengyu.db` 的 `parse_history` / `media_history` 表（`media_history` schema v3 含 `playables`、`author`、`duration_ms`、`cover`、`cover_headers` 列），按时间倒序每页 50 条，列表底部「加载更多」；首次建库导入旧版 `parse-history.json` / `media-history.json`，旧 JSON 保留作备份但不再重复导入；数据库打开失败或 Web（无 SQLite 能力）退回原 JSON sink。任务落盘仍用 `tasks.json`。
 
@@ -207,28 +207,38 @@ Web 没有真实应用目录：`WebAppFiles` 把 `/app/...` 映射到 OPFS（不
   已保存形状在主题不支持时显示回退到第一个可用形状但不覆盖用户偏好
 - 侧边栏由三横线按钮打开，当前为空壳 + `AppSlot.drawerHeader` / `drawerBody` /
   `drawerFooter` 插槽；遮罩 / 关闭按钮 / 返回键关闭，不预放菜单项
-- 系统返回由 `AppShell` 的 `PopScope` 统一分发：抽屉打开先关抽屉；书签页按搜索 → 批量管理 → 上一级文件夹回退；其余情况（已在根页面）在 Android 第一次弹出「再返回一次回到桌面」轻提示，2 秒内第二次经 `SystemNavigation.moveToBackground` 把任务切到后台。浮层、对话框与设置子页由各自路由先消费返回；非 Android 平台不拦截系统返回
+- 系统返回由 `AppShell` 的 `PopScope` 统一分发：抽屉打开先关抽屉；视频 tab 推荐流自身按根返回处理，从推荐流进入的视频首页返回先回推荐流并保留队列 / 位置 / 播放态；整剧页（含全清级）系统返回一键退出页面，横屏全屏时只先退出横屏；书签页按搜索 → 批量管理 → 上一级文件夹回退；其余情况（已在根页面）在 Android 第一次弹出「再返回一次回到桌面」轻提示，2 秒内第二次经 `SystemNavigation.moveToBackground` 把任务切到后台。浮层、对话框与设置子页由各自路由先消费返回；非 Android 平台不拦截系统返回
 
 ### 4.3 视频 tab
 
 ```text
 capabilities/video_feed/   来源契约 + 注册表（本轮只有 sources/local/，hongguo 为灰态占位）
-features/video/session/    VideoCatalog（媒体库 + 下载成品 → 剧） / VideoFeedSession（队列 + 控制器） /
+features/video/session/    VideoCatalog（媒体库 + 下载成品 → 剧） / VideoFeedSession（队列 + 单控制器） /
                            VideoFeedController（首批 9、剩 3 补 6、去重） / VideoPrefsController / 收藏最近存储
-features/video/player/     VideoFeedPlayer（PageView 竖滑） + 更多 / 选集面板 + 独立路由封装
+features/video/player/     video_feed_player（推荐流竖滑） / video_series_player（默认竖屏整剧 + 三级清屏） /
+                           video_player_widgets（共享舞台 / 紧凑操作列 / 来源按钮 / 横屏叠层） /
+                           video_player_panels（更多 / 选集面板） / video_route（整剧路由）
 features/video/pages/      视频首页 / 搜索 / 收藏与最近 / 解析空态
 ```
 
 - **剧集模型**：本地视频没有剧集概念，每个文件就是一部「单集剧」；`VideoSeries` 带 `episodes`，
-  为将来接入在线来源（多集）留好位置，`VideoFeedSession` 已经支持切集。
-- **单一控制器**：会话同时只保留当前一项的 `MediaPlaybackController`，切页先 `close()` 再打开新的；
-  进度用时间节流落盘（不用周期定时器），暂停 / 切页 / 播完 / 释放时都会落盘。
-- **手势分工**：上下滑归 `PageView`，单击 / 双击 / 水平拖 / 长按归 `GestureDetector`，
-  因此视频页不做垂直拖亮度音量（与翻页冲突），亮度 / 音量放进更多面板的滑杆。
-- **两个表面**：视频 tab 记住「推荐流 / 首页」，推荐流整屏无底纹、tab 栏透明悬浮且中间图标变播放键；
-  首页是普通列表 + 磁贴。系统返回在推荐流面先回首页。
-- **其他入口**：下载历史 / 本地视频库 / 搜索 / 收藏都通过 `openVideoSeriesPlayer` 打开同一套播放器，
-  偏好与收藏取 `VideoScope`（挂在 MaterialApp 之上，二级页面也能拿到）。
+  多集来源接入后同一套整剧播放器直接支持选集与上下滑切集。
+- **单一控制器**：会话同时只保留当前一项的 `MediaPlaybackController`，切页 / 切集先按旧位置落盘再
+  `close()` 旧的；进度按时间节流落盘（不用周期定时器）。同一部剧内多集播完自动下一集并保持播放。
+- **两个竖向表面**：`VideoFeedPlayer` 只用于视频 tab 推荐流（一屏一部、上下滑换剧、竖屏控件常驻、
+  单击暂停 / 继续、顶部两行来源按钮、紧凑透明操作列）；`VideoSeriesPlayer` 是除推荐流外所有入口的
+  默认播放器（推荐流点标题进入、搜索、本地视频库、下载历史、收藏），只播选中的这一部，同一部剧
+  内上下滑切集。两者共用 `VideoFeedSession` 与播放舞台，从推荐流进整剧不换控制器、不重载。
+- **整剧三级清屏**：完整（顶栏 / 操作列 / 标题信息 / 进度 / 选集 / 清屏）→ 精简（只留顶栏 / 视频 /
+  进度 / 选集 / 清屏）→ 全清（只剩视频）；等级 1、2 单击暂停继续，全清单击只弹「退出全屏」并回
+  完整级。竖屏系统返回直接从任意等级退出整剧页；等级只在本次页面内保留，切集与横屏往返不丢。
+- **横屏与朝向**：进入播放器锁竖屏 + 沉浸式，不按片源比例自动旋转；用播放器首帧显示宽高比
+  （> 1.02）识别横屏片，完整 / 精简级在画面下方显示「全屏观看」，点了才锁横屏 + 沉浸式。横屏只
+  由退出按钮 / 系统返回退出，不跟手机物理旋转；点击只显隐控件，播放中 3 秒无操作自动隐藏，暂停 /
+  缓冲 / 拖动 / 面板打开时保持。推荐流进入的横屏只播当前一部；整剧进入的横屏仍可上下滑切集，
+  短暂显示「第 N 集」提示，退出回竖屏原集与原清屏等级。
+- **返回层级**：视频首页从推荐流进入时带返回键，系统返回先回推荐流（不动队列与播放状态）；推荐流
+  自己走 AppShell 根返回。整剧页是独立全屏路由，返回即关闭。
 - **未接通**：远程视频需要 `PlaybackEngine.openRemoteVideo` 与本机回环代理（透传 Range 与请求头），
   与红果网关一起留到下一阶段；本轮 `VideoFeedPlayback` 只有本地 `location`。
 
@@ -257,9 +267,9 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   media-history.json       # 旧版下载历史（同上）
   home-layout.json         # 首页磁贴顺序 / 尺寸 / 形状与编辑入口（v1：editMethods[] / tiles[]）
   tasks.json               # 未结束任务：计划 / 选择 / 进度 / 片段范围 / .part 检查点
-  video-progress.json      # 竖滑视频播放器的续播位置（`<剧 id>#<集下标>` → positionMs / durationMs）
+  video-progress.json      # 视频续播位置（推荐流与整剧共用，`<剧 id>#<集下标>` → positionMs / durationMs）
   video-collection.json    # 视频收藏与最近播放（按剧一条：标题 / 位置 / 集下标 / 位置 / 时间；最近上限 200）
-  video-feed.json          # 视频 tab 偏好：上次表面（feed / home）、推荐源、倍速、画幅、定时关闭
+  video-feed.json          # 视频 tab 偏好：上次表面（feed / home）、推荐源、倍速、画幅、定时关闭（不存清屏等级）
   music-progress.json      # 公共音乐播放器逐曲续播位置（来源 key → positionMs / durationMs）
   music-session.json       # 公共音乐播放器会话快照（队列 / 当前索引 / 位置 / 循环 / 随机 / 倍速 / 随机前原队列）
   music.db                 # 独立音乐 SQLite：最近播放 / 在线缓存索引 / 旧 JSON 迁移标记（music_recent / online_cache / music_meta）
@@ -306,7 +316,7 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
 - 单文件上限 512 MB（与服务端 `MAX_FILE_MB` 一致），超出直接报 `TOO_LARGE`
 - 媒体下载目录保存为存储内的相对文件夹名（默认 `chengyu`），展示路径由 `DownloadStorage.displayPath` 提供；设置页仅在 `supportsFolderPicker` 为 true 时显示「选择文件夹」按钮（存 `media-settings.json` 的 `downloadFolder`）
 - `prepareWorkspace(folder)` 返回工作区根目录，任务在 `<工作区>/.tbx-<taskId>/` 下载 / 合流 / 抽轨；完成后 `publish` 发布单文件、`FolderDownloadStorage.publishFolder` 把多个成品放进下载目录里的同名文件夹（Android 优先同目录改名；与已有文件重名加 ` (1)`，同批成品重名追加 `_2`、`_3`）；`PlayableDownloadStorage.publishPlayable` / `publishPlayableFolder` 额外返回实际路径或 MediaStore `content://` URI，任务完成时写入历史供查看器回放
-- 下载任务卡统一使用解析结果卡的共享头部：进行中 / 已暂停保留进度与暂停 / 继续 / 取消；已完成卡底部左侧用较小的说明文字显示实际文件数与体积，右侧只显示已下载类型的 `图片` / `音频` / `视频` 按钮并贴卡片右边缘（视频点击打开公共 `VideoPlayerPage`，音频替换全局音乐队列并打开 `MusicPlayerPage`，图片打开仅图片的 `MediaViewerPage`；同类型多条可切换，图片左右滑动）；失败 / 取消卡显示状态与已有统计、不显示类型按钮；旧记录用占位封面兜底，Web 无播放入口；文件被移动或删除时提示“文件已不存在或无法打开”并可重试
+- 下载任务卡统一使用解析结果卡的共享头部：进行中 / 已暂停保留进度与暂停 / 继续 / 取消；已完成卡底部左侧用较小的说明文字显示实际文件数与体积，右侧只显示已下载类型的 `图片` / `音频` / `视频` 按钮并贴卡片右边缘（视频点击打开默认竖屏整剧播放器 `VideoSeriesPlayer`，音频替换全局音乐队列并打开 `MusicPlayerPage`，图片打开仅图片的 `MediaViewerPage`；同类型多条可切换，图片左右滑动）；失败 / 取消卡显示状态与已有统计、不显示类型按钮；旧记录用占位封面兜底，Web 无播放入口；文件被移动或删除时提示“文件已不存在或无法打开”并可重试
 - 每个任务记录提交时的下载文件夹，修改设置只影响之后的新任务；暂停 / 恢复沿用原文件夹和隐藏任务子目录
 - Android 平台探测不允许直写或改名失败时，回退为应用私有目录下载 + `chengyu/files` 写 `MediaStore.Downloads` 复制，再删除副本；iOS 假实现测试（`test/support/fake_ios_files.dart`）保证共享层不依赖 Android 的公共 Download、`.tbx-` 路径前缀或文件夹选择器
 - 保存失败时保留工作目录副本，并在任务里记一条可见的警告；不会把成功的下载判成失败

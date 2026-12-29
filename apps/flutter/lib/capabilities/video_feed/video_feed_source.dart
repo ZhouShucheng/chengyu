@@ -6,6 +6,7 @@ class VideoFeedSourceInfo {
     required this.id,
     required this.name,
     required this.description,
+    this.shortName,
     this.requiresConfig = false,
     this.available = true,
     this.supportsGenres = false,
@@ -15,7 +16,15 @@ class VideoFeedSourceInfo {
 
   final String id;
   final String name;
+
+  /// 推荐流顶部两行按钮第二行用的短名（本地 / 红果短剧）；缺省用 [name]。
+  final String? shortName;
   final String description;
+
+  String get buttonLabel {
+    final short = shortName?.trim() ?? '';
+    return short.isEmpty ? name : short;
+  }
 
   /// true 表示需要用户配置服务地址 / 密钥（在线网关）。
   final bool requiresConfig;

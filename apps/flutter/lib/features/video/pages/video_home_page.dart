@@ -38,6 +38,7 @@ class VideoHomePage extends StatelessWidget {
     this.musicSession,
     this.onVideoPlaybackStarted,
     required this.onOpenFeed,
+    this.onBack,
   });
 
   final VideoFeedSession session;
@@ -53,6 +54,9 @@ class VideoHomePage extends StatelessWidget {
   final MusicPlaybackSession? musicSession;
   final VoidCallback? onVideoPlaybackStarted;
   final VoidCallback onOpenFeed;
+
+  /// 从推荐流进入首页时回到推荐流；首页作为根表面时为空。
+  final VoidCallback? onBack;
 
   void _openLocal(BuildContext context) {
     if (!library.supported) {
@@ -168,6 +172,8 @@ class VideoHomePage extends StatelessWidget {
             PixelPageHeader(
               title: '视频',
               display: true,
+              showBack: onBack != null,
+              onBack: onBack,
               actions: [
                 PixelHeaderAction(
                   icon: t.icons.play,

@@ -1,22 +1,23 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../capabilities/player_system/player_system.dart';
 import '../../../capabilities/share/share.dart';
+import '../../../capabilities/video_feed/video_feed.dart';
 import '../../../ui/ui.dart';
 import '../session/video_feed_session.dart';
 import '../session/video_models.dart';
 import '../session/video_prefs_controller.dart';
 import 'video_player_panels.dart';
+import 'video_player_widgets.dart';
 
-/// 竖滑视频播放器：一屏一部剧，上下滑换剧。
+/// 推荐流竖滑播放器：一屏一部剧，上下滑换剧。
 ///
-/// 同时只保留当前一项的播放控制器；切页先释放旧的再打开新的。
-/// 手势分工：上下滑归 `PageView`，tap / 双击 / 水平拖 / 长按归这里，
-/// 因此不做垂直拖亮度音量（那会和翻页抢手势）。
+/// 只用于「视频」tab 的推荐流；整剧与其它入口使用默认竖屏播放器
+/// `VideoSeriesPlayer`。竖屏控件常驻、单击暂停 / 继续；横屏全屏只播当前
+/// 这一部，上下滑不切剧，控件只有在正在播放且无操作时才自动隐藏。
 class VideoFeedPlayer extends StatefulWidget {
   const VideoFeedPlayer({
     super.key,
@@ -30,6 +31,8 @@ class VideoFeedPlayer extends StatefulWidget {
     this.onHome,
     this.onSearch,
     this.onOpenSource,
+    this.onOpenSeries,
+    this.onLandscapeChanged,
   });
 
   final VideoFeedSession session;
@@ -37,7 +40,7 @@ class VideoFeedPlayer extends StatefulWidget {
   final PlayerSystem? system;
   final MediaShare? share;
 
-  /// true 表示嵌在视频 tab 里；false 表示独立路由（下载历史 / 本地视频库）。
+  /// true 表示嵌在视频 tab 里；false 表示独立渲染（测试）。
   final bool embedded;
   final bool active;
 
@@ -49,13 +52,19 @@ class VideoFeedPlayer extends StatefulWidget {
   final VoidCallback? onSearch;
   final VoidCallback? onOpenSource;
 
+  /// 点标题 / 剧集信息区进入整部剧。
+  final VoidCallback? onOpenSeries;
+
+  /// 进入 / 退出横屏全屏时通知外壳隐藏或恢复底部 tab 栏。
+  final ValueChanged<bool>? onLandscapeChanged;
+
   @override
   State<VideoFeedPlayer> createState() => _VideoFeedPlayerState();
 }
 
 class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     with WidgetsBindingObserver {
-  static const Duration _autoHide = Duration(seconds: 3);
+  static const Duration _landscapeAutoHide = Duration(seconds: 3);
   static const Duration _hudHold = Duration(milliseconds: 900);
 
   late final PageController _pageController;
@@ -66,9 +75,10 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
 
   int _page = 0;
   bool _syncing = false;
-  bool _chromeVisible = true;
-  bool _clearScreen = false;
-  Timer? _hideTimer;
+  bool _landscape = false;
+  bool _landscapeControls = true;
+  bool _wasPlaying = false;
+  Timer? _landscapeHideTimer;
   String? _hud;
   Timer? _hudTimer;
   Duration _dragBase = Duration.zero;
@@ -76,7 +86,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
   double _dragDx = 0;
   bool _dragging = false;
   double? _boostRestore;
-  bool _landscape = false;
+  bool _doubleTapLeft = false;
   Duration? _sleepRemaining;
   DateTime? _sleepEndsAt;
   Timer? _sleepTicker;
@@ -90,7 +100,8 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     _pageController = PageController(initialPage: _page);
     session.addListener(_onSessionChanged);
     WidgetsBinding.instance.addObserver(this);
-    _restartAutoHide();
+    _wasPlaying = session.playing;
+    if (widget.active) unawaited(_system.lockPortrait());
     if (widget.prefs.sleepTimerMinutes > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -104,6 +115,11 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.active && !widget.active) {
       unawaited(session.pause());
+      _landscapeHideTimer?.cancel();
+      unawaited(_restoreSystem());
+    } else if (!oldWidget.active && widget.active) {
+      unawaited(_system.lockPortrait());
+      unawaited(_system.setImmersive(false));
     }
     if (oldWidget.session != widget.session) {
       oldWidget.session.removeListener(_onSessionChanged);
@@ -118,17 +134,21 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     }
   }
 
+  Future<void> _restoreSystem() async {
+    await _system.setImmersive(false);
+    await _system.restoreOrientation();
+  }
+
   @override
   void dispose() {
+    if (_landscape) widget.onLandscapeChanged?.call(false);
     session.removeListener(_onSessionChanged);
     WidgetsBinding.instance.removeObserver(this);
-    _hideTimer?.cancel();
+    _landscapeHideTimer?.cancel();
     _hudTimer?.cancel();
     _sleepTicker?.cancel();
     _pageController.dispose();
-    if (_landscape) {
-      unawaited(_restoreOrientation());
-    }
+    unawaited(_restoreSystem());
     unawaited(_system.resetBrightness().catchError((Object _) {}));
     super.dispose();
   }
@@ -151,46 +171,73 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       );
       _page = index;
     }
+    _syncLandscapePlaybackState();
     setState(() {});
+  }
+
+  void _syncLandscapePlaybackState() {
+    final playing = session.playing;
+    final status = session.status;
+    final stopped = _wasPlaying && !playing && status == VideoFeedStatus.ready;
+    _wasPlaying = playing;
+    if (!_landscape) return;
+    if (status == VideoFeedStatus.loading || status == VideoFeedStatus.idle) {
+      _landscapeHideTimer?.cancel();
+      return;
+    }
+    if (status == VideoFeedStatus.error || stopped) {
+      _landscapeHideTimer?.cancel();
+      _landscapeControls = true;
+      return;
+    }
+    if (playing && _landscapeControls) _restartLandscapeHide();
   }
 
   void _onPageChanged(int page) {
     _page = page;
     if (_syncing) return;
     unawaited(session.jumpTo(page, play: true));
-    _revealChrome();
   }
 
-  void _revealChrome() {
-    if (_clearScreen) return;
-    setState(() => _chromeVisible = true);
-    _restartAutoHide();
-  }
-
-  void _restartAutoHide() {
-    _hideTimer?.cancel();
-    if (!session.playing) return;
-    _hideTimer = Timer(_autoHide, () {
-      if (!mounted || !session.playing) return;
-      setState(() => _chromeVisible = false);
+  void _restartLandscapeHide() {
+    _landscapeHideTimer?.cancel();
+    if (!_landscape ||
+        !_landscapeControls ||
+        !session.playing ||
+        session.buffering) {
+      return;
+    }
+    _landscapeHideTimer = Timer(_landscapeAutoHide, () {
+      if (!mounted || !_landscape || !session.playing) return;
+      setState(() => _landscapeControls = false);
     });
   }
 
-  void _toggleChrome() {
-    if (_clearScreen) {
-      setState(() {
-        _clearScreen = false;
-        _chromeVisible = true;
-      });
-      _restartAutoHide();
+  void _landscapeTouch() {
+    if (!_landscape) return;
+    if (!_landscapeControls) {
+      setState(() => _landscapeControls = true);
+    }
+    _restartLandscapeHide();
+  }
+
+  void _toggleLandscapeControls() {
+    if (!_landscape) return;
+    if (_landscapeControls) {
+      _landscapeHideTimer?.cancel();
+      setState(() => _landscapeControls = false);
+    } else {
+      setState(() => _landscapeControls = true);
+      _restartLandscapeHide();
+    }
+  }
+
+  void _handleSurfaceTap() {
+    if (_landscape) {
+      _toggleLandscapeControls();
       return;
     }
-    if (_chromeVisible) {
-      _hideTimer?.cancel();
-      setState(() => _chromeVisible = false);
-    } else {
-      _revealChrome();
-    }
+    unawaited(session.togglePlay());
   }
 
   void _showHud(String text) {
@@ -213,7 +260,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     _dragBase = session.position;
     _dragDx = 0;
     _dragWidth = math.max(1.0, context.size?.width ?? 1.0);
-    _hideTimer?.cancel();
+    _landscapeHideTimer?.cancel();
   }
 
   void _dragUpdate(DragUpdateDetails details) {
@@ -239,7 +286,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       milliseconds: (span.inMilliseconds * _dragDx / _dragWidth).round(),
     );
     await session.seek(_dragBase + delta);
-    _restartAutoHide();
+    if (_landscape) _restartLandscapeHide();
   }
 
   void _boostStart(LongPressStartDetails details) {
@@ -254,11 +301,14 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     _boostRestore = null;
     if (restore == null) return;
     unawaited(session.setSpeed(restore));
-    _showHud('${_speedLabel(restore)} 倍速');
+    _showHud('${videoSpeedLabel(restore)} 倍速');
   }
 
   Future<void> _openMore() async {
-    _hideTimer?.cancel();
+    _landscapeHideTimer?.cancel();
+    if (_landscape && !_landscapeControls) {
+      setState(() => _landscapeControls = true);
+    }
     await showVideoMorePanel(
       context: context,
       session: session,
@@ -268,27 +318,10 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       sleepMinutes: widget.prefs.sleepTimerMinutes,
       sleepRemaining: _sleepRemaining,
       onSleepTimerChanged: _applySleepTimer,
-      onLandscape: () => unawaited(_enterLandscape()),
-      onClearScreen: () {
-        setState(() {
-          _clearScreen = true;
-          _chromeVisible = false;
-        });
-      },
       onShowInfo: () => unawaited(_showInfo()),
     );
-    if (mounted) _restartAutoHide();
-  }
-
-  Future<void> _openEpisodes() async {
-    final series = session.currentSeries;
-    if (series == null || series.episodeCount <= 1) return;
-    await showVideoEpisodeSheet(
-      context: context,
-      series: series,
-      current: session.episodeIndex,
-      onSelected: (index) => unawaited(session.setEpisode(index)),
-    );
+    if (!mounted) return;
+    if (_landscape) _landscapeTouch();
   }
 
   Future<void> _showInfo() async {
@@ -400,37 +433,44 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
   }
 
   Future<void> _enterLandscape() async {
-    await SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    if (_landscape) return;
+    _landscapeHideTimer?.cancel();
+    await _system.lockLandscape();
+    await _system.setImmersive(true);
     if (!mounted) return;
     setState(() {
       _landscape = true;
-      _chromeVisible = false;
-      _clearScreen = false;
+      _landscapeControls = true;
+      _wasPlaying = session.playing;
     });
+    widget.onLandscapeChanged?.call(true);
+    _restartLandscapeHide();
   }
 
   Future<void> _exitLandscape() async {
-    await _restoreOrientation();
+    if (!_landscape) return;
+    _landscapeHideTimer?.cancel();
+    await _system.lockPortrait();
+    await _system.setImmersive(false);
     if (!mounted) return;
     setState(() {
       _landscape = false;
-      _chromeVisible = true;
+      _landscapeControls = true;
     });
-    _restartAutoHide();
+    widget.onLandscapeChanged?.call(false);
   }
 
-  Future<void> _restoreOrientation() async {
-    await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[]);
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  }
-
-  String _speedLabel(double speed) {
-    final text = speed.toStringAsFixed(2);
-    return '${text.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '')}x';
+  void _openEpisodesFallback() {
+    final series = session.currentSeries;
+    if (series == null || series.episodeCount <= 1) return;
+    unawaited(
+      showVideoEpisodeSheet(
+        context: context,
+        series: series,
+        current: session.episodeIndex,
+        onSelected: (index) => unawaited(session.setEpisode(index)),
+      ),
+    );
   }
 
   @override
@@ -438,8 +478,6 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     final t = context.tokens;
     final p = t.player;
     final series = session.currentSeries;
-    final showChrome =
-        !_clearScreen && _chromeVisible && !_landscape && series != null;
     return PopScope(
       canPop: !_landscape,
       onPopInvokedWithResult: (didPop, result) {
@@ -447,71 +485,110 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       },
       child: ColoredBox(
         color: p.background,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _toggleChrome,
-              onDoubleTapDown: (details) {
-                _doubleTapLeft =
-                    details.localPosition.dx <
-                    MediaQuery.sizeOf(context).width / 2;
-              },
-              onDoubleTap: () => unawaited(_seekBy(_doubleTapLeft ? -10 : 10)),
-              onLongPressStart: _boostStart,
-              onLongPressEnd: _boostEnd,
-              onHorizontalDragStart: _dragStart,
-              onHorizontalDragUpdate: _dragUpdate,
-              onHorizontalDragEnd: _dragEnd,
-              child: PageView.builder(
-                key: const ValueKey('video-feed-pages'),
-                scrollDirection: Axis.vertical,
-                controller: _pageController,
-                itemCount: session.queue.length,
-                onPageChanged: _onPageChanged,
-                itemBuilder: (context, index) => _buildPage(context, index),
-              ),
-            ),
-            if (_landscape)
-              Positioned(
-                right: t.metrics.md,
-                top: t.metrics.md,
-                child: SafeArea(
-                  child: _FeedIconButton(
-                    icon: t.icons.fullscreenExit,
-                    label: '退出全屏',
-                    onTap: () => unawaited(_exitLandscape()),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final showPortraitChrome = !_landscape && series != null;
+            final pillTop = showPortraitChrome
+                ? _fullscreenPillTop(context, constraints)
+                : null;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _handleSurfaceTap,
+                  onDoubleTapDown: (details) {
+                    _doubleTapLeft =
+                        details.localPosition.dx <
+                        MediaQuery.sizeOf(context).width / 2;
+                  },
+                  onDoubleTap: () =>
+                      unawaited(_seekBy(_doubleTapLeft ? -10 : 10)),
+                  onLongPressStart: _boostStart,
+                  onLongPressEnd: _boostEnd,
+                  onHorizontalDragStart: _dragStart,
+                  onHorizontalDragUpdate: _dragUpdate,
+                  onHorizontalDragEnd: _dragEnd,
+                  child: PageView.builder(
+                    key: const ValueKey('video-feed-pages'),
+                    scrollDirection: Axis.vertical,
+                    physics: _landscape
+                        ? const NeverScrollableScrollPhysics()
+                        : const PageScrollPhysics(),
+                    controller: _pageController,
+                    itemCount: session.queue.length,
+                    onPageChanged: _onPageChanged,
+                    itemBuilder: (context, index) => _buildPage(context, index),
                   ),
                 ),
-              ),
-            if (showChrome) _buildChrome(context, t, series),
-            if (_hud != null)
-              IgnorePointer(
-                child: Center(
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: t.metrics.lg,
-                      vertical: t.metrics.sm,
-                    ),
-                    decoration: BoxDecoration(
-                      color: p.hudBackground,
-                      borderRadius: t.metrics.chipRadius,
-                    ),
-                    child: Text(
-                      _hud!,
-                      style: t.type.label.copyWith(color: p.hudForeground),
+                if (pillTop != null)
+                  Positioned(
+                    top: pillTop,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: VideoFullscreenPill(
+                        key: const ValueKey('video-feed-fullscreen'),
+                        onTap: () => unawaited(_enterLandscape()),
+                      ),
                     ),
                   ),
-                ),
-              ),
-          ],
+                if (showPortraitChrome)
+                  _buildPortraitChrome(context, t, series),
+                if (_landscape && _landscapeControls && series != null)
+                  VideoLandscapeOverlay(
+                    session: session,
+                    title: series.title,
+                    onExit: () => unawaited(_exitLandscape()),
+                    onMore: () => unawaited(_openMore()),
+                    onToggleFavorite: () {
+                      _landscapeTouch();
+                      unawaited(_toggleFavorite());
+                    },
+                    onShare: () {
+                      _landscapeTouch();
+                      unawaited(_shareCurrent());
+                    },
+                    onSeekingChanged: (seeking) {
+                      if (seeking) {
+                        _landscapeHideTimer?.cancel();
+                      } else {
+                        _landscapeTouch();
+                      }
+                    },
+                  ),
+                if (!_landscape &&
+                    !session.playing &&
+                    session.status == VideoFeedStatus.ready)
+                  Center(
+                    child: VideoCenterPlayButton(
+                      key: const ValueKey('video-feed-play'),
+                      replay: session.completed,
+                    ),
+                  ),
+                if (_hud != null) VideoHud(text: _hud!),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 
-  bool _doubleTapLeft = false;
+  double? _fullscreenPillTop(BuildContext context, BoxConstraints constraints) {
+    if (!isLandscapeVideoAspect(session.aspectRatio)) return null;
+    final t = context.tokens;
+    final aspect = session.aspectRatio!;
+    final videoHeight = constraints.maxWidth / aspect;
+    final centeredTop = (constraints.maxHeight - videoHeight) / 2;
+    final belowVideo = centeredTop + videoHeight + t.metrics.sm;
+    final maxTop =
+        constraints.maxHeight -
+        widget.bottomInset -
+        t.metrics.tabBarHeight * 3.6;
+    final minTop = t.metrics.homeHeaderHeight * 2;
+    return belowVideo.clamp(minTop, math.max(minTop, maxTop));
+  }
 
   Widget _buildPage(BuildContext context, int index) {
     final series = session.queue[index];
@@ -521,107 +598,19 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       key: ValueKey('video-feed-page-$index'),
       color: t.player.background,
       child: current
-          ? _buildSurface(context)
-          : _buildPlaceholder(context, series),
+          ? VideoPlaybackStage(session: session, prefs: widget.prefs)
+          : VideoPagePlaceholder(series: series),
     );
   }
 
-  Widget _buildSurface(BuildContext context) {
-    final t = context.tokens;
-    if (session.status == VideoFeedStatus.error) {
-      return _buildError(context);
-    }
-    final controller = session.controller;
-    if (controller == null) {
-      return Center(
-        child: Text(
-          '加载中…',
-          style: t.type.caption.copyWith(color: t.player.muted),
-        ),
-      );
-    }
-    final view = controller.buildVideoView(context);
-    final aspect = controller.aspectRatio;
-    if (aspect == null || aspect <= 0) return view;
-    switch (widget.prefs.fit) {
-      case VideoFitMode.contain:
-        return Center(
-          child: AspectRatio(aspectRatio: aspect, child: view),
-        );
-      case VideoFitMode.cover:
-        return ClipRect(
-          child: FittedBox(
-            fit: BoxFit.cover,
-            child: SizedBox(width: aspect * 1000, height: 1000, child: view),
-          ),
-        );
-      case VideoFitMode.stretch:
-        return ClipRect(
-          child: FittedBox(
-            fit: BoxFit.fill,
-            child: SizedBox(width: aspect * 1000, height: 1000, child: view),
-          ),
-        );
-    }
-  }
-
-  Widget _buildPlaceholder(BuildContext context, VideoSeries series) {
-    final t = context.tokens;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PixelIcon(
-            t.icons.movie,
-            size: t.metrics.actionButtonHeight,
-            color: t.player.muted,
-          ),
-          SizedBox(height: t.metrics.md),
-          Text(
-            series.title,
-            style: t.type.heading.copyWith(color: t.player.foreground),
-            maxLines: 2,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildError(BuildContext context) {
-    final t = context.tokens;
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(t.metrics.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PixelIcon(
-              t.icons.info,
-              size: t.metrics.actionButtonHeight,
-              color: t.player.error,
-            ),
-            SizedBox(height: t.metrics.md),
-            Text(
-              session.error ?? '播放失败了。',
-              style: t.type.body.copyWith(color: t.player.foreground),
-              textAlign: TextAlign.center,
-            ),
-            SizedBox(height: t.metrics.lg),
-            PixelButton(
-              label: '重试',
-              compact: true,
-              onTap: () => unawaited(session.retry()),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildChrome(BuildContext context, ThemeTokens t, VideoSeries series) {
+  Widget _buildPortraitChrome(
+    BuildContext context,
+    ThemeTokens t,
+    VideoSeries series,
+  ) {
     final p = t.player;
+    final sourceName = VideoFeedRegistry.descriptor(widget.prefs.sourceId)
+        .buttonLabel;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -638,49 +627,65 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
                   ),
                 ),
               ),
+              const Spacer(),
+              Container(
+                height: t.metrics.homeHeaderHeight * 2.5,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [p.bottomScrim, Colors.transparent],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
         Positioned(
-          left: t.metrics.sm,
-          right: t.metrics.sm,
+          left: 0,
+          right: 0,
           top: 0,
           child: SafeArea(
             bottom: false,
             child: Padding(
-              padding: EdgeInsets.only(top: t.metrics.sm),
-              child: Row(
+              padding: EdgeInsets.symmetric(
+                horizontal: t.metrics.sm,
+                vertical: t.metrics.xs,
+              ),
+              child: Stack(
+                alignment: Alignment.center,
                 children: [
-                  _FeedIconButton(
-                    key: const ValueKey('video-feed-home'),
-                    icon: widget.onHome != null
-                        ? t.icons.home
-                        : t.icons.arrowBack,
-                    label: widget.onHome != null ? '视频首页' : '返回',
-                    onTap:
-                        widget.onHome ?? () => Navigator.of(context).maybePop(),
+                  Row(
+                    children: [
+                      VideoChromeButton(
+                        key: const ValueKey('video-feed-home'),
+                        icon: widget.onHome != null
+                            ? t.icons.home
+                            : t.icons.arrowBack,
+                        label: widget.onHome != null ? '视频首页' : '返回',
+                        onTap:
+                            widget.onHome ??
+                            () => Navigator.of(context).maybePop(),
+                      ),
+                      const Spacer(),
+                      if (widget.onSearch != null)
+                        VideoChromeButton(
+                          key: const ValueKey('video-feed-search'),
+                          icon: t.icons.search,
+                          label: '搜索',
+                          onTap: widget.onSearch!,
+                        ),
+                    ],
                   ),
-                  SizedBox(width: t.metrics.md),
-                  Expanded(
-                    child: Text(
-                      series.sourceLabel,
-                      style: t.type.label.copyWith(color: p.foreground),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: t.metrics.buttonHeight * 2 + t.metrics.sm,
                     ),
-                  ),
-                  if (widget.onSearch != null)
-                    _FeedIconButton(
-                      icon: t.icons.search,
-                      label: '搜索',
-                      onTap: widget.onSearch!,
+                    child: VideoSourceSwitchButton(
+                      key: const ValueKey('video-feed-source'),
+                      sourceName: sourceName,
+                      onTap: widget.onOpenSource,
                     ),
-                  SizedBox(width: t.metrics.xs),
-                  _FeedIconButton(
-                    key: const ValueKey('video-feed-source'),
-                    icon: t.icons.tune,
-                    label: '推荐源',
-                    onTap: widget.onOpenSource,
                   ),
                 ],
               ),
@@ -689,27 +694,27 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
         ),
         Positioned(
           right: t.metrics.sm,
-          bottom: t.metrics.tabBarHeight * 2,
+          bottom: widget.bottomInset + t.metrics.tabBarHeight * 2.1,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _FeedRailButton(
+              VideoActionRailButton(
                 key: const ValueKey('video-feed-favorite'),
                 icon: session.isFavorite
                     ? t.icons.favoriteFilled
                     : t.icons.favorite,
-                label: session.isFavorite ? '取消收藏' : '收藏',
+                label: session.isFavorite ? '已收藏' : '收藏',
                 onTap: () => unawaited(_toggleFavorite()),
               ),
-              SizedBox(height: t.metrics.md),
-              _FeedRailButton(
+              SizedBox(height: t.metrics.xs),
+              VideoActionRailButton(
                 key: const ValueKey('video-feed-share'),
                 icon: t.icons.share,
                 label: '分享',
                 onTap: () => unawaited(_shareCurrent()),
               ),
-              SizedBox(height: t.metrics.md),
-              _FeedRailButton(
+              SizedBox(height: t.metrics.xs),
+              VideoActionRailButton(
                 key: const ValueKey('video-feed-more'),
                 icon: t.icons.more,
                 label: '更多',
@@ -726,30 +731,53 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (series.episodeCount > 1)
-                Padding(
-                  padding: EdgeInsets.only(bottom: t.metrics.xs),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => unawaited(_openEpisodes()),
-                    child: PixelChip(label: '共 ${series.episodeCount} 集 · 选集'),
-                  ),
+              GestureDetector(
+                key: const ValueKey('video-feed-open-series'),
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onOpenSeries ?? _openEpisodesFallback,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (series.episodeCount > 1)
+                      Padding(
+                        padding: EdgeInsets.only(bottom: t.metrics.xs),
+                        child: PixelChip(
+                          label:
+                              '第 ${session.episodeIndex + 1} 集 · 共 ${series.episodeCount} 集',
+                        ),
+                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            series.title,
+                            style: t.type.heading.copyWith(color: p.foreground),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (widget.onOpenSeries != null) ...[
+                          SizedBox(width: t.metrics.xs),
+                          PixelIcon(
+                            t.icons.chevronRight,
+                            size: t.metrics.icon,
+                            color: p.foreground,
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (series.subtitle.isNotEmpty) ...[
+                      SizedBox(height: t.metrics.xs),
+                      Text(
+                        series.subtitle,
+                        style: t.type.caption.copyWith(color: p.muted),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ],
                 ),
-              Text(
-                series.title,
-                style: t.type.heading.copyWith(color: p.foreground),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
               ),
-              if (series.subtitle.isNotEmpty) ...[
-                SizedBox(height: t.metrics.xs),
-                Text(
-                  series.subtitle,
-                  style: t.type.caption.copyWith(color: p.muted),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
               SizedBox(height: t.metrics.sm),
               _buildProgress(context, t),
               if (session.queue.length > 1 && session.index == 0) ...[
@@ -759,63 +787,16 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
             ],
           ),
         ),
-        if (!session.playing && session.status == VideoFeedStatus.ready)
-          Center(
-            child: GestureDetector(
-              key: const ValueKey('video-feed-play'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => unawaited(session.togglePlay()),
-              child: Container(
-                width: t.metrics.actionButtonHeight,
-                height: t.metrics.actionButtonHeight,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: p.surface,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: p.foreground,
-                    width: t.metrics.border,
-                  ),
-                ),
-                child: PixelIcon(
-                  session.completed ? t.icons.replay10 : t.icons.playRounded,
-                  size: t.metrics.icon * 2,
-                  color: p.foreground,
-                ),
-              ),
-            ),
-          ),
       ],
     );
   }
 
   Widget _buildProgress(BuildContext context, ThemeTokens t) {
     final p = t.player;
-    final duration = session.duration;
-    final ratio = duration > Duration.zero
-        ? (session.position.inMilliseconds / duration.inMilliseconds).clamp(
-            0.0,
-            1.0,
-          )
-        : 0.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ClipRRect(
-          borderRadius: t.metrics.badgeRadius ?? BorderRadius.zero,
-          child: SizedBox(
-            height: t.metrics.progressHeight / 2,
-            child: Stack(
-              children: [
-                Positioned.fill(child: ColoredBox(color: p.track)),
-                FractionallySizedBox(
-                  widthFactor: ratio,
-                  child: ColoredBox(color: p.played),
-                ),
-              ],
-            ),
-          ),
-        ),
+        VideoProgressLine(session: session),
         SizedBox(height: t.metrics.xs),
         Row(
           children: [
@@ -825,92 +806,12 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
             ),
             const Spacer(),
             Text(
-              formatVideoClock(duration),
+              formatVideoClock(session.duration),
               style: t.type.micro.copyWith(color: p.muted),
             ),
           ],
         ),
       ],
-    );
-  }
-}
-
-class _FeedIconButton extends StatelessWidget {
-  const _FeedIconButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final ThemeIcon icon;
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final p = t.player;
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          width: t.metrics.buttonHeight,
-          height: t.metrics.buttonHeight,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: p.surface,
-            borderRadius: t.metrics.buttonRadius,
-            border: Border.all(color: p.surfaceAlt, width: t.metrics.border),
-          ),
-          child: PixelIcon(icon, size: t.metrics.icon, color: p.foreground),
-        ),
-      ),
-    );
-  }
-}
-
-class _FeedRailButton extends StatelessWidget {
-  const _FeedRailButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final ThemeIcon icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final p = t.player;
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          width: t.metrics.actionButtonHeight,
-          height: t.metrics.actionButtonHeight,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: p.surface,
-            shape: BoxShape.circle,
-            border: Border.all(color: p.surfaceAlt, width: t.metrics.border),
-          ),
-          child: PixelIcon(
-            icon,
-            size: t.metrics.icon + t.metrics.xs,
-            color: p.foreground,
-          ),
-        ),
-      ),
     );
   }
 }

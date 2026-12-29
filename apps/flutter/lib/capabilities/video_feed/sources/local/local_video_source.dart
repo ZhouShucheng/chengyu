@@ -34,6 +34,7 @@ class LocalVideoFeedSource implements VideoFeedSource, VideoFeedSearchSource {
   static const VideoFeedSourceInfo sourceInfo = VideoFeedSourceInfo(
     id: 'local',
     name: '本地视频',
+    shortName: '本地',
     description: '系统媒体库与已下载的视频',
     supportsSearch: true,
   );

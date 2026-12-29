@@ -52,6 +52,7 @@ import '../features/platform_login/platform_login_controller.dart';
 import '../features/video/pages/video_home_page.dart';
 import '../features/video/pages/video_search_page.dart';
 import '../features/video/player/video_feed_player.dart';
+import '../features/video/player/video_route.dart';
 import '../features/video/session/video_catalog.dart';
 import '../features/video/session/video_feed_controller.dart';
 import '../features/video/session/video_feed_session.dart';
@@ -237,6 +238,9 @@ class _AppShellState extends State<AppShell>
   bool _drawerOpen = false;
   bool _exitArmed = false;
   Timer? _exitTimer;
+  bool _videoHomeFromFeed = false;
+  bool _videoFeedResumeOnReturn = false;
+  bool _videoFeedLandscape = false;
 
   @override
   void initState() {
@@ -699,6 +703,9 @@ class _AppShellState extends State<AppShell>
         musicSession: _musicSession,
         onVideoPlaybackStarted: _pauseMusicForVideo,
         onOpenFeed: () => _setVideoSurface(VideoSurface.feed),
+        onBack: _videoHomeFromFeed
+            ? () => _setVideoSurface(VideoSurface.feed)
+            : null,
       );
     }
     final t = context.tokens;
@@ -716,6 +723,11 @@ class _AppShellState extends State<AppShell>
       onHome: () => _setVideoSurface(VideoSurface.home),
       onSearch: _openVideoSearch,
       onOpenSource: _openVideoSource,
+      onOpenSeries: _openVideoSeriesFromFeed,
+      onLandscapeChanged: (value) {
+        if (!mounted || _videoFeedLandscape == value) return;
+        setState(() => _videoFeedLandscape = value);
+      },
     );
   }
 
@@ -866,13 +878,19 @@ class _AppShellState extends State<AppShell>
         ..stop()
         ..value = 0;
     }
+    final leavingVideo = _index == 1 && value != 1;
+    if (leavingVideo && _videoPrefs.surface == VideoSurface.feed) {
+      _videoFeedResumeOnReturn = _videoSession.playing;
+    }
     setState(() {
       _index = value;
       _drawerOpen = false;
     });
     if (_playback.supported && value == 1) {
       if (_videoPrefs.surface == VideoSurface.feed) {
-        unawaited(_videoController.ensureStarted());
+        final resume = _videoFeedResumeOnReturn;
+        _videoFeedResumeOnReturn = false;
+        unawaited(_ensureVideoFeedReady(resume: resume));
       }
     } else {
       unawaited(_videoSession.pause());
@@ -882,40 +900,80 @@ class _AppShellState extends State<AppShell>
   void _onVideoPrefsChanged() {
     if (!mounted) return;
     setState(() {});
-    if (_prefsOnFeedAndTab) {
-      unawaited(_videoController.ensureStarted());
+  }
+
+  /// 进入 / 返回推荐流：没有队列就按当前来源起一批；有队列时保持现状，
+  /// 只在离开前正在播放且要求续播时恢复播放。
+  Future<void> _ensureVideoFeedReady({bool resume = false}) async {
+    if (!mounted || !_playback.supported) return;
+    final hasQueue = _videoSession.hasQueue;
+    await _videoController.ensureStarted(autoPlay: !hasQueue);
+    if (!mounted) return;
+    if (resume &&
+        _videoSession.hasQueue &&
+        _videoSession.status == VideoFeedStatus.ready &&
+        !_videoSession.playing) {
+      await _videoSession.togglePlay();
     }
   }
 
-  bool get _prefsOnFeedAndTab =>
-      _playback.supported &&
-      _index == 1 &&
-      _videoPrefs.surface == VideoSurface.feed;
-
   void _setVideoSurface(VideoSurface surface) {
-    if (_videoPrefs.surface == surface) return;
-    _videoPrefs.setSurface(surface);
+    final previous = _videoPrefs.surface;
+    if (previous == surface) return;
     if (surface == VideoSurface.home) {
+      _videoHomeFromFeed = previous == VideoSurface.feed;
+      _videoFeedResumeOnReturn = _videoSession.playing;
+      _videoPrefs.setSurface(surface);
       unawaited(_videoSession.pause());
-    } else {
-      unawaited(_videoController.ensureStarted(autoPlay: true));
+      return;
     }
+    _videoHomeFromFeed = false;
+    final resume = _videoFeedResumeOnReturn;
+    _videoFeedResumeOnReturn = false;
+    _videoPrefs.setSurface(surface);
+    unawaited(_ensureVideoFeedReady(resume: resume));
+  }
+
+  void _openVideoSeriesFromFeed() {
+    unawaited(
+      openVideoSeriesFromFeed(
+        context,
+        session: _videoSession,
+        system: _playerSystem,
+        share: _videoShare,
+      ),
+    );
   }
 
   void _openVideoSearch() {
-    Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) => VideoSearchPage(
-          catalog: _videoCatalog,
-          library: _videoLibrary,
-          playback: _playback,
-          progressStore: _videoProgressStore,
-          playerSystem: _playerSystem,
-          share: _videoShare,
-          onVideoPlaybackStarted: _pauseMusicForVideo,
-        ),
-      ),
+    final resume = _videoSession.playing;
+    if (resume) unawaited(_videoSession.pause());
+    unawaited(
+      Navigator.of(context)
+          .push(
+            pixelRoute<void>(
+              context,
+              (_) => VideoSearchPage(
+                catalog: _videoCatalog,
+                library: _videoLibrary,
+                playback: _playback,
+                progressStore: _videoProgressStore,
+                playerSystem: _playerSystem,
+                share: _videoShare,
+                onVideoPlaybackStarted: _pauseMusicForVideo,
+              ),
+            ),
+          )
+          .then((_) {
+            if (!mounted || !resume) return;
+            if (_index != 1 ||
+                _videoPrefs.surface != VideoSurface.feed ||
+                _videoSession.playing ||
+                _videoSession.status != VideoFeedStatus.ready) {
+              return;
+            }
+            unawaited(_videoSession.togglePlay());
+          }),
     );
   }
 
@@ -943,12 +1001,20 @@ class _AppShellState extends State<AppShell>
       _closeDrawer();
       return;
     }
-    if (_playback.supported && _index == 1) {
-      if (_videoPrefs.surface == VideoSurface.feed) {
-        _resetExitConfirmation();
-        _setVideoSurface(VideoSurface.home);
-        return;
-      }
+    if (_playback.supported &&
+        _index == 1 &&
+        _videoPrefs.surface == VideoSurface.feed &&
+        _videoFeedLandscape) {
+      // 横屏全屏由推荐流播放器自己的 PopScope 退出横屏。
+      return;
+    }
+    if (_playback.supported &&
+        _index == 1 &&
+        _videoPrefs.surface == VideoSurface.home &&
+        _videoHomeFromFeed) {
+      _resetExitConfirmation();
+      _setVideoSurface(VideoSurface.feed);
+      return;
     }
     _handleRootSystemBack();
   }
@@ -1059,8 +1125,9 @@ class _AppShellState extends State<AppShell>
           ),
           if (_showVideo)
             _buildVideoTab(
+              // 只看 tab 是否在视频推荐流：打开整剧 / 更多 / 推荐源 / 搜索等
+              // 上层路由时推荐流会话不能被误暂停（整剧页与它共用同一控制器）。
               active:
-                  routeCurrent &&
                   _index == _videoTab &&
                   _videoPrefs.surface == VideoSurface.feed,
             ),
@@ -1149,6 +1216,9 @@ class _AppShellState extends State<AppShell>
                     _musicPlayerMode,
                   ]),
                   builder: (context, _) {
+                    if (videoTab && _videoFeedLandscape) {
+                      return const SizedBox.shrink();
+                    }
                     if (videoTab) {
                       return PixelTabBar(
                         items: tabs,

@@ -11,12 +11,12 @@ import '../session/video_prefs_controller.dart';
 import '../session/video_progress_store.dart';
 import '../session/video_scope.dart';
 import '../session/video_stores.dart';
-import 'video_feed_player.dart';
+import 'video_series_player.dart';
 
-/// 从任意入口（下载历史 / 本地视频库 / 搜索 / 收藏）打开竖滑播放器。
+/// 从下载历史 / 本地视频库 / 搜索 / 收藏打开默认竖屏播放器。
 ///
-/// 队列就是传进来的剧列表；偏好、收藏与分享能力优先取 [VideoScope]，
-/// 独立渲染（测试 / 没有 scope 的页面）时退到内存实现。
+/// 只播选中的这一部剧；同一部剧内上下滑切换分集，不再把入口列表当成
+/// 竖滑推荐队列。偏好、收藏与分享优先取 [VideoScope]。
 Future<void> openVideoSeriesPlayer(
   BuildContext context, {
   required List<VideoSeries> series,
@@ -28,6 +28,7 @@ Future<void> openVideoSeriesPlayer(
   VoidCallback? onPlaybackStarted,
 }) async {
   if (series.isEmpty) return;
+  final selected = series[initialIndex.clamp(0, series.length - 1)];
   final scope = VideoScope.maybeOf(context);
   final ownsPrefs = scope == null;
   final ownsCollection = scope == null;
@@ -40,23 +41,21 @@ Future<void> openVideoSeriesPlayer(
   await prefs.load();
   await collection.load();
 
-  final byId = <String, VideoSeries>{for (final item in series) item.id: item};
   final session = VideoFeedSession(
     engine: engine,
     progress: progressStore,
     collection: collection,
     prefs: prefs,
     resolvePlayback: (seriesId, episodeIndex) async {
-      final item = byId[seriesId];
-      if (item == null) {
+      if (seriesId != selected.id) {
         throw const VideoFeedException('SERIES_NOT_FOUND', '这个视频已经不在了。');
       }
-      final index = episodeIndex.clamp(0, item.episodes.length - 1);
-      return VideoFeedPlayback(location: item.episodes[index].location);
+      final index = episodeIndex.clamp(0, selected.episodes.length - 1);
+      return VideoFeedPlayback(location: selected.episodes[index].location);
     },
     onPlaybackStarted: onPlaybackStarted,
   );
-  await session.playQueue(series, startIndex: initialIndex);
+  await session.playQueue([selected]);
   if (!context.mounted) {
     session.dispose();
     if (ownsPrefs) prefs.dispose();
@@ -67,12 +66,11 @@ Future<void> openVideoSeriesPlayer(
     pixelRoute<void>(
       context,
       (_) => PixelMediaStage(
-        child: VideoFeedPlayer(
+        child: VideoSeriesPlayer(
           session: session,
           prefs: prefs,
           system: system,
           share: shareService,
-          embedded: false,
         ),
       ),
     ),
@@ -80,4 +78,31 @@ Future<void> openVideoSeriesPlayer(
   session.dispose();
   if (ownsPrefs) prefs.dispose();
   if (ownsCollection) collection.dispose();
+}
+
+/// 从推荐流进入整部剧：共用同一个播放会话（仍然只有一个解码器），
+/// 退出整剧页时回到推荐流并保留最新集 / 位置与播放状态。
+Future<void> openVideoSeriesFromFeed(
+  BuildContext context, {
+  required VideoFeedSession session,
+  PlayerSystem? system,
+  MediaShare? share,
+}) async {
+  if (session.currentSeries == null) return;
+  final scope = VideoScope.maybeOf(context);
+  final shareService = share ?? scope?.share ?? createMediaShare();
+  await Navigator.of(context).push(
+    pixelRoute<void>(
+      context,
+      (_) => PixelMediaStage(
+        child: VideoSeriesPlayer(
+          session: session,
+          prefs: session.prefs,
+          system: system,
+          share: shareService,
+          keepPortraitOnExit: true,
+        ),
+      ),
+    ),
+  );
 }

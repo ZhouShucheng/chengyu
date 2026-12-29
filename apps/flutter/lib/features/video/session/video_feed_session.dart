@@ -98,11 +98,14 @@ class VideoFeedSession extends ChangeNotifier {
       await close();
       return;
     }
+    await _persistProgress();
+    await _disposeController();
+    _lastSaveAt = null;
     _queue = List<VideoSeries>.of(items);
     _index = startIndex.clamp(0, _queue.length - 1);
     _episodeIndex = 0;
     notifyListeners();
-    await _activate(_index, play: autoPlay);
+    await _activate(_index, play: autoPlay, persistBefore: false);
   }
 
   /// 追加到当前窗口之后，去重（已出现的剧不再加）。
@@ -142,13 +145,18 @@ class VideoFeedSession extends ChangeNotifier {
   }
 
   /// 切换同一部剧的集（多集来源才用得到）。
+  ///
+  /// 先按旧集落盘再换集；原来在播就自动播新集，原来暂停就保持暂停。
   Future<void> setEpisode(int episode) async {
     final series = currentSeries;
     if (series == null) return;
     final next = episode.clamp(0, series.episodeCount - 1);
     if (next == _episodeIndex) return;
-    _episodeIndex = next;
-    await _activate(_index, play: playing || _status == VideoFeedStatus.error);
+    await _activate(
+      _index,
+      play: playing || _status == VideoFeedStatus.error,
+      episode: next,
+    );
   }
 
   Future<void> togglePlay() async {
@@ -231,13 +239,25 @@ class VideoFeedSession extends ChangeNotifier {
   String _progressKey(VideoSeries series, int episode) =>
       '${series.id}#$episode';
 
-  Future<void> _activate(int index, {required bool play}) async {
+  Future<void> _activate(
+    int index, {
+    bool play = true,
+    int? episode,
+    bool persistBefore = true,
+  }) async {
     if (_disposed || _queue.isEmpty) return;
+    if (persistBefore) await _persistProgress();
+    if (_disposed) return;
     final safeIndex = index.clamp(0, _queue.length - 1);
+    final indexChanged = safeIndex != _index;
     _index = safeIndex;
     final series = _queue[safeIndex];
-    if (_episodeIndex >= series.episodeCount) _episodeIndex = 0;
-    final episode = _episodeIndex;
+    if (episode != null) {
+      _episodeIndex = episode.clamp(0, series.episodeCount - 1);
+    } else if (indexChanged || _episodeIndex >= series.episodeCount) {
+      _episodeIndex = 0;
+    }
+    final currentEpisode = _episodeIndex;
     final token = ++_token;
 
     _status = VideoFeedStatus.loading;
@@ -246,12 +266,11 @@ class VideoFeedSession extends ChangeNotifier {
     notifyListeners();
     onPlaybackStarted?.call();
 
-    await _persistProgress();
     await _disposeController();
     _lastSaveAt = null;
 
     try {
-      final playback = await resolvePlayback(series.id, episode);
+      final playback = await resolvePlayback(series.id, currentEpisode);
       if (_disposed || token != _token) return;
       final location = playback.location;
       if (location == null) {
@@ -268,7 +287,7 @@ class VideoFeedSession extends ChangeNotifier {
       _controller = controller;
       controller.addListener(_onControllerChanged);
 
-      final saved = await progress.load(_progressKey(series, episode));
+      final saved = await progress.load(_progressKey(series, currentEpisode));
       if (_disposed || token != _token) return;
       if (saved != null && saved > Duration.zero) {
         final total = controller.duration;
@@ -280,11 +299,10 @@ class VideoFeedSession extends ChangeNotifier {
       if (_disposed || token != _token) return;
 
       _status = VideoFeedStatus.ready;
-      notifyListeners();
       unawaited(
         collection.markPlayed(
           series,
-          episodeIndex: episode,
+          episodeIndex: currentEpisode,
           position: saved ?? Duration.zero,
         ),
       );
@@ -310,9 +328,18 @@ class VideoFeedSession extends ChangeNotifier {
     if (controller.completed && !_completed) {
       _completed = true;
       unawaited(_persistProgress(completed: true));
+      unawaited(_advanceEpisodeIfNeeded());
     }
     _maybePersistTick();
     notifyListeners();
+  }
+
+  /// 多集剧播完当前集自动接下一集；最后一集停在重播 / 返回。
+  Future<void> _advanceEpisodeIfNeeded() async {
+    if (_disposed || !_completed) return;
+    final series = currentSeries;
+    if (series == null || _episodeIndex >= series.episodeCount - 1) return;
+    await _activate(_index, play: true, episode: _episodeIndex + 1);
   }
 
   /// 播放中按时间节流落盘（不用周期定时器，避免测试里留下待定计时器）。

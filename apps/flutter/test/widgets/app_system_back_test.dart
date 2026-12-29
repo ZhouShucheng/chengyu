@@ -3,9 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/app/app_shell.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/playback/playback.dart';
+import 'package:chengyu_app/capabilities/player_system/player_system.dart';
+import 'package:chengyu_app/capabilities/share/share.dart';
 import 'package:chengyu_app/capabilities/system/system_navigation.dart';
+import 'package:chengyu_app/capabilities/video_library/video_library.dart';
+import 'package:chengyu_app/features/video/pages/video_home_page.dart';
+import 'package:chengyu_app/features/video/player/video_feed_player.dart';
+import 'package:chengyu_app/features/video/player/video_series_player.dart';
+import 'package:chengyu_app/features/video/session/video_prefs_controller.dart';
+import 'package:chengyu_app/features/video/session/video_stores.dart';
 import 'package:chengyu_app/features/bookmarks/bookmark_store.dart';
 import 'package:chengyu_app/ui/ui.dart';
+
+import '../support/video_fakes.dart';
 
 void main() {
   const confirmText = '再返回一次回到桌面';
@@ -28,6 +39,12 @@ void main() {
     required _FakeFiles files,
     required _FakeSystemNavigation navigation,
     int initialIndex = 0,
+    VideoLibrary? videoLibrary,
+    PlaybackEngine? playback,
+    PlayerSystem? playerSystem,
+    VideoPrefsController? videoPrefs,
+    VideoCollectionStore? videoCollection,
+    MediaShare? videoShare,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -45,6 +62,12 @@ void main() {
                 initialIndex: initialIndex,
                 files: files,
                 systemNavigation: navigation,
+                videoLibrary: videoLibrary,
+                playback: playback,
+                playerSystem: playerSystem,
+                videoPrefs: videoPrefs,
+                videoCollection: videoCollection,
+                videoShare: videoShare,
               ),
             ),
           ),
@@ -150,6 +173,172 @@ void main() {
     expect(find.text(confirmText), findsNothing);
   });
 
+  testWidgets('视频从推荐流进首页后，返回先回推荐流；推荐流根返回才退出确认', (tester) async {
+    final navigation = _FakeSystemNavigation();
+    final library = FakeVideoLibrary(
+      items: [
+        LocalVideoItem(
+          id: '1',
+          uri: 'content://media/external/video/media/1',
+          name: '海边旅行.mp4',
+          duration: const Duration(minutes: 1),
+          sizeBytes: 1024,
+          width: 1080,
+          height: 1920,
+          modifiedAt: DateTime(2026, 12, 20),
+          folder: 'Download/chengyu/',
+        ),
+      ],
+    );
+    final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    await prefs.load();
+    final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
+    await collection.load();
+    addTearDown(prefs.dispose);
+    addTearDown(collection.dispose);
+    await pumpShell(
+      tester,
+      files: _FakeFiles(),
+      navigation: navigation,
+      initialIndex: 1,
+      videoLibrary: library,
+      playback: FakeVideoEngine(),
+      playerSystem: FakePlayerSystem(),
+      videoPrefs: prefs,
+      videoCollection: collection,
+      videoShare: FakeMediaShare(),
+    );
+
+    expect(find.byType(VideoFeedPlayer), findsOneWidget);
+    expect(find.text('海边旅行'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-home')));
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoHomePage), findsOneWidget);
+
+    // 首页回推荐流，不进入退出确认。
+    await pressSystemBack(tester);
+    expect(find.byType(VideoFeedPlayer), findsOneWidget);
+    expect(find.byType(VideoHomePage), findsNothing);
+    expect(find.text(confirmText), findsNothing);
+    expect(navigation.moveCount, 0);
+
+    // 推荐流自己是根表面：第一次提示，第二次回桌面。
+    await pressSystemBack(tester);
+    expect(find.text(confirmText), findsOneWidget);
+    await pressSystemBack(tester);
+    expect(navigation.moveCount, 1);
+  });
+
+  testWidgets('推荐流点标题进整剧页，返回回推荐流并保留播放状态', (tester) async {
+    final navigation = _FakeSystemNavigation();
+    final library = FakeVideoLibrary(
+      items: [
+        LocalVideoItem(
+          id: '1',
+          uri: 'content://media/external/video/media/1',
+          name: '海边旅行.mp4',
+          duration: const Duration(minutes: 1),
+          sizeBytes: 1024,
+          width: 1080,
+          height: 1920,
+          modifiedAt: DateTime(2026, 12, 20),
+          folder: 'Download/chengyu/',
+        ),
+      ],
+    );
+    final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    await prefs.load();
+    final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
+    await collection.load();
+    addTearDown(prefs.dispose);
+    addTearDown(collection.dispose);
+    final engine = FakeVideoEngine();
+    await pumpShell(
+      tester,
+      files: _FakeFiles(),
+      navigation: navigation,
+      initialIndex: 1,
+      videoLibrary: library,
+      playback: engine,
+      playerSystem: FakePlayerSystem(),
+      videoPrefs: prefs,
+      videoCollection: collection,
+      videoShare: FakeMediaShare(),
+    );
+
+    expect(find.byType(VideoFeedPlayer), findsOneWidget);
+    expect(engine.controllers.single.playing, isTrue);
+    await tester.tap(find.byKey(const ValueKey('video-feed-open-series')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(VideoSeriesPlayer), findsOneWidget);
+    expect(find.byType(PixelTabBar), findsNothing);
+    expect(engine.opened.length, 1);
+    expect(engine.controllers.single.playing, isTrue);
+
+    await pressSystemBack(tester);
+    expect(find.byType(VideoSeriesPlayer), findsNothing);
+    expect(find.byType(VideoFeedPlayer), findsOneWidget);
+    expect(find.text(confirmText), findsNothing);
+    expect(engine.opened.length, 1);
+    expect(engine.controllers.single.playing, isTrue);
+    expect(navigation.moveCount, 0);
+  });
+
+  testWidgets('视频推荐流横屏全屏时隐藏 tab 栏，返回只退出横屏', (tester) async {
+    final navigation = _FakeSystemNavigation();
+    final library = FakeVideoLibrary(
+      items: [
+        LocalVideoItem(
+          id: '1',
+          uri: 'content://media/external/video/media/1',
+          name: '横屏视频.mp4',
+          duration: const Duration(minutes: 1),
+          sizeBytes: 1024,
+          width: 1920,
+          height: 1080,
+          modifiedAt: DateTime(2026, 12, 20),
+          folder: 'Download/chengyu/',
+        ),
+      ],
+    );
+    final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    await prefs.load();
+    final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
+    await collection.load();
+    addTearDown(prefs.dispose);
+    addTearDown(collection.dispose);
+    await pumpShell(
+      tester,
+      files: _FakeFiles(),
+      navigation: navigation,
+      initialIndex: 1,
+      videoLibrary: library,
+      playback: FakeVideoEngine(aspect: 16 / 9),
+      playerSystem: FakePlayerSystem(),
+      videoPrefs: prefs,
+      videoCollection: collection,
+      videoShare: FakeMediaShare(),
+    );
+
+    expect(find.byType(PixelTabBar), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('video-feed-fullscreen')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PixelTabBar), findsNothing);
+    expect(find.byKey(const ValueKey('video-landscape-exit')), findsOneWidget);
+
+    await pressSystemBack(tester);
+    expect(find.text(confirmText), findsNothing);
+    expect(find.byKey(const ValueKey('video-landscape-exit')), findsNothing);
+    expect(find.byType(PixelTabBar), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-feed-fullscreen')), findsOneWidget);
+    expect(navigation.moveCount, 0);
+
+    await pressSystemBack(tester);
+    expect(find.text(confirmText), findsOneWidget);
+  });
+
   for (final label in ['首页', '视频', '工具', '设置']) {
     testWidgets('$label 根页面系统返回第一次提示，第二次回到桌面', (tester) async {
       final navigation = _FakeSystemNavigation();
@@ -164,13 +353,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.widget<PixelTabBar>(find.byType(PixelTabBar)).index, index);
-
-      if (label == '视频') {
-        // feed 面先回视频首页，再按一次才进入退出确认。
-        await pressSystemBack(tester);
-        expect(find.text(confirmText), findsNothing);
-        expect(find.text('最近播放'), findsOneWidget);
-      }
 
       await pressSystemBack(tester);
       expect(find.text(confirmText), findsOneWidget);
