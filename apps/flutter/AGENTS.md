@@ -145,9 +145,9 @@ APK 由 CI 构建，**不在手机上跑 Gradle**。
 - 阶段拆解、验收、风险：`docs/plan.md`
 - 分层、数据流、解析链路、状态 / 错误 / 存储：`docs/architecture.md`
 - 视频 tab / 推荐流 / 整剧播放器 / 横屏 / 进度条：`docs/video.md`
-- 音乐推荐源、账号库、歌词、播放器与缓存：`docs/music-recommendation.md`
+- 音乐推荐源、账号库、歌词、播放器与缓存：`docs/music/README.md`
 - 平台能力矩阵与接口：`docs/capabilities.md`、`docs/capabilities/`
-- 主题 token、组件、插槽、主题包格式：`docs/theming.md`
+- 主题 token、组件、插槽：`docs/theming.md`；主题包与格式：`docs/theme-pack.md`、`docs/theme-format.md`
 - 新增 UI 的主题化强制规则：`docs/theme-rules.md`
 - 动画、文字、文案、兼容性：`docs/motion.md`、`docs/typography.md`、`docs/ui-copy.md`、`docs/compatibility.md`
 - 测试、Golden、CI：`docs/testing.md`、`docs/testing/`

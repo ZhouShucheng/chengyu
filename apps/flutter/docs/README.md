@@ -13,7 +13,11 @@
 | [`plan.md`](plan.md)                                                 | 阶段拆解、验收标准、里程碑、风险与变更控制                                    |
 | [`architecture.md`](architecture.md)                                 | 分层、数据流、解析链路、状态、错误模型、存储布局                              |
 | [`video.md`](video.md)                                               | 视频 tab、推荐流、整剧播放器、清屏、横屏、进度条与视频相关数据文件            |
-| [`music-recommendation.md`](music-recommendation.md)                 | 音乐推荐源、平台账号库、歌词、播放器与在线缓存细节                            |
+| [`music/README.md`](music/README.md)                                 | 音乐推荐与播放索引：推荐源、播放器、账号与平台文档入口                        |
+| [`music/recommendation.md`](music/recommendation.md)                 | 推荐源目录约定、本地与自定义音源、音乐首页推荐歌单与榜单                      |
+| [`music/player.md`](music/player.md)                                 | 全部推荐源共用的播放器行为、最近播放与在线缓存                                |
+| [`music/accounts.md`](music/accounts.md)                             | 平台登录管理公共约定                                                          |
+| [`music/platforms/`](music/platforms/)                               | 汽水 / QQ / 网易云 / B 站 / YouTube 推荐源与账号库细节                        |
 | [`capabilities.md`](capabilities.md)                                 | 平台能力精简矩阵；详细说明在 [`capabilities/`](capabilities/)                 |
 | [`capabilities/media.md`](capabilities/media.md)                     | 解析、HTTP、下载、分段、合流、回放、本地视频库与下载存储行为                  |
 | [`capabilities/music.md`](capabilities/music.md)                     | 音乐播放器、在线缓存、推荐源、歌词、歌单 / 榜单、封面取色、本地音乐与音频焦点 |
@@ -27,7 +31,9 @@
 | [`testing/music.md`](testing/music.md)                               | 公共音乐播放器、本地音乐与音乐首页测试清单                                    |
 | [`testing/music-sources.md`](testing/music-sources.md)               | 在线推荐源（汽水 / QQ / 网易云）、歌词与音乐主题测试清单                      |
 | [`testing/music-accounts.md`](testing/music-accounts.md)             | 音乐推荐歌单 / 榜单、B 站 / YouTube 与平台账号库测试清单                      |
-| [`theming.md`](theming.md)                                           | 主题 token、组件层、插槽、主题包 `.tooltheme` 格式与主题检查清单              |
+| [`theming.md`](theming.md)                                           | 主题分层、令牌、组件清单、插槽、动效 token、系统层与页面 / 组件检查清单       |
+| [`theme-pack.md`](theme-pack.md)                                     | 内置主题与切换、主题色预设、色板与图标、`.tooltheme` 导入导出与新增主题检查   |
+| [`theme-format.md`](theme-format.md)                                 | `.tooltheme` zip / `theme.json` 格式与主题 AI 提示词                          |
 | [`theme-rules.md`](theme-rules.md)                                   | 新增 / 修改 UI 样式前必读的主题化强制规则                                     |
 | [`motion.md`](motion.md)                                             | 动画分层、事件 / 效果词表、动画配方与测试                                     |
 | [`typography.md`](typography.md)                                     | 文字层级、五级字号与对比度                                                    |
@@ -38,15 +44,15 @@
 
 ## 更新位置
 
-| 改动内容                          | 更新到                                                                                                                                                            |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 功能行为、交互、布局、数据文件    | 对应领域文档（视频 → `video.md`，音乐 → `music-recommendation.md`、`capabilities/music.md` 或 `capabilities/music-platforms.md`，其余能力 → `capabilities/*.md`） |
-| 当前做到哪、哪些待做              | `status.md`，只保留短句，不把实现细节写回 `AGENTS.md`                                                                                                             |
-| 分层、状态、错误模型、存储布局    | `architecture.md`                                                                                                                                                 |
-| 平台能力 / 降级 / 权限 / 原生通道 | `capabilities.md` 的矩阵 + `capabilities/` 对应文件                                                                                                               |
-| 测试覆盖、Golden 基线、CI         | `testing.md` + `testing/*.md`                                                                                                                                     |
-| 长期架构决策                      | `decisions.md` 新增 ADR；被取代的旧 ADR 要标注取代关系                                                                                                            |
-| 文档入口或新增文档                | 本文件                                                                                                                                                            |
+| 改动内容                          | 更新到                                                                                                                                                    |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 功能行为、交互、布局、数据文件    | 对应领域文档（视频 → `video.md`，音乐 → `music/` 对应文档、`capabilities/music.md` 或 `capabilities/music-platforms.md`，其余能力 → `capabilities/*.md`） |
+| 当前做到哪、哪些待做              | `status.md`，只保留短句，不把实现细节写回 `AGENTS.md`                                                                                                     |
+| 分层、状态、错误模型、存储布局    | `architecture.md`                                                                                                                                         |
+| 平台能力 / 降级 / 权限 / 原生通道 | `capabilities.md` 的矩阵 + `capabilities/` 对应文件                                                                                                       |
+| 测试覆盖、Golden 基线、CI         | `testing.md` + `testing/*.md`                                                                                                                             |
+| 长期架构决策                      | `decisions.md` 新增 ADR；被取代的旧 ADR 要标注取代关系                                                                                                    |
+| 文档入口或新增文档                | 本文件                                                                                                                                                    |
 
 ## 写作规则
 

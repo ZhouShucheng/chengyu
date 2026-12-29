@@ -94,7 +94,7 @@
 ```
 
 **兼容性要求**：`.tooltheme` 的 `version` 仍为 1，新字段可缺省；旧包导入后使用默认值。
-只有字段语义变化或必填化时才升版本，并在 `docs/theming.md` 写清迁移。
+只有字段语义变化或必填化时才升版本，并在 `docs/theme-format.md` 写清迁移。
 
 ## 4. 组件写法
 
@@ -205,7 +205,8 @@ flutter build web
 
 ## 7. 相关文档
 
-- [`theming.md`](theming.md)：令牌定义、组件清单、插槽、`.tooltheme` 格式、系统层映射
+- [`theming.md`](theming.md)：令牌定义、组件清单、插槽、系统层映射
+- [`theme-pack.md`](theme-pack.md) / [`theme-format.md`](theme-format.md)：主题包管理、主题色预设、`.tooltheme` 格式与检查清单
 - [`motion.md`](motion.md)：动画分层、事件与效果词表、配方格式、减少动画与预览
 - [`architecture.md`](architecture.md)：分层与依赖方向
 - [`decisions.md`](decisions.md)：ADR-0007 / ADR-0009 的取舍

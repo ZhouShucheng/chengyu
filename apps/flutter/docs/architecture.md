@@ -110,7 +110,7 @@ export 'merge_stub.dart'
   `recommended_playlist_page.dart` 只组合设计系统组件，曲目播放复用普通播放器会话与在线曲目解析 / 试听 / 最近播放 / 在线缓存规则。榜单能力独立于推荐流与推荐歌单：`music_feed_charts.dart` 定义可选接口 `MusicFeedChartSource`（平台公开榜单目录与榜单歌曲分页），汽水 /
   QQ / 网易云 / B 站 / YouTube 五个源各自实现；`MusicRecommendationController` 用独立实例提供 `fetchCharts` / `fetchChartTracks`；`session/music_charts_controller.dart` 管理五个平台 tab 的全量目录加载、每次展示 / 追加 8
   个、错误重试与会话内缓存，上次 tab 存 `music-charts-tab.json`；`pages/charts_page.dart` 固定顶栏（标题 / 平台 tab）+ 2 列封面网格，`chart_detail_page.dart` 显示名次序号（前 3 强调）、播放全部 / 单曲播放 / 下一首播放与加载更多，曲目播放复用普通播放器在线解析
-  / 试听 / 最近播放 / 在线缓存规则。契约见 `docs/music-recommendation.md` 与 `packages/contract/schema/music-recommendation.schema.json`。
+  / 试听 / 最近播放 / 在线缓存规则。契约见 `docs/music/README.md`、`docs/music/recommendation.md` 与 `packages/contract/schema/music-recommendation.schema.json`。
 - `player/music_player_page.dart` / `player/music_player_stage.dart` / `player/classic/` / `player/soda/`：竖屏锁定的全屏播放页（`openMusicPlayer` 路由与底部「音乐」tab 共用同一套舞台；`playMusicQueue`
   在仿汽水模式下播放普通队列后自动打开全屏播放页），`PixelMediaStage` 传当前模式背景兜底色；舞台按听歌模式渲染经典唱机主体或仿汽水竖滑主体，统一管理队列 / 更多底部面板与轻提示浮层。经典模式视觉全部走 `ThemeTokens.music`（`AppMusicPlayerTokens`，按当前主题日间 / 夜间派生，`music*`
   额外键可被主题包覆盖，不读取封面动态取色）。布局参考 QQ 音乐：柔和主题渐变背景；顶栏收起 / 正在播放与来源；中心唱机卡片内是黑胶唱片与固定唱臂，唱片中心嵌封面 / 主题占位，播放时缓慢旋转、暂停停住、减少动画时静止；下方 `heading` 曲名、作者与来源 / 时长信息行；操作行是六个等宽无底框图标入口（收藏 / 已下载 / 评论 / 高音质 /
@@ -323,7 +323,7 @@ MB）或新标签打开（大文件 / 只有开放地址 / 跨域受限），结
   空状态与侧边栏（header / body / footer）。插槽只追加，不替换核心结构；主题包是 JSON，
   不能注入代码
 
-新增页面、组件、主题的检查清单见 `theming.md` 第 8–9 节，强制规则见
+新增页面 / 组件的检查清单见 `theming.md` 第 7 节，主题包检查清单见 `theme-pack.md` 第「新增主题时的检查清单」节，强制规则见
 `theme-rules.md`。系统层（Material / 系统栏 / 键盘 / 通知）由
 `lib/ui/theme/material_theme.dart` 与 `TaskNotifier` 映射主题。
 

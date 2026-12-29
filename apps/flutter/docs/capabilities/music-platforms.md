@@ -1,6 +1,6 @@
 # 音乐平台推荐源与账号库
 
-汽水、QQ 音乐、网易云音乐、B 站与 YouTube 的推荐源、播放 / 试听与官方账号库能力。公共播放器、缓存、歌词、推荐歌单 / 榜单与本地音乐见 [`music.md`](music.md)；协议与播放器行为见 [`../music-recommendation.md`](../music-recommendation.md)。
+汽水、QQ 音乐、网易云音乐、B 站与 YouTube 的推荐源、播放 / 试听与官方账号库能力。公共播放器、缓存、歌词、推荐歌单 / 榜单与本地音乐见 [`music.md`](music.md)；协议与播放器行为见 [`../music/README.md`](../music/README.md)。
 
 ## 汽水音乐账号库
 

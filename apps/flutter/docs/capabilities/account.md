@@ -1,6 +1,6 @@
 # 账号、登录与同步能力
 
-平台登录管理、凭据保存与账号 / 书签同步。音乐平台账号库细节见 [`music.md`](music.md) 与 [`../music-recommendation.md`](../music-recommendation.md)。
+平台登录管理、凭据保存与账号 / 书签同步。音乐平台账号库细节见 [`music.md`](music.md) 与 [`../music/README.md`](../music/README.md)。
 
 ## 平台登录管理
 

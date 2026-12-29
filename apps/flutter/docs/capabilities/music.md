@@ -1,6 +1,6 @@
 # 音乐能力
 
-音乐播放器、在线缓存、推荐源、歌词、推荐歌单 / 榜单与平台账号库的能力说明。推荐源协议、账号接口和播放器行为详见 [`../music-recommendation.md`](../music-recommendation.md)；矩阵概览见 [`../capabilities.md`](../capabilities.md)。
+音乐播放器、在线缓存、推荐源、歌词、推荐歌单 / 榜单与平台账号库的能力说明。推荐源协议、账号接口和播放器行为详见 [`../music/README.md`](../music/README.md)；矩阵概览见 [`../capabilities.md`](../capabilities.md)。
 
 ## 公共音乐播放器
 

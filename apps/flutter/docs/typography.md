@@ -136,7 +136,7 @@
 ## 9. 相关文档
 
 - [`theme-rules.md`](theme-rules.md)：新增 UI 样式的强制规则与决策树
-- [`theming.md`](theming.md)：`ThemeTokens`、色板与主题包格式
+- [`theming.md`](theming.md)：`ThemeTokens` 与系统层映射；[`theme-pack.md`](theme-pack.md) / [`theme-format.md`](theme-format.md)：色板、主题包管理与格式
 - [`ui-copy.md`](ui-copy.md)：文案只讲功能 / 用法 / 状态 / 风险
 - `test/widgets/typography_test.dart`：五级顺序与颜色角色的自动守卫
 - `test/media/theme_color_test.dart` / `test/media/theme_controller_test.dart`：
