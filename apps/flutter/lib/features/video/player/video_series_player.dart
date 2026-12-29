@@ -12,9 +12,6 @@ import '../session/video_prefs_controller.dart';
 import 'video_player_panels.dart';
 import 'video_player_widgets.dart';
 
-/// 竖屏清屏等级：完整（图1）→ 精简（图2）→ 全清（只剩视频）。
-enum _SeriesClearLevel { full, lean, clean }
-
 /// 默认竖屏整剧播放器：除推荐流外的所有视频入口都走这里。
 ///
 /// - 一进入锁竖屏 + 沉浸式，不按片源比例自动旋转。
@@ -62,7 +59,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   int _episodePage = 0;
   bool _syncing = false;
-  _SeriesClearLevel _level = _SeriesClearLevel.full;
+  VideoClearLevel _level = VideoClearLevel.full;
   bool _cleanControls = false;
   bool _landscape = false;
   bool _landscapeControls = true;
@@ -202,7 +199,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   bool get _cleanAutoHideAllowed {
     return !_landscape &&
-        _level == _SeriesClearLevel.clean &&
+        _level == VideoClearLevel.clean &&
         _cleanControls &&
         !_panelOpen &&
         !_scrubbing &&
@@ -293,14 +290,14 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     if (_scrubbing == value) return;
     if (value) _cancelCleanHide();
     setState(() => _scrubbing = value);
-    if (!value && _level == _SeriesClearLevel.clean) _restartCleanHide();
+    if (!value && _level == VideoClearLevel.clean) _restartCleanHide();
   }
 
   void _setInteracting(bool value) {
     if (_interacting == value) return;
     if (value) _cancelCleanHide();
     setState(() => _interacting = value);
-    if (!value && _level == _SeriesClearLevel.clean) _restartCleanHide();
+    if (!value && _level == VideoClearLevel.clean) _restartCleanHide();
   }
 
   void _handleSurfaceTap() {
@@ -308,7 +305,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       _toggleLandscapeControls();
       return;
     }
-    if (_level == _SeriesClearLevel.clean) {
+    if (_level == VideoClearLevel.clean) {
       _toggleCleanControls();
       return;
     }
@@ -316,7 +313,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   }
 
   void _toggleCleanControls() {
-    if (_landscape || _level != _SeriesClearLevel.clean) return;
+    if (_landscape || _level != VideoClearLevel.clean) return;
     if (_cleanControls) {
       _cancelCleanHide();
       setState(() => _cleanControls = false);
@@ -328,31 +325,36 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   void _cycleClearLevel() {
     if (_landscape) return;
-    if (_level == _SeriesClearLevel.full) {
-      setState(() => _level = _SeriesClearLevel.lean);
-    } else if (_level == _SeriesClearLevel.lean) {
-      _enterCleanLevel();
+    if (_level == VideoClearLevel.full) {
+      _applyClearLevel(VideoClearLevel.lean);
+    } else if (_level == VideoClearLevel.lean) {
+      _applyClearLevel(VideoClearLevel.clean);
     }
   }
 
-  void _enterCleanLevel() {
-    _cancelCleanHide();
-    setState(() {
-      _level = _SeriesClearLevel.clean;
-      _cleanControls = false;
-      _scrubbing = false;
-      _interacting = false;
-    });
-  }
+  void _exitCleanLevel() => _applyClearLevel(VideoClearLevel.full);
 
-  void _exitCleanLevel() {
+  void _applyClearLevel(VideoClearLevel level) {
+    if (_landscape) return;
+    if (_level == level) {
+      // 已在全屏级时从更多面板再次选「全屏」，按清屏处理隐藏控件。
+      if (level == VideoClearLevel.clean && _cleanControls) {
+        _cancelCleanHide();
+        setState(() => _cleanControls = false);
+      }
+      return;
+    }
     _cancelCleanHide();
     setState(() {
-      _level = _SeriesClearLevel.full;
+      _level = level;
       _cleanControls = false;
       _scrubbing = false;
       _interacting = false;
     });
+    if (level == VideoClearLevel.clean) {
+      // 从更多面板进入全屏级时也按直接清屏处理：先隐藏控件，点画面再唤出。
+      _cancelCleanHide();
+    }
   }
 
   void _showHud(String text, {Duration duration = _hudHold}) {
@@ -411,7 +413,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     unawaited(session.setSpeed(2));
     _showHud('2x 倍速中');
     if (_landscape) _cancelLandscapeHide();
-    if (_level == _SeriesClearLevel.clean) _cancelCleanHide();
+    if (_level == VideoClearLevel.clean) _cancelCleanHide();
   }
 
   void _boostEnd(LongPressEndDetails details) {
@@ -422,7 +424,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     _showHud('${videoSpeedLabel(restore)} 倍速');
     if (_landscape) {
       _restartLandscapeHide();
-    } else if (_level == _SeriesClearLevel.clean) {
+    } else if (_level == VideoClearLevel.clean) {
       _restartCleanHide();
     }
   }
@@ -434,12 +436,15 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     if (_landscape && !_landscapeControls) {
       setState(() => _landscapeControls = true);
     }
+    final series = session.currentSeries;
     await showVideoMorePanel(
       context: context,
       session: session,
       prefs: widget.prefs,
       system: _system,
-      localSource: session.currentSeries?.sourceLabel != '红果短剧',
+      qualityOptions: series?.qualityOptions ?? const [],
+      clearLevel: _landscape ? null : _level,
+      onClearLevelSelected: _landscape ? null : _applyClearLevel,
       sleepMinutes: widget.prefs.sleepTimerMinutes,
       sleepRemaining: _sleepRemaining,
       onSleepTimerChanged: _applySleepTimer,
@@ -449,7 +454,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     if (!mounted) return;
     if (_landscape) {
       _landscapeTouch();
-    } else if (_level == _SeriesClearLevel.clean) {
+    } else if (_level == VideoClearLevel.clean) {
       _restartCleanHide();
     }
   }
@@ -469,7 +474,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     if (!mounted) return;
     if (_landscape) {
       _landscapeTouch();
-    } else if (_level == _SeriesClearLevel.clean) {
+    } else if (_level == VideoClearLevel.clean) {
       _restartCleanHide();
     }
   }
@@ -632,7 +637,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     ThemeTokens t,
     double bottomInset,
   ) {
-    if (_level == _SeriesClearLevel.clean ||
+    if (_level == VideoClearLevel.clean ||
         !isLandscapeVideoAspect(session.aspectRatio)) {
       return null;
     }
@@ -669,8 +674,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
         child: LayoutBuilder(
           builder: (context, constraints) {
             final portrait = !_landscape && series != null;
-            final stageBottomInset =
-                portrait && _level != _SeriesClearLevel.clean
+            final stageBottomInset = portrait && _level != VideoClearLevel.clean
                 ? _portraitBottomInset(context, t)
                 : 0.0;
             final pillTop = portrait
@@ -791,7 +795,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     double stageBottomInset,
   ) {
     if (_landscape || session.currentSeries == null) return null;
-    final clean = _level == _SeriesClearLevel.clean;
+    final clean = _level == VideoClearLevel.clean;
     if (clean) {
       if (_scrubbing || session.status != VideoFeedStatus.ready) return null;
       // 全屏级：控件显示时中央是播放 / 暂停键；控件隐藏后只有暂停 / 播完时保留中央键。
@@ -876,7 +880,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     VideoSeries series,
   ) {
     final p = t.player;
-    final clean = _level == _SeriesClearLevel.clean;
+    final clean = _level == VideoClearLevel.clean;
     final showTop = !clean || _cleanControls;
     final showBottom = !clean || _cleanControls;
     final title = series.episodeCount > 1
@@ -948,7 +952,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
             ),
           ),
         ),
-      if (_level == _SeriesClearLevel.full && !_scrubbing)
+      if (_level == VideoClearLevel.full && !_scrubbing)
         Positioned(
           key: const ValueKey('video-series-rail'),
           right: t.metrics.sm,
@@ -986,7 +990,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (_level == _SeriesClearLevel.full)
+                  if (_level == VideoClearLevel.full)
                     IgnorePointer(
                       ignoring: _scrubbing,
                       child: Opacity(
@@ -1048,7 +1052,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                               VideoCompactIconButton(
                                 key: const ValueKey('video-series-clear'),
                                 icon: VideoGlyphIcon(
-                                  kind: _level == _SeriesClearLevel.full
+                                  kind: _level == VideoClearLevel.full
                                       ? VideoGlyphKind.clearToLean
                                       : VideoGlyphKind.clearToClean,
                                   size: p.chromeIconSize,

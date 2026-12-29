@@ -145,6 +145,18 @@ void main() {
     expect(harness.session.playing, isTrue);
   });
 
+  testWidgets('视频进度条已播放段与长按目标区间使用主题强调色', (tester) async {
+    await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+    final painter = tester
+        .widget<CustomPaint>(find.byKey(const ValueKey('video-seek-track')))
+        .painter!;
+    final dynamic seek = painter;
+    final tokens = defaultTheme.tokens;
+    expect(seek.played, tokens.colors.accent);
+    expect(seek.range, tokens.colors.accent);
+    expect(seek.thumb, tokens.player.thumb);
+  });
+
   testWidgets('顶部两行来源按钮，首屏显示剧名、进度，点收藏会写入收藏', (tester) async {
     final harness = await _pump(
       tester,
@@ -322,19 +334,65 @@ void main() {
     expect(find.text('第 2 集'), findsOneWidget);
   });
 
-  testWidgets('更多面板显示倍速、画面比例、定时关闭与文件信息，不重复清屏横屏', (tester) async {
-    await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+  testWidgets('更多面板显示倍速选项、清晰度档位、画面比例与文件信息，不重复清屏横屏', (tester) async {
+    final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+    final controller = harness.session.controller! as FakeVideoController;
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
 
     expect(find.text('倍速'), findsOneWidget);
+    expect(find.text('清晰度'), findsOneWidget);
     expect(find.text('画面比例'), findsOneWidget);
     expect(find.text('定时关闭'), findsOneWidget);
     expect(find.text('文件信息'), findsOneWidget);
     expect(find.text('清屏播放'), findsNothing);
     expect(find.text('横屏全屏'), findsNothing);
     expect(find.textContaining('在线清晰度'), findsNothing);
+
+    // 倍速变为单行选项，选中项用强调色前景。
+    final tokens = defaultTheme.tokens;
+    expect(find.byKey(const ValueKey('video-more-speed-0.5x')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-more-speed-3x')), findsOneWidget);
+    Text optionText(String key) => tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(
+      optionText('video-more-speed-1x').style?.color,
+      tokens.colors.onAccent,
+    );
+
+    // 本地单档：只有当前 1080P 可选中，其它档位灰显。
+    expect(
+      optionText('video-more-quality-1080P').style?.color,
+      tokens.colors.onAccent,
+    );
+    expect(
+      optionText('video-more-quality-720P').style?.color,
+      tokens.colors.disabled,
+    );
+    await tester.tap(find.byKey(const ValueKey('video-more-quality-720P')));
+    await tester.pump();
+    expect(
+      optionText('video-more-quality-1080P').style?.color,
+      tokens.colors.onAccent,
+    );
+    expect(
+      optionText('video-more-quality-720P').style?.color,
+      tokens.colors.disabled,
+    );
+
+    // 选择 1.5 倍速立即生效。
+    await tester.tap(find.byKey(const ValueKey('video-more-speed-1.5x')));
+    await tester.pump();
+    expect(controller.speed, 1.5);
+    expect(
+      optionText('video-more-speed-1.5x').style?.color,
+      tokens.colors.onAccent,
+    );
   });
 
   testWidgets('水平拖进度会 seek，双击左右各跳 10 秒', (tester) async {

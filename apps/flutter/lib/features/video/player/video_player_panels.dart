@@ -6,25 +6,26 @@ import '../session/video_feed_session.dart';
 import '../session/video_models.dart';
 import '../session/video_prefs_controller.dart';
 
-const List<double> _speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const List<double> _speeds = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 const List<int> _sleepOptions = [0, 15, 30, 60];
 
-/// 播放器「更多」面板：倍速 / 画面比例 / 亮度 / 音量 / 定时关闭 / 文件信息。
+/// 播放器「更多」面板：倍速 / 清晰度 / 清屏 / 画面比例 / 亮度 / 音量 / 定时关闭 / 文件信息。
 ///
-/// 清屏与横屏入口只在传入对应回调时显示；竖屏整剧页与横屏页不再重复摆入口。
-///
-/// 本地来源没有清晰度档位与在线下载，所以不显示这两行（不留死按钮）。
+/// 清晰度按来源可用档位显示，本地单档时其余档位灰显不可选；清屏只在竖屏整剧
+/// 传入当前等级与回调时出现。推荐流没有清屏状态，不显示这一行。
 Future<void> showVideoMorePanel({
   required BuildContext context,
   required VideoFeedSession session,
   required VideoPrefsController prefs,
   required PlayerSystem system,
-  required bool localSource,
+  required List<VideoQualityOption> qualityOptions,
+  ValueChanged<VideoQualityOption>? onQualitySelected,
+  VideoClearLevel? clearLevel,
+  ValueChanged<VideoClearLevel>? onClearLevelSelected,
   required int sleepMinutes,
   required Duration? sleepRemaining,
   required ValueChanged<int> onSleepTimerChanged,
   VoidCallback? onLandscape,
-  VoidCallback? onClearScreen,
   required VoidCallback onShowInfo,
 }) {
   final t = context.tokens;
@@ -40,12 +41,14 @@ Future<void> showVideoMorePanel({
       session: session,
       prefs: prefs,
       system: system,
-      localSource: localSource,
+      qualityOptions: qualityOptions,
+      onQualitySelected: onQualitySelected,
+      clearLevel: clearLevel,
+      onClearLevelSelected: onClearLevelSelected,
       sleepMinutes: sleepMinutes,
       sleepRemaining: sleepRemaining,
       onSleepTimerChanged: onSleepTimerChanged,
       onLandscape: onLandscape,
-      onClearScreen: onClearScreen,
       onShowInfo: onShowInfo,
     ),
   );
@@ -56,24 +59,28 @@ class _VideoMoreSheet extends StatefulWidget {
     required this.session,
     required this.prefs,
     required this.system,
-    required this.localSource,
+    required this.qualityOptions,
+    required this.onQualitySelected,
+    required this.clearLevel,
+    required this.onClearLevelSelected,
     required this.sleepMinutes,
     required this.sleepRemaining,
     required this.onSleepTimerChanged,
     this.onLandscape,
-    this.onClearScreen,
     required this.onShowInfo,
   });
 
   final VideoFeedSession session;
   final VideoPrefsController prefs;
   final PlayerSystem system;
-  final bool localSource;
+  final List<VideoQualityOption> qualityOptions;
+  final ValueChanged<VideoQualityOption>? onQualitySelected;
+  final VideoClearLevel? clearLevel;
+  final ValueChanged<VideoClearLevel>? onClearLevelSelected;
   final int sleepMinutes;
   final Duration? sleepRemaining;
   final ValueChanged<int> onSleepTimerChanged;
   final VoidCallback? onLandscape;
-  final VoidCallback? onClearScreen;
   final VoidCallback onShowInfo;
 
   @override
@@ -83,12 +90,21 @@ class _VideoMoreSheet extends StatefulWidget {
 class _VideoMoreSheetState extends State<_VideoMoreSheet> {
   double _brightness = 0.5;
   double _volume = 0.5;
+  late String _selectedQualityLabel;
 
   @override
   void initState() {
     super.initState();
+    _selectedQualityLabel = _initialQualityLabel(widget.qualityOptions);
     // 系统亮度 / 音量异步读取；拿不到就保持默认值，滑杆照样能拖。
     _loadSystemValues();
+  }
+
+  String _initialQualityLabel(List<VideoQualityOption> options) {
+    for (final option in options) {
+      if (option.selected) return option.label;
+    }
+    return options.isEmpty ? '' : options.first.label;
   }
 
   Future<void> _loadSystemValues() async {
@@ -106,6 +122,68 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     } catch (_) {
       // 缺能力时忽略
     }
+  }
+
+  List<_VideoSegmentOption> _qualitySegments(ThemeTokens tokens) {
+    final byLabel = <String, VideoQualityOption>{};
+    final byShortSide = <int, VideoQualityOption>{};
+    for (final option in widget.qualityOptions) {
+      byLabel[option.label] = option;
+      final shortSide = option.shortSide;
+      if (shortSide != null) byShortSide[shortSide] = option;
+    }
+    final entries = <_VideoSegmentOption>[];
+    final usedLabels = <String>{};
+    for (final shortSide in standardVideoQualityShortSides) {
+      final label = '${shortSide}P';
+      final option = byLabel[label] ?? byShortSide[shortSide];
+      if (option != null) usedLabels.add(option.label);
+      entries.add(
+        _VideoSegmentOption(
+          id: 'video-more-quality-$label',
+          label: label,
+          selected:
+              _selectedQualityLabel == label ||
+              option?.label == _selectedQualityLabel,
+          enabled:
+              option != null &&
+              (option.selected || widget.onQualitySelected != null),
+          onTap: option == null
+              ? null
+              : () {
+                  setState(() => _selectedQualityLabel = option.label);
+                  widget.onQualitySelected?.call(option);
+                },
+        ),
+      );
+    }
+    for (final option in widget.qualityOptions) {
+      if (usedLabels.contains(option.label)) continue;
+      entries.add(
+        _VideoSegmentOption(
+          id: 'video-more-quality-${option.label}',
+          label: option.label,
+          selected: _selectedQualityLabel == option.label,
+          enabled: option.selected || widget.onQualitySelected != null,
+          onTap: () {
+            setState(() => _selectedQualityLabel = option.label);
+            widget.onQualitySelected?.call(option);
+          },
+        ),
+      );
+    }
+    if (entries.isEmpty) {
+      entries.add(
+        _VideoSegmentOption(
+          id: 'video-more-quality-original',
+          label: '原画',
+          selected: _selectedQualityLabel.isEmpty,
+          enabled: false,
+          onTap: null,
+        ),
+      );
+    }
+    return entries;
   }
 
   @override
@@ -134,13 +212,11 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
               _PanelRow(
                 icon: tokens.icons.speed,
                 label: '倍速',
-                child: Wrap(
-                  spacing: tokens.metrics.sm,
-                  runSpacing: tokens.metrics.sm,
-                  children: [
+                child: _VideoSegmentedOptions(
+                  options: [
                     for (final speed in _speeds)
-                      PixelChoiceChip(
-                        icon: tokens.icons.speed,
+                      _VideoSegmentOption(
+                        id: 'video-more-speed-${_speedLabel(speed)}',
                         label: _speedLabel(speed),
                         selected: (widget.prefs.speed - speed).abs() < 0.001,
                         onTap: () {
@@ -151,6 +227,36 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
                   ],
                 ),
               ),
+              SizedBox(height: tokens.metrics.md),
+              _PanelRow(
+                icon: tokens.icons.hd,
+                label: '清晰度',
+                child: _VideoSegmentedOptions(
+                  options: _qualitySegments(tokens),
+                ),
+              ),
+              if (widget.clearLevel != null &&
+                  widget.onClearLevelSelected != null) ...[
+                SizedBox(height: tokens.metrics.md),
+                _PanelRow(
+                  icon: tokens.icons.fullscreen,
+                  label: '清屏播放',
+                  child: _VideoSegmentedOptions(
+                    options: [
+                      for (final level in VideoClearLevel.values)
+                        _VideoSegmentOption(
+                          id: 'video-more-clear-${level.name}',
+                          label: level.label,
+                          selected: widget.clearLevel == level,
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            widget.onClearLevelSelected!(level);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               SizedBox(height: tokens.metrics.md),
               _PanelRow(
                 icon: tokens.icons.fullscreen,
@@ -200,15 +306,6 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
                 ),
               ),
               SizedBox(height: tokens.metrics.md),
-              if (widget.onClearScreen != null)
-                _PanelAction(
-                  icon: tokens.icons.fullscreen,
-                  label: '清屏播放',
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    widget.onClearScreen!();
-                  },
-                ),
               if (widget.onLandscape != null)
                 _PanelAction(
                   icon: tokens.icons.fullscreenExit,
@@ -249,15 +346,6 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
                   widget.onShowInfo();
                 },
               ),
-              if (!widget.localSource) ...[
-                SizedBox(height: tokens.metrics.md),
-                Text(
-                  '在线清晰度与下载在接入在线来源后可用。',
-                  style: tokens.type.caption.copyWith(
-                    color: tokens.player.muted,
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -272,6 +360,86 @@ String _speedLabel(double speed) {
       .replaceFirst(RegExp(r'0+$'), '')
       .replaceFirst(RegExp(r'\.$'), '');
   return '${trimmed}x';
+}
+
+class _VideoSegmentOption {
+  const _VideoSegmentOption({
+    required this.id,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String label;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback? onTap;
+}
+
+class _VideoSegmentedOptions extends StatelessWidget {
+  const _VideoSegmentedOptions({required this.options});
+
+  final List<_VideoSegmentOption> options;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      padding: EdgeInsets.all(t.metrics.xs / 2),
+      decoration: BoxDecoration(
+        color: t.colors.field,
+        borderRadius: t.metrics.chipRadius,
+        border: Border.all(color: t.colors.frame, width: t.metrics.border / 2),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final option in options)
+              Padding(
+                padding: EdgeInsets.all(t.metrics.xs / 2),
+                child: Semantics(
+                  button: true,
+                  selected: option.selected,
+                  enabled: option.enabled,
+                  label: option.label,
+                  child: GestureDetector(
+                    key: ValueKey(option.id),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: option.enabled ? option.onTap : null,
+                    child: Container(
+                      height: t.metrics.buttonHeight - t.metrics.xs,
+                      alignment: Alignment.center,
+                      padding: EdgeInsets.symmetric(horizontal: t.metrics.md),
+                      decoration: option.selected
+                          ? BoxDecoration(
+                              color: t.colors.accent,
+                              borderRadius: t.metrics.chipRadius,
+                            )
+                          : null,
+                      child: Text(
+                        option.label,
+                        maxLines: 1,
+                        style: option.selected
+                            ? t.type.button.copyWith(color: t.colors.onAccent)
+                            : t.type.body.copyWith(
+                                color: option.enabled
+                                    ? t.colors.text
+                                    : t.colors.disabled,
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _PanelRow extends StatelessWidget {

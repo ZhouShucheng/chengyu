@@ -705,6 +705,66 @@ void main() {
     expect(find.byKey(const ValueKey('video-series-clear')), findsNothing);
   });
 
+  testWidgets('竖屏更多面板可选清晰度与清屏三档，选择后立即切换等级', (tester) async {
+    await _pump(tester, series: fakeMultiEpisodeSeries('三集短剧'));
+
+    await tester.tap(find.byKey(const ValueKey('video-series-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('清晰度'), findsOneWidget);
+    expect(find.text('原画'), findsOneWidget);
+    expect(find.text('清屏播放'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('video-more-quality-720P')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byKey(const ValueKey('video-more-quality-720P')),
+              matching: find.byType(Text),
+            ),
+          )
+          .style
+          ?.color,
+      defaultTheme.tokens.colors.disabled,
+    );
+
+    // 选中「精简」：关闭面板并进入精简级。
+    await tester.tap(find.byKey(const ValueKey('video-more-clear-lean')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-series-favorite')), findsNothing);
+    expect(find.text('三集短剧'), findsNothing);
+    expect(find.byKey(const ValueKey('video-series-clear')), findsOneWidget);
+
+    // 再选中「全屏」：关闭面板并进入全屏级，控件隐藏。
+    await tester.tap(find.byKey(const ValueKey('video-series-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-clear-clean')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-series-top')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('video-series-clean-toggle')),
+      findsNothing,
+    );
+    expect(
+      tester.getRect(find.byKey(const ValueKey('video-series-pages'))).height,
+      closeTo(844, 0.01),
+    );
+
+    // 点画面唤出控件，再从更多面板选回「完整」。
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('video-series-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-clear-full')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-series-favorite')), findsOneWidget);
+    expect(find.text('三集短剧'), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-clear')), findsOneWidget);
+  });
+
   testWidgets('横屏进度条长按不跳转，左右滑动相对调整并提交', (tester) async {
     final harness = await _pump(
       tester,

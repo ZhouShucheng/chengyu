@@ -2453,6 +2453,31 @@ void main() {
     );
   });
 
+  testWidgets('整剧更多面板（清晰度与清屏三档）', (tester) async {
+    final session = await videoSeriesGoldenSession(
+      _GoldenPlaybackEngine(aspect: 9 / 16),
+      autoPlay: false,
+    );
+    await renderPage(
+      tester,
+      PixelMediaStage(
+        child: VideoSeriesPlayer(
+          session: session,
+          prefs: session.prefs,
+          system: const _GoldenPlayerSystem(),
+          share: _GoldenShare(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-series-more')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/video_series_more_panel.png'),
+    );
+  });
+
   testWidgets('整剧完整级', (tester) async {
     final session = await videoSeriesGoldenSession(
       _GoldenPlaybackEngine(aspect: 9 / 16),

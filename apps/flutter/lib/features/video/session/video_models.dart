@@ -11,6 +11,40 @@ extension VideoFitModeLabel on VideoFitMode {
   };
 }
 
+/// 竖屏整剧的三级清屏等级。
+enum VideoClearLevel { full, lean, clean }
+
+extension VideoClearLevelLabel on VideoClearLevel {
+  String get label => switch (this) {
+    VideoClearLevel.full => '完整',
+    VideoClearLevel.lean => '精简',
+    VideoClearLevel.clean => '全屏',
+  };
+}
+
+/// 固定清晰度梯档；本地单文件按短边匹配其中一档。
+const List<int> standardVideoQualityShortSides = [360, 480, 540, 720, 1080];
+
+String videoQualityLabelForShortSide(int shortSide) {
+  if (standardVideoQualityShortSides.contains(shortSide)) {
+    return '${shortSide}P';
+  }
+  return '原画';
+}
+
+/// 一个可用清晰度档位；在线源接入后由来源返回多档，本轮本地只有一档。
+class VideoQualityOption {
+  const VideoQualityOption({
+    required this.label,
+    this.shortSide,
+    this.selected = false,
+  });
+
+  final String label;
+  final int? shortSide;
+  final bool selected;
+}
+
 /// 一集。本地视频每部剧只有 1 集，多集留给在线来源。
 class VideoEpisodeInfo {
   const VideoEpisodeInfo({
@@ -38,6 +72,7 @@ class VideoSeries {
     this.width,
     this.height,
     this.sizeBytes,
+    this.qualities = const [],
   });
 
   final String id;
@@ -50,6 +85,10 @@ class VideoSeries {
   final int? width;
   final int? height;
   final int? sizeBytes;
+
+  /// 在线源真实可用的清晰度档位；为空时按本地宽高推导单一档。
+  final List<VideoQualityOption> qualities;
+
   final List<VideoEpisodeInfo> episodes;
 
   int get episodeCount => episodes.isEmpty ? 1 : episodes.length;
@@ -73,6 +112,24 @@ class VideoSeries {
       if (resolutionLabel.isNotEmpty) resolutionLabel,
     ];
     return parts.join(' · ');
+  }
+
+  /// 面板展示用的清晰度档位：显式档位优先，否则按短边给出一档选中值。
+  List<VideoQualityOption> get qualityOptions {
+    if (qualities.isNotEmpty) return qualities;
+    final w = width ?? 0;
+    final h = height ?? 0;
+    if (w <= 0 || h <= 0) {
+      return const [VideoQualityOption(label: '原画', selected: true)];
+    }
+    final shortSide = w < h ? w : h;
+    return [
+      VideoQualityOption(
+        label: videoQualityLabelForShortSide(shortSide),
+        shortSide: shortSide,
+        selected: true,
+      ),
+    ];
   }
 }
 

@@ -1094,8 +1094,9 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
                     expansion: expansion,
                     inset: inset,
                     track: p.track,
-                    played: p.played,
-                    range: p.seekRange,
+                    // 已播放段与长按目标区间使用主题强调色；滑块保持纯白。
+                    played: t.colors.accent,
+                    range: t.colors.accent,
                     thumb: p.thumb,
                     normalHeight: p.seekNormalHeight,
                     expandedHeight: p.seekExpandedHeight,

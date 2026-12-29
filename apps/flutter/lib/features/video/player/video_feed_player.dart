@@ -326,7 +326,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       session: session,
       prefs: widget.prefs,
       system: _system,
-      localSource: session.currentSeries?.sourceLabel != '红果短剧',
+      qualityOptions: session.currentSeries?.qualityOptions ?? const [],
       sleepMinutes: widget.prefs.sleepTimerMinutes,
       sleepRemaining: _sleepRemaining,
       onSleepTimerChanged: _applySleepTimer,
