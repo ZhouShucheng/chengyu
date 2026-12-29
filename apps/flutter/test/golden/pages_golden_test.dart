@@ -2268,6 +2268,7 @@ void main() {
           playback: _GoldenPlaybackEngine(),
           progressStore: MemoryVideoProgressStore(),
           onOpenFeed: () {},
+          onBack: () {},
         ),
       ),
     );

@@ -56,7 +56,6 @@ import '../features/video/player/video_route.dart';
 import '../features/video/session/video_catalog.dart';
 import '../features/video/session/video_feed_controller.dart';
 import '../features/video/session/video_feed_session.dart';
-import '../features/video/session/video_models.dart';
 import '../features/video/session/video_prefs_controller.dart';
 import '../features/video/session/video_progress_store.dart';
 import '../features/video/session/video_stores.dart';
@@ -238,7 +237,6 @@ class _AppShellState extends State<AppShell>
   bool _drawerOpen = false;
   bool _exitArmed = false;
   Timer? _exitTimer;
-  bool _videoHomeFromFeed = false;
   bool _videoFeedResumeOnReturn = false;
   bool _videoFeedLandscape = false;
 
@@ -564,10 +562,7 @@ class _AppShellState extends State<AppShell>
 
   int get _videoTab => _showVideo ? 1 : -1;
 
-  bool get _onVideoFeedTab =>
-      _showVideo &&
-      _index == _videoTab &&
-      _videoPrefs.surface == VideoSurface.feed;
+  bool get _onVideoFeedTab => _showVideo && _index == _videoTab;
 
   int get _musicTab => _showMusic ? 2 : -1;
 
@@ -688,26 +683,6 @@ class _AppShellState extends State<AppShell>
   }
 
   Widget _buildVideoTab({required bool active}) {
-    if (_videoPrefs.surface == VideoSurface.home) {
-      return VideoHomePage(
-        session: _videoSession,
-        prefs: _videoPrefs,
-        collection: _videoCollection,
-        catalog: _videoCatalog,
-        library: _videoLibrary,
-        tasks: _mediaTasks,
-        playback: _playback,
-        progressStore: _videoProgressStore,
-        playerSystem: _playerSystem,
-        share: _videoShare,
-        musicSession: _musicSession,
-        onVideoPlaybackStarted: _pauseMusicForVideo,
-        onOpenFeed: () => _setVideoSurface(VideoSurface.feed),
-        onBack: _videoHomeFromFeed
-            ? () => _setVideoSurface(VideoSurface.feed)
-            : null,
-      );
-    }
     final t = context.tokens;
     return VideoFeedPlayer(
       session: _videoSession,
@@ -720,7 +695,7 @@ class _AppShellState extends State<AppShell>
           t.metrics.tabBarHeight +
           t.metrics.border +
           MediaQuery.paddingOf(context).bottom,
-      onHome: () => _setVideoSurface(VideoSurface.home),
+      onHome: () => unawaited(_openVideoHome()),
       onSearch: _openVideoSearch,
       onOpenSource: _openVideoSource,
       onOpenSeries: _openVideoSeriesFromFeed,
@@ -729,6 +704,43 @@ class _AppShellState extends State<AppShell>
         setState(() => _videoFeedLandscape = value);
       },
     );
+  }
+
+  /// 视频 tab 永远落在推荐流；视频首页像音乐库一样从推荐流点开，
+  /// 是带返回键的二级页，返回 / 「开始刷剧」回到推荐流并保留队列与位置。
+  Future<void> _openVideoHome() async {
+    final resume = _videoSession.playing;
+    if (resume) unawaited(_videoSession.pause());
+    await Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (routeContext) => PixelPage(
+          child: VideoHomePage(
+            session: _videoSession,
+            prefs: _videoPrefs,
+            collection: _videoCollection,
+            catalog: _videoCatalog,
+            library: _videoLibrary,
+            tasks: _mediaTasks,
+            playback: _playback,
+            progressStore: _videoProgressStore,
+            playerSystem: _playerSystem,
+            share: _videoShare,
+            musicSession: _musicSession,
+            onVideoPlaybackStarted: _pauseMusicForVideo,
+            onOpenFeed: () => Navigator.of(routeContext).maybePop(),
+            onBack: () => Navigator.of(routeContext).maybePop(),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || !resume) return;
+    if (_index != _videoTab ||
+        _videoSession.playing ||
+        _videoSession.status != VideoFeedStatus.ready) {
+      return;
+    }
+    unawaited(_videoSession.togglePlay());
   }
 
   Widget _buildMusicTab({required bool active}) {
@@ -879,7 +891,7 @@ class _AppShellState extends State<AppShell>
         ..value = 0;
     }
     final leavingVideo = _index == 1 && value != 1;
-    if (leavingVideo && _videoPrefs.surface == VideoSurface.feed) {
+    if (leavingVideo) {
       _videoFeedResumeOnReturn = _videoSession.playing;
     }
     setState(() {
@@ -887,11 +899,9 @@ class _AppShellState extends State<AppShell>
       _drawerOpen = false;
     });
     if (_playback.supported && value == 1) {
-      if (_videoPrefs.surface == VideoSurface.feed) {
-        final resume = _videoFeedResumeOnReturn;
-        _videoFeedResumeOnReturn = false;
-        unawaited(_ensureVideoFeedReady(resume: resume));
-      }
+      final resume = _videoFeedResumeOnReturn;
+      _videoFeedResumeOnReturn = false;
+      unawaited(_ensureVideoFeedReady(resume: resume));
     } else {
       unawaited(_videoSession.pause());
     }
@@ -915,23 +925,6 @@ class _AppShellState extends State<AppShell>
         !_videoSession.playing) {
       await _videoSession.togglePlay();
     }
-  }
-
-  void _setVideoSurface(VideoSurface surface) {
-    final previous = _videoPrefs.surface;
-    if (previous == surface) return;
-    if (surface == VideoSurface.home) {
-      _videoHomeFromFeed = previous == VideoSurface.feed;
-      _videoFeedResumeOnReturn = _videoSession.playing;
-      _videoPrefs.setSurface(surface);
-      unawaited(_videoSession.pause());
-      return;
-    }
-    _videoHomeFromFeed = false;
-    final resume = _videoFeedResumeOnReturn;
-    _videoFeedResumeOnReturn = false;
-    _videoPrefs.setSurface(surface);
-    unawaited(_ensureVideoFeedReady(resume: resume));
   }
 
   void _openVideoSeriesFromFeed() {
@@ -967,7 +960,6 @@ class _AppShellState extends State<AppShell>
           .then((_) {
             if (!mounted || !resume) return;
             if (_index != 1 ||
-                _videoPrefs.surface != VideoSurface.feed ||
                 _videoSession.playing ||
                 _videoSession.status != VideoFeedStatus.ready) {
               return;
@@ -1001,19 +993,8 @@ class _AppShellState extends State<AppShell>
       _closeDrawer();
       return;
     }
-    if (_playback.supported &&
-        _index == 1 &&
-        _videoPrefs.surface == VideoSurface.feed &&
-        _videoFeedLandscape) {
+    if (_playback.supported && _index == 1 && _videoFeedLandscape) {
       // 横屏全屏由推荐流播放器自己的 PopScope 退出横屏。
-      return;
-    }
-    if (_playback.supported &&
-        _index == 1 &&
-        _videoPrefs.surface == VideoSurface.home &&
-        _videoHomeFromFeed) {
-      _resetExitConfirmation();
-      _setVideoSurface(VideoSurface.feed);
       return;
     }
     _handleRootSystemBack();
@@ -1125,11 +1106,9 @@ class _AppShellState extends State<AppShell>
           ),
           if (_showVideo)
             _buildVideoTab(
-              // 只看 tab 是否在视频推荐流：打开整剧 / 更多 / 推荐源 / 搜索等
-              // 上层路由时推荐流会话不能被误暂停（整剧页与它共用同一控制器）。
-              active:
-                  _index == _videoTab &&
-                  _videoPrefs.surface == VideoSurface.feed,
+              // 只看是否在视频 tab：打开整剧 / 更多 / 推荐源 / 搜索 / 视频首页
+              // 等上层路由时推荐流会话不能被误暂停（整剧页与它共用同一控制器）。
+              active: _index == _videoTab,
             ),
           if (_showMusic)
             _buildMusicTab(

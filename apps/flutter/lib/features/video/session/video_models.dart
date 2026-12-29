@@ -11,9 +11,6 @@ extension VideoFitModeLabel on VideoFitMode {
   };
 }
 
-/// 视频 tab 的两种表面：竖滑推荐流 / 视频首页。
-enum VideoSurface { feed, home }
-
 /// 一集。本地视频每部剧只有 1 集，多集留给在线来源。
 class VideoEpisodeInfo {
   const VideoEpisodeInfo({
@@ -258,14 +255,12 @@ class VideoCollection {
 /// 播放器与视频 tab 的用户偏好。
 class VideoPrefs {
   const VideoPrefs({
-    this.surface = VideoSurface.feed,
     this.sourceId = 'local',
     this.speed = 1,
     this.fit = VideoFitMode.contain,
     this.sleepTimerMinutes = 0,
   });
 
-  final VideoSurface surface;
   final String sourceId;
   final double speed;
   final VideoFitMode fit;
@@ -274,14 +269,12 @@ class VideoPrefs {
   final int sleepTimerMinutes;
 
   VideoPrefs copyWith({
-    VideoSurface? surface,
     String? sourceId,
     double? speed,
     VideoFitMode? fit,
     int? sleepTimerMinutes,
   }) {
     return VideoPrefs(
-      surface: surface ?? this.surface,
       sourceId: sourceId ?? this.sourceId,
       speed: speed ?? this.speed,
       fit: fit ?? this.fit,
@@ -291,18 +284,16 @@ class VideoPrefs {
 
   Map<String, Object?> toJson() => {
     'version': 1,
-    'surface': surface.name,
     'sourceId': sourceId,
     'speed': speed,
     'fit': fit.name,
     'sleepTimerMinutes': sleepTimerMinutes,
   };
 
+  /// 旧版存过 `surface: home`，视频 tab 现在永远从推荐流进入，
+  /// 首页是推荐流上的二级页；旧字段直接忽略。
   static VideoPrefs fromJson(Object? raw) {
     if (raw is! Map) return const VideoPrefs();
-    final surface = raw['surface'] == VideoSurface.home.name
-        ? VideoSurface.home
-        : VideoSurface.feed;
     final fit = VideoFitMode.values.firstWhere(
       (value) => value.name == raw['fit'],
       orElse: () => VideoFitMode.contain,
@@ -311,7 +302,6 @@ class VideoPrefs {
     final timer = raw['sleepTimerMinutes'];
     final sourceId = '${raw['sourceId'] ?? 'local'}'.trim();
     return VideoPrefs(
-      surface: surface,
       sourceId: sourceId.isEmpty ? 'local' : sourceId,
       speed: speed is num ? speed.toDouble().clamp(0.5, 3.0) : 1,
       fit: fit,

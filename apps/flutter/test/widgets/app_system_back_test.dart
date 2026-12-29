@@ -196,13 +196,14 @@ void main() {
     await collection.load();
     addTearDown(prefs.dispose);
     addTearDown(collection.dispose);
+    final engine = FakeVideoEngine();
     await pumpShell(
       tester,
       files: _FakeFiles(),
       navigation: navigation,
       initialIndex: 1,
       videoLibrary: library,
-      playback: FakeVideoEngine(),
+      playback: engine,
       playerSystem: FakePlayerSystem(),
       videoPrefs: prefs,
       videoCollection: collection,
@@ -211,15 +212,23 @@ void main() {
 
     expect(find.byType(VideoFeedPlayer), findsOneWidget);
     expect(find.text('海边旅行'), findsOneWidget);
+    expect(engine.controllers.single.playing, isTrue);
 
     await tester.tap(find.byKey(const ValueKey('video-feed-home')));
     await tester.pumpAndSettle();
     expect(find.byType(VideoHomePage), findsOneWidget);
+    expect(find.byType(PixelTabBar), findsNothing);
+    // 视频首页打开时推荐流暂停，返回后恢复播放并保留控制器。
+    expect(engine.controllers.single.playing, isFalse);
 
     // 首页回推荐流，不进入退出确认。
     await pressSystemBack(tester);
+    await tester.pumpAndSettle();
     expect(find.byType(VideoFeedPlayer), findsOneWidget);
     expect(find.byType(VideoHomePage), findsNothing);
+    expect(find.byType(PixelTabBar), findsOneWidget);
+    expect(engine.controllers.single.playing, isTrue);
+    expect(engine.opened.length, 1);
     expect(find.text(confirmText), findsNothing);
     expect(navigation.moveCount, 0);
 
@@ -228,6 +237,112 @@ void main() {
     expect(find.text(confirmText), findsOneWidget);
     await pressSystemBack(tester);
     expect(navigation.moveCount, 1);
+  });
+
+  testWidgets('视频首页「开始刷剧」与返回键都回到推荐流并恢复播放', (tester) async {
+    final navigation = _FakeSystemNavigation();
+    final library = FakeVideoLibrary(
+      items: [
+        LocalVideoItem(
+          id: '1',
+          uri: 'content://media/external/video/media/1',
+          name: '海边旅行.mp4',
+          duration: const Duration(minutes: 1),
+          sizeBytes: 1024,
+          width: 1080,
+          height: 1920,
+          modifiedAt: DateTime(2026, 12, 20),
+          folder: 'Download/chengyu/',
+        ),
+      ],
+    );
+    final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    await prefs.load();
+    final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
+    await collection.load();
+    addTearDown(prefs.dispose);
+    addTearDown(collection.dispose);
+    final engine = FakeVideoEngine();
+    await pumpShell(
+      tester,
+      files: _FakeFiles(),
+      navigation: navigation,
+      initialIndex: 1,
+      videoLibrary: library,
+      playback: engine,
+      playerSystem: FakePlayerSystem(),
+      videoPrefs: prefs,
+      videoCollection: collection,
+      videoShare: FakeMediaShare(),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-home')));
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoHomePage), findsOneWidget);
+    expect(engine.controllers.single.playing, isFalse);
+
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is PixelIconButton && widget.label == '开始刷剧',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoFeedPlayer), findsOneWidget);
+    expect(find.byType(VideoHomePage), findsNothing);
+    expect(engine.controllers.single.playing, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-home')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is PixelIconButton && widget.label == '返回',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoFeedPlayer), findsOneWidget);
+    expect(find.byType(VideoHomePage), findsNothing);
+    expect(engine.controllers.single.playing, isTrue);
+  });
+
+  testWidgets('旧版 video-feed.json 停在 home 时进入视频 tab 仍直接到推荐流', (tester) async {
+    final navigation = _FakeSystemNavigation();
+    final library = FakeVideoLibrary(
+      items: [
+        LocalVideoItem(
+          id: '1',
+          uri: 'content://media/external/video/media/1',
+          name: '海边旅行.mp4',
+          duration: const Duration(minutes: 1),
+          sizeBytes: 1024,
+          width: 1080,
+          height: 1920,
+          modifiedAt: DateTime(2026, 12, 20),
+          folder: 'Download/chengyu/',
+        ),
+      ],
+    );
+    final files = _FakeFiles();
+    files.texts['/tmp/app-system-back/video-feed.json'] =
+        '{"version":1,"surface":"home","sourceId":"local","speed":1,'
+        '"fit":"contain","sleepTimerMinutes":0}';
+    final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
+    await collection.load();
+    addTearDown(collection.dispose);
+    await pumpShell(
+      tester,
+      files: files,
+      navigation: navigation,
+      initialIndex: 1,
+      videoLibrary: library,
+      playback: FakeVideoEngine(),
+      playerSystem: FakePlayerSystem(),
+      videoCollection: collection,
+      videoShare: FakeMediaShare(),
+    );
+
+    expect(find.byType(VideoFeedPlayer), findsOneWidget);
+    expect(find.byType(VideoHomePage), findsNothing);
+    expect(find.text('海边旅行'), findsOneWidget);
   });
 
   testWidgets('推荐流点标题进整剧页，返回回推荐流并保留播放状态', (tester) async {

@@ -55,7 +55,7 @@ class VideoHomePage extends StatelessWidget {
   final VoidCallback? onVideoPlaybackStarted;
   final VoidCallback onOpenFeed;
 
-  /// 从推荐流进入首页时回到推荐流；首页作为根表面时为空。
+  /// 从推荐流进入首页时的返回回调；为空时按根页面样式显示。
   final VoidCallback? onBack;
 
   void _openLocal(BuildContext context) {
@@ -171,7 +171,7 @@ class VideoHomePage extends StatelessWidget {
           children: [
             PixelPageHeader(
               title: '视频',
-              display: true,
+              display: onBack == null,
               showBack: onBack != null,
               onBack: onBack,
               actions: [
