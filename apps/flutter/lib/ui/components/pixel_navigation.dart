@@ -22,6 +22,10 @@ class PixelTabBar extends StatelessWidget {
     required this.onChanged,
     this.overrides = const {},
     this.overlay = false,
+    this.overlaySelectedColor,
+    this.overlayUnselectedColor,
+    this.labelStyle,
+    this.iconSize,
   });
 
   final List<PixelTabItem> items;
@@ -35,12 +39,27 @@ class PixelTabBar extends StatelessWidget {
   /// 选中态不加胶囊（仿汽水音乐「音乐」tab 使用）。
   final bool overlay;
 
+  /// 悬浮模式下的选中 / 未选中颜色；为空时沿用仿汽水配色。
+  final Color? overlaySelectedColor;
+  final Color? overlayUnselectedColor;
+
+  /// 可选的标签字体与图标尺寸（视频 tab 使用播放器的系统无衬线白字）。
+  final TextStyle? labelStyle;
+  final double? iconSize;
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final pattern = t.patterns.panel;
-    final selectedColor = overlay ? t.soda.foreground : t.colors.accent;
-    final unselectedColor = overlay ? t.soda.muted : t.colors.label;
+    final selectedColor = overlay
+        ? (overlaySelectedColor ?? t.soda.foreground)
+        : t.colors.accent;
+    final unselectedColor = overlay
+        ? (overlayUnselectedColor ?? t.soda.muted)
+        : t.colors.label;
+    final baseLabelStyle =
+        labelStyle ?? t.type.button.copyWith(fontSize: t.type.micro.fontSize);
+    final tabIconSize = iconSize ?? t.metrics.icon + 2;
     final content = Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       child: SizedBox(
@@ -82,7 +101,7 @@ class PixelTabBar extends StatelessWidget {
                               children: [
                                 PixelIcon(
                                   items[i].icon,
-                                  size: t.metrics.icon + 2,
+                                  size: tabIconSize,
                                   color: i == index
                                       ? selectedColor
                                       : (overlay
@@ -92,8 +111,7 @@ class PixelTabBar extends StatelessWidget {
                                 SizedBox(height: t.metrics.xs / 2),
                                 Text(
                                   items[i].label,
-                                  style: t.type.button.copyWith(
-                                    fontSize: t.type.micro.fontSize,
+                                  style: baseLabelStyle.copyWith(
                                     color: i == index
                                         ? selectedColor
                                         : unselectedColor,

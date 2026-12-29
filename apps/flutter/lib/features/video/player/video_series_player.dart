@@ -654,32 +654,9 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
         : series.title;
     return [
       if (showTop && showBottom)
-        IgnorePointer(
-          child: Column(
-            children: [
-              Container(
-                height: t.metrics.homeHeaderHeight * 2,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [p.topScrim, Colors.transparent],
-                  ),
-                ),
-              ),
-              const Spacer(),
-              Container(
-                height: t.metrics.homeHeaderHeight * 2.5,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [p.bottomScrim, Colors.transparent],
-                  ),
-                ),
-              ),
-            ],
-          ),
+        VideoPortraitScrims(
+          topHeight: p.topScrimHeight,
+          bottomHeight: p.bottomScrimHeight,
         ),
       if (showTop)
         Positioned(
@@ -702,7 +679,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                   Expanded(
                     child: Text(
                       title,
-                      style: t.type.heading.copyWith(color: p.foreground),
+                      style: p.type.heading,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -737,16 +714,14 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
             children: [
               VideoActionRailButton(
                 key: const ValueKey('video-series-favorite'),
-                icon: session.isFavorite
-                    ? t.icons.favoriteFilled
-                    : t.icons.favorite,
+                icon: t.icons.favoriteFilled,
                 label: session.isFavorite ? '已收藏' : '收藏',
                 onTap: () => unawaited(_toggleFavorite()),
               ),
               SizedBox(height: t.metrics.xs),
               VideoActionRailButton(
                 key: const ValueKey('video-series-share'),
-                icon: t.icons.share,
+                icon: t.icons.shareFilled,
                 label: '分享',
                 onTap: () => unawaited(_shareCurrent()),
               ),
@@ -767,18 +742,13 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                 if (_level == _SeriesClearLevel.full) ...[
                   Text(
                     series.title,
-                    style: t.type.heading.copyWith(color: p.foreground),
+                    style: p.type.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                   if (series.subtitle.isNotEmpty) ...[
                     SizedBox(height: t.metrics.xs),
-                    Text(
-                      series.subtitle,
-                      style: t.type.caption.copyWith(color: p.muted),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    VideoPlayerTag(series.subtitle, style: p.type.meta),
                   ],
                   SizedBox(height: t.metrics.sm),
                 ],
@@ -810,17 +780,16 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                                 Expanded(
                                   child: Text(
                                     '选集 · 共 ${series.episodeCount} 集',
-                                    style: t.type.label.copyWith(
-                                      color: p.foreground,
-                                    ),
+                                    style: p.type.chromeLabel,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                                 PixelIcon(
                                   t.icons.expandMore,
-                                  size: t.metrics.icon,
+                                  size: p.chromeIconSize - t.metrics.xs,
                                   color: p.foreground,
+                                  shadows: p.iconShadows,
                                 ),
                               ],
                             ),
@@ -881,10 +850,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                       color: p.foreground,
                     ),
                     SizedBox(width: t.metrics.sm),
-                    Text(
-                      '退出全屏',
-                      style: t.type.label.copyWith(color: p.foreground),
-                    ),
+                    Text('退出全屏', style: p.type.chromeLabel),
                   ],
                 ),
               ),

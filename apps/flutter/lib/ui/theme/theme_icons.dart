@@ -54,6 +54,7 @@ const Map<String, IconData> themeIconCatalog = {
   'screen_rotation': Icons.screen_rotation,
   'shuffle': Icons.shuffle,
   'share': Icons.share_outlined,
+  'share_filled': Icons.share,
   'thumb_down_outlined': Icons.thumb_down_outlined,
   'shuffle_rounded': Icons.shuffle_rounded,
   'skip_next': Icons.skip_next,
@@ -160,6 +161,7 @@ const Map<String, IconData> themeIconCatalog = {
   'folder': Icons.folder,
   'grid_view': Icons.grid_view,
   'home': Icons.home,
+  'home_filled': Icons.home,
   'home_outlined': Icons.home_outlined,
   'indeterminate_check_box': Icons.indeterminate_check_box,
   'info': Icons.info,
@@ -270,6 +272,7 @@ class AppIcons {
       _icon('drive_file_move_outline', Icons.drive_file_move_outline);
   ThemeIcon get dragHandle => _icon('drag_indicator', Icons.drag_indicator);
   ThemeIcon get home => _icon('home', Icons.home_outlined);
+  ThemeIcon get homeFilled => _icon('home_filled', Icons.home);
   ThemeIcon get notes => _icon('notes', Icons.notes);
   ThemeIcon get music => _icon('music', Icons.music_note);
   ThemeIcon get ledger => _icon('ledger', Icons.receipt_long);
@@ -357,6 +360,7 @@ class AppIcons {
   ThemeIcon get search => _icon('search', Icons.search);
   ThemeIcon get settings => _icon('settings', Icons.settings);
   ThemeIcon get share => _icon('share', Icons.share_outlined);
+  ThemeIcon get shareFilled => _icon('share_filled', Icons.share);
   ThemeIcon get thumbDown =>
       _icon('thumb_down_outlined', Icons.thumb_down_outlined);
   ThemeIcon get shield => _icon('shield', Icons.shield);

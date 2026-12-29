@@ -1,5 +1,6 @@
 import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
 import 'package:chengyu_app/features/video/player/video_feed_player.dart';
+import 'package:chengyu_app/features/video/player/video_player_widgets.dart';
 import 'package:chengyu_app/features/video/session/video_feed_session.dart';
 import 'package:chengyu_app/features/video/session/video_models.dart';
 import 'package:chengyu_app/features/video/session/video_prefs_controller.dart';
@@ -124,6 +125,89 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('video-feed-open-series')));
     await tester.pump();
     expect(seriesTapped, 1);
+  });
+
+  testWidgets('竖屏片默认铺满全屏，横屏片在竖屏页保持完整不裁切', (tester) async {
+    final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+    final stage = find.byType(VideoPlaybackStage);
+    expect(harness.prefs.fit, VideoFitMode.cover);
+    expect(
+      tester
+          .widget<FittedBox>(
+            find.descendant(of: stage, matching: find.byType(FittedBox)),
+          )
+          .fit,
+      BoxFit.cover,
+    );
+
+    final controller = harness.session.controller! as FakeVideoController;
+    controller.setAspect(16 / 9);
+    await tester.pump();
+    expect(
+      find.descendant(of: stage, matching: find.byType(FittedBox)),
+      findsNothing,
+    );
+    expect(
+      tester
+          .widget<AspectRatio>(
+            find.descendant(of: stage, matching: find.byType(AspectRatio)),
+          )
+          .aspectRatio,
+      closeTo(16 / 9, 0.001),
+    );
+    expect(find.byKey(const ValueKey('video-feed-fullscreen')), findsOneWidget);
+  });
+
+  testWidgets('播放器浮层使用系统无衬线纯白字与纯白实心按钮', (tester) async {
+    final tokens = defaultTheme.tokens;
+    final player = tokens.player;
+    final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+
+    final sourceTitle = tester.widget<Text>(find.text('推荐源'));
+    expect(sourceTitle.style?.fontFamily, 'sans-serif');
+    expect(sourceTitle.style?.fontSize, player.type.heading.fontSize);
+    expect(sourceTitle.style?.color, player.foreground);
+    expect(sourceTitle.style?.shadows, isNotEmpty);
+
+    final title = tester.widget<Text>(find.text('第一部'));
+    expect(title.style?.fontFamily, 'sans-serif');
+    expect(title.style?.fontSize, player.type.title.fontSize);
+    expect(title.style?.color, player.foreground);
+
+    final favoriteIcon = tester.widget<PixelIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-feed-favorite')),
+        matching: find.byType(PixelIcon),
+      ),
+    );
+    expect(favoriteIcon.icon.data, Icons.favorite);
+    expect(favoriteIcon.color, player.foreground);
+    expect(favoriteIcon.size, player.actionIconSize);
+    final favoriteLabel = tester.widget<Text>(find.text('收藏'));
+    expect(favoriteLabel.style?.fontFamily, 'sans-serif');
+    expect(favoriteLabel.style?.fontSize, player.type.actionLabel.fontSize);
+    expect(favoriteLabel.style?.color, player.foreground);
+
+    final shareIcon = tester.widget<PixelIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-feed-share')),
+        matching: find.byType(PixelIcon),
+      ),
+    );
+    expect(shareIcon.icon.data, Icons.share);
+
+    // 暂停后的中央播放键是纯白实心三角，没有深色圆底。
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    final centerPlay = tester.widget<PixelIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-feed-play')),
+        matching: find.byType(PixelIcon),
+      ),
+    );
+    expect(centerPlay.color, player.foreground);
+    expect(centerPlay.size, player.centerPlaySize);
+    expect(harness.session.playing, isFalse);
   });
 
   testWidgets('上滑切到下一部，控件保持常驻，不触发亮度音量', (tester) async {

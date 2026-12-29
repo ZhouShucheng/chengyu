@@ -38,6 +38,18 @@ void main() {
     // 视频播放器继续使用固定的深色舞台，不随日间主题变浅。
     expect(light.player.background, const Color(0xFF000000));
     expect(dark.player.background, const Color(0xFF000000));
+    // 视频播放器浮层统一系统无衬线纯白字与纯白按钮 / 进度，不跟主题强调色。
+    for (final tokens in [light, dark, pixelDark, pixelLight]) {
+      expect(tokens.player.foreground, const Color(0xFFFFFFFF));
+      expect(tokens.player.played, const Color(0xFFFFFFFF));
+      expect(tokens.player.thumb, const Color(0xFFFFFFFF));
+      expect(tokens.player.type.title.fontFamily, 'sans-serif');
+      expect(tokens.player.type.title.color, const Color(0xFFFFFFFF));
+      expect(tokens.player.type.title.shadows, isNotEmpty);
+      expect(tokens.player.type.actionLabel.fontFamily, 'sans-serif');
+      expect(tokens.player.type.actionLabel.color, const Color(0xFFFFFFFF));
+      expect(tokens.player.tabMuted, const Color(0xD9FFFFFF));
+    }
   });
 
   test('主题包可用 music* 额外颜色覆盖音乐播放器 token', () {

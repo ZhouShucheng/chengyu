@@ -1199,11 +1199,16 @@ class _AppShellState extends State<AppShell>
                       return const SizedBox.shrink();
                     }
                     if (videoTab) {
+                      final player = t.player;
                       return PixelTabBar(
                         items: tabs,
                         index: _index,
                         onChanged: _selectTab,
                         overlay: true,
+                        overlaySelectedColor: player.foreground,
+                        overlayUnselectedColor: player.tabMuted,
+                        labelStyle: player.type.tabLabel,
+                        iconSize: player.tabIconSize,
                         overrides: {
                           if (_videoTab >= 0)
                             _videoTab: _VideoTabPlayButton(
@@ -1332,7 +1337,7 @@ class _VideoTabPlayButton extends StatelessWidget {
             ? t.icons.refresh
             : (session.playing ? t.icons.pauseRounded : t.icons.playRounded);
         final color = hasError ? p.error : p.foreground;
-        final size = t.metrics.buttonHeight + t.metrics.sm * 2;
+        final size = p.tabPlaySize;
         return Semantics(
           button: true,
           label: label,
@@ -1352,8 +1357,9 @@ class _VideoTabPlayButton extends StatelessWidget {
               ),
               child: PixelIcon(
                 icon,
-                size: t.metrics.icon + t.metrics.md,
+                size: p.tabPlayIconSize,
                 color: color,
+                shadows: p.iconShadows,
               ),
             ),
           ),

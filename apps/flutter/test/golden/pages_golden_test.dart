@@ -2280,7 +2280,9 @@ void main() {
   });
 
   testWidgets('视频竖向推荐流', (tester) async {
-    final session = await videoGoldenSession(_GoldenPlaybackEngine());
+    final session = await videoGoldenSession(
+      _GoldenPlaybackEngine(aspect: 9 / 16),
+    );
     await renderPage(
       tester,
       Scaffold(
@@ -2342,7 +2344,9 @@ void main() {
   }
 
   testWidgets('视频更多面板', (tester) async {
-    final session = await videoGoldenSession(_GoldenPlaybackEngine());
+    final session = await videoGoldenSession(
+      _GoldenPlaybackEngine(aspect: 9 / 16),
+    );
     await renderPage(
       tester,
       Scaffold(
@@ -2366,7 +2370,7 @@ void main() {
 
   testWidgets('整剧完整级', (tester) async {
     final session = await videoSeriesGoldenSession(
-      _GoldenPlaybackEngine(),
+      _GoldenPlaybackEngine(aspect: 9 / 16),
       autoPlay: false,
     );
     await renderPage(
@@ -2389,7 +2393,7 @@ void main() {
 
   testWidgets('整剧精简级', (tester) async {
     final session = await videoSeriesGoldenSession(
-      _GoldenPlaybackEngine(),
+      _GoldenPlaybackEngine(aspect: 9 / 16),
       autoPlay: false,
     );
     await renderPage(
@@ -2414,7 +2418,7 @@ void main() {
 
   testWidgets('整剧全清', (tester) async {
     final session = await videoSeriesGoldenSession(
-      _GoldenPlaybackEngine(),
+      _GoldenPlaybackEngine(aspect: 9 / 16),
       autoPlay: false,
     );
     await renderPage(
@@ -2960,20 +2964,21 @@ class _GoldenPlayerSystem implements PlayerSystem {
 }
 
 class _GoldenPlaybackEngine implements PlaybackEngine {
-  _GoldenPlaybackEngine({this.images = const {}});
+  _GoldenPlaybackEngine({this.images = const {}, this.aspect = 16 / 9});
 
   final Map<String, Uint8List> images;
+  final double aspect;
 
   @override
   bool get supported => true;
 
   @override
   Future<MediaPlaybackController> openVideo(DownloadLocation location) async =>
-      _GoldenPlaybackController();
+      _GoldenPlaybackController(aspect: aspect);
 
   @override
   Future<MediaPlaybackController> openAudio(DownloadLocation location) async =>
-      _GoldenPlaybackController();
+      _GoldenPlaybackController(aspect: aspect);
 
   @override
   Future<Uint8List?> loadImage(DownloadLocation location) async =>
@@ -2981,8 +2986,12 @@ class _GoldenPlaybackEngine implements PlaybackEngine {
 }
 
 class _GoldenPlaybackController extends MediaPlaybackController {
+  _GoldenPlaybackController({required this.aspect});
+
+  final double aspect;
+
   @override
-  double? get aspectRatio => 16 / 9;
+  double? get aspectRatio => aspect;
 
   @override
   bool get playing => false;

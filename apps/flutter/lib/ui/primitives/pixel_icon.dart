@@ -7,11 +7,14 @@ import '../theme/theme_icons.dart';
 ///
 /// 页面与组件不要直接写 `Icon(Icons.x)`；用 `context.tokens.icons.x`。
 class PixelIcon extends StatelessWidget {
-  const PixelIcon(this.icon, {super.key, this.size, this.color});
+  const PixelIcon(this.icon, {super.key, this.size, this.color, this.shadows});
 
   final ThemeIcon icon;
   final double? size;
   final Color? color;
+
+  /// 字形图标的阴影（自定义位图 / SVG 图标忽略）。
+  final List<Shadow>? shadows;
 
   @override
   Widget build(BuildContext context) {
@@ -46,5 +49,6 @@ class PixelIcon extends StatelessWidget {
     icon.data,
     size: size,
     color: icon.isImage ? (tint ? color : null) : color,
+    shadows: shadows,
   );
 }

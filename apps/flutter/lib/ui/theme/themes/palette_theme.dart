@@ -1002,9 +1002,9 @@ ThemeTokens buildTokens(
       background:
           palette.extraColors['playerBackground'] ?? const Color(0xFF000000),
       topScrim:
-          palette.extraColors['playerTopScrim'] ?? const Color(0xCC000000),
+          palette.extraColors['playerTopScrim'] ?? const Color(0xE6000000),
       bottomScrim:
-          palette.extraColors['playerBottomScrim'] ?? const Color(0xE6000000),
+          palette.extraColors['playerBottomScrim'] ?? const Color(0xF2000000),
       surface: palette.extraColors['playerSurface'] ?? const Color(0xCC0B0B12),
       surfaceAlt:
           palette.extraColors['playerSurfaceAlt'] ?? const Color(0xFF20202E),
@@ -1012,8 +1012,8 @@ ThemeTokens buildTokens(
       foreground:
           palette.extraColors['playerForeground'] ?? const Color(0xFFFFFFFF),
       muted: palette.extraColors['playerMuted'] ?? const Color(0xFFC8C8D8),
-      track: palette.extraColors['playerTrack'] ?? const Color(0x55FFFFFF),
-      played: palette.extraColors['playerPlayed'] ?? accent,
+      track: palette.extraColors['playerTrack'] ?? const Color(0x66FFFFFF),
+      played: palette.extraColors['playerPlayed'] ?? const Color(0xFFFFFFFF),
       thumb: palette.extraColors['playerThumb'] ?? const Color(0xFFFFFFFF),
       hudBackground:
           palette.extraColors['playerHud'] ?? const Color(0xB3000000),

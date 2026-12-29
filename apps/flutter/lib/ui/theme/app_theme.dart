@@ -149,6 +149,122 @@ class AppColors {
 }
 
 /// 播放器专属 token：默认深色半透明浮层，可由主题包的 `colors` 额外键覆盖。
+const List<Shadow> _playerTextShadows = [
+  Shadow(color: Color(0xCC000000), offset: Offset(0, 1), blurRadius: 4),
+  Shadow(color: Color(0x99000000), offset: Offset(0, 0), blurRadius: 10),
+];
+
+/// 视频播放器浮层专属排版：系统无衬线、纯白、带阴影。
+/// 不跟随全局点阵字体，保证压在亮色视频上也能看清。
+class AppPlayerType {
+  const AppPlayerType({
+    required this.title,
+    required this.heading,
+    required this.meta,
+    required this.actionLabel,
+    required this.chromeLabel,
+    required this.sourceName,
+    required this.time,
+    required this.tag,
+    required this.hud,
+    required this.tabLabel,
+  });
+
+  final TextStyle title;
+  final TextStyle heading;
+  final TextStyle meta;
+  final TextStyle actionLabel;
+  final TextStyle chromeLabel;
+  final TextStyle sourceName;
+  final TextStyle time;
+  final TextStyle tag;
+  final TextStyle hud;
+  final TextStyle tabLabel;
+}
+
+const AppPlayerType defaultAppPlayerType = AppPlayerType(
+  title: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 20,
+    height: 1.25,
+    fontWeight: FontWeight.w700,
+    color: Color(0xFFFFFFFF),
+    shadows: _playerTextShadows,
+  ),
+  heading: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 17,
+    height: 1.25,
+    fontWeight: FontWeight.w700,
+    color: Color(0xFFFFFFFF),
+    shadows: _playerTextShadows,
+  ),
+  meta: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 13,
+    height: 1.35,
+    fontWeight: FontWeight.w500,
+    color: Color(0xF2FFFFFF),
+    shadows: _playerTextShadows,
+  ),
+  actionLabel: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 13,
+    height: 1.2,
+    fontWeight: FontWeight.w600,
+    color: Color(0xFFFFFFFF),
+    shadows: _playerTextShadows,
+  ),
+  chromeLabel: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 14,
+    height: 1.2,
+    fontWeight: FontWeight.w600,
+    color: Color(0xFFFFFFFF),
+    shadows: _playerTextShadows,
+  ),
+  sourceName: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 13,
+    height: 1.25,
+    fontWeight: FontWeight.w500,
+    color: Color(0xF2FFFFFF),
+    shadows: _playerTextShadows,
+  ),
+  time: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 12,
+    height: 1.2,
+    fontWeight: FontWeight.w600,
+    color: Color(0xF2FFFFFF),
+    shadows: _playerTextShadows,
+  ),
+  tag: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 12,
+    height: 1.25,
+    fontWeight: FontWeight.w600,
+    color: Color(0xFFFFFFFF),
+    shadows: _playerTextShadows,
+  ),
+  hud: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 14,
+    height: 1.25,
+    fontWeight: FontWeight.w600,
+    color: Color(0xFFFFFFFF),
+    shadows: _playerTextShadows,
+  ),
+  tabLabel: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 12,
+    height: 1.2,
+    fontWeight: FontWeight.w600,
+    color: Color(0xFFFFFFFF),
+    shadows: _playerTextShadows,
+  ),
+);
+
 class AppPlayerTokens {
   const AppPlayerTokens({
     required this.background,
@@ -165,6 +281,20 @@ class AppPlayerTokens {
     required this.hudBackground,
     required this.hudForeground,
     required this.error,
+    this.type = defaultAppPlayerType,
+    this.tagBackground = const Color(0x99000000),
+    this.iconShadows = _playerTextShadows,
+    this.chromeIconSize = 26,
+    this.chromeTouchSize = 48,
+    this.actionIconSize = 32,
+    this.actionTouchSize = 60,
+    this.centerPlaySize = 56,
+    this.topScrimHeight = 180,
+    this.bottomScrimHeight = 340,
+    this.tabIconSize = 24,
+    this.tabPlaySize = 52,
+    this.tabPlayIconSize = 30,
+    this.tabMuted = const Color(0xD9FFFFFF),
   });
 
   /// 播放器舞台背景（视频 / 音乐共用）。
@@ -191,6 +321,29 @@ class AppPlayerTokens {
   final Color hudBackground;
   final Color hudForeground;
   final Color error;
+
+  /// 视频播放器浮层的系统无衬线纯白排版。
+  final AppPlayerType type;
+
+  /// 标签 / 元信息半透明深色底。
+  final Color tagBackground;
+
+  /// 白色图标阴影，压在亮色视频上也清楚。
+  final List<Shadow> iconShadows;
+
+  final double chromeIconSize;
+  final double chromeTouchSize;
+  final double actionIconSize;
+  final double actionTouchSize;
+  final double centerPlaySize;
+  final double topScrimHeight;
+  final double bottomScrimHeight;
+  final double tabIconSize;
+  final double tabPlaySize;
+  final double tabPlayIconSize;
+
+  /// 视频 tab 底部栏未选中态：半透明白。
+  final Color tabMuted;
 }
 
 /// 音乐播放器专属 token：跟随当前主题的日间 / 夜间色板派生，
@@ -895,15 +1048,15 @@ class _DefaultTheme implements AppTheme {
     icons: AppIcons.defaults,
     player: AppPlayerTokens(
       background: Color(0xFF000000),
-      topScrim: Color(0xCC000000),
-      bottomScrim: Color(0xE6000000),
+      topScrim: Color(0xE6000000),
+      bottomScrim: Color(0xF2000000),
       surface: Color(0xCC0B0B12),
       surfaceAlt: Color(0xFF20202E),
       sheet: Color(0xF214141D),
       foreground: Color(0xFFFFFFFF),
       muted: Color(0xFFC8C8D8),
-      track: Color(0x55FFFFFF),
-      played: Color(0xFFFFD23F),
+      track: Color(0x66FFFFFF),
+      played: Color(0xFFFFFFFF),
       thumb: Color(0xFFFFFFFF),
       hudBackground: Color(0xB3000000),
       hudForeground: Color(0xFFFFFFFF),

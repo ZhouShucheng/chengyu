@@ -254,10 +254,13 @@ class VideoCollection {
 
 /// 播放器与视频 tab 的用户偏好。
 class VideoPrefs {
+  /// v2：默认画面比例改为铺满；旧版默认的「适应」读取时迁移为铺满。
+  static const int currentVersion = 2;
+
   const VideoPrefs({
     this.sourceId = 'local',
     this.speed = 1,
-    this.fit = VideoFitMode.contain,
+    this.fit = VideoFitMode.cover,
     this.sleepTimerMinutes = 0,
   });
 
@@ -283,7 +286,7 @@ class VideoPrefs {
   }
 
   Map<String, Object?> toJson() => {
-    'version': 1,
+    'version': currentVersion,
     'sourceId': sourceId,
     'speed': speed,
     'fit': fit.name,
@@ -292,12 +295,19 @@ class VideoPrefs {
 
   /// 旧版存过 `surface: home`，视频 tab 现在永远从推荐流进入，
   /// 首页是推荐流上的二级页；旧字段直接忽略。
+  /// 旧版（v1）的默认画面比例是「适应」，统一迁移为「铺满」；
+  /// 升级后用户再手动选「适应」会以 v2 保存并保留。
   static VideoPrefs fromJson(Object? raw) {
     if (raw is! Map) return const VideoPrefs();
-    final fit = VideoFitMode.values.firstWhere(
+    final version = raw['version'];
+    var fit = VideoFitMode.values.firstWhere(
       (value) => value.name == raw['fit'],
-      orElse: () => VideoFitMode.contain,
+      orElse: () => VideoFitMode.cover,
     );
+    if ((version is! num || version < currentVersion) &&
+        fit == VideoFitMode.contain) {
+      fit = VideoFitMode.cover;
+    }
     final speed = raw['speed'];
     final timer = raw['sleepTimerMinutes'];
     final sourceId = '${raw['sourceId'] ?? 'local'}'.trim();

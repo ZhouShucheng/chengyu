@@ -32,22 +32,28 @@ class VideoPlaybackStage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final p = t.player;
     if (session.status == VideoFeedStatus.error) {
       return _buildError(context, t);
     }
     final controller = session.controller;
     if (controller == null) {
-      return Center(
-        child: Text(
-          '加载中…',
-          style: t.type.caption.copyWith(color: t.player.muted),
-        ),
-      );
+      return Center(child: Text('加载中…', style: p.type.meta));
     }
     final view = controller.buildVideoView(context);
     final aspect = controller.aspectRatio;
     if (aspect == null || aspect <= 0) return view;
-    switch (prefs.fit) {
+    final size = MediaQuery.sizeOf(context);
+    final portraitViewport = size.height >= size.width;
+    // 竖屏片默认铺满整屏，让顶部 / 底部控件直接浮在视频上；
+    // 横屏片在竖屏页保持完整显示（不裁两侧），下方仍给「全屏观看」。
+    final fit =
+        portraitViewport &&
+            isLandscapeVideoAspect(aspect) &&
+            prefs.fit == VideoFitMode.cover
+        ? VideoFitMode.contain
+        : prefs.fit;
+    switch (fit) {
       case VideoFitMode.contain:
         return Center(
           child: AspectRatio(aspectRatio: aspect, child: view),
@@ -70,6 +76,7 @@ class VideoPlaybackStage extends StatelessWidget {
   }
 
   Widget _buildError(BuildContext context, ThemeTokens t) {
+    final p = t.player;
     return Center(
       child: Padding(
         padding: EdgeInsets.all(t.metrics.xl),
@@ -79,12 +86,12 @@ class VideoPlaybackStage extends StatelessWidget {
             PixelIcon(
               t.icons.info,
               size: t.metrics.actionButtonHeight,
-              color: t.player.error,
+              color: p.error,
             ),
             SizedBox(height: t.metrics.md),
             Text(
               session.error ?? '播放失败了。',
-              style: t.type.body.copyWith(color: t.player.foreground),
+              style: p.type.meta,
               textAlign: TextAlign.center,
             ),
             SizedBox(height: t.metrics.lg),
@@ -109,6 +116,7 @@ class VideoPagePlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final p = t.player;
     return Center(
       child: Padding(
         padding: EdgeInsets.all(t.metrics.xl),
@@ -118,18 +126,72 @@ class VideoPagePlaceholder extends StatelessWidget {
             PixelIcon(
               t.icons.movie,
               size: t.metrics.actionButtonHeight,
-              color: t.player.muted,
+              color: p.muted,
             ),
             SizedBox(height: t.metrics.md),
             Text(
               series.title,
-              style: t.type.heading.copyWith(color: t.player.foreground),
+              style: p.type.heading,
               maxLines: 2,
               textAlign: TextAlign.center,
               overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 竖屏播放器顶部 / 底部渐变遮罩：用 Positioned 贴边，矮窗口也不溢出。
+class VideoPortraitScrims extends StatelessWidget {
+  const VideoPortraitScrims({
+    super.key,
+    required this.topHeight,
+    required this.bottomHeight,
+  });
+
+  final double topHeight;
+  final double bottomHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.tokens.player;
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Container(
+              height: topHeight,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [p.topScrim, Colors.transparent],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: Container(
+              height: bottomHeight,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [p.bottomScrim, Colors.transparent],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -160,8 +222,9 @@ class VideoChromeButton extends StatelessWidget {
     final p = t.player;
     final icon = PixelIcon(
       this.icon,
-      size: iconSize ?? t.metrics.icon + t.metrics.xs,
+      size: iconSize ?? p.chromeIconSize,
       color: p.foreground,
+      shadows: p.iconShadows,
     );
     final child = showLabel
         ? Row(
@@ -169,10 +232,7 @@ class VideoChromeButton extends StatelessWidget {
             children: [
               icon,
               SizedBox(width: t.metrics.xs),
-              Text(
-                labelText ?? label,
-                style: t.type.label.copyWith(color: p.foreground),
-              ),
+              Text(labelText ?? label, style: p.type.chromeLabel),
             ],
           )
         : icon;
@@ -184,8 +244,8 @@ class VideoChromeButton extends StatelessWidget {
         onTap: onTap,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minWidth: t.metrics.buttonHeight,
-            minHeight: t.metrics.buttonHeight,
+            minWidth: p.chromeTouchSize,
+            minHeight: p.chromeTouchSize,
           ),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: t.metrics.sm),
@@ -197,7 +257,7 @@ class VideoChromeButton extends StatelessWidget {
   }
 }
 
-/// 红果式紧凑操作按钮：透明底、白色图标、下面一行小字，无圆形底和描边。
+/// 红果式纯白操作按钮：透明底、实心纯白大图标、下面一行白色粗字。
 class VideoActionRailButton extends StatelessWidget {
   const VideoActionRailButton({
     super.key,
@@ -220,29 +280,68 @@ class VideoActionRailButton extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: t.metrics.xs,
-            vertical: t.metrics.xs / 2,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: p.actionTouchSize,
+            minHeight: p.actionTouchSize,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PixelIcon(
-                icon,
-                size: t.metrics.icon + t.metrics.sm,
-                color: p.foreground,
-              ),
-              SizedBox(height: t.metrics.xs / 2),
-              Text(
-                label,
-                style: t.type.micro.copyWith(color: p.foreground),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: t.metrics.xs,
+              vertical: t.metrics.xs / 2,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                PixelIcon(
+                  icon,
+                  size: p.actionIconSize,
+                  color: p.foreground,
+                  shadows: p.iconShadows,
+                ),
+                SizedBox(height: t.metrics.xs / 2),
+                Text(
+                  label,
+                  style: p.type.actionLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 视频画面上的半透明深色标签（集数、路径 / 时长 / 分辨率等）。
+class VideoPlayerTag extends StatelessWidget {
+  const VideoPlayerTag(this.label, {super.key, this.style});
+
+  final String label;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final p = t.player;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: t.metrics.sm,
+        vertical: t.metrics.xs / 2,
+      ),
+      decoration: BoxDecoration(
+        color: p.tagBackground,
+        borderRadius:
+            t.metrics.chipRadius ?? t.metrics.badgeRadius ?? BorderRadius.zero,
+      ),
+      child: Text(
+        label,
+        style: style ?? p.type.tag,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }
@@ -271,7 +370,7 @@ class VideoSourceSwitchButton extends StatelessWidget {
         onTap: onTap,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: t.metrics.buttonHeight,
+            minHeight: p.chromeTouchSize,
             maxWidth: t.metrics.popoverWidth * 0.5,
           ),
           child: Padding(
@@ -285,14 +384,15 @@ class VideoSourceSwitchButton extends StatelessWidget {
               children: [
                 Text(
                   '推荐源',
-                  style: t.type.label.copyWith(color: p.foreground),
+                  style: p.type.heading,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+                SizedBox(height: t.metrics.xs / 2),
                 Text(
                   sourceName,
                   key: const ValueKey('video-source-name'),
-                  style: t.type.caption.copyWith(color: p.foreground),
+                  style: p.type.sourceName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -338,11 +438,12 @@ class VideoFullscreenPill extends StatelessWidget {
             children: [
               PixelIcon(
                 t.icons.fullscreen,
-                size: t.metrics.icon,
+                size: p.chromeIconSize - t.metrics.xs,
                 color: p.foreground,
+                shadows: p.iconShadows,
               ),
               SizedBox(width: t.metrics.xs),
-              Text('全屏观看', style: t.type.label.copyWith(color: p.foreground)),
+              Text('全屏观看', style: p.type.chromeLabel),
             ],
           ),
         ),
@@ -351,7 +452,7 @@ class VideoFullscreenPill extends StatelessWidget {
   }
 }
 
-/// 中央播放 / 重播按钮。
+/// 中央播放 / 重播按钮：红果式纯白实心播放三角，无深色圆底 / 描边。
 class VideoCenterPlayButton extends StatelessWidget {
   const VideoCenterPlayButton({super.key, required this.replay});
 
@@ -367,20 +468,11 @@ class VideoCenterPlayButton extends StatelessWidget {
       button: true,
       label: replay ? '重播' : '播放',
       child: IgnorePointer(
-        child: Container(
-          width: t.metrics.actionButtonHeight,
-          height: t.metrics.actionButtonHeight,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: p.surface.withValues(alpha: 0.82),
-            shape: BoxShape.circle,
-            border: Border.all(color: p.foreground, width: t.metrics.border),
-          ),
-          child: PixelIcon(
-            replay ? t.icons.replay10 : t.icons.playRounded,
-            size: t.metrics.icon * 2,
-            color: p.foreground,
-          ),
+        child: PixelIcon(
+          replay ? t.icons.replay10 : t.icons.playRounded,
+          size: p.centerPlaySize,
+          color: p.foreground,
+          shadows: p.iconShadows,
         ),
       ),
     );
@@ -577,10 +669,7 @@ class VideoHud extends StatelessWidget {
                 t.metrics.badgeRadius ??
                 BorderRadius.zero,
           ),
-          child: Text(
-            text,
-            style: t.type.label.copyWith(color: p.hudForeground),
-          ),
+          child: Text(text, style: p.type.hud),
         ),
       ),
     );
@@ -671,7 +760,7 @@ class VideoLandscapeOverlay extends StatelessWidget {
                           Flexible(
                             child: Text(
                               title,
-                              style: t.type.label.copyWith(color: p.foreground),
+                              style: p.type.heading,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -680,7 +769,7 @@ class VideoLandscapeOverlay extends StatelessWidget {
                             SizedBox(width: t.metrics.sm),
                             Text(
                               episodeLabel!,
-                              style: t.type.caption.copyWith(color: p.muted),
+                              style: p.type.meta,
                               maxLines: 1,
                             ),
                           ],
@@ -709,10 +798,7 @@ class VideoLandscapeOverlay extends StatelessWidget {
                       onTap: () => unawaited(session.togglePlay()),
                     ),
                     SizedBox(width: t.metrics.xs),
-                    Text(
-                      formatVideoClock(position),
-                      style: t.type.caption.copyWith(color: p.foreground),
-                    ),
+                    Text(formatVideoClock(position), style: p.type.time),
                     SizedBox(width: t.metrics.sm),
                     Expanded(
                       child: VideoSeekBar(
@@ -722,10 +808,7 @@ class VideoLandscapeOverlay extends StatelessWidget {
                       ),
                     ),
                     SizedBox(width: t.metrics.sm),
-                    Text(
-                      formatVideoClock(duration),
-                      style: t.type.caption.copyWith(color: p.foreground),
-                    ),
+                    Text(formatVideoClock(duration), style: p.type.time),
                   ],
                 ),
                 SizedBox(height: t.metrics.xs),
@@ -733,16 +816,14 @@ class VideoLandscapeOverlay extends StatelessWidget {
                   children: [
                     VideoActionRailButton(
                       key: const ValueKey('video-landscape-favorite'),
-                      icon: session.isFavorite
-                          ? t.icons.favoriteFilled
-                          : t.icons.favorite,
+                      icon: t.icons.favoriteFilled,
                       label: session.isFavorite ? '已收藏' : '收藏',
                       onTap: onToggleFavorite,
                     ),
                     SizedBox(width: t.metrics.md),
                     VideoActionRailButton(
                       key: const ValueKey('video-landscape-share'),
-                      icon: t.icons.share,
+                      icon: t.icons.shareFilled,
                       label: '分享',
                       onTap: onShare,
                     ),

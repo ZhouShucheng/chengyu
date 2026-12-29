@@ -614,32 +614,9 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     return Stack(
       fit: StackFit.expand,
       children: [
-        IgnorePointer(
-          child: Column(
-            children: [
-              Container(
-                height: t.metrics.homeHeaderHeight * 2,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [p.topScrim, Colors.transparent],
-                  ),
-                ),
-              ),
-              const Spacer(),
-              Container(
-                height: t.metrics.homeHeaderHeight * 2.5,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [p.bottomScrim, Colors.transparent],
-                  ),
-                ),
-              ),
-            ],
-          ),
+        VideoPortraitScrims(
+          topHeight: p.topScrimHeight,
+          bottomHeight: p.bottomScrimHeight,
         ),
         Positioned(
           left: 0,
@@ -660,7 +637,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
                       VideoChromeButton(
                         key: const ValueKey('video-feed-home'),
                         icon: widget.onHome != null
-                            ? t.icons.home
+                            ? t.icons.homeFilled
                             : t.icons.arrowBack,
                         label: widget.onHome != null ? '视频首页' : '返回',
                         onTap:
@@ -700,16 +677,14 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
             children: [
               VideoActionRailButton(
                 key: const ValueKey('video-feed-favorite'),
-                icon: session.isFavorite
-                    ? t.icons.favoriteFilled
-                    : t.icons.favorite,
+                icon: t.icons.favoriteFilled,
                 label: session.isFavorite ? '已收藏' : '收藏',
                 onTap: () => unawaited(_toggleFavorite()),
               ),
               SizedBox(height: t.metrics.xs),
               VideoActionRailButton(
                 key: const ValueKey('video-feed-share'),
-                icon: t.icons.share,
+                icon: t.icons.shareFilled,
                 label: '分享',
                 onTap: () => unawaited(_shareCurrent()),
               ),
@@ -741,9 +716,8 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
                     if (series.episodeCount > 1)
                       Padding(
                         padding: EdgeInsets.only(bottom: t.metrics.xs),
-                        child: PixelChip(
-                          label:
-                              '第 ${session.episodeIndex + 1} 集 · 共 ${series.episodeCount} 集',
+                        child: VideoPlayerTag(
+                          '第 ${session.episodeIndex + 1} 集 · 共 ${series.episodeCount} 集',
                         ),
                       ),
                     Row(
@@ -751,7 +725,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
                         Flexible(
                           child: Text(
                             series.title,
-                            style: t.type.heading.copyWith(color: p.foreground),
+                            style: p.type.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -760,20 +734,16 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
                           SizedBox(width: t.metrics.xs),
                           PixelIcon(
                             t.icons.chevronRight,
-                            size: t.metrics.icon,
+                            size: t.metrics.icon + t.metrics.xs,
                             color: p.foreground,
+                            shadows: p.iconShadows,
                           ),
                         ],
                       ],
                     ),
                     if (series.subtitle.isNotEmpty) ...[
                       SizedBox(height: t.metrics.xs),
-                      Text(
-                        series.subtitle,
-                        style: t.type.caption.copyWith(color: p.muted),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      VideoPlayerTag(series.subtitle, style: p.type.meta),
                     ],
                   ],
                 ),
@@ -782,7 +752,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
               _buildProgress(context, t),
               if (session.queue.length > 1 && session.index == 0) ...[
                 SizedBox(height: t.metrics.xs),
-                Text('上滑看下一个', style: t.type.caption.copyWith(color: p.muted)),
+                Text('上滑看下一个', style: p.type.meta),
               ],
             ],
           ),
@@ -800,15 +770,9 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
         SizedBox(height: t.metrics.xs),
         Row(
           children: [
-            Text(
-              formatVideoClock(session.position),
-              style: t.type.micro.copyWith(color: p.muted),
-            ),
+            Text(formatVideoClock(session.position), style: p.type.time),
             const Spacer(),
-            Text(
-              formatVideoClock(session.duration),
-              style: t.type.micro.copyWith(color: p.muted),
-            ),
+            Text(formatVideoClock(session.duration), style: p.type.time),
           ],
         ),
       ],
