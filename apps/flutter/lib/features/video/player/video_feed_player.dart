@@ -503,11 +503,22 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
         color: p.background,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final showPortraitChrome = !_landscape && series != null;
+            final portrait = !_landscape;
+            final bottomReserve = portrait ? widget.bottomInset : 0.0;
+            final viewportHeight = math.max(
+              0.0,
+              constraints.maxHeight - bottomReserve,
+            );
+            final showPortraitChrome = portrait && series != null;
             final pillTop = showPortraitChrome
                 ? _fullscreenPillTop(context, constraints)
                 : null;
-            return Stack(
+            final radius = portrait && widget.bottomInset > 0
+                ? BorderRadius.vertical(
+                    bottom: Radius.circular(p.feedCornerRadius),
+                  )
+                : BorderRadius.zero;
+            final videoStack = Stack(
               fit: StackFit.expand,
               children: [
                 GestureDetector(
@@ -551,6 +562,35 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
                   ),
                 if (showPortraitChrome)
                   _buildPortraitChrome(context, t, series),
+                if (portrait &&
+                    !_scrubbing &&
+                    !_interacting &&
+                    !session.playing &&
+                    session.status == VideoFeedStatus.ready)
+                  Center(
+                    child: VideoCenterPlayButton(
+                      key: const ValueKey('video-feed-play'),
+                      replay: session.completed,
+                    ),
+                  ),
+                if (portrait && _hud != null) VideoHud(text: _hud!),
+              ],
+            );
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: viewportHeight,
+                  child: ClipRRect(
+                    key: const ValueKey('video-feed-viewport'),
+                    borderRadius: radius,
+                    clipBehavior: Clip.hardEdge,
+                    child: videoStack,
+                  ),
+                ),
                 if (_landscape && _landscapeControls && series != null)
                   VideoLandscapeOverlay(
                     session: session,
@@ -575,18 +615,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
                     scrubbing: _scrubbing,
                     onScrubbingChanged: _setScrubbing,
                   ),
-                if (!_landscape &&
-                    !_scrubbing &&
-                    !_interacting &&
-                    !session.playing &&
-                    session.status == VideoFeedStatus.ready)
-                  Center(
-                    child: VideoCenterPlayButton(
-                      key: const ValueKey('video-feed-play'),
-                      replay: session.completed,
-                    ),
-                  ),
-                if (_hud != null) VideoHud(text: _hud!),
+                if (_landscape && _hud != null) VideoHud(text: _hud!),
               ],
             );
           },
@@ -599,13 +628,14 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     if (!isLandscapeVideoAspect(session.aspectRatio)) return null;
     final t = context.tokens;
     final aspect = session.aspectRatio!;
+    final viewportHeight = math.max(
+      0.0,
+      constraints.maxHeight - widget.bottomInset,
+    );
     final videoHeight = constraints.maxWidth / aspect;
-    final centeredTop = (constraints.maxHeight - videoHeight) / 2;
+    final centeredTop = (viewportHeight - videoHeight) / 2;
     final belowVideo = centeredTop + videoHeight + t.metrics.sm;
-    final maxTop =
-        constraints.maxHeight -
-        widget.bottomInset -
-        t.metrics.tabBarHeight * 3.6;
+    final maxTop = viewportHeight - t.metrics.tabBarHeight * 3.6;
     final minTop = t.metrics.homeHeaderHeight * 2;
     return belowVideo.clamp(minTop, math.max(minTop, maxTop));
   }
@@ -631,6 +661,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     final p = t.player;
     final sourceName = VideoFeedRegistry.descriptor(widget.prefs.sourceId)
         .buttonLabel;
+    final showSwipeHint = session.queue.length > 1 && session.index == 0;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -695,7 +726,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
           Positioned(
             key: const ValueKey('video-feed-rail'),
             right: t.metrics.sm,
-            bottom: widget.bottomInset + t.metrics.tabBarHeight * 2.1,
+            bottom: t.metrics.tabBarHeight * 2.1,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -724,73 +755,87 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
           ),
         Positioned(
           key: const ValueKey('video-feed-bottom'),
-          left: t.metrics.md,
-          right: t.metrics.tabBarHeight * 1.6,
-          bottom: widget.bottomInset + t.metrics.md,
+          left: 0,
+          right: 0,
+          bottom: 0,
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              IgnorePointer(
-                ignoring: _scrubbing,
-                child: Opacity(
-                  opacity: _scrubbing ? 0 : 1,
-                  child: GestureDetector(
-                    key: const ValueKey('video-feed-open-series'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.onOpenSeries ?? _openEpisodesFallback,
+              Padding(
+                padding: EdgeInsets.only(
+                  left: t.metrics.md,
+                  right: t.metrics.tabBarHeight * 1.6,
+                ),
+                child: IgnorePointer(
+                  ignoring: _scrubbing,
+                  child: Opacity(
+                    opacity: _scrubbing ? 0 : 1,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (series.episodeCount > 1)
+                        if (showSwipeHint)
                           Padding(
                             padding: EdgeInsets.only(bottom: t.metrics.xs),
-                            child: VideoPlayerTag(
-                              '第 ${session.episodeIndex + 1} 集 · 共 ${series.episodeCount} 集',
-                            ),
+                            child: Text('上滑看下一个', style: p.type.meta),
                           ),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                series.title,
-                                style: p.type.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                        GestureDetector(
+                          key: const ValueKey('video-feed-open-series'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: widget.onOpenSeries ?? _openEpisodesFallback,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (series.episodeCount > 1)
+                                Padding(
+                                  padding: EdgeInsets.only(
+                                    bottom: t.metrics.xs,
+                                  ),
+                                  child: VideoPlayerTag(
+                                    '第 ${session.episodeIndex + 1} 集 · 共 ${series.episodeCount} 集',
+                                  ),
+                                ),
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      series.title,
+                                      style: p.type.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (widget.onOpenSeries != null) ...[
+                                    SizedBox(width: t.metrics.xs),
+                                    PixelIcon(
+                                      t.icons.chevronRight,
+                                      size: t.metrics.icon + t.metrics.xs,
+                                      color: p.foreground,
+                                      shadows: p.iconShadows,
+                                    ),
+                                  ],
+                                ],
                               ),
-                            ),
-                            if (widget.onOpenSeries != null) ...[
-                              SizedBox(width: t.metrics.xs),
-                              PixelIcon(
-                                t.icons.chevronRight,
-                                size: t.metrics.icon + t.metrics.xs,
-                                color: p.foreground,
-                                shadows: p.iconShadows,
-                              ),
+                              if (series.subtitle.isNotEmpty) ...[
+                                SizedBox(height: t.metrics.xs),
+                                VideoPlayerTag(
+                                  series.subtitle,
+                                  style: p.type.meta,
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                        if (series.subtitle.isNotEmpty) ...[
-                          SizedBox(height: t.metrics.xs),
-                          VideoPlayerTag(series.subtitle, style: p.type.meta),
-                        ],
                       ],
                     ),
                   ),
                 ),
               ),
               SizedBox(height: t.metrics.sm),
-              _buildProgress(context, t),
-              if (session.queue.length > 1 && session.index == 0) ...[
-                SizedBox(height: t.metrics.xs),
-                IgnorePointer(
-                  ignoring: _scrubbing,
-                  child: Opacity(
-                    opacity: _scrubbing ? 0 : 1,
-                    child: Text('上滑看下一个', style: p.type.meta),
-                  ),
-                ),
-              ],
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: t.metrics.sm),
+                child: _buildProgress(context, t),
+              ),
             ],
           ),
         ),
@@ -802,7 +847,6 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     return VideoSeekBar(
       key: const ValueKey('video-feed-seek'),
       session: session,
-      showTimeRow: true,
       onInteracting: _setInteracting,
       onScrubbingChanged: _setScrubbing,
     );

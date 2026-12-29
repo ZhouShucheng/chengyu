@@ -316,6 +316,7 @@ class AppPlayerTokens {
     this.tabPlaySize = 52,
     this.tabPlayIconSize = 30,
     this.tabMuted = const Color(0xD9FFFFFF),
+    this.feedCornerRadius = 16,
     this.seekRange = const Color(0xFF8E8E93),
     this.seekNormalHeight = 4,
     this.seekExpandedHeight = 16,
@@ -383,6 +384,9 @@ class AppPlayerTokens {
 
   /// 视频 tab 底部栏未选中态：半透明白。
   final Color tabMuted;
+
+  /// 竖屏推荐流视频画面底部的圆角半径（画面止于 App 底部栏上沿）。
+  final double feedCornerRadius;
 
   /// 拖动进度条时当前播放位置到目标位置之间的高亮段。
   final Color seekRange;

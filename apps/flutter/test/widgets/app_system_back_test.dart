@@ -214,6 +214,13 @@ void main() {
     expect(find.text('海边旅行'), findsOneWidget);
     expect(engine.controllers.single.playing, isTrue);
 
+    // 推荐流画面止于 App 底部栏上沿，底部栏独立显示。
+    final viewport = tester.getRect(
+      find.byKey(const ValueKey('video-feed-viewport')),
+    );
+    final tabBar = tester.getRect(find.byType(PixelTabBar));
+    expect(viewport.bottom, closeTo(tabBar.top, 0.01));
+
     await tester.tap(find.byKey(const ValueKey('video-feed-home')));
     await tester.pumpAndSettle();
     expect(find.byType(VideoHomePage), findsOneWidget);

@@ -2311,6 +2311,59 @@ void main() {
     );
   });
 
+  testWidgets('视频竖向推荐流（底部栏与圆角画面）', (tester) async {
+    final session = await videoGoldenSession(
+      _GoldenPlaybackEngine(aspect: 9 / 16),
+    );
+    final t = defaultTheme.tokens;
+    await renderPage(
+      tester,
+      Scaffold(
+        backgroundColor: t.player.background,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: VideoFeedPlayer(
+                session: session,
+                prefs: session.prefs,
+                embedded: true,
+                bottomInset: t.metrics.tabBarHeight,
+                onHome: () {},
+                onOpenSeries: () {},
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: PixelTabBar(
+                items: [
+                  PixelTabItem(icon: t.icons.home, label: '首页'),
+                  PixelTabItem(icon: t.icons.movie, label: '视频'),
+                  PixelTabItem(icon: t.icons.music, label: '音乐'),
+                  PixelTabItem(icon: t.icons.handyman, label: '工具'),
+                  PixelTabItem(icon: t.icons.tune, label: '设置'),
+                ],
+                index: 1,
+                onChanged: (_) {},
+                overlay: true,
+                overlaySelectedColor: t.player.foreground,
+                overlayUnselectedColor: t.player.tabMuted,
+                labelStyle: t.player.type.tabLabel,
+                iconSize: t.player.tabIconSize,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/video_feed_tab_bar.png'),
+    );
+  });
+
   testWidgets('视频竖向推荐流（横屏片全屏按钮）', (tester) async {
     final session = await videoGoldenSession(
       _GoldenPlaybackEngine(aspect: 16 / 9),

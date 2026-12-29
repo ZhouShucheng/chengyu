@@ -53,6 +53,7 @@ void main() {
       expect(tokens.player.type.scrubTotal.color, const Color(0x99FFFFFF));
       expect(tokens.player.seekRange, const Color(0xFF8E8E93));
       expect(tokens.player.compactBarHeight, 44);
+      expect(tokens.player.feedCornerRadius, 16);
       expect(
         tokens.player.seekExpandedHeight,
         greaterThan(tokens.player.seekNormalHeight),

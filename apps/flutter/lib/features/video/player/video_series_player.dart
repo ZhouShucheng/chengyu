@@ -18,8 +18,9 @@ enum _SeriesClearLevel { full, lean, clean }
 /// 默认竖屏整剧播放器：除推荐流外的所有视频入口都走这里。
 ///
 /// - 一进入锁竖屏 + 沉浸式，不按片源比例自动旋转。
-/// - 竖屏三级清屏：完整 / 精简级视频只铺到进度条下沿，进度条以下为紧凑操作行，
-///   返回箭头行及以上拦截视频手势；全屏级画面铺满整屏、控件立即隐藏，点画面切换显隐。
+/// - 竖屏三级清屏：完整 / 精简级视频只铺到进度条视觉下沿，进度条以下为紧凑操作行，
+///   返回箭头行及以上拦截视频手势；全屏级画面铺满整屏、控件立即隐藏，点画面切换显隐，
+///   退出全屏回到完整级形成三级闭环。
 /// - 完整 / 精简级单击画面暂停 / 继续；全屏级点画面切换控件，中央按钮控制播放。
 /// - 竖屏上下滑切上一集 / 下一集；系统返回直接退出整剧页。
 /// - 横屏片点「全屏观看」才进横屏；横屏里上下滑切集、控件自动隐藏，
@@ -347,7 +348,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   void _exitCleanLevel() {
     _cancelCleanHide();
     setState(() {
-      _level = _SeriesClearLevel.lean;
+      _level = _SeriesClearLevel.full;
       _cleanControls = false;
       _scrubbing = false;
       _interacting = false;
@@ -615,7 +616,14 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   double _portraitBottomInset(BuildContext context, ThemeTokens t) {
     final padding = MediaQuery.paddingOf(context).bottom;
-    return padding + t.player.compactBarHeight + t.metrics.xs;
+    final p = t.player;
+    // 画面底边对齐进度条视觉区域的最下沿（含圆形滑块外沿）：进度条触控带
+    // 在视觉轨道下方还有一段留白，这段留白归入下方纯色紧凑操作区。
+    final seekVisualInset = (p.seekTouchHeight - p.seekThumbSize) / 2;
+    return padding +
+        p.compactBarHeight +
+        t.metrics.xs +
+        math.max(0.0, seekVisualInset);
   }
 
   double? _pillTop(

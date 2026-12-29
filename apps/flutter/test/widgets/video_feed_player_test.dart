@@ -29,6 +29,7 @@ Future<_Harness> _pump(
   VoidCallback? onOpenSource,
   VoidCallback? onOpenSeries,
   Uint8List? frameBytes,
+  double bottomInset = 0,
 }) async {
   final engine = FakeVideoEngine(frameBytes: frameBytes);
   final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
@@ -70,6 +71,7 @@ Future<_Harness> _pump(
                 system: system,
                 share: FakeMediaShare(),
                 embedded: false,
+                bottomInset: bottomInset,
                 onHome: () {},
                 onOpenSource: onOpenSource,
                 onOpenSeries: onOpenSeries,
@@ -86,6 +88,63 @@ Future<_Harness> _pump(
 }
 
 void main() {
+  testWidgets('竖屏画面止于底部栏上沿，进度条满宽无时间并贴着底部栏', (tester) async {
+    final tokens = defaultTheme.tokens;
+    final p = tokens.player;
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('第一部', index: 0), fakeSeries('第二部', index: 1)],
+      bottomInset: 86,
+    );
+
+    final viewport = tester.getRect(
+      find.byKey(const ValueKey('video-feed-viewport')),
+    );
+    expect(viewport.top, 0);
+    expect(viewport.bottom, closeTo(844 - 86, 0.01));
+    expect(
+      tester.getRect(find.byKey(const ValueKey('video-feed-pages'))).bottom,
+      closeTo(viewport.bottom, 0.01),
+    );
+    final clip = tester.widget<ClipRRect>(
+      find.byKey(const ValueKey('video-feed-viewport')),
+    );
+    expect(
+      clip.borderRadius,
+      BorderRadius.vertical(bottom: Radius.circular(p.feedCornerRadius)),
+    );
+
+    final seek = tester.getRect(find.byKey(const ValueKey('video-feed-seek')));
+    expect(seek.left, closeTo(tokens.metrics.sm, 0.01));
+    expect(seek.right, closeTo(390 - tokens.metrics.sm, 0.01));
+    expect(seek.bottom, closeTo(viewport.bottom, 0.01));
+    final track = tester.getRect(
+      find.byKey(const ValueKey('video-seek-track')),
+    );
+    expect(track.width, closeTo(390 - tokens.metrics.sm * 2, 0.01));
+    final visualBottom = track.center.dy + p.seekThumbSize / 2;
+    expect(
+      viewport.bottom - visualBottom,
+      closeTo((p.seekTouchHeight - p.seekThumbSize) / 2, 0.01),
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-feed-seek')),
+        matching: find.byType(Text),
+      ),
+      findsNothing,
+    );
+
+    // 上滑提示与标题都在进度条上方，底部预留的 App 栏区域不响应播放手势。
+    final hint = tester.getRect(find.text('上滑看下一个'));
+    final title = tester.getRect(find.text('第一部'));
+    expect(hint.bottom, lessThanOrEqualTo(title.top));
+    expect(title.bottom, lessThan(seek.top));
+    await tester.tapAt(const Offset(100, 844 - 30));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(harness.session.playing, isTrue);
+  });
+
   testWidgets('顶部两行来源按钮，首屏显示剧名、进度，点收藏会写入收藏', (tester) async {
     final harness = await _pump(
       tester,

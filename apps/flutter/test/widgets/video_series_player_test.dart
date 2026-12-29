@@ -139,6 +139,12 @@ Future<void> _pressSystemBack(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+double _seekVisualBottom(WidgetTester tester) {
+  final seek = tester.getRect(find.byKey(const ValueKey('video-series-seek')));
+  final p = defaultTheme.tokens.player;
+  return seek.center.dy + p.seekThumbSize / 2;
+}
+
 void main() {
   testWidgets('默认锁竖屏并沉浸式，完整级显示顶栏、操作列、标题、选集与清屏', (tester) async {
     final harness = await _pump(tester, series: fakeMultiEpisodeSeries('三集短剧'));
@@ -165,7 +171,8 @@ void main() {
       find.byKey(const ValueKey('video-series-clear')),
     );
     expect(stage.top, 0);
-    expect(stage.bottom, closeTo(seek.bottom, 0.01));
+    expect(stage.bottom, closeTo(_seekVisualBottom(tester), 0.01));
+    expect(stage.bottom, lessThan(seek.bottom));
     expect(stage.bottom, lessThanOrEqualTo(clear.top));
     expect(clear.height, defaultTheme.tokens.player.compactBarHeight);
   });
@@ -207,7 +214,8 @@ void main() {
       find.byKey(const ValueKey('video-series-clear')),
     );
     expect(stage.top, 0);
-    expect(stage.bottom, closeTo(seek.bottom, 0.01));
+    expect(stage.bottom, closeTo(_seekVisualBottom(tester), 0.01));
+    expect(stage.bottom, lessThan(seek.bottom));
     expect(stage.bottom, lessThanOrEqualTo(clear.top));
     expect(clear.height, defaultTheme.tokens.player.compactBarHeight);
 
@@ -248,7 +256,8 @@ void main() {
       find.byKey(const ValueKey('video-series-seek')),
     );
     expect(stageLean.top, 0);
-    expect(stageLean.bottom, closeTo(seekLean.bottom, 0.01));
+    expect(stageLean.bottom, closeTo(_seekVisualBottom(tester), 0.01));
+    expect(stageLean.bottom, lessThan(seekLean.bottom));
     expect(stageLean.bottom, closeTo(stage.bottom, 0.01));
     expect(
       tester.getRect(find.byKey(const ValueKey('video-series-clear'))).height,
@@ -265,7 +274,7 @@ void main() {
     expect(harness.session.playing, isFalse);
   });
 
-  testWidgets('竖屏全屏级立即隐藏控件，点画面切换显隐，中央键暂停且退出回精简级', (tester) async {
+  testWidgets('竖屏全屏级立即隐藏控件，点画面切换显隐，中央键暂停且退出回完整级形成闭环', (tester) async {
     final harness = await _pump(
       tester,
       series: fakeMultiEpisodeSeries('三集短剧'),
@@ -380,7 +389,7 @@ void main() {
       findsNothing,
     );
 
-    // 点出控件后点右下角退出全屏：回到精简级而不是完整级。
+    // 点出控件后点右下角退出全屏：回到完整级，重新开始完整 → 精简 → 全屏循环。
     await tester.tapAt(const Offset(100, 300));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
@@ -390,14 +399,39 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('video-series-top')), findsOneWidget);
     expect(find.byKey(const ValueKey('video-series-clear')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-favorite')), findsOneWidget);
+    expect(find.text('三集短剧'), findsOneWidget);
+    VideoGlyphKind glyphKind() => tester
+        .widget<VideoGlyphIcon>(
+          find.descendant(
+            of: find.byKey(const ValueKey('video-series-clear')),
+            matching: find.byType(VideoGlyphIcon),
+          ),
+        )
+        .kind;
+    expect(glyphKind(), VideoGlyphKind.clearToLean);
+
+    // 再次清屏仍会先进入精简级，再进入全屏级。
+    await tester.tap(find.byKey(const ValueKey('video-series-clear')));
+    await tester.pump();
     expect(find.byKey(const ValueKey('video-series-favorite')), findsNothing);
     expect(find.text('三集短剧'), findsNothing);
+    expect(find.byKey(const ValueKey('video-series-clear')), findsOneWidget);
+    expect(glyphKind(), VideoGlyphKind.clearToClean);
+    await tester.tap(find.byKey(const ValueKey('video-series-clear')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-series-top')), findsNothing);
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('video-series-clear')),
-        matching: find.byType(VideoGlyphIcon),
-      ),
-      findsOneWidget,
+      find.byKey(const ValueKey('video-series-exit-fullscreen')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('video-series-clean-toggle')),
+      findsNothing,
+    );
+    expect(
+      tester.getRect(find.byKey(const ValueKey('video-series-pages'))).height,
+      closeTo(844, 0.01),
     );
   });
 

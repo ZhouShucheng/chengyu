@@ -692,9 +692,7 @@ class _AppShellState extends State<AppShell>
       embedded: true,
       active: active,
       bottomInset:
-          t.metrics.tabBarHeight +
-          t.metrics.border +
-          MediaQuery.paddingOf(context).bottom,
+          t.metrics.tabBarHeight + MediaQuery.paddingOf(context).bottom,
       onHome: () => unawaited(_openVideoHome()),
       onSearch: _openVideoSearch,
       onOpenSource: _openVideoSource,
