@@ -90,6 +90,15 @@ import '../support/soda_fixtures.dart';
 /// 音乐播放器 golden 允许 0.1% 像素差异：黑胶唱片、唱臂与渐变光晕由
 /// CustomPainter 绘制，arm64 本机与 x64 CI 的抗锯齿边缘会有极少量取整差异。
 Future<void> _expectMusicGolden(Finder finder, String golden) async {
+  await _expectTolerantGolden(finder, golden);
+}
+
+/// 视频长按预览 golden 含预览帧缩放，同样允许跨架构 0.1% 取整差异。
+Future<void> _expectVideoScrubGolden(Finder finder, String golden) async {
+  await _expectTolerantGolden(finder, golden);
+}
+
+Future<void> _expectTolerantGolden(Finder finder, String golden) async {
   final previous = goldenFileComparator;
   goldenFileComparator = _TolerantGoldenComparator(
     Uri.parse('test/golden/pages_golden_test.dart'),
@@ -2525,9 +2534,9 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
     await tester.pump();
-    await expectLater(
+    await _expectVideoScrubGolden(
       find.byType(VideoSeriesPlayer),
-      matchesGoldenFile('goldens/video_series_scrub.png'),
+      'goldens/video_series_scrub.png',
     );
     await gesture.up();
     await tester.pumpAndSettle();
