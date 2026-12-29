@@ -306,6 +306,7 @@ class AppPlayerTokens {
     this.iconShadows = _playerTextShadows,
     this.chromeIconSize = 26,
     this.chromeTouchSize = 48,
+    this.compactBarHeight = 44,
     this.actionIconSize = 32,
     this.actionTouchSize = 60,
     this.centerPlaySize = 56,
@@ -367,6 +368,10 @@ class AppPlayerTokens {
 
   final double chromeIconSize;
   final double chromeTouchSize;
+
+  /// 竖屏进度条下方紧凑操作行的触控高度（选集小胶囊 + 清屏 / 退出全屏）。
+  final double compactBarHeight;
+
   final double actionIconSize;
   final double actionTouchSize;
   final double centerPlaySize;

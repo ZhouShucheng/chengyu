@@ -18,7 +18,9 @@ enum _SeriesClearLevel { full, lean, clean }
 /// 默认竖屏整剧播放器：除推荐流外的所有视频入口都走这里。
 ///
 /// - 一进入锁竖屏 + 沉浸式，不按片源比例自动旋转。
-/// - 竖屏三级清屏循环；等级 1、2 单击暂停 / 继续，等级 3 单击只弹「退出全屏」。
+/// - 竖屏三级清屏：完整 / 精简级视频只铺到进度条下沿，进度条以下为紧凑操作行，
+///   返回箭头行及以上拦截视频手势；全屏级画面铺满整屏、控件立即隐藏，点画面切换显隐。
+/// - 完整 / 精简级单击画面暂停 / 继续；全屏级点画面切换控件，中央按钮控制播放。
 /// - 竖屏上下滑切上一集 / 下一集；系统返回直接退出整剧页。
 /// - 横屏片点「全屏观看」才进横屏；横屏里上下滑切集、控件自动隐藏，
 ///   返回只退出横屏并保留原集与原清屏等级。
@@ -47,6 +49,7 @@ class VideoSeriesPlayer extends StatefulWidget {
 class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     with WidgetsBindingObserver {
   static const Duration _landscapeAutoHide = Duration(seconds: 3);
+  static const Duration _cleanAutoHide = Duration(seconds: 3);
   static const Duration _hudHold = Duration(milliseconds: 900);
   static const Duration _episodeHudHold = Duration(seconds: 1);
 
@@ -59,13 +62,15 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   int _episodePage = 0;
   bool _syncing = false;
   _SeriesClearLevel _level = _SeriesClearLevel.full;
-  bool _exitPrompt = false;
+  bool _cleanControls = false;
   bool _landscape = false;
   bool _landscapeControls = true;
   bool _scrubbing = false;
   bool _interacting = false;
+  bool _panelOpen = false;
   bool _wasPlaying = false;
   Timer? _landscapeHideTimer;
+  Timer? _cleanHideTimer;
   String? _hud;
   Timer? _hudTimer;
   Duration _dragBase = Duration.zero;
@@ -120,7 +125,8 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   void dispose() {
     session.removeListener(_onSessionChanged);
     WidgetsBinding.instance.removeObserver(this);
-    _landscapeHideTimer?.cancel();
+    _cancelLandscapeHide();
+    _cleanHideTimer?.cancel();
     _hudTimer?.cancel();
     _sleepTicker?.cancel();
     _pageController.dispose();
@@ -154,6 +160,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       _episodePage = episode;
     }
     _syncLandscapePlaybackState();
+    _syncCleanPlaybackState();
     setState(() {});
   }
 
@@ -164,16 +171,19 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     _wasPlaying = playing;
     if (!_landscape) return;
     if (status == VideoFeedStatus.loading || status == VideoFeedStatus.idle) {
-      _landscapeHideTimer?.cancel();
+      _cancelLandscapeHide();
       return;
     }
     if (status == VideoFeedStatus.error) {
-      _landscapeHideTimer?.cancel();
+      _cancelLandscapeHide();
       _landscapeControls = true;
       return;
     }
     if (playing) {
-      if (_landscapeControls) _restartLandscapeHide();
+      // 播放进度通知很频繁，只有尚未计时时才启动，避免每次通知都把隐藏计时重置。
+      if (_landscapeControls && _landscapeHideTimer == null) {
+        _restartLandscapeHide();
+      }
       return;
     }
     if (stopped) {
@@ -183,10 +193,46 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
           series != null &&
           session.episodeIndex < series.episodeCount - 1;
       if (!autoNext) {
-        _landscapeHideTimer?.cancel();
+        _cancelLandscapeHide();
         _landscapeControls = true;
       }
     }
+  }
+
+  bool get _cleanAutoHideAllowed {
+    return !_landscape &&
+        _level == _SeriesClearLevel.clean &&
+        _cleanControls &&
+        !_panelOpen &&
+        !_scrubbing &&
+        !_interacting &&
+        !session.buffering &&
+        session.status == VideoFeedStatus.ready &&
+        session.playing;
+  }
+
+  void _cancelCleanHide() {
+    _cleanHideTimer?.cancel();
+    _cleanHideTimer = null;
+  }
+
+  void _restartCleanHide() {
+    _cancelCleanHide();
+    if (!_cleanAutoHideAllowed) return;
+    _cleanHideTimer = Timer(_cleanAutoHide, () {
+      _cleanHideTimer = null;
+      if (!mounted || !_cleanAutoHideAllowed) return;
+      setState(() => _cleanControls = false);
+    });
+  }
+
+  void _syncCleanPlaybackState() {
+    if (!_cleanAutoHideAllowed) {
+      _cancelCleanHide();
+      return;
+    }
+    // 播放进度每次通知都会走到这里；已有计时器时不重置，否则控件永远不会隐藏。
+    if (_cleanHideTimer == null) _restartCleanHide();
   }
 
   void _onPageChanged(int page) {
@@ -196,8 +242,14 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     unawaited(session.setEpisode(page));
   }
 
-  void _restartLandscapeHide() {
+  void _cancelLandscapeHide() {
     _landscapeHideTimer?.cancel();
+    _landscapeHideTimer = null;
+  }
+
+  void _restartLandscapeHide() {
+    _cancelLandscapeHide();
+    _landscapeHideTimer = null;
     if (!_landscape ||
         !_landscapeControls ||
         !session.playing ||
@@ -205,11 +257,15 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       return;
     }
     _landscapeHideTimer = Timer(_landscapeAutoHide, () {
-      if (!mounted || !_landscape || !session.playing) return;
-      setState(() {
-        _landscapeControls = false;
-        _exitPrompt = false;
-      });
+      _landscapeHideTimer = null;
+      if (!mounted ||
+          !_landscape ||
+          !_landscapeControls ||
+          !session.playing ||
+          session.buffering) {
+        return;
+      }
+      setState(() => _landscapeControls = false);
     });
   }
 
@@ -224,7 +280,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   void _toggleLandscapeControls() {
     if (!_landscape) return;
     if (_landscapeControls) {
-      _landscapeHideTimer?.cancel();
+      _cancelLandscapeHide();
       setState(() => _landscapeControls = false);
     } else {
       setState(() => _landscapeControls = true);
@@ -234,12 +290,16 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   void _setScrubbing(bool value) {
     if (_scrubbing == value) return;
+    if (value) _cancelCleanHide();
     setState(() => _scrubbing = value);
+    if (!value && _level == _SeriesClearLevel.clean) _restartCleanHide();
   }
 
   void _setInteracting(bool value) {
     if (_interacting == value) return;
+    if (value) _cancelCleanHide();
     setState(() => _interacting = value);
+    if (!value && _level == _SeriesClearLevel.clean) _restartCleanHide();
   }
 
   void _handleSurfaceTap() {
@@ -248,28 +308,49 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       return;
     }
     if (_level == _SeriesClearLevel.clean) {
-      if (!_exitPrompt) setState(() => _exitPrompt = true);
+      _toggleCleanControls();
       return;
     }
     unawaited(session.togglePlay());
   }
 
+  void _toggleCleanControls() {
+    if (_landscape || _level != _SeriesClearLevel.clean) return;
+    if (_cleanControls) {
+      _cancelCleanHide();
+      setState(() => _cleanControls = false);
+    } else {
+      setState(() => _cleanControls = true);
+      _restartCleanHide();
+    }
+  }
+
   void _cycleClearLevel() {
     if (_landscape) return;
+    if (_level == _SeriesClearLevel.full) {
+      setState(() => _level = _SeriesClearLevel.lean);
+    } else if (_level == _SeriesClearLevel.lean) {
+      _enterCleanLevel();
+    }
+  }
+
+  void _enterCleanLevel() {
+    _cancelCleanHide();
     setState(() {
-      _exitPrompt = false;
-      _level = switch (_level) {
-        _SeriesClearLevel.full => _SeriesClearLevel.lean,
-        _SeriesClearLevel.lean => _SeriesClearLevel.clean,
-        _SeriesClearLevel.clean => _SeriesClearLevel.full,
-      };
+      _level = _SeriesClearLevel.clean;
+      _cleanControls = false;
+      _scrubbing = false;
+      _interacting = false;
     });
   }
 
-  void _exitCleanMode() {
+  void _exitCleanLevel() {
+    _cancelCleanHide();
     setState(() {
-      _exitPrompt = false;
-      _level = _SeriesClearLevel.full;
+      _level = _SeriesClearLevel.lean;
+      _cleanControls = false;
+      _scrubbing = false;
+      _interacting = false;
     });
   }
 
@@ -294,7 +375,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     _dragBase = session.position;
     _dragDx = 0;
     _dragWidth = math.max(1.0, context.size?.width ?? 1.0);
-    _landscapeHideTimer?.cancel();
+    _cancelLandscapeHide();
   }
 
   void _dragUpdate(DragUpdateDetails details) {
@@ -328,7 +409,8 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     _boostRestore = widget.prefs.speed;
     unawaited(session.setSpeed(2));
     _showHud('2x 倍速中');
-    if (_landscape) _landscapeHideTimer?.cancel();
+    if (_landscape) _cancelLandscapeHide();
+    if (_level == _SeriesClearLevel.clean) _cancelCleanHide();
   }
 
   void _boostEnd(LongPressEndDetails details) {
@@ -337,11 +419,17 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     if (restore == null) return;
     unawaited(session.setSpeed(restore));
     _showHud('${videoSpeedLabel(restore)} 倍速');
-    if (_landscape) _restartLandscapeHide();
+    if (_landscape) {
+      _restartLandscapeHide();
+    } else if (_level == _SeriesClearLevel.clean) {
+      _restartCleanHide();
+    }
   }
 
   Future<void> _openMore() async {
-    _landscapeHideTimer?.cancel();
+    _cancelLandscapeHide();
+    _cancelCleanHide();
+    _panelOpen = true;
     if (_landscape && !_landscapeControls) {
       setState(() => _landscapeControls = true);
     }
@@ -356,20 +444,33 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       onSleepTimerChanged: _applySleepTimer,
       onShowInfo: () => unawaited(_showInfo()),
     );
+    _panelOpen = false;
     if (!mounted) return;
-    if (_landscape) _landscapeTouch();
+    if (_landscape) {
+      _landscapeTouch();
+    } else if (_level == _SeriesClearLevel.clean) {
+      _restartCleanHide();
+    }
   }
 
   Future<void> _openEpisodes() async {
     final series = session.currentSeries;
     if (series == null || series.episodeCount <= 1) return;
+    _cancelCleanHide();
+    _panelOpen = true;
     await showVideoEpisodeSheet(
       context: context,
       series: series,
       current: session.episodeIndex,
       onSelected: (index) => unawaited(session.setEpisode(index)),
     );
-    if (mounted && _landscape) _landscapeTouch();
+    _panelOpen = false;
+    if (!mounted) return;
+    if (_landscape) {
+      _landscapeTouch();
+    } else if (_level == _SeriesClearLevel.clean) {
+      _restartCleanHide();
+    }
   }
 
   Future<void> _showInfo() async {
@@ -482,7 +583,8 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   Future<void> _enterLandscape() async {
     if (_landscape) return;
-    _landscapeHideTimer?.cancel();
+    _cancelLandscapeHide();
+    _cancelCleanHide();
     await _system.lockLandscape();
     await _system.setImmersive(true);
     if (!mounted) return;
@@ -491,7 +593,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       _landscapeControls = true;
       _scrubbing = false;
       _interacting = false;
-      _exitPrompt = false;
+      _cleanControls = false;
       _wasPlaying = session.playing;
     });
     _restartLandscapeHide();
@@ -499,7 +601,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   Future<void> _exitLandscape() async {
     if (!_landscape) return;
-    _landscapeHideTimer?.cancel();
+    _cancelLandscapeHide();
     await _system.lockPortrait();
     await _system.setImmersive(true);
     if (!mounted) return;
@@ -511,20 +613,36 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     });
   }
 
-  double? _pillTop(BuildContext context, BoxConstraints constraints) {
+  double _portraitBottomInset(BuildContext context, ThemeTokens t) {
+    final padding = MediaQuery.paddingOf(context).bottom;
+    return padding + t.player.compactBarHeight + t.metrics.xs;
+  }
+
+  double? _pillTop(
+    BuildContext context,
+    BoxConstraints constraints,
+    ThemeTokens t,
+    double bottomInset,
+  ) {
     if (_level == _SeriesClearLevel.clean ||
         !isLandscapeVideoAspect(session.aspectRatio)) {
       return null;
     }
-    final t = context.tokens;
+    final p = t.player;
     final aspect = session.aspectRatio!;
+    final stageHeight = math.max(0.0, constraints.maxHeight - bottomInset);
     final videoHeight = constraints.maxWidth / aspect;
-    final top = (constraints.maxHeight - videoHeight) / 2 + videoHeight;
-    final belowVideo = top + t.metrics.sm;
-    final bottomReserve =
-        MediaQuery.paddingOf(context).bottom + t.metrics.tabBarHeight * 2.4;
-    final maxTop = constraints.maxHeight - bottomReserve;
-    final minTop = t.metrics.homeHeaderHeight * 2;
+    final videoBottom = (stageHeight - videoHeight) / 2 + videoHeight;
+    final belowVideo = videoBottom + t.metrics.sm;
+    final topBarBottom =
+        MediaQuery.paddingOf(context).top +
+        p.chromeTouchSize +
+        t.metrics.xs * 2;
+    final maxTop = math.max(
+      0.0,
+      stageHeight - p.seekTouchHeight - t.metrics.xs * 2 - p.compactBarHeight,
+    );
+    final minTop = math.min(topBarBottom, maxTop);
     return belowVideo.clamp(minTop, math.max(minTop, maxTop));
   }
 
@@ -542,53 +660,65 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
         color: p.background,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final pillTop = !_landscape && series != null
-                ? _pillTop(context, constraints)
+            final portrait = !_landscape && series != null;
+            final stageBottomInset =
+                portrait && _level != _SeriesClearLevel.clean
+                ? _portraitBottomInset(context, t)
+                : 0.0;
+            final pillTop = portrait
+                ? _pillTop(context, constraints, t, stageBottomInset)
                 : null;
             final pageCount = series == null ? 1 : series.episodeCount;
             return Stack(
               fit: StackFit.expand,
               children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _handleSurfaceTap,
-                  onDoubleTapDown: (details) {
-                    _doubleTapLeft =
-                        details.localPosition.dx <
-                        MediaQuery.sizeOf(context).width / 2;
-                  },
-                  onDoubleTap: () =>
-                      unawaited(_seekBy(_doubleTapLeft ? -10 : 10)),
-                  onLongPressStart: _boostStart,
-                  onLongPressEnd: _boostEnd,
-                  onHorizontalDragStart: _dragStart,
-                  onHorizontalDragUpdate: _dragUpdate,
-                  onHorizontalDragEnd: _dragEnd,
-                  child: PageView.builder(
-                    key: const ValueKey('video-series-pages'),
-                    scrollDirection: Axis.vertical,
-                    physics: pageCount > 1
-                        ? const PageScrollPhysics()
-                        : const NeverScrollableScrollPhysics(),
-                    controller: _pageController,
-                    itemCount: pageCount,
-                    onPageChanged: _onPageChanged,
-                    itemBuilder: (context, index) {
-                      if (series == null) {
-                        return const SizedBox.shrink();
-                      }
-                      final current = index == session.episodeIndex;
-                      return ColoredBox(
-                        key: ValueKey('video-series-page-$index'),
-                        color: p.background,
-                        child: current
-                            ? VideoPlaybackStage(
-                                session: session,
-                                prefs: widget.prefs,
-                              )
-                            : VideoPagePlaceholder(series: series),
-                      );
+                Positioned(
+                  key: const ValueKey('video-series-stage-region'),
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: stageBottomInset,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _handleSurfaceTap,
+                    onDoubleTapDown: (details) {
+                      _doubleTapLeft =
+                          details.localPosition.dx <
+                          MediaQuery.sizeOf(context).width / 2;
                     },
+                    onDoubleTap: () =>
+                        unawaited(_seekBy(_doubleTapLeft ? -10 : 10)),
+                    onLongPressStart: _boostStart,
+                    onLongPressEnd: _boostEnd,
+                    onHorizontalDragStart: _dragStart,
+                    onHorizontalDragUpdate: _dragUpdate,
+                    onHorizontalDragEnd: _dragEnd,
+                    child: PageView.builder(
+                      key: const ValueKey('video-series-pages'),
+                      scrollDirection: Axis.vertical,
+                      physics: pageCount > 1
+                          ? const PageScrollPhysics()
+                          : const NeverScrollableScrollPhysics(),
+                      controller: _pageController,
+                      itemCount: pageCount,
+                      onPageChanged: _onPageChanged,
+                      itemBuilder: (context, index) {
+                        if (series == null) {
+                          return const SizedBox.shrink();
+                        }
+                        final current = index == session.episodeIndex;
+                        return ColoredBox(
+                          key: ValueKey('video-series-page-$index'),
+                          color: p.background,
+                          child: current
+                              ? VideoPlaybackStage(
+                                  session: session,
+                                  prefs: widget.prefs,
+                                )
+                              : VideoPagePlaceholder(series: series),
+                        );
+                      },
+                    ),
                   ),
                 ),
                 if (pillTop != null)
@@ -624,7 +754,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                     },
                     onSeekingChanged: (seeking) {
                       if (seeking) {
-                        _landscapeHideTimer?.cancel();
+                        _cancelLandscapeHide();
                       } else {
                         _landscapeTouch();
                       }
@@ -632,22 +762,8 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                     scrubbing: _scrubbing,
                     onScrubbingChanged: _setScrubbing,
                   ),
-                if (!_landscape &&
-                    series != null &&
-                    _level != _SeriesClearLevel.clean &&
-                    !_scrubbing &&
-                    !_interacting &&
-                    _showCenterPlay)
-                  Center(
-                    child: VideoCenterPlayButton(
-                      key: const ValueKey('video-series-play'),
-                      replay: session.completed,
-                    ),
-                  ),
-                if (!_landscape &&
-                    _level == _SeriesClearLevel.clean &&
-                    _exitPrompt)
-                  _buildExitPrompt(context, t),
+                if (!_landscape)
+                  ?_buildCenterOverlay(context, t, stageBottomInset),
                 if (_hud != null) VideoHud(text: _hud!),
               ],
             );
@@ -661,67 +777,165 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     return !session.playing && session.status == VideoFeedStatus.ready;
   }
 
+  Widget? _buildCenterOverlay(
+    BuildContext context,
+    ThemeTokens t,
+    double stageBottomInset,
+  ) {
+    if (_landscape || session.currentSeries == null) return null;
+    final clean = _level == _SeriesClearLevel.clean;
+    if (clean) {
+      if (_scrubbing || session.status != VideoFeedStatus.ready) return null;
+      // 全屏级：控件显示时中央是播放 / 暂停键；控件隐藏后只有暂停 / 播完时保留中央键。
+      if (!_cleanControls && session.playing) return null;
+      return Positioned.fill(
+        child: Center(
+          child: VideoCenterPlayButton(
+            key: const ValueKey('video-series-clean-toggle'),
+            replay: session.completed,
+            playing: session.playing,
+            onTap: () => unawaited(session.togglePlay()),
+          ),
+        ),
+      );
+    }
+    if (!_showCenterPlay || _scrubbing || _interacting) return null;
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: stageBottomInset,
+      child: Center(
+        child: VideoCenterPlayButton(
+          key: const ValueKey('video-series-play'),
+          replay: session.completed,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEpisodePill(
+    BuildContext context,
+    ThemeTokens t,
+    VideoSeries series,
+  ) {
+    final p = t.player;
+    return GestureDetector(
+      key: const ValueKey('video-series-episodes'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => unawaited(_openEpisodes()),
+      child: Container(
+        height: t.metrics.buttonHeight,
+        padding: EdgeInsets.symmetric(horizontal: t.metrics.sm),
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.all(
+            Radius.circular(t.metrics.buttonHeight / 2),
+          ),
+          border: Border.all(color: p.surfaceAlt, width: t.metrics.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '选集 · 共 ${series.episodeCount} 集',
+              style: p.type.chromeLabel,
+              maxLines: 1,
+            ),
+            SizedBox(width: t.metrics.xs),
+            PixelIcon(
+              t.icons.expandMore,
+              size: p.chromeIconSize - t.metrics.xs,
+              color: p.foreground,
+              shadows: p.iconShadows,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _wrapCleanBottomGuard(bool clean, Widget child) {
+    // 全屏级画面在控件背后铺满，显示控件时需拦截底栏空白区的视频手势；
+    // 完整 / 精简级舞台只到进度条下沿，不需要整块拦截，避免挡住上方浮层。
+    if (!clean) return child;
+    return Listener(behavior: HitTestBehavior.opaque, child: child);
+  }
+
   List<Widget> _buildPortraitChrome(
     BuildContext context,
     ThemeTokens t,
     VideoSeries series,
   ) {
     final p = t.player;
-    final showTop = _level != _SeriesClearLevel.clean;
-    final showBottom = _level != _SeriesClearLevel.clean;
+    final clean = _level == _SeriesClearLevel.clean;
+    final showTop = !clean || _cleanControls;
+    final showBottom = !clean || _cleanControls;
     final title = series.episodeCount > 1
         ? '第 ${session.episodeIndex + 1} 集'
         : series.title;
     return [
-      if (showTop && showBottom)
+      if (!clean || _cleanControls)
         VideoPortraitScrims(
           topHeight: p.topScrimHeight,
           bottomHeight: p.bottomScrimHeight,
         ),
-      if (showTop && !_scrubbing)
+      if (showTop)
         Positioned(
           key: const ValueKey('video-series-top'),
-          left: t.metrics.sm,
-          right: t.metrics.sm,
+          left: 0,
+          right: 0,
           top: 0,
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: t.metrics.xs),
-              child: Row(
-                children: [
-                  VideoChromeButton(
-                    key: const ValueKey('video-series-back'),
-                    icon: t.icons.arrowBack,
-                    label: '返回',
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
-                  SizedBox(width: t.metrics.xs),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: p.type.heading,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            child: SafeArea(
+              bottom: false,
+              child: IgnorePointer(
+                ignoring: _scrubbing,
+                child: Opacity(
+                  opacity: _scrubbing ? 0 : 1,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: t.metrics.sm,
+                      vertical: t.metrics.xs,
+                    ),
+                    child: Row(
+                      children: [
+                        VideoChromeButton(
+                          key: const ValueKey('video-series-back'),
+                          icon: t.icons.arrowBack,
+                          label: '返回',
+                          onTap: () => Navigator.of(context).maybePop(),
+                        ),
+                        SizedBox(width: t.metrics.xs),
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: p.type.heading,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        VideoChromeButton(
+                          key: const ValueKey('video-series-speed'),
+                          icon: t.icons.speed,
+                          label: '倍速',
+                          labelText: widget.prefs.speed == 1
+                              ? '倍速'
+                              : videoSpeedLabel(widget.prefs.speed),
+                          showLabel: true,
+                          onTap: () => unawaited(_openMore()),
+                        ),
+                        VideoChromeButton(
+                          key: const ValueKey('video-series-more'),
+                          icon: t.icons.more,
+                          label: '更多',
+                          onTap: () => unawaited(_openMore()),
+                        ),
+                      ],
                     ),
                   ),
-                  VideoChromeButton(
-                    key: const ValueKey('video-series-speed'),
-                    icon: t.icons.speed,
-                    label: '倍速',
-                    labelText: widget.prefs.speed == 1
-                        ? '倍速'
-                        : videoSpeedLabel(widget.prefs.speed),
-                    showLabel: true,
-                    onTap: () => unawaited(_openMore()),
-                  ),
-                  VideoChromeButton(
-                    key: const ValueKey('video-series-more'),
-                    icon: t.icons.more,
-                    label: '更多',
-                    onTap: () => unawaited(_openMore()),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -755,161 +969,97 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
           key: const ValueKey('video-series-bottom'),
           left: t.metrics.md,
           right: t.metrics.md,
-          bottom: t.metrics.md,
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_level == _SeriesClearLevel.full)
+          bottom: 0,
+          child: _wrapCleanBottomGuard(
+            clean,
+            SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_level == _SeriesClearLevel.full)
+                    IgnorePointer(
+                      ignoring: _scrubbing,
+                      child: Opacity(
+                        opacity: _scrubbing ? 0 : 1,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              series.title,
+                              style: p.type.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (series.subtitle.isNotEmpty) ...[
+                              SizedBox(height: t.metrics.xs),
+                              VideoPlayerTag(
+                                series.subtitle,
+                                style: p.type.meta,
+                              ),
+                            ],
+                            SizedBox(height: t.metrics.sm),
+                          ],
+                        ),
+                      ),
+                    ),
+                  VideoSeekBar(
+                    key: const ValueKey('video-series-seek'),
+                    session: session,
+                    onInteracting: _setInteracting,
+                    onScrubbingChanged: _setScrubbing,
+                  ),
+                  SizedBox(height: t.metrics.xs),
                   IgnorePointer(
                     ignoring: _scrubbing,
                     child: Opacity(
                       opacity: _scrubbing ? 0 : 1,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            series.title,
-                            style: p.type.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (series.subtitle.isNotEmpty) ...[
-                            SizedBox(height: t.metrics.xs),
-                            VideoPlayerTag(series.subtitle, style: p.type.meta),
+                      child: SizedBox(
+                        height: p.compactBarHeight,
+                        child: Row(
+                          children: [
+                            if (series.episodeCount > 1)
+                              _buildEpisodePill(context, t, series),
+                            const Spacer(),
+                            if (clean)
+                              VideoCompactIconButton(
+                                key: const ValueKey(
+                                  'video-series-exit-fullscreen',
+                                ),
+                                icon: PixelIcon(
+                                  t.icons.fullscreenExit,
+                                  size: p.chromeIconSize,
+                                  color: p.foreground,
+                                  shadows: p.iconShadows,
+                                ),
+                                label: '退出全屏',
+                                onTap: _exitCleanLevel,
+                              )
+                            else
+                              VideoCompactIconButton(
+                                key: const ValueKey('video-series-clear'),
+                                icon: VideoGlyphIcon(
+                                  kind: _level == _SeriesClearLevel.full
+                                      ? VideoGlyphKind.clearToLean
+                                      : VideoGlyphKind.clearToClean,
+                                  size: p.chromeIconSize,
+                                  color: p.foreground,
+                                  shadows: p.iconShadows,
+                                ),
+                                label: '清屏',
+                                onTap: _cycleClearLevel,
+                              ),
                           ],
-                          SizedBox(height: t.metrics.sm),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                VideoSeekBar(
-                  key: const ValueKey('video-series-seek'),
-                  session: session,
-                  onInteracting: _setInteracting,
-                  onScrubbingChanged: _setScrubbing,
-                ),
-                SizedBox(height: t.metrics.sm),
-                IgnorePointer(
-                  ignoring: _scrubbing,
-                  child: Opacity(
-                    opacity: _scrubbing ? 0 : 1,
-                    child: Row(
-                      children: [
-                        if (series.episodeCount > 1)
-                          Expanded(
-                            child: GestureDetector(
-                              key: const ValueKey('video-series-episodes'),
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => unawaited(_openEpisodes()),
-                              child: Container(
-                                height: t.metrics.buttonHeight,
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: t.metrics.md,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: p.surface,
-                                  borderRadius: t.metrics.panelRadius,
-                                  border: Border.all(
-                                    color: p.surfaceAlt,
-                                    width: t.metrics.border,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '选集 · 共 ${series.episodeCount} 集',
-                                        style: p.type.chromeLabel,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    PixelIcon(
-                                      t.icons.expandMore,
-                                      size: p.chromeIconSize - t.metrics.xs,
-                                      color: p.foreground,
-                                      shadows: p.iconShadows,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          )
-                        else
-                          const Spacer(),
-                        if (series.episodeCount > 1)
-                          SizedBox(width: t.metrics.sm),
-                        VideoChromeButton.custom(
-                          key: const ValueKey('video-series-clear'),
-                          icon: VideoGlyphIcon(
-                            kind: _level == _SeriesClearLevel.full
-                                ? VideoGlyphKind.clearToLean
-                                : VideoGlyphKind.clearToClean,
-                            size: p.chromeIconSize,
-                            color: p.foreground,
-                            shadows: p.iconShadows,
-                          ),
-                          label: '清屏',
-                          onTap: _cycleClearLevel,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-    ];
-  }
-
-  Widget _buildExitPrompt(BuildContext context, ThemeTokens t) {
-    final p = t.player;
-    return Positioned.fill(
-      child: GestureDetector(
-        key: const ValueKey('video-series-exit-prompt'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => setState(() => _exitPrompt = false),
-        child: ColoredBox(
-          color: p.background.withValues(alpha: 0.55),
-          child: Center(
-            child: GestureDetector(
-              key: const ValueKey('video-series-exit-fullscreen'),
-              behavior: HitTestBehavior.opaque,
-              onTap: _exitCleanMode,
-              child: Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: t.metrics.lg,
-                  vertical: t.metrics.md,
-                ),
-                decoration: BoxDecoration(
-                  color: p.surface,
-                  borderRadius: t.metrics.panelRadius,
-                  border: Border.all(
-                    color: p.foreground,
-                    width: t.metrics.border,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    PixelIcon(
-                      t.icons.fullscreenExit,
-                      size: t.metrics.icon,
-                      color: p.foreground,
-                    ),
-                    SizedBox(width: t.metrics.sm),
-                    Text('退出全屏', style: p.type.chromeLabel),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
         ),
-      ),
-    );
+    ];
   }
 }

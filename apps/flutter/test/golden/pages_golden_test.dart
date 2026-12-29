@@ -2475,6 +2475,36 @@ void main() {
     );
   });
 
+  testWidgets('整剧全屏控件', (tester) async {
+    final session = await videoSeriesGoldenSession(
+      _GoldenPlaybackEngine(aspect: 9 / 16),
+      autoPlay: false,
+    );
+    await renderPage(
+      tester,
+      PixelMediaStage(
+        child: VideoSeriesPlayer(
+          session: session,
+          prefs: session.prefs,
+          system: const _GoldenPlayerSystem(),
+          share: _GoldenShare(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-series-clear')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('video-series-clear')));
+    await tester.pump();
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    await expectLater(
+      find.byType(VideoSeriesPlayer),
+      matchesGoldenFile('goldens/video_series_clean_controls.png'),
+    );
+  });
+
   testWidgets('整剧横屏全屏', (tester) async {
     final session = await videoSeriesGoldenSession(
       _GoldenPlaybackEngine(),
@@ -2530,6 +2560,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 300));
+    await gesture.moveTo(Offset(bar.left + bar.width * 0.75, bar.center.dy));
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );

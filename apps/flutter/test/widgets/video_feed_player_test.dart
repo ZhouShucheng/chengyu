@@ -481,7 +481,7 @@ void main() {
     expect(harness.session.playing, isTrue);
   });
 
-  testWidgets('长按进度条放大并显示预览小图与目标 / 总时间，松手恢复播放', (tester) async {
+  testWidgets('长按进度条不跳到手指位置，未滑动松手不提交并恢复播放', (tester) async {
     final harness = await _pump(
       tester,
       series: [fakeSeries('第一部', index: 0)],
@@ -489,11 +489,6 @@ void main() {
     );
     final controller = harness.session.controller! as FakeVideoController;
     final bar = tester.getRect(find.byKey(const ValueKey('video-seek-track')));
-
-    String previewTime() => tester
-        .widget<Text>(find.byKey(const ValueKey('video-seek-preview-time')))
-        .textSpan!
-        .toPlainText();
 
     final gesture = await tester.startGesture(
       Offset(bar.left + bar.width * 0.5, bar.center.dy),
@@ -507,27 +502,75 @@ void main() {
       find.byKey(const ValueKey('video-seek-preview-image')),
       findsOneWidget,
     );
-    expect(previewTime(), '1:00/2:00');
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('video-seek-preview-time')))
+          .textSpan!
+          .toPlainText(),
+      '0:00/2:00',
+    );
     expect(controller.seeks, isEmpty);
     expect(harness.session.playing, isFalse);
-    expect(controller.speed, 1);
-    expect(controller.frameRequests, isNotEmpty);
-
-    await gesture.moveTo(Offset(bar.left + bar.width * 0.25, bar.center.dy));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(previewTime(), isNot('1:00/2:00'));
-    expect(previewTime(), endsWith('/2:00'));
-    expect(controller.seeks, isEmpty);
+    expect(controller.frameRequests, contains(Duration.zero));
+    expect(
+      controller.frameRequests,
+      isNot(contains(const Duration(seconds: 60))),
+    );
 
     await gesture.up();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('video-seek-preview')), findsNothing);
-    expect(controller.seeks.length, 1);
-    expect(controller.seeks.single.inSeconds, inInclusiveRange(20, 35));
+    expect(controller.seeks, isEmpty);
     expect(harness.session.playing, isTrue);
   });
 
-  testWidgets('长按进度条松手时若原本暂停则停在目标时间点', (tester) async {
+  testWidgets('长按后左右滑动相对当前进度调整目标，松手才提交', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('第一部', index: 0)],
+      frameBytes: kTestVideoFrameBytes,
+    );
+    final controller = harness.session.controller! as FakeVideoController;
+    await harness.session.seek(const Duration(seconds: 60));
+    await tester.pump();
+    final bar = tester.getRect(find.byKey(const ValueKey('video-seek-track')));
+
+    String previewTime() => tester
+        .widget<Text>(find.byKey(const ValueKey('video-seek-preview-time')))
+        .textSpan!
+        .toPlainText();
+
+    final gesture = await tester.startGesture(
+      Offset(bar.left + bar.width * 0.5, bar.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(previewTime(), '1:00/2:00');
+    expect(controller.seeks.length, 1);
+
+    // 向右滑四分之一条宽：目标从当前 1:00 前进约 30 秒，不跳到手指绝对位置。
+    await gesture.moveTo(Offset(bar.left + bar.width * 0.75, bar.center.dy));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(previewTime(), isNot('1:00/2:00'));
+    expect(previewTime(), endsWith('/2:00'));
+    expect(controller.seeks.length, 1);
+
+    // 再向左滑到四分之一条宽：以长按起点为基准后退约 30 秒。
+    await gesture.moveTo(Offset(bar.left + bar.width * 0.25, bar.center.dy));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(previewTime(), endsWith('/2:00'));
+    expect(controller.seeks.length, 1);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-seek-preview')), findsNothing);
+    expect(controller.seeks.length, 2);
+    expect(controller.seeks.last.inSeconds, inInclusiveRange(26, 34));
+    expect(harness.session.playing, isTrue);
+  });
+
+  testWidgets('长按后滑动再松手，若原本暂停则停在目标时间点', (tester) async {
     final harness = await _pump(
       tester,
       series: [fakeSeries('第一部', index: 0)],
@@ -545,15 +588,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
-    final timeText = tester
-        .widget<Text>(find.byKey(const ValueKey('video-seek-preview-time')))
-        .textSpan!
-        .toPlainText();
-    expect(timeText, '1:00/2:00');
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('video-seek-preview-time')))
+          .textSpan!
+          .toPlainText(),
+      '0:00/2:00',
+    );
+    await gesture.moveTo(Offset(bar.left + bar.width * 0.75, bar.center.dy));
+    await tester.pump(const Duration(milliseconds: 100));
     await gesture.up();
     await tester.pumpAndSettle();
 
-    expect(controller.seeks.single.inSeconds, closeTo(60, 2));
+    expect(controller.seeks.length, 1);
+    expect(controller.seeks.single.inSeconds, inInclusiveRange(26, 34));
     expect(harness.session.playing, isFalse);
   });
 }

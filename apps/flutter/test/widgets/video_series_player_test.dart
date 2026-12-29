@@ -154,6 +154,20 @@ void main() {
     expect(find.text('选集 · 共 3 集'), findsOneWidget);
     expect(find.byKey(const ValueKey('video-series-clear')), findsOneWidget);
     expect(find.byKey(const ValueKey('video-series-fullscreen')), findsNothing);
+
+    final stage = tester.getRect(
+      find.byKey(const ValueKey('video-series-stage-region')),
+    );
+    final seek = tester.getRect(
+      find.byKey(const ValueKey('video-series-seek')),
+    );
+    final clear = tester.getRect(
+      find.byKey(const ValueKey('video-series-clear')),
+    );
+    expect(stage.top, 0);
+    expect(stage.bottom, closeTo(seek.bottom, 0.01));
+    expect(stage.bottom, lessThanOrEqualTo(clear.top));
+    expect(clear.height, defaultTheme.tokens.player.compactBarHeight);
   });
 
   testWidgets('单集不显示选集条，横屏片只显示全屏按钮不自动转横屏', (tester) async {
@@ -175,67 +189,198 @@ void main() {
     expect(find.byKey(const ValueKey('video-landscape-exit')), findsOneWidget);
   });
 
-  testWidgets('竖屏清屏三级循环，等级1/2点击暂停继续，等级3点击只弹退出全屏', (tester) async {
+  testWidgets('竖屏完整 / 精简级视频只铺到进度条下沿，顶栏区域拦截视频手势', (tester) async {
     final harness = await _pump(
       tester,
       series: fakeMultiEpisodeSeries('三集短剧'),
       autoPlay: false,
     );
-    expect(harness.session.playing, isFalse);
-    expect(find.byKey(const ValueKey('video-series-favorite')), findsOneWidget);
+    final controller = harness.session.controller! as FakeVideoController;
 
-    // 等级 1 点击画面：暂停 → 播放，控件不隐藏。
+    final stage = tester.getRect(
+      find.byKey(const ValueKey('video-series-stage-region')),
+    );
+    final seek = tester.getRect(
+      find.byKey(const ValueKey('video-series-seek')),
+    );
+    final clear = tester.getRect(
+      find.byKey(const ValueKey('video-series-clear')),
+    );
+    expect(stage.top, 0);
+    expect(stage.bottom, closeTo(seek.bottom, 0.01));
+    expect(stage.bottom, lessThanOrEqualTo(clear.top));
+    expect(clear.height, defaultTheme.tokens.player.compactBarHeight);
+
+    // 顶栏空白处点击不暂停 / 播放，左右拖不 seek，上下滑不切集。
+    await tester.tapAt(const Offset(195, 30));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(harness.session.playing, isFalse);
+    expect(find.byKey(const ValueKey('video-series-play')), findsOneWidget);
+
+    await tester.dragFrom(const Offset(195, 30), const Offset(80, 0));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(controller.seeks, isEmpty);
+    expect(harness.session.playing, isFalse);
+
+    await tester.dragFrom(const Offset(195, 30), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(harness.session.episodeIndex, 0);
+
+    // 画面区域仍能点按暂停 / 继续。
     await tester.tapAt(const Offset(100, 300));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
     expect(harness.session.playing, isTrue);
-    expect(find.byKey(const ValueKey('video-series-favorite')), findsOneWidget);
 
-    await tester.tapAt(const Offset(100, 300));
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump();
-    expect(harness.session.playing, isFalse);
-
-    // 等级 1 → 2：去掉右侧操作列与标题信息，保留顶栏 / 选集 / 清屏。
+    // 第一次清屏后画面裁切边界不变，顶栏仍拦截视频手势。
     await tester.tap(find.byKey(const ValueKey('video-series-clear')));
     await tester.pump();
     expect(find.byKey(const ValueKey('video-series-favorite')), findsNothing);
     expect(find.text('三集短剧'), findsNothing);
-    expect(find.byKey(const ValueKey('video-series-back')), findsOneWidget);
     expect(find.text('选集 · 共 3 集'), findsOneWidget);
     expect(find.byKey(const ValueKey('video-series-clear')), findsOneWidget);
+    final stageLean = tester.getRect(
+      find.byKey(const ValueKey('video-series-stage-region')),
+    );
+    final seekLean = tester.getRect(
+      find.byKey(const ValueKey('video-series-seek')),
+    );
+    expect(stageLean.top, 0);
+    expect(stageLean.bottom, closeTo(seekLean.bottom, 0.01));
+    expect(stageLean.bottom, closeTo(stage.bottom, 0.01));
+    expect(
+      tester.getRect(find.byKey(const ValueKey('video-series-clear'))).height,
+      defaultTheme.tokens.player.compactBarHeight,
+    );
 
-    // 等级 2 点击画面仍是暂停 / 继续。
-    await tester.tapAt(const Offset(100, 300));
+    await tester.tapAt(const Offset(195, 30));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
     expect(harness.session.playing, isTrue);
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(harness.session.playing, isFalse);
+  });
 
-    // 等级 2 → 3：只剩视频（视频页仍在，控件全部消失）。
+  testWidgets('竖屏全屏级立即隐藏控件，点画面切换显隐，中央键暂停且退出回精简级', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: fakeMultiEpisodeSeries('三集短剧'),
+      autoPlay: true,
+    );
+    final controller = harness.session.controller! as FakeVideoController;
+
+    ThemeIcon centerIcon() => tester
+        .widget<PixelIcon>(
+          find.descendant(
+            of: find.byKey(const ValueKey('video-series-clean-toggle')),
+            matching: find.byType(PixelIcon),
+          ),
+        )
+        .icon;
+
     await tester.tap(find.byKey(const ValueKey('video-series-clear')));
     await tester.pump();
-    expect(find.byKey(const ValueKey('video-series-back')), findsNothing);
-    expect(find.byKey(const ValueKey('video-series-clear')), findsNothing);
-    expect(find.byKey(const ValueKey('video-series-pages')), findsOneWidget);
-    expect(harness.session.playing, isTrue);
-
-    // 等级 3 点击：只弹退出全屏，不改变播放状态。
-    await tester.tapAt(const Offset(100, 300));
-    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.byKey(const ValueKey('video-series-clear')));
     await tester.pump();
+
+    // 播放中进入全屏级：立即隐藏所有控件，画面铺满整屏，没有暗层 / 提示。
+    expect(harness.session.playing, isTrue);
+    expect(find.byKey(const ValueKey('video-series-top')), findsNothing);
+    expect(find.byKey(const ValueKey('video-series-bottom')), findsNothing);
+    expect(find.byKey(const ValueKey('video-series-seek')), findsNothing);
     expect(
-      find.byKey(const ValueKey('video-series-exit-prompt')),
-      findsOneWidget,
+      find.byKey(const ValueKey('video-series-clean-toggle')),
+      findsNothing,
     );
-    expect(harness.session.playing, isTrue);
-
-    // 点模态空白处收起提示，仍停留在全清；再点按钮回等级 1。
-    await tester.tapAt(const Offset(40, 300));
-    await tester.pump();
     expect(
       find.byKey(const ValueKey('video-series-exit-prompt')),
       findsNothing,
     );
+    expect(
+      tester.getRect(find.byKey(const ValueKey('video-series-pages'))).height,
+      closeTo(844, 0.01),
+    );
+
+    // 点画面显示顶栏 / 进度条 / 紧凑底栏与中央暂停键。
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-series-top')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-seek')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('video-series-exit-fullscreen')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('video-series-episodes')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-clear')), findsNothing);
+    expect(centerIcon().data, Icons.pause_rounded);
+
+    // 控件显示时顶栏区域拦截视频手势：点顶栏空白不暂停也不隐藏控件。
+    await tester.tapAt(const Offset(195, 30));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(harness.session.playing, isTrue);
+    expect(find.byKey(const ValueKey('video-series-top')), findsOneWidget);
+
+    // 播放中控件 3 秒自动隐藏；中途收到播放进度类会话通知也不重置计时。
+    await tester.pump(const Duration(seconds: 1));
+    await controller.setSpeed(1);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-series-top')), findsNothing);
+    expect(find.byKey(const ValueKey('video-series-seek')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('video-series-clean-toggle')),
+      findsNothing,
+    );
+
+    // 再点出控件，用中央键暂停；暂停后控件不自动隐藏。
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('video-series-clean-toggle')));
+    await tester.pump();
+    await tester.pump();
+    expect(harness.session.playing, isFalse);
+    expect(centerIcon().data, Icons.play_arrow_rounded);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-series-top')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-seek')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('video-series-exit-fullscreen')),
+      findsOneWidget,
+    );
+
+    // 暂停时点画面可隐藏顶栏 / 底栏，但中央保留播放键。
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-series-top')), findsNothing);
+    expect(find.byKey(const ValueKey('video-series-seek')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('video-series-clean-toggle')),
+      findsOneWidget,
+    );
+    expect(centerIcon().data, Icons.play_arrow_rounded);
+
+    // 点中央播放键继续播放，控件保持隐藏。
+    await tester.tap(find.byKey(const ValueKey('video-series-clean-toggle')));
+    await tester.pump();
+    await tester.pump();
+    expect(harness.session.playing, isTrue);
+    expect(find.byKey(const ValueKey('video-series-top')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('video-series-clean-toggle')),
+      findsNothing,
+    );
+
+    // 点出控件后点右下角退出全屏：回到精简级而不是完整级。
     await tester.tapAt(const Offset(100, 300));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
@@ -243,12 +388,59 @@ void main() {
       find.byKey(const ValueKey('video-series-exit-fullscreen')),
     );
     await tester.pump();
+    expect(find.byKey(const ValueKey('video-series-top')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-clear')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-favorite')), findsNothing);
+    expect(find.text('三集短剧'), findsNothing);
     expect(
-      find.byKey(const ValueKey('video-series-exit-prompt')),
-      findsNothing,
+      find.descendant(
+        of: find.byKey(const ValueKey('video-series-clear')),
+        matching: find.byType(VideoGlyphIcon),
+      ),
+      findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('video-series-favorite')), findsOneWidget);
-    expect(harness.session.playing, isTrue);
+  });
+
+  testWidgets('竖屏全屏级从暂停状态进入时中央直接显示播放键', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: fakeMultiEpisodeSeries('三集短剧'),
+      autoPlay: false,
+    );
+    await tester.tap(find.byKey(const ValueKey('video-series-clear')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('video-series-clear')));
+    await tester.pump();
+
+    expect(harness.session.playing, isFalse);
+    expect(find.byKey(const ValueKey('video-series-top')), findsNothing);
+    expect(find.byKey(const ValueKey('video-series-seek')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('video-series-clean-toggle')),
+      findsOneWidget,
+    );
+    final icon = tester.widget<PixelIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-series-clean-toggle')),
+        matching: find.byType(PixelIcon),
+      ),
+    );
+    expect(icon.icon.data, Icons.play_arrow_rounded);
+
+    // 点其它画面显示整套控件，中央仍是播放键。
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-series-top')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-seek')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('video-series-exit-fullscreen')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('video-series-clean-toggle')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('竖屏上下滑切集保留清屏等级与播放状态，首尾不跨剧', (tester) async {
@@ -479,7 +671,49 @@ void main() {
     expect(find.byKey(const ValueKey('video-series-clear')), findsNothing);
   });
 
-  testWidgets('竖屏整剧进度条点击与长按预览可用', (tester) async {
+  testWidgets('横屏进度条长按不跳转，左右滑动相对调整并提交', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: fakeMultiEpisodeSeries('三集短剧'),
+      aspect: 16 / 9,
+      frameBytes: kTestVideoFrameBytes,
+    );
+    final controller = harness.session.controller! as FakeVideoController;
+    await tester.tap(find.byKey(const ValueKey('video-series-fullscreen')));
+    await tester.pump();
+    final bar = tester.getRect(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-landscape-seek')),
+        matching: find.byKey(const ValueKey('video-seek-track')),
+      ),
+    );
+    String previewTime() => tester
+        .widget<Text>(find.byKey(const ValueKey('video-seek-preview-time')))
+        .textSpan!
+        .toPlainText();
+
+    final gesture = await tester.startGesture(
+      Offset(bar.left + bar.width * 0.25, bar.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-seek-preview')), findsOneWidget);
+    expect(previewTime(), '0:00/2:00');
+    expect(controller.seeks, isEmpty);
+
+    await gesture.moveTo(Offset(bar.left + bar.width * 0.5, bar.center.dy));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(previewTime(), isNot('0:00/2:00'));
+    expect(controller.seeks, isEmpty);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(controller.seeks.length, 1);
+    expect(controller.seeks.single.inSeconds, inInclusiveRange(24, 36));
+    expect(harness.session.playing, isTrue);
+  });
+
+  testWidgets('竖屏整剧进度条点击、长按不跳转、左右滑动相对调整并提交', (tester) async {
     final harness = await _pump(
       tester,
       series: fakeMultiEpisodeSeries('三集短剧'),
@@ -493,12 +727,19 @@ void main() {
       ),
     );
 
+    String previewTime() => tester
+        .widget<Text>(find.byKey(const ValueKey('video-seek-preview-time')))
+        .textSpan!
+        .toPlainText();
+
     await tester.tapAt(Offset(bar.left + bar.width * 0.25, bar.center.dy));
     await tester.pumpAndSettle();
     expect(controller.seeks.single.inSeconds, closeTo(30, 2));
     expect(harness.session.playing, isTrue);
+    final currentLabel = '${formatVideoClock(harness.session.position)}/2:00';
 
-    final gesture = await tester.startGesture(
+    // 长按在 50% 位置：目标仍是当前位置，不跳到手指落点。
+    final noMove = await tester.startGesture(
       Offset(bar.left + bar.width * 0.5, bar.center.dy),
     );
     await tester.pump(const Duration(milliseconds: 600));
@@ -509,14 +750,32 @@ void main() {
       find.byKey(const ValueKey('video-seek-preview-image')),
       findsOneWidget,
     );
-    final timeText = tester
-        .widget<Text>(find.byKey(const ValueKey('video-seek-preview-time')))
-        .textSpan!
-        .toPlainText();
-    expect(timeText, '1:00/2:00');
-    await gesture.up();
+    expect(previewTime(), currentLabel);
+    expect(controller.seeks.length, 1);
+    expect(harness.session.playing, isFalse);
+    await noMove.up();
     await tester.pumpAndSettle();
+    expect(controller.seeks.length, 1);
+    expect(harness.session.playing, isTrue);
+
+    // 再次长按并向右滑动：相对当前 0:30 前进约 30 秒，松手才提交。
+    final slide = await tester.startGesture(
+      Offset(bar.left + bar.width * 0.5, bar.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(previewTime(), currentLabel);
+    await slide.moveTo(Offset(bar.left + bar.width * 0.75, bar.center.dy));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(previewTime(), isNot(currentLabel));
+    expect(previewTime(), endsWith('/2:00'));
+    expect(controller.seeks.length, 1);
+    await slide.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-seek-preview')), findsNothing);
     expect(controller.seeks.length, 2);
+    expect(controller.seeks.last.inSeconds, inInclusiveRange(56, 66));
     expect(harness.session.playing, isTrue);
   });
 }

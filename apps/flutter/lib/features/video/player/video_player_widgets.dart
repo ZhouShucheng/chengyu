@@ -89,13 +89,6 @@ class _VideoGlyphPainter extends CustomPainter {
     canvas.restore();
   }
 
-  Paint _like(Paint source, double width) => Paint()
-    ..color = source.color
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = width
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round;
-
   void _draw(Canvas canvas, Paint paint) {
     switch (kind) {
       case VideoGlyphKind.fullscreenPortrait:
@@ -115,37 +108,34 @@ class _VideoGlyphPainter extends CustomPainter {
           ..lineTo(16.6, 15.6);
         canvas.drawPath(right, paint);
       case VideoGlyphKind.clearToLean:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            const Rect.fromLTWH(3, 4.4, 18, 15.2),
-            const Radius.circular(2.4),
-          ),
-          _like(paint, 1.9),
-        );
-        final marks = _like(paint, 2);
-        canvas.drawLine(const Offset(7, 8.4), const Offset(17, 8.4), marks);
-        canvas.drawLine(const Offset(7, 15.6), const Offset(17, 15.6), marks);
+        _drawClearCorners(canvas, paint);
+        canvas.drawLine(const Offset(8.2, 8.2), const Offset(15.8, 8.2), paint);
         canvas.drawLine(
-          const Offset(17.4, 10.8),
-          const Offset(17.4, 13.2),
-          marks,
+          const Offset(8.2, 15.8),
+          const Offset(15.8, 15.8),
+          paint,
         );
       case VideoGlyphKind.clearToClean:
-        final corners = Path()
-          ..moveTo(4, 9.4)
-          ..lineTo(4, 5.6)
-          ..lineTo(7.8, 5.6)
-          ..moveTo(16.2, 5.6)
-          ..lineTo(20, 5.6)
-          ..lineTo(20, 9.4)
-          ..moveTo(4, 14.6)
-          ..lineTo(4, 18.4)
-          ..lineTo(7.8, 18.4)
-          ..moveTo(16.2, 18.4)
-          ..lineTo(20, 18.4)
-          ..lineTo(20, 14.6);
-        canvas.drawPath(corners, paint);
+        _drawClearCorners(canvas, paint);
     }
+  }
+
+  /// 清屏两级共用的空心四角；完整级在四角内额外加顶部 / 底部短横线。
+  void _drawClearCorners(Canvas canvas, Paint paint) {
+    final corners = Path()
+      ..moveTo(4, 9.4)
+      ..lineTo(4, 5.6)
+      ..lineTo(7.8, 5.6)
+      ..moveTo(16.2, 5.6)
+      ..lineTo(20, 5.6)
+      ..lineTo(20, 9.4)
+      ..moveTo(4, 14.6)
+      ..lineTo(4, 18.4)
+      ..lineTo(7.8, 18.4)
+      ..moveTo(16.2, 18.4)
+      ..lineTo(20, 18.4)
+      ..lineTo(20, 14.6);
+    canvas.drawPath(corners, paint);
   }
 
   @override
@@ -410,6 +400,38 @@ class VideoChromeButton extends StatelessWidget {
   }
 }
 
+/// 紧凑操作行里的纯图标按钮：44dp 触控区，无文字，用于清屏 / 退出全屏。
+class VideoCompactIconButton extends StatelessWidget {
+  const VideoCompactIconButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final Widget icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.tokens.player;
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: p.compactBarHeight,
+          height: p.compactBarHeight,
+          child: Center(child: icon),
+        ),
+      ),
+    );
+  }
+}
+
 /// 红果式纯白操作按钮：透明底、实心纯白大图标、下面一行白色粗字。
 class VideoActionRailButton extends StatelessWidget {
   const VideoActionRailButton({
@@ -606,28 +628,55 @@ class VideoFullscreenPill extends StatelessWidget {
   }
 }
 
-/// 中央播放 / 重播按钮：红果式纯白实心播放三角，无深色圆底 / 描边。
+/// 中央播放 / 暂停 / 重播按钮：红果式纯白实心图标，无深色圆底 / 描边。
+///
+/// 不传 [onTap] 时只是视觉提示，点击穿过它交给下面的播放器手势；全屏级控件
+/// 显示时传入 [onTap]，按钮自己消费点击并支持播放中的暂停图标。
 class VideoCenterPlayButton extends StatelessWidget {
-  const VideoCenterPlayButton({super.key, required this.replay});
+  const VideoCenterPlayButton({
+    super.key,
+    required this.replay,
+    this.playing = false,
+    this.onTap,
+  });
 
   final bool replay;
+  final bool playing;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final p = t.player;
-    // 只是视觉提示：不自己接手势，点击穿过它交给下面的播放器手势，
+    final interactive = onTap != null;
+    final icon = !interactive
+        ? (replay ? t.icons.replay : t.icons.playRounded)
+        : playing
+        ? t.icons.pauseRounded
+        : (replay ? t.icons.replay : t.icons.playRounded);
+    final label = interactive && playing ? '暂停' : (replay ? '重播' : '播放');
+    final glyph = PixelIcon(
+      icon,
+      size: p.centerPlaySize,
+      color: p.foreground,
+      shadows: p.iconShadows,
+    );
+    // 非交互时只是视觉提示：不自己接手势，点击穿过它交给下面的播放器手势，
     // 这样暂停时从画面正中上下滑切集不会被按钮挡住。
+    if (!interactive) {
+      return Semantics(
+        button: true,
+        label: label,
+        child: IgnorePointer(child: glyph),
+      );
+    }
     return Semantics(
       button: true,
-      label: replay ? '重播' : '播放',
-      child: IgnorePointer(
-        child: PixelIcon(
-          replay ? t.icons.replay : t.icons.playRounded,
-          size: p.centerPlaySize,
-          color: p.foreground,
-          shadows: p.iconShadows,
-        ),
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(padding: EdgeInsets.all(t.metrics.sm), child: glyph),
       ),
     );
   }
@@ -664,6 +713,7 @@ class VideoSeekBar extends StatefulWidget {
 class _VideoSeekBarState extends State<VideoSeekBar> {
   static const int _frameBucketMs = 500;
   static const int _frameCacheLimit = 24;
+  static const double _longPressDeadZone = 3;
 
   final Map<int, Uint8List> _frameCache = <int, Uint8List>{};
   MediaPlaybackController? _frameController;
@@ -677,6 +727,9 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
   Future<void>? _pauseFuture;
   double? _targetRatio;
   Duration? _targetDuration;
+  double? _longPressBaseRatio;
+  Duration? _longPressBaseDuration;
+  double _longPressAnchorDx = 0;
 
   void _syncController() {
     final controller = widget.session.controller;
@@ -801,6 +854,12 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
     }
   }
 
+  Duration _clampDuration(Duration value, Duration total) {
+    if (value < Duration.zero) return Duration.zero;
+    if (value > total) return total;
+    return value;
+  }
+
   void _startDirectDrag(Offset local, double width, double inset) {
     final total = widget.session.duration;
     if (total <= Duration.zero) return;
@@ -808,6 +867,8 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
     _beginScrub();
     setState(() {
       _expanded = false;
+      _longPressBaseRatio = null;
+      _longPressBaseDuration = null;
       _targetRatio = ratio;
       _targetDuration = _durationAt(total, ratio);
     });
@@ -816,33 +877,62 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
   void _startLongPress(Offset local, double width, double inset) {
     final total = widget.session.duration;
     if (total <= Duration.zero) return;
-    final ratio = _ratioAt(local.dx, width, inset);
-    final target = _durationAt(total, ratio);
+    // 长按只进入预览并暂停，不把目标跳到手指落点；目标先停在当前播放位置，
+    // 之后只有左右滑动的相对位移才改变目标。
+    final position = _clampDuration(widget.session.position, total);
+    final ratio = _ratioOf(position, total);
     _beginScrub();
     setState(() {
       _expanded = true;
+      _longPressBaseRatio = ratio;
+      _longPressBaseDuration = position;
+      _longPressAnchorDx = local.dx;
       _targetRatio = ratio;
-      _targetDuration = target;
-      _previewBytes = _frameCache[_bucket(target)];
+      _targetDuration = position;
+      _previewBytes = _frameCache[_bucket(position)];
     });
     widget.onScrubbingChanged?.call(true);
-    _requestFrame(target);
+    _requestFrame(position);
   }
 
-  void _updateTarget(Offset local, double width, double inset) {
-    if (_targetRatio == null) return;
+  /// 未长按的直接横向拖动：目标按手指绝对位置跟手。
+  void _updateDirectTarget(Offset local, double width, double inset) {
+    if (_expanded || _targetRatio == null) return;
     final total = widget.session.duration;
     if (total <= Duration.zero) return;
     final ratio = _ratioAt(local.dx, width, inset);
     final target = _durationAt(total, ratio);
     if (ratio == _targetRatio && target == _targetDuration) return;
-    final cached = _expanded ? _frameCache[_bucket(target)] : null;
+    setState(() {
+      _targetRatio = ratio;
+      _targetDuration = target;
+    });
+  }
+
+  /// 长按预览中的横向滑动：以按住瞬间为起点，左右位移按进度条宽度折算时长。
+  void _updateLongPressTarget(Offset local, double width, double inset) {
+    if (!_expanded) return;
+    final total = widget.session.duration;
+    final baseRatio = _longPressBaseRatio;
+    final baseDuration = _longPressBaseDuration;
+    if (total <= Duration.zero || baseRatio == null || baseDuration == null) {
+      return;
+    }
+    final span = width - inset * 2;
+    if (span <= 0) return;
+    final dx = local.dx - _longPressAnchorDx;
+    final ratio = dx.abs() <= _longPressDeadZone
+        ? baseRatio
+        : (baseRatio + dx / span).clamp(0.0, 1.0);
+    final target = _durationAt(total, ratio);
+    if (ratio == _targetRatio && target == _targetDuration) return;
+    final cached = _frameCache[_bucket(target)];
     setState(() {
       _targetRatio = ratio;
       _targetDuration = target;
       if (cached != null) _previewBytes = cached;
     });
-    if (_expanded) _requestFrame(target);
+    _requestFrame(target);
   }
 
   Future<void> _finishScrub() async {
@@ -850,9 +940,15 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
     if (_targetRatio == null || target == null) return;
     final wasPlaying = _wasPlaying;
     final wasScrubbing = _expanded;
+    final baseDuration = _longPressBaseDuration;
+    // 长按后完全没滑出目标（或滑回原点）：不提交 seek，只退出预览并恢复原播放态。
+    final skipSeek =
+        wasScrubbing && baseDuration != null && target == baseDuration;
     _wasPlaying = false;
     await _waitPause();
-    await widget.session.seek(target);
+    if (!skipSeek) {
+      await widget.session.seek(target);
+    }
     if (wasPlaying && mounted && !widget.session.playing) {
       await widget.session.togglePlay();
     }
@@ -861,6 +957,9 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
       _expanded = false;
       _targetRatio = null;
       _targetDuration = null;
+      _longPressBaseRatio = null;
+      _longPressBaseDuration = null;
+      _longPressAnchorDx = 0;
     });
     if (wasScrubbing) widget.onScrubbingChanged?.call(false);
     widget.onInteracting?.call(false);
@@ -880,6 +979,9 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
       _expanded = false;
       _targetRatio = null;
       _targetDuration = null;
+      _longPressBaseRatio = null;
+      _longPressBaseDuration = null;
+      _longPressAnchorDx = 0;
     });
     if (wasScrubbing) widget.onScrubbingChanged?.call(false);
     widget.onInteracting?.call(false);
@@ -963,7 +1065,7 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
             _startDirectDrag(details.localPosition, width, inset);
           },
           onHorizontalDragUpdate: (details) {
-            _updateTarget(details.localPosition, width, inset);
+            _updateDirectTarget(details.localPosition, width, inset);
           },
           onHorizontalDragEnd: (_) => unawaited(_finishScrub()),
           onHorizontalDragCancel: () => unawaited(_cancelScrub()),
@@ -971,7 +1073,7 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
             _startLongPress(details.localPosition, width, inset);
           },
           onLongPressMoveUpdate: (details) {
-            _updateTarget(details.localPosition, width, inset);
+            _updateLongPressTarget(details.localPosition, width, inset);
           },
           onLongPressEnd: (_) => unawaited(_finishScrub()),
           onLongPressCancel: () => unawaited(_cancelScrub()),
