@@ -75,7 +75,7 @@ class VideoFrameChannel(private val activity: Activity) : MethodChannel.MethodCa
                 width,
                 height,
             ) ?: return null
-            const val quality = 82
+            val quality = 82
             val output = ByteArrayOutputStream()
             frame.compress(Bitmap.CompressFormat.JPEG, quality, output)
             frame.recycle()
