@@ -194,7 +194,7 @@ channels/VideoLibraryChannel.kt # chengyu/video_library：MediaStore 视频扫�
 channels/PlayerSystemChannel.kt # chengyu/player_system：窗口亮度 / 系统媒体音量 / 画中画
 channels/Media3PlayerChannel.kt # chengyu/media3_player：ExoPlayer 外部纹理 / 轨道 / 字幕 / 滤镜 / 均衡器 / 解码器
 media3/Media3VideoPlayer.kt     # Media3 播放器封装（SurfaceProducer、DefaultTrackSelector、effect、Equalizer、PiP 状态）
-media3/Media3Tuning.kt          # 纯 Kotlin 滤镜夹紧 / 均衡器频段映射与解码器偏好解析（JVM 单测）
+media3/Media3Tuning.kt          # 纯 Kotlin 滤镜夹紧 / 显示与滤镜输出尺寸换算 / 均衡器频段映射与解码器偏好解析（JVM 单测）
 storage/PathPolicy.kt           # 纯 JDK 路径策略：目录规范化、SAF tree ID、允许路径、MIME
 DownloadService.kt / VaultStore.kt
 ```

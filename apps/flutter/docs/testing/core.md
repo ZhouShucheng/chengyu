@@ -106,7 +106,7 @@
 ## 原生通道、测试基础设施与自检
 
 - Android 原生纯逻辑：`android/app/src/test/kotlin/.../storage/PathPolicyTest.kt` 覆盖相对目录规范化与 `..` 拒绝、`.tbx-` 公共任务目录判定、允许路径策略、SAF authority + tree documentId 解析（不依赖 Android `Uri`）、MIME 映射；
-  `android/app/src/test/kotlin/.../media3/Media3TuningTest.kt` 覆盖解码器偏好解析、滤镜范围夹紧与均衡器频段映射 / 增益换算；`MainActivity` 只做生命周期、画中画回调与通道转发，通道与策略拆在 `channels/`、`media3/`、`storage/`
+  `android/app/src/test/kotlin/.../media3/Media3TuningTest.kt` 覆盖解码器偏好解析、滤镜范围夹紧、视频显示 / 滤镜输出尺寸与旋转换算以及均衡器频段映射 / 增益换算；`MainActivity` 只做生命周期、画中画回调与通道转发，通道与策略拆在 `channels/`、`media3/`、`storage/`
 
 - 单测只用固定 HTML / JSON 样本
 

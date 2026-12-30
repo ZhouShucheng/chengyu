@@ -2,6 +2,7 @@ package com.chengyu.app.media3
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -14,24 +15,28 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
+import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 import io.flutter.view.TextureRegistry
 import io.flutter.view.TextureRegistry.SurfaceProducer
 import java.io.File
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
  * 单个 Android Media3 视频播放器：外部纹理输出、音轨 / 字幕轨切换、外挂字幕、
@@ -67,6 +72,17 @@ internal class Media3VideoPlayer(
     private var decoderName: String = ""
     private var playbackError: PlaybackException? = null
 
+    // 画面滤镜 effect pipeline 只在非原画时启用；直接传 Surface 时必须向 renderer
+    // 发送 MSG_SET_VIDEO_OUTPUT_RESOLUTION，否则 Media3 不会把视频帧输出到纹理。
+    private var effectsEnabled = false
+    private var videoRenderer: MediaCodecVideoRenderer? = null
+    private var lastVideoWidth = 0
+    private var lastVideoHeight = 0
+    private var lastVideoRotation = 0
+    private var lastOutputWidth = 0
+    private var lastOutputHeight = 0
+    private var lastOutputResolution = Size.UNKNOWN
+
     private val externalSubtitles = mutableListOf<ExternalSubtitle>()
     private var nextExternalId = 1
     private var pendingSubtitleConfigId: String? = null
@@ -101,7 +117,11 @@ internal class Media3VideoPlayer(
                 override fun onSurfaceAvailable() {
                     if (!released) {
                         try {
+                            lastOutputResolution = Size.UNKNOWN
                             player.setVideoSurface(surfaceProducer.surface)
+                            if (effectsEnabled && lastOutputWidth > 0 && lastOutputHeight > 0) {
+                                signalVideoOutputResolution(lastOutputWidth, lastOutputHeight)
+                            }
                         } catch (_: Throwable) {
                             // 纹理暂不可用时由下一次 surface 回调重试
                         }
@@ -111,6 +131,7 @@ internal class Media3VideoPlayer(
                 override fun onSurfaceCleanup() {
                     if (!released) {
                         try {
+                            lastOutputResolution = Size.UNKNOWN
                             player.setVideoSurface(null)
                         } catch (_: Throwable) {
                             // 释放阶段忽略
@@ -153,10 +174,48 @@ internal class Media3VideoPlayer(
         return factory
     }
 
+    private fun buildRenderersFactory(): DefaultRenderersFactory {
+        val selector = buildCodecSelector(decoderPreference)
+        val factory = object : DefaultRenderersFactory(context) {
+            override fun buildVideoRenderers(
+                context: Context,
+                extensionRendererMode: Int,
+                mediaCodecSelector: MediaCodecSelector,
+                enableDecoderFallback: Boolean,
+                eventHandler: Handler,
+                eventListener: VideoRendererEventListener,
+                allowedVideoJoiningTimeMs: Long,
+                out: ArrayList<Renderer>,
+            ) {
+                super.buildVideoRenderers(
+                    context,
+                    extensionRendererMode,
+                    mediaCodecSelector,
+                    enableDecoderFallback,
+                    eventHandler,
+                    eventListener,
+                    allowedVideoJoiningTimeMs,
+                    out,
+                )
+                for (index in out.indices.reversed()) {
+                    val renderer = out[index]
+                    if (renderer is MediaCodecVideoRenderer) {
+                        videoRenderer = renderer
+                        break
+                    }
+                }
+            }
+        }
+        factory.setEnableDecoderFallback(true)
+        factory.setMediaCodecSelector(selector)
+        return factory
+    }
+
     private fun createPlayer(): ExoPlayer {
-        val renderers = DefaultRenderersFactory(context)
-            .setEnableDecoderFallback(true)
-            .setMediaCodecSelector(buildCodecSelector(decoderPreference))
+        videoRenderer = null
+        lastOutputResolution = Size.UNKNOWN
+        effectsEnabled = !filter.isIdentity
+        val renderers = buildRenderersFactory()
         trackSelector.setParameters(
             trackSelector.buildUponParameters()
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -172,8 +231,11 @@ internal class Media3VideoPlayer(
                 true,
             )
             .build()
-        // 必须在 prepare 前调用一次以建立滤镜管线，之后可在线切换滤镜。
-        created.setVideoEffects(effectsFor(filter))
+        // 仅非原画滤镜启用 effect pipeline；若启用，必须在 prepare 前调用
+        // setVideoEffects 建立管线，之后可在线切换滤镜。
+        if (effectsEnabled) {
+            created.setVideoEffects(effectsFor(filter))
+        }
         created.addListener(this)
         created.addAnalyticsListener(this)
         return created
@@ -322,7 +384,15 @@ internal class Media3VideoPlayer(
     }
 
     fun setVideoFilter(values: FilterValues) {
+        val wasEnabled = effectsEnabled
+        val nextEnabled = !values.isIdentity
         filter = values
+        if (wasEnabled != nextEnabled) {
+            // 原画与滤镜态之间切换需要建立或关闭 effect pipeline；重建并保留进度与状态。
+            rebuildPlayer()
+            return
+        }
+        if (!nextEnabled) return
         try {
             player.setVideoEffects(effectsFor(filter))
         } catch (_: Throwable) {
@@ -366,6 +436,10 @@ internal class Media3VideoPlayer(
         playbackError = null
         audioSessionId = 0
         trackSelector = DefaultTrackSelector(context)
+        if (!filter.isIdentity && lastOutputWidth > 0 && lastOutputHeight > 0) {
+            // 新播放器会建立 effect pipeline；先把 Flutter 纹理换成与视频一致的尺寸。
+            ensureSurfaceSize(lastOutputWidth, lastOutputHeight)
+        }
         player = createPlayer()
         player.setVideoSurface(surfaceProducer.surface)
         player.setVolume(oldVolume)
@@ -374,29 +448,99 @@ internal class Media3VideoPlayer(
         player.seekTo(position)
         player.playWhenReady = wasPlaying
         player.prepare()
+        if (effectsEnabled && lastOutputWidth > 0 && lastOutputHeight > 0) {
+            signalVideoOutputResolution(lastOutputWidth, lastOutputHeight)
+        }
+    }
+
+    /**
+     * 返回给 Flutter 的显示宽高与需施加的顺时针旋转角度。
+     *
+     * `VideoSize` 已包含 Media3 的旋转宽高交换；这里与 video_player_android 保持一致，
+     * 不再二次交换宽高，直接输出时旋转交给 Dart 侧 `RotatedBox` 处理。
+     */
+    private fun displayVideoSize(size: VideoSize = player.videoSize): VideoDisplaySize {
+        val rotation = try {
+            player.videoFormat?.rotationDegrees ?: 0
+        } catch (_: Throwable) {
+            0
+        }
+        return Media3VideoSizing.fromVideoSize(
+            width = size.width,
+            height = size.height,
+            pixelWidthHeightRatio = size.pixelWidthHeightRatio,
+            rotationDegrees = rotation,
+            handlesCropAndRotation = surfaceProducer.handlesCropAndRotation(),
+            effectsEnabled = effectsEnabled,
+        )
+    }
+
+    private fun formatDisplaySize(format: Format): VideoDisplaySize =
+        Media3VideoSizing.fromFormat(
+            width = format.width,
+            height = format.height,
+            pixelWidthHeightRatio = format.pixelWidthHeightRatio,
+            rotationDegrees = format.rotationDegrees,
+            handlesCropAndRotation = surfaceProducer.handlesCropAndRotation(),
+            effectsEnabled = effectsEnabled,
+        )
+
+    /**
+     * Effect pipeline 通过 EGL 输出到 Flutter 的 ImageReader Surface；必须让 Surface
+     * 尺寸与视频一致，否则默认 1×1 纹理上只能得到黑屏或裁剪画面。
+     */
+    private fun ensureSurfaceSize(width: Int, height: Int): Boolean {
+        if (width <= 0 || height <= 0) return false
+        if (surfaceProducer.width == width && surfaceProducer.height == height) return false
+        return try {
+            surfaceProducer.setSize(width, height)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun updateEffectSurface(width: Int, height: Int) {
+        if (!effectsEnabled || width <= 0 || height <= 0) return
+        if (ensureSurfaceSize(width, height)) {
+            try {
+                // setSize 会生成新的 Surface；先清掉旧的分辨率标记，确保随后重新通知
+                // renderer 把 effect pipeline 输出绑定到新 Surface。
+                lastOutputResolution = Size.UNKNOWN
+                player.setVideoSurface(surfaceProducer.surface)
+            } catch (_: Throwable) {
+                // 绑定失败时仍尝试发送分辨率，由后续格式回调再次重试
+            }
+        }
+        signalVideoOutputResolution(width, height)
+    }
+
+    private fun signalVideoOutputResolution(width: Int, height: Int) {
+        if (!effectsEnabled || width <= 0 || height <= 0) return
+        val renderer = videoRenderer ?: return
+        val size = Size(width, height)
+        if (size == lastOutputResolution) return
+        try {
+            player.createMessage(renderer)
+                .setType(Renderer.MSG_SET_VIDEO_OUTPUT_RESOLUTION)
+                .setPayload(size)
+                .send()
+            lastOutputResolution = size
+        } catch (_: Throwable) {
+            // 输出分辨率通知失败时忽略，下一帧尺寸变化会再次尝试
+        }
     }
 
     fun state(): Map<String, Any?> {
+        var display = displayVideoSize()
+        if (display.width <= 0 || display.height <= 0) {
+            val rotation = if (effectsEnabled) 0 else lastVideoRotation
+            display = VideoDisplaySize(lastVideoWidth, lastVideoHeight, rotation)
+        }
+        val width = display.width
+        val height = display.height
+        val rotation = display.rotationDegrees
         val size = player.videoSize
-        var width = size.width
-        var height = size.height
-        val pixelRatio = size.pixelWidthHeightRatio
-        if (pixelRatio > 0f && pixelRatio != 1f) {
-            width = max(1, (width * pixelRatio).roundToInt())
-        }
-        var rotation = 0
-        if (!surfaceProducer.handlesCropAndRotation()) {
-            rotation = try {
-                player.videoFormat?.rotationDegrees ?: 0
-            } catch (_: Throwable) {
-                0
-            }
-            if (rotation == 90 || rotation == 270) {
-                val swap = width
-                width = height
-                height = swap
-            }
-        }
         val durationMs = if (player.duration == C.TIME_UNSET) {
             0L
         } else {
@@ -648,8 +792,34 @@ internal class Media3VideoPlayer(
         }
     }
 
-    override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
-        // 状态由 getState 轮询读取 videoSize / videoFormat
+    override fun onVideoSizeChanged(videoSize: VideoSize) {
+        val display = displayVideoSize(videoSize)
+        if (display.width <= 0 || display.height <= 0) return
+        lastVideoWidth = display.width
+        lastVideoHeight = display.height
+        lastVideoRotation = display.rotationDegrees
+        lastOutputWidth = display.width
+        lastOutputHeight = display.height
+    }
+
+    override fun onVideoInputFormatChanged(
+        eventTime: AnalyticsListener.EventTime,
+        format: Format,
+        decoderReuseEvaluation: DecoderReuseEvaluation?,
+    ) {
+        if (released) return
+        val display = formatDisplaySize(format)
+        if (display.width <= 0 || display.height <= 0) return
+        lastVideoWidth = display.width
+        lastVideoHeight = display.height
+        lastVideoRotation = display.rotationDegrees
+        lastOutputWidth = display.width
+        lastOutputHeight = display.height
+        if (effectsEnabled) {
+            // effect pipeline 启用后 ExoPlayer 不再回调 onVideoSizeChanged；
+            // 必须用输入格式尺寸更新纹理 / 通知输出分辨率，否则画面不会输出。
+            updateEffectSurface(display.width, display.height)
+        }
     }
 
     override fun onPlayerError(error: PlaybackException) {

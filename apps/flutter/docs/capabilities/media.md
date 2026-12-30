@@ -68,7 +68,7 @@
 
 ### Android Media3 控制层
 
-- **Android**：已实现：`Media3PlayerChannel` / `Media3VideoPlayer`（Media3 1.9.2 ExoPlayer）经 Flutter `SurfaceProducer` 外部纹理输出画面；`Media3VideoController` 轮询状态；支持音轨切换、内置字幕轨开关、外挂字幕挂载（`MediaItem.SubtitleConfiguration`，本地文件复制到 `<support>/video-subtitles/`）、字幕文本透出到 Flutter 浮层、亮度 / 对比度 / 饱和度滤镜（`media3-effect`）、五段 Android `Equalizer`、自动 / 硬件 / 软件解码器偏好（`MediaCodecSelector`）与画中画（`PlayerSystemChannel` + `MainActivity.onPictureInPictureModeChanged`）
+- **Android**：已实现：`Media3PlayerChannel` / `Media3VideoPlayer`（Media3 1.9.2 ExoPlayer）经 Flutter `SurfaceProducer` 外部纹理输出画面；默认原画走 MediaCodec 直接输出，非原画滤镜才启用 `media3-effect` 管线并同步纹理尺寸与 `MSG_SET_VIDEO_OUTPUT_RESOLUTION`，旋转尺寸换算与 `video_player_android` 对齐；`Media3VideoController` 轮询状态；支持音轨切换、内置字幕轨开关、外挂字幕挂载（`MediaItem.SubtitleConfiguration`，本地文件复制到 `<support>/video-subtitles/`）、字幕文本透出到 Flutter 浮层、亮度 / 对比度 / 饱和度滤镜（`media3-effect`）、五段 Android `Equalizer`、自动 / 硬件 / 软件解码器偏好（`MediaCodecSelector`）与画中画（`PlayerSystemChannel` + `MainActivity.onPictureInPictureModeChanged`）
 - **iOS**：计划：`video_player` / AVPlayer 回退，后续按同一 `MediaPlaybackController` 扩展
 - **Web**：不启用视频回放
 - **降级 / 备注**：非 Android 继续使用 `video_player`，不支持轨道 / 滤镜 / 均衡器 / 解码器时相关工具卡隐藏；均衡器设备不支持时面板提示；GPU 滤镜初始化失败保持原画不中断播放；画中画仅在 Android 8+ 且声明 `android.software.picture_in_picture` 的设备显示；均衡器权限 `MODIFY_AUDIO_SETTINGS`；媒体字节仍由 ExoPlayer 直连本地 / 回环地址，不中转

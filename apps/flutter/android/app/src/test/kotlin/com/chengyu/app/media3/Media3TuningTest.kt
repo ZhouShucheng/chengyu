@@ -23,6 +23,59 @@ class Media3TuningTest {
     }
 
     @Test
+    fun videoSizingDoesNotDoubleSwapRotatedVideoSize() {
+        val direct = Media3VideoSizing.fromVideoSize(
+            width = 1080,
+            height = 1920,
+            pixelWidthHeightRatio = 1f,
+            rotationDegrees = 90,
+            handlesCropAndRotation = false,
+            effectsEnabled = false,
+        )
+        assertEquals(VideoDisplaySize(1080, 1920, 90), direct)
+
+        val rotatedFormat = Media3VideoSizing.fromFormat(
+            width = 1920,
+            height = 1080,
+            pixelWidthHeightRatio = 1f,
+            rotationDegrees = 90,
+            handlesCropAndRotation = false,
+            effectsEnabled = false,
+        )
+        assertEquals(VideoDisplaySize(1080, 1920, 90), rotatedFormat)
+
+        val effects = Media3VideoSizing.fromFormat(
+            width = 1920,
+            height = 1080,
+            pixelWidthHeightRatio = 1f,
+            rotationDegrees = 90,
+            handlesCropAndRotation = false,
+            effectsEnabled = true,
+        )
+        assertEquals(VideoDisplaySize(1080, 1920, 0), effects)
+
+        val surfaceTexture = Media3VideoSizing.fromVideoSize(
+            width = 1080,
+            height = 1920,
+            pixelWidthHeightRatio = 1f,
+            rotationDegrees = 90,
+            handlesCropAndRotation = true,
+            effectsEnabled = false,
+        )
+        assertEquals(VideoDisplaySize(1080, 1920, 0), surfaceTexture)
+
+        val invalid = Media3VideoSizing.fromFormat(
+            width = 0,
+            height = 0,
+            pixelWidthHeightRatio = 1f,
+            rotationDegrees = 0,
+            handlesCropAndRotation = false,
+            effectsEnabled = false,
+        )
+        assertEquals(VideoDisplaySize(0, 0, 0), invalid)
+    }
+
+    @Test
     fun equalizerMapsBandsToNearestTargetFrequencyAndClampsGain() {
         assertEquals(0, EqualizerTuning.bandIndexForCenterHz(50))
         assertEquals(1, EqualizerTuning.bandIndexForCenterHz(250))

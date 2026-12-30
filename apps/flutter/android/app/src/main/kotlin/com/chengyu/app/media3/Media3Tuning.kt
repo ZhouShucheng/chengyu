@@ -38,6 +38,77 @@ data class FilterValues(
     }
 }
 
+/** 视频显示宽高与 Dart 侧需施加的顺时针旋转角度（纯 Kotlin，便于 JVM 单测）。 */
+data class VideoDisplaySize(
+    val width: Int,
+    val height: Int,
+    val rotationDegrees: Int,
+)
+
+/**
+ * Media3 视频尺寸换算。
+ *
+ * - `VideoSize` 已包含旋转后的宽高，直接输出到 Surface 时只需按像素比计算显示宽度并交给
+ *   Dart 侧 `RotatedBox` 旋转（与 `video_player_android` 一致）。
+ * - effect pipeline 的输出已经由 GL 旋转到正向，因此滤镜态不再叠加 `RotatedBox`，
+ *   输出的纹理尺寸直接使用旋转后的显示宽高。
+ */
+object Media3VideoSizing {
+    fun fromVideoSize(
+        width: Int,
+        height: Int,
+        pixelWidthHeightRatio: Float,
+        rotationDegrees: Int,
+        handlesCropAndRotation: Boolean,
+        effectsEnabled: Boolean,
+    ): VideoDisplaySize {
+        if (width <= 0 || height <= 0) return VideoDisplaySize(0, 0, 0)
+        val ratio = if (pixelWidthHeightRatio > 0f) pixelWidthHeightRatio else 1f
+        val displayWidth = max(1, (width * ratio).roundToInt())
+        val correction =
+            if (!handlesCropAndRotation && !effectsEnabled) {
+                validRotation(rotationDegrees)
+            } else {
+                0
+            }
+        return VideoDisplaySize(displayWidth, height, correction)
+    }
+
+    fun fromFormat(
+        width: Int,
+        height: Int,
+        pixelWidthHeightRatio: Float,
+        rotationDegrees: Int,
+        handlesCropAndRotation: Boolean,
+        effectsEnabled: Boolean,
+    ): VideoDisplaySize {
+        if (width <= 0 || height <= 0) return VideoDisplaySize(0, 0, 0)
+        val rotation = validRotation(rotationDegrees)
+        var swappedWidth = width
+        var swappedHeight = height
+        var ratio = if (pixelWidthHeightRatio > 0f) pixelWidthHeightRatio else 1f
+        if (rotation == 90 || rotation == 270) {
+            val swap = swappedWidth
+            swappedWidth = swappedHeight
+            swappedHeight = swap
+            ratio = 1f / ratio
+        }
+        val displayWidth = max(1, (swappedWidth * ratio).roundToInt())
+        val correction =
+            if (!handlesCropAndRotation && !effectsEnabled) rotation else 0
+        return VideoDisplaySize(displayWidth, swappedHeight, correction)
+    }
+
+    private fun validRotation(degrees: Int): Int {
+        val normalized = ((degrees % 360) + 360) % 360
+        return if (normalized == 90 || normalized == 180 || normalized == 270) {
+            normalized
+        } else {
+            0
+        }
+    }
+}
+
 /** 五段均衡器的频段映射与增益换算（纯 Kotlin，便于 JVM 单测）。 */
 object EqualizerTuning {
     val targetFrequenciesHz: IntArray = intArrayOf(60, 230, 910, 3600, 14000)
