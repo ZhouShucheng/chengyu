@@ -848,8 +848,14 @@ void main() {
     final manifestResp = await manifestReq.close();
     final manifest = await utf8Decode(manifestResp);
     expect(manifest, contains('urn:mpeg:dash:schema:mpd:2011'));
-    expect(manifest, contains('contentType="video"'));
-    expect(manifest, contains('contentType="audio"'));
+    // ExoPlayer 的 DashManifestParser 用 Long.parseLong 读取 AdaptationSet@id，
+    // 必须输出数字，否则清单解析失败导致长片无法播放。
+    expect(manifest, contains('<AdaptationSet id="1" contentType="video"'));
+    expect(manifest, contains('<AdaptationSet id="2" contentType="audio"'));
+    expect(
+      RegExp(r'<AdaptationSet[^>]*\bid="\d+"').allMatches(manifest).length,
+      2,
+    );
     expect(
       manifest,
       contains(

@@ -1038,7 +1038,7 @@ class IoRemoteVideoStreamer implements RemoteVideoStreamer {
       ..write('minBufferTime="PT2.000S">')
       ..write('<Period>')
       ..write(
-        '<AdaptationSet id="video" contentType="video" mimeType="video/mp4" '
+        '<AdaptationSet id="1" contentType="video" mimeType="video/mp4" '
         'segmentAlignment="true" startWithSAP="1">'
         '<Representation id="video" mimeType="video/mp4" '
         'codecs="$videoCodec" bandwidth="$videoBandwidth" '
@@ -1053,7 +1053,7 @@ class IoRemoteVideoStreamer implements RemoteVideoStreamer {
       );
     if (audio != null) {
       buffer.write(
-        '<AdaptationSet id="audio" contentType="audio" mimeType="audio/mp4" '
+        '<AdaptationSet id="2" contentType="audio" mimeType="audio/mp4" '
         'segmentAlignment="true" startWithSAP="1">'
         '<Representation id="audio" mimeType="audio/mp4" '
         'codecs="$audioCodec" bandwidth="128000">'
