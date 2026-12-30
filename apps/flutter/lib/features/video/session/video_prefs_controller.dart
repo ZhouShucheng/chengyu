@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../capabilities/playback/playback_types.dart';
 import 'video_models.dart';
 import 'video_stores.dart';
 
@@ -23,6 +24,11 @@ class VideoPrefsController extends ChangeNotifier {
   bool get muted => _prefs.muted;
   bool get mirror => _prefs.mirror;
   bool get ambientMode => _prefs.ambientMode;
+  VideoSubtitleSize get subtitleSize => _prefs.subtitleSize;
+  VideoSubtitleStyle get subtitleStyle => _prefs.subtitleStyle;
+  VideoFilterSettings get videoFilter => _prefs.videoFilter;
+  VideoEqualizerSettings get equalizer => _prefs.equalizer;
+  VideoDecoderPreference get decoderPreference => _prefs.decoderPreference;
 
   Future<void> load() async {
     if (_loaded || _disposed) return;
@@ -66,6 +72,31 @@ class VideoPrefsController extends ChangeNotifier {
   void setAmbientMode(bool ambientMode) {
     if (_prefs.ambientMode == ambientMode || _disposed) return;
     _update(_prefs.copyWith(ambientMode: ambientMode));
+  }
+
+  void setSubtitleSize(VideoSubtitleSize size) {
+    if (_prefs.subtitleSize == size || _disposed) return;
+    _update(_prefs.copyWith(subtitleSize: size));
+  }
+
+  void setSubtitleStyle(VideoSubtitleStyle style) {
+    if (_prefs.subtitleStyle == style || _disposed) return;
+    _update(_prefs.copyWith(subtitleStyle: style));
+  }
+
+  void setVideoFilter(VideoFilterSettings filter) {
+    if (_prefs.videoFilter == filter || _disposed) return;
+    _update(_prefs.copyWith(videoFilter: filter));
+  }
+
+  void setEqualizer(VideoEqualizerSettings equalizer) {
+    if (_prefs.equalizer == equalizer || _disposed) return;
+    _update(_prefs.copyWith(equalizer: equalizer));
+  }
+
+  void setDecoderPreference(VideoDecoderPreference preference) {
+    if (_prefs.decoderPreference == preference || _disposed) return;
+    _update(_prefs.copyWith(decoderPreference: preference));
   }
 
   void _update(VideoPrefs next) {

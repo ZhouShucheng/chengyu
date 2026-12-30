@@ -251,3 +251,20 @@ seek，缺少点击跳转与长按预览。
 - **平台边界**：Android 开放红果；iOS / Web 暂不开放，不引入 WebView / 本地 JS 引擎。
 
 **后果**：首播与切集更快、切走无残留文件，进度条反馈真实缓冲区间；代价是解密在 Dart 侧执行有 CPU 开销，长片分片格式依赖 `sidx` / `senc` 约定，且离线缓存能力不再提供（需要完整保存仍走解析 / 下载任务）。
+
+---
+
+## ADR-0151 Android 自建 Media3 ExoPlayer 视频控制层：音轨 / 字幕 / 滤镜 / 均衡器 / 解码器 / 画中画
+
+**背景**：`video_player` 在 Android 只暴露基础播放控制，无法切换音轨 / 字幕轨、挂载本地字幕、实时调画面滤镜与均衡器、按硬件 / 软件选择解码器或进入画中画；但视频播放仍必须保留本地 MP4 直读、红果本机回环渐进 / DASH 流、三段进度条、下一集预取与不中转媒体字节等约束。
+
+**决定**：
+
+- **Android 原生控制层**：新增 `android/.../media3/Media3Tuning.kt`、`Media3VideoPlayer.kt`、`channels/Media3PlayerChannel.kt`（`chengyu/media3_player`），直接使用 Media3 1.9.2 ExoPlayer + DASH / HLS + effect；经 Flutter `TextureRegistry.SurfaceProducer` 输出外部纹理，`DefaultMediaSourceFactory` 仍走本机 LoopbackProxy，媒体字节由设备直连 / 本机回环，不经 Dart 或服务端中转。
+- **Dart 控制器**：`Media3VideoController`（`capabilities/playback/media3_video_io.dart`）经 MethodChannel 创建 / 250ms 轮询状态 / 转发控制；Android 的 `openVideo` 与 `openRemoteVideo` 切到 Media3，其余平台继续 `video_player`。`MediaPlaybackController` 增加默认空实现的轨道 / 字幕 cue / 外挂字幕 / 滤镜 / 均衡器 / 解码器接口与能力位，`VideoFeedSession` 透传并在打开新控制器时重放持久化偏好。
+- **音轨 / 字幕**：`DefaultTrackSelector` 列出并覆盖音轨与内置字幕轨；外挂字幕通过系统文件选择器选 `.srt / .ass / .ssa / .vtt / .ttml / .xml`（≤8 MB）复制到 `<support>/video-subtitles/`，以 `MediaItem.SubtitleConfiguration` 挂载并自动选中。原生文本轨只输出 cue，Flutter `VideoSubtitleOverlay` 统一渲染三档字号（14 / 18 / 22sp）与描边 / 半透明底块样式（`AppPlayerTokens.type.subtitle*`、`subtitleBottomInset` / `subtitleControlsInset`、`player.tagBackground`），不联网下载字幕。
+- **滤镜 / 均衡器 / 解码器**：亮度 / 对比度 / 饱和度 `[-1, 1]` 映射 Media3 `Brightness` / `Contrast` / `HslAdjustment`（`setVideoEffects` 在 prepare 前初始化，GPU 初始化失败保持原画）；五段 Android `Equalizer` 挂当前音频会话（`MODIFY_AUDIO_SETTINGS`，设备不支持时面板提示）；解码器自动 / 硬件优先 / `PREFER_SOFTWARE` 切换时重建播放器并保留位置 / 倍速 / 音量 / 播放状态。滤镜、均衡器、解码器与字幕样式持久化到 `video-feed.json`（version 2 向前兼容）。
+- **画中画**：`PlayerSystem` 增加 `supportsPictureInPicture` / `enterPictureInPicture` / `pictureInPictureChanges`，Android 经 `PlayerSystemChannel` 调用 `enterPictureInPictureMode`（按画面比例夹在 0.43–2.38）并在 `MainActivity.onPictureInPictureModeChanged` 回调；设备不支持时隐藏入口。小窗期间只显示画面与字幕、隐藏控件、不因系统生命周期暂停、返回不退出页面，退出恢复原状态。
+- **验证**：新增 `test/media/video_subtitles_test.dart`、轨道 / 偏好 / 会话 / 通道契约 / 播放器 widget 测试与 `Media3TuningTest.kt`；更新 `video_series_more_panel.png` 并新增 `video_subtitles.png`、`video_filter_panel.png` golden；文档同步 video / status / capabilities / interfaces / architecture / system / theme / testing 与 ADR。
+
+**后果**：Android 播放器具备主流播放器的音轨、字幕、滤镜、均衡器、解码器与画中画能力，同时保留原有本地与在线播放链路；代价是 Android APK 引入 Media3 控制层原生代码与 `MODIFY_AUDIO_SETTINGS` 权限，真机需回归不同厂商解码器 / 均衡器差异、字幕编码与画中画生命周期；iOS 后续按同一抽象扩展。

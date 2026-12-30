@@ -12,30 +12,31 @@
 
 Android 的 Phase 2–4 能力已落地；Web 能力层已实现并通过构建与单测（浏览器真机 / 设备验收待补），iOS 的「计划」项按 Phase 6 补。状态写 `已实现` / `计划` / `不支持` / `不启用`；详细行为、降级与限制从「详情」链接进入对应领域文档。
 
-| 能力                                                 | Android | iOS      | Web                          | 详情                                                  |
-| ---------------------------------------------------- | ------- | -------- | ---------------------------- | ----------------------------------------------------- |
-| 解析                                                 | 已实现  | 计划     | 已实现（同源 `/api/direct`） | [media.md](capabilities/media.md)                     |
-| HTTP                                                 | 已实现  | 计划     | 已实现（浏览器 fetch）       | [media.md](capabilities/media.md)                     |
-| 后台下载 / 断点续传                                  | 已实现  | 计划     | 不支持                       | [media.md](capabilities/media.md)                     |
-| 分段下载（视频 / 音频）                              | 已实现  | 计划     | 不支持                       | [media.md](capabilities/media.md)                     |
-| 合流 / 抽轨                                          | 已实现  | 计划     | 不支持                       | [media.md](capabilities/media.md)                     |
-| 保存到下载目录                                       | 已实现  | 计划     | 已实现（浏览器直接保存）     | [media.md](capabilities/media.md)                     |
-| 下载历史回放                                         | 已实现  | 计划     | 不支持                       | [media.md](capabilities/media.md)                     |
-| 本地视频库                                           | 已实现  | 计划     | 不启用                       | [media.md](capabilities/media.md)                     |
-| 公共视频播放器 / 视频 tab                            | 已实现  | 计划     | 不启用                       | [video.md](video.md)                                  |
-| 在线视频源（红果短剧）                               | 已实现  | 暂不开放 | 不启用                       | [video-online.md](video-online.md)                    |
-| 公共音乐播放器 / 在线缓存 / 本地音乐库               | 已实现  | 计划     | 不启用                       | [music.md](capabilities/music.md)                     |
-| 在线推荐音源 / 歌词                                  | 已实现  | 计划     | 不启用                       | [music.md](capabilities/music.md)                     |
-| 推荐歌单 / 榜单                                      | 已实现  | 计划     | 不启用                       | [music.md](capabilities/music.md)                     |
-| 汽水 / QQ / 网易云 / B 站 / YouTube 音乐推荐与账号库 | 已实现  | 计划     | 不启用                       | [music-platforms.md](capabilities/music-platforms.md) |
-| 仿汽水封面取色 / 音频焦点                            | 已实现  | 计划     | 不启用                       | [music.md](capabilities/music.md)                     |
-| 平台登录管理                                         | 已实现  | 计划     | 不支持（在线传输为桩）       | [account.md](capabilities/account.md)                 |
-| 账号 / 书签 / Cookie 同步                            | 已实现  | 计划     | 已实现（同源 Cookie 会话）   | [account.md](capabilities/account.md)                 |
-| 凭据保险库                                           | 已实现  | 计划     | 不支持安全存储时隐藏录入     | [account.md](capabilities/account.md)                 |
-| 播放器系统手势                                       | 已实现  | 计划     | 不使用                       | [system.md](capabilities/system.md)                   |
-| 下载目录选择 / 文件选择 / 分享导入                   | 已实现  | 计划     | 不启用                       | [system.md](capabilities/system.md)                   |
-| 通知 / 本地 SQLite                                   | 已实现  | 计划     | 不支持 / 降级 JSON           | [system.md](capabilities/system.md)                   |
-| 主题包字体 / 剪贴板 / 系统返回                       | 已实现  | 计划     | 按浏览器能力                 | [system.md](capabilities/system.md)                   |
+| 能力                                                      | Android                  | iOS      | Web                          | 详情                                                  |
+| --------------------------------------------------------- | ------------------------ | -------- | ---------------------------- | ----------------------------------------------------- |
+| 解析                                                      | 已实现                   | 计划     | 已实现（同源 `/api/direct`） | [media.md](capabilities/media.md)                     |
+| HTTP                                                      | 已实现                   | 计划     | 已实现（浏览器 fetch）       | [media.md](capabilities/media.md)                     |
+| 后台下载 / 断点续传                                       | 已实现                   | 计划     | 不支持                       | [media.md](capabilities/media.md)                     |
+| 分段下载（视频 / 音频）                                   | 已实现                   | 计划     | 不支持                       | [media.md](capabilities/media.md)                     |
+| 合流 / 抽轨                                               | 已实现                   | 计划     | 不支持                       | [media.md](capabilities/media.md)                     |
+| 保存到下载目录                                            | 已实现                   | 计划     | 已实现（浏览器直接保存）     | [media.md](capabilities/media.md)                     |
+| 下载历史回放                                              | 已实现                   | 计划     | 不支持                       | [media.md](capabilities/media.md)                     |
+| 本地视频库                                                | 已实现                   | 计划     | 不启用                       | [media.md](capabilities/media.md)                     |
+| 公共视频播放器 / 视频 tab                                 | 已实现                   | 计划     | 不启用                       | [video.md](video.md)                                  |
+| 视频增强（音轨 / 字幕 / 滤镜 / 均衡器 / 解码器 / 画中画） | 已实现（Android Media3） | 计划     | 不启用                       | [video.md](video.md)                                  |
+| 在线视频源（红果短剧）                                    | 已实现                   | 暂不开放 | 不启用                       | [video-online.md](video-online.md)                    |
+| 公共音乐播放器 / 在线缓存 / 本地音乐库                    | 已实现                   | 计划     | 不启用                       | [music.md](capabilities/music.md)                     |
+| 在线推荐音源 / 歌词                                       | 已实现                   | 计划     | 不启用                       | [music.md](capabilities/music.md)                     |
+| 推荐歌单 / 榜单                                           | 已实现                   | 计划     | 不启用                       | [music.md](capabilities/music.md)                     |
+| 汽水 / QQ / 网易云 / B 站 / YouTube 音乐推荐与账号库      | 已实现                   | 计划     | 不启用                       | [music-platforms.md](capabilities/music-platforms.md) |
+| 仿汽水封面取色 / 音频焦点                                 | 已实现                   | 计划     | 不启用                       | [music.md](capabilities/music.md)                     |
+| 平台登录管理                                              | 已实现                   | 计划     | 不支持（在线传输为桩）       | [account.md](capabilities/account.md)                 |
+| 账号 / 书签 / Cookie 同步                                 | 已实现                   | 计划     | 已实现（同源 Cookie 会话）   | [account.md](capabilities/account.md)                 |
+| 凭据保险库                                                | 已实现                   | 计划     | 不支持安全存储时隐藏录入     | [account.md](capabilities/account.md)                 |
+| 播放器系统手势 / 画中画                                   | 已实现                   | 计划     | 不使用                       | [system.md](capabilities/system.md)                   |
+| 下载目录选择 / 文件选择 / 分享导入                        | 已实现                   | 计划     | 不启用                       | [system.md](capabilities/system.md)                   |
+| 通知 / 本地 SQLite                                        | 已实现                   | 计划     | 不支持 / 降级 JSON           | [system.md](capabilities/system.md)                   |
+| 主题包字体 / 剪贴板 / 系统返回                            | 已实现                   | 计划     | 按浏览器能力                 | [system.md](capabilities/system.md)                   |
 
 ## 2. 降级规则
 

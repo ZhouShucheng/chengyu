@@ -37,8 +37,14 @@ const Map<String, IconData> themeIconCatalog = {
   'animation': Icons.animation,
   'arrow_back': Icons.arrow_back,
   'aspect_ratio': Icons.aspect_ratio,
+  'audiotrack': Icons.audiotrack,
   'auto_awesome': Icons.auto_awesome,
   'bookmark_add': Icons.bookmark_add_outlined,
+  'decoder': Icons.memory,
+  'equalizer': Icons.equalizer,
+  'filter': Icons.photo_filter,
+  'picture_in_picture': Icons.picture_in_picture_alt,
+  'subtitles': Icons.subtitles_outlined,
   'brightness_6': Icons.brightness_6,
   'fit_screen': Icons.fit_screen_outlined,
   'flip': Icons.flip,
@@ -243,6 +249,7 @@ class AppIcons {
   ThemeIcon get animation => _icon('animation', Icons.animation);
   ThemeIcon get arrowBack => _icon('arrow_back', Icons.arrow_back);
   ThemeIcon get aspectRatio => _icon('aspect_ratio', Icons.aspect_ratio);
+  ThemeIcon get audioTrack => _icon('audiotrack', Icons.audiotrack);
   ThemeIcon get autoAwesome => _icon('auto_awesome', Icons.auto_awesome);
   ThemeIcon get brightness => _icon('brightness_6', Icons.brightness_6);
   ThemeIcon get backup => _icon('backup', Icons.backup);
@@ -272,8 +279,10 @@ class AppIcons {
   ThemeIcon get delete => _icon('delete_outline', Icons.delete_outline);
   ThemeIcon get deleteSweep =>
       _icon('delete_sweep_outlined', Icons.delete_sweep_outlined);
+  ThemeIcon get decoder => _icon('decoder', Icons.memory);
   ThemeIcon get download => _icon('download_outlined', Icons.download_outlined);
   ThemeIcon get downloading => _icon('downloading', Icons.downloading);
+  ThemeIcon get equalizer => _icon('equalizer', Icons.equalizer);
   ThemeIcon get move =>
       _icon('drive_file_move_outline', Icons.drive_file_move_outline);
   ThemeIcon get dragHandle => _icon('drag_indicator', Icons.drag_indicator);
@@ -299,6 +308,7 @@ class AppIcons {
       _icon('file_open_outlined', Icons.file_open_outlined);
   ThemeIcon get fileUpload =>
       _icon('file_upload_outlined', Icons.file_upload_outlined);
+  ThemeIcon get filter => _icon('filter', Icons.photo_filter);
   ThemeIcon get fitScreen => _icon('fit_screen', Icons.fit_screen_outlined);
   ThemeIcon get flip => _icon('flip', Icons.flip);
   ThemeIcon get folder => _icon('folder_outlined', Icons.folder_outlined);
@@ -342,6 +352,8 @@ class AppIcons {
   ThemeIcon get pauseRounded => _icon('pause_rounded', Icons.pause_rounded);
   ThemeIcon get person => _icon('person_outline', Icons.person_outline);
   ThemeIcon get phone => _icon('phone_outlined', Icons.phone_outlined);
+  ThemeIcon get pictureInPicture =>
+      _icon('picture_in_picture', Icons.picture_in_picture_alt);
   ThemeIcon get play => _icon('play_arrow', Icons.play_arrow);
   ThemeIcon get playRounded =>
       _icon('play_arrow_rounded', Icons.play_arrow_rounded);
@@ -384,6 +396,7 @@ class AppIcons {
       _icon('skip_previous_rounded', Icons.skip_previous_rounded);
   ThemeIcon get sort => _icon('sort_by_alpha', Icons.sort_by_alpha);
   ThemeIcon get speed => _icon('speed', Icons.speed);
+  ThemeIcon get subtitles => _icon('subtitles', Icons.subtitles_outlined);
   ThemeIcon get trophy =>
       _icon('emoji_events_outlined', Icons.emoji_events_outlined);
   ThemeIcon get tune => _icon('tune', Icons.tune);

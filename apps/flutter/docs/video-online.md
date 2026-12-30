@@ -27,7 +27,7 @@
 1. 来源选择清晰度：默认不高于 720P 的最高档；更多面板可切换实际可用档位。
 2. 打开分集时，`IoRemoteVideoStreamer` 用 HTTP `Range` 探测并随机读取文件头，解析普通单文件 MP4 的 `moov` / 样本表 / `senc`，或长片分片 MP4 的 `sidx` / `moof`；内容密钥只存在当前流的内存中。
 3. 本机回环 HTTP 服务（随机端口、一次性令牌路径）按播放器请求的字节区间从 CDN 按需拉取，在内存中逐样本解密（纯 Dart AES-128-CTR，含 subsample）后返回明文；单文件走原始 MP4 字节流（只把 `encv` / `enca` 改回 `hvc1` / `mp4a`），长片视频与独立 `audio_url` 生成本机临时 DASH 清单（MPD），由 ExoPlayer 分别拉取视频与音轨。
-4. `video_player` / ExoPlayer 原生解码、seek、缓冲并上报 `buffered` 区间；本地 MP4 回放仍由播放器直接读文件，不转码、不分块。
+4. Android 由自建 Media3 ExoPlayer 控制层（`chengyu/media3_player`）原生解码、seek、缓冲并上报 `buffered` 区间（非 Android 仍用 `video_player`）；音轨 / 字幕 / 滤镜 / 均衡器 / 解码器 / 画中画同样作用于在线流，本地 MP4 回放仍由播放器直接读文件，不转码、不分块。
 5. 播放页不再显示「正在准备播放 xx%」；首播或卡顿只显示缓冲指示与进度条真实已缓冲段。
 
 ## 缓冲策略

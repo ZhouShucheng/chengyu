@@ -574,6 +574,55 @@ class _VideoAmbientBackdropState extends State<VideoAmbientBackdrop> {
   }
 }
 
+/// 当前字幕内容浮层：不拦截播放手势，字号与样式跟随播放器偏好。
+class VideoSubtitleOverlay extends StatelessWidget {
+  const VideoSubtitleOverlay({
+    super.key,
+    required this.cues,
+    required this.size,
+    required this.style,
+  });
+
+  final List<String> cues;
+  final VideoSubtitleSize size;
+  final VideoSubtitleStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final p = t.player;
+    final textStyle = switch (size) {
+      VideoSubtitleSize.small => p.type.subtitleSmall,
+      VideoSubtitleSize.medium => p.type.subtitleMedium,
+      VideoSubtitleSize.large => p.type.subtitleLarge,
+    };
+    final text = Text(
+      cues.join('\n'),
+      key: const ValueKey('video-subtitle-text'),
+      textAlign: TextAlign.center,
+      style: textStyle,
+    );
+    if (style == VideoSubtitleStyle.outline) {
+      return KeyedSubtree(
+        key: const ValueKey('video-subtitle-overlay'),
+        child: text,
+      );
+    }
+    return Container(
+      key: const ValueKey('video-subtitle-overlay'),
+      padding: EdgeInsets.symmetric(
+        horizontal: t.metrics.sm,
+        vertical: t.metrics.xs,
+      ),
+      decoration: BoxDecoration(
+        color: p.tagBackground,
+        borderRadius: t.metrics.chipRadius,
+      ),
+      child: text,
+    );
+  }
+}
+
 /// 共享播放舞台：按当前会话状态渲染视频 / 加载 / 错误与画面比例。
 class VideoPlaybackStage extends StatelessWidget {
   const VideoPlaybackStage({
@@ -583,6 +632,8 @@ class VideoPlaybackStage extends StatelessWidget {
     this.zoom,
     this.zoomEnabled = true,
     this.onMultiTouchChanged,
+    this.subtitleBottomInset,
+    this.disableAmbient = false,
   });
 
   final VideoFeedSession session;
@@ -590,6 +641,8 @@ class VideoPlaybackStage extends StatelessWidget {
   final VideoZoomController? zoom;
   final bool zoomEnabled;
   final ValueChanged<bool>? onMultiTouchChanged;
+  final double? subtitleBottomInset;
+  final bool disableAmbient;
 
   @override
   Widget build(BuildContext context) {
@@ -661,7 +714,30 @@ class VideoPlaybackStage extends StatelessWidget {
         ],
       );
     }
-    if (!prefs.ambientMode) return stage;
+    final cues = session.subtitleCues;
+    if (cues.isNotEmpty) {
+      stage = Stack(
+        fit: StackFit.expand,
+        children: [
+          stage,
+          Positioned(
+            left: t.metrics.lg,
+            right: t.metrics.lg,
+            bottom: subtitleBottomInset ?? p.subtitleControlsInset,
+            child: IgnorePointer(
+              child: Center(
+                child: VideoSubtitleOverlay(
+                  cues: cues,
+                  size: prefs.subtitleSize,
+                  style: prefs.subtitleStyle,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    if (!prefs.ambientMode || disableAmbient) return stage;
     return VideoAmbientBackdrop(
       session: session,
       child: Padding(

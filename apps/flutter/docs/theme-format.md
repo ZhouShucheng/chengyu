@@ -102,7 +102,9 @@
   `repeat_one_rounded` / `shuffle_rounded` / `queue_music_rounded`（视频播放器仍用原图标名）；
   音乐首页磁贴新增 `emoji_events_outlined`（`trophy` / 榜单）与
   `local_fire_department_outlined`（`flame` / 推荐歌单）；仿汽水操作行新增
-  `share_outlined`（`share` / 分享）与 `thumb_down_outlined`（`thumbDown` / 少推荐）
+  `share_outlined`（`share` / 分享）与 `thumb_down_outlined`（`thumbDown` / 少推荐）；
+  视频播放增强工具新增 `audiotrack`（音轨）、`subtitles_outlined`（字幕）、`equalizer`（均衡器）、
+  `photo_filter`（画面滤镜）、`memory`（解码器）与 `picture_in_picture_alt`（画中画）
 - `iconTint` 默认 `true`：按 UI 颜色着色；设为 `false` 时保留 SVG / 位图原始颜色，
   适合多色 artwork
 - 图标资源支持 PNG / WebP / JPG / SVG；SVG 只接受静态子集，拒绝脚本、外部引用、

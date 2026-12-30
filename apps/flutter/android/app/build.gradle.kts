@@ -71,6 +71,13 @@ kotlin {
 }
 
 dependencies {
+    // 视频播放器自建 Android Media3 控制层：ExoPlayer / DASH 清单 / 画面滤镜。
+    // 版本与 video_player_android 使用的 Media3 保持一致，避免重复打包。
+    val media3Version = "1.9.2"
+    implementation("androidx.media3:media3-exoplayer:${media3Version}")
+    implementation("androidx.media3:media3-exoplayer-dash:${media3Version}")
+    implementation("androidx.media3:media3-exoplayer-hls:${media3Version}")
+    implementation("androidx.media3:media3-effect:${media3Version}")
     // 原生纯逻辑 JVM 单测；只进测试配置，不打进 APK。
     testImplementation("junit:junit:4.13.2")
 }

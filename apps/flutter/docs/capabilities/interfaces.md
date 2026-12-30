@@ -22,6 +22,13 @@ abstract interface class PlayerSystem {
   Future<void> resetBrightness();
   Future<double> getVolume();
   Future<void> setVolume(double value);
+  Future<void> lockPortrait();
+  Future<void> lockLandscape();
+  Future<void> restoreOrientation();
+  Future<void> setImmersive(bool immersive);
+  Future<bool> supportsPictureInPicture();
+  Future<bool> enterPictureInPicture({required double aspectRatio});
+  Stream<bool> get pictureInPictureChanges;
 }
 
 enum PlaybackInterruptionKind { pause, duck, unknown }
@@ -93,17 +100,32 @@ abstract class MediaPlaybackController extends ChangeNotifier {
   bool get playing;
   Duration get position;
   Duration get duration;
+  MediaPlaybackFailure? get failure;
   double? get aspectRatio;
   double get speed;
   bool get buffering;
   List<PlaybackBufferedRange> get bufferedRanges;
   bool get completed;
+  bool get supportsTracks;
+  bool get supportsEqualizer;
+  List<MediaAudioTrack> get audioTracks;
+  List<MediaSubtitleTrack> get subtitleTracks;
+  List<String> get subtitleCues;
+  String get decoderName;
+  VideoDecoderPreference get decoderPreference;
   Widget buildVideoView(BuildContext context);
+  Future<Uint8List?> loadVideoFrame(Duration position, {int width = 320, int height = 180});
   Future<void> play();
   Future<void> pause();
   Future<void> seek(Duration position);
   Future<void> setSpeed(double speed);
   Future<void> setVolume(double volume);
+  Future<void> selectAudioTrack(String? id);
+  Future<void> selectSubtitleTrack(String? id);
+  Future<void> addExternalSubtitle({required String path, required String label, String? language, String? mimeType});
+  Future<void> setVideoFilter(VideoFilterSettings filter);
+  Future<void> setEqualizer(VideoEqualizerSettings settings);
+  Future<void> setDecoderPreference(VideoDecoderPreference preference);
   Future<void> close();
 }
 
@@ -271,8 +293,8 @@ SQLite，功能层只写 SQL 并自行用 `PRAGMA user_version` 做迁移；解�
 不支持的能力层可退回逐个 `publish`。可选的 `PlayableDownloadStorage` 在发布时额外返回每个成品的实际访问位置：Android 直写返回真实文件路径，MediaStore 回退返回 `content://media/...` URI；文件夹发布按传入顺序返回去重后的实际文件名与位置。`SystemProxyResolver`
 / `SystemHttpClients` / `createSystemHttpClient`（`capabilities/network/`）负责让 Dart 网络请求遵循 Android 系统代理：原生 `chengyu/network_proxy` 通道读取当前活动网络的 `LinkProperties.httpProxy` 与系统
 `ProxySelector`，返回 `DIRECT` 或 `PROXY host:port`（含排除列表与 IPv6 地址格式化），应用不自行决定直连或代理；所有 `HttpClient` 调用点（音源接口 / 预检 / 封面 / 下载 / 解析 / 探测 / 同步 / 缓存 / Range 代理）统一接入，按规则复用客户端，规则变化后切换新客户端，非
-Android IO 沿用环境代理，Web 由浏览器决定。`PlaybackEngine` 是回放能力：`playback_io.dart` 用 `video_player` / `just_audio` 打开文件路径或 MediaStore URI 并读取图片字节，控制器提供时长 / 进度 / 播放状态 / 倍速 / 音量 / 缓冲 / 已缓冲区间 / 完成状态与
-`loadVideoFrame` 预览抽帧（Android `chengyu/video_frames` 原生 `MediaMetadataRetriever`，失败返回 null），音频 `play()` 非阻塞；`playback_stub.dart` 不支持；页面只通过 `MediaPlaybackController` 渲染视频画面与控制播放。`RemoteVideoPlaybackEngine` 额外接受本机回环流地址与 `progressive` / `dash` 提示，复用 `video_player` 播放并上报原生 `buffered` 区间。
+Android IO 沿用环境代理，Web 由浏览器决定。`PlaybackEngine` 是回放能力：`playback_io.dart` 在 Android 用自建 Media3 控制层 `Media3VideoController`（`chengyu/media3_player`）播放视频、其余平台用 `video_player`，音频统一 `just_audio`；打开文件路径或 MediaStore URI 并读取图片字节，控制器提供时长 / 进度 / 播放状态 / 倍速 / 音量 / 缓冲 / 已缓冲区间 / 完成状态与
+`loadVideoFrame` 预览抽帧（Android `chengyu/video_frames` 原生 `MediaMetadataRetriever`，失败返回 null），音频 `play()` 非阻塞；Android 控制器额外提供音轨 / 字幕轨与字幕内容、外挂字幕挂载、画面滤镜、均衡器、解码器偏好与 `supportsTracks` / `supportsEqualizer` 能力位，其它实现使用基类默认空实现；`playback_stub.dart` 不支持；页面只通过 `MediaPlaybackController` 渲染视频画面与控制播放。`RemoteVideoPlaybackEngine` 额外接受本机回环流地址与 `progressive` / `dash` 提示，Android 交给 Media3 播放器、其余平台复用 `video_player` 并上报原生 `buffered` 区间。
 `RemoteVideoStreamer`（`capabilities/video_remote/`，Android）打开 `RemoteVideoStream`：本机回环 Range 代理按需放行流媒体并解密 CENC 字节，提供 `uri` / `format` / `prefetch(4s)` / `updatePlaybackState(position, playing)` / `close()`；失败统一成 `RemoteVideoFailure`（`UNSUPPORTED_PLATFORM` / `BAD_KEY` / `PROTECTED_CONTENT` / `MP4_UNSUPPORTED` / `NETWORK` / `TIMEOUT` / `CANCELLED` 等），Web / stub 返回不支持。密钥只在流内存中并随 `close()` 清零，日志不包含链接、密钥或 Cookie。
 `AudioFocusService` 在 `audio_focus_io.dart` 封装 `audio_session`（`AudioSessionConfiguration.music()` + 打断 / 拔出耳机事件，iOS 的开始 unknown 归一为可恢复打断），`audio_focus_stub.dart` 为空实现。Web 没有真实应用目录，
 `prepareWorkspace` 返回 null；Web 媒体下载不上任务队列，由 `BrowserDownloader` 直接处理，也不保存本地播放位置；Web 隐藏音乐模块与本地视频模块。

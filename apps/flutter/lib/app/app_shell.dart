@@ -701,6 +701,7 @@ class _AppShellState extends State<AppShell>
       feedController: _videoController,
       system: _playerSystem,
       share: _videoShare,
+      files: _files,
       embedded: true,
       active: active,
       bottomInset:

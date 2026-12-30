@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../capabilities/files/app_files.dart';
 import '../../../capabilities/share/share.dart';
 import '../../../capabilities/video_library/video_library.dart';
 import 'video_prefs_controller.dart';
@@ -17,6 +18,7 @@ class VideoScope extends InheritedWidget {
     required this.share,
     this.bookmarks,
     this.library,
+    this.files,
     required super.child,
   });
 
@@ -25,6 +27,7 @@ class VideoScope extends InheritedWidget {
   final MediaShare share;
   final VideoBookmarksStore? bookmarks;
   final VideoLibrary? library;
+  final AppFiles? files;
 
   static VideoScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<VideoScope>();
@@ -41,5 +44,6 @@ class VideoScope extends InheritedWidget {
       collection != oldWidget.collection ||
       share != oldWidget.share ||
       bookmarks != oldWidget.bookmarks ||
-      library != oldWidget.library;
+      library != oldWidget.library ||
+      files != oldWidget.files;
 }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../capabilities/files/app_files.dart';
 import '../../../capabilities/player_system/player_system.dart';
 import '../../../capabilities/share/share.dart';
 import '../../../capabilities/video_feed/video_feed.dart';
@@ -11,6 +12,7 @@ import '../session/video_feed_controller.dart';
 import '../session/video_feed_session.dart';
 import '../session/video_models.dart';
 import '../session/video_prefs_controller.dart';
+import '../session/video_scope.dart';
 import 'video_player_panels.dart';
 import 'video_player_widgets.dart';
 
@@ -35,6 +37,7 @@ class VideoFeedPlayer extends StatefulWidget {
     this.onOpenSource,
     this.onOpenSeries,
     this.onLandscapeChanged,
+    this.files,
   });
 
   final VideoFeedSession session;
@@ -42,6 +45,7 @@ class VideoFeedPlayer extends StatefulWidget {
   final VideoFeedController? feedController;
   final PlayerSystem? system;
   final MediaShare? share;
+  final AppFiles? files;
 
   /// true 表示嵌在视频 tab 里；false 表示独立渲染（测试）。
   final bool embedded;
@@ -100,6 +104,9 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
   bool _multiTouch = false;
   bool _zoomActive = false;
   String _zoomContext = '';
+  bool _pip = false;
+  bool _pipRequested = false;
+  StreamSubscription<bool>? _pipSubscription;
 
   @override
   void initState() {
@@ -110,7 +117,9 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     _pageController = PageController(initialPage: _page);
     _zoom.addListener(_onZoomChanged);
     session.addListener(_onSessionChanged);
+    widget.prefs.addListener(_onPrefsChanged);
     widget.feedController?.addListener(_onFeedChanged);
+    _pipSubscription = _system.pictureInPictureChanges.listen(_onPipChanged);
     WidgetsBinding.instance.addObserver(this);
     _wasPlaying = session.playing;
     if (widget.active) unawaited(_system.lockPortrait());
@@ -137,6 +146,10 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       oldWidget.session.removeListener(_onSessionChanged);
       widget.session.addListener(_onSessionChanged);
     }
+    if (oldWidget.prefs != widget.prefs) {
+      oldWidget.prefs.removeListener(_onPrefsChanged);
+      widget.prefs.addListener(_onPrefsChanged);
+    }
     if (oldWidget.feedController != widget.feedController) {
       oldWidget.feedController?.removeListener(_onFeedChanged);
       widget.feedController?.addListener(_onFeedChanged);
@@ -144,6 +157,11 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
   }
 
   void _onFeedChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  void _onPrefsChanged() {
     if (!mounted) return;
     setState(() {});
   }
@@ -158,9 +176,41 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
+    if (state != AppLifecycleState.resumed && !_pip && !_pipRequested) {
       unawaited(session.pause());
     }
+  }
+
+  void _onPipChanged(bool active) {
+    if (!mounted) return;
+    if (active) {
+      _landscapeHideTimer?.cancel();
+      _zoom.reset();
+      setState(() {
+        _pip = true;
+        _pipRequested = false;
+      });
+    } else {
+      setState(() {
+        _pip = false;
+        _pipRequested = false;
+      });
+      if (_landscape) _restartLandscapeHide();
+    }
+  }
+
+  Future<void> _enterPip() async {
+    if (_pip || _pipRequested) return;
+    setState(() => _pipRequested = true);
+    final ratio = session.aspectRatio ?? 9 / 16;
+    final entered = await _system.enterPictureInPicture(aspectRatio: ratio);
+    if (!mounted) return;
+    if (!entered) {
+      setState(() => _pipRequested = false);
+      _showHud('无法进入画中画');
+      return;
+    }
+    if (!_pip) setState(() => _pip = true);
   }
 
   Future<void> _restoreSystem() async {
@@ -172,7 +222,9 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
   void dispose() {
     if (_landscape) widget.onLandscapeChanged?.call(false);
     session.removeListener(_onSessionChanged);
+    widget.prefs.removeListener(_onPrefsChanged);
     widget.feedController?.removeListener(_onFeedChanged);
+    unawaited(_pipSubscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     _landscapeHideTimer?.cancel();
     _hudTimer?.cancel();
@@ -402,6 +454,8 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
         _showHud('缩放已复位');
       },
       bookmarkCount: session.currentBookmarks.length,
+      files: widget.files ?? VideoScope.maybeOf(context)?.files,
+      onEnterPictureInPicture: () => unawaited(_enterPip()),
     );
     if (!mounted) return;
     if (_landscape) _landscapeTouch();
@@ -554,6 +608,21 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     final t = context.tokens;
     final p = t.player;
     final series = session.currentSeries;
+    if (_pip) {
+      return PopScope(
+        canPop: false,
+        child: ColoredBox(
+          color: p.background,
+          child: VideoPlaybackStage(
+            session: session,
+            prefs: widget.prefs,
+            zoomEnabled: false,
+            subtitleBottomInset: p.subtitleBottomInset,
+            disableAmbient: true,
+          ),
+        ),
+      );
+    }
     return PopScope(
       canPop: !_landscape && !_locked,
       onPopInvokedWithResult: (didPop, result) {
@@ -736,6 +805,11 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
               zoom: _zoom,
               zoomEnabled: !_locked,
               onMultiTouchChanged: (value) => _multiTouch = value,
+              subtitleBottomInset: _landscape
+                  ? (_landscapeControls
+                        ? t.player.subtitleControlsInset
+                        : t.player.subtitleBottomInset)
+                  : t.player.subtitleControlsInset,
             )
           : VideoPagePlaceholder(series: series),
     );

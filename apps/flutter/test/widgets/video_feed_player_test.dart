@@ -34,8 +34,15 @@ Future<_Harness> _pump(
   VoidCallback? onOpenSeries,
   Uint8List? frameBytes,
   double bottomInset = 0,
+  bool supportsTracks = false,
+  bool supportsEqualizer = false,
+  FakeSubtitleFiles? files,
 }) async {
-  final engine = FakeVideoEngine(frameBytes: frameBytes);
+  final engine = FakeVideoEngine(
+    frameBytes: frameBytes,
+    supportsTracks: supportsTracks,
+    supportsEqualizer: supportsEqualizer,
+  );
   final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
   final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
   final system = FakePlayerSystem();
@@ -83,6 +90,7 @@ Future<_Harness> _pump(
                 share: FakeMediaShare(),
                 embedded: false,
                 bottomInset: bottomInset,
+                files: files,
                 onHome: () {},
                 onOpenSource: onOpenSource,
                 onOpenSeries: onOpenSeries,
@@ -438,6 +446,7 @@ void main() {
       '氛围模式',
       '添加标记',
       '播放标记',
+      '画中画',
       '亮度',
       '音量',
       '文件信息',
@@ -1180,6 +1189,273 @@ void main() {
     expect(find.text('画面设置'), findsOneWidget);
     expect(find.text('铺满'), findsOneWidget);
     expect(find.text('1080×1920'), findsOneWidget);
+  });
+
+  testWidgets('工具菜单：音轨 / 字幕 / 滤镜 / 均衡器 / 解码器与挂载字幕', (tester) async {
+    final files = FakeSubtitleFiles(
+      picked: [
+        const PickedFile(name: '外挂.vtt', bytes: [1, 2, 3]),
+      ],
+    );
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('第一部', index: 0)],
+      supportsTracks: true,
+      supportsEqualizer: true,
+      files: files,
+    );
+    final controller = harness.session.controller! as FakeVideoController;
+    controller.setTracks(
+      audioTracks: const [
+        MediaAudioTrack(id: 'audio:0:0', label: '中文', selected: true),
+        MediaAudioTrack(id: 'audio:0:1', label: 'English', channels: 6),
+      ],
+      subtitleTracks: const [
+        MediaSubtitleTrack(id: 'text:0:0', label: '简体中文'),
+        MediaSubtitleTrack(id: 'text:0:1', label: 'English', language: 'en'),
+      ],
+    );
+    controller.setDecoderName('c2.android.avc.decoder');
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    for (final key in [
+      'video-more-audio-track',
+      'video-more-subtitles',
+      'video-more-filter',
+      'video-more-equalizer',
+      'video-more-decoder',
+      'video-more-pip',
+    ]) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-more-audio-track')),
+    );
+    await tester.tap(find.byKey(const ValueKey('video-more-audio-track')));
+    await tester.pump();
+    final englishAudio = find.byKey(
+      const ValueKey('video-more-audio-audio:0:1'),
+    );
+    await tester.ensureVisible(englishAudio);
+    await tester.tap(englishAudio);
+    await tester.pump();
+    expect(controller.selectedAudio, ['audio:0:1']);
+    final autoAudio = find.byKey(const ValueKey('video-more-audio-auto'));
+    await tester.ensureVisible(autoAudio);
+    await tester.tap(autoAudio);
+    await tester.pump();
+    expect(controller.selectedAudio, ['audio:0:1', null]);
+
+    final subtitleCard = find.byKey(const ValueKey('video-more-subtitles'));
+    await tester.ensureVisible(subtitleCard);
+    await tester.tap(subtitleCard);
+    await tester.pump();
+    final englishSubtitle = find.byKey(
+      const ValueKey('video-more-subtitle-text:0:1'),
+    );
+    await tester.ensureVisible(englishSubtitle);
+    await tester.tap(englishSubtitle);
+    await tester.pump();
+    expect(controller.selectedSubtitles, ['text:0:1']);
+
+    final mountButton = find.byKey(const ValueKey('video-more-subtitle-mount'));
+    await tester.ensureVisible(mountButton);
+    await tester.tap(mountButton);
+    await tester.pumpAndSettle();
+    expect(files.pickCalls, 1);
+    expect(files.written, hasLength(1));
+    expect(controller.externalSubtitles, hasLength(1));
+    expect(controller.externalSubtitles.single['label'], '外挂');
+    expect(controller.externalSubtitles.single['path'], endsWith('.vtt'));
+    expect(controller.externalSubtitles.single['mimeType'], 'text/vtt');
+    expect(harness.session.subtitleTracks.last.external, isTrue);
+    expect(harness.session.subtitleTracks.last.selected, isTrue);
+    expect(find.text('外挂（外挂）'), findsOneWidget);
+
+    final largeSize = find.byKey(
+      const ValueKey('video-more-subtitle-size-large'),
+    );
+    await tester.ensureVisible(largeSize);
+    await tester.tap(largeSize);
+    await tester.pump();
+    expect(harness.prefs.subtitleSize, VideoSubtitleSize.large);
+    final boxStyle = find.byKey(
+      const ValueKey('video-more-subtitle-style-box'),
+    );
+    await tester.ensureVisible(boxStyle);
+    await tester.tap(boxStyle);
+    await tester.pump();
+    expect(harness.prefs.subtitleStyle, VideoSubtitleStyle.box);
+
+    final filterCard = find.byKey(const ValueKey('video-more-filter'));
+    await tester.ensureVisible(filterCard);
+    await tester.tap(filterCard);
+    await tester.pump();
+    final vivid = find.byKey(const ValueKey('video-more-filter-vivid'));
+    await tester.ensureVisible(vivid);
+    await tester.tap(vivid);
+    await tester.pump();
+    expect(harness.prefs.videoFilter.saturation, closeTo(0.35, 0.001));
+    expect(controller.videoFilters.last, harness.prefs.videoFilter);
+    final brightnessSlider = find.byKey(
+      const ValueKey('video-more-filter-brightness'),
+    );
+    await tester.ensureVisible(brightnessSlider);
+    final sliderRect = tester.getRect(brightnessSlider);
+    await tester.tapAt(
+      Offset(sliderRect.left + sliderRect.width * 0.75, sliderRect.center.dy),
+    );
+    await tester.pump();
+    expect(harness.prefs.videoFilter.brightness, closeTo(0.5, 0.02));
+    expect(controller.videoFilters.last, harness.prefs.videoFilter);
+
+    final equalizerCard = find.byKey(const ValueKey('video-more-equalizer'));
+    await tester.ensureVisible(equalizerCard);
+    await tester.tap(equalizerCard);
+    await tester.pump();
+    final rock = find.byKey(const ValueKey('video-more-eq-preset-rock'));
+    await tester.ensureVisible(rock);
+    await tester.tap(rock);
+    await tester.pump();
+    expect(harness.prefs.equalizer.enabled, isTrue);
+    expect(harness.prefs.equalizer.bands[0], closeTo(0.35, 0.001));
+    expect(controller.equalizers.last, harness.prefs.equalizer);
+    final bandSlider = find.byKey(const ValueKey('video-more-eq-band-0'));
+    await tester.ensureVisible(bandSlider);
+    final bandRect = tester.getRect(bandSlider);
+    await tester.tapAt(
+      Offset(bandRect.left + bandRect.width * 0.25, bandRect.center.dy),
+    );
+    await tester.pump();
+    expect(harness.prefs.equalizer.bands[0], closeTo(-0.5, 0.02));
+    expect(controller.equalizers.last, harness.prefs.equalizer);
+
+    final decoderCard = find.byKey(const ValueKey('video-more-decoder'));
+    await tester.ensureVisible(decoderCard);
+    await tester.tap(decoderCard);
+    await tester.pump();
+    expect(find.text('当前解码器：c2.android.avc.decoder'), findsOneWidget);
+    final software = find.byKey(const ValueKey('video-more-decoder-software'));
+    await tester.ensureVisible(software);
+    await tester.tap(software);
+    await tester.pump();
+    expect(harness.prefs.decoderPreference, VideoDecoderPreference.software);
+    expect(controller.decoderPreferences, [VideoDecoderPreference.software]);
+    final hardware = find.byKey(const ValueKey('video-more-decoder-hardware'));
+    await tester.ensureVisible(hardware);
+    await tester.tap(hardware);
+    await tester.pump();
+    expect(harness.prefs.decoderPreference, VideoDecoderPreference.hardware);
+    expect(controller.decoderPreferences.last, VideoDecoderPreference.hardware);
+    expect(find.text('当前解码器：c2.qti.avc.decoder'), findsOneWidget);
+  });
+
+  testWidgets('字幕浮层显示当前字幕并跟随字号 / 样式偏好，关闭字幕即隐藏', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('字幕片', index: 0)],
+      supportsTracks: true,
+    );
+    final controller = harness.session.controller! as FakeVideoController;
+    controller.setCues(['你好，世界']);
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('video-subtitle-overlay')),
+      findsOneWidget,
+    );
+    Text subtitleText() =>
+        tester.widget<Text>(find.byKey(const ValueKey('video-subtitle-text')));
+    expect(subtitleText().data, '你好，世界');
+    expect(subtitleText().style?.fontSize, 18);
+    expect(
+      tester.widget(find.byKey(const ValueKey('video-subtitle-overlay'))),
+      isA<KeyedSubtree>(),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-more-subtitles')),
+    );
+    await tester.tap(find.byKey(const ValueKey('video-more-subtitles')));
+    await tester.pump();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-more-subtitle-size-large')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('video-more-subtitle-size-large')),
+    );
+    await tester.pump();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-more-subtitle-style-box')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('video-more-subtitle-style-box')),
+    );
+    await tester.pump();
+    expect(subtitleText().style?.fontSize, 22);
+    expect(
+      tester.widget(find.byKey(const ValueKey('video-subtitle-overlay'))),
+      isA<Container>(),
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-more-subtitle-off')),
+    );
+    await tester.tap(find.byKey(const ValueKey('video-more-subtitle-off')));
+    await tester.pump();
+    expect(controller.selectedSubtitles.last, isNull);
+    expect(find.byKey(const ValueKey('video-subtitle-overlay')), findsNothing);
+
+    controller.setCues(['新字幕']);
+    await tester.pump();
+    expect(subtitleText().data, '新字幕');
+  });
+
+  testWidgets('画中画：进入后隐藏播放控件，系统小窗期间不暂停，退出恢复控件', (tester) async {
+    final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+    expect(harness.session.playing, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    final pipCard = find.byKey(const ValueKey('video-more-pip'));
+    await tester.ensureVisible(pipCard);
+    await tester.tap(pipCard);
+    await tester.pumpAndSettle();
+
+    expect(harness.system.pipAspectRatios.single, closeTo(9 / 16, 0.001));
+    expect(find.byKey(const ValueKey('video-feed-more')), findsNothing);
+    expect(find.byType(VideoPlaybackStage), findsOneWidget);
+    expect(harness.session.playing, isTrue);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(harness.session.playing, isTrue);
+
+    harness.system.emitPip(false);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-feed-more')), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+
+    harness.system.emitPip(true);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-feed-more')), findsNothing);
+    harness.system.emitPip(false);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-feed-more')), findsOneWidget);
+  });
+
+  testWidgets('不支持画中画时隐藏入口', (tester) async {
+    final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+    harness.system.pipSupported = false;
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-more-pip')), findsNothing);
   });
 }
 

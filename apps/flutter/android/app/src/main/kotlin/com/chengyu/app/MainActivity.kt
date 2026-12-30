@@ -1,11 +1,13 @@
 package com.chengyu.app
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import com.chengyu.app.channels.AppChannel
 import com.chengyu.app.network.LoopbackProxySelector
 import com.chengyu.app.channels.FfmpegChannel
 import com.chengyu.app.channels.FilesChannel
+import com.chengyu.app.channels.Media3PlayerChannel
 import com.chengyu.app.channels.MusicLibraryChannel
 import com.chengyu.app.channels.NetworkProxyChannel
 import com.chengyu.app.channels.NotifyChannel
@@ -31,6 +33,7 @@ class MainActivity : FlutterActivity() {
     private var videoFrameChannel: VideoFrameChannel? = null
     private var musicLibraryChannel: MusicLibraryChannel? = null
     private var playerSystemChannel: PlayerSystemChannel? = null
+    private var media3PlayerChannel: Media3PlayerChannel? = null
     private var shareChannel: ShareChannel? = null
     private var networkProxyChannel: NetworkProxyChannel? = null
 
@@ -52,6 +55,11 @@ class MainActivity : FlutterActivity() {
         videoFrameChannel = VideoFrameChannel(this).also { it.register(messenger) }
         musicLibraryChannel = MusicLibraryChannel(this).also { it.register(messenger) }
         playerSystemChannel = PlayerSystemChannel(this).also { it.register(messenger) }
+        media3PlayerChannel = Media3PlayerChannel(
+            applicationContext,
+            flutterEngine.renderer,
+            messenger,
+        ).also { it.register() }
         shareChannel = ShareChannel(this).also { it.register(messenger) }
         networkProxyChannel = NetworkProxyChannel(this).also { it.register(messenger) }
         filesChannel?.acceptShareIntent(intent)
@@ -61,6 +69,14 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         filesChannel?.acceptShareIntent(intent)
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        playerSystemChannel?.notifyPictureInPictureChanged(isInPictureInPictureMode)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -90,6 +106,7 @@ class MainActivity : FlutterActivity() {
         videoFrameChannel?.dispose()
         musicLibraryChannel?.dispose()
         playerSystemChannel?.dispose()
+        media3PlayerChannel?.dispose()
         networkProxyChannel?.dispose()
         filesChannel = null
         notifyChannel = null
@@ -100,6 +117,7 @@ class MainActivity : FlutterActivity() {
         videoFrameChannel = null
         musicLibraryChannel = null
         playerSystemChannel = null
+        media3PlayerChannel = null
         networkProxyChannel = null
         super.onDestroy()
     }

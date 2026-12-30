@@ -64,7 +64,7 @@
   `test/widgets/pixel_color_picker_test.dart` 校验浮层贴锚点、页面仍可见与实时回传；浮层含渐变不在 golden 中锁像素，避免跨机器抗锯齿差异
 
 - 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `chengyu/files`（含 `pickFiles` / `takeSharedFiles` 返回结构与 `TOO_MANY_FILES` 映射）/ `chengyu/notify` /
-  `chengyu/app`（`moveToBackground`）/ `chengyu/vault` / `chengyu/ffmpeg` / `chengyu/player_system` / `chengyu/video_library` / `chengyu/network_proxy` 的方法名、参数键与错误映射，对应 Kotlin 各通道的
+  `chengyu/app`（`moveToBackground`）/ `chengyu/vault` / `chengyu/ffmpeg` / `chengyu/player_system`（亮度 / 音量 / 画中画与 `pipChanged` 回调）/ `chengyu/media3_player`（播放器创建、轮询、控制、音轨 / 字幕 / 外挂字幕、滤镜、均衡器、解码器与错误映射）/ `chengyu/video_library` / `chengyu/network_proxy` 的方法名、参数键与错误映射，对应 Kotlin 各通道的
   `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移
 
 ## 动画与动画预设
@@ -106,7 +106,7 @@
 ## 原生通道、测试基础设施与自检
 
 - Android 原生纯逻辑：`android/app/src/test/kotlin/.../storage/PathPolicyTest.kt` 覆盖相对目录规范化与 `..` 拒绝、`.tbx-` 公共任务目录判定、允许路径策略、SAF authority + tree documentId 解析（不依赖 Android `Uri`）、MIME 映射；
-  `MainActivity` 只做生命周期与回调转发，通道与策略拆在 `channels/`、`storage/`
+  `android/app/src/test/kotlin/.../media3/Media3TuningTest.kt` 覆盖解码器偏好解析、滤镜范围夹紧与均衡器频段映射 / 增益换算；`MainActivity` 只做生命周期、画中画回调与通道转发，通道与策略拆在 `channels/`、`media3/`、`storage/`
 
 - 单测只用固定 HTML / JSON 样本
 

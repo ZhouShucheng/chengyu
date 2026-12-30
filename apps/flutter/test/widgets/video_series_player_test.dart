@@ -40,8 +40,16 @@ Future<_Harness> _pump(
   bool autoPlay = true,
   bool routed = false,
   Uint8List? frameBytes,
+  bool supportsTracks = false,
+  bool supportsEqualizer = false,
+  FakeSubtitleFiles? files,
 }) async {
-  final engine = FakeVideoEngine(aspect: aspect, frameBytes: frameBytes);
+  final engine = FakeVideoEngine(
+    aspect: aspect,
+    frameBytes: frameBytes,
+    supportsTracks: supportsTracks,
+    supportsEqualizer: supportsEqualizer,
+  );
   final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
   final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
   final system = FakePlayerSystem();
@@ -88,6 +96,7 @@ Future<_Harness> _pump(
     prefs: prefs,
     system: system,
     share: share,
+    files: files,
   );
   await tester.pumpWidget(
     MotionScope(
@@ -113,6 +122,7 @@ Future<_Harness> _pump(
                                   prefs: prefs,
                                   system: system,
                                   share: share,
+                                  files: files,
                                 ),
                               ),
                             ),
@@ -1037,5 +1047,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(zoom().transform.storage[0], closeTo(1, 0.001));
     expect(find.text('缩放已复位'), findsOneWidget);
+  });
+
+  testWidgets('整剧画中画隐藏控件、小窗期间返回不退出且不暂停，退出后恢复', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: fakeMultiEpisodeSeries('三集短剧'),
+      routed: true,
+    );
+    expect(harness.session.playing, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('video-series-more')));
+    await tester.pumpAndSettle();
+    final pipCard = find.byKey(const ValueKey('video-more-pip'));
+    await tester.ensureVisible(pipCard);
+    await tester.tap(pipCard);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(VideoSeriesPlayer), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-top')), findsNothing);
+    expect(find.byKey(const ValueKey('video-series-bottom')), findsNothing);
+    expect(find.byKey(const ValueKey('video-series-rail')), findsNothing);
+    expect(harness.session.playing, isTrue);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(harness.session.playing, isTrue);
+
+    await _pressSystemBack(tester);
+    expect(find.byType(VideoSeriesPlayer), findsOneWidget);
+    expect(find.byKey(const ValueKey('open-series')), findsNothing);
+
+    harness.system.emitPip(false);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-series-top')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-bottom')), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+
+    await _pressSystemBack(tester);
+    expect(find.byKey(const ValueKey('open-series')), findsOneWidget);
   });
 }

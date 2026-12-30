@@ -3,12 +3,14 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../capabilities/files/app_files.dart';
 import '../../../capabilities/player_system/player_system.dart';
 import '../../../capabilities/share/share.dart';
 import '../../../ui/ui.dart';
 import '../session/video_feed_session.dart';
 import '../session/video_models.dart';
 import '../session/video_prefs_controller.dart';
+import '../session/video_scope.dart';
 import 'video_player_panels.dart';
 import 'video_player_widgets.dart';
 
@@ -30,12 +32,14 @@ class VideoSeriesPlayer extends StatefulWidget {
     this.system,
     this.share,
     this.keepPortraitOnExit = false,
+    this.files,
   });
 
   final VideoFeedSession session;
   final VideoPrefsController prefs;
   final PlayerSystem? system;
   final MediaShare? share;
+  final AppFiles? files;
 
   /// 从推荐流进入时为 true：退出整剧页要回到推荐流的竖屏，而不是放开旋转。
   final bool keepPortraitOnExit;
@@ -86,6 +90,9 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   bool _zoomActive = false;
   String _zoomContext = '';
   late int _lastEpisode;
+  bool _pip = false;
+  bool _pipRequested = false;
+  StreamSubscription<bool>? _pipSubscription;
 
   @override
   void initState() {
@@ -97,6 +104,8 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     _pageController = PageController(initialPage: _episodePage);
     _zoom.addListener(_onZoomChanged);
     session.addListener(_onSessionChanged);
+    widget.prefs.addListener(_onPrefsChanged);
+    _pipSubscription = _system.pictureInPictureChanges.listen(_onPipChanged);
     WidgetsBinding.instance.addObserver(this);
     _wasPlaying = session.playing;
     unawaited(_system.lockPortrait());
@@ -111,9 +120,43 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
+    if (state != AppLifecycleState.resumed && !_pip && !_pipRequested) {
       unawaited(session.pause());
     }
+  }
+
+  void _onPipChanged(bool active) {
+    if (!mounted) return;
+    if (active) {
+      _cancelLandscapeHide();
+      _cancelCleanHide();
+      _zoom.reset();
+      setState(() {
+        _pip = true;
+        _pipRequested = false;
+      });
+    } else {
+      setState(() {
+        _pip = false;
+        _pipRequested = false;
+      });
+      if (_landscape) _restartLandscapeHide();
+      if (_level == VideoClearLevel.clean) _restartCleanHide();
+    }
+  }
+
+  Future<void> _enterPip() async {
+    if (_pip || _pipRequested) return;
+    setState(() => _pipRequested = true);
+    final ratio = session.aspectRatio ?? 9 / 16;
+    final entered = await _system.enterPictureInPicture(aspectRatio: ratio);
+    if (!mounted) return;
+    if (!entered) {
+      setState(() => _pipRequested = false);
+      _showHud('无法进入画中画');
+      return;
+    }
+    if (!_pip) setState(() => _pip = true);
   }
 
   Future<void> _restoreSystemOnExit() async {
@@ -125,9 +168,16 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     }
   }
 
+  void _onPrefsChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
   @override
   void dispose() {
     session.removeListener(_onSessionChanged);
+    widget.prefs.removeListener(_onPrefsChanged);
+    unawaited(_pipSubscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     _cancelLandscapeHide();
     _cleanHideTimer?.cancel();
@@ -513,6 +563,8 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
         _showHud('缩放已复位');
       },
       bookmarkCount: session.currentBookmarks.length,
+      files: widget.files ?? VideoScope.maybeOf(context)?.files,
+      onEnterPictureInPicture: () => unawaited(_enterPip()),
     );
     _panelOpen = false;
     if (!mounted) return;
@@ -725,6 +777,21 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     final t = context.tokens;
     final p = t.player;
     final series = session.currentSeries;
+    if (_pip) {
+      return PopScope(
+        canPop: false,
+        child: ColoredBox(
+          color: p.background,
+          child: VideoPlaybackStage(
+            session: session,
+            prefs: widget.prefs,
+            zoomEnabled: false,
+            subtitleBottomInset: p.subtitleBottomInset,
+            disableAmbient: true,
+          ),
+        ),
+      );
+    }
     return PopScope(
       canPop: !_landscape && !_locked,
       onPopInvokedWithResult: (didPop, result) {
@@ -804,6 +871,14 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                                   zoomEnabled: !_locked,
                                   onMultiTouchChanged: (value) =>
                                       _multiTouch = value,
+                                  subtitleBottomInset: _landscape
+                                      ? (_landscapeControls
+                                            ? p.subtitleControlsInset
+                                            : p.subtitleBottomInset)
+                                      : (_level == VideoClearLevel.clean &&
+                                                !_cleanControls
+                                            ? p.subtitleBottomInset
+                                            : p.subtitleControlsInset),
                                 )
                               : VideoPagePlaceholder(series: series),
                         );

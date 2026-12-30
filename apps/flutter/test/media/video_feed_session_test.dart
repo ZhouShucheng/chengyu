@@ -355,6 +355,132 @@ void main() {
     expect(multiSession.consumeSleepEpisodeTriggered(), isTrue);
     expect(multiSession.consumeSleepEpisodeTriggered(), isFalse);
   });
+
+  test('滤镜 / 均衡器 / 解码器偏好打开时应用，修改后写入偏好并在换页后续用', () async {
+    final trackEngine = FakeVideoEngine(
+      supportsTracks: true,
+      supportsEqualizer: true,
+    );
+    const filter = VideoFilterSettings(
+      brightness: 0.2,
+      contrast: -0.1,
+      saturation: 0.3,
+    );
+    const equalizer = VideoEqualizerSettings(
+      enabled: true,
+      bands: [0.3, 0.1, 0, -0.2, 0.4],
+    );
+    prefs.setVideoFilter(filter);
+    prefs.setEqualizer(equalizer);
+    prefs.setDecoderPreference(VideoDecoderPreference.software);
+    final trackSession = VideoFeedSession(
+      engine: trackEngine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: resolve,
+    );
+    addTearDown(trackSession.dispose);
+    await trackSession.playQueue(series);
+    final first = trackEngine.controllers.last;
+    expect(first.videoFilters, [filter]);
+    expect(first.equalizers, [equalizer]);
+    expect(first.decoderPreferences, [VideoDecoderPreference.software]);
+    expect(trackSession.decoderName, 'c2.android.avc.decoder');
+    expect(trackSession.supportsTracks, isTrue);
+    expect(trackSession.supportsEqualizer, isTrue);
+
+    const nextFilter = VideoFilterSettings(contrast: 0.5);
+    await trackSession.setVideoFilter(nextFilter);
+    expect(prefs.videoFilter, nextFilter);
+    expect(first.videoFilters.last, nextFilter);
+
+    const nextEqualizer = VideoEqualizerSettings(
+      enabled: true,
+      bands: [0, 0.5, 0, 0, 0],
+    );
+    await trackSession.setEqualizer(nextEqualizer);
+    expect(prefs.equalizer, nextEqualizer);
+    expect(first.equalizers.last, nextEqualizer);
+
+    await trackSession.setDecoderPreference(VideoDecoderPreference.hardware);
+    expect(prefs.decoderPreference, VideoDecoderPreference.hardware);
+    expect(first.decoderPreferences.last, VideoDecoderPreference.hardware);
+    await trackSession.setDecoderPreference(VideoDecoderPreference.hardware);
+    expect(
+      first.decoderPreferences
+          .where((value) => value == VideoDecoderPreference.hardware)
+          .length,
+      1,
+    );
+
+    await trackSession.jumpTo(1, play: true);
+    final second = trackEngine.controllers.last;
+    expect(second.videoFilters, [nextFilter]);
+    expect(second.equalizers, [nextEqualizer]);
+    expect(second.decoderPreferences, [VideoDecoderPreference.hardware]);
+  });
+
+  test('音轨 / 字幕轨切换、外挂字幕挂载与字幕内容透传', () async {
+    final trackEngine = FakeVideoEngine(supportsTracks: true);
+    final trackSession = VideoFeedSession(
+      engine: trackEngine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: resolve,
+    );
+    addTearDown(trackSession.dispose);
+    await trackSession.playQueue(series);
+    final controller = trackEngine.controllers.last;
+
+    controller.setTracks(
+      audioTracks: const [
+        MediaAudioTrack(id: 'audio:0:0', label: '中文', selected: true),
+        MediaAudioTrack(
+          id: 'audio:0:1',
+          label: 'English',
+          language: 'en',
+          channels: 6,
+        ),
+      ],
+      subtitleTracks: const [
+        MediaSubtitleTrack(id: 'text:0:0', label: '简体中文', language: 'zh'),
+      ],
+    );
+    expect(trackSession.audioTracks, hasLength(2));
+    expect(trackSession.subtitleTracks.single.label, '简体中文');
+
+    await trackSession.selectAudioTrack('audio:0:1');
+    expect(controller.selectedAudio, ['audio:0:1']);
+    expect(trackSession.audioTracks[1].selected, isTrue);
+
+    await trackSession.selectSubtitleTrack('text:0:0');
+    expect(controller.selectedSubtitles, ['text:0:0']);
+    expect(trackSession.subtitleTracks.first.selected, isTrue);
+
+    controller.setCues(['第一行字幕', 'second line']);
+    expect(trackSession.subtitleCues, ['第一行字幕', 'second line']);
+
+    await trackSession.mountSubtitle(
+      path: '/tmp/video-subtitles/1-demo.vtt',
+      label: 'demo',
+      language: 'und',
+      mimeType: 'text/vtt',
+    );
+    expect(controller.externalSubtitles.single, {
+      'path': '/tmp/video-subtitles/1-demo.vtt',
+      'label': 'demo',
+      'language': 'und',
+      'mimeType': 'text/vtt',
+    });
+    expect(trackSession.subtitleTracks.last.external, isTrue);
+    expect(trackSession.subtitleTracks.last.selected, isTrue);
+
+    await trackSession.selectSubtitleTrack(null);
+    expect(controller.selectedSubtitles.last, isNull);
+    expect(trackSession.subtitleCues, isEmpty);
+  });
 }
 
 class _FailingEngine implements PlaybackEngine {

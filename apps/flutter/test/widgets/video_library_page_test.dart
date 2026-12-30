@@ -339,4 +339,14 @@ class _FakePlayerSystem implements PlayerSystem {
 
   @override
   Future<void> setImmersive(bool immersive) async {}
+
+  @override
+  Future<bool> supportsPictureInPicture() async => false;
+
+  @override
+  Future<bool> enterPictureInPicture({required double aspectRatio}) async =>
+      false;
+
+  @override
+  Stream<bool> get pictureInPictureChanges => const Stream<bool>.empty();
 }

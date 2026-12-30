@@ -57,7 +57,7 @@
 
 ### 下载历史回放
 
-- **Android**：已实现：`video_player` + `just_audio`（Media3 / ExoPlayer）+ 本地图片解码；读取自有文件路径或 MediaStore `content://`
+- **Android**：已实现：视频走自建 Media3 ExoPlayer 控制层（`chengyu/media3_player` + 外部纹理），音频走 `just_audio`，本地图片直接解码；读取自有文件路径或 MediaStore `content://`
 - **iOS**：计划：同一份 Dart 能力，插件接 AVPlayer
 - **Web**：不支持（浏览器下载的文件无法读回）
 - **降级 / 备注**：旧记录 / 无保存位置不显示播放入口；视频进公共视频播放器、音频进公共音乐播放器、图片进图片查看器；文件缺失提示并可重试
@@ -65,6 +65,13 @@
 ## 视频播放器与本地视频库
 
 公共视频播放器的平台状态：Android 已实现（推荐流竖滑播放器 + 默认竖屏整剧 `VideoSeriesPlayer` + 红果短剧在线来源与渐进流式播放 `video_remote`），iOS 计划复用本地回放并待评估在线视频解密 / 流式链路，Web 不启用本地与在线视频回放。行为与布局见 [`../video.md`](../video.md) 与 [`../video-online.md`](../video-online.md)。
+
+### Android Media3 控制层
+
+- **Android**：已实现：`Media3PlayerChannel` / `Media3VideoPlayer`（Media3 1.9.2 ExoPlayer）经 Flutter `SurfaceProducer` 外部纹理输出画面；`Media3VideoController` 轮询状态；支持音轨切换、内置字幕轨开关、外挂字幕挂载（`MediaItem.SubtitleConfiguration`，本地文件复制到 `<support>/video-subtitles/`）、字幕文本透出到 Flutter 浮层、亮度 / 对比度 / 饱和度滤镜（`media3-effect`）、五段 Android `Equalizer`、自动 / 硬件 / 软件解码器偏好（`MediaCodecSelector`）与画中画（`PlayerSystemChannel` + `MainActivity.onPictureInPictureModeChanged`）
+- **iOS**：计划：`video_player` / AVPlayer 回退，后续按同一 `MediaPlaybackController` 扩展
+- **Web**：不启用视频回放
+- **降级 / 备注**：非 Android 继续使用 `video_player`，不支持轨道 / 滤镜 / 均衡器 / 解码器时相关工具卡隐藏；均衡器设备不支持时面板提示；GPU 滤镜初始化失败保持原画不中断播放；画中画仅在 Android 8+ 且声明 `android.software.picture_in_picture` 的设备显示；均衡器权限 `MODIFY_AUDIO_SETTINGS`；媒体字节仍由 ExoPlayer 直连本地 / 回环地址，不中转
 
 ### 在线视频渐进流
 

@@ -107,6 +107,212 @@ class PlaybackBufferedRange {
   final Duration end;
 }
 
+/// 视频解码器偏好：自动 / 优先硬件 / 优先软件。
+enum VideoDecoderPreference { auto, hardware, software }
+
+extension VideoDecoderPreferenceLabel on VideoDecoderPreference {
+  String get label => switch (this) {
+    VideoDecoderPreference.auto => '自动',
+    VideoDecoderPreference.hardware => '硬件',
+    VideoDecoderPreference.software => '软件',
+  };
+}
+
+/// 视频画面滤镜：亮度 / 对比度 / 饱和度，0 表示原画，范围 [-1, 1]。
+class VideoFilterSettings {
+  const VideoFilterSettings({
+    this.brightness = 0,
+    this.contrast = 0,
+    this.saturation = 0,
+  });
+
+  final double brightness;
+  final double contrast;
+  final double saturation;
+
+  static const neutral = VideoFilterSettings();
+
+  bool get isDefault =>
+      brightness.abs() < 0.001 &&
+      contrast.abs() < 0.001 &&
+      saturation.abs() < 0.001;
+
+  VideoFilterSettings copyWith({
+    double? brightness,
+    double? contrast,
+    double? saturation,
+  }) {
+    return VideoFilterSettings(
+      brightness: (brightness ?? this.brightness).clamp(-1.0, 1.0).toDouble(),
+      contrast: (contrast ?? this.contrast).clamp(-1.0, 1.0).toDouble(),
+      saturation: (saturation ?? this.saturation).clamp(-1.0, 1.0).toDouble(),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'brightness': brightness,
+    'contrast': contrast,
+    'saturation': saturation,
+  };
+
+  static VideoFilterSettings fromJson(Object? raw) {
+    if (raw is! Map) return neutral;
+    double read(String key) {
+      final value = raw[key];
+      return value is num ? value.toDouble().clamp(-1.0, 1.0).toDouble() : 0;
+    }
+
+    return VideoFilterSettings(
+      brightness: read('brightness'),
+      contrast: read('contrast'),
+      saturation: read('saturation'),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is VideoFilterSettings &&
+      other.brightness == brightness &&
+      other.contrast == contrast &&
+      other.saturation == saturation;
+
+  @override
+  int get hashCode => Object.hash(brightness, contrast, saturation);
+}
+
+/// 五段均衡器设置：enable 开关 + 五个频段 [-1, 1] 增益。
+class VideoEqualizerSettings {
+  const VideoEqualizerSettings({
+    this.enabled = false,
+    this.bands = const <double>[0, 0, 0, 0, 0],
+  });
+
+  static const int bandCount = 5;
+  static const List<int> bandFrequenciesHz = [60, 230, 910, 3600, 14000];
+  static const List<String> bandLabels = [
+    '60Hz',
+    '230Hz',
+    '910Hz',
+    '3.6k',
+    '14k',
+  ];
+
+  final bool enabled;
+  final List<double> bands;
+
+  static List<double> normalizeBands(Iterable<num> raw) {
+    final values = raw
+        .take(bandCount)
+        .map((value) => value.toDouble().clamp(-1.0, 1.0).toDouble())
+        .toList(growable: true);
+    while (values.length < bandCount) {
+      values.add(0);
+    }
+    return List<double>.unmodifiable(values);
+  }
+
+  VideoEqualizerSettings copyWith({bool? enabled, List<double>? bands}) {
+    return VideoEqualizerSettings(
+      enabled: enabled ?? this.enabled,
+      bands: bands == null ? this.bands : normalizeBands(bands),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'enabled': enabled,
+    'bands': List<double>.of(bands),
+  };
+
+  static VideoEqualizerSettings fromJson(Object? raw) {
+    if (raw is! Map) return const VideoEqualizerSettings();
+    final rawBands = raw['bands'];
+    final bands = rawBands is List
+        ? normalizeBands(rawBands.whereType<num>())
+        : const <double>[0, 0, 0, 0, 0];
+    return VideoEqualizerSettings(
+      enabled: raw['enabled'] == true,
+      bands: bands,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! VideoEqualizerSettings || other.enabled != enabled) {
+      return false;
+    }
+    if (other.bands.length != bands.length) return false;
+    for (var i = 0; i < bands.length; i++) {
+      if (other.bands[i] != bands[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(enabled, Object.hashAll(bands));
+}
+
+/// 播放器识别到的音轨。
+class MediaAudioTrack {
+  const MediaAudioTrack({
+    required this.id,
+    required this.label,
+    this.language = '',
+    this.codec = '',
+    this.channels = 0,
+    this.selected = false,
+  });
+
+  final String id;
+  final String label;
+  final String language;
+  final String codec;
+  final int channels;
+  final bool selected;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MediaAudioTrack &&
+      other.id == id &&
+      other.label == label &&
+      other.language == language &&
+      other.codec == codec &&
+      other.channels == channels &&
+      other.selected == selected;
+
+  @override
+  int get hashCode =>
+      Object.hash(id, label, language, codec, channels, selected);
+}
+
+/// 播放器识别到的字幕轨（内置或外挂）。
+class MediaSubtitleTrack {
+  const MediaSubtitleTrack({
+    required this.id,
+    required this.label,
+    this.language = '',
+    this.external = false,
+    this.selected = false,
+  });
+
+  final String id;
+  final String label;
+  final String language;
+  final bool external;
+  final bool selected;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MediaSubtitleTrack &&
+      other.id == id &&
+      other.label == label &&
+      other.language == language &&
+      other.external == external &&
+      other.selected == selected;
+
+  @override
+  int get hashCode => Object.hash(id, label, language, external, selected);
+}
+
 /// 单个视频 / 音频的播放控制器；状态变化通过 [ChangeNotifier] 通知。
 ///
 /// 平台插件类型（ExoPlayer / AVPlayer / just_audio）收敛在能力层实现里，
@@ -136,6 +342,39 @@ abstract class MediaPlaybackController extends ChangeNotifier {
 
   /// 是否已播放到结尾。
   bool get completed => false;
+
+  /// 是否提供原生音轨 / 字幕轨切换与滤镜 / 均衡器能力。
+  bool get supportsTracks => false;
+  bool get supportsEqualizer => false;
+
+  /// 当前视频的音轨、字幕轨与字幕内容（Android Media3 控制层提供）。
+  List<MediaAudioTrack> get audioTracks => const <MediaAudioTrack>[];
+  List<MediaSubtitleTrack> get subtitleTracks => const <MediaSubtitleTrack>[];
+  List<String> get subtitleCues => const <String>[];
+
+  /// 当前实际使用的视频解码器名称；未知时为空。
+  String get decoderName => '';
+  VideoDecoderPreference get decoderPreference => VideoDecoderPreference.auto;
+
+  /// 切换音轨；传 null 恢复自动选择。
+  Future<void> selectAudioTrack(String? id) async {}
+
+  /// 切换字幕轨；传 null 关闭字幕。
+  Future<void> selectSubtitleTrack(String? id) async {}
+
+  /// 挂载本地字幕文件并自动选中。
+  Future<void> addExternalSubtitle({
+    required String path,
+    required String label,
+    String? language,
+    String? mimeType,
+  }) async {}
+
+  Future<void> setVideoFilter(VideoFilterSettings filter) async {}
+
+  Future<void> setEqualizer(VideoEqualizerSettings settings) async {}
+
+  Future<void> setDecoderPreference(VideoDecoderPreference preference) async {}
 
   /// 视频画面；只对视频控制器有意义。
   Widget buildVideoView(BuildContext context) => const SizedBox.shrink();

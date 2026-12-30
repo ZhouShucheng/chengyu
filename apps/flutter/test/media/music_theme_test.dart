@@ -64,6 +64,31 @@ void main() {
     }
   });
 
+  test('播放器字幕三档字号递增、底边距区分控件态，新工具图标可解析', () {
+    for (final tokens in [
+      buildTokens(deepseekLightPalette),
+      buildTokens(deepseekDarkPalette),
+      buildTokens(pixelDarkPalette),
+      buildTokens(pixelLightPalette),
+    ]) {
+      final p = tokens.player;
+      final small = p.type.subtitleSmall.fontSize!;
+      final medium = p.type.subtitleMedium.fontSize!;
+      final large = p.type.subtitleLarge.fontSize!;
+      expect(small, lessThan(medium));
+      expect(medium, lessThan(large));
+      expect(p.type.subtitleMedium.color, const Color(0xFFFFFFFF));
+      expect(p.type.subtitleMedium.fontFamily, 'sans-serif');
+      expect(p.subtitleControlsInset, greaterThan(p.subtitleBottomInset));
+      expect(tokens.icons.audioTrack, isNotNull);
+      expect(tokens.icons.subtitles, isNotNull);
+      expect(tokens.icons.equalizer, isNotNull);
+      expect(tokens.icons.filter, isNotNull);
+      expect(tokens.icons.decoder, isNotNull);
+      expect(tokens.icons.pictureInPicture, isNotNull);
+    }
+  });
+
   test('主题包可用 playerSeekRange 覆盖进度条拖动高亮段', () {
     final json = pixelDarkPalette.toJson();
     final colors = json['colors'] as Map<String, dynamic>;

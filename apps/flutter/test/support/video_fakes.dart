@@ -1,5 +1,6 @@
 import 'package:chengyu_app/core/media/cancel.dart';
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -20,11 +21,15 @@ class FakeVideoEngine implements PlaybackEngine, RemoteVideoPlaybackEngine {
     this.duration = const Duration(minutes: 2),
     this.aspect,
     this.frameBytes,
+    this.supportsTracks = false,
+    this.supportsEqualizer = false,
   });
 
   final Duration duration;
   final double? aspect;
   final Uint8List? frameBytes;
+  final bool supportsTracks;
+  final bool supportsEqualizer;
   final List<String> opened = <String>[];
   final List<String> openedRemote = <String>[];
   final List<RemoteVideoPlaybackFormat> openedRemoteFormats = [];
@@ -40,6 +45,8 @@ class FakeVideoEngine implements PlaybackEngine, RemoteVideoPlaybackEngine {
       duration: duration,
       initialAspect: aspect,
       frameBytes: frameBytes,
+      supportsTracks: supportsTracks,
+      supportsEqualizer: supportsEqualizer,
     );
     controllers.add(controller);
     return controller;
@@ -55,6 +62,8 @@ class FakeVideoEngine implements PlaybackEngine, RemoteVideoPlaybackEngine {
       duration: duration,
       initialAspect: aspect,
       frameBytes: frameBytes,
+      supportsTracks: supportsTracks,
+      supportsEqualizer: supportsEqualizer,
     );
     controllers.add(controller);
     return controller;
@@ -78,6 +87,8 @@ class FakeVideoController extends MediaPlaybackController {
     required this.duration,
     double? initialAspect,
     this.frameBytes,
+    this.supportsTracks = false,
+    this.supportsEqualizer = false,
   }) : _aspect = initialAspect;
 
   @override
@@ -95,6 +106,156 @@ class FakeVideoController extends MediaPlaybackController {
   List<PlaybackBufferedRange> _bufferedRanges = const [];
 
   List<Duration> seeks = <Duration>[];
+
+  @override
+  final bool supportsTracks;
+
+  @override
+  final bool supportsEqualizer;
+
+  List<MediaAudioTrack> _audioTracks = const [];
+  List<MediaSubtitleTrack> _subtitleTracks = const [];
+  List<String> _cues = const [];
+  String _decoderName = '';
+  VideoDecoderPreference _decoderPreference = VideoDecoderPreference.auto;
+  final List<VideoFilterSettings> videoFilters = <VideoFilterSettings>[];
+  final List<VideoEqualizerSettings> equalizers = <VideoEqualizerSettings>[];
+  final List<VideoDecoderPreference> decoderPreferences =
+      <VideoDecoderPreference>[];
+  final List<String?> selectedAudio = <String?>[];
+  final List<String?> selectedSubtitles = <String?>[];
+  final List<Map<String, String?>> externalSubtitles = <Map<String, String?>>[];
+
+  @override
+  List<MediaAudioTrack> get audioTracks => _audioTracks;
+
+  @override
+  List<MediaSubtitleTrack> get subtitleTracks => _subtitleTracks;
+
+  @override
+  List<String> get subtitleCues => _cues;
+
+  @override
+  String get decoderName => _decoderName;
+
+  @override
+  VideoDecoderPreference get decoderPreference => _decoderPreference;
+
+  void setTracks({
+    List<MediaAudioTrack>? audioTracks,
+    List<MediaSubtitleTrack>? subtitleTracks,
+  }) {
+    if (audioTracks != null) {
+      _audioTracks = List<MediaAudioTrack>.unmodifiable(audioTracks);
+    }
+    if (subtitleTracks != null) {
+      _subtitleTracks = List<MediaSubtitleTrack>.unmodifiable(subtitleTracks);
+    }
+    notifyListeners();
+  }
+
+  void setCues(List<String> cues) {
+    _cues = List<String>.unmodifiable(cues);
+    notifyListeners();
+  }
+
+  void setDecoderName(String name) {
+    _decoderName = name;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> selectAudioTrack(String? id) async {
+    selectedAudio.add(id);
+    _audioTracks = [
+      for (final track in _audioTracks)
+        MediaAudioTrack(
+          id: track.id,
+          label: track.label,
+          language: track.language,
+          codec: track.codec,
+          channels: track.channels,
+          selected: track.id == id,
+        ),
+    ];
+    notifyListeners();
+  }
+
+  @override
+  Future<void> selectSubtitleTrack(String? id) async {
+    selectedSubtitles.add(id);
+    _subtitleTracks = [
+      for (final track in _subtitleTracks)
+        MediaSubtitleTrack(
+          id: track.id,
+          label: track.label,
+          language: track.language,
+          external: track.external,
+          selected: track.id == id,
+        ),
+    ];
+    if (id == null) _cues = const [];
+    notifyListeners();
+  }
+
+  @override
+  Future<void> addExternalSubtitle({
+    required String path,
+    required String label,
+    String? language,
+    String? mimeType,
+  }) async {
+    externalSubtitles.add({
+      'path': path,
+      'label': label,
+      'language': language,
+      'mimeType': mimeType,
+    });
+    final id = 'external:${externalSubtitles.length}';
+    _subtitleTracks = [
+      for (final track in _subtitleTracks)
+        MediaSubtitleTrack(
+          id: track.id,
+          label: track.label,
+          language: track.language,
+          external: track.external,
+          selected: false,
+        ),
+      MediaSubtitleTrack(
+        id: id,
+        label: label,
+        language: language ?? 'und',
+        external: true,
+        selected: true,
+      ),
+    ];
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setVideoFilter(VideoFilterSettings filter) async {
+    videoFilters.add(filter);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setEqualizer(VideoEqualizerSettings settings) async {
+    equalizers.add(settings);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setDecoderPreference(VideoDecoderPreference preference) async {
+    if (_decoderPreference == preference) return;
+    _decoderPreference = preference;
+    decoderPreferences.add(preference);
+    _decoderName = switch (preference) {
+      VideoDecoderPreference.auto => 'c2.android.avc.decoder',
+      VideoDecoderPreference.hardware => 'c2.qti.avc.decoder',
+      VideoDecoderPreference.software => 'c2.android.avc.decoder',
+    };
+    notifyListeners();
+  }
 
   @override
   bool get playing => _playing;
@@ -365,7 +526,15 @@ int ratioPercent(Duration position, Duration total) {
 
 /// 记录朝向与沉浸式调用，测试里不触碰真实系统栏。
 class FakePlayerSystem implements PlayerSystem {
+  FakePlayerSystem({this.pipSupported = true, this.pipResult = true});
+
+  bool pipSupported;
+  bool pipResult;
   final List<String> calls = <String>[];
+  final List<double> pipAspectRatios = <double>[];
+  final StreamController<bool> _pip = StreamController<bool>.broadcast();
+
+  void emitPip(bool active) => _pip.add(active);
 
   @override
   Future<double> getBrightness() async => 0.5;
@@ -394,6 +563,75 @@ class FakePlayerSystem implements PlayerSystem {
   @override
   Future<void> setImmersive(bool immersive) async =>
       calls.add(immersive ? 'immersive' : 'edge');
+
+  @override
+  Future<bool> supportsPictureInPicture() async => pipSupported;
+
+  @override
+  Future<bool> enterPictureInPicture({required double aspectRatio}) async {
+    calls.add('pip');
+    pipAspectRatios.add(aspectRatio);
+    return pipResult;
+  }
+
+  @override
+  Stream<bool> get pictureInPictureChanges => _pip.stream;
+}
+
+/// 可注入的字幕文件选择：实现 AppFiles + MultiFilePicker，记录写入路径。
+class FakeSubtitleFiles implements AppFiles, MultiFilePicker {
+  FakeSubtitleFiles({List<PickedFile>? picked}) : picked = picked ?? [];
+
+  List<PickedFile> picked;
+  final Map<String, List<int>> written = <String, List<int>>{};
+  int pickCalls = 0;
+
+  @override
+  Future<String> supportDir() async => '/tmp/video-subtitles';
+
+  @override
+  Future<String> downloadsDir() async => '/tmp/video-subtitles/downloads';
+
+  @override
+  Future<String?> readText(String path) async => null;
+
+  @override
+  Future<void> writeText(String path, String content) async {}
+
+  @override
+  Future<void> writeBytes(String path, List<int> bytes) async {
+    written[path] = List<int>.of(bytes);
+  }
+
+  @override
+  Future<List<int>?> pickFile() async => null;
+
+  @override
+  Future<List<PickedFile>> pickFiles() async {
+    pickCalls += 1;
+    return picked;
+  }
+
+  @override
+  Future<String> saveToDownloads(String sourcePath, String fileName) async =>
+      sourcePath;
+
+  @override
+  Future<void> deleteFile(String path) async {
+    written.remove(path);
+  }
+
+  @override
+  Future<void> createZip(String zipPath, Map<String, String> entries) async {}
+
+  @override
+  Future<int?> fileSize(String path) async => written[path]?.length;
+
+  @override
+  Future<List<String>> listSubdirs(String path) async => const [];
+
+  @override
+  Future<void> deleteDir(String path) async {}
 }
 
 /// 记录分享调用。

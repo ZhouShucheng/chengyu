@@ -101,6 +101,16 @@ class VideoFeedSession extends ChangeNotifier {
   Duration get duration => _controller?.duration ?? Duration.zero;
   double? get aspectRatio => _controller?.aspectRatio;
 
+  bool get supportsTracks => _controller?.supportsTracks ?? false;
+  bool get supportsEqualizer => _controller?.supportsEqualizer ?? false;
+  List<MediaAudioTrack> get audioTracks =>
+      _controller?.audioTracks ?? const <MediaAudioTrack>[];
+  List<MediaSubtitleTrack> get subtitleTracks =>
+      _controller?.subtitleTracks ?? const <MediaSubtitleTrack>[];
+  List<String> get subtitleCues =>
+      _controller?.subtitleCues ?? const <String>[];
+  String get decoderName => _controller?.decoderName ?? '';
+
   bool get isFavorite {
     final series = currentSeries;
     return series != null && collection.isFavorite(series.id);
@@ -318,6 +328,50 @@ class VideoFeedSession extends ChangeNotifier {
   }
 
   void toggleAmbientMode() => setAmbientMode(!prefs.ambientMode);
+
+  Future<void> selectAudioTrack(String? id) async {
+    await _controller?.selectAudioTrack(id);
+    notifyListeners();
+  }
+
+  Future<void> selectSubtitleTrack(String? id) async {
+    await _controller?.selectSubtitleTrack(id);
+    notifyListeners();
+  }
+
+  Future<void> mountSubtitle({
+    required String path,
+    required String label,
+    String? language,
+    String? mimeType,
+  }) async {
+    await _controller?.addExternalSubtitle(
+      path: path,
+      label: label,
+      language: language,
+      mimeType: mimeType,
+    );
+    notifyListeners();
+  }
+
+  Future<void> setVideoFilter(VideoFilterSettings filter) async {
+    prefs.setVideoFilter(filter);
+    await _controller?.setVideoFilter(filter);
+    notifyListeners();
+  }
+
+  Future<void> setEqualizer(VideoEqualizerSettings settings) async {
+    prefs.setEqualizer(settings);
+    await _controller?.setEqualizer(settings);
+    notifyListeners();
+  }
+
+  Future<void> setDecoderPreference(VideoDecoderPreference preference) async {
+    if (prefs.decoderPreference == preference) return;
+    prefs.setDecoderPreference(preference);
+    await _controller?.setDecoderPreference(preference);
+    notifyListeners();
+  }
 
   void setStopAfterEpisode(bool value) {
     if (_stopAfterEpisode == value) return;
@@ -566,6 +620,19 @@ class VideoFeedSession extends ChangeNotifier {
       controller.addListener(_onControllerChanged);
       _syncStreamState();
 
+      if (prefs.speed != 1) await controller.setSpeed(prefs.speed);
+      if (prefs.muted) await controller.setVolume(0.0);
+      if (prefs.decoderPreference != VideoDecoderPreference.auto) {
+        await controller.setDecoderPreference(prefs.decoderPreference);
+      }
+      if (!prefs.videoFilter.isDefault) {
+        await controller.setVideoFilter(prefs.videoFilter);
+      }
+      if (prefs.equalizer.enabled) {
+        await controller.setEqualizer(prefs.equalizer);
+      }
+      if (_disposed || token != _token) return;
+
       final saved =
           resumeAt ??
           await progress.load(_progressKey(current, currentEpisode));
@@ -578,8 +645,6 @@ class VideoFeedSession extends ChangeNotifier {
           _syncStreamState();
         }
       }
-      if (prefs.speed != 1) await controller.setSpeed(prefs.speed);
-      if (prefs.muted) await controller.setVolume(0.0);
       if (_disposed || token != _token) return;
 
       _status = VideoFeedStatus.ready;

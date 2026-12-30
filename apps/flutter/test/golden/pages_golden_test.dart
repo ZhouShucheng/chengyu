@@ -2492,6 +2492,65 @@ void main() {
     );
   });
 
+  testWidgets('视频字幕浮层（大字号底块）', (tester) async {
+    final session = await videoGoldenSession(
+      _GoldenPlaybackEngine(
+        aspect: 9 / 16,
+        subtitleCues: const ['第一行字幕测试', '第二行字幕测试'],
+      ),
+    );
+    session.prefs.setSubtitleSize(VideoSubtitleSize.large);
+    session.prefs.setSubtitleStyle(VideoSubtitleStyle.box);
+    await renderPage(
+      tester,
+      Scaffold(
+        backgroundColor: defaultTheme.tokens.player.background,
+        body: VideoFeedPlayer(
+          session: session,
+          prefs: session.prefs,
+          embedded: false,
+          onHome: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/video_subtitles.png'),
+    );
+  });
+
+  testWidgets('整剧更多面板（画面滤镜详情）', (tester) async {
+    final session = await videoSeriesGoldenSession(
+      _GoldenPlaybackEngine(
+        aspect: 9 / 16,
+        supportsTracks: true,
+        supportsEqualizer: true,
+      ),
+      autoPlay: false,
+    );
+    await renderPage(
+      tester,
+      PixelMediaStage(
+        child: VideoSeriesPlayer(
+          session: session,
+          prefs: session.prefs,
+          system: const _GoldenPlayerSystem(),
+          share: _GoldenShare(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-series-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-filter')));
+    await tester.pump();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/video_filter_panel.png'),
+    );
+  });
+
   testWidgets('整剧完整级', (tester) async {
     final session = await videoSeriesGoldenSession(
       _GoldenPlaybackEngine(aspect: 9 / 16),
@@ -3158,6 +3217,16 @@ class _GoldenPlayerSystem implements PlayerSystem {
 
   @override
   Future<void> setImmersive(bool immersive) async {}
+
+  @override
+  Future<bool> supportsPictureInPicture() async => true;
+
+  @override
+  Future<bool> enterPictureInPicture({required double aspectRatio}) async =>
+      true;
+
+  @override
+  Stream<bool> get pictureInPictureChanges => const Stream<bool>.empty();
 }
 
 class _GoldenPlaybackEngine implements PlaybackEngine {
@@ -3165,22 +3234,40 @@ class _GoldenPlaybackEngine implements PlaybackEngine {
     this.images = const {},
     this.aspect = 16 / 9,
     this.frameBytes,
+    this.supportsTracks = false,
+    this.supportsEqualizer = false,
+    this.subtitleCues = const [],
   });
 
   final Map<String, Uint8List> images;
   final double aspect;
   final Uint8List? frameBytes;
+  final bool supportsTracks;
+  final bool supportsEqualizer;
+  final List<String> subtitleCues;
 
   @override
   bool get supported => true;
 
   @override
   Future<MediaPlaybackController> openVideo(DownloadLocation location) async =>
-      _GoldenPlaybackController(aspect: aspect, frameBytes: frameBytes);
+      _GoldenPlaybackController(
+        aspect: aspect,
+        frameBytes: frameBytes,
+        supportsTracks: supportsTracks,
+        supportsEqualizer: supportsEqualizer,
+        subtitleCues: subtitleCues,
+      );
 
   @override
   Future<MediaPlaybackController> openAudio(DownloadLocation location) async =>
-      _GoldenPlaybackController(aspect: aspect, frameBytes: frameBytes);
+      _GoldenPlaybackController(
+        aspect: aspect,
+        frameBytes: frameBytes,
+        supportsTracks: supportsTracks,
+        supportsEqualizer: supportsEqualizer,
+        subtitleCues: subtitleCues,
+      );
 
   @override
   Future<Uint8List?> loadImage(DownloadLocation location) async =>
@@ -3188,10 +3275,25 @@ class _GoldenPlaybackEngine implements PlaybackEngine {
 }
 
 class _GoldenPlaybackController extends MediaPlaybackController {
-  _GoldenPlaybackController({required this.aspect, this.frameBytes});
+  _GoldenPlaybackController({
+    required this.aspect,
+    this.frameBytes,
+    this.supportsTracks = false,
+    this.supportsEqualizer = false,
+    this.subtitleCues = const [],
+  });
 
   final double aspect;
   final Uint8List? frameBytes;
+
+  @override
+  final bool supportsTracks;
+
+  @override
+  final bool supportsEqualizer;
+
+  @override
+  final List<String> subtitleCues;
 
   @override
   double? get aspectRatio => aspect;

@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 
 import '../files/app_files.dart';
 import '../network/system_proxy.dart';
+import 'media3_video_io.dart';
 import 'playback_types.dart';
 import 'remote_audio_proxy_io.dart';
 
@@ -51,6 +52,19 @@ class IoPlaybackEngine
 
   @override
   Future<MediaPlaybackController> openVideo(DownloadLocation location) async {
+    if (Platform.isAndroid) {
+      if (location.kind == DownloadLocationKind.file) {
+        final file = File(location.value);
+        if (!await file.exists()) {
+          throw StateError('视频文件不存在');
+        }
+      }
+      return Media3VideoController.open(
+        uri: location.value,
+        contentType: location.isContentUri ? 'content' : 'file',
+        location: location,
+      );
+    }
     final VideoPlayerController inner;
     switch (location.kind) {
       case DownloadLocationKind.file:
@@ -84,6 +98,14 @@ class IoPlaybackEngine
       throw const MediaPlaybackFailure(
         code: 'STREAM_URL',
         message: '在线视频流地址无效。',
+      );
+    }
+    if (Platform.isAndroid) {
+      return Media3VideoController.open(
+        uri: source.url,
+        contentType: source.format == RemoteVideoPlaybackFormat.dash
+            ? 'remoteDash'
+            : 'remoteProgressive',
       );
     }
     final inner = VideoPlayerController.networkUrl(

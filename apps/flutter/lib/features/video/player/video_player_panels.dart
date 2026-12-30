@@ -2,18 +2,83 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../capabilities/files/app_files.dart';
+import '../../../capabilities/playback/playback.dart';
 import '../../../capabilities/player_system/player_system.dart';
 import '../../../capabilities/video_remote/video_remote_types.dart';
 import '../../../ui/ui.dart';
 import '../session/video_feed_session.dart';
 import '../session/video_models.dart';
 import '../session/video_prefs_controller.dart';
+import '../session/video_subtitles.dart';
 import 'video_player_widgets.dart';
 
 const List<double> _speeds = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 const List<int> _sleepOptions = [0, 15, 30, 60];
 
-enum _ToolPanel { speed, quality, fit, sleep, clear, brightness, volume }
+class _EqualizerPreset {
+  const _EqualizerPreset(this.id, this.label, this.bands);
+
+  final String id;
+  final String label;
+  final List<double> bands;
+}
+
+const List<_EqualizerPreset> _equalizerPresets = [
+  _EqualizerPreset('flat', '标准', [0, 0, 0, 0, 0]),
+  _EqualizerPreset('pop', '流行', [0.15, 0.2, 0.05, 0.15, 0.25]),
+  _EqualizerPreset('rock', '摇滚', [0.35, 0.15, -0.1, 0.2, 0.3]),
+  _EqualizerPreset('jazz', '爵士', [0.2, 0.1, 0.05, 0.15, 0.2]),
+  _EqualizerPreset('vocal', '人声', [-0.15, 0.0, 0.35, 0.25, 0.05]),
+  _EqualizerPreset('bass', '重低音', [0.5, 0.35, 0.1, 0, -0.05]),
+];
+
+class _FilterPreset {
+  const _FilterPreset(this.id, this.label, this.settings);
+
+  final String id;
+  final String label;
+  final VideoFilterSettings settings;
+}
+
+const List<_FilterPreset> _filterPresets = [
+  _FilterPreset('original', '原画', VideoFilterSettings.neutral),
+  _FilterPreset(
+    'bright',
+    '明亮',
+    VideoFilterSettings(brightness: 0.12, contrast: 0.05, saturation: 0.08),
+  ),
+  _FilterPreset(
+    'soft',
+    '柔和',
+    VideoFilterSettings(brightness: -0.05, contrast: -0.12, saturation: -0.15),
+  ),
+  _FilterPreset(
+    'vivid',
+    '鲜艳',
+    VideoFilterSettings(brightness: 0.02, contrast: 0.10, saturation: 0.35),
+  ),
+  _FilterPreset(
+    'film',
+    '胶片',
+    VideoFilterSettings(brightness: -0.03, contrast: 0.15, saturation: -0.1),
+  ),
+];
+
+enum _ToolPanel {
+  speed,
+  quality,
+  audioTrack,
+  subtitle,
+  fit,
+  filter,
+  equalizer,
+  decoder,
+  sleep,
+  clear,
+  brightness,
+  volume,
+}
 
 /// 共享播放器工具菜单：3 列卡片式工具入口 + 选中工具的选项区。
 ///
@@ -41,6 +106,8 @@ Future<void> showVideoMorePanel({
   required VoidCallback onLock,
   required VoidCallback onResetZoom,
   int bookmarkCount = 0,
+  AppFiles? files,
+  VoidCallback? onEnterPictureInPicture,
 }) {
   final t = context.tokens;
   return showModalBottomSheet<void>(
@@ -71,6 +138,8 @@ Future<void> showVideoMorePanel({
       onLock: onLock,
       onResetZoom: onResetZoom,
       bookmarkCount: bookmarkCount,
+      files: files,
+      onEnterPictureInPicture: onEnterPictureInPicture,
     ),
   );
 }
@@ -96,6 +165,8 @@ class _VideoMoreSheet extends StatefulWidget {
     required this.onLock,
     required this.onResetZoom,
     required this.bookmarkCount,
+    this.files,
+    this.onEnterPictureInPicture,
   });
 
   final VideoFeedSession session;
@@ -117,6 +188,8 @@ class _VideoMoreSheet extends StatefulWidget {
   final VoidCallback onLock;
   final VoidCallback onResetZoom;
   final int bookmarkCount;
+  final AppFiles? files;
+  final VoidCallback? onEnterPictureInPicture;
 
   @override
   State<_VideoMoreSheet> createState() => _VideoMoreSheetState();
@@ -132,6 +205,13 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
   late bool _ambient;
   late bool _stopEpisode;
   late int _sleepMinutes;
+  late VideoSubtitleSize _subtitleSize;
+  late VideoSubtitleStyle _subtitleStyle;
+  late VideoFilterSettings _filter;
+  late VideoEqualizerSettings _equalizer;
+  late VideoDecoderPreference _decoder;
+  bool _pipSupported = false;
+  String? _subtitleNotice;
 
   @override
   void initState() {
@@ -142,8 +222,36 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     _ambient = widget.prefs.ambientMode;
     _stopEpisode = widget.stopAfterEpisode;
     _sleepMinutes = widget.sleepMinutes;
-    // 系统亮度 / 音量异步读取；拿不到就保持默认值，滑杆照样能拖。
+    _subtitleSize = widget.prefs.subtitleSize;
+    _subtitleStyle = widget.prefs.subtitleStyle;
+    _filter = widget.prefs.videoFilter;
+    _equalizer = widget.prefs.equalizer;
+    _decoder = widget.prefs.decoderPreference;
+    widget.session.addListener(_onSessionChanged);
+    // 系统亮度 / 音量 / 画中画能力异步读取；拿不到就保持默认值。
     _loadSystemValues();
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_onSessionChanged);
+    super.dispose();
+  }
+
+  void _onSessionChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  Future<void> _loadPipSupport() async {
+    var supported = false;
+    try {
+      supported = await widget.system.supportsPictureInPicture();
+    } catch (_) {
+      supported = false;
+    }
+    if (!mounted) return;
+    setState(() => _pipSupported = supported);
   }
 
   String _initialQualityLabel(List<VideoQualityOption> options) {
@@ -168,6 +276,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     } catch (_) {
       // 缺能力时忽略
     }
+    await _loadPipSupport();
   }
 
   void _togglePanel(_ToolPanel panel) {
@@ -310,6 +419,13 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
   }
 
   List<_ToolCardData> _buildCards(ThemeTokens tokens) {
+    final supportsTracks = widget.session.supportsTracks;
+    final supportsEqualizer = widget.session.supportsEqualizer;
+    final audioTracks = widget.session.audioTracks;
+    final subtitleTracks = widget.session.subtitleTracks;
+    final selectedAudio = audioTracks.where((track) => track.selected);
+    final selectedSubtitle = subtitleTracks.where((track) => track.selected);
+    final showPip = _pipSupported && widget.onEnterPictureInPicture != null;
     return [
       _ToolCardData(
         keyId: 'video-more-speed',
@@ -327,6 +443,28 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
         active: _panel == _ToolPanel.quality,
         onTap: () => _togglePanel(_ToolPanel.quality),
       ),
+      if (supportsTracks)
+        _ToolCardData(
+          keyId: 'video-more-audio-track',
+          icon: tokens.icons.audioTrack,
+          label: '音轨',
+          subtitle: selectedAudio.isEmpty
+              ? (audioTracks.isEmpty ? '默认音轨' : '自动')
+              : _audioTrackLabel(selectedAudio.first),
+          active: _panel == _ToolPanel.audioTrack,
+          onTap: () => _togglePanel(_ToolPanel.audioTrack),
+        ),
+      if (supportsTracks)
+        _ToolCardData(
+          keyId: 'video-more-subtitles',
+          icon: tokens.icons.subtitles,
+          label: '字幕',
+          subtitle: selectedSubtitle.isEmpty
+              ? '关闭'
+              : selectedSubtitle.first.label,
+          active: _panel == _ToolPanel.subtitle,
+          onTap: () => _togglePanel(_ToolPanel.subtitle),
+        ),
       _ToolCardData(
         keyId: 'video-more-fit',
         icon: tokens.icons.aspectRatio,
@@ -335,6 +473,35 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
         active: _panel == _ToolPanel.fit,
         onTap: () => _togglePanel(_ToolPanel.fit),
       ),
+      if (supportsTracks)
+        _ToolCardData(
+          keyId: 'video-more-filter',
+          icon: tokens.icons.filter,
+          label: '画面滤镜',
+          subtitle: _filterPresetLabel(_filter),
+          active: _panel == _ToolPanel.filter,
+          onTap: () => _togglePanel(_ToolPanel.filter),
+        ),
+      if (supportsTracks || supportsEqualizer)
+        _ToolCardData(
+          keyId: 'video-more-equalizer',
+          icon: tokens.icons.equalizer,
+          label: '均衡器',
+          subtitle: _equalizer.enabled
+              ? _equalizerPresetLabel(_equalizer.bands)
+              : '关闭',
+          active: _panel == _ToolPanel.equalizer,
+          onTap: () => _togglePanel(_ToolPanel.equalizer),
+        ),
+      if (supportsTracks)
+        _ToolCardData(
+          keyId: 'video-more-decoder',
+          icon: tokens.icons.decoder,
+          label: '解码器',
+          subtitle: _decoder.label,
+          active: _panel == _ToolPanel.decoder,
+          onTap: () => _togglePanel(_ToolPanel.decoder),
+        ),
       if (widget.clearLevel != null && widget.onClearLevelSelected != null)
         _ToolCardData(
           keyId: 'video-more-clear',
@@ -446,6 +613,18 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
         active: _panel == _ToolPanel.volume,
         onTap: () => _togglePanel(_ToolPanel.volume),
       ),
+      if (showPip)
+        _ToolCardData(
+          keyId: 'video-more-pip',
+          icon: tokens.icons.pictureInPicture,
+          label: '画中画',
+          subtitle: '小窗播放',
+          active: false,
+          onTap: () {
+            Navigator.of(context).pop();
+            widget.onEnterPictureInPicture?.call();
+          },
+        ),
       _ToolCardData(
         keyId: 'video-more-info',
         icon: tokens.icons.info,
@@ -470,6 +649,373 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
           },
         ),
     ];
+  }
+
+  String _audioTrackLabel(MediaAudioTrack track) {
+    final parts = <String>[
+      track.label.trim().isEmpty ? '音轨' : track.label.trim(),
+      if (track.channels > 0) '${track.channels}声道',
+    ];
+    return parts.join(' · ');
+  }
+
+  bool _filterMatches(VideoFilterSettings a, VideoFilterSettings b) {
+    return (a.brightness - b.brightness).abs() < 0.001 &&
+        (a.contrast - b.contrast).abs() < 0.001 &&
+        (a.saturation - b.saturation).abs() < 0.001;
+  }
+
+  String _filterPresetLabel(VideoFilterSettings settings) {
+    for (final preset in _filterPresets) {
+      if (_filterMatches(preset.settings, settings)) return preset.label;
+    }
+    return '自定义';
+  }
+
+  bool _bandsMatch(List<double> a, List<double> b) {
+    if (a.length != b.length) return false;
+    for (var index = 0; index < a.length; index++) {
+      if ((a[index] - b[index]).abs() > 0.01) return false;
+    }
+    return true;
+  }
+
+  String _equalizerPresetLabel(List<double> bands) {
+    for (final preset in _equalizerPresets) {
+      if (_bandsMatch(preset.bands, bands)) return preset.label;
+    }
+    return '自定义';
+  }
+
+  void _applyFilter(VideoFilterSettings next) {
+    setState(() => _filter = next);
+    unawaited(widget.session.setVideoFilter(next));
+  }
+
+  void _applyEqualizer(VideoEqualizerSettings next) {
+    setState(() => _equalizer = next);
+    unawaited(widget.session.setEqualizer(next));
+  }
+
+  Future<void> _mountSubtitle() async {
+    final files = widget.files;
+    if (files == null) {
+      setState(() => _subtitleNotice = '当前无法选择字幕文件');
+      return;
+    }
+    final picked = await pickAndStoreSubtitleFile(files);
+    if (!mounted) return;
+    if (picked == null) {
+      setState(() => _subtitleNotice = '未选择可用的字幕文件（支持 SRT / ASS / VTT / TTML）');
+      return;
+    }
+    setState(() => _subtitleNotice = null);
+    await widget.session.mountSubtitle(
+      path: picked.path,
+      label: picked.label,
+      language: picked.language,
+      mimeType: picked.mimeType,
+    );
+  }
+
+  Widget _sliderRow(
+    ThemeTokens t, {
+    required String label,
+    required String keyId,
+    required double value,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Padding(
+      padding: EdgeInsets.only(top: t.metrics.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$label ${value >= 0 ? '+' : ''}${(value * 100).round()}',
+            style: t.type.caption.copyWith(color: t.colors.label),
+          ),
+          PixelSlider(
+            key: ValueKey(keyId),
+            value: (value + 1) / 2,
+            semanticLabel: label,
+            onChanged: (raw) => onChanged(raw * 2 - 1),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAudioTrackPanel(ThemeTokens t) {
+    final tracks = widget.session.audioTracks;
+    if (tracks.isEmpty) {
+      return Text(
+        '当前视频只有默认音轨。',
+        style: t.type.caption.copyWith(color: t.colors.muted),
+      );
+    }
+    return Wrap(
+      spacing: t.metrics.sm,
+      runSpacing: t.metrics.sm,
+      children: [
+        PixelChoiceChip(
+          key: const ValueKey('video-more-audio-auto'),
+          icon: t.icons.audioTrack,
+          label: '自动',
+          selected: !tracks.any((track) => track.selected),
+          onTap: () => unawaited(widget.session.selectAudioTrack(null)),
+        ),
+        for (final track in tracks)
+          PixelChoiceChip(
+            key: ValueKey('video-more-audio-${track.id}'),
+            icon: t.icons.audioTrack,
+            label: _audioTrackLabel(track),
+            selected: track.selected,
+            onTap: () => unawaited(widget.session.selectAudioTrack(track.id)),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSubtitlePanel(ThemeTokens t) {
+    final tracks = widget.session.subtitleTracks;
+    final anySelected = tracks.any((track) => track.selected);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            PixelChoiceChip(
+              key: const ValueKey('video-more-subtitle-off'),
+              icon: t.icons.subtitles,
+              label: '关闭',
+              selected: !anySelected,
+              onTap: () => unawaited(widget.session.selectSubtitleTrack(null)),
+            ),
+            for (final track in tracks)
+              PixelChoiceChip(
+                key: ValueKey('video-more-subtitle-${track.id}'),
+                icon: t.icons.subtitles,
+                label: track.external ? '${track.label}（外挂）' : track.label,
+                selected: track.selected,
+                onTap: () =>
+                    unawaited(widget.session.selectSubtitleTrack(track.id)),
+              ),
+          ],
+        ),
+        if (tracks.isEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: t.metrics.xs),
+            child: Text(
+              '当前视频没有内置字幕，可挂载本地字幕文件。',
+              style: t.type.caption.copyWith(color: t.colors.muted),
+            ),
+          ),
+        if (widget.files != null) ...[
+          SizedBox(height: t.metrics.sm),
+          PixelButton(
+            key: const ValueKey('video-more-subtitle-mount'),
+            label: '挂载字幕文件',
+            compact: true,
+            onTap: () => unawaited(_mountSubtitle()),
+          ),
+        ],
+        if (_subtitleNotice != null) ...[
+          SizedBox(height: t.metrics.xs),
+          Text(
+            _subtitleNotice!,
+            style: t.type.caption.copyWith(color: t.colors.danger),
+          ),
+        ],
+        SizedBox(height: t.metrics.md),
+        Text('字幕字号', style: t.type.caption.copyWith(color: t.colors.label)),
+        SizedBox(height: t.metrics.xs),
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            for (final size in VideoSubtitleSize.values)
+              PixelChoiceChip(
+                key: ValueKey('video-more-subtitle-size-${size.name}'),
+                icon: t.icons.subtitles,
+                label: size.label,
+                selected: _subtitleSize == size,
+                onTap: () {
+                  widget.prefs.setSubtitleSize(size);
+                  setState(() => _subtitleSize = size);
+                },
+              ),
+          ],
+        ),
+        SizedBox(height: t.metrics.sm),
+        Text('字幕样式', style: t.type.caption.copyWith(color: t.colors.label)),
+        SizedBox(height: t.metrics.xs),
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            for (final style in VideoSubtitleStyle.values)
+              PixelChoiceChip(
+                key: ValueKey('video-more-subtitle-style-${style.name}'),
+                icon: t.icons.subtitles,
+                label: style.label,
+                selected: _subtitleStyle == style,
+                onTap: () {
+                  widget.prefs.setSubtitleStyle(style);
+                  setState(() => _subtitleStyle = style);
+                },
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEqualizerPanel(ThemeTokens t) {
+    if (!widget.session.supportsEqualizer) {
+      return Text(
+        '当前设备不支持均衡器。',
+        style: t.type.caption.copyWith(color: t.colors.muted),
+      );
+    }
+    final anyPreset =
+        _equalizer.enabled &&
+        _equalizerPresets.any(
+          (preset) => _bandsMatch(preset.bands, _equalizer.bands),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            PixelChoiceChip(
+              key: const ValueKey('video-more-eq-off'),
+              icon: t.icons.equalizer,
+              label: '关闭',
+              selected: !_equalizer.enabled,
+              onTap: () => _applyEqualizer(_equalizer.copyWith(enabled: false)),
+            ),
+            for (final preset in _equalizerPresets)
+              PixelChoiceChip(
+                key: ValueKey('video-more-eq-preset-${preset.id}'),
+                icon: t.icons.equalizer,
+                label: preset.label,
+                selected:
+                    _equalizer.enabled &&
+                    _bandsMatch(preset.bands, _equalizer.bands),
+                onTap: () => _applyEqualizer(
+                  _equalizer.copyWith(enabled: true, bands: preset.bands),
+                ),
+              ),
+          ],
+        ),
+        if (_equalizer.enabled && !anyPreset)
+          Padding(
+            padding: EdgeInsets.only(top: t.metrics.xs),
+            child: Text(
+              '自定义',
+              style: t.type.caption.copyWith(color: t.colors.label),
+            ),
+          ),
+        for (var index = 0; index < VideoEqualizerSettings.bandCount; index++)
+          _sliderRow(
+            t,
+            label: VideoEqualizerSettings.bandLabels[index],
+            keyId: 'video-more-eq-band-$index',
+            value: _equalizer.bands.length > index
+                ? _equalizer.bands[index]
+                : 0,
+            onChanged: (value) {
+              final bands = List<double>.of(_equalizer.bands);
+              while (bands.length < VideoEqualizerSettings.bandCount) {
+                bands.add(0);
+              }
+              bands[index] = value;
+              _applyEqualizer(_equalizer.copyWith(enabled: true, bands: bands));
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _buildFilterPanel(ThemeTokens t) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            for (final preset in _filterPresets)
+              PixelChoiceChip(
+                key: ValueKey('video-more-filter-${preset.id}'),
+                icon: t.icons.filter,
+                label: preset.label,
+                selected: _filterMatches(preset.settings, _filter),
+                onTap: () => _applyFilter(preset.settings),
+              ),
+          ],
+        ),
+        _sliderRow(
+          t,
+          label: '亮度',
+          keyId: 'video-more-filter-brightness',
+          value: _filter.brightness,
+          onChanged: (value) =>
+              _applyFilter(_filter.copyWith(brightness: value)),
+        ),
+        _sliderRow(
+          t,
+          label: '对比度',
+          keyId: 'video-more-filter-contrast',
+          value: _filter.contrast,
+          onChanged: (value) => _applyFilter(_filter.copyWith(contrast: value)),
+        ),
+        _sliderRow(
+          t,
+          label: '饱和度',
+          keyId: 'video-more-filter-saturation',
+          value: _filter.saturation,
+          onChanged: (value) =>
+              _applyFilter(_filter.copyWith(saturation: value)),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDecoderPanel(ThemeTokens t) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            for (final preference in VideoDecoderPreference.values)
+              PixelChoiceChip(
+                key: ValueKey('video-more-decoder-${preference.name}'),
+                icon: t.icons.decoder,
+                label: preference.label,
+                selected: _decoder == preference,
+                onTap: () {
+                  setState(() => _decoder = preference);
+                  unawaited(widget.session.setDecoderPreference(preference));
+                },
+              ),
+          ],
+        ),
+        SizedBox(height: t.metrics.sm),
+        Text(
+          '当前解码器：${widget.session.decoderName.isEmpty ? '未知' : widget.session.decoderName}',
+          style: t.type.caption.copyWith(color: t.colors.muted),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
   }
 
   Widget _buildDetailPanel(ThemeTokens t) {
@@ -499,6 +1045,19 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
         '清晰度',
         _VideoSegmentedOptions(options: _qualitySegments(t)),
       ),
+      _ToolPanel.audioTrack => (
+        t.icons.audioTrack,
+        '音轨',
+        _buildAudioTrackPanel(t),
+      ),
+      _ToolPanel.subtitle => (t.icons.subtitles, '字幕', _buildSubtitlePanel(t)),
+      _ToolPanel.filter => (t.icons.filter, '画面滤镜', _buildFilterPanel(t)),
+      _ToolPanel.equalizer => (
+        t.icons.equalizer,
+        '均衡器',
+        _buildEqualizerPanel(t),
+      ),
+      _ToolPanel.decoder => (t.icons.decoder, '解码器', _buildDecoderPanel(t)),
       _ToolPanel.fit => (
         t.icons.aspectRatio,
         '画面比例',
@@ -850,6 +1409,11 @@ String _streamFormatLabel(VideoFeedSession session) {
   };
 }
 
+String _signedPercent(double value) {
+  final rounded = (value * 100).round();
+  return rounded >= 0 ? '+$rounded' : '$rounded';
+}
+
 /// 播放器「文件信息」对话框：基础信息 + 清晰度 / 编码 / 码率 / 流格式等扩展详情。
 Future<void> showVideoInfoDialog({
   required BuildContext context,
@@ -890,7 +1454,35 @@ Future<void> showVideoInfoDialog({
     if (qualityParts.isNotEmpty) ('当前清晰度', qualityParts.join(' · ')),
     if (sizeBytes > 0) ('文件大小', _formatBytes(sizeBytes)),
     ('流格式', _streamFormatLabel(session)),
+    (
+      '音轨',
+      session.audioTracks.where((track) => track.selected).isEmpty
+          ? '默认'
+          : session.audioTracks.firstWhere((track) => track.selected).label,
+    ),
+    (
+      '字幕',
+      session.subtitleTracks.where((track) => track.selected).isEmpty
+          ? '关闭'
+          : session.subtitleTracks.firstWhere((track) => track.selected).label,
+    ),
+    (
+      '解码器',
+      [
+        prefs.decoderPreference.label,
+        if (session.decoderName.isNotEmpty) session.decoderName,
+      ].join(' · '),
+    ),
+    if (!prefs.videoFilter.isDefault)
+      (
+        '画面滤镜',
+        '亮度 ${_signedPercent(prefs.videoFilter.brightness)} · '
+            '对比度 ${_signedPercent(prefs.videoFilter.contrast)} · '
+            '饱和度 ${_signedPercent(prefs.videoFilter.saturation)}',
+      ),
+    if (prefs.equalizer.enabled) ('均衡器', '已开启'),
     ('播放速度', videoSpeedLabel(prefs.speed)),
+    ('字幕样式', '${prefs.subtitleSize.label} · ${prefs.subtitleStyle.label}'),
     ('画面设置', settings.join(' · ')),
     (
       '位置',

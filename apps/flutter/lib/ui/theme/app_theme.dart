@@ -170,6 +170,9 @@ class AppPlayerType {
     required this.tag,
     required this.hud,
     required this.tabLabel,
+    required this.subtitleSmall,
+    required this.subtitleMedium,
+    required this.subtitleLarge,
   });
 
   final TextStyle title;
@@ -184,6 +187,11 @@ class AppPlayerType {
   final TextStyle tag;
   final TextStyle hud;
   final TextStyle tabLabel;
+
+  /// 视频字幕三档字号，只在 Flutter 字幕浮层使用。
+  final TextStyle subtitleSmall;
+  final TextStyle subtitleMedium;
+  final TextStyle subtitleLarge;
 }
 
 const AppPlayerType defaultAppPlayerType = AppPlayerType(
@@ -283,6 +291,30 @@ const AppPlayerType defaultAppPlayerType = AppPlayerType(
     color: Color(0xFFFFFFFF),
     shadows: _playerTextShadows,
   ),
+  subtitleSmall: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 14,
+    height: 1.35,
+    fontWeight: FontWeight.w600,
+    color: Color(0xFFFFFFFF),
+    shadows: _playerTextShadows,
+  ),
+  subtitleMedium: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 18,
+    height: 1.35,
+    fontWeight: FontWeight.w600,
+    color: Color(0xFFFFFFFF),
+    shadows: _playerTextShadows,
+  ),
+  subtitleLarge: TextStyle(
+    fontFamily: 'sans-serif',
+    fontSize: 22,
+    height: 1.35,
+    fontWeight: FontWeight.w700,
+    color: Color(0xFFFFFFFF),
+    shadows: _playerTextShadows,
+  ),
 );
 
 class AppPlayerTokens {
@@ -339,6 +371,8 @@ class AppPlayerTokens {
     this.ambientOpacity = 0.58,
     this.ambientBlurSigma = 36,
     this.ambientCornerRadius = 18,
+    this.subtitleBottomInset = 28,
+    this.subtitleControlsInset = 132,
   });
 
   /// 播放器舞台背景（视频 / 音乐共用）。
@@ -433,6 +467,10 @@ class AppPlayerTokens {
   final double ambientOpacity;
   final double ambientBlurSigma;
   final double ambientCornerRadius;
+
+  /// 字幕浮层底边距：无控件 / 画中画与显示底部控件时的站内边距。
+  final double subtitleBottomInset;
+  final double subtitleControlsInset;
 }
 
 /// 音乐播放器专属 token：跟随当前主题的日间 / 夜间色板派生，

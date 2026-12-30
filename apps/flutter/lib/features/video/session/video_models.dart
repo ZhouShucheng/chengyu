@@ -1,4 +1,26 @@
 import '../../../capabilities/files/app_files.dart';
+import '../../../capabilities/playback/playback_types.dart';
+
+/// 字幕字号档位。
+enum VideoSubtitleSize { small, medium, large }
+
+extension VideoSubtitleSizeLabel on VideoSubtitleSize {
+  String get label => switch (this) {
+    VideoSubtitleSize.small => '小',
+    VideoSubtitleSize.medium => '中',
+    VideoSubtitleSize.large => '大',
+  };
+}
+
+/// 字幕样式：仅描边 / 半透明底块。
+enum VideoSubtitleStyle { outline, box }
+
+extension VideoSubtitleStyleLabel on VideoSubtitleStyle {
+  String get label => switch (this) {
+    VideoSubtitleStyle.outline => '描边',
+    VideoSubtitleStyle.box => '底块',
+  };
+}
 
 /// 竖滑播放器的画面比例。
 enum VideoFitMode { contain, cover, stretch }
@@ -480,6 +502,11 @@ class VideoPrefs {
     this.muted = false,
     this.mirror = false,
     this.ambientMode = false,
+    this.subtitleSize = VideoSubtitleSize.medium,
+    this.subtitleStyle = VideoSubtitleStyle.outline,
+    this.videoFilter = VideoFilterSettings.neutral,
+    this.equalizer = const VideoEqualizerSettings(),
+    this.decoderPreference = VideoDecoderPreference.auto,
   });
 
   final String sourceId;
@@ -498,6 +525,15 @@ class VideoPrefs {
   /// 氛围模式：画面背景叠加模糊封面与取色渐变。
   final bool ambientMode;
 
+  /// 字幕字号与样式（只影响 Flutter 字幕浮层渲染）。
+  final VideoSubtitleSize subtitleSize;
+  final VideoSubtitleStyle subtitleStyle;
+
+  /// 画面滤镜 / 均衡器 / 解码器偏好。
+  final VideoFilterSettings videoFilter;
+  final VideoEqualizerSettings equalizer;
+  final VideoDecoderPreference decoderPreference;
+
   VideoPrefs copyWith({
     String? sourceId,
     double? speed,
@@ -506,6 +542,11 @@ class VideoPrefs {
     bool? muted,
     bool? mirror,
     bool? ambientMode,
+    VideoSubtitleSize? subtitleSize,
+    VideoSubtitleStyle? subtitleStyle,
+    VideoFilterSettings? videoFilter,
+    VideoEqualizerSettings? equalizer,
+    VideoDecoderPreference? decoderPreference,
   }) {
     return VideoPrefs(
       sourceId: sourceId ?? this.sourceId,
@@ -515,6 +556,11 @@ class VideoPrefs {
       muted: muted ?? this.muted,
       mirror: mirror ?? this.mirror,
       ambientMode: ambientMode ?? this.ambientMode,
+      subtitleSize: subtitleSize ?? this.subtitleSize,
+      subtitleStyle: subtitleStyle ?? this.subtitleStyle,
+      videoFilter: videoFilter ?? this.videoFilter,
+      equalizer: equalizer ?? this.equalizer,
+      decoderPreference: decoderPreference ?? this.decoderPreference,
     );
   }
 
@@ -527,6 +573,11 @@ class VideoPrefs {
     'muted': muted,
     'mirror': mirror,
     'ambientMode': ambientMode,
+    'subtitleSize': subtitleSize.name,
+    'subtitleStyle': subtitleStyle.name,
+    'videoFilter': videoFilter.toJson(),
+    'equalizer': equalizer.toJson(),
+    'decoderPreference': decoderPreference.name,
   };
 
   /// 旧版存过 `surface: home`，视频 tab 现在永远从推荐流进入，
@@ -547,6 +598,18 @@ class VideoPrefs {
     final speed = raw['speed'];
     final timer = raw['sleepTimerMinutes'];
     final sourceId = '${raw['sourceId'] ?? 'local'}'.trim();
+    final subtitleSize = VideoSubtitleSize.values.firstWhere(
+      (value) => value.name == raw['subtitleSize'],
+      orElse: () => VideoSubtitleSize.medium,
+    );
+    final subtitleStyle = VideoSubtitleStyle.values.firstWhere(
+      (value) => value.name == raw['subtitleStyle'],
+      orElse: () => VideoSubtitleStyle.outline,
+    );
+    final decoderPreference = VideoDecoderPreference.values.firstWhere(
+      (value) => value.name == raw['decoderPreference'],
+      orElse: () => VideoDecoderPreference.auto,
+    );
     return VideoPrefs(
       sourceId: sourceId.isEmpty ? 'local' : sourceId,
       speed: speed is num ? speed.toDouble().clamp(0.5, 3.0) : 1,
@@ -555,6 +618,11 @@ class VideoPrefs {
       muted: raw['muted'] == true,
       mirror: raw['mirror'] == true,
       ambientMode: raw['ambientMode'] == true,
+      subtitleSize: subtitleSize,
+      subtitleStyle: subtitleStyle,
+      videoFilter: VideoFilterSettings.fromJson(raw['videoFilter']),
+      equalizer: VideoEqualizerSettings.fromJson(raw['equalizer']),
+      decoderPreference: decoderPreference,
     );
   }
 }

@@ -274,6 +274,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
             videoCollection: _videoCollection,
             videoBookmarks: _videoBookmarks,
             videoShare: _videoShare,
+            files: _files,
             navigatorKey: _navigatorKey,
             routeTracker: _routeTracker,
           ),
@@ -304,6 +305,7 @@ class _App extends StatelessWidget {
     required this.videoCollection,
     required this.videoBookmarks,
     required this.videoShare,
+    required this.files,
     required this.navigatorKey,
     required this.routeTracker,
   });
@@ -327,6 +329,7 @@ class _App extends StatelessWidget {
   final VideoCollectionStore videoCollection;
   final VideoBookmarksStore videoBookmarks;
   final MediaShare videoShare;
+  final AppFiles files;
   final GlobalKey<NavigatorState> navigatorKey;
   final AppRouteTracker routeTracker;
 
@@ -356,6 +359,7 @@ class _App extends StatelessWidget {
               collection: videoCollection,
               bookmarks: videoBookmarks,
               share: videoShare,
+              files: files,
               child: AnnotatedRegion<SystemUiOverlayStyle>(
                 value: systemUiOverlayStyleFor(active),
                 child: MusicRecommendationScope(
