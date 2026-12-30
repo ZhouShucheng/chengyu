@@ -40,15 +40,20 @@ Future<void> openVideoSeriesPlayer(
   final collection =
       scope?.collection ??
       VideoCollectionStore(sink: MemoryVideoCollectionSink());
+  final ownsBookmarks = scope?.bookmarks == null;
+  final bookmarks =
+      scope?.bookmarks ?? VideoBookmarksStore(sink: MemoryVideoBookmarksSink());
   final shareService = share ?? scope?.share ?? createMediaShare();
   await prefs.load();
   await collection.load();
+  await bookmarks.load();
 
   final session = VideoFeedSession(
     engine: engine,
     progress: progressStore,
     collection: collection,
     prefs: prefs,
+    bookmarks: bookmarks,
     resolvePlayback:
         (
           seriesId,
@@ -91,6 +96,7 @@ Future<void> openVideoSeriesPlayer(
     session.dispose();
     if (ownsPrefs) prefs.dispose();
     if (ownsCollection) collection.dispose();
+    if (ownsBookmarks) bookmarks.dispose();
     return;
   }
   await Navigator.of(context).push(
@@ -109,6 +115,7 @@ Future<void> openVideoSeriesPlayer(
   session.dispose();
   if (ownsPrefs) prefs.dispose();
   if (ownsCollection) collection.dispose();
+  if (ownsBookmarks) bookmarks.dispose();
 }
 
 /// 从推荐流进入整部剧：共用同一个播放会话（仍然只有一个解码器），

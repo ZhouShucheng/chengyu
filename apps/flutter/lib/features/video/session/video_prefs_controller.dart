@@ -20,6 +20,9 @@ class VideoPrefsController extends ChangeNotifier {
   double get speed => _prefs.speed;
   VideoFitMode get fit => _prefs.fit;
   int get sleepTimerMinutes => _prefs.sleepTimerMinutes;
+  bool get muted => _prefs.muted;
+  bool get mirror => _prefs.mirror;
+  bool get ambientMode => _prefs.ambientMode;
 
   Future<void> load() async {
     if (_loaded || _disposed) return;
@@ -48,6 +51,21 @@ class VideoPrefsController extends ChangeNotifier {
     final value = minutes.clamp(0, 600);
     if (_prefs.sleepTimerMinutes == value || _disposed) return;
     _update(_prefs.copyWith(sleepTimerMinutes: value));
+  }
+
+  void setMuted(bool muted) {
+    if (_prefs.muted == muted || _disposed) return;
+    _update(_prefs.copyWith(muted: muted));
+  }
+
+  void setMirror(bool mirror) {
+    if (_prefs.mirror == mirror || _disposed) return;
+    _update(_prefs.copyWith(mirror: mirror));
+  }
+
+  void setAmbientMode(bool ambientMode) {
+    if (_prefs.ambientMode == ambientMode || _disposed) return;
+    _update(_prefs.copyWith(ambientMode: ambientMode));
   }
 
   void _update(VideoPrefs next) {

@@ -66,6 +66,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final MusicPlayerModeController _musicPlayerMode;
   late final VideoPrefsController _videoPrefs;
   late final VideoCollectionStore _videoCollection;
+  late final VideoBookmarksStore _videoBookmarks;
   late final MediaShare _videoShare;
   final ValueNotifier<MusicRecommendationController?> _musicRecommendations =
       ValueNotifier(null);
@@ -136,6 +137,8 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
       sink: JsonVideoCollectionSink(_files),
     );
     unawaited(_videoCollection.load());
+    _videoBookmarks = VideoBookmarksStore(sink: JsonVideoBookmarksSink(_files));
+    unawaited(_videoBookmarks.load());
     _videoShare = createMediaShare();
     _platformLogin = PlatformLoginController(
       vault: vault,
@@ -229,6 +232,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _musicPlayerMode.dispose();
     _videoPrefs.dispose();
     _videoCollection.dispose();
+    _videoBookmarks.dispose();
     _onlineCache.dispose();
     _musicFeedSession.dispose();
     _musicSession.dispose();
@@ -268,6 +272,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
             onlineCache: _onlineCache,
             videoPrefs: _videoPrefs,
             videoCollection: _videoCollection,
+            videoBookmarks: _videoBookmarks,
             videoShare: _videoShare,
             navigatorKey: _navigatorKey,
             routeTracker: _routeTracker,
@@ -297,6 +302,7 @@ class _App extends StatelessWidget {
     required this.onlineCache,
     required this.videoPrefs,
     required this.videoCollection,
+    required this.videoBookmarks,
     required this.videoShare,
     required this.navigatorKey,
     required this.routeTracker,
@@ -319,6 +325,7 @@ class _App extends StatelessWidget {
   final MusicOnlineCacheController onlineCache;
   final VideoPrefsController videoPrefs;
   final VideoCollectionStore videoCollection;
+  final VideoBookmarksStore videoBookmarks;
   final MediaShare videoShare;
   final GlobalKey<NavigatorState> navigatorKey;
   final AppRouteTracker routeTracker;
@@ -347,6 +354,7 @@ class _App extends StatelessWidget {
             child: VideoScope(
               prefs: videoPrefs,
               collection: videoCollection,
+              bookmarks: videoBookmarks,
               share: videoShare,
               child: AnnotatedRegion<SystemUiOverlayStyle>(
                 value: systemUiOverlayStyleFor(active),
@@ -405,6 +413,7 @@ class _App extends StatelessWidget {
         onlineCache: onlineCache,
         videoPrefs: videoPrefs,
         videoCollection: videoCollection,
+        videoBookmarks: videoBookmarks,
         videoShare: videoShare,
       ),
     );

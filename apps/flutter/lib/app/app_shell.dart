@@ -105,6 +105,7 @@ class AppShell extends StatefulWidget {
     this.youtubeLibrary,
     this.videoPrefs,
     this.videoCollection,
+    this.videoBookmarks,
     this.videoShare,
   });
 
@@ -161,9 +162,10 @@ class AppShell extends StatefulWidget {
   final BilibiliAccountLibraryController? bilibiliLibrary;
   final YoutubeAccountLibraryController? youtubeLibrary;
 
-  /// 视频偏好、收藏 / 最近播放与分享；由根节点注入，独立渲染时自建。
+  /// 视频偏好、收藏 / 最近播放、播放标记与分享；由根节点注入，独立渲染时自建。
   final VideoPrefsController? videoPrefs;
   final VideoCollectionStore? videoCollection;
+  final VideoBookmarksStore? videoBookmarks;
   final MediaShare? videoShare;
 
   @override
@@ -221,6 +223,8 @@ class _AppShellState extends State<AppShell>
   late final bool _ownsVideoPrefs;
   late final VideoCollectionStore _videoCollection;
   late final bool _ownsVideoCollection;
+  late final VideoBookmarksStore _videoBookmarks;
+  late final bool _ownsVideoBookmarks;
   late final MediaShare _videoShare;
   late final VideoCatalog _videoCatalog;
   late final VideoFeedSession _videoSession;
@@ -275,6 +279,11 @@ class _AppShellState extends State<AppShell>
         widget.videoCollection ??
         VideoCollectionStore(sink: JsonVideoCollectionSink(_files));
     if (_ownsVideoCollection) unawaited(_videoCollection.load());
+    _ownsVideoBookmarks = widget.videoBookmarks == null;
+    _videoBookmarks =
+        widget.videoBookmarks ??
+        VideoBookmarksStore(sink: JsonVideoBookmarksSink(_files));
+    if (_ownsVideoBookmarks) unawaited(_videoBookmarks.load());
     _videoShare = widget.videoShare ?? createMediaShare();
     final vault = createCredentialVault();
     _ownsSettings = widget.settings == null;
@@ -452,6 +461,7 @@ class _AppShellState extends State<AppShell>
       progress: _videoProgressStore,
       collection: _videoCollection,
       prefs: _videoPrefs,
+      bookmarks: _videoBookmarks,
       resolvePlayback: videoRouter.resolve,
       onPlaybackStarted: _pauseMusicForVideo,
     );
@@ -846,6 +856,7 @@ class _AppShellState extends State<AppShell>
     _videoSession.dispose();
     if (_ownsVideoPrefs) _videoPrefs.dispose();
     if (_ownsVideoCollection) _videoCollection.dispose();
+    if (_ownsVideoBookmarks) _videoBookmarks.dispose();
     _musicSession.removeListener(_onMusicSessionChanged);
     _feedSession.removeListener(_onFeedSessionChanged);
     _musicPlayerMode.removeListener(_onMusicPlayerModeChanged);

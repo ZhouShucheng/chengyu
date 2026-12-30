@@ -258,3 +258,209 @@ class VideoCollectionStore extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// 播放标记落盘接口（按 `<剧 id>#<集下标>` 存储时间点标记）。
+abstract interface class VideoBookmarksSink {
+  Future<Map<String, List<VideoBookmark>>> load();
+  Future<void> save(Map<String, List<VideoBookmark>> items);
+}
+
+/// `<support>/video-bookmarks.json`
+class JsonVideoBookmarksSink implements VideoBookmarksSink {
+  JsonVideoBookmarksSink(this.files);
+
+  static const int keyLimit = 300;
+  static const int perVideoLimit = 50;
+
+  final AppFiles files;
+  String? _path;
+
+  Future<String> _filePath() async =>
+      _path ??= '${await files.supportDir()}/video-bookmarks.json';
+
+  @override
+  Future<Map<String, List<VideoBookmark>>> load() async {
+    try {
+      final raw = await files.readText(await _filePath());
+      if (raw == null || raw.isEmpty) return <String, List<VideoBookmark>>{};
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return <String, List<VideoBookmark>>{};
+      final rawItems = decoded['items'];
+      if (rawItems is! Map) return <String, List<VideoBookmark>>{};
+      final result = <String, List<VideoBookmark>>{};
+      for (final entry in rawItems.entries) {
+        final key = '${entry.key}'.trim();
+        if (key.isEmpty || entry.value is! List) continue;
+        final parsed = <VideoBookmark>[];
+        final seen = <String>{};
+        for (final item in entry.value as List) {
+          final bookmark = VideoBookmark.tryParse(item);
+          if (bookmark == null || !seen.add(bookmark.id)) continue;
+          parsed.add(bookmark);
+        }
+        if (parsed.isNotEmpty) {
+          parsed.sort((a, b) => a.position.compareTo(b.position));
+          result[key] = parsed;
+        }
+      }
+      return result;
+    } catch (_) {
+      return <String, List<VideoBookmark>>{};
+    }
+  }
+
+  @override
+  Future<void> save(Map<String, List<VideoBookmark>> items) async {
+    try {
+      final serialized = <String, Object?>{};
+      for (final entry in items.entries.take(keyLimit)) {
+        if (entry.value.isEmpty) continue;
+        serialized[entry.key] = [
+          for (final bookmark in entry.value.take(perVideoLimit))
+            bookmark.toJson(),
+        ];
+      }
+      await files.writeText(
+        await _filePath(),
+        jsonEncode({'version': 1, 'items': serialized}),
+      );
+    } catch (_) {
+      // 写失败不影响播放
+    }
+  }
+}
+
+class MemoryVideoBookmarksSink implements VideoBookmarksSink {
+  MemoryVideoBookmarksSink([Map<String, List<VideoBookmark>>? initial])
+    : items = initial ?? <String, List<VideoBookmark>>{};
+
+  Map<String, List<VideoBookmark>> items;
+
+  @override
+  Future<Map<String, List<VideoBookmark>>> load() async => {
+    for (final entry in items.entries)
+      entry.key: List<VideoBookmark>.of(entry.value),
+  };
+
+  @override
+  Future<void> save(Map<String, List<VideoBookmark>> next) async {
+    items = {
+      for (final entry in next.entries)
+        entry.key: List<VideoBookmark>.of(entry.value),
+    };
+  }
+}
+
+/// 播放标记内存态封装：按时间升序排列并串行落盘。
+class VideoBookmarksStore extends ChangeNotifier {
+  VideoBookmarksStore({required this.sink});
+
+  final VideoBookmarksSink sink;
+  final Map<String, List<VideoBookmark>> _items =
+      <String, List<VideoBookmark>>{};
+  Future<void> _pending = Future<void>.value();
+  bool _loaded = false;
+  bool _disposed = false;
+  int _sequence = 0;
+
+  Future<void> load() async {
+    if (_loaded || _disposed) return;
+    final loaded = await sink.load();
+    if (_disposed) return;
+    _items
+      ..clear()
+      ..addAll(loaded);
+    _loaded = true;
+    notifyListeners();
+  }
+
+  List<VideoBookmark> listFor(String key) {
+    final list = _items[key];
+    if (list == null || list.isEmpty) return const <VideoBookmark>[];
+    return List<VideoBookmark>.unmodifiable(list);
+  }
+
+  Future<VideoBookmark> add(
+    String key,
+    Duration position, {
+    String? label,
+  }) async {
+    final safePos = position.isNegative ? Duration.zero : position;
+    final cleanLabel = (label ?? '').trim();
+    final now = DateTime.now();
+    _sequence += 1;
+    final bookmark = VideoBookmark(
+      id: '${now.microsecondsSinceEpoch}-$_sequence',
+      position: safePos,
+      label: cleanLabel.isEmpty
+          ? '标记 ${formatVideoClock(safePos)}'
+          : cleanLabel,
+      createdAt: now,
+    );
+    if (_disposed) return bookmark;
+    final current = List<VideoBookmark>.of(_items[key] ?? const []);
+    current.add(bookmark);
+    current.sort((a, b) => a.position.compareTo(b.position));
+    while (current.length > JsonVideoBookmarksSink.perVideoLimit) {
+      current.removeLast();
+    }
+    _items[key] = current;
+    while (_items.length > JsonVideoBookmarksSink.keyLimit) {
+      _items.remove(_items.keys.first);
+    }
+    notifyListeners();
+    _persist();
+    return bookmark;
+  }
+
+  Future<void> rename(String key, String id, String label) async {
+    if (_disposed) return;
+    final clean = label.trim();
+    if (clean.isEmpty) return;
+    final current = _items[key];
+    if (current == null) return;
+    final index = current.indexWhere((item) => item.id == id);
+    if (index < 0 || current[index].label == clean) return;
+    final next = List<VideoBookmark>.of(current);
+    next[index] = next[index].copyWith(label: clean);
+    _items[key] = next;
+    notifyListeners();
+    _persist();
+  }
+
+  Future<void> remove(String key, String id) async {
+    if (_disposed) return;
+    final current = _items[key];
+    if (current == null) return;
+    final next = [
+      for (final item in current)
+        if (item.id != id) item,
+    ];
+    if (next.length == current.length) return;
+    if (next.isEmpty) {
+      _items.remove(key);
+    } else {
+      _items[key] = next;
+    }
+    notifyListeners();
+    _persist();
+  }
+
+  void _persist() {
+    final snapshot = <String, List<VideoBookmark>>{
+      for (final entry in _items.entries)
+        entry.key: List<VideoBookmark>.of(entry.value),
+    };
+    _pending = _pending
+        .then((_) => sink.save(snapshot))
+        .catchError((Object _) {});
+  }
+
+  Future<void> flush() => _pending;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}

@@ -38,6 +38,9 @@ class VideoQualityOption {
     required this.label,
     this.id,
     this.shortSide,
+    this.codec = '',
+    this.bitrate = 0,
+    this.sizeBytes = 0,
     this.selected = false,
   });
 
@@ -46,7 +49,59 @@ class VideoQualityOption {
   /// 来源内部的档位 id（红果为 `720p`）。
   final String? id;
   final int? shortSide;
+  final String codec;
+  final int bitrate;
+  final int sizeBytes;
   final bool selected;
+}
+
+/// 一条播放器时间轴标记（进度条标记点 + 列表跳转 / 重命名 / 删除）。
+class VideoBookmark {
+  const VideoBookmark({
+    required this.id,
+    required this.position,
+    required this.label,
+    required this.createdAt,
+  });
+
+  final String id;
+  final Duration position;
+  final String label;
+  final DateTime createdAt;
+
+  VideoBookmark copyWith({String? label, Duration? position}) {
+    return VideoBookmark(
+      id: id,
+      position: position ?? this.position,
+      label: label ?? this.label,
+      createdAt: createdAt,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'positionMs': position.inMilliseconds,
+    'label': label,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+  };
+
+  static VideoBookmark? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final id = '${raw['id'] ?? ''}'.trim();
+    final positionMs = raw['positionMs'];
+    if (id.isEmpty || positionMs is! num || positionMs < 0) return null;
+    final position = Duration(milliseconds: positionMs.toInt());
+    final rawLabel = '${raw['label'] ?? ''}'.trim();
+    final created = raw['createdAt'];
+    return VideoBookmark(
+      id: id,
+      position: position,
+      label: rawLabel.isEmpty ? '标记 ${formatVideoClock(position)}' : rawLabel,
+      createdAt: created is num
+          ? DateTime.fromMillisecondsSinceEpoch(created.toInt())
+          : DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  }
 }
 
 /// 一集。本地视频每部剧只有 1 集，多集留给在线来源。
@@ -422,6 +477,9 @@ class VideoPrefs {
     this.speed = 1,
     this.fit = VideoFitMode.cover,
     this.sleepTimerMinutes = 0,
+    this.muted = false,
+    this.mirror = false,
+    this.ambientMode = false,
   });
 
   final String sourceId;
@@ -431,17 +489,32 @@ class VideoPrefs {
   /// 定时关闭分钟数；0 表示关闭。
   final int sleepTimerMinutes;
 
+  /// 播放器级静音开关（不改动系统媒体音量）。
+  final bool muted;
+
+  /// 水平镜像画面。
+  final bool mirror;
+
+  /// 氛围模式：画面背景叠加模糊封面与取色渐变。
+  final bool ambientMode;
+
   VideoPrefs copyWith({
     String? sourceId,
     double? speed,
     VideoFitMode? fit,
     int? sleepTimerMinutes,
+    bool? muted,
+    bool? mirror,
+    bool? ambientMode,
   }) {
     return VideoPrefs(
       sourceId: sourceId ?? this.sourceId,
       speed: speed ?? this.speed,
       fit: fit ?? this.fit,
       sleepTimerMinutes: sleepTimerMinutes ?? this.sleepTimerMinutes,
+      muted: muted ?? this.muted,
+      mirror: mirror ?? this.mirror,
+      ambientMode: ambientMode ?? this.ambientMode,
     );
   }
 
@@ -451,6 +524,9 @@ class VideoPrefs {
     'speed': speed,
     'fit': fit.name,
     'sleepTimerMinutes': sleepTimerMinutes,
+    'muted': muted,
+    'mirror': mirror,
+    'ambientMode': ambientMode,
   };
 
   /// 旧版存过 `surface: home`，视频 tab 现在永远从推荐流进入，
@@ -476,6 +552,9 @@ class VideoPrefs {
       speed: speed is num ? speed.toDouble().clamp(0.5, 3.0) : 1,
       fit: fit,
       sleepTimerMinutes: timer is num ? timer.toInt().clamp(0, 600) : 0,
+      muted: raw['muted'] == true,
+      mirror: raw['mirror'] == true,
+      ambientMode: raw['ambientMode'] == true,
     );
   }
 }

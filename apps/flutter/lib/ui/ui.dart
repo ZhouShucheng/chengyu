@@ -53,6 +53,7 @@ export 'primitives/pixel_pattern.dart';
 export 'primitives/pixel_skeleton.dart';
 export 'primitives/pixel_toast.dart';
 export 'slots/app_slots.dart';
+export 'theme/ambient_image.dart';
 export 'theme/app_theme.dart';
 export 'theme/color_overrides.dart';
 export 'theme/cover_tint.dart';

@@ -42,4 +42,30 @@ void main() {
     });
     expect(stretch.fit, VideoFitMode.stretch);
   });
+
+  test('静音 / 镜像 / 氛围模式默认关闭并随偏好持久化', () {
+    const defaults = VideoPrefs();
+    expect(defaults.muted, isFalse);
+    expect(defaults.mirror, isFalse);
+    expect(defaults.ambientMode, isFalse);
+    final enabled = defaults.copyWith(
+      muted: true,
+      mirror: true,
+      ambientMode: true,
+    );
+    final parsed = VideoPrefs.fromJson(enabled.toJson());
+    expect(parsed.muted, isTrue);
+    expect(parsed.mirror, isTrue);
+    expect(parsed.ambientMode, isTrue);
+    final legacy = VideoPrefs.fromJson({
+      'version': 1,
+      'sourceId': 'local',
+      'speed': 1,
+      'fit': 'contain',
+      'sleepTimerMinutes': 15,
+    });
+    expect(legacy.muted, isFalse);
+    expect(legacy.mirror, isFalse);
+    expect(legacy.ambientMode, isFalse);
+  });
 }

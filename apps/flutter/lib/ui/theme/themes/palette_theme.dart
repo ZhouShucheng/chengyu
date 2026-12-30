@@ -352,6 +352,8 @@ class ThemePalette {
         'playerHud',
         'playerHudForeground',
         'playerError',
+        'playerSeekBookmark',
+        'playerAmbientScrim',
         'musicBackground',
         'musicBackgroundTop',
         'musicBackgroundMiddle',
@@ -1026,6 +1028,10 @@ ThemeTokens buildTokens(
       error: palette.extraColors['playerError'] ?? const Color(0xFFFF8A8F),
       seekRange:
           palette.extraColors['playerSeekRange'] ?? const Color(0xFF8E8E93),
+      seekBookmark:
+          palette.extraColors['playerSeekBookmark'] ?? const Color(0xFFFFD54F),
+      ambientScrim:
+          palette.extraColors['playerAmbientScrim'] ?? const Color(0x8A000000),
     ),
     music: _buildMusicTokens(
       palette,

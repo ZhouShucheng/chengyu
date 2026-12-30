@@ -258,6 +258,103 @@ void main() {
     expect(multiSession.episodeIndex, 2);
     expect(engine.opened.last, '/videos/短剧.2.mp4');
   });
+
+  test('播放器静音应用到控制器并在切集后续用', () async {
+    await session.playQueue(series);
+    await session.setMuted(true);
+    expect(prefs.muted, isTrue);
+    expect((engine.controllers.last).volume, 0);
+
+    await session.jumpTo(1, play: true);
+    expect((engine.controllers.last).volume, 0);
+
+    await session.setMuted(false);
+    expect((engine.controllers.last).volume, 1);
+  });
+
+  test('播放标记按剧集分开保存，支持重命名、删除与跳转', () async {
+    final multi = fakeMultiEpisodeSeries('短剧', episodes: 2);
+    final list = <VideoSeries>[multi];
+    final multiSession = VideoFeedSession(
+      engine: engine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback:
+          (
+            id,
+            episode, {
+            String? qualityId,
+            void Function(double)? onProgress,
+            CancelToken? cancel,
+          }) async => VideoFeedPlayback(
+            location: list.first.episodes[episode].location,
+          ),
+    );
+    addTearDown(multiSession.dispose);
+    await multiSession.playQueue(list);
+    final controller = engine.controllers.last;
+    controller.advance(const Duration(seconds: 30));
+
+    final first = await multiSession.addBookmark();
+    expect(first, isNotNull);
+    expect(multiSession.currentBookmarks, hasLength(1));
+    expect(first!.position, const Duration(seconds: 30));
+
+    await multiSession.renameBookmark(first.id, '名场面');
+    expect(multiSession.currentBookmarks.single.label, '名场面');
+
+    controller.advance(const Duration(seconds: 40));
+    await multiSession.addBookmark();
+    expect(multiSession.currentBookmarks, hasLength(2));
+
+    await multiSession.jumpToBookmark(multiSession.currentBookmarks.first);
+    expect(controller.seeks.last, const Duration(seconds: 30));
+
+    await multiSession.removeBookmark(first.id);
+    expect(multiSession.currentBookmarks, hasLength(1));
+    expect(
+      multiSession.currentBookmarks.single.position,
+      const Duration(seconds: 70),
+    );
+
+    await multiSession.setEpisode(1);
+    expect(multiSession.currentBookmarks, isEmpty);
+  });
+
+  test('播完本集结束后不再自动接下一集并消费触发标记', () async {
+    final multi = fakeMultiEpisodeSeries('短剧', episodes: 2);
+    final list = <VideoSeries>[multi];
+    final multiSession = VideoFeedSession(
+      engine: engine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback:
+          (
+            id,
+            episode, {
+            String? qualityId,
+            void Function(double)? onProgress,
+            CancelToken? cancel,
+          }) async => VideoFeedPlayback(
+            location: list.first.episodes[episode].location,
+          ),
+    );
+    addTearDown(multiSession.dispose);
+    await multiSession.playQueue(list);
+    multiSession.setStopAfterEpisode(true);
+
+    engine.controllers.last.advance(const Duration(minutes: 2));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(multiSession.episodeIndex, 0);
+    expect(multiSession.status, VideoFeedStatus.ready);
+    expect(multiSession.playing, isFalse);
+    expect(multiSession.stopAfterEpisode, isFalse);
+    expect(multiSession.consumeSleepEpisodeTriggered(), isTrue);
+    expect(multiSession.consumeSleepEpisodeTriggered(), isFalse);
+  });
 }
 
 class _FailingEngine implements PlaybackEngine {

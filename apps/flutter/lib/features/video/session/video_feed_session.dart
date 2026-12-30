@@ -33,8 +33,13 @@ class VideoFeedSession extends ChangeNotifier {
     required this.collection,
     required this.prefs,
     required this.resolvePlayback,
+    VideoBookmarksStore? bookmarks,
     this.onPlaybackStarted,
-  });
+  }) : bookmarks =
+           bookmarks ?? VideoBookmarksStore(sink: MemoryVideoBookmarksSink()),
+       _ownsBookmarks = bookmarks == null {
+    this.bookmarks.addListener(_onBookmarksChanged);
+  }
 
   static const Duration _saveInterval = Duration(seconds: 5);
 
@@ -46,6 +51,8 @@ class VideoFeedSession extends ChangeNotifier {
   final VideoCollectionStore collection;
   final VideoPrefsController prefs;
   final VideoPlaybackResolver resolvePlayback;
+  final VideoBookmarksStore bookmarks;
+  final bool _ownsBookmarks;
   final VoidCallback? onPlaybackStarted;
 
   List<VideoSeries> _queue = const [];
@@ -61,16 +68,21 @@ class VideoFeedSession extends ChangeNotifier {
   String? _qualityId;
   CancelToken? _resolveCancel;
   RemoteVideoStream? _stream;
+  RemoteVideoFormat? _streamFormat;
   _PrefetchedPlayback? _prefetched;
   CancelToken? _prefetchCancel;
   String? _prefetchKey;
   int _prefetchGeneration = 0;
+  bool _stopAfterEpisode = false;
+  bool _sleepEpisodeTriggered = false;
 
   List<VideoSeries> get queue => _queue;
   int get index => _index;
   int get episodeIndex => _episodeIndex;
   VideoFeedStatus get status => _status;
   String? get error => _error;
+  RemoteVideoFormat? get streamFormat => _streamFormat;
+  bool get stopAfterEpisode => _stopAfterEpisode;
 
   bool get hasQueue => _queue.isNotEmpty;
 
@@ -92,6 +104,28 @@ class VideoFeedSession extends ChangeNotifier {
   bool get isFavorite {
     final series = currentSeries;
     return series != null && collection.isFavorite(series.id);
+  }
+
+  String? get currentBookmarkKey {
+    final series = currentSeries;
+    if (series == null) return null;
+    return _progressKey(series, _episodeIndex);
+  }
+
+  List<VideoBookmark> get currentBookmarks {
+    final key = currentBookmarkKey;
+    if (key == null) return const <VideoBookmark>[];
+    return bookmarks.listFor(key);
+  }
+
+  VideoQualityOption? get selectedQuality {
+    final series = currentSeries;
+    if (series == null) return null;
+    final options = series.qualityOptions;
+    for (final option in options) {
+      if (option.selected) return option;
+    }
+    return options.isEmpty ? null : options.first;
   }
 
   String get queueStepKey =>
@@ -263,6 +297,67 @@ class VideoFeedSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setMuted(bool muted) async {
+    prefs.setMuted(muted);
+    await _controller?.setVolume(prefs.muted ? 0.0 : 1.0);
+    notifyListeners();
+  }
+
+  Future<void> toggleMuted() => setMuted(!prefs.muted);
+
+  void setMirror(bool mirror) {
+    prefs.setMirror(mirror);
+    notifyListeners();
+  }
+
+  void toggleMirror() => setMirror(!prefs.mirror);
+
+  void setAmbientMode(bool enabled) {
+    prefs.setAmbientMode(enabled);
+    notifyListeners();
+  }
+
+  void toggleAmbientMode() => setAmbientMode(!prefs.ambientMode);
+
+  void setStopAfterEpisode(bool value) {
+    if (_stopAfterEpisode == value) return;
+    _stopAfterEpisode = value;
+    _sleepEpisodeTriggered = false;
+    notifyListeners();
+  }
+
+  bool consumeSleepEpisodeTriggered() {
+    if (!_sleepEpisodeTriggered) return false;
+    _sleepEpisodeTriggered = false;
+    return true;
+  }
+
+  Future<VideoBookmark?> addBookmark({String? label}) async {
+    final key = currentBookmarkKey;
+    if (key == null || _disposed) return null;
+    final bookmark = await bookmarks.add(key, position, label: label);
+    notifyListeners();
+    return bookmark;
+  }
+
+  Future<void> renameBookmark(String id, String label) async {
+    final key = currentBookmarkKey;
+    if (key == null || _disposed) return;
+    await bookmarks.rename(key, id, label);
+    notifyListeners();
+  }
+
+  Future<void> removeBookmark(String id) async {
+    final key = currentBookmarkKey;
+    if (key == null || _disposed) return;
+    await bookmarks.remove(key, id);
+    notifyListeners();
+  }
+
+  Future<void> jumpToBookmark(VideoBookmark bookmark) async {
+    await seek(bookmark.position);
+  }
+
   Future<bool> toggleFavorite() async {
     final series = currentSeries;
     if (series == null) return false;
@@ -296,6 +391,9 @@ class VideoFeedSession extends ChangeNotifier {
     _index = 0;
     _episodeIndex = 0;
     _qualityId = null;
+    _streamFormat = null;
+    _stopAfterEpisode = false;
+    _sleepEpisodeTriggered = false;
     _status = VideoFeedStatus.idle;
     _error = null;
     _completed = false;
@@ -394,6 +492,9 @@ class VideoFeedSession extends ChangeNotifier {
                 id: quality.id,
                 label: quality.label,
                 shortSide: quality.shortSide,
+                codec: quality.codec,
+                bitrate: quality.bitrate,
+                sizeBytes: quality.sizeBytes,
                 selected: quality.selected,
               ),
           ],
@@ -448,7 +549,9 @@ class VideoFeedSession extends ChangeNotifier {
           return;
         }
         _stream = stream;
+        _streamFormat = stream.format;
       } else {
+        _streamFormat = null;
         controller = await engine.openVideo(location!);
       }
       if (_disposed || token != _token) {
@@ -476,6 +579,7 @@ class VideoFeedSession extends ChangeNotifier {
         }
       }
       if (prefs.speed != 1) await controller.setSpeed(prefs.speed);
+      if (prefs.muted) await controller.setVolume(0.0);
       if (_disposed || token != _token) return;
 
       _status = VideoFeedStatus.ready;
@@ -617,9 +721,15 @@ class VideoFeedSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 多集剧播完当前集自动接下一集；最后一集停在重播 / 返回。
+  /// 多集剧播完当前集自动接下一集；开启「播完本集结束」或最后一集停在重播 / 返回。
   Future<void> _advanceEpisodeIfNeeded() async {
     if (_disposed || !_completed) return;
+    if (_stopAfterEpisode) {
+      _stopAfterEpisode = false;
+      _sleepEpisodeTriggered = true;
+      notifyListeners();
+      return;
+    }
     final series = currentSeries;
     if (series == null || _episodeIndex >= series.episodeCount - 1) return;
     await _activate(_index, play: true, episode: _episodeIndex + 1);
@@ -696,13 +806,20 @@ class VideoFeedSession extends ChangeNotifier {
     return '播放失败了，重试一次。';
   }
 
+  void _onBookmarksChanged() {
+    if (!_disposed) notifyListeners();
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _token++;
+    _stopAfterEpisode = false;
     _resolveCancel?.cancel();
     _resolveCancel = null;
     _cancelPrefetch();
+    bookmarks.removeListener(_onBookmarksChanged);
+    if (_ownsBookmarks) bookmarks.dispose();
     final controller = _controller;
     _controller = null;
     if (controller != null) {
@@ -711,10 +828,12 @@ class VideoFeedSession extends ChangeNotifier {
     }
     final stream = _stream;
     _stream = null;
+    _streamFormat = null;
     if (stream != null) {
       unawaited(stream.close());
     }
     unawaited(collection.flush());
+    unawaited(bookmarks.flush());
     super.dispose();
   }
 }

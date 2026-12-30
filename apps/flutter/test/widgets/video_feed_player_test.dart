@@ -402,24 +402,57 @@ void main() {
     expect(find.text('第 2 集'), findsOneWidget);
   });
 
-  testWidgets('更多面板显示倍速选项、清晰度档位、画面比例与文件信息，不重复清屏横屏', (tester) async {
+  testWidgets('工具菜单为 3 列卡片，选卡后展开倍速 / 清晰度 / 画面比例，不重复清屏横屏', (tester) async {
     final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
     final controller = harness.session.controller! as FakeVideoController;
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
 
-    expect(find.text('倍速'), findsOneWidget);
-    expect(find.text('清晰度'), findsOneWidget);
-    expect(find.text('画面比例'), findsOneWidget);
-    expect(find.text('定时关闭'), findsOneWidget);
-    expect(find.text('文件信息'), findsOneWidget);
+    // 3 列卡片：首行 3 张卡片同高、等宽。
+    final speedCard = tester.getRect(
+      find.byKey(const ValueKey('video-more-speed')),
+    );
+    final qualityCard = tester.getRect(
+      find.byKey(const ValueKey('video-more-quality')),
+    );
+    final fitCard = tester.getRect(
+      find.byKey(const ValueKey('video-more-fit')),
+    );
+    expect(speedCard.top, closeTo(qualityCard.top, 0.01));
+    expect(qualityCard.top, closeTo(fitCard.top, 0.01));
+    expect(speedCard.width, closeTo(qualityCard.width, 0.01));
+    expect(qualityCard.width, closeTo(fitCard.width, 0.01));
+    expect(speedCard.right, lessThan(qualityCard.left));
+
+    expect(find.text('播放工具'), findsOneWidget);
+    for (final label in [
+      '倍速',
+      '清晰度',
+      '画面比例',
+      '定时关闭',
+      '屏幕锁定',
+      '静音',
+      '镜像画面',
+      '缩放复位',
+      '氛围模式',
+      '添加标记',
+      '播放标记',
+      '亮度',
+      '音量',
+      '文件信息',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
     expect(find.text('清屏播放'), findsNothing);
     expect(find.text('横屏全屏'), findsNothing);
     expect(find.textContaining('在线清晰度'), findsNothing);
 
-    // 倍速变为单行选项，选中项用强调色前景。
+    // 倍速卡片：展开单行选项，选中项用强调色前景。
+    await tester.tap(find.byKey(const ValueKey('video-more-speed')));
+    await tester.pump();
     final tokens = defaultTheme.tokens;
+    expect(find.byKey(const ValueKey('video-more-detail')), findsOneWidget);
     expect(find.byKey(const ValueKey('video-more-speed-0.5x')), findsOneWidget);
     expect(find.byKey(const ValueKey('video-more-speed-3x')), findsOneWidget);
     Text optionText(String key) => tester.widget<Text>(
@@ -433,7 +466,18 @@ void main() {
       tokens.colors.onAccent,
     );
 
-    // 本地单档：只有当前 1080P 可选中，其它档位灰显。
+    // 选择 1.5 倍速立即生效。
+    await tester.tap(find.byKey(const ValueKey('video-more-speed-1.5x')));
+    await tester.pump();
+    expect(controller.speed, 1.5);
+    expect(
+      optionText('video-more-speed-1.5x').style?.color,
+      tokens.colors.onAccent,
+    );
+
+    // 清晰度卡片：本地单档只有 1080P 可选，其它档位灰显。
+    await tester.tap(find.byKey(const ValueKey('video-more-quality')));
+    await tester.pump();
     expect(
       optionText('video-more-quality-1080P').style?.color,
       tokens.colors.onAccent,
@@ -453,14 +497,17 @@ void main() {
       tokens.colors.disabled,
     );
 
-    // 选择 1.5 倍速立即生效。
-    await tester.tap(find.byKey(const ValueKey('video-more-speed-1.5x')));
+    // 画面比例卡片：三种比例切换。
+    await tester.tap(find.byKey(const ValueKey('video-more-fit')));
     await tester.pump();
-    expect(controller.speed, 1.5);
+    expect(find.byKey(const ValueKey('video-more-fit-cover')), findsOneWidget);
     expect(
-      optionText('video-more-speed-1.5x').style?.color,
-      tokens.colors.onAccent,
+      find.byKey(const ValueKey('video-more-fit-contain')),
+      findsOneWidget,
     );
+    await tester.tap(find.byKey(const ValueKey('video-more-fit-contain')));
+    await tester.pump();
+    expect(harness.prefs.fit, VideoFitMode.contain);
   });
 
   testWidgets('水平拖进度会 seek，双击左右各跳 10 秒', (tester) async {
@@ -861,6 +908,278 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('网络异常'), findsNothing);
     expect(feedSession.currentSeries?.title, '重试成功剧');
+  });
+
+  testWidgets('工具菜单可锁定控件，锁定期间屏蔽画面手势与换页，解锁后恢复', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('第一部', index: 0), fakeSeries('第二部', index: 1)],
+    );
+    final controller = harness.session.controller! as FakeVideoController;
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-lock')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('video-lock-unlock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-feed-home')), findsNothing);
+    expect(find.byKey(const ValueKey('video-feed-favorite')), findsNothing);
+    expect(find.byKey(const ValueKey('video-feed-seek')), findsNothing);
+
+    // 锁定期间单击不暂停、双击不 seek、横拖不 seek、上滑不换剧。
+    await tester.tapAt(const Offset(120, 320));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(harness.session.playing, isTrue);
+    await tester.tapAt(const Offset(80, 320));
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.tapAt(const Offset(80, 320));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(controller.seeks, isEmpty);
+    await tester.dragFrom(const Offset(150, 320), const Offset(80, 0));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(controller.seeks, isEmpty);
+    await tester.dragFrom(const Offset(195, 422), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(harness.session.index, 0);
+
+    // 解锁后恢复控件与手势。
+    await tester.tap(find.byKey(const ValueKey('video-lock-unlock')));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byKey(const ValueKey('video-lock-unlock')), findsNothing);
+    expect(find.byKey(const ValueKey('video-feed-home')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-feed-seek')), findsOneWidget);
+  });
+
+  testWidgets('工具菜单可切换播放器静音与镜像画面，并写回偏好', (tester) async {
+    final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+    final controller = harness.session.controller! as FakeVideoController;
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-mirror')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('video-more-mute')));
+    await tester.pumpAndSettle();
+    expect(harness.prefs.muted, isTrue);
+    expect(controller.volume, 0);
+    expect(find.text('已开启'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('video-more-mirror')));
+    await tester.pumpAndSettle();
+    expect(harness.prefs.mirror, isTrue);
+    expect(find.text('已开启'), findsNWidgets(2));
+    final mirror = tester.widget<Transform>(
+      find.byKey(const ValueKey('video-mirror')),
+    );
+    expect(mirror.transform.storage[0], -1);
+
+    await tester.tap(find.byKey(const ValueKey('video-more-mute')));
+    await tester.pumpAndSettle();
+    expect(harness.prefs.muted, isFalse);
+    expect(controller.volume, 1);
+
+    // 关闭面板后镜像仍在画面层生效。
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-mirror')), findsOneWidget);
+  });
+
+  testWidgets('氛围模式开启后显示模糊背景与取色渐变，关闭后移除', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('第一部', index: 0)],
+      frameBytes: kTestVideoFrameBytes,
+    );
+    expect(find.byKey(const ValueKey('video-ambient-backdrop')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-ambient')));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(harness.prefs.ambientMode, isTrue);
+    expect(
+      find.byKey(const ValueKey('video-ambient-backdrop')),
+      findsOneWidget,
+    );
+    expect(find.byType(ImageFiltered), findsWidgets);
+
+    await tester.tap(find.byKey(const ValueKey('video-more-ambient')));
+    await tester.pumpAndSettle();
+    expect(harness.prefs.ambientMode, isFalse);
+    expect(find.byKey(const ValueKey('video-ambient-backdrop')), findsNothing);
+    // 结束后让取色超时计时器自然走完，避免测试残留计时器。
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('双指缩放 / 单指拖动 / 双击复位画面', (tester) async {
+    await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+    final center = tester.getCenter(find.byType(VideoPlaybackStage));
+    Transform zoom() => tester.widget<Transform>(
+      find.byKey(const ValueKey('video-zoom-transform')),
+    );
+    expect(zoom().transform.storage[0], closeTo(1, 0.001));
+
+    final first = await tester.startGesture(
+      center - const Offset(30, 0),
+      pointer: 11,
+    );
+    final second = await tester.startGesture(
+      center + const Offset(30, 0),
+      pointer: 12,
+    );
+    await tester.pump();
+    await first.moveTo(center - const Offset(90, 0));
+    await tester.pump();
+    await second.moveTo(center + const Offset(90, 0));
+    await tester.pump();
+    await first.up();
+    await second.up();
+    await tester.pump();
+
+    expect(zoom().transform.storage[0], greaterThan(1.5));
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).physics,
+      isA<NeverScrollableScrollPhysics>(),
+    );
+
+    // 缩放后单指拖动平移画面。
+    final before = zoom().transform.storage[12];
+    await tester.dragFrom(center, const Offset(60, 0));
+    await tester.pump();
+    expect(zoom().transform.storage[12], greaterThan(before));
+
+    // 双击复位缩放。
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(zoom().transform.storage[0], closeTo(1, 0.001));
+    expect(zoom().transform.storage[12], closeTo(0, 0.001));
+    expect(find.text('缩放已复位'), findsOneWidget);
+  });
+
+  testWidgets('播放标记：添加当前进度、进度条标记点、列表跳转 / 重命名 / 删除', (tester) async {
+    final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+    final controller = harness.session.controller! as FakeVideoController;
+    controller.advance(const Duration(seconds: 30));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    // 标记数量随当前集更新。
+    expect(find.text('播放标记'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('video-more-add-bookmark')));
+    await tester.pumpAndSettle();
+    expect(harness.session.currentBookmarks, hasLength(1));
+    expect(
+      harness.session.currentBookmarks.single.position,
+      const Duration(seconds: 30),
+    );
+    expect(find.text('已添加标记 0:30'), findsOneWidget);
+
+    List<double> markerRatios() {
+      final dynamic painter = tester
+          .widget<CustomPaint>(find.byKey(const ValueKey('video-seek-track')))
+          .painter;
+      return (painter.bookmarks as List).cast<double>();
+    }
+
+    expect(markerRatios(), hasLength(1));
+    expect(markerRatios().single, closeTo(0.25, 0.001));
+
+    controller.advance(const Duration(seconds: 30));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 个'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('video-more-bookmarks')));
+    await tester.pumpAndSettle();
+    expect(find.text('播放标记'), findsOneWidget);
+
+    // 当前时间再添加一个标记。
+    await tester.tap(find.byKey(const ValueKey('video-bookmark-add')));
+    await tester.pumpAndSettle();
+    expect(harness.session.currentBookmarks, hasLength(2));
+    expect(find.byKey(const ValueKey('video-bookmark-row-1')), findsOneWidget);
+
+    // 重命名第一个标记。
+    await tester.tap(find.byKey(const ValueKey('video-bookmark-rename-0')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '名场面');
+    await tester.tap(find.widgetWithText(PixelButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(harness.session.currentBookmarks.first.label, '名场面');
+    expect(find.text('名场面'), findsOneWidget);
+
+    // 点击第一个标记跳转并关闭面板。
+    await tester.tap(find.byKey(const ValueKey('video-bookmark-jump-0')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-bookmark-add')), findsNothing);
+    expect(controller.seeks.last, const Duration(seconds: 30));
+
+    // 删除第二个标记。
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-bookmarks')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-bookmark-delete-1')));
+    await tester.pumpAndSettle();
+    expect(harness.session.currentBookmarks, hasLength(1));
+    expect(markerRatios(), hasLength(1));
+  });
+
+  testWidgets('文件信息扩展显示清晰度 / 编码 / 码率 / 流格式 / 播放速度 / 画面设置', (tester) async {
+    final location = DownloadLocation.file('/videos/detail.mp4');
+    final series = VideoSeries(
+      id: 'local:file:/videos/detail.mp4',
+      title: '详情片',
+      sourceLabel: '本地视频',
+      folder: 'Download/chengyu',
+      duration: const Duration(minutes: 2),
+      width: 1080,
+      height: 1920,
+      sizeBytes: 12 * 1024 * 1024,
+      qualities: const [
+        VideoQualityOption(
+          label: '1080P',
+          shortSide: 1080,
+          codec: 'avc1.64001f',
+          bitrate: 2500000,
+          sizeBytes: 12 * 1024 * 1024,
+          selected: true,
+        ),
+      ],
+      episodes: [
+        VideoEpisodeInfo(
+          index: 0,
+          title: '详情片',
+          location: location,
+          duration: const Duration(minutes: 2),
+        ),
+      ],
+    );
+    await _pump(tester, series: [series]);
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-info')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('文件信息'), findsOneWidget);
+    expect(find.text('名称'), findsOneWidget);
+    expect(find.text('当前清晰度'), findsOneWidget);
+    expect(find.textContaining('AVC1.64001F'), findsOneWidget);
+    expect(find.textContaining('2.50 Mbps'), findsOneWidget);
+    expect(find.text('文件大小'), findsOneWidget);
+    expect(find.text('12.00 MB'), findsOneWidget);
+    expect(find.text('流格式'), findsOneWidget);
+    expect(find.text('本地文件'), findsOneWidget);
+    expect(find.text('播放速度'), findsOneWidget);
+    expect(find.text('1x'), findsOneWidget);
+    expect(find.text('画面设置'), findsOneWidget);
+    expect(find.text('铺满'), findsOneWidget);
+    expect(find.text('1080×1920'), findsOneWidget);
   });
 }
 

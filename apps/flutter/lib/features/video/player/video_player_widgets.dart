@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -147,20 +148,453 @@ class _VideoGlyphPainter extends CustomPainter {
   }
 }
 
+/// 播放器画面缩放状态：双指缩放（1x–3x）与拖动平移，双击复位。
+class VideoZoomController extends ChangeNotifier {
+  static const double minScale = 1.0;
+  static const double maxScale = 3.0;
+
+  double _scale = 1.0;
+  Offset _offset = Offset.zero;
+
+  double get scale => _scale;
+  Offset get offset => _offset;
+  bool get isZoomed => _scale > 1.01;
+
+  Matrix4 get matrix => Matrix4.identity()
+    ..translateByDouble(_offset.dx, _offset.dy, 0, 1)
+    ..scaleByDouble(_scale, _scale, 1, 1);
+
+  void reset() {
+    if (_scale == 1.0 && _offset == Offset.zero) return;
+    _scale = 1.0;
+    _offset = Offset.zero;
+    notifyListeners();
+  }
+
+  void applyScaleAt({
+    required double factor,
+    required Offset focal,
+    required Offset focalDelta,
+    required Size viewport,
+  }) {
+    if (viewport.isEmpty) return;
+    final next = (_scale * factor).clamp(minScale, maxScale).toDouble();
+    final center = Offset(viewport.width / 2, viewport.height / 2);
+    final relative = focal - center - _offset;
+    final ratio = next / _scale;
+    final raw = focal + focalDelta - center - relative * ratio;
+    _scale = next;
+    _offset = _clamp(raw, next, viewport);
+    if (_scale <= 1.001) {
+      _scale = 1.0;
+      _offset = Offset.zero;
+    }
+    notifyListeners();
+  }
+
+  void panBy(Offset delta, Size viewport) {
+    if (!isZoomed || viewport.isEmpty) return;
+    _offset = _clamp(_offset + delta, _scale, viewport);
+    notifyListeners();
+  }
+
+  Offset _clamp(Offset raw, double scale, Size viewport) {
+    final maxX = viewport.width * (scale - 1) / 2;
+    final maxY = viewport.height * (scale - 1) / 2;
+    return Offset(
+      raw.dx.clamp(-maxX, maxX).toDouble(),
+      raw.dy.clamp(-maxY, maxY).toDouble(),
+    );
+  }
+}
+
+/// 视频画面缩放层：双指缩放、缩放后单指拖动、双击复位由外层手势配合处理。
+class VideoZoomLayer extends StatefulWidget {
+  const VideoZoomLayer({
+    super.key,
+    required this.controller,
+    required this.child,
+    this.enabled = true,
+    this.onMultiTouchChanged,
+  });
+
+  final VideoZoomController controller;
+  final Widget child;
+  final bool enabled;
+  final ValueChanged<bool>? onMultiTouchChanged;
+
+  @override
+  State<VideoZoomLayer> createState() => _VideoZoomLayerState();
+}
+
+class _VideoZoomLayerState extends State<VideoZoomLayer> {
+  final Map<int, Offset> _pointers = <int, Offset>{};
+  double _lastDistance = 0;
+  Offset _lastFocal = Offset.zero;
+  bool _multiTouch = false;
+
+  @override
+  void didUpdateWidget(covariant VideoZoomLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _pointers.isNotEmpty) {
+      _clearPointers();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_multiTouch) {
+      widget.onMultiTouchChanged?.call(false);
+    }
+    super.dispose();
+  }
+
+  void _setMultiTouch(bool value) {
+    if (_multiTouch == value) return;
+    _multiTouch = value;
+    widget.onMultiTouchChanged?.call(value);
+  }
+
+  void _clearPointers() {
+    _pointers.clear();
+    _lastDistance = 0;
+    _lastFocal = Offset.zero;
+    _setMultiTouch(false);
+  }
+
+  void _handleDown(PointerDownEvent event) {
+    if (!widget.enabled) return;
+    _pointers[event.pointer] = event.localPosition;
+    if (_pointers.length == 2) {
+      _beginTwoFinger();
+    }
+  }
+
+  void _handleMove(PointerMoveEvent event, Size size) {
+    if (!widget.enabled) return;
+    if (!_pointers.containsKey(event.pointer)) return;
+    _pointers[event.pointer] = event.localPosition;
+    if (_pointers.length >= 2) {
+      _setMultiTouch(true);
+      final entries = _pointers.values.take(2).toList(growable: false);
+      final distance = (entries[0] - entries[1]).distance;
+      final focal = (entries[0] + entries[1]) / 2;
+      if (_lastDistance > 0) {
+        widget.controller.applyScaleAt(
+          factor: distance / _lastDistance,
+          focal: focal,
+          focalDelta: focal - _lastFocal,
+          viewport: size,
+        );
+      }
+      _lastDistance = distance;
+      _lastFocal = focal;
+      return;
+    }
+    if (widget.controller.isZoomed) {
+      widget.controller.panBy(event.localDelta, size);
+    }
+  }
+
+  void _handleUp(PointerEvent event) {
+    if (!_pointers.containsKey(event.pointer)) return;
+    _pointers.remove(event.pointer);
+    if (_pointers.length >= 2) {
+      _beginTwoFinger();
+    } else {
+      _lastDistance = 0;
+      _lastFocal = Offset.zero;
+      _setMultiTouch(false);
+    }
+  }
+
+  void _beginTwoFinger() {
+    final entries = _pointers.values.take(2).toList(growable: false);
+    _lastDistance = (entries[0] - entries[1]).distance;
+    _lastFocal = (entries[0] + entries[1]) / 2;
+    _setMultiTouch(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = Size(constraints.maxWidth, constraints.maxHeight);
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: _handleDown,
+          onPointerMove: (event) => _handleMove(event, size),
+          onPointerUp: _handleUp,
+          onPointerCancel: _handleUp,
+          child: ClipRect(
+            child: AnimatedBuilder(
+              animation: widget.controller,
+              child: widget.child,
+              builder: (context, child) {
+                return Transform(
+                  key: const ValueKey('video-zoom-transform'),
+                  transform: widget.controller.matrix,
+                  alignment: Alignment.center,
+                  child: child,
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 控件锁定时显示的解锁按钮，覆盖在所有控件之上。
+class VideoLockOverlay extends StatelessWidget {
+  const VideoLockOverlay({super.key, required this.onUnlock});
+
+  final VoidCallback onUnlock;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final p = t.player;
+    return Positioned.fill(
+      key: const ValueKey('video-lock-overlay'),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {},
+        child: SafeArea(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: EdgeInsets.only(right: t.metrics.md),
+              child: Semantics(
+                button: true,
+                label: '解锁',
+                child: GestureDetector(
+                  key: const ValueKey('video-lock-unlock'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onUnlock,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: t.metrics.sm,
+                      vertical: t.metrics.xs,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.surface,
+                      borderRadius: t.metrics.chipRadius,
+                      border: Border.all(
+                        color: p.surfaceAlt,
+                        width: t.metrics.border,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PixelIcon(
+                          t.icons.lock,
+                          size: p.chromeIconSize,
+                          color: p.foreground,
+                          shadows: p.iconShadows,
+                        ),
+                        SizedBox(height: t.metrics.xs / 2),
+                        Text('解锁', style: p.type.actionLabel),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 氛围模式背景：封面 / 缩略图模糊铺底 + 主色渐变 + 暗化遮罩。
+class VideoAmbientBackdrop extends StatefulWidget {
+  const VideoAmbientBackdrop({
+    super.key,
+    required this.session,
+    required this.child,
+  });
+
+  final VideoFeedSession session;
+  final Widget child;
+
+  @override
+  State<VideoAmbientBackdrop> createState() => _VideoAmbientBackdropState();
+}
+
+class _VideoAmbientBackdropState extends State<VideoAmbientBackdrop> {
+  Uint8List? _bytes;
+  String? _coverUrl;
+  Color? _color;
+  String? _requestedKey;
+  int _generation = 0;
+  bool _disposed = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant VideoAmbientBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _resolve();
+  }
+
+  void _resolve() {
+    final series = widget.session.currentSeries;
+    if (series == null) return;
+    final key = '${series.id}#${widget.session.episodeIndex}';
+    if (_requestedKey == key) return;
+    _requestedKey = key;
+    final generation = ++_generation;
+    _bytes = null;
+    _color = null;
+    _coverUrl = null;
+    final cover = series.coverUrl?.trim();
+    if (cover != null && cover.isNotEmpty) {
+      _coverUrl = cover;
+      final provider = NetworkImage(cover);
+      unawaited(
+        extractAmbientColorFromProvider(provider).then((color) {
+          if (_disposed || generation != _generation) return;
+          if (color != null && mounted) setState(() => _color = color);
+        }),
+      );
+      return;
+    }
+    final controller = widget.session.controller;
+    if (controller == null) return;
+    unawaited(() async {
+      Uint8List? bytes;
+      try {
+        bytes = await controller.loadVideoFrame(
+          const Duration(milliseconds: 500),
+          width: 128,
+          height: 128,
+        );
+      } catch (_) {
+        bytes = null;
+      }
+      if (_disposed || generation != _generation) return;
+      if (bytes == null || bytes.isEmpty) return;
+      if (mounted) setState(() => _bytes = bytes);
+      final color = await extractAmbientColorFromBytes(bytes);
+      if (_disposed || generation != _generation) return;
+      if (color != null && mounted) {
+        setState(() => _color = color);
+      }
+    }());
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _generation++;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final p = t.player;
+    final color = _color;
+    final backdrop = color == null ? null : coverBackdropColors(color);
+    final colors = backdrop == null
+        ? <Color>[p.background, p.surface, p.background]
+        : <Color>[backdrop.start, backdrop.middle, backdrop.finish];
+    final begin = backdrop?.begin ?? Alignment.topCenter;
+    final end = backdrop?.end ?? Alignment.bottomCenter;
+    final blur = ui.ImageFilter.blur(
+      sigmaX: p.ambientBlurSigma,
+      sigmaY: p.ambientBlurSigma,
+    );
+    final coverUrl = _coverUrl;
+    final bytes = _bytes;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: KeyedSubtree(
+              key: const ValueKey('video-ambient-backdrop'),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: begin,
+                        end: end,
+                        colors: colors,
+                      ),
+                    ),
+                  ),
+                  if (bytes != null)
+                    Opacity(
+                      opacity: p.ambientOpacity,
+                      child: ImageFiltered(
+                        imageFilter: blur,
+                        child: Image.memory(
+                          bytes,
+                          fit: BoxFit.cover,
+                          gaplessPlayback: true,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      ),
+                    )
+                  else if (coverUrl != null)
+                    Opacity(
+                      opacity: p.ambientOpacity,
+                      child: ImageFiltered(
+                        imageFilter: blur,
+                        child: Image.network(
+                          coverUrl,
+                          fit: BoxFit.cover,
+                          gaplessPlayback: true,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(color: p.ambientScrim),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        widget.child,
+      ],
+    );
+  }
+}
+
 /// 共享播放舞台：按当前会话状态渲染视频 / 加载 / 错误与画面比例。
 class VideoPlaybackStage extends StatelessWidget {
   const VideoPlaybackStage({
     super.key,
     required this.session,
     required this.prefs,
+    this.zoom,
+    this.zoomEnabled = true,
+    this.onMultiTouchChanged,
   });
 
   final VideoFeedSession session;
   final VideoPrefsController prefs;
+  final VideoZoomController? zoom;
+  final bool zoomEnabled;
+  final ValueChanged<bool>? onMultiTouchChanged;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final p = t.player;
     if (session.status == VideoFeedStatus.error) {
       return _buildError(context, t);
     }
@@ -202,13 +636,41 @@ class VideoPlaybackStage extends StatelessWidget {
         ),
       };
     }
-    if (!session.buffering) return content;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        content,
-        Center(child: _BufferingIndicator(tokens: t)),
-      ],
+    Widget stage = prefs.mirror
+        ? Transform.flip(
+            key: const ValueKey('video-mirror'),
+            flipX: true,
+            child: content,
+          )
+        : content;
+    final zoom = this.zoom;
+    if (zoom != null) {
+      stage = VideoZoomLayer(
+        controller: zoom,
+        enabled: zoomEnabled,
+        onMultiTouchChanged: onMultiTouchChanged,
+        child: stage,
+      );
+    }
+    if (session.buffering) {
+      stage = Stack(
+        fit: StackFit.expand,
+        children: [
+          stage,
+          Center(child: _BufferingIndicator(tokens: t)),
+        ],
+      );
+    }
+    if (!prefs.ambientMode) return stage;
+    return VideoAmbientBackdrop(
+      session: session,
+      child: Padding(
+        padding: EdgeInsets.all(t.metrics.sm),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(p.ambientCornerRadius),
+          child: stage,
+        ),
+      ),
     );
   }
 
@@ -733,6 +1195,7 @@ class VideoSeekBar extends StatefulWidget {
     super.key,
     required this.session,
     this.showTimeRow = false,
+    this.bookmarks = const <VideoBookmark>[],
     this.onInteracting,
     this.onScrubbingChanged,
   });
@@ -741,6 +1204,9 @@ class VideoSeekBar extends StatefulWidget {
 
   /// 在进度条下方显示当前时间 / 总时长（竖屏推荐流）。
   final bool showTimeRow;
+
+  /// 当前集的播放标记（在进度条上绘制标记点）。
+  final List<VideoBookmark> bookmarks;
 
   /// 交互开始 / 结束回调：横屏用来暂停 / 恢复自动隐藏。
   final ValueChanged<bool>? onInteracting;
@@ -1106,6 +1572,12 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
           }
         }
         final preview = _expanded ? _buildPreview(context, t, width) : null;
+        final bookmarkRatios = <double>[];
+        if (duration > Duration.zero) {
+          for (final bookmark in widget.bookmarks) {
+            bookmarkRatios.add(_ratioOf(bookmark.position, duration));
+          }
+        }
         final bar = GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (details) {
@@ -1157,6 +1629,10 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
                     expandedThumbHeight: p.seekExpandedThumbHeight,
                     markerWidth: p.seekMarkerWidth,
                     markerHeight: p.seekMarkerHeight,
+                    bookmarks: bookmarkRatios,
+                    bookmark: p.seekBookmark,
+                    bookmarkWidth: p.seekBookmarkWidth,
+                    bookmarkHeight: p.seekBookmarkHeight,
                   ),
                 );
               },
@@ -1230,6 +1706,10 @@ class _VideoSeekPainter extends CustomPainter {
     required this.expandedThumbHeight,
     required this.markerWidth,
     required this.markerHeight,
+    required this.bookmarks,
+    required this.bookmark,
+    required this.bookmarkWidth,
+    required this.bookmarkHeight,
   });
 
   final double currentRatio;
@@ -1250,6 +1730,10 @@ class _VideoSeekPainter extends CustomPainter {
   final double expandedThumbHeight;
   final double markerWidth;
   final double markerHeight;
+  final List<double> bookmarks;
+  final Color bookmark;
+  final double bookmarkWidth;
+  final double bookmarkHeight;
 
   double _lerp(double a, double b) => a + (b - a) * expansion;
 
@@ -1298,6 +1782,21 @@ class _VideoSeekPainter extends CustomPainter {
       );
     }
     canvas.restore();
+    if (bookmarks.isNotEmpty) {
+      final bookmarkPaint = Paint()..color = bookmark;
+      for (final ratio in bookmarks) {
+        final x = xOf(ratio.clamp(0.0, 1.0));
+        final rect = RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(x, centerY),
+            width: bookmarkWidth,
+            height: _lerp(bookmarkHeight, bookmarkHeight + trackHeight),
+          ),
+          Radius.circular(bookmarkWidth / 2),
+        );
+        canvas.drawRRect(rect, bookmarkPaint);
+      }
+    }
     if (active) {
       final markerH = _lerp(trackHeight, markerHeight);
       final markerRect = RRect.fromRectAndRadius(
@@ -1342,7 +1841,19 @@ class _VideoSeekPainter extends CustomPainter {
         oldDelegate.expandedThumbWidth != expandedThumbWidth ||
         oldDelegate.expandedThumbHeight != expandedThumbHeight ||
         oldDelegate.markerWidth != markerWidth ||
-        oldDelegate.markerHeight != markerHeight;
+        oldDelegate.markerHeight != markerHeight ||
+        oldDelegate.bookmark != bookmark ||
+        oldDelegate.bookmarkWidth != bookmarkWidth ||
+        oldDelegate.bookmarkHeight != bookmarkHeight ||
+        !_sameValues(oldDelegate.bookmarks, bookmarks);
+  }
+
+  static bool _sameValues(List<double> a, List<double> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   static bool _sameRanges(List<_SeekRange> a, List<_SeekRange> b) {
@@ -1385,7 +1896,7 @@ class VideoHud extends StatelessWidget {
   }
 }
 
-/// 横屏全屏叠层：顶部返回 / 标题 / 更多，底部播放、时间、进度、收藏、分享与倍速。
+/// 横屏全屏叠层：顶部返回 / 标题 / 锁定 / 更多，底部播放、时间、进度、收藏、分享。
 ///
 /// 控件是否显示由调用方管理（含自动隐藏与暂停保持）；这里只摆控件。
 class VideoLandscapeOverlay extends StatelessWidget {
@@ -1396,6 +1907,7 @@ class VideoLandscapeOverlay extends StatelessWidget {
     this.episodeLabel,
     required this.onExit,
     required this.onMore,
+    this.onLock,
     required this.onToggleFavorite,
     required this.onShare,
     required this.onSeekingChanged,
@@ -1408,6 +1920,7 @@ class VideoLandscapeOverlay extends StatelessWidget {
   final String? episodeLabel;
   final VoidCallback onExit;
   final VoidCallback onMore;
+  final VoidCallback? onLock;
   final VoidCallback onToggleFavorite;
   final VoidCallback onShare;
   final ValueChanged<bool> onSeekingChanged;
@@ -1493,6 +2006,13 @@ class VideoLandscapeOverlay extends StatelessWidget {
                             ],
                           ),
                         ),
+                        if (onLock != null)
+                          VideoChromeButton(
+                            key: const ValueKey('video-landscape-lock'),
+                            icon: t.icons.lock,
+                            label: '锁定',
+                            onTap: onLock,
+                          ),
                         VideoChromeButton(
                           key: const ValueKey('video-landscape-more'),
                           icon: t.icons.more,
@@ -1537,6 +2057,7 @@ class VideoLandscapeOverlay extends StatelessWidget {
                       child: VideoSeekBar(
                         key: const ValueKey('video-landscape-seek'),
                         session: session,
+                        bookmarks: session.currentBookmarks,
                         onInteracting: onSeekingChanged,
                         onScrubbingChanged: onScrubbingChanged,
                       ),

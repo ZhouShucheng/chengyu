@@ -760,14 +760,17 @@ void main() {
     expect(find.byKey(const ValueKey('video-series-clear')), findsNothing);
   });
 
-  testWidgets('竖屏更多面板可选清晰度与清屏三档，选择后立即切换等级', (tester) async {
+  testWidgets('竖屏工具菜单可选清晰度与清屏三档，选择后立即切换等级', (tester) async {
     await _pump(tester, series: fakeMultiEpisodeSeries('三集短剧'));
 
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
-    expect(find.text('清晰度'), findsOneWidget);
-    expect(find.text('原画'), findsOneWidget);
     expect(find.text('清屏播放'), findsOneWidget);
+
+    // 清晰度卡片：本地单档其余灰显。
+    await tester.tap(find.byKey(const ValueKey('video-more-quality')));
+    await tester.pump();
+    expect(find.text('原画'), findsWidgets);
     expect(
       find.byKey(const ValueKey('video-more-quality-720P')),
       findsOneWidget,
@@ -785,7 +788,9 @@ void main() {
       defaultTheme.tokens.colors.disabled,
     );
 
-    // 选中「精简」：关闭面板并进入精简级。
+    // 清屏卡片：展开三档，选中「精简」关闭面板并进入精简级。
+    await tester.tap(find.byKey(const ValueKey('video-more-clear')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('video-more-clear-lean')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('video-series-favorite')), findsNothing);
@@ -795,6 +800,8 @@ void main() {
     // 再选中「全屏」：关闭面板并进入全屏级，控件隐藏。
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-clear')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('video-more-clear-clean')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('video-series-top')), findsNothing);
@@ -807,12 +814,14 @@ void main() {
       closeTo(844, 0.01),
     );
 
-    // 点画面唤出控件，再从更多面板选回「完整」。
+    // 点画面唤出控件，再从工具菜单选回「完整」。
     await tester.tapAt(const Offset(100, 300));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-clear')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('video-more-clear-full')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('video-series-favorite')), findsOneWidget);
@@ -926,5 +935,107 @@ void main() {
     expect(controller.seeks.length, 2);
     expect(controller.seeks.last.inSeconds, inInclusiveRange(56, 66));
     expect(harness.session.playing, isTrue);
+  });
+
+  testWidgets('整剧顶栏锁定后隐藏控件并拦截返回键，解锁恢复', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: fakeMultiEpisodeSeries('三集短剧'),
+      routed: true,
+    );
+    await tester.tap(find.byKey(const ValueKey('video-series-lock')));
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('video-lock-unlock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-top')), findsNothing);
+    expect(find.byKey(const ValueKey('video-series-bottom')), findsNothing);
+    expect(find.byKey(const ValueKey('video-series-rail')), findsNothing);
+
+    // 锁定期间系统返回不解锁也不退出；点画面不暂停也不唤出控件。
+    await _pressSystemBack(tester);
+    expect(find.byType(VideoSeriesPlayer), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-lock-unlock')), findsOneWidget);
+    await tester.tapAt(const Offset(150, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(harness.session.playing, isTrue);
+    expect(find.byKey(const ValueKey('video-series-top')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('video-lock-unlock')));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byKey(const ValueKey('video-lock-unlock')), findsNothing);
+    expect(find.byKey(const ValueKey('video-series-top')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-series-bottom')), findsOneWidget);
+
+    await _pressSystemBack(tester);
+    expect(find.byKey(const ValueKey('open-series')), findsOneWidget);
+    expect(find.byType(VideoSeriesPlayer), findsNothing);
+  });
+
+  testWidgets('定时关闭可选播完本集结束，播完不会自动接下一集', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: fakeMultiEpisodeSeries('三集短剧'),
+      autoPlay: true,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('video-series-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-sleep')));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('video-more-sleep-episode')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('video-more-sleep-episode')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(harness.session.stopAfterEpisode, isTrue);
+    expect(harness.prefs.sleepTimerMinutes, 0);
+    expect(find.text('播完本集后结束播放'), findsOneWidget);
+
+    final controller = harness.session.controller! as FakeVideoController;
+    controller.advance(const Duration(minutes: 2));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 30));
+    await tester.pump();
+
+    expect(harness.session.episodeIndex, 0);
+    expect(harness.session.playing, isFalse);
+    expect(harness.session.stopAfterEpisode, isFalse);
+    expect(find.text('本集已播完，结束播放'), findsOneWidget);
+  });
+
+  testWidgets('整剧工具菜单可复位双指缩放', (tester) async {
+    await _pump(tester, series: fakeMultiEpisodeSeries('三集短剧'));
+    final center = tester.getCenter(find.byType(VideoPlaybackStage));
+    Transform zoom() => tester.widget<Transform>(
+      find.byKey(const ValueKey('video-zoom-transform')),
+    );
+
+    final first = await tester.startGesture(
+      center - const Offset(30, 0),
+      pointer: 21,
+    );
+    final second = await tester.startGesture(
+      center + const Offset(30, 0),
+      pointer: 22,
+    );
+    await tester.pump();
+    await first.moveTo(center - const Offset(90, 0));
+    await tester.pump();
+    await second.moveTo(center + const Offset(90, 0));
+    await tester.pump();
+    await first.up();
+    await second.up();
+    await tester.pump();
+    expect(zoom().transform.storage[0], greaterThan(1.5));
+
+    await tester.tap(find.byKey(const ValueKey('video-series-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-zoom-reset')));
+    await tester.pumpAndSettle();
+    expect(zoom().transform.storage[0], closeTo(1, 0.001));
+    expect(find.text('缩放已复位'), findsOneWidget);
   });
 }

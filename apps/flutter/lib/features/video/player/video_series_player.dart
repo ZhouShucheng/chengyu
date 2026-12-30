@@ -80,6 +80,11 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   Duration? _sleepRemaining;
   DateTime? _sleepEndsAt;
   Timer? _sleepTicker;
+  final VideoZoomController _zoom = VideoZoomController();
+  bool _locked = false;
+  bool _multiTouch = false;
+  bool _zoomActive = false;
+  String _zoomContext = '';
   late int _lastEpisode;
 
   @override
@@ -90,6 +95,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     _episodePage = session.episodeIndex;
     _lastEpisode = session.episodeIndex;
     _pageController = PageController(initialPage: _episodePage);
+    _zoom.addListener(_onZoomChanged);
     session.addListener(_onSessionChanged);
     WidgetsBinding.instance.addObserver(this);
     _wasPlaying = session.playing;
@@ -128,9 +134,18 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     _hudTimer?.cancel();
     _sleepTicker?.cancel();
     _pageController.dispose();
+    _zoom.dispose();
     unawaited(_restoreSystemOnExit());
     unawaited(_system.resetBrightness().catchError((Object _) {}));
     super.dispose();
+  }
+
+  void _onZoomChanged() {
+    final active = _zoom.isZoomed;
+    if (active == _zoomActive) return;
+    _zoomActive = active;
+    if (!mounted) return;
+    setState(() {});
   }
 
   void _onSessionChanged() {
@@ -156,6 +171,15 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
             }),
       );
       _episodePage = episode;
+    }
+    final zoomContext =
+        '${session.currentSeries?.id ?? ''}#${session.episodeIndex}';
+    if (zoomContext != _zoomContext) {
+      _zoomContext = zoomContext;
+      _zoom.reset();
+    }
+    if (session.consumeSleepEpisodeTriggered()) {
+      _showHud('本集已播完，结束播放');
     }
     _syncLandscapePlaybackState();
     _syncCleanPlaybackState();
@@ -199,6 +223,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   bool get _cleanAutoHideAllowed {
     return !_landscape &&
+        !_locked &&
         _level == VideoClearLevel.clean &&
         _cleanControls &&
         !_panelOpen &&
@@ -249,6 +274,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     _cancelLandscapeHide();
     _landscapeHideTimer = null;
     if (!_landscape ||
+        _locked ||
         !_landscapeControls ||
         !session.playing ||
         session.buffering) {
@@ -268,7 +294,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   }
 
   void _landscapeTouch() {
-    if (!_landscape) return;
+    if (!_landscape || _locked) return;
     if (!_landscapeControls) {
       setState(() => _landscapeControls = true);
     }
@@ -276,7 +302,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   }
 
   void _toggleLandscapeControls() {
-    if (!_landscape) return;
+    if (!_landscape || _locked) return;
     if (_landscapeControls) {
       _cancelLandscapeHide();
       setState(() => _landscapeControls = false);
@@ -301,6 +327,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   }
 
   void _handleSurfaceTap() {
+    if (_locked) return;
     if (_landscape) {
       _toggleLandscapeControls();
       return;
@@ -312,8 +339,28 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     unawaited(session.togglePlay());
   }
 
+  void _lock() {
+    if (_locked) return;
+    _cancelLandscapeHide();
+    _cancelCleanHide();
+    _zoom.reset();
+    setState(() => _locked = true);
+    _showHud('屏幕已锁定');
+  }
+
+  void _unlock() {
+    if (!_locked) return;
+    setState(() => _locked = false);
+    _showHud('已解锁');
+    if (_landscape) {
+      _restartLandscapeHide();
+    } else if (_level == VideoClearLevel.clean) {
+      _restartCleanHide();
+    }
+  }
+
   void _toggleCleanControls() {
-    if (_landscape || _level != VideoClearLevel.clean) return;
+    if (_landscape || _locked || _level != VideoClearLevel.clean) return;
     if (_cleanControls) {
       _cancelCleanHide();
       setState(() => _cleanControls = false);
@@ -335,7 +382,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   void _exitCleanLevel() => _applyClearLevel(VideoClearLevel.full);
 
   void _applyClearLevel(VideoClearLevel level) {
-    if (_landscape) return;
+    if (_landscape || _locked) return;
     if (_level == level) {
       // 已在全屏级时从更多面板再次选「全屏」，按清屏处理隐藏控件。
       if (level == VideoClearLevel.clean && _cleanControls) {
@@ -374,6 +421,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   }
 
   void _dragStart(DragStartDetails details) {
+    if (_locked || _multiTouch || _zoom.isZoomed) return;
     _dragging = true;
     _dragBase = session.position;
     _dragDx = 0;
@@ -382,6 +430,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   }
 
   void _dragUpdate(DragUpdateDetails details) {
+    if (!_dragging || _locked || _multiTouch || _zoom.isZoomed) return;
     _dragDx += details.delta.dx;
     final total = session.duration;
     final span = total > Duration.zero ? total : const Duration(minutes: 2);
@@ -398,6 +447,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   Future<void> _dragEnd(DragEndDetails details) async {
     if (!_dragging) return;
     _dragging = false;
+    if (_locked || _multiTouch || _zoom.isZoomed) return;
     final total = session.duration;
     final span = total > Duration.zero ? total : const Duration(minutes: 2);
     final delta = Duration(
@@ -408,6 +458,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   }
 
   void _boostStart(LongPressStartDetails details) {
+    if (_locked || _multiTouch || _zoom.isZoomed) return;
     if (_boostRestore != null) return;
     _boostRestore = widget.prefs.speed;
     unawaited(session.setSpeed(2));
@@ -451,8 +502,41 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       sleepMinutes: widget.prefs.sleepTimerMinutes,
       sleepRemaining: _sleepRemaining,
       onSleepTimerChanged: _applySleepTimer,
+      stopAfterEpisode: session.stopAfterEpisode,
+      onStopAfterEpisodeChanged: _applyStopAfterEpisode,
       onShowInfo: () => unawaited(_showInfo()),
+      onAddBookmark: () => unawaited(_addBookmark()),
+      onOpenBookmarks: () => unawaited(_openBookmarks()),
+      onLock: _lock,
+      onResetZoom: () {
+        _zoom.reset();
+        _showHud('缩放已复位');
+      },
+      bookmarkCount: session.currentBookmarks.length,
     );
+    _panelOpen = false;
+    if (!mounted) return;
+    if (_landscape) {
+      _landscapeTouch();
+    } else if (_level == VideoClearLevel.clean) {
+      _restartCleanHide();
+    }
+  }
+
+  Future<void> _addBookmark() async {
+    final bookmark = await session.addBookmark();
+    if (!mounted || bookmark == null) return;
+    showPixelToast(context, '已添加标记 ${formatVideoClock(bookmark.position)}');
+  }
+
+  Future<void> _openBookmarks() async {
+    _cancelLandscapeHide();
+    _cancelCleanHide();
+    _panelOpen = true;
+    if (_landscape && !_landscapeControls) {
+      setState(() => _landscapeControls = true);
+    }
+    await showVideoBookmarksSheet(context: context, session: session);
     _panelOpen = false;
     if (!mounted) return;
     if (_landscape) {
@@ -464,7 +548,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   Future<void> _openEpisodes() async {
     final series = session.currentSeries;
-    if (series == null || series.episodeCount <= 1) return;
+    if (series == null || series.episodeCount <= 1 || _locked) return;
     _cancelCleanHide();
     _panelOpen = true;
     await showVideoEpisodeSheet(
@@ -483,60 +567,10 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   }
 
   Future<void> _showInfo() async {
-    final series = session.currentSeries;
-    if (series == null) return;
-    final rows = <(String, String)>[
-      ('名称', series.title),
-      if ((series.folder ?? '').isNotEmpty) ('文件夹', series.folder!),
-      if (series.duration > Duration.zero)
-        ('时长', formatVideoClock(series.duration)),
-      if (series.resolutionLabel.isNotEmpty) ('分辨率', series.resolutionLabel),
-      (
-        '位置',
-        series.location == null
-            ? '在线 · ${series.sourceLabel}'
-            : series.location!.isContentUri
-            ? '系统媒体库'
-            : series.location!.value,
-      ),
-    ];
-    await showPixelDialog<void>(
+    await showVideoInfoDialog(
       context: context,
-      title: '文件信息',
-      actions: const [PixelDialogAction<void>(label: '关闭')],
-      body: (dialogContext) {
-        final t = dialogContext.tokens;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final row in rows)
-              Padding(
-                padding: EdgeInsets.only(bottom: t.metrics.sm),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: t.metrics.selectAllButton,
-                      child: Text(
-                        row.$1,
-                        style: t.type.caption.copyWith(color: t.colors.label),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        row.$2,
-                        style: t.type.body,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
+      session: session,
+      prefs: widget.prefs,
     );
   }
 
@@ -567,6 +601,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   void _applySleepTimer(int minutes, {bool persist = true}) {
     if (persist) widget.prefs.setSleepTimerMinutes(minutes);
+    if (minutes > 0) session.setStopAfterEpisode(false);
     _sleepTicker?.cancel();
     _sleepTicker = null;
     _sleepEndsAt = null;
@@ -575,6 +610,12 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       return;
     }
     _startSleepCountdown(minutes);
+  }
+
+  void _applyStopAfterEpisode(bool enabled) {
+    session.setStopAfterEpisode(enabled);
+    if (!enabled) return;
+    _showHud('播完本集后结束播放');
   }
 
   void _startSleepCountdown(int minutes) {
@@ -603,7 +644,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   }
 
   Future<void> _enterLandscape() async {
-    if (_landscape) return;
+    if (_landscape || _locked) return;
     _cancelLandscapeHide();
     _cancelCleanHide();
     await _system.lockLandscape();
@@ -622,6 +663,10 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   Future<void> _exitLandscape() async {
     if (!_landscape) return;
+    if (_locked) {
+      _showHud('已锁定，请先解锁');
+      return;
+    }
     _cancelLandscapeHide();
     await _system.lockPortrait();
     await _system.setImmersive(true);
@@ -653,6 +698,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     double bottomInset,
   ) {
     if (_level == VideoClearLevel.clean ||
+        _locked ||
         !isLandscapeVideoAspect(session.aspectRatio)) {
       return null;
     }
@@ -680,9 +726,14 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     final p = t.player;
     final series = session.currentSeries;
     return PopScope(
-      canPop: !_landscape,
+      canPop: !_landscape && !_locked,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && _landscape) unawaited(_exitLandscape());
+        if (didPop) return;
+        if (_locked) {
+          _showHud('已锁定，请先解锁');
+        } else if (_landscape) {
+          unawaited(_exitLandscape());
+        }
       },
       child: ColoredBox(
         color: p.background,
@@ -709,12 +760,20 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                     behavior: HitTestBehavior.opaque,
                     onTap: _handleSurfaceTap,
                     onDoubleTapDown: (details) {
+                      if (_locked || _zoom.isZoomed) return;
                       _doubleTapLeft =
                           details.localPosition.dx <
                           MediaQuery.sizeOf(context).width / 2;
                     },
-                    onDoubleTap: () =>
-                        unawaited(_seekBy(_doubleTapLeft ? -10 : 10)),
+                    onDoubleTap: () {
+                      if (_locked) return;
+                      if (_zoom.isZoomed) {
+                        _zoom.reset();
+                        _showHud('缩放已复位');
+                        return;
+                      }
+                      unawaited(_seekBy(_doubleTapLeft ? -10 : 10));
+                    },
                     onLongPressStart: _boostStart,
                     onLongPressEnd: _boostEnd,
                     onHorizontalDragStart: _dragStart,
@@ -723,7 +782,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                     child: PageView.builder(
                       key: const ValueKey('video-series-pages'),
                       scrollDirection: Axis.vertical,
-                      physics: pageCount > 1
+                      physics: pageCount > 1 && !_locked && !_zoom.isZoomed
                           ? const PageScrollPhysics()
                           : const NeverScrollableScrollPhysics(),
                       controller: _pageController,
@@ -741,6 +800,10 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                               ? VideoPlaybackStage(
                                   session: session,
                                   prefs: widget.prefs,
+                                  zoom: _zoom,
+                                  zoomEnabled: !_locked,
+                                  onMultiTouchChanged: (value) =>
+                                      _multiTouch = value,
                                 )
                               : VideoPagePlaceholder(series: series),
                         );
@@ -760,9 +823,12 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                       ),
                     ),
                   ),
-                if (!_landscape && series != null)
+                if (!_landscape && series != null && !_locked)
                   ..._buildPortraitChrome(context, t, series),
-                if (_landscape && _landscapeControls && series != null)
+                if (_landscape &&
+                    _landscapeControls &&
+                    series != null &&
+                    !_locked)
                   VideoLandscapeOverlay(
                     session: session,
                     title: series.title,
@@ -771,6 +837,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                         : null,
                     onExit: () => unawaited(_exitLandscape()),
                     onMore: () => unawaited(_openMore()),
+                    onLock: _lock,
                     onToggleFavorite: () {
                       _landscapeTouch();
                       unawaited(_toggleFavorite());
@@ -789,8 +856,9 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                     scrubbing: _scrubbing,
                     onScrubbingChanged: _setScrubbing,
                   ),
-                if (!_landscape)
+                if (!_landscape && !_locked)
                   ?_buildCenterOverlay(context, t, stageBottomInset),
+                if (_locked) VideoLockOverlay(onUnlock: _unlock),
                 if (_hud != null) VideoHud(text: _hud!),
               ],
             );
@@ -809,7 +877,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     ThemeTokens t,
     double stageBottomInset,
   ) {
-    if (_landscape || session.currentSeries == null) return null;
+    if (_landscape || _locked || session.currentSeries == null) return null;
     final clean = _level == VideoClearLevel.clean;
     if (clean) {
       if (_scrubbing || session.status != VideoFeedStatus.ready) return null;
@@ -946,6 +1014,12 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                                 ),
                         ),
                         VideoChromeButton(
+                          key: const ValueKey('video-series-lock'),
+                          icon: t.icons.lock,
+                          label: '锁定',
+                          onTap: _lock,
+                        ),
+                        VideoChromeButton(
                           key: const ValueKey('video-series-more'),
                           icon: t.icons.more,
                           label: '更多',
@@ -1036,6 +1110,7 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
                   VideoSeekBar(
                     key: const ValueKey('video-series-seek'),
                     session: session,
+                    bookmarks: session.currentBookmarks,
                     onInteracting: _setInteracting,
                     onScrubbingChanged: _setScrubbing,
                   ),

@@ -245,4 +245,54 @@ void main() {
     expect(tokens.music.playForeground, defaults.music.playForeground);
     expect(tokens.music.playGlow, defaults.music.playGlow);
   });
+
+  test('播放器进度条标记与氛围遮罩 token 有默认值并可被主题包覆盖', () {
+    final defaults = buildTokens(pixelDarkPalette);
+    expect(defaults.player.seekBookmark, const Color(0xFFFFD54F));
+    expect(defaults.player.seekBookmarkWidth, 3);
+    expect(defaults.player.seekBookmarkHeight, 10);
+    expect(defaults.player.ambientScrim, const Color(0x8A000000));
+    expect(defaults.player.ambientOpacity, closeTo(0.58, 0.001));
+    expect(defaults.player.ambientBlurSigma, 36);
+    expect(defaults.player.ambientCornerRadius, 18);
+
+    final json = pixelDarkPalette.toJson();
+    final colors = json['colors'] as Map<String, dynamic>;
+    colors['playerSeekBookmark'] = '#FF3366';
+    colors['playerAmbientScrim'] = '#112233';
+    final parsed = ThemePalette.fromJson(json, base: pixelDarkPalette);
+    expect(parsed, isNotNull);
+    final tokens = buildTokens(parsed!);
+    expect(tokens.player.seekBookmark, const Color(0xFFFF3366));
+    expect(tokens.player.ambientScrim, const Color(0xFF112233));
+    expect(tokens.player.seekBookmarkWidth, defaults.player.seekBookmarkWidth);
+    expect(
+      parsed.toJson()['colors'],
+      containsPair('playerSeekBookmark', '#FF3366'),
+    );
+    expect(
+      parsed.toJson()['colors'],
+      containsPair('playerAmbientScrim', '#112233'),
+    );
+  });
+
+  test('工具菜单新增图标走主题图标 token 且可被主题包映射', () {
+    final defaults = buildTokens(pixelDarkPalette);
+    expect(defaults.icons.bookmarkAdd.data, Icons.bookmark_add_outlined);
+    expect(defaults.icons.fitScreen.data, Icons.fit_screen_outlined);
+    expect(defaults.icons.flip.data, Icons.flip);
+    final icons = Map<String, dynamic>.from(
+      (pixelDarkPalette.toJson()['icons'] as Map?) ?? const {},
+    );
+    icons['bookmark_add'] = 'bookmark';
+    icons['fit_screen'] = 'fullscreen';
+    icons['flip'] = 'screen_rotation';
+    final json = pixelDarkPalette.toJson()..['icons'] = icons;
+    final parsed = ThemePalette.fromJson(json, base: pixelDarkPalette);
+    expect(parsed, isNotNull);
+    final tokens = buildTokens(parsed!);
+    expect(tokens.icons.bookmarkAdd.data, Icons.bookmark);
+    expect(tokens.icons.fitScreen.data, Icons.fullscreen);
+    expect(tokens.icons.flip.data, Icons.screen_rotation);
+  });
 }

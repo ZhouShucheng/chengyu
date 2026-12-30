@@ -38,7 +38,10 @@ const Map<String, IconData> themeIconCatalog = {
   'arrow_back': Icons.arrow_back,
   'aspect_ratio': Icons.aspect_ratio,
   'auto_awesome': Icons.auto_awesome,
+  'bookmark_add': Icons.bookmark_add_outlined,
   'brightness_6': Icons.brightness_6,
+  'fit_screen': Icons.fit_screen_outlined,
+  'flip': Icons.flip,
   'forward_10': Icons.forward_10,
   'lock': Icons.lock,
   'lock_open': Icons.lock_open,
@@ -244,6 +247,8 @@ class AppIcons {
   ThemeIcon get brightness => _icon('brightness_6', Icons.brightness_6);
   ThemeIcon get backup => _icon('backup', Icons.backup);
   ThemeIcon get bookmark => _icon('bookmark_border', Icons.bookmark_border);
+  ThemeIcon get bookmarkAdd =>
+      _icon('bookmark_add', Icons.bookmark_add_outlined);
   ThemeIcon get bookmarks =>
       _icon('bookmarks_outlined', Icons.bookmarks_outlined);
   ThemeIcon get brightnessAuto =>
@@ -294,6 +299,8 @@ class AppIcons {
       _icon('file_open_outlined', Icons.file_open_outlined);
   ThemeIcon get fileUpload =>
       _icon('file_upload_outlined', Icons.file_upload_outlined);
+  ThemeIcon get fitScreen => _icon('fit_screen', Icons.fit_screen_outlined);
+  ThemeIcon get flip => _icon('flip', Icons.flip);
   ThemeIcon get folder => _icon('folder_outlined', Icons.folder_outlined);
   ThemeIcon get folderOpen => _icon('folder_open', Icons.folder_open);
   ThemeIcon get forward10 => _icon('forward_10', Icons.forward_10);

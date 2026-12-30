@@ -89,6 +89,7 @@ class FakeVideoController extends MediaPlaybackController {
   bool _buffering = false;
   bool _completed = false;
   double _speed = 1;
+  double volume = 1;
   double? _aspect;
   bool closed = false;
   List<PlaybackBufferedRange> _bufferedRanges = const [];
@@ -186,7 +187,9 @@ class FakeVideoController extends MediaPlaybackController {
   }
 
   @override
-  Future<void> setVolume(double volume) async {}
+  Future<void> setVolume(double volume) async {
+    this.volume = volume;
+  }
 
   @override
   Future<void> close() async {

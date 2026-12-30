@@ -332,6 +332,13 @@ class AppPlayerTokens {
     this.seekPreviewSampleSize = 360,
     this.seekPreviewRadius = 12,
     this.seekPreviewBorderWidth = 2,
+    this.seekBookmark = const Color(0xFFFFD54F),
+    this.seekBookmarkWidth = 3,
+    this.seekBookmarkHeight = 10,
+    this.ambientScrim = const Color(0x8A000000),
+    this.ambientOpacity = 0.58,
+    this.ambientBlurSigma = 36,
+    this.ambientCornerRadius = 18,
   });
 
   /// 播放器舞台背景（视频 / 音乐共用）。
@@ -415,6 +422,17 @@ class AppPlayerTokens {
   final double seekPreviewSampleSize;
   final double seekPreviewRadius;
   final double seekPreviewBorderWidth;
+
+  /// 进度条上的播放标记点颜色与尺寸。
+  final Color seekBookmark;
+  final double seekBookmarkWidth;
+  final double seekBookmarkHeight;
+
+  /// 氛围模式背景的暗化遮罩、模糊封面透明度与模糊半径。
+  final Color ambientScrim;
+  final double ambientOpacity;
+  final double ambientBlurSigma;
+  final double ambientCornerRadius;
 }
 
 /// 音乐播放器专属 token：跟随当前主题的日间 / 夜间色板派生，
