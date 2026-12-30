@@ -9,6 +9,7 @@ import 'package:chengyu_app/features/video/session/video_progress_store.dart';
 import 'package:chengyu_app/features/video/session/video_stores.dart';
 import 'package:chengyu_app/ui/ui.dart';
 import 'package:flutter/services.dart';
+import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -51,13 +52,20 @@ Future<_Harness> _pump(
     progress: MemoryVideoProgressStore(),
     collection: collection,
     prefs: prefs,
-    resolvePlayback: (id, episode) async {
-      if (id != series.id) {
-        throw StateError('unexpected series $id');
-      }
-      final index = episode.clamp(0, series.episodes.length - 1);
-      return VideoFeedPlayback(location: series.episodes[index].location);
-    },
+    resolvePlayback:
+        (
+          id,
+          episode, {
+          String? qualityId,
+          void Function(double)? onProgress,
+          CancelToken? cancel,
+        }) async {
+          if (id != series.id) {
+            throw StateError('unexpected series $id');
+          }
+          final index = episode.clamp(0, series.episodes.length - 1);
+          return VideoFeedPlayback(location: series.episodes[index].location);
+        },
   );
   addTearDown(session.dispose);
   addTearDown(prefs.dispose);

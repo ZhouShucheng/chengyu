@@ -8,6 +8,7 @@ import 'package:chengyu_app/features/video/session/video_models.dart';
 import 'package:chengyu_app/features/video/session/video_prefs_controller.dart';
 import 'package:chengyu_app/features/video/session/video_progress_store.dart';
 import 'package:chengyu_app/features/video/session/video_stores.dart';
+import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/video_fakes.dart';
@@ -20,7 +21,13 @@ void main() {
   late List<VideoSeries> series;
   late VideoFeedSession session;
 
-  Future<VideoFeedPlayback> resolve(String id, int episode) async {
+  Future<VideoFeedPlayback> resolve(
+    String id,
+    int episode, {
+    String? qualityId,
+    void Function(double)? onProgress,
+    CancelToken? cancel,
+  }) async {
     final item = series.firstWhere((entry) => entry.id == id);
     return VideoFeedPlayback(location: item.episodes[episode].location);
   }
@@ -165,8 +172,16 @@ void main() {
       progress: progress,
       collection: collection,
       prefs: prefs,
-      resolvePlayback: (id, episode) async =>
-          VideoFeedPlayback(location: list.first.episodes[episode].location),
+      resolvePlayback:
+          (
+            id,
+            episode, {
+            String? qualityId,
+            void Function(double)? onProgress,
+            CancelToken? cancel,
+          }) async => VideoFeedPlayback(
+            location: list.first.episodes[episode].location,
+          ),
     );
     addTearDown(multiSession.dispose);
     await multiSession.playQueue(list);
@@ -190,8 +205,16 @@ void main() {
       progress: progress,
       collection: collection,
       prefs: prefs,
-      resolvePlayback: (id, episode) async =>
-          VideoFeedPlayback(location: list.first.episodes[episode].location),
+      resolvePlayback:
+          (
+            id,
+            episode, {
+            String? qualityId,
+            void Function(double)? onProgress,
+            CancelToken? cancel,
+          }) async => VideoFeedPlayback(
+            location: list.first.episodes[episode].location,
+          ),
     );
     addTearDown(multiSession.dispose);
     await multiSession.playQueue(list);
@@ -216,8 +239,16 @@ void main() {
       progress: progress,
       collection: collection,
       prefs: prefs,
-      resolvePlayback: (id, episode) async =>
-          VideoFeedPlayback(location: list.first.episodes[episode].location),
+      resolvePlayback:
+          (
+            id,
+            episode, {
+            String? qualityId,
+            void Function(double)? onProgress,
+            CancelToken? cancel,
+          }) async => VideoFeedPlayback(
+            location: list.first.episodes[episode].location,
+          ),
     );
     addTearDown(multiSession.dispose);
     await multiSession.playQueue(list);

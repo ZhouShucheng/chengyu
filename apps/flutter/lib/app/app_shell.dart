@@ -16,6 +16,7 @@ import '../capabilities/storage/local_database.dart';
 import '../capabilities/sync/sync.dart';
 import '../capabilities/system/system_navigation.dart';
 import '../capabilities/vault/vault.dart';
+import '../capabilities/video_feed/video_feed.dart';
 import '../capabilities/video_library/video_library.dart';
 import '../features/media/history_storage.dart';
 import '../features/media/task.dart';
@@ -687,6 +688,7 @@ class _AppShellState extends State<AppShell>
     return VideoFeedPlayer(
       session: _videoSession,
       prefs: _videoPrefs,
+      feedController: _videoController,
       system: _playerSystem,
       share: _videoShare,
       embedded: true,
@@ -939,6 +941,17 @@ class _AppShellState extends State<AppShell>
   void _openVideoSearch() {
     final resume = _videoSession.playing;
     if (resume) unawaited(_videoSession.pause());
+    final activeRemote = _videoController.currentSource;
+    final reuseActive =
+        activeRemote != null && activeRemote.info.id == 'hongguo';
+    final remote = reuseActive
+        ? activeRemote
+        : (VideoFeedRegistry.descriptor('hongguo').available
+              ? VideoFeedRegistry.create(
+                  'hongguo',
+                  catalog: () async => const [],
+                )
+              : null);
     unawaited(
       Navigator.of(context)
           .push(
@@ -952,6 +965,9 @@ class _AppShellState extends State<AppShell>
                 playerSystem: _playerSystem,
                 share: _videoShare,
                 onVideoPlaybackStarted: _pauseMusicForVideo,
+                remoteSource: remote,
+                initialOnline: _videoPrefs.sourceId == 'hongguo',
+                disposeRemoteSource: !reuseActive,
               ),
             ),
           )

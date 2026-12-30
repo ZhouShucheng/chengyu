@@ -85,7 +85,7 @@ lib/
     components/    # 组合组件：页面骨架、列表行、对话框、标签栏
     slots/         # AppSlot / AppUiSlots
   features/        # home / media / music / video / video_library / bookmarks / json / platform_login / settings / themes（禁止平台判断）
-  capabilities/    # clip / download / files / merge / music_artwork / music_cache / music_feed / network / notify / parse / platform_login / playback / player_system / probe / share / storage / sync / vault / video_feed / video_library
+  capabilities/    # clip / download / files / merge / music_artwork / music_cache / music_feed / network / notify / parse / platform_login / playback / player_system / probe / share / storage / sync / vault / video_feed / video_library / video_remote
                     # parse/src 是纯 Dart 五平台解析器与命名 / 计划映射；playback/audio_focus 收敛音频焦点与打断
 third_party/ffmpeg/ # ffmpeg 版本 / 组件配置 / 构建 / 产物（README 为唯一说明）
 assets/fonts/      # 点阵字体与授权
@@ -104,6 +104,7 @@ docs/              # 状态、架构、能力、视频 / 音乐、测试、主�
 - `material_ui`：Material 官方包；`crypto`：md5 / sha256；`archive`：`.tooltheme` zip 与二维码 PNG；`qr`：网易云扫码二维码；`path_provider`：应用目录；`flutter_svg`：主题包 SVG。
 - `sqflite`：本地 SQLite（系统 SQLite）；`video_player`：本地 / 历史视频回放（Media3 / ExoPlayer、AVPlayer）；`just_audio`：公共播放器音频（与 `video_player` 共用 Media3）；`audio_session`：音频焦点 / 打断 / 拔出耳机（`just_audio` 已传递携带）。
 - `web`：浏览器能力层 `package:web` / `dart:js_interop`（不进入 APK）；`pinyin`：本地音乐拼音排序与搜索（纯 Dart，零传递依赖）。
+- `openhongguo`：红果短剧匿名浏览 / 搜索 / 分集 / 内容密钥（Android / iOS 原生 Go core，Web 不启用；经依赖审批接入，arm64 压缩增量约 3.1 MB）。
 - `sqflite_common_ffi` 只在 `dev_dependencies` 用于宿主机 SQLite 单测，不进入 APK。不在上表的包按需引入，先按依赖策略确认。
 
 ## 体积记录

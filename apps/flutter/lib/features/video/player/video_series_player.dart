@@ -443,6 +443,9 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       prefs: widget.prefs,
       system: _system,
       qualityOptions: series?.qualityOptions ?? const [],
+      onQualitySelected: (series?.isRemote ?? false)
+          ? (option) => unawaited(session.setQuality(option))
+          : null,
       clearLevel: _landscape ? null : _level,
       onClearLevelSelected: _landscape ? null : _applyClearLevel,
       sleepMinutes: widget.prefs.sleepTimerMinutes,
@@ -488,7 +491,14 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       if (series.duration > Duration.zero)
         ('时长', formatVideoClock(series.duration)),
       if (series.resolutionLabel.isNotEmpty) ('分辨率', series.resolutionLabel),
-      ('位置', series.location.isContentUri ? '系统媒体库' : series.location.value),
+      (
+        '位置',
+        series.location == null
+            ? '在线 · ${series.sourceLabel}'
+            : series.location!.isContentUri
+            ? '系统媒体库'
+            : series.location!.value,
+      ),
     ];
     await showPixelDialog<void>(
       context: context,
@@ -537,8 +547,13 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       showPixelToast(context, '当前平台不支持分享文件');
       return;
     }
+    final location = series.location;
+    if (location == null) {
+      showPixelToast(context, '在线视频暂不支持分享文件');
+      return;
+    }
     try {
-      await _share.shareFile(series.location, title: series.title);
+      await _share.shareFile(location, title: series.title);
     } catch (_) {
       if (mounted) showPixelToast(context, '分享失败，稍后重试');
     }

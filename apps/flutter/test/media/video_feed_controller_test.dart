@@ -5,6 +5,7 @@ import 'package:chengyu_app/features/video/session/video_feed_session.dart';
 import 'package:chengyu_app/features/video/session/video_prefs_controller.dart';
 import 'package:chengyu_app/features/video/session/video_progress_store.dart';
 import 'package:chengyu_app/features/video/session/video_stores.dart';
+import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/video_fakes.dart';
@@ -24,12 +25,19 @@ void main() {
       progress: MemoryVideoProgressStore(),
       collection: collection,
       prefs: prefs,
-      resolvePlayback: (id, episode) async {
-        final index = int.tryParse(id.split(':').last) ?? 0;
-        return VideoFeedPlayback(
-          location: DownloadLocation.file('/videos/$index.mp4'),
-        );
-      },
+      resolvePlayback:
+          (
+            id,
+            episode, {
+            String? qualityId,
+            void Function(double)? onProgress,
+            CancelToken? cancel,
+          }) async {
+            final index = int.tryParse(id.split(':').last) ?? 0;
+            return VideoFeedPlayback(
+              location: DownloadLocation.file('/videos/$index.mp4'),
+            );
+          },
     );
     controller = VideoFeedController(
       collection: collection,

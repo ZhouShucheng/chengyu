@@ -152,7 +152,7 @@
 | [ADR-0063](decisions/40-video.md)                 | 公共沉浸式视频播放器与独立本地视频库                                               | 部分被 ADR-0138 / 0139 取代 |
 | [ADR-0135](decisions/40-video.md)                 | 底部「书签」tab 换成「视频」，书签降级为磁贴与工具卡                               | 现行                        |
 | [ADR-0136](decisions/40-video.md)                 | 视频 = 竖滑剧集流，本地视频按「单集剧」处理                                        | 现行                        |
-| [ADR-0137](decisions/40-video.md)                 | 红果短剧先只留占位：需要用户自建网关，App 不做签名与解密                           | 现行                        |
+| [ADR-0137](decisions/40-video.md)                 | 红果短剧先只留占位：需要用户自建网关，App 不做签名与解密                           | 被 ADR-0149 取代            |
 | [ADR-0138](decisions/40-video.md)                 | 视频只留一套播放器：删掉旧的 `VideoPlayerPage`                                     | 现行                        |
 | [ADR-0139](decisions/40-video.md)                 | 视频播放器：推荐流与整剧分离，竖屏三级清屏 + 显式横屏                              | 现行                        |
 | [ADR-0140](decisions/40-video.md)                 | 视频 tab 永远直接落在推荐流，视频首页改为二级页                                    | 现行                        |
@@ -162,4 +162,5 @@
 | [ADR-0144](decisions/40-video.md)                 | 推荐流画面止于底部栏、满宽无时间进度条与清屏闭环修正                               | 现行                        |
 | [ADR-0145](decisions/40-video.md)                 | 播放器更多面板选项化、清晰度骨架与进度条强调色                                     | 现行                        |
 | [ADR-0146](decisions/40-video.md)                 | 播放页信息收敛与全屏观看图标重画                                                   | 现行                        |
+| [ADR-0149](decisions/40-video.md)                 | 接入 `openhongguo` 与本机解密缓存，Android 开放红果短剧在线来源                    | 现行                        |
 | [ADR-0148](decisions/00-foundation.md)            | 拆分 ADR、音乐推荐与主题包文档                                                     | 现行                        |

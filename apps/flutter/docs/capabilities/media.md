@@ -64,7 +64,7 @@
 
 ## 视频播放器与本地视频库
 
-公共视频播放器的平台状态：Android 已实现（推荐流竖滑播放器 + 默认竖屏整剧 `VideoSeriesPlayer`），iOS 计划复用同一会话与播放控制器，Web 不启用本地回放。行为与布局见 [`../video.md`](../video.md)。
+公共视频播放器的平台状态：Android 已实现（推荐流竖滑播放器 + 默认竖屏整剧 `VideoSeriesPlayer` + 红果短剧在线来源与本机加密分集缓存准备 `video_remote`），iOS 计划复用本地回放并待评估在线视频解密链路，Web 不启用本地与在线视频回放。行为与布局见 [`../video.md`](../video.md) 与 [`../video-online.md`](../video-online.md)。
 
 ### 本地视频库
 

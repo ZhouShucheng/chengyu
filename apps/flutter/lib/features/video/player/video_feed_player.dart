@@ -7,6 +7,7 @@ import '../../../capabilities/player_system/player_system.dart';
 import '../../../capabilities/share/share.dart';
 import '../../../capabilities/video_feed/video_feed.dart';
 import '../../../ui/ui.dart';
+import '../session/video_feed_controller.dart';
 import '../session/video_feed_session.dart';
 import '../session/video_models.dart';
 import '../session/video_prefs_controller.dart';
@@ -23,6 +24,7 @@ class VideoFeedPlayer extends StatefulWidget {
     super.key,
     required this.session,
     required this.prefs,
+    this.feedController,
     this.system,
     this.share,
     this.embedded = false,
@@ -37,6 +39,7 @@ class VideoFeedPlayer extends StatefulWidget {
 
   final VideoFeedSession session;
   final VideoPrefsController prefs;
+  final VideoFeedController? feedController;
   final PlayerSystem? system;
   final MediaShare? share;
 
@@ -101,6 +104,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     _page = session.index;
     _pageController = PageController(initialPage: _page);
     session.addListener(_onSessionChanged);
+    widget.feedController?.addListener(_onFeedChanged);
     WidgetsBinding.instance.addObserver(this);
     _wasPlaying = session.playing;
     if (widget.active) unawaited(_system.lockPortrait());
@@ -127,6 +131,15 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       oldWidget.session.removeListener(_onSessionChanged);
       widget.session.addListener(_onSessionChanged);
     }
+    if (oldWidget.feedController != widget.feedController) {
+      oldWidget.feedController?.removeListener(_onFeedChanged);
+      widget.feedController?.addListener(_onFeedChanged);
+    }
+  }
+
+  void _onFeedChanged() {
+    if (!mounted) return;
+    setState(() {});
   }
 
   @override
@@ -145,6 +158,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
   void dispose() {
     if (_landscape) widget.onLandscapeChanged?.call(false);
     session.removeListener(_onSessionChanged);
+    widget.feedController?.removeListener(_onFeedChanged);
     WidgetsBinding.instance.removeObserver(this);
     _landscapeHideTimer?.cancel();
     _hudTimer?.cancel();
@@ -327,6 +341,9 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       prefs: widget.prefs,
       system: _system,
       qualityOptions: session.currentSeries?.qualityOptions ?? const [],
+      onQualitySelected: (session.currentSeries?.isRemote ?? false)
+          ? (option) => unawaited(session.setQuality(option))
+          : null,
       sleepMinutes: widget.prefs.sleepTimerMinutes,
       sleepRemaining: _sleepRemaining,
       onSleepTimerChanged: _applySleepTimer,
@@ -345,7 +362,14 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       if (series.duration > Duration.zero)
         ('时长', formatVideoClock(series.duration)),
       if (series.resolutionLabel.isNotEmpty) ('分辨率', series.resolutionLabel),
-      ('位置', series.location.isContentUri ? '系统媒体库' : series.location.value),
+      (
+        '位置',
+        series.location == null
+            ? '在线 · ${series.sourceLabel}'
+            : series.location!.isContentUri
+            ? '系统媒体库'
+            : series.location!.value,
+      ),
     ];
     await showPixelDialog<void>(
       context: context,
@@ -394,8 +418,13 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       showPixelToast(context, '当前平台不支持分享文件');
       return;
     }
+    final location = series.location;
+    if (location == null) {
+      showPixelToast(context, '在线视频暂不支持分享文件');
+      return;
+    }
     try {
-      await _share.shareFile(series.location, title: series.title);
+      await _share.shareFile(location, title: series.title);
     } catch (_) {
       if (mounted) showPixelToast(context, '分享失败，稍后重试');
     }
@@ -561,7 +590,11 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
                     ),
                   ),
                 if (showPortraitChrome)
-                  _buildPortraitChrome(context, t, series),
+                  _buildPortraitChrome(context, t, series)
+                else if (portrait) ...[
+                  _buildEmptyFeedBody(context, t),
+                  _buildTopBar(context, t),
+                ],
                 if (portrait &&
                     !_scrubbing &&
                     !_interacting &&
@@ -653,14 +686,107 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     );
   }
 
+  Widget _buildEmptyFeedBody(BuildContext context, ThemeTokens t) {
+    final p = t.player;
+    final feed = widget.feedController;
+    final status = feed?.status;
+    if (status == VideoFeedLoadStatus.loading) {
+      return Center(child: Text('正在加载推荐…', style: p.type.meta));
+    }
+    if (status == VideoFeedLoadStatus.error) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.all(t.metrics.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PixelIcon(
+                t.icons.info,
+                size: t.metrics.actionButtonHeight,
+                color: p.error,
+              ),
+              SizedBox(height: t.metrics.md),
+              Text(
+                feed?.error ?? '读取推荐列表失败，重试一次。',
+                style: p.type.meta,
+                textAlign: TextAlign.center,
+              ),
+              SizedBox(height: t.metrics.lg),
+              PixelButton(
+                label: '重试',
+                compact: true,
+                onTap: () => unawaited(feed?.startFresh()),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Center(child: Text('还没有可播放的视频', style: p.type.meta));
+  }
+
+  Widget _buildTopBar(BuildContext context, ThemeTokens t) {
+    final sourceName = VideoFeedRegistry.descriptor(widget.prefs.sourceId)
+        .buttonLabel;
+    return Positioned(
+      key: const ValueKey('video-feed-top'),
+      left: 0,
+      right: 0,
+      top: 0,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: t.metrics.sm,
+            vertical: t.metrics.xs,
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Row(
+                children: [
+                  VideoChromeButton(
+                    key: const ValueKey('video-feed-home'),
+                    icon: widget.onHome != null
+                        ? t.icons.homeFilled
+                        : t.icons.arrowBack,
+                    label: widget.onHome != null ? '视频首页' : '返回',
+                    onTap:
+                        widget.onHome ?? () => Navigator.of(context).maybePop(),
+                  ),
+                  const Spacer(),
+                  if (widget.onSearch != null)
+                    VideoChromeButton(
+                      key: const ValueKey('video-feed-search'),
+                      icon: t.icons.search,
+                      label: '搜索',
+                      onTap: widget.onSearch!,
+                    ),
+                ],
+              ),
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: t.metrics.buttonHeight * 2 + t.metrics.sm,
+                ),
+                child: VideoSourceSwitchButton(
+                  key: const ValueKey('video-feed-source'),
+                  sourceName: sourceName,
+                  onTap: widget.onOpenSource,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildPortraitChrome(
     BuildContext context,
     ThemeTokens t,
     VideoSeries series,
   ) {
     final p = t.player;
-    final sourceName = VideoFeedRegistry.descriptor(widget.prefs.sourceId)
-        .buttonLabel;
     final showSwipeHint = session.queue.length > 1 && session.index == 0;
     return Stack(
       fit: StackFit.expand,
@@ -669,59 +795,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
           topHeight: p.topScrimHeight,
           bottomHeight: p.bottomScrimHeight,
         ),
-        if (!_scrubbing)
-          Positioned(
-            key: const ValueKey('video-feed-top'),
-            left: 0,
-            right: 0,
-            top: 0,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: t.metrics.sm,
-                  vertical: t.metrics.xs,
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Row(
-                      children: [
-                        VideoChromeButton(
-                          key: const ValueKey('video-feed-home'),
-                          icon: widget.onHome != null
-                              ? t.icons.homeFilled
-                              : t.icons.arrowBack,
-                          label: widget.onHome != null ? '视频首页' : '返回',
-                          onTap:
-                              widget.onHome ??
-                              () => Navigator.of(context).maybePop(),
-                        ),
-                        const Spacer(),
-                        if (widget.onSearch != null)
-                          VideoChromeButton(
-                            key: const ValueKey('video-feed-search'),
-                            icon: t.icons.search,
-                            label: '搜索',
-                            onTap: widget.onSearch!,
-                          ),
-                      ],
-                    ),
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: t.metrics.buttonHeight * 2 + t.metrics.sm,
-                      ),
-                      child: VideoSourceSwitchButton(
-                        key: const ValueKey('video-feed-source'),
-                        sourceName: sourceName,
-                        onTap: widget.onOpenSource,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+        if (!_scrubbing) _buildTopBar(context, t),
         if (!_scrubbing)
           Positioned(
             key: const ValueKey('video-feed-rail'),

@@ -1,3 +1,5 @@
+import 'package:chengyu_app/core/media/cancel.dart';
+
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -305,8 +307,11 @@ class FakeVideoFeedSource implements VideoFeedSource {
   @override
   Future<VideoFeedPlayback> resolvePlayback(
     String seriesId,
-    int episodeIndex,
-  ) async {
+    int episodeIndex, {
+    String? qualityId,
+    void Function(double progress)? onProgress,
+    CancelToken? cancel,
+  }) async {
     final index = int.tryParse(seriesId.split(':').last) ?? 0;
     return VideoFeedPlayback(
       location: DownloadLocation.file('/videos/$index.mp4'),

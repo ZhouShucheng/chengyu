@@ -167,7 +167,11 @@ class VideoPlaybackStage extends StatelessWidget {
     }
     final controller = session.controller;
     if (controller == null) {
-      return Center(child: Text('加载中…', style: p.type.meta));
+      final progress = session.preparationProgress;
+      final label = progress == null || progress <= 0
+          ? '加载中…'
+          : '正在准备播放 ${(progress * 100).round()}%';
+      return Center(child: Text(label, style: p.type.meta));
     }
     final view = controller.buildVideoView(context);
     final aspect = controller.aspectRatio;

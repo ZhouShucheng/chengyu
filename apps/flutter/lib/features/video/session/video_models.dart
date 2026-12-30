@@ -36,11 +36,15 @@ String videoQualityLabelForShortSide(int shortSide) {
 class VideoQualityOption {
   const VideoQualityOption({
     required this.label,
+    this.id,
     this.shortSide,
     this.selected = false,
   });
 
   final String label;
+
+  /// 来源内部的档位 id（红果为 `720p`）。
+  final String? id;
   final int? shortSide;
   final bool selected;
 }
@@ -50,14 +54,20 @@ class VideoEpisodeInfo {
   const VideoEpisodeInfo({
     required this.index,
     required this.title,
-    required this.location,
+    this.location,
     this.duration,
+    this.episodeId,
   });
 
   final int index;
   final String title;
-  final DownloadLocation location;
+
+  /// 本地位置；在线来源在播放时才准备成本地缓存。
+  final DownloadLocation? location;
   final Duration? duration;
+
+  /// 在线来源的分集 id。
+  final String? episodeId;
 }
 
 /// 播放器与列表共用的「一部剧」。
@@ -67,18 +77,25 @@ class VideoSeries {
     required this.title,
     required this.sourceLabel,
     required this.episodes,
+    this.sourceId = 'local',
     this.folder,
     this.duration = Duration.zero,
     this.width,
     this.height,
     this.sizeBytes,
+    this.coverUrl,
+    this.description,
+    this.totalEpisodes,
     this.qualities = const [],
   });
 
   final String id;
   final String title;
 
-  /// 来源标签：本地视频 / 已下载。
+  /// 来源 id：本地为 `local`，红果为 `hongguo`。
+  final String sourceId;
+
+  /// 来源标签：本地视频 / 已下载 / 红果短剧。
   final String sourceLabel;
   final String? folder;
   final Duration duration;
@@ -86,14 +103,57 @@ class VideoSeries {
   final int? height;
   final int? sizeBytes;
 
+  /// 在线封面地址（本地缩略图仍走 VideoThumb）。
+  final String? coverUrl;
+  final String? description;
+
+  /// 在线来源在分集表加载前的总集数。
+  final int? totalEpisodes;
+
   /// 在线源真实可用的清晰度档位；为空时按本地宽高推导单一档。
   final List<VideoQualityOption> qualities;
 
   final List<VideoEpisodeInfo> episodes;
 
-  int get episodeCount => episodes.isEmpty ? 1 : episodes.length;
+  bool get isRemote => sourceId != 'local';
 
-  DownloadLocation get location => episodes.first.location;
+  int get episodeCount {
+    if (episodes.isNotEmpty) return episodes.length;
+    final total = totalEpisodes;
+    return total != null && total > 0 ? total : 1;
+  }
+
+  DownloadLocation? get location =>
+      episodes.isEmpty ? null : episodes.first.location;
+
+  VideoSeries copyWith({
+    List<VideoEpisodeInfo>? episodes,
+    List<VideoQualityOption>? qualities,
+    int? totalEpisodes,
+    Duration? duration,
+    int? width,
+    int? height,
+    int? sizeBytes,
+    String? coverUrl,
+    String? description,
+  }) {
+    return VideoSeries(
+      id: id,
+      title: title,
+      sourceId: sourceId,
+      sourceLabel: sourceLabel,
+      folder: folder,
+      duration: duration ?? this.duration,
+      width: width ?? this.width,
+      height: height ?? this.height,
+      sizeBytes: sizeBytes ?? this.sizeBytes,
+      coverUrl: coverUrl ?? this.coverUrl,
+      description: description ?? this.description,
+      totalEpisodes: totalEpisodes ?? this.totalEpisodes,
+      qualities: qualities ?? this.qualities,
+      episodes: episodes ?? this.episodes,
+    );
+  }
 
   /// 续播 / 最近播放共用的身份键。
   String get progressKey => id;
@@ -139,11 +199,15 @@ class VideoCollectionEntry {
     required this.id,
     required this.title,
     required this.sourceLabel,
-    required this.location,
+    this.sourceId = 'local',
+    this.location,
     this.folder,
     this.duration = Duration.zero,
     this.width,
     this.height,
+    this.coverUrl,
+    this.description,
+    this.totalEpisodes,
     this.episodeIndex = 0,
     this.position = Duration.zero,
     required this.updatedAt,
@@ -151,17 +215,25 @@ class VideoCollectionEntry {
 
   final String id;
   final String title;
+  final String sourceId;
   final String sourceLabel;
-  final DownloadLocation location;
+
+  /// 本地位置；在线来源为空。
+  final DownloadLocation? location;
   final String? folder;
   final Duration duration;
   final int? width;
   final int? height;
+  final String? coverUrl;
+  final String? description;
+  final int? totalEpisodes;
 
   /// 从 0 开始的集下标；本地视频固定 0。
   final int episodeIndex;
   final Duration position;
   final DateTime updatedAt;
+
+  bool get isRemote => sourceId != 'local';
 
   VideoCollectionEntry copyWith({
     Duration? position,
@@ -171,12 +243,16 @@ class VideoCollectionEntry {
     return VideoCollectionEntry(
       id: id,
       title: title,
+      sourceId: sourceId,
       sourceLabel: sourceLabel,
       location: location,
       folder: folder,
       duration: duration,
       width: width,
       height: height,
+      coverUrl: coverUrl,
+      description: description,
+      totalEpisodes: totalEpisodes,
       episodeIndex: episodeIndex ?? this.episodeIndex,
       position: position ?? this.position,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -184,22 +260,29 @@ class VideoCollectionEntry {
   }
 
   VideoSeries toSeries() {
+    final local = location;
     return VideoSeries(
       id: id,
       title: title,
+      sourceId: sourceId,
       sourceLabel: sourceLabel,
       folder: folder,
       duration: duration,
       width: width,
       height: height,
-      episodes: [
-        VideoEpisodeInfo(
-          index: episodeIndex,
-          title: title,
-          location: location,
-          duration: duration,
-        ),
-      ],
+      coverUrl: coverUrl,
+      description: description,
+      totalEpisodes: totalEpisodes,
+      episodes: local == null
+          ? const []
+          : [
+              VideoEpisodeInfo(
+                index: episodeIndex,
+                title: title,
+                location: local,
+                duration: duration,
+              ),
+            ],
     );
   }
 
@@ -212,12 +295,16 @@ class VideoCollectionEntry {
     return VideoCollectionEntry(
       id: series.id,
       title: series.title,
+      sourceId: series.sourceId,
       sourceLabel: series.sourceLabel,
       location: series.location,
       folder: series.folder,
       duration: series.duration,
       width: series.width,
       height: series.height,
+      coverUrl: series.coverUrl,
+      description: series.description,
+      totalEpisodes: series.totalEpisodes,
       episodeIndex: episodeIndex,
       position: position,
       updatedAt: updatedAt ?? DateTime.now(),
@@ -227,13 +314,17 @@ class VideoCollectionEntry {
   Map<String, Object?> toJson() => {
     'id': id,
     'title': title,
+    'sourceId': sourceId,
     'source': sourceLabel,
-    'kind': location.kind.name,
-    'value': location.value,
+    if (location != null) 'kind': location!.kind.name,
+    if (location != null) 'value': location!.value,
     if (folder != null) 'folder': folder,
     'durationMs': duration.inMilliseconds,
     if (width != null) 'width': width,
     if (height != null) 'height': height,
+    if (coverUrl != null) 'coverUrl': coverUrl,
+    if (description != null) 'description': description,
+    if (totalEpisodes != null) 'totalEpisodes': totalEpisodes,
     'episode': episodeIndex,
     'positionMs': position.inMilliseconds,
     'updatedAt': updatedAt.millisecondsSinceEpoch,
@@ -243,7 +334,8 @@ class VideoCollectionEntry {
     if (raw is! Map) return null;
     final id = '${raw['id'] ?? ''}'.trim();
     final value = '${raw['value'] ?? ''}'.trim();
-    if (id.isEmpty || value.isEmpty) return null;
+    final sourceId = '${raw['sourceId'] ?? 'local'}'.trim();
+    if (id.isEmpty || (value.isEmpty && sourceId == 'local')) return null;
     final kind = raw['kind'] == DownloadLocationKind.file.name
         ? DownloadLocationKind.file
         : DownloadLocationKind.contentUri;
@@ -254,21 +346,32 @@ class VideoCollectionEntry {
     final height = raw['height'];
     final episode = raw['episode'];
     final folder = raw['folder'];
+    final total = raw['totalEpisodes'];
+    final cover = raw['coverUrl'];
+    final description = raw['description'];
     return VideoCollectionEntry(
       id: id,
       title: '${raw['title'] ?? ''}'.trim().isEmpty
           ? '未命名视频'
           : '${raw['title']}'.trim(),
+      sourceId: sourceId.isEmpty ? 'local' : sourceId,
       sourceLabel: '${raw['source'] ?? ''}'.trim().isEmpty
           ? '本地视频'
           : '${raw['source']}'.trim(),
-      location: DownloadLocation(kind: kind, value: value),
+      location: value.isEmpty
+          ? null
+          : DownloadLocation(kind: kind, value: value),
       folder: folder is String && folder.trim().isNotEmpty ? folder : null,
       duration: Duration(
         milliseconds: durationMs is num ? durationMs.toInt() : 0,
       ),
       width: width is num ? width.toInt() : null,
       height: height is num ? height.toInt() : null,
+      coverUrl: cover is String && cover.trim().isNotEmpty ? cover : null,
+      description: description is String && description.trim().isNotEmpty
+          ? description
+          : null,
+      totalEpisodes: total is num ? total.toInt() : null,
       episodeIndex: episode is num ? episode.toInt().clamp(0, 100000) : 0,
       position: Duration(
         milliseconds: positionMs is num ? positionMs.toInt() : 0,

@@ -2239,10 +2239,17 @@ void main() {
       progress: MemoryVideoProgressStore(),
       collection: collection,
       prefs: prefs,
-      resolvePlayback: (id, episode) async {
-        final item = series.firstWhere((entry) => entry.id == id);
-        return VideoFeedPlayback(location: item.episodes.first.location);
-      },
+      resolvePlayback:
+          (
+            id,
+            episode, {
+            String? qualityId,
+            void Function(double)? onProgress,
+            CancelToken? cancel,
+          }) async {
+            final item = series.firstWhere((entry) => entry.id == id);
+            return VideoFeedPlayback(location: item.episodes.first.location);
+          },
     );
     addTearDown(session.dispose);
     addTearDown(prefs.dispose);
@@ -2416,10 +2423,17 @@ void main() {
       progress: MemoryVideoProgressStore(),
       collection: collection,
       prefs: prefs,
-      resolvePlayback: (id, episode) async {
-        final index = episode.clamp(0, series.episodes.length - 1);
-        return VideoFeedPlayback(location: series.episodes[index].location);
-      },
+      resolvePlayback:
+          (
+            id,
+            episode, {
+            String? qualityId,
+            void Function(double)? onProgress,
+            CancelToken? cancel,
+          }) async {
+            final index = episode.clamp(0, series.episodes.length - 1);
+            return VideoFeedPlayback(location: series.episodes[index].location);
+          },
     );
     addTearDown(session.dispose);
     addTearDown(prefs.dispose);

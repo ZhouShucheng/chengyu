@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../../../../core/media/cancel.dart';
 import '../../video_feed_source.dart';
 import '../../video_feed_types.dart';
 
@@ -109,8 +110,11 @@ class LocalVideoFeedSource implements VideoFeedSource, VideoFeedSearchSource {
   @override
   Future<VideoFeedPlayback> resolvePlayback(
     String seriesId,
-    int episodeIndex,
-  ) async {
+    int episodeIndex, {
+    String? qualityId,
+    void Function(double progress)? onProgress,
+    CancelToken? cancel,
+  }) async {
     final item = await fetchSeries(seriesId);
     final episodes = item.episodes;
     if (episodes.isEmpty) {
@@ -129,7 +133,11 @@ class LocalVideoFeedSource implements VideoFeedSource, VideoFeedSearchSource {
   }
 
   @override
-  Future<VideoFeedPage> search(String keyword, {int limit = 20}) async {
+  Future<VideoFeedPage> search(
+    String keyword, {
+    String? cursor,
+    int limit = 20,
+  }) async {
     final text = keyword.trim().toLowerCase();
     if (text.isEmpty) {
       return const VideoFeedPage(items: [], nextCursor: null, hasMore: false);

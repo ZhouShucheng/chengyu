@@ -218,3 +218,17 @@ seek，缺少点击跳转与长按预览。
 - **验证**：新增推荐流 / 整剧长标题单行与避让断言、竖屏顶栏多集 / 单集断言、竖屏与横屏无倍速按钮断言；更新视频与整剧 golden，补充架构、能力与测试文档，版本 `1.0.137+138`。
 
 **后果**：播放页信息更精简，单集竖屏顶栏不再出现重复标题，长标题不会压到右侧按钮；倍速入口只保留在更多面板，减少重复控件；「全屏观看」图标与参考形态一致。
+---
+
+## ADR-0149 接入 `openhongguo` 与本机解密缓存，Android 开放红果短剧在线来源
+
+**背景**：ADR-0137 把红果短剧限定为「用户自建外部网关」的灰态占位，用户无法直接在视频 tab 浏览、搜索或播放红果短剧。实测公开包 `openhongguo@0.4.2` 的匿名设备推荐、搜索、详情、分集、多清晰度取流与内容密钥推导均可用，分集 `cenc-aes-ctr` MP4（HEVC + AAC）可由应用内置的 `ffmpeg -decryption_key -c copy` 快速无损重封装为明文 MP4，无需用户部署服务器。
+
+**决定**：
+
+- **修订并取代 ADR-0137**：经用户明确同意新增依赖 `openhongguo`（arm64 压缩增量约 3.1 MB），只用于匿名公开内容（不接登录、付费或绕过验证）。
+- **Android 优先**：通过条件导入控制平台能力，Android 开放红果推荐、搜索、分集、收藏 / 最近与多清晰度切档续播；iOS 与 Web 暂不开放（无现成解密链路 / 接口无 CORS 且插件不支持 Web）。
+- **本机缓存解密重封装**：新增 `capabilities/video_remote/`（`IoRemoteVideoPreparer`）和 `MediaMerger.decryptCenc`，将加密分集下载到 `<support>/hongguo-cache/` 后调用受限本地 `ffmpeg` 重封装成明文 MP4 再交由 `video_player` 播放；内容密钥只在准备期间留存内存、不落盘不打日志，明文缓存按约 1 GiB / 7 天 LRU 淘汰，不进公共下载目录。
+- **扩展会话与搜索**：`VideoFeedItem` / `VideoSeries` / `VideoCollectionEntry` 支持无本地 `DownloadLocation` 的在线剧、`episodes` 首次播放回填以及多清晰度 `VideoFeedSession.setQuality` 切档重解并保留位置；`VideoFeedPlayer` 空队列 / 加载 / 错误态保留顶栏与重试，搜索页支持切换本地与红果短剧并分页加载。
+
+**后果**：Android 用户切到「红果短剧」即可刷剧、搜索与切换清晰度；代价是 arm64 APK 增加约 3.1 MB，首播需等待整集下载与解密完成（长片等待更久），且非官方协议存在随上游改版而需升级 `openhongguo` 的维护成本。

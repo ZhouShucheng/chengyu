@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../capabilities/playback/playback.dart';
 import '../../../capabilities/player_system/player_system.dart';
 import '../../../capabilities/share/share.dart';
+import '../../../capabilities/video_feed/video_feed.dart';
 import '../../../capabilities/video_library/video_library.dart';
 import '../../../ui/ui.dart';
 import '../../media/task.dart';
@@ -58,6 +61,11 @@ class VideoHomePage extends StatelessWidget {
   /// 从推荐流进入首页时的返回回调；为空时按根页面样式显示。
   final VoidCallback? onBack;
 
+  VideoFeedSource? _createRemoteSource() {
+    if (!VideoFeedRegistry.descriptor('hongguo').available) return null;
+    return VideoFeedRegistry.create('hongguo', catalog: () async => const []);
+  }
+
   void _openLocal(BuildContext context) {
     if (!library.supported) {
       showPixelToast(context, '当前平台不支持本地视频库');
@@ -108,44 +116,59 @@ class VideoHomePage extends StatelessWidget {
           playerSystem: playerSystem,
           share: share,
           onVideoPlaybackStarted: onVideoPlaybackStarted,
+          remoteSource: _createRemoteSource(),
+          initialOnline: prefs.sourceId == 'hongguo',
+          disposeRemoteSource: true,
         ),
       ),
     );
   }
 
   void _openFavorites(BuildContext context) {
-    Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) => VideoCollectionPage(
-          kind: VideoCollectionKind.favorites,
-          collection: collection,
-          library: library,
-          playback: playback,
-          progressStore: progressStore,
-          playerSystem: playerSystem,
-          share: share,
-          onVideoPlaybackStarted: onVideoPlaybackStarted,
-        ),
-      ),
+    final remote = _createRemoteSource();
+    unawaited(
+      Navigator.of(context)
+          .push(
+            pixelRoute<void>(
+              context,
+              (_) => VideoCollectionPage(
+                kind: VideoCollectionKind.favorites,
+                collection: collection,
+                library: library,
+                playback: playback,
+                progressStore: progressStore,
+                playerSystem: playerSystem,
+                share: share,
+                onVideoPlaybackStarted: onVideoPlaybackStarted,
+                remoteSource: remote,
+              ),
+            ),
+          )
+          .whenComplete(() => remote?.close()),
     );
   }
 
   void _openRecent(BuildContext context) {
-    Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) => VideoCollectionPage(
-          kind: VideoCollectionKind.recent,
-          collection: collection,
-          library: library,
-          playback: playback,
-          progressStore: progressStore,
-          playerSystem: playerSystem,
-          share: share,
-          onVideoPlaybackStarted: onVideoPlaybackStarted,
-        ),
-      ),
+    final remote = _createRemoteSource();
+    unawaited(
+      Navigator.of(context)
+          .push(
+            pixelRoute<void>(
+              context,
+              (_) => VideoCollectionPage(
+                kind: VideoCollectionKind.recent,
+                collection: collection,
+                library: library,
+                playback: playback,
+                progressStore: progressStore,
+                playerSystem: playerSystem,
+                share: share,
+                onVideoPlaybackStarted: onVideoPlaybackStarted,
+                remoteSource: remote,
+              ),
+            ),
+          )
+          .whenComplete(() => remote?.close()),
     );
   }
 

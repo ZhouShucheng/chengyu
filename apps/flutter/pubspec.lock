@@ -365,6 +365,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "9.6.4"
+  openhongguo:
+    dependency: "direct main"
+    description:
+      name: openhongguo
+      sha256: "9bb2afa9da5eb1378a2a5ffd9075bea5439ec4ce528a5c7f4d88f50bb3d648da"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.4.2"
   package_config:
     dependency: transitive
     description:

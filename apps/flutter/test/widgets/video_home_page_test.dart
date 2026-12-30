@@ -115,8 +115,15 @@ void main() {
       progress: MemoryVideoProgressStore(),
       collection: collection,
       prefs: prefs,
-      resolvePlayback: (id, episode) async =>
-          VideoFeedPlayback(location: DownloadLocation.file('/tmp/v.mp4')),
+      resolvePlayback:
+          (
+            id,
+            episode, {
+            String? qualityId,
+            void Function(double)? onProgress,
+            CancelToken? cancel,
+          }) async =>
+              VideoFeedPlayback(location: DownloadLocation.file('/tmp/v.mp4')),
     );
   });
 
@@ -162,7 +169,7 @@ void main() {
     expect(find.text('还没有收藏视频。点播放器右侧的心形收藏。'), findsOneWidget);
   });
 
-  testWidgets('解析页识别红果链接并说明在线源未接通', (tester) async {
+  testWidgets('解析页识别红果链接并引导到在线来源', (tester) async {
     await pump(tester);
     await tester.tap(find.byKey(const ValueKey('video-tile-parse')));
     await tester.pumpAndSettle();
@@ -175,7 +182,7 @@ void main() {
     await tester.tap(find.widgetWithText(PixelButton, '解析'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('还没有接通在线视频源'), findsOneWidget);
+    expect(find.textContaining('请到视频 tab 切到「红果短剧」来源'), findsOneWidget);
   });
 
   testWidgets('搜索页按标题过滤本地视频并能打开播放器', (tester) async {
@@ -193,4 +200,116 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('没有找到相关视频。'), findsOneWidget);
   });
+
+  testWidgets('搜索页支持切换在线来源并分页加载', (tester) async {
+    final onlineSource = _FakeOnlineSearchSource();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: VideoSearchPage(
+                catalog: catalog,
+                library: library,
+                playback: FakeVideoEngine(),
+                progressStore: MemoryVideoProgressStore(),
+                remoteSource: onlineSource,
+                initialOnline: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('输入关键词搜索红果短剧。'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '总裁');
+    await tester.pumpAndSettle();
+    expect(find.text('总裁第一部'), findsOneWidget);
+    expect(find.text('加载更多'), findsOneWidget);
+
+    await tester.tap(find.text('加载更多'));
+    await tester.pumpAndSettle();
+    expect(find.text('总裁第二部'), findsOneWidget);
+    expect(find.text('加载更多'), findsNothing);
+  });
+}
+
+class _FakeOnlineSearchSource
+    implements VideoFeedSource, VideoFeedSearchSource {
+  @override
+  VideoFeedSourceInfo get info => const VideoFeedSourceInfo(
+    id: 'hongguo',
+    name: '红果短剧',
+    description: 'test',
+    available: true,
+    supportsSearch: true,
+  );
+
+  @override
+  Future<VideoFeedPage> fetchRecommendations(VideoFeedQuery query) async =>
+      const VideoFeedPage(items: [], nextCursor: null, hasMore: false);
+
+  @override
+  Future<VideoFeedItem> fetchSeries(String id) async =>
+      throw const VideoFeedException('NOT_FOUND', 'none');
+
+  @override
+  Future<VideoFeedPlayback> resolvePlayback(
+    String seriesId,
+    int episodeIndex, {
+    String? qualityId,
+    void Function(double progress)? onProgress,
+    CancelToken? cancel,
+  }) async => const VideoFeedPlayback();
+
+  @override
+  Future<VideoFeedPage> search(
+    String keyword, {
+    String? cursor,
+    int limit = 20,
+  }) async {
+    if (keyword.trim().isEmpty) {
+      return const VideoFeedPage(items: [], nextCursor: null, hasMore: false);
+    }
+    if (cursor == 'p2') {
+      return const VideoFeedPage(
+        items: [
+          VideoFeedItem(
+            id: 'h2',
+            title: '总裁第二部',
+            sourceId: 'hongguo',
+            source: '红果短剧',
+            totalEpisodes: 60,
+          ),
+        ],
+        nextCursor: null,
+        hasMore: false,
+      );
+    }
+    return const VideoFeedPage(
+      items: [
+        VideoFeedItem(
+          id: 'h1',
+          title: '总裁第一部',
+          sourceId: 'hongguo',
+          source: '红果短剧',
+          totalEpisodes: 80,
+        ),
+      ],
+      nextCursor: 'p2',
+      hasMore: true,
+    );
+  }
+
+  @override
+  Future<void> close() async {}
 }

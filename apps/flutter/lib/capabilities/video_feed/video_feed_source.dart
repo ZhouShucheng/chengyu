@@ -1,3 +1,4 @@
+import '../../core/media/cancel.dart';
 import 'video_feed_types.dart';
 
 /// 视频来源描述：设置面板与控制器只通过这里认识来源，不依赖具体平台类。
@@ -52,15 +53,25 @@ abstract interface class VideoFeedSource {
   /// 读取一部剧的详情（分集表）。本地来源返回自身。
   Future<VideoFeedItem> fetchSeries(String id);
 
-  /// 解析某集播放地址。
-  Future<VideoFeedPlayback> resolvePlayback(String seriesId, int episodeIndex);
+  /// 解析某集播放地址；在线来源可指定清晰度 id，为空表示默认档。
+  Future<VideoFeedPlayback> resolvePlayback(
+    String seriesId,
+    int episodeIndex, {
+    String? qualityId,
+    void Function(double progress)? onProgress,
+    CancelToken? cancel,
+  });
 
   Future<void> close();
 }
 
 /// 可选能力：在线来源的关键词搜索。
 abstract interface class VideoFeedSearchSource {
-  Future<VideoFeedPage> search(String keyword, {int limit = 20});
+  Future<VideoFeedPage> search(
+    String keyword, {
+    String? cursor,
+    int limit = 20,
+  });
 }
 
 /// 可选能力：在线来源的榜单目录。

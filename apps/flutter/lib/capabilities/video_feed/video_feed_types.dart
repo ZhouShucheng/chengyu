@@ -15,6 +15,28 @@ class VideoFeedException implements Exception {
   String toString() => message;
 }
 
+/// 在线来源的一档清晰度。
+class VideoFeedQuality {
+  const VideoFeedQuality({
+    required this.id,
+    required this.label,
+    required this.shortSide,
+    this.codec = '',
+    this.bitrate = 0,
+    this.sizeBytes = 0,
+    this.selected = false,
+  });
+
+  /// 来源内部的稳定 id（红果用 `720p`）。
+  final String id;
+  final String label;
+  final int shortSide;
+  final String codec;
+  final int bitrate;
+  final int sizeBytes;
+  final bool selected;
+}
+
 /// 推荐查询：游标 + 去重与加权用的 id 列表。
 class VideoFeedQuery {
   const VideoFeedQuery({
@@ -48,6 +70,7 @@ class VideoFeedEpisode {
     required this.title,
     this.duration,
     this.location,
+    this.episodeId,
   });
 
   /// 从 1 开始的集号，展示用。
@@ -57,6 +80,9 @@ class VideoFeedEpisode {
 
   /// 本地片源位置；在线来源由 [VideoFeedSource.resolvePlayback] 延迟解析。
   final DownloadLocation? location;
+
+  /// 在线来源的分集 id。
+  final String? episodeId;
 }
 
 /// 一部剧（推荐流里的一屏）。
@@ -65,6 +91,7 @@ class VideoFeedItem {
     required this.id,
     required this.title,
     required this.source,
+    this.sourceId = 'local',
     this.location,
     this.folder,
     this.duration,
@@ -73,6 +100,7 @@ class VideoFeedItem {
     this.sizeBytes,
     this.coverUri,
     this.description,
+    this.totalEpisodes,
     this.episodes = const <VideoFeedEpisode>[],
   });
 
@@ -81,6 +109,9 @@ class VideoFeedItem {
 
   /// 来源标签（本地视频 / 已下载 / 红果短剧…）。
   final String source;
+
+  /// 来源 id；本地为 `local`，在线为平台 id。
+  final String sourceId;
 
   /// 单集片源的本地位置；多集剧由 `episodes` 提供。
   final DownloadLocation? location;
@@ -93,9 +124,13 @@ class VideoFeedItem {
   /// 本地缩略图可以用系统媒体库的 content URI 换取；在线来源用封面地址。
   final String? coverUri;
   final String? description;
+
+  /// 在线来源可能只给总集数，分集列表在打开时再取。
+  final int? totalEpisodes;
   final List<VideoFeedEpisode> episodes;
 
-  int get episodeCount => episodes.isEmpty ? 1 : episodes.length;
+  int get episodeCount =>
+      episodes.isNotEmpty ? episodes.length : (totalEpisodes ?? 1);
 }
 
 class VideoFeedPage {
@@ -110,17 +145,27 @@ class VideoFeedPage {
   final bool hasMore;
 }
 
-/// 解析出来的播放地址：本轮只可能是本地位置。
+/// 解析出来的播放地址：本地文件，或在线来源准备完成的本地缓存。
 class VideoFeedPlayback {
   const VideoFeedPlayback({
     this.location,
     this.url = '',
     this.headers = const <String, String>{},
     this.expiresAt,
+    this.qualities = const <VideoFeedQuality>[],
+    this.episodes,
+    this.totalEpisodes,
   });
 
   final DownloadLocation? location;
   final String url;
   final Map<String, String> headers;
   final DateTime? expiresAt;
+
+  /// 在线来源当前分集可用的清晰度；本地为空。
+  final List<VideoFeedQuality> qualities;
+
+  /// 在线来源首次解析时带回来的分集表，用于选集与总集数。
+  final List<VideoFeedEpisode>? episodes;
+  final int? totalEpisodes;
 }

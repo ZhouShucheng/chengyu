@@ -38,6 +38,7 @@ class VideoThumb extends StatelessWidget {
     required this.library,
     required this.title,
     this.uri,
+    this.networkUrl,
     this.size,
     this.radius,
   });
@@ -45,6 +46,7 @@ class VideoThumb extends StatelessWidget {
   final VideoLibrary library;
   final String title;
   final String? uri;
+  final String? networkUrl;
   final double? size;
   final BorderRadius? radius;
 
@@ -61,9 +63,8 @@ class VideoThumb extends StatelessWidget {
       child: SizedBox(
         width: side,
         height: side,
-        child: uri == null
-            ? _placeholder(context)
-            : FutureBuilder<Uint8List?>(
+        child: uri != null
+            ? FutureBuilder<Uint8List?>(
                 future: VideoThumbCache.shared.load(library, uri!),
                 builder: (context, snapshot) {
                   final bytes = snapshot.data;
@@ -77,7 +78,15 @@ class VideoThumb extends StatelessWidget {
                     errorBuilder: (_, _, _) => _placeholder(context),
                   );
                 },
-              ),
+              )
+            : networkUrl != null && networkUrl!.trim().isNotEmpty
+            ? Image.network(
+                networkUrl!,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => _placeholder(context),
+              )
+            : _placeholder(context),
       ),
     );
   }

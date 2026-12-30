@@ -355,10 +355,11 @@ MB）或新标签打开（大文件 / 只有开放地址 / 跨域受限），结
 
 ### 4.3 视频 tab
 
-视频目录、剧集模型、推荐流布局、竖屏整剧三级清屏、横屏行为、可交互进度条、更多面板与在线源边界统一写在 [`video.md`](video.md)。这里只保留架构位置：
+视频目录、剧集模型、推荐流布局、竖屏整剧三级清屏、横屏行为、可交互进度条、更多面板与红果在线源统一写在 [`video.md`](video.md) 与 [`video-online.md`](video-online.md)。这里只保留架构位置：
 
 ```text
-capabilities/video_feed/     来源契约 + 注册表（当前只有 sources/local/，hongguo 为灰态占位）
+capabilities/video_feed/     来源契约 + 注册表（sources/local/ 本地，sources/hongguo/ Android 可用）
+capabilities/video_remote/   在线加密分集本机缓存下载与 ffmpeg 解密重封装（Android）
 features/video/session/      VideoCatalog / VideoFeedSession / VideoFeedController / VideoPrefsController / 收藏最近存储
 features/video/player/       video_feed_player / video_series_player / video_player_widgets / video_player_panels / video_route
 features/video/pages/        视频首页 / 搜索 / 收藏与最近 / 解析空态
@@ -393,8 +394,9 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   home-layout.json         # 首页磁贴顺序 / 尺寸 / 形状与编辑入口（v1：editMethods[] / tiles[]）
   tasks.json               # 未结束任务：计划 / 选择 / 进度 / 片段范围 / .part 检查点
   video-progress.json      # 视频续播位置（推荐流与整剧共用，`<剧 id>#<集下标>` → positionMs / durationMs）
-  video-collection.json    # 视频收藏与最近播放（按剧一条：标题 / 位置 / 集下标 / 位置 / 时间；最近上限 200）
+  video-collection.json    # 视频收藏与最近播放（按剧一条：sourceId / 标题 / 位置或封面 / 集下标 / 位置 / 时间；最近上限 200）
   video-feed.json          # 视频 tab 偏好：推荐源、倍速、画幅（默认铺满，旧 v1 适应迁移为铺满）、定时关闭（不存表面 / 清屏等级；旧 surface 字段忽略）
+  hongguo-cache/           # 红果短剧在线分集本机缓存（按分集+清晰度哈希存解密后的 MP4，上限约 1 GiB / 7 天自动淘汰）
   music-progress.json      # 公共音乐播放器逐曲续播位置（来源 key → positionMs / durationMs）
   music-session.json       # 公共音乐播放器会话快照（队列 / 当前索引 / 位置 / 循环 / 随机 / 倍速 / 随机前原队列）
   music.db                 # 独立音乐 SQLite：最近播放 / 在线缓存索引 / 旧 JSON 迁移标记（music_recent / online_cache / music_meta）

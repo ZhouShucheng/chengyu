@@ -1,14 +1,17 @@
 import 'dart:typed_data';
 
+import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
 import 'package:chengyu_app/features/video/player/video_feed_player.dart';
 import 'package:chengyu_app/features/video/player/video_player_widgets.dart';
+import 'package:chengyu_app/features/video/session/video_feed_controller.dart';
 import 'package:chengyu_app/features/video/session/video_feed_session.dart';
 import 'package:chengyu_app/features/video/session/video_models.dart';
 import 'package:chengyu_app/features/video/session/video_prefs_controller.dart';
 import 'package:chengyu_app/features/video/session/video_progress_store.dart';
 import 'package:chengyu_app/features/video/session/video_stores.dart';
 import 'package:chengyu_app/ui/ui.dart';
+import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,10 +44,17 @@ Future<_Harness> _pump(
     progress: MemoryVideoProgressStore(),
     collection: collection,
     prefs: prefs,
-    resolvePlayback: (id, episode) async {
-      final item = series.firstWhere((entry) => entry.id == id);
-      return VideoFeedPlayback(location: item.episodes[episode].location);
-    },
+    resolvePlayback:
+        (
+          id,
+          episode, {
+          String? qualityId,
+          void Function(double)? onProgress,
+          CancelToken? cancel,
+        }) async {
+          final item = series.firstWhere((entry) => entry.id == id);
+          return VideoFeedPlayback(location: item.episodes[episode].location);
+        },
   );
   addTearDown(session.dispose);
   addTearDown(prefs.dispose);
@@ -746,4 +756,122 @@ void main() {
     expect(controller.seeks.single.inSeconds, inInclusiveRange(26, 34));
     expect(harness.session.playing, isFalse);
   });
+
+  testWidgets('推荐列表为空或加载失败时保留顶栏并支持重试', (tester) async {
+    final engine = FakeVideoEngine();
+    final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
+    final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    await collection.load();
+    var fail = true;
+    final feedSession = VideoFeedSession(
+      engine: engine,
+      progress: MemoryVideoProgressStore(),
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback:
+          (
+            id,
+            episode, {
+            String? qualityId,
+            void Function(double)? onProgress,
+            CancelToken? cancel,
+          }) async =>
+              VideoFeedPlayback(location: DownloadLocation.file('/tmp/ok.mp4')),
+    );
+    final feedController = VideoFeedController(
+      collection: collection,
+      session: feedSession,
+      prefs: prefs,
+      sourceFactory: (_) => _ToggleFailSource(() => fail),
+    );
+    addTearDown(() {
+      feedController.dispose();
+      feedSession.dispose();
+      collection.dispose();
+      prefs.dispose();
+    });
+
+    await feedController.ensureStarted();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: Scaffold(
+              body: VideoFeedPlayer(
+                session: feedSession,
+                prefs: prefs,
+                feedController: feedController,
+                system: FakePlayerSystem(),
+                onHome: () {},
+                onSearch: () {},
+                onOpenSource: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('video-feed-top')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-feed-source')), findsOneWidget);
+    expect(find.text('网络异常'), findsOneWidget);
+
+    fail = false;
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.text('网络异常'), findsNothing);
+    expect(feedSession.currentSeries?.title, '重试成功剧');
+  });
+}
+
+class _ToggleFailSource implements VideoFeedSource {
+  _ToggleFailSource(this.shouldFail);
+
+  final bool Function() shouldFail;
+
+  @override
+  VideoFeedSourceInfo get info =>
+      const VideoFeedSourceInfo(id: 'local', name: '本地视频', description: 'test');
+
+  @override
+  Future<VideoFeedPage> fetchRecommendations(VideoFeedQuery query) async {
+    if (shouldFail()) {
+      throw const VideoFeedException('NETWORK', '网络异常');
+    }
+    return VideoFeedPage(
+      items: [
+        VideoFeedItem(
+          id: 'r1',
+          title: '重试成功剧',
+          source: '本地视频',
+          location: DownloadLocation.file('/tmp/ok.mp4'),
+        ),
+      ],
+      nextCursor: null,
+      hasMore: false,
+    );
+  }
+
+  @override
+  Future<VideoFeedItem> fetchSeries(String id) async =>
+      throw const VideoFeedException('NOT_FOUND', 'none');
+
+  @override
+  Future<VideoFeedPlayback> resolvePlayback(
+    String seriesId,
+    int episodeIndex, {
+    String? qualityId,
+    void Function(double progress)? onProgress,
+    CancelToken? cancel,
+  }) async => VideoFeedPlayback(location: DownloadLocation.file('/tmp/ok.mp4'));
+
+  @override
+  Future<void> close() async {}
 }

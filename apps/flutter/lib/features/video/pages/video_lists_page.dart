@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../capabilities/playback/playback.dart';
 import '../../../capabilities/player_system/player_system.dart';
 import '../../../capabilities/share/share.dart';
+import '../../../capabilities/video_feed/video_feed.dart';
 import '../../../capabilities/video_library/video_library.dart';
 import '../../../ui/ui.dart';
 import '../player/video_route.dart';
@@ -25,6 +28,7 @@ class VideoCollectionPage extends StatelessWidget {
     this.playerSystem,
     this.share,
     this.onVideoPlaybackStarted,
+    this.remoteSource,
   });
 
   final VideoCollectionKind kind;
@@ -35,6 +39,7 @@ class VideoCollectionPage extends StatelessWidget {
   final PlayerSystem? playerSystem;
   final MediaShare? share;
   final VoidCallback? onVideoPlaybackStarted;
+  final VideoFeedSource? remoteSource;
 
   bool get _favorites => kind == VideoCollectionKind.favorites;
 
@@ -51,11 +56,13 @@ class VideoCollectionPage extends StatelessWidget {
       context,
       series: [for (final entry in entries) entry.toSeries()],
       initialIndex: index,
+      initialEpisode: entries[index].episodeIndex,
       engine: playback,
       progressStore: progressStore,
       system: playerSystem,
       share: share,
       onPlaybackStarted: onVideoPlaybackStarted,
+      remoteSource: remoteSource,
     );
   }
 
@@ -159,7 +166,10 @@ class _CollectionRow extends StatelessWidget {
             VideoThumb(
               library: library,
               title: entry.title,
-              uri: entry.location.isContentUri ? entry.location.value : null,
+              uri: entry.location?.isContentUri ?? false
+                  ? entry.location!.value
+                  : null,
+              networkUrl: entry.coverUrl,
               size: t.metrics.historyThumb,
             ),
             SizedBox(width: t.metrics.md),

@@ -57,7 +57,8 @@
     默认「适应」迁移为「铺满」且其它偏好保留、v2 手动「适应」与「拉伸」保留；`test/media/music_theme_test.dart` 额外断言日 / 夜主题下视频播放器前景、进度与按钮均为纯白且使用系统无衬线字体阴影，长按预览目标 / 总时间样式、紧凑底栏高度、推荐流底部圆角与 `playerSeekRange` 覆盖；
     `test/media/video_feed_session_test.dart` 覆盖竖滑 / 整剧会话（打开 / 切页释放旧控制器 / 续播恢复与播完清除 / 播完后 seek 或重播清掉 completed 且暂停不残留重播状态 / 追加去重 / 收藏 / 倍速画幅 / 失败提示 / 切集按旧集落盘并保留暂停态 / 多集播完自动下一集）；
     `test/media/video_feed_controller_test.dart` 覆盖首批 9 部、剩 3 补 6、按已出现去重、无更多时停止、未接通来源提示与空来源；`test/media/video_collection_store_test.dart` 覆盖收藏落盘 / 重新载入、最近播放去重置顶与 200 条上限、进度更新与移除清空；
-    `test/media/local_video_source_test.dart` 覆盖本地来源的洗牌 / 排除 / 加权去重 / 搜索 / 播放位置。
+    `test/media/local_video_source_test.dart` 覆盖本地来源的洗牌 / 排除 / 加权去重 / 搜索 / 播放位置；`test/media/hongguo_video_source_test.dart`、`test/media/video_remote_preparer_test.dart` 与 `test/media/video_remote_session_test.dart` 用注入的模拟 SDK 与本地 `HttpServer` 覆盖红果推荐 / 搜索 / 分集 / 编码去重 / 清晰度选择 / 备用地址回退 / 缓存复用 / 取消清理 / 在线收藏恢复与切档续播。
+  - `test/widgets/video_home_page_test.dart` 校验首页搜索 / 最近播放 / 四磁贴 / 解析引导 / 本地与在线搜索分页；`test/widgets/video_feed_player_test.dart` 增加空态与推荐失败保留顶栏及重试测试；`test/capabilities/native_channel_contract_test.dart` 增加 `decryptCenc` 参数契约断言。
   - `test/widgets/media_viewer_page_test.dart` 校验音频 / 视频项不再由媒体查看器播放并提示使用对应播放器、多图左右滑动同步页码、图片缺失占位；`test/widgets/tasks_page_test.dart` 校验任务卡共享解析结果头部、统计为不带边框 / 底色的 L5 小字、`图片` / `音频` /
     `视频` 类型按钮只按已下载类型显示（顺序 图片 / 音频 / 视频）且按钮组贴卡片右边缘、点击类型按钮只把该类型成品传给对应播放器（视频进默认竖屏整剧播放器 `VideoSeriesPlayer`，音频用任务内全部音频替换会话队列并打开 `MusicPlayerPage`，图片进 `MediaViewerPage`）、视频开始播放时暂停音乐、
     卡片空白区域打开默认类型、12 张图片计入 12 个文件、文件夹任务按实际成品数显示、旧记录与失败 / 取消记录无类型按钮、进行中 / 已暂停卡片保留进度与暂停 / 继续 / 取消。

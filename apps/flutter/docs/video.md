@@ -6,7 +6,8 @@
 ## 目录
 
 ```text
-capabilities/video_feed/     来源契约 + 注册表（当前只有 sources/local/ 可用，hongguo 为灰态占位）
+capabilities/video_feed/     来源契约 + 注册表（sources/local/ 本地，sources/hongguo/ Android 可用）
+capabilities/video_remote/   在线加密分集的本机缓存下载与 ffmpeg 解密重封装（Android）
 features/video/session/      VideoCatalog（媒体库 + 下载成品 → 剧） / VideoFeedSession（队列 + 单控制器） /
                              VideoFeedController（首批 9、剩 3 补 6、去重） / VideoPrefsController / 收藏最近存储
 features/video/player/       video_feed_player（推荐流竖滑） / video_series_player（竖屏整剧 + 三级清屏） /
@@ -27,7 +28,7 @@ features/video_library/      本地视频库页面
 
 ## 推荐流 `VideoFeedPlayer`
 
-- 仅用于视频 tab：一屏一部、上下滑换剧；队列来自本地来源（系统媒体库 + 已下载成品加权去重，剩 1 补 6），红果短剧只有灰态占位、未接网络。
+- 仅用于视频 tab：一屏一部、上下滑换剧；队列来自当前推荐源（本地加权去重或红果短剧在线分页）。加载或拉取失败时保留顶栏并提示重试，不落黑屏。
 - 竖屏片默认画面比例「铺满（cover）」：画面从屏幕顶端铺到 App 底部栏上沿，底部两角使用 `player.feedCornerRadius`（默认 16dp）圆角；App 底部栏独立显示在画面外，手势只作用于视频区域。
 - 横屏片在竖屏页保持完整显示（contain，不裁切），并在下方显示带图标的「全屏观看」按钮。
 - 顶部：左上「视频首页」按钮（无回调时为返回箭头，打开带返回键的视频首页二级页）、右上搜索（可选）、顶部居中两行「推荐源 / 当前来源」文字按钮，点文字弹来源面板。
@@ -84,8 +85,7 @@ features/video_library/      本地视频库页面
 - 更多面板入口在推荐流右侧操作列「更多」、竖屏整剧顶栏「更多」、横屏顶栏「更多」。面板项目：倍速、清晰度、竖屏清屏播放、画面比例、亮度、音量、定时关闭、文件信息。
 - 倍速 / 清晰度 / 清屏为单行分段选项（整体槽底、无重复图标、放不下横向滑动）；选中项为实心主题强调色底 + `colors.onAccent` 文字，未选中用面板底色与正文 / 禁用色。
 - 倍速档位：`0.5x / 0.75x / 1x / 1.25x / 1.5x / 2x / 3x`，选择立即作用到当前播放器并写回 `video-feed.json`。
-- 清晰度固定展示 `360P / 480P / 540P / 720P / 1080P`，按视频短边匹配当前档；来源只有单档时其余档位灰显不可点，未知分辨率显示「原画」；竖屏与横屏面板都显示。当前只完成 UI 与 `VideoQualityOption` / `VideoSeries.qualities` 模型，`onQualitySelected`
-  留给在线源接入后的切档重载，不写全局清晰度偏好。
+- 清晰度固定展示 `360P / 480P / 540P / 720P / 1080P`，按视频短边匹配当前档；来源只有单档时其余档位灰显不可点，未知分辨率显示「原画」；竖屏与横屏面板都显示。在线多档来源通过 `onQualitySelected` 触发 `VideoFeedSession.setQuality` 重新准备并保留位置续播，不写全局清晰度偏好。
 - 清屏播放只在竖屏整剧更多面板显示 `完整 / 精简 / 全屏` 三档，当前等级选中，点选后关闭面板并立即应用；推荐流没有清屏状态，不显示这一行；横屏面板不显示。
 - 画面比例默认「铺满」，可切换「适应 / 拉伸」；亮度 / 音量走 `PlayerSystem` 窗口与系统媒体音量；定时关闭住 `video-feed.json`；文件信息显示名称、路径 / 来源、时长、分辨率等。
 
@@ -94,7 +94,7 @@ features/video_library/      本地视频库页面
 - 视频首页是推荐流上的二级路由，系统返回先回推荐流（不动队列与播放状态）；推荐流自己走 AppShell 根返回。
 - 整剧页是独立全屏路由，返回即关闭；横屏时系统返回先退出横屏，再返回关闭整剧页。
 
-## 在线视频边界（未接通）
+## 在线视频边界
 
-- 红果短剧在线源尚未接入网络；远程视频需要 `PlaybackEngine.openRemoteVideo` 与本机回环代理（透传 Range 与请求头），与网关一起留到后续阶段。当前 `VideoFeedPlayback` 只有本地 `location`。
-- 清晰度切换的在线重解析、续播与多档来源同样留到在线源接入后；在线源接入前不伪造多档。
+- Android 已通过 `openhongguo` + `video_remote/` 接入红果短剧推荐、搜索、分集与多清晰度缓存解密播放；iOS 与 Web 暂不开放，详见 [`video-online.md`](video-online.md)。
+- 在线来源只在第一次播放时补齐分集与可用清晰度，不伪造多档；长片（独立音轨）当前同样整集准备后播放，流式解密留待后续。

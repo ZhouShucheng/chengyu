@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../capabilities/video_feed/video_feed.dart';
+import '../../../core/media/cancel.dart';
 import 'video_catalog.dart';
 import 'video_feed_session.dart';
 import 'video_models.dart';
@@ -11,12 +12,24 @@ import 'video_stores.dart';
 class VideoPlaybackRouter {
   VideoFeedSource? source;
 
-  Future<VideoFeedPlayback> resolve(String seriesId, int episodeIndex) {
+  Future<VideoFeedPlayback> resolve(
+    String seriesId,
+    int episodeIndex, {
+    String? qualityId,
+    void Function(double progress)? onProgress,
+    CancelToken? cancel,
+  }) {
     final current = source;
     if (current == null) {
       throw const VideoFeedException('NO_SOURCE', '还没有选择视频来源。');
     }
-    return current.resolvePlayback(seriesId, episodeIndex);
+    return current.resolvePlayback(
+      seriesId,
+      episodeIndex,
+      qualityId: qualityId,
+      onProgress: onProgress,
+      cancel: cancel,
+    );
   }
 }
 
@@ -84,6 +97,8 @@ class VideoFeedController extends ChangeNotifier {
   VideoFeedSourceInfo get sourceInfo =>
       VideoFeedRegistry.descriptor(prefs.sourceId);
 
+  VideoFeedSource? get currentSource => _source;
+
   /// 按当前真实来源判断（来源还在创建前才回落到偏好里的 id）。
   bool get isLocalSource {
     final current = _source;
@@ -99,6 +114,9 @@ class VideoFeedController extends ChangeNotifier {
   /// 首次进入：读目录、按已保存来源生成一批。
   Future<void> ensureStarted({bool? autoPlay}) async {
     if (_disposed) return;
+    if (!VideoFeedRegistry.descriptor(prefs.sourceId).available) {
+      prefs.setSource('local');
+    }
     if (_source == null) {
       _attachSource(prefs.sourceId);
     }
@@ -217,18 +235,45 @@ class VideoFeedController extends ChangeNotifier {
     }
     if (prefs.sourceId != id) prefs.setSource(id);
     _attachSource(id);
+    await session.close();
     await startFresh(autoPlay: true);
   }
 
-  Future<List<VideoSeries>> search(String keyword) async {
+  Future<VideoFeedPage> search(String keyword, {String? cursor}) async {
     final source = _source;
     if (source is VideoFeedSearchSource) {
-      final page = await (source as VideoFeedSearchSource).search(keyword);
-      return _map(page.items);
+      return (source as VideoFeedSearchSource).search(keyword, cursor: cursor);
     }
     final local = catalog;
-    if (local == null) return const [];
-    return local.search(keyword);
+    if (local == null) {
+      return const VideoFeedPage(items: [], nextCursor: null, hasMore: false);
+    }
+    final series = await local.search(keyword);
+    return VideoFeedPage(
+      items: [
+        for (final item in series)
+          VideoFeedItem(
+            id: item.id,
+            title: item.title,
+            source: item.sourceLabel,
+            location: item.location,
+            duration: item.duration,
+            width: item.width,
+            height: item.height,
+            episodes: [
+              for (final episode in item.episodes)
+                VideoFeedEpisode(
+                  index: episode.index,
+                  title: episode.title,
+                  duration: episode.duration,
+                  location: episode.location,
+                ),
+            ],
+          ),
+      ],
+      nextCursor: null,
+      hasMore: false,
+    );
   }
 
   void _onSessionChanged() {
@@ -254,59 +299,53 @@ class VideoFeedController extends ChangeNotifier {
     }
   }
 
-  List<VideoSeries> _map(List<VideoFeedItem> items) {
+  List<VideoSeries> _map(List<VideoFeedItem> items) => mapItems(items);
+
+  static List<VideoSeries> mapItems(List<VideoFeedItem> items) {
     final result = <VideoSeries>[];
     for (final item in items) {
       final episodes = item.episodes;
-      if (episodes.isEmpty) {
-        final location = item.location;
-        if (location == null) continue;
-        result.add(
-          VideoSeries(
-            id: item.id,
-            title: item.title,
-            sourceLabel: item.source,
-            folder: item.folder,
-            duration: item.duration ?? Duration.zero,
-            width: item.width,
-            height: item.height,
-            sizeBytes: item.sizeBytes,
-            episodes: [
-              VideoEpisodeInfo(
-                index: 0,
-                title: item.title,
-                location: location,
-                duration: item.duration,
-              ),
-            ],
-          ),
-        );
-        continue;
-      }
       final mapped = <VideoEpisodeInfo>[];
       for (final episode in episodes) {
         final location = episode.location ?? item.location;
-        if (location == null) continue;
         mapped.add(
           VideoEpisodeInfo(
             index: episode.index,
             title: episode.title,
             location: location,
             duration: episode.duration,
+            episodeId: episode.episodeId,
           ),
         );
       }
-      if (mapped.isEmpty) continue;
+      final remote = item.sourceId != 'local';
+      if (mapped.isEmpty && !remote) {
+        final location = item.location;
+        if (location == null) continue;
+        mapped.add(
+          VideoEpisodeInfo(
+            index: 0,
+            title: item.title,
+            location: location,
+            duration: item.duration,
+          ),
+        );
+      }
+      if (mapped.isEmpty && item.totalEpisodes == null) continue;
       result.add(
         VideoSeries(
           id: item.id,
           title: item.title,
+          sourceId: item.sourceId,
           sourceLabel: item.source,
           folder: item.folder,
           duration: item.duration ?? Duration.zero,
           width: item.width,
           height: item.height,
           sizeBytes: item.sizeBytes,
+          coverUrl: item.coverUri,
+          description: item.description,
+          totalEpisodes: item.totalEpisodes,
           episodes: mapped,
         ),
       );

@@ -13,6 +13,7 @@
 | [`plan.md`](plan.md)                                                 | 阶段拆解、验收标准、里程碑、风险与变更控制                                    |
 | [`architecture.md`](architecture.md)                                 | 分层、数据流、解析链路、状态、错误模型、存储布局                              |
 | [`video.md`](video.md)                                               | 视频 tab、推荐流、整剧播放器、清屏、横屏、进度条与视频相关数据文件            |
+| [`video-online.md`](video-online.md)                                 | 红果短剧在线来源、播放准备、缓存与平台限制                                    |
 | [`music/README.md`](music/README.md)                                 | 音乐推荐与播放索引：推荐源、播放器、账号与平台文档入口                        |
 | [`music/recommendation.md`](music/recommendation.md)                 | 推荐源目录约定、本地与自定义音源、音乐首页推荐歌单与榜单                      |
 | [`music/player.md`](music/player.md)                                 | 全部推荐源共用的播放器行为、最近播放与在线缓存                                |

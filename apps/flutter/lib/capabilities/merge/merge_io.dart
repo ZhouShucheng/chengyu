@@ -100,6 +100,43 @@ class IoMediaMerger implements MediaMerger {
   }
 
   @override
+  Future<void> decryptCenc({
+    required String video,
+    required String output,
+    required String keyHex,
+    String? audio,
+  }) {
+    final key = keyHex.trim().toLowerCase();
+    if (!RegExp(r'^[0-9a-f]{32}$|^[0-9a-f]{64}$').hasMatch(key)) {
+      throw const MergeFailure('FFMPEG_FAILED', '内容密钥格式不正确');
+    }
+    return _run([
+      '-y',
+      '-decryption_key',
+      key,
+      '-i',
+      video,
+      if (audio != null && audio.isNotEmpty) ...[
+        '-decryption_key',
+        key,
+        '-i',
+        audio,
+      ],
+      '-map',
+      '0:v:0?',
+      '-map',
+      audio != null && audio.isNotEmpty ? '1:a:0?' : '0:a:0?',
+      '-sn',
+      '-dn',
+      '-c',
+      'copy',
+      '-movflags',
+      '+faststart',
+      output,
+    ]);
+  }
+
+  @override
   Future<String> version() async {
     final result = await _invoke(const ['-version']);
     final code = (result['code'] as num?)?.toInt() ?? -1;

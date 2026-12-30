@@ -124,7 +124,9 @@ class VideoCatalog {
           width: item.width,
           height: item.height,
           sizeBytes: item.sizeBytes,
-          coverUri: item.location.isContentUri ? item.location.value : null,
+          coverUri: item.location?.isContentUri ?? false
+              ? item.location!.value
+              : null,
           episodes: [
             for (final episode in item.episodes)
               VideoFeedEpisode(

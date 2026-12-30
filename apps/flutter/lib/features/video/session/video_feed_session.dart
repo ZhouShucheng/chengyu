@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../capabilities/playback/playback.dart';
 import '../../../capabilities/video_feed/video_feed.dart';
+import '../../../core/media/cancel.dart';
 import 'video_models.dart';
 import 'video_prefs_controller.dart';
 import 'video_progress_store.dart';
@@ -12,8 +13,11 @@ import 'video_stores.dart';
 /// 由控制器注入：某部剧某一集的播放地址（本地来源直接给文件位置）。
 typedef VideoPlaybackResolver = Future<VideoFeedPlayback> Function(
   String seriesId,
-  int episodeIndex,
-);
+  int episodeIndex, {
+  String? qualityId,
+  void Function(double progress)? onProgress,
+  CancelToken? cancel,
+});
 
 enum VideoFeedStatus { idle, loading, ready, error }
 
@@ -53,12 +57,19 @@ class VideoFeedSession extends ChangeNotifier {
   bool _completed = false;
   int _token = 0;
   DateTime? _lastSaveAt;
+  String? _qualityId;
+  double? _preparationProgress;
+  DateTime? _lastPreparationNotify;
+  CancelToken? _resolveCancel;
 
   List<VideoSeries> get queue => _queue;
   int get index => _index;
   int get episodeIndex => _episodeIndex;
   VideoFeedStatus get status => _status;
   String? get error => _error;
+
+  /// 在线视频下载 / 解密进度；null 表示不适用或已就绪。
+  double? get preparationProgress => _preparationProgress;
 
   bool get hasQueue => _queue.isNotEmpty;
 
@@ -91,6 +102,7 @@ class VideoFeedSession extends ChangeNotifier {
   Future<void> playQueue(
     List<VideoSeries> items, {
     int startIndex = 0,
+    int initialEpisode = 0,
     bool autoPlay = true,
   }) async {
     if (_disposed) return;
@@ -101,11 +113,17 @@ class VideoFeedSession extends ChangeNotifier {
     await _persistProgress();
     await _disposeController();
     _lastSaveAt = null;
+    _qualityId = null;
     _queue = List<VideoSeries>.of(items);
     _index = startIndex.clamp(0, _queue.length - 1);
-    _episodeIndex = 0;
+    _episodeIndex = initialEpisode.clamp(0, _queue[_index].episodeCount - 1);
     notifyListeners();
-    await _activate(_index, play: autoPlay, persistBefore: false);
+    await _activate(
+      _index,
+      play: autoPlay,
+      episode: _episodeIndex,
+      persistBefore: false,
+    );
   }
 
   /// 追加到当前窗口之后，去重（已出现的剧不再加）。
@@ -203,6 +221,32 @@ class VideoFeedSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 在线来源切档：重新解析同一集，保留位置与播放状态。
+  ///
+  /// 本地来源只有单档，传入不同档位不会触发重载。
+  Future<void> setQuality(VideoQualityOption option) async {
+    if (_disposed) return;
+    final series = currentSeries;
+    if (series == null || !series.isRemote) return;
+    final id = option.id ?? '${option.shortSide ?? ''}';
+    if (_qualityId == id) return;
+    final controller = _controller;
+    final position = controller?.position ?? Duration.zero;
+    final wasPlaying = controller?.playing ?? false;
+    final previousQualityId = _qualityId;
+    _qualityId = id;
+    await _activate(
+      _index,
+      play: wasPlaying,
+      episode: _episodeIndex,
+      qualityId: id,
+      resumeAt: position,
+    );
+    if (_status == VideoFeedStatus.error && !_disposed) {
+      _qualityId = previousQualityId;
+    }
+  }
+
   void setFit(VideoFitMode fit) {
     prefs.setFit(fit);
     notifyListeners();
@@ -230,11 +274,14 @@ class VideoFeedSession extends ChangeNotifier {
   Future<void> close() async {
     if (_disposed) return;
     _token++;
+    _resolveCancel?.cancel();
+    _resolveCancel = null;
     await _persistProgress();
     await _disposeController();
     _queue = const [];
     _index = 0;
     _episodeIndex = 0;
+    _qualityId = null;
     _status = VideoFeedStatus.idle;
     _error = null;
     _completed = false;
@@ -249,6 +296,8 @@ class VideoFeedSession extends ChangeNotifier {
     bool play = true,
     int? episode,
     bool persistBefore = true,
+    String? qualityId,
+    Duration? resumeAt,
   }) async {
     if (_disposed || _queue.isEmpty) return;
     if (persistBefore) await _persistProgress();
@@ -256,6 +305,9 @@ class VideoFeedSession extends ChangeNotifier {
     final safeIndex = index.clamp(0, _queue.length - 1);
     final indexChanged = safeIndex != _index;
     _index = safeIndex;
+    if (indexChanged && qualityId == null) {
+      _qualityId = null;
+    }
     final series = _queue[safeIndex];
     if (episode != null) {
       _episodeIndex = episode.clamp(0, series.episodeCount - 1);
@@ -264,10 +316,15 @@ class VideoFeedSession extends ChangeNotifier {
     }
     final currentEpisode = _episodeIndex;
     final token = ++_token;
+    _resolveCancel?.cancel();
+    final resolveCancel = CancelToken();
+    _resolveCancel = resolveCancel;
 
     _status = VideoFeedStatus.loading;
     _error = null;
     _completed = false;
+    _preparationProgress = series.isRemote ? 0 : null;
+    _lastPreparationNotify = null;
     notifyListeners();
     onPlaybackStarted?.call();
 
@@ -275,14 +332,68 @@ class VideoFeedSession extends ChangeNotifier {
     _lastSaveAt = null;
 
     try {
-      final playback = await resolvePlayback(series.id, currentEpisode);
+      final playback = await resolvePlayback(
+        series.id,
+        currentEpisode,
+        qualityId: qualityId ?? _qualityId,
+        cancel: resolveCancel,
+        onProgress: (progress) {
+          if (_disposed || token != _token) return;
+          final now = DateTime.now();
+          final last = _lastPreparationNotify;
+          if (last != null &&
+              now.difference(last) < const Duration(milliseconds: 200) &&
+              progress < 1) {
+            return;
+          }
+          _lastPreparationNotify = now;
+          _preparationProgress = progress.clamp(0, 1).toDouble();
+          notifyListeners();
+        },
+      );
       if (_disposed || token != _token) return;
+
+      if (playback.episodes != null ||
+          playback.qualities.isNotEmpty ||
+          playback.totalEpisodes != null) {
+        final updated = _queue[safeIndex].copyWith(
+          episodes: [
+            for (final episode in playback.episodes ?? const [])
+              VideoEpisodeInfo(
+                index: episode.index,
+                title: episode.title,
+                location: episode.location,
+                duration: episode.duration,
+                episodeId: episode.episodeId,
+              ),
+          ],
+          qualities: [
+            for (final quality in playback.qualities)
+              VideoQualityOption(
+                id: quality.id,
+                label: quality.label,
+                shortSide: quality.shortSide,
+                selected: quality.selected,
+              ),
+          ],
+          totalEpisodes: playback.totalEpisodes,
+        );
+        _queue[safeIndex] = updated;
+        if (playback.qualities.isNotEmpty) {
+          for (final quality in playback.qualities) {
+            if (quality.selected) {
+              _qualityId = quality.id;
+              break;
+            }
+          }
+        }
+        notifyListeners();
+      }
+
+      final current = _queue[safeIndex];
       final location = playback.location;
       if (location == null) {
-        throw const VideoFeedException(
-          'REMOTE_UNSUPPORTED',
-          '在线视频播放还没接通，先去「本地视频」看。',
-        );
+        throw const VideoFeedException('REMOTE_UNSUPPORTED', '这一集暂时没有可播放的地址。');
       }
       final controller = await engine.openVideo(location);
       if (_disposed || token != _token) {
@@ -292,7 +403,9 @@ class VideoFeedSession extends ChangeNotifier {
       _controller = controller;
       controller.addListener(_onControllerChanged);
 
-      final saved = await progress.load(_progressKey(series, currentEpisode));
+      final saved =
+          resumeAt ??
+          await progress.load(_progressKey(current, currentEpisode));
       if (_disposed || token != _token) return;
       if (saved != null && saved > Duration.zero) {
         final total = controller.duration;
@@ -304,9 +417,10 @@ class VideoFeedSession extends ChangeNotifier {
       if (_disposed || token != _token) return;
 
       _status = VideoFeedStatus.ready;
+      _preparationProgress = null;
       unawaited(
         collection.markPlayed(
-          series,
+          current,
           episodeIndex: currentEpisode,
           position: saved ?? Duration.zero,
         ),
@@ -316,6 +430,7 @@ class VideoFeedSession extends ChangeNotifier {
     } catch (error) {
       if (_disposed || token != _token) return;
       _status = VideoFeedStatus.error;
+      _preparationProgress = null;
       _error = _readable(error);
       notifyListeners();
     }
@@ -414,6 +529,8 @@ class VideoFeedSession extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _token++;
+    _resolveCancel?.cancel();
+    _resolveCancel = null;
     final controller = _controller;
     _controller = null;
     if (controller != null) {

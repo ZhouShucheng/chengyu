@@ -12,7 +12,7 @@ class VideoFeedRegistry {
   static const VideoFeedSourceInfo localSourceInfo =
       LocalVideoFeedSource.sourceInfo;
 
-  static const List<VideoFeedSourceInfo> descriptors = [
+  static List<VideoFeedSourceInfo> get descriptors => [
     localSourceInfo,
     HongguoVideoFeedSource.sourceInfo,
   ];
@@ -31,7 +31,7 @@ class VideoFeedRegistry {
   }) {
     switch (id) {
       case 'hongguo':
-        return const HongguoVideoFeedSource();
+        return HongguoVideoFeedSource();
       case 'local':
       default:
         return LocalVideoFeedSource(catalog: catalog, stats: stats);

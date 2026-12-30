@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../ui/ui.dart';
 
-/// 视频解析入口：粘贴分享文案 / 链接，交给在线来源解析。
+/// 视频解析入口：粘贴分享文案 / 链接后的识别与提示。
 ///
-/// 本轮只有本地来源，红果短剧还没接通，所以这里只做识别与明确的空态；
-/// 接入后把 [VideoParsePage] 换成真正的解析调用，页面结构与入口不变。
+/// 红果短剧已经可以从视频 tab 的推荐源进入，但分享链解析尚未接入；
+/// 这里继续只做识别与明确提示，不伪造解析结果。
 class VideoParsePage extends StatefulWidget {
   const VideoParsePage({super.key});
 
@@ -43,7 +43,7 @@ class _VideoParsePageState extends State<VideoParsePage> {
     setState(() {
       _recognized = isDrama;
       _message = isDrama
-          ? '识别到红果短剧链接，但还没有接通在线视频源，暂时只能看本地视频。'
+          ? '识别到红果短剧链接。请到视频 tab 切到「红果短剧」来源搜索剧名；分享链解析还没接通。'
           : '暂时只支持红果短剧的分享链接；其他平台的链接请到「解析」页。';
     });
   }

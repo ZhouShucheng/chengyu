@@ -4,6 +4,7 @@ import '../../../capabilities/playback/playback.dart';
 import '../../../capabilities/player_system/player_system.dart';
 import '../../../capabilities/share/share.dart';
 import '../../../capabilities/video_feed/video_feed.dart';
+import '../../../core/media/cancel.dart';
 import '../../../ui/ui.dart';
 import '../session/video_feed_session.dart';
 import '../session/video_models.dart';
@@ -23,9 +24,11 @@ Future<void> openVideoSeriesPlayer(
   required PlaybackEngine engine,
   required VideoProgressStore progressStore,
   int initialIndex = 0,
+  int initialEpisode = 0,
   PlayerSystem? system,
   MediaShare? share,
   VoidCallback? onPlaybackStarted,
+  VideoFeedSource? remoteSource,
 }) async {
   if (series.isEmpty) return;
   final selected = series[initialIndex.clamp(0, series.length - 1)];
@@ -46,16 +49,44 @@ Future<void> openVideoSeriesPlayer(
     progress: progressStore,
     collection: collection,
     prefs: prefs,
-    resolvePlayback: (seriesId, episodeIndex) async {
-      if (seriesId != selected.id) {
-        throw const VideoFeedException('SERIES_NOT_FOUND', '这个视频已经不在了。');
-      }
-      final index = episodeIndex.clamp(0, selected.episodes.length - 1);
-      return VideoFeedPlayback(location: selected.episodes[index].location);
-    },
+    resolvePlayback:
+        (
+          seriesId,
+          episodeIndex, {
+          String? qualityId,
+          void Function(double progress)? onProgress,
+          CancelToken? cancel,
+        }) async {
+          final target = series.firstWhere(
+            (item) => item.id == seriesId,
+            orElse: () => selected,
+          );
+          if (target.isRemote) {
+            final source = remoteSource;
+            if (source == null) {
+              throw const VideoFeedException('NO_SOURCE', '没有可用的在线视频来源。');
+            }
+            return source.resolvePlayback(
+              seriesId,
+              episodeIndex,
+              qualityId: qualityId,
+              onProgress: onProgress,
+              cancel: cancel,
+            );
+          }
+          if (target.episodes.isEmpty) {
+            throw const VideoFeedException('NO_PLAYABLE', '这个视频没有可播放的文件。');
+          }
+          final index = episodeIndex.clamp(0, target.episodes.length - 1);
+          final location = target.episodes[index].location;
+          if (location == null) {
+            throw const VideoFeedException('NO_PLAYABLE', '这个视频没有可播放的文件。');
+          }
+          return VideoFeedPlayback(location: location);
+        },
     onPlaybackStarted: onPlaybackStarted,
   );
-  await session.playQueue([selected]);
+  await session.playQueue([selected], initialEpisode: initialEpisode);
   if (!context.mounted) {
     session.dispose();
     if (ownsPrefs) prefs.dispose();
