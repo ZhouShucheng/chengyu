@@ -1212,16 +1212,6 @@ class _FakeMerger implements MediaMerger {
   void Function(String input, String output)? onTrim;
 
   @override
-  Future<void> decryptCenc({
-    required String video,
-    required String output,
-    required String keyHex,
-    String? audio,
-  }) async {
-    if (failMerge) throw const MergeFailure('FFMPEG_FAILED', 'boom');
-  }
-
-  @override
   Future<void> extractAudio({
     required String video,
     required String output,

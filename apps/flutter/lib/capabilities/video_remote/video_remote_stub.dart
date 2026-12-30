@@ -1,14 +1,14 @@
 import 'video_remote_types.dart';
 
-class UnsupportedRemoteVideoPreparer implements RemoteVideoPreparer {
-  const UnsupportedRemoteVideoPreparer();
+class UnsupportedRemoteVideoStreamer implements RemoteVideoStreamer {
+  const UnsupportedRemoteVideoStreamer();
 
   @override
   bool get supported => false;
 
   @override
-  Future<PreparedRemoteVideo> prepare(RemoteVideoRequest request) async {
-    throw const RemoteVideoFailure('UNSUPPORTED_PLATFORM', '当前平台暂不支持在线视频解密播放。');
+  Future<RemoteVideoStream> open(RemoteVideoRequest request) async {
+    throw const RemoteVideoFailure('UNSUPPORTED_PLATFORM', '当前平台暂不支持在线视频流式播放。');
   }
 
   @override
@@ -18,5 +18,5 @@ class UnsupportedRemoteVideoPreparer implements RemoteVideoPreparer {
   Future<void> clear() async {}
 }
 
-RemoteVideoPreparer createRemoteVideoPreparer() =>
-    const UnsupportedRemoteVideoPreparer();
+RemoteVideoStreamer createRemoteVideoStreamer() =>
+    const UnsupportedRemoteVideoStreamer();

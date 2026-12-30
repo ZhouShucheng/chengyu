@@ -15,7 +15,7 @@ import 'package:chengyu_app/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 可注入的播放能力：记录打开的位置，控制器状态可手动推进。
-class FakeVideoEngine implements PlaybackEngine {
+class FakeVideoEngine implements PlaybackEngine, RemoteVideoPlaybackEngine {
   FakeVideoEngine({
     this.duration = const Duration(minutes: 2),
     this.aspect,
@@ -26,6 +26,8 @@ class FakeVideoEngine implements PlaybackEngine {
   final double? aspect;
   final Uint8List? frameBytes;
   final List<String> opened = <String>[];
+  final List<String> openedRemote = <String>[];
+  final List<RemoteVideoPlaybackFormat> openedRemoteFormats = [];
   final List<FakeVideoController> controllers = <FakeVideoController>[];
 
   @override
@@ -34,6 +36,21 @@ class FakeVideoEngine implements PlaybackEngine {
   @override
   Future<MediaPlaybackController> openVideo(DownloadLocation location) async {
     opened.add(location.value);
+    final controller = FakeVideoController(
+      duration: duration,
+      initialAspect: aspect,
+      frameBytes: frameBytes,
+    );
+    controllers.add(controller);
+    return controller;
+  }
+
+  @override
+  Future<MediaPlaybackController> openRemoteVideo(
+    RemoteVideoPlaybackSource source,
+  ) async {
+    openedRemote.add(source.url);
+    openedRemoteFormats.add(source.format);
     final controller = FakeVideoController(
       duration: duration,
       initialAspect: aspect,
@@ -74,6 +91,7 @@ class FakeVideoController extends MediaPlaybackController {
   double _speed = 1;
   double? _aspect;
   bool closed = false;
+  List<PlaybackBufferedRange> _bufferedRanges = const [];
 
   List<Duration> seeks = <Duration>[];
 
@@ -94,6 +112,14 @@ class FakeVideoController extends MediaPlaybackController {
 
   @override
   bool get buffering => _buffering;
+
+  @override
+  List<PlaybackBufferedRange> get bufferedRanges => _bufferedRanges;
+
+  void setBufferedRanges(List<PlaybackBufferedRange> ranges) {
+    _bufferedRanges = List.unmodifiable(ranges);
+    notifyListeners();
+  }
 
   void setBuffering(bool value) {
     _buffering = value;

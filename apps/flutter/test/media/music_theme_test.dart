@@ -43,6 +43,8 @@ void main() {
       expect(tokens.player.foreground, const Color(0xFFFFFFFF));
       expect(tokens.player.played, const Color(0xFFFFFFFF));
       expect(tokens.player.thumb, const Color(0xFFFFFFFF));
+      expect(tokens.player.buffered, const Color(0xB3FFFFFF));
+      expect(tokens.player.buffered.a, greaterThan(tokens.player.track.a));
       expect(tokens.player.type.title.fontFamily, 'sans-serif');
       expect(tokens.player.type.title.color, const Color(0xFFFFFFFF));
       expect(tokens.player.type.title.shadows, isNotEmpty);
@@ -74,6 +76,20 @@ void main() {
     expect(
       parsed.toJson()['colors'],
       containsPair('playerSeekRange', '#FF3366'),
+    );
+  });
+
+  test('主题包可用 playerBuffered 覆盖进度条已缓冲段', () {
+    final json = pixelDarkPalette.toJson();
+    final colors = json['colors'] as Map<String, dynamic>;
+    colors['playerBuffered'] = '#66CCFF';
+    final parsed = ThemePalette.fromJson(json, base: pixelDarkPalette);
+    expect(parsed, isNotNull);
+    final tokens = buildTokens(parsed!);
+    expect(tokens.player.buffered, const Color(0xFF66CCFF));
+    expect(
+      parsed.toJson()['colors'],
+      containsPair('playerBuffered', '#66CCFF'),
     );
   });
 

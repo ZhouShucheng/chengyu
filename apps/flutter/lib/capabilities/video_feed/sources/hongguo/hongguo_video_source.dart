@@ -1,7 +1,6 @@
 import 'package:openhongguo/openhongguo.dart';
 
 import '../../../../core/media/cancel.dart';
-import '../../../files/app_files.dart';
 import '../../../video_remote/video_remote.dart';
 import '../../video_feed_source.dart';
 import '../../video_feed_types.dart';
@@ -11,17 +10,16 @@ import 'hongguo_platform.dart';
 /// 红果短剧在线来源（Android）。
 ///
 /// 推荐 / 搜索 / 详情 / 分集 / 多清晰度取流由 openhongguo 的匿名 Go SDK
-/// 完成；受 CENC 保护的分集先由 [RemoteVideoPreparer] 下载并调用本地
-/// ffmpeg 解密，再把明文 MP4 交给现有播放器。内容密钥只在本次准备期间
-/// 存在内存中，不写日志、不落盘。
+/// 完成；受 CENC 保护的分集由 [RemoteVideoStreamer] 打开成本机回环渐进流，
+/// 播放器按需拉取和解密。内容密钥只在本次播放流内存中存在，不写日志、不落盘。
 class HongguoVideoFeedSource
     implements VideoFeedSource, VideoFeedSearchSource, VideoFeedChartSource {
   HongguoVideoFeedSource({
     Future<HongguoApi> Function()? apiFactory,
-    RemoteVideoPreparer? preparer,
+    RemoteVideoStreamer? streamer,
     bool? supported,
   }) : _apiFactory = apiFactory ?? OpenhongguoApi.create,
-       _preparer = preparer ?? createRemoteVideoPreparer(),
+       _streamer = streamer ?? createRemoteVideoStreamer(),
        _supportedOverride = supported;
 
   static final VideoFeedSourceInfo sourceInfo = VideoFeedSourceInfo(
@@ -38,7 +36,7 @@ class HongguoVideoFeedSource
   static const String _sourceLabel = '红果短剧';
 
   final Future<HongguoApi> Function() _apiFactory;
-  final RemoteVideoPreparer _preparer;
+  final RemoteVideoStreamer _streamer;
   final bool? _supportedOverride;
   Future<HongguoApi>? _apiFuture;
   final Map<String, Future<List<Episode>>> _episodeFutures = {};
@@ -225,13 +223,13 @@ class HongguoVideoFeedSource
           );
         }
       }
-      if (!_preparer.supported) {
+      if (!_streamer.supported) {
         throw const VideoFeedException(
           'UNSUPPORTED_PLATFORM',
           '当前平台暂不支持在线视频解密播放。',
         );
       }
-      final prepared = await _preparer.prepare(
+      final stream = await _streamer.open(
         RemoteVideoRequest(
           cacheKey:
               'hongguo-$seriesId-${episode.id}-${selected.definition}-${selected.bitrate}',
@@ -240,12 +238,19 @@ class HongguoVideoFeedSource
           audioUrl: playback.audioUrl,
           keyHex: key,
           expectedBytes: selected.size > 0 ? selected.size : null,
+          duration: playback.durationSeconds > 0
+              ? Duration(seconds: playback.durationSeconds)
+              : null,
+          width: selected.width,
+          height: selected.height,
+          bitrate: selected.bitrate,
+          codec: selected.codec,
           onProgress: onProgress,
           cancel: cancel,
         ),
       );
       return VideoFeedPlayback(
-        location: DownloadLocation.file(prepared.path),
+        remoteStream: stream,
         qualities: [
           for (final quality in qualities)
             VideoFeedQuality(
@@ -526,6 +531,6 @@ class HongguoVideoFeedSource
         await api.close();
       } catch (_) {}
     }
-    _preparer.dispose();
+    _streamer.dispose();
   }
 }

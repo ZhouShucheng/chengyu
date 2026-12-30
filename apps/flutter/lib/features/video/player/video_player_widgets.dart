@@ -161,51 +161,59 @@ class VideoPlaybackStage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final p = t.player;
     if (session.status == VideoFeedStatus.error) {
       return _buildError(context, t);
     }
     final controller = session.controller;
     if (controller == null) {
-      final progress = session.preparationProgress;
-      final label = progress == null || progress <= 0
-          ? '加载中…'
-          : '正在准备播放 ${(progress * 100).round()}%';
-      return Center(child: Text(label, style: p.type.meta));
+      return _buildBuffering(context, t);
     }
     final view = controller.buildVideoView(context);
     final aspect = controller.aspectRatio;
-    if (aspect == null || aspect <= 0) return view;
-    final size = MediaQuery.sizeOf(context);
-    final portraitViewport = size.height >= size.width;
-    // 竖屏片默认铺满整屏，让顶部 / 底部控件直接浮在视频上；
-    // 横屏片在竖屏页保持完整显示（不裁两侧），下方仍给「全屏观看」。
-    final fit =
-        portraitViewport &&
-            isLandscapeVideoAspect(aspect) &&
-            prefs.fit == VideoFitMode.cover
-        ? VideoFitMode.contain
-        : prefs.fit;
-    switch (fit) {
-      case VideoFitMode.contain:
-        return Center(
+    final Widget content;
+    if (aspect == null || aspect <= 0) {
+      content = view;
+    } else {
+      final size = MediaQuery.sizeOf(context);
+      final portraitViewport = size.height >= size.width;
+      // 竖屏片默认铺满整屏，让顶部 / 底部控件直接浮在视频上；
+      // 横屏片在竖屏页保持完整显示（不裁两侧），下方仍给「全屏观看」。
+      final fit =
+          portraitViewport &&
+              isLandscapeVideoAspect(aspect) &&
+              prefs.fit == VideoFitMode.cover
+          ? VideoFitMode.contain
+          : prefs.fit;
+      content = switch (fit) {
+        VideoFitMode.contain => Center(
           child: AspectRatio(aspectRatio: aspect, child: view),
-        );
-      case VideoFitMode.cover:
-        return ClipRect(
+        ),
+        VideoFitMode.cover => ClipRect(
           child: FittedBox(
             fit: BoxFit.cover,
             child: SizedBox(width: aspect * 1000, height: 1000, child: view),
           ),
-        );
-      case VideoFitMode.stretch:
-        return ClipRect(
+        ),
+        VideoFitMode.stretch => ClipRect(
           child: FittedBox(
             fit: BoxFit.fill,
             child: SizedBox(width: aspect * 1000, height: 1000, child: view),
           ),
-        );
+        ),
+      };
     }
+    if (!session.buffering) return content;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        content,
+        Center(child: _BufferingIndicator(tokens: t)),
+      ],
+    );
+  }
+
+  Widget _buildBuffering(BuildContext context, ThemeTokens t) {
+    return Center(child: _BufferingIndicator(tokens: t));
   }
 
   Widget _buildError(BuildContext context, ThemeTokens t) {
@@ -235,6 +243,35 @@ class VideoPlaybackStage extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _BufferingIndicator extends StatelessWidget {
+  const _BufferingIndicator({required this.tokens});
+
+  final ThemeTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = tokens.player;
+    return IgnorePointer(
+      child: Column(
+        key: const ValueKey('video-buffering-indicator'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: tokens.metrics.actionButtonHeight,
+            height: tokens.metrics.actionButtonHeight,
+            child: CircularProgressIndicator(
+              strokeWidth: tokens.metrics.xs,
+              valueColor: AlwaysStoppedAnimation<Color>(p.foreground),
+            ),
+          ),
+          SizedBox(height: tokens.metrics.sm),
+          Text('缓冲中…', style: p.type.meta),
+        ],
       ),
     );
   }
@@ -1060,6 +1097,14 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
         final currentRatio = _ratioOf(widget.session.position, duration);
         final active = _targetRatio != null;
         final targetRatio = _targetRatio ?? currentRatio;
+        final buffered = <_SeekRange>[];
+        if (duration > Duration.zero) {
+          for (final range in widget.session.bufferedRanges) {
+            final start = _ratioOf(range.start, duration);
+            final end = _ratioOf(range.end, duration);
+            if (end > start) buffered.add(_SeekRange(start: start, end: end));
+          }
+        }
         final preview = _expanded ? _buildPreview(context, t, width) : null;
         final bar = GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -1099,7 +1144,9 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
                     expansion: expansion,
                     inset: inset,
                     track: p.track,
-                    // 已播放段与长按目标区间使用主题强调色；滑块保持纯白。
+                    // 已缓冲段深一档，已播放段与长按目标区间使用主题强调色。
+                    buffered: p.buffered,
+                    bufferedRanges: buffered,
                     played: t.colors.accent,
                     range: t.colors.accent,
                     thumb: p.thumb,
@@ -1156,6 +1203,13 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
   }
 }
 
+class _SeekRange {
+  const _SeekRange({required this.start, required this.end});
+
+  final double start;
+  final double end;
+}
+
 class _VideoSeekPainter extends CustomPainter {
   const _VideoSeekPainter({
     required this.currentRatio,
@@ -1164,6 +1218,8 @@ class _VideoSeekPainter extends CustomPainter {
     required this.expansion,
     required this.inset,
     required this.track,
+    required this.buffered,
+    required this.bufferedRanges,
     required this.played,
     required this.range,
     required this.thumb,
@@ -1182,6 +1238,8 @@ class _VideoSeekPainter extends CustomPainter {
   final double expansion;
   final double inset;
   final Color track;
+  final Color buffered;
+  final List<_SeekRange> bufferedRanges;
   final Color played;
   final Color range;
   final Color thumb;
@@ -1216,6 +1274,17 @@ class _VideoSeekPainter extends CustomPainter {
     canvas.save();
     canvas.clipRRect(trackRRect);
     canvas.drawRect(rect, Paint()..color = track);
+    final bufferedPaint = Paint()..color = buffered;
+    for (final bufferedRange in bufferedRanges) {
+      final left = xOf(bufferedRange.start);
+      final right = xOf(bufferedRange.end);
+      if (right > left) {
+        canvas.drawRect(
+          Rect.fromLTRB(left, rect.top, right, rect.bottom),
+          bufferedPaint,
+        );
+      }
+    }
     canvas.drawRect(
       Rect.fromLTRB(0, rect.top, currentX, rect.bottom),
       Paint()..color = played,
@@ -1262,6 +1331,8 @@ class _VideoSeekPainter extends CustomPainter {
         oldDelegate.expansion != expansion ||
         oldDelegate.inset != inset ||
         oldDelegate.track != track ||
+        oldDelegate.buffered != buffered ||
+        !_sameRanges(oldDelegate.bufferedRanges, bufferedRanges) ||
         oldDelegate.played != played ||
         oldDelegate.range != range ||
         oldDelegate.thumb != thumb ||
@@ -1272,6 +1343,14 @@ class _VideoSeekPainter extends CustomPainter {
         oldDelegate.expandedThumbHeight != expandedThumbHeight ||
         oldDelegate.markerWidth != markerWidth ||
         oldDelegate.markerHeight != markerHeight;
+  }
+
+  static bool _sameRanges(List<_SeekRange> a, List<_SeekRange> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].start != b[i].start || a[i].end != b[i].end) return false;
+    }
+    return true;
   }
 }
 

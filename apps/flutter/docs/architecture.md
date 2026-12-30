@@ -36,8 +36,9 @@ export 'merge_stub.dart'
 `DIRECT` 或 `PROXY host:port`；`SystemHttpClients` / `createSystemHttpClient` 先异步取得系统规则，再按规则复用或切换独立 `HttpClient`，不固定直连或代理；非 Android IO 沿用环境代理，Web 由浏览器决定。
 
 下载历史回放由 `capabilities/playback/` 提供：`PlaybackEngine` / `MediaPlaybackController` 收敛平台播放器与图片读取。`playback_io.dart` 用 `video_player`（Android Media3 / ExoPlayer、iOS AVPlayer）与
-`just_audio`（音频播放）打开已保存文件路径或 Android MediaStore `content://`，图片直接读文件或经 `chengyu/files.readMediaBytes` 读取 MediaStore 字节；控制器提供倍速、音量、缓冲与播放完成状态，并可通过 `loadVideoFrame` 按时间点读取预览帧（Android
-`chengyu/video_frames` 原生通道 `VideoFrameChannel` 用 `MediaMetadataRetriever` 抽帧，2 秒超时 / 失败返回 null 由页面显示占位），音频 `play()` 不再阻塞等待播完；`playback_stub.dart` 不支持。
+`just_audio`（音频播放）打开已保存文件路径或 Android MediaStore `content://`，图片直接读文件或经 `chengyu/files.readMediaBytes` 读取 MediaStore 字节；控制器提供倍速、音量、缓冲、已缓冲区间 `bufferedRanges` 与播放完成状态，并可通过
+`loadVideoFrame` 按时间点读取预览帧（Android `chengyu/video_frames` 原生通道 `VideoFrameChannel` 用 `MediaMetadataRetriever` 抽帧，2 秒超时 / 失败返回 null 由页面显示占位），音频 `play()` 不再阻塞等待播完；`playback_stub.dart` 不支持。
+`RemoteVideoPlaybackEngine.openRemoteVideo` 接收本机回环流地址加 `progressive` / `dash` 格式提示，交给同一 `video_player` 播放并透出原生 `buffered` 区间。
 `capabilities/playback/audio_focus*.dart` 通过 `audio_session` 提供音频焦点 / 临时打断 / duck / 拔出耳机事件，Web 与测试使用空实现。页面只通过抽象控制器渲染视频画面、读取状态与控制播放，不直接 import 插件；不使用 ffmpeg 或 WebView 做播放。
 **平台判断只允许出现在能力层。**
 
@@ -359,7 +360,7 @@ MB）或新标签打开（大文件 / 只有开放地址 / 跨域受限），结
 
 ```text
 capabilities/video_feed/     来源契约 + 注册表（sources/local/ 本地，sources/hongguo/ Android 可用）
-capabilities/video_remote/   在线加密分集本机缓存下载与 ffmpeg 解密重封装（Android）
+capabilities/video_remote/   在线加密分集本机回环渐进流：Range 读取、纯 Dart CENC 解密、长片 DASH（Android）
 features/video/session/      VideoCatalog / VideoFeedSession / VideoFeedController / VideoPrefsController / 收藏最近存储
 features/video/player/       video_feed_player / video_series_player / video_player_widgets / video_player_panels / video_route
 features/video/pages/        视频首页 / 搜索 / 收藏与最近 / 解析空态
@@ -396,7 +397,6 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   video-progress.json      # 视频续播位置（推荐流与整剧共用，`<剧 id>#<集下标>` → positionMs / durationMs）
   video-collection.json    # 视频收藏与最近播放（按剧一条：sourceId / 标题 / 位置或封面 / 集下标 / 位置 / 时间；最近上限 200）
   video-feed.json          # 视频 tab 偏好：推荐源、倍速、画幅（默认铺满，旧 v1 适应迁移为铺满）、定时关闭（不存表面 / 清屏等级；旧 surface 字段忽略）
-  hongguo-cache/           # 红果短剧在线分集本机缓存（按分集+清晰度哈希存解密后的 MP4，上限约 1 GiB / 7 天自动淘汰）
   music-progress.json      # 公共音乐播放器逐曲续播位置（来源 key → positionMs / durationMs）
   music-session.json       # 公共音乐播放器会话快照（队列 / 当前索引 / 位置 / 循环 / 随机 / 倍速 / 随机前原队列）
   music.db                 # 独立音乐 SQLite：最近播放 / 在线缓存索引 / 旧 JSON 迁移标记（music_recent / online_cache / music_meta）

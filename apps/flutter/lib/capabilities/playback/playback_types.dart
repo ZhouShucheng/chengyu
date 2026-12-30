@@ -99,6 +99,14 @@ MediaPlaybackFailureKind _classifyPlaybackFailure(String code, String message) {
   return MediaPlaybackFailureKind.unknown;
 }
 
+/// 视频已缓冲区间（媒体时间轴）。
+class PlaybackBufferedRange {
+  const PlaybackBufferedRange({required this.start, required this.end});
+
+  final Duration start;
+  final Duration end;
+}
+
 /// 单个视频 / 音频的播放控制器；状态变化通过 [ChangeNotifier] 通知。
 ///
 /// 平台插件类型（ExoPlayer / AVPlayer / just_audio）收敛在能力层实现里，
@@ -121,6 +129,10 @@ abstract class MediaPlaybackController extends ChangeNotifier {
 
   /// 是否正在缓冲。
   bool get buffering => false;
+
+  /// 当前可立即播放的已缓冲区间；平台未知或未提供时为空。
+  List<PlaybackBufferedRange> get bufferedRanges =>
+      const <PlaybackBufferedRange>[];
 
   /// 是否已播放到结尾。
   bool get completed => false;
@@ -164,6 +176,24 @@ class RemoteAudioSource {
 
   @override
   int get hashCode => Object.hash(url, _headersHash(headers));
+}
+
+/// 在线视频渐进流的交付格式。
+enum RemoteVideoPlaybackFormat { progressive, dash }
+
+/// 本机回环流地址与格式提示。
+class RemoteVideoPlaybackSource {
+  const RemoteVideoPlaybackSource({required this.url, required this.format});
+
+  final String url;
+  final RemoteVideoPlaybackFormat format;
+}
+
+/// 在线视频流播放引擎：接受本机回环 HTTP 流（由 video_remote 提供）。
+abstract interface class RemoteVideoPlaybackEngine {
+  Future<MediaPlaybackController> openRemoteVideo(
+    RemoteVideoPlaybackSource source,
+  );
 }
 
 bool _sameHeaders(Map<String, String> a, Map<String, String> b) {

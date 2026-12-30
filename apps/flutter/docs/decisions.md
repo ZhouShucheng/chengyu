@@ -162,5 +162,6 @@
 | [ADR-0144](decisions/40-video.md)                 | 推荐流画面止于底部栏、满宽无时间进度条与清屏闭环修正                               | 现行                        |
 | [ADR-0145](decisions/40-video.md)                 | 播放器更多面板选项化、清晰度骨架与进度条强调色                                     | 现行                        |
 | [ADR-0146](decisions/40-video.md)                 | 播放页信息收敛与全屏观看图标重画                                                   | 现行                        |
-| [ADR-0149](decisions/40-video.md)                 | 接入 `openhongguo` 与本机解密缓存，Android 开放红果短剧在线来源                    | 现行                        |
+| [ADR-0149](decisions/40-video.md)                 | 接入 `openhongguo` 与本机解密缓存，Android 开放红果短剧在线来源                    | 部分被 ADR-0150 取代        |
+| [ADR-0150](decisions/40-video.md)                 | 在线分集改本机回环渐进解密，视频进度条三段式并预取下一集                           | 现行                        |
 | [ADR-0148](decisions/00-foundation.md)            | 拆分 ADR、音乐推荐与主题包文档                                                     | 现行                        |

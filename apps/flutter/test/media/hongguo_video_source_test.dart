@@ -1,15 +1,17 @@
 import 'package:chengyu_app/capabilities/video_feed/sources/hongguo/hongguo_api.dart';
 import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
 import 'package:chengyu_app/capabilities/video_remote/video_remote.dart';
+import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openhongguo/openhongguo.dart';
 
 void main() {
   test('推荐分页映射并过滤已出现条目', () async {
     final api = _FakeApi();
+    final streamer = _FakeStreamer();
     final source = HongguoVideoFeedSource(
       apiFactory: () async => api,
-      preparer: _FakePreparer(),
+      streamer: streamer,
       supported: true,
     );
 
@@ -29,7 +31,7 @@ void main() {
     final api = _FakeApi();
     final source = HongguoVideoFeedSource(
       apiFactory: () async => api,
-      preparer: _FakePreparer(),
+      streamer: _FakeStreamer(),
       supported: true,
     );
 
@@ -42,18 +44,18 @@ void main() {
     await source.close();
   });
 
-  test('播放解析选 720P、带内容密钥预处理并返回分集表', () async {
+  test('播放解析选 720P、带内容密钥打开渐进流并返回分集表', () async {
     final api = _FakeApi();
-    final preparer = _FakePreparer();
+    final streamer = _FakeStreamer();
     final source = HongguoVideoFeedSource(
       apiFactory: () async => api,
-      preparer: preparer,
+      streamer: streamer,
       supported: true,
     );
 
     final playback = await source.resolvePlayback('s1', 0);
 
-    expect(playback.location?.value, '/tmp/hongguo-clear.mp4');
+    expect(playback.remoteStream, same(streamer.stream));
     expect(playback.totalEpisodes, 2);
     expect(playback.episodes?.length, 2);
     expect(playback.qualities.map((item) => item.label), [
@@ -62,23 +64,23 @@ void main() {
       '1080P',
     ]);
     expect(playback.qualities.where((item) => item.selected).single.id, '720p');
-    expect(preparer.request?.keyHex, '00112233445566778899aabbccddeeff');
-    expect(preparer.request?.url, 'https://cdn.example/720.mp4');
+    expect(streamer.request?.keyHex, '00112233445566778899aabbccddeeff');
+    expect(streamer.request?.url, 'https://cdn.example/720.mp4');
     await source.close();
   });
 
   test('可在请求中指定清晰度', () async {
     final api = _FakeApi();
-    final preparer = _FakePreparer();
+    final streamer = _FakeStreamer();
     final source = HongguoVideoFeedSource(
       apiFactory: () async => api,
-      preparer: preparer,
+      streamer: streamer,
       supported: true,
     );
 
     final playback = await source.resolvePlayback('s1', 1, qualityId: '1080p');
 
-    expect(preparer.request?.url, 'https://cdn.example/1080.mp4');
+    expect(streamer.request?.url, 'https://cdn.example/1080.mp4');
     expect(
       playback.qualities.where((item) => item.selected).single.id,
       '1080p',
@@ -89,7 +91,7 @@ void main() {
   test('未支持平台直接返回可读错误', () async {
     final source = HongguoVideoFeedSource(
       apiFactory: () async => _FakeApi(),
-      preparer: _FakePreparer(),
+      streamer: _FakeStreamer(),
       supported: false,
     );
 
@@ -108,10 +110,10 @@ void main() {
 
   test('同档位重复流按编码去重并释放预处理器', () async {
     final api = _FakeApi(duplicate720: true);
-    final preparer = _FakePreparer();
+    final streamer = _FakeStreamer();
     final source = HongguoVideoFeedSource(
       apiFactory: () async => api,
-      preparer: preparer,
+      streamer: streamer,
       supported: true,
     );
 
@@ -125,25 +127,43 @@ void main() {
       'avc1',
     );
     await source.close();
-    expect(preparer.disposed, isTrue);
+    expect(streamer.disposed, isTrue);
   });
 }
 
-class _FakePreparer implements RemoteVideoPreparer {
+class _FakeStream implements RemoteVideoStream {
+  @override
+  RemoteVideoFormat get format => RemoteVideoFormat.progressive;
+
+  @override
+  Uri get uri => Uri.parse('http://127.0.0.1:8080/v/token/video.mp4');
+
+  bool closed = false;
+
+  @override
+  Future<void> prefetch(Duration duration, {CancelToken? cancel}) async {}
+
+  @override
+  void updatePlaybackState(Duration position, {required bool playing}) {}
+
+  @override
+  Future<void> close() async {
+    closed = true;
+  }
+}
+
+class _FakeStreamer implements RemoteVideoStreamer {
   RemoteVideoRequest? request;
   bool disposed = false;
+  final _FakeStream stream = _FakeStream();
 
   @override
   bool get supported => true;
 
   @override
-  Future<PreparedRemoteVideo> prepare(RemoteVideoRequest request) async {
+  Future<RemoteVideoStream> open(RemoteVideoRequest request) async {
     this.request = request;
-    request.onProgress?.call(1);
-    return const PreparedRemoteVideo(
-      path: '/tmp/hongguo-clear.mp4',
-      sizeBytes: 1234,
-    );
+    return stream;
   }
 
   @override

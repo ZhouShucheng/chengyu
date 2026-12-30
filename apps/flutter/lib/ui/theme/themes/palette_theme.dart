@@ -345,6 +345,7 @@ class ThemePalette {
         'playerForeground',
         'playerMuted',
         'playerTrack',
+        'playerBuffered',
         'playerPlayed',
         'playerThumb',
         'playerSeekRange',
@@ -1014,6 +1015,8 @@ ThemeTokens buildTokens(
           palette.extraColors['playerForeground'] ?? const Color(0xFFFFFFFF),
       muted: palette.extraColors['playerMuted'] ?? const Color(0xFFC8C8D8),
       track: palette.extraColors['playerTrack'] ?? const Color(0x66FFFFFF),
+      buffered:
+          palette.extraColors['playerBuffered'] ?? const Color(0xB3FFFFFF),
       played: palette.extraColors['playerPlayed'] ?? const Color(0xFFFFFFFF),
       thumb: palette.extraColors['playerThumb'] ?? const Color(0xFFFFFFFF),
       hudBackground:

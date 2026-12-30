@@ -232,3 +232,22 @@ seek，缺少点击跳转与长按预览。
 - **扩展会话与搜索**：`VideoFeedItem` / `VideoSeries` / `VideoCollectionEntry` 支持无本地 `DownloadLocation` 的在线剧、`episodes` 首次播放回填以及多清晰度 `VideoFeedSession.setQuality` 切档重解并保留位置；`VideoFeedPlayer` 空队列 / 加载 / 错误态保留顶栏与重试，搜索页支持切换本地与红果短剧并分页加载。
 
 **后果**：Android 用户切到「红果短剧」即可刷剧、搜索与切换清晰度；代价是 arm64 APK 增加约 3.1 MB，首播需等待整集下载与解密完成（长片等待更久），且非官方协议存在随上游改版而需升级 `openhongguo` 的维护成本。
+
+> 注：其中「本机缓存解密重封装」与 `MediaMerger.decryptCenc` 已被 ADR-0150 取代；`openhongguo` 接入、Android 平台边界与来源能力继续沿用。
+
+---
+
+## ADR-0150 在线分集改本机回环渐进解密，视频进度条显示已缓冲段并预取下一集
+
+**背景**：ADR-0149 的整集下载 + `ffmpeg` 重封装需要等整集下载解密完才起播，长片等待更久，并在应用私有目录保留明文缓存；用户要求分集真正边播边解密、切走立即停止并清理，同时视频进度条能看清已缓冲区间并预取同一部剧下一集。实测 `video_player` / ExoPlayer 能通过本机 HTTP 流播放，且现有 `MediaPlaybackController` 可透出原生 `buffered` 区间。
+
+**决定**：
+
+- **本机回环渐进流**：用 `capabilities/video_remote/` 的 `IoRemoteVideoStreamer` / `RemoteVideoStream` 取代 `IoRemoteVideoPreparer`；纯 Dart AES-128-CTR 与 MP4 CENC 解析（单文件 `moov` / 样本表 / `senc`，长片 `sidx` / `moof` / `senc`）按 `Range` 拉取并在内存逐样本解密，经仅监听 `127.0.0.1` 的随机端口一次性令牌路径交给 `video_player`；单文件返回明文 MP4 字节流，长片视频与独立 `audio_url` 生成本机临时 DASH 清单。
+- **缓冲与生命周期**：约 2 秒样本批次；前方目标 20 秒、剩余 ≤5 秒续拉；暂停 / 后台 / 切页停止请求，离开 / 切集 / 切清晰度关闭流并清空缓冲；切后台暂停；跳转位置使旧长连接停止并从目标关键帧重拉；单集内存临时缓冲上限 24 MB（样本 LRU），不落盘整集明文、不做离线缓存；内容密钥仅当前流内存，关闭时清零，不经过 ffmpeg / 原生通道，不打日志。
+- **移除旧解密链路**：删除 `MediaMerger.decryptCenc` 与旧 `hongguo-cache` 写入；`ffmpeg` 继续只负责下载成品合流 / 抽轨 / 裁剪。
+- **下一集预取**：`VideoFeedSession` 仅在当前剧有下一集、当前集剩余 ≤15 秒且正在播放时预取下一集开头 4 秒（解析 + 解密）；移动网络与 Wi-Fi 都启用；暂停 / 后台 / 离开 / 切清晰度 / seek 取消并释放；预取完成切集复用不重复解析；预取失败不重复重试；不预取队列下一部剧。
+- **进度条与缓冲体验**：`MediaPlaybackController` 新增 `bufferedRanges`（本地来自原生 `buffered`，在线来自实际缓存区间）；视频进度条三段式绘制（浅弱轨道 → `AppPlayerTokens.buffered` 已缓冲段 → 主题强调色已播放段），长按预览保留已缓冲段；新增可被主题包覆盖的 `playerBuffered`（缺省 `#B3FFFFFF`）；移除「正在准备播放 xx%」，改为缓冲指示；本期不改音乐进度条。
+- **平台边界**：Android 开放红果；iOS / Web 暂不开放，不引入 WebView / 本地 JS 引擎。
+
+**后果**：首播与切集更快、切走无残留文件，进度条反馈真实缓冲区间；代价是解密在 Dart 侧执行有 CPU 开销，长片分片格式依赖 `sidx` / `senc` 约定，且离线缓存能力不再提供（需要完整保存仍走解析 / 下载任务）。

@@ -64,7 +64,14 @@
 
 ## 视频播放器与本地视频库
 
-公共视频播放器的平台状态：Android 已实现（推荐流竖滑播放器 + 默认竖屏整剧 `VideoSeriesPlayer` + 红果短剧在线来源与本机加密分集缓存准备 `video_remote`），iOS 计划复用本地回放并待评估在线视频解密链路，Web 不启用本地与在线视频回放。行为与布局见 [`../video.md`](../video.md) 与 [`../video-online.md`](../video-online.md)。
+公共视频播放器的平台状态：Android 已实现（推荐流竖滑播放器 + 默认竖屏整剧 `VideoSeriesPlayer` + 红果短剧在线来源与渐进流式播放 `video_remote`），iOS 计划复用本地回放并待评估在线视频解密 / 流式链路，Web 不启用本地与在线视频回放。行为与布局见 [`../video.md`](../video.md) 与 [`../video-online.md`](../video-online.md)。
+
+### 在线视频渐进流
+
+- **Android**：已实现：`video_remote` 纯 Dart AES-128-CTR + MP4 CENC（单文件 / fMP4 `sidx`）解析，本机回环 HTTP Range 代理按需解密；2 秒样本批次、前方 20 秒 / 剩余 ≤ 5 秒续拉、暂停停止、24 MB 内存 LRU、跳转丢弃旧长连接、下一集 4 秒预取与取消；长片独立音轨生成临时 DASH 清单
+- **iOS**：暂不开放（数据插件与 AVFoundation 解密链路待评估）
+- **Web**：不启用
+- **降级 / 备注**：仅 Android 开放红果短剧；不落盘整集明文、不经过 ffmpeg、密钥仅内存并在关闭流时清零；`playerBuffered` 控制视频进度条已缓冲段
 
 ### 本地视频库
 

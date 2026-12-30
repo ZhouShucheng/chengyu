@@ -298,6 +298,7 @@ class AppPlayerTokens {
     required this.track,
     required this.played,
     required this.thumb,
+    this.buffered = const Color(0xB3FFFFFF),
     required this.hudBackground,
     required this.hudForeground,
     required this.error,
@@ -348,8 +349,9 @@ class AppPlayerTokens {
   final Color foreground;
   final Color muted;
 
-  /// 进度条轨道 / 已播放段 / 滑块。
+  /// 进度条轨道 / 已缓冲段 / 已播放段 / 滑块。
   final Color track;
+  final Color buffered;
   final Color played;
   final Color thumb;
 

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../capabilities/playback/playback.dart';
 import '../../../capabilities/video_feed/video_feed.dart';
+import '../../../capabilities/video_remote/video_remote_types.dart';
 import '../../../core/media/cancel.dart';
 import 'video_models.dart';
 import 'video_prefs_controller.dart';
@@ -58,9 +59,12 @@ class VideoFeedSession extends ChangeNotifier {
   int _token = 0;
   DateTime? _lastSaveAt;
   String? _qualityId;
-  double? _preparationProgress;
-  DateTime? _lastPreparationNotify;
   CancelToken? _resolveCancel;
+  RemoteVideoStream? _stream;
+  _PrefetchedPlayback? _prefetched;
+  CancelToken? _prefetchCancel;
+  String? _prefetchKey;
+  int _prefetchGeneration = 0;
 
   List<VideoSeries> get queue => _queue;
   int get index => _index;
@@ -68,15 +72,15 @@ class VideoFeedSession extends ChangeNotifier {
   VideoFeedStatus get status => _status;
   String? get error => _error;
 
-  /// 在线视频下载 / 解密进度；null 表示不适用或已就绪。
-  double? get preparationProgress => _preparationProgress;
-
   bool get hasQueue => _queue.isNotEmpty;
 
   VideoSeries? get currentSeries =>
       _index >= 0 && _index < _queue.length ? _queue[_index] : null;
 
   MediaPlaybackController? get controller => _controller;
+
+  List<PlaybackBufferedRange> get bufferedRanges =>
+      _controller?.bufferedRanges ?? const <PlaybackBufferedRange>[];
 
   bool get playing => _controller?.playing ?? false;
   bool get buffering => _controller?.buffering ?? false;
@@ -111,6 +115,7 @@ class VideoFeedSession extends ChangeNotifier {
       return;
     }
     await _persistProgress();
+    _cancelPrefetch();
     await _disposeController();
     _lastSaveAt = null;
     _qualityId = null;
@@ -190,6 +195,8 @@ class VideoFeedSession extends ChangeNotifier {
     }
     if (controller.playing) {
       await controller.pause();
+      _cancelPrefetch();
+      _syncStreamState();
       await _persistProgress();
     } else {
       final wasCompleted = completed;
@@ -199,6 +206,7 @@ class VideoFeedSession extends ChangeNotifier {
       }
       onPlaybackStarted?.call();
       await controller.play();
+      _syncStreamState();
     }
     notifyListeners();
   }
@@ -211,7 +219,10 @@ class VideoFeedSession extends ChangeNotifier {
         ? Duration.zero
         : (max > Duration.zero && position > max ? max : position);
     _completed = false;
+    _cancelPrefetch();
+    _stream?.updatePlaybackState(clamped, playing: controller.playing);
     await controller.seek(clamped);
+    _syncStreamState();
     notifyListeners();
   }
 
@@ -266,7 +277,9 @@ class VideoFeedSession extends ChangeNotifier {
 
   Future<void> pause() async {
     if (_disposed) return;
+    _cancelPrefetch();
     await _controller?.pause();
+    _syncStreamState();
     await _persistProgress();
     notifyListeners();
   }
@@ -276,6 +289,7 @@ class VideoFeedSession extends ChangeNotifier {
     _token++;
     _resolveCancel?.cancel();
     _resolveCancel = null;
+    _cancelPrefetch();
     await _persistProgress();
     await _disposeController();
     _queue = const [];
@@ -315,6 +329,20 @@ class VideoFeedSession extends ChangeNotifier {
       _episodeIndex = 0;
     }
     final currentEpisode = _episodeIndex;
+    final effectiveQuality = qualityId ?? _qualityId;
+    final ready = _prefetched;
+    final matchingPrefetch =
+        ready != null &&
+        ready.seriesId == series.id &&
+        ready.episode == currentEpisode &&
+        ready.qualityId == effectiveQuality;
+    if (matchingPrefetch) {
+      _prefetched = null;
+      _cancelPrefetchTaskOnly();
+    } else {
+      _cancelPrefetch();
+    }
+
     final token = ++_token;
     _resolveCancel?.cancel();
     final resolveCancel = CancelToken();
@@ -323,8 +351,6 @@ class VideoFeedSession extends ChangeNotifier {
     _status = VideoFeedStatus.loading;
     _error = null;
     _completed = false;
-    _preparationProgress = series.isRemote ? 0 : null;
-    _lastPreparationNotify = null;
     notifyListeners();
     onPlaybackStarted?.call();
 
@@ -332,26 +358,21 @@ class VideoFeedSession extends ChangeNotifier {
     _lastSaveAt = null;
 
     try {
-      final playback = await resolvePlayback(
-        series.id,
-        currentEpisode,
-        qualityId: qualityId ?? _qualityId,
-        cancel: resolveCancel,
-        onProgress: (progress) {
-          if (_disposed || token != _token) return;
-          final now = DateTime.now();
-          final last = _lastPreparationNotify;
-          if (last != null &&
-              now.difference(last) < const Duration(milliseconds: 200) &&
-              progress < 1) {
-            return;
-          }
-          _lastPreparationNotify = now;
-          _preparationProgress = progress.clamp(0, 1).toDouble();
-          notifyListeners();
-        },
-      );
-      if (_disposed || token != _token) return;
+      final playback = matchingPrefetch
+          ? ready.playback
+          : await resolvePlayback(
+              series.id,
+              currentEpisode,
+              qualityId: effectiveQuality,
+              cancel: resolveCancel,
+              onProgress: (_) {},
+            );
+      if (_disposed || token != _token) {
+        if (!matchingPrefetch) {
+          await playback.remoteStream?.close();
+        }
+        return;
+      }
 
       if (playback.episodes != null ||
           playback.qualities.isNotEmpty ||
@@ -391,17 +412,56 @@ class VideoFeedSession extends ChangeNotifier {
       }
 
       final current = _queue[safeIndex];
+      final stream = playback.remoteStream;
       final location = playback.location;
-      if (location == null) {
+      if (location == null && stream == null) {
         throw const VideoFeedException('REMOTE_UNSUPPORTED', '这一集暂时没有可播放的地址。');
       }
-      final controller = await engine.openVideo(location);
+      MediaPlaybackController controller;
+      if (stream != null) {
+        final playbackEngine = engine;
+        if (playbackEngine is! RemoteVideoPlaybackEngine) {
+          await stream.close();
+          throw const VideoFeedException(
+            'REMOTE_UNSUPPORTED',
+            '当前播放器暂不支持在线视频流。',
+          );
+        }
+        try {
+          stream.updatePlaybackState(resumeAt ?? Duration.zero, playing: play);
+          controller = await (playbackEngine as RemoteVideoPlaybackEngine)
+              .openRemoteVideo(
+                RemoteVideoPlaybackSource(
+                  url: stream.uri.toString(),
+                  format: stream.format == RemoteVideoFormat.dash
+                      ? RemoteVideoPlaybackFormat.dash
+                      : RemoteVideoPlaybackFormat.progressive,
+                ),
+              );
+        } catch (_) {
+          await stream.close();
+          rethrow;
+        }
+        if (_disposed || token != _token) {
+          unawaited(controller.close());
+          await stream.close();
+          return;
+        }
+        _stream = stream;
+      } else {
+        controller = await engine.openVideo(location!);
+      }
       if (_disposed || token != _token) {
         unawaited(controller.close());
+        if (stream != null && _stream == stream) {
+          _stream = null;
+          await stream.close();
+        }
         return;
       }
       _controller = controller;
       controller.addListener(_onControllerChanged);
+      _syncStreamState();
 
       final saved =
           resumeAt ??
@@ -410,14 +470,15 @@ class VideoFeedSession extends ChangeNotifier {
       if (saved != null && saved > Duration.zero) {
         final total = controller.duration;
         if (total <= Duration.zero || saved < total - _finishedWindow) {
+          _stream?.updatePlaybackState(saved, playing: controller.playing);
           await controller.seek(saved);
+          _syncStreamState();
         }
       }
       if (prefs.speed != 1) await controller.setSpeed(prefs.speed);
       if (_disposed || token != _token) return;
 
       _status = VideoFeedStatus.ready;
-      _preparationProgress = null;
       unawaited(
         collection.markPlayed(
           current,
@@ -426,14 +487,114 @@ class VideoFeedSession extends ChangeNotifier {
         ),
       );
       if (play) await controller.play();
+      _syncStreamState();
       notifyListeners();
     } catch (error) {
       if (_disposed || token != _token) return;
       _status = VideoFeedStatus.error;
-      _preparationProgress = null;
       _error = _readable(error);
       notifyListeners();
     }
+  }
+
+  void _syncStreamState() {
+    final stream = _stream;
+    if (stream == null) return;
+    final controller = _controller;
+    stream.updatePlaybackState(
+      controller?.position ?? Duration.zero,
+      playing: controller?.playing ?? true,
+    );
+  }
+
+  void _cancelPrefetchTaskOnly() {
+    _prefetchCancel?.cancel();
+    _prefetchCancel = null;
+    _prefetchGeneration++;
+    _prefetchKey = null;
+  }
+
+  void _cancelPrefetch() {
+    _cancelPrefetchTaskOnly();
+    final ready = _prefetched;
+    _prefetched = null;
+    if (ready != null) {
+      unawaited(ready.playback.remoteStream?.close() ?? Future.value());
+    }
+  }
+
+  void _maybePrefetchNext() {
+    if (_disposed || _status != VideoFeedStatus.ready) return;
+    final controller = _controller;
+    final series = currentSeries;
+    if (controller == null || series == null || !series.isRemote) return;
+    if (!controller.playing) return;
+    final nextEpisode = _episodeIndex + 1;
+    if (nextEpisode >= series.episodeCount) return;
+    final total = controller.duration;
+    if (total <= Duration.zero) return;
+    final remaining = total - controller.position;
+    // 剩余 ≤ 15 秒且正在播放时预取下一集开头 4 秒；只预取同一部剧的下一集。
+    if (remaining <= Duration.zero || remaining > const Duration(seconds: 15)) {
+      return;
+    }
+    final quality = _qualityId;
+    final key = '${series.id}#$nextEpisode#$quality';
+    if (_prefetchKey == key) return;
+    if (_prefetched != null) return;
+    _cancelPrefetch();
+    final generation = ++_prefetchGeneration;
+    final cancel = CancelToken();
+    _prefetchCancel = cancel;
+    _prefetchKey = key;
+    final targetSeries = series.id;
+    final task = () async {
+      VideoFeedPlayback? playback;
+      try {
+        playback = await resolvePlayback(
+          targetSeries,
+          nextEpisode,
+          qualityId: quality,
+          cancel: cancel,
+          onProgress: (_) {},
+        );
+        if (_disposed ||
+            generation != _prefetchGeneration ||
+            cancel.isCanceled) {
+          await playback.remoteStream?.close();
+          return;
+        }
+        final stream = playback.remoteStream;
+        if (stream == null) return;
+        try {
+          await stream.prefetch(const Duration(seconds: 4), cancel: cancel);
+        } catch (_) {
+          await stream.close();
+          return;
+        }
+        if (_disposed ||
+            generation != _prefetchGeneration ||
+            cancel.isCanceled) {
+          await stream.close();
+          return;
+        }
+        _prefetched = _PrefetchedPlayback(
+          seriesId: targetSeries,
+          episode: nextEpisode,
+          qualityId: quality,
+          playback: playback,
+        );
+      } catch (_) {
+        await playback?.remoteStream?.close();
+      } finally {
+        // 失败也保留本次预取键，避免播放尾部每 100ms 重复请求失败。
+        if (generation == _prefetchGeneration) {
+          _prefetchCancel = null;
+        }
+      }
+    }();
+    // 让测试与调度有机会观察异步预取；任务内部吞掉失败并释放资源。
+    unawaited(task);
   }
 
   void _onControllerChanged() {
@@ -451,6 +612,8 @@ class VideoFeedSession extends ChangeNotifier {
       unawaited(_advanceEpisodeIfNeeded());
     }
     _maybePersistTick();
+    _syncStreamState();
+    _maybePrefetchNext();
     notifyListeners();
   }
 
@@ -500,12 +663,20 @@ class VideoFeedSession extends ChangeNotifier {
   Future<void> _disposeController() async {
     final controller = _controller;
     _controller = null;
-    if (controller == null) return;
-    controller.removeListener(_onControllerChanged);
-    try {
-      await controller.close();
-    } catch (_) {
-      // 释放失败不影响切页
+    if (controller != null) {
+      controller.removeListener(_onControllerChanged);
+      try {
+        await controller.close();
+      } catch (_) {
+        // 释放失败不影响切页
+      }
+    }
+    final stream = _stream;
+    _stream = null;
+    if (stream != null) {
+      try {
+        await stream.close();
+      } catch (_) {}
     }
   }
 
@@ -531,13 +702,33 @@ class VideoFeedSession extends ChangeNotifier {
     _token++;
     _resolveCancel?.cancel();
     _resolveCancel = null;
+    _cancelPrefetch();
     final controller = _controller;
     _controller = null;
     if (controller != null) {
       controller.removeListener(_onControllerChanged);
       unawaited(controller.close());
     }
+    final stream = _stream;
+    _stream = null;
+    if (stream != null) {
+      unawaited(stream.close());
+    }
     unawaited(collection.flush());
     super.dispose();
   }
+}
+
+class _PrefetchedPlayback {
+  const _PrefetchedPlayback({
+    required this.seriesId,
+    required this.episode,
+    required this.qualityId,
+    required this.playback,
+  });
+
+  final String seriesId;
+  final int episode;
+  final String? qualityId;
+  final VideoFeedPlayback playback;
 }

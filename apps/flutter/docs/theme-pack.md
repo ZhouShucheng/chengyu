@@ -110,8 +110,8 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - **强调**：`accent` / `accentDark` / `success` / `danger`
 - **文本**：`text` / `muted` / `label` / `icon`（`icon` 可选，缺失时由 `label` 派生）
 - **额外颜色**：`disabled` / `overlay` / `selection` / `scrollbar` / `divider`（可选，缺失时推导）；视频播放器可用 `playerBackground` / `playerTopScrim` / `playerBottomScrim` / `playerSurface` /
-  `playerSurfaceAlt` / `playerSheet` / `playerForeground` / `playerMuted` / `playerTrack` / `playerPlayed` / `playerThumb` / `playerSeekRange` / `playerHud` / `playerHudForeground`
-  / `playerError` 覆盖默认深色浮层，缺省回退内置深色值，`playerPlayed` / `playerThumb` / `playerForeground` 缺省纯白、`playerTrack` 缺省半透明白、`playerSeekRange` 缺省中灰；播放器浮层的系统无衬线字体、字号、阴影、进度条 / 预览尺寸与按钮 /
+  `playerSurfaceAlt` / `playerSheet` / `playerForeground` / `playerMuted` / `playerTrack` / `playerBuffered` / `playerPlayed` / `playerThumb` / `playerSeekRange` / `playerHud` / `playerHudForeground`
+  / `playerError` 覆盖默认深色浮层，缺省回退内置深色值，`playerPlayed` / `playerThumb` / `playerForeground` 缺省纯白、`playerTrack` 缺省半透明白、`playerBuffered` 缺省更明显的半透明白、`playerSeekRange` 缺省中灰；播放器浮层的系统无衬线字体、字号、阴影、进度条 / 预览尺寸与按钮 /
   紧凑底栏尺寸固定在 `AppPlayerTokens.type` 等内置令牌（不随主题包覆盖）；音乐播放器可用 `musicBackground` / `musicBackgroundTop` / `musicBackgroundMiddle` / `musicBackgroundBottom` / `musicGlow` / `musicCard` /
   `musicSurface` / `musicSurfaceAlt` / `musicSheet` / `musicOutline` / `musicForeground` / `musicMuted` / `musicTrack` / `musicPlayed` / `musicAccentSoft` / `musicThumb` /
   `musicPlayForeground` / `musicPlayGlow` / `musicDisc` / `musicDiscGroove` / `musicDiscRim` / `musicArm` / `musicArmWeight` / `musicNoticeBackground` / `musicNoticeForeground` /

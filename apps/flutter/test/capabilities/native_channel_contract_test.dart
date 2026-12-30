@@ -340,15 +340,9 @@ void main() {
       output: '/tmp/out.mp4',
     );
     await merger.extractAudio(video: '/tmp/out.mp4', output: '/tmp/out.m4a');
-    await merger.decryptCenc(
-      video: '/tmp/enc.mp4',
-      audio: '/tmp/audio.m4s',
-      keyHex: '00112233445566778899AABBCCDDEEFF',
-      output: '/tmp/clear.mp4',
-    );
     expect(await merger.version(), 'ffmpeg version test');
 
-    expect(calls.map((call) => call.method), ['run', 'run', 'run', 'run']);
+    expect(calls.map((call) => call.method), ['run', 'run', 'run']);
     expect((calls[0].arguments as Map)['args'], [
       '-y',
       '-i',
@@ -372,29 +366,7 @@ void main() {
       '+faststart',
       '/tmp/out.m4a',
     ]);
-    expect((calls[2].arguments as Map)['args'], [
-      '-y',
-      '-decryption_key',
-      '00112233445566778899aabbccddeeff',
-      '-i',
-      '/tmp/enc.mp4',
-      '-decryption_key',
-      '00112233445566778899aabbccddeeff',
-      '-i',
-      '/tmp/audio.m4s',
-      '-map',
-      '0:v:0?',
-      '-map',
-      '1:a:0?',
-      '-sn',
-      '-dn',
-      '-c',
-      'copy',
-      '-movflags',
-      '+faststart',
-      '/tmp/clear.mp4',
-    ]);
-    expect((calls[3].arguments as Map)['args'], ['-version']);
+    expect((calls[2].arguments as Map)['args'], ['-version']);
   });
 
   test('chengyu/player_system 亮度与音量契约', () async {

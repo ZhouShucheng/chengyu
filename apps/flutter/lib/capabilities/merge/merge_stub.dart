@@ -28,14 +28,6 @@ class UnsupportedMediaMerger implements MediaMerger {
   }) async => throw const MergeFailure('FFMPEG_FAILED', '当前平台不支持音视频处理');
 
   @override
-  Future<void> decryptCenc({
-    required String video,
-    required String output,
-    required String keyHex,
-    String? audio,
-  }) async => throw const MergeFailure('FFMPEG_FAILED', '当前平台不支持音视频处理');
-
-  @override
   Future<String> version() async => 'unavailable';
 }
 

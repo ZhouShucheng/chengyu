@@ -37,7 +37,11 @@ Future<Uint8List?> _loadVideoFrame(
 
 /// 原生平台播放实现：视频走 video_player（Android Media3 / iOS AVPlayer），
 /// 音频走 just_audio（Android Media3 / iOS AVPlayer）。
-class IoPlaybackEngine implements PlaybackEngine, RemoteAudioPlaybackEngine {
+class IoPlaybackEngine
+    implements
+        PlaybackEngine,
+        RemoteAudioPlaybackEngine,
+        RemoteVideoPlaybackEngine {
   const IoPlaybackEngine({this.proxyResolver});
 
   final SystemProxyResolver? proxyResolver;
@@ -69,6 +73,34 @@ class IoPlaybackEngine implements PlaybackEngine, RemoteAudioPlaybackEngine {
       rethrow;
     }
     return _VideoPlaybackController(inner, location);
+  }
+
+  @override
+  Future<MediaPlaybackController> openRemoteVideo(
+    RemoteVideoPlaybackSource source,
+  ) async {
+    final uri = Uri.tryParse(source.url);
+    if (uri == null || uri.host != '127.0.0.1' && uri.host != 'localhost') {
+      throw const MediaPlaybackFailure(
+        code: 'STREAM_URL',
+        message: '在线视频流地址无效。',
+      );
+    }
+    final inner = VideoPlayerController.networkUrl(
+      uri,
+      formatHint: source.format == RemoteVideoPlaybackFormat.dash
+          ? VideoFormat.dash
+          : VideoFormat.other,
+    );
+    try {
+      await inner.initialize();
+    } catch (_) {
+      try {
+        await inner.dispose();
+      } catch (_) {}
+      rethrow;
+    }
+    return _VideoPlaybackController(inner, null);
   }
 
   @override
@@ -149,7 +181,7 @@ class _VideoPlaybackController extends MediaPlaybackController {
   }
 
   final VideoPlayerController _inner;
-  final DownloadLocation _location;
+  final DownloadLocation? _location;
 
   void _onChanged() => notifyListeners();
 
@@ -172,6 +204,12 @@ class _VideoPlaybackController extends MediaPlaybackController {
   bool get buffering => _inner.value.isBuffering;
 
   @override
+  List<PlaybackBufferedRange> get bufferedRanges => [
+    for (final range in _inner.value.buffered)
+      PlaybackBufferedRange(start: range.start, end: range.end),
+  ];
+
+  @override
   bool get completed => _inner.value.isCompleted;
 
   @override
@@ -182,7 +220,11 @@ class _VideoPlaybackController extends MediaPlaybackController {
     Duration position, {
     int width = 320,
     int height = 180,
-  }) => _loadVideoFrame(_location, position, width, height);
+  }) {
+    final location = _location;
+    if (location == null) return Future.value(null);
+    return _loadVideoFrame(location, position, width, height);
+  }
 
   @override
   Future<void> play() async {

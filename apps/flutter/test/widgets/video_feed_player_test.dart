@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
 import 'package:chengyu_app/features/video/player/video_feed_player.dart';
 import 'package:chengyu_app/features/video/player/video_player_widgets.dart';
@@ -165,6 +166,38 @@ void main() {
     expect(seek.played, tokens.colors.accent);
     expect(seek.range, tokens.colors.accent);
     expect(seek.thumb, tokens.player.thumb);
+    expect(seek.buffered, tokens.player.buffered);
+  });
+
+  testWidgets('进度条显示已缓冲区段，缓冲时显示缓冲指示而非整集百分比', (tester) async {
+    final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+    final controller = harness.session.controller! as FakeVideoController;
+    controller.setBufferedRanges(const [
+      PlaybackBufferedRange(start: Duration.zero, end: Duration(seconds: 30)),
+    ]);
+    await tester.pump();
+    final dynamic painter = tester
+        .widget<CustomPaint>(find.byKey(const ValueKey('video-seek-track')))
+        .painter;
+    final ranges = painter.bufferedRanges as List<dynamic>;
+    expect(ranges, hasLength(1));
+    expect(ranges.single.start, 0.0);
+    expect(ranges.single.end, 0.25);
+
+    controller.setBuffering(true);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('video-buffering-indicator')),
+      findsOneWidget,
+    );
+    expect(find.text('缓冲中…'), findsOneWidget);
+    expect(find.textContaining('正在准备播放'), findsNothing);
+    controller.setBuffering(false);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('video-buffering-indicator')),
+      findsNothing,
+    );
   });
 
   testWidgets('推荐流长剧名单行省略且不遮挡右侧操作栏，横屏不显示倍速按钮', (tester) async {

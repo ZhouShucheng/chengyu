@@ -1,4 +1,5 @@
 import '../files/app_files.dart';
+import '../video_remote/video_remote_types.dart';
 
 /// 视频推荐源的数据契约。
 ///
@@ -149,6 +150,7 @@ class VideoFeedPage {
 class VideoFeedPlayback {
   const VideoFeedPlayback({
     this.location,
+    this.remoteStream,
     this.url = '',
     this.headers = const <String, String>{},
     this.expiresAt,
@@ -158,6 +160,9 @@ class VideoFeedPlayback {
   });
 
   final DownloadLocation? location;
+
+  /// 在线来源已打开的本机渐进流；由播放会话负责关闭。
+  final RemoteVideoStream? remoteStream;
   final String url;
   final Map<String, String> headers;
   final DateTime? expiresAt;

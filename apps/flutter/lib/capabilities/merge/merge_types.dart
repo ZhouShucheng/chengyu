@@ -19,17 +19,6 @@ abstract interface class MediaMerger {
     required int endMs,
   });
 
-  /// 解密 CENC（cenc-aes-ctr）分集并重封装成明文 MP4。
-  ///
-  /// [audio] 只在长片使用独立音轨时提供；[keyHex] 是 16 字节 AES 密钥的
-  /// 32 位十六进制字符串。输入和输出都必须是应用缓存目录内的本地文件。
-  Future<void> decryptCenc({
-    required String video,
-    required String output,
-    required String keyHex,
-    String? audio,
-  });
-
   /// 返回 `ffmpeg version …` 一行，用于设备自检。
   Future<String> version();
 }

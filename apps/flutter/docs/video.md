@@ -7,7 +7,7 @@
 
 ```text
 capabilities/video_feed/     来源契约 + 注册表（sources/local/ 本地，sources/hongguo/ Android 可用）
-capabilities/video_remote/   在线加密分集的本机缓存下载与 ffmpeg 解密重封装（Android）
+capabilities/video_remote/   在线加密分集本机回环渐进流：HTTP Range + 内存 CENC 解密 + 长片 DASH（Android）
 features/video/session/      VideoCatalog（媒体库 + 下载成品 → 剧） / VideoFeedSession（队列 + 单控制器） /
                              VideoFeedController（首批 9、剩 3 补 6、去重） / VideoPrefsController / 收藏最近存储
 features/video/player/       video_feed_player（推荐流竖滑） / video_series_player（竖屏整剧 + 三级清屏） /
@@ -20,7 +20,8 @@ features/video_library/      本地视频库页面
 ## 剧集与播放会话
 
 - 本地视频没有剧集概念，每个文件就是一部「单集剧」；`VideoSeries` 带 `episodes` 与可选 `qualities`，多集来源接入后同一套整剧播放器直接支持选集与上下滑切集。
-- 会话同时只保留当前一项的 `MediaPlaybackController`；切页 / 切集先按旧位置落盘再 `close()` 旧的。进度按时间节流落盘，不用周期定时器。
+- 会话同时只保留当前一项的 `MediaPlaybackController` 与一条在线流；切页 / 切集先按旧位置落盘再 `close()` 旧的。进度按时间节流落盘，不用周期定时器。
+- 在线播放用本机回环流，透出播放器 `bufferedRanges` 供进度条绘制；当前集剩余 ≤ 15 秒且正在播放时预取同一部剧下一集开头 4 秒，暂停 / 后台 / 离开 / 切剧 / 切清晰度 / seek 时取消并释放，预取完成后切集复用不重复解析；不预取队列下一部剧。
 - 同一部剧内多集播完自动下一集并保持播放；单集 / 末集只给重播或返回。
 - 推荐流与整剧共用 `VideoFeedSession` 与播放舞台，从推荐流进入整剧不换控制器、不重载。
 - 播放位置写 `video-progress.json`（按 `<剧 id>#<集下标>` 记 `positionMs` / `durationMs`）；收藏与最近播放按「剧」记一条写 `video-collection.json`（上限 200）；界面偏好写 `video-feed.json`（来源 / 倍速 / 画幅 / 定时关闭，不存表面与清屏等级，
@@ -38,6 +39,8 @@ features/video_library/      本地视频库页面
 - 单击暂停 / 继续，双击左右 ±10 秒、水平拖进度、长按临时 2x；竖屏控件常驻。底部常驻进度条，视频 tab 中心为播放暂停键。
 - 横屏片进入横屏后只播当前一部，上下滑不切剧，控件显示时顶栏与底栏拦截视频手势。
 - 浮层统一用 `AppPlayerTokens.type` 的系统无衬线纯白字（带阴影）与纯白实心图标，不跟随主题点阵字体与强调色；进度条已播放段与长按目标区间使用主题强调色，轨道与滑块保持纯白 / 半透明白。
+- 进度条三段式：全长未缓冲轨道（浅弱）→ 已缓冲段（`player.buffered`，默认半透明白、可被主题包 `playerBuffered` 覆盖）→ 已播放段（主题强调色）；长按预览时保留已缓冲段显示。本地视频透出原生 `buffered` 区间，在线流透出回环流实际缓存的区间。
+- 首播 / 缓冲时中央显示缓冲指示（`缓冲中…`），不使用整集准备百分比；控件隐藏时缓冲指示仍可见。
 
 ## 视频首页与入口
 
@@ -75,7 +78,7 @@ features/video_library/      本地视频库页面
 
 - 点击跳到对应时间并开始播放。
 - 未长按直接横向拖动按手指落点实时跟手，松手才提交 seek；长按约 300ms 只进入当前播放位置预览并暂停，不把目标跳到手指落点；之后左右滑动的相对位移按整条进度条宽度折算时长（左退右进，3dp 抖动死区，首尾夹取），松手才提交一次；完全没滑动或滑回当前进度不 seek，只退出预览并恢复原播放态。
-- 长按放大后显示预览小图与「目标时间 / 总时长」；当前播放位置用竖向细标记，目标位置用白色胶囊滑块，两者之间以主题强调色高亮；已播放段同样用主题强调色，轨道与滑块保持纯白 / 半透明白。
+- 长按放大后显示预览小图与「目标时间 / 总时长」；当前播放位置用竖向细标记，目标位置用白色胶囊滑块，两者之间以主题强调色高亮；已播放段同样用主题强调色，轨道与滑块保持纯白 / 半透明白。已缓冲段在轨道之上、已播放段之下单独绘制，长按预览不隐藏；本期只改视频进度条，不改音乐进度条。
 - 长按 / 拖动期间暂停并临时隐藏其它浮层，松手 seek 后恢复拖动前播放态（原本暂停则停在目标帧）。
 - 预览帧经 `MediaPlaybackController.loadVideoFrame` 按 500ms 分桶缓存、串行节流抽帧；失败 / 非 Android / 远程源回退带电影图标的占位卡片；进度条自己消费手势，避免触发画面长按 2x、双击 ±10 秒或整页上下滑。
 - 暂停显示纯白播放三角，播完显示环形重播；重播或跳转后清除完成态。
@@ -96,5 +99,5 @@ features/video_library/      本地视频库页面
 
 ## 在线视频边界
 
-- Android 已通过 `openhongguo` + `video_remote/` 接入红果短剧推荐、搜索、分集与多清晰度缓存解密播放；iOS 与 Web 暂不开放，详见 [`video-online.md`](video-online.md)。
-- 在线来源只在第一次播放时补齐分集与可用清晰度，不伪造多档；长片（独立音轨）当前同样整集准备后播放，流式解密留待后续。
+- Android 已通过 `openhongguo` + `video_remote/` 接入红果短剧推荐、搜索、分集、多清晰度切档与渐进流式播放；iOS 与 Web 暂不开放，详见 [`video-online.md`](video-online.md)。
+- 在线来源只在第一次播放时补齐分集与可用清晰度，不伪造多档；普通分集走本机回环明文 MP4 Range 流，长片（独立音轨）走本机临时 DASH 清单，不整集下载、不保留离线缓存。
