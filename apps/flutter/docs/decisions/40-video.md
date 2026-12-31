@@ -306,3 +306,21 @@ seek，缺少点击跳转与长按预览。
 **决定**：本轮不引入 native libass，不改变 `pubspec.yaml` / Android 依赖；完整 ASS 特效明确标注为当前限制，基础 ASS 样式与对白继续可用。详细评估与技术路线见 [`41-ass-effects-spike.md`](41-ass-effects-spike.md)。
 
 **后果**：包体积不增加、无 LGPL / 字体分发负担，Playwright / Web 与 Android 均保持同一套 Flutter 字幕渲染；使用复杂 ASS 特效的字幕只能显示对白与基础样式。若未来用户明确需要完整特效，需按 spike 文档完成依赖报批、许可证审查与真机性能 / PiP 回归后再实施。
+
+---
+
+## ADR-0154 播放器「更多」工具面板改为半屏起步 + 展开全部，轻量工具锚定气泡与重面板下钻
+
+**背景**：`showVideoMorePanel` 按内容高度撑满全屏（默认 32 张 3 列卡片约 760dp），遮挡整个画面；卡片点击后在网格下方追加详情区，页面会继续变长且需要滚动回顶部才能切换工具。
+
+**决定**：
+
+- **默认半屏与展开**：弹窗高度默认 `屏高 × 0.5`（横屏 / 矮屏 < `moreSheetCompactHeight` 用 0.85），内容超出时网格内部滚动；卡片数 > 12 时标题行提供「全部 N 项 / 收起」按钮，展开按内容实际高度收缩并封顶 `屏高 × 0.9`，展开状态不持久化。新增固定 `AppPlayerTokens` 字段 `moreSheetCollapsedFactor` / `moreSheetExpandedFactor` / `moreSheetCompactHeight` / `moreSheetCompactCollapsedFactor` / `moreSheetCompactExpandedFactor`。
+- **轻量工具走锚定气泡**：倍速、清晰度、音轨、字幕（轨道 / 挂载 / 在线搜索 / 编码 / 样式入口）、画面比例、清屏、定时关闭、播放模式、解码器、A-B 循环、亮度、音量在点击卡片旁以 `OverlayPortal` + 自定义 `SingleChildLayout` 浮层出现（上方优先、空间不足翻下方、安全区夹紧，复用 `metrics.popoverWidth` / `popoverMaxHeight` 与 `motion.fast`）；气泡与所有卡片加入同一 `TapRegion.groupId`，点另一张卡可直接切换气泡，点外部 / 点遮罩 / 返回 / 滚动只关气泡（不误关弹窗）。
+- **重面板下钻**：画面滤镜、均衡器、字幕样式与校准在同一个 `showModalBottomSheet` 内替换网格为详情页（返回箭头 + 标题 + 返回网格），弹窗按内容高度自动长高并封顶 90%；字幕卡气泡保留轨道 / 外挂挂载 / 在线搜索 / 编码，样式与校准（含字体库、延迟 / 速度、字号 / 颜色 / 描边 / 阴影 / 偏移 / 缩放 / 预览）移到下钻面板。
+- **快捷槽与既有面板**：HUD 右上 / 右下快捷槽通过 `initialControl` 直达对应工具（轻量显示工具内容、重面板直接下钻，跳过网格），返回后回到网格；章节、播放标记、字体库、在线字幕、HUD 编排、手势设置、设置备份继续使用独立面板，不叠加第三层。`PopScope` 让系统返回先关气泡 / 返回网格，再关弹窗。
+- **实现位置**：新增 `video_tool_popovers.dart`（气泡宿主、定位代理与共享 `VideoLightToolBody`），`video_player_panels.dart` 改为半屏网格 / 展开 / 下钻三态并移除旧的内联详情；不引入新依赖。
+
+**验证**：`test/widgets/video_feed_player_test.dart` 校验默认 422dp 半屏、展开高度与「收起」、气泡锚点在卡片上方且夹在屏幕内、气泡内选倍速 / 切换清晰度与比例、字幕气泡入口下钻样式、返回键 / 点外部层级（气泡 → 弹窗、详情 → 网格 → 弹窗）、快捷槽直达与返回网格；`video_series_player_test.dart` 回归清晰度灰显、清屏三档与定时关闭；重出 `video_more_panel` / `video_series_more_panel` / `video_filter_panel` golden 并新增 `video_more_expanded` / `video_more_popover`。
+
+**后果**：打开「更多」后画面仍可见且工具一眼可扫，轻量调节贴近点击位置、重面板按需展开；代价是多一层浮层定位 / 返回层级逻辑与细节测试，后续新增轻量工具需同时登记 `isVideoLightTool` 与 `VideoLightToolBody`。

@@ -777,30 +777,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('清屏播放'), findsOneWidget);
 
-    // 清晰度卡片：本地单档其余灰显。
+    // 清晰度卡片：锚定气泡展开，本地单档其余档位降透明度且不可选。
     await tester.tap(find.byKey(const ValueKey('video-more-quality')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('原画'), findsWidgets);
-    expect(
-      find.byKey(const ValueKey('video-more-quality-720P')),
-      findsOneWidget,
-    );
+    final quality720 = find.byKey(const ValueKey('video-more-quality-720P'));
+    expect(quality720, findsOneWidget);
+    final tokens = defaultTheme.tokens;
     expect(
       tester
           .widget<Text>(
-            find.descendant(
-              of: find.byKey(const ValueKey('video-more-quality-720P')),
-              matching: find.byType(Text),
-            ),
+            find.descendant(of: quality720, matching: find.byType(Text)),
           )
           .style
           ?.color,
-      defaultTheme.tokens.colors.disabled,
+      tokens.colors.label,
+    );
+    expect(
+      tester
+          .widgetList<Opacity>(
+            find.ancestor(of: quality720, matching: find.byType(Opacity)),
+          )
+          .any(
+            (o) => (o.opacity - tokens.metrics.disabledOpacity).abs() < 0.001,
+          ),
+      isTrue,
     );
 
     // 清屏卡片：展开三档，选中「精简」关闭面板并进入精简级。
     await tester.tap(find.byKey(const ValueKey('video-more-clear')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-more-clear-lean')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('video-series-favorite')), findsNothing);
@@ -811,7 +817,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-more-clear')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-more-clear-clean')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('video-series-top')), findsNothing);
@@ -831,7 +837,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-more-clear')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-more-clear-full')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('video-series-favorite')), findsOneWidget);
@@ -991,13 +997,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-more-sleep')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('video-more-sleep-episode')),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const ValueKey('video-more-sleep-episode')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(harness.session.stopAfterEpisode, isTrue);

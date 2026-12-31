@@ -42,7 +42,7 @@ export 'merge_stub.dart'
 **平台判断只允许出现在能力层。**
 
 视频播放由两套竖屏形态共用一套会话与舞台：推荐流用 `features/video/player/video_feed_player.dart`（一屏一部、上下滑换剧、控件常驻、顶部两行来源按钮、紧凑操作列、单击暂停 / 继续）；其余入口统一下载历史 / 本地视频库 / 搜索 / 收藏与推荐流点标题进整剧都走
-`video_series_player.dart`（只播选中这一部、竖屏三级清屏、上下滑切集、显式横屏全屏）。两者共用 `features/video/session/` 的 `VideoFeedSession`（同时只保留一个控制器、按集落盘续播、播放模式 / A-B 循环 / 章节跳转 / 截图 / 后台通知同步）、`video_gesture_layer.dart`（双击三区配置与长按无级变速）、`video_hud_editor.dart`（HUD 四槽与手势设置面板）、`video_extra_panels.dart`（章节 / 字体库 / 在线字幕搜索 / 设置备份）、`video_player_widgets.dart` 的播放舞台 / 进度条 / 横屏叠层、`video_player_panels.dart` 的更多 / 选集 / 工具面板与 `video_subtitles.dart` 的本地字幕选择 / 落盘；整剧页进入锁竖屏 + 沉浸式，横屏片按首帧显示宽高比识别并显式进入横屏，退出恢复。`VideoPlaybackStage` 叠加 Flutter 字幕浮层（`VideoSubtitleOverlay`，支持时间轴校准、字体库、扩展颜色 / 描边 / 阴影 / 偏移 / 缩放 / 粗体与内嵌 cue 样式），画面与控制仍由 `MediaPlaybackController` 输出；`features/video/pages/video_settings_page.dart` 提供设置页「播放器」子页，`features/video/session/` 的 `video_subtitle_timeline.dart` / `video_font_library.dart` / `video_online_subtitles.dart` / `video_settings_backup.dart` 分别承载字幕时间轴、字体库、在线字幕搜索与设置备份。`capabilities/player_system` 提供窗口亮度、系统媒体音量、锁竖屏 / 锁横屏 / 恢复朝向、沉浸式系统栏与画中画（设备支持时工具菜单进入；小窗期间隐藏控件、不暂停、返回不退出，退出恢复状态；页面不直接调用 `SystemChrome`）。
+`video_series_player.dart`（只播选中这一部、竖屏三级清屏、上下滑切集、显式横屏全屏）。两者共用 `features/video/session/` 的 `VideoFeedSession`（同时只保留一个控制器、按集落盘续播、播放模式 / A-B 循环 / 章节跳转 / 截图 / 后台通知同步）、`video_gesture_layer.dart`（双击三区配置与长按无级变速）、`video_hud_editor.dart`（HUD 四槽与手势设置面板）、`video_extra_panels.dart`（章节 / 字体库 / 在线字幕搜索 / 设置备份）、`video_player_widgets.dart` 的播放舞台 / 进度条 / 横屏叠层、`video_player_panels.dart` 的更多（半屏网格 + 展开全部 + 重面板下钻）/ 选集 / 工具面板、`video_tool_popovers.dart` 的轻量工具锚定气泡与共享工具内容，与 `video_subtitles.dart` 的本地字幕选择 / 落盘；整剧页进入锁竖屏 + 沉浸式，横屏片按首帧显示宽高比识别并显式进入横屏，退出恢复。`VideoPlaybackStage` 叠加 Flutter 字幕浮层（`VideoSubtitleOverlay`，支持时间轴校准、字体库、扩展颜色 / 描边 / 阴影 / 偏移 / 缩放 / 粗体与内嵌 cue 样式），画面与控制仍由 `MediaPlaybackController` 输出；`features/video/pages/video_settings_page.dart` 提供设置页「播放器」子页，`features/video/session/` 的 `video_subtitle_timeline.dart` / `video_font_library.dart` / `video_online_subtitles.dart` / `video_settings_backup.dart` 分别承载字幕时间轴、字体库、在线字幕搜索与设置备份。`capabilities/player_system` 提供窗口亮度、系统媒体音量、锁竖屏 / 锁横屏 / 恢复朝向、沉浸式系统栏与画中画（设备支持时工具菜单进入；小窗期间隐藏控件、不暂停、返回不退出，退出恢复状态；页面不直接调用 `SystemChrome`）。
 下载历史只把同类型视频列表传入；本地视频库在 `features/video_library/`，通过 `capabilities/video_library` 读取系统媒体库，2 列缩略图网格 + 搜索 / 排序 / 刷新 / 只读文件信息，点击后只播选中这一部；`onPlaybackStarted` 回调供宿主暂停音乐，不感知音乐会话。
 
 公共音乐播放器在 `features/music/`，不复用视频页面、不依赖下载任务或曲库模型；目录按职责拆分为 `pages/`（音乐首页 / 本地音乐 / 最近播放 / 搜索 / 已下载音乐 / 在线推荐设置）、`player/`（模式分发壳 + `shared/` 共享面板与控件 + `classic/` 唱机页 + `soda/` 仿汽水竖滑页）、
@@ -370,7 +370,8 @@ capabilities/video_remote/   在线加密分集本机回环渐进流：Range 读
 features/video/session/      VideoCatalog / VideoFeedSession / VideoFeedController / VideoPrefsController / 收藏最近存储 / video_subtitles /
                              video_subtitle_timeline / video_font_library / video_online_subtitles / video_settings_backup
 features/video/player/       video_feed_player / video_series_player / video_gesture_layer / video_hud_editor / video_extra_panels /
-                             video_player_widgets（含字幕浮层） / video_player_panels（工具 / 选集 / 章节 / 字体 / 在线字幕 / 备份） / video_route
+                             video_player_widgets（含字幕浮层） / video_player_panels（工具 / 选集 / 章节 / 字体 / 在线字幕 / 备份） /
+                             video_tool_popovers（轻量工具气泡与工具内容） / video_route
 features/video/pages/        视频首页 / 搜索 / 收藏与最近 / 播放器设置子页 / 解析空态
 features/video_library/      本地视频库页面
 ```

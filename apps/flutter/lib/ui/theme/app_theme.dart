@@ -350,6 +350,11 @@ class AppPlayerTokens {
     this.tabPlayIconSize = 30,
     this.tabMuted = const Color(0xD9FFFFFF),
     this.feedCornerRadius = 16,
+    this.moreSheetCollapsedFactor = 0.5,
+    this.moreSheetExpandedFactor = 0.9,
+    this.moreSheetCompactHeight = 480,
+    this.moreSheetCompactCollapsedFactor = 0.85,
+    this.moreSheetCompactExpandedFactor = 0.95,
     this.seekRange = const Color(0xFF8E8E93),
     this.seekNormalHeight = 4,
     this.seekExpandedHeight = 16,
@@ -440,6 +445,13 @@ class AppPlayerTokens {
 
   /// 竖屏推荐流视频画面底部的圆角半径（画面止于 App 底部栏上沿）。
   final double feedCornerRadius;
+
+  /// 「更多」工具面板默认高度占屏比（收起 / 展开）与矮屏 / 横屏切换阈值、占屏比。
+  final double moreSheetCollapsedFactor;
+  final double moreSheetExpandedFactor;
+  final double moreSheetCompactHeight;
+  final double moreSheetCompactCollapsedFactor;
+  final double moreSheetCompactExpandedFactor;
 
   /// 拖动进度条时当前播放位置到目标位置之间的高亮段。
   final Color seekRange;

@@ -410,12 +410,21 @@ void main() {
     expect(find.text('第 2 集'), findsOneWidget);
   });
 
-  testWidgets('工具菜单为 3 列卡片，选卡后展开倍速 / 清晰度 / 画面比例，不重复清屏横屏', (tester) async {
+  testWidgets('工具菜单为 3 列卡片，默认半屏可展开，选卡弹出锚定气泡', (tester) async {
     final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
     final controller = harness.session.controller! as FakeVideoController;
+    final tokens = defaultTheme.tokens;
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+
+    // 默认占屏幕下半屏，顶部有「全部」按钮。
+    final collapsedHeight = tester
+        .getSize(find.byKey(const ValueKey('video-more-sheet')))
+        .height;
+    expect(collapsedHeight, closeTo(844 * 0.5, 0.5));
+    expect(find.byKey(const ValueKey('video-more-expand')), findsOneWidget);
+    expect(find.textContaining('全部 '), findsOneWidget);
 
     // 3 列卡片：首行 3 张卡片同高、等宽。
     final speedCard = tester.getRect(
@@ -457,23 +466,48 @@ void main() {
     expect(find.text('横屏全屏'), findsNothing);
     expect(find.textContaining('在线清晰度'), findsNothing);
 
-    // 倍速卡片：展开单行选项，选中项用强调色前景。
+    // 点「全部」展开到内容高度，按钮变「收起」；再点收回半屏。
+    await tester.tap(find.byKey(const ValueKey('video-more-expand')));
+    await tester.pumpAndSettle();
+    final expandedHeight = tester
+        .getSize(find.byKey(const ValueKey('video-more-sheet')))
+        .height;
+    expect(expandedHeight, greaterThan(collapsedHeight));
+    expect(expandedHeight, lessThanOrEqualTo(844 * 0.9 + 0.5));
+    expect(find.text('收起'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('video-more-expand')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byKey(const ValueKey('video-more-sheet'))).height,
+      closeTo(844 * 0.5, 0.5),
+    );
+
+    // 倍速卡片：在卡片附近弹出锚定气泡，选中项用主题文字色。
     await tester.tap(find.byKey(const ValueKey('video-more-speed')));
-    await tester.pump();
-    final tokens = defaultTheme.tokens;
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('video-more-detail')), findsOneWidget);
     expect(find.byKey(const ValueKey('video-more-speed-0.5x')), findsOneWidget);
     expect(find.byKey(const ValueKey('video-more-speed-3x')), findsOneWidget);
+    final popoverRect = tester.getRect(
+      find.byKey(const ValueKey('video-more-detail')),
+    );
+    final speedCardNow = tester.getRect(
+      find.byKey(const ValueKey('video-more-speed')),
+    );
+    expect(popoverRect.bottom, lessThanOrEqualTo(speedCardNow.top));
+    expect(popoverRect.left, greaterThanOrEqualTo(0));
+    expect(popoverRect.right, lessThanOrEqualTo(390));
+    expect(
+      popoverRect.bottom,
+      closeTo(popoverRect.bottom.roundToDouble(), 0.5),
+    );
     Text optionText(String key) => tester.widget<Text>(
       find.descendant(
         of: find.byKey(ValueKey(key)),
         matching: find.byType(Text),
       ),
     );
-    expect(
-      optionText('video-more-speed-1x').style?.color,
-      tokens.colors.onAccent,
-    );
+    expect(optionText('video-more-speed-1x').style?.color, tokens.colors.text);
 
     // 选择 1.5 倍速立即生效。
     await tester.tap(find.byKey(const ValueKey('video-more-speed-1.5x')));
@@ -481,34 +515,45 @@ void main() {
     expect(controller.speed, 1.5);
     expect(
       optionText('video-more-speed-1.5x').style?.color,
-      tokens.colors.onAccent,
+      tokens.colors.text,
     );
 
-    // 清晰度卡片：本地单档只有 1080P 可选，其它档位灰显。
+    // 气泡打开时可直接点另一张卡切换气泡：清晰度本地单档只有 1080P 可选。
     await tester.tap(find.byKey(const ValueKey('video-more-quality')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(
       optionText('video-more-quality-1080P').style?.color,
-      tokens.colors.onAccent,
+      tokens.colors.text,
     );
     expect(
       optionText('video-more-quality-720P').style?.color,
-      tokens.colors.disabled,
+      tokens.colors.label,
     );
-    await tester.tap(find.byKey(const ValueKey('video-more-quality-720P')));
+    final disabled720 = find.byKey(const ValueKey('video-more-quality-720P'));
+    expect(
+      tester
+          .widgetList<Opacity>(
+            find.ancestor(of: disabled720, matching: find.byType(Opacity)),
+          )
+          .any(
+            (o) => (o.opacity - tokens.metrics.disabledOpacity).abs() < 0.001,
+          ),
+      isTrue,
+    );
+    await tester.tap(disabled720);
     await tester.pump();
     expect(
       optionText('video-more-quality-1080P').style?.color,
-      tokens.colors.onAccent,
+      tokens.colors.text,
     );
     expect(
       optionText('video-more-quality-720P').style?.color,
-      tokens.colors.disabled,
+      tokens.colors.label,
     );
 
     // 画面比例卡片：三种比例切换。
     await tester.tap(find.byKey(const ValueKey('video-more-fit')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('video-more-fit-cover')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('video-more-fit-contain')),
@@ -517,6 +562,110 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('video-more-fit-contain')));
     await tester.pump();
     expect(harness.prefs.fit, VideoFitMode.contain);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('工具气泡点外部或返回键先关闭气泡，再关闭弹窗；重面板返回网格', (tester) async {
+    await _pump(
+      tester,
+      series: [fakeSeries('工具片', index: 0)],
+      supportsTracks: true,
+      supportsEqualizer: true,
+    );
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+
+    // 气泡打开时点弹窗标题区（气泡外）只关闭气泡。
+    await tester.tap(find.byKey(const ValueKey('video-more-speed')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-more-detail')), findsOneWidget);
+    await tester.tapAt(const Offset(4, 820));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-more-detail')), findsNothing);
+    expect(find.text('播放工具'), findsOneWidget);
+
+    // 返回键先关气泡，再关弹窗。
+    await tester.tap(find.byKey(const ValueKey('video-more-fit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-more-detail')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-more-detail')), findsNothing);
+    expect(find.text('播放工具'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('播放工具'), findsNothing);
+
+    // 重面板下钻：返回键先回网格，再关闭弹窗。
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    final filter = find.byKey(const ValueKey('video-more-filter'));
+    await tester.ensureVisible(filter);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(find.text('画面滤镜'), findsOneWidget);
+    expect(find.text('播放工具'), findsNothing);
+    expect(find.byKey(const ValueKey('video-more-expand')), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('播放工具'), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-more-expand')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('播放工具'), findsNothing);
+  });
+
+  testWidgets('HUD 快捷槽直达工具面板：轻量显示工具内容，重面板直接下钻', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('快捷片', index: 0)],
+      supportsTracks: true,
+      supportsEqualizer: true,
+    );
+    harness.prefs.setHud(
+      harness.prefs.hud
+          .moveTo(VideoHudControl.quality, VideoHudSlot.topRight)
+          .moveTo(VideoHudControl.filter, VideoHudSlot.bottomRight),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('video-feed-top-hud-quality')));
+    await tester.pumpAndSettle();
+    expect(find.text('播放工具'), findsNothing);
+    expect(find.byKey(const ValueKey('video-more-detail')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('video-more-quality-1080P')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('video-more-expand')), findsNothing);
+
+    // 返回网格后可继续选其它工具。
+    await tester.tap(find.byKey(const ValueKey('video-more-detail-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('播放工具'), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-more-expand')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('播放工具'), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('video-feed-bottom-hud-filter')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('画面滤镜'), findsOneWidget);
+    expect(find.text('播放工具'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('video-more-filter-brightness')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('video-more-detail-back')),
+      findsOneWidget,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('播放工具'), findsNothing);
   });
 
   testWidgets('水平拖进度会 seek，双击左右各跳 10 秒', (tester) async {
@@ -1172,6 +1321,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('video-more-info')));
     await tester.tap(find.byKey(const ValueKey('video-more-info')));
     await tester.pumpAndSettle();
 
@@ -1235,28 +1385,24 @@ void main() {
       find.byKey(const ValueKey('video-more-audio-track')),
     );
     await tester.tap(find.byKey(const ValueKey('video-more-audio-track')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     final englishAudio = find.byKey(
       const ValueKey('video-more-audio-audio:0:1'),
     );
-    await tester.ensureVisible(englishAudio);
     await tester.tap(englishAudio);
     await tester.pump();
     expect(controller.selectedAudio, ['audio:0:1']);
     final autoAudio = find.byKey(const ValueKey('video-more-audio-auto'));
-    await tester.ensureVisible(autoAudio);
     await tester.tap(autoAudio);
     await tester.pump();
     expect(controller.selectedAudio, ['audio:0:1', null]);
 
     final subtitleCard = find.byKey(const ValueKey('video-more-subtitles'));
-    await tester.ensureVisible(subtitleCard);
     await tester.tap(subtitleCard);
-    await tester.pump();
+    await tester.pumpAndSettle();
     final englishSubtitle = find.byKey(
       const ValueKey('video-more-subtitle-text:0:1'),
     );
-    await tester.ensureVisible(englishSubtitle);
     await tester.tap(englishSubtitle);
     await tester.pump();
     expect(controller.selectedSubtitles, ['text:0:1']);
@@ -1275,6 +1421,14 @@ void main() {
     expect(harness.session.subtitleTracks.last.selected, isTrue);
     expect(find.text('外挂（外挂）'), findsOneWidget);
 
+    // 字幕样式与校准：从气泡入口下钻到同一弹窗内。
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-more-subtitle-open-style')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('video-more-subtitle-open-style')),
+    );
+    await tester.pumpAndSettle();
     final largeSize = find.byKey(
       const ValueKey('video-more-subtitle-size-large'),
     );
@@ -1289,11 +1443,13 @@ void main() {
     await tester.tap(boxStyle);
     await tester.pump();
     expect(harness.prefs.subtitleStyle, VideoSubtitleStyle.box);
+    await tester.tap(find.byKey(const ValueKey('video-more-detail-back')));
+    await tester.pumpAndSettle();
 
     final filterCard = find.byKey(const ValueKey('video-more-filter'));
     await tester.ensureVisible(filterCard);
     await tester.tap(filterCard);
-    await tester.pump();
+    await tester.pumpAndSettle();
     final vivid = find.byKey(const ValueKey('video-more-filter-vivid'));
     await tester.ensureVisible(vivid);
     await tester.tap(vivid);
@@ -1311,11 +1467,13 @@ void main() {
     await tester.pump();
     expect(harness.prefs.videoFilter.brightness, closeTo(0.5, 0.02));
     expect(controller.videoFilters.last, harness.prefs.videoFilter);
+    await tester.tap(find.byKey(const ValueKey('video-more-detail-back')));
+    await tester.pumpAndSettle();
 
     final equalizerCard = find.byKey(const ValueKey('video-more-equalizer'));
     await tester.ensureVisible(equalizerCard);
     await tester.tap(equalizerCard);
-    await tester.pump();
+    await tester.pumpAndSettle();
     final rock = find.byKey(const ValueKey('video-more-eq-preset-rock'));
     await tester.ensureVisible(rock);
     await tester.tap(rock);
@@ -1332,20 +1490,20 @@ void main() {
     await tester.pump();
     expect(harness.prefs.equalizer.bands[0], closeTo(-0.5, 0.02));
     expect(controller.equalizers.last, harness.prefs.equalizer);
+    await tester.tap(find.byKey(const ValueKey('video-more-detail-back')));
+    await tester.pumpAndSettle();
 
     final decoderCard = find.byKey(const ValueKey('video-more-decoder'));
     await tester.ensureVisible(decoderCard);
     await tester.tap(decoderCard);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('当前解码器：c2.android.avc.decoder'), findsOneWidget);
     final software = find.byKey(const ValueKey('video-more-decoder-software'));
-    await tester.ensureVisible(software);
     await tester.tap(software);
     await tester.pump();
     expect(harness.prefs.decoderPreference, VideoDecoderPreference.software);
     expect(controller.decoderPreferences, [VideoDecoderPreference.software]);
     final hardware = find.byKey(const ValueKey('video-more-decoder-hardware'));
-    await tester.ensureVisible(hardware);
     await tester.tap(hardware);
     await tester.pump();
     expect(harness.prefs.decoderPreference, VideoDecoderPreference.hardware);
@@ -1382,7 +1540,11 @@ void main() {
       find.byKey(const ValueKey('video-more-subtitles')),
     );
     await tester.tap(find.byKey(const ValueKey('video-more-subtitles')));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('video-more-subtitle-open-style')),
+    );
+    await tester.pumpAndSettle();
     await tester.ensureVisible(
       find.byKey(const ValueKey('video-more-subtitle-size-large')),
     );
@@ -1402,14 +1564,16 @@ void main() {
       tester.widget(find.byKey(const ValueKey('video-subtitle-overlay'))),
       isA<Container>(),
     );
+    await tester.tap(find.byKey(const ValueKey('video-more-detail-back')));
+    await tester.pumpAndSettle();
 
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('video-more-subtitle-off')),
-    );
+    await tester.tap(find.byKey(const ValueKey('video-more-subtitles')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-more-subtitle-off')));
     await tester.pump();
     expect(controller.selectedSubtitles.last, isNull);
     expect(find.byKey(const ValueKey('video-subtitle-overlay')), findsNothing);
+    await tester.pumpAndSettle();
 
     controller.setCues(['新字幕']);
     await tester.pump();
@@ -1650,7 +1814,11 @@ void main() {
     final subtitleCard = find.byKey(const ValueKey('video-more-subtitles'));
     await tester.ensureVisible(subtitleCard);
     await tester.tap(subtitleCard);
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('video-more-subtitle-open-style')),
+    );
+    await tester.pumpAndSettle();
     for (final key in [
       'video-more-subtitle-color-yellow',
       'video-more-subtitle-bold',
@@ -1701,11 +1869,13 @@ void main() {
     await tester.pump();
     expect(harness.prefs.subtitleOptions.delayMs, 0);
     expect(harness.prefs.subtitleOptions.speed, 1);
+    await tester.tap(find.byKey(const ValueKey('video-more-detail-back')));
+    await tester.pumpAndSettle();
 
     final filterCard = find.byKey(const ValueKey('video-more-filter'));
     await tester.ensureVisible(filterCard);
     await tester.tap(filterCard);
-    await tester.pump();
+    await tester.pumpAndSettle();
     for (final key in [
       'video-more-filter-hue',
       'video-more-filter-gamma',
@@ -1749,11 +1919,13 @@ void main() {
     await tester.tap(deleteFilter);
     await tester.pump();
     expect(harness.prefs.customFilterPresets, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('video-more-detail-back')));
+    await tester.pumpAndSettle();
 
     final eqCard = find.byKey(const ValueKey('video-more-equalizer'));
     await tester.ensureVisible(eqCard);
     await tester.tap(eqCard);
-    await tester.pump();
+    await tester.pumpAndSettle();
     final saveEq = find.byKey(const ValueKey('video-more-eq-save-preset'));
     await tester.ensureVisible(saveEq);
     await tester.tap(saveEq);

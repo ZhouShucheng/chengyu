@@ -2471,6 +2471,60 @@ void main() {
     );
   });
 
+  testWidgets('视频更多面板（展开全部）', (tester) async {
+    final session = await videoGoldenSession(
+      _GoldenPlaybackEngine(aspect: 9 / 16),
+    );
+    await renderPage(
+      tester,
+      Scaffold(
+        backgroundColor: defaultTheme.tokens.player.background,
+        body: VideoFeedPlayer(
+          session: session,
+          prefs: session.prefs,
+          embedded: false,
+          onHome: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-expand')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/video_more_expanded.png'),
+    );
+  });
+
+  testWidgets('视频更多面板（倍速气泡）', (tester) async {
+    final session = await videoGoldenSession(
+      _GoldenPlaybackEngine(aspect: 9 / 16),
+    );
+    await renderPage(
+      tester,
+      Scaffold(
+        backgroundColor: defaultTheme.tokens.player.background,
+        body: VideoFeedPlayer(
+          session: session,
+          prefs: session.prefs,
+          embedded: false,
+          onHome: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-more-speed')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/video_more_popover.png'),
+    );
+  });
+
   testWidgets('整剧更多面板（清晰度与清屏三档）', (tester) async {
     final session = await videoSeriesGoldenSession(
       _GoldenPlaybackEngine(aspect: 9 / 16),
@@ -2548,7 +2602,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-more-filter')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/video_filter_panel.png'),

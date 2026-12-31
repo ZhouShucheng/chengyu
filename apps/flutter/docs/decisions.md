@@ -168,4 +168,5 @@
 | [ADR-0151](decisions/40-video.md)                 | Android 自建 Media3 ExoPlayer 视频控制层：音轨 / 字幕 / 滤镜 / 均衡器 / 解码器 / 画中画     | 现行                        |
 | [ADR-0152](decisions/40-video.md)                 | 播放器第三阶段增强：手势 / HUD / 播放模式 / 章节 / 截图 / 后台播放 / 在线字幕 / 预设 / 备份 | 现行                        |
 | [ADR-0153](decisions/40-video.md)                 | 完整 ASS 特效暂不引入 native libass（spike 结论）                                           | 现行                        |
+| [ADR-0154](decisions/40-video.md)                 | 播放器更多面板半屏起步 + 展开全部，轻量工具气泡与重面板下钻                                 | 现行                        |
 | [ADR-0148](decisions/00-foundation.md)            | 拆分 ADR、音乐推荐与主题包文档                                                              | 现行                        |
