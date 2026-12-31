@@ -904,7 +904,7 @@ ThemeTokens buildTokens(
       micro: style(10, microColor),
     ),
     tabBar: AppTabBarTokens(
-      label: style(14, muted, height: 1.2, weight: FontWeight.w500),
+      label: style(14, muted, height: 1.2, weight: FontWeight.w600),
       selectedLabel: style(16, text, height: 1.2, weight: FontWeight.w700),
     ),
     metrics: AppMetrics(

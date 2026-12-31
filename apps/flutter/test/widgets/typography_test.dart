@@ -100,7 +100,7 @@ void main() {
     expect(pixel.tabBar.label.fontSize, 14);
     expect(pixel.tabBar.selectedLabel.fontSize, 16);
     for (final tokens in [light, pixel]) {
-      expect(tokens.tabBar.label.fontWeight, FontWeight.w500);
+      expect(tokens.tabBar.label.fontWeight, FontWeight.w600);
       expect(tokens.tabBar.selectedLabel.fontWeight, FontWeight.w700);
       expect(tokens.tabBar.label.color, tokens.colors.muted);
       expect(tokens.tabBar.selectedLabel.color, tokens.colors.text);

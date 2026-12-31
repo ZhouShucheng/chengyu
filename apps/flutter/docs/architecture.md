@@ -48,7 +48,7 @@ export 'merge_stub.dart'
 公共音乐播放器在 `features/music/`，不复用视频页面、不依赖下载任务或曲库模型；目录按职责拆分为 `pages/`（音乐首页 / 本地音乐 / 最近播放 / 搜索 / 已下载音乐 / 在线推荐设置）、`player/`（模式分发壳 + `shared/` 共享面板与控件 + `classic/` 唱机页 + `soda/` 仿汽水竖滑页）、
 `session/`（会话 / 模型 / 存储 / 本地库控制器 / 听歌模式 / 在线推荐控制器）与 `widgets/`（迷你条 / 浮层 / 封面 / 曲目行）。
 
-- `AppShell` 底部导航使用汽水式 `PixelTabBar`：5 列等宽纯文字，内容高度 `tabBarHeight` 默认 52dp（不含底部安全区），选中基准 16sp / w700 + 主文字色、未选中 14sp / w500 + 次级文字色（`ThemeTokens.tabBar` 随主题字体族与 `fontScale` 缩放），去掉图标列与选中胶囊；普通页面保留主题面板底纹与顶边，视频推荐流 / 仿汽水音乐沉浸态透明悬浮。`PixelTabItem.leading` 供「音乐」tab 注入 `MusicTabCover`（22dp 圆角小封面，普通模式取普通播放器当前曲、仿汽水模式取推荐流当前曲，无曲回退主题化占位）；选中视频或仿汽水「音乐」tab 时仍通过 `PixelTabBar.overrides` 覆盖为播放 / 暂停圆键。
+- `AppShell` 底部导航使用汽水式 `PixelTabBar`：5 列等宽纯文字，内容高度 `tabBarHeight` 默认 52dp（不含底部安全区），选中基准 16sp / w700 + 主文字色、未选中 14sp / w600 + 次级文字色（`ThemeTokens.tabBar` 随主题字体族与 `fontScale` 缩放），去掉图标列与选中胶囊；普通页面保留主题面板底纹与顶边，视频推荐流 / 仿汽水音乐沉浸态透明悬浮。`PixelTabItem.leading` 供「音乐」tab 注入 `MusicTabCover`（22dp 圆角小封面，普通模式取普通播放器当前曲、仿汽水模式取推荐流当前曲，无曲回退主题化占位）；选中视频或仿汽水「音乐」tab 时仍通过 `PixelTabBar.overrides` 覆盖为播放 / 暂停圆键。
 - `session/music_track.dart` / `session/music_session.dart` / `session/music_player_mode.dart`：通用 `MusicTrack`（标题、位置、作者、专辑、来源、文件名、时长、封面与 headers、可选共享进度用 `filePath`、在线歌曲可选
   `remote`：id / 音源 id / 播放地址 / 播放请求头 / 专辑 / 过期时间 / 试听标记）与 `MusicPlaybackSession`（应用内全局会话：队列、当前曲、循环 / 随机、倍速、续播、最近播放记录、持久化、音频焦点、生命周期、错误与提示）。
   倍速分全局持久化（会话快照内）与仅当前曲目临时生效两层：`setSpeed(..., applyToAll: false)` 只改当前曲且不写快照，切歌 / 重新打开其它曲目即回落全局值；勾选「应用到全部音乐」时写全局并清临时值，再次勾选会把当前倍速提升为全局。会话通过 `PlaybackEngine.openAudio` 逐曲打开，播完自动下一首；

@@ -1158,7 +1158,7 @@ class _DefaultTheme implements AppTheme {
         fontFamily: 'FusionPixel',
         fontSize: 14,
         height: 1.2,
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w600,
         color: Color(0xFF8E8EA8),
       ),
       selectedLabel: TextStyle(

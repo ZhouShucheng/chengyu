@@ -93,7 +93,7 @@ void main() {
     expect(selected.style?.fontWeight, FontWeight.w700);
     expect(selected.style?.color, tokens.colors.text);
     expect(unselected.style?.fontSize, tokens.tabBar.label.fontSize);
-    expect(unselected.style?.fontWeight, FontWeight.w500);
+    expect(unselected.style?.fontWeight, FontWeight.w600);
     expect(unselected.style?.color, tokens.colors.muted);
     expect(selected.style!.fontSize!, greaterThan(unselected.style!.fontSize!));
   });
@@ -151,6 +151,6 @@ void main() {
     expect(selected.style?.color, const Color(0xFFFFFFFF));
     expect(unselected.style?.color, const Color(0x80FFFFFF));
     expect(selected.style?.fontWeight, FontWeight.w700);
-    expect(unselected.style?.fontWeight, FontWeight.w500);
+    expect(unselected.style?.fontWeight, FontWeight.w600);
   });
 }
