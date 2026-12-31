@@ -19,6 +19,10 @@ class MusicPlayerPalette {
     required this.muted,
     required this.track,
     required this.played,
+    required this.progressTrack,
+    required this.progressPlayed,
+    required this.progressThumb,
+    required this.progressThumbGlow,
     required this.accentSoft,
     required this.thumb,
     required this.playForeground,
@@ -44,6 +48,10 @@ class MusicPlayerPalette {
         muted: m.muted,
         track: m.track,
         played: m.played,
+        progressTrack: m.track,
+        progressPlayed: m.played,
+        progressThumb: m.thumb,
+        progressThumbGlow: m.playGlow,
         accentSoft: m.accentSoft,
         thumb: m.thumb,
         playForeground: m.playForeground,
@@ -69,6 +77,10 @@ class MusicPlayerPalette {
         muted: s.muted,
         track: s.track,
         played: s.played,
+        progressTrack: s.progressTrack,
+        progressPlayed: s.progressPlayed,
+        progressThumb: s.progressThumb,
+        progressThumbGlow: s.progressThumbGlow,
         accentSoft: s.accentSoft,
         thumb: s.thumb,
         playForeground: s.playForeground,
@@ -92,6 +104,10 @@ class MusicPlayerPalette {
   final Color muted;
   final Color track;
   final Color played;
+  final Color progressTrack;
+  final Color progressPlayed;
+  final Color progressThumb;
+  final Color progressThumbGlow;
   final Color accentSoft;
   final Color thumb;
   final Color playForeground;

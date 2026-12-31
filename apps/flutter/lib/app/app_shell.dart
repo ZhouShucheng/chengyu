@@ -1420,7 +1420,7 @@ class _SodaTabPlayButton extends StatelessWidget {
             ? t.icons.refresh
             : (session.playing ? t.icons.pauseRounded : t.icons.playRounded);
         final color = hasError ? soda.error : soda.foreground;
-        final size = t.metrics.buttonHeight + t.metrics.sm * 2;
+        final size = soda.tabPlaySize;
         return Semantics(
           button: true,
           label: label,
@@ -1435,13 +1435,9 @@ class _SodaTabPlayButton extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: color, width: t.metrics.border),
+                border: Border.all(color: color, width: soda.tabPlayStroke),
               ),
-              child: PixelIcon(
-                icon,
-                size: t.metrics.icon + t.metrics.md,
-                color: color,
-              ),
+              child: PixelIcon(icon, size: soda.tabPlayIconSize, color: color),
             ),
           ),
         );

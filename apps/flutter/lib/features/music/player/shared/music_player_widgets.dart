@@ -236,7 +236,7 @@ class MusicPlayerProgressBar extends StatelessWidget {
                 Container(
                   height: t.metrics.xs,
                   decoration: BoxDecoration(
-                    color: palette.track,
+                    color: palette.progressTrack,
                     borderRadius: t.metrics.borderRadiusScaled(0.35),
                   ),
                 ),
@@ -247,7 +247,7 @@ class MusicPlayerProgressBar extends StatelessWidget {
                     child: Container(
                       height: t.metrics.xs,
                       decoration: BoxDecoration(
-                        color: palette.played,
+                        color: palette.progressPlayed,
                         borderRadius: t.metrics.borderRadiusScaled(0.35),
                       ),
                     ),
@@ -259,12 +259,12 @@ class MusicPlayerProgressBar extends StatelessWidget {
                     width: t.metrics.iconSmall,
                     height: t.metrics.iconSmall,
                     decoration: BoxDecoration(
-                      color: palette.thumb,
+                      color: palette.progressThumb,
                       shape: BoxShape.circle,
                       boxShadow: [
-                        if (!t.metrics.flat)
+                        if (!t.metrics.flat && palette.progressThumbGlow.a > 0)
                           BoxShadow(
-                            color: palette.playGlow,
+                            color: palette.progressThumbGlow,
                             blurRadius: t.metrics.md,
                             spreadRadius: t.metrics.xs / 2,
                           ),

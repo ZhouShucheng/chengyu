@@ -253,6 +253,51 @@ void main() {
     expect(tokens.soda.playGlow, defaults.soda.playGlow);
     expect(tokens.soda.lyric.currentStyle, defaults.soda.lyric.currentStyle);
     expect(tokens.soda.lyric.nextStyle, defaults.soda.lyric.nextStyle);
+    expect(tokens.soda.progressTrack, defaults.soda.progressTrack);
+    expect(tokens.soda.progressPlayed, defaults.soda.progressPlayed);
+    expect(tokens.soda.progressThumb, defaults.soda.progressThumb);
+    expect(tokens.soda.tabPlaySize, defaults.soda.tabPlaySize);
+    expect(tokens.soda.tabPlayStroke, defaults.soda.tabPlayStroke);
+    expect(tokens.soda.tabPlayIconSize, defaults.soda.tabPlayIconSize);
+  });
+
+  test('仿汽水进度条高对比前景色与底栏播放圆键尺寸可覆盖', () {
+    final light = buildTokens(deepseekLightPalette);
+    final dark = buildTokens(deepseekDarkPalette);
+    final pixel = buildTokens(pixelDarkPalette);
+    for (final tokens in [light, dark, pixel]) {
+      expect(tokens.soda.progressPlayed, tokens.soda.foreground);
+      expect(tokens.soda.progressThumb, tokens.soda.foreground);
+      expect(tokens.soda.progressTrack.a, closeTo(0.28, 0.01));
+      expect(tokens.soda.progressThumbGlow.a, 0);
+      expect(tokens.soda.tabPlaySize, 52);
+      expect(tokens.soda.tabPlayStroke, 2.5);
+      expect(tokens.soda.tabPlayIconSize, 30);
+    }
+
+    final json = pixelDarkPalette.toJson();
+    final colors = json['colors'] as Map<String, dynamic>;
+    colors['sodaProgressTrack'] = '#40FFFFFF';
+    colors['sodaProgressPlayed'] = '#F0FFFFFF';
+    colors['sodaProgressThumb'] = '#FFFFFFFF';
+    colors['sodaProgressThumbGlow'] = '#33FFFFFF';
+    final metrics = Map<String, dynamic>.from(
+      (json['metrics'] as Map?) ?? const {},
+    );
+    metrics['sodaTabPlaySize'] = 56;
+    metrics['sodaTabPlayStroke'] = 3;
+    metrics['sodaTabPlayIconSize'] = 32;
+    json['metrics'] = metrics;
+    final parsed = ThemePalette.fromJson(json, base: pixelDarkPalette);
+    expect(parsed, isNotNull);
+    final tokens = buildTokens(parsed!);
+    expect(tokens.soda.progressTrack, const Color(0x40FFFFFF));
+    expect(tokens.soda.progressPlayed, const Color(0xF0FFFFFF));
+    expect(tokens.soda.progressThumb, const Color(0xFFFFFFFF));
+    expect(tokens.soda.progressThumbGlow, const Color(0x33FFFFFF));
+    expect(tokens.soda.tabPlaySize, 56);
+    expect(tokens.soda.tabPlayStroke, 3);
+    expect(tokens.soda.tabPlayIconSize, 32);
   });
 
   test('旧主题包缺少 music* 字段时使用派生默认值', () {

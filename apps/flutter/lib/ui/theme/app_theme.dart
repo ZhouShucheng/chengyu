@@ -616,6 +616,10 @@ class AppSodaPlayerTokens {
     required this.muted,
     required this.track,
     required this.played,
+    required this.progressTrack,
+    required this.progressPlayed,
+    required this.progressThumb,
+    required this.progressThumbGlow,
     required this.accentSoft,
     required this.thumb,
     required this.playForeground,
@@ -624,6 +628,9 @@ class AppSodaPlayerTokens {
     required this.noticeForeground,
     required this.error,
     required this.shadow,
+    required this.tabPlaySize,
+    required this.tabPlayStroke,
+    required this.tabPlayIconSize,
   });
 
   /// 舞台兜底底色与顶部 / 中部 / 底部渐变。
@@ -644,9 +651,16 @@ class AppSodaPlayerTokens {
   final Color foreground;
   final Color muted;
 
-  /// 进度条轨道 / 已播放段 / 滑块。
+  /// 强调色进度条轨道 / 已播放段 / 滑块（选中态等强调元素也使用 `played`）。
   final Color track;
   final Color played;
+
+  /// 仿汽水播放器进度条专属轨道 / 已播放段 / 滑块与滑块光晕：
+  /// 默认由前景色派生，参考汽水音乐的高对比白色进度条。
+  final Color progressTrack;
+  final Color progressPlayed;
+  final Color progressThumb;
+  final Color progressThumbGlow;
 
   /// 强调色浅底（队列信息、占位与选中态）。
   final Color accentSoft;
@@ -665,6 +679,11 @@ class AppSodaPlayerTokens {
 
   /// 非扁平主题里的硬投影。
   final Color shadow;
+
+  /// 仿汽水音乐 tab 底部播放圆键尺寸、圆环线宽与图标尺寸。
+  final double tabPlaySize;
+  final double tabPlayStroke;
+  final double tabPlayIconSize;
 
   /// 歌名上方两行歌词的专属样式。
   final AppSodaLyricTokens lyric;
@@ -1317,6 +1336,10 @@ class _DefaultTheme implements AppTheme {
       muted: Color(0xFFA0A894),
       track: Color(0xFF313A2C),
       played: Color(0xFFFFD23F),
+      progressTrack: Color(0x47E8EBDC),
+      progressPlayed: Color(0xFFE8EBDC),
+      progressThumb: Color(0xFFE8EBDC),
+      progressThumbGlow: Color(0x00000000),
       accentSoft: Color(0xFF34331F),
       thumb: Color(0xFFFFE27A),
       playForeground: Color(0xFF000000),
@@ -1325,6 +1348,9 @@ class _DefaultTheme implements AppTheme {
       noticeForeground: Color(0xFFD7DBC4),
       error: Color(0xFFFF6B6B),
       shadow: Color(0xFF2E3528),
+      tabPlaySize: 52,
+      tabPlayStroke: 2.5,
+      tabPlayIconSize: 30,
     ),
     homeShapes: defaultHomeTileShapes,
   );

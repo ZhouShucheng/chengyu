@@ -394,6 +394,10 @@ class ThemePalette {
         'sodaMuted',
         'sodaTrack',
         'sodaPlayed',
+        'sodaProgressTrack',
+        'sodaProgressPlayed',
+        'sodaProgressThumb',
+        'sodaProgressThumbGlow',
         'sodaAccentSoft',
         'sodaThumb',
         'sodaPlayForeground',
@@ -1224,6 +1228,13 @@ AppSodaPlayerTokens _buildSodaTokens(
   );
   final foreground = pick('Foreground', text);
   final mutedColor = pick('Muted', muted);
+  final progressTrack = pick(
+    'ProgressTrack',
+    foreground.withValues(alpha: 0.28),
+  );
+  final progressPlayed = pick('ProgressPlayed', foreground);
+  final progressThumb = pick('ProgressThumb', foreground);
+  final progressThumbGlow = pick('ProgressThumbGlow', const Color(0x00000000));
   final lyricScale = (palette.dense ? 0.92 : 1.0) * palette.fontScale;
   double lyricMetric(String key, double fallback) {
     final value = palette.metrics[key];
@@ -1279,6 +1290,10 @@ AppSodaPlayerTokens _buildSodaTokens(
     muted: mutedColor,
     track: pick('Track', track),
     played: played,
+    progressTrack: progressTrack,
+    progressPlayed: progressPlayed,
+    progressThumb: progressThumb,
+    progressThumbGlow: progressThumbGlow,
     accentSoft: accentSoft,
     thumb: pick('Thumb', accent),
     playForeground: playForeground,
@@ -1287,6 +1302,9 @@ AppSodaPlayerTokens _buildSodaTokens(
     noticeForeground: pick('NoticeForeground', label),
     error: pick('Error', palette.danger),
     shadow: pick('Shadow', palette.shade),
+    tabPlaySize: lyricMetric('sodaTabPlaySize', 52),
+    tabPlayStroke: lyricMetric('sodaTabPlayStroke', 2.5),
+    tabPlayIconSize: lyricMetric('sodaTabPlayIconSize', 30),
   );
 }
 

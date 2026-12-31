@@ -582,3 +582,19 @@ key 断言固定顶栏仍可点击。
 - `PixelChoiceChip` 增加可选 `trailing`：宽度被父级限住时文案单行省略，无限宽（靠内容撑开）时行为与原来一致，避免破坏既有调用。
 
 **后果**：艺术家 / 专辑的来源从「两种状态」变成「N+1 个选项」，代价是切来源多一次点按；换来的是单个文件夹可选、每个来源能带首数、三个视图的来源控件不再互相冒充。缺标签仍然落 `#`，字母索引与居中气泡不受影响。
+
+---
+
+## ADR-0157 仿汽水音乐底部播放圆键与进度条对标汽水音乐
+
+**背景**：仿汽水音乐「音乐」tab 底部播放圆键的圆环沿用全局 `metrics.border`（在浅色 / 像素主题偏细）、图标 28dp，观感不够清晰；进度条已播放段与滑块默认取封面取色派生的强调色，在同类中亮度背景上对比不足；时间显示在进度条下方，进度条与底栏间距偏大。另需明确播放圆键白色 / 深色两种样式的来源。
+
+**决定**：
+
+- 播放圆键颜色继续取 `soda.foreground` 自动适配：封面取色成功或深色主题为白色，浅色主题无封面 / 取色失败回退深色，不写死白色；仍使用 `ThemeTokens.icons` + `PixelIcon`。
+- 新增仿汽水播放圆键专属令牌 `AppSodaPlayerTokens.tabPlaySize`（52）、`tabPlayStroke`（2.5）、`tabPlayIconSize`（30），可用 `metrics` 的 `sodaTabPlaySize` / `sodaTabPlayStroke` / `sodaTabPlayIconSize` 覆盖；`_SodaTabPlayButton` 改读这些令牌，不再使用 `metrics.border` 与 `icon + md`。
+- 新增仿汽水进度条专属颜色 `progressTrack` / `progressPlayed` / `progressThumb` / `progressThumbGlow`：默认分别为前景色 28% 透明、前景色、前景色与透明，可用 `sodaProgress*` 覆盖；`MusicPlayerProgressBar` 经 `MusicPlayerPalette` 读取，经典模式继续使用 `music` 的 `track / played / thumb / playGlow`，仿汽水的选中态强调色 `soda.played` 等其它用法不变。
+- 仿汽水进度条时间行移到进度条上方（时间行 + `xs` 间距 + 进度条），tab 内与全屏仿汽水页面一致；tab 内底部预留去掉旧底栏 `border` 占位，进度条距底栏删除描边后约 20dp 视觉间距，迷你播放条避让与安全区保留。
+- 更新 token / 布局单测与受影响仿汽水 golden，补充文档。
+
+**后果**：仿汽水底部圆键更粗壮清晰、进度条已播放段与滑块在封面氛围底上高对比；时间位于进度条上方、进度条更贴近底栏；经典音乐播放器与其它强调色位置不受影响。

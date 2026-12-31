@@ -337,9 +337,7 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     // 仿汽水音乐 tab 内进度条属于每一页（随整屏滑动），底部只为 tab 栏留白；
     // 全屏路由仍是固定底栏（进度条 + 播放键），页面只让出固定底栏高度。
     if (widget.embedded) {
-      return t.metrics.tabBarHeight +
-          t.metrics.border +
-          widget.bottomOverlayInset;
+      return t.metrics.tabBarHeight + widget.bottomOverlayInset;
     }
     final progress =
         t.metrics.buttonHeight + t.metrics.xs + _captionLineHeight(t);
@@ -353,7 +351,6 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     if (track == null) {
       final bottomReserve = widget.embedded
           ? t.metrics.tabBarHeight +
-                t.metrics.border +
                 MediaQuery.paddingOf(context).bottom +
                 widget.bottomOverlayInset
           : 0.0;
@@ -733,15 +730,8 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
       padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          MusicPlayerProgressBar(
-            key: const ValueKey('soda-progress'),
-            value: fraction.toDouble(),
-            enabled: current && total > Duration.zero && session.error == null,
-            palette: palette,
-            onChanged: _onProgressChanged,
-            onChangeEnd: _onProgressEnd,
-          ),
           Row(
             children: [
               Text(
@@ -756,6 +746,15 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
                 style: t.type.caption.copyWith(color: palette.muted),
               ),
             ],
+          ),
+          SizedBox(height: t.metrics.xs),
+          MusicPlayerProgressBar(
+            key: const ValueKey('soda-progress'),
+            value: fraction.toDouble(),
+            enabled: current && total > Duration.zero && session.error == null,
+            palette: palette,
+            onChanged: _onProgressChanged,
+            onChangeEnd: _onProgressEnd,
           ),
         ],
       ),

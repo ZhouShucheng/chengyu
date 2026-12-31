@@ -483,6 +483,41 @@ void main() {
     final before = tester.getRect(progressA);
     final tabBarRect = tester.getRect(find.byType(PixelTabBar));
     expect(before.bottom, lessThanOrEqualTo(tabBarRect.top));
+    // 时间在进度条上方，且进度条靠近底栏（只留小间距）。
+    final elapsedA = tester.getRect(
+      find.descendant(
+        of: pageA,
+        matching: find.byKey(const ValueKey('soda-elapsed')),
+      ),
+    );
+    final totalA = tester.getRect(
+      find.descendant(
+        of: pageA,
+        matching: find.byKey(const ValueKey('soda-total')),
+      ),
+    );
+    expect(elapsedA.bottom, lessThanOrEqualTo(before.top));
+    expect(totalA.bottom, lessThanOrEqualTo(before.top));
+    final tokens = tester.element(progressA).tokens;
+    expect(
+      tabBarRect.top - before.bottom,
+      lessThanOrEqualTo(tokens.metrics.sm),
+    );
+
+    final play = find.byKey(const ValueKey('soda-tab-play'));
+    expect(tester.getRect(play).size, const Size(52, 52));
+    final ring = tester.widget<Container>(
+      find.descendant(of: play, matching: find.byType(Container)).first,
+    );
+    final ringBorder =
+        ((ring.decoration! as BoxDecoration).border! as Border).top;
+    expect(ringBorder.width, tokens.soda.tabPlayStroke);
+    expect(ringBorder.color, tokens.soda.foreground);
+    final playIcon = tester.widget<PixelIcon>(
+      find.descendant(of: play, matching: find.byType(PixelIcon)),
+    );
+    expect(playIcon.size, tokens.soda.tabPlayIconSize);
+    expect(playIcon.color, tokens.soda.foreground);
 
     // 按住页面往上拖一部分但不松手：进度条随当前页一起向上移动。
     final gesture = await tester.startGesture(

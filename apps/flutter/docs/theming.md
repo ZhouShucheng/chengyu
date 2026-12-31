@@ -141,7 +141,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 - **`music`**：经典音乐播放器与音乐首页专属令牌：日间 / 夜间主题派生的背景三段渐变与光晕、唱机卡片、按钮 / 面板底色、描边、前景 / 次级文字、进度条、实心播放键前景与光晕（`playForeground` / `playGlow`）、强调色浅底（`accentSoft`，图标底块 / 当前曲目高亮）、黑胶唱片 / 纹路 / 边缘、唱臂 /
   配重、底部提示条、错误色与硬投影；不读取封面动态取色
 - **`soda`**：仿汽水音乐播放器专属令牌（`AppSodaPlayerTokens`）：独立于经典模式配色，日间 / 夜间主题派生的背景渐变与柔光、药丸 / 面板底色、描边、前景 / 次级文字、进度条、实心播放键前景与光晕、强调色浅底、底部提示条、错误色与硬投影，以及歌名上方两行歌词专属的
-  `lyric`（`AppSodaLyricTokens`：当前行 / 下一句独立 TextStyle，不套用五级 `AppType`）；封面取色生效时仅仿汽水音乐 tab 与全屏仿汽水播放页局部由 `coverTint` 从封面面积平均氛围色重算颜色 token（见 ADR-0071）：低饱和中等偏深底色 + 浅色文字 / 图标，不随外层日间主题变浅；
+  `lyric`（`AppSodaLyricTokens`：当前行 / 下一句独立 TextStyle，不套用五级 `AppType`）；进度条使用独立高对比 `progressTrack`（前景色 28% 透明）/ `progressPlayed` / `progressThumb`（默认前景色）与 `progressThumbGlow`（默认透明），不占用强调色 `played`；底部仿汽水播放圆键尺寸走 `tabPlaySize`（默认 52）/ `tabPlayStroke`（默认 2.5）/ `tabPlayIconSize`（默认 30），可用 `metrics` 的 `sodaTabPlaySize` / `sodaTabPlayStroke` / `sodaTabPlayIconSize` 覆盖；封面取色生效时仅仿汽水音乐 tab 与全屏仿汽水播放页局部由 `coverTint` 从封面面积平均氛围色重算颜色 token（见 ADR-0071）：低饱和中等偏深底色 + 浅色文字 / 图标，不随外层日间主题变浅；
   播放页整屏背景使用由封面明暗分布（暗→亮）决定的不透明三段柔和氛围渐变（不铺封面图、不叠半透明层），无封面 / 取色失败回落主题 `soda` 令牌
 - **`homeShapes`**：当前主题允许首页磁贴使用的形状集合：`rounded` / `cut` / `pill` / `circle`
 
