@@ -1,9 +1,11 @@
 import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/features/video/session/video_models.dart';
+import 'package:chengyu_app/features/video/session/video_prefs_controller.dart';
+import 'package:chengyu_app/features/video/session/video_stores.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('视频偏好默认铺满并写入 v2', () {
+  test('视频偏好默认铺满并写入 v3', () {
     const prefs = VideoPrefs();
     expect(prefs.fit, VideoFitMode.cover);
     final json = prefs.toJson();
@@ -159,5 +161,260 @@ void main() {
       eq,
       const VideoEqualizerSettings(enabled: true, bands: [1, -1, 0.5, 0, 0]),
     );
+  });
+  _phase3PrefsTests();
+}
+
+void _phase3PrefsTests() {
+  test('v3 新字段默认值：手势 / HUD / 播放模式 / 后台播放 / 字幕样式 / 在线字幕', () {
+    const prefs = VideoPrefs();
+    expect(prefs.gesture.leftAction, VideoDoubleTapAction.seekBackward);
+    expect(prefs.gesture.centerAction, VideoDoubleTapAction.togglePlay);
+    expect(prefs.gesture.rightAction, VideoDoubleTapAction.seekForward);
+    expect(prefs.gesture.seekSeconds, 10);
+    expect(prefs.gesture.longPressVariableSpeed, isTrue);
+    expect(prefs.gesture.longPressMinSpeed, 0.2);
+    expect(prefs.gesture.longPressMaxSpeed, 4.0);
+    expect(prefs.hud.topRight, isEmpty);
+    expect(prefs.hud.bottomRight, isEmpty);
+    expect(prefs.hud.menu, VideoHudArrangement.defaultMenu);
+    expect(prefs.hud.menu, containsAll(VideoHudControl.values));
+    expect(prefs.hud.hidden, isEmpty);
+    expect(prefs.playbackMode, VideoPlaybackMode.sequence);
+    expect(prefs.backgroundPlayback, isFalse);
+    expect(prefs.subtitleOptions, const VideoSubtitleStyleSettings());
+    expect(prefs.onlineSubtitles.preferredLanguage, 'zh');
+    expect(prefs.onlineSubtitles.customSourceUrl, isEmpty);
+    expect(prefs.customFilterPresets, isEmpty);
+    expect(prefs.customEqualizerPresets, isEmpty);
+  });
+
+  test('v2 读取补齐 HUD 新控件到更多菜单，并丢弃未知 / 重复控件', () {
+    final prefs = VideoPrefs.fromJson({
+      'version': 2,
+      'sourceId': 'local',
+      'speed': 1,
+      'fit': 'cover',
+      'sleepTimerMinutes': 0,
+      'hud': {
+        'topRight': ['screenshot', 'unknown', 'screenshot'],
+        'bottomRight': ['playbackMode'],
+        'menu': ['speed', 'quality', 'screenshot'],
+        'hidden': ['fit'],
+      },
+    });
+    expect(prefs.hud.topRight, [VideoHudControl.screenshot]);
+    expect(prefs.hud.bottomRight, [VideoHudControl.playbackMode]);
+    expect(prefs.hud.hidden, [VideoHudControl.fit]);
+    expect(prefs.hud.menu.take(2), [
+      VideoHudControl.speed,
+      VideoHudControl.quality,
+    ]);
+    expect(
+      prefs.hud.menu,
+      containsAll([
+        VideoHudControl.chapters,
+        VideoHudControl.onlineSubtitles,
+        VideoHudControl.hudLayout,
+        VideoHudControl.settingsBackup,
+      ]),
+    );
+    final all = [
+      ...prefs.hud.topRight,
+      ...prefs.hud.bottomRight,
+      ...prefs.hud.menu,
+      ...prefs.hud.hidden,
+    ];
+    expect(all.toSet().length, VideoHudControl.values.length);
+  });
+
+  test('v3 新设置持久化往返，非法值被夹紧 / 过滤', () {
+    final prefs = VideoPrefs.fromJson({
+      'version': 3,
+      'sourceId': 'hongguo',
+      'speed': 2,
+      'fit': 'stretch',
+      'sleepTimerMinutes': 15,
+      'muted': true,
+      'subtitleOptions': {
+        'color': 'yellow',
+        'outlineWidth': 9,
+        'shadowOpacity': 0.4,
+        'bottomOffset': 24,
+        'scale': 1.25,
+        'bold': true,
+        'fontFamily': ' video_sub_demo ',
+        'delayMs': -800,
+        'speed': 1.1,
+        'encoding': 'gb18030',
+      },
+      'gesture': {
+        'leftAction': 'togglePlay',
+        'centerAction': 'none',
+        'rightAction': 'seekBackward',
+        'seekSeconds': 15,
+        'longPressVariableSpeed': false,
+        'longPressMinSpeed': 0.5,
+        'longPressMaxSpeed': 3.0,
+      },
+      'hud': {
+        'topRight': ['screenshot'],
+        'bottomRight': ['playbackMode'],
+        'menu': ['speed'],
+        'hidden': ['filter'],
+      },
+      'playbackMode': 'shuffle',
+      'backgroundPlayback': true,
+      'customFilterPresets': [
+        {
+          'id': 'filter-1',
+          'label': 'my',
+          'settings': {'brightness': 0.2, 'hue': 0.1, 'sharpen': 0.4},
+        },
+        {'id': '', 'label': 'bad'},
+      ],
+      'customEqualizerPresets': [
+        {
+          'id': 'eq-1',
+          'label': 'rock',
+          'bands': [2, -2, 0.5],
+        },
+      ],
+      'onlineSubtitles': {
+        'preferredLanguage': 'en',
+        'openSubtitlesEnabled': false,
+        'customSourceName': 'My Source',
+        'customSourceUrl': 'http://insecure.example/sub.json',
+      },
+    });
+    expect(prefs.subtitleOptions.color, VideoSubtitleColor.yellow);
+    expect(prefs.subtitleOptions.outlineWidth, 4);
+    expect(prefs.subtitleOptions.shadowOpacity, 0.4);
+    expect(prefs.subtitleOptions.bottomOffset, 24);
+    expect(prefs.subtitleOptions.scale, 1.25);
+    expect(prefs.subtitleOptions.bold, isTrue);
+    expect(prefs.subtitleOptions.fontFamily, 'video_sub_demo');
+    expect(prefs.subtitleOptions.delayMs, -800);
+    expect(prefs.subtitleOptions.speed, 1.1);
+    expect(prefs.subtitleOptions.encoding, VideoSubtitleEncoding.gb18030);
+    expect(prefs.gesture.leftAction, VideoDoubleTapAction.togglePlay);
+    expect(prefs.gesture.centerAction, VideoDoubleTapAction.none);
+    expect(prefs.gesture.rightAction, VideoDoubleTapAction.seekBackward);
+    expect(prefs.gesture.seekSeconds, 15);
+    expect(prefs.gesture.longPressVariableSpeed, isFalse);
+    expect(prefs.gesture.longPressMinSpeed, 0.5);
+    expect(prefs.gesture.longPressMaxSpeed, 3.0);
+    expect(prefs.playbackMode, VideoPlaybackMode.shuffle);
+    expect(prefs.backgroundPlayback, isTrue);
+    expect(prefs.customFilterPresets.single.id, 'filter-1');
+    expect(prefs.customFilterPresets.single.settings.hue, 0.1);
+    expect(prefs.customEqualizerPresets.single.bands, [1, -1, 0.5, 0, 0]);
+    expect(prefs.onlineSubtitles.preferredLanguage, 'en');
+    expect(prefs.onlineSubtitles.openSubtitlesEnabled, isFalse);
+    expect(prefs.onlineSubtitles.customSourceName, 'My Source');
+    expect(prefs.onlineSubtitles.customSourceUrl, isEmpty);
+
+    final encoded = prefs.toJson();
+    final decoded = VideoPrefs.fromJson(encoded);
+    expect(decoded.gesture, prefs.gesture);
+    expect(decoded.hud, prefs.hud);
+    expect(decoded.playbackMode, VideoPlaybackMode.shuffle);
+    expect(decoded.backgroundPlayback, isTrue);
+    expect(decoded.subtitleOptions, prefs.subtitleOptions);
+    expect(decoded.customFilterPresets.single.label, 'my');
+    expect(decoded.customEqualizerPresets.single.label, 'rock');
+    expect(encoded['version'], 3);
+  });
+
+  test('手势范围与秒数夹紧，HUD 移动、排序与重置', () {
+    final gesture = const VideoGestureSettings().copyWith(
+      seekSeconds: 0,
+      longPressMinSpeed: 3,
+      longPressMaxSpeed: 0.5,
+    );
+    expect(gesture.seekSeconds, 1);
+    expect(gesture.longPressMinSpeed, 2.0);
+    expect(gesture.longPressMaxSpeed, 2.0);
+
+    var hud = VideoHudArrangement.defaults;
+    hud = hud.moveTo(VideoHudControl.screenshot, VideoHudSlot.topRight);
+    expect(hud.topRight, [VideoHudControl.screenshot]);
+    expect(hud.menu, isNot(contains(VideoHudControl.screenshot)));
+    hud = hud.moveTo(VideoHudControl.playbackMode, VideoHudSlot.topRight);
+    expect(hud.topRight, [
+      VideoHudControl.screenshot,
+      VideoHudControl.playbackMode,
+    ]);
+    hud = hud.reorder(VideoHudSlot.topRight, VideoHudControl.playbackMode, -1);
+    expect(hud.topRight, [
+      VideoHudControl.playbackMode,
+      VideoHudControl.screenshot,
+    ]);
+    expect(
+      hud.reorder(VideoHudSlot.topRight, VideoHudControl.playbackMode, -1),
+      hud,
+    );
+    expect(
+      hud.moveTo(VideoHudControl.playbackMode, VideoHudSlot.topRight),
+      hud,
+    );
+    hud = hud.moveTo(VideoHudControl.speed, VideoHudSlot.hidden);
+    expect(hud.hidden, [VideoHudControl.speed]);
+    expect(VideoHudArrangement.fromJson(hud.toJson()), hud);
+  });
+
+  test('偏好控制器支持预设保存 / 覆盖 / 删除与整体替换', () async {
+    final sink = MemoryVideoPrefsSink();
+    final controller = VideoPrefsController(sink: sink);
+    addTearDown(controller.dispose);
+    controller.saveFilterPreset(' 夜景 ', const VideoFilterSettings(gamma: 0.3));
+    controller.saveFilterPreset('夜景', const VideoFilterSettings(gamma: 0.4));
+    expect(controller.customFilterPresets, hasLength(1));
+    expect(controller.customFilterPresets.single.settings.gamma, 0.4);
+    final filterId = controller.customFilterPresets.single.id;
+    controller.deleteFilterPreset(filterId);
+    expect(controller.customFilterPresets, isEmpty);
+
+    controller.saveEqualizerPreset('我的', const [0.5, -0.5, 2]);
+    expect(controller.customEqualizerPresets.single.bands, [
+      0.5,
+      -0.5,
+      1,
+      0,
+      0,
+    ]);
+    final eqId = controller.customEqualizerPresets.single.id;
+    controller.deleteEqualizerPreset('missing');
+    expect(controller.customEqualizerPresets, hasLength(1));
+    controller.deleteEqualizerPreset(eqId);
+    expect(controller.customEqualizerPresets, isEmpty);
+
+    controller.setHud(
+      controller.hud.moveTo(VideoHudControl.screenshot, VideoHudSlot.topRight),
+    );
+    expect(controller.hud.topRight, [VideoHudControl.screenshot]);
+    controller.resetHud();
+    expect(controller.hud, VideoHudArrangement.defaults);
+
+    controller.replace(
+      const VideoPrefs(
+        playbackMode: VideoPlaybackMode.singleLoop,
+        backgroundPlayback: true,
+        gesture: VideoGestureSettings(seekSeconds: 30),
+      ),
+    );
+    expect(controller.playbackMode, VideoPlaybackMode.singleLoop);
+    expect(controller.backgroundPlayback, isTrue);
+    expect(controller.gesture.seekSeconds, 30);
+    expect(sink.prefs.playbackMode, VideoPlaybackMode.singleLoop);
+  });
+
+  test('扩展滤镜数值夹紧与相等比较', () {
+    const filter = VideoFilterSettings(hue: 0.2, gamma: -0.3, sharpen: 0.4);
+    expect(filter.isDefault, isFalse);
+    expect(filter.copyWith(sharpen: 5).sharpen, 1);
+    expect(filter.copyWith(gamma: -5).gamma, -1);
+    expect(VideoFilterSettings.fromJson(filter.toJson()), filter);
+    expect(const VideoFilterSettings(brightness: 0.1).isDefault, isFalse);
   });
 }

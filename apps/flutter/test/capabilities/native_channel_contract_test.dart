@@ -7,6 +7,8 @@ import 'package:chengyu_app/capabilities/merge/merge.dart';
 import 'package:chengyu_app/capabilities/network/system_proxy.dart';
 import 'package:chengyu_app/capabilities/notify/notify.dart';
 import 'package:chengyu_app/capabilities/playback/media3_video_io.dart';
+import 'package:chengyu_app/capabilities/files/text_decoding.dart';
+import 'package:chengyu_app/capabilities/playback/background_playback.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/capabilities/player_system/player_system.dart';
 import 'package:chengyu_app/capabilities/system/system_navigation.dart';
@@ -31,6 +33,11 @@ void main() {
   const media3Channel = MethodChannel('chengyu/media3_player');
   const videoLibraryChannel = MethodChannel('chengyu/video_library');
   const networkProxyChannel = MethodChannel('chengyu/network_proxy');
+  const videoFramesChannel = MethodChannel('chengyu/video_frames');
+  const backgroundPlaybackChannel = MethodChannel(
+    'chengyu/background_playback',
+  );
+  const textCodecChannel = MethodChannel('chengyu/text_codec');
 
   tearDown(() {
     messenger.setMockMethodCallHandler(filesChannel, null);
@@ -42,6 +49,9 @@ void main() {
     messenger.setMockMethodCallHandler(media3Channel, null);
     messenger.setMockMethodCallHandler(videoLibraryChannel, null);
     messenger.setMockMethodCallHandler(networkProxyChannel, null);
+    messenger.setMockMethodCallHandler(videoFramesChannel, null);
+    messenger.setMockMethodCallHandler(backgroundPlaybackChannel, null);
+    messenger.setMockMethodCallHandler(textCodecChannel, null);
   });
 
   test('chengyu/files 通道与 DownloadStorage 契约', () async {
@@ -487,6 +497,20 @@ void main() {
             },
           ],
           'cues': ['第一行字幕'],
+          'cueDetails': [
+            {
+              'text': '第一行字幕',
+              'foregroundColor': 0xFFFFFF00,
+              'backgroundColor': 0x80000000,
+              'bold': true,
+              'italic': true,
+              'underline': true,
+            },
+          ],
+          'chapters': [
+            {'title': '开场', 'startMs': 0, 'endMs': 30000},
+            {'title': '正片', 'startMs': 30000, 'endMs': 60000},
+          ],
         };
       }
       return null;
@@ -507,6 +531,12 @@ void main() {
     expect(controller.audioTracks[1].channels, 6);
     expect(controller.subtitleTracks.single.label, '简体中文');
     expect(controller.subtitleCues, ['第一行字幕']);
+    expect(controller.subtitleCueDetails.single.bold, isTrue);
+    expect(controller.subtitleCueDetails.single.italic, isTrue);
+    expect(controller.subtitleCueDetails.single.foregroundColor, 0xFFFFFF00);
+    expect(controller.chapters, hasLength(2));
+    expect(controller.chapters.first.title, '开场');
+    expect(controller.chapters.last.start, const Duration(seconds: 30));
     expect(controller.decoderName, 'c2.android.avc.decoder');
 
     await controller.selectAudioTrack('audio:0:1');
@@ -574,6 +604,9 @@ void main() {
       'brightness': 0.2,
       'contrast': -0.1,
       'saturation': 0.3,
+      'hue': 0.0,
+      'gamma': 0.0,
+      'sharpen': 0.0,
     });
     expect(actionable[5].arguments, {
       'playerId': 7,
@@ -695,5 +728,126 @@ void main() {
     );
     expect(rule, 'PROXY 127.0.0.1:8080');
     expect(calls.map((call) => call.method), ['resolveProxy']);
+  });
+
+  test('chengyu/video_frames 精确截图传滤镜参数并返回图像字节', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(videoFramesChannel, (call) async {
+      calls.add(call);
+      if (call.method == 'captureFrame') return Uint8List.fromList([1, 2, 3]);
+      return null;
+    });
+    messenger.setMockMethodCallHandler(media3Channel, (call) async {
+      if (call.method == 'create') {
+        return {'playerId': 5, 'textureId': 2};
+      }
+      if (call.method == 'getState') {
+        return {'initialized': true, 'positionMs': 4200, 'durationMs': 10000};
+      }
+      return null;
+    });
+    final controller = await Media3VideoController.open(
+      uri: '/videos/shot.mp4',
+      contentType: 'file',
+      location: DownloadLocation.file('/videos/shot.mp4'),
+    );
+    final bytes = await controller.captureFrame(
+      filter: const VideoFilterSettings(
+        brightness: 0.1,
+        hue: 0.2,
+        gamma: 0.3,
+        sharpen: 0.4,
+      ),
+    );
+    expect(bytes, [1, 2, 3]);
+    final call = calls.singleWhere((item) => item.method == 'captureFrame');
+    expect(call.arguments, {
+      'location': '/videos/shot.mp4',
+      'contentUri': false,
+      'timeMs': 4200,
+      'brightness': 0.1,
+      'contrast': 0.0,
+      'saturation': 0.0,
+      'hue': 0.2,
+      'gamma': 0.3,
+      'sharpen': 0.4,
+    });
+    await controller.close();
+  });
+
+  test('chengyu/background_playback 前台服务方法与通知动作回传契约', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(backgroundPlaybackChannel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    final service = MethodChannelBackgroundPlaybackService();
+    final actions = <BackgroundPlaybackAction>[];
+    final subscription = service.actions.listen(actions.add);
+    addTearDown(subscription.cancel);
+    await service.start(title: '标题', text: '第 1 集', playing: true);
+    await service.update(title: '标题', text: '第 1 集', playing: false);
+    await service.stop();
+    expect(calls.map((call) => call.method), ['start', 'update', 'stop']);
+    expect(calls.first.arguments, {
+      'title': '标题',
+      'text': '第 1 集',
+      'playing': true,
+    });
+    expect((calls[1].arguments as Map)['playing'], isFalse);
+
+    await messenger.handlePlatformMessage(
+      'chengyu/background_playback',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('action', 'pause'),
+      ),
+      (_) {},
+    );
+    await messenger.handlePlatformMessage(
+      'chengyu/background_playback',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('action', 'play'),
+      ),
+      (_) {},
+    );
+    await messenger.handlePlatformMessage(
+      'chengyu/background_playback',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('action', 'stop'),
+      ),
+      (_) {},
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(actions, [
+      BackgroundPlaybackAction.pause,
+      BackgroundPlaybackAction.play,
+      BackgroundPlaybackAction.stop,
+    ]);
+  });
+
+  test('chengyu/text_codec 编码探测与平台代码页解码契约', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(textCodecChannel, (call) async {
+      calls.add(call);
+      if (call.method == 'decode') {
+        final args = call.arguments as Map;
+        return '解码-${args['encoding']}';
+      }
+      return null;
+    });
+    final decoded = await decodeTextBytes([
+      0xC4,
+      0xE3,
+      0xBA,
+      0xC3,
+    ], encoding: 'gb18030');
+    expect(decoded.text, '解码-gb18030');
+    expect(decoded.encoding, 'gb18030');
+    expect(calls.single.method, 'decode');
+    expect(
+      (calls.single.arguments as Map)['bytes'],
+      base64Encode([0xC4, 0xE3, 0xBA, 0xC3]),
+    );
+    expect((calls.single.arguments as Map)['encoding'], 'gb18030');
   });
 }

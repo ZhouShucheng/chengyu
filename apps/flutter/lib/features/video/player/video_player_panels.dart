@@ -5,65 +5,19 @@ import 'package:material_ui/material_ui.dart';
 import '../../../capabilities/files/app_files.dart';
 import '../../../capabilities/playback/playback.dart';
 import '../../../capabilities/player_system/player_system.dart';
+import '../../../capabilities/vault/vault.dart';
 import '../../../capabilities/video_remote/video_remote_types.dart';
 import '../../../ui/ui.dart';
 import '../session/video_feed_session.dart';
 import '../session/video_models.dart';
 import '../session/video_prefs_controller.dart';
 import '../session/video_subtitles.dart';
+import 'video_extra_panels.dart';
+import 'video_hud_editor.dart';
 import 'video_player_widgets.dart';
 
 const List<double> _speeds = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 const List<int> _sleepOptions = [0, 15, 30, 60];
-
-class _EqualizerPreset {
-  const _EqualizerPreset(this.id, this.label, this.bands);
-
-  final String id;
-  final String label;
-  final List<double> bands;
-}
-
-const List<_EqualizerPreset> _equalizerPresets = [
-  _EqualizerPreset('flat', '标准', [0, 0, 0, 0, 0]),
-  _EqualizerPreset('pop', '流行', [0.15, 0.2, 0.05, 0.15, 0.25]),
-  _EqualizerPreset('rock', '摇滚', [0.35, 0.15, -0.1, 0.2, 0.3]),
-  _EqualizerPreset('jazz', '爵士', [0.2, 0.1, 0.05, 0.15, 0.2]),
-  _EqualizerPreset('vocal', '人声', [-0.15, 0.0, 0.35, 0.25, 0.05]),
-  _EqualizerPreset('bass', '重低音', [0.5, 0.35, 0.1, 0, -0.05]),
-];
-
-class _FilterPreset {
-  const _FilterPreset(this.id, this.label, this.settings);
-
-  final String id;
-  final String label;
-  final VideoFilterSettings settings;
-}
-
-const List<_FilterPreset> _filterPresets = [
-  _FilterPreset('original', '原画', VideoFilterSettings.neutral),
-  _FilterPreset(
-    'bright',
-    '明亮',
-    VideoFilterSettings(brightness: 0.12, contrast: 0.05, saturation: 0.08),
-  ),
-  _FilterPreset(
-    'soft',
-    '柔和',
-    VideoFilterSettings(brightness: -0.05, contrast: -0.12, saturation: -0.15),
-  ),
-  _FilterPreset(
-    'vivid',
-    '鲜艳',
-    VideoFilterSettings(brightness: 0.02, contrast: 0.10, saturation: 0.35),
-  ),
-  _FilterPreset(
-    'film',
-    '胶片',
-    VideoFilterSettings(brightness: -0.03, contrast: 0.15, saturation: -0.1),
-  ),
-];
 
 enum _ToolPanel {
   speed,
@@ -78,6 +32,8 @@ enum _ToolPanel {
   clear,
   brightness,
   volume,
+  playbackMode,
+  abLoop,
 }
 
 /// 共享播放器工具菜单：3 列卡片式工具入口 + 选中工具的选项区。
@@ -108,6 +64,8 @@ Future<void> showVideoMorePanel({
   int bookmarkCount = 0,
   AppFiles? files,
   VoidCallback? onEnterPictureInPicture,
+  VoidCallback? onScreenshot,
+  VideoHudControl? initialControl,
 }) {
   final t = context.tokens;
   return showModalBottomSheet<void>(
@@ -140,6 +98,8 @@ Future<void> showVideoMorePanel({
       bookmarkCount: bookmarkCount,
       files: files,
       onEnterPictureInPicture: onEnterPictureInPicture,
+      onScreenshot: onScreenshot,
+      initialControl: initialControl,
     ),
   );
 }
@@ -167,6 +127,8 @@ class _VideoMoreSheet extends StatefulWidget {
     required this.bookmarkCount,
     this.files,
     this.onEnterPictureInPicture,
+    this.onScreenshot,
+    this.initialControl,
   });
 
   final VideoFeedSession session;
@@ -190,6 +152,8 @@ class _VideoMoreSheet extends StatefulWidget {
   final int bookmarkCount;
   final AppFiles? files;
   final VoidCallback? onEnterPictureInPicture;
+  final VoidCallback? onScreenshot;
+  final VideoHudControl? initialControl;
 
   @override
   State<_VideoMoreSheet> createState() => _VideoMoreSheetState();
@@ -207,11 +171,16 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
   late int _sleepMinutes;
   late VideoSubtitleSize _subtitleSize;
   late VideoSubtitleStyle _subtitleStyle;
+  late VideoSubtitleStyleSettings _subtitleOptions;
   late VideoFilterSettings _filter;
   late VideoEqualizerSettings _equalizer;
   late VideoDecoderPreference _decoder;
+  late VideoPlaybackMode _playbackMode;
+  late bool _backgroundPlayback;
   bool _pipSupported = false;
   String? _subtitleNotice;
+  String? _abNotice;
+  String? _presetNotice;
 
   @override
   void initState() {
@@ -224,10 +193,15 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     _sleepMinutes = widget.sleepMinutes;
     _subtitleSize = widget.prefs.subtitleSize;
     _subtitleStyle = widget.prefs.subtitleStyle;
+    _subtitleOptions = widget.prefs.subtitleOptions;
     _filter = widget.prefs.videoFilter;
     _equalizer = widget.prefs.equalizer;
     _decoder = widget.prefs.decoderPreference;
+    _playbackMode = widget.prefs.playbackMode;
+    _backgroundPlayback = widget.prefs.backgroundPlayback;
+    _panel = _panelForControl(widget.initialControl);
     widget.session.addListener(_onSessionChanged);
+    widget.prefs.addListener(_onPrefsChanged);
     // 系统亮度 / 音量 / 画中画能力异步读取；拿不到就保持默认值。
     _loadSystemValues();
   }
@@ -235,6 +209,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
   @override
   void dispose() {
     widget.session.removeListener(_onSessionChanged);
+    widget.prefs.removeListener(_onPrefsChanged);
     super.dispose();
   }
 
@@ -242,6 +217,35 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     if (!mounted) return;
     setState(() {});
   }
+
+  void _onPrefsChanged() {
+    if (!mounted) return;
+    setState(() {
+      _playbackMode = widget.prefs.playbackMode;
+      _backgroundPlayback = widget.prefs.backgroundPlayback;
+      _subtitleOptions = widget.prefs.subtitleOptions;
+    });
+  }
+
+  _ToolPanel? _panelForControl(VideoHudControl? control) => switch (control) {
+    VideoHudControl.speed => _ToolPanel.speed,
+    VideoHudControl.quality => _ToolPanel.quality,
+    VideoHudControl.audioTrack => _ToolPanel.audioTrack,
+    VideoHudControl.subtitles ||
+    VideoHudControl.subtitleStyle ||
+    VideoHudControl.onlineSubtitles => _ToolPanel.subtitle,
+    VideoHudControl.fit => _ToolPanel.fit,
+    VideoHudControl.filter => _ToolPanel.filter,
+    VideoHudControl.equalizer => _ToolPanel.equalizer,
+    VideoHudControl.decoder => _ToolPanel.decoder,
+    VideoHudControl.clear => _ToolPanel.clear,
+    VideoHudControl.sleep => _ToolPanel.sleep,
+    VideoHudControl.brightness => _ToolPanel.brightness,
+    VideoHudControl.volume => _ToolPanel.volume,
+    VideoHudControl.playbackMode => _ToolPanel.playbackMode,
+    VideoHudControl.abLoop => _ToolPanel.abLoop,
+    _ => null,
+  };
 
   Future<void> _loadPipSupport() async {
     var supported = false;
@@ -418,6 +422,17 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     );
   }
 
+  String _abSubtitle() {
+    final start = widget.session.abStart;
+    final end = widget.session.abEnd;
+    if (start == null && end == null) return '未设置';
+    if (start != null && end == null) {
+      return 'A ${formatVideoClock(start)} · 待设 B';
+    }
+    if (start == null && end != null) return 'B ${formatVideoClock(end)}';
+    return '${formatVideoClock(start!)} – ${formatVideoClock(end!)}${widget.session.abLoopActive ? ' · 循环中' : ' · 已暂停'}';
+  }
+
   List<_ToolCardData> _buildCards(ThemeTokens tokens) {
     final supportsTracks = widget.session.supportsTracks;
     final supportsEqualizer = widget.session.supportsEqualizer;
@@ -426,25 +441,28 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     final selectedAudio = audioTracks.where((track) => track.selected);
     final selectedSubtitle = subtitleTracks.where((track) => track.selected);
     final showPip = _pipSupported && widget.onEnterPictureInPicture != null;
-    return [
-      _ToolCardData(
-        keyId: 'video-more-speed',
-        icon: tokens.icons.speed,
-        label: '倍速',
-        subtitle: _speedLabel(widget.prefs.speed),
-        active: _panel == _ToolPanel.speed,
-        onTap: () => _togglePanel(_ToolPanel.speed),
-      ),
-      _ToolCardData(
-        keyId: 'video-more-quality',
-        icon: tokens.icons.hd,
-        label: '清晰度',
-        subtitle: _selectedQualityLabel.isEmpty ? '原画' : _selectedQualityLabel,
-        active: _panel == _ToolPanel.quality,
-        onTap: () => _togglePanel(_ToolPanel.quality),
-      ),
-      if (supportsTracks)
-        _ToolCardData(
+    final cards = <_ToolCardData>[];
+    for (final control in widget.prefs.hud.menu) {
+      final card = switch (control) {
+        VideoHudControl.speed => _ToolCardData(
+          keyId: 'video-more-speed',
+          icon: tokens.icons.speed,
+          label: '倍速',
+          subtitle: _speedLabel(widget.prefs.speed),
+          active: _panel == _ToolPanel.speed,
+          onTap: () => _togglePanel(_ToolPanel.speed),
+        ),
+        VideoHudControl.quality => _ToolCardData(
+          keyId: 'video-more-quality',
+          icon: tokens.icons.hd,
+          label: '清晰度',
+          subtitle: _selectedQualityLabel.isEmpty
+              ? '原画'
+              : _selectedQualityLabel,
+          active: _panel == _ToolPanel.quality,
+          onTap: () => _togglePanel(_ToolPanel.quality),
+        ),
+        VideoHudControl.audioTrack when supportsTracks => _ToolCardData(
           keyId: 'video-more-audio-track',
           icon: tokens.icons.audioTrack,
           label: '音轨',
@@ -454,8 +472,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
           active: _panel == _ToolPanel.audioTrack,
           onTap: () => _togglePanel(_ToolPanel.audioTrack),
         ),
-      if (supportsTracks)
-        _ToolCardData(
+        VideoHudControl.subtitles when supportsTracks => _ToolCardData(
           keyId: 'video-more-subtitles',
           icon: tokens.icons.subtitles,
           label: '字幕',
@@ -465,16 +482,15 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
           active: _panel == _ToolPanel.subtitle,
           onTap: () => _togglePanel(_ToolPanel.subtitle),
         ),
-      _ToolCardData(
-        keyId: 'video-more-fit',
-        icon: tokens.icons.aspectRatio,
-        label: '画面比例',
-        subtitle: widget.prefs.fit.label,
-        active: _panel == _ToolPanel.fit,
-        onTap: () => _togglePanel(_ToolPanel.fit),
-      ),
-      if (supportsTracks)
-        _ToolCardData(
+        VideoHudControl.fit => _ToolCardData(
+          keyId: 'video-more-fit',
+          icon: tokens.icons.aspectRatio,
+          label: '画面比例',
+          subtitle: widget.prefs.fit.label,
+          active: _panel == _ToolPanel.fit,
+          onTap: () => _togglePanel(_ToolPanel.fit),
+        ),
+        VideoHudControl.filter when supportsTracks => _ToolCardData(
           keyId: 'video-more-filter',
           icon: tokens.icons.filter,
           label: '画面滤镜',
@@ -482,19 +498,18 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
           active: _panel == _ToolPanel.filter,
           onTap: () => _togglePanel(_ToolPanel.filter),
         ),
-      if (supportsTracks || supportsEqualizer)
-        _ToolCardData(
-          keyId: 'video-more-equalizer',
-          icon: tokens.icons.equalizer,
-          label: '均衡器',
-          subtitle: _equalizer.enabled
-              ? _equalizerPresetLabel(_equalizer.bands)
-              : '关闭',
-          active: _panel == _ToolPanel.equalizer,
-          onTap: () => _togglePanel(_ToolPanel.equalizer),
-        ),
-      if (supportsTracks)
-        _ToolCardData(
+        VideoHudControl.equalizer when supportsTracks || supportsEqualizer =>
+          _ToolCardData(
+            keyId: 'video-more-equalizer',
+            icon: tokens.icons.equalizer,
+            label: '均衡器',
+            subtitle: _equalizer.enabled
+                ? _equalizerPresetLabel(_equalizer.bands)
+                : '关闭',
+            active: _panel == _ToolPanel.equalizer,
+            onTap: () => _togglePanel(_ToolPanel.equalizer),
+          ),
+        VideoHudControl.decoder when supportsTracks => _ToolCardData(
           keyId: 'video-more-decoder',
           icon: tokens.icons.decoder,
           label: '解码器',
@@ -502,119 +517,122 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
           active: _panel == _ToolPanel.decoder,
           onTap: () => _togglePanel(_ToolPanel.decoder),
         ),
-      if (widget.clearLevel != null && widget.onClearLevelSelected != null)
-        _ToolCardData(
-          keyId: 'video-more-clear',
-          icon: tokens.icons.fullscreen,
-          label: '清屏播放',
-          subtitle: widget.clearLevel!.label,
-          active: _panel == _ToolPanel.clear,
-          onTap: () => _togglePanel(_ToolPanel.clear),
+        VideoHudControl.clear
+            when widget.clearLevel != null &&
+                widget.onClearLevelSelected != null =>
+          _ToolCardData(
+            keyId: 'video-more-clear',
+            icon: tokens.icons.fullscreen,
+            label: '清屏播放',
+            subtitle: widget.clearLevel!.label,
+            active: _panel == _ToolPanel.clear,
+            onTap: () => _togglePanel(_ToolPanel.clear),
+          ),
+        VideoHudControl.sleep => _ToolCardData(
+          keyId: 'video-more-sleep',
+          icon: tokens.icons.schedule,
+          label: '定时关闭',
+          subtitle: _sleepSubtitle(),
+          active: _panel == _ToolPanel.sleep,
+          onTap: () => _togglePanel(_ToolPanel.sleep),
         ),
-      _ToolCardData(
-        keyId: 'video-more-sleep',
-        icon: tokens.icons.schedule,
-        label: '定时关闭',
-        subtitle: _sleepSubtitle(),
-        active: _panel == _ToolPanel.sleep,
-        onTap: () => _togglePanel(_ToolPanel.sleep),
-      ),
-      _ToolCardData(
-        keyId: 'video-more-lock',
-        icon: tokens.icons.lock,
-        label: '屏幕锁定',
-        subtitle: '防误触',
-        active: false,
-        onTap: () {
-          Navigator.of(context).pop();
-          widget.onLock();
-        },
-      ),
-      _ToolCardData(
-        keyId: 'video-more-mute',
-        icon: _muted ? tokens.icons.volumeOff : tokens.icons.volumeUp,
-        label: '静音',
-        subtitle: _muted ? '已开启' : '关闭',
-        active: _muted,
-        onTap: () {
-          final next = !_muted;
-          setState(() => _muted = next);
-          unawaited(widget.session.setMuted(next));
-        },
-      ),
-      _ToolCardData(
-        keyId: 'video-more-mirror',
-        icon: tokens.icons.flip,
-        label: '镜像画面',
-        subtitle: _mirror ? '已开启' : '关闭',
-        active: _mirror,
-        onTap: () {
-          widget.session.toggleMirror();
-          setState(() => _mirror = widget.prefs.mirror);
-        },
-      ),
-      _ToolCardData(
-        keyId: 'video-more-zoom-reset',
-        icon: tokens.icons.fitScreen,
-        label: '缩放复位',
-        subtitle: '重置画面',
-        active: false,
-        onTap: () {
-          Navigator.of(context).pop();
-          widget.onResetZoom();
-        },
-      ),
-      _ToolCardData(
-        keyId: 'video-more-ambient',
-        icon: tokens.icons.palette,
-        label: '氛围模式',
-        subtitle: _ambient ? '已开启' : '关闭',
-        active: _ambient,
-        onTap: () {
-          widget.session.toggleAmbientMode();
-          setState(() => _ambient = widget.prefs.ambientMode);
-        },
-      ),
-      _ToolCardData(
-        keyId: 'video-more-add-bookmark',
-        icon: tokens.icons.bookmarkAdd,
-        label: '添加标记',
-        subtitle: '当前进度',
-        active: false,
-        onTap: () {
-          Navigator.of(context).pop();
-          widget.onAddBookmark();
-        },
-      ),
-      _ToolCardData(
-        keyId: 'video-more-bookmarks',
-        icon: tokens.icons.bookmarks,
-        label: '播放标记',
-        subtitle: widget.bookmarkCount > 0 ? '${widget.bookmarkCount} 个' : '暂无',
-        active: false,
-        onTap: () {
-          Navigator.of(context).pop();
-          widget.onOpenBookmarks();
-        },
-      ),
-      _ToolCardData(
-        keyId: 'video-more-brightness',
-        icon: tokens.icons.brightness,
-        label: '亮度',
-        subtitle: '调节屏幕',
-        active: _panel == _ToolPanel.brightness,
-        onTap: () => _togglePanel(_ToolPanel.brightness),
-      ),
-      _ToolCardData(
-        keyId: 'video-more-volume',
-        icon: tokens.icons.volumeUp,
-        label: '音量',
-        subtitle: '系统媒体',
-        active: _panel == _ToolPanel.volume,
-        onTap: () => _togglePanel(_ToolPanel.volume),
-      ),
-      if (showPip)
-        _ToolCardData(
+        VideoHudControl.lock => _ToolCardData(
+          keyId: 'video-more-lock',
+          icon: tokens.icons.lock,
+          label: '屏幕锁定',
+          subtitle: '防误触',
+          active: false,
+          onTap: () {
+            Navigator.of(context).pop();
+            widget.onLock();
+          },
+        ),
+        VideoHudControl.mute => _ToolCardData(
+          keyId: 'video-more-mute',
+          icon: _muted ? tokens.icons.volumeOff : tokens.icons.volumeUp,
+          label: '静音',
+          subtitle: _muted ? '已开启' : '关闭',
+          active: _muted,
+          onTap: () {
+            final next = !_muted;
+            setState(() => _muted = next);
+            unawaited(widget.session.setMuted(next));
+          },
+        ),
+        VideoHudControl.mirror => _ToolCardData(
+          keyId: 'video-more-mirror',
+          icon: tokens.icons.flip,
+          label: '镜像画面',
+          subtitle: _mirror ? '已开启' : '关闭',
+          active: _mirror,
+          onTap: () {
+            widget.session.toggleMirror();
+            setState(() => _mirror = widget.prefs.mirror);
+          },
+        ),
+        VideoHudControl.zoomReset => _ToolCardData(
+          keyId: 'video-more-zoom-reset',
+          icon: tokens.icons.fitScreen,
+          label: '缩放复位',
+          subtitle: '重置画面',
+          active: false,
+          onTap: () {
+            Navigator.of(context).pop();
+            widget.onResetZoom();
+          },
+        ),
+        VideoHudControl.ambient => _ToolCardData(
+          keyId: 'video-more-ambient',
+          icon: tokens.icons.palette,
+          label: '氛围模式',
+          subtitle: _ambient ? '已开启' : '关闭',
+          active: _ambient,
+          onTap: () {
+            widget.session.toggleAmbientMode();
+            setState(() => _ambient = widget.prefs.ambientMode);
+          },
+        ),
+        VideoHudControl.addBookmark => _ToolCardData(
+          keyId: 'video-more-add-bookmark',
+          icon: tokens.icons.bookmarkAdd,
+          label: '添加标记',
+          subtitle: '当前进度',
+          active: false,
+          onTap: () {
+            Navigator.of(context).pop();
+            widget.onAddBookmark();
+          },
+        ),
+        VideoHudControl.bookmarks => _ToolCardData(
+          keyId: 'video-more-bookmarks',
+          icon: tokens.icons.bookmarks,
+          label: '播放标记',
+          subtitle: widget.bookmarkCount > 0
+              ? '${widget.bookmarkCount} 个'
+              : '暂无',
+          active: false,
+          onTap: () {
+            Navigator.of(context).pop();
+            widget.onOpenBookmarks();
+          },
+        ),
+        VideoHudControl.brightness => _ToolCardData(
+          keyId: 'video-more-brightness',
+          icon: tokens.icons.brightness,
+          label: '亮度',
+          subtitle: '调节屏幕',
+          active: _panel == _ToolPanel.brightness,
+          onTap: () => _togglePanel(_ToolPanel.brightness),
+        ),
+        VideoHudControl.volume => _ToolCardData(
+          keyId: 'video-more-volume',
+          icon: tokens.icons.volumeUp,
+          label: '音量',
+          subtitle: '系统媒体',
+          active: _panel == _ToolPanel.volume,
+          onTap: () => _togglePanel(_ToolPanel.volume),
+        ),
+        VideoHudControl.pip when showPip => _ToolCardData(
           keyId: 'video-more-pip',
           icon: tokens.icons.pictureInPicture,
           label: '画中画',
@@ -625,30 +643,150 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
             widget.onEnterPictureInPicture?.call();
           },
         ),
-      _ToolCardData(
-        keyId: 'video-more-info',
-        icon: tokens.icons.info,
-        label: '文件信息',
-        subtitle: '视频详情',
-        active: false,
-        onTap: () {
-          Navigator.of(context).pop();
-          widget.onShowInfo();
-        },
-      ),
-      if (widget.onLandscape != null)
-        _ToolCardData(
-          keyId: 'video-more-landscape',
-          icon: tokens.icons.fullscreenExit,
-          label: '横屏全屏',
-          subtitle: '全屏观看',
+        VideoHudControl.playbackMode => _ToolCardData(
+          keyId: 'video-more-playback-mode',
+          icon: tokens.icons.playbackMode,
+          label: '播放模式',
+          subtitle: _playbackMode.label,
+          active: _panel == _ToolPanel.playbackMode,
+          onTap: () => _togglePanel(_ToolPanel.playbackMode),
+        ),
+        VideoHudControl.abLoop => _ToolCardData(
+          keyId: 'video-more-ab-loop',
+          icon: tokens.icons.abLoop,
+          label: 'A-B 循环',
+          subtitle: _abSubtitle(),
+          active: _panel == _ToolPanel.abLoop || widget.session.abLoopActive,
+          onTap: () => _togglePanel(_ToolPanel.abLoop),
+        ),
+        VideoHudControl.chapters when widget.session.chapters.isNotEmpty =>
+          _ToolCardData(
+            keyId: 'video-more-chapters',
+            icon: tokens.icons.chapters,
+            label: '章节',
+            subtitle:
+                widget.session.currentChapter?.title ??
+                '${widget.session.chapters.length} 章',
+            active: false,
+            onTap: () {
+              Navigator.of(context).pop();
+              unawaited(
+                showVideoChaptersSheet(
+                  context: context,
+                  session: widget.session,
+                ),
+              );
+            },
+          ),
+        VideoHudControl.screenshot when widget.onScreenshot != null =>
+          _ToolCardData(
+            keyId: 'video-more-screenshot',
+            icon: tokens.icons.screenshot,
+            label: '截图',
+            subtitle: '保存当前画面',
+            active: false,
+            onTap: () {
+              Navigator.of(context).pop();
+              widget.onScreenshot?.call();
+            },
+          ),
+        VideoHudControl.backgroundPlayback => _ToolCardData(
+          keyId: 'video-more-background-playback',
+          icon: tokens.icons.backgroundPlayback,
+          label: '后台播放',
+          subtitle: _backgroundPlayback ? '已开启' : '关闭',
+          active: _backgroundPlayback,
+          onTap: () {
+            final next = !_backgroundPlayback;
+            setState(() => _backgroundPlayback = next);
+            unawaited(widget.session.setBackgroundPlayback(next));
+          },
+        ),
+        VideoHudControl.subtitleStyle when supportsTracks => _ToolCardData(
+          keyId: 'video-more-subtitle-style',
+          icon: tokens.icons.subtitleStyle,
+          label: '字幕样式',
+          subtitle: '字体与外观',
+          active: _panel == _ToolPanel.subtitle,
+          onTap: () => _togglePanel(_ToolPanel.subtitle),
+        ),
+        VideoHudControl.onlineSubtitles when supportsTracks => _ToolCardData(
+          keyId: 'video-more-online-subtitles',
+          icon: tokens.icons.onlineSubtitles,
+          label: '在线字幕',
+          subtitle: '按需搜索',
+          active: false,
+          onTap: () => unawaited(_openOnlineSubtitles()),
+        ),
+        VideoHudControl.info => _ToolCardData(
+          keyId: 'video-more-info',
+          icon: tokens.icons.info,
+          label: '文件信息',
+          subtitle: '视频详情',
           active: false,
           onTap: () {
             Navigator.of(context).pop();
-            widget.onLandscape!();
+            widget.onShowInfo();
           },
         ),
-    ];
+        VideoHudControl.landscape when widget.onLandscape != null =>
+          _ToolCardData(
+            keyId: 'video-more-landscape',
+            icon: tokens.icons.fullscreenExit,
+            label: '横屏全屏',
+            subtitle: '全屏观看',
+            active: false,
+            onTap: () {
+              Navigator.of(context).pop();
+              widget.onLandscape!();
+            },
+          ),
+        VideoHudControl.hudLayout => _ToolCardData(
+          keyId: 'video-more-hud-layout',
+          icon: tokens.icons.hudLayout,
+          label: 'HUD 编排',
+          subtitle: '四槽排布',
+          active: false,
+          onTap: () => unawaited(showVideoHudEditor(context, widget.prefs)),
+        ),
+        VideoHudControl.gestureSettings => _ToolCardData(
+          keyId: 'video-more-gesture-settings',
+          icon: tokens.icons.gesture,
+          label: '手势设置',
+          subtitle: '双击与长按倍速',
+          active: false,
+          onTap: () =>
+              unawaited(showVideoGestureSettings(context, widget.prefs)),
+        ),
+        VideoHudControl.settingsBackup => _ToolCardData(
+          keyId: 'video-more-settings-backup',
+          icon: tokens.icons.backup,
+          label: '设置备份',
+          subtitle: '导出 / 恢复',
+          active: false,
+          onTap: () => unawaited(
+            showVideoSettingsBackupSheet(
+              context: context,
+              prefs: widget.prefs,
+              files: widget.files,
+            ),
+          ),
+        ),
+        _ => null,
+      };
+      if (card != null) cards.add(card);
+    }
+    return cards;
+  }
+
+  Future<void> _openOnlineSubtitles() async {
+    await showVideoOnlineSubtitleSearchSheet(
+      context: context,
+      session: widget.session,
+      prefs: widget.prefs,
+      files: widget.files,
+      vault: createCredentialVault(),
+    );
   }
 
   String _audioTrackLabel(MediaAudioTrack track) {
@@ -659,10 +797,23 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     return parts.join(' · ');
   }
 
+  List<VideoFilterPreset> get _filterPresets => [
+    ...builtInVideoFilterPresets,
+    ...widget.prefs.customFilterPresets,
+  ];
+
+  List<VideoEqualizerPreset> get _equalizerPresets => [
+    ...builtInVideoEqualizerPresets,
+    ...widget.prefs.customEqualizerPresets,
+  ];
+
   bool _filterMatches(VideoFilterSettings a, VideoFilterSettings b) {
     return (a.brightness - b.brightness).abs() < 0.001 &&
         (a.contrast - b.contrast).abs() < 0.001 &&
-        (a.saturation - b.saturation).abs() < 0.001;
+        (a.saturation - b.saturation).abs() < 0.001 &&
+        (a.hue - b.hue).abs() < 0.001 &&
+        (a.gamma - b.gamma).abs() < 0.001 &&
+        (a.sharpen - b.sharpen).abs() < 0.001;
   }
 
   String _filterPresetLabel(VideoFilterSettings settings) {
@@ -703,7 +854,10 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
       setState(() => _subtitleNotice = '当前无法选择字幕文件');
       return;
     }
-    final picked = await pickAndStoreSubtitleFile(files);
+    final picked = await pickAndStoreSubtitleFileWithEncoding(
+      files,
+      encoding: widget.prefs.subtitleOptions.encoding,
+    );
     if (!mounted) return;
     if (picked == null) {
       setState(() => _subtitleNotice = '未选择可用的字幕文件（支持 SRT / ASS / VTT / TTML）');
@@ -715,6 +869,43 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
       label: picked.label,
       language: picked.language,
       mimeType: picked.mimeType,
+      timelineText: picked.text,
+    );
+  }
+
+  void _applySubtitleOptions(VideoSubtitleStyleSettings next) {
+    setState(() => _subtitleOptions = next);
+    widget.prefs.setSubtitleOptions(next);
+  }
+
+  Widget _rangeSliderRow(
+    ThemeTokens t, {
+    required String label,
+    required String keyId,
+    required double value,
+    required double min,
+    required double max,
+    required ValueChanged<double> onChanged,
+    String Function(double)? format,
+  }) {
+    final normalized = ((value - min) / (max - min)).clamp(0.0, 1.0);
+    return Padding(
+      padding: EdgeInsets.only(top: t.metrics.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$label ${format?.call(value) ?? value.toStringAsFixed(2)}',
+            style: t.type.caption.copyWith(color: t.colors.label),
+          ),
+          PixelSlider(
+            key: ValueKey(keyId),
+            value: normalized,
+            semanticLabel: label,
+            onChanged: (raw) => onChanged(min + raw * (max - min)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -779,6 +970,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
   Widget _buildSubtitlePanel(ThemeTokens t) {
     final tracks = widget.session.subtitleTracks;
     final anySelected = tracks.any((track) => track.selected);
+    final options = _subtitleOptions;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -812,15 +1004,38 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
               style: t.type.caption.copyWith(color: t.colors.muted),
             ),
           ),
-        if (widget.files != null) ...[
-          SizedBox(height: t.metrics.sm),
-          PixelButton(
-            key: const ValueKey('video-more-subtitle-mount'),
-            label: '挂载字幕文件',
-            compact: true,
-            onTap: () => unawaited(_mountSubtitle()),
-          ),
-        ],
+        SizedBox(height: t.metrics.sm),
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            if (widget.files != null)
+              PixelButton(
+                key: const ValueKey('video-more-subtitle-mount'),
+                label: '挂载字幕文件',
+                compact: true,
+                onTap: () => unawaited(_mountSubtitle()),
+              ),
+            PixelButton(
+              key: const ValueKey('video-more-subtitle-online-search'),
+              label: '在线搜索字幕',
+              compact: true,
+              onTap: () => unawaited(_openOnlineSubtitles()),
+            ),
+            PixelButton(
+              key: const ValueKey('video-more-subtitle-fonts'),
+              label: '字体库',
+              compact: true,
+              onTap: () => unawaited(
+                showVideoSubtitleFontSheet(
+                  context: context,
+                  prefs: widget.prefs,
+                  files: widget.files,
+                ),
+              ),
+            ),
+          ],
+        ),
         if (_subtitleNotice != null) ...[
           SizedBox(height: t.metrics.xs),
           Text(
@@ -828,6 +1043,67 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
             style: t.type.caption.copyWith(color: t.colors.danger),
           ),
         ],
+        SizedBox(height: t.metrics.md),
+        Text(
+          '外挂字幕编码（导入时探测，可手动覆盖）',
+          style: t.type.caption.copyWith(color: t.colors.label),
+        ),
+        SizedBox(height: t.metrics.xs),
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            for (final encoding in VideoSubtitleEncoding.values)
+              PixelChoiceChip(
+                key: ValueKey('video-more-subtitle-encoding-${encoding.name}'),
+                icon: t.icons.subtitles,
+                label: encoding.label,
+                selected: options.encoding == encoding,
+                onTap: () =>
+                    _applySubtitleOptions(options.copyWith(encoding: encoding)),
+              ),
+          ],
+        ),
+        SizedBox(height: t.metrics.md),
+        Text(
+          '字幕同步校准（外挂字幕）',
+          style: t.type.caption.copyWith(color: t.colors.label),
+        ),
+        _rangeSliderRow(
+          t,
+          label: '延迟',
+          keyId: 'video-more-subtitle-delay',
+          value: options.delayMs.toDouble(),
+          min: -5000,
+          max: 5000,
+          format: (value) {
+            final ms = value.round();
+            return '${ms >= 0 ? '+' : ''}$ms ms';
+          },
+          onChanged: (value) =>
+              _applySubtitleOptions(options.copyWith(delayMs: value.round())),
+        ),
+        _rangeSliderRow(
+          t,
+          label: '速度',
+          keyId: 'video-more-subtitle-speed',
+          value: options.speed,
+          min: 0.5,
+          max: 1.5,
+          format: (value) => '${value.toStringAsFixed(2)}x',
+          onChanged: (value) =>
+              _applySubtitleOptions(options.copyWith(speed: value)),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: PixelButton(
+            key: const ValueKey('video-more-subtitle-calibration-reset'),
+            label: '重置校准',
+            compact: true,
+            onTap: () =>
+                _applySubtitleOptions(options.copyWith(delayMs: 0, speed: 1)),
+          ),
+        ),
         SizedBox(height: t.metrics.md),
         Text('字幕字号', style: t.type.caption.copyWith(color: t.colors.label)),
         SizedBox(height: t.metrics.xs),
@@ -868,8 +1144,108 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
               ),
           ],
         ),
+        SizedBox(height: t.metrics.sm),
+        Text('字幕颜色', style: t.type.caption.copyWith(color: t.colors.label)),
+        SizedBox(height: t.metrics.xs),
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            for (final color in VideoSubtitleColor.values)
+              PixelChoiceChip(
+                key: ValueKey('video-more-subtitle-color-${color.name}'),
+                icon: t.icons.subtitles,
+                label: color.label,
+                selected: options.color == color,
+                onTap: () =>
+                    _applySubtitleOptions(options.copyWith(color: color)),
+              ),
+          ],
+        ),
+        SizedBox(height: t.metrics.sm),
+        PixelCheckbox(
+          key: const ValueKey('video-more-subtitle-bold'),
+          checked: options.bold,
+          label: '粗体字幕',
+          onChanged: (value) =>
+              _applySubtitleOptions(options.copyWith(bold: value)),
+        ),
+        _rangeSliderRow(
+          t,
+          label: '描边',
+          keyId: 'video-more-subtitle-outline',
+          value: options.outlineWidth,
+          min: 0,
+          max: 4,
+          format: (value) => value.toStringAsFixed(1),
+          onChanged: (value) =>
+              _applySubtitleOptions(options.copyWith(outlineWidth: value)),
+        ),
+        _rangeSliderRow(
+          t,
+          label: '阴影',
+          keyId: 'video-more-subtitle-shadow',
+          value: options.shadowOpacity,
+          min: 0,
+          max: 1,
+          format: (value) => '${(value * 100).round()}%',
+          onChanged: (value) =>
+              _applySubtitleOptions(options.copyWith(shadowOpacity: value)),
+        ),
+        _rangeSliderRow(
+          t,
+          label: '底部边距',
+          keyId: 'video-more-subtitle-bottom-offset',
+          value: options.bottomOffset,
+          min: 0,
+          max: 120,
+          format: (value) => '${value.round()}',
+          onChanged: (value) =>
+              _applySubtitleOptions(options.copyWith(bottomOffset: value)),
+        ),
+        _rangeSliderRow(
+          t,
+          label: '缩放',
+          keyId: 'video-more-subtitle-scale',
+          value: options.scale,
+          min: 0.75,
+          max: 1.5,
+          format: (value) => '${value.toStringAsFixed(2)}x',
+          onChanged: (value) =>
+              _applySubtitleOptions(options.copyWith(scale: value)),
+        ),
+        SizedBox(height: t.metrics.sm),
+        Container(
+          width: double.infinity,
+          padding: EdgeInsets.all(t.metrics.sm),
+          decoration: BoxDecoration(
+            color: t.player.surface,
+            borderRadius: t.metrics.chipRadius,
+          ),
+          child: Center(
+            child: VideoSubtitleOverlay(
+              cues: const ['字幕预览效果'],
+              size: _subtitleSize,
+              style: _subtitleStyle,
+              options: options,
+              preview: true,
+            ),
+          ),
+        ),
       ],
     );
+  }
+
+  Future<void> _saveEqualizerPreset() async {
+    final name = await showPixelTextInputDialog(
+      context: context,
+      title: '保存均衡器预设',
+      label: '预设名称',
+      hint: '例如：我的摇滚',
+    );
+    if (!mounted || name == null || name.trim().isEmpty) return;
+    widget.prefs.saveEqualizerPreset(name, _equalizer.bands);
+    setState(() => _presetNotice = '已保存均衡器预设：${name.trim()}');
   }
 
   Widget _buildEqualizerPanel(ThemeTokens t) {
@@ -884,6 +1260,11 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
         _equalizerPresets.any(
           (preset) => _bandsMatch(preset.bands, _equalizer.bands),
         );
+    final customMatch = _equalizer.enabled
+        ? widget.prefs.customEqualizerPresets.where(
+            (preset) => _bandsMatch(preset.bands, _equalizer.bands),
+          )
+        : const <VideoEqualizerPreset>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -920,6 +1301,39 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
               style: t.type.caption.copyWith(color: t.colors.label),
             ),
           ),
+        SizedBox(height: t.metrics.xs),
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            PixelButton(
+              key: const ValueKey('video-more-eq-save-preset'),
+              label: '保存预设',
+              compact: true,
+              onTap: () => unawaited(_saveEqualizerPreset()),
+            ),
+            if (_equalizer.enabled && customMatch.isNotEmpty)
+              PixelButton(
+                key: const ValueKey('video-more-eq-delete-preset'),
+                label: '删除预设',
+                compact: true,
+                danger: true,
+                onTap: () {
+                  for (final preset in customMatch.toList()) {
+                    widget.prefs.deleteEqualizerPreset(preset.id);
+                  }
+                  setState(() => _presetNotice = '已删除均衡器预设');
+                },
+              ),
+          ],
+        ),
+        if (_presetNotice != null) ...[
+          SizedBox(height: t.metrics.xs),
+          Text(
+            _presetNotice!,
+            style: t.type.caption.copyWith(color: t.colors.label),
+          ),
+        ],
         for (var index = 0; index < VideoEqualizerSettings.bandCount; index++)
           _sliderRow(
             t,
@@ -941,7 +1355,22 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     );
   }
 
+  Future<void> _saveCurrentFilterPreset() async {
+    final name = await showPixelTextInputDialog(
+      context: context,
+      title: '保存滤镜预设',
+      label: '预设名称',
+      hint: '例如：我的胶片',
+    );
+    if (!mounted || name == null || name.trim().isEmpty) return;
+    widget.prefs.saveFilterPreset(name, _filter);
+    setState(() => _presetNotice = '已保存滤镜预设：${name.trim()}');
+  }
+
   Widget _buildFilterPanel(ThemeTokens t) {
+    final customMatch = widget.prefs.customFilterPresets
+        .where((preset) => _filterMatches(preset.settings, _filter))
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -959,6 +1388,45 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
               ),
           ],
         ),
+        SizedBox(height: t.metrics.xs),
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            PixelButton(
+              key: const ValueKey('video-more-filter-save-preset'),
+              label: '保存预设',
+              compact: true,
+              onTap: () => unawaited(_saveCurrentFilterPreset()),
+            ),
+            if (customMatch.isNotEmpty)
+              PixelButton(
+                key: const ValueKey('video-more-filter-delete-preset'),
+                label: '删除预设',
+                compact: true,
+                danger: true,
+                onTap: () {
+                  for (final preset in customMatch) {
+                    widget.prefs.deleteFilterPreset(preset.id);
+                  }
+                  setState(() => _presetNotice = '已删除滤镜预设');
+                },
+              ),
+            PixelButton(
+              key: const ValueKey('video-more-filter-reset'),
+              label: '原画直出',
+              compact: true,
+              onTap: () => _applyFilter(VideoFilterSettings.neutral),
+            ),
+          ],
+        ),
+        if (_presetNotice != null) ...[
+          SizedBox(height: t.metrics.xs),
+          Text(
+            _presetNotice!,
+            style: t.type.caption.copyWith(color: t.colors.label),
+          ),
+        ],
         _sliderRow(
           t,
           label: '亮度',
@@ -981,6 +1449,27 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
           value: _filter.saturation,
           onChanged: (value) =>
               _applyFilter(_filter.copyWith(saturation: value)),
+        ),
+        _sliderRow(
+          t,
+          label: '色相',
+          keyId: 'video-more-filter-hue',
+          value: _filter.hue,
+          onChanged: (value) => _applyFilter(_filter.copyWith(hue: value)),
+        ),
+        _sliderRow(
+          t,
+          label: '伽马',
+          keyId: 'video-more-filter-gamma',
+          value: _filter.gamma,
+          onChanged: (value) => _applyFilter(_filter.copyWith(gamma: value)),
+        ),
+        _sliderRow(
+          t,
+          label: '锐化',
+          keyId: 'video-more-filter-sharpen',
+          value: _filter.sharpen.clamp(0.0, 1.0),
+          onChanged: (value) => _applyFilter(_filter.copyWith(sharpen: value)),
         ),
       ],
     );
@@ -1014,6 +1503,83 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
+      ],
+    );
+  }
+
+  Widget _buildAbLoopPanel(ThemeTokens t) {
+    final start = widget.session.abStart;
+    final end = widget.session.abEnd;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'A 点：${start == null ? '未设置' : formatVideoClock(start)}',
+          style: t.type.caption.copyWith(color: t.colors.label),
+        ),
+        SizedBox(height: t.metrics.xs),
+        Text(
+          'B 点：${end == null ? '未设置' : formatVideoClock(end)}',
+          style: t.type.caption.copyWith(color: t.colors.label),
+        ),
+        SizedBox(height: t.metrics.sm),
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            PixelChoiceChip(
+              key: const ValueKey('video-more-ab-set-a'),
+              icon: t.icons.abLoop,
+              label: '设 A 点为当前',
+              selected: false,
+              onTap: () {
+                widget.session.setAbStart();
+                setState(() => _abNotice = null);
+              },
+            ),
+            PixelChoiceChip(
+              key: const ValueKey('video-more-ab-set-b'),
+              icon: t.icons.abLoop,
+              label: '设 B 点为当前',
+              selected: false,
+              onTap: () {
+                if (widget.session.setAbEnd()) {
+                  setState(() => _abNotice = null);
+                } else {
+                  setState(() => _abNotice = '先设置 A 点，且 B 点需晚于 A 点');
+                }
+              },
+            ),
+            if (widget.session.abLoopReady)
+              PixelChoiceChip(
+                key: const ValueKey('video-more-ab-toggle'),
+                icon: t.icons.abLoop,
+                label: widget.session.abLoopActive ? '循环中' : '已暂停',
+                selected: widget.session.abLoopActive,
+                onTap: () {
+                  widget.session.toggleAbLoop();
+                  setState(() {});
+                },
+              ),
+            PixelChoiceChip(
+              key: const ValueKey('video-more-ab-clear'),
+              icon: t.icons.close,
+              label: '清除标记',
+              selected: false,
+              onTap: () {
+                widget.session.clearAbLoop();
+                setState(() => _abNotice = null);
+              },
+            ),
+          ],
+        ),
+        if (_abNotice != null) ...[
+          SizedBox(height: t.metrics.xs),
+          Text(
+            _abNotice!,
+            style: t.type.caption.copyWith(color: t.colors.danger),
+          ),
+        ],
       ],
     );
   }
@@ -1137,6 +1703,28 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
           ],
         ),
       ),
+      _ToolPanel.playbackMode => (
+        t.icons.playbackMode,
+        '播放模式',
+        Wrap(
+          spacing: t.metrics.sm,
+          runSpacing: t.metrics.sm,
+          children: [
+            for (final mode in VideoPlaybackMode.values)
+              PixelChoiceChip(
+                key: ValueKey('video-more-playback-mode-${mode.name}'),
+                icon: t.icons.playbackMode,
+                label: mode.label,
+                selected: _playbackMode == mode,
+                onTap: () {
+                  setState(() => _playbackMode = mode);
+                  unawaited(widget.session.setPlaybackMode(mode));
+                },
+              ),
+          ],
+        ),
+      ),
+      _ToolPanel.abLoop => (t.icons.abLoop, 'A-B 循环', _buildAbLoopPanel(t)),
       _ToolPanel.brightness => (
         t.icons.brightness,
         '亮度',

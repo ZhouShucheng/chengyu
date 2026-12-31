@@ -1,6 +1,8 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/playback/background_playback.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
 import 'package:chengyu_app/features/video/session/video_feed_session.dart';
@@ -480,6 +482,294 @@ void main() {
     await trackSession.selectSubtitleTrack(null);
     expect(controller.selectedSubtitles.last, isNull);
     expect(trackSession.subtitleCues, isEmpty);
+  });
+
+  test('长按无级变速只临时修改控制器倍速，不写入偏好', () async {
+    await session.playQueue(series);
+    final controller = engine.controllers.first;
+    await session.setSpeed(1.25);
+    expect(prefs.speed, 1.25);
+    expect(controller.speed, 1.25);
+
+    await session.setTemporarySpeed(3.5);
+    expect(controller.speed, 3.5);
+    expect(prefs.speed, 1.25);
+    await session.setTemporarySpeed(0.05);
+    expect(controller.speed, 0.2);
+  });
+
+  test('播放模式：单集循环重播当前', () async {
+    prefs.setPlaybackMode(VideoPlaybackMode.singleLoop);
+    await session.playQueue([series.first]);
+    final controller = engine.controllers.last;
+    controller.advance(const Duration(minutes: 2));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(engine.opened, hasLength(1));
+    expect(controller.playing, isTrue);
+    expect(controller.position, Duration.zero);
+    expect(session.completed, isFalse);
+  });
+
+  test('播放模式：列表循环播完末项回到首项', () async {
+    prefs.setPlaybackMode(VideoPlaybackMode.listLoop);
+    await session.playQueue(series);
+    expect(session.index, 0);
+    engine.controllers.last.advance(const Duration(minutes: 2));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(session.index, 1);
+    expect(session.playing, isTrue);
+
+    engine.controllers.last.advance(const Duration(minutes: 2));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(session.index, 0);
+    expect(session.playing, isTrue);
+  });
+
+  test('播放模式：随机播放不会连续重复同一项', () async {
+    prefs.setPlaybackMode(VideoPlaybackMode.shuffle);
+    final queue = [
+      series.first,
+      series.last,
+      fakeSeries('第三部', index: 2),
+      fakeSeries('第四部', index: 3),
+    ];
+    final shuffleSession = VideoFeedSession(
+      engine: engine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      random: math.Random(7),
+      resolvePlayback:
+          (
+            id,
+            episode, {
+            String? qualityId,
+            void Function(double)? onProgress,
+            CancelToken? cancel,
+          }) async {
+            final item = queue.firstWhere((entry) => entry.id == id);
+            return VideoFeedPlayback(location: item.episodes[episode].location);
+          },
+    );
+    addTearDown(shuffleSession.dispose);
+    await shuffleSession.playQueue(queue);
+    var previous = shuffleSession.index;
+    for (var i = 0; i < 6; i++) {
+      engine.controllers.last.advance(const Duration(minutes: 2));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(shuffleSession.index, isNot(previous));
+      previous = shuffleSession.index;
+    }
+  });
+
+  test('A-B 循环记录 / 校验 / 回到 A 点 / 暂停 / 清除与切换重置', () async {
+    await session.playQueue(series);
+    final controller = engine.controllers.last;
+    controller.advance(const Duration(seconds: 10));
+    expect(session.setAbEnd(), isFalse);
+    expect(session.setAbStart(), isTrue);
+    controller.advance(const Duration(seconds: 20));
+    expect(session.abEnd, isNull);
+    expect(session.setAbEnd(), isTrue);
+    expect(session.abStart, const Duration(seconds: 10));
+    expect(session.abEnd, const Duration(seconds: 30));
+    expect(session.abLoopActive, isTrue);
+
+    controller.advance(const Duration(seconds: 35));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(controller.seeks.last, const Duration(seconds: 10));
+    expect(controller.position, const Duration(seconds: 10));
+
+    session.toggleAbLoop();
+    expect(session.abLoopActive, isFalse);
+    session.toggleAbLoop();
+    expect(session.abLoopActive, isTrue);
+    session.clearAbLoop();
+    expect(session.abStart, isNull);
+    expect(session.abEnd, isNull);
+
+    controller.advance(const Duration(seconds: 5));
+    session.setAbStart();
+    controller.advance(const Duration(seconds: 5));
+    session.setAbEnd();
+    expect(session.abLoopReady, isTrue);
+    await session.jumpTo(1, play: true);
+    expect(session.abStart, isNull);
+    expect(session.abEnd, isNull);
+    expect(session.abLoopActive, isFalse);
+  });
+
+  test('章节读取、当前章节与跳转，无章节时为空', () async {
+    await session.playQueue(series);
+    final controller = engine.controllers.last;
+    expect(session.chapters, isEmpty);
+    expect(session.currentChapter, isNull);
+
+    const chapters = [
+      VideoChapter(
+        title: '开场',
+        start: Duration.zero,
+        end: Duration(seconds: 30),
+      ),
+      VideoChapter(
+        title: '正片',
+        start: Duration(seconds: 30),
+        end: Duration(minutes: 2),
+      ),
+    ];
+    controller.setChapters(chapters);
+    expect(session.chapters, chapters);
+    expect(session.currentChapter?.title, '开场');
+    controller.advance(const Duration(seconds: 45));
+    expect(session.currentChapter?.title, '正片');
+    await session.seekToChapter(chapters.first);
+    expect(controller.seeks.last, Duration.zero);
+  });
+
+  test('外挂字幕时间轴应用延迟 / 速度，内嵌 cue 样式透传', () async {
+    final trackEngine = FakeVideoEngine(supportsTracks: true);
+    final trackSession = VideoFeedSession(
+      engine: trackEngine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: resolve,
+    );
+    addTearDown(trackSession.dispose);
+    await trackSession.playQueue(series);
+    final controller = trackEngine.controllers.last;
+    controller.setCueDetails(const [
+      MediaSubtitleCue(
+        text: '样式字幕',
+        foregroundColor: 0xFFFFFF00,
+        bold: true,
+        italic: true,
+        underline: true,
+      ),
+    ]);
+    expect(trackSession.renderedSubtitleCues.single.text, '样式字幕');
+    expect(trackSession.renderedSubtitleCues.single.bold, isTrue);
+    expect(
+      trackSession.renderedSubtitleCues.single.foregroundColor,
+      0xFFFFFF00,
+    );
+
+    await trackSession.mountSubtitle(
+      path: '/tmp/sub.srt',
+      label: '外挂',
+      mimeType: 'application/x-subrip',
+      timelineText: '1\n00:00:01,000 --> 00:00:04,000\n外挂字幕\n',
+    );
+    controller.advance(const Duration(milliseconds: 1500));
+    expect(trackSession.renderedSubtitleCues.single.text, '外挂字幕');
+
+    prefs.setSubtitleOptions(prefs.subtitleOptions.copyWith(delayMs: 2000));
+    expect(trackSession.renderedSubtitleCues, isEmpty);
+    prefs.setSubtitleOptions(
+      prefs.subtitleOptions.copyWith(delayMs: 0, speed: 0.5),
+    );
+    controller.seek(const Duration(milliseconds: 2500));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    // 位置 2.5s * 0.5 = 1.25s，仍在外挂字幕第一条内。
+    expect(trackSession.renderedSubtitleCues.single.text, '外挂字幕');
+  });
+
+  test('截图保存当前滤镜帧；失败与在线视频给出明确提示', () async {
+    final files = FakeSubtitleFiles();
+    final shotEngine = FakeVideoEngine(
+      frameBytes: Uint8List.fromList([1, 2, 3]),
+    );
+    final shotSession = VideoFeedSession(
+      engine: shotEngine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: resolve,
+    );
+    addTearDown(shotSession.dispose);
+    const filter = VideoFilterSettings(hue: 0.2, gamma: 0.1, sharpen: 0.4);
+    prefs.setVideoFilter(filter);
+    await shotSession.playQueue([series.first]);
+    final result = await shotSession.captureScreenshot(files);
+    expect(result.ok, isTrue);
+    expect(result.path, startsWith('Download/'));
+    expect(
+      files.savedToDownloads.single.source,
+      contains('video-screenshots/'),
+    );
+    expect(files.savedToDownloads.single.name, endsWith('.jpg'));
+    expect(files.written.values.single, [1, 2, 3]);
+    expect((shotEngine.controllers.last).captureFilters, [filter]);
+
+    (shotEngine.controllers.last).failCapture = true;
+    final failed = await shotSession.captureScreenshot(files);
+    expect(failed.ok, isFalse);
+    expect(failed.message, '当前视频无法截图');
+    final noFiles = await shotSession.captureScreenshot(null);
+    expect(noFiles.ok, isFalse);
+
+    final remote = const VideoSeries(
+      id: 'remote:1',
+      title: '在线',
+      sourceId: 'hongguo',
+      sourceLabel: '红果短剧',
+      episodes: [VideoEpisodeInfo(index: 0, title: '第 1 集')],
+    );
+    final remoteSession = VideoFeedSession(
+      engine: FakeVideoEngine(frameBytes: Uint8List.fromList([1])),
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: (id, episode, {qualityId, onProgress, cancel}) async =>
+          const VideoFeedPlayback(
+            location: DownloadLocation.file('/tmp/remote.mp4'),
+          ),
+    );
+    addTearDown(remoteSession.dispose);
+    await remoteSession.playQueue([remote]);
+    final online = await remoteSession.captureScreenshot(files);
+    expect(online.ok, isFalse);
+    expect(online.message, '在线视频暂不支持截图');
+  });
+
+  test('后台播放开关驱动前台服务，通知动作控制播放 / 暂停 / 停止', () async {
+    final service = FakeBackgroundPlaybackService();
+    addTearDown(service.close);
+    prefs.setBackgroundPlayback(true);
+    final bgSession = VideoFeedSession(
+      engine: engine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      backgroundPlayback: service,
+      resolvePlayback: resolve,
+    );
+    addTearDown(bgSession.dispose);
+    await bgSession.playQueue([series.first]);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(service.calls, contains('start'));
+    expect(service.updates.last.title, '第一部');
+    expect(service.updates.last.playing, isTrue);
+
+    service.emit(BackgroundPlaybackAction.pause);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(bgSession.playing, isFalse);
+    expect(service.updates.last.playing, isFalse);
+
+    service.emit(BackgroundPlaybackAction.play);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(bgSession.playing, isTrue);
+
+    service.calls.clear();
+    await bgSession.setBackgroundPlayback(false);
+    expect(service.calls, contains('stop'));
+
+    await bgSession.setBackgroundPlayback(true);
+    service.calls.clear();
+    service.emit(BackgroundPlaybackAction.stop);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(bgSession.playing, isFalse);
+    expect(service.calls, contains('stop'));
   });
 }
 

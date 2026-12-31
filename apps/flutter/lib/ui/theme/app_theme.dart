@@ -373,6 +373,16 @@ class AppPlayerTokens {
     this.ambientCornerRadius = 18,
     this.subtitleBottomInset = 28,
     this.subtitleControlsInset = 132,
+    this.seekChapter = const Color(0xFF64B5F6),
+    this.seekChapterWidth = 2,
+    this.seekChapterHeight = 8,
+    this.subtitleWhite = const Color(0xFFFFFFFF),
+    this.subtitleYellow = const Color(0xFFFFEB3B),
+    this.subtitleCyan = const Color(0xFF80DEEA),
+    this.subtitleGreen = const Color(0xFFA5D6A7),
+    this.subtitlePink = const Color(0xFFF48FB1),
+    this.subtitleOutline = const Color(0xFF000000),
+    this.subtitleShadow = const Color(0xFF000000),
   });
 
   /// 播放器舞台背景（视频 / 音乐共用）。
@@ -471,6 +481,20 @@ class AppPlayerTokens {
   /// 字幕浮层底边距：无控件 / 画中画与显示底部控件时的站内边距。
   final double subtitleBottomInset;
   final double subtitleControlsInset;
+
+  /// 进度条上的章节刻度颜色与尺寸。
+  final Color seekChapter;
+  final double seekChapterWidth;
+  final double seekChapterHeight;
+
+  /// 字幕可选颜色与描边 / 阴影颜色。
+  final Color subtitleWhite;
+  final Color subtitleYellow;
+  final Color subtitleCyan;
+  final Color subtitleGreen;
+  final Color subtitlePink;
+  final Color subtitleOutline;
+  final Color subtitleShadow;
 }
 
 /// 音乐播放器专属 token：跟随当前主题的日间 / 夜间色板派生，

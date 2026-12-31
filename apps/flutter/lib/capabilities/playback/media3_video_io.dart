@@ -43,6 +43,30 @@ Future<Uint8List?> _loadVideoFrame(
   }
 }
 
+Future<Uint8List?> _captureVideoFrame(
+  DownloadLocation location,
+  Duration position,
+  VideoFilterSettings filter,
+) async {
+  try {
+    return await _videoFramesChannel
+        .invokeMethod<Uint8List>('captureFrame', {
+          'location': location.value,
+          'contentUri': location.isContentUri,
+          'timeMs': position.inMilliseconds,
+          'brightness': filter.brightness,
+          'contrast': filter.contrast,
+          'saturation': filter.saturation,
+          'hue': filter.hue,
+          'gamma': filter.gamma,
+          'sharpen': filter.sharpen,
+        })
+        .timeout(const Duration(seconds: 8));
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Android 自建 Media3 控制层的 Dart 控制器。
 ///
 /// 画面通过 Flutter 外部纹理输出，状态由原生 `chengyu/media3_player` 轮询同步；
@@ -157,6 +181,12 @@ class Media3VideoController extends MediaPlaybackController {
   List<String> get subtitleCues => _state.cues;
 
   @override
+  List<MediaSubtitleCue> get subtitleCueDetails => _state.cueDetails;
+
+  @override
+  List<VideoChapter> get chapters => _state.chapters;
+
+  @override
   String get decoderName => _state.decoderName;
 
   @override
@@ -186,6 +216,15 @@ class Media3VideoController extends MediaPlaybackController {
     final location = _location;
     if (location == null) return Future.value(null);
     return _loadVideoFrame(location, position, width, height);
+  }
+
+  @override
+  Future<Uint8List?> captureFrame({
+    VideoFilterSettings filter = VideoFilterSettings.neutral,
+  }) {
+    final location = _location;
+    if (location == null) return Future.value(null);
+    return _captureVideoFrame(location, position, filter);
   }
 
   Future<void> _waitReady() async {
@@ -337,6 +376,9 @@ class Media3VideoController extends MediaPlaybackController {
       'brightness': filter.brightness,
       'contrast': filter.contrast,
       'saturation': filter.saturation,
+      'hue': filter.hue,
+      'gamma': filter.gamma,
+      'sharpen': filter.sharpen,
     });
     await _pollState();
   }
@@ -411,6 +453,8 @@ class _Media3State {
     this.audioTracks = const <MediaAudioTrack>[],
     this.subtitleTracks = const <MediaSubtitleTrack>[],
     this.cues = const <String>[],
+    this.cueDetails = const <MediaSubtitleCue>[],
+    this.chapters = const <VideoChapter>[],
     this.error,
   });
 
@@ -430,6 +474,8 @@ class _Media3State {
   final List<MediaAudioTrack> audioTracks;
   final List<MediaSubtitleTrack> subtitleTracks;
   final List<String> cues;
+  final List<MediaSubtitleCue> cueDetails;
+  final List<VideoChapter> chapters;
   final _Media3Error? error;
 
   static int _int(Object? raw) => raw is num ? raw.toInt() : 0;
@@ -487,6 +533,44 @@ class _Media3State {
         if (text.isNotEmpty) cues.add(text);
       }
     }
+    final cueDetails = <MediaSubtitleCue>[];
+    final rawCueDetails = raw['cueDetails'];
+    if (rawCueDetails is List) {
+      for (final item in rawCueDetails) {
+        if (item is! Map) continue;
+        final text = _string(item['text']).trim();
+        if (text.isEmpty) continue;
+        int? color(Object? value) => value is num ? value.toInt() : null;
+        cueDetails.add(
+          MediaSubtitleCue(
+            text: text,
+            foregroundColor: color(item['foregroundColor']),
+            backgroundColor: color(item['backgroundColor']),
+            bold: item['bold'] == true,
+            italic: item['italic'] == true,
+            underline: item['underline'] == true,
+          ),
+        );
+      }
+    }
+    final chapters = <VideoChapter>[];
+    final rawChapters = raw['chapters'];
+    if (rawChapters is List) {
+      for (final item in rawChapters) {
+        if (item is! Map) continue;
+        final start = _int(item['startMs']);
+        final end = _int(item['endMs']);
+        final title = _string(item['title']).trim();
+        if (start < 0 || end <= start) continue;
+        chapters.add(
+          VideoChapter(
+            title: title.isEmpty ? '章节 ${chapters.length + 1}' : title,
+            start: Duration(milliseconds: start),
+            end: Duration(milliseconds: end),
+          ),
+        );
+      }
+    }
     _Media3Error? error;
     final rawError = raw['error'];
     if (rawError is Map) {
@@ -513,6 +597,8 @@ class _Media3State {
       audioTracks: List<MediaAudioTrack>.unmodifiable(audioTracks),
       subtitleTracks: List<MediaSubtitleTrack>.unmodifiable(subtitleTracks),
       cues: List<String>.unmodifiable(cues),
+      cueDetails: List<MediaSubtitleCue>.unmodifiable(cueDetails),
+      chapters: List<VideoChapter>.unmodifiable(chapters),
       error: error,
     );
   }
@@ -538,7 +624,9 @@ class _Media3State {
     }
     return _sameList(other.audioTracks, audioTracks) &&
         _sameList(other.subtitleTracks, subtitleTracks) &&
-        _sameList(other.cues, cues);
+        _sameList(other.cues, cues) &&
+        _sameList(other.cueDetails, cueDetails) &&
+        _sameList(other.chapters, chapters);
   }
 
   @override
@@ -560,6 +648,8 @@ class _Media3State {
     Object.hashAll(audioTracks),
     Object.hashAll(subtitleTracks),
     Object.hashAll(cues),
+    Object.hashAll(cueDetails),
+    Object.hashAll(chapters),
   );
 
   static bool _sameList<T>(List<T> a, List<T> b) {

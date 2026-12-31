@@ -36,14 +36,13 @@ export 'merge_stub.dart'
 `DIRECT` 或 `PROXY host:port`；`SystemHttpClients` / `createSystemHttpClient` 先异步取得系统规则，再按规则复用或切换独立 `HttpClient`，不固定直连或代理；非 Android IO 沿用环境代理，Web 由浏览器决定。
 
 下载历史回放由 `capabilities/playback/` 提供：`PlaybackEngine` / `MediaPlaybackController` 收敛平台播放器与图片读取。`playback_io.dart` 在 Android 用自建 Media3 控制层 `Media3VideoController`（`media3_video_io.dart` + `chengyu/media3_player` 原生 ExoPlayer + Flutter 外部纹理）播放视频、其它平台用 `video_player`，音频统一用 `just_audio` 打开已保存文件路径或 Android MediaStore `content://`，图片直接读文件或经 `chengyu/files.readMediaBytes` 读取 MediaStore 字节；控制器提供倍速、音量、缓冲、已缓冲区间 `bufferedRanges` 与播放完成状态，并可通过
-`loadVideoFrame` 按时间点读取预览帧（Android `chengyu/video_frames` 原生通道 `VideoFrameChannel` 用 `MediaMetadataRetriever` 抽帧，2 秒超时 / 失败返回 null 由页面显示占位），音频 `play()` 不再阻塞等待播完；Android Media3 控制器额外暴露音轨 / 字幕轨与字幕 cue、外挂字幕挂载、亮度 / 对比度 / 饱和度滤镜、五段均衡器与解码器偏好；`playback_stub.dart` 不支持。
+`loadVideoFrame` 按时间点读取预览帧、`captureFrame` 读取应用当前滤镜的精确截图（Android `chengyu/video_frames` 原生通道 `VideoFrameChannel` 用 `MediaMetadataRetriever` 抽帧，预览 2 秒超时 / 失败返回 null 由页面显示占位，截图 8 秒超时），音频 `play()` 不再阻塞等待播完；Android Media3 控制器额外暴露音轨 / 字幕轨、字幕文本与样式 `subtitleCueDetails`、本地内嵌章节 `chapters`、外挂字幕挂载、扩展画面滤镜（亮度 / 对比度 / 饱和度 / 色相 / 伽马 / 锐化）、五段均衡器与解码器偏好；`background_playback.dart` 经 `chengyu/background_playback` 驱动 `MediaPlaybackService` 前台服务并接收通知动作；`text_decoding_io.dart` 的 `decodeTextBytes` 用 `chengyu/text_codec` 补 GB18030 / Big5；`playback_stub.dart` 不支持。
 `RemoteVideoPlaybackEngine.openRemoteVideo` 接收本机回环流地址加 `progressive` / `dash` 格式提示，Android 交给同一 Media3 播放器（`remoteDash` / `remoteProgressive`）、其余平台 `video_player`，并透出原生 `buffered` 区间。
 `capabilities/playback/audio_focus*.dart` 通过 `audio_session` 提供音频焦点 / 临时打断 / duck / 拔出耳机事件，Web 与测试使用空实现。页面只通过抽象控制器渲染视频画面、读取状态与控制播放，不直接 import 插件；不使用 ffmpeg 或 WebView 做播放。
 **平台判断只允许出现在能力层。**
 
 视频播放由两套竖屏形态共用一套会话与舞台：推荐流用 `features/video/player/video_feed_player.dart`（一屏一部、上下滑换剧、控件常驻、顶部两行来源按钮、紧凑操作列、单击暂停 / 继续）；其余入口统一下载历史 / 本地视频库 / 搜索 / 收藏与推荐流点标题进整剧都走
-`video_series_player.dart`（只播选中这一部、竖屏三级清屏、上下滑切集、显式横屏全屏）。两者共用 `features/video/session/` 的 `VideoFeedSession`（同时只保留一个控制器、按集落盘续播、多集播完自动下一集）、`video_player_widgets.dart` 的播放舞台 / 进度条 /
-横屏叠层、`video_player_panels.dart` 的更多 / 选集面板与 `video_subtitles.dart` 的本地字幕选择 / 落盘；整剧页进入锁竖屏 + 沉浸式，横屏片按首帧显示宽高比识别并显式进入横屏，退出恢复。`VideoPlaybackStage` 叠加 Flutter 字幕浮层（`VideoSubtitleOverlay`），画面与控制仍由 `MediaPlaybackController` 输出。`capabilities/player_system` 提供窗口亮度、系统媒体音量、锁竖屏 / 锁横屏 / 恢复朝向、沉浸式系统栏与画中画（设备支持时工具菜单进入；小窗期间隐藏控件、不暂停、返回不退出，退出恢复状态；页面不直接调用 `SystemChrome`）。
+`video_series_player.dart`（只播选中这一部、竖屏三级清屏、上下滑切集、显式横屏全屏）。两者共用 `features/video/session/` 的 `VideoFeedSession`（同时只保留一个控制器、按集落盘续播、播放模式 / A-B 循环 / 章节跳转 / 截图 / 后台通知同步）、`video_gesture_layer.dart`（双击三区配置与长按无级变速）、`video_hud_editor.dart`（HUD 四槽与手势设置面板）、`video_extra_panels.dart`（章节 / 字体库 / 在线字幕搜索 / 设置备份）、`video_player_widgets.dart` 的播放舞台 / 进度条 / 横屏叠层、`video_player_panels.dart` 的更多 / 选集 / 工具面板与 `video_subtitles.dart` 的本地字幕选择 / 落盘；整剧页进入锁竖屏 + 沉浸式，横屏片按首帧显示宽高比识别并显式进入横屏，退出恢复。`VideoPlaybackStage` 叠加 Flutter 字幕浮层（`VideoSubtitleOverlay`，支持时间轴校准、字体库、扩展颜色 / 描边 / 阴影 / 偏移 / 缩放 / 粗体与内嵌 cue 样式），画面与控制仍由 `MediaPlaybackController` 输出；`features/video/pages/video_settings_page.dart` 提供设置页「播放器」子页，`features/video/session/` 的 `video_subtitle_timeline.dart` / `video_font_library.dart` / `video_online_subtitles.dart` / `video_settings_backup.dart` 分别承载字幕时间轴、字体库、在线字幕搜索与设置备份。`capabilities/player_system` 提供窗口亮度、系统媒体音量、锁竖屏 / 锁横屏 / 恢复朝向、沉浸式系统栏与画中画（设备支持时工具菜单进入；小窗期间隐藏控件、不暂停、返回不退出，退出恢复状态；页面不直接调用 `SystemChrome`）。
 下载历史只把同类型视频列表传入；本地视频库在 `features/video_library/`，通过 `capabilities/video_library` 读取系统媒体库，2 列缩略图网格 + 搜索 / 排序 / 刷新 / 只读文件信息，点击后只播选中这一部；`onPlaybackStarted` 回调供宿主暂停音乐，不感知音乐会话。
 
 公共音乐播放器在 `features/music/`，不复用视频页面、不依赖下载任务或曲库模型；目录按职责拆分为 `pages/`（音乐首页 / 本地音乐 / 最近播放 / 搜索 / 已下载音乐 / 在线推荐设置）、`player/`（模式分发壳 + `shared/` 共享面板与控件 + `classic/` 唱机页 + `soda/` 仿汽水竖滑页）、
@@ -192,9 +191,14 @@ channels/VaultChannel.kt        # chengyu/vault → VaultStore
 channels/FfmpegChannel.kt       # chengyu/ffmpeg → nativeLibraryDir/libffmpeg.so
 channels/VideoLibraryChannel.kt # chengyu/video_library：MediaStore 视频扫描 / 权限 / 缩略图
 channels/PlayerSystemChannel.kt # chengyu/player_system：窗口亮度 / 系统媒体音量 / 画中画
-channels/Media3PlayerChannel.kt # chengyu/media3_player：ExoPlayer 外部纹理 / 轨道 / 字幕 / 滤镜 / 均衡器 / 解码器
-media3/Media3VideoPlayer.kt     # Media3 播放器封装（SurfaceProducer、DefaultTrackSelector、effect、Equalizer、PiP 状态）
-media3/Media3Tuning.kt          # 纯 Kotlin 滤镜夹紧 / 显示与滤镜输出尺寸换算 / 均衡器频段映射与解码器偏好解析（JVM 单测）
+channels/Media3PlayerChannel.kt # chengyu/media3_player：ExoPlayer 外部纹理 / 轨道 / 字幕 / 滤镜 / 均衡器 / 解码器 / 章节
+channels/VideoFrameChannel.kt   # chengyu/video_frames：预览抽帧与带滤镜精确截图
+channels/BackgroundPlaybackChannel.kt # chengyu/background_playback：后台播放前台服务与通知动作桥接
+channels/TextCodecChannel.kt    # chengyu/text_codec：GB18030 / Big5 等文本解码
+media3/Media3VideoPlayer.kt     # Media3 播放器封装（SurfaceProducer、DefaultTrackSelector、effect、Equalizer、PiP 状态、cueDetails / chapters）
+media3/Media3Tuning.kt          # 纯 Kotlin 滤镜夹紧 / 显示与滤镜输出尺寸换算 / 均衡器频段映射 / 解码器偏好 / 锐化卷积（JVM 单测）
+media3/ChapterParser.kt         # 本地 MP4 Nero chpl + mvhd 与 MKV EBML Chapters 解析（JVM 固定样本单测）
+MediaPlaybackService.kt         # 后台播放前台服务与常驻通知（播放 / 暂停 / 停止）
 storage/PathPolicy.kt           # 纯 JDK 路径策略：目录规范化、SAF tree ID、允许路径、MIME
 DownloadService.kt / VaultStore.kt
 ```
@@ -363,9 +367,11 @@ MB）或新标签打开（大文件 / 只有开放地址 / 跨域受限），结
 ```text
 capabilities/video_feed/     来源契约 + 注册表（sources/local/ 本地，sources/hongguo/ Android 可用）
 capabilities/video_remote/   在线加密分集本机回环渐进流：Range 读取、纯 Dart CENC 解密、长片 DASH（Android）
-features/video/session/      VideoCatalog / VideoFeedSession / VideoFeedController / VideoPrefsController / 收藏最近存储 / video_subtitles
-features/video/player/       video_feed_player / video_series_player / video_player_widgets（含字幕浮层） / video_player_panels（含音轨 / 字幕 / 滤镜 / 均衡器 / 解码器 / 画中画） / video_route
-features/video/pages/        视频首页 / 搜索 / 收藏与最近 / 解析空态
+features/video/session/      VideoCatalog / VideoFeedSession / VideoFeedController / VideoPrefsController / 收藏最近存储 / video_subtitles /
+                             video_subtitle_timeline / video_font_library / video_online_subtitles / video_settings_backup
+features/video/player/       video_feed_player / video_series_player / video_gesture_layer / video_hud_editor / video_extra_panels /
+                             video_player_widgets（含字幕浮层） / video_player_panels（工具 / 选集 / 章节 / 字体 / 在线字幕 / 备份） / video_route
+features/video/pages/        视频首页 / 搜索 / 收藏与最近 / 播放器设置子页 / 解析空态
 features/video_library/      本地视频库页面
 ```
 
@@ -398,7 +404,11 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   tasks.json               # 未结束任务：计划 / 选择 / 进度 / 片段范围 / .part 检查点
   video-progress.json      # 视频续播位置（推荐流与整剧共用，`<剧 id>#<集下标>` → positionMs / durationMs）
   video-collection.json    # 视频收藏与最近播放（按剧一条：sourceId / 标题 / 位置或封面 / 集下标 / 位置 / 时间；最近上限 200）
-  video-feed.json          # 视频 tab 偏好：推荐源、倍速、画幅（默认铺满，旧 v1 适应迁移为铺满）、定时关闭（不存表面 / 清屏等级；旧 surface 字段忽略）
+  video-feed.json          # 视频偏好 v3：推荐源、倍速、画幅、定时关闭、静音 / 镜像 / 氛围、字幕样式扩展、滤镜 / 均衡器 / 解码器、手势、HUD 四槽、播放模式、后台播放、自定义预设、在线字幕配置（不含密钥）；兼容 v1 / v2，不存表面 / 清屏等级，旧 surface 忽略
+  video-subtitles/         # 外挂字幕副本与来源元数据（<id>.json；不上传、不保存分享链接）
+  video-subtitle-fonts/    # 用户导入的字幕字体文件（TTF / OTF）
+  video-screenshots/       # 当前帧截图的私有副本（随后保存到公共下载目录）
+  video-settings-backup.json # 最近一次导出的播放器设置备份源文件（另存公共下载目录）
   music-progress.json      # 公共音乐播放器逐曲续播位置（来源 key → positionMs / durationMs）
   music-session.json       # 公共音乐播放器会话快照（队列 / 当前索引 / 位置 / 循环 / 随机 / 倍速 / 随机前原队列）
   music.db                 # 独立音乐 SQLite：最近播放 / 在线缓存索引 / 旧 JSON 迁移标记（music_recent / online_cache / music_meta）

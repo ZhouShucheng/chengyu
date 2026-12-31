@@ -489,10 +489,820 @@ class VideoCollection {
   }
 }
 
+/// 双击手势动作：左 / 中 / 右三个区域分别可配置。
+enum VideoDoubleTapAction { none, seekBackward, togglePlay, seekForward }
+
+extension VideoDoubleTapActionLabel on VideoDoubleTapAction {
+  String get label => switch (this) {
+    VideoDoubleTapAction.none => '无动作',
+    VideoDoubleTapAction.seekBackward => '快退',
+    VideoDoubleTapAction.togglePlay => '播放/暂停',
+    VideoDoubleTapAction.seekForward => '快进',
+  };
+}
+
+/// 播放器手势设置：双击区域动作与秒数、长按无级变速。
+class VideoGestureSettings {
+  const VideoGestureSettings({
+    this.leftAction = VideoDoubleTapAction.seekBackward,
+    this.centerAction = VideoDoubleTapAction.togglePlay,
+    this.rightAction = VideoDoubleTapAction.seekForward,
+    this.seekSeconds = 10,
+    this.longPressVariableSpeed = true,
+    this.longPressMinSpeed = 0.2,
+    this.longPressMaxSpeed = 4.0,
+  });
+
+  static const List<int> seekSecondOptions = [5, 10, 15, 30];
+
+  final VideoDoubleTapAction leftAction;
+  final VideoDoubleTapAction centerAction;
+  final VideoDoubleTapAction rightAction;
+  final int seekSeconds;
+  final bool longPressVariableSpeed;
+  final double longPressMinSpeed;
+  final double longPressMaxSpeed;
+
+  VideoGestureSettings copyWith({
+    VideoDoubleTapAction? leftAction,
+    VideoDoubleTapAction? centerAction,
+    VideoDoubleTapAction? rightAction,
+    int? seekSeconds,
+    bool? longPressVariableSpeed,
+    double? longPressMinSpeed,
+    double? longPressMaxSpeed,
+  }) {
+    final nextMin = (longPressMinSpeed ?? this.longPressMinSpeed)
+        .clamp(0.2, 2.0)
+        .toDouble();
+    final nextMax = (longPressMaxSpeed ?? this.longPressMaxSpeed)
+        .clamp(1.0, 4.0)
+        .toDouble();
+    return VideoGestureSettings(
+      leftAction: leftAction ?? this.leftAction,
+      centerAction: centerAction ?? this.centerAction,
+      rightAction: rightAction ?? this.rightAction,
+      seekSeconds: (seekSeconds ?? this.seekSeconds).clamp(1, 60),
+      longPressVariableSpeed:
+          longPressVariableSpeed ?? this.longPressVariableSpeed,
+      longPressMinSpeed: nextMin,
+      longPressMaxSpeed: nextMax < nextMin ? nextMin : nextMax,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'leftAction': leftAction.name,
+    'centerAction': centerAction.name,
+    'rightAction': rightAction.name,
+    'seekSeconds': seekSeconds,
+    'longPressVariableSpeed': longPressVariableSpeed,
+    'longPressMinSpeed': longPressMinSpeed,
+    'longPressMaxSpeed': longPressMaxSpeed,
+  };
+
+  static VideoDoubleTapAction _action(
+    Object? raw,
+    VideoDoubleTapAction fallback,
+  ) {
+    for (final value in VideoDoubleTapAction.values) {
+      if (value.name == raw) return value;
+    }
+    return fallback;
+  }
+
+  static VideoGestureSettings fromJson(Object? raw) {
+    if (raw is! Map) return const VideoGestureSettings();
+    const defaults = VideoGestureSettings();
+    final seconds = raw['seekSeconds'];
+    final min = raw['longPressMinSpeed'];
+    final max = raw['longPressMaxSpeed'];
+    return VideoGestureSettings.fromValidated(
+      leftAction: _action(raw['leftAction'], defaults.leftAction),
+      centerAction: _action(raw['centerAction'], defaults.centerAction),
+      rightAction: _action(raw['rightAction'], defaults.rightAction),
+      seekSeconds: seconds is num ? seconds.toInt() : defaults.seekSeconds,
+      longPressVariableSpeed: raw['longPressVariableSpeed'] is bool
+          ? raw['longPressVariableSpeed'] as bool
+          : defaults.longPressVariableSpeed,
+      longPressMinSpeed: min is num
+          ? min.toDouble()
+          : defaults.longPressMinSpeed,
+      longPressMaxSpeed: max is num
+          ? max.toDouble()
+          : defaults.longPressMaxSpeed,
+    );
+  }
+
+  static VideoGestureSettings fromValidated({
+    VideoDoubleTapAction leftAction = VideoDoubleTapAction.seekBackward,
+    VideoDoubleTapAction centerAction = VideoDoubleTapAction.togglePlay,
+    VideoDoubleTapAction rightAction = VideoDoubleTapAction.seekForward,
+    int seekSeconds = 10,
+    bool longPressVariableSpeed = true,
+    double longPressMinSpeed = 0.2,
+    double longPressMaxSpeed = 4.0,
+  }) {
+    return const VideoGestureSettings().copyWith(
+      leftAction: leftAction,
+      centerAction: centerAction,
+      rightAction: rightAction,
+      seekSeconds: seekSeconds,
+      longPressVariableSpeed: longPressVariableSpeed,
+      longPressMinSpeed: longPressMinSpeed,
+      longPressMaxSpeed: longPressMaxSpeed,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is VideoGestureSettings &&
+      other.leftAction == leftAction &&
+      other.centerAction == centerAction &&
+      other.rightAction == rightAction &&
+      other.seekSeconds == seekSeconds &&
+      other.longPressVariableSpeed == longPressVariableSpeed &&
+      other.longPressMinSpeed == longPressMinSpeed &&
+      other.longPressMaxSpeed == longPressMaxSpeed;
+
+  @override
+  int get hashCode => Object.hash(
+    leftAction,
+    centerAction,
+    rightAction,
+    seekSeconds,
+    longPressVariableSpeed,
+    longPressMinSpeed,
+    longPressMaxSpeed,
+  );
+}
+
+/// 播放器 HUD 四槽：右上 / 右下快捷区、更多菜单与隐藏。
+enum VideoHudSlot { topRight, bottomRight, menu, hidden }
+
+extension VideoHudSlotLabel on VideoHudSlot {
+  String get label => switch (this) {
+    VideoHudSlot.topRight => '右上',
+    VideoHudSlot.bottomRight => '右下',
+    VideoHudSlot.menu => '更多菜单',
+    VideoHudSlot.hidden => '隐藏',
+  };
+}
+
+/// 可编排的播放器工具控件池（返回 / 播放 / 菜单等核心键固定，不在此列）。
+enum VideoHudControl {
+  speed,
+  quality,
+  audioTrack,
+  subtitles,
+  fit,
+  filter,
+  equalizer,
+  decoder,
+  clear,
+  sleep,
+  lock,
+  mute,
+  mirror,
+  zoomReset,
+  ambient,
+  addBookmark,
+  bookmarks,
+  brightness,
+  volume,
+  pip,
+  playbackMode,
+  abLoop,
+  chapters,
+  screenshot,
+  backgroundPlayback,
+  subtitleStyle,
+  onlineSubtitles,
+  info,
+  landscape,
+  hudLayout,
+  gestureSettings,
+  settingsBackup,
+}
+
+extension VideoHudControlLabel on VideoHudControl {
+  String get label => switch (this) {
+    VideoHudControl.speed => '倍速',
+    VideoHudControl.quality => '清晰度',
+    VideoHudControl.audioTrack => '音轨',
+    VideoHudControl.subtitles => '字幕',
+    VideoHudControl.fit => '画面比例',
+    VideoHudControl.filter => '画面滤镜',
+    VideoHudControl.equalizer => '均衡器',
+    VideoHudControl.decoder => '解码器',
+    VideoHudControl.clear => '清屏播放',
+    VideoHudControl.sleep => '定时关闭',
+    VideoHudControl.lock => '屏幕锁定',
+    VideoHudControl.mute => '静音',
+    VideoHudControl.mirror => '镜像画面',
+    VideoHudControl.zoomReset => '缩放复位',
+    VideoHudControl.ambient => '氛围模式',
+    VideoHudControl.addBookmark => '添加标记',
+    VideoHudControl.bookmarks => '播放标记',
+    VideoHudControl.brightness => '亮度',
+    VideoHudControl.volume => '音量',
+    VideoHudControl.pip => '画中画',
+    VideoHudControl.playbackMode => '播放模式',
+    VideoHudControl.abLoop => 'A-B 循环',
+    VideoHudControl.chapters => '章节',
+    VideoHudControl.screenshot => '截图',
+    VideoHudControl.backgroundPlayback => '后台播放',
+    VideoHudControl.subtitleStyle => '字幕样式',
+    VideoHudControl.onlineSubtitles => '在线字幕',
+    VideoHudControl.info => '文件信息',
+    VideoHudControl.landscape => '横屏全屏',
+    VideoHudControl.hudLayout => 'HUD 编排',
+    VideoHudControl.gestureSettings => '手势设置',
+    VideoHudControl.settingsBackup => '设置备份',
+  };
+}
+
+bool _sameControlList(List<VideoHudControl> a, List<VideoHudControl> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// HUD 控件四槽编排；未知控件读取时丢弃，缺失的新控件自动补进更多菜单。
+class VideoHudArrangement {
+  const VideoHudArrangement({
+    this.topRight = const <VideoHudControl>[],
+    this.bottomRight = const <VideoHudControl>[],
+    this.menu = defaultMenu,
+    this.hidden = const <VideoHudControl>[],
+  });
+
+  static const List<VideoHudControl> defaultMenu = [
+    VideoHudControl.speed,
+    VideoHudControl.quality,
+    VideoHudControl.audioTrack,
+    VideoHudControl.subtitles,
+    VideoHudControl.fit,
+    VideoHudControl.filter,
+    VideoHudControl.equalizer,
+    VideoHudControl.decoder,
+    VideoHudControl.clear,
+    VideoHudControl.sleep,
+    VideoHudControl.lock,
+    VideoHudControl.mute,
+    VideoHudControl.mirror,
+    VideoHudControl.zoomReset,
+    VideoHudControl.ambient,
+    VideoHudControl.addBookmark,
+    VideoHudControl.bookmarks,
+    VideoHudControl.brightness,
+    VideoHudControl.volume,
+    VideoHudControl.pip,
+    VideoHudControl.playbackMode,
+    VideoHudControl.abLoop,
+    VideoHudControl.chapters,
+    VideoHudControl.screenshot,
+    VideoHudControl.backgroundPlayback,
+    VideoHudControl.subtitleStyle,
+    VideoHudControl.onlineSubtitles,
+    VideoHudControl.info,
+    VideoHudControl.landscape,
+    VideoHudControl.hudLayout,
+    VideoHudControl.gestureSettings,
+    VideoHudControl.settingsBackup,
+  ];
+
+  static const VideoHudArrangement defaults = VideoHudArrangement();
+
+  final List<VideoHudControl> topRight;
+  final List<VideoHudControl> bottomRight;
+  final List<VideoHudControl> menu;
+  final List<VideoHudControl> hidden;
+
+  List<VideoHudControl> controlsFor(VideoHudSlot slot) => switch (slot) {
+    VideoHudSlot.topRight => topRight,
+    VideoHudSlot.bottomRight => bottomRight,
+    VideoHudSlot.menu => menu,
+    VideoHudSlot.hidden => hidden,
+  };
+
+  VideoHudSlot slotOf(VideoHudControl control) {
+    for (final slot in VideoHudSlot.values) {
+      if (controlsFor(slot).contains(control)) return slot;
+    }
+    return VideoHudSlot.menu;
+  }
+
+  VideoHudArrangement _withSlot(
+    VideoHudSlot slot,
+    List<VideoHudControl> items,
+  ) {
+    return VideoHudArrangement(
+      topRight: slot == VideoHudSlot.topRight ? items : topRight,
+      bottomRight: slot == VideoHudSlot.bottomRight ? items : bottomRight,
+      menu: slot == VideoHudSlot.menu ? items : menu,
+      hidden: slot == VideoHudSlot.hidden ? items : hidden,
+    );
+  }
+
+  VideoHudArrangement moveTo(VideoHudControl control, VideoHudSlot slot) {
+    if (slotOf(control) == slot) return this;
+    List<VideoHudControl> without(List<VideoHudControl> source) => [
+      for (final item in source)
+        if (item != control) item,
+    ];
+    var next = VideoHudArrangement(
+      topRight: without(topRight),
+      bottomRight: without(bottomRight),
+      menu: without(menu),
+      hidden: without(hidden),
+    );
+    next = next._withSlot(slot, [...next.controlsFor(slot), control]);
+    return next;
+  }
+
+  VideoHudArrangement reorder(
+    VideoHudSlot slot,
+    VideoHudControl control,
+    int delta,
+  ) {
+    final items = List<VideoHudControl>.of(controlsFor(slot));
+    final index = items.indexOf(control);
+    if (index < 0) return this;
+    final target = index + delta;
+    if (target < 0 || target >= items.length) return this;
+    final moved = items.removeAt(index);
+    items.insert(target, moved);
+    return _withSlot(slot, items);
+  }
+
+  Map<String, Object?> toJson() => {
+    'topRight': [for (final control in topRight) control.name],
+    'bottomRight': [for (final control in bottomRight) control.name],
+    'menu': [for (final control in menu) control.name],
+    'hidden': [for (final control in hidden) control.name],
+  };
+
+  static VideoHudControl? _parseControl(Object? raw) {
+    if (raw is! String) return null;
+    for (final control in VideoHudControl.values) {
+      if (control.name == raw) return control;
+    }
+    return null;
+  }
+
+  static VideoHudArrangement fromJson(Object? raw) {
+    if (raw is! Map) return defaults;
+    final seen = <VideoHudControl>{};
+    List<VideoHudControl> read(String key) {
+      final result = <VideoHudControl>[];
+      final source = raw[key];
+      if (source is List) {
+        for (final item in source) {
+          final control = _parseControl(item);
+          if (control == null || !seen.add(control)) continue;
+          result.add(control);
+        }
+      }
+      return result;
+    }
+
+    final topRight = read('topRight');
+    final bottomRight = read('bottomRight');
+    final menu = read('menu');
+    final hidden = read('hidden');
+    final missing = [
+      for (final control in VideoHudControl.values)
+        if (!seen.contains(control)) control,
+    ];
+    return VideoHudArrangement(
+      topRight: topRight,
+      bottomRight: bottomRight,
+      menu: [...menu, ...missing],
+      hidden: hidden,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is VideoHudArrangement &&
+      _sameControlList(other.topRight, topRight) &&
+      _sameControlList(other.bottomRight, bottomRight) &&
+      _sameControlList(other.menu, menu) &&
+      _sameControlList(other.hidden, hidden);
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(topRight),
+    Object.hashAll(bottomRight),
+    Object.hashAll(menu),
+    Object.hashAll(hidden),
+  );
+}
+
+/// 播放模式：顺序 / 列表循环 / 单集循环 / 随机。
+enum VideoPlaybackMode { sequence, listLoop, singleLoop, shuffle }
+
+extension VideoPlaybackModeLabel on VideoPlaybackMode {
+  String get label => switch (this) {
+    VideoPlaybackMode.sequence => '顺序播放',
+    VideoPlaybackMode.listLoop => '列表循环',
+    VideoPlaybackMode.singleLoop => '单集循环',
+    VideoPlaybackMode.shuffle => '随机播放',
+  };
+}
+
+/// 字幕颜色选项（实际颜色由播放器主题 token 提供）。
+enum VideoSubtitleColor { white, yellow, cyan, green, pink }
+
+extension VideoSubtitleColorLabel on VideoSubtitleColor {
+  String get label => switch (this) {
+    VideoSubtitleColor.white => '白色',
+    VideoSubtitleColor.yellow => '黄色',
+    VideoSubtitleColor.cyan => '青色',
+    VideoSubtitleColor.green => '绿色',
+    VideoSubtitleColor.pink => '粉色',
+  };
+}
+
+/// 外挂字幕编码；自动模式按 BOM / UTF-8 / 本地代码页探测。
+enum VideoSubtitleEncoding {
+  auto,
+  utf8,
+  utf16Le,
+  utf16Be,
+  gb18030,
+  big5,
+  latin1,
+}
+
+extension VideoSubtitleEncodingLabel on VideoSubtitleEncoding {
+  String get label => switch (this) {
+    VideoSubtitleEncoding.auto => '自动',
+    VideoSubtitleEncoding.utf8 => 'UTF-8',
+    VideoSubtitleEncoding.utf16Le => 'UTF-16LE',
+    VideoSubtitleEncoding.utf16Be => 'UTF-16BE',
+    VideoSubtitleEncoding.gb18030 => 'GB18030',
+    VideoSubtitleEncoding.big5 => 'Big5',
+    VideoSubtitleEncoding.latin1 => 'Latin-1',
+  };
+}
+
+/// 字幕外观与时间轴校准偏好；默认值保持原有字幕样式不变。
+class VideoSubtitleStyleSettings {
+  const VideoSubtitleStyleSettings({
+    this.color = VideoSubtitleColor.white,
+    this.outlineWidth = 0,
+    this.shadowOpacity = 0,
+    this.bottomOffset = 0,
+    this.scale = 1,
+    this.bold = false,
+    this.fontFamily = '',
+    this.delayMs = 0,
+    this.speed = 1,
+    this.encoding = VideoSubtitleEncoding.auto,
+  });
+
+  final VideoSubtitleColor color;
+  final double outlineWidth;
+  final double shadowOpacity;
+  final double bottomOffset;
+  final double scale;
+  final bool bold;
+  final String fontFamily;
+  final int delayMs;
+  final double speed;
+  final VideoSubtitleEncoding encoding;
+
+  VideoSubtitleStyleSettings copyWith({
+    VideoSubtitleColor? color,
+    double? outlineWidth,
+    double? shadowOpacity,
+    double? bottomOffset,
+    double? scale,
+    bool? bold,
+    String? fontFamily,
+    int? delayMs,
+    double? speed,
+    VideoSubtitleEncoding? encoding,
+  }) {
+    return VideoSubtitleStyleSettings(
+      color: color ?? this.color,
+      outlineWidth: (outlineWidth ?? this.outlineWidth)
+          .clamp(0.0, 4.0)
+          .toDouble(),
+      shadowOpacity: (shadowOpacity ?? this.shadowOpacity)
+          .clamp(0.0, 1.0)
+          .toDouble(),
+      bottomOffset: (bottomOffset ?? this.bottomOffset)
+          .clamp(0.0, 120.0)
+          .toDouble(),
+      scale: (scale ?? this.scale).clamp(0.75, 1.5).toDouble(),
+      bold: bold ?? this.bold,
+      fontFamily: (fontFamily ?? this.fontFamily).trim(),
+      delayMs: (delayMs ?? this.delayMs).clamp(-5000, 5000),
+      speed: (speed ?? this.speed).clamp(0.5, 1.5).toDouble(),
+      encoding: encoding ?? this.encoding,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'color': color.name,
+    'outlineWidth': outlineWidth,
+    'shadowOpacity': shadowOpacity,
+    'bottomOffset': bottomOffset,
+    'scale': scale,
+    'bold': bold,
+    'fontFamily': fontFamily,
+    'delayMs': delayMs,
+    'speed': speed,
+    'encoding': encoding.name,
+  };
+
+  static VideoSubtitleStyleSettings fromJson(Object? raw) {
+    if (raw is! Map) return const VideoSubtitleStyleSettings();
+    double read(String key, double fallback) {
+      final value = raw[key];
+      return value is num && value.isFinite ? value.toDouble() : fallback;
+    }
+
+    final color = VideoSubtitleColor.values.firstWhere(
+      (value) => value.name == raw['color'],
+      orElse: () => VideoSubtitleColor.white,
+    );
+    final encoding = VideoSubtitleEncoding.values.firstWhere(
+      (value) => value.name == raw['encoding'],
+      orElse: () => VideoSubtitleEncoding.auto,
+    );
+    final delay = raw['delayMs'];
+    final font = raw['fontFamily'];
+    return const VideoSubtitleStyleSettings().copyWith(
+      color: color,
+      outlineWidth: read('outlineWidth', 0),
+      shadowOpacity: read('shadowOpacity', 0),
+      bottomOffset: read('bottomOffset', 0),
+      scale: read('scale', 1),
+      bold: raw['bold'] == true,
+      fontFamily: font is String ? font : '',
+      delayMs: delay is num ? delay.toInt() : 0,
+      speed: read('speed', 1),
+      encoding: encoding,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is VideoSubtitleStyleSettings &&
+      other.color == color &&
+      other.outlineWidth == outlineWidth &&
+      other.shadowOpacity == shadowOpacity &&
+      other.bottomOffset == bottomOffset &&
+      other.scale == scale &&
+      other.bold == bold &&
+      other.fontFamily == fontFamily &&
+      other.delayMs == delayMs &&
+      other.speed == speed &&
+      other.encoding == encoding;
+
+  @override
+  int get hashCode => Object.hash(
+    color,
+    outlineWidth,
+    shadowOpacity,
+    bottomOffset,
+    scale,
+    bold,
+    fontFamily,
+    delayMs,
+    speed,
+    encoding,
+  );
+}
+
+/// 在线字幕偏好；不含任何密钥 / Token（它们存凭据保险库）。
+class VideoOnlineSubtitleSettings {
+  const VideoOnlineSubtitleSettings({
+    this.preferredLanguage = 'zh',
+    this.openSubtitlesEnabled = true,
+    this.customSourceName = '',
+    this.customSourceUrl = '',
+  });
+
+  final String preferredLanguage;
+  final bool openSubtitlesEnabled;
+  final String customSourceName;
+  final String customSourceUrl;
+
+  bool get hasCustomSource => customSourceUrl.isNotEmpty;
+
+  VideoOnlineSubtitleSettings copyWith({
+    String? preferredLanguage,
+    bool? openSubtitlesEnabled,
+    String? customSourceName,
+    String? customSourceUrl,
+  }) {
+    final url = (customSourceUrl ?? this.customSourceUrl).trim();
+    return VideoOnlineSubtitleSettings(
+      preferredLanguage: (preferredLanguage ?? this.preferredLanguage).trim(),
+      openSubtitlesEnabled: openSubtitlesEnabled ?? this.openSubtitlesEnabled,
+      customSourceName: (customSourceName ?? this.customSourceName).trim(),
+      customSourceUrl: url.startsWith('https://') ? url : '',
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'preferredLanguage': preferredLanguage,
+    'openSubtitlesEnabled': openSubtitlesEnabled,
+    'customSourceName': customSourceName,
+    'customSourceUrl': customSourceUrl,
+  };
+
+  static VideoOnlineSubtitleSettings fromJson(Object? raw) {
+    if (raw is! Map) return const VideoOnlineSubtitleSettings();
+    final language = '${raw['preferredLanguage'] ?? 'zh'}'.trim();
+    final name = '${raw['customSourceName'] ?? ''}'.trim();
+    final url = '${raw['customSourceUrl'] ?? ''}'.trim();
+    return VideoOnlineSubtitleSettings(
+      preferredLanguage: language.isEmpty ? 'zh' : language,
+      openSubtitlesEnabled: raw['openSubtitlesEnabled'] != false,
+      customSourceName: name,
+      customSourceUrl: url.startsWith('https://') ? url : '',
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is VideoOnlineSubtitleSettings &&
+      other.preferredLanguage == preferredLanguage &&
+      other.openSubtitlesEnabled == openSubtitlesEnabled &&
+      other.customSourceName == customSourceName &&
+      other.customSourceUrl == customSourceUrl;
+
+  @override
+  int get hashCode => Object.hash(
+    preferredLanguage,
+    openSubtitlesEnabled,
+    customSourceName,
+    customSourceUrl,
+  );
+}
+
+/// 自定义滤镜预设。
+class VideoFilterPreset {
+  const VideoFilterPreset({
+    required this.id,
+    required this.label,
+    required this.settings,
+  });
+
+  final String id;
+  final String label;
+  final VideoFilterSettings settings;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    'settings': settings.toJson(),
+  };
+
+  static VideoFilterPreset? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final id = '${raw['id'] ?? ''}'.trim();
+    final label = '${raw['label'] ?? ''}'.trim();
+    if (id.isEmpty || label.isEmpty) return null;
+    return VideoFilterPreset(
+      id: id,
+      label: label,
+      settings: VideoFilterSettings.fromJson(raw['settings']),
+    );
+  }
+}
+
+/// 自定义均衡器预设（五段）。
+class VideoEqualizerPreset {
+  const VideoEqualizerPreset({
+    required this.id,
+    required this.label,
+    required this.bands,
+  });
+
+  final String id;
+  final String label;
+  final List<double> bands;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    'bands': List<double>.of(bands),
+  };
+
+  static VideoEqualizerPreset? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final id = '${raw['id'] ?? ''}'.trim();
+    final label = '${raw['label'] ?? ''}'.trim();
+    if (id.isEmpty || label.isEmpty) return null;
+    final rawBands = raw['bands'];
+    final bands = rawBands is List
+        ? VideoEqualizerSettings.normalizeBands(rawBands.whereType<num>())
+        : const <double>[0, 0, 0, 0, 0];
+    return VideoEqualizerPreset(id: id, label: label, bands: bands);
+  }
+}
+
+const List<VideoFilterPreset> builtInVideoFilterPresets = [
+  VideoFilterPreset(
+    id: 'original',
+    label: '原画',
+    settings: VideoFilterSettings.neutral,
+  ),
+  VideoFilterPreset(
+    id: 'bright',
+    label: '明亮',
+    settings: VideoFilterSettings(
+      brightness: 0.12,
+      contrast: 0.05,
+      saturation: 0.08,
+    ),
+  ),
+  VideoFilterPreset(
+    id: 'soft',
+    label: '柔和',
+    settings: VideoFilterSettings(
+      brightness: -0.05,
+      contrast: -0.12,
+      saturation: -0.15,
+    ),
+  ),
+  VideoFilterPreset(
+    id: 'vivid',
+    label: '鲜艳',
+    settings: VideoFilterSettings(
+      brightness: 0.02,
+      contrast: 0.10,
+      saturation: 0.35,
+    ),
+  ),
+  VideoFilterPreset(
+    id: 'film',
+    label: '胶片',
+    settings: VideoFilterSettings(
+      brightness: -0.03,
+      contrast: 0.15,
+      saturation: -0.1,
+      gamma: 0.12,
+    ),
+  ),
+  VideoFilterPreset(
+    id: 'mono',
+    label: '黑白',
+    settings: VideoFilterSettings(saturation: -1, contrast: 0.12),
+  ),
+  VideoFilterPreset(
+    id: 'night',
+    label: '夜景',
+    settings: VideoFilterSettings(brightness: 0.08, contrast: 0.12, gamma: 0.2),
+  ),
+  VideoFilterPreset(
+    id: 'sharp',
+    label: '清晰锐化',
+    settings: VideoFilterSettings(sharpen: 0.5, contrast: 0.06),
+  ),
+];
+
+const List<VideoEqualizerPreset> builtInVideoEqualizerPresets = [
+  VideoEqualizerPreset(id: 'flat', label: '标准', bands: [0, 0, 0, 0, 0]),
+  VideoEqualizerPreset(
+    id: 'pop',
+    label: '流行',
+    bands: [0.15, 0.2, 0.05, 0.15, 0.25],
+  ),
+  VideoEqualizerPreset(
+    id: 'rock',
+    label: '摇滚',
+    bands: [0.35, 0.15, -0.1, 0.2, 0.3],
+  ),
+  VideoEqualizerPreset(
+    id: 'jazz',
+    label: '爵士',
+    bands: [0.2, 0.1, 0.05, 0.15, 0.2],
+  ),
+  VideoEqualizerPreset(
+    id: 'vocal',
+    label: '人声',
+    bands: [-0.15, 0.0, 0.35, 0.25, 0.05],
+  ),
+  VideoEqualizerPreset(
+    id: 'bass',
+    label: '重低音',
+    bands: [0.5, 0.35, 0.1, 0, -0.05],
+  ),
+];
+
 /// 播放器与视频 tab 的用户偏好。
 class VideoPrefs {
-  /// v2：默认画面比例改为铺满；旧版默认的「适应」读取时迁移为铺满。
-  static const int currentVersion = 2;
+  /// v3：加入手势、HUD 四槽、播放模式、后台播放、字幕样式与在线字幕设置、自定义预设。
+  static const int currentVersion = 3;
 
   const VideoPrefs({
     this.sourceId = 'local',
@@ -504,9 +1314,17 @@ class VideoPrefs {
     this.ambientMode = false,
     this.subtitleSize = VideoSubtitleSize.medium,
     this.subtitleStyle = VideoSubtitleStyle.outline,
+    this.subtitleOptions = const VideoSubtitleStyleSettings(),
     this.videoFilter = VideoFilterSettings.neutral,
     this.equalizer = const VideoEqualizerSettings(),
     this.decoderPreference = VideoDecoderPreference.auto,
+    this.gesture = const VideoGestureSettings(),
+    this.hud = VideoHudArrangement.defaults,
+    this.playbackMode = VideoPlaybackMode.sequence,
+    this.backgroundPlayback = false,
+    this.customFilterPresets = const <VideoFilterPreset>[],
+    this.customEqualizerPresets = const <VideoEqualizerPreset>[],
+    this.onlineSubtitles = const VideoOnlineSubtitleSettings(),
   });
 
   final String sourceId;
@@ -528,11 +1346,23 @@ class VideoPrefs {
   /// 字幕字号与样式（只影响 Flutter 字幕浮层渲染）。
   final VideoSubtitleSize subtitleSize;
   final VideoSubtitleStyle subtitleStyle;
+  final VideoSubtitleStyleSettings subtitleOptions;
 
   /// 画面滤镜 / 均衡器 / 解码器偏好。
   final VideoFilterSettings videoFilter;
   final VideoEqualizerSettings equalizer;
   final VideoDecoderPreference decoderPreference;
+
+  /// 手势与 HUD 编排。
+  final VideoGestureSettings gesture;
+  final VideoHudArrangement hud;
+
+  /// 播放模式 / 后台播放 / 自定义预设 / 在线字幕偏好。
+  final VideoPlaybackMode playbackMode;
+  final bool backgroundPlayback;
+  final List<VideoFilterPreset> customFilterPresets;
+  final List<VideoEqualizerPreset> customEqualizerPresets;
+  final VideoOnlineSubtitleSettings onlineSubtitles;
 
   VideoPrefs copyWith({
     String? sourceId,
@@ -544,9 +1374,17 @@ class VideoPrefs {
     bool? ambientMode,
     VideoSubtitleSize? subtitleSize,
     VideoSubtitleStyle? subtitleStyle,
+    VideoSubtitleStyleSettings? subtitleOptions,
     VideoFilterSettings? videoFilter,
     VideoEqualizerSettings? equalizer,
     VideoDecoderPreference? decoderPreference,
+    VideoGestureSettings? gesture,
+    VideoHudArrangement? hud,
+    VideoPlaybackMode? playbackMode,
+    bool? backgroundPlayback,
+    List<VideoFilterPreset>? customFilterPresets,
+    List<VideoEqualizerPreset>? customEqualizerPresets,
+    VideoOnlineSubtitleSettings? onlineSubtitles,
   }) {
     return VideoPrefs(
       sourceId: sourceId ?? this.sourceId,
@@ -558,9 +1396,18 @@ class VideoPrefs {
       ambientMode: ambientMode ?? this.ambientMode,
       subtitleSize: subtitleSize ?? this.subtitleSize,
       subtitleStyle: subtitleStyle ?? this.subtitleStyle,
+      subtitleOptions: subtitleOptions ?? this.subtitleOptions,
       videoFilter: videoFilter ?? this.videoFilter,
       equalizer: equalizer ?? this.equalizer,
       decoderPreference: decoderPreference ?? this.decoderPreference,
+      gesture: gesture ?? this.gesture,
+      hud: hud ?? this.hud,
+      playbackMode: playbackMode ?? this.playbackMode,
+      backgroundPlayback: backgroundPlayback ?? this.backgroundPlayback,
+      customFilterPresets: customFilterPresets ?? this.customFilterPresets,
+      customEqualizerPresets:
+          customEqualizerPresets ?? this.customEqualizerPresets,
+      onlineSubtitles: onlineSubtitles ?? this.onlineSubtitles,
     );
   }
 
@@ -575,15 +1422,27 @@ class VideoPrefs {
     'ambientMode': ambientMode,
     'subtitleSize': subtitleSize.name,
     'subtitleStyle': subtitleStyle.name,
+    'subtitleOptions': subtitleOptions.toJson(),
     'videoFilter': videoFilter.toJson(),
     'equalizer': equalizer.toJson(),
     'decoderPreference': decoderPreference.name,
+    'gesture': gesture.toJson(),
+    'hud': hud.toJson(),
+    'playbackMode': playbackMode.name,
+    'backgroundPlayback': backgroundPlayback,
+    'customFilterPresets': [
+      for (final preset in customFilterPresets) preset.toJson(),
+    ],
+    'customEqualizerPresets': [
+      for (final preset in customEqualizerPresets) preset.toJson(),
+    ],
+    'onlineSubtitles': onlineSubtitles.toJson(),
   };
 
   /// 旧版存过 `surface: home`，视频 tab 现在永远从推荐流进入，
   /// 首页是推荐流上的二级页；旧字段直接忽略。
   /// 旧版（v1）的默认画面比例是「适应」，统一迁移为「铺满」；
-  /// 升级后用户再手动选「适应」会以 v2 保存并保留。
+  /// v2 及以后用户手动选「适应」会原样保留。
   static VideoPrefs fromJson(Object? raw) {
     if (raw is! Map) return const VideoPrefs();
     final version = raw['version'];
@@ -591,8 +1450,7 @@ class VideoPrefs {
       (value) => value.name == raw['fit'],
       orElse: () => VideoFitMode.cover,
     );
-    if ((version is! num || version < currentVersion) &&
-        fit == VideoFitMode.contain) {
+    if ((version is! num || version < 2) && fit == VideoFitMode.contain) {
       fit = VideoFitMode.cover;
     }
     final speed = raw['speed'];
@@ -610,6 +1468,28 @@ class VideoPrefs {
       (value) => value.name == raw['decoderPreference'],
       orElse: () => VideoDecoderPreference.auto,
     );
+    final playbackMode = VideoPlaybackMode.values.firstWhere(
+      (value) => value.name == raw['playbackMode'],
+      orElse: () => VideoPlaybackMode.sequence,
+    );
+    List<T> parsePresets<T>(Object? source, T? Function(Object?) parser) {
+      final result = <T>[];
+      final seen = <String>{};
+      if (source is! List) return result;
+      for (final item in source) {
+        final parsed = parser(item);
+        if (parsed == null) continue;
+        final id = switch (parsed) {
+          VideoFilterPreset preset => preset.id,
+          VideoEqualizerPreset preset => preset.id,
+          _ => '',
+        };
+        if (id.isEmpty || !seen.add(id)) continue;
+        result.add(parsed);
+      }
+      return result;
+    }
+
     return VideoPrefs(
       sourceId: sourceId.isEmpty ? 'local' : sourceId,
       speed: speed is num ? speed.toDouble().clamp(0.5, 3.0) : 1,
@@ -620,9 +1500,27 @@ class VideoPrefs {
       ambientMode: raw['ambientMode'] == true,
       subtitleSize: subtitleSize,
       subtitleStyle: subtitleStyle,
+      subtitleOptions: VideoSubtitleStyleSettings.fromJson(
+        raw['subtitleOptions'],
+      ),
       videoFilter: VideoFilterSettings.fromJson(raw['videoFilter']),
       equalizer: VideoEqualizerSettings.fromJson(raw['equalizer']),
       decoderPreference: decoderPreference,
+      gesture: VideoGestureSettings.fromJson(raw['gesture']),
+      hud: VideoHudArrangement.fromJson(raw['hud']),
+      playbackMode: playbackMode,
+      backgroundPlayback: raw['backgroundPlayback'] == true,
+      customFilterPresets: parsePresets(
+        raw['customFilterPresets'],
+        VideoFilterPreset.tryParse,
+      ),
+      customEqualizerPresets: parsePresets(
+        raw['customEqualizerPresets'],
+        VideoEqualizerPreset.tryParse,
+      ),
+      onlineSubtitles: VideoOnlineSubtitleSettings.fromJson(
+        raw['onlineSubtitles'],
+      ),
     );
   }
 }

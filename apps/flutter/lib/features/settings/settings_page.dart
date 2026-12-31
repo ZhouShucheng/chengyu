@@ -24,6 +24,8 @@ import '../themes/motion_preset_controller.dart';
 import '../themes/motion_preset_page.dart';
 import '../themes/motion_preview_page.dart';
 import '../themes/theme_controller.dart';
+import '../video/pages/video_settings_page.dart';
+import '../video/session/video_scope.dart';
 import 'account_auth_dialog.dart';
 import 'account_page.dart';
 import 'account_store.dart';
@@ -219,6 +221,21 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Future<void> _openVideoSettings() {
+    final video = VideoScope.maybeOf(context);
+    if (video == null) return Future<void>.value();
+    return Navigator.of(context).push(
+      pixelRoute<void>(
+        context,
+        (_) => VideoSettingsPage(
+          prefs: video.prefs,
+          files: video.files ?? _files,
+          vault: widget.settings.vault,
+        ),
+      ),
+    );
+  }
+
   Future<void> _openPlatformLogin() {
     return Navigator.of(context).push(
       pixelRoute<void>(
@@ -304,6 +321,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final hasVideoScope = VideoScope.maybeOf(context) != null;
     // 设置页标题与图标比下面的配置内容再向左半个中文字宽。
     final titleShift = (t.type.heading.fontSize ?? 0) / 2;
     final navPadding = EdgeInsets.only(
@@ -584,14 +602,31 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         SizedBox(height: t.metrics.lg),
+        if (hasVideoScope) ...[
+          _touchSection(
+            8,
+            PixelPanel(
+              padding: EdgeInsets.zero,
+              child: PixelNavRow(
+                key: const ValueKey('settings-video'),
+                icon: t.icons.movie,
+                title: '播放器',
+                accent: _accented == 8,
+                padding: navPadding,
+                onTap: _openVideoSettings,
+              ),
+            ),
+          ),
+        ],
+        SizedBox(height: t.metrics.lg),
         _touchSection(
-          8,
+          9,
           PixelPanel(
             padding: EdgeInsets.zero,
             child: PixelNavRow(
               icon: t.icons.lock,
               title: '平台登录管理',
-              accent: _accented == 8,
+              accent: _accented == 9,
               padding: navPadding,
               onTap: _openPlatformLogin,
             ),
@@ -599,13 +634,13 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         SizedBox(height: t.metrics.lg),
         _touchSection(
-          9,
+          10,
           PixelPanel(
             padding: EdgeInsets.zero,
             child: PixelNavRow(
               icon: t.icons.backup,
               title: '同步与备份',
-              accent: _accented == 9,
+              accent: _accented == 10,
               padding: navPadding,
               onTap: _openSyncBackup,
             ),
@@ -618,7 +653,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         SizedBox(height: t.metrics.lg),
         _touchSection(
-          10,
+          11,
           PixelPanel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -628,7 +663,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: PixelSectionTitle(
                     icon: t.icons.health,
                     text: '诊断',
-                    accent: _accented == 10,
+                    accent: _accented == 11,
                   ),
                 ),
                 SizedBox(height: t.metrics.md),

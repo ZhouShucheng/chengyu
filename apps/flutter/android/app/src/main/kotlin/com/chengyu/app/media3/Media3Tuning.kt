@@ -1,5 +1,8 @@
 package com.chengyu.app.media3
 
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.ConvolutionFunction1D
+import androidx.media3.effect.SeparableConvolution
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -19,23 +22,62 @@ enum class DecoderPreference {
     }
 }
 
-/** 视频画面滤镜：亮度 / 对比度 / 饱和度，范围 [-1, 1]，0 为原画。 */
+/** 视频画面滤镜：亮度 / 对比度 / 饱和度 / 色相 / 伽马 / 锐化，范围 [-1, 1]，0 为原画。 */
 data class FilterValues(
     val brightness: Float = 0f,
     val contrast: Float = 0f,
     val saturation: Float = 0f,
+    val hue: Float = 0f,
+    val gamma: Float = 0f,
+    val sharpen: Float = 0f,
 ) {
     val isIdentity: Boolean
-        get() = abs(brightness) < 0.001f && abs(contrast) < 0.001f && abs(saturation) < 0.001f
+        get() = abs(brightness) < 0.001f &&
+            abs(contrast) < 0.001f &&
+            abs(saturation) < 0.001f &&
+            abs(hue) < 0.001f &&
+            abs(gamma) < 0.001f &&
+            abs(sharpen) < 0.001f
 
     companion object {
-        fun fromRaw(brightness: Double?, contrast: Double?, saturation: Double?): FilterValues =
+        fun fromRaw(
+            brightness: Double?,
+            contrast: Double?,
+            saturation: Double?,
+            hue: Double? = null,
+            gamma: Double? = null,
+            sharpen: Double? = null,
+        ): FilterValues =
             FilterValues(
                 brightness = (brightness ?: 0.0).toFloat().coerceIn(-1f, 1f),
                 contrast = (contrast ?: 0.0).toFloat().coerceIn(-1f, 1f),
                 saturation = (saturation ?: 0.0).toFloat().coerceIn(-1f, 1f),
+                hue = (hue ?: 0.0).toFloat().coerceIn(-1f, 1f),
+                gamma = (gamma ?: 0.0).toFloat().coerceIn(-1f, 1f),
+                sharpen = (sharpen ?: 0.0).toFloat().coerceIn(-1f, 1f),
             )
     }
+}
+
+/**
+ * 3 抽头可分离锐化卷积：中心 1 + 2a，两侧 -a，权重和为 1。
+ * 使用连续核函数以匹配 `SeparableConvolution` 的查找表。
+ */
+@UnstableApi
+class SharpenConvolution(private val amount: Float) : SeparableConvolution() {
+    override fun getConvolution(presentationTimeUs: Long): ConvolutionFunction1D =
+        object : ConvolutionFunction1D {
+            override fun domainStart(): Float = -1.5f
+            override fun domainEnd(): Float = 1.5f
+            override fun value(samplePosition: Float): Float {
+                val distance = abs(samplePosition)
+                return when {
+                    distance < 0.5f -> 1f + 2f * amount
+                    distance < 1.5f -> -amount
+                    else -> 0f
+                }
+            }
+        }
 }
 
 /** 视频显示宽高与 Dart 侧需施加的顺时针旋转角度（纯 Kotlin，便于 JVM 单测）。 */

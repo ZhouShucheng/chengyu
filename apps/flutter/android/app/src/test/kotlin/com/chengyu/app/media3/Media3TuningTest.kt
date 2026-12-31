@@ -90,4 +90,17 @@ class Media3TuningTest {
         val bands = EqualizerTuning.clampBandGains(listOf(2.0, -2.0, 0.5))
         assertEquals(listOf(1f, -1f, 0.5f, 0f, 0f), bands)
     }
+
+    @Test
+    fun extendedFilterFieldsClampAndMarkNonIdentity() {
+        val values = FilterValues.fromRaw(0.0, 0.0, 0.0, 2.0, -2.0, 0.4)
+        assertEquals(0f, values.brightness)
+        assertEquals(1f, values.hue)
+        assertEquals(-1f, values.gamma)
+        assertEquals(0.4f, values.sharpen)
+        assertTrue(!values.isIdentity)
+        assertTrue(FilterValues.fromRaw(0.0, 0.0, 0.0, 0.0, 0.0, 0.0).isIdentity)
+        assertTrue(!FilterValues.fromRaw(0.0, 0.0, 0.0, 0.1, 0.0, 0.0).isIdentity)
+    }
+
 }

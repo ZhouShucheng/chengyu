@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import com.chengyu.app.channels.AppChannel
+import com.chengyu.app.channels.BackgroundPlaybackChannel
 import com.chengyu.app.network.LoopbackProxySelector
 import com.chengyu.app.channels.FfmpegChannel
 import com.chengyu.app.channels.FilesChannel
@@ -13,6 +14,7 @@ import com.chengyu.app.channels.NetworkProxyChannel
 import com.chengyu.app.channels.NotifyChannel
 import com.chengyu.app.channels.PlayerSystemChannel
 import com.chengyu.app.channels.ShareChannel
+import com.chengyu.app.channels.TextCodecChannel
 import com.chengyu.app.channels.VaultChannel
 import com.chengyu.app.channels.VideoFrameChannel
 import com.chengyu.app.channels.VideoLibraryChannel
@@ -34,7 +36,9 @@ class MainActivity : FlutterActivity() {
     private var musicLibraryChannel: MusicLibraryChannel? = null
     private var playerSystemChannel: PlayerSystemChannel? = null
     private var media3PlayerChannel: Media3PlayerChannel? = null
+    private var backgroundPlaybackChannel: BackgroundPlaybackChannel? = null
     private var shareChannel: ShareChannel? = null
+    private var textCodecChannel: TextCodecChannel? = null
     private var networkProxyChannel: NetworkProxyChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,7 +64,11 @@ class MainActivity : FlutterActivity() {
             flutterEngine.renderer,
             messenger,
         ).also { it.register() }
+        backgroundPlaybackChannel = BackgroundPlaybackChannel(applicationContext).also {
+            it.register(messenger)
+        }
         shareChannel = ShareChannel(this).also { it.register(messenger) }
+        textCodecChannel = TextCodecChannel().also { it.register(messenger) }
         networkProxyChannel = NetworkProxyChannel(this).also { it.register(messenger) }
         filesChannel?.acceptShareIntent(intent)
     }
@@ -107,6 +115,8 @@ class MainActivity : FlutterActivity() {
         musicLibraryChannel?.dispose()
         playerSystemChannel?.dispose()
         media3PlayerChannel?.dispose()
+        backgroundPlaybackChannel?.dispose()
+        textCodecChannel?.dispose()
         networkProxyChannel?.dispose()
         filesChannel = null
         notifyChannel = null
@@ -118,6 +128,8 @@ class MainActivity : FlutterActivity() {
         musicLibraryChannel = null
         playerSystemChannel = null
         media3PlayerChannel = null
+        backgroundPlaybackChannel = null
+        textCodecChannel = null
         networkProxyChannel = null
         super.onDestroy()
     }

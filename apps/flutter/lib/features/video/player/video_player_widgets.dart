@@ -9,6 +9,7 @@ import '../../../capabilities/playback/playback.dart';
 import '../../../ui/ui.dart';
 import '../session/video_feed_session.dart';
 import '../session/video_models.dart';
+import 'video_hud_editor.dart';
 import '../session/video_prefs_controller.dart';
 
 /// 视频画面宽高比超过这个值按横屏片处理；正方形与未知都按竖屏。
@@ -574,42 +575,144 @@ class _VideoAmbientBackdropState extends State<VideoAmbientBackdrop> {
   }
 }
 
-/// 当前字幕内容浮层：不拦截播放手势，字号与样式跟随播放器偏好。
+/// 当前字幕内容浮层：不拦截播放手势，字号 / 样式 / 颜色 / 描边 / 阴影跟随偏好。
 class VideoSubtitleOverlay extends StatelessWidget {
   const VideoSubtitleOverlay({
     super.key,
     required this.cues,
     required this.size,
     required this.style,
+    this.cueDetails,
+    this.options = const VideoSubtitleStyleSettings(),
+    this.preview = false,
   });
 
   final List<String> cues;
   final VideoSubtitleSize size;
   final VideoSubtitleStyle style;
+  final List<MediaSubtitleCue>? cueDetails;
+  final VideoSubtitleStyleSettings options;
+  final bool preview;
+
+  Color _colorFor(ThemeTokens t, VideoSubtitleColor color) => switch (color) {
+    VideoSubtitleColor.white => t.player.subtitleWhite,
+    VideoSubtitleColor.yellow => t.player.subtitleYellow,
+    VideoSubtitleColor.cyan => t.player.subtitleCyan,
+    VideoSubtitleColor.green => t.player.subtitleGreen,
+    VideoSubtitleColor.pink => t.player.subtitlePink,
+  };
+
+  TextStyle _baseStyle(ThemeTokens t) {
+    final p = t.player;
+    final base = switch (size) {
+      VideoSubtitleSize.small => p.type.subtitleSmall,
+      VideoSubtitleSize.medium => p.type.subtitleMedium,
+      VideoSubtitleSize.large => p.type.subtitleLarge,
+    };
+    final scale = options.scale;
+    final color = _colorFor(t, options.color);
+    final shadows = <Shadow>[];
+    if (options.outlineWidth > 0) {
+      final width = options.outlineWidth;
+      for (final offset in [
+        Offset(-width, 0),
+        Offset(width, 0),
+        Offset(0, -width),
+        Offset(0, width),
+        Offset(-width * 0.7, -width * 0.7),
+        Offset(width * 0.7, -width * 0.7),
+        Offset(-width * 0.7, width * 0.7),
+        Offset(width * 0.7, width * 0.7),
+      ]) {
+        shadows.add(Shadow(color: p.subtitleOutline, offset: offset));
+      }
+    }
+    if (options.shadowOpacity > 0) {
+      shadows.add(
+        Shadow(
+          color: p.subtitleShadow.withValues(alpha: options.shadowOpacity),
+          offset: Offset(0, options.outlineWidth + 1),
+          blurRadius: options.shadowOpacity * 6,
+        ),
+      );
+    }
+    var resolved = base.copyWith(
+      color: color,
+      fontSize: (base.fontSize ?? 0) * scale,
+      fontWeight: options.bold ? FontWeight.bold : base.fontWeight,
+      shadows: shadows.isEmpty ? base.shadows : shadows,
+    );
+    if (options.fontFamily.trim().isNotEmpty) {
+      resolved = resolved.copyWith(fontFamily: options.fontFamily.trim());
+    }
+    return resolved;
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final p = t.player;
-    final textStyle = switch (size) {
-      VideoSubtitleSize.small => p.type.subtitleSmall,
-      VideoSubtitleSize.medium => p.type.subtitleMedium,
-      VideoSubtitleSize.large => p.type.subtitleLarge,
-    };
-    final text = Text(
-      cues.join('\n'),
-      key: const ValueKey('video-subtitle-text'),
-      textAlign: TextAlign.center,
-      style: textStyle,
-    );
-    if (style == VideoSubtitleStyle.outline) {
-      return KeyedSubtree(
-        key: const ValueKey('video-subtitle-overlay'),
-        child: text,
+    final textStyle = _baseStyle(t);
+    final details = cueDetails;
+    final styled =
+        details != null &&
+        details.any(
+          (cue) =>
+              cue.foregroundColor != null ||
+              cue.backgroundColor != null ||
+              cue.bold ||
+              cue.italic ||
+              cue.underline,
+        );
+    final Widget text;
+    if (styled) {
+      final spans = <InlineSpan>[];
+      for (var index = 0; index < details.length; index++) {
+        final cue = details[index];
+        var cueStyle = textStyle;
+        final foreground = cue.foregroundColor;
+        if (foreground != null) {
+          cueStyle = cueStyle.copyWith(color: Color(foreground));
+        }
+        final background = cue.backgroundColor;
+        if (background != null) {
+          cueStyle = cueStyle.copyWith(backgroundColor: Color(background));
+        }
+        if (cue.bold) cueStyle = cueStyle.copyWith(fontWeight: FontWeight.bold);
+        if (cue.italic) {
+          cueStyle = cueStyle.copyWith(fontStyle: FontStyle.italic);
+        }
+        if (cue.underline) {
+          cueStyle = cueStyle.copyWith(decoration: TextDecoration.underline);
+        }
+        if (index > 0) spans.add(const TextSpan(text: '\n'));
+        spans.add(TextSpan(text: cue.text, style: cueStyle));
+      }
+      text = Text.rich(
+        TextSpan(style: textStyle, children: spans),
+        key: ValueKey(
+          preview ? 'video-subtitle-preview-text' : 'video-subtitle-text',
+        ),
+        textAlign: TextAlign.center,
+      );
+    } else {
+      text = Text(
+        cues.join('\n'),
+        key: ValueKey(
+          preview ? 'video-subtitle-preview-text' : 'video-subtitle-text',
+        ),
+        textAlign: TextAlign.center,
+        style: textStyle,
       );
     }
+    final overlayKey = ValueKey(
+      preview ? 'video-subtitle-preview-overlay' : 'video-subtitle-overlay',
+    );
+    if (style == VideoSubtitleStyle.outline) {
+      return KeyedSubtree(key: overlayKey, child: text);
+    }
     return Container(
-      key: const ValueKey('video-subtitle-overlay'),
+      key: overlayKey,
       padding: EdgeInsets.symmetric(
         horizontal: t.metrics.sm,
         vertical: t.metrics.xs,
@@ -714,8 +817,9 @@ class VideoPlaybackStage extends StatelessWidget {
         ],
       );
     }
-    final cues = session.subtitleCues;
+    final cues = session.renderedSubtitleCues;
     if (cues.isNotEmpty) {
+      final options = prefs.subtitleOptions;
       stage = Stack(
         fit: StackFit.expand,
         children: [
@@ -723,13 +827,17 @@ class VideoPlaybackStage extends StatelessWidget {
           Positioned(
             left: t.metrics.lg,
             right: t.metrics.lg,
-            bottom: subtitleBottomInset ?? p.subtitleControlsInset,
+            bottom:
+                (subtitleBottomInset ?? p.subtitleControlsInset) +
+                options.bottomOffset,
             child: IgnorePointer(
               child: Center(
                 child: VideoSubtitleOverlay(
-                  cues: cues,
+                  cues: [for (final cue in cues) cue.text],
+                  cueDetails: cues,
                   size: prefs.subtitleSize,
                   style: prefs.subtitleStyle,
+                  options: options,
                 ),
               ),
             ),
@@ -1272,6 +1380,7 @@ class VideoSeekBar extends StatefulWidget {
     required this.session,
     this.showTimeRow = false,
     this.bookmarks = const <VideoBookmark>[],
+    this.chapters = const <VideoChapter>[],
     this.onInteracting,
     this.onScrubbingChanged,
   });
@@ -1283,6 +1392,9 @@ class VideoSeekBar extends StatefulWidget {
 
   /// 当前集的播放标记（在进度条上绘制标记点）。
   final List<VideoBookmark> bookmarks;
+
+  /// 本地内嵌章节（在进度条上绘制章节点）。
+  final List<VideoChapter> chapters;
 
   /// 交互开始 / 结束回调：横屏用来暂停 / 恢复自动隐藏。
   final ValueChanged<bool>? onInteracting;
@@ -1654,6 +1766,14 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
             bookmarkRatios.add(_ratioOf(bookmark.position, duration));
           }
         }
+        final chapterRatios = <double>[];
+        if (duration > Duration.zero) {
+          for (final chapter in widget.chapters) {
+            if (chapter.start <= Duration.zero) continue;
+            final ratio = _ratioOf(chapter.start, duration);
+            if (ratio > 0 && ratio < 1) chapterRatios.add(ratio);
+          }
+        }
         final bar = GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (details) {
@@ -1709,6 +1829,10 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
                     bookmark: p.seekBookmark,
                     bookmarkWidth: p.seekBookmarkWidth,
                     bookmarkHeight: p.seekBookmarkHeight,
+                    chapters: chapterRatios,
+                    chapter: p.seekChapter,
+                    chapterWidth: p.seekChapterWidth,
+                    chapterHeight: p.seekChapterHeight,
                   ),
                 );
               },
@@ -1786,6 +1910,10 @@ class _VideoSeekPainter extends CustomPainter {
     required this.bookmark,
     required this.bookmarkWidth,
     required this.bookmarkHeight,
+    this.chapters = const <double>[],
+    this.chapter,
+    this.chapterWidth = 2,
+    this.chapterHeight = 8,
   });
 
   final double currentRatio;
@@ -1810,6 +1938,10 @@ class _VideoSeekPainter extends CustomPainter {
   final Color bookmark;
   final double bookmarkWidth;
   final double bookmarkHeight;
+  final List<double> chapters;
+  final Color? chapter;
+  final double chapterWidth;
+  final double chapterHeight;
 
   double _lerp(double a, double b) => a + (b - a) * expansion;
 
@@ -1858,6 +1990,22 @@ class _VideoSeekPainter extends CustomPainter {
       );
     }
     canvas.restore();
+    final chapterColor = chapter;
+    if (chapterColor != null && chapters.isNotEmpty) {
+      final chapterPaint = Paint()..color = chapterColor;
+      for (final ratio in chapters) {
+        final x = xOf(ratio.clamp(0.0, 1.0));
+        final rect = RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(x, centerY),
+            width: chapterWidth,
+            height: math.min(size.height, chapterHeight + trackHeight / 2),
+          ),
+          Radius.circular(chapterWidth / 2),
+        );
+        canvas.drawRRect(rect, chapterPaint);
+      }
+    }
     if (bookmarks.isNotEmpty) {
       final bookmarkPaint = Paint()..color = bookmark;
       for (final ratio in bookmarks) {
@@ -1921,7 +2069,11 @@ class _VideoSeekPainter extends CustomPainter {
         oldDelegate.bookmark != bookmark ||
         oldDelegate.bookmarkWidth != bookmarkWidth ||
         oldDelegate.bookmarkHeight != bookmarkHeight ||
-        !_sameValues(oldDelegate.bookmarks, bookmarks);
+        oldDelegate.chapter != chapter ||
+        oldDelegate.chapterWidth != chapterWidth ||
+        oldDelegate.chapterHeight != chapterHeight ||
+        !_sameValues(oldDelegate.bookmarks, bookmarks) ||
+        !_sameValues(oldDelegate.chapters, chapters);
   }
 
   static bool _sameValues(List<double> a, List<double> b) {
@@ -1968,6 +2120,38 @@ class VideoHud extends StatelessWidget {
           child: Text(text, style: p.type.hud),
         ),
       ),
+    );
+  }
+}
+
+/// 右上 / 右下 HUD 快捷槽：只显示图标，语义标签保留控件名。
+class VideoHudQuickBar extends StatelessWidget {
+  const VideoHudQuickBar({
+    super.key,
+    required this.controls,
+    required this.onControl,
+    required this.keyPrefix,
+  });
+
+  final List<VideoHudControl> controls;
+  final ValueChanged<VideoHudControl> onControl;
+  final String keyPrefix;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    if (controls.isEmpty) return const SizedBox.shrink();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final control in controls)
+          VideoChromeButton(
+            key: ValueKey('$keyPrefix-hud-${control.name}'),
+            icon: videoHudControlIcon(t, control),
+            label: control.label,
+            onTap: () => onControl(control),
+          ),
+      ],
     );
   }
 }
@@ -2134,6 +2318,7 @@ class VideoLandscapeOverlay extends StatelessWidget {
                         key: const ValueKey('video-landscape-seek'),
                         session: session,
                         bookmarks: session.currentBookmarks,
+                        chapters: session.chapters,
                         onInteracting: onSeekingChanged,
                         onScrubbingChanged: onScrubbingChanged,
                       ),

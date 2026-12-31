@@ -4,9 +4,13 @@
 
 ## 系统能力明细
 
-### 播放器系统手势与画中画
+### 播放器系统手势、画中画与后台播放
 
-已实现：`chengyu/player_system` 窗口亮度、系统媒体音量与画中画（`isPictureInPictureSupported` / `enterPictureInPicture`，原生 `onPictureInPictureModeChanged` 经 `pipChanged` 回调 Dart）；`PlayerSystem` 另提供锁竖屏 / 锁横屏 / 恢复默认朝向 / 沉浸式系统栏（仅能力层调用 `SystemChrome`，页面不直接碰）。画中画仅 Android 8+ 且设备支持时显示入口。
+已实现：`chengyu/player_system` 窗口亮度、系统媒体音量与画中画（`isPictureInPictureSupported` / `enterPictureInPicture`，原生 `onPictureInPictureModeChanged` 经 `pipChanged` 回调 Dart）；`PlayerSystem` 另提供锁竖屏 / 锁横屏 / 恢复默认朝向 / 沉浸式系统栏（仅能力层调用 `SystemChrome`，页面不直接碰）。画中画仅 Android 8+ 且设备支持时显示入口。Android `MediaPlaybackService`（`foregroundServiceType=mediaPlayback`）与 `chengyu/background_playback` 提供后台播放保活与常驻通知（播放 / 暂停 / 停止），通知动作同进程回传 `action` 给 Dart 会话；服务不持有播放器，开关默认关闭并持久化，通知需 Android 13+ `POST_NOTIFICATIONS`，无权限时静默降级。
+
+### 字幕编码与视频抽帧
+
+已实现：`chengyu/text_codec` 使用 Android 内置字符集解码 GB18030 / Big5 外挂字幕（Base64 字节 + 编码名 → 文本，失败回 `.error`）；`chengyu/video_frames` 用 `MediaMetadataRetriever` 提供进度条预览帧 `loadFrame` 与精确截图 `captureFrame`（后者应用滤镜色彩矩阵 / 伽马 / 锐化并输出 JPEG 95），只读本地文件 / MediaStore URI，失败返回 null。
 
 ### 下载目录选择
 
@@ -73,16 +77,16 @@
 
 ## 权限
 
-| 能力           | Android                                                                                                                                          | iOS                                            |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
-| 通知           | `POST_NOTIFICATIONS`（13+）                                                                                                                      | 请求授权                                       |
-| 前台服务       | `FOREGROUND_SERVICE_DATA_SYNC`                                                                                                                   | 不需要                                         |
-| 保存文件       | Android 11+ 不需要；Android 10 首次下载时申请 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=29`）；选择下载文件夹走系统选择器，仅支持 Download 内目录 | 不需要（分享）                                 |
-| 下载历史回放   | 不新增权限：只读本应用保存到下载目录的文件（自有路径或 MediaStore URI）；文件被移动 / 删除时提示                                                 | 计划：读取 App Documents 自有文件              |
-| 视频播放增强   | `MODIFY_AUDIO_SETTINGS`（均衡器挂载音频会话）；画中画使用 `android.software.picture_in_picture` 可选特性（Android 8+，无运行时权限）             | 计划：AVPlayer 能力待评估                      |
-| 公共音乐播放器 | 不新增权限：播放下载历史与本地音乐；音频焦点由系统媒体会话承担；切后台暂停                                                                       | 计划：同一音频能力接 AVPlayer / AVAudioSession |
-| 本地音乐库     | 全部音乐模式：Android 13+ `READ_MEDIA_AUDIO`，Android 10–12 `READ_EXTERNAL_STORAGE`；指定文件夹模式用系统 SAF 文件夹选择器，不需要音频权限       | 计划：系统音乐库 / 文件选择授权                |
-| 分享导入       | 不新增权限：`text/html` / `application/xhtml+xml` 的 `SEND` / `SEND_MULTIPLE` 只接收 `content://` 临时授权 URI                                   | 不需要                                         |
+| 能力           | Android                                                                                                                                                                                                                     | iOS                                            |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| 通知           | `POST_NOTIFICATIONS`（13+）                                                                                                                                                                                                 | 请求授权                                       |
+| 前台服务       | `FOREGROUND_SERVICE_DATA_SYNC`（下载）、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`（后台播放）                                                                                                                                     | 不需要                                         |
+| 保存文件       | Android 11+ 不需要；Android 10 首次下载时申请 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion=29`）；选择下载文件夹走系统选择器，仅支持 Download 内目录                                                                            | 不需要（分享）                                 |
+| 下载历史回放   | 不新增权限：只读本应用保存到下载目录的文件（自有路径或 MediaStore URI）；文件被移动 / 删除时提示                                                                                                                            | 计划：读取 App Documents 自有文件              |
+| 视频播放增强   | `MODIFY_AUDIO_SETTINGS`（均衡器挂载音频会话）；画中画使用 `android.software.picture_in_picture` 可选特性（Android 8+，无运行时权限）；后台播放通知使用 `POST_NOTIFICATIONS`（Android 13+，可选）与 `mediaPlayback` 前台服务 | 计划：AVPlayer 能力待评估                      |
+| 公共音乐播放器 | 不新增权限：播放下载历史与本地音乐；音频焦点由系统媒体会话承担；切后台暂停                                                                                                                                                  | 计划：同一音频能力接 AVPlayer / AVAudioSession |
+| 本地音乐库     | 全部音乐模式：Android 13+ `READ_MEDIA_AUDIO`，Android 10–12 `READ_EXTERNAL_STORAGE`；指定文件夹模式用系统 SAF 文件夹选择器，不需要音频权限                                                                                  | 计划：系统音乐库 / 文件选择授权                |
+| 分享导入       | 不新增权限：`text/html` / `application/xhtml+xml` 的 `SEND` / `SEND_MULTIPLE` 只接收 `content://` 临时授权 URI                                                                                                              | 不需要                                         |
 
 权限申请只在**用户触发对应动作**时发起，不在启动时批量弹窗。
 
@@ -155,20 +159,43 @@ Android 实现还会在 `chengyu/ffmpeg.run` 中拒绝任何参数里指向允�
 
 ### `chengyu/media3_player`
 
-| 方法                   | 参数                                                                   | 返回                                                                                                                                                                                                                                  | 错误码                      |
-| ---------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| `create`               | `uri: String`、`contentType: String`（`file` / `content` / `remote*`） | `{playerId: int, textureId: int}`                                                                                                                                                                                                     | `BAD_ARGS`、`PLAYER_ERROR`  |
-| `getState`             | `playerId`                                                             | `Map`：`initialized / playing / buffering / completed / positionMs / durationMs / bufferedEndMs / speed / volume / width / height / rotationDegrees / decoderName / equalizerSupported / audioTracks / subtitleTracks / cues / error` | `NO_PLAYER`、`PLAYER_ERROR` |
-| `play` / `pause`       | `playerId`                                                             | 无                                                                                                                                                                                                                                    | `NO_PLAYER`、`PLAYER_ERROR` |
-| `seek`                 | `playerId`、`positionMs: int`                                          | 无                                                                                                                                                                                                                                    | `BAD_ARGS`、`NO_PLAYER`     |
-| `setSpeed`             | `playerId`、`speed: double`                                            | 无                                                                                                                                                                                                                                    | `BAD_ARGS`、`NO_PLAYER`     |
-| `setVolume`            | `playerId`、`volume: double`                                           | 无                                                                                                                                                                                                                                    | `BAD_ARGS`、`NO_PLAYER`     |
-| `selectAudioTrack`     | `playerId`、`trackId: String?`（`null` 恢复自动）                      | 无                                                                                                                                                                                                                                    | `NO_PLAYER`                 |
-| `selectSubtitleTrack`  | `playerId`、`trackId: String?`（`null` 关闭字幕）                      | 无                                                                                                                                                                                                                                    | `NO_PLAYER`                 |
-| `addSubtitle`          | `playerId`、`path: String`、`label?`、`language?`、`mimeType?`         | `{id: String}`                                                                                                                                                                                                                        | `BAD_ARGS`、`NO_PLAYER`     |
-| `setVideoFilter`       | `playerId`、`brightness`、`contrast`、`saturation`（均 `[-1,1]`）      | 无                                                                                                                                                                                                                                    | `NO_PLAYER`                 |
-| `setEqualizer`         | `playerId`、`enabled: bool`、`bands: List<double>`（5 段）             | 无                                                                                                                                                                                                                                    | `NO_PLAYER`                 |
-| `setDecoderPreference` | `playerId`、`preference: auto / hardware / software`                   | 无                                                                                                                                                                                                                                    | `NO_PLAYER`                 |
-| `dispose`              | `playerId`                                                             | 无                                                                                                                                                                                                                                    | `NO_PLAYER`                 |
+| 方法                   | 参数                                                                                         | 返回                                                                                                                                                                                                                                                          | 错误码                      |
+| ---------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `create`               | `uri: String`、`contentType: String`（`file` / `content` / `remote*`）                       | `{playerId: int, textureId: int}`                                                                                                                                                                                                                             | `BAD_ARGS`、`PLAYER_ERROR`  |
+| `getState`             | `playerId`                                                                                   | `Map`：`initialized / playing / buffering / completed / positionMs / durationMs / bufferedEndMs / speed / volume / width / height / rotationDegrees / decoderName / equalizerSupported / audioTracks / subtitleTracks / cues / cueDetails / chapters / error` | `NO_PLAYER`、`PLAYER_ERROR` |
+| `play` / `pause`       | `playerId`                                                                                   | 无                                                                                                                                                                                                                                                            | `NO_PLAYER`、`PLAYER_ERROR` |
+| `seek`                 | `playerId`、`positionMs: int`                                                                | 无                                                                                                                                                                                                                                                            | `BAD_ARGS`、`NO_PLAYER`     |
+| `setSpeed`             | `playerId`、`speed: double`                                                                  | 无                                                                                                                                                                                                                                                            | `BAD_ARGS`、`NO_PLAYER`     |
+| `setVolume`            | `playerId`、`volume: double`                                                                 | 无                                                                                                                                                                                                                                                            | `BAD_ARGS`、`NO_PLAYER`     |
+| `selectAudioTrack`     | `playerId`、`trackId: String?`（`null` 恢复自动）                                            | 无                                                                                                                                                                                                                                                            | `NO_PLAYER`                 |
+| `selectSubtitleTrack`  | `playerId`、`trackId: String?`（`null` 关闭字幕）                                            | 无                                                                                                                                                                                                                                                            | `NO_PLAYER`                 |
+| `addSubtitle`          | `playerId`、`path: String`、`label?`、`language?`、`mimeType?`                               | `{id: String}`                                                                                                                                                                                                                                                | `BAD_ARGS`、`NO_PLAYER`     |
+| `setVideoFilter`       | `playerId`、`brightness`、`contrast`、`saturation`、`hue`、`gamma`、`sharpen`（均 `[-1,1]`） | 无                                                                                                                                                                                                                                                            | `NO_PLAYER`                 |
+| `setEqualizer`         | `playerId`、`enabled: bool`、`bands: List<double>`（5 段）                                   | 无                                                                                                                                                                                                                                                            | `NO_PLAYER`                 |
+| `setDecoderPreference` | `playerId`、`preference: auto / hardware / software`                                         | 无                                                                                                                                                                                                                                                            | `NO_PLAYER`                 |
+| `dispose`              | `playerId`                                                                                   | 无                                                                                                                                                                                                                                                            | `NO_PLAYER`                 |
 
-`getState` 中音轨项为 `{id, label, language, codec, channels, selected}`，字幕轨项为 `{id, label, language, external, selected}`，`cues` 为当前字幕文本数组，`error` 为 `{code, message}`（Dart 侧经 `MediaPlaybackFailure.fromCode` 归类）。
+`getState` 中音轨项为 `{id, label, language, codec, channels, selected}`，字幕轨项为 `{id, label, language, external, selected}`，`cues` 为当前字幕文本数组，`cueDetails` 为 `{text, foregroundColor?, backgroundColor?, bold?, italic?, underline?}` 数组，`chapters` 为 `{title, startMs, endMs}` 数组（仅本地文件解析），`error` 为 `{code, message}`（Dart 侧经 `MediaPlaybackFailure.fromCode` 归类）。
+
+### `chengyu/video_frames`
+
+| 方法           | 参数                                                                                                                              | 返回                                    | 错误码 |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ------ |
+| `loadFrame`    | `location: String`、`contentUri: bool`、`timeMs: int`、`width: int`、`height: int`                                                | `Uint8List?`：JPEG 预览帧；失败 `null`  | 无     |
+| `captureFrame` | 同 `loadFrame` 的 `location / contentUri / timeMs`，另带 `brightness / contrast / saturation / hue / gamma / sharpen`（`[-1,1]`） | `Uint8List?`：JPEG 95 截图；失败 `null` | 无     |
+
+### `chengyu/background_playback`
+
+| 方法     | 参数                                             | 返回 | 备注                                           |
+| -------- | ------------------------------------------------ | ---- | ---------------------------------------------- |
+| `start`  | `title: String`、`text: String`、`playing: bool` | 无   | 启动 `MediaPlaybackService` 前台服务并展示通知 |
+| `update` | 同 `start`                                       | 无   | 更新标题 / 集数 / 播放态                       |
+| `stop`   | 无                                               | 无   | 停止前台服务与通知                             |
+
+原生回调 `action {String: play|pause|stop}` 由 `MediaPlaybackActionReceiver` 经 `PlaybackNotificationBridge` 同进程发给 Flutter，Dart 侧映射为 `BackgroundPlaybackAction`。
+
+### `chengyu/text_codec`
+
+| 方法     | 参数                                                                   | 返回               | 错误码                                        |
+| -------- | ---------------------------------------------------------------------- | ------------------ | --------------------------------------------- |
+| `decode` | `bytes: String`（Base64）、`encoding: String`（如 `gb18030` / `big5`） | `String`：解码文本 | `DECODE_FAILED`（Dart 侧回退纯 Dart Latin-1） |

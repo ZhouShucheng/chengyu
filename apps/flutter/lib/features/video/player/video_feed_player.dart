@@ -9,10 +9,14 @@ import '../../../capabilities/share/share.dart';
 import '../../../capabilities/video_feed/video_feed.dart';
 import '../../../ui/ui.dart';
 import '../session/video_feed_controller.dart';
+import '../session/video_font_library.dart';
 import '../session/video_feed_session.dart';
 import '../session/video_models.dart';
 import '../session/video_prefs_controller.dart';
 import '../session/video_scope.dart';
+import 'video_extra_panels.dart';
+import 'video_gesture_layer.dart';
+import 'video_hud_editor.dart';
 import 'video_player_panels.dart';
 import 'video_player_widgets.dart';
 
@@ -90,18 +94,11 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
   Timer? _landscapeHideTimer;
   String? _hud;
   Timer? _hudTimer;
-  Duration _dragBase = Duration.zero;
-  double _dragWidth = 1;
-  double _dragDx = 0;
-  bool _dragging = false;
-  double? _boostRestore;
-  bool _doubleTapLeft = false;
   Duration? _sleepRemaining;
   DateTime? _sleepEndsAt;
   Timer? _sleepTicker;
   final VideoZoomController _zoom = VideoZoomController();
   bool _locked = false;
-  bool _multiTouch = false;
   bool _zoomActive = false;
   String _zoomContext = '';
   bool _pip = false;
@@ -176,8 +173,25 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && !_pip && !_pipRequested) {
+    if (state != AppLifecycleState.resumed &&
+        !_pip &&
+        !_pipRequested &&
+        !widget.prefs.backgroundPlayback) {
       unawaited(session.pause());
+    }
+  }
+
+  bool _fontChecked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_fontChecked) return;
+    _fontChecked = true;
+    final files = widget.files ?? VideoScope.maybeOf(context)?.files;
+    final family = widget.prefs.subtitleOptions.fontFamily;
+    if (files != null && family.trim().isNotEmpty) {
+      unawaited(VideoFontLibrary(files).ensureFamilyLoaded(family));
     }
   }
 
@@ -366,67 +380,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     });
   }
 
-  Future<void> _seekBy(int seconds) async {
-    if (seconds < 0 && session.position == Duration.zero) return;
-    final target = session.position + Duration(seconds: seconds);
-    await session.seek(target);
-    _showHud(seconds < 0 ? '-${seconds.abs()} 秒' : '+$seconds 秒');
-  }
-
-  void _dragStart(DragStartDetails details) {
-    if (_locked || _multiTouch || _zoom.isZoomed) return;
-    _dragging = true;
-    _dragBase = session.position;
-    _dragDx = 0;
-    _dragWidth = math.max(1.0, context.size?.width ?? 1.0);
-    _landscapeHideTimer?.cancel();
-  }
-
-  void _dragUpdate(DragUpdateDetails details) {
-    if (!_dragging || _locked || _multiTouch || _zoom.isZoomed) return;
-    _dragDx += details.delta.dx;
-    final total = session.duration;
-    final span = total > Duration.zero ? total : const Duration(minutes: 2);
-    final delta = Duration(
-      milliseconds: (span.inMilliseconds * _dragDx / _dragWidth).round(),
-    );
-    final target = _dragBase + delta;
-    _showHud(
-      '${formatVideoClock(target < Duration.zero ? Duration.zero : target)} / '
-      '${formatVideoClock(total)}',
-    );
-  }
-
-  Future<void> _dragEnd(DragEndDetails details) async {
-    if (!_dragging) return;
-    _dragging = false;
-    if (_locked || _multiTouch || _zoom.isZoomed) return;
-    final total = session.duration;
-    final span = total > Duration.zero ? total : const Duration(minutes: 2);
-    final delta = Duration(
-      milliseconds: (span.inMilliseconds * _dragDx / _dragWidth).round(),
-    );
-    await session.seek(_dragBase + delta);
-    if (_landscape) _restartLandscapeHide();
-  }
-
-  void _boostStart(LongPressStartDetails details) {
-    if (_locked || _multiTouch || _zoom.isZoomed) return;
-    if (_boostRestore != null) return;
-    _boostRestore = widget.prefs.speed;
-    unawaited(session.setSpeed(2));
-    _showHud('2x 倍速中');
-  }
-
-  void _boostEnd(LongPressEndDetails details) {
-    final restore = _boostRestore;
-    _boostRestore = null;
-    if (restore == null) return;
-    unawaited(session.setSpeed(restore));
-    _showHud('${videoSpeedLabel(restore)} 倍速');
-  }
-
-  Future<void> _openMore() async {
+  Future<void> _openMore({VideoHudControl? initialControl}) async {
     _landscapeHideTimer?.cancel();
     if (_landscape && !_landscapeControls) {
       setState(() => _landscapeControls = true);
@@ -456,9 +410,91 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       bookmarkCount: session.currentBookmarks.length,
       files: widget.files ?? VideoScope.maybeOf(context)?.files,
       onEnterPictureInPicture: () => unawaited(_enterPip()),
+      onScreenshot: () => unawaited(_captureScreenshot()),
+      initialControl: initialControl,
     );
     if (!mounted) return;
     if (_landscape) _landscapeTouch();
+  }
+
+  Future<void> _captureScreenshot() async {
+    final files = widget.files ?? VideoScope.maybeOf(context)?.files;
+    final result = await session.captureScreenshot(files);
+    if (!mounted) return;
+    showPixelToast(context, result.message);
+  }
+
+  Future<void> _handleHudControl(VideoHudControl control) async {
+    switch (control) {
+      case VideoHudControl.speed:
+        final speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0];
+        final current = widget.prefs.speed;
+        final next = speeds.firstWhere(
+          (value) => value > current + 0.001,
+          orElse: () => speeds.first,
+        );
+        await session.setSpeed(next);
+        _showHud('${videoSpeedLabel(next)} 倍速');
+      case VideoHudControl.playbackMode:
+        final modes = VideoPlaybackMode.values;
+        final index = modes.indexOf(widget.prefs.playbackMode);
+        final next = modes[(index + 1) % modes.length];
+        await session.setPlaybackMode(next);
+        _showHud(next.label);
+      case VideoHudControl.lock:
+        _lock();
+      case VideoHudControl.mute:
+        await session.toggleMuted();
+        _showHud(session.prefs.muted ? '已静音' : '已取消静音');
+      case VideoHudControl.mirror:
+        session.toggleMirror();
+        _showHud(widget.prefs.mirror ? '镜像已开启' : '镜像已关闭');
+      case VideoHudControl.ambient:
+        session.toggleAmbientMode();
+        _showHud(widget.prefs.ambientMode ? '氛围模式已开启' : '氛围模式已关闭');
+      case VideoHudControl.zoomReset:
+        _zoom.reset();
+        _showHud('缩放已复位');
+      case VideoHudControl.addBookmark:
+        await _addBookmark();
+      case VideoHudControl.bookmarks:
+        await _openBookmarks();
+      case VideoHudControl.backgroundPlayback:
+        final next = !widget.prefs.backgroundPlayback;
+        await session.setBackgroundPlayback(next);
+        _showHud(next ? '后台播放已开启' : '后台播放已关闭');
+      case VideoHudControl.chapters:
+        if (session.chapters.isNotEmpty) {
+          await showVideoChaptersSheet(context: context, session: session);
+        }
+      case VideoHudControl.screenshot:
+        await _captureScreenshot();
+      case VideoHudControl.pip:
+        await _enterPip();
+      case VideoHudControl.info:
+        await _showInfo();
+      case VideoHudControl.landscape:
+        await _enterLandscape();
+      case VideoHudControl.hudLayout:
+        await showVideoHudEditor(context, widget.prefs);
+      case VideoHudControl.gestureSettings:
+        await showVideoGestureSettings(context, widget.prefs);
+      case VideoHudControl.settingsBackup:
+        await showVideoSettingsBackupSheet(
+          context: context,
+          prefs: widget.prefs,
+          files: widget.files ?? VideoScope.maybeOf(context)?.files,
+        );
+      case VideoHudControl.onlineSubtitles:
+        await showVideoOnlineSubtitleSearchSheet(
+          context: context,
+          session: session,
+          prefs: widget.prefs,
+          files: widget.files ?? VideoScope.maybeOf(context)?.files,
+        );
+      default:
+        await _openMore(initialControl: control);
+    }
   }
 
   Future<void> _addBookmark() async {
@@ -655,29 +691,22 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
             final videoStack = Stack(
               fit: StackFit.expand,
               children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                VideoGestureLayer(
+                  session: session,
+                  prefs: widget.prefs,
+                  zoom: _zoom,
+                  enabled: !_locked,
+                  locked: _locked,
                   onTap: _handleSurfaceTap,
-                  onDoubleTapDown: (details) {
-                    if (_locked || _zoom.isZoomed) return;
-                    _doubleTapLeft =
-                        details.localPosition.dx <
-                        MediaQuery.sizeOf(context).width / 2;
-                  },
-                  onDoubleTap: () {
-                    if (_locked) return;
-                    if (_zoom.isZoomed) {
-                      _zoom.reset();
-                      _showHud('缩放已复位');
-                      return;
+                  onHud: _showHud,
+                  onInteractionChanged: (active) {
+                    if (!_landscape) return;
+                    if (active) {
+                      _landscapeHideTimer?.cancel();
+                    } else {
+                      _restartLandscapeHide();
                     }
-                    unawaited(_seekBy(_doubleTapLeft ? -10 : 10));
                   },
-                  onLongPressStart: _boostStart,
-                  onLongPressEnd: _boostEnd,
-                  onHorizontalDragStart: _dragStart,
-                  onHorizontalDragUpdate: _dragUpdate,
-                  onHorizontalDragEnd: _dragEnd,
                   child: PageView.builder(
                     key: const ValueKey('video-feed-pages'),
                     scrollDirection: Axis.vertical,
@@ -703,8 +732,33 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
                     ),
                   ),
                 if (showPortraitChrome)
-                  _buildPortraitChrome(context, t, series)
-                else if (portrait && !_locked) ...[
+                  _buildPortraitChrome(context, t, series),
+                if (showPortraitChrome) ...[
+                  Positioned(
+                    top:
+                        MediaQuery.paddingOf(context).top +
+                        p.chromeTouchSize +
+                        t.metrics.sm,
+                    right: t.metrics.sm,
+                    child: VideoHudQuickBar(
+                      keyPrefix: 'video-feed-top',
+                      controls: widget.prefs.hud.topRight,
+                      onControl: (control) =>
+                          unawaited(_handleHudControl(control)),
+                    ),
+                  ),
+                  Positioned(
+                    right: t.metrics.sm,
+                    bottom: t.metrics.tabBarHeight * 4.2,
+                    child: VideoHudQuickBar(
+                      keyPrefix: 'video-feed-bottom',
+                      controls: widget.prefs.hud.bottomRight,
+                      onControl: (control) =>
+                          unawaited(_handleHudControl(control)),
+                    ),
+                  ),
+                ],
+                if (!showPortraitChrome && portrait && !_locked) ...[
                   _buildEmptyFeedBody(context, t),
                   _buildTopBar(context, t),
                 ],
@@ -765,6 +819,34 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
                     scrubbing: _scrubbing,
                     onScrubbingChanged: _setScrubbing,
                   ),
+                if (_landscape &&
+                    _landscapeControls &&
+                    series != null &&
+                    !_locked) ...[
+                  Positioned(
+                    top:
+                        MediaQuery.paddingOf(context).top +
+                        p.chromeTouchSize +
+                        t.metrics.sm,
+                    right: t.metrics.md,
+                    child: VideoHudQuickBar(
+                      keyPrefix: 'video-landscape-top',
+                      controls: widget.prefs.hud.topRight,
+                      onControl: (control) =>
+                          unawaited(_handleHudControl(control)),
+                    ),
+                  ),
+                  Positioned(
+                    right: t.metrics.md,
+                    bottom: p.actionTouchSize + t.metrics.xl * 2,
+                    child: VideoHudQuickBar(
+                      keyPrefix: 'video-landscape-bottom',
+                      controls: widget.prefs.hud.bottomRight,
+                      onControl: (control) =>
+                          unawaited(_handleHudControl(control)),
+                    ),
+                  ),
+                ],
                 if (_locked) VideoLockOverlay(onUnlock: _unlock),
                 if (_hud != null) VideoHud(text: _hud!),
               ],
@@ -804,7 +886,6 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
               prefs: widget.prefs,
               zoom: _zoom,
               zoomEnabled: !_locked,
-              onMultiTouchChanged: (value) => _multiTouch = value,
               subtitleBottomInset: _landscape
                   ? (_landscapeControls
                         ? t.player.subtitleControlsInset
@@ -1057,6 +1138,7 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
       key: const ValueKey('video-feed-seek'),
       session: session,
       bookmarks: session.currentBookmarks,
+      chapters: session.chapters,
       onInteracting: _setInteracting,
       onScrubbingChanged: _setScrubbing,
     );

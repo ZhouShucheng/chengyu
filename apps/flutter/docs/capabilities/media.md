@@ -64,14 +64,15 @@
 
 ## 视频播放器与本地视频库
 
-公共视频播放器的平台状态：Android 已实现（推荐流竖滑播放器 + 默认竖屏整剧 `VideoSeriesPlayer` + 红果短剧在线来源与渐进流式播放 `video_remote`），iOS 计划复用本地回放并待评估在线视频解密 / 流式链路，Web 不启用本地与在线视频回放。行为与布局见 [`../video.md`](../video.md) 与 [`../video-online.md`](../video-online.md)。
+公共视频播放器的平台状态：Android 已实现（推荐流竖滑播放器 + 默认竖屏整剧 `VideoSeriesPlayer` + 红果短剧在线来源与渐进流式播放 `video_remote` + 手势 / HUD / 播放模式 / 章节 / 截图 / 后台播放 / 字幕校准与在线搜索 / 滤镜与均衡器预设 / 设置备份），iOS 计划复用本地回放并待评估在线视频解密 / 流式链路，Web 不启用本地与在线视频回放。行为与布局见 [`../video.md`](../video.md) 与 [`../video-online.md`](../video-online.md)。
 
 ### Android Media3 控制层
 
-- **Android**：已实现：`Media3PlayerChannel` / `Media3VideoPlayer`（Media3 1.9.2 ExoPlayer）经 Flutter `SurfaceProducer` 外部纹理输出画面；默认原画走 MediaCodec 直接输出，非原画滤镜才启用 `media3-effect` 管线并同步纹理尺寸与 `MSG_SET_VIDEO_OUTPUT_RESOLUTION`，旋转尺寸换算与 `video_player_android` 对齐；`Media3VideoController` 轮询状态；支持音轨切换、内置字幕轨开关、外挂字幕挂载（`MediaItem.SubtitleConfiguration`，本地文件复制到 `<support>/video-subtitles/`）、字幕文本透出到 Flutter 浮层、亮度 / 对比度 / 饱和度滤镜（`media3-effect`）、五段 Android `Equalizer`、自动 / 硬件 / 软件解码器偏好（`MediaCodecSelector`）与画中画（`PlayerSystemChannel` + `MainActivity.onPictureInPictureModeChanged`）
+- **Android**：已实现：`Media3PlayerChannel` / `Media3VideoPlayer`（Media3 1.9.2 ExoPlayer）经 Flutter `SurfaceProducer` 外部纹理输出画面；默认原画走 MediaCodec 直接输出，非原画滤镜才启用 `media3-effect` 管线并同步纹理尺寸与 `MSG_SET_VIDEO_OUTPUT_RESOLUTION`，旋转尺寸换算与 `video_player_android` 对齐；`Media3VideoController` 轮询状态；支持音轨切换、内置字幕轨开关与外挂字幕挂载（`MediaItem.SubtitleConfiguration`，本地文件复制到 `<support>/video-subtitles/`）、字幕文本与样式 `cueDetails`（前景 / 背景色、粗斜体、下划线）透出到 Flutter 浮层、扩展滤镜（亮度 / 对比度 / 饱和度 / 色相 `HslAdjustment` / 伽马 `RgbAdjustment` / 3 抽头可分离卷积锐化）、五段 Android `Equalizer`、自动 / 硬件 / 软件解码器偏好（`MediaCodecSelector`）、本地 MP4 / MKV 内嵌章节解析（`ChapterParser`）与画中画（`PlayerSystemChannel` + `MainActivity.onPictureInPictureModeChanged`）；`chengyu/video_frames.captureFrame` 精确截图并应用当前滤镜；`MediaPlaybackService` + `chengyu/background_playback` 提供后台播放前台服务与通知控制；`chengyu/text_codec` 解码 GB18030 / Big5 外挂字幕
 - **iOS**：计划：`video_player` / AVPlayer 回退，后续按同一 `MediaPlaybackController` 扩展
 - **Web**：不启用视频回放
-- **降级 / 备注**：非 Android 继续使用 `video_player`，不支持轨道 / 滤镜 / 均衡器 / 解码器时相关工具卡隐藏；均衡器设备不支持时面板提示；GPU 滤镜初始化失败保持原画不中断播放；画中画仅在 Android 8+ 且声明 `android.software.picture_in_picture` 的设备显示；均衡器权限 `MODIFY_AUDIO_SETTINGS`；媒体字节仍由 ExoPlayer 直连本地 / 回环地址，不中转
+- **降级 / 备注**：非 Android 继续使用 `video_player`，不支持轨道 / 滤镜 / 均衡器 / 解码器 / 章节 / 背景播放时相关入口隐藏或提示，不支持截图的平台返回明确提示；均衡器设备不支持时面板提示；GPU 滤镜初始化失败保持原画不中断播放；画中画仅在 Android 8+ 且声明 `android.software.picture_in_picture` 的设备显示；均衡器权限 `MODIFY_AUDIO_SETTINGS`；后台播放通知需要 `POST_NOTIFICATIONS`（Android 13+，未授权时通知静默但不影响播放）；媒体字节仍由 ExoPlayer 直连本地 / 回环地址，不中转。章节只对本地 / 已下载 MP4 / MOV（Nero `chpl` + `mvhd`）与 MKV / WebM（EBML `Chapters`）生效，在线流返回空并隐藏入口；截图只对本地视频生效，在线流提示不支持
+- **字幕与在线搜索**：外挂字幕时间轴校准（延迟 / 速度）与样式 / 字体库为共享 Dart 能力；编码自动探测 BOM / UTF-16 / 严格 UTF-8 / 平台 GB18030 / Big5（`chengyu/text_codec`），iOS / Web 回退 UTF / Latin-1。在线字幕搜索经 `capabilities/subtitle_online/` 仅允许 HTTPS，并使用 Android 系统代理；OpenSubtitles 与自定义源仅由用户主动触发，凭据进保险库，不在后台发起请求。完整 ASS 特效不引入 native libass（见 [`../decisions/41-ass-effects-spike.md`](../decisions/41-ass-effects-spike.md)）
 
 ### 在线视频渐进流
 

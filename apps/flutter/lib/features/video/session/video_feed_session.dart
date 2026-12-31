@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../../../capabilities/files/app_files.dart';
+import '../../../capabilities/playback/background_playback.dart';
 import '../../../capabilities/playback/playback.dart';
 import '../../../capabilities/video_feed/video_feed.dart';
 import '../../../capabilities/video_remote/video_remote_types.dart';
@@ -9,6 +12,7 @@ import '../../../core/media/cancel.dart';
 import 'video_models.dart';
 import 'video_prefs_controller.dart';
 import 'video_progress_store.dart';
+import 'video_subtitle_timeline.dart';
 import 'video_stores.dart';
 
 /// 由控制器注入：某部剧某一集的播放地址（本地来源直接给文件位置）。
@@ -22,6 +26,19 @@ typedef VideoPlaybackResolver = Future<VideoFeedPlayback> Function(
 
 enum VideoFeedStatus { idle, loading, ready, error }
 
+/// 当前画面截图结果。
+class VideoScreenshotResult {
+  const VideoScreenshotResult({
+    required this.ok,
+    required this.message,
+    this.path,
+  });
+
+  final bool ok;
+  final String message;
+  final String? path;
+}
+
 /// 竖滑视频流的播放会话：队列、当前剧 / 集、控制器与续播进度。
 ///
 /// 同一时间只保留一个 `MediaPlaybackController`（手机上同时开多个解码器会
@@ -34,11 +51,19 @@ class VideoFeedSession extends ChangeNotifier {
     required this.prefs,
     required this.resolvePlayback,
     VideoBookmarksStore? bookmarks,
+    BackgroundPlaybackService? backgroundPlayback,
+    math.Random? random,
     this.onPlaybackStarted,
   }) : bookmarks =
            bookmarks ?? VideoBookmarksStore(sink: MemoryVideoBookmarksSink()),
-       _ownsBookmarks = bookmarks == null {
+       _ownsBookmarks = bookmarks == null,
+       backgroundPlayback =
+           backgroundPlayback ?? createBackgroundPlaybackService(),
+       _random = random ?? math.Random() {
     this.bookmarks.addListener(_onBookmarksChanged);
+    _backgroundSubscription = this.backgroundPlayback.actions.listen(
+      _onBackgroundAction,
+    );
   }
 
   static const Duration _saveInterval = Duration(seconds: 5);
@@ -53,6 +78,11 @@ class VideoFeedSession extends ChangeNotifier {
   final VideoPlaybackResolver resolvePlayback;
   final VideoBookmarksStore bookmarks;
   final bool _ownsBookmarks;
+  final BackgroundPlaybackService backgroundPlayback;
+  final math.Random _random;
+  StreamSubscription<BackgroundPlaybackAction>? _backgroundSubscription;
+  bool _backgroundActive = false;
+  bool _backgroundSuppressed = false;
   final VoidCallback? onPlaybackStarted;
 
   List<VideoSeries> _queue = const [];
@@ -75,6 +105,12 @@ class VideoFeedSession extends ChangeNotifier {
   int _prefetchGeneration = 0;
   bool _stopAfterEpisode = false;
   bool _sleepEpisodeTriggered = false;
+  Duration? _abStart;
+  Duration? _abEnd;
+  bool _abLoopEnabled = true;
+  bool _abPending = false;
+  String _abContext = '';
+  List<SubtitleTimelineCue> _externalTimeline = const [];
 
   List<VideoSeries> get queue => _queue;
   int get index => _index;
@@ -83,6 +119,29 @@ class VideoFeedSession extends ChangeNotifier {
   String? get error => _error;
   RemoteVideoFormat? get streamFormat => _streamFormat;
   bool get stopAfterEpisode => _stopAfterEpisode;
+  VideoPlaybackMode get playbackMode => prefs.playbackMode;
+  List<VideoChapter> get chapters =>
+      _controller?.chapters ?? const <VideoChapter>[];
+
+  Duration? get abStart => _abStart;
+  Duration? get abEnd => _abEnd;
+  bool get abLoopReady => _abStart != null && _abEnd != null;
+  bool get abLoopActive => abLoopReady && _abLoopEnabled;
+
+  VideoChapter? get currentChapter {
+    final list = chapters;
+    if (list.isEmpty) return null;
+    final pos = position;
+    VideoChapter? current;
+    for (final chapter in list) {
+      if (chapter.start <= pos) {
+        current = chapter;
+      } else {
+        break;
+      }
+    }
+    return current ?? list.first;
+  }
 
   bool get hasQueue => _queue.isNotEmpty;
 
@@ -109,6 +168,40 @@ class VideoFeedSession extends ChangeNotifier {
       _controller?.subtitleTracks ?? const <MediaSubtitleTrack>[];
   List<String> get subtitleCues =>
       _controller?.subtitleCues ?? const <String>[];
+
+  /// 当前用于 Flutter 字幕浮层的 cue：外挂字幕走 Dart 时间轴（应用延迟 / 速度校准），
+  /// 内嵌字幕沿用原生解析结果。
+  List<MediaSubtitleCue> get renderedSubtitleCues {
+    final tracks = subtitleTracks;
+    final externalSelected = tracks.any(
+      (track) => track.selected && track.external,
+    );
+    if (externalSelected && _externalTimeline.isNotEmpty) {
+      final options = prefs.subtitleOptions;
+      final active = activeSubtitleTimeline(
+        _externalTimeline,
+        position,
+        delayMs: options.delayMs,
+        speed: options.speed,
+      );
+      return [
+        for (final cue in active)
+          MediaSubtitleCue(
+            text: cue.text,
+            foregroundColor: cue.foregroundColor,
+            backgroundColor: cue.backgroundColor,
+            bold: cue.bold,
+            italic: cue.italic,
+            underline: cue.underline,
+          ),
+      ];
+    }
+    final details =
+        _controller?.subtitleCueDetails ?? const <MediaSubtitleCue>[];
+    if (details.isNotEmpty) return details;
+    return [for (final text in subtitleCues) MediaSubtitleCue(text: text)];
+  }
+
   String get decoderName => _controller?.decoderName ?? '';
 
   bool get isFavorite {
@@ -244,6 +337,7 @@ class VideoFeedSession extends ChangeNotifier {
       await _persistProgress();
     } else {
       final wasCompleted = completed;
+      _backgroundSuppressed = false;
       _completed = false;
       if (controller.completed || wasCompleted) {
         await controller.seek(Duration.zero);
@@ -273,6 +367,13 @@ class VideoFeedSession extends ChangeNotifier {
   Future<void> setSpeed(double speed) async {
     prefs.setSpeed(speed);
     await _controller?.setSpeed(prefs.speed);
+    notifyListeners();
+  }
+
+  /// 长按无级变速：只临时改控制器倍速，不写入偏好（松手恢复）。
+  Future<void> setTemporarySpeed(double speed) async {
+    final value = speed.clamp(0.2, 4.0).toDouble();
+    await _controller?.setSpeed(value);
     notifyListeners();
   }
 
@@ -344,6 +445,7 @@ class VideoFeedSession extends ChangeNotifier {
     required String label,
     String? language,
     String? mimeType,
+    String? timelineText,
   }) async {
     await _controller?.addExternalSubtitle(
       path: path,
@@ -351,6 +453,9 @@ class VideoFeedSession extends ChangeNotifier {
       language: language,
       mimeType: mimeType,
     );
+    _externalTimeline = timelineText == null || timelineText.trim().isEmpty
+        ? const []
+        : parseSubtitleTimeline(timelineText, mimeType: mimeType);
     notifyListeners();
   }
 
@@ -377,6 +482,117 @@ class VideoFeedSession extends ChangeNotifier {
     if (_stopAfterEpisode == value) return;
     _stopAfterEpisode = value;
     _sleepEpisodeTriggered = false;
+    notifyListeners();
+  }
+
+  /// 设置 / 切换播放模式并持久化。
+  Future<void> setPlaybackMode(VideoPlaybackMode mode) async {
+    if (prefs.playbackMode == mode) return;
+    prefs.setPlaybackMode(mode);
+    notifyListeners();
+  }
+
+  /// 记录当前进度为 A 点；若已有 B 点且不大于 A，则清掉旧 B 点。
+  bool setAbStart() {
+    if (_controller == null) return false;
+    _abStart = position;
+    final end = _abEnd;
+    if (end != null && end <= _abStart!) _abEnd = null;
+    _abLoopEnabled = true;
+    notifyListeners();
+    return true;
+  }
+
+  /// 记录当前进度为 B 点；未设 A 点或 B 不大于 A 时拒绝。
+  bool setAbEnd() {
+    if (_controller == null) return false;
+    final start = _abStart;
+    final current = position;
+    if (start == null || current <= start) return false;
+    _abEnd = current;
+    _abLoopEnabled = true;
+    notifyListeners();
+    return true;
+  }
+
+  void toggleAbLoop() {
+    if (!abLoopReady) return;
+    _abLoopEnabled = !_abLoopEnabled;
+    notifyListeners();
+  }
+
+  void clearAbLoop() {
+    if (_abStart == null && _abEnd == null) return;
+    _abStart = null;
+    _abEnd = null;
+    _abLoopEnabled = true;
+    _abPending = false;
+    notifyListeners();
+  }
+
+  Future<void> seekToChapter(VideoChapter chapter) => seek(chapter.start);
+
+  /// 截取当前画面并保存到下载目录；在线流或不支持的平台返回明确提示。
+  Future<VideoScreenshotResult> captureScreenshot(AppFiles? files) async {
+    if (files == null) {
+      return const VideoScreenshotResult(ok: false, message: '当前无法保存截图');
+    }
+    final controller = _controller;
+    final series = currentSeries;
+    if (controller == null || series == null) {
+      return const VideoScreenshotResult(ok: false, message: '暂无可截取的画面');
+    }
+    if (series.isRemote || _stream != null) {
+      return const VideoScreenshotResult(ok: false, message: '在线视频暂不支持截图');
+    }
+    Uint8List? bytes;
+    try {
+      bytes = await controller
+          .captureFrame(filter: prefs.videoFilter)
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {
+      bytes = null;
+    }
+    if (bytes == null || bytes.isEmpty) {
+      return const VideoScreenshotResult(ok: false, message: '当前视频无法截图');
+    }
+    try {
+      final support = await files.supportDir();
+      if (support.isEmpty) {
+        return const VideoScreenshotResult(ok: false, message: '当前无法保存截图');
+      }
+      final now = DateTime.now();
+      final stamp =
+          '${now.year}'
+          '${now.month.toString().padLeft(2, '0')}'
+          '${now.day.toString().padLeft(2, '0')}-'
+          '${now.hour.toString().padLeft(2, '0')}'
+          '${now.minute.toString().padLeft(2, '0')}'
+          '${now.second.toString().padLeft(2, '0')}';
+      final safeTitle = _safeScreenshotToken(series.title);
+      final path = '$support/video-screenshots/$stamp-$safeTitle.jpg';
+      await files.writeBytes(path, bytes);
+      final saved = await files.saveToDownloads(
+        path,
+        '成屿_${safeTitle}_$stamp.jpg',
+      );
+      return VideoScreenshotResult(ok: true, message: '截图已保存', path: saved);
+    } catch (_) {
+      return const VideoScreenshotResult(ok: false, message: '截图保存失败');
+    }
+  }
+
+  String _safeScreenshotToken(String raw) {
+    final cleaned = raw.trim().replaceAll(RegExp(r'[^\w\u4e00-\u9fff-]+'), '_');
+    if (cleaned.isEmpty) return 'video';
+    return cleaned.length > 40 ? cleaned.substring(0, 40) : cleaned;
+  }
+
+  /// 后台播放开关（持久化并同步前台服务）。
+  Future<void> setBackgroundPlayback(bool enabled) async {
+    _backgroundSuppressed = false;
+    prefs.setBackgroundPlayback(enabled);
+    await _syncBackgroundPlayback();
     notifyListeners();
   }
 
@@ -428,6 +644,7 @@ class VideoFeedSession extends ChangeNotifier {
     if (_disposed) return;
     _cancelPrefetch();
     await _controller?.pause();
+    unawaited(_syncBackgroundPlayback());
     _syncStreamState();
     await _persistProgress();
     notifyListeners();
@@ -448,6 +665,11 @@ class VideoFeedSession extends ChangeNotifier {
     _streamFormat = null;
     _stopAfterEpisode = false;
     _sleepEpisodeTriggered = false;
+    _abStart = null;
+    _abEnd = null;
+    _abContext = '';
+    _externalTimeline = const [];
+    await _stopBackgroundPlayback();
     _status = VideoFeedStatus.idle;
     _error = null;
     _completed = false;
@@ -481,6 +703,16 @@ class VideoFeedSession extends ChangeNotifier {
       _episodeIndex = 0;
     }
     final currentEpisode = _episodeIndex;
+    final abContext = '${series.id}#$currentEpisode';
+    if (abContext != _abContext) {
+      _abContext = abContext;
+      _abStart = null;
+      _abEnd = null;
+      _abLoopEnabled = true;
+      _abPending = false;
+      _externalTimeline = const [];
+    }
+    _backgroundSuppressed = false;
     final effectiveQuality = qualityId ?? _qualityId;
     final ready = _prefetched;
     final matchingPrefetch =
@@ -656,6 +888,7 @@ class VideoFeedSession extends ChangeNotifier {
         ),
       );
       if (play) await controller.play();
+      unawaited(_syncBackgroundPlayback());
       _syncStreamState();
       notifyListeners();
     } catch (error) {
@@ -775,18 +1008,28 @@ class VideoFeedSession extends ChangeNotifier {
       _status = VideoFeedStatus.error;
       _error = _readable(failure);
     }
-    if (controller.completed && !_completed) {
+    final abStart = _abStart;
+    final abEnd = _abEnd;
+    if (_abLoopEnabled &&
+        abStart != null &&
+        abEnd != null &&
+        !_abPending &&
+        (controller.playing || controller.completed) &&
+        controller.position >= abEnd) {
+      unawaited(_loopAbSegment(abStart, replay: controller.completed));
+    } else if (controller.completed && !_completed) {
       _completed = true;
       unawaited(_persistProgress(completed: true));
       unawaited(_advanceEpisodeIfNeeded());
     }
     _maybePersistTick();
+    unawaited(_syncBackgroundPlayback());
     _syncStreamState();
     _maybePrefetchNext();
     notifyListeners();
   }
 
-  /// 多集剧播完当前集自动接下一集；开启「播完本集结束」或最后一集停在重播 / 返回。
+  /// 播完当前集后按「播完本集结束」/ 播放模式决定下一项。
   Future<void> _advanceEpisodeIfNeeded() async {
     if (_disposed || !_completed) return;
     if (_stopAfterEpisode) {
@@ -796,8 +1039,135 @@ class VideoFeedSession extends ChangeNotifier {
       return;
     }
     final series = currentSeries;
-    if (series == null || _episodeIndex >= series.episodeCount - 1) return;
-    await _activate(_index, play: true, episode: _episodeIndex + 1);
+    if (series == null) return;
+    final mode = prefs.playbackMode;
+    if (mode == VideoPlaybackMode.singleLoop) {
+      await _replayCurrentEpisode();
+      return;
+    }
+    if (mode == VideoPlaybackMode.shuffle) {
+      final candidates = <({int queueIndex, int episode})>[];
+      if (_queue.length > 1) {
+        for (var i = 0; i < _queue.length; i++) {
+          if (i != _index) candidates.add((queueIndex: i, episode: 0));
+        }
+      } else if (series.episodeCount > 1) {
+        for (var ep = 0; ep < series.episodeCount; ep++) {
+          if (ep != _episodeIndex) {
+            candidates.add((queueIndex: _index, episode: ep));
+          }
+        }
+      }
+      if (candidates.isEmpty) return;
+      final picked = candidates[_random.nextInt(candidates.length)];
+      if (picked.queueIndex != _index) {
+        await _activate(picked.queueIndex, play: true, episode: picked.episode);
+      } else {
+        await _activate(_index, play: true, episode: picked.episode);
+      }
+      return;
+    }
+    if (_episodeIndex < series.episodeCount - 1) {
+      await _activate(_index, play: true, episode: _episodeIndex + 1);
+      return;
+    }
+    if (mode == VideoPlaybackMode.sequence) return;
+    final hasNextQueue = _index < _queue.length - 1;
+    // 列表循环：先接队列下一项，到队尾回到第一项；单剧多集则回到第 1 集。
+    if (_queue.length > 1) {
+      await _activate(hasNextQueue ? _index + 1 : 0, play: true);
+      return;
+    }
+    if (series.episodeCount > 1) {
+      await _activate(_index, play: true, episode: 0);
+    } else {
+      await _replayCurrentEpisode();
+    }
+  }
+
+  Future<void> _replayCurrentEpisode() async {
+    final controller = _controller;
+    if (controller == null) return;
+    _completed = false;
+    await controller.seek(Duration.zero);
+    await controller.play();
+    notifyListeners();
+  }
+
+  Future<void> _loopAbSegment(Duration start, {required bool replay}) async {
+    final controller = _controller;
+    if (controller == null || _abPending) return;
+    _abPending = true;
+    try {
+      _completed = false;
+      _stream?.updatePlaybackState(start, playing: true);
+      await controller.seek(start);
+      if (replay && !controller.playing) await controller.play();
+      _syncStreamState();
+    } finally {
+      _abPending = false;
+    }
+  }
+
+  Future<void> _syncBackgroundPlayback() async {
+    if (_disposed) return;
+    final controller = _controller;
+    final series = currentSeries;
+    final shouldRun =
+        prefs.backgroundPlayback &&
+        !_backgroundSuppressed &&
+        controller != null &&
+        series != null &&
+        _status == VideoFeedStatus.ready;
+    if (!shouldRun) {
+      await _stopBackgroundPlayback();
+      return;
+    }
+    final title = series.title;
+    final episode = _episodeIndex;
+    final text = series.episodeCount > 1
+        ? '第 ${episode + 1} 集 / 共 ${series.episodeCount} 集'
+        : series.sourceLabel;
+    final playing = controller.playing;
+    if (_backgroundActive) {
+      await backgroundPlayback.update(
+        title: title,
+        text: text,
+        playing: playing,
+      );
+    } else {
+      _backgroundActive = true;
+      await backgroundPlayback.start(
+        title: title,
+        text: text,
+        playing: playing,
+      );
+    }
+  }
+
+  Future<void> _stopBackgroundPlayback() async {
+    if (!_backgroundActive) return;
+    _backgroundActive = false;
+    await backgroundPlayback.stop();
+  }
+
+  void _onBackgroundAction(BackgroundPlaybackAction action) {
+    if (_disposed) return;
+    switch (action) {
+      case BackgroundPlaybackAction.play:
+        _backgroundSuppressed = false;
+        if (!playing) unawaited(togglePlay());
+      case BackgroundPlaybackAction.pause:
+        if (playing) unawaited(pause());
+      case BackgroundPlaybackAction.stop:
+        _backgroundSuppressed = true;
+        unawaited(_stopFromBackground());
+    }
+  }
+
+  Future<void> _stopFromBackground() async {
+    await pause();
+    await _stopBackgroundPlayback();
   }
 
   /// 播放中按时间节流落盘（不用周期定时器，避免测试里留下待定计时器）。
@@ -879,6 +1249,9 @@ class VideoFeedSession extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _token++;
+    unawaited(_stopBackgroundPlayback());
+    unawaited(_backgroundSubscription?.cancel());
+    _backgroundSubscription = null;
     _stopAfterEpisode = false;
     _resolveCancel?.cancel();
     _resolveCancel = null;

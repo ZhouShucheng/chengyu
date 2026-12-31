@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import '../../../capabilities/files/app_files.dart';
+import '../../../capabilities/files/text_decoding.dart';
+import 'video_models.dart';
 
 /// 选择并写入本机字幕文件后的挂载信息。
 class MountedSubtitleFile {
@@ -7,12 +11,18 @@ class MountedSubtitleFile {
     required this.label,
     required this.language,
     required this.mimeType,
+    this.text = '',
+    this.detectedEncoding = '',
   });
 
   final String path;
   final String label;
   final String language;
   final String mimeType;
+
+  /// 解码后的字幕文本（用于时间轴校准 / 外挂字幕渲染）。
+  final String text;
+  final String detectedEncoding;
 }
 
 const Map<String, String> _subtitleMimeTypes = {
@@ -84,4 +94,90 @@ Future<MountedSubtitleFile?> pickAndStoreSubtitleFile(AppFiles files) async {
     return null;
   }
   return null;
+}
+
+String _encodingWireName(VideoSubtitleEncoding encoding) => switch (encoding) {
+  VideoSubtitleEncoding.auto => 'auto',
+  VideoSubtitleEncoding.utf8 => 'utf8',
+  VideoSubtitleEncoding.utf16Le => 'utf16Le',
+  VideoSubtitleEncoding.utf16Be => 'utf16Be',
+  VideoSubtitleEncoding.gb18030 => 'gb18030',
+  VideoSubtitleEncoding.big5 => 'big5',
+  VideoSubtitleEncoding.latin1 => 'latin1',
+};
+
+/// 选择本地字幕并按偏好编码探测 / 转写为 UTF-8 后保存，同时返回解码文本。
+Future<MountedSubtitleFile?> pickAndStoreSubtitleFileWithEncoding(
+  AppFiles files, {
+  VideoSubtitleEncoding encoding = VideoSubtitleEncoding.auto,
+}) async {
+  try {
+    if (files is! MultiFilePicker) return null;
+    final picked = await (files as MultiFilePicker).pickFiles();
+    for (final entry in picked) {
+      if (entry.error != null) continue;
+      final bytes = entry.bytes;
+      if (bytes == null || bytes.isEmpty) continue;
+      if (bytes.length > _maxSubtitleBytes) continue;
+      final mimeType = subtitleMimeTypeForName(entry.name);
+      if (mimeType == null) continue;
+      return await storeDecodedSubtitleBytes(
+        files,
+        name: entry.name,
+        bytes: bytes,
+        label: _subtitleBaseLabel(entry.name),
+        language: 'und',
+        mimeType: mimeType,
+        encoding: encoding,
+      );
+    }
+  } catch (_) {
+    return null;
+  }
+  return null;
+}
+
+/// 把已下载 / 已选择的字幕字节探测编码并写入 `<support>/video-subtitles/`。
+Future<MountedSubtitleFile?> storeDecodedSubtitleBytes(
+  AppFiles files, {
+  required String name,
+  required List<int> bytes,
+  String? label,
+  String language = 'und',
+  String? mimeType,
+  VideoSubtitleEncoding encoding = VideoSubtitleEncoding.auto,
+}) async {
+  try {
+    if (bytes.isEmpty || bytes.length > _maxSubtitleBytes) return null;
+    final resolvedMime = mimeType ?? subtitleMimeTypeForName(name);
+    if (resolvedMime == null) return null;
+    final decoded = await decodeTextBytes(
+      bytes,
+      encoding: _encodingWireName(encoding),
+    );
+    final text = decoded.text.replaceFirst('\uFEFF', '');
+    if (text.trim().isEmpty) return null;
+    final lower = name.toLowerCase();
+    final dot = lower.lastIndexOf('.');
+    final ext = dot >= 0 ? lower.substring(dot) : '.srt';
+    final safe = _safeFileToken(_subtitleBaseLabel(name));
+    final support = await files.supportDir();
+    if (support.isEmpty) return null;
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final path = '$support/video-subtitles/$stamp-$safe$ext';
+    final utf8Bytes = utf8.encode(text);
+    await files.writeBytes(path, utf8Bytes);
+    return MountedSubtitleFile(
+      path: path,
+      label: label?.trim().isNotEmpty == true
+          ? label!.trim()
+          : _subtitleBaseLabel(name),
+      language: language.trim().isEmpty ? 'und' : language.trim(),
+      mimeType: resolvedMime,
+      text: text,
+      detectedEncoding: decoded.encoding,
+    );
+  } catch (_) {
+    return null;
+  }
 }

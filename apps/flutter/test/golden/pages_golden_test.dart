@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/app/app_shell.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/vault/vault.dart';
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/capabilities/player_system/player_system.dart';
@@ -15,8 +16,10 @@ import 'package:chengyu_app/features/media/media_viewer_page.dart';
 import 'package:chengyu_app/features/media/playable.dart';
 import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
 import 'package:chengyu_app/features/video/pages/video_home_page.dart';
+import 'package:chengyu_app/features/video/pages/video_settings_page.dart';
 import 'package:chengyu_app/features/video/pages/video_lists_page.dart';
 import 'package:chengyu_app/features/video/player/video_feed_player.dart';
+import 'package:chengyu_app/features/video/player/video_hud_editor.dart';
 import 'package:chengyu_app/features/video/player/video_series_player.dart';
 import 'package:chengyu_app/features/video/session/video_catalog.dart';
 import 'package:chengyu_app/features/video/session/video_feed_session.dart';
@@ -86,6 +89,7 @@ import '../support/fake_music_feed.dart';
 import '../support/fake_music_library.dart';
 import '../support/fake_music_playback.dart';
 import '../support/soda_fixtures.dart';
+import '../support/video_fakes.dart';
 
 /// 音乐播放器 golden 允许 0.1% 像素差异：黑胶唱片、唱臂与渐变光晕由
 /// CustomPainter 绘制，arm64 本机与 x64 CI 的抗锯齿边缘会有极少量取整差异。
@@ -2901,6 +2905,47 @@ void main() {
       matchesGoldenFile('goldens/parse_history.png'),
     );
   });
+  testWidgets('播放器设置页', (tester) async {
+    final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    addTearDown(prefs.dispose);
+    await renderPage(
+      tester,
+      VideoSettingsPage(
+        prefs: prefs,
+        files: FakeSubtitleFiles(),
+        vault: _GoldenVault(),
+      ),
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/video_settings.png'),
+    );
+  });
+
+  testWidgets('播放器 HUD 编排面板', (tester) async {
+    final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    addTearDown(prefs.dispose);
+    await renderPage(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) => Center(
+            child: PixelButton(
+              key: const ValueKey('open-hud-editor'),
+              label: '打开 HUD 编排',
+              onTap: () => showVideoHudEditor(context, prefs),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('open-hud-editor')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/video_hud_editor.png'),
+    );
+  });
 }
 
 const _clipPlan = MediaPlan(
@@ -3115,6 +3160,20 @@ const _imagesPlan = MediaPlan(
     ),
   ],
 );
+
+class _GoldenVault implements CredentialVault {
+  @override
+  bool get supported => true;
+
+  @override
+  Future<Map<String, String>> loadAll() async => const <String, String>{};
+
+  @override
+  Future<void> remove(String platform) async {}
+
+  @override
+  Future<void> save(String platform, String value) async {}
+}
 
 class _GoldenVideoLibrary implements VideoLibrary {
   const _GoldenVideoLibrary();

@@ -25,9 +25,14 @@ import 'package:chengyu_app/features/settings/sync_backup_page.dart';
 import 'package:chengyu_app/features/themes/motion_preset_page.dart';
 import 'package:chengyu_app/features/themes/motion_preview_page.dart';
 import 'package:chengyu_app/features/themes/theme_controller.dart';
+import 'package:chengyu_app/features/video/pages/video_settings_page.dart';
+import 'package:chengyu_app/features/video/session/video_prefs_controller.dart';
+import 'package:chengyu_app/features/video/session/video_scope.dart';
+import 'package:chengyu_app/features/video/session/video_stores.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 import '../support/fake_ios_files.dart';
+import '../support/video_fakes.dart';
 
 void main() {
   Future<
@@ -93,26 +98,39 @@ void main() {
     Size size = const Size(390, 844),
     BrowserDownloader? browserDownloader,
     PlatformLoginController? platformLogin,
+    VideoPrefsController? videoPrefs,
+    VideoCollectionStore? videoCollection,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final app = MaterialApp(
+      home: Scaffold(
+        body: SettingsPage(
+          settings: e.settings,
+          theme: e.theme,
+          account: e.account,
+          homeLayout: e.homeLayout,
+          files: e.files,
+          browserDownloader: browserDownloader,
+          platformLogin: platformLogin,
+        ),
+      ),
+    );
     await tester.pumpWidget(
       AppThemeScope(
         theme: defaultTheme,
-        child: MaterialApp(
-          home: Scaffold(
-            body: SettingsPage(
-              settings: e.settings,
-              theme: e.theme,
-              account: e.account,
-              homeLayout: e.homeLayout,
-              files: e.files,
-              browserDownloader: browserDownloader,
-              platformLogin: platformLogin,
-            ),
-          ),
-        ),
+        child: videoPrefs == null
+            ? app
+            : VideoScope(
+                prefs: videoPrefs,
+                collection:
+                    videoCollection ??
+                    VideoCollectionStore(sink: MemoryVideoCollectionSink()),
+                share: FakeMediaShare(),
+                files: e.files,
+                child: app,
+              ),
       ),
     );
     await tester.pumpAndSettle();
@@ -719,6 +737,45 @@ void main() {
     expect(find.text('保存数量设置'), findsOneWidget);
     expect(find.text('保存目录'), findsOneWidget);
 
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('设置页在 VideoScope 存在时显示播放器入口并进入子页', (tester) async {
+    final e = await env();
+    final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
+    addTearDown(prefs.dispose);
+    addTearDown(collection.dispose);
+    await pumpSettings(
+      tester,
+      e,
+      videoPrefs: prefs,
+      videoCollection: collection,
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('settings-video')),
+      240,
+    );
+    expect(find.byKey(const ValueKey('settings-video')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('settings-video')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-video')));
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoSettingsPage), findsOneWidget);
+    expect(find.text('播放模式'), findsOneWidget);
+    expect(find.text('字幕字体库'), findsOneWidget);
+
+    e.account.dispose();
+    e.settings.dispose();
+    e.theme.dispose();
+  });
+
+  testWidgets('设置页没有 VideoScope 时不显示播放器入口', (tester) async {
+    final e = await env();
+    await pumpSettings(tester, e);
+    expect(find.byKey(const ValueKey('settings-video')), findsNothing);
     e.account.dispose();
     e.settings.dispose();
     e.theme.dispose();

@@ -268,3 +268,41 @@ seek，缺少点击跳转与长按预览。
 - **验证**：新增 `test/media/video_subtitles_test.dart`、轨道 / 偏好 / 会话 / 通道契约 / 播放器 widget 测试与 `Media3TuningTest.kt`；更新 `video_series_more_panel.png` 并新增 `video_subtitles.png`、`video_filter_panel.png` golden；文档同步 video / status / capabilities / interfaces / architecture / system / theme / testing 与 ADR。
 
 **后果**：Android 播放器具备主流播放器的音轨、字幕、滤镜、均衡器、解码器与画中画能力，同时保留原有本地与在线播放链路；代价是 Android APK 引入 Media3 控制层原生代码与 `MODIFY_AUDIO_SETTINGS` 权限，真机需回归不同厂商解码器 / 均衡器差异、字幕编码与画中画生命周期；iOS 后续按同一抽象扩展。
+
+> 注：字幕校准 / 编码探测 / 字体库、用户主动触发的在线字幕搜索、扩展滤镜与自定义预设在 ADR-0152 扩展；ADR-0151 中「不联网下载字幕」指本地挂载流程不自动联网，在线搜索需用户显式触发。
+
+---
+
+## ADR-0152 播放器第三阶段增强：手势 / HUD / 播放模式 / 章节 / 截图 / 后台播放 / 在线字幕 / 预设 / 备份
+
+**背景**：Android 播放器已经具备 Media3 音轨、字幕、滤镜、均衡器、解码器与画中画，但缺少可配置手势、HUD 编排、A-B / 列表循环 / 随机、本地章节与当前帧截图；外挂字幕只有基础字号 / 样式，缺少延迟校准、编码识别与字体选择；滤镜 / 均衡器缺少自定义预设；播放器偏好只能手动逐项调整，无法备份恢复。完整 ASS 特效需要评估 native libass，但新增依赖若超过 2 MB 必须先说明并得到确认。
+
+**决定**：
+
+- **偏好底座 v3**：`video-feed.json` 升到 version 3，保持 v1 / v2 兼容读取；新增手势、HUD 四槽、播放模式、后台播放、字幕样式扩展、在线字幕配置（不含密钥）与自定义滤镜 / 均衡器预设。缺失字段回退默认值，未知枚举忽略，HUD 缺失控件自动补进菜单并去重。
+- **手势增强**：推荐流与整剧共用 `VideoGestureLayer`，保留全屏横向拖动 seek、进度条长按预览与双指缩放；双击左 / 中 / 右分别可配 `无动作 / 快退 / 播放暂停 / 快进` 与 `5 / 10 / 15 / 30` 秒；长按进入临时倍速，按住左右拖动在 `0.2x–4.0x` 无级调速并显示 HUD，松手恢复播放前倍速且不改写偏好。竖滑换剧 / 切集保持原样；不做左侧亮度 / 右侧音量手势。
+- **HUD 四槽**：`topRight / bottomRight / menu / hidden`；返回、播放、更多等核心键固定，其余工具控件可在底部 HUD 编辑器移动、排序、隐藏与恢复默认；播放器右上 / 右下快捷区渲染当前槽位，工具菜单只渲染 `menu` 槽。
+- **播放模式与 A-B**：`顺序 / 列表循环 / 单集循环 / 随机`；「播完本集」优先于播放模式；顺序模式不跨队列自动切下一部剧，列表循环 / 随机可跨队列，单集循环重播当前集，随机避免连续重复。A-B 循环按当前集记录起止点，B 必须晚于 A，切集 / 换剧 / 离开清空且不持久化。
+- **章节**：`MediaPlaybackController.chapters` / `VideoChapter`；Android `ChapterParser` 解析本地 MP4 / MOV 的 Nero `chpl` + `mvhd` 时长与 MKV / WebM 的 EBML `Chapters`（限制章节数与元数据大小，损坏文件返回空）；在线流不解析章节并隐藏入口。播放器进度条绘制章节刻度，工具菜单 / 快捷入口打开章节面板跳转。
+- **截图**：`MediaPlaybackController.captureFrame` 走 Android `chengyu/video_frames.captureFrame`，按当前时间点用 `MediaMetadataRetriever` 精确抽帧，应用当前滤镜的色彩矩阵 / 伽马 / 锐化，输出 SDR ARGB_8888 → JPEG 95；先写应用私有 `video-screenshots/`，再保存到公共下载目录并提示结果。在线流 / 不支持平台给出明确不可用提示，不截取黑屏或错误画面。
+- **后台播放**：Android 新增独立 `MediaPlaybackService`（`foregroundServiceType=mediaPlayback`，`FOREGROUND_SERVICE_MEDIA_PLAYBACK` 权限）与 `chengyu/background_playback` 通道，常驻通知展示标题 / 集数并提供播放 / 暂停 / 停止动作；开关默认关闭并持久化，开启时切后台不暂停、关闭时恢复切后台暂停；服务只负责保活与通知，同进程桥接回 Flutter 会话，不改变 Media3 / PiP / 音频焦点链路。
+- **字幕扩展**：外挂字幕在 `<support>/video-subtitles/` 保存正文与来源元数据；Dart 时间轴解析 SRT / VTT / ASS / SSA 基础样式，应用延迟（`-5s..5s`）与速度（`0.5x..1.5x`）；编码探测优先 BOM，其次无 BOM UTF-16 零字节启发式与严格 UTF-8，GB18030 / Big5 经 `chengyu/text_codec` 平台解码并自动评分选择，支持手动覆盖。渲染样式扩展为颜色白 / 黄 / 青 / 绿 / 粉、描边宽度、阴影透明度、底部偏移、缩放、粗体与字幕字体库（导入 / 列表 / 运行时加载 / 删除，存 `<support>/video-subtitle-fonts/`）；内嵌字幕由 Media3 `cueDetails` 映射前景色 / 背景色 / 粗斜体 / 下划线，未提供的样式回退用户偏好。
+- **在线字幕搜索**：只在用户主动点击「搜索」时联网，支持 OpenSubtitles 官方 REST（API Key 与可选 Bearer Token）与自定义 HTTPS JSON 源（支持可选 Bearer Token）；凭据只进凭据保险库，不写入 `video-feed.json` / 备份；请求与响应限制 HTTPS、禁止重定向、限制响应大小，自定义源下载 URL 必须与源同源，仅接受 `srt / ass / ssa / vtt`；结果按语言、季集、年份、片源 token 与下载量排序；用户点选后保存到私有字幕目录并挂载当前会话。
+- **滤镜 / 均衡器预设**：滤镜新增色相、伽马、锐化，保留原画零拷贝直出与滤镜切换重建策略；新增自定义滤镜预设与五段均衡器自定义预设的保存 / 删除，随偏好持久化。截图同步应用扩展滤镜。
+- **设置备份**：`VideoSettingsBackup` 导出 `chengyu-video-settings-*.json`（schema / version / prefs），恢复时校验 schema、版本、枚举、数值范围、预设字段并拒绝任何密钥类字段；损坏或非法文件不改当前设置。备份不包含凭据、字体文件、媒体与播放进度。
+- **设置页**：设置 tab 在 `VideoScope` 存在时新增「播放器」入口，提供播放模式、后台播放、手势设置、HUD 编排、字体库、在线字幕源与凭据、设置备份 / 恢复 / 默认值；没有视频作用域的既有测试页面不显示该入口。
+- **依赖与边界**：本轮不引入新的 Flutter 依赖；不引入 WebView / 本地 JS 引擎；只借鉴 Only Player 的交互与架构思路，不复制其 GPLv3 代码或资产。
+
+**验证**：`video_prefs_test`、`video_subtitle_timeline_test`、`video_settings_backup_test`、`video_online_subtitles_test`、`video_font_library_test`、`video_feed_session_test`、`video_feed_player_test`、`video_settings_page_test`、`settings_page_test`、`native_channel_contract_test` 与 Android JVM `Media3TuningTest` / `ChapterParserTest`；更新 `video_more_panel` / `video_series_more_panel` / `video_filter_panel` golden 并补充设置页与 HUD 界面 golden。文档同步 `video.md`、`status.md`、`capabilities*`、`architecture.md`、`testing*`、`decisions*`、主题规则。
+
+**后果**：播放器具备手势 / HUD 自定义、完整播放模式与 A-B、本地章节、带滤镜截图、后台播放、可校准且可搜索的字幕、自定义预设与设置迁移能力；代价是需要维护更多偏好字段和界面入口，后台播放受 Android 前台服务与通知权限约束，在线字幕依赖外部服务可用性，完整 ASS 特效仍受基础渲染能力限制（见 ADR-0153）。
+
+---
+
+## ADR-0153 完整 ASS 特效暂不引入 native libass（Spike 结论）
+
+**背景**：ADR-0152 已把 SSA / ASS 的对白时间轴、基础颜色 / 粗斜体 / 下划线 / 延迟 / 速度接入 Flutter 字幕渲染，但卡拉 OK、定位、变换、裁剪、矢量绘图、多层动画等完整 ASS 特效不在纯 Dart 渲染能力内。引入 native libass 需要评估体积、许可、字体、合成、画中画与性能，并按依赖规则在超过 2 MB 时先得到用户确认。
+
+**决定**：本轮不引入 native libass，不改变 `pubspec.yaml` / Android 依赖；完整 ASS 特效明确标注为当前限制，基础 ASS 样式与对白继续可用。详细评估与技术路线见 [`41-ass-effects-spike.md`](41-ass-effects-spike.md)。
+
+**后果**：包体积不增加、无 LGPL / 字体分发负担，Playwright / Web 与 Android 均保持同一套 Flutter 字幕渲染；使用复杂 ASS 特效的字幕只能显示对白与基础样式。若未来用户明确需要完整特效，需按 spike 文档完成依赖报批、许可证审查与真机性能 / PiP 回归后再实施。

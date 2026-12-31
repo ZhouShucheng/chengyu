@@ -43,6 +43,15 @@ const Map<String, IconData> themeIconCatalog = {
   'decoder': Icons.memory,
   'equalizer': Icons.equalizer,
   'filter': Icons.photo_filter,
+  'screenshot': Icons.camera_alt_outlined,
+  'chapters': Icons.format_list_numbered,
+  'playback_mode': Icons.repeat,
+  'ab_loop': Icons.repeat_one,
+  'background_playback': Icons.headset,
+  'subtitle_style': Icons.text_fields,
+  'online_subtitles': Icons.cloud_download,
+  'hud_layout': Icons.tune,
+  'gesture': Icons.touch_app_outlined,
   'picture_in_picture': Icons.picture_in_picture_alt,
   'subtitles': Icons.subtitles_outlined,
   'brightness_6': Icons.brightness_6,
@@ -309,6 +318,17 @@ class AppIcons {
   ThemeIcon get fileUpload =>
       _icon('file_upload_outlined', Icons.file_upload_outlined);
   ThemeIcon get filter => _icon('filter', Icons.photo_filter);
+  ThemeIcon get screenshot => _icon('screenshot', Icons.camera_alt_outlined);
+  ThemeIcon get chapters => _icon('chapters', Icons.format_list_numbered);
+  ThemeIcon get playbackMode => _icon('playback_mode', Icons.repeat);
+  ThemeIcon get abLoop => _icon('ab_loop', Icons.repeat_one);
+  ThemeIcon get backgroundPlayback =>
+      _icon('background_playback', Icons.headset);
+  ThemeIcon get subtitleStyle => _icon('subtitle_style', Icons.text_fields);
+  ThemeIcon get onlineSubtitles =>
+      _icon('online_subtitles', Icons.cloud_download);
+  ThemeIcon get hudLayout => _icon('hud_layout', Icons.tune);
+  ThemeIcon get gesture => _icon('gesture', Icons.touch_app_outlined);
   ThemeIcon get fitScreen => _icon('fit_screen', Icons.fit_screen_outlined);
   ThemeIcon get flip => _icon('flip', Icons.flip);
   ThemeIcon get folder => _icon('folder_outlined', Icons.folder_outlined);

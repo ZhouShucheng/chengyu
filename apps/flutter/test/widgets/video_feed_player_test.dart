@@ -1450,6 +1450,341 @@ void main() {
     expect(find.byKey(const ValueKey('video-feed-more')), findsOneWidget);
   });
 
+  testWidgets('手势设置：双击左中右动作与秒数可配置，长按横滑无级调速松手恢复', (tester) async {
+    final harness = await _pump(tester, series: [fakeSeries('手势片', index: 0)]);
+    final controller = harness.session.controller! as FakeVideoController;
+    harness.prefs.setGesture(
+      const VideoGestureSettings(
+        leftAction: VideoDoubleTapAction.togglePlay,
+        centerAction: VideoDoubleTapAction.none,
+        rightAction: VideoDoubleTapAction.seekForward,
+        seekSeconds: 5,
+        longPressVariableSpeed: true,
+        longPressMinSpeed: 0.2,
+        longPressMaxSpeed: 4,
+      ),
+    );
+    await tester.pump();
+
+    // 右侧双击快进 5 秒。
+    await tester.tapAt(const Offset(330, 300));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(const Offset(330, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(controller.seeks.last, const Duration(seconds: 5));
+
+    // 左侧双击改为播放 / 暂停。
+    final playingBefore = harness.session.playing;
+    await tester.tapAt(const Offset(50, 300));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(const Offset(50, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(harness.session.playing, isNot(playingBefore));
+    expect(
+      controller.seeks.where((s) => s == const Duration(seconds: 0)),
+      isEmpty,
+    );
+
+    // 中间双击配置为无动作。
+    final seeksBeforeCenter = controller.seeks.length;
+    await tester.tapAt(const Offset(195, 300));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(const Offset(195, 300));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(controller.seeks.length, seeksBeforeCenter);
+
+    // 长按进入临时 2x，向右拖动无级加速；偏好倍速保持不变，松手恢复。
+    final gesture = await tester.startGesture(const Offset(195, 300));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(controller.speed, 2.0);
+    expect(harness.prefs.speed, 1.0);
+    expect(find.textContaining('2x 倍速'), findsOneWidget);
+    await gesture.moveBy(const Offset(90, 0));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(controller.speed, greaterThan(2.0));
+    expect(controller.speed, lessThanOrEqualTo(4.0));
+    expect(harness.prefs.speed, 1.0);
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(controller.speed, 1.0);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('播放模式、A-B 循环、截图、后台播放、章节与 HUD 快捷槽', (tester) async {
+    final files = FakeSubtitleFiles();
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('工具片', index: 0)],
+      files: files,
+      frameBytes: kTestVideoFrameBytes,
+    );
+    final controller = harness.session.controller! as FakeVideoController;
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    for (final label in ['播放模式', 'A-B 循环', '截图', '后台播放']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.byKey(const ValueKey('video-more-chapters')), findsNothing);
+
+    final modeCard = find.byKey(const ValueKey('video-more-playback-mode'));
+    await tester.ensureVisible(modeCard);
+    await tester.tap(modeCard);
+    await tester.pump();
+    final single = find.byKey(
+      const ValueKey('video-more-playback-mode-singleLoop'),
+    );
+    await tester.ensureVisible(single);
+    await tester.tap(single);
+    await tester.pump();
+    expect(harness.prefs.playbackMode, VideoPlaybackMode.singleLoop);
+
+    final abCard = find.byKey(const ValueKey('video-more-ab-loop'));
+    await tester.ensureVisible(abCard);
+    await tester.tap(abCard);
+    await tester.pump();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-more-ab-set-a')),
+    );
+    await tester.tap(find.byKey(const ValueKey('video-more-ab-set-a')));
+    await tester.pump();
+    expect(harness.session.abStart, Duration.zero);
+    controller.advance(const Duration(seconds: 20));
+    await tester.pump();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-more-ab-set-b')),
+    );
+    await tester.tap(find.byKey(const ValueKey('video-more-ab-set-b')));
+    await tester.pump();
+    expect(harness.session.abEnd, const Duration(seconds: 20));
+    expect(harness.session.abLoopActive, isTrue);
+    // 让 A-B 循环在设置面板内也保持响应并清理。
+    harness.session.clearAbLoop();
+    await tester.pump();
+
+    final bgCard = find.byKey(const ValueKey('video-more-background-playback'));
+    await tester.ensureVisible(bgCard);
+    await tester.tap(bgCard);
+    await tester.pumpAndSettle();
+    expect(harness.prefs.backgroundPlayback, isTrue);
+    await tester.tap(bgCard);
+    await tester.pumpAndSettle();
+    expect(harness.prefs.backgroundPlayback, isFalse);
+
+    final shotCard = find.byKey(const ValueKey('video-more-screenshot'));
+    await tester.ensureVisible(shotCard);
+    await tester.tap(shotCard);
+    await tester.pumpAndSettle();
+    expect(files.written.values, hasLength(1));
+    expect(files.savedToDownloads, hasLength(1));
+    expect(find.text('截图已保存'), findsOneWidget);
+
+    harness.prefs.setHud(
+      harness.prefs.hud
+          .moveTo(VideoHudControl.screenshot, VideoHudSlot.topRight)
+          .moveTo(VideoHudControl.playbackMode, VideoHudSlot.bottomRight),
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('video-feed-top-hud-screenshot')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('video-feed-bottom-hud-playbackMode')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('video-feed-bottom-hud-playbackMode')),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(harness.prefs.playbackMode, VideoPlaybackMode.shuffle);
+    // 快捷槽循环回顺序播放，避免影响后面的章节测试。
+    await tester.tap(
+      find.byKey(const ValueKey('video-feed-bottom-hud-playbackMode')),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(harness.prefs.playbackMode, VideoPlaybackMode.sequence);
+
+    controller.setChapters(const [
+      VideoChapter(
+        title: '开场',
+        start: Duration.zero,
+        end: Duration(seconds: 30),
+      ),
+      VideoChapter(
+        title: '正片',
+        start: Duration(seconds: 30),
+        end: Duration(minutes: 2),
+      ),
+    ]);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    final chapterCard = find.byKey(const ValueKey('video-more-chapters'));
+    await tester.ensureVisible(chapterCard);
+    await tester.tap(chapterCard);
+    await tester.pumpAndSettle();
+    expect(find.text('章节'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('video-chapter-1')));
+    await tester.pumpAndSettle();
+    expect(controller.seeks.last, const Duration(seconds: 30));
+
+    // 快捷槽截图也可直接触发。
+    await tester.tap(
+      find.byKey(const ValueKey('video-feed-top-hud-screenshot')),
+    );
+    await tester.pumpAndSettle();
+    expect(files.savedToDownloads, hasLength(2));
+  });
+
+  testWidgets('字幕样式扩展、滤镜色相伽马锐化与自定义预设保存删除', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('样式片', index: 0)],
+      supportsTracks: true,
+      supportsEqualizer: true,
+    );
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+
+    final subtitleCard = find.byKey(const ValueKey('video-more-subtitles'));
+    await tester.ensureVisible(subtitleCard);
+    await tester.tap(subtitleCard);
+    await tester.pump();
+    for (final key in [
+      'video-more-subtitle-color-yellow',
+      'video-more-subtitle-bold',
+      'video-more-subtitle-delay',
+      'video-more-subtitle-outline',
+      'video-more-subtitle-shadow',
+      'video-more-subtitle-bottom-offset',
+      'video-more-subtitle-scale',
+    ]) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    final preview = find.byKey(
+      const ValueKey('video-subtitle-preview-overlay'),
+    );
+    await tester.ensureVisible(preview);
+    expect(preview, findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-more-subtitle-color-yellow')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('video-more-subtitle-color-yellow')),
+    );
+    await tester.pump();
+    expect(harness.prefs.subtitleOptions.color, VideoSubtitleColor.yellow);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-more-subtitle-bold')),
+    );
+    await tester.tap(find.byKey(const ValueKey('video-more-subtitle-bold')));
+    await tester.pump();
+    expect(harness.prefs.subtitleOptions.bold, isTrue);
+
+    final delay = find.byKey(const ValueKey('video-more-subtitle-delay'));
+    await tester.ensureVisible(delay);
+    final delayRect = tester.getRect(delay);
+    await tester.tapAt(
+      Offset(delayRect.left + delayRect.width * 0.8, delayRect.center.dy),
+    );
+    await tester.pump();
+    expect(harness.prefs.subtitleOptions.delayMs, greaterThan(0));
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-more-subtitle-calibration-reset')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('video-more-subtitle-calibration-reset')),
+    );
+    await tester.pump();
+    expect(harness.prefs.subtitleOptions.delayMs, 0);
+    expect(harness.prefs.subtitleOptions.speed, 1);
+
+    final filterCard = find.byKey(const ValueKey('video-more-filter'));
+    await tester.ensureVisible(filterCard);
+    await tester.tap(filterCard);
+    await tester.pump();
+    for (final key in [
+      'video-more-filter-hue',
+      'video-more-filter-gamma',
+      'video-more-filter-sharpen',
+    ]) {
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    final hue = find.byKey(const ValueKey('video-more-filter-hue'));
+    await tester.ensureVisible(hue);
+    final hueRect = tester.getRect(hue);
+    await tester.tapAt(
+      Offset(hueRect.left + hueRect.width * 0.75, hueRect.center.dy),
+    );
+    await tester.pump();
+    expect(harness.prefs.videoFilter.hue, closeTo(0.5, 0.02));
+
+    final sharpen = find.byKey(const ValueKey('video-more-filter-sharpen'));
+    await tester.ensureVisible(sharpen);
+    final sharpenRect = tester.getRect(sharpen);
+    await tester.tapAt(
+      Offset(sharpenRect.left + sharpenRect.width * 0.6, sharpenRect.center.dy),
+    );
+    await tester.pump();
+    expect(harness.prefs.videoFilter.sharpen, greaterThan(0));
+
+    final saveFilter = find.byKey(
+      const ValueKey('video-more-filter-save-preset'),
+    );
+    await tester.ensureVisible(saveFilter);
+    await tester.tap(saveFilter);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '我的滤镜');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(harness.prefs.customFilterPresets.single.label, '我的滤镜');
+    final deleteFilter = find.byKey(
+      const ValueKey('video-more-filter-delete-preset'),
+    );
+    await tester.ensureVisible(deleteFilter);
+    await tester.tap(deleteFilter);
+    await tester.pump();
+    expect(harness.prefs.customFilterPresets, isEmpty);
+
+    final eqCard = find.byKey(const ValueKey('video-more-equalizer'));
+    await tester.ensureVisible(eqCard);
+    await tester.tap(eqCard);
+    await tester.pump();
+    final saveEq = find.byKey(const ValueKey('video-more-eq-save-preset'));
+    await tester.ensureVisible(saveEq);
+    await tester.tap(saveEq);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '我的均衡');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(harness.prefs.customEqualizerPresets.single.label, '我的均衡');
+  });
+
+  testWidgets('后台播放开启时生命周期切后台不暂停，关闭后切后台暂停', (tester) async {
+    final harness = await _pump(tester, series: [fakeSeries('后台片', index: 0)]);
+    expect(harness.session.playing, isTrue);
+    harness.prefs.setBackgroundPlayback(true);
+    await tester.pump();
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(harness.session.playing, isTrue);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+
+    harness.prefs.setBackgroundPlayback(false);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(harness.session.playing, isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+  });
+
   testWidgets('不支持画中画时隐藏入口', (tester) async {
     final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
     harness.system.pipSupported = false;

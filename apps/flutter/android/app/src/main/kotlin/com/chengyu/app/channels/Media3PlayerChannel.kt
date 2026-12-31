@@ -91,6 +91,9 @@ class Media3PlayerChannel(
                         call.argument<Number>("brightness")?.toDouble(),
                         call.argument<Number>("contrast")?.toDouble(),
                         call.argument<Number>("saturation")?.toDouble(),
+                        call.argument<Number>("hue")?.toDouble(),
+                        call.argument<Number>("gamma")?.toDouble(),
+                        call.argument<Number>("sharpen")?.toDouble(),
                     )
                     withPlayer(call, result) { it.setVideoFilter(filter) }
                 }

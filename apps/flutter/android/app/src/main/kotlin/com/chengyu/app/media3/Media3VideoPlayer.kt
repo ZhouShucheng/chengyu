@@ -3,6 +3,11 @@ package com.chengyu.app.media3
 import android.content.Context
 import android.net.Uri
 import android.os.Handler
+import android.text.Spanned
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.text.style.UnderlineSpan
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -16,6 +21,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
@@ -24,6 +30,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.RgbAdjustment
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -69,6 +76,8 @@ internal class Media3VideoPlayer(
     private var decoderPreference = DecoderPreference.AUTO
     private var filter = FilterValues()
     private var cues: List<String> = emptyList()
+    private var cueDetails: List<Map<String, Any?>> = emptyList()
+    private var chapterList: List<ChapterInfo>? = null
     private var decoderName: String = ""
     private var playbackError: PlaybackException? = null
 
@@ -249,12 +258,32 @@ internal class Media3VideoPlayer(
         if (kotlin.math.abs(values.contrast) >= 0.001f) {
             effects.add(Contrast(values.contrast))
         }
-        if (kotlin.math.abs(values.saturation) >= 0.001f) {
+        if (kotlin.math.abs(values.saturation) >= 0.001f ||
+            kotlin.math.abs(values.hue) >= 0.001f
+        ) {
             effects.add(
                 HslAdjustment.Builder()
                     .adjustSaturation(values.saturation * 100f)
+                    .adjustHue(values.hue * 180f)
                     .build(),
             )
+        }
+        if (kotlin.math.abs(values.gamma) >= 0.001f) {
+            val scale = (1f + values.gamma * 0.5f).coerceIn(0.25f, 2f)
+            effects.add(
+                RgbAdjustment.Builder()
+                    .setRedScale(scale)
+                    .setGreenScale(scale)
+                    .setBlueScale(scale)
+                    .build(),
+            )
+        }
+        if (values.sharpen >= 0.001f) {
+            try {
+                effects.add(SharpenConvolution(values.sharpen.coerceIn(0f, 0.6f)))
+            } catch (_: Throwable) {
+                // 个别设备不支持自定义卷积时忽略锐化
+            }
         }
         return effects
     }
@@ -284,6 +313,7 @@ internal class Media3VideoPlayer(
         val position = player.currentPosition.coerceAtLeast(0L)
         val wasPlaying = player.playWhenReady
         cues = emptyList()
+        cueDetails = emptyList()
         player.setMediaItem(buildMediaItem(), false)
         player.seekTo(position)
         player.playWhenReady = wasPlaying
@@ -432,6 +462,7 @@ internal class Media3VideoPlayer(
         }
         releaseEqualizer()
         cues = emptyList()
+        cueDetails = emptyList()
         decoderName = ""
         playbackError = null
         audioSessionId = 0
@@ -574,6 +605,14 @@ internal class Media3VideoPlayer(
             "audioTracks" to buildAudioTracks(),
             "subtitleTracks" to buildSubtitleTracks(),
             "cues" to cues,
+            "cueDetails" to cueDetails,
+            "chapters" to chapters().map {
+                mapOf(
+                    "title" to it.title,
+                    "startMs" to it.startMs,
+                    "endMs" to it.endMs,
+                )
+            },
             "error" to error?.let {
                 mapOf(
                     "code" to it.errorCode.toString(),
@@ -581,6 +620,22 @@ internal class Media3VideoPlayer(
                 )
             },
         )
+    }
+
+    private fun chapters(): List<ChapterInfo> {
+        val cached = chapterList
+        if (cached != null) return cached
+        val parsed = if (contentType == "file" || contentType == "content") {
+            try {
+                ChapterParser.parse(context, mediaUri)
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+        chapterList = parsed
+        return parsed
     }
 
     private fun buildAudioTracks(): List<Map<String, Any?>> {
@@ -787,9 +842,53 @@ internal class Media3VideoPlayer(
     }
 
     override fun onCues(cueGroup: CueGroup) {
-        cues = cueGroup.cues.mapNotNull { cue ->
-            cue.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val texts = mutableListOf<String>()
+        val details = mutableListOf<Map<String, Any?>>()
+        for (cue in cueGroup.cues) {
+            val detail = cueDetail(cue) ?: continue
+            val text = detail["text"] as? String ?: continue
+            texts.add(text)
+            details.add(detail)
         }
+        cues = texts
+        cueDetails = details
+    }
+
+    private fun cueDetail(cue: Cue): Map<String, Any?>? {
+        val text = cue.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        var foreground: Int? = null
+        var background: Int? = null
+        var bold = false
+        var italic = false
+        var underline = false
+        val raw = cue.text
+        if (raw is Spanned) {
+            val spans = raw.getSpans(0, raw.length, Any::class.java)
+            for (span in spans) {
+                when (span) {
+                    is ForegroundColorSpan -> foreground = span.foregroundColor
+                    is BackgroundColorSpan -> background = span.backgroundColor
+                    is UnderlineSpan -> underline = true
+                    is StyleSpan -> when (span.style) {
+                        android.graphics.Typeface.BOLD,
+                        android.graphics.Typeface.BOLD_ITALIC -> bold = true
+                    }
+                }
+                if (span is StyleSpan &&
+                    (span.style == android.graphics.Typeface.ITALIC ||
+                        span.style == android.graphics.Typeface.BOLD_ITALIC)
+                ) {
+                    italic = true
+                }
+            }
+        }
+        val detail = mutableMapOf<String, Any?>("text" to text)
+        if (foreground != null) detail["foregroundColor"] = foreground
+        if (background != null) detail["backgroundColor"] = background
+        if (bold) detail["bold"] = true
+        if (italic) detail["italic"] = true
+        if (underline) detail["underline"] = true
+        return detail
     }
 
     override fun onVideoSizeChanged(videoSize: VideoSize) {

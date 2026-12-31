@@ -118,34 +118,53 @@ extension VideoDecoderPreferenceLabel on VideoDecoderPreference {
   };
 }
 
-/// 视频画面滤镜：亮度 / 对比度 / 饱和度，0 表示原画，范围 [-1, 1]。
+/// 视频画面滤镜：亮度 / 对比度 / 饱和度 / 色相 / 伽马 / 锐化。
+///
+/// 数值范围 [-1, 1]，0 表示原画（锐化负值视为不启用）。
 class VideoFilterSettings {
   const VideoFilterSettings({
     this.brightness = 0,
     this.contrast = 0,
     this.saturation = 0,
+    this.hue = 0,
+    this.gamma = 0,
+    this.sharpen = 0,
   });
 
   final double brightness;
   final double contrast;
   final double saturation;
+  final double hue;
+  final double gamma;
+  final double sharpen;
 
   static const neutral = VideoFilterSettings();
 
   bool get isDefault =>
       brightness.abs() < 0.001 &&
       contrast.abs() < 0.001 &&
-      saturation.abs() < 0.001;
+      saturation.abs() < 0.001 &&
+      hue.abs() < 0.001 &&
+      gamma.abs() < 0.001 &&
+      sharpen.abs() < 0.001;
 
   VideoFilterSettings copyWith({
     double? brightness,
     double? contrast,
     double? saturation,
+    double? hue,
+    double? gamma,
+    double? sharpen,
   }) {
+    double clampValue(double? value, double fallback) =>
+        (value ?? fallback).clamp(-1.0, 1.0).toDouble();
     return VideoFilterSettings(
-      brightness: (brightness ?? this.brightness).clamp(-1.0, 1.0).toDouble(),
-      contrast: (contrast ?? this.contrast).clamp(-1.0, 1.0).toDouble(),
-      saturation: (saturation ?? this.saturation).clamp(-1.0, 1.0).toDouble(),
+      brightness: clampValue(brightness, this.brightness),
+      contrast: clampValue(contrast, this.contrast),
+      saturation: clampValue(saturation, this.saturation),
+      hue: clampValue(hue, this.hue),
+      gamma: clampValue(gamma, this.gamma),
+      sharpen: clampValue(sharpen, this.sharpen),
     );
   }
 
@@ -153,6 +172,9 @@ class VideoFilterSettings {
     'brightness': brightness,
     'contrast': contrast,
     'saturation': saturation,
+    'hue': hue,
+    'gamma': gamma,
+    'sharpen': sharpen,
   };
 
   static VideoFilterSettings fromJson(Object? raw) {
@@ -166,6 +188,9 @@ class VideoFilterSettings {
       brightness: read('brightness'),
       contrast: read('contrast'),
       saturation: read('saturation'),
+      hue: read('hue'),
+      gamma: read('gamma'),
+      sharpen: read('sharpen'),
     );
   }
 
@@ -174,10 +199,14 @@ class VideoFilterSettings {
       other is VideoFilterSettings &&
       other.brightness == brightness &&
       other.contrast == contrast &&
-      other.saturation == saturation;
+      other.saturation == saturation &&
+      other.hue == hue &&
+      other.gamma == gamma &&
+      other.sharpen == sharpen;
 
   @override
-  int get hashCode => Object.hash(brightness, contrast, saturation);
+  int get hashCode =>
+      Object.hash(brightness, contrast, saturation, hue, gamma, sharpen);
 }
 
 /// 五段均衡器设置：enable 开关 + 五个频段 [-1, 1] 增益。
@@ -249,6 +278,70 @@ class VideoEqualizerSettings {
 
   @override
   int get hashCode => Object.hash(enabled, Object.hashAll(bands));
+}
+
+/// 本地视频内嵌章节（MP4 / MKV）。
+class VideoChapter {
+  const VideoChapter({
+    required this.title,
+    required this.start,
+    required this.end,
+  });
+
+  final String title;
+  final Duration start;
+  final Duration end;
+
+  @override
+  bool operator ==(Object other) =>
+      other is VideoChapter &&
+      other.title == title &&
+      other.start == start &&
+      other.end == end;
+
+  @override
+  int get hashCode => Object.hash(title, start, end);
+}
+
+/// 一条带样式信息的字幕 cue（Android Media3 样式映射到 Flutter 浮层）。
+class MediaSubtitleCue {
+  const MediaSubtitleCue({
+    required this.text,
+    this.foregroundColor,
+    this.backgroundColor,
+    this.bold = false,
+    this.italic = false,
+    this.underline = false,
+  });
+
+  final String text;
+
+  /// ARGB 颜色值；为空时跟随主题字幕颜色。
+  final int? foregroundColor;
+  final int? backgroundColor;
+  final bool bold;
+  final bool italic;
+  final bool underline;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MediaSubtitleCue &&
+      other.text == text &&
+      other.foregroundColor == foregroundColor &&
+      other.backgroundColor == backgroundColor &&
+      other.bold == bold &&
+      other.italic == italic &&
+      other.underline == underline;
+
+  @override
+  int get hashCode => Object.hash(
+    text,
+    foregroundColor,
+    backgroundColor,
+    bold,
+    italic,
+    underline,
+  );
 }
 
 /// 播放器识别到的音轨。
@@ -352,6 +445,12 @@ abstract class MediaPlaybackController extends ChangeNotifier {
   List<MediaSubtitleTrack> get subtitleTracks => const <MediaSubtitleTrack>[];
   List<String> get subtitleCues => const <String>[];
 
+  /// 带样式信息的当前字幕；未提供时回退到 [subtitleCues]。
+  List<MediaSubtitleCue> get subtitleCueDetails => const <MediaSubtitleCue>[];
+
+  /// 本地 / 已下载文件的内嵌章节；在线流或未解析时为空。
+  List<VideoChapter> get chapters => const <VideoChapter>[];
+
   /// 当前实际使用的视频解码器名称；未知时为空。
   String get decoderName => '';
   VideoDecoderPreference get decoderPreference => VideoDecoderPreference.auto;
@@ -378,6 +477,13 @@ abstract class MediaPlaybackController extends ChangeNotifier {
 
   /// 视频画面；只对视频控制器有意义。
   Widget buildVideoView(BuildContext context) => const SizedBox.shrink();
+
+  /// 截取当前画面（含当前滤镜）为 JPEG 字节；在线流或不支持时返回 null。
+  Future<Uint8List?> captureFrame({
+    VideoFilterSettings filter = VideoFilterSettings.neutral,
+  }) {
+    return loadVideoFrame(position, width: 1280, height: 720);
+  }
 
   /// 按时间点读取一帧预览图；平台不支持或读取失败时返回 null。
   Future<Uint8List?> loadVideoFrame(

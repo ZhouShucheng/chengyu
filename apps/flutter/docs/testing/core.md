@@ -18,7 +18,7 @@
   `test/widgets/media_settings_copy_test.dart` 校验解析设置保留「默认画质」与第三方兜底且平台 Cookie 已移出、只在帮助里保留用法提示；
   `test/media/account_format_test.dart` 校验大陆手机号规范化、11 位校验与邮箱 / 电话遮罩；
   `test/widgets/settings_page_test.dart` 校验账号入口（未登录弹窗 / 登录后子页 / 逐项资料修改 / 改密入口 / 退出）、同步与备份子页、设置页图标强调色跟随触控行、导航行左对齐、账号信息 L3 标题与箭头同列、UI 动画小节位置与动画开关（跟随系统 / 开启 / 关闭）、动画预览试播、首页编辑三项多选 / 全选
-  / 不可全部取消、解析子页跳转、音乐设置子页入口
+  / 不可全部取消、解析子页跳转、音乐设置子页入口、有 `VideoScope` 时播放器入口（进入 `VideoSettingsPage`）与无作用域时隐藏
 
 - SVG：`test/widgets/pixel_icon_test.dart` 校验安全校验、SVG 渲染与 tint；
   `test/widgets/pixel_pattern_test.dart` 校验 SVG 背景铺满页面、星点动效层、持续请求新帧与关闭动画时的静态回退；
@@ -64,7 +64,7 @@
   `test/widgets/pixel_color_picker_test.dart` 校验浮层贴锚点、页面仍可见与实时回传；浮层含渐变不在 golden 中锁像素，避免跨机器抗锯齿差异
 
 - 原生通道契约：`test/capabilities/native_channel_contract_test.dart` 用模拟通道锁定 `chengyu/files`（含 `pickFiles` / `takeSharedFiles` 返回结构与 `TOO_MANY_FILES` 映射）/ `chengyu/notify` /
-  `chengyu/app`（`moveToBackground`）/ `chengyu/vault` / `chengyu/ffmpeg` / `chengyu/player_system`（亮度 / 音量 / 画中画与 `pipChanged` 回调）/ `chengyu/media3_player`（播放器创建、轮询、控制、音轨 / 字幕 / 外挂字幕、滤镜、均衡器、解码器与错误映射）/ `chengyu/video_library` / `chengyu/network_proxy` 的方法名、参数键与错误映射，对应 Kotlin 各通道的
+  `chengyu/app`（`moveToBackground`）/ `chengyu/vault` / `chengyu/ffmpeg` / `chengyu/player_system`（亮度 / 音量 / 画中画与 `pipChanged` 回调）/ `chengyu/media3_player`（播放器创建、轮询、控制、音轨 / 字幕 / 外挂字幕 / cueDetails / chapters、扩展滤镜、均衡器、解码器与错误映射）/ `chengyu/video_frames` / `chengyu/background_playback` / `chengyu/text_codec` / `chengyu/video_library` / `chengyu/network_proxy` 的方法名、参数键与错误映射，对应 Kotlin 各通道的
   `CHANNEL` / `METHOD_*` / `ARG_*` 常量，避免两端字符串漂移
 
 ## 动画与动画预设
@@ -106,7 +106,7 @@
 ## 原生通道、测试基础设施与自检
 
 - Android 原生纯逻辑：`android/app/src/test/kotlin/.../storage/PathPolicyTest.kt` 覆盖相对目录规范化与 `..` 拒绝、`.tbx-` 公共任务目录判定、允许路径策略、SAF authority + tree documentId 解析（不依赖 Android `Uri`）、MIME 映射；
-  `android/app/src/test/kotlin/.../media3/Media3TuningTest.kt` 覆盖解码器偏好解析、滤镜范围夹紧、视频显示 / 滤镜输出尺寸与旋转换算以及均衡器频段映射 / 增益换算；`MainActivity` 只做生命周期、画中画回调与通道转发，通道与策略拆在 `channels/`、`media3/`、`storage/`
+  `android/app/src/test/kotlin/.../media3/Media3TuningTest.kt` 覆盖解码器偏好解析、滤镜范围夹紧与身份判定（含 hue / gamma / sharpen）、视频显示 / 滤镜输出尺寸与旋转换算以及均衡器频段映射 / 增益换算；`media3/ChapterParserTest.kt` 覆盖 MP4 `chpl` + `mvhd` 与 MKV `Chapters` 固定样本及损坏输入；`MainActivity` 只做生命周期、画中画回调与通道转发，通道与策略拆在 `channels/`、`media3/`、`storage/`
 
 - 单测只用固定 HTML / JSON 样本
 

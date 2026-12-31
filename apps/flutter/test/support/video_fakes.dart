@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:chengyu_app/capabilities/files/app_files.dart';
+import 'package:chengyu_app/capabilities/playback/background_playback.dart';
 import 'package:chengyu_app/capabilities/playback/playback.dart';
 import 'package:chengyu_app/capabilities/player_system/player_system.dart';
 import 'package:chengyu_app/capabilities/share/share.dart';
@@ -116,6 +117,10 @@ class FakeVideoController extends MediaPlaybackController {
   List<MediaAudioTrack> _audioTracks = const [];
   List<MediaSubtitleTrack> _subtitleTracks = const [];
   List<String> _cues = const [];
+  List<MediaSubtitleCue> _cueDetails = const [];
+  List<VideoChapter> _chapters = const [];
+  final List<VideoFilterSettings> captureFilters = <VideoFilterSettings>[];
+  bool failCapture = false;
   String _decoderName = '';
   VideoDecoderPreference _decoderPreference = VideoDecoderPreference.auto;
   final List<VideoFilterSettings> videoFilters = <VideoFilterSettings>[];
@@ -134,6 +139,12 @@ class FakeVideoController extends MediaPlaybackController {
 
   @override
   List<String> get subtitleCues => _cues;
+
+  @override
+  List<MediaSubtitleCue> get subtitleCueDetails => _cueDetails;
+
+  @override
+  List<VideoChapter> get chapters => _chapters;
 
   @override
   String get decoderName => _decoderName;
@@ -157,6 +168,26 @@ class FakeVideoController extends MediaPlaybackController {
   void setCues(List<String> cues) {
     _cues = List<String>.unmodifiable(cues);
     notifyListeners();
+  }
+
+  void setCueDetails(List<MediaSubtitleCue> cues) {
+    _cueDetails = List<MediaSubtitleCue>.unmodifiable(cues);
+    _cues = List<String>.unmodifiable([for (final cue in cues) cue.text]);
+    notifyListeners();
+  }
+
+  void setChapters(List<VideoChapter> chapters) {
+    _chapters = List<VideoChapter>.unmodifiable(chapters);
+    notifyListeners();
+  }
+
+  @override
+  Future<Uint8List?> captureFrame({
+    VideoFilterSettings filter = VideoFilterSettings.neutral,
+  }) async {
+    captureFilters.add(filter);
+    if (failCapture) return null;
+    return frameBytes;
   }
 
   void setDecoderName(String name) {
@@ -579,11 +610,14 @@ class FakePlayerSystem implements PlayerSystem {
 }
 
 /// 可注入的字幕文件选择：实现 AppFiles + MultiFilePicker，记录写入路径。
-class FakeSubtitleFiles implements AppFiles, MultiFilePicker {
+class FakeSubtitleFiles implements AppFiles, MultiFilePicker, BinaryAppFiles {
   FakeSubtitleFiles({List<PickedFile>? picked}) : picked = picked ?? [];
 
   List<PickedFile> picked;
   final Map<String, List<int>> written = <String, List<int>>{};
+  final Map<String, String> texts = <String, String>{};
+  final List<({String source, String name})> savedToDownloads = [];
+  List<int>? pickedFileBytes;
   int pickCalls = 0;
 
   @override
@@ -593,10 +627,12 @@ class FakeSubtitleFiles implements AppFiles, MultiFilePicker {
   Future<String> downloadsDir() async => '/tmp/video-subtitles/downloads';
 
   @override
-  Future<String?> readText(String path) async => null;
+  Future<String?> readText(String path) async => texts[path];
 
   @override
-  Future<void> writeText(String path, String content) async {}
+  Future<void> writeText(String path, String content) async {
+    texts[path] = content;
+  }
 
   @override
   Future<void> writeBytes(String path, List<int> bytes) async {
@@ -604,7 +640,7 @@ class FakeSubtitleFiles implements AppFiles, MultiFilePicker {
   }
 
   @override
-  Future<List<int>?> pickFile() async => null;
+  Future<List<int>?> pickFile() async => pickedFileBytes;
 
   @override
   Future<List<PickedFile>> pickFiles() async {
@@ -613,12 +649,27 @@ class FakeSubtitleFiles implements AppFiles, MultiFilePicker {
   }
 
   @override
-  Future<String> saveToDownloads(String sourcePath, String fileName) async =>
-      sourcePath;
+  Future<String> saveToDownloads(String sourcePath, String fileName) async {
+    savedToDownloads.add((source: sourcePath, name: fileName));
+    return 'Download/$fileName';
+  }
 
   @override
   Future<void> deleteFile(String path) async {
     written.remove(path);
+    texts.remove(path);
+  }
+
+  @override
+  Future<List<int>?> readBytes(String path) async => written[path];
+
+  @override
+  Future<List<String>> listFiles(String path) async {
+    final prefix = path.endsWith('/') ? path : '$path/';
+    return [
+      for (final key in written.keys)
+        if (key.startsWith(prefix)) key.substring(prefix.length),
+    ];
   }
 
   @override
@@ -645,4 +696,44 @@ class FakeMediaShare implements MediaShare {
   Future<void> shareFile(DownloadLocation location, {String? title}) async {
     shared.add(title ?? location.value);
   }
+}
+
+/// 记录后台播放服务调用并可注入通知栏动作。
+class FakeBackgroundPlaybackService implements BackgroundPlaybackService {
+  final StreamController<BackgroundPlaybackAction> _actions =
+      StreamController<BackgroundPlaybackAction>.broadcast();
+  final List<String> calls = <String>[];
+  final List<({String title, String text, bool playing})> updates = [];
+
+  void emit(BackgroundPlaybackAction action) => _actions.add(action);
+
+  @override
+  Stream<BackgroundPlaybackAction> get actions => _actions.stream;
+
+  @override
+  Future<void> start({
+    required String title,
+    required String text,
+    required bool playing,
+  }) async {
+    calls.add('start');
+    updates.add((title: title, text: text, playing: playing));
+  }
+
+  @override
+  Future<void> update({
+    required String title,
+    required String text,
+    required bool playing,
+  }) async {
+    calls.add('update');
+    updates.add((title: title, text: text, playing: playing));
+  }
+
+  @override
+  Future<void> stop() async {
+    calls.add('stop');
+  }
+
+  Future<void> close() => _actions.close();
 }
