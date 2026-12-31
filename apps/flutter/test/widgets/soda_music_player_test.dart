@@ -317,12 +317,34 @@ void main() {
     for (final label in ['加歌单', '曲目信息', '定时关闭', '下载', '少推荐']) {
       expect(find.text(label), findsOneWidget);
     }
-    // 倍速按钮文字直接显示当前倍速；底部不再有播放速度 / 曲目信息链接行。
+    // 倍速按钮文字直接显示当前倍速；底部不再有播放速度 / 曲目信息 / 关闭播放行。
     expect(find.text('1.0x'), findsOneWidget);
     expect(find.text('播放速度'), findsNothing);
-    expect(find.byKey(const ValueKey('music-close-playback')), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-close-playback')), findsNothing);
+    expect(find.text('关闭播放'), findsNothing);
     expect(find.text('顺序播放'), findsNWidgets(2));
     expect(find.text('播放列表'), findsOneWidget);
+    // 顶部操作按钮 4 列 × 2 行排列（无推荐源入口时第二行 3 个）。
+    Rect actionRect(String key) => tester.getRect(find.byKey(ValueKey(key)));
+    final addRect = actionRect('soda-more-add');
+    final speedRect = actionRect('soda-more-speed');
+    final infoRect = actionRect('soda-more-info');
+    final playModeRect = actionRect('soda-more-playmode');
+    final timerRect = actionRect('soda-more-timer');
+    final downloadRect = actionRect('soda-more-download');
+    final dislikeRect = actionRect('soda-more-dislike');
+    for (final rect in [speedRect, infoRect, playModeRect]) {
+      expect(rect.top, closeTo(addRect.top, 0.01));
+    }
+    expect(speedRect.left, greaterThan(addRect.left));
+    expect(infoRect.left, greaterThan(speedRect.left));
+    expect(playModeRect.left, greaterThan(infoRect.left));
+    expect(timerRect.top, greaterThan(addRect.bottom));
+    expect(timerRect.top, closeTo(downloadRect.top, 0.01));
+    expect(downloadRect.top, closeTo(dislikeRect.top, 0.01));
+    expect(timerRect.left, closeTo(addRect.left, 0.01));
+    expect(downloadRect.left, closeTo(speedRect.left, 0.01));
+    expect(dislikeRect.left, closeTo(infoRect.left, 0.01));
 
     // 占位圆形按钮提示「暂未支持」并自动关闭更多面板；加歌单 / 少推荐对本地曲目已是真实功能。
     await tester.tap(find.byKey(const ValueKey('soda-more-timer')));
@@ -460,16 +482,6 @@ void main() {
     }
     await _closeSheetByBarrier(tester);
     expect(find.byKey(const ValueKey('soda-info-sheet')), findsNothing);
-
-    // 关闭播放清空会话并显示空态。
-    await _openMore(tester);
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('music-close-playback')),
-    );
-    await tester.tap(find.byKey(const ValueKey('music-close-playback')));
-    await tester.pumpAndSettle();
-    expect(session.hasTrack, isFalse);
-    expect(find.byKey(const ValueKey('soda-empty-title')), findsOneWidget);
   });
 
   testWidgets('仿汽水错误态重试与进度拖动', (tester) async {

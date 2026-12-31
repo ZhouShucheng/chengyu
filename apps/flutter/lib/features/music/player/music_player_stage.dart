@@ -273,14 +273,6 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
     action();
   };
 
-  Future<void> _closePlayback() async {
-    await session.close();
-    if (!mounted) return;
-    _closePanel();
-    if (widget.embedded) return;
-    Navigator.of(context).maybePop();
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -422,7 +414,6 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                   soda: soda,
                   onClose: _closePanel,
                   onSwitchPanel: _openPanel,
-                  onClosePlayback: () => unawaited(_closePlayback()),
                   onAddToPlaylist: _handleSodaAddToPlaylist,
                   onOpenSourcePicker: widget.recommendations == null
                       ? null

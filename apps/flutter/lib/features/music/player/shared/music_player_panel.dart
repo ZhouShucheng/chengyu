@@ -26,7 +26,6 @@ class MusicPlayerPanelSheet extends StatefulWidget {
     required this.palette,
     required this.onClose,
     required this.onSwitchPanel,
-    required this.onClosePlayback,
     this.soda = false,
     this.onOpenSourcePicker,
     this.onAddToPlaylist,
@@ -39,7 +38,6 @@ class MusicPlayerPanelSheet extends StatefulWidget {
 
   /// 在同一个底部弹窗宿主内切换到另一个面板（例如更多 → 播放速度）。
   final ValueChanged<MusicPlayerPanelKind> onSwitchPanel;
-  final VoidCallback onClosePlayback;
 
   /// true 时使用仿汽水音乐的「更多」布局（圆形操作行 + 播放列表卡片）。
   final bool soda;
@@ -253,9 +251,6 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
             palette: palette,
             child: _trackInfoRows(track),
           ),
-          SizedBox(height: t.metrics.sm),
-          Container(height: t.metrics.border / 2, color: palette.outline),
-          _closePlaybackRow(context),
         ],
       ),
     );
@@ -308,29 +303,6 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
     );
   }
 
-  Widget _closePlaybackRow(BuildContext context) {
-    final t = context.tokens;
-    return GestureDetector(
-      key: const ValueKey('music-close-playback'),
-      behavior: HitTestBehavior.opaque,
-      onTap: widget.onClosePlayback,
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: t.metrics.md),
-        child: Row(
-          children: [
-            PixelIcon(
-              t.icons.close,
-              size: t.metrics.icon,
-              color: palette.error,
-            ),
-            SizedBox(width: t.metrics.sm),
-            Text('关闭播放', style: t.type.body.copyWith(color: palette.error)),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildSodaMore(BuildContext context) {
     final t = context.tokens;
     final track = session.currentTrack;
@@ -361,11 +333,6 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
             onClose: widget.onClose,
             rowBuilder: (context, actualIndex, localIndex, track) =>
                 _queueRow(context, actualIndex, track, dragIndex: localIndex),
-          ),
-          SizedBox(height: t.metrics.sm),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: t.metrics.xs),
-            child: _closePlaybackRow(context),
           ),
         ],
       ),
@@ -553,22 +520,32 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
             : () => unawaited(_toggleDislike(context, localTrack)),
       ),
     ];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    const columns = 4;
+    final spacing = t.metrics.sm;
+    return Padding(
       padding: EdgeInsets.symmetric(horizontal: t.metrics.xs),
-      child: Row(
-        children: [
-          for (final action in actions) ...[
-            _SodaRoundAction(
-              key: action.$1,
-              icon: action.$2,
-              label: action.$3,
-              palette: palette,
-              onTap: action.$4,
-            ),
-            if (action != actions.last) SizedBox(width: t.metrics.sm),
-          ],
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final cellWidth =
+              (constraints.maxWidth - spacing * (columns - 1)) / columns;
+          return Wrap(
+            spacing: spacing,
+            runSpacing: t.metrics.md,
+            children: [
+              for (final action in actions)
+                SizedBox(
+                  width: cellWidth,
+                  child: _SodaRoundAction(
+                    key: action.$1,
+                    icon: action.$2,
+                    label: action.$3,
+                    palette: palette,
+                    onTap: action.$4,
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -841,39 +818,36 @@ class _SodaRoundAction extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: SizedBox(
-          width: t.metrics.actionButtonHeight + t.metrics.sm,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: side,
-                height: side,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: palette.outline,
-                    width: t.metrics.border / 2,
-                  ),
-                ),
-                child: PixelIcon(
-                  icon,
-                  size: t.metrics.icon + t.metrics.xs,
-                  color: palette.foreground,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: side,
+              height: side,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: palette.surface,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: palette.outline,
+                  width: t.metrics.border / 2,
                 ),
               ),
-              SizedBox(height: t.metrics.xs),
-              Text(
-                label,
-                style: t.type.caption.copyWith(color: palette.muted),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
+              child: PixelIcon(
+                icon,
+                size: t.metrics.icon + t.metrics.xs,
+                color: palette.foreground,
               ),
-            ],
-          ),
+            ),
+            SizedBox(height: t.metrics.xs),
+            Text(
+              label,
+              style: t.type.caption.copyWith(color: palette.muted),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+            ),
+          ],
         ),
       ),
     );

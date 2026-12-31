@@ -291,7 +291,7 @@ void main() {
     expect(engine.opened['/c.m4a']!.playCalls, 1);
   });
 
-  testWidgets('更多面板展示曲目信息，关闭播放清空会话', (tester) async {
+  testWidgets('更多面板展示曲目信息，不提供关闭播放', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final store = MemoryMusicSessionStore();
     final session = _session(engine, store: store);
@@ -319,17 +319,10 @@ void main() {
     await tester.pump();
     expect(find.text('标题'), findsNothing);
 
-    await tester.ensureVisible(find.byKey(const ValueKey('music-more-info')));
-    await tester.tap(find.byKey(const ValueKey('music-more-info')));
-    await tester.pump();
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('music-close-playback')),
-    );
-    await tester.tap(find.byKey(const ValueKey('music-close-playback')));
-    await tester.pumpAndSettle();
-    expect(session.hasTrack, isFalse);
-    expect(await store.load(), isNull);
-    expect(engine.opened['/a.m4a']!.closed, isTrue);
+    expect(find.byKey(const ValueKey('music-close-playback')), findsNothing);
+    expect(find.text('关闭播放'), findsNothing);
+    expect(session.hasTrack, isTrue);
+    expect(session.playing, isTrue);
   });
 
   testWidgets('续播提示、文件缺失错误态与重试', (tester) async {
