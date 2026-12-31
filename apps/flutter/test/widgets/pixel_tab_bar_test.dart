@@ -59,10 +59,7 @@ void main() {
     final tokens = defaultTheme.tokens;
     final bar = tester.getRect(find.byType(PixelTabBar));
     expect(bar.width, 390);
-    expect(
-      bar.height,
-      tokens.metrics.tabBarHeight + tokens.metrics.border + 16,
-    );
+    expect(bar.height, tokens.metrics.tabBarHeight + 16);
 
     final labels = ['首页', '视频', '音乐', '工具', '设置'];
     final centers = [
@@ -79,6 +76,24 @@ void main() {
         of: find.byType(PixelTabBar),
         matching: find.byType(PixelIcon),
       ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('普通底栏透明透出页面背景，不铺面板底色 / 底纹 / 顶边 / 阴影', (tester) async {
+    await pumpBar(tester);
+
+    final bar = find.byType(PixelTabBar);
+    expect(
+      find.descendant(of: bar, matching: find.byType(DecoratedBox)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: bar, matching: find.byType(CustomPaint)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: bar, matching: find.byType(ColoredBox)),
       findsNothing,
     );
   });

@@ -31,8 +31,8 @@
   L1–L3 `text` / L4 `label` / L5 `muted`、对比度递减与 `fontScale` 整体缩放，以及底部标签栏
   `tabBar` 选中加粗放大、未选中次级色与按主题整体缩放
 - 底部标签栏：`test/widgets/pixel_tab_bar_test.dart` 校验汽水式 5 列等宽纯文字、内容高 52dp + 安全区、
-  无图标、选中 / 未选中字号字重与颜色、「音乐」tab 前置小封面与整列点击、选中视频 / 仿汽水音乐时
-  `overrides` 播放键覆盖、悬浮模式颜色与排版
+  无图标、选中 / 未选中字号字重与颜色、普通底栏透明无面板底色 / 底纹 / 顶边 / 阴影、「音乐」tab
+  前置小封面与整列点击、选中视频 / 仿汽水音乐时 `overrides` 播放键覆盖、悬浮模式颜色与排版
 
 - 强调色状态：`test/widgets/design_system_test.dart` 校验 `PixelPanel` 状态描边、`PixelSegmented` 选中描边与端头圆角、`PixelSectionTitle` 强调图标、`PixelSelect` 激活态、分组动作表默认第一组与切换 tab 返回对应动作；页面 golden 覆盖设置 /
   书签 / 任务页

@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../primitives/pixel_icon.dart';
-import '../primitives/pixel_pattern.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 
@@ -16,7 +15,8 @@ class PixelTabItem {
 }
 
 /// 底部标签栏：5 列等宽纯文字；选中项字号更大、加粗并用主文字色，
-/// 未选中用次级文字色；普通页面保留主题面板底纹，悬浮模式透明无边框。
+/// 未选中用次级文字色；整条底栏透明，直接透出页面背景（棋盘格 / 背景图 /
+/// 环境动效连续延伸），不铺面板底色、不画顶边与阴影。
 class PixelTabBar extends StatelessWidget {
   const PixelTabBar({
     super.key,
@@ -36,7 +36,8 @@ class PixelTabBar extends StatelessWidget {
   /// 按下标替换某个标签的渲染（例如选中视频 / 仿汽水音乐时显示播放圆键）。
   final Map<int, Widget> overrides;
 
-  /// 透明悬浮在整屏内容上：无边框、无阴影、无面板底色与棋盘格。
+  /// 叠在非页面背景内容（视频 / 仿汽水沉浸态）上时使用传入颜色；
+  /// 未传时沿用仿汽水配色。透明悬浮本身不再影响底栏装饰。
   final bool overlay;
 
   /// 悬浮模式下的选中 / 未选中颜色；为空时沿用仿汽水配色。
@@ -46,7 +47,6 @@ class PixelTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final pattern = t.patterns.panel;
     final selectedColor = overlay
         ? (overlaySelectedColor ?? t.soda.foreground)
         : t.colors.text;
@@ -55,7 +55,7 @@ class PixelTabBar extends StatelessWidget {
         : t.colors.muted;
     final selectedStyle = t.tabBar.selectedLabel.copyWith(color: selectedColor);
     final unselectedStyle = t.tabBar.label.copyWith(color: unselectedColor);
-    final content = Padding(
+    return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       child: SizedBox(
         height: t.metrics.tabBarHeight,
@@ -95,33 +95,6 @@ class PixelTabBar extends StatelessWidget {
           ],
         ),
       ),
-    );
-    if (overlay) return content;
-    return Container(
-      decoration: BoxDecoration(
-        color: t.metrics.flat ? t.colors.panel : null,
-        border: Border(
-          top: BorderSide(color: t.colors.frame, width: t.metrics.border),
-        ),
-        boxShadow: t.metrics.flat
-            ? null
-            : [
-                BoxShadow(
-                  color: t.colors.page.withValues(alpha: 0.55),
-                  offset: Offset(0, -t.metrics.border),
-                ),
-              ],
-      ),
-      child: t.metrics.flat
-          ? content
-          : CustomPaint(
-              painter: CheckerPainter(
-                base: pattern.base,
-                dot: pattern.dot,
-                cell: pattern.cell,
-              ),
-              child: content,
-            ),
     );
   }
 }

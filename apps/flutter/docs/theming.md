@@ -126,7 +126,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 
 - **`colors`**：页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 图标 / 输入框 / 焦点 / 禁用 / 遮罩 / 选择 / 滚动条 / 分隔线；`onAccent` 由强调色亮度推导
 - **`type`**：字体族与 display / heading / label / body / caption / button / micro
-- **`tabBar`**：底部标签栏专属排版（`AppTabBarTokens`）：未选中基准 14sp / w600、选中基准 16sp / w700，随主题字体族与 `fontScale` / `dense` 整体缩放；颜色由普通模式 `colors.text` / `colors.muted` 或沉浸态 `player.*` / `soda.*` 提供；高度走 `metrics.tabBarHeight`（默认 52），「音乐」小封面走 `metrics.tabBarCoverSize`（默认 22）/ `tabBarCoverGap`（默认 5）与 `radii.tabCover`（默认 5）
+- **`tabBar`**：底部标签栏专属排版（`AppTabBarTokens`）：未选中基准 14sp / w600、选中基准 16sp / w700，随主题字体族与 `fontScale` / `dense` 整体缩放；颜色由普通模式 `colors.text` / `colors.muted` 或沉浸态 `player.*` / `soda.*` 提供；整条底栏透明、直接透出页面背景（`CheckerBackground` 的棋盘格 / 背景图 / 环境动效连续延伸），不铺面板底色、不画顶边与阴影；高度走 `metrics.tabBarHeight`（默认 52），「音乐」小封面走 `metrics.tabBarCoverSize`（默认 22）/ `tabBarCoverGap`（默认 5）与 `radii.tabCover`（默认 5）
 - **`metrics`**：描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度、浮层宽度 / 最大高度、首页顶部栏 / 标签指示条 / 三横线 / 网格间距 / 切角 / 侧边栏宽度、底部标签栏高度 / 小封面尺寸与间距
 - **`patterns`**：页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）
 - **`motion`**：fast / base / slow / toast 时长、standard / emphasized 曲线；`recipes` 为 14 个事件的动画配方（见 [`motion.md`](motion.md)）

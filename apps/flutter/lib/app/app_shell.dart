@@ -1177,7 +1177,6 @@ class _AppShellState extends State<AppShell>
                     final reserve = immersive
                         ? 0.0
                         : t.metrics.tabBarHeight +
-                              t.metrics.border +
                               bottomInset +
                               (hasTrack ? MusicMiniPlayer.heightFor(t) : 0.0);
                     return SafeArea(
