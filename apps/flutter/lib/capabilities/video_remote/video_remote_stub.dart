@@ -18,5 +18,40 @@ class UnsupportedRemoteVideoStreamer implements RemoteVideoStreamer {
   Future<void> clear() async {}
 }
 
+class UnsupportedRemoteVideoCacheController extends RemoteVideoCacheController {
+  @override
+  bool get supported => false;
+
+  @override
+  bool get loaded => true;
+
+  @override
+  List<RemoteVideoCacheEntry> get entries => const <RemoteVideoCacheEntry>[];
+
+  @override
+  int get totalBytes => 0;
+
+  @override
+  int get maxBytes => 0;
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  Future<void> setMaxBytes(int bytes) async {}
+
+  @override
+  Future<void> remove(String key) async {}
+
+  @override
+  Future<void> clear() async {}
+}
+
 RemoteVideoStreamer createRemoteVideoStreamer() =>
     const UnsupportedRemoteVideoStreamer();
+
+RemoteVideoCacheController createRemoteVideoCacheController() =>
+    UnsupportedRemoteVideoCacheController();

@@ -7,33 +7,111 @@ import 'dart:typed_data';
 import '../../core/media/cancel.dart';
 import '../network/system_proxy.dart';
 import 'mp4_cenc.dart';
+import 'video_remote_cache_io.dart';
 import 'video_remote_types.dart';
 
-/// HTTP Range 随机读取器：只拉取播放器需要的字节区间，主地址失败回退备用地址。
+/// 内存暂存未凑满整块的片段，待覆盖完整 512 KB 块后原子落盘。
+class _PendingChunk {
+  _PendingChunk(this.expectedLength);
+
+  final int expectedLength;
+  final List<({int start, int end, Uint8List data})> _parts = [];
+
+  void add(int start, Uint8List data) {
+    if (data.isEmpty) return;
+    final end = start + data.length;
+    _parts.add((start: start, end: end, data: data));
+    _parts.sort((a, b) => a.start.compareTo(b.start));
+  }
+
+  /// 若已无空洞覆盖 `[0, expectedLength)`，拼出完整块返回。
+  Uint8List? tryAssemble() {
+    if (expectedLength <= 0 || _parts.isEmpty) return null;
+    var covered = 0;
+    for (final part in _parts) {
+      if (part.start > covered) return null;
+      if (part.end > covered) covered = part.end;
+      if (covered >= expectedLength) break;
+    }
+    if (covered < expectedLength) return null;
+    final out = Uint8List(expectedLength);
+    var cursor = 0;
+    for (final part in _parts) {
+      if (part.end <= cursor) continue;
+      final copyStart = math.max(cursor, part.start);
+      final copyEnd = math.min(expectedLength, part.end);
+      if (copyEnd <= copyStart) continue;
+      out.setRange(copyStart, copyEnd, part.data, copyStart - part.start);
+      cursor = copyEnd;
+      if (cursor >= expectedLength) break;
+    }
+    return out;
+  }
+}
+
+/// HTTP Range 随机读取器：先读磁盘密文块缓存，缺失区间再按需拉取 CDN 并回写缓存。
 class _HttpRangeReader implements Mp4RangeReader {
-  _HttpRangeReader(this._resolver, {required String url, String? backupUrl})
-    : _urls = [
-        Uri.parse(url),
-        if (backupUrl != null && backupUrl.trim().isNotEmpty)
-          Uri.parse(backupUrl.trim()),
-      ];
+  _HttpRangeReader(
+    this._resolver, {
+    required String url,
+    String? backupUrl,
+    this._diskCache,
+    this.cacheKey = '',
+    this.audio = false,
+    this.meta,
+  }) : _urls = [
+         Uri.parse(url),
+         if (backupUrl != null && backupUrl.trim().isNotEmpty)
+           Uri.parse(backupUrl.trim()),
+       ];
 
   final List<Uri> _urls;
   final SystemProxyResolver _resolver;
+  final RemoteVideoDiskCache? _diskCache;
+  final String cacheKey;
+  final bool audio;
+  final RemoteVideoCacheMeta? meta;
   final Map<String, HttpClient> _clients = {};
+  final Map<int, _PendingChunk> _pendingChunks = {};
   int _active = 0;
   bool _closed = false;
   int? _length;
+
+  bool get _cacheActive =>
+      _diskCache != null && _diskCache.enabled && cacheKey.isNotEmpty;
 
   @override
   int get length => _length ?? 0;
 
   Future<void> open({CancelToken? cancel}) async {
     cancel?.throwIfCanceled();
+    if (_cacheActive) {
+      final cachedLength = await _diskCache!.knownTotalSize(
+        cacheKey,
+        audio: audio,
+      );
+      if (cachedLength != null && cachedLength > 0) {
+        final headChunk = await _diskCache.readChunk(cacheKey, 0, audio: audio);
+        if (headChunk != null && headChunk.isNotEmpty) {
+          _length = cachedLength;
+          return;
+        }
+      }
+    }
     final probe = await _probe(cancel);
     _length = probe;
     if (_length! <= 0) {
       throw const RemoteVideoFailure('EMPTY', '视频内容为空，稍后重试。');
+    }
+    if (_cacheActive) {
+      unawaited(
+        _diskCache!.touchEntry(
+          cacheKey,
+          totalSize: probe,
+          audio: audio,
+          meta: meta,
+        ),
+      );
     }
   }
 
@@ -115,12 +193,63 @@ class _HttpRangeReader implements Mp4RangeReader {
     final start = offset.clamp(0, total);
     final end = math.min(total, start + length);
     if (end <= start) return Uint8List(0);
+    if (!_cacheActive) {
+      return _readNetwork(start, end - start, cancel);
+    }
+
+    final cache = _diskCache!;
+    final chunkSize = cache.chunkSize;
+    final firstChunk = start ~/ chunkSize;
+    final lastChunk = (end - 1) ~/ chunkSize;
+    final output = Uint8List(end - start);
+    int? missStart;
+    int? missEnd;
+
+    Future<void> flushMiss() async {
+      final mStart = missStart;
+      final mEnd = missEnd;
+      missStart = null;
+      missEnd = null;
+      if (mStart == null || mEnd == null || mEnd <= mStart) return;
+      final fetched = await _readNetwork(mStart, mEnd - mStart, cancel);
+      output.setRange(mStart - start, mEnd - start, fetched);
+      _recordForCache(mStart, fetched, total);
+    }
+
+    for (var chunk = firstChunk; chunk <= lastChunk; chunk++) {
+      final chunkStart = chunk * chunkSize;
+      final chunkEnd = math.min(total, chunkStart + chunkSize);
+      final copyStart = math.max(start, chunkStart);
+      final copyEnd = math.min(end, chunkEnd);
+      final cached = await cache.readChunk(cacheKey, chunk, audio: audio);
+      if (cached != null && cached.length == chunkEnd - chunkStart) {
+        await flushMiss();
+        output.setRange(
+          copyStart - start,
+          copyEnd - start,
+          cached,
+          copyStart - chunkStart,
+        );
+      } else {
+        missStart ??= copyStart;
+        missEnd = copyEnd;
+      }
+    }
+    await flushMiss();
+    return output;
+  }
+
+  Future<Uint8List> _readNetwork(
+    int start,
+    int length,
+    CancelToken? cancel,
+  ) async {
     RemoteVideoFailure? lastFailure;
     for (var attempt = 0; attempt < _urls.length; attempt++) {
       final index = (_active + attempt) % _urls.length;
       final uri = _urls[index];
       try {
-        final data = await _readFrom(uri, start, end - start, cancel);
+        final data = await _readFrom(uri, start, length, cancel);
         _active = index;
         return data;
       } on RemoteVideoFailure catch (error) {
@@ -131,6 +260,67 @@ class _HttpRangeReader implements Mp4RangeReader {
       }
     }
     throw lastFailure ?? const RemoteVideoFailure('NETWORK', '视频加载失败，检查网络后重试。');
+  }
+
+  void _recordForCache(int rangeOffset, Uint8List data, int total) {
+    final cache = _diskCache;
+    if (cache == null || !cache.enabled || data.isEmpty || total <= 0) return;
+    final chunkSize = cache.chunkSize;
+    final rangeEnd = rangeOffset + data.length;
+    final firstChunk = rangeOffset ~/ chunkSize;
+    final lastChunk = (rangeEnd - 1) ~/ chunkSize;
+    for (var chunk = firstChunk; chunk <= lastChunk; chunk++) {
+      final chunkStart = chunk * chunkSize;
+      final expected = cache.expectedChunkLength(total, chunk);
+      if (expected <= 0) continue;
+      final chunkEnd = chunkStart + expected;
+      final partStart = math.max(rangeOffset, chunkStart);
+      final partEnd = math.min(rangeEnd, chunkEnd);
+      if (partEnd <= partStart) continue;
+      final slice = Uint8List.fromList(
+        Uint8List.sublistView(
+          data,
+          partStart - rangeOffset,
+          partEnd - rangeOffset,
+        ),
+      );
+      if (partStart == chunkStart && partEnd == chunkEnd) {
+        _pendingChunks.remove(chunk);
+        unawaited(
+          cache.writeChunk(
+            cacheKey,
+            chunk,
+            slice,
+            totalSize: total,
+            audio: audio,
+            meta: meta,
+          ),
+        );
+      } else {
+        final pending = _pendingChunks.putIfAbsent(
+          chunk,
+          () => _PendingChunk(expected),
+        );
+        pending.add(partStart - chunkStart, slice);
+        final assembled = pending.tryAssemble();
+        if (assembled != null) {
+          _pendingChunks.remove(chunk);
+          unawaited(
+            cache.writeChunk(
+              cacheKey,
+              chunk,
+              assembled,
+              totalSize: total,
+              audio: audio,
+              meta: meta,
+            ),
+          );
+        } else if (_pendingChunks.length > 4) {
+          // 限制内存暂存块数（最多 4 块），避免随机跳读堆积。
+          _pendingChunks.remove(_pendingChunks.keys.first);
+        }
+      }
+    }
   }
 
   Future<Uint8List> _readFrom(
@@ -201,6 +391,7 @@ class _HttpRangeReader implements Mp4RangeReader {
 
   void close() {
     _closed = true;
+    _pendingChunks.clear();
     for (final client in _clients.values) {
       client.close(force: true);
     }
@@ -289,7 +480,7 @@ class IoRemoteVideoStream implements RemoteVideoStream {
   static const int targetAheadUs = 20 * 1000000;
   static const int lowWaterUs = 5 * 1000000;
   static const int pausedInitialUs = 4 * 1000000;
-  static const int batchBytes = 256 * 1024;
+  static const int batchBytes = remoteVideoCacheChunkBytes;
   static const int seekJumpUs = 10 * 1000000;
 
   final HttpServer _server;
@@ -634,10 +825,14 @@ class IoRemoteVideoStream implements RemoteVideoStream {
   }
 
   @override
-  void updatePlaybackState(Duration position, {required bool playing}) {
+  void updatePlaybackState(
+    Duration position, {
+    required bool playing,
+    bool seek = false,
+  }) {
     final nextUs = position.inMicroseconds < 0 ? 0 : position.inMicroseconds;
-    if (_hasPosition && (nextUs - _positionUs).abs() > seekJumpUs) {
-      // 播放器跳到另一处后，旧的长连接应从下一批起停止，等待新 Range 请求。
+    if (seek || (_hasPosition && (nextUs - _positionUs).abs() > seekJumpUs)) {
+      // 播放器跳转后，旧的长连接应从下一批起停止，等待新 Range 请求。
       _positionEpoch++;
     }
     _hasPosition = true;
@@ -760,11 +955,16 @@ class _ConnectionGate {
 }
 
 class IoRemoteVideoStreamer implements RemoteVideoStreamer {
-  IoRemoteVideoStreamer({SystemProxyResolver? proxyResolver, bool? supported})
-    : _resolver = proxyResolver ?? const PlatformSystemProxyResolver(),
-      _supportedOverride = supported;
+  IoRemoteVideoStreamer({
+    SystemProxyResolver? proxyResolver,
+    RemoteVideoDiskCache? diskCache,
+    bool? supported,
+  }) : _resolver = proxyResolver ?? const PlatformSystemProxyResolver(),
+       _diskCache = diskCache ?? RemoteVideoDiskCache.shared,
+       _supportedOverride = supported;
 
   final SystemProxyResolver _resolver;
+  final RemoteVideoDiskCache _diskCache;
   final bool? _supportedOverride;
   final Set<IoRemoteVideoStream> _streams = {};
   bool _disposed = false;
@@ -807,6 +1007,9 @@ class IoRemoteVideoStreamer implements RemoteVideoStreamer {
         backupUrl: request.backupUrl,
         cancel: request.cancel,
         contentType: 'video/mp4',
+        cacheKey: request.cacheKey,
+        audio: false,
+        meta: request.meta,
       );
       primaryReader = videoSource.reader;
       if (videoSource.media.isEncrypted && key == null) {
@@ -819,6 +1022,9 @@ class IoRemoteVideoStreamer implements RemoteVideoStreamer {
           audioUrl,
           cancel: request.cancel,
           contentType: 'audio/mp4',
+          cacheKey: request.cacheKey,
+          audio: true,
+          meta: request.meta,
         );
         audioReader = audioSource.reader;
         if (audioSource.media.isEncrypted && key == null) {
@@ -888,6 +1094,9 @@ class IoRemoteVideoStreamer implements RemoteVideoStreamer {
     String? backupUrl,
     CancelToken? cancel,
     required String contentType,
+    String cacheKey = '',
+    bool audio = false,
+    RemoteVideoCacheMeta? meta,
   }) async {
     final uri = Uri.tryParse(rawUrl);
     if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
@@ -904,6 +1113,10 @@ class IoRemoteVideoStreamer implements RemoteVideoStreamer {
       _resolver,
       url: rawUrl,
       backupUrl: backupUrl,
+      diskCache: _diskCache,
+      cacheKey: cacheKey,
+      audio: audio,
+      meta: meta,
     );
     await reader.open(cancel: cancel);
     final total = reader.length;
@@ -1082,7 +1295,7 @@ class IoRemoteVideoStreamer implements RemoteVideoStreamer {
 
   @override
   Future<void> clear() async {
-    // 新版本不再落盘整集明文；旧版本目录不再使用，留给系统清理。
+    await _diskCache.clear();
   }
 }
 

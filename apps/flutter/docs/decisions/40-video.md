@@ -244,7 +244,8 @@ seek，缺少点击跳转与长按预览。
 **决定**：
 
 - **本机回环渐进流**：用 `capabilities/video_remote/` 的 `IoRemoteVideoStreamer` / `RemoteVideoStream` 取代 `IoRemoteVideoPreparer`；纯 Dart AES-128-CTR 与 MP4 CENC 解析（单文件 `moov` / 样本表 / `senc`，长片 `sidx` / `moof` / `senc`）按 `Range` 拉取并在内存逐样本解密，经仅监听 `127.0.0.1` 的随机端口一次性令牌路径交给 `video_player`；单文件返回明文 MP4 字节流，长片视频与独立 `audio_url` 生成本机临时 DASH 清单。
-- **缓冲与生命周期**：约 2 秒样本批次；前方目标 20 秒、剩余 ≤5 秒续拉；暂停 / 后台 / 切页停止请求，离开 / 切集 / 切清晰度关闭流并清空缓冲；切后台暂停；跳转位置使旧长连接停止并从目标关键帧重拉；单集内存临时缓冲上限 24 MB（样本 LRU），不落盘整集明文、不做离线缓存；内容密钥仅当前流内存，关闭时清零，不经过 ffmpeg / 原生通道，不打日志。
+- **缓冲与生命周期**：约 2 秒样本批次；前方目标 20 秒、剩余 ≤5 秒续拉；流控按播放意图（`playWhenReady` / 会话意图）而非缓冲期会变 `false` 的 `isPlaying` 判断，避免续播 / 首帧缓冲 / 回拖死锁；任意 `seek` 立即递增连接代次淘汰旧长连接。L1 单集内存明文缓冲上限 24 MB，离开 / 切集 / 切清晰度清空并清零密钥。
+- **L2 密文稀疏块磁盘缓存**：在 `<cacheDir>/video-remote-cache/` 按 512 KB 固定块保存 CDN 原始密文（不进公共 `Download/`、不存 URL 与密钥），默认上限 **3 GB**、7 天 TTL、LRU 淘汰；视频首页「视频缓存」页展示已缓存分集/比例并支持点击播放、删除与清空；设置 →「播放器」支持预设/自定义上限与手动清理。
 - **移除旧解密链路**：删除 `MediaMerger.decryptCenc` 与旧 `hongguo-cache` 写入；`ffmpeg` 继续只负责下载成品合流 / 抽轨 / 裁剪。
 - **下一集预取**：`VideoFeedSession` 仅在当前剧有下一集、当前集剩余 ≤15 秒且正在播放时预取下一集开头 4 秒（解析 + 解密）；移动网络与 Wi-Fi 都启用；暂停 / 后台 / 离开 / 切清晰度 / seek 取消并释放；预取完成切集复用不重复解析；预取失败不重复重试；不预取队列下一部剧。
 - **进度条与缓冲体验**：`MediaPlaybackController` 新增 `bufferedRanges`（本地来自原生 `buffered`，在线来自实际缓存区间）；视频进度条三段式绘制（浅弱轨道 → `AppPlayerTokens.buffered` 已缓冲段 → 主题强调色已播放段），长按预览保留已缓冲段；新增可被主题包覆盖的 `playerBuffered`（缺省 `#B3FFFFFF`）；移除「正在准备播放 xx%」，改为缓冲指示；本期不改音乐进度条。

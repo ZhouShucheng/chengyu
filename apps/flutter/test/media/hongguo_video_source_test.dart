@@ -144,7 +144,11 @@ class _FakeStream implements RemoteVideoStream {
   Future<void> prefetch(Duration duration, {CancelToken? cancel}) async {}
 
   @override
-  void updatePlaybackState(Duration position, {required bool playing}) {}
+  void updatePlaybackState(
+    Duration position, {
+    required bool playing,
+    bool seek = false,
+  }) {}
 
   @override
   Future<void> close() async {

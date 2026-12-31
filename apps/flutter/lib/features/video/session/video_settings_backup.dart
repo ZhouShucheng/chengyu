@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../../capabilities/files/app_files.dart';
 import '../../../capabilities/playback/playback_types.dart';
+import '../../../capabilities/video_remote/video_remote_types.dart';
 import 'video_models.dart';
 
 const String videoSettingsBackupSchema = 'chengyu.video-player.settings';
@@ -55,6 +56,7 @@ class VideoSettingsBackup {
         ],
         'onlineSubtitles': prefs.onlineSubtitles.toJson(),
         'moreToolsTab': prefs.moreToolsTab.name,
+        'videoCacheLimitMb': prefs.videoCacheLimitMb,
       },
     };
   }
@@ -179,6 +181,11 @@ class VideoSettingsBackup {
     }
     if (!validNum('speed', 0.5, 3.0) ||
         !validNum('sleepTimerMinutes', 0, 600) ||
+        !validNum(
+          'videoCacheLimitMb',
+          0,
+          maxRemoteVideoCacheLimitMb.toDouble(),
+        ) ||
         !validBool('muted') ||
         !validBool('mirror') ||
         !validBool('ambientMode') ||

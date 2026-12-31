@@ -233,6 +233,59 @@ void main() {
     expect(stream.states.last.playing, isFalse);
   });
 
+  test('续播与缓冲中（isPlaying=false）仍向流控报告播放意图，避免缓冲死锁', () async {
+    final engine = FakeVideoEngine(duration: const Duration(seconds: 60));
+    final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
+    final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    final progress = MemoryVideoProgressStore();
+    await collection.load();
+    final series = const VideoSeries(
+      id: 's-deadlock',
+      title: '续播缓冲剧',
+      sourceId: 'hongguo',
+      sourceLabel: '红果短剧',
+      totalEpisodes: 1,
+      episodes: [],
+    );
+    await progress.save(
+      's-deadlock#0',
+      const Duration(seconds: 15),
+      const Duration(seconds: 60),
+    );
+    final stream = _FakeRemoteStream(name: 'resume');
+    final session = VideoFeedSession(
+      engine: engine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: (
+        id,
+        episode, {
+        String? qualityId,
+        void Function(double progress)? onProgress,
+        CancelToken? cancel,
+      }) async => VideoFeedPlayback(remoteStream: stream),
+    );
+    addTearDown(session.dispose);
+    addTearDown(collection.dispose);
+    addTearDown(prefs.dispose);
+
+    await session.playQueue([series]);
+    expect(stream.states, isNotEmpty);
+    // 即使控制器在续播/缓冲期间 playing 仍为 false，流控闸门必须收到 playing=true。
+    expect(stream.states.every((state) => state.playing), isTrue);
+
+    final controller = engine.controllers.last;
+    controller.setBuffering(true);
+    await session.seek(const Duration(seconds: 25));
+    expect(stream.states.last.position, const Duration(seconds: 25));
+    expect(stream.states.last.playing, isTrue);
+
+    // 只有显式暂停后才应把 playing 置为 false。
+    await session.pause();
+    expect(stream.states.last.playing, isFalse);
+  });
+
   test('剩余 15 秒时预取下一集 4 秒前缀并在切集时复用不重复解析', () async {
     final engine = FakeVideoEngine(duration: const Duration(seconds: 30));
     final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
@@ -474,7 +527,11 @@ class _FakeRemoteStream implements RemoteVideoStream {
   }
 
   @override
-  void updatePlaybackState(Duration position, {required bool playing}) {
+  void updatePlaybackState(
+    Duration position, {
+    required bool playing,
+    bool seek = false,
+  }) {
     states.add((position: position, playing: playing));
   }
 

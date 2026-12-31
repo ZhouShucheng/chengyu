@@ -231,6 +231,7 @@ class _SettingsPageState extends State<SettingsPage> {
           prefs: video.prefs,
           files: video.files ?? _files,
           vault: widget.settings.vault,
+          cache: video.cache,
         ),
       ),
     );

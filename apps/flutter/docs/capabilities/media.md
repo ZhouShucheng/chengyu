@@ -76,7 +76,7 @@
 
 ### 在线视频渐进流
 
-- **Android**：已实现：`video_remote` 纯 Dart AES-128-CTR + MP4 CENC（单文件 / fMP4 `sidx`）解析，本机回环 HTTP Range 代理按需解密；2 秒样本批次、前方 20 秒 / 剩余 ≤ 5 秒续拉、暂停停止、24 MB 内存 LRU、跳转丢弃旧长连接、下一集 4 秒预取与取消；长片独立音轨生成临时 DASH 清单
+- **Android**：已实现：`video_remote` 纯 Dart AES-128-CTR + MP4 CENC（单文件 / fMP4 `sidx`）解析，本机回环 HTTP Range 代理按需解密；2 秒样本批次（512 KB 上游块）、前方 20 秒 / 剩余 ≤ 5 秒续拉、播放意图驱动流控（避免缓冲态死锁）、暂停停止、24 MB 内存 L1 LRU、任意 `seek` 立即递增连接代次淘汰旧长连接、下一集 4 秒预取与取消；长片独立音轨生成临时 DASH 清单；新增 L2 密文稀疏块磁盘缓存（`<cacheDir>/video-remote-cache/`，默认 3 GB / 7 天 LRU，不存 URL 与密钥）与视频首页「视频缓存」页、设置页缓存上限配置与手动清理
 - **iOS**：暂不开放（数据插件与 AVFoundation 解密链路待评估）
 - **Web**：不启用
 - **降级 / 备注**：仅 Android 开放红果短剧；不落盘整集明文、不经过 ffmpeg、密钥仅内存并在关闭流时清零；`playerBuffered` 控制视频进度条已缓冲段

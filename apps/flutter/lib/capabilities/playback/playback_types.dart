@@ -413,6 +413,12 @@ class MediaSubtitleTrack {
 abstract class MediaPlaybackController extends ChangeNotifier {
   bool get playing;
 
+  /// 用户/会话期望的播放意图（如 ExoPlayer 的 `playWhenReady`）。
+  ///
+  /// 缓冲中时 [playing] 可能为 `false`，但播放意图仍为 `true`；
+  /// 上游流控据此决定是否继续拉取，避免缓冲死锁。
+  bool get playWhenReady => playing;
+
   Duration get position;
 
   Duration get duration;

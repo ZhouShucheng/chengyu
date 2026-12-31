@@ -145,6 +145,9 @@ class Media3VideoController extends MediaPlaybackController {
   bool get playing => _state.playing;
 
   @override
+  bool get playWhenReady => _state.playWhenReady;
+
+  @override
   Duration get position => _state.position;
 
   @override
@@ -439,6 +442,7 @@ class _Media3State {
   const _Media3State({
     this.initialized = false,
     this.playing = false,
+    this.playWhenReady = false,
     this.buffering = false,
     this.completed = false,
     this.equalizerSupported = true,
@@ -460,6 +464,7 @@ class _Media3State {
 
   final bool initialized;
   final bool playing;
+  final bool playWhenReady;
   final bool buffering;
   final bool completed;
   final bool equalizerSupported;
@@ -583,6 +588,9 @@ class _Media3State {
     return _Media3State(
       initialized: raw['initialized'] == true,
       playing: raw['playing'] == true,
+      playWhenReady: raw.containsKey('playWhenReady')
+          ? raw['playWhenReady'] == true
+          : raw['playing'] == true,
       buffering: raw['buffering'] == true,
       completed: raw['completed'] == true,
       equalizerSupported: raw['equalizerSupported'] != false,
@@ -608,6 +616,7 @@ class _Media3State {
     if (other is! _Media3State) return false;
     if (other.initialized != initialized ||
         other.playing != playing ||
+        other.playWhenReady != playWhenReady ||
         other.buffering != buffering ||
         other.completed != completed ||
         other.equalizerSupported != equalizerSupported ||
@@ -633,6 +642,7 @@ class _Media3State {
   int get hashCode => Object.hash(
     initialized,
     playing,
+    playWhenReady,
     buffering,
     completed,
     equalizerSupported,

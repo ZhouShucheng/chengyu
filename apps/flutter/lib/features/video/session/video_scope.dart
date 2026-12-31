@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../capabilities/files/app_files.dart';
 import '../../../capabilities/share/share.dart';
 import '../../../capabilities/video_library/video_library.dart';
+import '../../../capabilities/video_remote/video_remote_types.dart';
 import 'video_prefs_controller.dart';
 import 'video_stores.dart';
 
@@ -19,6 +20,7 @@ class VideoScope extends InheritedWidget {
     this.bookmarks,
     this.library,
     this.files,
+    this.cache,
     required super.child,
   });
 
@@ -28,6 +30,7 @@ class VideoScope extends InheritedWidget {
   final VideoBookmarksStore? bookmarks;
   final VideoLibrary? library;
   final AppFiles? files;
+  final RemoteVideoCacheController? cache;
 
   static VideoScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<VideoScope>();
@@ -45,5 +48,6 @@ class VideoScope extends InheritedWidget {
       share != oldWidget.share ||
       bookmarks != oldWidget.bookmarks ||
       library != oldWidget.library ||
-      files != oldWidget.files;
+      files != oldWidget.files ||
+      cache != oldWidget.cache;
 }

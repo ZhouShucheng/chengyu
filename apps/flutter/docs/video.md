@@ -144,7 +144,7 @@ Android 视频播放改由自建 Media3 ExoPlayer 控制层承载（`chengyu/med
 
 ## 播放器设置页与备份
 
-- 设置 tab 在 `VideoScope` 存在时显示「播放器」行，进入 `VideoSettingsPage`：播放模式四态、后台播放开关、手势设置（双击三区动作 / 秒数 / 长按无级变速范围 / 恢复默认）、HUD 编排（四槽移动 / 隐藏 / 恢复默认）、字幕字体库（导入 / 选择 / 删除）、字幕语言与在线字幕源（OpenSubtitles 开关、语言、自定义 HTTPS 源与可选 Token，密钥写保险库）、设置备份 / 恢复 / 恢复默认播放器设置。没有视频作用域的页面不显示入口。
+- 设置 tab 在 `VideoScope` 存在时显示「播放器」行，进入 `VideoSettingsPage`：播放模式四态、后台播放开关、在线视频缓存上限（默认 3 GB / 预设与自定义 MB / 手动「清理视频缓存」）、手势设置（双击三区动作 / 秒数 / 长按无级变速范围 / 恢复默认）、HUD 编排（四槽移动 / 隐藏 / 恢复默认）、字幕字体库（导入 / 选择 / 删除）、字幕语言与在线字幕源（OpenSubtitles 开关、语言、自定义 HTTPS 源与可选 Token，密钥写保险库）、设置备份 / 恢复 / 恢复默认播放器设置。没有视频作用域的页面不显示入口。
 - 备份文件为 `chengyu-video-settings-*.json`（`schema: chengyu.video.settings` / `version` / `exportedAt` / `prefs`），只包含播放器偏好、HUD、手势、字幕样式（不含在线字幕密钥）、滤镜 / 均衡器与自定义预设，不含媒体、字体文件、凭据或播放进度；导入时校验 schema、版本、枚举、数值范围与预设字段，拒绝任何含 `secret` / `apiKey` / `token` / `cookie` / `password` / `authorization` 的键；损坏或非法文件不改当前设置。导出 / 导入 / 重置均有明确结果提示。
 
 ## ASS 完整特效边界
@@ -160,4 +160,4 @@ Android 视频播放改由自建 Media3 ExoPlayer 控制层承载（`chengyu/med
 ## 在线视频边界
 
 - Android 已通过 `openhongguo` + `video_remote/` 接入红果短剧推荐、搜索、分集、多清晰度切档与渐进流式播放；iOS 与 Web 暂不开放，详见 [`video-online.md`](video-online.md)。
-- 在线来源只在第一次播放时补齐分集与可用清晰度，不伪造多档；普通分集走本机回环明文 MP4 Range 流，长片（独立音轨）走本机临时 DASH 清单，不整集下载、不保留离线缓存。
+- 在线来源只在第一次播放时补齐分集与可用清晰度，不伪造多档；普通分集走本机回环明文 MP4 Range 流，长片（独立音轨）走本机临时 DASH 清单，不整集下载明文，密文按 512 KB 分块缓存在 App 私有缓存目录（视频首页「视频缓存」页可查看、点播、删除与清空）。

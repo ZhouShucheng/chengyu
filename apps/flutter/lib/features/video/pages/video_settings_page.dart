@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../capabilities/files/app_files.dart';
 import '../../../capabilities/vault/vault.dart';
+import '../../../capabilities/video_remote/video_remote_types.dart';
 import '../../../ui/ui.dart';
 import '../player/video_extra_panels.dart';
 import '../player/video_hud_editor.dart';
@@ -19,11 +20,13 @@ class VideoSettingsPage extends StatefulWidget {
     required this.prefs,
     this.files,
     this.vault,
+    this.cache,
   });
 
   final VideoPrefsController prefs;
   final AppFiles? files;
   final CredentialVault? vault;
+  final RemoteVideoCacheController? cache;
 
   @override
   State<VideoSettingsPage> createState() => _VideoSettingsPageState();
@@ -36,6 +39,14 @@ class _VideoSettingsPageState extends State<VideoSettingsPage> {
     ('ja', '日文'),
     ('ko', '韩文'),
   ];
+  static const List<int> _cacheLimitPresetsMb = [
+    0,
+    512,
+    1024,
+    3072,
+    5120,
+    10240,
+  ];
 
   late final CredentialVault _vault;
   final TextEditingController _apiKey = TextEditingController();
@@ -43,9 +54,12 @@ class _VideoSettingsPageState extends State<VideoSettingsPage> {
   final TextEditingController _customName = TextEditingController();
   final TextEditingController _customUrl = TextEditingController();
   final TextEditingController _customToken = TextEditingController();
+  final TextEditingController _cacheLimitController = TextEditingController();
   bool _loadingSecrets = true;
   String? _notice;
   bool _noticeError = false;
+  String? _cacheNotice;
+  bool _cacheNoticeError = false;
 
   @override
   void initState() {
@@ -54,6 +68,11 @@ class _VideoSettingsPageState extends State<VideoSettingsPage> {
     final online = widget.prefs.onlineSubtitles;
     _customName.text = online.customSourceName;
     _customUrl.text = online.customSourceUrl;
+    _cacheLimitController.text = '${widget.prefs.videoCacheLimitMb}';
+    final cache = widget.cache;
+    if (cache != null && cache.supported) {
+      unawaited(cache.load());
+    }
     unawaited(_loadSecrets());
   }
 
@@ -64,7 +83,58 @@ class _VideoSettingsPageState extends State<VideoSettingsPage> {
     _customName.dispose();
     _customUrl.dispose();
     _customToken.dispose();
+    _cacheLimitController.dispose();
     super.dispose();
+  }
+
+  Future<void> _applyCacheLimitMb(int mb) async {
+    final clamped = mb.clamp(0, maxRemoteVideoCacheLimitMb);
+    widget.prefs.setVideoCacheLimitMb(clamped);
+    _cacheLimitController.text = '$clamped';
+    final cache = widget.cache;
+    if (cache != null) {
+      await cache.setMaxBytes(clamped * 1024 * 1024);
+    }
+    if (!mounted) return;
+    setState(() {
+      _cacheNotice = clamped == 0
+          ? '已关闭在线视频缓存'
+          : '缓存上限已设为 ${formatRemoteVideoCacheLimitMb(clamped)}';
+      _cacheNoticeError = false;
+    });
+  }
+
+  Future<void> _saveCustomCacheLimit() async {
+    final parsed = int.tryParse(_cacheLimitController.text.trim());
+    if (parsed == null || parsed < 0 || parsed > maxRemoteVideoCacheLimitMb) {
+      setState(() {
+        _cacheNotice = '请输入 0–$maxRemoteVideoCacheLimitMb 之间的整数（MB）';
+        _cacheNoticeError = true;
+      });
+      return;
+    }
+    await _applyCacheLimitMb(parsed);
+  }
+
+  Future<void> _confirmClearCache() async {
+    final cache = widget.cache;
+    if (cache == null) return;
+    final confirmed = await showPixelDialog<bool>(
+      context: context,
+      title: '清空视频缓存',
+      subtitle: '清空后已缓存的视频片段将被删除，播放记录与收藏不受影响。',
+      actions: const [
+        PixelDialogAction<bool>(label: '取消'),
+        PixelDialogAction<bool>(label: '清空', value: true, danger: true),
+      ],
+    );
+    if (confirmed != true) return;
+    await cache.clear();
+    if (!mounted) return;
+    setState(() {
+      _cacheNotice = '已清空视频缓存';
+      _cacheNoticeError = false;
+    });
   }
 
   Future<void> _loadSecrets() async {
@@ -211,6 +281,8 @@ class _VideoSettingsPageState extends State<VideoSettingsPage> {
                       ],
                     ),
                   ),
+                  SizedBox(height: t.metrics.lg),
+                  _buildCachePanel(context, t, prefs),
                   SizedBox(height: t.metrics.lg),
                   PixelPanel(
                     child: Column(
@@ -376,6 +448,104 @@ class _VideoSettingsPageState extends State<VideoSettingsPage> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildCachePanel(
+    BuildContext context,
+    ThemeTokens t,
+    VideoPrefsController prefs,
+  ) {
+    final cache = widget.cache;
+    return ListenableBuilder(
+      listenable: Listenable.merge([prefs, ?cache]),
+      builder: (context, _) {
+        final limitMb = prefs.videoCacheLimitMb;
+        final usageLine = cache == null || !cache.supported
+            ? '当前平台不支持在线视频缓存'
+            : '已用 ${formatRemoteVideoCacheBytes(cache.totalBytes)} · ${cache.entries.length} 集 · 私有缓存目录，不占下载目录';
+        return PixelPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PixelSectionTitle(
+                icon: t.icons.download,
+                text: '在线视频缓存',
+                compact: true,
+              ),
+              SizedBox(height: t.metrics.xs),
+              Text(
+                usageLine,
+                key: const ValueKey('video-settings-cache-usage'),
+                style: t.type.caption.copyWith(color: t.colors.muted),
+              ),
+              SizedBox(height: t.metrics.md),
+              Text(
+                '缓存上限（默认 3 GB，0 为关闭）',
+                style: t.type.caption.copyWith(color: t.colors.label),
+              ),
+              SizedBox(height: t.metrics.xs),
+              Wrap(
+                spacing: t.metrics.sm,
+                runSpacing: t.metrics.sm,
+                children: [
+                  for (final preset in _cacheLimitPresetsMb)
+                    PixelChoiceChip(
+                      key: ValueKey('video-settings-cache-limit-$preset'),
+                      icon: t.icons.download,
+                      label: preset == 0
+                          ? '关闭'
+                          : formatRemoteVideoCacheLimitMb(preset),
+                      selected: limitMb == preset,
+                      onTap: () => unawaited(_applyCacheLimitMb(preset)),
+                    ),
+                ],
+              ),
+              SizedBox(height: t.metrics.md),
+              Row(
+                children: [
+                  Expanded(
+                    child: PixelTextField(
+                      key: const ValueKey('video-settings-cache-input'),
+                      controller: _cacheLimitController,
+                      hint: '自定义上限（MB）',
+                      keyboardType: TextInputType.number,
+                    ),
+                  ),
+                  SizedBox(width: t.metrics.sm),
+                  PixelButton(
+                    key: const ValueKey('video-settings-cache-save'),
+                    label: '应用',
+                    onTap: () => unawaited(_saveCustomCacheLimit()),
+                  ),
+                ],
+              ),
+              if (cache != null && cache.supported) ...[
+                SizedBox(height: t.metrics.md),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: PixelButton(
+                    key: const ValueKey('video-settings-cache-clear'),
+                    label: '清理视频缓存',
+                    danger: true,
+                    onTap: () => unawaited(_confirmClearCache()),
+                  ),
+                ),
+              ],
+              if (_cacheNotice != null) ...[
+                SizedBox(height: t.metrics.sm),
+                Text(
+                  _cacheNotice!,
+                  key: const ValueKey('video-settings-cache-notice'),
+                  style: t.type.caption.copyWith(
+                    color: _cacheNoticeError ? t.colors.danger : t.colors.label,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }

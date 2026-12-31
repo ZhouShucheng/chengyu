@@ -13,6 +13,7 @@ import 'capabilities/platform_login/platform_login.dart';
 import 'capabilities/vault/vault.dart';
 import 'capabilities/playback/playback.dart';
 import 'capabilities/share/share.dart';
+import 'capabilities/video_remote/video_remote.dart';
 import 'features/music/widgets/music_overlay_host.dart';
 import 'features/music/session/music_database.dart';
 import 'features/music/session/music_online_cache_controller.dart';
@@ -68,6 +69,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
   late final VideoCollectionStore _videoCollection;
   late final VideoBookmarksStore _videoBookmarks;
   late final MediaShare _videoShare;
+  late final RemoteVideoCacheController _videoCache;
   final ValueNotifier<MusicRecommendationController?> _musicRecommendations =
       ValueNotifier(null);
   late final PlatformLoginController _platformLogin;
@@ -132,7 +134,16 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
       store: JsonMusicPlayerModeStore(files: _files),
     );
     _videoPrefs = VideoPrefsController(sink: JsonVideoPrefsSink(_files));
-    unawaited(_videoPrefs.load());
+    _videoCache = createRemoteVideoCacheController();
+    _videoPrefs.addListener(_syncVideoCacheLimit);
+    unawaited(
+      _videoPrefs.load().then((_) {
+        _syncVideoCacheLimit();
+        if (_videoCache.supported) {
+          unawaited(_videoCache.load());
+        }
+      }),
+    );
     _videoCollection = VideoCollectionStore(
       sink: JsonVideoCollectionSink(_files),
     );
@@ -190,6 +201,13 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _syncMotionTheme();
   }
 
+  void _syncVideoCacheLimit() {
+    if (!_videoCache.supported) return;
+    unawaited(
+      _videoCache.setMaxBytes(_videoPrefs.videoCacheLimitMb * 1024 * 1024),
+    );
+  }
+
   void _syncMotionTheme() {
     if (!_motionReady || !mounted) return;
     _motionPresets.activateTheme(_theme.themeFor(_platformBrightness).id);
@@ -230,6 +248,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
     _musicRecommendations.value = null;
     _musicRecommendations.dispose();
     _musicPlayerMode.dispose();
+    _videoPrefs.removeListener(_syncVideoCacheLimit);
     _videoPrefs.dispose();
     _videoCollection.dispose();
     _videoBookmarks.dispose();
@@ -274,6 +293,7 @@ class _ChengyuAppState extends State<ChengyuApp> with WidgetsBindingObserver {
             videoCollection: _videoCollection,
             videoBookmarks: _videoBookmarks,
             videoShare: _videoShare,
+            videoCache: _videoCache,
             files: _files,
             navigatorKey: _navigatorKey,
             routeTracker: _routeTracker,
@@ -305,6 +325,7 @@ class _App extends StatelessWidget {
     required this.videoCollection,
     required this.videoBookmarks,
     required this.videoShare,
+    required this.videoCache,
     required this.files,
     required this.navigatorKey,
     required this.routeTracker,
@@ -329,6 +350,7 @@ class _App extends StatelessWidget {
   final VideoCollectionStore videoCollection;
   final VideoBookmarksStore videoBookmarks;
   final MediaShare videoShare;
+  final RemoteVideoCacheController videoCache;
   final AppFiles files;
   final GlobalKey<NavigatorState> navigatorKey;
   final AppRouteTracker routeTracker;
@@ -360,6 +382,7 @@ class _App extends StatelessWidget {
               bookmarks: videoBookmarks,
               share: videoShare,
               files: files,
+              cache: videoCache,
               child: AnnotatedRegion<SystemUiOverlayStyle>(
                 value: systemUiOverlayStyleFor(active),
                 child: MusicRecommendationScope(

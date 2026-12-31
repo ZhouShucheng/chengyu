@@ -1,5 +1,6 @@
 import '../../../capabilities/files/app_files.dart';
 import '../../../capabilities/playback/playback_types.dart';
+import '../../../capabilities/video_remote/video_remote_types.dart';
 
 /// 字幕字号档位。
 enum VideoSubtitleSize { small, medium, large }
@@ -1375,6 +1376,7 @@ class VideoPrefs {
     this.customEqualizerPresets = const <VideoEqualizerPreset>[],
     this.onlineSubtitles = const VideoOnlineSubtitleSettings(),
     this.moreToolsTab = VideoMoreTab.play,
+    this.videoCacheLimitMb = defaultRemoteVideoCacheLimitMb,
   });
 
   final String sourceId;
@@ -1417,6 +1419,9 @@ class VideoPrefs {
   /// 「更多」工具面板上次停留的分类页签。
   final VideoMoreTab moreToolsTab;
 
+  /// 在线视频磁盘缓存上限（MB）；默认 3 GB（3072 MB），0 表示关闭。
+  final int videoCacheLimitMb;
+
   VideoPrefs copyWith({
     String? sourceId,
     double? speed,
@@ -1439,6 +1444,7 @@ class VideoPrefs {
     List<VideoEqualizerPreset>? customEqualizerPresets,
     VideoOnlineSubtitleSettings? onlineSubtitles,
     VideoMoreTab? moreToolsTab,
+    int? videoCacheLimitMb,
   }) {
     return VideoPrefs(
       sourceId: sourceId ?? this.sourceId,
@@ -1463,6 +1469,7 @@ class VideoPrefs {
           customEqualizerPresets ?? this.customEqualizerPresets,
       onlineSubtitles: onlineSubtitles ?? this.onlineSubtitles,
       moreToolsTab: moreToolsTab ?? this.moreToolsTab,
+      videoCacheLimitMb: videoCacheLimitMb ?? this.videoCacheLimitMb,
     );
   }
 
@@ -1493,6 +1500,7 @@ class VideoPrefs {
     ],
     'onlineSubtitles': onlineSubtitles.toJson(),
     'moreToolsTab': moreToolsTab.name,
+    'videoCacheLimitMb': videoCacheLimitMb,
   };
 
   /// 旧版存过 `surface: home`，视频 tab 现在永远从推荐流进入，
@@ -1532,6 +1540,10 @@ class VideoPrefs {
       (value) => value.name == raw['moreToolsTab'],
       orElse: () => VideoMoreTab.play,
     );
+    final rawCacheLimit = raw['videoCacheLimitMb'];
+    final videoCacheLimitMb = rawCacheLimit is num
+        ? rawCacheLimit.toInt().clamp(0, maxRemoteVideoCacheLimitMb)
+        : defaultRemoteVideoCacheLimitMb;
     List<T> parsePresets<T>(Object? source, T? Function(Object?) parser) {
       final result = <T>[];
       final seen = <String>{};
@@ -1582,6 +1594,7 @@ class VideoPrefs {
         raw['onlineSubtitles'],
       ),
       moreToolsTab: moreToolsTab,
+      videoCacheLimitMb: videoCacheLimitMb,
     );
   }
 }

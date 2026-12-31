@@ -41,6 +41,18 @@ class HongguoVideoFeedSource
   Future<HongguoApi>? _apiFuture;
   final Map<String, Future<List<Episode>>> _episodeFutures = {};
   final Map<String, Future<Series>> _seriesFutures = {};
+  final Map<String, ({String title, String? coverUrl})> _seriesMeta = {};
+
+  void _rememberMeta(String id, String title, String? coverUrl) {
+    if (id.isEmpty) return;
+    final cleanTitle = title.trim();
+    final cleanCover = _cover(coverUrl ?? '');
+    final existing = _seriesMeta[id];
+    _seriesMeta[id] = (
+      title: cleanTitle.isNotEmpty ? cleanTitle : (existing?.title ?? ''),
+      coverUrl: cleanCover ?? existing?.coverUrl,
+    );
+  }
 
   @override
   VideoFeedSourceInfo get info => sourceInfo;
@@ -229,6 +241,11 @@ class HongguoVideoFeedSource
           '当前平台暂不支持在线视频解密播放。',
         );
       }
+      final meta = _seriesMeta[seriesId];
+      final qualityLabel = _qualityLabel(
+        selected.definition,
+        _shortSide(selected),
+      );
       final stream = await _streamer.open(
         RemoteVideoRequest(
           cacheKey:
@@ -245,6 +262,22 @@ class HongguoVideoFeedSource
           height: selected.height,
           bitrate: selected.bitrate,
           codec: selected.codec,
+          meta: RemoteVideoCacheMeta(
+            seriesId: seriesId,
+            episodeIndex: index,
+            episodeId: episode.id,
+            title: meta?.title.isNotEmpty == true
+                ? meta!.title
+                : (episode.title.isNotEmpty ? episode.title : '第${index + 1}集'),
+            coverUrl: meta?.coverUrl ?? _cover(episode.coverUrl),
+            qualityId: selected.definition,
+            qualityLabel: qualityLabel,
+            sourceId: 'hongguo',
+            sourceLabel: _sourceLabel,
+            durationMs: playback.durationSeconds > 0
+                ? playback.durationSeconds * 1000
+                : 0,
+          ),
           onProgress: onProgress,
           cancel: cancel,
         ),
@@ -316,15 +349,19 @@ class HongguoVideoFeedSource
       return VideoFeedPage(
         items: [
           for (final item in ranking.items)
-            if (item.seriesId.isNotEmpty)
-              VideoFeedItem(
-                id: item.seriesId,
-                title: item.title,
-                sourceId: 'hongguo',
-                source: _sourceLabel,
-                coverUri: _cover(item.coverUrl),
-                totalEpisodes: item.episodeCount,
-              ),
+            if (item.seriesId.isNotEmpty) ...[
+              (() {
+                _rememberMeta(item.seriesId, item.title, item.coverUrl);
+                return VideoFeedItem(
+                  id: item.seriesId,
+                  title: item.title,
+                  sourceId: 'hongguo',
+                  source: _sourceLabel,
+                  coverUri: _cover(item.coverUrl),
+                  totalEpisodes: item.episodeCount,
+                );
+              })(),
+            ],
         ],
         nextCursor: ranking.cursor.isEmpty ? null : ranking.cursor,
         hasMore: ranking.hasMore && ranking.cursor.isNotEmpty,
@@ -375,33 +412,37 @@ class HongguoVideoFeedSource
     return future;
   }
 
-  VideoFeedItem _mapSummary(SeriesSummary summary) => VideoFeedItem(
-    id: summary.id,
-    title: summary.title,
-    sourceId: 'hongguo',
-    source: _sourceLabel,
-    coverUri: _cover(summary.coverUrl),
-    description: summary.description,
-    totalEpisodes: summary.episodeCount,
-  );
+  VideoFeedItem _mapSummary(SeriesSummary summary) {
+    _rememberMeta(summary.id, summary.title, summary.coverUrl);
+    return VideoFeedItem(
+      id: summary.id,
+      title: summary.title,
+      sourceId: 'hongguo',
+      source: _sourceLabel,
+      coverUri: _cover(summary.coverUrl),
+      description: summary.description,
+      totalEpisodes: summary.episodeCount,
+    );
+  }
 
-  VideoFeedItem _mapSeries(Series series, List<Episode> episodes) =>
-      VideoFeedItem(
-        id: series.id,
-        title: series.title,
-        sourceId: 'hongguo',
-        source: _sourceLabel,
-        coverUri: _cover(
-          episodes.isNotEmpty && episodes.first.coverUrl.isNotEmpty
-              ? episodes.first.coverUrl
-              : series.coverUrl,
-        ),
-        description: series.description,
-        totalEpisodes: episodes.isNotEmpty
-            ? episodes.length
-            : series.episodeCount,
-        episodes: _mapEpisodes(episodes),
-      );
+  VideoFeedItem _mapSeries(Series series, List<Episode> episodes) {
+    final cover = episodes.isNotEmpty && episodes.first.coverUrl.isNotEmpty
+        ? episodes.first.coverUrl
+        : series.coverUrl;
+    _rememberMeta(series.id, series.title, cover);
+    return VideoFeedItem(
+      id: series.id,
+      title: series.title,
+      sourceId: 'hongguo',
+      source: _sourceLabel,
+      coverUri: _cover(cover),
+      description: series.description,
+      totalEpisodes: episodes.isNotEmpty
+          ? episodes.length
+          : series.episodeCount,
+      episodes: _mapEpisodes(episodes),
+    );
+  }
 
   List<VideoFeedEpisode> _mapEpisodes(List<Episode> episodes) => [
     for (var index = 0; index < episodes.length; index++)
@@ -523,6 +564,7 @@ class HongguoVideoFeedSource
   Future<void> close() async {
     _episodeFutures.clear();
     _seriesFutures.clear();
+    _seriesMeta.clear();
     final future = _apiFuture;
     _apiFuture = null;
     if (future != null) {

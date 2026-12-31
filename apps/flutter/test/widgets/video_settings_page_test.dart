@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:chengyu_app/capabilities/subtitle_online/subtitle_online.dart';
 import 'package:chengyu_app/capabilities/vault/vault.dart';
 import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
+import 'package:chengyu_app/capabilities/video_remote/video_remote_types.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/features/video/pages/video_settings_page.dart';
 import 'package:chengyu_app/features/video/player/video_extra_panels.dart';
@@ -58,6 +59,7 @@ void main() {
     required VideoPrefsController prefs,
     required FakeSubtitleFiles files,
     required CredentialVault vault,
+    RemoteVideoCacheController? cache,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -69,7 +71,12 @@ void main() {
           theme: defaultTheme,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            home: VideoSettingsPage(prefs: prefs, files: files, vault: vault),
+            home: VideoSettingsPage(
+              prefs: prefs,
+              files: files,
+              vault: vault,
+              cache: cache,
+            ),
           ),
         ),
       ),
@@ -413,4 +420,116 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('video-online-done')));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('播放器设置页：在线视频缓存上限预设 / 自定义与手动清理', (tester) async {
+    final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
+    final files = FakeSubtitleFiles();
+    final vault = _FakeVault();
+    final cache = _FakeSettingsVideoCache();
+    addTearDown(prefs.dispose);
+    addTearDown(cache.dispose);
+    await pumpPage(
+      tester,
+      prefs: prefs,
+      files: files,
+      vault: vault,
+      cache: cache,
+    );
+
+    expect(prefs.videoCacheLimitMb, 3072);
+    expect(find.text('已用 256 MB · 2 集 · 私有缓存目录，不占下载目录'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-settings-cache-limit-5120')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('video-settings-cache-limit-5120')),
+    );
+    await tester.pumpAndSettle();
+    expect(prefs.videoCacheLimitMb, 5120);
+    expect(cache.maxBytes, 5120 * 1024 * 1024);
+    expect(find.text('缓存上限已设为 5 GB'), findsOneWidget);
+
+    await tester.enterText(field('video-settings-cache-input'), '-5');
+    await tester.tap(find.byKey(const ValueKey('video-settings-cache-save')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('之间的整数'), findsOneWidget);
+
+    await tester.enterText(field('video-settings-cache-input'), '2048');
+    await tester.tap(find.byKey(const ValueKey('video-settings-cache-save')));
+    await tester.pumpAndSettle();
+    expect(prefs.videoCacheLimitMb, 2048);
+    expect(cache.maxBytes, 2048 * 1024 * 1024);
+    expect(find.text('缓存上限已设为 2 GB'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('video-settings-cache-clear')),
+    );
+    await tester.tap(find.byKey(const ValueKey('video-settings-cache-clear')));
+    await tester.pumpAndSettle();
+    expect(find.text('清空视频缓存'), findsOneWidget);
+    await tester.tap(find.text('清空'));
+    await tester.pumpAndSettle();
+    expect(cache.totalBytes, 0);
+    expect(cache.entries, isEmpty);
+    expect(find.text('已清空视频缓存'), findsOneWidget);
+  });
+}
+
+class _FakeSettingsVideoCache extends RemoteVideoCacheController {
+  int _maxBytes = defaultRemoteVideoCacheLimitMb * 1024 * 1024;
+  List<RemoteVideoCacheEntry> _entries = [
+    const RemoteVideoCacheEntry(
+      key: 'k1',
+      hash: 'h1',
+      title: '剧一',
+      cachedBytes: 128 * 1024 * 1024,
+    ),
+    const RemoteVideoCacheEntry(
+      key: 'k2',
+      hash: 'h2',
+      title: '剧二',
+      cachedBytes: 128 * 1024 * 1024,
+    ),
+  ];
+
+  @override
+  bool get supported => true;
+
+  @override
+  bool get loaded => true;
+
+  @override
+  List<RemoteVideoCacheEntry> get entries => _entries;
+
+  @override
+  int get totalBytes =>
+      _entries.fold<int>(0, (sum, entry) => sum + entry.cachedBytes);
+
+  @override
+  int get maxBytes => _maxBytes;
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  Future<void> setMaxBytes(int bytes) async {
+    _maxBytes = bytes;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> remove(String key) async {
+    _entries = _entries.where((e) => e.key != key).toList();
+    notifyListeners();
+  }
+
+  @override
+  Future<void> clear() async {
+    _entries = const [];
+    notifyListeners();
+  }
 }

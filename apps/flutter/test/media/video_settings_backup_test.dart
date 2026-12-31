@@ -13,6 +13,7 @@ void main() {
       playbackMode: VideoPlaybackMode.singleLoop,
       backgroundPlayback: true,
       moreToolsTab: VideoMoreTab.tools,
+      videoCacheLimitMb: 5120,
       gesture: VideoGestureSettings(
         leftAction: VideoDoubleTapAction.togglePlay,
         seekSeconds: 30,
@@ -70,6 +71,7 @@ void main() {
     expect(restored.playbackMode, VideoPlaybackMode.singleLoop);
     expect(restored.backgroundPlayback, isTrue);
     expect(restored.moreToolsTab, VideoMoreTab.tools);
+    expect(restored.videoCacheLimitMb, 5120);
     expect(restored.gesture.leftAction, VideoDoubleTapAction.togglePlay);
     expect(restored.gesture.seekSeconds, 30);
     expect(restored.gesture.longPressVariableSpeed, isFalse);
@@ -126,6 +128,12 @@ void main() {
     );
     expect(
       VideoSettingsBackup.parse(jsonEncode(withPrefs({'speed': 5}))).ok,
+      isFalse,
+    );
+    expect(
+      VideoSettingsBackup.parse(
+        jsonEncode(withPrefs({'videoCacheLimitMb': -1})),
+      ).ok,
       isFalse,
     );
     expect(

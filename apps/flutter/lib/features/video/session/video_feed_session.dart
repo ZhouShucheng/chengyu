@@ -93,6 +93,7 @@ class VideoFeedSession extends ChangeNotifier {
   String? _error;
   bool _disposed = false;
   bool _completed = false;
+  bool _playIntent = false;
   int _token = 0;
   DateTime? _lastSaveAt;
   String? _qualityId;
@@ -338,18 +339,26 @@ class VideoFeedSession extends ChangeNotifier {
       return;
     }
     if (controller.playing) {
+      _playIntent = false;
       await controller.pause();
       _cancelPrefetch();
       _syncStreamState();
       await _persistProgress();
     } else {
       final wasCompleted = completed;
+      _playIntent = true;
       _backgroundSuppressed = false;
       _completed = false;
       if (controller.completed || wasCompleted) {
+        _stream?.updatePlaybackState(
+          Duration.zero,
+          playing: _playIntent,
+          seek: true,
+        );
         await controller.seek(Duration.zero);
       }
       onPlaybackStarted?.call();
+      _syncStreamState();
       await controller.play();
       _syncStreamState();
     }
@@ -365,7 +374,7 @@ class VideoFeedSession extends ChangeNotifier {
         : (max > Duration.zero && position > max ? max : position);
     _completed = false;
     _cancelPrefetch();
-    _stream?.updatePlaybackState(clamped, playing: controller.playing);
+    _stream?.updatePlaybackState(clamped, playing: _playIntent, seek: true);
     await controller.seek(clamped);
     _syncStreamState();
     notifyListeners();
@@ -395,7 +404,7 @@ class VideoFeedSession extends ChangeNotifier {
     if (_qualityId == id) return;
     final controller = _controller;
     final position = controller?.position ?? Duration.zero;
-    final wasPlaying = controller?.playing ?? false;
+    final wasPlaying = _playIntent || (controller?.playing ?? false);
     final previousQualityId = _qualityId;
     _qualityId = id;
     await _activate(
@@ -649,6 +658,7 @@ class VideoFeedSession extends ChangeNotifier {
 
   Future<void> pause() async {
     if (_disposed) return;
+    _playIntent = false;
     _cancelPrefetch();
     await _controller?.pause();
     unawaited(_syncBackgroundPlayback());
@@ -659,6 +669,7 @@ class VideoFeedSession extends ChangeNotifier {
 
   Future<void> close() async {
     if (_disposed) return;
+    _playIntent = false;
     _token++;
     _resolveCancel?.cancel();
     _resolveCancel = null;
@@ -742,6 +753,7 @@ class VideoFeedSession extends ChangeNotifier {
     _status = VideoFeedStatus.loading;
     _error = null;
     _completed = false;
+    _playIntent = play;
     notifyListeners();
     onPlaybackStarted?.call();
 
@@ -879,7 +891,7 @@ class VideoFeedSession extends ChangeNotifier {
       if (saved != null && saved > Duration.zero) {
         final total = controller.duration;
         if (total <= Duration.zero || saved < total - _finishedWindow) {
-          _stream?.updatePlaybackState(saved, playing: controller.playing);
+          _stream?.updatePlaybackState(saved, playing: _playIntent, seek: true);
           await controller.seek(saved);
           _syncStreamState();
         }
@@ -910,9 +922,11 @@ class VideoFeedSession extends ChangeNotifier {
     final stream = _stream;
     if (stream == null) return;
     final controller = _controller;
+    // 用播放意图而非 controller.playing 驱动上游流控：ExoPlayer 在缓冲中
+    // `isPlaying` 为 false，若传它会导致流控闸门挂起拉取、形成缓冲死锁。
     stream.updatePlaybackState(
       controller?.position ?? Duration.zero,
-      playing: controller?.playing ?? true,
+      playing: _playIntent,
     );
   }
 
@@ -1096,8 +1110,11 @@ class VideoFeedSession extends ChangeNotifier {
     final controller = _controller;
     if (controller == null) return;
     _completed = false;
+    _playIntent = true;
+    _stream?.updatePlaybackState(Duration.zero, playing: true, seek: true);
     await controller.seek(Duration.zero);
     await controller.play();
+    _syncStreamState();
     notifyListeners();
   }
 
@@ -1107,7 +1124,8 @@ class VideoFeedSession extends ChangeNotifier {
     _abPending = true;
     try {
       _completed = false;
-      _stream?.updatePlaybackState(start, playing: true);
+      if (replay) _playIntent = true;
+      _stream?.updatePlaybackState(start, playing: _playIntent, seek: true);
       await controller.seek(start);
       if (replay && !controller.playing) await controller.play();
       _syncStreamState();

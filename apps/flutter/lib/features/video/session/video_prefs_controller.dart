@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../capabilities/playback/playback_types.dart';
+import '../../../capabilities/video_remote/video_remote_types.dart';
 import 'video_models.dart';
 import 'video_stores.dart';
 
@@ -39,6 +40,7 @@ class VideoPrefsController extends ChangeNotifier {
       _prefs.customEqualizerPresets;
   VideoOnlineSubtitleSettings get onlineSubtitles => _prefs.onlineSubtitles;
   VideoMoreTab get moreToolsTab => _prefs.moreToolsTab;
+  int get videoCacheLimitMb => _prefs.videoCacheLimitMb;
 
   Future<void> load() async {
     if (_loaded || _disposed) return;
@@ -144,6 +146,12 @@ class VideoPrefsController extends ChangeNotifier {
   void setMoreToolsTab(VideoMoreTab tab) {
     if (_prefs.moreToolsTab == tab || _disposed) return;
     _update(_prefs.copyWith(moreToolsTab: tab));
+  }
+
+  void setVideoCacheLimitMb(int limitMb) {
+    final value = limitMb.clamp(0, maxRemoteVideoCacheLimitMb);
+    if (_prefs.videoCacheLimitMb == value || _disposed) return;
+    _update(_prefs.copyWith(videoCacheLimitMb: value));
   }
 
   void saveFilterPreset(String label, VideoFilterSettings settings) {

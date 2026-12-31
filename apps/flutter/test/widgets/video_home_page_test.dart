@@ -2,7 +2,9 @@ import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
 import 'package:chengyu_app/capabilities/video_library/video_library.dart';
+import 'package:chengyu_app/capabilities/video_remote/video_remote_types.dart';
 import 'package:chengyu_app/features/media/task.dart';
+import 'package:chengyu_app/features/video/pages/video_cache_page.dart';
 import 'package:chengyu_app/features/video/pages/video_home_page.dart';
 import 'package:chengyu_app/features/video/pages/video_parse_page.dart';
 import 'package:chengyu_app/features/video/pages/video_search_page.dart';
@@ -241,6 +243,118 @@ void main() {
     expect(find.text('总裁第二部'), findsOneWidget);
     expect(find.text('加载更多'), findsNothing);
   });
+
+  testWidgets('视频缓存页展示已缓存分集，支持删除单条与清空', (tester) async {
+    final cache = _FakeVideoCacheController(
+      initial: [
+        const RemoteVideoCacheEntry(
+          key: 'k1',
+          hash: 'h1',
+          seriesId: 's1',
+          episodeIndex: 1,
+          title: '短剧甲',
+          qualityLabel: '720P',
+          totalSize: 20 * 1024 * 1024,
+          cachedBytes: 10 * 1024 * 1024,
+        ),
+        const RemoteVideoCacheEntry(
+          key: 'k2',
+          hash: 'h2',
+          seriesId: 's2',
+          episodeIndex: 0,
+          title: '短剧乙',
+          qualityLabel: '1080P',
+          totalSize: 40 * 1024 * 1024,
+          cachedBytes: 40 * 1024 * 1024,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              home: VideoCachePage(
+                cache: cache,
+                library: library,
+                playback: FakeVideoEngine(),
+                progressStore: MemoryVideoProgressStore(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('短剧甲'), findsOneWidget);
+    expect(find.text('短剧乙'), findsOneWidget);
+    expect(find.text('已用 50.0 MB · 上限 3 GB'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('video-cache-delete-h1')));
+    await tester.pumpAndSettle();
+    expect(find.text('短剧甲'), findsNothing);
+    expect(find.text('短剧乙'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('清空'));
+    await tester.pumpAndSettle();
+    expect(find.text('清空视频缓存'), findsOneWidget);
+    await tester.tap(find.text('清空'));
+    await tester.pumpAndSettle();
+    expect(find.text('短剧乙'), findsNothing);
+    expect(find.text('还没有视频缓存。观看过的在线视频会自动缓存在这里。'), findsOneWidget);
+  });
+}
+
+class _FakeVideoCacheController extends RemoteVideoCacheController {
+  _FakeVideoCacheController({List<RemoteVideoCacheEntry> initial = const []})
+    : _entries = List<RemoteVideoCacheEntry>.of(initial);
+
+  final List<RemoteVideoCacheEntry> _entries;
+  int _maxBytes = defaultRemoteVideoCacheLimitMb * 1024 * 1024;
+
+  @override
+  bool get supported => true;
+
+  @override
+  bool get loaded => true;
+
+  @override
+  List<RemoteVideoCacheEntry> get entries =>
+      List<RemoteVideoCacheEntry>.unmodifiable(_entries);
+
+  @override
+  int get totalBytes =>
+      _entries.fold<int>(0, (sum, entry) => sum + entry.cachedBytes);
+
+  @override
+  int get maxBytes => _maxBytes;
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  Future<void> setMaxBytes(int bytes) async {
+    _maxBytes = bytes;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> remove(String key) async {
+    _entries.removeWhere((entry) => entry.key == key);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> clear() async {
+    _entries.clear();
+    notifyListeners();
+  }
 }
 
 class _FakeOnlineSearchSource

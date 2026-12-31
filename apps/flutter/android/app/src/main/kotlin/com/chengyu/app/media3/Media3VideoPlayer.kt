@@ -176,6 +176,8 @@ internal class Media3VideoPlayer(
         if (contentType.startsWith("remote")) {
             val httpFactory = DefaultHttpDataSource.Factory()
                 .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(15_000)
+                .setReadTimeoutMs(20_000)
             factory.setDataSourceFactory(
                 DefaultDataSource.Factory(context, httpFactory),
             )
@@ -590,6 +592,7 @@ internal class Media3VideoPlayer(
         return mapOf(
             "initialized" to initialized,
             "playing" to player.isPlaying,
+            "playWhenReady" to player.playWhenReady,
             "buffering" to (player.playbackState == Player.STATE_BUFFERING),
             "completed" to (player.playbackState == Player.STATE_ENDED),
             "positionMs" to positionMs,

@@ -7,6 +7,7 @@ import '../../../capabilities/player_system/player_system.dart';
 import '../../../capabilities/share/share.dart';
 import '../../../capabilities/video_feed/video_feed.dart';
 import '../../../capabilities/video_library/video_library.dart';
+import '../../../capabilities/video_remote/video_remote.dart';
 import '../../../ui/ui.dart';
 import '../../media/task.dart';
 import '../../media/tasks_page.dart';
@@ -16,7 +17,9 @@ import '../session/video_catalog.dart';
 import '../session/video_feed_session.dart';
 import '../session/video_prefs_controller.dart';
 import '../session/video_progress_store.dart';
+import '../session/video_scope.dart';
 import '../session/video_stores.dart';
+import 'video_cache_page.dart';
 import 'video_lists_page.dart';
 import 'video_parse_page.dart';
 import 'video_search_page.dart';
@@ -177,11 +180,35 @@ class VideoHomePage extends StatelessWidget {
         .push(pixelRoute<void>(context, (_) => const VideoParsePage()));
   }
 
+  void _openCache(BuildContext context, RemoteVideoCacheController cache) {
+    final remote = _createRemoteSource();
+    unawaited(
+      Navigator.of(context)
+          .push(
+            pixelRoute<void>(
+              context,
+              (_) => VideoCachePage(
+                cache: cache,
+                library: library,
+                playback: playback,
+                progressStore: progressStore,
+                playerSystem: playerSystem,
+                share: share,
+                onVideoPlaybackStarted: onVideoPlaybackStarted,
+                remoteSource: remote,
+              ),
+            ),
+          )
+          .whenComplete(() => remote?.close()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final cache = VideoScope.maybeOf(context)?.cache;
     return ListenableBuilder(
-      listenable: collection,
+      listenable: Listenable.merge([collection, ?cache]),
       builder: (context, _) {
         final recent = collection.recent;
         final recentLabel = recent.isEmpty
@@ -189,6 +216,11 @@ class VideoHomePage extends StatelessWidget {
             : recent.first.episodeIndex > 0
             ? '${recent.first.title} · 第 ${recent.first.episodeIndex + 1} 集'
             : recent.first.title;
+        final cacheEntries = cache?.entries ?? const <RemoteVideoCacheEntry>[];
+        final cacheBytes = cache?.totalBytes ?? 0;
+        final cacheLabel = cacheEntries.isEmpty
+            ? '暂无缓存 · 默认上限 ${formatRemoteVideoCacheLimitMb(prefs.videoCacheLimitMb)}'
+            : '已用 ${formatRemoteVideoCacheBytes(cacheBytes)} · ${cacheEntries.length} 集';
         return ListView(
           padding: t.metrics.pagePadding,
           children: [
@@ -216,6 +248,17 @@ class VideoHomePage extends StatelessWidget {
               count: recent.length,
               onTap: () => _openRecent(context),
             ),
+            if (cache != null && cache.supported) ...[
+              SizedBox(height: t.metrics.md),
+              _InfoCard(
+                key: const ValueKey('video-cache-card'),
+                icon: t.icons.download,
+                title: '视频缓存',
+                subtitle: cacheLabel,
+                count: cacheEntries.length,
+                onTap: () => _openCache(context, cache),
+              ),
+            ],
             SizedBox(height: t.metrics.md),
             Row(
               children: [

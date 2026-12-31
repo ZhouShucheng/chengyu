@@ -875,6 +875,163 @@ void main() {
     client.close(force: true);
     await stream.close();
   });
+
+  test('密文块磁盘缓存：重开同一集直接命中本地块，不再请求 CDN', () async {
+    final tempDir = await Directory.systemTemp.createTemp('video_cache_test_');
+    addTearDown(() async {
+      if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    });
+    final fixture = _buildProgressiveFixture(sampleCount: 12, sampleSize: 64);
+    final server = _FixtureServer({'/video.mp4': fixture.bytes});
+    final base = await server.start();
+    addTearDown(server.close);
+    final cache = RemoteVideoDiskCache(
+      directoryProvider: () async => tempDir,
+      chunkSize: 512,
+      maxBytes: 1024 * 1024,
+      supported: true,
+    );
+    addTearDown(cache.dispose);
+    final streamer = IoRemoteVideoStreamer(
+      proxyResolver: _DirectProxyResolver(),
+      diskCache: cache,
+      supported: true,
+    );
+    addTearDown(streamer.dispose);
+
+    final stream1 = await streamer.open(
+      RemoteVideoRequest(
+        cacheKey: 'ep-cache-hit',
+        url: '$base/video.mp4',
+        keyHex: _keyHex,
+        duration: const Duration(seconds: 12),
+        meta: const RemoteVideoCacheMeta(
+          seriesId: 'series-1',
+          episodeIndex: 0,
+          episodeId: 'ep-1',
+          title: '测试缓存短剧',
+          qualityId: '720p',
+          qualityLabel: '720P',
+        ),
+      ),
+    );
+    final firstRead = await _readRange(
+      stream1.uri,
+      0,
+      fixture.plainBytes.length - 1,
+    );
+    expect(firstRead, fixture.plainBytes);
+    await stream1.close();
+    // 等待异步写盘完成后落索引。
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    await cache.flushIndex();
+    expect(cache.entries, hasLength(1));
+    expect(cache.entries.single.title, '测试缓存短剧');
+    expect(cache.entries.single.cachedBytes, fixture.bytes.length);
+
+    final requestsBeforeSecondOpen = server.requests.length;
+    final stream2 = await streamer.open(
+      RemoteVideoRequest(
+        cacheKey: 'ep-cache-hit',
+        url: '$base/video.mp4',
+        keyHex: _keyHex,
+        duration: const Duration(seconds: 12),
+      ),
+    );
+    final secondRead = await _readRange(
+      stream2.uri,
+      0,
+      fixture.plainBytes.length - 1,
+    );
+    expect(secondRead, fixture.plainBytes);
+    expect(server.requests.length, requestsBeforeSecondOpen);
+    await stream2.close();
+  });
+
+  test('密文块磁盘缓存默认上限为 3 GB，超上限按 LRU 淘汰并支持手动清理', () async {
+    expect(defaultRemoteVideoCacheLimitMb, 3072);
+    final tempDir = await Directory.systemTemp.createTemp('video_cache_lru_');
+    addTearDown(() async {
+      if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    });
+    var now = DateTime(2026, 12, 31, 12, 0);
+    final cache = RemoteVideoDiskCache(
+      directoryProvider: () async => tempDir,
+      chunkSize: 100,
+      maxBytes: 180,
+      supported: true,
+      clock: () => now,
+    );
+    addTearDown(cache.dispose);
+    await cache.writeChunk(
+      'k1',
+      0,
+      Uint8List(100),
+      totalSize: 100,
+      audio: false,
+      meta: const RemoteVideoCacheMeta(seriesId: 's1', title: '剧一'),
+    );
+    now = now.add(const Duration(seconds: 10));
+    await cache.writeChunk(
+      'k2',
+      0,
+      Uint8List(100),
+      totalSize: 100,
+      audio: false,
+      meta: const RemoteVideoCacheMeta(seriesId: 's2', title: '剧二'),
+    );
+    expect(cache.entries.map((e) => e.key), ['k2']);
+    expect(cache.totalBytes, 100);
+
+    await cache.clear();
+    expect(cache.entries, isEmpty);
+    expect(cache.totalBytes, 0);
+  });
+
+  test('短距离 seek 也会立即淘汰旧长连接', () async {
+    final fixture = _buildProgressiveFixture(sampleCount: 30, sampleSize: 64);
+    final server = _FixtureServer({'/video.mp4': fixture.bytes});
+    final base = await server.start();
+    addTearDown(server.close);
+    final streamer = IoRemoteVideoStreamer(
+      proxyResolver: _DirectProxyResolver(),
+      supported: true,
+    );
+    addTearDown(streamer.dispose);
+    final stream = await streamer.open(
+      RemoteVideoRequest(
+        cacheKey: 'ep-short-seek',
+        url: '$base/video.mp4',
+        keyHex: _keyHex,
+        duration: const Duration(seconds: 30),
+      ),
+    );
+    stream.updatePlaybackState(Duration.zero, playing: true);
+    final client = HttpClient();
+    final req = await client.getUrl(stream.uri);
+    req.headers.set(HttpHeaders.rangeHeader, 'bytes=${fixture.dataStart}-');
+    final resp = await req.close();
+    final done = Completer<void>();
+    resp.listen(
+      (_) {},
+      onDone: () {
+        if (!done.isCompleted) done.complete();
+      },
+      onError: (_) {
+        if (!done.isCompleted) done.complete();
+      },
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    // 只跳转 2 秒（小于 10 秒阈值），传 seek: true 仍应结束旧长连接。
+    stream.updatePlaybackState(
+      const Duration(seconds: 2),
+      playing: true,
+      seek: true,
+    );
+    await done.future.timeout(const Duration(seconds: 5));
+    client.close(force: true);
+    await stream.close();
+  });
 }
 
 Future<String> utf8Decode(HttpClientResponse response) async {
