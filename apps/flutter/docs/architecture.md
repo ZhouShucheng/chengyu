@@ -45,7 +45,7 @@ export 'merge_stub.dart'
 `video_series_player.dart`（只播选中这一部、竖屏三级清屏、上下滑切集、显式横屏全屏）。两者共用 `features/video/session/` 的 `VideoFeedSession`（同时只保留一个控制器、按集落盘续播、播放模式 / A-B 循环 / 章节跳转 / 截图 / 后台通知同步）、`video_gesture_layer.dart`（双击三区配置与长按无级变速）、`video_hud_editor.dart`（HUD 四槽与手势设置面板）、`video_extra_panels.dart`（章节 / 字体库 / 在线字幕搜索 / 设置备份）、`video_player_widgets.dart` 的播放舞台 / 进度条 / 横屏叠层、`video_player_panels.dart` 的更多（播放 / 画面 / 字幕 / 工具页签 + 记住上次页签 + 重面板下钻）/ 选集 / 工具面板、`video_tool_popovers.dart` 的轻量工具锚定气泡与共享工具内容，与 `video_subtitles.dart` 的本地字幕选择 / 落盘；整剧页进入锁竖屏 + 沉浸式，横屏片按首帧显示宽高比识别并显式进入横屏，退出恢复。`VideoPlaybackStage` 叠加 Flutter 字幕浮层（`VideoSubtitleOverlay`，支持时间轴校准、字体库、扩展颜色 / 描边 / 阴影 / 偏移 / 缩放 / 粗体与内嵌 cue 样式），画面与控制仍由 `MediaPlaybackController` 输出；`features/video/pages/video_settings_page.dart` 提供设置页「播放器」子页，`features/video/session/` 的 `video_subtitle_timeline.dart` / `video_font_library.dart` / `video_online_subtitles.dart` / `video_settings_backup.dart` 分别承载字幕时间轴、字体库、在线字幕搜索与设置备份。`capabilities/player_system` 提供窗口亮度、系统媒体音量、锁竖屏 / 锁横屏 / 恢复朝向、沉浸式系统栏与画中画（设备支持时工具菜单进入；小窗期间隐藏控件、不暂停、返回不退出，退出恢复状态；页面不直接调用 `SystemChrome`）。
 下载历史只把同类型视频列表传入；本地视频库在 `features/video_library/`，通过 `capabilities/video_library` 读取系统媒体库，2 列缩略图网格 + 搜索 / 排序 / 刷新 / 只读文件信息，点击后只播选中这一部；`onPlaybackStarted` 回调供宿主暂停音乐，不感知音乐会话。
 
-公共音乐播放器在 `features/music/`，不复用视频页面、不依赖下载任务或曲库模型；目录按职责拆分为 `pages/`（音乐首页 / 本地音乐 / 最近播放 / 搜索 / 已下载音乐 / 在线推荐设置）、`player/`（模式分发壳 + `shared/` 共享面板与控件 + `classic/` 唱机页 + `soda/` 仿汽水竖滑页）、
+公共音乐播放器在 `features/music/`，不复用视频页面、不依赖下载任务或曲库模型；目录按职责拆分为 `pages/`（统一音乐页 / 音乐库 / 最近播放 / 搜索 / 已下载音乐 / 在线推荐设置）、`player/`（模式分发壳 + `shared/` 共享面板与控件 + `classic/` 唱机页 + `soda/` 仿汽水竖滑页）、
 `session/`（会话 / 模型 / 存储 / 本地库控制器 / 听歌模式 / 在线推荐控制器）与 `widgets/`（迷你条 / 浮层 / 封面 / 曲目行）。
 
 - `AppShell` 底部导航使用汽水式 `PixelTabBar`：5 列等宽纯文字，内容高度 `tabBarHeight` 默认 52dp（不含底部安全区），选中基准 16sp / w700 + 主文字色、未选中 14sp / w600 + 次级文字色（`ThemeTokens.tabBar` 随主题字体族与 `fontScale` 缩放），去掉图标列与选中胶囊；整条底栏透明，直接透出页面背景（棋盘格 / 背景图 / 环境动效连续延伸），不铺面板底色、不画顶边与阴影；视频推荐流 / 仿汽水音乐沉浸态同样透明，叠在各自内容 / 封面取色局部主题上。`PixelTabItem.leading` 供「音乐」tab 注入 `MusicTabCover`（22dp 圆角小封面，普通模式取普通播放器当前曲、仿汽水模式取推荐流当前曲，无曲回退主题化占位）；选中视频或仿汽水「音乐」tab 时仍通过 `PixelTabBar.overrides` 覆盖为播放 / 暂停圆键。
@@ -59,7 +59,7 @@ export 'merge_stub.dart'
   本地推荐流保留进度与最近播放但不写会话快照。`MusicPlayerMode` 区分经典模式与仿汽水音乐（默认经典），由 `MusicPlayerModeController` 全局持有并持久化到 `music-player-mode.json`，经 `MusicPlayerModeScope` 提供给全屏播放页、底部「音乐」tab 与侧边栏；
   侧边栏「听歌模式」两个单选项与全屏播放页顶栏快捷切换按钮双向同步、立即生效不打断播放。
 - `session/music_recent_controller.dart` / `session/music_session.dart`：仿汽水模式下 `AppShell` 持有两个独立 `MusicPlaybackSession`：普通播放器（歌单 / 本地 / 已下载 / 搜索 / 最近 / 收藏 / 任务音频 / 经典模式，负责全屏播放页与迷你条，
-  会话快照只在经典模式读写）和推荐流播放器（只给仿汽水音乐 tab / 底部 tab 播放键 / 推荐控制器，内存会话存储不写快照，暂停后保留队列 / 当前曲 / 位置）；两者共享同一个 `MusicTasteController`、`MusicRecentController`、`MusicProgressStore` 与
+  会话快照只在经典模式读写）和推荐流播放器（给统一音乐页「推荐」顶部 tab / 底部 tab 播放键 / 推荐控制器，内存会话存储不写快照，暂停后保留队列 / 当前曲 / 位置）；两者共享同一个 `MusicTasteController`、`MusicRecentController`、`MusicProgressStore` 与
   `MusicOnlineCacheController` 实例，避免互相覆盖 `music-taste.json` / `music.db` / `music-progress.json`；`AppShell` 监听两个会话做互斥协调（普通播放器播放 → 推荐流暂停；推荐流播放 → 普通播放器 `close()` 清空、迷你条消失；视频播放暂停两者），
   `MusicRecommendationController.shouldAutoPlay` 在普通播放器有歌时只加载推荐流暂停态；
 - `capabilities/platform_login/` + `features/platform_login/`：公共平台登录能力。`platform_login_types.dart` 定义 `PlatformLoginProvider`（二维码创建 / 状态轮询 / 资料读取 / 凭据格式校验、`PlatformLoginCategory`
@@ -73,7 +73,7 @@ export 'merge_stub.dart'
   凭据模型在 `sources/netease/netease_credential.dart`，只存保险库 `platform_login:netease`；`features/platform_login/` 提供通用 `PlatformLoginController`（`CredentialVault` 键 `platform_login:<id>`，
   JSON 保存车机登录凭据与资料，并从平台解析 Cookie 映射排除，旧格式凭据自动清理）、通用扫码弹窗（服务端 / 本地 PNG 二维码、约 5 分钟有效期倒计时、后台暂停 / 恢复、过期手动刷新不自动刷新；支持手动登录的平台显示「粘贴 Cookie 登录」入口）、「平台登录管理」子页（顶部 `PixelTopTabs`「全部 / 解析 / 音乐」，
   全部展示登录账号与解析平台 Cookie，按 `PlatformLoginCategory` 过滤；已登录账号刷新资料与退出登录同一行）与解析平台 Cookie 卡片（`platform_cookie_panel.dart`，复用 `MediaSettingsStore.saveCookie` / `removeCookie` 与原保险库键，
-  设置→解析页只保留默认画质 / 文件名模板 / 第三方兜底）；设置 tab「平台登录管理」、仿汽水「推荐源」面板账号行、在线推荐设置页汽水 / QQ / 网易云账号区块与音乐首页「汽水音乐」「QQ 音乐」「网易云音乐」账号库共用同一控制器，`PlatformLoginController.fetchProfile` / `refreshProfile`
+  设置→解析页只保留默认画质 / 文件名模板 / 第三方兜底）；设置 tab「平台登录管理」、仿汽水「推荐源」面板账号行、在线推荐设置页汽水 / QQ / 网易云账号区块与统一音乐页「我的」tab 平台歌单区（收藏 / 汽水音乐 / QQ 音乐 / 网易云音乐 / B 站 / YouTube）共用同一控制器，`PlatformLoginController.fetchProfile` / `refreshProfile`
   支持 `forceRefresh` 强制换票，`AppShell` 创建并注入，`PlatformLoginPage` 还需传入 `MediaSettingsStore` 供解析 Cookie 卡片读写；
 - `capabilities/music_feed/` + `session/music_recommendation_controller.dart`：推荐音源能力层按「共享基础设施 + 平台目录」组织。`music_feed_types.dart` / `music_feed_source.dart` 定义统一 DTO 与
   `MusicFeedSource` 接口，`music_feed_registry.dart` 登记内置音源（默认 `local`，可选 `soda` / `qq` / `netease` / `bilibili` / `youtube` / `custom`），每个源在 `sources/<id>/`
@@ -99,7 +99,7 @@ export 'merge_stub.dart'
   歌单增删（`/weapi/v1/playlist/manipulate/tracks`）、新建歌单写接口，写请求使用现代浏览器 UA 与 `os=web` Web 身份 Cookie；`sources/custom/` 保留可选自定义授权音源（Bearer Token + `/v1/recommendations` /
   `/v1/tracks/{id}/playback`，Token 仅入保险库）。`MusicRecommendationController` 通过注册表选择当前音源，并提供 `resolveLibraryPlayback` 为普通播放器里的汽水 / QQ / 网易云账号收藏 / 歌单曲目使用独立音源实例解析播放地址（汽水保持匿名，QQ /
   网易云登录时使用登录凭据、未登录 / 无权益回退匿名免费或试听；不写本地历史）；当前曲目为支持歌词的在线源时自动加载歌词并按 `sourceId:trackId` 在内存会话内缓存（`music_lyrics.dart` 定义 loading / ready / empty / error 状态与当前行下标），切歌不重复请求，切换来源 /
-  重新生成队列清空缓存，失败可 `retryLyrics`，不落盘；嵌入的仿汽水音乐 tab 由 `AppShell` 传入 `active`（当前选中音乐 tab 且没有二级页面遮挡），可见时若当前无歌或队列来自上次会话快照恢复（`session.restoredFromSnapshot`）会先 `close()` 清空旧状态再
+  重新生成队列清空缓存，失败可 `retryLyrics`，不落盘；统一音乐页的「推荐」顶部 tab 由 `AppShell` 传入 `active`（当前选中音乐 tab、顶部停在「推荐」且没有二级页面遮挡），可见时若当前无歌或队列来自上次会话快照恢复（`session.restoredFromSnapshot`）会先 `close()` 清空旧状态再
   `startFresh()` 重新生成 9 首（设置读取完成后执行，未配置完整的自定义源不自动加载），同一轮 app 内切走再回且推荐流仍生效时保留当前窗口，本次会话手动播放的普通队列保持只换皮不打断；本地来源 `local` 由
   `LocalMusicFeedSource`（`sources/local/local_source.dart`）合并注入的本地音乐库与已下载音频（按 `progressKey` 去重），再用 `local_recommender.dart` 按收藏 / 歌单 / 播放次数 / 完播 / 跳过 / 最近播放 / 新歌探索 /
   少推荐计算权重并做加权随机排列（指数竞赛、无放回），`loadCatalog` / `loadBatch` 支持按当前播放列表排除后分批补歌，曲库耗尽后重新生成一轮循环（只有一首歌时循环该曲）；全部来源都通过 `MusicPlaybackSession.playFeedQueue` 进入仿汽水滑动窗口队列：首批 9 首，当前播放列表滑到倒数第三首（剩 3
@@ -118,12 +118,11 @@ export 'merge_stub.dart'
   下一首、队列；音乐页使用 rounded 图标变体（`playRounded` / `pauseRounded` / `skipPreviousRounded` / `skipNextRounded` / `repeatRounded` / `repeatOneRounded` / `shuffleRounded` /
   `queueMusicRounded`），侧键触控区 `actionButtonHeight`、侧键图标 `icon + md + sm`、播放图标 `buttonHeight + md`、播放圆盘 `buttonHeight * 2`，传输行左右内边距 `md`；轻提示改为不占布局高度的浮层，显示续播、自动跳过与占位提示（没有歌词或 VIP 横幅）。
   面板含完整队列（当前高亮、待播拖动 / 下一首播放 / 移除、点选跳转）与「更多」（经典模式为折叠的播放速度 6 档预设 / 曲目信息，不提供关闭播放；仿汽水音乐为独立底部弹窗入口，见下），背景与文字同样跟随主题浅 / 深；左上收起、下滑收起、Android 返回都保持播放；顶栏右侧新增切换听歌模式按钮。V1 不做歌词入口与视频式半屏手势。
-- 仿汽水音乐（`player/soda/soda_music_player.dart`）：基础视觉走 `ThemeTokens.soda`（`AppSodaPlayerTokens`，与经典模式分开配色，按主题日 / 夜间派生，`soda*` 额外键可覆盖）；当前曲目封面分析成功时，仅仿汽水音乐「音乐」tab 与全屏仿汽水播放页通过局部
+- 仿汽水音乐（`player/soda/soda_music_player.dart`）：基础视觉走 `ThemeTokens.soda`（`AppSodaPlayerTokens`，与经典模式分开配色，按主题日 / 夜间派生，`soda*` 额外键可覆盖）；当前曲目封面分析成功时，仅统一音乐页「推荐」tab 内容与全屏仿汽水播放页通过局部
   `MusicCoverTheme` 覆盖 `AppThemeScope` 为封面氛围色派生的主题（`ui/theme/cover_tint.dart` + `session/music_cover_color.dart`，见 ADR-0071）；封面分析同时取主色、整张封面面积平均氛围色（近似模糊毛玻璃底色）与明暗分布方向（网格亮度最小二乘拟合，
-  从封面较暗区域指向较亮区域）。氛围色压成低饱和中等偏深底色，播放器局部统一使用浅色文字 / 图标，不再跟随日间主题变浅底深字；每页渐变按明暗方向绘制且明度差收窄为小幅过渡，不再固定顶部到底部与固定角光晕；其它 tab、二级页、全局弹窗与抽屉保持用户主题，无封面 / 取色失败回落主题 token。顶栏左侧在 tab 内是「音乐库」按钮（打开音乐首页）、
-  路由内是「收起」，tab 内正中是「推荐源」文字按钮 + 下方当前来源名称（两行与旁边按钮同色 `palette.foreground`，不随封面强调色变化；点击弹出底部选择面板切换本地 / 汽水音乐 / QQ 音乐 / 网易云音乐 / 自定义授权音源），右侧是搜索与模式切换按钮（右侧不再放推荐按钮）；「音乐」tab 内播放器不再被顶部安全区或底部
-  tab 栏约束：PageView 与每首歌按封面明暗方向生成的柔和渐变背景铺满整个屏幕（延伸到状态栏、底部 tab 栏与系统导航栏后面），上下滑时背景与内容从屏幕顶部 / 底部整屏滑动；每首歌的播放时间进度条与当前时间 / 总时长属于该曲页面本身、随页面一起整屏滑动（非当前页只显示该曲时长与 0 进度且不可拖动），全屏路由仍保持固定底部进度条与播放键；
-  底部 tab 栏以透明无边框悬浮层覆盖（去掉顶边线、阴影、面板底色与棋盘格，使用封面派生汽水配色），顶栏 / 进度条 / 播放键固定浮在上层。全屏大圆角封面卡下方、歌名正上方是支持歌词的在线源（汽水音乐 / QQ 音乐 / 网易云音乐）曲目的左对齐两行歌词（`soda_lyrics_widgets.dart` 的 `SodaLyricStrip`，读取
+  从封面较暗区域指向较亮区域）。氛围色压成低饱和中等偏深底色，播放器局部统一使用浅色文字 / 图标，不再跟随日间主题变浅底深字；每页渐变按明暗方向绘制且明度差收窄为小幅过渡，不再固定顶部到底部与固定角光晕；其它 tab、二级页、全局弹窗与抽屉保持用户主题，无封面 / 取色失败回落主题 token。统一音乐页顶部固定「推荐 / 歌单 / 榜单 / 我的 / 音乐库」五个 tab（`PixelTopTabs`），「推荐」tab 内顶栏不再放置「音乐库」按钮，路由内左侧是「收起」，tab 内正中是「推荐源」文字按钮 + 下方当前来源名称（两行与旁边按钮同色 `palette.foreground`，不随封面强调色变化；点击弹出底部选择面板切换本地 / 汽水音乐 / QQ 音乐 / 网易云音乐 / 自定义授权音源），右侧是搜索与模式切换按钮（右侧不再放推荐按钮）；统一音乐页顶部五个 tab 固定置顶；「推荐」tab 内容在顶部 tab 栏下方、
+  底部 tab 栏 / 迷你条上方，PageView 与每首歌按封面明暗方向生成的柔和渐变背景铺满该内容区并随上下滑整屏切换，每首歌的播放时间进度条与当前时间 / 总时长属于该曲页面本身、随页面滑动（非当前页只显示该曲时长与 0 进度且不可拖动），全屏路由仍保持固定底部进度条与播放键；
+  底部 tab 栏按外层主题常规绘制（不再整屏悬浮在封面取色层上），底栏中间音乐 tab 在仿汽水模式选中音乐 tab 时仍被播放 / 暂停圆键覆盖。全屏大圆角封面卡下方、歌名正上方是支持歌词的在线源（汽水音乐 / QQ 音乐 / 网易云音乐）曲目的左对齐两行歌词（`soda_lyrics_widgets.dart` 的 `SodaLyricStrip`，读取
   `ThemeTokens.soda.lyric` 专属样式：当前行约 16sp / w500、下一句约 15sp / w400，颜色由封面氛围色 / 前景色派生；随播放位置自动向上滚动，减少动画时直接切换；加载中 / 暂无歌词 / 失败点按重试，点按打开歌词面板），整页背景 `_SodaPageBackdrop`
   使用封面面积平均色派生的不透明三段氛围渐变（不铺封面图、不叠半透明层；无封面回退主题渐变）；歌名上方不再显示来源 / 推荐序号等队列文字；歌名 + 来源标签（普通在线曲目隐藏来源标签，试听片段仅显示「试听」；本地曲目保留来源标签）、作者，续播 / 跳过 / 推荐预取中 / 加载失败点按重试 / 没有更多推荐等临时提示移到歌手下方；全屏歌词面板
   `SodaLyricsOverlay` 挂在 `MusicPlayerStage` 的 OverlayPortal 上（覆盖底部 tab 栏、当前行高亮与自动滚动、点按行跳转、关闭 / 系统返回先关闭），本地 / 自定义曲目与经典模式不显示歌词区；操作行是喜欢（本地 / 已下载曲目真实切换本地收藏；汽水 / QQ / 网易云远程曲目分别通过
@@ -134,19 +133,11 @@ export 'merge_stub.dart'
     宿主内从底部弹出独立弹窗（倍速弹窗为大标题 `倍速播放 1.1x` + 0.5x–2.0x / 0.1x 步进胶囊刻度滑杆 + `0.5x / 1.0x / 1.5x / 2.0x` 刻度 + 「应用到全部音乐」勾选，滑动实时生效、松手持久化；曲目信息弹窗本地曲目沿用标题 / 作者 / 平台 / 文件名 / 时长，在线推荐曲目改为标题 / 作者 /
     专辑（如有）/ 平台 / 时长），仿汽水与经典「更多」均不再提供「关闭播放」。更多 / 倍速 / 曲目信息面板由 `MusicPlayerStage` 通过 `OverlayPortal` 挂到页面路由之上，遮罩与表面盖住底部 tab 栏；面板配色改用 `MusicBaseThemeScope` 保留的外层 App 主题（不跟随封面取色 / 仿汽水配色），点击更多面板的推荐源 /
     加歌单 / 播放模式 / 少推荐会先关闭更多面板再执行，播放速度 / 曲目信息在同一面板宿主内切到对应弹窗，占位按钮提示后关闭；推荐源 / 加歌单等弹出动作面板也跟随外层主题；tab 内打开面板时加局部历史记录，系统返回先关面板，全屏页沿用 `PopScope`。feed 使用仿汽水滑动窗口队列，竖向 PageView：向上滑 = 下一首（沿用会话
-    `skipNext` 四态语义，当前曲从当前播放列表移走，单曲循环仍切下一首）、向下滑 = 上一首（历史曲目重新放回当前播放列表第一位，数量无上限），顺序模式到边界回弹，列表循环 / 单曲循环 / 随机到边界回绕；无歌时显示空态（tab 内提供「本地音乐」「已下载音乐」两个真实入口；本地来源不显示在线「为你推荐」，
+    `skipNext` 四态语义，当前曲从当前播放列表移走，单曲循环仍切下一首）、向下滑 = 上一首（历史曲目重新放回当前播放列表第一位，数量无上限），顺序模式到边界回弹，列表循环 / 单曲循环 / 随机到边界回绕；无歌时显示空态（「本地音乐」切到顶部「音乐库」tab，「已下载音乐」打开二级页；本地来源不显示在线「为你推荐」，
     在线来源配置完整时加「为你推荐」并在加载中 / 鉴权失败等状态显示提示；默认本地来源在无歌时自动加载合并队列，自定义源未配置完整时显示「配置推荐音源」）。取消整页下滑收起，改用顶栏收起 + 系统返回；「音乐」tab 内不锁方向、路由内仍锁竖屏。
-- `widgets/mini_music_player.dart` / `widgets/music_overlay_host.dart`：迷你播放条只绑定普通播放器（推荐流播放时普通播放器为空，任何页面都不显示）；普通播放器有歌时在全屏播放页以外显示，仿汽水 tab 中显示在透明 tab
-  栏上方并让推荐流底部进度条与内容上移（`bottomOverlayInset`）；迷你播放条是跟随主题浅 / 深色的圆角卡片，显示封面、标题、提示 / 作者、播放暂停、下一首与底部细进度条，高度随主题字号与控件尺寸自适应；根路由由 `AppShell` 放在底部导航上方，`MusicOverlayHost` 通过 `AppRouteTracker`
-  为被推入的普通页面提供底部浮层并让出安全区，在全屏舞台（`MediaStageScope` 控制）与弹窗 / 底部动作表时隐藏；点击展开全屏播放器；更多面板不提供关闭播放，不会通过 UI 清空会话或移除迷你条（队列清空仅由模式切换 / 会话互斥等内部流程处理）。根级浮层（迷你播放条、`PixelToast`）不在 `Scaffold` / `Material` 内，必须自带
-  `Material(type: MaterialType.transparency)`，否则其中的 `Text` 会继承 `MaterialApp` 的根调试文本样式（黄色双下划线）。
-- `pages/music_home_page.dart`：底部「音乐」tab 在经典模式下显示的音乐首页，仿 MusicFree 首页（首页顶部模块条不再内嵌音乐模块，只保留「音乐」磁贴，点击切到底部「音乐」tab；不支持本地播放时隐藏音乐 tab 与磁贴）。顶部胶囊搜索栏进入 `music_search_page.dart`（已下载 +
-  本地音乐按文件去重合并搜索，优先已下载）；最近播放卡片显示最近一首曲名并进入 `recent_music_page.dart`（倒序列表、点击以列表为队列、下一首播放、二次确认清空）；2×2 磁贴为本地音乐（进入 `local_music_page.dart`，不支持平台提示「暂未支持」）、下载管理（进入现有 `TasksPage`）、榜单（进入
-  `charts_page.dart`，固定三平台 tab、全量目录每次展示 / 追加 8 个、详情带名次与加载更多）、推荐歌单（进入推荐歌单页；无 `MusicRecommendationScope` 时轻提示「暂未支持」）；「我的 / 收藏 / 汽水音乐 / QQ 音乐 / 网易云音乐 / B 站 / YouTube」标签行可横向滚动；
-  「我的」展示真实自动入口「已下载音乐」与本地歌单列表（`+` 新建本地歌单，点击进入 `music_playlist_page.dart` 查看 / 播放 / 移除 / 删除），「收藏」展示真实本地收藏歌曲列表（点击播放、更多可下一首播放 / 取消收藏），「汽水音乐」「QQ 音乐」分别展示与管理官方账号数据（未登录显示登录空态与扫码登录按钮；
-  登录后顶部「收藏 / 歌单」二级切换与刷新按钮（均不提供 App 内新建歌单，tab 不显示 `+`）；收藏列表支持播放 / 下一首播放 / 取消收藏 / 加载更多 / 重试；汽水歌单分「我喜欢的音乐」「我创建的歌单」「系统歌单（只读）」「收藏的歌单（只读）」，QQ 歌单分「我喜欢的音乐」「我创建的歌单」「收藏的歌单」，分别进入
-  `soda_playlist_page.dart` / `qq_playlist_page.dart` 查看 / 播放 / 移除自建歌单歌曲），`⋮` 仍为占位。页面视觉走 `ThemeTokens.music`（含 `accentSoft` 浅底），跟随主题日 / 夜间。仿汽水音乐下底部「音乐」tab 直接显示仿汽水竖滑播放器（常驻实例），
-  其余播放入口（列表点歌、搜索、最近播放、已下载、迷你条）仍统一 push 全屏播放页并按当前模式渲染皮肤；在仿汽水音乐的「音乐」tab 上隐藏迷你条。`PlaybackEngine.supported == false` 时隐藏底部「音乐」tab 与首页磁贴。
+- `widgets/mini_music_player.dart` / `widgets/music_overlay_host.dart`：根路由迷你条绑定当前活跃会话——普通播放器有歌时始终显示普通会话，点按进入它的全屏播放页；音乐 tab 内停在非「推荐」顶部 tab 且推荐流有歌（普通播放器为空）时显示推荐流迷你条，点按切回「推荐」tab；其它底部 tab 不显示推荐流迷你条（由底栏音乐缩略图均衡器提示，普通播放器仍显示迷你条）；二级页面 `MusicOverlayHost` 只为普通播放器提供底部浮层；迷你播放条是跟随主题浅 / 深色的圆角卡片，显示封面、标题、提示 / 作者、播放暂停、下一首与底部细进度条，高度随主题字号与控件尺寸自适应；在全屏舞台（`MediaStageScope` 控制）与弹窗 / 底部动作表时隐藏；更多面板不提供关闭播放，不会通过 UI 清空会话或移除迷你条。根级浮层（迷你播放条、`PixelToast`）不在 `Scaffold` / `Material` 内，必须自带 `Material(type: MaterialType.transparency)`，否则其中的 `Text` 会继承 `MaterialApp` 的根调试文本样式（黄色双下划线）。
+- `widgets/mini_music_player.dart` / `widgets/music_overlay_host.dart`：根路由迷你条绑定当前活跃会话——普通播放器有歌时始终显示普通会话，点按进入它的全屏播放页；音乐 tab 内停在非「推荐」顶部 tab 且推荐流有歌（普通播放器为空）时显示推荐流迷你条，点按切回「推荐」tab；其它底部 tab 不显示推荐流迷你条（由底栏音乐缩略图均衡器提示，普通播放器仍显示迷你条）；二级页面 `MusicOverlayHost` 只为普通播放器提供底部浮层；迷你播放条是跟随主题浅 / 深色的圆角卡片，显示封面、标题、提示 / 作者、播放暂停、下一首与底部细进度条，高度随主题字号与控件尺寸自适应；在全屏舞台（`MediaStageScope` 控制）与弹窗 / 底部动作表时隐藏；更多面板不提供关闭播放，不会通过 UI 清空会话或移除迷你条。根级浮层（迷你播放条、`PixelToast`）不在 `Scaffold` / `Material` 内，必须自带 `Material(type: MaterialType.transparency)`，否则其中的 `Text` 会继承 `MaterialApp` 的根调试文本样式（黄色双下划线）。
+- `pages/music_tab_page.dart` / `pages/music_mine_tab.dart`：底部「音乐」tab 统一为 `MusicTabPage`（经典与仿汽水共用），顶部固定 `PixelTopTabs` 五个 tab「推荐 / 歌单 / 榜单 / 我的 / 音乐库」，默认停在「推荐」，本次 app 运行内记住最后选中项，各 tab 首次进入才构建并经 `IndexedStack` 保留状态；系统返回与再次点击底栏「音乐」从其它顶部 tab 切回「推荐」。「推荐」tab 内嵌 `MusicPlayerStage(embedded: true, forceSoda: true)`（仅该 tab 内容由 `MusicCoverTheme` 做封面取色），保留推荐源 / 搜索 / 切换听歌模式、竖滑切歌、操作行、进度条与无歌兜底页；「歌单」「榜单」内嵌 `RecommendedPlaylistsPage(embedded: true)` / `ChartsPage(embedded: true)`，去掉原标题与返回键，保留平台 tab、歌单搜索与换一批，点具体歌单 / 榜单仍 push 详情页；「音乐库」内嵌 `LocalMusicPage(embedded: true)`（去掉原标题与返回键，保留视图 / 搜索 / 排序 / 刷新 / 文件夹管理）；「我的」`MusicMineTab` 顶部四行卡片入口（最近播放 / 在线缓存 / 已下载音乐 / 下载管理，点进现有二级页），下方平台歌单标签（收藏 / 汽水音乐 / QQ 音乐 / 网易云音乐 / B 站 / YouTube，始终显示全部，未登录保留登录引导）；「收藏」先显示本机自建歌单（支持时带 `+` 新建）再显示收藏歌曲，平台标签复用现有账号 tab 与新建歌单逻辑。搜索页仍由 `music_search_page.dart` 提供（推荐 tab 顶栏入口）；首页磁贴通过 `HomeHub.onOpenExternalModule` 切到底部「音乐」tab；不支持本地播放时隐藏音乐 tab 与磁贴。原仿汽水顶栏「音乐库」按钮与二级 `_MusicLibraryRoutePage` 已移除。
 - `pages/local_music_page.dart` / `session/music_library_controller.dart`：本地音乐页支持来源切换「全部音乐 / 指定文件夹」、搜索、排序（名称 / 作者 / 时长 / 最近修改）、刷新、文件夹管理、「播放全部」与当前曲目高亮。`capabilities/music_library/`
   在 Android 通过 `chengyu/music_library` 通道读取 MediaStore 全部音频（**不过滤**，`READ_MEDIA_AUDIO` / 10–12 `READ_EXTERNAL_STORAGE`）或 SAF 目录树递归扫描常见音频格式（可取任意目录，持久只读授权，移除只释放授权），并按需读取内嵌封面；
   其他平台为不支持占位。扫描结果按文件身份（规范路径 / URI）去重并缓存，模式、文件夹授权与缓存保存在 `music-library.json`；本地音乐曲目通过 `MusicTrack.filePath` 与已下载音频共享续播进度、最近播放与搜索去重，内嵌封面以 `embedded:<uri>` 交给 `MusicArtwork` 异步加载与内存缓存；
@@ -155,7 +146,7 @@ export 'merge_stub.dart'
 - `pages/downloaded_music_page.dart`：二级页「已下载音乐」，汇总下载历史中已完成的音频成品；元数据取历史快照（标题 / 作者 / 平台 / 时长 / 封面 + headers），旧记录回退文件名与「未知作者」，封面失败 / 缺失用主题化音符占位；点击曲目把当前可见列表作为队列播放并留在列表，行尾「⋮」提供下一首播放。
 - `session/soda_account_library_controller.dart` / `widgets/soda_account_tab.dart` / `widgets/soda_account_dialogs.dart` /
   `pages/soda_playlist_page.dart`：`SodaAccountLibraryController` 读取车机官方「我喜欢的音乐」收藏与歌单，维护分页 / 错误 / 加载状态；加载 / 刷新请求去重，`ensureLoaded()` 等待进行中的刷新，失败后停留错误态不自动重试；
-  收藏与加歌单写操作直接请求官方接口（写操作兼容平台成功时不返回 `data`），收藏采用乐观更新、失败回滚，并把本次会话成功收藏的歌曲合并进收藏列表，读取遇到登录失效强制换票重试一次，写操作登录失效不自动换票重放；数据只在会话内存缓存，不写 `music-taste.json`。`SodaAccountTab` 渲染音乐首页第三个 tab 的「收藏 /
+  收藏与加歌单写操作直接请求官方接口（写操作兼容平台成功时不返回 `data`），收藏采用乐观更新、失败回滚，并把本次会话成功收藏的歌曲合并进收藏列表，读取遇到登录失效强制换票重试一次，写操作登录失效不自动换票重放；数据只在会话内存缓存，不写 `music-taste.json`。`SodaAccountTab` 渲染统一音乐页「我的」tab 平台歌单区「汽水音乐」的「收藏 /
   歌单」二级界面，`SodaPlaylistPage` 展示歌单曲目并支持播放、下一首播放、自建歌单移除与喜欢歌单取消收藏，两页都只在进入 / 切换二级 tab 时触发加载，失败后展示错误与手动重试按钮；歌单歌曲数兼容列表嵌套字段，列表缺失或返回 0 时通过详情首屏 / 实际曲目数补齐并保留已验证计数，详情加载回写元数据，
   写操作按已知计数或详情校正且重复加歌不重复计数；`soda_account_dialogs.dart` 负责未登录提示与扫码登录、官方歌单选择（仅「我喜欢的音乐」与自建歌单，不提供新建入口）与收藏切换提示。
 - 数据：`<support>/soda-anonymous.json` / `<support>/qq-anonymous.json` / `<support>/netease-anonymous.json` / `<support>/bilibili-anonymous.json` / `<support>/youtube-anonymous.json`
@@ -167,11 +158,10 @@ export 'merge_stub.dart'
   `<support>/music-library.json` 保存本地音乐模式 / 文件夹 / 扫描缓存，`<support>/music-player-mode.json` 保存听歌模式（默认经典）；汽水音乐 / QQ 音乐 / 网易云音乐 / B 站 / YouTube 账号库（官方收藏 / 歌单与歌单曲目分页）只在会话内存缓存、不落盘，
   退出登录立即清空，`SodaAccountLibraryScope` / `QqAccountLibraryScope` / `NeteaseAccountLibraryScope` / `BilibiliAccountLibraryScope` / `YoutubeAccountLibraryScope` 在 `main.dart` 与
   `AppShell` 包裹全应用供全屏播放页与二级页访问；仿汽水推荐流（本地 / 在线）不写会话快照，冷启动恢复普通会话快照为暂停态不自动出声。根节点 `main.dart` 创建全局会话与听歌模式控制器并注入 `MusicPlayerModeScope`、`AppShell` 与根级 `MusicOverlayHost`；封面取色由
-  `MusicCoverTheme` 只在仿汽水音乐「音乐」tab（需当前选中）与全屏仿汽水播放页局部覆盖 `AppThemeScope`（无封面 / 取色失败回落主题，切回经典或离开播放器立即恢复）；根 `AppThemeScope` 始终是用户主题，其它 tab、二级页、抽屉与全局弹窗不跟随封面变色；`AppShell` 底部为 首页 / 书签 /
+  `MusicCoverTheme` 只在统一音乐页「推荐」tab 内容与全屏仿汽水播放页局部覆盖 `AppThemeScope`（顶部 tab 栏与其它顶部 tab 保持外层主题；无封面 / 取色失败回落主题，离开推荐 tab 或播放器立即恢复）；根 `AppThemeScope` 始终是用户主题，其它 tab、二级页、抽屉与全局弹窗不跟随封面变色；`AppShell` 底部为 首页 / 视频 /
   音乐 / 工具 / 设置 五个 tab（不支持本地播放时隐藏音乐），侧边栏内置「听歌模式」区块；它创建共享 `MusicLibraryController`（或测试注入）并把 `MediaTaskStore`、音乐会话、听歌模式与本地音乐控制器传给解析页和音乐页，在本地视频库 / 下载任务启动视频时通过 `onPlaybackStarted`
   暂停音乐且退出视频后不自动恢复。
-- 入口与查看器：下载历史点「音频」按钮（或默认音频的卡片）把该任务全部音频替换为队列、从第一首自动播放并打开全屏播放页；`MediaViewerPage` 只处理图片（音频 / 视频项仅提示使用对应播放器）。`MediaTaskStore.loadAllHistory()` 供音乐页加载完整历史分页。底部「音乐」tab 在经典模式显示
-  `MusicHomePage`，在仿汽水音乐显示 `MusicPlayerStage(embedded: true)`；首页磁贴通过 `HomeHub.onOpenExternalModule` 切到该 tab。
+- 入口与查看器：下载历史点「音频」按钮（或默认音频的卡片）把该任务全部音频替换为队列、从第一首自动播放并打开全屏播放页；`MediaViewerPage` 只处理图片（音频 / 视频项仅提示使用对应播放器）。`MediaTaskStore.loadAllHistory()` 供音乐页加载完整历史分页。底部「音乐」tab 统一显示 `MusicTabPage`（顶部五 tab 内嵌推荐流 / 歌单 / 榜单 / 我的 / 音乐库）；首页磁贴通过 `HomeHub.onOpenExternalModule` 切到该 tab。
 
 在线缓存文件能力由 `capabilities/music_cache/` 提供（`MusicCacheStorage`）：IO 实现（Android）在公共 Download 的相对目录下创建 / 探测目录、写文件、移动、删除与流式下载音频，Android 10 首次写入申请公共存储权限，不可写时不静默回退；Web / stub 不支持。
 `features/music/session/music_database.dart` 管理独立 SQLite `<support>/music.db`（最近播放 / 在线缓存索引 / 迁移标记，旧 `music-recent.json` 首次导入）；`music_online_cache_controller.dart` 负责后台单首缓存、音频 / 封面

@@ -25,6 +25,6 @@
   `GET /x/v3/fav/resource/list?media_id=&pn=&ps=20&platform=web&order=mtime&type=0&tid=0&keyword=`（收藏夹曲目分页，按 20 条追加）、`GET /x/web-interface/archive/relation?bvid=`（收藏状态补查）；写操作使用
   `POST /x/v3/fav/resource/deal`（`rid=aid`、`type=2`、`add_media_ids` / `del_media_ids`、`csrf=bili_jct`）、`POST /x/v3/fav/folder/add`（新建收藏夹，`title` / `privacy=0` / `csrf`）；`aid`
   缺失时通过视频详情补查并缓存。写操作失败不自动重放，登录失效由读取刷新凭据或重新扫码处理。
-- **控制器与界面**：`features/music/session/bilibili_account_library_controller.dart` 只在会话内存缓存收藏夹与曲目、登录变化自动加载 / 退出清空、刷新去重、加载更多、手动重试、收藏乐观更新失败回滚、新建收藏夹、移除曲目与计数校正；音乐首页第六个 tab「B 站」提供「收藏 /
+- **控制器与界面**：`features/music/session/bilibili_account_library_controller.dart` 只在会话内存缓存收藏夹与曲目、登录变化自动加载 / 退出清空、刷新去重、加载更多、手动重试、收藏乐观更新失败回滚、新建收藏夹、移除曲目与计数校正；统一音乐页「我的」tab 平台歌单区「B 站」提供「收藏 /
   歌单」二级切换（收藏 = 默认收藏夹曲目，歌单 = 全部收藏夹，支持新建收藏夹与查看 / 移除曲目），播放页红心同步默认收藏夹、更多面板「加歌单」列出收藏夹并支持新建；无收藏夹时首次收藏自动创建「默认收藏夹」。`+` 在 B 站 tab 新建收藏夹；收藏夹数据不写 `music-taste.json`。
 - **边界**：只读取平台公开匿名数据与用户本人登录后的收藏夹 / 视频信息；不映射点赞、稍后再看、他人合集；不下载视频 / 音频到下载目录；不调用付费 / 充电专属 / DRM 绕过接口；Web 端按现有规则隐藏音乐模块与登录。

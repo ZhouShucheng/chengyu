@@ -15,7 +15,7 @@
 | [`video.md`](video.md)                                               | 视频 tab、推荐流、整剧播放器、清屏、横屏、进度条与视频相关数据文件            |
 | [`video-online.md`](video-online.md)                                 | 红果短剧在线来源、渐进播放、缓冲策略与平台限制                                |
 | [`music/README.md`](music/README.md)                                 | 音乐推荐与播放索引：推荐源、播放器、账号与平台文档入口                        |
-| [`music/recommendation.md`](music/recommendation.md)                 | 推荐源目录约定、本地与自定义音源、音乐首页推荐歌单与榜单                      |
+| [`music/recommendation.md`](music/recommendation.md)                 | 推荐源目录约定、本地与自定义音源、统一音乐页推荐歌单与榜单                    |
 | [`music/player.md`](music/player.md)                                 | 全部推荐源共用的播放器行为、最近播放与在线缓存                                |
 | [`music/accounts.md`](music/accounts.md)                             | 平台登录管理公共约定                                                          |
 | [`music/platforms/`](music/platforms/)                               | 汽水 / QQ / 网易云 / B 站 / YouTube 推荐源与账号库细节                        |
@@ -29,7 +29,7 @@
 | [`testing.md`](testing.md)                                           | 测试层次、Golden 规则、CI、体积检查、真机验收                                 |
 | [`testing/core.md`](testing/core.md)                                 | 首页 / 设计系统 / 主题 / 动画 / 设置 / 账号 / Web / 原生等测试清单            |
 | [`testing/media.md`](testing/media.md)                               | 解析、下载、任务、媒体卡片、视频播放器与视频库测试清单                        |
-| [`testing/music.md`](testing/music.md)                               | 公共音乐播放器、本地音乐与音乐首页测试清单                                    |
+| [`testing/music.md`](testing/music.md)                               | 公共音乐播放器、本地音乐与统一音乐页测试清单                                  |
 | [`testing/music-sources.md`](testing/music-sources.md)               | 在线推荐源（汽水 / QQ / 网易云）、歌词与音乐主题测试清单                      |
 | [`testing/music-accounts.md`](testing/music-accounts.md)             | 音乐推荐歌单 / 榜单、B 站 / YouTube 与平台账号库测试清单                      |
 | [`theming.md`](theming.md)                                           | 主题分层、令牌、组件清单、插槽、动效 token、系统层与页面 / 组件检查清单       |

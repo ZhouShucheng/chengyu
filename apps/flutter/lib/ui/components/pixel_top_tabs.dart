@@ -9,11 +9,15 @@ class PixelTopTabs extends StatefulWidget {
     required this.labels,
     required this.selected,
     required this.onChanged,
+    this.keyPrefix = 'top-tab',
   });
 
   final List<String> labels;
   final int selected;
   final ValueChanged<int> onChanged;
+
+  /// 每个 tab 的 ValueKey 前缀：`<keyPrefix>-<index>`。
+  final String keyPrefix;
 
   @override
   State<PixelTopTabs> createState() => _PixelTopTabsState();
@@ -91,7 +95,7 @@ class _PixelTopTabsState extends State<PixelTopTabs> {
       selected: selected,
       label: widget.labels[index],
       child: GestureDetector(
-        key: ValueKey('top-tab-$index'),
+        key: ValueKey('${widget.keyPrefix}-$index'),
         behavior: HitTestBehavior.opaque,
         onTap: () => widget.onChanged(index),
         child: Padding(

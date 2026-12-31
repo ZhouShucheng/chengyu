@@ -12,7 +12,7 @@ import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/features/media/task.dart';
 import 'package:chengyu_app/features/music/pages/charts_page.dart';
-import 'package:chengyu_app/features/music/pages/music_home_page.dart';
+import 'package:chengyu_app/features/music/pages/music_mine_tab.dart';
 import 'package:chengyu_app/features/music/pages/music_recommendation_settings_page.dart';
 import 'package:chengyu_app/features/music/pages/recommended_playlists_page.dart';
 import 'package:chengyu_app/features/music/player/shared/music_player_source_picker.dart';
@@ -147,7 +147,7 @@ void main() {
 
     await _pump(
       tester,
-      MusicHomePage(
+      MusicMineTab(
         tasks: tasks,
         session: session,
         library: musicLibrary,

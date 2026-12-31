@@ -17,10 +17,14 @@ class ChartsPage extends StatefulWidget {
     required this.session,
     this.recommendations,
     this.controller,
+    this.embedded = false,
   });
 
   final MusicPlaybackSession session;
   final MusicRecommendationController? recommendations;
+
+  /// true 时去掉页面标题与返回键，内嵌在统一音乐页的「榜单」顶部 tab 里。
+  final bool embedded;
 
   /// 测试注入；为空时页面自己创建并释放。
   final MusicRecommendedChartsController? controller;
@@ -90,14 +94,14 @@ class _ChartsPageState extends State<ChartsPage> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return PixelPage(
-      child: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          final selected = _controller.selected;
-          final platform = musicChartPlatforms[selected];
-          return Column(
-            children: [
+    final content = ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        final selected = _controller.selected;
+        final platform = musicChartPlatforms[selected];
+        return Column(
+          children: [
+            if (!widget.embedded)
               Padding(
                 padding: EdgeInsets.fromLTRB(
                   t.metrics.pagePadding.left,
@@ -110,30 +114,31 @@ class _ChartsPageState extends State<ChartsPage> {
                   children: [PixelPageHeader(title: '榜单', showBack: true)],
                 ),
               ),
-              SizedBox(height: t.metrics.sm),
-              PixelChipTabs(
-                key: const ValueKey('music-charts-tabs'),
-                options: [
-                  for (final item in musicChartPlatforms)
-                    (icon: _platformIcon(item.id, t), label: item.name),
-                ],
-                selected: selected,
-                onChanged: _selectTab,
-                contentPadding: EdgeInsets.only(
-                  left: t.metrics.pagePadding.left,
-                  right: t.metrics.pagePadding.right,
-                ),
-                itemKeys: [
-                  for (final item in musicChartPlatforms)
-                    ValueKey('music-charts-tab-${item.id}'),
-                ],
+            SizedBox(height: widget.embedded ? t.metrics.xs : t.metrics.sm),
+            PixelChipTabs(
+              key: const ValueKey('music-charts-tabs'),
+              options: [
+                for (final item in musicChartPlatforms)
+                  (icon: _platformIcon(item.id, t), label: item.name),
+              ],
+              selected: selected,
+              onChanged: _selectTab,
+              contentPadding: EdgeInsets.only(
+                left: t.metrics.pagePadding.left,
+                right: t.metrics.pagePadding.right,
               ),
-              Expanded(child: _buildContent(context, selected, platform)),
-            ],
-          );
-        },
-      ),
+              itemKeys: [
+                for (final item in musicChartPlatforms)
+                  ValueKey('music-charts-tab-${item.id}'),
+              ],
+            ),
+            Expanded(child: _buildContent(context, selected, platform)),
+          ],
+        );
+      },
     );
+    if (widget.embedded) return content;
+    return PixelPage(child: content);
   }
 
   Widget _buildContent(

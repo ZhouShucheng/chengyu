@@ -40,7 +40,7 @@ class MusicPlayerStage extends StatefulWidget {
     this.youtubeLibrary,
     this.embedded = false,
     this.active = true,
-    this.bottomOverlayInset = 0,
+    this.forceSoda = false,
     required this.onCollapse,
     this.onOpenSearch,
     this.onOpenLibrary,
@@ -64,8 +64,8 @@ class MusicPlayerStage extends StatefulWidget {
   /// 嵌在音乐 tab 时是否真正可见（当前选中音乐 tab 且没有二级页面遮挡）。
   final bool active;
 
-  /// 嵌在仿汽水音乐 tab 时底部被普通播放器迷你条占用的高度。
-  final double bottomOverlayInset;
+  /// true 时无论当前听歌模式都按仿汽水皮肤渲染（推荐 tab 使用）。
+  final bool forceSoda;
   final VoidCallback onCollapse;
   final VoidCallback? onOpenSearch;
   final VoidCallback? onOpenLibrary;
@@ -284,7 +284,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
         if (widget.recommendations != null) widget.recommendations!,
       ]),
       builder: (context, _) {
-        final soda = modeController.isSoda;
+        final soda = widget.forceSoda || modeController.isSoda;
         final palette = musicPlayerPaletteFor(t, soda: soda);
         final baseTheme = MusicBaseThemeScope.maybeOf(context);
         final panelPalette = MusicPlayerPalette.fromMusic(
@@ -338,11 +338,10 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
                 notice: notice,
                 embedded: widget.embedded,
                 active: widget.active,
-                bottomOverlayInset: widget.bottomOverlayInset,
                 onCollapse: _closePanelThen(widget.onCollapse),
-                onOpenLibrary: _closePanelThen(
-                  widget.onOpenLibrary ?? widget.onCollapse,
-                ),
+                onOpenLibrary: widget.onOpenLibrary == null
+                    ? null
+                    : _closePanelThen(widget.onOpenLibrary!),
                 onOpenSearch: widget.onOpenSearch == null
                     ? null
                     : _closePanelThen(widget.onOpenSearch!),

@@ -90,8 +90,8 @@ Future<void> openMusicPlayerFromNavigator(
   );
 }
 
-/// 从歌单 / 本地音乐 / 已下载 / 搜索等列表播放一组曲目：先启动普通播放器，
-/// 仿汽水模式下再自动进入它的全屏播放页（退出后由迷你条继续回到全屏页）。
+/// 从歌单 / 榜单 / 我的 / 音乐库 / 搜索等列表播放一组曲目：只启动普通播放器，
+/// 留在当前页面并由底部迷你条继续控制，点迷你条再进入全屏播放页。
 Future<void> playMusicQueue(
   BuildContext context,
   MusicPlaybackSession session,
@@ -105,20 +105,4 @@ Future<void> playMusicQueue(
   MusicRecommendationController? recommendations,
 }) async {
   await session.playQueue(tracks, startIndex: startIndex);
-  if (!context.mounted) return;
-  final mode = MusicPlayerModeScope.maybeOf(context);
-  if ((mode?.isSoda ?? false) && session.hasTrack) {
-    await openMusicPlayer(
-      context,
-      session,
-      modeController: mode,
-      sodaLibrary: sodaLibrary,
-      qqLibrary: qqLibrary,
-      neteaseLibrary: neteaseLibrary,
-      bilibiliLibrary: bilibiliLibrary,
-      youtubeLibrary: youtubeLibrary,
-      recommendations:
-          recommendations ?? MusicRecommendationScope.maybeOf(context),
-    );
-  }
 }

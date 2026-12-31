@@ -41,9 +41,8 @@ class SodaMusicPlayerBody extends StatefulWidget {
     required this.notice,
     required this.embedded,
     this.active = true,
-    this.bottomOverlayInset = 0,
     required this.onCollapse,
-    required this.onOpenLibrary,
+    this.onOpenLibrary,
     required this.onOpenSearch,
     required this.onOpenLocal,
     required this.onOpenDownloaded,
@@ -69,10 +68,8 @@ class SodaMusicPlayerBody extends StatefulWidget {
   /// 嵌在音乐 tab 时是否真正可见（当前选中音乐 tab 且没有二级页面遮挡）。
   final bool active;
 
-  /// 嵌在仿汽水音乐 tab 时底部被普通播放器迷你条占用的高度。
-  final double bottomOverlayInset;
   final VoidCallback onCollapse;
-  final VoidCallback onOpenLibrary;
+  final VoidCallback? onOpenLibrary;
   final VoidCallback? onOpenSearch;
   final VoidCallback? onOpenLocal;
   final VoidCallback? onOpenDownloaded;
@@ -334,11 +331,9 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
       t.metrics.buttonHeight + t.metrics.xs * 2;
 
   double _chromeBottomHeight(ThemeTokens t) {
-    // 仿汽水音乐 tab 内进度条属于每一页（随整屏滑动），底部只为 tab 栏留白；
-    // 全屏路由仍是固定底栏（进度条 + 播放键），页面只让出固定底栏高度。
-    if (widget.embedded) {
-      return t.metrics.tabBarHeight + widget.bottomOverlayInset;
-    }
+    // 仿汽水音乐 tab 嵌在统一音乐页里，底部 tab 栏与迷你条留白由外壳
+    // 统一预留，这里不再重复让出高度。
+    if (widget.embedded) return 0;
     final progress =
         _captionLineHeight(t) + t.metrics.xs / 2 + t.soda.progressTouchHeight;
     return progress + t.metrics.sm + t.metrics.buttonHeight * 2 + t.metrics.md;
@@ -349,11 +344,7 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     final t = context.tokens;
     final track = session.currentTrack;
     if (track == null) {
-      final bottomReserve = widget.embedded
-          ? t.metrics.tabBarHeight +
-                MediaQuery.paddingOf(context).bottom +
-                widget.bottomOverlayInset
-          : 0.0;
+      final bottomReserve = 0.0;
       return Stack(
         fit: StackFit.expand,
         children: [
@@ -538,13 +529,16 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
           Row(
             children: [
               if (widget.embedded)
-                MusicPlayerIconButton(
-                  key: const ValueKey('soda-library'),
-                  icon: t.icons.playlist,
-                  label: '音乐库',
-                  color: palette.foreground,
-                  onTap: widget.onOpenLibrary,
-                )
+                if (widget.onOpenLibrary != null)
+                  MusicPlayerIconButton(
+                    key: const ValueKey('soda-library'),
+                    icon: t.icons.playlist,
+                    label: '音乐库',
+                    color: palette.foreground,
+                    onTap: widget.onOpenLibrary!,
+                  )
+                else
+                  SizedBox(height: t.metrics.buttonHeight)
               else
                 MusicPlayerIconButton(
                   key: const ValueKey('soda-collapse'),

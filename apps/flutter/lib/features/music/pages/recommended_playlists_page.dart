@@ -17,10 +17,14 @@ class RecommendedPlaylistsPage extends StatefulWidget {
     required this.session,
     this.recommendations,
     this.controller,
+    this.embedded = false,
   });
 
   final MusicPlaybackSession session;
   final MusicRecommendationController? recommendations;
+
+  /// true 时去掉页面标题与返回键，内嵌在统一音乐页的「歌单」顶部 tab 里。
+  final bool embedded;
 
   /// 测试注入；为空时页面自己创建并释放。
   final MusicRecommendedPlaylistsController? controller;
@@ -133,19 +137,43 @@ class _RecommendedPlaylistsPageState extends State<RecommendedPlaylistsPage> {
     _ => t.icons.playlist,
   };
 
+  Widget _changeBatchButton() => PixelIconButton(
+    key: const ValueKey('music-playlists-change-batch'),
+    icon: context.tokens.icons.refresh,
+    label: '换一批',
+    flat: true,
+    onTap: () => unawaited(_changeBatch()),
+  );
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return PixelPage(
-      child: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          final selected = _controller.selected;
-          final platform = musicPlaylistsPlatforms[selected];
-          final searching = _controller.stateAt(selected).search.isActive;
-          return Column(
-            children: [
-              Padding(
+    final content = ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        final selected = _controller.selected;
+        final platform = musicPlaylistsPlatforms[selected];
+        final searching = _controller.stateAt(selected).search.isActive;
+        final header = widget.embedded
+            ? Padding(
+                padding: EdgeInsets.fromLTRB(
+                  t.metrics.pagePadding.left,
+                  t.metrics.xs,
+                  t.metrics.pagePadding.right,
+                  0,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: _buildSearchBar(context)),
+                    if (!searching) ...[
+                      SizedBox(width: t.metrics.xs),
+                      _changeBatchButton(),
+                    ],
+                  ],
+                ),
+              )
+            : Padding(
                 padding: EdgeInsets.fromLTRB(
                   t.metrics.pagePadding.left,
                   t.metrics.pagePadding.top,
@@ -158,47 +186,41 @@ class _RecommendedPlaylistsPageState extends State<RecommendedPlaylistsPage> {
                     PixelPageHeader(
                       title: '推荐歌单',
                       showBack: true,
-                      trailing: searching
-                          ? null
-                          : PixelIconButton(
-                              key: const ValueKey(
-                                'music-playlists-change-batch',
-                              ),
-                              icon: t.icons.refresh,
-                              label: '换一批',
-                              flat: true,
-                              onTap: () => unawaited(_changeBatch()),
-                            ),
+                      trailing: searching ? null : _changeBatchButton(),
                     ),
                     SizedBox(height: t.metrics.sm),
                     _buildSearchBar(context),
                   ],
                 ),
+              );
+        return Column(
+          children: [
+            header,
+            SizedBox(height: widget.embedded ? t.metrics.xs : t.metrics.sm),
+            PixelChipTabs(
+              key: const ValueKey('music-playlists-tabs'),
+              options: [
+                for (final item in musicPlaylistsPlatforms)
+                  (icon: _platformIcon(item.id, t), label: item.name),
+              ],
+              selected: selected,
+              onChanged: _selectTab,
+              contentPadding: EdgeInsets.only(
+                left: t.metrics.pagePadding.left,
+                right: t.metrics.pagePadding.right,
               ),
-              SizedBox(height: t.metrics.sm),
-              PixelChipTabs(
-                key: const ValueKey('music-playlists-tabs'),
-                options: [
-                  for (final item in musicPlaylistsPlatforms)
-                    (icon: _platformIcon(item.id, t), label: item.name),
-                ],
-                selected: selected,
-                onChanged: _selectTab,
-                contentPadding: EdgeInsets.only(
-                  left: t.metrics.pagePadding.left,
-                  right: t.metrics.pagePadding.right,
-                ),
-                itemKeys: [
-                  for (final item in musicPlaylistsPlatforms)
-                    ValueKey('music-playlists-tab-${item.id}'),
-                ],
-              ),
-              Expanded(child: _buildContent(context, selected, platform)),
-            ],
-          );
-        },
-      ),
+              itemKeys: [
+                for (final item in musicPlaylistsPlatforms)
+                  ValueKey('music-playlists-tab-${item.id}'),
+              ],
+            ),
+            Expanded(child: _buildContent(context, selected, platform)),
+          ],
+        );
+      },
     );
+    if (widget.embedded) return content;
+    return PixelPage(child: content);
   }
 
   Widget _buildSearchBar(BuildContext context) {

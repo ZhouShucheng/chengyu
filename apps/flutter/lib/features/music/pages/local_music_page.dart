@@ -26,10 +26,14 @@ class LocalMusicPage extends StatefulWidget {
     super.key,
     required this.controller,
     required this.session,
+    this.embedded = false,
   });
 
   final MusicLibraryController controller;
   final MusicPlaybackSession session;
+
+  /// true 时去掉页面标题与返回键，内嵌在统一音乐页的「音乐库」顶部 tab 里。
+  final bool embedded;
 
   @override
   State<LocalMusicPage> createState() => _LocalMusicPageState();
@@ -357,12 +361,21 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return PixelPage(
-      child: ListenableBuilder(
-        listenable: Listenable.merge([controller, widget.session]),
-        builder: (context, _) {
-          if (!controller.supported) {
-            return PixelPageList(
+    final content = ListenableBuilder(
+      listenable: Listenable.merge([controller, widget.session]),
+      builder: (context, _) {
+        if (!controller.supported) {
+          if (widget.embedded) {
+            return Padding(
+              padding: t.metrics.pagePadding,
+              child: PixelEmptyState(
+                icon: t.icons.music,
+                message: '当前平台暂不支持本地音乐扫描。',
+              ),
+            );
+          }
+          return PixelPage(
+            child: PixelPageList(
               children: [
                 const PixelPageHeader(title: '本地音乐', showBack: true),
                 SizedBox(height: t.metrics.lg),
@@ -371,12 +384,73 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                   message: '当前平台暂不支持本地音乐扫描。',
                 ),
               ],
-            );
-          }
-          final count = _viewCount();
-          final page = Column(
-            children: [
-              Padding(
+            ),
+          );
+        }
+        final count = _viewCount();
+        final header = widget.embedded
+            ? Padding(
+                padding: EdgeInsets.fromLTRB(
+                  t.metrics.pagePadding.left,
+                  t.metrics.xs,
+                  t.metrics.pagePadding.right,
+                  0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            count == null ? '本地音乐' : _countLine(count),
+                            style: t.type.caption.copyWith(
+                              color: t.music.muted,
+                            ),
+                          ),
+                        ),
+                        PixelIconButton(
+                          icon: t.icons.refresh,
+                          label: '刷新',
+                          flat: true,
+                          onTap: () =>
+                              unawaited(controller.refreshSource(_source)),
+                        ),
+                        PixelIconButton(
+                          icon: t.icons.more,
+                          label: '管理文件夹',
+                          flat: true,
+                          onTap: () => unawaited(_openFolderManager()),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: t.metrics.md),
+                    PixelChipTabs(
+                      key: const ValueKey('local-music-views'),
+                      options: [
+                        (icon: t.icons.music, label: '全部音乐'),
+                        (icon: t.icons.folder, label: '指定文件夹'),
+                        (icon: t.icons.person, label: '艺术家'),
+                        (icon: t.icons.album, label: '专辑'),
+                      ],
+                      selected: _selectedChip,
+                      onChanged: (index) => unawaited(_selectView(index)),
+                      contentPadding: EdgeInsets.zero,
+                      itemKeys: const [
+                        ValueKey('local-music-view-all'),
+                        ValueKey('local-music-view-folders'),
+                        ValueKey('local-music-view-artists'),
+                        ValueKey('local-music-view-albums'),
+                      ],
+                    ),
+                    SizedBox(height: t.metrics.sm),
+                    _buildSearchRow(context),
+                    _buildSourceRow(context),
+                    _buildScanning(t),
+                  ],
+                ),
+              )
+            : Padding(
                 padding: t.metrics.pagePadding.copyWith(bottom: 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -419,92 +493,104 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                       ],
                     ),
                     SizedBox(height: t.metrics.sm),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: PixelTextField(
-                            key: const ValueKey('local-music-search'),
-                            controller: _search,
-                            hint: _searchHint,
-                            onChanged: (value) =>
-                                setState(() => _query = value),
-                          ),
-                        ),
-                        if (_view == _LocalView.songs) ...[
-                          SizedBox(width: t.metrics.xs),
-                          PixelIconButton(
-                            key: const ValueKey('local-music-sort'),
-                            icon: t.icons.sort,
-                            label: '排序',
-                            onTap: () => unawaited(_openSort()),
-                          ),
-                        ],
-                      ],
-                    ),
-                    if (_view != _LocalView.songs) ...[
-                      SizedBox(height: t.metrics.xs),
-                      Row(
-                        children: [
-                          Text(
-                            '来源',
-                            style: t.type.caption.copyWith(
-                              color: t.music.muted,
-                            ),
-                          ),
-                          SizedBox(width: t.metrics.sm),
-                          Flexible(
-                            child: PixelChoiceChip(
-                              key: const ValueKey('local-music-view-source'),
-                              icon: _viewFolder == null
-                                  ? t.icons.music
-                                  : t.icons.folder,
-                              label: _sourceLabel,
-                              selected: true,
-                              trailing: t.icons.expandMore,
-                              onTap: () => unawaited(_openViewSource()),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (controller.scanning)
-                      Padding(
-                        padding: EdgeInsets.only(top: t.metrics.xs),
-                        child: LinearProgressIndicator(
-                          key: const ValueKey('local-music-scanning'),
-                          minHeight: t.metrics.border,
-                          color: t.colors.accent,
-                          backgroundColor: t.colors.sunk,
-                        ),
-                      ),
+                    _buildSearchRow(context),
+                    _buildSourceRow(context),
+                    _buildScanning(t),
                   ],
                 ),
-              ),
-              Expanded(child: _buildBody(context)),
-            ],
-          );
-          return Stack(
-            children: [
-              page,
-              if (_bubbleLabel != null)
-                Positioned(
-                  right:
-                      t.metrics.xs +
-                      t.metrics.indexBarWidth +
-                      t.metrics.indexBubbleGap,
-                  top: 0,
-                  bottom: 0,
-                  child: Center(
-                    child: AnimatedOpacity(
-                      opacity: _bubbleVisible ? 1 : 0,
-                      duration: t.motion.fast,
-                      child: PixelIndexBubble(label: _bubbleLabel!),
-                    ),
+              );
+        final page = Column(
+          children: [
+            header,
+            Expanded(child: _buildBody(context)),
+          ],
+        );
+        final withBubble = Stack(
+          children: [
+            page,
+            if (_bubbleLabel != null)
+              Positioned(
+                right:
+                    t.metrics.xs +
+                    t.metrics.indexBarWidth +
+                    t.metrics.indexBubbleGap,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: AnimatedOpacity(
+                    opacity: _bubbleVisible ? 1 : 0,
+                    duration: t.motion.fast,
+                    child: PixelIndexBubble(label: _bubbleLabel!),
                   ),
                 ),
-            ],
-          );
-        },
+              ),
+          ],
+        );
+        if (widget.embedded) return withBubble;
+        return PixelPage(child: withBubble);
+      },
+    );
+    return content;
+  }
+
+  Widget _buildSearchRow(BuildContext context) {
+    final t = context.tokens;
+    return Row(
+      children: [
+        Expanded(
+          child: PixelTextField(
+            key: const ValueKey('local-music-search'),
+            controller: _search,
+            hint: _searchHint,
+            onChanged: (value) => setState(() => _query = value),
+          ),
+        ),
+        if (_view == _LocalView.songs) ...[
+          SizedBox(width: t.metrics.xs),
+          PixelIconButton(
+            key: const ValueKey('local-music-sort'),
+            icon: t.icons.sort,
+            label: '排序',
+            onTap: () => unawaited(_openSort()),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSourceRow(BuildContext context) {
+    final t = context.tokens;
+    if (_view == _LocalView.songs) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.only(top: t.metrics.xs),
+      child: Row(
+        children: [
+          Text('来源', style: t.type.caption.copyWith(color: t.music.muted)),
+          SizedBox(width: t.metrics.sm),
+          Flexible(
+            child: PixelChoiceChip(
+              key: const ValueKey('local-music-view-source'),
+              icon: _viewFolder == null ? t.icons.music : t.icons.folder,
+              label: _sourceLabel,
+              selected: true,
+              trailing: t.icons.expandMore,
+              onTap: () => unawaited(_openViewSource()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScanning(ThemeTokens t) {
+    if (!controller.scanning) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.only(top: t.metrics.xs),
+      child: LinearProgressIndicator(
+        key: const ValueKey('local-music-scanning'),
+        minHeight: t.metrics.border,
+        color: t.colors.accent,
+        backgroundColor: t.colors.sunk,
       ),
     );
   }

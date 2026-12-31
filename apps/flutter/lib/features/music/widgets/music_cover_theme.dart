@@ -18,12 +18,17 @@ class MusicCoverTheme extends StatefulWidget {
     required this.session,
     required this.enabled,
     required this.child,
+    this.applySystemOverlay = true,
   });
 
   final MusicPlaybackSession session;
 
   /// true 表示当前处于仿汽水音乐播放器（tab 或全屏页）。
   final bool enabled;
+
+  /// 是否同时覆盖状态栏 / 导航栏样式；嵌在带外层顶部 tab 的页面里时
+  /// 由外层主题统一控制系统栏。
+  final bool applySystemOverlay;
   final Widget child;
 
   @override
@@ -109,17 +114,20 @@ class _MusicCoverThemeState extends State<MusicCoverTheme> {
     final active = profile == null
         ? base
         : coverTintedTheme(base, profile.ambient);
+    final themed = Theme(data: buildMaterialTheme(active), child: widget.child);
     return MusicBaseThemeScope(
       theme: base,
       child: AppThemeScope(
         theme: active,
-        child: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: systemUiOverlayStyleFor(
-            active,
-            transparentNavigationBar: true,
-          ),
-          child: Theme(data: buildMaterialTheme(active), child: widget.child),
-        ),
+        child: widget.applySystemOverlay
+            ? AnnotatedRegion<SystemUiOverlayStyle>(
+                value: systemUiOverlayStyleFor(
+                  active,
+                  transparentNavigationBar: true,
+                ),
+                child: themed,
+              )
+            : themed,
       ),
     );
   }

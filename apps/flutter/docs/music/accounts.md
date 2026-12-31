@@ -33,6 +33,6 @@
   的 `platform_login:soda`，不写 `media-settings.json`，并从平台解析 Cookie 映射中排除；不打印、不回显、不拼进 URL；临近过期（小于 1 小时）刷新资料时用 `access/code/refresh/` + 旧 `guardCert` 换票；登录失效或旧版不兼容凭据在初始化 / 刷新时清理并恢复未登录。
   保险库不支持的平台禁用登录并提示「当前平台不支持安全保存登录状态」。
 - 登录态使用：`PlatformLoginController` 同时注入设置页、推荐源面板、在线推荐设置页、`MusicRecommendationController` 与各平台账号库控制器；汽水推荐源通过 `sodaCredential` 只在车机 `feed/song-tab` 请求的 `common_params.user_id` 中附带账号标识；
-  车机官方账号库（音乐首页「汽水音乐」tab 与播放页收藏 / 歌单同步）使用同一登录凭据与 `common_params.user_id`，凭据共享模型在 `soda_car_credential.dart`，`refreshProfile(..., forceRefresh: true)` 可强制换票重试一次。播放地址解析始终走匿名公开 H5 SEO
+  车机官方账号库（统一音乐页「我的」tab 平台歌单区「汽水音乐」与播放页收藏 / 歌单同步）使用同一登录凭据与 `common_params.user_id`，凭据共享模型在 `soda_car_credential.dart`，`refreshProfile(..., forceRefresh: true)` 可强制换票重试一次。播放地址解析始终走匿名公开 H5 SEO
   / Web `track_v2`，不带 Cookie / 登录凭据、不调用 App 整曲接口、不移植解密。网易云音乐通过 `neteaseCredential` / `neteaseCredentialProvider` 将登录凭据注入推荐源，账号库与播放解析共用 `platform_login:netease`；QQ 音乐通过
   `qqCredential` / `qqCredentialProvider` 注入。退出登录移除保险库键、清空账号库内存缓存并恢复匿名推荐；登录后进入推荐流或点「换一批」时使用新登录态。

@@ -52,7 +52,7 @@ import 'package:chengyu_app/features/music/widgets/mini_music_player.dart';
 import 'package:chengyu_app/features/music/widgets/netease_account_tab.dart';
 import 'package:chengyu_app/features/music/widgets/qq_account_tab.dart';
 import 'package:chengyu_app/features/music/widgets/music_artwork_loader.dart';
-import 'package:chengyu_app/features/music/pages/music_home_page.dart';
+import 'package:chengyu_app/features/music/pages/music_mine_tab.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
 import 'package:chengyu_app/features/music/pages/music_recommendation_settings_page.dart';
@@ -1881,7 +1881,7 @@ void main() {
     await renderPage(
       tester,
       PixelPage(
-        child: MusicHomePage(
+        child: MusicMineTab(
           tasks: fixture.store,
           session: fixture.session,
           library: fixture.library,
@@ -2024,7 +2024,7 @@ void main() {
     await renderPage(
       tester,
       PixelPage(
-        child: MusicHomePage(
+        child: MusicMineTab(
           tasks: fixture.store,
           session: fixture.session,
           library: fixture.library,
@@ -2044,7 +2044,7 @@ void main() {
     await renderPage(
       tester,
       PixelPage(
-        child: MusicHomePage(
+        child: MusicMineTab(
           tasks: fixture.store,
           session: fixture.session,
           library: fixture.library,
@@ -2056,6 +2056,53 @@ void main() {
     await expectLater(
       find.byType(PixelPage),
       matchesGoldenFile('goldens/music_home_dark.png'),
+    );
+  });
+
+  testWidgets('统一音乐页顶部 tab 切到我的', (tester) async {
+    final fixture = await musicHomeFixture();
+    final mode = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(),
+      initial: MusicPlayerMode.classic,
+    );
+    addTearDown(mode.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tokens = defaultTheme.tokens;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+              useMaterial3: true,
+              fontFamily: tokens.type.family,
+              scaffoldBackgroundColor: tokens.colors.page,
+              splashFactory: NoSplash.splashFactory,
+            ),
+            home: AppShell(
+              initialIndex: 2,
+              files: FakeIosFiles(),
+              videoLibrary: const _GoldenVideoLibrary(),
+              videoProgressStore: MemoryVideoProgressStore(),
+              musicSession: fixture.session,
+              musicLibrary: fixture.library,
+              mediaTasks: fixture.store,
+              musicPlayerMode: mode,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('music-top-tab-3')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/music_tab_mine.png'),
     );
   });
 

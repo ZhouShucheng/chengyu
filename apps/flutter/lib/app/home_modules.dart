@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../capabilities/files/app_files.dart';
 import '../capabilities/playback/playback.dart';
@@ -12,8 +12,6 @@ import '../features/home/home_module.dart';
 import '../features/home/home_overview_page.dart';
 import '../features/media/media_page.dart';
 import '../features/media/task.dart';
-import '../features/music/pages/music_home_page.dart';
-import '../features/music/session/music_library_controller.dart';
 import '../features/music/session/music_session.dart';
 import '../features/video/session/video_progress_store.dart';
 import '../features/settings/media_settings.dart';
@@ -45,7 +43,6 @@ HomeModuleCatalog buildHomeModuleCatalog({
   required VideoProgressStore progressStore,
   required MediaTaskStore tasks,
   required MusicPlaybackSession musicSession,
-  required MusicLibraryController musicLibrary,
   required BookmarkStore bookmarks,
   required AppFiles files,
   required VoidCallback onVideoPlaybackStarted,
@@ -103,15 +100,9 @@ HomeModuleCatalog buildHomeModuleCatalog({
         title: '音乐',
         icon: (tokens) => tokens.icons.music,
         showInTabs: false,
-        builder: (context, scope) => MusicHomePage(
-          tasks: tasks,
-          session: musicSession,
-          library: musicLibrary,
-          playback: playback,
-          playerSystem: playerSystem,
-          progressStore: progressStore,
-          onVideoPlaybackStarted: onVideoPlaybackStarted,
-        ),
+        // 只作为首页磁贴元数据保留；点击磁贴由 AppShell 切到底部「音乐」tab，
+        // 顶部模块条不内嵌该模块，因此 builder 不会被调用。
+        builder: (context, scope) => const SizedBox.shrink(),
       ),
     HomeModule(
       id: 'bookmarks',

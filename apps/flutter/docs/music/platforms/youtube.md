@@ -32,6 +32,6 @@
 - **账号库**：`youtube_account.dart` 使用 Cookie + `SAPISIDHASH` 请求头读取 `account/account_menu`（资料）、`browse` `FEplaylist_aggregation`（账号播放列表）、`browse` `VLLL`（喜欢视频）与 `browse`
   `VL<playlistId>`（歌单曲目，continuation 分页）；写操作使用 `like/like` / `like/removelike`（喜欢 / 取消喜欢）、`playlist/create`（新建歌单，默认私享）、`browse/edit_playlist`（`ACTION_ADD_VIDEO` /
   `ACTION_REMOVE_VIDEO` 加歌 / 移除）。写操作失败不自动重放，登录失效不自动换凭据重放。
-- **控制器与界面**：`features/music/session/youtube_account_library_controller.dart` 只在会话内存缓存喜欢视频与歌单、登录变化自动加载 / 退出清空、刷新去重、加载更多、手动重试、喜欢乐观更新失败回滚、新建歌单、加歌 / 移除与计数校正；音乐首页第七个 tab「YouTube」提供「收藏
+- **控制器与界面**：`features/music/session/youtube_account_library_controller.dart` 只在会话内存缓存喜欢视频与歌单、登录变化自动加载 / 退出清空、刷新去重、加载更多、手动重试、喜欢乐观更新失败回滚、新建歌单、加歌 / 移除与计数校正；统一音乐页「我的」tab 平台歌单区「YouTube」提供「收藏
   / 歌单」二级切换（收藏 = 喜欢视频，歌单 = 全部播放列表，支持新建歌单与查看 / 移除曲目），播放页红心同步喜欢视频、更多面板「加歌单」列出「喜欢视频」、全部播放列表并支持新建；`+` 在 YouTube tab 新建歌单；账号库数据不写 `music-taste.json`。
 - **边界**：只读取平台公开匿名数据与用户本人登录后的喜欢视频 / 播放列表信息；不映射稍后再看、订阅、评论；不下载视频 / 音频到下载目录；不绕过会员 / 年龄 / 地区 / 付费内容；Web 端按现有规则隐藏音乐模块与登录。

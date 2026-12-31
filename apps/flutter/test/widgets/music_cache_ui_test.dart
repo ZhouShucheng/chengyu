@@ -11,8 +11,9 @@ import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/capabilities/storage/local_database.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/features/media/task.dart';
-import 'package:chengyu_app/features/music/pages/music_home_page.dart';
+import 'package:chengyu_app/features/music/pages/music_mine_tab.dart';
 import 'package:chengyu_app/features/music/pages/online_cache_page.dart';
+import 'package:chengyu_app/features/music/player/music_player_page.dart';
 import 'package:chengyu_app/features/music/session/music_database.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
@@ -254,7 +255,7 @@ void main() {
 
     await _pump(
       tester,
-      MusicHomePage(
+      MusicMineTab(
         tasks: tasks,
         session: env.session,
         library: library,
@@ -402,6 +403,35 @@ void main() {
     await _frames(tester);
 
     await tester.tap(find.byKey(const ValueKey('online-cache-row-0')));
+    await _frames(tester);
+    // 点歌不再自动进入全屏播放页：留在缓存页播放，之后可从迷你条进全屏。
+    expect(find.byType(OnlineCachePage), findsOneWidget);
+    expect(find.byType(MusicPlayerPage), findsNothing);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MusicPlayerModeScope(
+              controller: mode,
+              child: MusicRecommendationScope(
+                controller: slot,
+                child: MaterialApp(
+                  debugShowCheckedModeBanner: false,
+                  home: MusicPlayerPage(
+                    session: env.session,
+                    modeController: mode,
+                    recommendations: recommendations,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     await _frames(tester);
     expect(find.byKey(const ValueKey('soda-title')), findsOneWidget);
     expect(find.text('缓存第一句'), findsOneWidget);

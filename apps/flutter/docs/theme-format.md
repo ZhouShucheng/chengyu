@@ -100,7 +100,7 @@
   音乐播放器控制使用 rounded 变体名 `play_arrow_rounded` / `pause_rounded` /
   `skip_previous_rounded` / `skip_next_rounded` / `repeat_rounded` /
   `repeat_one_rounded` / `shuffle_rounded` / `queue_music_rounded`（视频播放器仍用原图标名）；
-  音乐首页磁贴新增 `emoji_events_outlined`（`trophy` / 榜单）与
+  推荐歌单 / 榜单磁贴新增 `emoji_events_outlined`（`trophy` / 榜单）与
   `local_fire_department_outlined`（`flame` / 推荐歌单）；仿汽水操作行新增
   `share_outlined`（`share` / 分享）与 `thumb_down_outlined`（`thumbDown` / 少推荐）；
   视频播放增强工具新增 `audiotrack`（音轨）、`subtitles_outlined`（字幕）、`equalizer`（均衡器）、

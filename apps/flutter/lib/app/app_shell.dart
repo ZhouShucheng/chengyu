@@ -22,13 +22,10 @@ import '../features/media/history_storage.dart';
 import '../features/media/task.dart';
 import '../features/media/task_runner.dart';
 import '../features/media/task_sink.dart';
-import '../features/music/pages/downloaded_music_page.dart';
-import '../features/music/pages/local_music_page.dart';
-import '../features/music/pages/music_home_page.dart';
+import '../features/music/pages/music_tab_page.dart';
 import '../features/music/pages/music_recommendation_settings_page.dart';
 import '../features/music/pages/music_search_page.dart';
 import '../features/music/player/music_navigation.dart';
-import '../features/music/player/music_player_stage.dart';
 import '../features/music/session/music_database.dart';
 import '../features/music/session/music_library_controller.dart';
 import '../features/music/session/music_library_store.dart';
@@ -48,7 +45,6 @@ import '../features/music/session/soda_account_library_controller.dart';
 import '../features/music/session/youtube_account_library_controller.dart';
 import '../features/music/session/music_sources.dart';
 import '../features/music/widgets/mini_music_player.dart';
-import '../features/music/widgets/music_cover_theme.dart';
 import '../features/music/widgets/music_tab_cover.dart';
 import '../features/platform_login/platform_login_controller.dart';
 import '../features/video/pages/video_home_page.dart';
@@ -75,6 +71,9 @@ import '../features/themes/motion_preset_controller.dart';
 import '../features/themes/theme_controller.dart';
 import '../features/tools/tools_page.dart';
 import 'home_modules.dart';
+
+/// 底部迷你条当前展示的会话：无 / 普通播放器 / 推荐流。
+enum _MiniBar { none, normal, feed }
 
 /// 底部标签外壳：首页 / 书签 / 音乐 / 工具 / 设置（不支持本地播放时隐藏音乐）；
 /// 注入主题、插槽与共享 store。
@@ -195,6 +194,8 @@ class _AppShellState extends State<AppShell>
   late final MusicPlayerModeController _musicPlayerMode;
   late final bool _ownsMusicPlayerMode;
   late final ValueNotifier<bool> _hasMusicTrack;
+  late final ValueNotifier<_MiniBar> _miniBar;
+  int _musicTopTab = 0;
   bool _feedWasPlaying = false;
   late final MediaSettingsStore _settings;
   late final bool _ownsSettings;
@@ -361,7 +362,9 @@ class _AppShellState extends State<AppShell>
         widget.musicLibrary ??
         MusicLibraryController(store: JsonMusicLibraryStore(files: _files));
     if (_ownsMusicLibrary) unawaited(_musicLibrary.load());
-    _hasMusicTrack = ValueNotifier<bool>(_musicSession.hasTrack);
+    _hasMusicTrack = ValueNotifier<bool>(false);
+    _miniBar = ValueNotifier<_MiniBar>(_computeMiniBar());
+    _hasMusicTrack.value = _miniBar.value != _MiniBar.none;
     _feedWasPlaying = _feedSession.playing;
     _musicSession.addListener(_onMusicSessionChanged);
     _feedSession.addListener(_onFeedSessionChanged);
@@ -486,7 +489,6 @@ class _AppShellState extends State<AppShell>
       progressStore: _videoProgressStore,
       tasks: _mediaTasks,
       musicSession: _musicSession,
-      musicLibrary: _musicLibrary,
       bookmarks: _bookmarks,
       files: _files,
       onVideoPlaybackStarted: _pauseMusicForVideo,
@@ -509,9 +511,26 @@ class _AppShellState extends State<AppShell>
     });
   }
 
+  _MiniBar _computeMiniBar() {
+    if (_musicSession.hasTrack) return _MiniBar.normal;
+    if (_showMusic &&
+        _index == _musicTab &&
+        _musicTopTab != 0 &&
+        _feedSession.hasTrack) {
+      return _MiniBar.feed;
+    }
+    return _MiniBar.none;
+  }
+
+  void _syncMiniBar() {
+    final next = _computeMiniBar();
+    if (_miniBar.value != next) _miniBar.value = next;
+    final has = next != _MiniBar.none;
+    if (_hasMusicTrack.value != has) _hasMusicTrack.value = has;
+  }
+
   void _onMusicSessionChanged() {
-    final hasTrack = _musicSession.hasTrack;
-    if (_hasMusicTrack.value != hasTrack) _hasMusicTrack.value = hasTrack;
+    _syncMiniBar();
     // 普通播放器开始加载 / 播放：立即暂停推荐流并记住当前曲 / 位置，
     // 避免推荐流在普通会话加载期间继续通知而误清空普通会话。
     if (_musicSession.hasTrack && _feedSession.playing) {
@@ -520,6 +539,7 @@ class _AppShellState extends State<AppShell>
   }
 
   void _onFeedSessionChanged() {
+    _syncMiniBar();
     final playing = _feedSession.playing;
     final started = playing && !_feedWasPlaying;
     _feedWasPlaying = playing;
@@ -550,7 +570,8 @@ class _AppShellState extends State<AppShell>
   }
 
   /// 听歌模式切换时同步会话策略：仿汽水模式不保存/恢复普通播放器快照，
-  /// 并让推荐流暂停保留状态；经典模式恢复普通播放器快照持久化。
+  /// 经典模式恢复普通播放器快照持久化；推荐流在两种模式下都可用，
+  /// 切换听歌模式不再暂停推荐流，只改变全屏播放器皮肤。
   void _applyModePolicy() {
     if (_musicPlayerMode.isSoda) {
       unawaited(_musicSession.setSnapshotEnabled(false));
@@ -559,7 +580,6 @@ class _AppShellState extends State<AppShell>
       }
     } else {
       unawaited(_musicSession.setSnapshotEnabled(true));
-      if (_feedSession.playing) unawaited(_feedSession.pause());
     }
   }
 
@@ -621,60 +641,6 @@ class _AppShellState extends State<AppShell>
       for (final track in downloadedMusicTracks(_mediaTasks))
         localFeedItemFromTrack(track),
     ];
-  }
-
-  Future<void> _refreshLocalRecommendationIfEmpty() async {
-    if (!mounted ||
-        !_musicRecommendations.ready ||
-        !_musicRecommendations.isLocalSource ||
-        _feedSession.hasTrack) {
-      return;
-    }
-    await _musicRecommendations.startFresh();
-  }
-
-  Future<void> _openLocalMusic() async {
-    await Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) =>
-            LocalMusicPage(controller: _musicLibrary, session: _musicSession),
-      ),
-    );
-    if (mounted) await _refreshLocalRecommendationIfEmpty();
-  }
-
-  Future<void> _openDownloadedMusic() async {
-    await Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) => DownloadedMusicPage(tasks: _mediaTasks, session: _musicSession),
-      ),
-    );
-    if (mounted) await _refreshLocalRecommendationIfEmpty();
-  }
-
-  void _openMusicLibrary() {
-    Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) => _MusicLibraryRoutePage(
-          tasks: _mediaTasks,
-          session: _musicSession,
-          library: _musicLibrary,
-          onlineCache: _onlineCache,
-          sodaLibrary: _sodaLibrary,
-          qqLibrary: _qqLibrary,
-          neteaseLibrary: _neteaseLibrary,
-          bilibiliLibrary: _bilibiliLibrary,
-          youtubeLibrary: _youtubeLibrary,
-          playback: _playback,
-          playerSystem: _playerSystem,
-          progressStore: _videoProgressStore,
-          onVideoPlaybackStarted: _pauseMusicForVideo,
-        ),
-      ),
-    );
   }
 
   void _openMusicRecommendationSettings() {
@@ -755,49 +721,35 @@ class _AppShellState extends State<AppShell>
     unawaited(_videoSession.togglePlay());
   }
 
+  void _selectMusicTopTab(int tab) {
+    if (!mounted || _musicTopTab == tab) return;
+    setState(() => _musicTopTab = tab);
+    _syncMiniBar();
+  }
+
   Widget _buildMusicTab({required bool active}) {
-    if (_musicPlayerMode.isSoda) {
-      return ValueListenableBuilder<bool>(
-        valueListenable: _hasMusicTrack,
-        builder: (context, hasNormalTrack, _) {
-          final t = context.tokens;
-          return MusicPlayerStage(
-            session: _feedSession,
-            modeController: _musicPlayerMode,
-            embedded: true,
-            active: active,
-            bottomOverlayInset: hasNormalTrack
-                ? MusicMiniPlayer.heightFor(t) + t.metrics.xs
-                : 0,
-            onCollapse: () {},
-            onOpenLibrary: _openMusicLibrary,
-            onOpenSearch: _openMusicSearch,
-            onOpenLocal: () => unawaited(_openLocalMusic()),
-            onOpenDownloaded: () => unawaited(_openDownloadedMusic()),
-            recommendations: _musicRecommendations,
-            sodaLibrary: _sodaLibrary,
-            neteaseLibrary: _neteaseLibrary,
-            bilibiliLibrary: _bilibiliLibrary,
-            youtubeLibrary: _youtubeLibrary,
-            onOpenRecommendationSettings: _openMusicRecommendationSettings,
-          );
-        },
-      );
-    }
-    return MusicHomePage(
+    return MusicTabPage(
       tasks: _mediaTasks,
       session: _musicSession,
+      feedSession: _feedSession,
       library: _musicLibrary,
+      modeController: _musicPlayerMode,
+      recommendations: _musicRecommendations,
+      active: active,
+      selectedTab: _musicTopTab,
+      onTabChanged: _selectMusicTopTab,
+      onOpenSearch: _openMusicSearch,
+      onOpenRecommendationSettings: _openMusicRecommendationSettings,
+      playback: _playback,
+      playerSystem: _playerSystem,
+      progressStore: _videoProgressStore,
+      onVideoPlaybackStarted: _pauseMusicForVideo,
       onlineCache: _onlineCache,
       sodaLibrary: _sodaLibrary,
       qqLibrary: _qqLibrary,
       neteaseLibrary: _neteaseLibrary,
       bilibiliLibrary: _bilibiliLibrary,
       youtubeLibrary: _youtubeLibrary,
-      playback: _playback,
-      playerSystem: _playerSystem,
-      progressStore: _videoProgressStore,
-      onVideoPlaybackStarted: _pauseMusicForVideo,
     );
   }
 
@@ -862,6 +814,7 @@ class _AppShellState extends State<AppShell>
     _musicSession.removeListener(_onMusicSessionChanged);
     _feedSession.removeListener(_onFeedSessionChanged);
     _musicPlayerMode.removeListener(_onMusicPlayerModeChanged);
+    _miniBar.dispose();
     _hasMusicTrack.dispose();
     if (_ownsMediaTasks) _mediaTasks.dispose();
     if (_ownsMusicFeedSession) _feedSession.dispose();
@@ -903,6 +856,11 @@ class _AppShellState extends State<AppShell>
         ..stop()
         ..value = 0;
     }
+    // 再次点击已选中的底部「音乐」：从其它顶部 tab 回到「推荐」。
+    if (value == _index && value == _musicTab && _musicTopTab != 0) {
+      _selectMusicTopTab(0);
+      return;
+    }
     final leavingVideo = _index == 1 && value != 1;
     if (leavingVideo) {
       _videoFeedResumeOnReturn = _videoSession.playing;
@@ -911,6 +869,7 @@ class _AppShellState extends State<AppShell>
       _index = value;
       _drawerOpen = false;
     });
+    _syncMiniBar();
     if (_playback.supported && value == 1) {
       final resume = _videoFeedResumeOnReturn;
       _videoFeedResumeOnReturn = false;
@@ -1020,6 +979,11 @@ class _AppShellState extends State<AppShell>
       _closeDrawer();
       return;
     }
+    if (_index == _musicTab && _musicTopTab != 0) {
+      _resetExitConfirmation();
+      _selectMusicTopTab(0);
+      return;
+    }
     if (_playback.supported && _index == 1 && _videoFeedLandscape) {
       // 横屏全屏由推荐流播放器自己的 PopScope 退出横屏。
       return;
@@ -1061,26 +1025,22 @@ class _AppShellState extends State<AppShell>
           controller: _bilibiliLibrary,
           child: YoutubeAccountLibraryScope(
             controller: _youtubeLibrary,
-            child: MusicCoverTheme(
-              session: _onSodaMusicTab ? _feedSession : _musicSession,
-              enabled: _onSodaMusicTab,
-              child: Builder(
-                builder: (context) {
-                  final t = context.tokens;
-                  final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
-                  if (!routeCurrent && (_exitArmed || _exitTimer != null)) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) _resetExitConfirmation();
-                    });
-                  }
-                  final themeId = AppThemeScope.of(context).id;
-                  return MotionReplay(
-                    event: MotionEvent.themeSwitch,
-                    trigger: themeId,
-                    child: _shell(context, t, routeCurrent: routeCurrent),
-                  );
-                },
-              ),
+            child: Builder(
+              builder: (context) {
+                final t = context.tokens;
+                final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
+                if (!routeCurrent && (_exitArmed || _exitTimer != null)) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _resetExitConfirmation();
+                  });
+                }
+                final themeId = AppThemeScope.of(context).id;
+                return MotionReplay(
+                  event: MotionEvent.themeSwitch,
+                  trigger: themeId,
+                  child: _shell(context, t, routeCurrent: routeCurrent),
+                );
+              },
             ),
           ),
         ),
@@ -1095,7 +1055,7 @@ class _AppShellState extends State<AppShell>
   }) {
     final sodaTab = _onSodaMusicTab;
     final videoTab = _onVideoFeedTab;
-    final immersive = sodaTab || videoTab;
+    final immersive = videoTab;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final drawerClip = effectiveOperationClip(
       context,
@@ -1128,9 +1088,7 @@ class _AppShellState extends State<AppShell>
               active: _index == _videoTab,
             ),
           if (_showMusic)
-            _buildMusicTab(
-              active: routeCurrent && _index == _musicTab && _onSodaMusicTab,
-            ),
+            _buildMusicTab(active: routeCurrent && _index == _musicTab),
           ToolsPage(bookmarks: _bookmarks, files: _files),
           SettingsPage(
             settings: _settings,
@@ -1169,16 +1127,18 @@ class _AppShellState extends State<AppShell>
             children: [
               if (!immersive) const Positioned.fill(child: CheckerBackground()),
               Positioned.fill(
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: _hasMusicTrack,
-                  builder: (context, hasTrack, _) {
-                    // 仿汽水音乐 tab 整屏铺满，底部 tab 栏透明悬浮在其上；
-                    // 普通页面仍为顶部安全区 + 底部迷你条 / tab 栏留白。
+                child: ValueListenableBuilder<_MiniBar>(
+                  valueListenable: _miniBar,
+                  builder: (context, mini, _) {
+                    // 视频推荐流整屏铺满；音乐 tab 统一为顶部安全区 +
+                    // 迷你条 / 底部 tab 栏留白。
                     final reserve = immersive
                         ? 0.0
                         : t.metrics.tabBarHeight +
                               bottomInset +
-                              (hasTrack ? MusicMiniPlayer.heightFor(t) : 0.0);
+                              (mini != _MiniBar.none
+                                  ? MusicMiniPlayer.heightFor(t)
+                                  : 0.0);
                     return SafeArea(
                       top: !immersive,
                       bottom: false,
@@ -1211,6 +1171,7 @@ class _AppShellState extends State<AppShell>
                     _feedSession,
                     _musicPlayerMode,
                     _musicRecommendations,
+                    _miniBar,
                   ]),
                   builder: (context, _) {
                     if (videoTab && _videoFeedLandscape) {
@@ -1260,41 +1221,11 @@ class _AppShellState extends State<AppShell>
                         },
                       );
                     }
-                    if (sodaTab) {
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_musicSession.hasTrack)
-                            MusicMiniPlayer(
-                              session: _musicSession,
-                              onOpen: () => unawaited(
-                                openMusicPlayer(
-                                  context,
-                                  _musicSession,
-                                  modeController: _musicPlayerMode,
-                                  recommendations: _musicRecommendations,
-                                ),
-                              ),
-                            ),
-                          PixelTabBar(
-                            items: tabs,
-                            index: _index,
-                            onChanged: _selectTab,
-                            overlay: true,
-                            overrides: {
-                              if (_musicTab >= 0)
-                                _musicTab: _SodaTabPlayButton(
-                                  session: _feedSession,
-                                ),
-                            },
-                          ),
-                        ],
-                      );
-                    }
+                    final mini = _miniBar.value;
                     return Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (_musicSession.hasTrack)
+                        if (mini == _MiniBar.normal)
                           MusicMiniPlayer(
                             session: _musicSession,
                             onOpen: () => unawaited(
@@ -1305,11 +1236,22 @@ class _AppShellState extends State<AppShell>
                                 recommendations: _musicRecommendations,
                               ),
                             ),
+                          )
+                        else if (mini == _MiniBar.feed)
+                          MusicMiniPlayer(
+                            session: _feedSession,
+                            onOpen: () => _selectMusicTopTab(0),
                           ),
                         PixelTabBar(
                           items: tabs,
                           index: _index,
                           onChanged: _selectTab,
+                          overrides: {
+                            if (sodaTab && _musicTab >= 0)
+                              _musicTab: _SodaTabPlayButton(
+                                session: _feedSession,
+                              ),
+                          },
                         ),
                       ],
                     );
@@ -1453,71 +1395,6 @@ class _SodaTabPlayButton extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-/// 仿汽水音乐顶栏「音乐库」打开的二级页：包一层统一页面骨架，复用音乐首页。
-class _MusicLibraryRoutePage extends StatelessWidget {
-  const _MusicLibraryRoutePage({
-    required this.tasks,
-    required this.session,
-    required this.library,
-    required this.onlineCache,
-    required this.sodaLibrary,
-    required this.qqLibrary,
-    required this.neteaseLibrary,
-    required this.bilibiliLibrary,
-    required this.youtubeLibrary,
-    required this.playback,
-    required this.playerSystem,
-    required this.progressStore,
-    required this.onVideoPlaybackStarted,
-  });
-
-  final MediaTaskStore tasks;
-  final MusicPlaybackSession session;
-  final MusicLibraryController library;
-  final MusicOnlineCacheController onlineCache;
-  final SodaAccountLibraryController sodaLibrary;
-  final QqAccountLibraryController qqLibrary;
-  final NeteaseAccountLibraryController neteaseLibrary;
-  final BilibiliAccountLibraryController bilibiliLibrary;
-  final YoutubeAccountLibraryController youtubeLibrary;
-  final PlaybackEngine playback;
-  final PlayerSystem playerSystem;
-  final VideoProgressStore progressStore;
-  final VoidCallback onVideoPlaybackStarted;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return PixelPage(
-      child: Column(
-        children: [
-          Padding(
-            padding: t.metrics.pagePadding.copyWith(bottom: 0),
-            child: const PixelPageHeader(title: '音乐', showBack: true),
-          ),
-          Expanded(
-            child: MusicHomePage(
-              tasks: tasks,
-              session: session,
-              library: library,
-              onlineCache: onlineCache,
-              sodaLibrary: sodaLibrary,
-              qqLibrary: qqLibrary,
-              neteaseLibrary: neteaseLibrary,
-              bilibiliLibrary: bilibiliLibrary,
-              youtubeLibrary: youtubeLibrary,
-              playback: playback,
-              playerSystem: playerSystem,
-              progressStore: progressStore,
-              onVideoPlaybackStarted: onVideoPlaybackStarted,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

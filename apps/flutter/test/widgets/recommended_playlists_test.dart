@@ -509,4 +509,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('soda 歌单'), findsOneWidget);
   });
+  testWidgets('推荐歌单内嵌模式去掉标题与返回键，保留搜索、平台标签与换一批', (tester) async {
+    final session = _session();
+    final controller = _controller(
+      pages: {
+        'soda': [_playlist('s1', '汽水歌单一', trackCount: 3)],
+      },
+    );
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: Scaffold(
+                body: RecommendedPlaylistsPage(
+                  session: session,
+                  controller: controller,
+                  embedded: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(PixelPageHeader), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is PixelIconButton && widget.label == '返回',
+      ),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('music-playlists-search-field')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('music-playlists-tabs')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('music-playlists-change-batch')),
+      findsOneWidget,
+    );
+    expect(find.text('汽水歌单一'), findsOneWidget);
+  });
 }

@@ -11,20 +11,19 @@ import '../../media/task.dart';
 import '../../media/tasks_page.dart';
 import '../../video/session/video_progress_store.dart';
 import 'downloaded_music_page.dart';
-import 'local_music_page.dart';
 import 'music_playlist_page.dart';
+import 'online_cache_page.dart';
+import 'recent_music_page.dart';
 import '../player/music_navigation.dart';
 import '../session/music_library_controller.dart';
 import '../session/music_online_cache_controller.dart';
-import 'music_search_page.dart';
 import '../session/music_session.dart';
+import '../session/music_sources.dart';
 import '../session/bilibili_account_library_controller.dart';
 import '../session/netease_account_library_controller.dart';
 import '../session/qq_account_library_controller.dart';
 import '../session/soda_account_library_controller.dart';
 import '../session/youtube_account_library_controller.dart';
-import '../session/music_recommendation_controller.dart';
-import '../session/music_sources.dart';
 import '../session/music_taste_store.dart';
 import '../session/music_track.dart';
 import '../widgets/music_track_tile.dart';
@@ -36,17 +35,11 @@ import '../widgets/qq_account_tab.dart';
 import '../widgets/soda_account_tab.dart';
 import '../widgets/youtube_account_dialogs.dart';
 import '../widgets/youtube_account_tab.dart';
-import 'online_cache_page.dart';
-import 'charts_page.dart';
-import 'recent_music_page.dart';
-import 'recommended_playlists_page.dart';
 
-/// 首页「音乐」模块：仿 MusicFree 的音乐首页。
-///
-/// 顶部搜索栏、最近播放、四个磁贴（本地音乐 / 下载管理 / 榜单 / 推荐歌单）、
-/// 「我的 / 收藏」标签与已下载音乐入口；没有在线音源的功能显示占位提示。
-class MusicHomePage extends StatefulWidget {
-  const MusicHomePage({
+/// 统一音乐页「我的」顶部 tab：最近播放 / 在线缓存 / 已下载音乐 / 下载管理
+/// 四个入口，下方是收藏（本机自建歌单 + 收藏歌曲）与各平台账号歌单。
+class MusicMineTab extends StatefulWidget {
+  const MusicMineTab({
     super.key,
     required this.tasks,
     required this.session,
@@ -78,10 +71,10 @@ class MusicHomePage extends StatefulWidget {
   final VoidCallback? onVideoPlaybackStarted;
 
   @override
-  State<MusicHomePage> createState() => _MusicHomePageState();
+  State<MusicMineTab> createState() => _MusicMineTabState();
 }
 
-class _MusicHomePageState extends State<MusicHomePage> {
+class _MusicMineTabState extends State<MusicMineTab> {
   int _tab = 0;
 
   @override
@@ -91,7 +84,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
   }
 
   @override
-  void didUpdateWidget(covariant MusicHomePage oldWidget) {
+  void didUpdateWidget(covariant MusicMineTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.tasks != widget.tasks) {
       unawaited(widget.tasks.loadAllHistory());
@@ -100,19 +93,6 @@ class _MusicHomePageState extends State<MusicHomePage> {
 
   void _placeholder() {
     showPixelToast(context, '暂未支持');
-  }
-
-  void _openSearch() {
-    Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) => MusicSearchPage(
-          tasks: widget.tasks,
-          session: widget.session,
-          library: widget.library,
-        ),
-      ),
-    );
   }
 
   void _openRecent() {
@@ -137,54 +117,6 @@ class _MusicHomePageState extends State<MusicHomePage> {
       pixelRoute<void>(
         context,
         (_) => OnlineCachePage(session: widget.session, cache: cache),
-      ),
-    );
-  }
-
-  void _openCharts() {
-    final recommendations = MusicRecommendationScope.maybeOf(context);
-    if (recommendations == null) {
-      _placeholder();
-      return;
-    }
-    Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) => ChartsPage(
-          session: widget.session,
-          recommendations: recommendations,
-        ),
-      ),
-    );
-  }
-
-  void _openRecommendedPlaylists() {
-    final recommendations = MusicRecommendationScope.maybeOf(context);
-    if (recommendations == null) {
-      _placeholder();
-      return;
-    }
-    Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) => RecommendedPlaylistsPage(
-          session: widget.session,
-          recommendations: recommendations,
-        ),
-      ),
-    );
-  }
-
-  void _openLocal() {
-    if (!widget.library.supported) {
-      _placeholder();
-      return;
-    }
-    Navigator.of(context).push(
-      pixelRoute<void>(
-        context,
-        (_) =>
-            LocalMusicPage(controller: widget.library, session: widget.session),
       ),
     );
   }
@@ -226,7 +158,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
   }
 
   Future<void> _createPlaylist() async {
-    if (_tab == 5) {
+    if (_tab == 4) {
       final library =
           widget.bilibiliLibrary ??
           BilibiliAccountLibraryScope.maybeOf(context);
@@ -255,7 +187,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
       }
       return;
     }
-    if (_tab == 6) {
+    if (_tab == 5) {
       final library =
           widget.youtubeLibrary ?? YoutubeAccountLibraryScope.maybeOf(context);
       if (library == null) {
@@ -283,7 +215,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
       }
       return;
     }
-    if (_tab == 4) {
+    if (_tab == 3) {
       final library =
           widget.neteaseLibrary ?? NeteaseAccountLibraryScope.maybeOf(context);
       if (library == null) {
@@ -381,21 +313,10 @@ class _MusicHomePageState extends State<MusicHomePage> {
         final playlists = widget.session.taste.playlists;
         final recent = widget.session.recentTracks;
         final latest = recent.isEmpty ? null : recent.first.displayTitle;
-        MusicTrack? coverTrack;
-        for (final track in tracks) {
-          if ((track.cover ?? '').trim().isNotEmpty) {
-            coverTrack = track;
-            break;
-          }
-        }
+        final unfinished = widget.tasks.unfinishedCount;
         return ListView(
           padding: t.metrics.pagePadding.copyWith(top: t.metrics.sm),
           children: [
-            _SearchBar(
-              key: const ValueKey('music-home-search'),
-              onTap: _openSearch,
-            ),
-            SizedBox(height: t.metrics.sm),
             _RecentCard(
               key: const ValueKey('music-home-recent'),
               icon: t.icons.history,
@@ -416,49 +337,21 @@ class _MusicHomePageState extends State<MusicHomePage> {
                         '${formatBytes(widget.onlineCache!.totalBytes)}',
               onTap: _openOnlineCache,
             ),
-            SizedBox(height: t.metrics.md),
-            Row(
-              children: [
-                Expanded(
-                  child: _HomeTile(
-                    key: const ValueKey('music-tile-local'),
-                    icon: t.icons.folder,
-                    label: '本地音乐',
-                    onTap: _openLocal,
-                  ),
-                ),
-                SizedBox(width: t.metrics.md),
-                Expanded(
-                  child: _HomeTile(
-                    key: const ValueKey('music-tile-downloads'),
-                    icon: t.icons.download,
-                    label: '下载管理',
-                    onTap: _openDownloads,
-                  ),
-                ),
-              ],
+            SizedBox(height: t.metrics.sm),
+            _RecentCard(
+              key: const ValueKey('music-playlist-downloaded'),
+              icon: t.icons.fileDownload,
+              title: '已下载音乐',
+              subtitle: tracks.isEmpty ? '还没有已下载音乐' : '${tracks.length} 首',
+              onTap: _openDownloadedMusic,
             ),
-            SizedBox(height: t.metrics.md),
-            Row(
-              children: [
-                Expanded(
-                  child: _HomeTile(
-                    key: const ValueKey('music-tile-charts'),
-                    icon: t.icons.trophy,
-                    label: '榜单',
-                    onTap: _openCharts,
-                  ),
-                ),
-                SizedBox(width: t.metrics.md),
-                Expanded(
-                  child: _HomeTile(
-                    key: const ValueKey('music-tile-playlists'),
-                    icon: t.icons.flame,
-                    label: '推荐歌单',
-                    onTap: _openRecommendedPlaylists,
-                  ),
-                ),
-              ],
+            SizedBox(height: t.metrics.sm),
+            _RecentCard(
+              key: const ValueKey('music-home-downloads'),
+              icon: t.icons.downloading,
+              title: '下载管理',
+              subtitle: unfinished > 0 ? '$unfinished 个任务进行中' : '查看任务与历史',
+              onTap: _openDownloads,
             ),
             SizedBox(height: t.metrics.lg),
             Row(
@@ -469,25 +362,18 @@ class _MusicHomePageState extends State<MusicHomePage> {
                     child: Row(
                       children: [
                         _HomeTab(
-                          key: const ValueKey('music-tab-mine'),
-                          label: '我的',
+                          key: const ValueKey('music-tab-favorites'),
+                          label: '收藏',
                           selected: _tab == 0,
                           onTap: () => setState(() => _tab = 0),
                         ),
                         SizedBox(width: t.metrics.lg),
                         _HomeTab(
-                          key: const ValueKey('music-tab-favorites'),
-                          label: '收藏',
-                          selected: _tab == 1,
-                          onTap: () => setState(() => _tab = 1),
-                        ),
-                        SizedBox(width: t.metrics.lg),
-                        _HomeTab(
                           key: const ValueKey('music-tab-soda'),
                           label: '汽水音乐',
-                          selected: _tab == 2,
+                          selected: _tab == 1,
                           onTap: () {
-                            setState(() => _tab = 2);
+                            setState(() => _tab = 1);
                             unawaited(sodaLibrary?.ensureLoaded());
                           },
                         ),
@@ -495,9 +381,9 @@ class _MusicHomePageState extends State<MusicHomePage> {
                         _HomeTab(
                           key: const ValueKey('music-tab-qq'),
                           label: 'QQ 音乐',
-                          selected: _tab == 3,
+                          selected: _tab == 2,
                           onTap: () {
-                            setState(() => _tab = 3);
+                            setState(() => _tab = 2);
                             unawaited(qqLibrary?.ensureLoaded());
                           },
                         ),
@@ -505,9 +391,9 @@ class _MusicHomePageState extends State<MusicHomePage> {
                         _HomeTab(
                           key: const ValueKey('music-tab-netease'),
                           label: '网易云音乐',
-                          selected: _tab == 4,
+                          selected: _tab == 3,
                           onTap: () {
-                            setState(() => _tab = 4);
+                            setState(() => _tab = 3);
                             unawaited(neteaseLibrary?.ensureLoaded());
                           },
                         ),
@@ -515,9 +401,9 @@ class _MusicHomePageState extends State<MusicHomePage> {
                         _HomeTab(
                           key: const ValueKey('music-tab-bilibili'),
                           label: 'B 站',
-                          selected: _tab == 5,
+                          selected: _tab == 4,
                           onTap: () {
-                            setState(() => _tab = 5);
+                            setState(() => _tab = 4);
                             unawaited(bilibiliLibrary?.ensureLoaded());
                           },
                         ),
@@ -525,9 +411,9 @@ class _MusicHomePageState extends State<MusicHomePage> {
                         _HomeTab(
                           key: const ValueKey('music-tab-youtube'),
                           label: 'YouTube',
-                          selected: _tab == 6,
+                          selected: _tab == 5,
                           onTap: () {
-                            setState(() => _tab = 6);
+                            setState(() => _tab = 5);
                             unawaited(youtubeLibrary?.ensureLoaded());
                           },
                         ),
@@ -535,7 +421,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
                     ),
                   ),
                 ),
-                if (_tab != 2 && _tab != 3) ...[
+                if (_tab == 0 || _tab == 3 || _tab == 4 || _tab == 5) ...[
                   SizedBox(width: t.metrics.xs),
                   PixelIconButton(
                     key: const ValueKey('music-home-add'),
@@ -545,18 +431,10 @@ class _MusicHomePageState extends State<MusicHomePage> {
                     onTap: () => unawaited(_createPlaylist()),
                   ),
                 ],
-                SizedBox(width: t.metrics.xs),
-                PixelIconButton(
-                  key: const ValueKey('music-home-menu'),
-                  icon: t.icons.more,
-                  label: '更多操作',
-                  flat: true,
-                  onTap: _placeholder,
-                ),
               ],
             ),
             SizedBox(height: t.metrics.sm),
-            if (_tab == 2)
+            if (_tab == 1)
               sodaLibrary == null
                   ? PixelEmptyState(
                       key: const ValueKey('soda-account-unavailable'),
@@ -567,7 +445,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
                       library: sodaLibrary,
                       session: widget.session,
                     )
-            else if (_tab == 3)
+            else if (_tab == 2)
               qqLibrary == null
                   ? PixelEmptyState(
                       key: const ValueKey('qq-account-unavailable'),
@@ -575,7 +453,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
                       message: '登录 QQ 音乐后查看收藏和歌单。',
                     )
                   : QqAccountTab(library: qqLibrary, session: widget.session)
-            else if (_tab == 4)
+            else if (_tab == 3)
               neteaseLibrary == null
                   ? PixelEmptyState(
                       key: const ValueKey('netease-account-unavailable'),
@@ -586,7 +464,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
                       library: neteaseLibrary,
                       session: widget.session,
                     )
-            else if (_tab == 5)
+            else if (_tab == 4)
               bilibiliLibrary == null
                   ? PixelEmptyState(
                       key: const ValueKey('bilibili-account-unavailable'),
@@ -597,7 +475,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
                       library: bilibiliLibrary,
                       session: widget.session,
                     )
-            else if (_tab == 6)
+            else if (_tab == 5)
               youtubeLibrary == null
                   ? PixelEmptyState(
                       key: const ValueKey('youtube-account-unavailable'),
@@ -608,54 +486,61 @@ class _MusicHomePageState extends State<MusicHomePage> {
                       library: youtubeLibrary,
                       session: widget.session,
                     )
-            else if (_tab == 0) ...[
-              _DownloadedPlaylistRow(
-                key: const ValueKey('music-playlist-downloaded'),
-                count: tracks.length,
-                cover: coverTrack?.cover,
-                coverHeaders: coverTrack?.coverHeaders ?? const {},
-                onTap: _openDownloadedMusic,
-              ),
-              for (final playlist in playlists) ...[
+            else ...[
+              if (playlists.isNotEmpty) ...[
+                Text(
+                  '本机歌单',
+                  style: t.type.label.copyWith(color: t.music.foreground),
+                ),
                 SizedBox(height: t.metrics.xs),
-                _LocalPlaylistRow(
-                  key: ValueKey('music-playlist-${playlist.id}'),
-                  playlist: playlist,
-                  onTap: () => _openPlaylist(playlist.id),
-                ),
-              ],
-            ] else if (favorites.isEmpty)
-              PixelEmptyState(
-                key: const ValueKey('music-favorites-empty'),
-                icon: t.icons.favorite,
-                message: '还没有收藏歌曲。',
-              )
-            else
-              for (var index = 0; index < favorites.length; index += 1) ...[
-                if (index > 0) SizedBox(height: t.metrics.xs),
-                MusicTrackTile(
-                  key: ValueKey(
-                    'music-favorite-${favorites[index].progressKey}',
+                for (final playlist in playlists) ...[
+                  _LocalPlaylistRow(
+                    key: ValueKey('music-playlist-${playlist.id}'),
+                    playlist: playlist,
+                    onTap: () => _openPlaylist(playlist.id),
                   ),
-                  track: favorites[index],
-                  subtitle: favorites[index].secondaryLine,
-                  highlighted:
-                      widget.session.currentTrack?.progressKey ==
-                      favorites[index].progressKey,
-                  onTap: () => unawaited(
-                    playMusicQueue(
-                      context,
-                      widget.session,
-                      favorites,
-                      startIndex: index,
+                ],
+                SizedBox(height: t.metrics.sm),
+              ],
+              if (favorites.isEmpty)
+                PixelEmptyState(
+                  key: const ValueKey('music-favorites-empty'),
+                  icon: t.icons.favorite,
+                  message: '还没有收藏歌曲。',
+                )
+              else ...[
+                Text(
+                  '收藏歌曲',
+                  style: t.type.label.copyWith(color: t.music.foreground),
+                ),
+                SizedBox(height: t.metrics.xs),
+                for (var index = 0; index < favorites.length; index += 1) ...[
+                  if (index > 0) SizedBox(height: t.metrics.xs),
+                  MusicTrackTile(
+                    key: ValueKey(
+                      'music-favorite-${favorites[index].progressKey}',
                     ),
+                    track: favorites[index],
+                    subtitle: favorites[index].secondaryLine,
+                    highlighted:
+                        widget.session.currentTrack?.progressKey ==
+                        favorites[index].progressKey,
+                    onTap: () => unawaited(
+                      playMusicQueue(
+                        context,
+                        widget.session,
+                        favorites,
+                        startIndex: index,
+                      ),
+                    ),
+                    onMore: () => unawaited(
+                      _showFavoriteActions(context, favorites[index]),
+                    ),
+                    moreKey: ValueKey('music-favorite-more-$index'),
                   ),
-                  onMore: () => unawaited(
-                    _showFavoriteActions(context, favorites[index]),
-                  ),
-                  moreKey: ValueKey('music-favorite-more-$index'),
-                ),
+                ],
               ],
+            ],
             SizedBox(height: t.metrics.xl),
           ],
         );
@@ -665,15 +550,10 @@ class _MusicHomePageState extends State<MusicHomePage> {
 }
 
 class _MusicHomeCard extends StatelessWidget {
-  const _MusicHomeCard({
-    required this.child,
-    required this.onTap,
-    this.padding,
-  });
+  const _MusicHomeCard({required this.child, required this.onTap});
 
   final Widget child;
   final VoidCallback onTap;
-  final EdgeInsets? padding;
 
   @override
   Widget build(BuildContext context) {
@@ -683,7 +563,7 @@ class _MusicHomeCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: padding ?? EdgeInsets.all(t.metrics.md),
+        padding: EdgeInsets.all(t.metrics.md),
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: m.sheet,
@@ -721,46 +601,6 @@ class _IconTile extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: PixelIcon(icon, size: t.metrics.icon, color: m.played),
-    );
-  }
-}
-
-class _SearchBar extends StatelessWidget {
-  const _SearchBar({super.key, required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final m = t.music;
-    return Semantics(
-      button: true,
-      label: '搜索音乐',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          height: t.metrics.fieldHeight,
-          padding: EdgeInsets.symmetric(horizontal: t.metrics.md),
-          decoration: BoxDecoration(
-            color: m.surfaceAlt,
-            borderRadius: t.metrics.fieldRadius,
-            border: Border.all(color: m.outline, width: t.metrics.border / 2),
-          ),
-          child: Row(
-            children: [
-              PixelIcon(
-                t.icons.search,
-                size: t.metrics.iconSmall + t.metrics.xs,
-                color: m.muted,
-              ),
-              SizedBox(width: t.metrics.sm),
-              Text('搜索音乐', style: t.type.body.copyWith(color: m.muted)),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -814,43 +654,6 @@ class _RecentCard extends StatelessWidget {
             t.icons.chevronRight,
             size: t.metrics.iconSmall + t.metrics.xs,
             color: m.muted,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HomeTile extends StatelessWidget {
-  const _HomeTile({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final ThemeIcon icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final m = t.music;
-    return _MusicHomeCard(
-      onTap: onTap,
-      padding: EdgeInsets.all(t.metrics.sm),
-      child: Row(
-        children: [
-          _IconTile(icon: icon),
-          SizedBox(width: t.metrics.sm),
-          Expanded(
-            child: Text(
-              label,
-              style: t.type.label.copyWith(color: m.foreground),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
           ),
         ],
       ),
@@ -964,71 +767,6 @@ class _LocalPlaylistRow extends StatelessWidget {
                   SizedBox(height: t.metrics.xs / 2),
                   Text(
                     '${playlist.tracks.length} 首',
-                    style: t.type.caption.copyWith(color: m.muted),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DownloadedPlaylistRow extends StatelessWidget {
-  const _DownloadedPlaylistRow({
-    super.key,
-    required this.count,
-    required this.cover,
-    required this.coverHeaders,
-    required this.onTap,
-  });
-
-  final int count;
-  final String? cover;
-  final Map<String, String> coverHeaders;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final m = t.music;
-    final url = (cover ?? '').trim();
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: t.metrics.sm),
-        child: Row(
-          children: [
-            PixelThumb(
-              url: url.isEmpty ? null : url,
-              headers: coverHeaders,
-              size: t.metrics.historyThumb,
-              cacheWidth:
-                  (t.metrics.historyThumb *
-                          MediaQuery.devicePixelRatioOf(context))
-                      .round(),
-              placeholder: t.icons.music,
-              broken: t.icons.music,
-            ),
-            SizedBox(width: t.metrics.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '已下载音乐',
-                    style: t.type.label.copyWith(color: m.foreground),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  SizedBox(height: t.metrics.xs / 2),
-                  Text(
-                    '$count 首',
                     style: t.type.caption.copyWith(color: m.muted),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

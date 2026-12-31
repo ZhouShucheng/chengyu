@@ -29,7 +29,7 @@
   `music.srfDissInfo.DissInfo/CgiGetDiss`（`dirid=201` 我喜欢的音乐）、`uniform_get_Dissinfo`（普通歌单曲目，`song_begin/song_num` 分页）与 `SongFavRead/IsSongFanByMid`（收藏状态）；写操作中，红心 / 取消红心走
   `u.y.qq.com/cgi-bin/musics.fcg` 的 `PlaylistDetailWrite/AddSonglist|DelSonglist`（`dirId=201`，zzc 签名 + ag-1 AES-128-GCM 请求加密；与普通接口共用同一官方域名，避免 `u6.y.qq.com` 在部分网络解析到不可用节点导致 TLS
   握手失败），自建歌单加歌 / 移出歌单走登录态 `musicu.fcg` 的 `AddSonglist/DelSonglist`（`dirId/tid/dirName/v_songInfo`）；收藏歌单只读，不提供 App 内新建歌单（需在 QQ 音乐 App 创建后刷新）；写操作失败回滚且不自动重试；
-- 账号库控制器与界面：`features/music/session/qq_account_library_controller.dart` 只在会话内存缓存，不写 `music-taste.json`，登录变化自动加载 / 退出清空，支持刷新去重、加载更多、手动重试、收藏乐观回滚与歌单数量校正；音乐首页在「我的 / 收藏 / 汽水音乐」后新增第四个
+- 账号库控制器与界面：`features/music/session/qq_account_library_controller.dart` 只在会话内存缓存，不写 `music-taste.json`，登录变化自动加载 / 退出清空，支持刷新去重、加载更多、手动重试、收藏乐观回滚与歌单数量校正；统一音乐页「我的」tab 平台歌单区在「收藏 / 汽水音乐」后提供
   tab「QQ 音乐」（横向滚动，未登录登录空态；登录后收藏 / 歌单二级切换、刷新；收藏列表播放 / 下一首 / 取消收藏 / 加载更多 / 重试；歌单列表含「我喜欢的音乐」「我创建的歌单」「收藏的歌单」；歌单详情支持播放 / 自建歌单移除 / 喜欢歌单取消收藏）；仿汽水播放页收藏与更多面板加歌单对 QQ 曲目同步账号（未登录先扫码登录，
   加歌单只列「我喜欢的音乐」与自建歌单）；普通播放器播放 QQ 账号库曲目时用当前登录凭据解析播放地址（无权益回退公开试听），不写本地历史 / 会话快照；
 - 边界：QQ 登录凭据仅用于登录后的播放地址、账号库与用户主动触发的账号写请求；匿名播放只请求公开 vkey / 公开试听片段且不携带 Cookie；`qq_crypto.dart` 的 zzc / ag-1 仅用于账号写请求，不用于音频解密；不调用 VIP 整曲、加密音频或第三方代理解析；Web 端按现有保险库能力禁用登录 / 账号库 / QQ 播放，

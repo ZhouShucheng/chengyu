@@ -6,18 +6,17 @@ import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/features/media/playable.dart';
 import 'package:chengyu_app/features/media/task.dart';
+import 'package:chengyu_app/features/media/tasks_page.dart';
 import 'package:chengyu_app/features/music/pages/downloaded_music_page.dart';
-import 'package:chengyu_app/features/music/pages/local_music_page.dart';
-import 'package:chengyu_app/features/music/pages/music_home_page.dart';
+import 'package:chengyu_app/features/music/pages/music_mine_tab.dart';
+import 'package:chengyu_app/features/music/pages/recent_music_page.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_recent_store.dart';
-import 'package:chengyu_app/features/music/pages/music_search_page.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
 import 'package:chengyu_app/features/music/session/music_track.dart';
-import 'package:chengyu_app/features/music/pages/recent_music_page.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 import '../support/fake_music_library.dart';
@@ -120,7 +119,7 @@ class _NullHistory implements MediaHistorySink {
 }
 
 void main() {
-  testWidgets('音乐首页展示搜索、最近播放、磁贴、标签与已下载音乐入口', (tester) async {
+  testWidgets('我的 tab 展示最近播放 / 在线缓存 / 已下载音乐 / 下载管理与平台歌单标签', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final recentStore = MemoryMusicRecentStore();
     final session = _buildSession(engine, recentStore);
@@ -161,57 +160,58 @@ void main() {
 
     await _pump(
       tester,
-      MusicHomePage(tasks: tasks, session: session, library: controller),
+      MusicMineTab(tasks: tasks, session: session, library: controller),
     );
 
-    expect(find.byKey(const ValueKey('music-home-search')), findsOneWidget);
-    expect(find.text('搜索音乐'), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-home-recent')), findsOneWidget);
     expect(find.text('最近播放'), findsOneWidget);
     expect(find.text('最近播放曲目'), findsOneWidget);
-    for (final label in ['本地音乐', '下载管理', '榜单', '推荐歌单']) {
-      expect(find.text(label), findsOneWidget);
-    }
-    expect(find.byKey(const ValueKey('music-tile-local')), findsOneWidget);
-    expect(find.byKey(const ValueKey('music-tile-downloads')), findsOneWidget);
-    expect(find.byKey(const ValueKey('music-tile-charts')), findsOneWidget);
-    expect(find.byKey(const ValueKey('music-tile-playlists')), findsOneWidget);
-    expect(find.text('我的'), findsOneWidget);
-    expect(find.text('收藏'), findsOneWidget);
-    expect(find.byKey(const ValueKey('music-home-add')), findsOneWidget);
-    expect(find.byKey(const ValueKey('music-home-menu')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('music-home-online-cache')),
+      findsOneWidget,
+    );
+    expect(find.text('在线缓存'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('music-playlist-downloaded')),
+      findsOneWidget,
+    );
     expect(find.text('已下载音乐'), findsOneWidget);
     expect(find.text('2 首'), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-home-downloads')), findsOneWidget);
+    expect(find.text('下载管理'), findsOneWidget);
+    expect(find.text('查看任务与历史'), findsOneWidget);
 
+    for (final label in ['收藏', '汽水音乐', 'QQ 音乐', '网易云音乐', 'B 站', 'YouTube']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('music-tab-favorites')), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-home-add')), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-home-search')), findsNothing);
+    expect(find.byKey(const ValueKey('music-tile-local')), findsNothing);
+    expect(find.byKey(const ValueKey('music-home-menu')), findsNothing);
+    expect(find.text('还没有收藏歌曲。'), findsOneWidget);
+
+    // 切到汽水平台标签：顶部四行入口保持可见，新建歌单按钮隐藏。
+    await tester.tap(find.byKey(const ValueKey('music-tab-soda')));
+    await _frames(tester);
+    expect(find.byKey(const ValueKey('music-home-add')), findsNothing);
+    expect(find.text('已下载音乐'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('soda-account-unavailable')),
+      findsOneWidget,
+    );
+
+    // 回到收藏标签，新建歌单弹窗可打开 / 取消。
     await tester.tap(find.byKey(const ValueKey('music-tab-favorites')));
     await _frames(tester);
-    expect(find.text('还没有收藏歌曲。'), findsOneWidget);
-    expect(find.text('已下载音乐'), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('music-tab-mine')));
-    await _frames(tester);
-    expect(find.text('已下载音乐'), findsOneWidget);
-
-    // 占位入口显示暂未支持轻提示。
-    await tester.tap(find.byKey(const ValueKey('music-tile-charts')));
-    await _frames(tester);
-    expect(find.text('暂未支持'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 4));
-    await _frames(tester);
-
     await tester.tap(find.byKey(const ValueKey('music-home-add')));
     await _frames(tester);
     expect(find.text('新建歌单'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await _frames(tester);
-
-    await tester.tap(find.byKey(const ValueKey('music-tile-playlists')));
-    await _frames(tester);
-    expect(find.text('暂未支持'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 4));
-    await _frames(tester);
   });
 
-  testWidgets('首页入口可进入最近播放、搜索、本地音乐与已下载音乐页', (tester) async {
+  testWidgets('我的入口可进入最近播放、已下载音乐与下载管理页', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final recentStore = MemoryMusicRecentStore();
     final session = _buildSession(engine, recentStore);
@@ -231,16 +231,6 @@ void main() {
     );
     final library = FakeMusicLibrary(
       permission: MusicLibraryPermission.granted,
-      allItems: const [
-        LocalMusicItem(
-          id: '1',
-          uri: 'content://media/external/audio/media/1',
-          title: '本地歌曲',
-          artist: '本地作者',
-          folder: 'Music',
-          filePath: '/storage/emulated/0/Music/local.mp3',
-        ),
-      ],
     );
     final controller = MusicLibraryController(
       library: library,
@@ -251,7 +241,7 @@ void main() {
 
     await _pump(
       tester,
-      MusicHomePage(tasks: tasks, session: session, library: controller),
+      MusicMineTab(tasks: tasks, session: session, library: controller),
     );
 
     // 最近播放页与清空确认。
@@ -274,18 +264,11 @@ void main() {
     );
     await _frames(tester);
 
-    // 搜索页。
-    await tester.tap(find.byKey(const ValueKey('music-home-search')));
+    // 已下载音乐二级页。
+    await tester.tap(find.byKey(const ValueKey('music-playlist-downloaded')));
     await _frames(tester);
-    expect(find.byType(MusicSearchPage), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('music-search-back')));
-    await _frames(tester);
-
-    // 本地音乐页。
-    await tester.tap(find.byKey(const ValueKey('music-tile-local')));
-    await _frames(tester);
-    expect(find.byType(LocalMusicPage), findsOneWidget);
-    expect(find.text('本地歌曲'), findsOneWidget);
+    expect(find.byType(DownloadedMusicPage), findsOneWidget);
+    expect(find.text('共 1 首音频'), findsOneWidget);
     await tester.tap(
       find.byWidgetPredicate(
         (widget) => widget is PixelIconButton && widget.label == '返回',
@@ -293,43 +276,13 @@ void main() {
     );
     await _frames(tester);
 
-    // 已下载音乐二级页。
-    await tester.tap(find.byKey(const ValueKey('music-playlist-downloaded')));
+    // 下载管理二级页。
+    await tester.tap(find.byKey(const ValueKey('music-home-downloads')));
     await _frames(tester);
-    expect(find.byType(DownloadedMusicPage), findsOneWidget);
-    expect(find.text('共 1 首音频'), findsOneWidget);
+    expect(find.byType(TasksPage), findsOneWidget);
   });
 
-  testWidgets('本地音乐不支持的平台点击磁贴提示暂未支持', (tester) async {
-    final engine = FakeMusicPlaybackEngine();
-    final session = _buildSession(engine, MemoryMusicRecentStore());
-    final tasks = MediaTaskStore(
-      runner: _NoopRunner(),
-      history: _NullHistory(),
-    );
-    addTearDown(tasks.dispose);
-    final library = FakeMusicLibrary(supported: false);
-    final controller = MusicLibraryController(
-      library: library,
-      store: MemoryMusicLibraryStore(),
-    );
-    addTearDown(controller.dispose);
-    await controller.load();
-
-    await _pump(
-      tester,
-      MusicHomePage(tasks: tasks, session: session, library: controller),
-    );
-    expect(find.text('还没有播放记录'), findsOneWidget);
-    expect(find.text('0 首'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('music-tile-local')));
-    await _frames(tester);
-    expect(find.text('暂未支持'), findsOneWidget);
-    expect(find.byType(LocalMusicPage), findsNothing);
-    await tester.pump(const Duration(seconds: 4));
-  });
-
-  testWidgets('音乐首页：收藏列表可播放、本地歌单可新建 / 查看 / 移除 / 删除', (tester) async {
+  testWidgets('收藏标签先展示本机歌单再展示收藏歌曲，可播放、新建 / 查看 / 移除 / 删除歌单', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _buildSession(engine, MemoryMusicRecentStore());
     final tasks = MediaTaskStore(
@@ -355,28 +308,30 @@ void main() {
 
     await _pump(
       tester,
-      MusicHomePage(tasks: tasks, session: session, library: controller),
+      MusicMineTab(tasks: tasks, session: session, library: controller),
     );
+    final playlistRow = find.byKey(ValueKey('music-playlist-${playlist.id}'));
+    final favoriteTile = find.byKey(
+      const ValueKey('music-favorite-file:/fav.m4a'),
+    );
+    expect(playlistRow, findsOneWidget);
+    expect(favoriteTile, findsOneWidget);
+    expect(find.text('本机歌单'), findsOneWidget);
+    expect(find.text('收藏歌曲'), findsOneWidget);
+    // 本机歌单排在收藏歌曲之前。
     expect(
-      find.byKey(ValueKey('music-playlist-${playlist.id}')),
-      findsOneWidget,
+      tester.getTopLeft(playlistRow).dy,
+      lessThan(tester.getTopLeft(favoriteTile).dy),
     );
 
-    // 收藏标签展示真实收藏歌曲，点击即可播放。
-    await tester.tap(find.byKey(const ValueKey('music-tab-favorites')));
-    await _frames(tester);
-    expect(find.text('收藏曲'), findsOneWidget);
-    await tester.tap(
-      find.byKey(const ValueKey('music-favorite-file:/fav.m4a')),
-    );
+    // 收藏歌曲可直接播放，不再自动弹全屏播放页。
+    await tester.tap(favoriteTile);
     await tester.pumpAndSettle();
     expect(session.currentTrack?.title, '收藏曲');
     expect(engine.opened.containsKey('/fav.m4a'), isTrue);
 
     // 进入本地歌单页：移除歌曲、删除歌单。
-    await tester.tap(find.byKey(const ValueKey('music-tab-mine')));
-    await _frames(tester);
-    await tester.tap(find.byKey(ValueKey('music-playlist-${playlist.id}')));
+    await tester.tap(playlistRow);
     await tester.pumpAndSettle();
     expect(find.text('通勤'), findsOneWidget);
     expect(find.text('共 1 首歌曲'), findsOneWidget);
@@ -391,7 +346,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('music-playlist-${playlist.id}')), findsNothing);
 
-    // 首页 + 新建歌单。
+    // 新建歌单。
     await tester.tap(find.byKey(const ValueKey('music-home-add')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '睡前');

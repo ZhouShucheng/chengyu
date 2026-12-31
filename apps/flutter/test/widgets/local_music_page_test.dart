@@ -561,4 +561,102 @@ void main() {
     await _pump(tester, controller, session);
     expect(find.text('当前平台暂不支持本地音乐扫描。'), findsOneWidget);
   });
+  testWidgets('本地音乐内嵌模式去掉标题与返回键，保留视图 / 搜索 / 刷新与管理动作', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+      allItems: [_item('1', '晴天')],
+    );
+    final controller = MusicLibraryController(
+      library: library,
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(controller.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: Scaffold(
+                body: LocalMusicPage(
+                  controller: controller,
+                  session: session,
+                  embedded: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _frames(tester);
+    expect(find.byType(PixelPageHeader), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is PixelIconButton && widget.label == '返回',
+      ),
+      findsNothing,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is PixelIconButton && widget.label == '刷新',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is PixelIconButton && widget.label == '管理文件夹',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('local-music-views')), findsOneWidget);
+    expect(find.byKey(const ValueKey('local-music-search')), findsOneWidget);
+    expect(find.text('晴天'), findsOneWidget);
+  });
+
+  testWidgets('本地音乐内嵌模式不支持的平台在 tab 内显示说明', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final controller = MusicLibraryController(
+      library: FakeMusicLibrary(supported: false),
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: Scaffold(
+                body: LocalMusicPage(
+                  controller: controller,
+                  session: session,
+                  embedded: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _frames(tester);
+    expect(find.byType(PixelPageHeader), findsNothing);
+    expect(find.text('当前平台暂不支持本地音乐扫描。'), findsOneWidget);
+  });
 }

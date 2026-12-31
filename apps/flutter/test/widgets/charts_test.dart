@@ -307,4 +307,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('第一首'), findsOneWidget);
   });
+  testWidgets('榜单内嵌模式去掉标题与返回键，保留平台标签与内容', (tester) async {
+    final session = _session();
+    final controller = MusicRecommendedChartsController(
+      tabStore: MemoryMusicChartsTabStore('soda'),
+      chartsFetcher: (sourceId) async => MusicFeedChartPage(
+        items: [_chart('soda-1', '汽水榜1', description: '汽水热歌每週更新')],
+      ),
+      tracksFetcher: (sourceId, chartId, {offset = 0, limit = 100}) async =>
+          const MusicFeedChartTrackPage(items: []),
+    );
+    addTearDown(controller.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: Scaffold(
+                body: ChartsPage(
+                  session: session,
+                  controller: controller,
+                  embedded: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(PixelPageHeader), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is PixelIconButton && widget.label == '返回',
+      ),
+      findsNothing,
+    );
+    expect(find.text('榜单'), findsNothing);
+    expect(find.byKey(const ValueKey('music-charts-tabs')), findsOneWidget);
+    expect(find.text('汽水榜1'), findsOneWidget);
+  });
 }

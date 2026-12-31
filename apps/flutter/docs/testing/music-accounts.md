@@ -1,6 +1,6 @@
 # 音乐推荐歌单、榜单与账号库测试
 
-返回 [`../testing.md`](../testing.md)。在线推荐源与歌词见 [`music-sources.md`](music-sources.md)。这里记录音乐首页推荐歌单 / 榜单、B 站 / YouTube 推荐与各平台账号库测试。
+返回 [`../testing.md`](../testing.md)。在线推荐源与歌词见 [`music-sources.md`](music-sources.md)。这里记录统一音乐页推荐歌单 / 榜单、B 站 / YouTube 推荐与各平台账号库测试。
 
 ## 推荐歌单、榜单与平台账号库
 
@@ -18,7 +18,7 @@
   `test/fixtures/music_feed/bilibili/` 固定样本覆盖匿名推荐池音乐区排行榜 + 最新 + 相关推荐 2:1:1 去重与匿名指纹、轮换种子 / 池起点、登录后首页推荐筛选音乐区（带账号 Cookie）与失败回退匿名池、DASH 最高音轨 / FLAC 优先 / 渐进 MP4 回退 / 请求头与 deadline 过期、
   登录请求失败回退匿名流与无权限错误、推荐歌单合集发现 / 详情分页 / 搜索不支持、榜单 12 项目录与总榜 / 子分区榜切片与时长解析；`test/media/bilibili_login_test.dart` 覆盖扫码生成 / 等待 / 已扫码 / 确认解析 Cookie 与资料 / 过期 / 取消、粘贴 Cookie 必须含
   `SESSDATA` 与 `bili_jct` 与 nav 校验、资料刷新与 `platform_login:bilibili` 保存退出；`test/media/bilibili_account_library_test.dart` 覆盖默认收藏夹排序、收藏夹曲目 20 条分页、收藏乐观更新与失败回滚、加歌单 / 重复加 / 移出、新建收藏夹、
-  无收藏夹自动创建默认收藏夹、收藏状态补查与退出清空；`test/widgets/bilibili_account_test.dart` 覆盖音乐首页第六个 tab「B 站」未登录空态 / 登录后收藏与收藏夹详情、推荐歌单 B 站 tab 搜索提示、榜单 B 站 tab 8 + 4 展开、推荐源面板 / 在线推荐设置页 / 平台登录管理 B 站入口；
+  无收藏夹自动创建默认收藏夹、收藏状态补查与退出清空；`test/widgets/bilibili_account_test.dart` 覆盖统一音乐页「我的」tab 平台歌单区「B 站」未登录空态 / 登录后收藏与收藏夹详情、推荐歌单 B 站 tab 搜索提示、榜单 B 站 tab 8 + 4 展开、推荐源面板 / 在线推荐设置页 / 平台登录管理 B 站入口；
   并更新 `music_recommendation_settings.png`、`recommended_playlists.png`、`charts.png` golden 加入 B 站入口 / tab。YouTube：`test/media/music_feed/youtube_source_test.dart` 用
   `test/fixtures/music_feed/youtube/` 固定样本覆盖匿名推荐池主题榜单 + 新歌 + 相关推荐 2:1:1 去重与直播过滤、轮换种子 / 池起点、登录后喜欢视频种子（带 Cookie / `SAPISIDHASH`）与失败回退匿名池、AAC 优先 / 码率排序 / 请求头 / `expire` 过期与登录回退匿名流、
   直播 / 会员 / 年龄 / 地区错误映射、推荐歌单主题轮换 / 关键词搜索 / continuation 分页、公开歌单详情分页、12 个主题榜单与搜索 continuation 分页、多客户端回退（机器人校验 / 无直链继续下一个客户端）、登录态全部失败提示与短时冷却、visitorData 首页获取与响应同步持久化、登录态首页会话读取与
@@ -41,6 +41,6 @@
   覆盖诊断文本的线路 / 状态 / 分片记录、直链探测耗时与吞吐（`X 秒（Y KB/s）`）、未登录只跑匿名线路、跳过与请求失败记录、汇总行，并断言输出不含 Cookie、签名参数与完整地址；`test/media/music_feed/youtube_source_test.dart` 额外覆盖 `diagnosePlayback()`
   逐条线路记录 `player` 状态与探测字节、可用线路提前停止；`test/media/music_feed/youtube_hls_test.dart` 覆盖 HLS 音频组选择 / 媒体清单直返 / 最低码率回退 / 非 `googlevideo` 地址拒绝 / `AES-128` 允许与 `SAMPLE-AES` 等 DRM 清单拒绝 /
   初始化片段与首分片预检目标与字节范围；`test/media/youtube_login_test.dart` 覆盖仅手动登录能力、必须含 `SAPISID` 与最小 Cookie 集、`account/account_menu` 资料校验、无效 Cookie 401 与 `platform_login:youtube` 保存 / 刷新 / 退出；
-  `test/media/youtube_account_library_test.dart` 覆盖账号歌单列表、喜欢视频 20 条分页、红心乐观更新与失败回滚、喜欢状态补查、加歌 / 移出 / 新建歌单与退出清空；`test/widgets/youtube_account_test.dart` 覆盖音乐首页第七个 tab「YouTube」未登录空态
+  `test/media/youtube_account_library_test.dart` 覆盖账号歌单列表、喜欢视频 20 条分页、红心乐观更新与失败回滚、喜欢状态补查、加歌 / 移出 / 新建歌单与退出清空；`test/widgets/youtube_account_test.dart` 覆盖统一音乐页「我的」tab 平台歌单区「YouTube」未登录空态
   / 登录后喜欢视频与歌单详情、推荐歌单 YouTube tab 关键词搜索、榜单 YouTube tab 8 + 4 展开、推荐源面板 / 在线推荐设置页 / 平台登录管理手动登录入口；并更新 `music_recommendation_settings.png`、`recommended_playlists.png`、`charts.png`
   golden 加入 YouTube 入口 / tab。

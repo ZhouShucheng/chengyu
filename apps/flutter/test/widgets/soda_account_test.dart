@@ -9,7 +9,7 @@ import 'package:chengyu_app/capabilities/platform_login/providers/soda/soda_logi
 import 'package:chengyu_app/capabilities/playback/audio_focus.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
 import 'package:chengyu_app/features/media/task.dart';
-import 'package:chengyu_app/features/music/pages/music_home_page.dart';
+import 'package:chengyu_app/features/music/pages/music_mine_tab.dart';
 import 'package:chengyu_app/features/music/player/music_player_stage.dart';
 import 'package:chengyu_app/features/music/session/music_library_controller.dart';
 import 'package:chengyu_app/features/music/session/music_library_store.dart';
@@ -244,18 +244,17 @@ void main() {
 
     await _pump(
       tester,
-      MusicHomePage(
+      MusicMineTab(
         tasks: tasks,
         session: session,
         library: musicLibrary,
         sodaLibrary: sodaLibrary,
       ),
     );
-    expect(find.byKey(const ValueKey('music-tab-mine')), findsOneWidget);
     expect(find.byKey(const ValueKey('music-tab-favorites')), findsOneWidget);
     expect(find.byKey(const ValueKey('music-tab-soda')), findsOneWidget);
     expect(find.text('汽水音乐'), findsOneWidget);
-    // 本地「我的」与「收藏」内容保持不变。
+    // 顶部四行入口在切换平台歌单时保持可见。
     expect(find.text('已下载音乐'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('music-tab-soda')));
@@ -267,7 +266,7 @@ void main() {
       find.byKey(const ValueKey('soda-account-login-button')),
       findsOneWidget,
     );
-    expect(find.text('已下载音乐'), findsNothing);
+    expect(find.text('已下载音乐'), findsOneWidget);
   });
 
   testWidgets('汽水 tab 未登录点按登录按钮打开车机扫码弹窗', (tester) async {
@@ -321,7 +320,7 @@ void main() {
 
     await _pump(
       tester,
-      MusicHomePage(
+      MusicMineTab(
         tasks: tasks,
         session: session,
         library: musicLibrary,
@@ -374,7 +373,7 @@ void main() {
 
     await _pump(
       tester,
-      MusicHomePage(
+      MusicMineTab(
         tasks: tasks,
         session: session,
         library: musicLibrary,
@@ -457,7 +456,7 @@ void main() {
 
     await _pump(
       tester,
-      MusicHomePage(
+      MusicMineTab(
         tasks: tasks,
         session: session,
         library: musicLibrary,
@@ -547,7 +546,7 @@ void main() {
     addTearDown(musicLibrary.dispose);
     await _pump(
       tester,
-      MusicHomePage(
+      MusicMineTab(
         tasks: tasks,
         session: session,
         library: musicLibrary,
@@ -784,7 +783,7 @@ void main() {
 
     await _pump(
       tester,
-      MusicHomePage(
+      MusicMineTab(
         tasks: tasks,
         session: session,
         library: musicLibrary,
