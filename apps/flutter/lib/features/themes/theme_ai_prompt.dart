@@ -67,8 +67,8 @@ D. 其他风格（赛博、自然、暗黑、二次元等）：
 
 【外观参数】
 - radius 是全局圆角；border 是描边宽度；shadow 是硬阴影偏移；cell 是棋盘格边长；flat 为 true 时关闭棋盘格、硬投影和角落括角。
-- 可选面板圆角对象 radii：panel、button、field、dialog、thumb、chip、segment、badge。
-- 可选 metrics：bracket、xs、sm、md、lg、xl、buttonHeight、fieldHeight、iconSmall、icon、iconGap、progressHeight、coverThumb、historyThumb、tabBarHeight、quickButton、selectAllButton、popoverWidth、popoverMaxHeight、colorLabelWidth、actionButtonHeight、disabledOpacity，以及 pagePadding、panelPadding、wellPadding；内边距写数字或 [左, 上, 右, 下] 四元数组。
+- 可选面板圆角对象 radii：panel、button、field、dialog、thumb、chip、segment、badge、tabCover。
+- 可选 metrics：bracket、xs、sm、md、lg、xl、buttonHeight、fieldHeight、iconSmall、icon、iconGap、progressHeight、coverThumb、historyThumb、tabBarHeight、tabBarCoverSize、tabBarCoverGap、quickButton、selectAllButton、popoverWidth、popoverMaxHeight、colorLabelWidth、actionButtonHeight、disabledOpacity，以及 pagePadding、panelPadding、wellPadding；内边距写数字或 [左, 上, 右, 下] 四元数组。
 - 可选 dense（布尔，紧凑字号）；fontScale（建议 0.9–1.15，sans-serif 推荐 1.15，FusionPixel 推荐 1）。
 - 可选 icons：默认图标名 → 内置 Material 图标名，例如 {"check":"done","edit_outlined":"edit"}；不确定就省略。
 - 可选 author / license / source。

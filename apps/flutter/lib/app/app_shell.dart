@@ -49,6 +49,7 @@ import '../features/music/session/youtube_account_library_controller.dart';
 import '../features/music/session/music_sources.dart';
 import '../features/music/widgets/mini_music_player.dart';
 import '../features/music/widgets/music_cover_theme.dart';
+import '../features/music/widgets/music_tab_cover.dart';
 import '../features/platform_login/platform_login_controller.dart';
 import '../features/video/pages/video_home_page.dart';
 import '../features/video/pages/video_search_page.dart';
@@ -1073,19 +1074,10 @@ class _AppShellState extends State<AppShell>
                     });
                   }
                   final themeId = AppThemeScope.of(context).id;
-                  final tabs = [
-                    PixelTabItem(icon: t.icons.home, label: '首页'),
-                    if (_showVideo)
-                      PixelTabItem(icon: t.icons.movie, label: '视频'),
-                    if (_showMusic)
-                      PixelTabItem(icon: t.icons.music, label: '音乐'),
-                    PixelTabItem(icon: t.icons.handyman, label: '工具'),
-                    PixelTabItem(icon: t.icons.tune, label: '设置'),
-                  ];
                   return MotionReplay(
                     event: MotionEvent.themeSwitch,
                     trigger: themeId,
-                    child: _shell(context, t, tabs, routeCurrent: routeCurrent),
+                    child: _shell(context, t, routeCurrent: routeCurrent),
                   );
                 },
               ),
@@ -1098,8 +1090,7 @@ class _AppShellState extends State<AppShell>
 
   Widget _shell(
     BuildContext context,
-    ThemeTokens t,
-    List<PixelTabItem> tabs, {
+    ThemeTokens t, {
     required bool routeCurrent,
   }) {
     final sodaTab = _onSodaMusicTab;
@@ -1218,12 +1209,30 @@ class _AppShellState extends State<AppShell>
                 child: ListenableBuilder(
                   listenable: Listenable.merge([
                     _musicSession,
+                    _feedSession,
                     _musicPlayerMode,
                   ]),
                   builder: (context, _) {
                     if (videoTab && _videoFeedLandscape) {
                       return const SizedBox.shrink();
                     }
+                    final coverTrack = _musicPlayerMode.isSoda
+                        ? _feedSession.currentTrack
+                        : _musicSession.currentTrack;
+                    final tabs = [
+                      const PixelTabItem(label: '首页'),
+                      if (_showVideo) const PixelTabItem(label: '视频'),
+                      if (_showMusic)
+                        PixelTabItem(
+                          label: '音乐',
+                          leading: MusicTabCover(
+                            track: coverTrack,
+                            soda: sodaTab,
+                          ),
+                        ),
+                      const PixelTabItem(label: '工具'),
+                      const PixelTabItem(label: '设置'),
+                    ];
                     if (videoTab) {
                       final player = t.player;
                       return PixelTabBar(
@@ -1233,8 +1242,6 @@ class _AppShellState extends State<AppShell>
                         overlay: true,
                         overlaySelectedColor: player.foreground,
                         overlayUnselectedColor: player.tabMuted,
-                        labelStyle: player.type.tabLabel,
-                        iconSize: player.tabIconSize,
                         overrides: {
                           if (_videoTab >= 0)
                             _videoTab: _VideoTabPlayButton(

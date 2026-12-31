@@ -126,16 +126,17 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 
 - **`colors`**：页面 / 面板 / 凹陷 / 描边 / 强调 / 成功 / 危险 / 文本 / 图标 / 输入框 / 焦点 / 禁用 / 遮罩 / 选择 / 滚动条 / 分隔线；`onAccent` 由强调色亮度推导
 - **`type`**：字体族与 display / heading / label / body / caption / button / micro
-- **`metrics`**：描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度、浮层宽度 / 最大高度、首页顶部栏 / 标签指示条 / 三横线 / 网格间距 / 切角 / 侧边栏宽度
+- **`tabBar`**：底部标签栏专属排版（`AppTabBarTokens`）：未选中基准 14sp / w500、选中基准 16sp / w700，随主题字体族与 `fontScale` / `dense` 整体缩放；颜色由普通模式 `colors.text` / `colors.muted` 或沉浸态 `player.*` / `soda.*` 提供；高度走 `metrics.tabBarHeight`（默认 52），「音乐」小封面走 `metrics.tabBarCoverSize`（默认 22）/ `tabBarCoverGap`（默认 5）与 `radii.tabCover`（默认 5）
+- **`metrics`**：描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度、浮层宽度 / 最大高度、首页顶部栏 / 标签指示条 / 三横线 / 网格间距 / 切角 / 侧边栏宽度、底部标签栏高度 / 小封面尺寸与间距
 - **`patterns`**：页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）
 - **`motion`**：fast / base / slow / toast 时长、standard / emphasized 曲线；`recipes` 为 14 个事件的动画配方（见 [`motion.md`](motion.md)）
 - **`backgroundMotion`**：背景星点动效：数量、闪烁、速度、漂移、颜色、光晕；不配置则背景静止
 - **`icons`**：每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG；包含首页 / 笔记 / 音乐 / 记账 / 拖拽 / 播放器图标（随机 / 循环 / 上一首 / 下一首、截图 / 章节 / 播放模式 / A-B / 后台播放 / 字幕样式 / 在线字幕 / HUD 编排 / 手势等）
 - **`player`**：视频播放器专属令牌：舞台背景、顶部 / 底部渐变遮罩（竖屏遮罩高度 `topScrimHeight` / `bottomScrimHeight`）、按钮底色、面板底色、前景 / 次级文字、进度条轨道 / 滑块（视频保留纯白）、拖动区间高亮 `seekRange`（历史兼容 token；视频进度条已播放段与长按目标区间实际使用
-  `colors.accent`）、HUD、错误色；`type`（`AppPlayerType`）为播放器浮层专属系统无衬线纯白字（标题 / 元信息 / 按钮标签 / 顶栏 / 标签 / 时间 / 长按预览目标时间 `scrubTime` 与总时长 `scrubTotal` / HUD / tab 栏标签，均带阴影），`chromeIconSize` /
-  `chromeTouchSize` / `compactBarHeight`（竖屏进度条下方紧凑操作行高度，默认 44）/ `feedCornerRadius`（推荐流视频画面底部圆角，默认 16）/ `moreSheetCollapsedFactor` / `moreSheetExpandedFactor` / `moreSheetCompactHeight` / `moreSheetCompactCollapsedFactor` / `moreSheetCompactExpandedFactor`（更多工具面板分类网格高度上限 / 二级详情上限与矮屏阈值，默认 0.5 / 0.5 / 480 / 0.85 / 0.85，固定在 `AppPlayerTokens`）/ `actionIconSize` / `actionTouchSize` / `centerPlaySize` / `tab*` 为浮层按钮与底栏尺寸，
+  `colors.accent`）、HUD、错误色；`type`（`AppPlayerType`）为播放器浮层专属系统无衬线纯白字（标题 / 元信息 / 按钮标签 / 顶栏 / 标签 / 时间 / 长按预览目标时间 `scrubTime` 与总时长 `scrubTotal` / HUD，均带阴影），`chromeIconSize` /
+  `chromeTouchSize` / `compactBarHeight`（竖屏进度条下方紧凑操作行高度，默认 44）/ `feedCornerRadius`（推荐流视频画面底部圆角，默认 16）/ `moreSheetCollapsedFactor` / `moreSheetExpandedFactor` / `moreSheetCompactHeight` / `moreSheetCompactCollapsedFactor` / `moreSheetCompactExpandedFactor`（更多工具面板分类网格高度上限 / 二级详情上限与矮屏阈值，默认 0.5 / 0.5 / 480 / 0.85 / 0.85，固定在 `AppPlayerTokens`）/ `actionIconSize` / `actionTouchSize` / `centerPlaySize` / `tabPlaySize` / `tabPlayIconSize` 为浮层按钮与底部播放圆键尺寸，
   `seekNormalHeight` / `seekExpandedHeight` / `seekThumbSize` / `seekExpandedThumbWidth` / `seekExpandedThumbHeight` / `seekMarkerWidth` / `seekMarkerHeight` / `seekTouchHeight` /
-  `seekPreview*` 为进度条与长按预览尺寸，`seekChapter` / `seekChapterWidth` / `seekChapterHeight` 为章节刻度颜色与尺寸，`subtitleWhite/Yellow/Cyan/Green/Pink` 与 `subtitleOutline` / `subtitleShadow` 为字幕扩展颜色与描边 / 阴影（固定在 `AppPlayerTokens`，不随主题包覆盖），`tagBackground` / `iconShadows` / `tabMuted` 为标签底、图标阴影与视频 tab 未选中色；推荐流进度条满宽但无时间行，底部栏与画面下沿分离；固定深色半透明浮层，浮层字体与按钮不跟随全局点阵字体与主题强调色（进度条强调色除外）。推荐流竖滑播放器、
+  `seekPreview*` 为进度条与长按预览尺寸，`seekChapter` / `seekChapterWidth` / `seekChapterHeight` 为章节刻度颜色与尺寸，`subtitleWhite/Yellow/Cyan/Green/Pink` 与 `subtitleOutline` / `subtitleShadow` 为字幕扩展颜色与描边 / 阴影（固定在 `AppPlayerTokens`，不随主题包覆盖），`tagBackground` / `iconShadows` / `tabMuted` 为标签底、图标阴影与视频悬浮底栏未选中文字色（默认 60% 白）；推荐流进度条满宽但无时间行，底部栏与画面下沿分离；固定深色半透明浮层，浮层字体与按钮不跟随全局点阵字体与主题强调色（进度条强调色除外）。推荐流竖滑播放器、
   默认竖屏整剧播放器（三级清屏 / 全屏级控件显隐与紧凑底栏）与横屏全屏叠层全部只用这一组；首页 / 搜索 / 收藏 / 面板等普通页面仍用 `colors` / `type` / `metrics`
 - **`music`**：经典音乐播放器与音乐首页专属令牌：日间 / 夜间主题派生的背景三段渐变与光晕、唱机卡片、按钮 / 面板底色、描边、前景 / 次级文字、进度条、实心播放键前景与光晕（`playForeground` / `playGlow`）、强调色浅底（`accentSoft`，图标底块 / 当前曲目高亮）、黑胶唱片 / 纹路 / 边缘、唱臂 /
   配重、底部提示条、错误色与硬投影；不读取封面动态取色
@@ -166,39 +167,39 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 
 ## 3. 组件清单（新增 UI 先找这里）
 
-| 组件                                                                     | 用途                                                                                                                   |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `PixelPage` / `PixelPageList`                                            | 背景棋盘、SafeArea、统一页面内边距                                                                                     |
-| `PixelPageHeader`                                                        | 标题、说明、返回键、右侧动作、插件插槽                                                                                 |
-| `PixelHeaderAction` / `PixelIconButton`                                  | 标题栏方形图标按钮、角标、返回键、行尾更多                                                                             |
-| `PixelSectionTitle`                                                      | 面板小节标题（图标 + 文字，可强调图标；二级页可 L3 compact）                                                           |
-| `PixelPanel` / `PixelWell` / `DashedBox`                                 | 卡片（可带状态色描边 / 括角）、凹陷区、虚线占位                                                                        |
-| `PixelDivider`                                                           | 细分隔线                                                                                                               |
-| `PixelButton` / `PixelActionButton`                                      | 普通按钮（含危险态）与大方形图标按钮                                                                                   |
-| `PixelCheckbox` / `PixelCheckRow`                                        | 复选框（含半选 / 禁用）、可勾选行                                                                                      |
-| `PixelSegmented`                                                         | 分段选择（选中项强调描边）                                                                                             |
-| `PixelTextField` / `PixelSelect` / `PixelField`                          | 输入框、下拉入口、只读字段                                                                                             |
-| `PixelListRow` / `PixelListTile`                                         | 列表行骨架与面板内分隔行                                                                                               |
-| `PixelNavRow`                                                            | 设置 / 工具页的标题导航行（可强调图标 + 标题 + 右箭头）                                                                |
-| `PixelThumb` / `PixelImage`                                              | 网络缩略图与图片（占位 / 失败 / 解码宽度）                                                                             |
-| `PixelSkeleton` / `PixelSkeletonBlock`                                   | 循环骨架容器（按解析中卡片成品播放）与占位块（读主题色 / 动效，遵循减少动画）                                          |
-| `PixelSelectableTile`                                                    | 可选中的方形瓦片（图片网格）                                                                                           |
-| `PixelBadge` / `PixelChip` / `PixelIconBox`                              | 小徽标、标签、方形图标框                                                                                               |
-| `PixelChoiceChip`                                                        | 可选中的小标签（查看器成品切换、本地音乐来源下拉等；选中时强调色描边，可选 `trailing` 尾部图标，父级限宽时长文案省略） |
-| `PixelProgressBar`                                                       | 下载进度条                                                                                                             |
-| `PixelSlider`                                                            | 可拖动进度条（视频 / 音频拖动定位，范围内 0–1）                                                                        |
-| `PixelEmptyState`                                                        | 空状态（图标 + 文案 + 动作 + 插槽）                                                                                    |
-| `PixelMessageCard`                                                       | 信息 / 成功 / 失败提示卡                                                                                               |
-| `showPixelDialog` / `showPixelTextInputDialog` / `showPixelChoiceDialog` | 对话框、文字输入对话框与统一单选列表弹窗（`PixelChoiceOption`）                                                        |
-| `showPixelImagePreview`                                                  | 图片 / 封面放大预览弹窗（可缩放，可带下载按钮）                                                                        |
-| `showPixelPopover` / `showPixelPopoverMenu` / `showPixelColorPopover`    | 贴着控件弹出的浮层、锚定菜单与取色器，不遮挡当前页                                                                     |
-| `showPixelActionSheet`                                                   | 底部动作表                                                                                                             |
-| `PixelToast` / `PixelToastStyle` / `PixelToastAnimation`                 | 通用轻提示原子组件（默认主题 token，可覆盖样式与动画）                                                                 |
-| `showPixelToast`                                                         | 就近定位的轻提示宿主（有锚点贴操作行，无锚点回落底部或居中）                                                           |
-| `PixelTabBar` / `PixelFloatingButton`                                    | 底部标签栏、右下角悬浮按钮                                                                                             |
-| `PixelMenuButton` / `PixelTopTabs`                                       | 三条递减横线菜单按钮、横向可滑动模块标题栏                                                                             |
-| `PixelDrawer`                                                            | 左侧滑出侧边栏（遮罩 + 滑入面板 + drawer slots）                                                                       |
-| `PixelTileCard`                                                          | 首页磁贴外观（圆角 / 切角 / 胶囊 / 圆形 + 状态描边）                                                                   |
+| 组件                                                                     | 用途                                                                                                                                |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `PixelPage` / `PixelPageList`                                            | 背景棋盘、SafeArea、统一页面内边距                                                                                                  |
+| `PixelPageHeader`                                                        | 标题、说明、返回键、右侧动作、插件插槽                                                                                              |
+| `PixelHeaderAction` / `PixelIconButton`                                  | 标题栏方形图标按钮、角标、返回键、行尾更多                                                                                          |
+| `PixelSectionTitle`                                                      | 面板小节标题（图标 + 文字，可强调图标；二级页可 L3 compact）                                                                        |
+| `PixelPanel` / `PixelWell` / `DashedBox`                                 | 卡片（可带状态色描边 / 括角）、凹陷区、虚线占位                                                                                     |
+| `PixelDivider`                                                           | 细分隔线                                                                                                                            |
+| `PixelButton` / `PixelActionButton`                                      | 普通按钮（含危险态）与大方形图标按钮                                                                                                |
+| `PixelCheckbox` / `PixelCheckRow`                                        | 复选框（含半选 / 禁用）、可勾选行                                                                                                   |
+| `PixelSegmented`                                                         | 分段选择（选中项强调描边）                                                                                                          |
+| `PixelTextField` / `PixelSelect` / `PixelField`                          | 输入框、下拉入口、只读字段                                                                                                          |
+| `PixelListRow` / `PixelListTile`                                         | 列表行骨架与面板内分隔行                                                                                                            |
+| `PixelNavRow`                                                            | 设置 / 工具页的标题导航行（可强调图标 + 标题 + 右箭头）                                                                             |
+| `PixelThumb` / `PixelImage`                                              | 网络缩略图与图片（占位 / 失败 / 解码宽度）                                                                                          |
+| `PixelSkeleton` / `PixelSkeletonBlock`                                   | 循环骨架容器（按解析中卡片成品播放）与占位块（读主题色 / 动效，遵循减少动画）                                                       |
+| `PixelSelectableTile`                                                    | 可选中的方形瓦片（图片网格）                                                                                                        |
+| `PixelBadge` / `PixelChip` / `PixelIconBox`                              | 小徽标、标签、方形图标框                                                                                                            |
+| `PixelChoiceChip`                                                        | 可选中的小标签（查看器成品切换、本地音乐来源下拉等；选中时强调色描边，可选 `trailing` 尾部图标，父级限宽时长文案省略）              |
+| `PixelProgressBar`                                                       | 下载进度条                                                                                                                          |
+| `PixelSlider`                                                            | 可拖动进度条（视频 / 音频拖动定位，范围内 0–1）                                                                                     |
+| `PixelEmptyState`                                                        | 空状态（图标 + 文案 + 动作 + 插槽）                                                                                                 |
+| `PixelMessageCard`                                                       | 信息 / 成功 / 失败提示卡                                                                                                            |
+| `showPixelDialog` / `showPixelTextInputDialog` / `showPixelChoiceDialog` | 对话框、文字输入对话框与统一单选列表弹窗（`PixelChoiceOption`）                                                                     |
+| `showPixelImagePreview`                                                  | 图片 / 封面放大预览弹窗（可缩放，可带下载按钮）                                                                                     |
+| `showPixelPopover` / `showPixelPopoverMenu` / `showPixelColorPopover`    | 贴着控件弹出的浮层、锚定菜单与取色器，不遮挡当前页                                                                                  |
+| `showPixelActionSheet`                                                   | 底部动作表                                                                                                                          |
+| `PixelToast` / `PixelToastStyle` / `PixelToastAnimation`                 | 通用轻提示原子组件（默认主题 token，可覆盖样式与动画）                                                                              |
+| `showPixelToast`                                                         | 就近定位的轻提示宿主（有锚点贴操作行，无锚点回落底部或居中）                                                                        |
+| `PixelTabBar` / `PixelFloatingButton`                                    | 汽水式底部标签栏（5 列等宽纯文字、选中放大加粗、未选中次级色；支持「音乐」小封面与选中视频 / 仿汽水音乐播放键覆盖）、右下角悬浮按钮 |
+| `PixelMenuButton` / `PixelTopTabs`                                       | 三条递减横线菜单按钮、横向可滑动模块标题栏                                                                                          |
+| `PixelDrawer`                                                            | 左侧滑出侧边栏（遮罩 + 滑入面板 + drawer slots）                                                                                    |
+| `PixelTileCard`                                                          | 首页磁贴外观（圆角 / 切角 / 胶囊 / 圆形 + 状态描边）                                                                                |
 
 轻提示拆成视觉原子组件与浮层宿主：`PixelToast` 只负责气泡本身，不绑定 Overlay；
 默认样式全部来自主题 token，可用 `PixelToastStyle` 逐项覆盖背景 / 前景 / 描边 / 圆角 /

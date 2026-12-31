@@ -5,15 +5,18 @@ import '../primitives/pixel_pattern.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 
-/// 底部标签项。
+/// 底部标签项：汽水式纯文字标签，可带一个小封面（「音乐」tab）。
 class PixelTabItem {
-  const PixelTabItem({required this.icon, required this.label});
+  const PixelTabItem({required this.label, this.leading});
 
-  final ThemeIcon icon;
   final String label;
+
+  /// 可选前置小图（例如「音乐」tab 的圆角封面缩略图）。
+  final Widget? leading;
 }
 
-/// 底部标签栏：背景棋盘、未选 / 选中态都只读 token。
+/// 底部标签栏：5 列等宽纯文字；选中项字号更大、加粗并用主文字色，
+/// 未选中用次级文字色；普通页面保留主题面板底纹，悬浮模式透明无边框。
 class PixelTabBar extends StatelessWidget {
   const PixelTabBar({
     super.key,
@@ -24,28 +27,21 @@ class PixelTabBar extends StatelessWidget {
     this.overlay = false,
     this.overlaySelectedColor,
     this.overlayUnselectedColor,
-    this.labelStyle,
-    this.iconSize,
   });
 
   final List<PixelTabItem> items;
   final int index;
   final ValueChanged<int> onChanged;
 
-  /// 按下标替换某个标签的渲染（例如仿汽水音乐在音乐 tab 上把中间项换成播放键）。
+  /// 按下标替换某个标签的渲染（例如选中视频 / 仿汽水音乐时显示播放圆键）。
   final Map<int, Widget> overrides;
 
-  /// 透明悬浮在整屏封面背景上：无边框、无阴影、无面板底色与棋盘格，
-  /// 选中态不加胶囊（仿汽水音乐「音乐」tab 使用）。
+  /// 透明悬浮在整屏内容上：无边框、无阴影、无面板底色与棋盘格。
   final bool overlay;
 
   /// 悬浮模式下的选中 / 未选中颜色；为空时沿用仿汽水配色。
   final Color? overlaySelectedColor;
   final Color? overlayUnselectedColor;
-
-  /// 可选的标签字体与图标尺寸（视频 tab 使用播放器的系统无衬线白字）。
-  final TextStyle? labelStyle;
-  final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -53,13 +49,12 @@ class PixelTabBar extends StatelessWidget {
     final pattern = t.patterns.panel;
     final selectedColor = overlay
         ? (overlaySelectedColor ?? t.soda.foreground)
-        : t.colors.accent;
+        : t.colors.text;
     final unselectedColor = overlay
         ? (overlayUnselectedColor ?? t.soda.muted)
-        : t.colors.label;
-    final baseLabelStyle =
-        labelStyle ?? t.type.button.copyWith(fontSize: t.type.micro.fontSize);
-    final tabIconSize = iconSize ?? t.metrics.icon + 2;
+        : t.colors.muted;
+    final selectedStyle = t.tabBar.selectedLabel.copyWith(color: selectedColor);
+    final unselectedStyle = t.tabBar.label.copyWith(color: unselectedColor);
     final content = Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       child: SizedBox(
@@ -70,52 +65,26 @@ class PixelTabBar extends StatelessWidget {
               Expanded(
                 child: overrides[i] != null
                     ? Center(child: overrides[i])
-                    : GestureDetector(
-                        onTap: () => onChanged(i),
-                        behavior: HitTestBehavior.opaque,
-                        child: Center(
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: t.metrics.md,
-                              vertical: t.metrics.xs - 1,
-                            ),
-                            decoration: !overlay && i == index
-                                ? (t.metrics.flat
-                                      ? BoxDecoration(
-                                          color: t.colors.shade,
-                                          borderRadius:
-                                              t.metrics.buttonRadius ??
-                                              BorderRadius.circular(
-                                                t.metrics.buttonHeight / 2,
-                                              ),
-                                        )
-                                      : BoxDecoration(
-                                          border: Border.all(
-                                            color: t.colors.accent,
-                                            width: t.metrics.border - 0.5,
-                                          ),
-                                        ))
-                                : null,
-                            child: Column(
+                    : Semantics(
+                        button: true,
+                        selected: i == index,
+                        child: GestureDetector(
+                          onTap: () => onChanged(i),
+                          behavior: HitTestBehavior.opaque,
+                          child: Center(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                PixelIcon(
-                                  items[i].icon,
-                                  size: tabIconSize,
-                                  color: i == index
-                                      ? selectedColor
-                                      : (overlay
-                                            ? unselectedColor
-                                            : t.colors.icon),
-                                ),
-                                SizedBox(height: t.metrics.xs / 2),
+                                if (items[i].leading != null) ...[
+                                  items[i].leading!,
+                                  SizedBox(width: t.metrics.tabBarCoverGap),
+                                ],
                                 Text(
                                   items[i].label,
-                                  style: baseLabelStyle.copyWith(
-                                    color: i == index
-                                        ? selectedColor
-                                        : unselectedColor,
-                                  ),
+                                  maxLines: 1,
+                                  style: i == index
+                                      ? selectedStyle
+                                      : unselectedStyle,
                                 ),
                               ],
                             ),

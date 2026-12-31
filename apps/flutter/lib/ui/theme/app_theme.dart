@@ -34,6 +34,7 @@ class ThemeTokens {
   const ThemeTokens({
     required this.colors,
     required this.type,
+    required this.tabBar,
     required this.metrics,
     required this.patterns,
     required this.motion,
@@ -47,6 +48,10 @@ class ThemeTokens {
 
   final AppColors colors;
   final AppType type;
+
+  /// 底部标签栏专属排版：选中 / 未选中两套字号与字重（随主题字体族与 fontScale）。
+  final AppTabBarTokens tabBar;
+
   final AppMetrics metrics;
   final AppPatterns patterns;
 
@@ -169,7 +174,6 @@ class AppPlayerType {
     required this.scrubTotal,
     required this.tag,
     required this.hud,
-    required this.tabLabel,
     required this.subtitleSmall,
     required this.subtitleMedium,
     required this.subtitleLarge,
@@ -186,7 +190,6 @@ class AppPlayerType {
   final TextStyle scrubTotal;
   final TextStyle tag;
   final TextStyle hud;
-  final TextStyle tabLabel;
 
   /// 视频字幕三档字号，只在 Flutter 字幕浮层使用。
   final TextStyle subtitleSmall;
@@ -283,14 +286,6 @@ const AppPlayerType defaultAppPlayerType = AppPlayerType(
     color: Color(0xFFFFFFFF),
     shadows: _playerTextShadows,
   ),
-  tabLabel: TextStyle(
-    fontFamily: 'sans-serif',
-    fontSize: 12,
-    height: 1.2,
-    fontWeight: FontWeight.w600,
-    color: Color(0xFFFFFFFF),
-    shadows: _playerTextShadows,
-  ),
   subtitleSmall: TextStyle(
     fontFamily: 'sans-serif',
     fontSize: 14,
@@ -345,10 +340,9 @@ class AppPlayerTokens {
     this.centerPlaySize = 56,
     this.topScrimHeight = 180,
     this.bottomScrimHeight = 340,
-    this.tabIconSize = 24,
     this.tabPlaySize = 52,
     this.tabPlayIconSize = 30,
-    this.tabMuted = const Color(0xD9FFFFFF),
+    this.tabMuted = const Color(0x99FFFFFF),
     this.feedCornerRadius = 16,
     this.moreSheetCollapsedFactor = 0.5,
     this.moreSheetExpandedFactor = 0.5,
@@ -436,11 +430,10 @@ class AppPlayerTokens {
   final double centerPlaySize;
   final double topScrimHeight;
   final double bottomScrimHeight;
-  final double tabIconSize;
   final double tabPlaySize;
   final double tabPlayIconSize;
 
-  /// 视频 tab 底部栏未选中态：半透明白。
+  /// 视频 tab 底部栏未选中文字色（半透明白，默认 60% 白）。
   final Color tabMuted;
 
   /// 竖屏推荐流视频画面底部的圆角半径（画面止于 App 底部栏上沿）。
@@ -677,6 +670,16 @@ class AppSodaPlayerTokens {
   final AppSodaLyricTokens lyric;
 }
 
+class AppTabBarTokens {
+  const AppTabBarTokens({required this.label, required this.selectedLabel});
+
+  /// 未选中标签：次级文字色、常规中等字重。
+  final TextStyle label;
+
+  /// 选中标签：主文字色、加粗并略放大（汽水式纯文字底栏）。
+  final TextStyle selectedLabel;
+}
+
 class AppType {
   const AppType({
     required this.family,
@@ -723,6 +726,8 @@ class AppMetrics {
     required this.indexBubbleSize,
     required this.indexBubbleGap,
     required this.tabBarHeight,
+    required this.tabBarCoverSize,
+    required this.tabBarCoverGap,
     required this.quickButton,
     required this.selectAllButton,
     required this.homeHeaderHeight,
@@ -749,6 +754,7 @@ class AppMetrics {
     required this.radiusChip,
     required this.radiusSegment,
     required this.radiusBadge,
+    required this.radiusTabCover,
     required this.radiusHomeTile,
     required this.disabledOpacity,
     required this.flat,
@@ -793,7 +799,11 @@ class AppMetrics {
 
   /// 大字母方块与索引条之间的间距，约一个手指宽。
   final double indexBubbleGap;
+
+  /// 底部标签栏内容区高度（不含系统底部安全区）与「音乐」标签小封面尺寸 / 间距。
   final double tabBarHeight;
+  final double tabBarCoverSize;
+  final double tabBarCoverGap;
   final double quickButton;
 
   /// 首页顶部模块栏高度与选中下划线尺寸。
@@ -842,6 +852,7 @@ class AppMetrics {
   final double radiusChip;
   final double radiusSegment;
   final double radiusBadge;
+  final double radiusTabCover;
   final double radiusHomeTile;
 
   /// 禁用态整体透明度。
@@ -860,6 +871,7 @@ class AppMetrics {
   BorderRadius? get chipRadius => _radius(radiusChip);
   BorderRadius? get segmentRadius => _radius(radiusSegment);
   BorderRadius? get badgeRadius => _radius(radiusBadge);
+  BorderRadius? get tabCoverRadius => _radius(radiusTabCover);
   BorderRadius? get homeTileRadius => _radius(radiusHomeTile);
 
   BorderRadius borderRadiusScaled(double factor) =>
@@ -1141,6 +1153,22 @@ class _DefaultTheme implements AppTheme {
         color: Color(0xFF8E8EA8),
       ),
     ),
+    tabBar: AppTabBarTokens(
+      label: TextStyle(
+        fontFamily: 'FusionPixel',
+        fontSize: 14,
+        height: 1.2,
+        fontWeight: FontWeight.w500,
+        color: Color(0xFF8E8EA8),
+      ),
+      selectedLabel: TextStyle(
+        fontFamily: 'FusionPixel',
+        fontSize: 16,
+        height: 1.2,
+        fontWeight: FontWeight.w700,
+        color: Color(0xFFDCDCF0),
+      ),
+    ),
     metrics: AppMetrics(
       border: 2,
       shadow: 4,
@@ -1163,7 +1191,9 @@ class _DefaultTheme implements AppTheme {
       indexBarWidth: 18,
       indexBubbleSize: 72,
       indexBubbleGap: 44,
-      tabBarHeight: 60,
+      tabBarHeight: 52,
+      tabBarCoverSize: 22,
+      tabBarCoverGap: 5,
       quickButton: 40,
       selectAllButton: 68,
       homeHeaderHeight: 48,
@@ -1190,6 +1220,7 @@ class _DefaultTheme implements AppTheme {
       radiusChip: 0,
       radiusSegment: 0,
       radiusBadge: 0,
+      radiusTabCover: 5,
       radiusHomeTile: 0,
       disabledOpacity: 0.6,
       flat: false,

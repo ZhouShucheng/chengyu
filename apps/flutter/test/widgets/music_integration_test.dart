@@ -134,6 +134,11 @@ void main() {
       '设置',
     ]);
     expect(find.byKey(const ValueKey('home-tile-music')), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('music-tab-cover')), findsOneWidget);
     // 顶部模块条不再内嵌音乐模块，只保留磁贴入口。
     final topTabs = tester.widget<PixelTopTabs>(find.byType(PixelTopTabs));
     expect(topTabs.labels, isNot(contains('音乐')));
@@ -141,6 +146,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('home-tile-music')));
     await tester.pumpAndSettle();
     expect(tester.widget<PixelTabBar>(find.byType(PixelTabBar)).index, 2);
+    expect(find.byKey(const ValueKey('music-tab-cover')), findsOneWidget);
     expect(find.byType(MusicHomePage), findsOneWidget);
     expect(find.byKey(const ValueKey('music-home-search')), findsOneWidget);
     expect(find.text('最近播放'), findsOneWidget);
@@ -383,6 +389,11 @@ void main() {
     expect(
       tester.widget<PixelTabBar>(find.byType(PixelTabBar)).overlay,
       isFalse,
+    );
+    expect(find.byKey(const ValueKey('music-tab-cover')), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+      findsOneWidget,
     );
     expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
 

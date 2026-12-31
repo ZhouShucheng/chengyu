@@ -60,7 +60,7 @@ void main() {
         tokens.player.seekExpandedHeight,
         greaterThan(tokens.player.seekNormalHeight),
       );
-      expect(tokens.player.tabMuted, const Color(0xD9FFFFFF));
+      expect(tokens.player.tabMuted, const Color(0x99FFFFFF));
     }
   });
 

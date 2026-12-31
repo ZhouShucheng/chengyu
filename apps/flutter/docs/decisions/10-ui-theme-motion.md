@@ -622,3 +622,19 @@
 - 同步更新页面测试与文档
 
 **后果**：动画预设与主题色预设在取消 / 返回时行为一致，新建和修改的草稿不会因误触返回而静默丢失，并且可以当场保存。
+
+---
+
+## ADR-0155 底部标签栏改为汽水式纯文字 5 列等宽与「音乐」小封面
+
+**背景**：原 `PixelTabBar` 为图标 + micro 小字上下结构，内容高 60dp，普通模式选中项带描边胶囊；参考汽水音乐底部栏，希望统一高度、间距、字号与字重，颜色与字体族仍跟随当前主题。
+
+**决定**：
+
+- `PixelTabBar` 改为 5 列等宽纯文字：去掉图标列与选中描边胶囊，每列整块可点；内容高 `tabBarHeight` 从 60 调整为 52（不含底部安全区）；普通页面保留主题面板底纹与顶边，视频推荐流 / 仿汽水音乐沉浸态继续透明无边框悬浮。
+- 新增 `ThemeTokens.tabBar`（`AppTabBarTokens`）：未选中基准 14sp / w500（`colors.muted`），选中基准 16sp / w700（`colors.text`；沉浸态用 `player.foreground` / `soda.foreground` 与对应 muted 色），随主题字体族与 `fontScale` / `dense` 缩放；新增 `metrics.tabBarCoverSize`（22）、`tabBarCoverGap`（5）与 `radii.tabCover`（默认 5）。
+- `PixelTabItem` 去掉必填 `icon`，增加可选 `leading`；`AppShell` 在「音乐」tab 注入 `MusicTabCover`：仿汽水模式取推荐流当前曲、其他模式取普通播放器当前曲，无曲 / 无封面回退主题化圆角占位块。
+- 保留选中视频 / 仿汽水「音乐」tab 的 `PixelTabBar.overrides` 播放圆键覆盖；未选中时显示汽水式文字（音乐带封面）。视频悬浮未选中文字色 `player.tabMuted` 默认调为 60% 白。
+- 移除不再使用的 `AppPlayerType.tabLabel` 与 `AppPlayerTokens.tabIconSize`；补充底部标签栏单测、更新受影响 golden 并同步文档。
+
+**后果**：底部栏更紧凑、选中层级更清晰；普通模式与沉浸模式共用同一套排版令牌，颜色仍跟随主题与封面取色。`tabBarHeight` 变矮 8dp 后，视频画面底部留白、仿汽水进度条避让、快捷悬浮按钮边界与页面底部预留随 token 自动收紧。

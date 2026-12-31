@@ -169,4 +169,5 @@
 | [ADR-0152](decisions/40-video.md)                 | 播放器第三阶段增强：手势 / HUD / 播放模式 / 章节 / 截图 / 后台播放 / 在线字幕 / 预设 / 备份 | 现行                        |
 | [ADR-0153](decisions/40-video.md)                 | 完整 ASS 特效暂不引入 native libass（spike 结论）                                           | 现行                        |
 | [ADR-0154](decisions/40-video.md)                 | 播放器更多面板分类页签 + 记住上次页签，轻量工具气泡与重面板下钻                             | 现行                        |
+| [ADR-0155](decisions/10-ui-theme-motion.md)       | 底部标签栏改为汽水式纯文字 5 列等宽与「音乐」小封面                                         | 现行                        |
 | [ADR-0148](decisions/00-foundation.md)            | 拆分 ADR、音乐推荐与主题包文档                                                              | 现行                        |
