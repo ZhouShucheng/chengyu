@@ -303,7 +303,6 @@ class AppIcons {
   ThemeIcon get edit => _icon('edit_outlined', Icons.edit_outlined);
   ThemeIcon get error => _icon('error_outline', Icons.error_outline);
   ThemeIcon get expandMore => _icon('expand_more', Icons.expand_more);
-  ThemeIcon get expandLess => _icon('expand_less', Icons.expand_less);
   ThemeIcon get favorite => _icon('favorite_border', Icons.favorite_border);
   ThemeIcon get favoriteFilled => _icon('favorite', Icons.favorite);
   ThemeIcon get flame => _icon(

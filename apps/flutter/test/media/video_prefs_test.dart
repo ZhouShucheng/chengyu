@@ -13,6 +13,28 @@ void main() {
     expect(json['fit'], 'cover');
   });
 
+  test('「更多」工具页签默认播放并持久化，未知值回退播放', () {
+    const defaults = VideoPrefs();
+    expect(defaults.moreToolsTab, VideoMoreTab.play);
+    final saved = defaults.copyWith(moreToolsTab: VideoMoreTab.tools);
+    final parsed = VideoPrefs.fromJson(saved.toJson());
+    expect(parsed.moreToolsTab, VideoMoreTab.tools);
+    final legacy = VideoPrefs.fromJson({'version': 3});
+    expect(legacy.moreToolsTab, VideoMoreTab.play);
+    final unknown = VideoPrefs.fromJson({
+      'version': 3,
+      'moreToolsTab': 'unknown',
+    });
+    expect(unknown.moreToolsTab, VideoMoreTab.play);
+
+    final sink = MemoryVideoPrefsSink();
+    final controller = VideoPrefsController(sink: sink);
+    controller.setMoreToolsTab(VideoMoreTab.picture);
+    expect(controller.moreToolsTab, VideoMoreTab.picture);
+    expect(sink.prefs.moreToolsTab, VideoMoreTab.picture);
+    addTearDown(controller.dispose);
+  });
+
   test('旧版 v1 默认的适应读取时迁移为铺满，其它偏好保留', () {
     final prefs = VideoPrefs.fromJson({
       'version': 1,

@@ -721,6 +721,55 @@ extension VideoHudControlLabel on VideoHudControl {
   };
 }
 
+/// 「更多」工具面板的分类页签；顺序即页签展示顺序。
+enum VideoMoreTab { play, picture, subtitles, tools }
+
+extension VideoMoreTabLabel on VideoMoreTab {
+  String get label => switch (this) {
+    VideoMoreTab.play => '播放',
+    VideoMoreTab.picture => '画面',
+    VideoMoreTab.subtitles => '字幕',
+    VideoMoreTab.tools => '工具',
+  };
+}
+
+/// 固定分组：每个控件只属于一个页签；页签内仍按 `hud.menu` 顺序排列。
+VideoMoreTab videoMoreTabForControl(VideoHudControl control) =>
+    switch (control) {
+      VideoHudControl.speed ||
+      VideoHudControl.quality ||
+      VideoHudControl.audioTrack ||
+      VideoHudControl.decoder ||
+      VideoHudControl.playbackMode ||
+      VideoHudControl.abLoop ||
+      VideoHudControl.sleep ||
+      VideoHudControl.backgroundPlayback => VideoMoreTab.play,
+      VideoHudControl.fit ||
+      VideoHudControl.filter ||
+      VideoHudControl.equalizer ||
+      VideoHudControl.brightness ||
+      VideoHudControl.volume ||
+      VideoHudControl.mirror ||
+      VideoHudControl.zoomReset ||
+      VideoHudControl.ambient ||
+      VideoHudControl.clear ||
+      VideoHudControl.landscape => VideoMoreTab.picture,
+      VideoHudControl.subtitles ||
+      VideoHudControl.subtitleStyle ||
+      VideoHudControl.onlineSubtitles => VideoMoreTab.subtitles,
+      VideoHudControl.lock ||
+      VideoHudControl.mute ||
+      VideoHudControl.pip ||
+      VideoHudControl.addBookmark ||
+      VideoHudControl.bookmarks ||
+      VideoHudControl.chapters ||
+      VideoHudControl.screenshot ||
+      VideoHudControl.info ||
+      VideoHudControl.hudLayout ||
+      VideoHudControl.gestureSettings ||
+      VideoHudControl.settingsBackup => VideoMoreTab.tools,
+    };
+
 bool _sameControlList(List<VideoHudControl> a, List<VideoHudControl> b) {
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
@@ -1325,6 +1374,7 @@ class VideoPrefs {
     this.customFilterPresets = const <VideoFilterPreset>[],
     this.customEqualizerPresets = const <VideoEqualizerPreset>[],
     this.onlineSubtitles = const VideoOnlineSubtitleSettings(),
+    this.moreToolsTab = VideoMoreTab.play,
   });
 
   final String sourceId;
@@ -1364,6 +1414,9 @@ class VideoPrefs {
   final List<VideoEqualizerPreset> customEqualizerPresets;
   final VideoOnlineSubtitleSettings onlineSubtitles;
 
+  /// 「更多」工具面板上次停留的分类页签。
+  final VideoMoreTab moreToolsTab;
+
   VideoPrefs copyWith({
     String? sourceId,
     double? speed,
@@ -1385,6 +1438,7 @@ class VideoPrefs {
     List<VideoFilterPreset>? customFilterPresets,
     List<VideoEqualizerPreset>? customEqualizerPresets,
     VideoOnlineSubtitleSettings? onlineSubtitles,
+    VideoMoreTab? moreToolsTab,
   }) {
     return VideoPrefs(
       sourceId: sourceId ?? this.sourceId,
@@ -1408,6 +1462,7 @@ class VideoPrefs {
       customEqualizerPresets:
           customEqualizerPresets ?? this.customEqualizerPresets,
       onlineSubtitles: onlineSubtitles ?? this.onlineSubtitles,
+      moreToolsTab: moreToolsTab ?? this.moreToolsTab,
     );
   }
 
@@ -1437,6 +1492,7 @@ class VideoPrefs {
       for (final preset in customEqualizerPresets) preset.toJson(),
     ],
     'onlineSubtitles': onlineSubtitles.toJson(),
+    'moreToolsTab': moreToolsTab.name,
   };
 
   /// 旧版存过 `surface: home`，视频 tab 现在永远从推荐流进入，
@@ -1471,6 +1527,10 @@ class VideoPrefs {
     final playbackMode = VideoPlaybackMode.values.firstWhere(
       (value) => value.name == raw['playbackMode'],
       orElse: () => VideoPlaybackMode.sequence,
+    );
+    final moreToolsTab = VideoMoreTab.values.firstWhere(
+      (value) => value.name == raw['moreToolsTab'],
+      orElse: () => VideoMoreTab.play,
     );
     List<T> parsePresets<T>(Object? source, T? Function(Object?) parser) {
       final result = <T>[];
@@ -1521,6 +1581,7 @@ class VideoPrefs {
       onlineSubtitles: VideoOnlineSubtitleSettings.fromJson(
         raw['onlineSubtitles'],
       ),
+      moreToolsTab: moreToolsTab,
     );
   }
 }

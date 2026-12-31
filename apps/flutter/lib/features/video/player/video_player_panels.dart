@@ -16,6 +16,8 @@ import 'video_hud_editor.dart';
 import 'video_player_widgets.dart';
 import 'video_tool_popovers.dart';
 
+typedef _ToolCardEntry = ({VideoHudControl control, _ToolCardData card});
+
 /// 共享播放器工具菜单：3 列卡片式工具入口 + 选中工具的选项区。
 ///
 /// 推荐流与整剧播放器共用：主入口覆盖倍速 / 清晰度 / 画面比例 / 定时关闭 /
@@ -145,7 +147,6 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
   late String _selectedQualityLabel;
   VideoHudControl? _detailControl;
   VideoHudControl? _popoverControl;
-  bool _expanded = false;
   final OverlayPortalController _popoverPortal = OverlayPortalController();
   final Object _popoverGroup = Object();
   final Map<VideoHudControl, GlobalKey> _cardAnchors =
@@ -367,10 +368,9 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
         ? tokens.player.moreSheetCompactExpandedFactor
         : tokens.player.moreSheetExpandedFactor;
     final detail = _detailControl;
-    // 二级详情按内容自动长高（上限 90%）；网格默认半屏，点「全部」再展开。
+    // 二级详情按内容自动长高（上限 90%）；分类网格固定半屏，切换页签不改变高度。
     final maxHeight =
-        screenHeight *
-        ((_expanded || detail != null) ? expandedFactor : collapsedFactor);
+        screenHeight * (detail != null ? expandedFactor : collapsedFactor);
     return PopScope(
       canPop: detail == null && _popoverControl == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -416,8 +416,24 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     );
   }
 
-  Widget _buildGridView(ThemeTokens t, List<_ToolCardData> cards) {
-    final showExpand = cards.length > 12;
+  Widget _buildGridView(ThemeTokens t, List<_ToolCardEntry> entries) {
+    final grouped = <VideoMoreTab, List<_ToolCardEntry>>{
+      for (final tab in VideoMoreTab.values) tab: <_ToolCardEntry>[],
+    };
+    for (final entry in entries) {
+      grouped[videoMoreTabForControl(entry.control)]!.add(entry);
+    }
+    final availableTabs = [
+      for (final tab in VideoMoreTab.values)
+        if (grouped[tab]!.isNotEmpty) tab,
+    ];
+    final stored = widget.prefs.moreToolsTab;
+    final selected = availableTabs.contains(stored)
+        ? stored
+        : availableTabs.isEmpty
+        ? VideoMoreTab.play
+        : availableTabs.first;
+    final tabEntries = grouped[selected]!;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -446,34 +462,39 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
                   SizedBox(width: t.metrics.sm),
                   Expanded(
                     child: Text(
-                      '${cards.length} 项',
+                      '${entries.length} 项',
                       style: t.type.caption.copyWith(color: t.colors.muted),
                     ),
                   ),
-                  if (showExpand)
-                    Semantics(
-                      button: true,
-                      label: _expanded ? '收起工具' : '展开全部工具',
-                      child: GestureDetector(
-                        key: const ValueKey('video-more-expand'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => setState(() => _expanded = !_expanded),
-                        child: Padding(
-                          padding: EdgeInsets.all(t.metrics.xs),
-                          child: PixelIcon(
-                            _expanded ? t.icons.expandMore : t.icons.expandLess,
-                            size: t.metrics.icon,
-                            color: t.colors.icon,
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ],
           ),
         ),
-        SizedBox(height: t.metrics.sm),
+        if (availableTabs.isNotEmpty)
+          PixelTopTabs(
+            labels: [for (final tab in availableTabs) tab.label],
+            selected: availableTabs.indexOf(selected),
+            onChanged: (index) {
+              if (index < 0 || index >= availableTabs.length) return;
+              _closePopover();
+              widget.prefs.setMoreToolsTab(availableTabs[index]);
+            },
+          )
+        else
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              t.metrics.lg,
+              t.metrics.md,
+              t.metrics.lg,
+              0,
+            ),
+            child: Text(
+              '当前没有可用工具',
+              style: t.type.caption.copyWith(color: t.colors.muted),
+            ),
+          ),
+        SizedBox(height: t.metrics.xs),
         Flexible(
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
@@ -498,13 +519,13 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
                     spacing: spacing,
                     runSpacing: spacing,
                     children: [
-                      for (final card in cards)
+                      for (final entry in tabEntries)
                         TapRegion(
                           groupId: _popoverGroup,
                           child: SizedBox(
                             width: width,
                             height: t.metrics.actionButtonHeight,
-                            child: _ToolCard(data: card),
+                            child: _ToolCard(data: entry.card),
                           ),
                         ),
                     ],
@@ -681,7 +702,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     return '${formatVideoClock(start!)} – ${formatVideoClock(end!)}${widget.session.abLoopActive ? ' · 循环中' : ' · 已暂停'}';
   }
 
-  List<_ToolCardData> _buildCards(ThemeTokens tokens) {
+  List<_ToolCardEntry> _buildCards(ThemeTokens tokens) {
     final supportsTracks = widget.session.supportsTracks;
     final supportsEqualizer = widget.session.supportsEqualizer;
     final audioTracks = widget.session.audioTracks;
@@ -689,7 +710,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     final selectedAudio = audioTracks.where((track) => track.selected);
     final selectedSubtitle = subtitleTracks.where((track) => track.selected);
     final showPip = _pipSupported && widget.onEnterPictureInPicture != null;
-    final cards = <_ToolCardData>[];
+    final cards = <_ToolCardEntry>[];
     for (final control in widget.prefs.hud.menu) {
       final card = switch (control) {
         VideoHudControl.speed => _ToolCardData(
@@ -1036,11 +1057,12 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
       };
       if (card != null) {
         if (isVideoLightTool(control)) {
-          cards.add(card);
+          cards.add((control: control, card: card));
         } else {
           final action = card.onTap;
-          cards.add(
-            _ToolCardData(
+          cards.add((
+            control: control,
+            card: _ToolCardData(
               keyId: card.keyId,
               icon: card.icon,
               label: card.label,
@@ -1051,7 +1073,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
                 action();
               },
             ),
-          );
+          ));
         }
       }
     }

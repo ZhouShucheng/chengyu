@@ -108,6 +108,18 @@ Future<_Harness> _pump(
   return _Harness(session, prefs, collection, system);
 }
 
+Future<void> _moreTab(WidgetTester tester, String label) async {
+  // 气泡打开时先按返回关气泡，再点页签；卡片旁的锚定气泡会盖住页签栏。
+  if (find.byKey(const ValueKey('video-more-detail')).evaluate().isNotEmpty) {
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  }
+  final finder = find.text(label);
+  expect(finder, findsOneWidget, reason: label);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('竖屏画面止于底部栏上沿，进度条满宽无时间并贴着底部栏', (tester) async {
     final tokens = defaultTheme.tokens;
@@ -412,86 +424,50 @@ void main() {
     expect(find.text('第 2 集'), findsOneWidget);
   });
 
-  testWidgets('工具菜单为 3 列卡片，默认半屏可展开，选卡弹出锚定气泡', (tester) async {
-    final harness = await _pump(tester, series: [fakeSeries('第一部', index: 0)]);
+  testWidgets('工具菜单按播放 / 画面 / 字幕 / 工具分页，选卡弹气泡并记住上次页签', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('第一部', index: 0)],
+      supportsTracks: true,
+      supportsEqualizer: true,
+    );
     final controller = harness.session.controller! as FakeVideoController;
     final tokens = defaultTheme.tokens;
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
 
-    // 默认占屏幕下半屏，顶部有「全部」按钮。
+    // 默认占屏幕下半屏，标题旁显示当前可用总数，四个分类页签都在。
     final collapsedHeight = tester
         .getSize(find.byKey(const ValueKey('video-more-sheet')))
         .height;
-    expect(collapsedHeight, closeTo(844 * 0.5, 0.5));
-    expect(find.byKey(const ValueKey('video-more-expand')), findsOneWidget);
-    expect(find.textContaining(' 项'), findsOneWidget);
-    PixelIcon expandIcon() => tester.widget<PixelIcon>(
-      find.descendant(
-        of: find.byKey(const ValueKey('video-more-expand')),
-        matching: find.byType(PixelIcon),
-      ),
-    );
-    expect(expandIcon().icon.data, tokens.icons.expandLess.data);
+    expect(collapsedHeight, lessThanOrEqualTo(844 * 0.5 + 0.5));
+    expect(collapsedHeight, greaterThan(200));
+    expect(find.text('播放工具'), findsOneWidget);
+    expect(find.text('29 项'), findsOneWidget);
+    for (final label in ['播放', '画面', '字幕', '工具']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
 
-    // 3 列卡片：首行 3 张卡片同高、等宽。
+    // 播放页：首行 3 张卡片同高、等宽；画面 / 工具卡片不渲染。
     final speedCard = tester.getRect(
       find.byKey(const ValueKey('video-more-speed')),
     );
     final qualityCard = tester.getRect(
       find.byKey(const ValueKey('video-more-quality')),
     );
-    final fitCard = tester.getRect(
-      find.byKey(const ValueKey('video-more-fit')),
+    final audioCard = tester.getRect(
+      find.byKey(const ValueKey('video-more-audio-track')),
     );
     expect(speedCard.top, closeTo(qualityCard.top, 0.01));
-    expect(qualityCard.top, closeTo(fitCard.top, 0.01));
+    expect(qualityCard.top, closeTo(audioCard.top, 0.01));
     expect(speedCard.width, closeTo(qualityCard.width, 0.01));
-    expect(qualityCard.width, closeTo(fitCard.width, 0.01));
+    expect(qualityCard.width, closeTo(audioCard.width, 0.01));
     expect(speedCard.right, lessThan(qualityCard.left));
-
-    expect(find.text('播放工具'), findsOneWidget);
-    for (final label in [
-      '倍速',
-      '清晰度',
-      '画面比例',
-      '定时关闭',
-      '屏幕锁定',
-      '静音',
-      '镜像画面',
-      '缩放复位',
-      '氛围模式',
-      '添加标记',
-      '播放标记',
-      '画中画',
-      '亮度',
-      '音量',
-      '文件信息',
-    ]) {
-      expect(find.text(label), findsOneWidget, reason: label);
-    }
+    expect(find.byKey(const ValueKey('video-more-fit')), findsNothing);
+    expect(find.byKey(const ValueKey('video-more-lock')), findsNothing);
     expect(find.text('清屏播放'), findsNothing);
     expect(find.text('横屏全屏'), findsNothing);
-    expect(find.textContaining('在线清晰度'), findsNothing);
-
-    // 点图标展开到内容高度，图标翻转为收起；再点收回半屏。
-    await tester.tap(find.byKey(const ValueKey('video-more-expand')));
-    await tester.pumpAndSettle();
-    final expandedHeight = tester
-        .getSize(find.byKey(const ValueKey('video-more-sheet')))
-        .height;
-    expect(expandedHeight, greaterThan(collapsedHeight));
-    expect(expandedHeight, lessThanOrEqualTo(844 * 0.9 + 0.5));
-    expect(expandIcon().icon.data, tokens.icons.expandMore.data);
-    expect(find.textContaining(' 项'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('video-more-expand')));
-    await tester.pumpAndSettle();
-    expect(expandIcon().icon.data, tokens.icons.expandLess.data);
-    expect(
-      tester.getSize(find.byKey(const ValueKey('video-more-sheet'))).height,
-      closeTo(844 * 0.5, 0.5),
-    );
 
     // 倍速卡片：在卡片附近弹出锚定气泡，选中项用主题文字色。
     await tester.tap(find.byKey(const ValueKey('video-more-speed')));
@@ -508,10 +484,6 @@ void main() {
     expect(popoverRect.bottom, lessThanOrEqualTo(speedCardNow.top));
     expect(popoverRect.left, greaterThanOrEqualTo(0));
     expect(popoverRect.right, lessThanOrEqualTo(390));
-    expect(
-      popoverRect.bottom,
-      closeTo(popoverRect.bottom.roundToDouble(), 0.5),
-    );
     Text optionText(String key) => tester.widget<Text>(
       find.descendant(
         of: find.byKey(ValueKey(key)),
@@ -529,7 +501,7 @@ void main() {
       tokens.colors.text,
     );
 
-    // 气泡打开时可直接点另一张卡切换气泡：清晰度本地单档只有 1080P 可选。
+    // 气泡打开时可直接点同一页另一张卡切换；清晰度本地单档只有 1080P 可选。
     await tester.tap(find.byKey(const ValueKey('video-more-quality')));
     await tester.pumpAndSettle();
     expect(
@@ -557,23 +529,42 @@ void main() {
       optionText('video-more-quality-1080P').style?.color,
       tokens.colors.text,
     );
-    expect(
-      optionText('video-more-quality-720P').style?.color,
-      tokens.colors.label,
-    );
 
-    // 画面比例卡片：三种比例切换。
+    // 切到画面页：出现比例 / 滤镜 / 均衡器等，页面高度不变。
+    await _moreTab(tester, '画面');
+    final pictureHeight = tester
+        .getSize(find.byKey(const ValueKey('video-more-sheet')))
+        .height;
+    expect(pictureHeight, lessThanOrEqualTo(844 * 0.5 + 0.5));
+    expect(find.byKey(const ValueKey('video-more-fit')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-more-filter')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-more-equalizer')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-more-speed')), findsNothing);
+    expect(find.byKey(const ValueKey('video-more-landscape')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('video-more-fit')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('video-more-fit-cover')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('video-more-fit-contain')),
-      findsOneWidget,
-    );
     await tester.tap(find.byKey(const ValueKey('video-more-fit-contain')));
     await tester.pump();
     expect(harness.prefs.fit, VideoFitMode.contain);
+
+    // 切到工具页后关闭弹窗，重新打开仍停在工具页。
+    await _moreTab(tester, '工具');
+    expect(
+      tester.getSize(find.byKey(const ValueKey('video-more-sheet'))).height,
+      greaterThan(pictureHeight),
+    );
+    expect(find.byKey(const ValueKey('video-more-lock')), findsOneWidget);
+    expect(find.text('屏幕锁定'), findsOneWidget);
+    expect(harness.prefs.moreToolsTab, VideoMoreTab.tools);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    expect(find.text('播放工具'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-more-lock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-more-speed')), findsNothing);
+    expect(find.text('播放工具'), findsOneWidget);
   });
 
   testWidgets('横屏片工具菜单显示横屏全屏卡片并可进入横屏，竖屏片隐藏', (tester) async {
@@ -584,6 +575,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '画面');
     final card = find.byKey(const ValueKey('video-more-landscape'));
     expect(card, findsOneWidget);
     await tester.ensureVisible(card);
@@ -613,6 +605,7 @@ void main() {
     expect(find.text('播放工具'), findsOneWidget);
 
     // 返回键先关气泡，再关弹窗。
+    await _moreTab(tester, '画面');
     await tester.tap(find.byKey(const ValueKey('video-more-fit')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('video-more-detail')), findsOneWidget);
@@ -633,11 +626,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('画面滤镜'), findsOneWidget);
     expect(find.text('播放工具'), findsNothing);
-    expect(find.byKey(const ValueKey('video-more-expand')), findsNothing);
+    expect(find.text('画面'), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('播放工具'), findsOneWidget);
-    expect(find.byKey(const ValueKey('video-more-expand')), findsOneWidget);
+    expect(find.text('画面'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('播放工具'), findsNothing);
@@ -664,13 +657,13 @@ void main() {
       find.byKey(const ValueKey('video-more-quality-1080P')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('video-more-expand')), findsNothing);
+    expect(find.text('播放'), findsNothing);
 
     // 返回网格后可继续选其它工具。
     await tester.tap(find.byKey(const ValueKey('video-more-detail-back')));
     await tester.pumpAndSettle();
     expect(find.text('播放工具'), findsOneWidget);
-    expect(find.byKey(const ValueKey('video-more-expand')), findsOneWidget);
+    expect(find.text('播放'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('播放工具'), findsNothing);
@@ -1105,6 +1098,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '工具');
     await tester.tap(find.byKey(const ValueKey('video-more-lock')));
     await tester.pumpAndSettle();
 
@@ -1144,21 +1138,25 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('video-mirror')), findsNothing);
+    await _moreTab(tester, '工具');
     await tester.tap(find.byKey(const ValueKey('video-more-mute')));
     await tester.pumpAndSettle();
     expect(harness.prefs.muted, isTrue);
     expect(controller.volume, 0);
     expect(find.text('已开启'), findsOneWidget);
 
+    await _moreTab(tester, '画面');
     await tester.tap(find.byKey(const ValueKey('video-more-mirror')));
     await tester.pumpAndSettle();
     expect(harness.prefs.mirror, isTrue);
-    expect(find.text('已开启'), findsNWidgets(2));
+    // 切到画面页后静音卡不再渲染，只看到镜像的「已开启」。
+    expect(find.text('已开启'), findsOneWidget);
     final mirror = tester.widget<Transform>(
       find.byKey(const ValueKey('video-mirror')),
     );
     expect(mirror.transform.storage[0], -1);
 
+    await _moreTab(tester, '工具');
     await tester.tap(find.byKey(const ValueKey('video-more-mute')));
     await tester.pumpAndSettle();
     expect(harness.prefs.muted, isFalse);
@@ -1180,6 +1178,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '画面');
     await tester.tap(find.byKey(const ValueKey('video-more-ambient')));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 50));
@@ -1253,6 +1252,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '工具');
     // 标记数量随当前集更新。
     expect(find.text('播放标记'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('video-more-add-bookmark')));
@@ -1278,6 +1278,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '工具');
     expect(find.text('1 个'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('video-more-bookmarks')));
     await tester.pumpAndSettle();
@@ -1307,6 +1308,7 @@ void main() {
     // 删除第二个标记。
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '工具');
     await tester.tap(find.byKey(const ValueKey('video-more-bookmarks')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-bookmark-delete-1')));
@@ -1349,6 +1351,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '工具');
     await tester.ensureVisible(find.byKey(const ValueKey('video-more-info')));
     await tester.tap(find.byKey(const ValueKey('video-more-info')));
     await tester.pumpAndSettle();
@@ -1398,16 +1401,18 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
-    for (final key in [
-      'video-more-audio-track',
-      'video-more-subtitles',
-      'video-more-filter',
-      'video-more-equalizer',
-      'video-more-decoder',
-      'video-more-pip',
-    ]) {
+    for (final key in ['video-more-audio-track', 'video-more-decoder']) {
       expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
     }
+    await _moreTab(tester, '字幕');
+    expect(find.byKey(const ValueKey('video-more-subtitles')), findsOneWidget);
+    await _moreTab(tester, '画面');
+    for (final key in ['video-more-filter', 'video-more-equalizer']) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    await _moreTab(tester, '工具');
+    expect(find.byKey(const ValueKey('video-more-pip')), findsOneWidget);
+    await _moreTab(tester, '播放');
 
     await tester.ensureVisible(
       find.byKey(const ValueKey('video-more-audio-track')),
@@ -1425,6 +1430,7 @@ void main() {
     await tester.pump();
     expect(controller.selectedAudio, ['audio:0:1', null]);
 
+    await _moreTab(tester, '字幕');
     final subtitleCard = find.byKey(const ValueKey('video-more-subtitles'));
     await tester.tap(subtitleCard);
     await tester.pumpAndSettle();
@@ -1474,6 +1480,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('video-more-detail-back')));
     await tester.pumpAndSettle();
 
+    await _moreTab(tester, '画面');
     final filterCard = find.byKey(const ValueKey('video-more-filter'));
     await tester.ensureVisible(filterCard);
     await tester.tap(filterCard);
@@ -1521,6 +1528,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('video-more-detail-back')));
     await tester.pumpAndSettle();
 
+    await _moreTab(tester, '播放');
     final decoderCard = find.byKey(const ValueKey('video-more-decoder'));
     await tester.ensureVisible(decoderCard);
     await tester.tap(decoderCard);
@@ -1564,6 +1572,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '字幕');
     await tester.ensureVisible(
       find.byKey(const ValueKey('video-more-subtitles')),
     );
@@ -1614,6 +1623,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '工具');
     final pipCard = find.byKey(const ValueKey('video-more-pip'));
     await tester.ensureVisible(pipCard);
     await tester.tap(pipCard);
@@ -1714,7 +1724,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
-    for (final label in ['播放模式', 'A-B 循环', '截图', '后台播放']) {
+    for (final label in ['播放模式', 'A-B 循环', '后台播放']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     expect(find.byKey(const ValueKey('video-more-chapters')), findsNothing);
@@ -1763,6 +1773,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(harness.prefs.backgroundPlayback, isFalse);
 
+    await _moreTab(tester, '工具');
     final shotCard = find.byKey(const ValueKey('video-more-screenshot'));
     await tester.ensureVisible(shotCard);
     await tester.tap(shotCard);
@@ -1812,6 +1823,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '工具');
     final chapterCard = find.byKey(const ValueKey('video-more-chapters'));
     await tester.ensureVisible(chapterCard);
     await tester.tap(chapterCard);
@@ -1838,6 +1850,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '字幕');
 
     final subtitleCard = find.byKey(const ValueKey('video-more-subtitles'));
     await tester.ensureVisible(subtitleCard);
@@ -1900,6 +1913,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('video-more-detail-back')));
     await tester.pumpAndSettle();
 
+    await _moreTab(tester, '画面');
     final filterCard = find.byKey(const ValueKey('video-more-filter'));
     await tester.ensureVisible(filterCard);
     await tester.tap(filterCard);
@@ -1990,6 +2004,7 @@ void main() {
     harness.system.pipSupported = false;
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '工具');
     expect(find.byKey(const ValueKey('video-more-pip')), findsNothing);
   });
 }

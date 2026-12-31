@@ -163,6 +163,18 @@ double _seekVisualBottom(WidgetTester tester) {
   return seek.center.dy + p.seekThumbSize / 2;
 }
 
+Future<void> _moreTab(WidgetTester tester, String label) async {
+  // 气泡打开时先按返回关气泡，再点页签；卡片旁的锚定气泡会盖住页签栏。
+  if (find.byKey(const ValueKey('video-more-detail')).evaluate().isNotEmpty) {
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  }
+  final finder = find.text(label);
+  expect(finder, findsOneWidget, reason: label);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('默认锁竖屏并沉浸式，完整级显示顶栏、操作列、标题、选集与清屏', (tester) async {
     final harness = await _pump(tester, series: fakeMultiEpisodeSeries('三集短剧'));
@@ -775,7 +787,6 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
-    expect(find.text('清屏播放'), findsOneWidget);
 
     // 清晰度卡片：锚定气泡展开，本地单档其余档位降透明度且不可选。
     await tester.tap(find.byKey(const ValueKey('video-more-quality')));
@@ -804,7 +815,9 @@ void main() {
       isTrue,
     );
 
-    // 清屏卡片：展开三档，选中「精简」关闭面板并进入精简级。
+    // 清屏卡片：切到画面页展开三档，选中「精简」关闭面板并进入精简级。
+    await _moreTab(tester, '画面');
+    expect(find.text('清屏播放'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('video-more-clear')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-more-clear-lean')));
@@ -816,6 +829,7 @@ void main() {
     // 再选中「全屏」：关闭面板并进入全屏级，控件隐藏。
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '画面');
     await tester.tap(find.byKey(const ValueKey('video-more-clear')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-more-clear-clean')));
@@ -836,6 +850,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '画面');
     await tester.tap(find.byKey(const ValueKey('video-more-clear')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-more-clear-full')));
@@ -849,6 +864,7 @@ void main() {
     await _pump(tester, series: fakeMultiEpisodeSeries('竖屏剧'));
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '画面');
     expect(find.byKey(const ValueKey('video-more-landscape')), findsNothing);
   });
 
@@ -860,6 +876,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '画面');
     final card = find.byKey(const ValueKey('video-more-landscape'));
     expect(card, findsOneWidget);
     await tester.ensureVisible(card);
@@ -1073,6 +1090,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '画面');
     await tester.tap(find.byKey(const ValueKey('video-more-zoom-reset')));
     await tester.pumpAndSettle();
     expect(zoom().transform.storage[0], closeTo(1, 0.001));
@@ -1089,6 +1107,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
     await tester.pumpAndSettle();
+    await _moreTab(tester, '工具');
     final pipCard = find.byKey(const ValueKey('video-more-pip'));
     await tester.ensureVisible(pipCard);
     await tester.tap(pipCard);

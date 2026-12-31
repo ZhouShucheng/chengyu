@@ -12,6 +12,7 @@ void main() {
     final source = const VideoPrefs(
       playbackMode: VideoPlaybackMode.singleLoop,
       backgroundPlayback: true,
+      moreToolsTab: VideoMoreTab.tools,
       gesture: VideoGestureSettings(
         leftAction: VideoDoubleTapAction.togglePlay,
         seekSeconds: 30,
@@ -68,6 +69,7 @@ void main() {
     final restored = result.prefs!;
     expect(restored.playbackMode, VideoPlaybackMode.singleLoop);
     expect(restored.backgroundPlayback, isTrue);
+    expect(restored.moreToolsTab, VideoMoreTab.tools);
     expect(restored.gesture.leftAction, VideoDoubleTapAction.togglePlay);
     expect(restored.gesture.seekSeconds, 30);
     expect(restored.gesture.longPressVariableSpeed, isFalse);
@@ -114,6 +116,11 @@ void main() {
 
     expect(
       VideoSettingsBackup.parse(jsonEncode(withPrefs({'playbackMode': 'bad'})))
+          .ok,
+      isFalse,
+    );
+    expect(
+      VideoSettingsBackup.parse(jsonEncode(withPrefs({'moreToolsTab': 'bad'})))
           .ok,
       isFalse,
     );

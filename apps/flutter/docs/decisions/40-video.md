@@ -309,16 +309,17 @@ seek，缺少点击跳转与长按预览。
 
 ---
 
-## ADR-0154 播放器「更多」工具面板改为半屏起步 + 展开全部，轻量工具锚定气泡与重面板下钻
+## ADR-0154 播放器「更多」工具面板改为分类页签 + 记住上次页签，轻量工具锚定气泡与重面板下钻
 
 **背景**：`showVideoMorePanel` 按内容高度撑满全屏（默认 32 张 3 列卡片约 760dp），遮挡整个画面；卡片点击后在网格下方追加详情区，页面会继续变长且需要滚动回顶部才能切换工具。
 
 **决定**：
 
-- **默认半屏与展开**：弹窗高度默认 `屏高 × 0.5`（横屏 / 矮屏 < `moreSheetCompactHeight` 用 0.85），内容超出时网格内部滚动；标题区收紧顶部间距（`metrics.sm` + 拖柄 + `xs`），标题 `播放工具` 后以 `type.caption` muted 小字显示当前可用项数，卡片数 > 12 时右侧提供无边框图标按钮（折叠 `expandMore` / 展开 `expandLess`，`AppIcons` 补 `expandLess`），展开按内容实际高度收缩并封顶 `屏高 × 0.9`，展开状态不持久化。新增固定 `AppPlayerTokens` 字段 `moreSheetCollapsedFactor` / `moreSheetExpandedFactor` / `moreSheetCompactHeight` / `moreSheetCompactCollapsedFactor` / `moreSheetCompactExpandedFactor`。
+- **分类页签与高度**：网格按 `播放 / 画面 / 字幕 / 工具` 四个页签分组（`videoMoreTabForControl`，页签内保持 `hud.menu` 顺序，空页签隐藏），修复全量 3 列网格仍需滚动的问题。弹窗高度上限 `屏高 × 0.5`（横屏 / 矮屏 < `moreSheetCompactHeight` 用 0.85），实际按当前页签内容收缩，内容超出时网格内部滚动；标题区收紧顶部间距（`metrics.sm` + 拖柄 + `xs`），`播放工具` 后以 `type.caption` muted 小字显示当前可用卡片总数，不再需要「展开全部」按钮。新增固定 `AppPlayerTokens` 字段 `moreSheetCollapsedFactor` / `moreSheetExpandedFactor` / `moreSheetCompactHeight` / `moreSheetCompactCollapsedFactor` / `moreSheetCompactExpandedFactor`。
+- **记住上次页签**：`VideoPrefs` 新增 `moreToolsTab`（默认 `play`）写入 `video-feed.json` v3，未知值回退 `play`；打开面板、重进播放器与设置备份恢复后都停在原页签，页签切换立即落盘。
 - **轻量工具走锚定气泡**：倍速、清晰度、音轨、字幕（轨道 / 挂载 / 在线搜索 / 编码 / 样式入口）、画面比例、清屏、定时关闭、播放模式、解码器、A-B 循环、亮度、音量在点击卡片旁以 `OverlayPortal` + 自定义 `SingleChildLayout` 浮层出现（上方优先、空间不足翻下方、安全区夹紧，复用 `metrics.popoverWidth` / `popoverMaxHeight` 与 `motion.fast`）；气泡与所有卡片加入同一 `TapRegion.groupId`，点另一张卡可直接切换气泡，点外部 / 点遮罩 / 返回 / 滚动只关气泡（不误关弹窗）。
 - **重面板下钻**：画面滤镜、均衡器、字幕样式与校准在同一个 `showModalBottomSheet` 内替换网格为详情页（返回箭头 + 标题 + 返回网格），弹窗按内容高度自动长高并封顶 90%；字幕卡气泡保留轨道 / 外挂挂载 / 在线搜索 / 编码，样式与校准（含字体库、延迟 / 速度、字号 / 颜色 / 描边 / 阴影 / 偏移 / 缩放 / 预览）移到下钻面板。
-- **快捷槽与既有面板**：HUD 右上 / 右下快捷槽通过 `initialControl` 直达对应工具（轻量显示工具内容、重面板直接下钻，跳过网格），返回后回到网格；章节、播放标记、字体库、在线字幕、HUD 编排、手势设置、设置备份继续使用独立面板，不叠加第三层。`PopScope` 让系统返回先关气泡 / 返回网格，再关弹窗。
+- **快捷槽与既有面板**：HUD 右上 / 右下快捷槽通过 `initialControl` 直达对应工具（轻量显示工具内容、重面板直接下钻，跳过网格），返回后回到当前记住的页签；章节、播放标记、字体库、在线字幕、HUD 编排、手势设置、设置备份继续使用独立面板，不叠加第三层。`PopScope` 让系统返回先关气泡 / 返回网格，再关弹窗。
 - **可用数量与横屏卡片**：`hud.menu` 池固定 32 项，界面按上下文过滤（推荐流无清屏、在线无章节、非 Media3 隐藏轨道 / 滤镜 / 均衡器 / 解码器、无 PiP 隐藏画中画），标题旁显示实际可用数；原先 `landscape` 卡片因两个播放器的 `showVideoMorePanel` 都未传 `onLandscape` 而是死入口，现仅在 `isLandscapeVideoAspect(session.aspectRatio)` 的横屏片传 `onLandscape: _enterLandscape()`（竖屏片仍隐藏），推荐流与整剧一致。
 - **实现位置**：新增 `video_tool_popovers.dart`（气泡宿主、定位代理与共享 `VideoLightToolBody`），`video_player_panels.dart` 改为半屏网格 / 展开 / 下钻三态并移除旧的内联详情；不引入新依赖。
 

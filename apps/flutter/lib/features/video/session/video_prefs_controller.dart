@@ -38,6 +38,7 @@ class VideoPrefsController extends ChangeNotifier {
   List<VideoEqualizerPreset> get customEqualizerPresets =>
       _prefs.customEqualizerPresets;
   VideoOnlineSubtitleSettings get onlineSubtitles => _prefs.onlineSubtitles;
+  VideoMoreTab get moreToolsTab => _prefs.moreToolsTab;
 
   Future<void> load() async {
     if (_loaded || _disposed) return;
@@ -138,6 +139,11 @@ class VideoPrefsController extends ChangeNotifier {
   void setOnlineSubtitles(VideoOnlineSubtitleSettings settings) {
     if (_prefs.onlineSubtitles == settings || _disposed) return;
     _update(_prefs.copyWith(onlineSubtitles: settings));
+  }
+
+  void setMoreToolsTab(VideoMoreTab tab) {
+    if (_prefs.moreToolsTab == tab || _disposed) return;
+    _update(_prefs.copyWith(moreToolsTab: tab));
   }
 
   void saveFilterPreset(String label, VideoFilterSettings settings) {

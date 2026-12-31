@@ -2471,7 +2471,7 @@ void main() {
     );
   });
 
-  testWidgets('视频更多面板（展开全部）', (tester) async {
+  testWidgets('视频更多面板（工具页签）', (tester) async {
     final session = await videoGoldenSession(
       _GoldenPlaybackEngine(aspect: 9 / 16),
     );
@@ -2490,11 +2490,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-feed-more')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('video-more-expand')));
+    await tester.tap(find.text('工具'));
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
-      matchesGoldenFile('goldens/video_more_expanded.png'),
+      matchesGoldenFile('goldens/video_more_tools_tab.png'),
     );
   });
 
@@ -2600,6 +2600,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-series-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('画面'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('video-more-filter')));
     await tester.pumpAndSettle();

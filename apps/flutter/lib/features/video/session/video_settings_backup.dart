@@ -54,6 +54,7 @@ class VideoSettingsBackup {
           for (final preset in prefs.customEqualizerPresets) preset.toJson(),
         ],
         'onlineSubtitles': prefs.onlineSubtitles.toJson(),
+        'moreToolsTab': prefs.moreToolsTab.name,
       },
     };
   }
@@ -170,6 +171,9 @@ class VideoSettingsBackup {
         ]) ||
         !validEnum('playbackMode', [
           for (final value in VideoPlaybackMode.values) value.name,
+        ]) ||
+        !validEnum('moreToolsTab', [
+          for (final value in VideoMoreTab.values) value.name,
         ])) {
       return '枚举值无效';
     }
