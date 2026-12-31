@@ -629,3 +629,18 @@ key 断言固定顶栏仍可点击。
 - 补充主题图标覆盖与布局 / 对齐测试，更新仿汽水 golden 与文档。
 
 **后果**：操作行图标风格统一为汽水 / 抖音同款实心圆角矢量，清晰度与视觉重量一致；收藏图标框左边缘与封面左边框对齐、更多图标框右边缘与封面右边框对齐（三点居中于图标框，视觉上不贴边）；颜色、尺寸、图标仍完全受主题与封面取色控制。
+
+---
+
+## ADR-0160 仿汽水推荐流播放时底栏音乐缩略图均衡器
+
+**背景**：汽水音乐 APP 在推荐页播放歌曲并切到其它底部 tab 时，「音乐」tab 的封面缩略图中央会叠加三条随播放跳动的音轨竖条；本地音乐、收藏、歌单、榜单点播的普通播放器与经典模式没有这个效果。
+
+**决定**：
+
+- `AppShell` 只在仿汽水模式、不在「音乐」tab、普通播放器未在播放且推荐流会话 `_feedSession` 正在播放且是推荐流队列（`isFeedQueue`）并匹配当前来源（`musicRecommendations.active`）时，向 `MusicTabCover` 传 `feedPlaying: true`；普通播放器走 `_musicSession`，不会触发。
+- `MusicTabCover` 在封面圆角范围内叠加轻暗色遮罩与居中三条圆角竖条（`_MusicTabEqualizer`），错开相位按周期起伏；暂停 / 切回音乐 tab 时组件移除并停止 ticker，减少动画时停在固定形态，不参与语义。
+- 新增 `AppSodaPlayerTokens` 令牌：`tabEqualizerBarWidth`（2）/ `tabEqualizerGap`（2）/ `tabEqualizerMinHeight`（4）/ `tabEqualizerMaxHeight`（11）/ `tabEqualizerPeriod`（1100ms）/ `tabEqualizerColor`（白色）/ `tabEqualizerScrim`（35% 黑）；`metrics` 可用 `sodaTabEqualizer*` 覆盖，`extraColors` 可用 `sodaTabEqualizer` / `sodaTabEqualizerScrim` 覆盖。
+- 新增 `music_tab_cover_test.dart` 与 `AppShell` 集成断言，增加确定性均衡器 golden `soda_tab_equalizer.png`，更新主题 / 音乐 / 测试文档与主题规则。
+
+**后果**：底栏缩略图获得汽水音乐同款推荐流播放提示，同时严格限定在推荐流会话；颜色 / 尺寸 / 周期仍受主题令牌控制，普通播放器与经典模式不受影响。

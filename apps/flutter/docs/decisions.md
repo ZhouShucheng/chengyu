@@ -174,4 +174,5 @@
 | [ADR-0157](decisions/30-music-player.md)          | 仿汽水音乐底部播放圆键与进度条对标汽水音乐                                                  | 现行                        |
 | [ADR-0158](decisions/30-music-player.md)          | 仿汽水音乐操作行去文字、左三右一与高对比实心图标                                            | 现行                        |
 | [ADR-0159](decisions/30-music-player.md)          | 仿汽水操作行改为内置实心圆角矢量图标并与封面边框对齐                                        | 现行                        |
+| [ADR-0160](decisions/30-music-player.md)          | 仿汽水推荐流播放时底栏音乐缩略图均衡器                                                      | 现行                        |
 | [ADR-0148](decisions/00-foundation.md)            | 拆分 ADR、音乐推荐与主题包文档                                                              | 现行                        |

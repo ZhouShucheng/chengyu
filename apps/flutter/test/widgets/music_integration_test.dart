@@ -305,6 +305,107 @@ void main() {
     expect(feedSession.playing, isFalse);
   });
 
+  testWidgets('经典模式播放推荐流队列不在音乐缩略图显示均衡器', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _newSession(engine);
+    final feedSession = _newFeedSession(engine);
+    await feedSession.playFeedQueue([
+      const MusicTrack(
+        title: '推荐曲',
+        location: DownloadLocation.file('/feed.m4a'),
+        artist: '推荐歌手',
+        source: '本地音乐',
+      ),
+    ], startIndex: 0);
+    final tasks = _newTasks();
+    await _pumpShell(
+      tester,
+      engine: engine,
+      tasks: tasks,
+      session: session,
+      feedSession: feedSession,
+    );
+    if (!feedSession.playing) {
+      await feedSession.togglePlay();
+      await tester.pump();
+    }
+    expect(feedSession.playing, isTrue);
+    expect(find.byKey(const ValueKey('music-tab-equalizer')), findsNothing);
+  });
+
+  testWidgets('仿汽水推荐流播放切到其它 tab 显示封面均衡器，普通播放器点播不显示', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _newSession(engine);
+    final feedSession = _newFeedSession(engine);
+    await feedSession.playFeedQueue([
+      const MusicTrack(
+        title: '推荐曲',
+        location: DownloadLocation.file('/feed.m4a'),
+        artist: '推荐歌手',
+        source: '本地音乐',
+      ),
+    ], startIndex: 0);
+    expect(feedSession.playing, isTrue);
+    final tasks = _newTasks();
+    final mode = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(MusicPlayerMode.soda),
+      initial: MusicPlayerMode.soda,
+    );
+    addTearDown(mode.dispose);
+    await _pumpShell(
+      tester,
+      engine: engine,
+      tasks: tasks,
+      session: session,
+      feedSession: feedSession,
+      mode: mode,
+    );
+
+    final equalizer = find.byKey(const ValueKey('music-tab-equalizer'));
+    expect(equalizer, findsOneWidget);
+    for (var i = 0; i < 3; i += 1) {
+      expect(
+        find.byKey(ValueKey('music-tab-equalizer-bar-$i')),
+        findsOneWidget,
+      );
+    }
+
+    // 暂停推荐流：均衡器隐藏；恢复播放后重新出现。
+    await feedSession.pause();
+    await tester.pump();
+    expect(equalizer, findsNothing);
+    await feedSession.togglePlay();
+    await tester.pump();
+    expect(equalizer, findsOneWidget);
+
+    // 普通播放器点播（本地音乐 / 收藏 / 歌单 / 榜单）：推荐流暂停，不显示。
+    await session.playQueue([
+      const MusicTrack(
+        title: '普通曲',
+        location: DownloadLocation.file('/normal.m4a'),
+        artist: '普通歌手',
+        source: '本地音乐',
+      ),
+    ], startIndex: 0);
+    await tester.pump();
+    expect(session.playing, isTrue);
+    expect(feedSession.playing, isFalse);
+    expect(equalizer, findsNothing);
+
+    // 再回推荐流播放：关闭普通播放器，均衡器恢复；在音乐 tab 内由播放圆键替代封面。
+    await feedSession.togglePlay();
+    await tester.pumpAndSettle();
+    expect(feedSession.playing, isTrue);
+    expect(session.hasTrack, isFalse);
+    expect(equalizer, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: find.byType(PixelTabBar), matching: find.text('音乐')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('soda-tab-play')), findsOneWidget);
+    expect(equalizer, findsNothing);
+  });
+
   testWidgets('仿汽水音乐封面取色只在音乐 tab 与全屏 page 生效，且整屏滑动铺满', (tester) async {
     MusicCoverColorCache.resetForTest();
     addTearDown(MusicCoverColorCache.resetForTest);

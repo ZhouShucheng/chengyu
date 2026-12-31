@@ -261,6 +261,9 @@ void main() {
     expect(tokens.soda.tabPlaySize, defaults.soda.tabPlaySize);
     expect(tokens.soda.tabPlayStroke, defaults.soda.tabPlayStroke);
     expect(tokens.soda.tabPlayIconSize, defaults.soda.tabPlayIconSize);
+    expect(tokens.soda.tabEqualizerPeriod, defaults.soda.tabEqualizerPeriod);
+    expect(tokens.soda.tabEqualizerColor, defaults.soda.tabEqualizerColor);
+    expect(tokens.soda.tabEqualizerScrim, defaults.soda.tabEqualizerScrim);
   });
 
   test('仿汽水进度条高对比前景色与底栏播放圆键尺寸可覆盖', () {
@@ -279,6 +282,16 @@ void main() {
       expect(tokens.soda.actionIconSize, 32);
       expect(tokens.soda.actionButtonSize, 48);
       expect(tokens.soda.actionGap, 20);
+      expect(tokens.soda.tabEqualizerBarWidth, 2);
+      expect(tokens.soda.tabEqualizerGap, 2);
+      expect(tokens.soda.tabEqualizerMinHeight, 4);
+      expect(tokens.soda.tabEqualizerMaxHeight, 11);
+      expect(
+        tokens.soda.tabEqualizerPeriod,
+        const Duration(milliseconds: 1100),
+      );
+      expect(tokens.soda.tabEqualizerColor, const Color(0xFFFFFFFF));
+      expect(tokens.soda.tabEqualizerScrim, const Color(0x59000000));
     }
 
     final json = pixelDarkPalette.toJson();
@@ -287,6 +300,8 @@ void main() {
     colors['sodaProgressPlayed'] = '#F0FFFFFF';
     colors['sodaProgressThumb'] = '#FFFFFFFF';
     colors['sodaProgressThumbGlow'] = '#33FFFFFF';
+    colors['sodaTabEqualizer'] = '#FFD23F';
+    colors['sodaTabEqualizerScrim'] = '#66000000';
     final metrics = Map<String, dynamic>.from(
       (json['metrics'] as Map?) ?? const {},
     );
@@ -297,6 +312,11 @@ void main() {
     metrics['sodaActionIconSize'] = 34;
     metrics['sodaActionButtonSize'] = 52;
     metrics['sodaActionGap'] = 24;
+    metrics['sodaTabEqualizerBarWidth'] = 3;
+    metrics['sodaTabEqualizerGap'] = 2.5;
+    metrics['sodaTabEqualizerMinHeight'] = 5;
+    metrics['sodaTabEqualizerMaxHeight'] = 12;
+    metrics['sodaTabEqualizerPeriod'] = 900;
     json['metrics'] = metrics;
     final parsed = ThemePalette.fromJson(json, base: pixelDarkPalette);
     expect(parsed, isNotNull);
@@ -312,6 +332,13 @@ void main() {
     expect(tokens.soda.actionIconSize, 34);
     expect(tokens.soda.actionButtonSize, 52);
     expect(tokens.soda.actionGap, 24);
+    expect(tokens.soda.tabEqualizerBarWidth, 3);
+    expect(tokens.soda.tabEqualizerGap, 2.5);
+    expect(tokens.soda.tabEqualizerMinHeight, 5);
+    expect(tokens.soda.tabEqualizerMaxHeight, 12);
+    expect(tokens.soda.tabEqualizerPeriod, const Duration(milliseconds: 900));
+    expect(tokens.soda.tabEqualizerColor, const Color(0xFFFFD23F));
+    expect(tokens.soda.tabEqualizerScrim, const Color(0x66000000));
   });
 
   test('旧主题包缺少 music* 字段时使用派生默认值', () {

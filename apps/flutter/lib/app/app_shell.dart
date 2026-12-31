@@ -1210,6 +1210,7 @@ class _AppShellState extends State<AppShell>
                     _musicSession,
                     _feedSession,
                     _musicPlayerMode,
+                    _musicRecommendations,
                   ]),
                   builder: (context, _) {
                     if (videoTab && _videoFeedLandscape) {
@@ -1218,6 +1219,15 @@ class _AppShellState extends State<AppShell>
                     final coverTrack = _musicPlayerMode.isSoda
                         ? _feedSession.currentTrack
                         : _musicSession.currentTrack;
+                    // 只有仿汽水推荐流本身在播放、且当前不在音乐 tab 时才在
+                    // 底栏音乐缩略图上显示均衡器；普通播放器点播不显示。
+                    final feedTabPlaying =
+                        _musicPlayerMode.isSoda &&
+                        _index != _musicTab &&
+                        !_musicSession.playing &&
+                        _feedSession.playing &&
+                        _feedSession.isFeedQueue &&
+                        _musicRecommendations.active;
                     final tabs = [
                       const PixelTabItem(label: '首页'),
                       if (_showVideo) const PixelTabItem(label: '视频'),
@@ -1227,6 +1237,7 @@ class _AppShellState extends State<AppShell>
                           leading: MusicTabCover(
                             track: coverTrack,
                             soda: sodaTab,
+                            feedPlaying: feedTabPlaying,
                           ),
                         ),
                       const PixelTabItem(label: '工具'),

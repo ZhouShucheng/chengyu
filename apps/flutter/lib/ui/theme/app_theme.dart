@@ -635,6 +635,13 @@ class AppSodaPlayerTokens {
     required this.actionIconSize,
     required this.actionButtonSize,
     required this.actionGap,
+    required this.tabEqualizerBarWidth,
+    required this.tabEqualizerGap,
+    required this.tabEqualizerMinHeight,
+    required this.tabEqualizerMaxHeight,
+    required this.tabEqualizerPeriod,
+    required this.tabEqualizerColor,
+    required this.tabEqualizerScrim,
   });
 
   /// 舞台兜底底色与顶部 / 中部 / 底部渐变。
@@ -696,6 +703,16 @@ class AppSodaPlayerTokens {
   final double actionIconSize;
   final double actionButtonSize;
   final double actionGap;
+
+  /// 底部「音乐」缩略图推荐流播放均衡器：三条圆角竖条的宽 / 间距 / 高度、
+  /// 循环周期、颜色与封面暗色遮罩。
+  final double tabEqualizerBarWidth;
+  final double tabEqualizerGap;
+  final double tabEqualizerMinHeight;
+  final double tabEqualizerMaxHeight;
+  final Duration tabEqualizerPeriod;
+  final Color tabEqualizerColor;
+  final Color tabEqualizerScrim;
 
   /// 歌名上方两行歌词的专属样式；。
   final AppSodaLyricTokens lyric;
@@ -1367,6 +1384,13 @@ class _DefaultTheme implements AppTheme {
       actionIconSize: 32,
       actionButtonSize: 48,
       actionGap: 20,
+      tabEqualizerBarWidth: 2,
+      tabEqualizerGap: 2,
+      tabEqualizerMinHeight: 4,
+      tabEqualizerMaxHeight: 11,
+      tabEqualizerPeriod: Duration(milliseconds: 1100),
+      tabEqualizerColor: Color(0xFFFFFFFF),
+      tabEqualizerScrim: Color(0x59000000),
     ),
     homeShapes: defaultHomeTileShapes,
   );

@@ -408,6 +408,8 @@ class ThemePalette {
         'sodaShadow',
         'sodaLyricCurrent',
         'sodaLyricNext',
+        'sodaTabEqualizer',
+        'sodaTabEqualizerScrim',
       ]) {
         final value = colors is Map ? colors[key] : null;
         if (value is String) {
@@ -1309,6 +1311,15 @@ AppSodaPlayerTokens _buildSodaTokens(
     actionIconSize: lyricMetric('sodaActionIconSize', 32),
     actionButtonSize: lyricMetric('sodaActionButtonSize', 48),
     actionGap: lyricMetric('sodaActionGap', 20),
+    tabEqualizerBarWidth: lyricMetric('sodaTabEqualizerBarWidth', 2),
+    tabEqualizerGap: lyricMetric('sodaTabEqualizerGap', 2),
+    tabEqualizerMinHeight: lyricMetric('sodaTabEqualizerMinHeight', 4),
+    tabEqualizerMaxHeight: lyricMetric('sodaTabEqualizerMaxHeight', 11),
+    tabEqualizerPeriod: Duration(
+      milliseconds: lyricMetric('sodaTabEqualizerPeriod', 1100).round(),
+    ),
+    tabEqualizerColor: pick('TabEqualizer', const Color(0xFFFFFFFF)),
+    tabEqualizerScrim: pick('TabEqualizerScrim', const Color(0x59000000)),
   );
 }
 
