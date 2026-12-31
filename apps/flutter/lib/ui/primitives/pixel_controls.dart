@@ -526,7 +526,6 @@ class _PixelButtonState extends State<PixelButton> {
         padding: EdgeInsets.symmetric(
           horizontal: widget.compact ? t.metrics.md : t.metrics.lg,
         ),
-        alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: t.metrics.buttonRadius,
           color: background,
@@ -539,16 +538,19 @@ class _PixelButtonState extends State<PixelButton> {
             width: t.metrics.border,
           ),
         ),
-        child: Text(
-          widget.label,
-          style: t.type.button.copyWith(
-            color: widget.onTap == null
-                ? t.colors.disabled
-                : primary
-                ? t.colors.onAccent
-                : danger
-                ? t.colors.danger
-                : t.colors.label,
+        child: Center(
+          widthFactor: 1,
+          child: Text(
+            widget.label,
+            style: t.type.button.copyWith(
+              color: widget.onTap == null
+                  ? t.colors.disabled
+                  : primary
+                  ? t.colors.onAccent
+                  : danger
+                  ? t.colors.danger
+                  : t.colors.label,
+            ),
           ),
         ),
       ),

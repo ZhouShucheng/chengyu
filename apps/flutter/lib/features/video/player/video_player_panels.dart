@@ -368,7 +368,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
         ? tokens.player.moreSheetCompactExpandedFactor
         : tokens.player.moreSheetExpandedFactor;
     final detail = _detailControl;
-    // 二级详情按内容自动长高（上限 90%）；分类网格按最高页签固定高度（竖屏上限 50%，横屏 / 矮屏 85%）。
+    // 分类网格与二级详情共用同一高度上限（竖屏上限 50%，横屏 / 矮屏 85%）。
     final maxHeight =
         screenHeight * (detail != null ? expandedFactor : collapsedFactor);
     return PopScope(
@@ -1329,18 +1329,19 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
           ],
         ),
         SizedBox(height: t.metrics.sm),
-        PixelCheckbox(
-          key: const ValueKey('video-more-subtitle-bold'),
-          checked: options.bold,
-          label: '粗体字幕',
-          onChanged: (value) =>
-              _applySubtitleOptions(options.copyWith(bold: value)),
-        ),
-        SizedBox(height: t.metrics.xs),
         Wrap(
-          spacing: t.metrics.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: t.metrics.md,
           runSpacing: t.metrics.sm,
           children: [
+            PixelCheckbox(
+              key: const ValueKey('video-more-subtitle-bold'),
+              checked: options.bold,
+              label: '粗体字幕',
+              expandLabel: false,
+              onChanged: (value) =>
+                  _applySubtitleOptions(options.copyWith(bold: value)),
+            ),
             PixelButton(
               key: const ValueKey('video-more-subtitle-fonts'),
               label: '字体库',

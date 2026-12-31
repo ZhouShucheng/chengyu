@@ -1137,4 +1137,37 @@ void main() {
     await _pressSystemBack(tester);
     expect(find.byKey(const ValueKey('open-series')), findsOneWidget);
   });
+
+  testWidgets('横屏更多面板与滤镜下钻弹窗上限均为 85%', (tester) async {
+    await _pump(
+      tester,
+      series: fakeSeries('横屏剧', index: 0),
+      aspect: 16 / 9,
+      supportsTracks: true,
+      supportsEqualizer: true,
+    );
+    await tester.tap(find.byKey(const ValueKey('video-series-fullscreen')));
+    await tester.pump();
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('video-landscape-more')));
+    await tester.pumpAndSettle();
+    final gridSize = tester.getSize(
+      find.byKey(const ValueKey('video-more-sheet')),
+    );
+    expect(gridSize.height, lessThanOrEqualTo(390 * 0.85 + 0.5));
+
+    await tester.tap(find.text('画面'));
+    await tester.pumpAndSettle();
+    final filterCard = find.byKey(const ValueKey('video-more-filter'));
+    await tester.ensureVisible(filterCard);
+    await tester.tap(filterCard);
+    await tester.pumpAndSettle();
+    expect(find.text('画面滤镜'), findsOneWidget);
+    final detailSize = tester.getSize(
+      find.byKey(const ValueKey('video-more-sheet')),
+    );
+    expect(detailSize.height, lessThanOrEqualTo(390 * 0.85 + 0.5));
+  });
 }

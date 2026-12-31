@@ -705,6 +705,18 @@ void main() {
     expect(find.text('画面滤镜'), findsOneWidget);
     expect(find.text('播放工具'), findsNothing);
     expect(find.text('画面'), findsNothing);
+    final detailSize = tester.getSize(
+      find.byKey(const ValueKey('video-more-sheet')),
+    );
+    expect(detailSize.height, lessThanOrEqualTo(844 * 0.5 + 0.5));
+    final savePresetRect = tester.getRect(
+      find.byKey(const ValueKey('video-more-filter-save-preset')),
+    );
+    final resetFilterRect = tester.getRect(
+      find.byKey(const ValueKey('video-more-filter-reset')),
+    );
+    expect(savePresetRect.top, closeTo(resetFilterRect.top, 0.01));
+    expect(savePresetRect.right, lessThan(resetFilterRect.left));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('播放工具'), findsOneWidget);
