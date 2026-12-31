@@ -90,6 +90,7 @@ const Map<String, IconData> themeIconCatalog = {
   'check': Icons.check,
   'check_circle_outline': Icons.check_circle_outline,
   'comment_outlined': Icons.comment_outlined,
+  'comment_filled': Icons.comment,
   'chevron_right': Icons.chevron_right,
   'content_paste': Icons.content_paste,
   'create_new_folder_outlined': Icons.create_new_folder_outlined,
@@ -278,6 +279,7 @@ class AppIcons {
   ThemeIcon get chevronRight => _icon('chevron_right', Icons.chevron_right);
   ThemeIcon get close => _icon('close', Icons.close);
   ThemeIcon get comment => _icon('comment_outlined', Icons.comment_outlined);
+  ThemeIcon get commentFilled => _icon('comment_filled', Icons.comment);
   ThemeIcon get contentPaste => _icon('content_paste', Icons.content_paste);
   ThemeIcon get cut => _icon('cut', Icons.content_cut);
   ThemeIcon get createFolder =>

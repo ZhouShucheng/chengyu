@@ -615,6 +615,66 @@ void main() {
     );
   });
 
+  testWidgets('仿汽水操作行仅图标：左三右一、无文案、实心图标与主题色，时间贴近进度条', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([_track('第一首', '/a.m4a')], startIndex: 0);
+    final mode = _mode(MusicPlayerMode.soda);
+    await _pump(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+    );
+    final tokens = tester.element(find.byType(MusicPlayerPage)).tokens;
+    final favorite = find.byKey(const ValueKey('soda-action-favorite'));
+    final comment = find.byKey(const ValueKey('soda-action-comment'));
+    final share = find.byKey(const ValueKey('soda-action-share'));
+    final more = find.byKey(const ValueKey('soda-more'));
+    for (final finder in [favorite, comment, share, more]) {
+      expect(finder, findsOneWidget);
+      expect(
+        find.descendant(of: finder, matching: find.byType(Text)),
+        findsNothing,
+      );
+    }
+    final favoriteRect = tester.getRect(favorite);
+    final commentRect = tester.getRect(comment);
+    final shareRect = tester.getRect(share);
+    final moreRect = tester.getRect(more);
+    expect(
+      commentRect.center.dx - favoriteRect.center.dx,
+      closeTo(tokens.soda.actionButtonSize + tokens.soda.actionGap, 0.01),
+    );
+    expect(
+      shareRect.center.dx - commentRect.center.dx,
+      closeTo(tokens.soda.actionButtonSize + tokens.soda.actionGap, 0.01),
+    );
+    expect(moreRect.center.dx, greaterThan(shareRect.center.dx + 80));
+    expect(moreRect.right, closeTo(390 - tokens.metrics.xl, 0.01));
+    PixelIcon iconOf(Finder button) => tester.widget<PixelIcon>(
+      find.descendant(of: button, matching: find.byType(PixelIcon)),
+    );
+    expect(iconOf(favorite).icon.data, tokens.icons.favorite.data);
+    expect(iconOf(comment).icon.data, tokens.icons.commentFilled.data);
+    expect(iconOf(share).icon.data, tokens.icons.shareFilled.data);
+    expect(iconOf(more).icon.data, tokens.icons.more.data);
+    for (final finder in [favorite, comment, share, more]) {
+      expect(iconOf(finder).size, tokens.soda.actionIconSize);
+    }
+    expect(iconOf(favorite).color, tokens.soda.foreground);
+    expect(iconOf(comment).color, tokens.soda.foreground);
+    expect(iconOf(share).color, tokens.soda.foreground);
+    expect(iconOf(more).color, tokens.soda.muted);
+
+    final elapsed = tester.getRect(find.byKey(const ValueKey('soda-elapsed')));
+    final total = tester.getRect(find.byKey(const ValueKey('soda-total')));
+    final progress = tester.getRect(
+      find.byKey(const ValueKey('soda-progress')),
+    );
+    expect(progress.top - elapsed.bottom, closeTo(tokens.metrics.xs / 2, 0.2));
+    expect(progress.top - total.bottom, closeTo(tokens.metrics.xs / 2, 0.2));
+    expect(progress.height, tokens.soda.progressTouchHeight);
+  });
+
   testWidgets('仿汽水本地曲目：喜欢 / 加歌单 / 少推荐真实生效', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _session(engine);
@@ -626,16 +686,28 @@ void main() {
       MusicPlayerPage(session: session, modeController: mode),
     );
 
-    // 喜欢开关。
+    // 喜欢开关：只切换填充图标与主题强调色，不显示文字标签。
     final key = session.currentTrack!.progressKey;
-    await tester.tap(find.byKey(const ValueKey('soda-action-favorite')));
+    final favoriteBtn = find.byKey(const ValueKey('soda-action-favorite'));
+    PixelIcon favoriteIcon() => tester.widget<PixelIcon>(
+      find.descendant(of: favoriteBtn, matching: find.byType(PixelIcon)),
+    );
+    final tokens = tester.element(favoriteBtn).tokens;
+    expect(favoriteIcon().icon.data, tokens.icons.favorite.data);
+    expect(favoriteIcon().color, tokens.soda.foreground);
+    await tester.tap(favoriteBtn);
     await tester.pumpAndSettle();
     expect(session.taste.isFavorite(key), isTrue);
-    expect(find.text('已喜欢'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('soda-action-favorite')));
+    expect(find.text('已喜欢'), findsNothing);
+    expect(favoriteIcon().icon.data, tokens.icons.favoriteFilled.data);
+    expect(favoriteIcon().color, tokens.soda.played);
+    expect(favoriteIcon().size, tokens.soda.actionIconSize);
+    await tester.tap(favoriteBtn);
     await tester.pumpAndSettle();
     expect(session.taste.isFavorite(key), isFalse);
-    expect(find.text('喜欢'), findsOneWidget);
+    expect(find.text('喜欢'), findsNothing);
+    expect(favoriteIcon().icon.data, tokens.icons.favorite.data);
+    expect(favoriteIcon().color, tokens.soda.foreground);
 
     // 加歌单：新建歌单并加入；重复加入提示已在歌单中。
     await _openMore(tester);

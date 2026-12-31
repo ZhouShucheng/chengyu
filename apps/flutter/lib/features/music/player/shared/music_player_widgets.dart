@@ -196,6 +196,7 @@ class MusicPlayerProgressBar extends StatelessWidget {
     required this.onChanged,
     required this.onChangeEnd,
     required this.palette,
+    this.height,
   });
 
   final double value;
@@ -203,6 +204,9 @@ class MusicPlayerProgressBar extends StatelessWidget {
   final ValueChanged<double> onChanged;
   final VoidCallback onChangeEnd;
   final MusicPlayerPalette palette;
+
+  /// 触控区高度；为空时使用 `metrics.buttonHeight`。
+  final double? height;
 
   @override
   Widget build(BuildContext context) {
@@ -229,7 +233,7 @@ class MusicPlayerProgressBar extends StatelessWidget {
               : null,
           onHorizontalDragEnd: enabled ? (_) => onChangeEnd() : null,
           child: SizedBox(
-            height: t.metrics.buttonHeight,
+            height: height ?? t.metrics.buttonHeight,
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -385,6 +389,9 @@ class MusicPlayerActionButton extends StatelessWidget {
     required this.onTap,
     required this.color,
     this.placeholder = false,
+    this.showLabel = true,
+    this.iconSize,
+    this.size,
   });
 
   final ThemeIcon icon;
@@ -393,37 +400,50 @@ class MusicPlayerActionButton extends StatelessWidget {
   final Color color;
   final bool placeholder;
 
+  /// 是否在图标下方显示文案；仿汽水操作行只显示图标。
+  final bool showLabel;
+  final double? iconSize;
+
+  /// 无文案模式下的方形触控区边长。
+  final double? size;
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final shown = color;
+    final glyph = iconSize ?? t.metrics.icon + t.metrics.xs;
+    final body = showLabel
+        ? Padding(
+            padding: EdgeInsets.symmetric(vertical: t.metrics.xs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PixelIcon(icon, size: glyph, color: shown),
+                SizedBox(height: t.metrics.xs / 2),
+                Text(
+                  label,
+                  style: t.type.caption.copyWith(color: shown),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          )
+        : SizedBox(
+            width: size ?? glyph + t.metrics.xs * 2,
+            height: size ?? glyph + t.metrics.xs * 2,
+            child: Center(
+              child: PixelIcon(icon, size: glyph, color: shown),
+            ),
+          );
     return Semantics(
       button: true,
       label: label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: t.metrics.xs),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PixelIcon(
-                icon,
-                size: t.metrics.icon + t.metrics.xs,
-                color: shown,
-              ),
-              SizedBox(height: t.metrics.xs / 2),
-              Text(
-                label,
-                style: t.type.caption.copyWith(color: shown),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
+        child: body,
       ),
     );
   }

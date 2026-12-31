@@ -620,6 +620,7 @@ class AppSodaPlayerTokens {
     required this.progressPlayed,
     required this.progressThumb,
     required this.progressThumbGlow,
+    required this.progressTouchHeight,
     required this.accentSoft,
     required this.thumb,
     required this.playForeground,
@@ -631,6 +632,9 @@ class AppSodaPlayerTokens {
     required this.tabPlaySize,
     required this.tabPlayStroke,
     required this.tabPlayIconSize,
+    required this.actionIconSize,
+    required this.actionButtonSize,
+    required this.actionGap,
   });
 
   /// 舞台兜底底色与顶部 / 中部 / 底部渐变。
@@ -662,6 +666,9 @@ class AppSodaPlayerTokens {
   final Color progressThumb;
   final Color progressThumbGlow;
 
+  /// 仿汽水进度条触控区高度（视觉细线居中，压缩时间行到细线的空白）。
+  final double progressTouchHeight;
+
   /// 强调色浅底（队列信息、占位与选中态）。
   final Color accentSoft;
 
@@ -685,7 +692,12 @@ class AppSodaPlayerTokens {
   final double tabPlayStroke;
   final double tabPlayIconSize;
 
-  /// 歌名上方两行歌词的专属样式。
+  /// 仿汽水操作行（喜欢 / 评论 / 分享 / 更多）图标尺寸、触控区与间距。
+  final double actionIconSize;
+  final double actionButtonSize;
+  final double actionGap;
+
+  /// 歌名上方两行歌词的专属样式；。
   final AppSodaLyricTokens lyric;
 }
 
@@ -1340,6 +1352,7 @@ class _DefaultTheme implements AppTheme {
       progressPlayed: Color(0xFFE8EBDC),
       progressThumb: Color(0xFFE8EBDC),
       progressThumbGlow: Color(0x00000000),
+      progressTouchHeight: 26,
       accentSoft: Color(0xFF34331F),
       thumb: Color(0xFFFFE27A),
       playForeground: Color(0xFF000000),
@@ -1351,6 +1364,9 @@ class _DefaultTheme implements AppTheme {
       tabPlaySize: 52,
       tabPlayStroke: 2.5,
       tabPlayIconSize: 30,
+      actionIconSize: 32,
+      actionButtonSize: 48,
+      actionGap: 20,
     ),
     homeShapes: defaultHomeTileShapes,
   );

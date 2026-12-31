@@ -598,3 +598,19 @@ key 断言固定顶栏仍可点击。
 - 更新 token / 布局单测与受影响仿汽水 golden，补充文档。
 
 **后果**：仿汽水底部圆键更粗壮清晰、进度条已播放段与滑块在封面氛围底上高对比；时间位于进度条上方、进度条更贴近底栏；经典音乐播放器与其它强调色位置不受影响。
+
+---
+
+## ADR-0158 仿汽水音乐操作行去文字、左三右一与高对比实心图标
+
+**背景**：仿汽水音乐「音乐」tab 操作行原为 4 等分「图标 + 文案」（喜欢 / 评论 / 分享 / 更多），图标偏小且用描边 / 次级色，不够接近汽水音乐的实心大图标布局；进度条时间行到进度条细线的视觉空白仍偏大。
+
+**决定**：
+
+- 操作行去掉文字标签，保留 `Semantics` 无障碍标签；布局改为左三右一：左侧依次喜欢 / 评论 / 分享，右侧单独放「更多」。
+- 新增令牌 `AppSodaPlayerTokens.actionIconSize`（默认 32）/ `actionButtonSize`（48）/ `actionGap`（20），`metrics` 可用 `sodaActionIconSize` / `sodaActionButtonSize` / `sodaActionGap` 覆盖；每个按钮为方形触控区，图标居中。
+- 图标统一走 `ThemeTokens.icons` + `PixelIcon`：喜欢未选中 `favorite` 描边、已喜欢 `favoriteFilled` 实心；评论新增目录项 `comment_filled`（`Icons.comment`）与 getter `commentFilled`；分享用 `shareFilled`；更多用 `more`。颜色与主题关联：喜欢已选中用 `palette.played`（主题强调色 / 封面取色局部强调色），其余图标用 `palette.foreground`，更多用 `palette.muted`。不显示数量（目前无真实计数数据）。
+- 新增 `AppSodaPlayerTokens.progressTouchHeight`（默认 26，`sodaProgressTouchHeight` 可覆盖），`MusicPlayerProgressBar` 支持自定义触控高度；仿汽水进度条时间行与进度条间距由 `xs` 收为 `xs / 2`，时间紧贴进度条，全屏页同步调整底部预留。
+- 更新主题 / 布局单测与受影响仿汽水 golden，补充文档。
+
+**后果**：操作行更接近汽水音乐的实心大图标与左三右一布局，且颜色、图标与尺寸仍全部受主题 / 封面取色控制；时间行紧贴进度条，进度条与底部播放圆键间距保持紧凑。

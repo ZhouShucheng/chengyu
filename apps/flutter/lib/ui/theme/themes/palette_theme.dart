@@ -1294,6 +1294,7 @@ AppSodaPlayerTokens _buildSodaTokens(
     progressPlayed: progressPlayed,
     progressThumb: progressThumb,
     progressThumbGlow: progressThumbGlow,
+    progressTouchHeight: lyricMetric('sodaProgressTouchHeight', 26),
     accentSoft: accentSoft,
     thumb: pick('Thumb', accent),
     playForeground: playForeground,
@@ -1305,6 +1306,9 @@ AppSodaPlayerTokens _buildSodaTokens(
     tabPlaySize: lyricMetric('sodaTabPlaySize', 52),
     tabPlayStroke: lyricMetric('sodaTabPlayStroke', 2.5),
     tabPlayIconSize: lyricMetric('sodaTabPlayIconSize', 30),
+    actionIconSize: lyricMetric('sodaActionIconSize', 32),
+    actionButtonSize: lyricMetric('sodaActionButtonSize', 48),
+    actionGap: lyricMetric('sodaActionGap', 20),
   );
 }
 

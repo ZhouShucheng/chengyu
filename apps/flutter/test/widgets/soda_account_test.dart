@@ -29,6 +29,13 @@ import '../support/fake_music_playback.dart';
 import '../support/soda_account_support.dart';
 import '../support/soda_fixtures.dart';
 
+PixelIcon _favoriteIcon(WidgetTester tester) => tester.widget<PixelIcon>(
+  find.descendant(
+    of: find.byKey(const ValueKey('soda-action-favorite')),
+    matching: find.byType(PixelIcon),
+  ),
+);
+
 MusicFeedHttpResponse _json(Object body) =>
     MusicFeedHttpResponse(status: 200, body: jsonEncode(body));
 
@@ -518,7 +525,15 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('soda-action-favorite')));
     await tester.pumpAndSettle();
-    expect(find.text('已喜欢'), findsOneWidget);
+    expect(
+      _favoriteIcon(tester).icon.data,
+      tester
+          .element(find.byKey(const ValueKey('soda-action-favorite')))
+          .tokens
+          .icons
+          .favoriteFilled
+          .data,
+    );
 
     final tasks = MediaTaskStore(
       runner: _NoopRunner(),
@@ -590,10 +605,26 @@ void main() {
         ),
       ),
     );
-    expect(find.text('喜欢'), findsOneWidget);
+    expect(
+      _favoriteIcon(tester).icon.data,
+      tester
+          .element(find.byKey(const ValueKey('soda-action-favorite')))
+          .tokens
+          .icons
+          .favorite
+          .data,
+    );
     await tester.tap(find.byKey(const ValueKey('soda-action-favorite')));
     await tester.pumpAndSettle();
-    expect(find.text('已喜欢'), findsOneWidget);
+    expect(
+      _favoriteIcon(tester).icon.data,
+      tester
+          .element(find.byKey(const ValueKey('soda-action-favorite')))
+          .tokens
+          .icons
+          .favoriteFilled
+          .data,
+    );
     expect(
       requests.any(
         (request) =>
@@ -605,7 +636,15 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('soda-action-favorite')));
     await tester.pumpAndSettle();
-    expect(find.text('喜欢'), findsOneWidget);
+    expect(
+      _favoriteIcon(tester).icon.data,
+      tester
+          .element(find.byKey(const ValueKey('soda-action-favorite')))
+          .tokens
+          .icons
+          .favorite
+          .data,
+    );
     expect(
       requests.any((request) => request.contains('/media/cancel/collect/')),
       isTrue,

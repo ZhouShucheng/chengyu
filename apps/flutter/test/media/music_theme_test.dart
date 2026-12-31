@@ -273,6 +273,10 @@ void main() {
       expect(tokens.soda.tabPlaySize, 52);
       expect(tokens.soda.tabPlayStroke, 2.5);
       expect(tokens.soda.tabPlayIconSize, 30);
+      expect(tokens.soda.progressTouchHeight, 26);
+      expect(tokens.soda.actionIconSize, 32);
+      expect(tokens.soda.actionButtonSize, 48);
+      expect(tokens.soda.actionGap, 20);
     }
 
     final json = pixelDarkPalette.toJson();
@@ -287,6 +291,10 @@ void main() {
     metrics['sodaTabPlaySize'] = 56;
     metrics['sodaTabPlayStroke'] = 3;
     metrics['sodaTabPlayIconSize'] = 32;
+    metrics['sodaProgressTouchHeight'] = 22;
+    metrics['sodaActionIconSize'] = 34;
+    metrics['sodaActionButtonSize'] = 52;
+    metrics['sodaActionGap'] = 24;
     json['metrics'] = metrics;
     final parsed = ThemePalette.fromJson(json, base: pixelDarkPalette);
     expect(parsed, isNotNull);
@@ -298,6 +306,10 @@ void main() {
     expect(tokens.soda.tabPlaySize, 56);
     expect(tokens.soda.tabPlayStroke, 3);
     expect(tokens.soda.tabPlayIconSize, 32);
+    expect(tokens.soda.progressTouchHeight, 22);
+    expect(tokens.soda.actionIconSize, 34);
+    expect(tokens.soda.actionButtonSize, 52);
+    expect(tokens.soda.actionGap, 24);
   });
 
   test('旧主题包缺少 music* 字段时使用派生默认值', () {

@@ -340,7 +340,7 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
       return t.metrics.tabBarHeight + widget.bottomOverlayInset;
     }
     final progress =
-        t.metrics.buttonHeight + t.metrics.xs + _captionLineHeight(t);
+        _captionLineHeight(t) + t.metrics.xs / 2 + t.soda.progressTouchHeight;
     return progress + t.metrics.sm + t.metrics.buttonHeight * 2 + t.metrics.md;
   }
 
@@ -747,12 +747,13 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
               ),
             ],
           ),
-          SizedBox(height: t.metrics.xs),
+          SizedBox(height: t.metrics.xs / 2),
           MusicPlayerProgressBar(
             key: const ValueKey('soda-progress'),
             value: fraction.toDouble(),
             enabled: current && total > Duration.zero && session.error == null,
             palette: palette,
+            height: t.soda.progressTouchHeight,
             onChanged: _onProgressChanged,
             onChangeEnd: _onProgressEnd,
           ),
@@ -996,196 +997,213 @@ class _SodaTrackPage extends StatelessWidget {
           ],
           SizedBox(height: t.metrics.sm),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: ListenableBuilder(
-                  listenable:
-                      track.remote?.sourceId == 'netease' &&
-                          neteaseLibrary != null
-                      ? neteaseLibrary
-                      : track.remote?.sourceId == 'qq' && qqLibrary != null
-                      ? qqLibrary
-                      : track.remote?.sourceId == 'soda' && sodaLibrary != null
-                      ? sodaLibrary!
-                      : track.remote?.sourceId == 'bilibili' &&
-                            bilibiliLibrary != null
-                      ? bilibiliLibrary
-                      : track.remote?.sourceId == 'youtube' &&
-                            youtubeLibrary != null
-                      ? youtubeLibrary
-                      : session.taste,
-                  builder: (context, _) {
-                    final remote = track.remote;
-                    final isSodaRemote =
-                        remote != null && remote.sourceId == 'soda';
-                    final isQqRemote =
-                        remote != null && remote.sourceId == 'qq';
-                    final isNeteaseRemote =
-                        remote != null && remote.sourceId == 'netease';
-                    final isBilibiliRemote =
-                        remote != null && remote.sourceId == 'bilibili';
-                    final isYoutubeRemote =
-                        remote != null && remote.sourceId == 'youtube';
-                    final canSyncSoda = isSodaRemote && sodaLibrary != null;
-                    final canSyncQq = isQqRemote && qqLibrary != null;
-                    final canSyncNetease =
-                        isNeteaseRemote && neteaseLibrary != null;
-                    final canSyncBilibili =
-                        isBilibiliRemote && bilibiliLibrary != null;
-                    final canSyncYoutube =
-                        isYoutubeRemote && youtubeLibrary != null;
-                    final favorite = isNeteaseRemote
-                        ? (neteaseLibrary?.isFavorite(track) ??
-                              remote.collected)
-                        : isQqRemote
-                        ? (qqLibrary?.isFavorite(track) ?? remote.collected)
-                        : isSodaRemote
-                        ? (sodaLibrary?.isFavorite(track) ?? remote.collected)
-                        : isBilibiliRemote
-                        ? (bilibiliLibrary?.isFavorite(track) ??
-                              remote.collected)
-                        : isYoutubeRemote
-                        ? (youtubeLibrary?.isFavorite(track) ??
-                              remote.collected)
-                        : (!track.isRemote &&
-                              session.taste.isFavorite(track.progressKey));
-                    final pending = isNeteaseRemote
-                        ? (neteaseLibrary?.isFavoritePending(remote.id) ??
-                              false)
-                        : isQqRemote
-                        ? (qqLibrary?.isFavoritePending(remote.id) ?? false)
-                        : isSodaRemote
-                        ? (sodaLibrary?.isFavoritePending(remote.id) ?? false)
-                        : isBilibiliRemote
-                        ? (bilibiliLibrary?.isFavoritePending(remote.id) ??
-                              false)
-                        : isYoutubeRemote &&
-                              (youtubeLibrary?.isFavoritePending(remote.id) ??
-                                  false);
-                    return MusicPlayerActionButton(
-                      key: const ValueKey('soda-action-favorite'),
-                      icon: favorite
-                          ? t.icons.favoriteFilled
-                          : t.icons.favorite,
-                      label: favorite ? '已喜欢' : '喜欢',
-                      placeholder:
-                          track.isRemote &&
-                          !canSyncSoda &&
-                          !canSyncQq &&
-                          !canSyncNetease &&
-                          !canSyncBilibili &&
-                          !canSyncYoutube,
-                      color: favorite ? palette.played : palette.muted,
-                      onTap: () {
-                        if (isNeteaseRemote) {
-                          if (neteaseLibrary == null) {
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListenableBuilder(
+                    listenable:
+                        track.remote?.sourceId == 'netease' &&
+                            neteaseLibrary != null
+                        ? neteaseLibrary
+                        : track.remote?.sourceId == 'qq' && qqLibrary != null
+                        ? qqLibrary
+                        : track.remote?.sourceId == 'soda' &&
+                              sodaLibrary != null
+                        ? sodaLibrary!
+                        : track.remote?.sourceId == 'bilibili' &&
+                              bilibiliLibrary != null
+                        ? bilibiliLibrary
+                        : track.remote?.sourceId == 'youtube' &&
+                              youtubeLibrary != null
+                        ? youtubeLibrary
+                        : session.taste,
+                    builder: (context, _) {
+                      final remote = track.remote;
+                      final isSodaRemote =
+                          remote != null && remote.sourceId == 'soda';
+                      final isQqRemote =
+                          remote != null && remote.sourceId == 'qq';
+                      final isNeteaseRemote =
+                          remote != null && remote.sourceId == 'netease';
+                      final isBilibiliRemote =
+                          remote != null && remote.sourceId == 'bilibili';
+                      final isYoutubeRemote =
+                          remote != null && remote.sourceId == 'youtube';
+                      final canSyncSoda = isSodaRemote && sodaLibrary != null;
+                      final canSyncQq = isQqRemote && qqLibrary != null;
+                      final canSyncNetease =
+                          isNeteaseRemote && neteaseLibrary != null;
+                      final canSyncBilibili =
+                          isBilibiliRemote && bilibiliLibrary != null;
+                      final canSyncYoutube =
+                          isYoutubeRemote && youtubeLibrary != null;
+                      final favorite = isNeteaseRemote
+                          ? (neteaseLibrary?.isFavorite(track) ??
+                                remote.collected)
+                          : isQqRemote
+                          ? (qqLibrary?.isFavorite(track) ?? remote.collected)
+                          : isSodaRemote
+                          ? (sodaLibrary?.isFavorite(track) ?? remote.collected)
+                          : isBilibiliRemote
+                          ? (bilibiliLibrary?.isFavorite(track) ??
+                                remote.collected)
+                          : isYoutubeRemote
+                          ? (youtubeLibrary?.isFavorite(track) ??
+                                remote.collected)
+                          : (!track.isRemote &&
+                                session.taste.isFavorite(track.progressKey));
+                      final pending = isNeteaseRemote
+                          ? (neteaseLibrary?.isFavoritePending(remote.id) ??
+                                false)
+                          : isQqRemote
+                          ? (qqLibrary?.isFavoritePending(remote.id) ?? false)
+                          : isSodaRemote
+                          ? (sodaLibrary?.isFavoritePending(remote.id) ?? false)
+                          : isBilibiliRemote
+                          ? (bilibiliLibrary?.isFavoritePending(remote.id) ??
+                                false)
+                          : isYoutubeRemote &&
+                                (youtubeLibrary?.isFavoritePending(remote.id) ??
+                                    false);
+                      return MusicPlayerActionButton(
+                        key: const ValueKey('soda-action-favorite'),
+                        icon: favorite
+                            ? t.icons.favoriteFilled
+                            : t.icons.favorite,
+                        label: favorite ? '已喜欢' : '喜欢',
+                        showLabel: false,
+                        size: t.soda.actionButtonSize,
+                        iconSize: t.soda.actionIconSize,
+                        placeholder:
+                            track.isRemote &&
+                            !canSyncSoda &&
+                            !canSyncQq &&
+                            !canSyncNetease &&
+                            !canSyncBilibili &&
+                            !canSyncYoutube,
+                        color: favorite ? palette.played : palette.foreground,
+                        onTap: () {
+                          if (isNeteaseRemote) {
+                            if (neteaseLibrary == null) {
+                              onShowPlaceholder();
+                              return;
+                            }
+                            if (pending) return;
+                            unawaited(
+                              toggleNeteaseAccountFavorite(
+                                context,
+                                neteaseLibrary,
+                                track,
+                              ),
+                            );
+                            return;
+                          }
+                          if (isQqRemote) {
+                            if (qqLibrary == null) {
+                              onShowPlaceholder();
+                              return;
+                            }
+                            if (pending) return;
+                            unawaited(
+                              toggleQqAccountFavorite(
+                                context,
+                                qqLibrary,
+                                track,
+                              ),
+                            );
+                            return;
+                          }
+                          if (isSodaRemote) {
+                            if (sodaLibrary == null) {
+                              onShowPlaceholder();
+                              return;
+                            }
+                            if (pending) return;
+                            unawaited(
+                              toggleSodaAccountFavorite(
+                                context,
+                                sodaLibrary!,
+                                track,
+                              ),
+                            );
+                            return;
+                          }
+                          if (isBilibiliRemote) {
+                            if (bilibiliLibrary == null) {
+                              onShowPlaceholder();
+                              return;
+                            }
+                            if (pending) return;
+                            unawaited(
+                              toggleBilibiliAccountFavorite(
+                                context,
+                                bilibiliLibrary,
+                                track,
+                              ),
+                            );
+                            return;
+                          }
+                          if (isYoutubeRemote) {
+                            if (youtubeLibrary == null) {
+                              onShowPlaceholder();
+                              return;
+                            }
+                            if (pending) return;
+                            unawaited(
+                              toggleYoutubeAccountFavorite(
+                                context,
+                                youtubeLibrary,
+                                track,
+                              ),
+                            );
+                            return;
+                          }
+                          if (track.isRemote) {
                             onShowPlaceholder();
                             return;
                           }
-                          if (pending) return;
-                          unawaited(
-                            toggleNeteaseAccountFavorite(
-                              context,
-                              neteaseLibrary,
-                              track,
-                            ),
-                          );
-                          return;
-                        }
-                        if (isQqRemote) {
-                          if (qqLibrary == null) {
-                            onShowPlaceholder();
-                            return;
-                          }
-                          if (pending) return;
-                          unawaited(
-                            toggleQqAccountFavorite(context, qqLibrary, track),
-                          );
-                          return;
-                        }
-                        if (isSodaRemote) {
-                          if (sodaLibrary == null) {
-                            onShowPlaceholder();
-                            return;
-                          }
-                          if (pending) return;
-                          unawaited(
-                            toggleSodaAccountFavorite(
-                              context,
-                              sodaLibrary!,
-                              track,
-                            ),
-                          );
-                          return;
-                        }
-                        if (isBilibiliRemote) {
-                          if (bilibiliLibrary == null) {
-                            onShowPlaceholder();
-                            return;
-                          }
-                          if (pending) return;
-                          unawaited(
-                            toggleBilibiliAccountFavorite(
-                              context,
-                              bilibiliLibrary,
-                              track,
-                            ),
-                          );
-                          return;
-                        }
-                        if (isYoutubeRemote) {
-                          if (youtubeLibrary == null) {
-                            onShowPlaceholder();
-                            return;
-                          }
-                          if (pending) return;
-                          unawaited(
-                            toggleYoutubeAccountFavorite(
-                              context,
-                              youtubeLibrary,
-                              track,
-                            ),
-                          );
-                          return;
-                        }
-                        if (track.isRemote) {
-                          onShowPlaceholder();
-                          return;
-                        }
-                        unawaited(session.taste.toggleFavorite(track));
-                      },
-                    );
-                  },
-                ),
+                          unawaited(session.taste.toggleFavorite(track));
+                        },
+                      );
+                    },
+                  ),
+                  SizedBox(width: t.soda.actionGap),
+                  MusicPlayerActionButton(
+                    key: const ValueKey('soda-action-comment'),
+                    icon: t.icons.commentFilled,
+                    label: '评论',
+                    showLabel: false,
+                    size: t.soda.actionButtonSize,
+                    iconSize: t.soda.actionIconSize,
+                    placeholder: true,
+                    color: palette.foreground,
+                    onTap: onShowPlaceholder,
+                  ),
+                  SizedBox(width: t.soda.actionGap),
+                  MusicPlayerActionButton(
+                    key: const ValueKey('soda-action-share'),
+                    icon: t.icons.shareFilled,
+                    label: '分享',
+                    showLabel: false,
+                    size: t.soda.actionButtonSize,
+                    iconSize: t.soda.actionIconSize,
+                    placeholder: true,
+                    color: palette.foreground,
+                    onTap: onShowPlaceholder,
+                  ),
+                ],
               ),
-              Expanded(
-                child: MusicPlayerActionButton(
-                  key: const ValueKey('soda-action-comment'),
-                  icon: t.icons.comment,
-                  label: '评论',
-                  placeholder: true,
-                  color: palette.muted,
-                  onTap: onShowPlaceholder,
-                ),
-              ),
-              Expanded(
-                child: MusicPlayerActionButton(
-                  key: const ValueKey('soda-action-share'),
-                  icon: t.icons.share,
-                  label: '分享',
-                  placeholder: true,
-                  color: palette.muted,
-                  onTap: onShowPlaceholder,
-                ),
-              ),
-              Expanded(
-                child: MusicPlayerActionButton(
-                  key: const ValueKey('soda-more'),
-                  icon: t.icons.more,
-                  label: '更多',
-                  color: palette.foreground,
-                  onTap: onOpenMore,
-                ),
+              MusicPlayerActionButton(
+                key: const ValueKey('soda-more'),
+                icon: t.icons.more,
+                label: '更多',
+                showLabel: false,
+                size: t.soda.actionButtonSize,
+                iconSize: t.soda.actionIconSize,
+                color: palette.muted,
+                onTap: onOpenMore,
               ),
             ],
           ),
