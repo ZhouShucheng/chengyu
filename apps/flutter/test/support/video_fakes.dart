@@ -24,13 +24,21 @@ class FakeVideoEngine implements PlaybackEngine, RemoteVideoPlaybackEngine {
     this.frameBytes,
     this.supportsTracks = false,
     this.supportsEqualizer = false,
+    this.engineTracks,
+    this.engineEqualizer,
   });
 
   final Duration duration;
   final double? aspect;
   final Uint8List? frameBytes;
+
+  /// 控制器就绪后的能力（模拟具体视频的轨道解析结果）。
   final bool supportsTracks;
   final bool supportsEqualizer;
+
+  /// 引擎声明的平台能力；不传时跟随控制器能力，保持既有测试语义。
+  final bool? engineTracks;
+  final bool? engineEqualizer;
   final List<String> opened = <String>[];
   final List<String> openedRemote = <String>[];
   final List<RemoteVideoPlaybackFormat> openedRemoteFormats = [];
@@ -38,6 +46,12 @@ class FakeVideoEngine implements PlaybackEngine, RemoteVideoPlaybackEngine {
 
   @override
   bool get supported => true;
+
+  @override
+  bool get supportsVideoTracks => engineTracks ?? supportsTracks;
+
+  @override
+  bool get supportsVideoEqualizer => engineEqualizer ?? supportsEqualizer;
 
   @override
   Future<MediaPlaybackController> openVideo(DownloadLocation location) async {

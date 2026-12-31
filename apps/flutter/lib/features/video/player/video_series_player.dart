@@ -105,6 +105,8 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     _pipSubscription = _system.pictureInPictureChanges.listen(_onPipChanged);
     WidgetsBinding.instance.addObserver(this);
     _wasPlaying = session.playing;
+    // 预热画中画能力：播放器打开时就探测一次，「更多」面板首帧即可显示入口。
+    unawaited(_system.supportsPictureInPicture());
     unawaited(_system.lockPortrait());
     unawaited(_system.setImmersive(true));
     if (widget.prefs.sleepTimerMinutes > 0) {

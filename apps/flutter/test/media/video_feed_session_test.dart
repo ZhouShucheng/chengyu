@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -57,6 +58,46 @@ void main() {
     session.dispose();
     collection.dispose();
     prefs.dispose();
+  });
+
+  test('控制器未就绪时按引擎声明报告轨道与均衡器能力，加载前后不闪变', () async {
+    final gate = Completer<VideoFeedPlayback>();
+    final engine = FakeVideoEngine(
+      supportsTracks: true,
+      supportsEqualizer: true,
+      engineTracks: true,
+      engineEqualizer: true,
+    );
+    final pendingSession = VideoFeedSession(
+      engine: engine,
+      progress: progress,
+      collection: collection,
+      prefs: prefs,
+      resolvePlayback: (
+        id,
+        episode, {
+        String? qualityId,
+        void Function(double)? onProgress,
+        CancelToken? cancel,
+      }) => gate.future,
+    );
+    addTearDown(pendingSession.dispose);
+
+    final opening = pendingSession.playQueue(series);
+    await Future<void>.delayed(Duration.zero);
+    expect(pendingSession.status, VideoFeedStatus.loading);
+    expect(pendingSession.controller, isNull);
+    // 在线视频解析 / 缓冲首片期间控制器还不存在，仍应按引擎能力保留入口。
+    expect(pendingSession.supportsTracks, isTrue);
+    expect(pendingSession.supportsEqualizer, isTrue);
+
+    gate.complete(
+      VideoFeedPlayback(location: series.first.episodes.first.location),
+    );
+    await opening;
+    expect(pendingSession.status, VideoFeedStatus.ready);
+    expect(pendingSession.supportsTracks, isTrue);
+    expect(pendingSession.supportsEqualizer, isTrue);
   });
 
   test('playQueue 打开第一部、写入最近播放并开始播放', () async {
@@ -776,6 +817,12 @@ void main() {
 class _FailingEngine implements PlaybackEngine {
   @override
   bool get supported => true;
+
+  @override
+  bool get supportsVideoTracks => false;
+
+  @override
+  bool get supportsVideoEqualizer => false;
 
   @override
   Future<MediaPlaybackController> openVideo(DownloadLocation location) async {

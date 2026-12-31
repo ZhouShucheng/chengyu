@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// 播放器需要的系统能力：窗口亮度、系统媒体音量、朝向 / 系统栏与画中画。
@@ -46,6 +47,9 @@ class MethodChannelPlayerSystem implements PlayerSystem {
   static final StreamController<bool> _pipController =
       StreamController<bool>.broadcast();
   static bool _pipHandlerInstalled = false;
+
+  /// 设备画中画能力缓存（`null` 表示尚未成功探测）。
+  static bool? _pipSupportCache;
 
   static void _ensurePipHandler() {
     if (_pipHandlerInstalled) return;
@@ -135,8 +139,20 @@ class MethodChannelPlayerSystem implements PlayerSystem {
   );
 
   @override
-  Future<bool> supportsPictureInPicture() async =>
-      await _invoke<bool>('isPictureInPictureSupported') ?? false;
+  Future<bool> supportsPictureInPicture() async {
+    // 设备能力在一次运行内不变：缓存后「更多」面板首帧就能决定是否显示入口，
+    // 不再等异步通道回来后再补一张卡片（否则项数会先少一项再跳回来）。
+    final cached = _pipSupportCache;
+    if (cached != null) return cached;
+    final value = await _invoke<bool>('isPictureInPictureSupported');
+    if (value == null) return false;
+    _pipSupportCache = value;
+    return value;
+  }
+
+  /// 清空画中画能力缓存（仅测试使用，避免跨用例互相影响）。
+  @visibleForTesting
+  static void resetPictureInPictureSupportCache() => _pipSupportCache = null;
 
   @override
   Future<bool> enterPictureInPicture({required double aspectRatio}) async {

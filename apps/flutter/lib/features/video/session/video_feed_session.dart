@@ -160,8 +160,15 @@ class VideoFeedSession extends ChangeNotifier {
   Duration get duration => _controller?.duration ?? Duration.zero;
   double? get aspectRatio => _controller?.aspectRatio;
 
-  bool get supportsTracks => _controller?.supportsTracks ?? false;
-  bool get supportsEqualizer => _controller?.supportsEqualizer ?? false;
+  /// 控制器就绪后按实际播放器能力，未就绪时按引擎声明的平台能力。
+  ///
+  /// 在线视频解析 / 缓冲首片期间控制器还不存在；若此时按 `false` 处理，
+  /// 「更多」面板会先少掉音轨 / 字幕 / 滤镜等入口（「字幕」页签整页消失），
+  /// 加载完成后又突然出现，因此这里回退到引擎能力，让入口始终稳定。
+  bool get supportsTracks =>
+      _controller?.supportsTracks ?? engine.supportsVideoTracks;
+  bool get supportsEqualizer =>
+      _controller?.supportsEqualizer ?? engine.supportsVideoEqualizer;
   List<MediaAudioTrack> get audioTracks =>
       _controller?.audioTracks ?? const <MediaAudioTrack>[];
   List<MediaSubtitleTrack> get subtitleTracks =>

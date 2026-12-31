@@ -132,6 +132,12 @@ class FakeMusicPlaybackEngine
   @override
   final bool supported;
 
+  @override
+  bool get supportsVideoTracks => false;
+
+  @override
+  bool get supportsVideoEqualizer => false;
+
   Duration duration;
   final Map<String, FakeMusicController> opened = {};
   final List<String> openedOrder = [];

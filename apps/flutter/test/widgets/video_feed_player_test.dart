@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:chengyu_app/capabilities/files/app_files.dart';
@@ -37,6 +38,9 @@ Future<_Harness> _pump(
   double? aspect,
   bool supportsTracks = false,
   bool supportsEqualizer = false,
+  bool? engineTracks,
+  bool? engineEqualizer,
+  Future<VideoFeedPlayback>? pendingPlayback,
   FakeSubtitleFiles? files,
 }) async {
   final engine = FakeVideoEngine(
@@ -44,6 +48,8 @@ Future<_Harness> _pump(
     frameBytes: frameBytes,
     supportsTracks: supportsTracks,
     supportsEqualizer: supportsEqualizer,
+    engineTracks: engineTracks,
+    engineEqualizer: engineEqualizer,
   );
   final collection = VideoCollectionStore(sink: MemoryVideoCollectionSink());
   final prefs = VideoPrefsController(sink: MemoryVideoPrefsSink());
@@ -62,6 +68,8 @@ Future<_Harness> _pump(
           void Function(double)? onProgress,
           CancelToken? cancel,
         }) async {
+          final pending = pendingPlayback;
+          if (pending != null) return pending;
           final item = series.firstWhere((entry) => entry.id == id);
           return VideoFeedPlayback(location: item.episodes[episode].location);
         },
@@ -69,7 +77,12 @@ Future<_Harness> _pump(
   addTearDown(session.dispose);
   addTearDown(prefs.dispose);
   addTearDown(collection.dispose);
-  await session.playQueue(series);
+  if (pendingPlayback != null) {
+    // 挂起解析模拟在线视频加载中：控制器尚未创建。
+    unawaited(session.playQueue(series));
+  } else {
+    await session.playQueue(series);
+  }
 
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -573,6 +586,63 @@ void main() {
     expect(find.byKey(const ValueKey('video-more-lock')), findsOneWidget);
     expect(find.byKey(const ValueKey('video-more-speed')), findsNothing);
     expect(find.text('播放工具'), findsOneWidget);
+  });
+
+  testWidgets('在线视频加载中打开更多面板：项数、页签与加载完成后一致', (tester) async {
+    final gate = Completer<VideoFeedPlayback>();
+    final series = fakeSeries('加载中片', index: 0);
+    final harness = await _pump(
+      tester,
+      series: [series],
+      supportsTracks: true,
+      supportsEqualizer: true,
+      engineTracks: true,
+      engineEqualizer: true,
+      pendingPlayback: gate.future,
+    );
+    expect(harness.session.status, VideoFeedStatus.loading);
+    expect(harness.session.controller, isNull);
+    expect(harness.session.supportsTracks, isTrue);
+
+    // 加载中播放器有持续缓冲动画，不能用 pumpAndSettle，改为固定推进。
+    Future<void> settle() async {
+      for (var i = 0; i < 12; i += 1) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await settle();
+    // 加载期就应显示完整的 29 项与四个页签，而不是先 22 项再跳回来。
+    expect(find.text('29 项'), findsOneWidget);
+    for (final label in ['播放', '画面', '字幕', '工具']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+
+    // 字幕页在加载中也可用：轨道为空时给出挂载提示。
+    await tester.tap(find.text('字幕'));
+    await settle();
+    expect(find.byKey(const ValueKey('video-more-subtitles')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('video-more-subtitles')));
+    await settle();
+    expect(find.text('当前视频没有内置字幕，可挂载本地字幕文件。'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await settle();
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(find.text('播放工具'), findsNothing);
+
+    // 加载完成后重开：项数与页签保持不变。
+    gate.complete(VideoFeedPlayback(location: series.episodes.first.location));
+    await tester.pumpAndSettle();
+    expect(harness.session.controller, isNotNull);
+    expect(harness.session.status, VideoFeedStatus.ready);
+
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('29 项'), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-more-subtitles')), findsOneWidget);
   });
 
   testWidgets('横屏片工具菜单显示横屏全屏卡片并可进入横屏，竖屏片隐藏', (tester) async {

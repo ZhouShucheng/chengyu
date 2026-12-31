@@ -50,6 +50,14 @@ class IoPlaybackEngine
   @override
   bool get supported => true;
 
+  // Android 走自建 Media3 控制层，音轨 / 字幕轨 / 滤镜 / 均衡器常驻可用；
+  // iOS 的 video_player 回退没有这些能力。
+  @override
+  bool get supportsVideoTracks => Platform.isAndroid;
+
+  @override
+  bool get supportsVideoEqualizer => Platform.isAndroid;
+
   @override
   Future<MediaPlaybackController> openVideo(DownloadLocation location) async {
     if (Platform.isAndroid) {

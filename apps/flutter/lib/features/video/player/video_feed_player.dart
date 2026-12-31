@@ -119,6 +119,8 @@ class _VideoFeedPlayerState extends State<VideoFeedPlayer>
     _pipSubscription = _system.pictureInPictureChanges.listen(_onPipChanged);
     WidgetsBinding.instance.addObserver(this);
     _wasPlaying = session.playing;
+    // 预热画中画能力：播放器打开时就探测一次，「更多」面板首帧即可显示入口。
+    unawaited(_system.supportsPictureInPicture());
     if (widget.active) unawaited(_system.lockPortrait());
     if (widget.prefs.sleepTimerMinutes > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

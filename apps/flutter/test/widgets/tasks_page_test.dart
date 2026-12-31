@@ -445,6 +445,12 @@ class _FakePlaybackEngine implements PlaybackEngine {
   bool get supported => true;
 
   @override
+  bool get supportsVideoTracks => false;
+
+  @override
+  bool get supportsVideoEqualizer => false;
+
+  @override
   Future<MediaPlaybackController> openVideo(DownloadLocation location) async {
     videoLocations.add(location.value);
     return _FakePlaybackController();

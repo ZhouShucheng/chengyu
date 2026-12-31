@@ -11,6 +11,12 @@ class UnsupportedPlaybackEngine implements PlaybackEngine {
   bool get supported => false;
 
   @override
+  bool get supportsVideoTracks => false;
+
+  @override
+  bool get supportsVideoEqualizer => false;
+
+  @override
   Future<MediaPlaybackController> openVideo(DownloadLocation location) =>
       Future.error(UnsupportedError('当前平台不支持媒体播放'));
 

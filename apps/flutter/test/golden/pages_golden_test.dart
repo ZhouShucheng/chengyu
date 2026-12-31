@@ -3365,6 +3365,12 @@ class _GoldenPlaybackEngine implements PlaybackEngine {
   bool get supported => true;
 
   @override
+  bool get supportsVideoTracks => supportsTracks;
+
+  @override
+  bool get supportsVideoEqualizer => supportsEqualizer;
+
+  @override
   Future<MediaPlaybackController> openVideo(DownloadLocation location) async =>
       _GoldenPlaybackController(
         aspect: aspect,

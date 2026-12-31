@@ -564,6 +564,15 @@ abstract interface class RemoteAudioPlaybackEngine {
 abstract interface class PlaybackEngine {
   bool get supported;
 
+  /// 平台播放引擎是否具备音轨 / 字幕轨 / 滤镜等原生轨道能力。
+  ///
+  /// 与具体视频是否已加载无关：控制器创建前也返回平台能力，界面据此决定
+  /// 工具入口是否常驻，避免在线视频解析 / 缓冲期间入口闪变。
+  bool get supportsVideoTracks;
+
+  /// 平台播放引擎是否具备均衡器能力（同样与控制器是否就绪无关）。
+  bool get supportsVideoEqualizer;
+
   Future<MediaPlaybackController> openVideo(DownloadLocation location);
 
   Future<MediaPlaybackController> openAudio(DownloadLocation location);
