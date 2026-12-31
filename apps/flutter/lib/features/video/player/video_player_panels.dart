@@ -368,7 +368,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
         ? tokens.player.moreSheetCompactExpandedFactor
         : tokens.player.moreSheetExpandedFactor;
     final detail = _detailControl;
-    // 二级详情按内容自动长高（上限 90%）；分类网格固定半屏，切换页签不改变高度。
+    // 二级详情按内容自动长高（上限 90%）；分类网格按最高页签固定高度（竖屏上限 50%，横屏 / 矮屏 85%）。
     final maxHeight =
         screenHeight * (detail != null ? expandedFactor : collapsedFactor);
     return PopScope(
@@ -434,6 +434,16 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
         ? VideoMoreTab.play
         : availableTabs.first;
     final tabEntries = grouped[selected]!;
+    var maxRows = 0;
+    for (final tab in availableTabs) {
+      final rows = (grouped[tab]!.length + 2) ~/ 3;
+      if (rows > maxRows) maxRows = rows;
+    }
+    final maxGridHeight = maxRows <= 0
+        ? null
+        : maxRows * t.metrics.actionButtonHeight +
+              (maxRows - 1) * t.metrics.sm +
+              t.metrics.lg;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -496,41 +506,45 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
           ),
         SizedBox(height: t.metrics.xs),
         Flexible(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              if (notification is ScrollStartNotification &&
-                  _popoverControl != null) {
-                _closePopover();
-              }
-              return false;
-            },
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                t.metrics.lg,
-                0,
-                t.metrics.lg,
-                t.metrics.lg,
-              ),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final spacing = t.metrics.sm;
-                  final width = (constraints.maxWidth - spacing * 2) / 3;
-                  return Wrap(
-                    spacing: spacing,
-                    runSpacing: spacing,
-                    children: [
-                      for (final entry in tabEntries)
-                        TapRegion(
-                          groupId: _popoverGroup,
-                          child: SizedBox(
-                            width: width,
-                            height: t.metrics.actionButtonHeight,
-                            child: _ToolCard(data: entry.card),
+          child: SizedBox(
+            width: double.infinity,
+            height: maxGridHeight,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification is ScrollStartNotification &&
+                    _popoverControl != null) {
+                  _closePopover();
+                }
+                return false;
+              },
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  t.metrics.lg,
+                  0,
+                  t.metrics.lg,
+                  t.metrics.lg,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final spacing = t.metrics.sm;
+                    final width = (constraints.maxWidth - spacing * 2) / 3;
+                    return Wrap(
+                      spacing: spacing,
+                      runSpacing: spacing,
+                      children: [
+                        for (final entry in tabEntries)
+                          TapRegion(
+                            groupId: _popoverGroup,
+                            child: SizedBox(
+                              width: width,
+                              height: t.metrics.actionButtonHeight,
+                              child: _ToolCard(data: entry.card),
+                            ),
                           ),
-                        ),
-                    ],
-                  );
-                },
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ),

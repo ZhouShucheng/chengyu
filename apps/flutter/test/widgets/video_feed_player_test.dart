@@ -530,12 +530,12 @@ void main() {
       tokens.colors.text,
     );
 
-    // 切到画面页：出现比例 / 滤镜 / 均衡器等，页面高度不变。
+    // 切到画面页：出现比例 / 滤镜 / 均衡器等，页面高度保持固定不跳动。
     await _moreTab(tester, '画面');
-    final pictureHeight = tester
-        .getSize(find.byKey(const ValueKey('video-more-sheet')))
-        .height;
-    expect(pictureHeight, lessThanOrEqualTo(844 * 0.5 + 0.5));
+    expect(
+      tester.getSize(find.byKey(const ValueKey('video-more-sheet'))).height,
+      closeTo(collapsedHeight, 0.5),
+    );
     expect(find.byKey(const ValueKey('video-more-fit')), findsOneWidget);
     expect(find.byKey(const ValueKey('video-more-filter')), findsOneWidget);
     expect(find.byKey(const ValueKey('video-more-equalizer')), findsOneWidget);
@@ -547,11 +547,19 @@ void main() {
     await tester.pump();
     expect(harness.prefs.fit, VideoFitMode.contain);
 
-    // 切到工具页后关闭弹窗，重新打开仍停在工具页。
+    // 切到字幕页（仅 1 行卡片）：弹窗高度仍与最高分类页一致，不往下跳。
+    await _moreTab(tester, '字幕');
+    expect(
+      tester.getSize(find.byKey(const ValueKey('video-more-sheet'))).height,
+      closeTo(collapsedHeight, 0.5),
+    );
+    expect(find.byKey(const ValueKey('video-more-subtitles')), findsOneWidget);
+
+    // 切到工具页后关闭弹窗，重新打开仍停在工具页，高度依旧一致。
     await _moreTab(tester, '工具');
     expect(
       tester.getSize(find.byKey(const ValueKey('video-more-sheet'))).height,
-      greaterThan(pictureHeight),
+      closeTo(collapsedHeight, 0.5),
     );
     expect(find.byKey(const ValueKey('video-more-lock')), findsOneWidget);
     expect(find.text('屏幕锁定'), findsOneWidget);

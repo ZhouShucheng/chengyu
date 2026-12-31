@@ -315,7 +315,7 @@ seek，缺少点击跳转与长按预览。
 
 **决定**：
 
-- **分类页签与高度**：网格按 `播放 / 画面 / 字幕 / 工具` 四个页签分组（`videoMoreTabForControl`，页签内保持 `hud.menu` 顺序，空页签隐藏），修复全量 3 列网格仍需滚动的问题。弹窗高度上限 `屏高 × 0.5`（横屏 / 矮屏 < `moreSheetCompactHeight` 用 0.85），实际按当前页签内容收缩，内容超出时网格内部滚动；标题区收紧顶部间距（`metrics.sm` + 拖柄 + `xs`），`播放工具` 后以 `type.caption` muted 小字显示当前可用卡片总数，不再需要「展开全部」按钮。新增固定 `AppPlayerTokens` 字段 `moreSheetCollapsedFactor` / `moreSheetExpandedFactor` / `moreSheetCompactHeight` / `moreSheetCompactCollapsedFactor` / `moreSheetCompactExpandedFactor`。
+- **分类页签与高度**：网格按 `播放 / 画面 / 字幕 / 工具` 四个页签分组（`videoMoreTabForControl`，页签内保持 `hud.menu` 顺序，空页签隐藏），修复全量 3 列网格仍需滚动的问题。网格区固定为当前可用分类里最高一页的行数高度（少项页签顶部左对齐，切页签时弹窗顶边与页签栏不跳动），再受弹窗高度上限约束（竖屏 `屏高 × 0.5`，横屏 / 矮屏 < `moreSheetCompactHeight` 用 0.85），超出时网格内部滚动；标题区收紧顶部间距（`metrics.sm` + 拖柄 + `xs`），`播放工具` 后以 `type.caption` muted 小字显示当前可用卡片总数，不再需要「展开全部」按钮。新增固定 `AppPlayerTokens` 字段 `moreSheetCollapsedFactor` / `moreSheetExpandedFactor` / `moreSheetCompactHeight` / `moreSheetCompactCollapsedFactor` / `moreSheetCompactExpandedFactor`。
 - **记住上次页签**：`VideoPrefs` 新增 `moreToolsTab`（默认 `play`）写入 `video-feed.json` v3，未知值回退 `play`；打开面板、重进播放器与设置备份恢复后都停在原页签，页签切换立即落盘。
 - **轻量工具走锚定气泡**：倍速、清晰度、音轨、字幕（轨道 / 挂载 / 在线搜索 / 编码 / 样式入口）、画面比例、清屏、定时关闭、播放模式、解码器、A-B 循环、亮度、音量在点击卡片旁以 `OverlayPortal` + 自定义 `SingleChildLayout` 浮层出现（上方优先、空间不足翻下方、安全区夹紧，复用 `metrics.popoverWidth` / `popoverMaxHeight` 与 `motion.fast`）；气泡与所有卡片加入同一 `TapRegion.groupId`，点另一张卡可直接切换气泡，点外部 / 点遮罩 / 返回 / 滚动只关气泡（不误关弹窗）。
 - **重面板下钻**：画面滤镜、均衡器、字幕样式与校准在同一个 `showModalBottomSheet` 内替换网格为详情页（返回箭头 + 标题 + 返回网格），弹窗按内容高度自动长高并封顶 90%；字幕卡气泡保留轨道 / 外挂挂载 / 在线搜索 / 编码，样式与校准（含字体库、延迟 / 速度、字号 / 颜色 / 描边 / 阴影 / 偏移 / 缩放 / 预览）移到下钻面板。
