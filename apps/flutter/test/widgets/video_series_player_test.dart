@@ -845,6 +845,30 @@ void main() {
     expect(find.byKey(const ValueKey('video-series-clear')), findsOneWidget);
   });
 
+  testWidgets('竖屏片工具菜单隐藏横屏全屏卡片', (tester) async {
+    await _pump(tester, series: fakeMultiEpisodeSeries('竖屏剧'));
+    await tester.tap(find.byKey(const ValueKey('video-series-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('video-more-landscape')), findsNothing);
+  });
+
+  testWidgets('横屏片工具菜单显示横屏全屏卡片并可进入横屏', (tester) async {
+    final horizontal = await _pump(
+      tester,
+      series: fakeSeries('横屏片', index: 0),
+      aspect: 16 / 9,
+    );
+    await tester.tap(find.byKey(const ValueKey('video-series-more')));
+    await tester.pumpAndSettle();
+    final card = find.byKey(const ValueKey('video-more-landscape'));
+    expect(card, findsOneWidget);
+    await tester.ensureVisible(card);
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(horizontal.system.calls, contains('landscape'));
+    expect(find.text('播放工具'), findsNothing);
+  });
+
   testWidgets('横屏进度条长按不跳转，左右滑动相对调整并提交', (tester) async {
     final harness = await _pump(
       tester,

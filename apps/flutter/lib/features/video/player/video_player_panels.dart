@@ -425,7 +425,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
         Padding(
           padding: EdgeInsets.fromLTRB(
             t.metrics.lg,
-            t.metrics.lg,
+            t.metrics.sm,
             t.metrics.lg,
             0,
           ),
@@ -433,7 +433,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildHandle(t),
-              SizedBox(height: t.metrics.md),
+              SizedBox(height: t.metrics.xs),
               Row(
                 children: [
                   PixelIcon(
@@ -442,13 +442,31 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
                     color: t.colors.icon,
                   ),
                   SizedBox(width: t.metrics.sm),
-                  Expanded(child: Text('播放工具', style: t.type.label)),
+                  Text('播放工具', style: t.type.label),
+                  SizedBox(width: t.metrics.sm),
+                  Expanded(
+                    child: Text(
+                      '${cards.length} 项',
+                      style: t.type.caption.copyWith(color: t.colors.muted),
+                    ),
+                  ),
                   if (showExpand)
-                    PixelButton(
-                      key: const ValueKey('video-more-expand'),
-                      label: _expanded ? '收起' : '全部 ${cards.length} 项',
-                      compact: true,
-                      onTap: () => setState(() => _expanded = !_expanded),
+                    Semantics(
+                      button: true,
+                      label: _expanded ? '收起工具' : '展开全部工具',
+                      child: GestureDetector(
+                        key: const ValueKey('video-more-expand'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(() => _expanded = !_expanded),
+                        child: Padding(
+                          padding: EdgeInsets.all(t.metrics.xs),
+                          child: PixelIcon(
+                            _expanded ? t.icons.expandMore : t.icons.expandLess,
+                            size: t.metrics.icon,
+                            color: t.colors.icon,
+                          ),
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -550,7 +568,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
         Padding(
           padding: EdgeInsets.fromLTRB(
             t.metrics.lg,
-            t.metrics.lg,
+            t.metrics.sm,
             t.metrics.lg,
             0,
           ),
@@ -558,7 +576,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildHandle(t),
-              SizedBox(height: t.metrics.md),
+              SizedBox(height: t.metrics.xs),
               Row(
                 children: [
                   Semantics(

@@ -34,11 +34,13 @@ Future<_Harness> _pump(
   VoidCallback? onOpenSeries,
   Uint8List? frameBytes,
   double bottomInset = 0,
+  double? aspect,
   bool supportsTracks = false,
   bool supportsEqualizer = false,
   FakeSubtitleFiles? files,
 }) async {
   final engine = FakeVideoEngine(
+    aspect: aspect,
     frameBytes: frameBytes,
     supportsTracks: supportsTracks,
     supportsEqualizer: supportsEqualizer,
@@ -424,7 +426,14 @@ void main() {
         .height;
     expect(collapsedHeight, closeTo(844 * 0.5, 0.5));
     expect(find.byKey(const ValueKey('video-more-expand')), findsOneWidget);
-    expect(find.textContaining('全部 '), findsOneWidget);
+    expect(find.textContaining(' 项'), findsOneWidget);
+    PixelIcon expandIcon() => tester.widget<PixelIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-more-expand')),
+        matching: find.byType(PixelIcon),
+      ),
+    );
+    expect(expandIcon().icon.data, tokens.icons.expandLess.data);
 
     // 3 列卡片：首行 3 张卡片同高、等宽。
     final speedCard = tester.getRect(
@@ -466,7 +475,7 @@ void main() {
     expect(find.text('横屏全屏'), findsNothing);
     expect(find.textContaining('在线清晰度'), findsNothing);
 
-    // 点「全部」展开到内容高度，按钮变「收起」；再点收回半屏。
+    // 点图标展开到内容高度，图标翻转为收起；再点收回半屏。
     await tester.tap(find.byKey(const ValueKey('video-more-expand')));
     await tester.pumpAndSettle();
     final expandedHeight = tester
@@ -474,9 +483,11 @@ void main() {
         .height;
     expect(expandedHeight, greaterThan(collapsedHeight));
     expect(expandedHeight, lessThanOrEqualTo(844 * 0.9 + 0.5));
-    expect(find.text('收起'), findsOneWidget);
+    expect(expandIcon().icon.data, tokens.icons.expandMore.data);
+    expect(find.textContaining(' 项'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('video-more-expand')));
     await tester.pumpAndSettle();
+    expect(expandIcon().icon.data, tokens.icons.expandLess.data);
     expect(
       tester.getSize(find.byKey(const ValueKey('video-more-sheet'))).height,
       closeTo(844 * 0.5, 0.5),
@@ -563,6 +574,23 @@ void main() {
     await tester.pump();
     expect(harness.prefs.fit, VideoFitMode.contain);
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('横屏片工具菜单显示横屏全屏卡片并可进入横屏，竖屏片隐藏', (tester) async {
+    final harness = await _pump(
+      tester,
+      series: [fakeSeries('横屏片', index: 0)],
+      aspect: 16 / 9,
+    );
+    await tester.tap(find.byKey(const ValueKey('video-feed-more')));
+    await tester.pumpAndSettle();
+    final card = find.byKey(const ValueKey('video-more-landscape'));
+    expect(card, findsOneWidget);
+    await tester.ensureVisible(card);
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(harness.system.calls, contains('landscape'));
+    expect(find.text('播放工具'), findsNothing);
   });
 
   testWidgets('工具气泡点外部或返回键先关闭气泡，再关闭弹窗；重面板返回网格', (tester) async {

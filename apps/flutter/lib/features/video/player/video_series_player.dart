@@ -512,6 +512,9 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
       files: widget.files ?? VideoScope.maybeOf(context)?.files,
       onEnterPictureInPicture: () => unawaited(_enterPip()),
       onScreenshot: () => unawaited(_captureScreenshot()),
+      onLandscape: isLandscapeVideoAspect(session.aspectRatio)
+          ? () => unawaited(_enterLandscape())
+          : null,
       initialControl: initialControl,
     );
     _panelOpen = false;

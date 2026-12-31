@@ -130,7 +130,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 - **`patterns`**：页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）
 - **`motion`**：fast / base / slow / toast 时长、standard / emphasized 曲线；`recipes` 为 14 个事件的动画配方（见 [`motion.md`](motion.md)）
 - **`backgroundMotion`**：背景星点动效：数量、闪烁、速度、漂移、颜色、光晕；不配置则背景静止
-- **`icons`**：每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG；包含首页 / 笔记 / 音乐 / 记账 / 拖拽 / 播放器图标（随机 / 循环 / 上一首 / 下一首、截图 / 章节 / 播放模式 / A-B / 后台播放 / 字幕样式 / 在线字幕 / HUD 编排 / 手势等）
+- **`icons`**：每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG；包含首页 / 笔记 / 音乐 / 记账 / 拖拽 / 播放器图标（随机 / 循环 / 上一首 / 下一首、截图 / 章节 / 播放模式 / A-B / 后台播放 / 字幕样式 / 在线字幕 / HUD 编排 / 手势 / 展开收起 `expandMore` / `expandLess` 等）
 - **`player`**：视频播放器专属令牌：舞台背景、顶部 / 底部渐变遮罩（竖屏遮罩高度 `topScrimHeight` / `bottomScrimHeight`）、按钮底色、面板底色、前景 / 次级文字、进度条轨道 / 滑块（视频保留纯白）、拖动区间高亮 `seekRange`（历史兼容 token；视频进度条已播放段与长按目标区间实际使用
   `colors.accent`）、HUD、错误色；`type`（`AppPlayerType`）为播放器浮层专属系统无衬线纯白字（标题 / 元信息 / 按钮标签 / 顶栏 / 标签 / 时间 / 长按预览目标时间 `scrubTime` 与总时长 `scrubTotal` / HUD / tab 栏标签，均带阴影），`chromeIconSize` /
   `chromeTouchSize` / `compactBarHeight`（竖屏进度条下方紧凑操作行高度，默认 44）/ `feedCornerRadius`（推荐流视频画面底部圆角，默认 16）/ `moreSheetCollapsedFactor` / `moreSheetExpandedFactor` / `moreSheetCompactHeight` / `moreSheetCompactCollapsedFactor` / `moreSheetCompactExpandedFactor`（更多工具面板收起 / 展开占屏比与矮屏阈值，默认 0.5 / 0.9 / 480 / 0.85 / 0.95，固定在 `AppPlayerTokens`）/ `actionIconSize` / `actionTouchSize` / `centerPlaySize` / `tab*` 为浮层按钮与底栏尺寸，
