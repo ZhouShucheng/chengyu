@@ -377,4 +377,32 @@ void main() {
     expect(tokens.icons.fitScreen.data, Icons.fullscreen);
     expect(tokens.icons.flip.data, Icons.screen_rotation);
   });
+
+  test('仿汽水操作行内置实心圆角矢量图标可被主题包覆盖', () {
+    final defaults = buildTokens(pixelDarkPalette);
+    expect(defaults.icons.sodaFavorite.svgBytes, isNotNull);
+    expect(defaults.icons.sodaComment.svgBytes, isNotNull);
+    expect(defaults.icons.sodaShare.svgBytes, isNotNull);
+    expect(defaults.icons.sodaMore.svgBytes, isNotNull);
+
+    final icons = Map<String, dynamic>.from(
+      (pixelDarkPalette.toJson()['icons'] as Map?) ?? const {},
+    );
+    icons['soda_favorite'] = 'favorite';
+    icons['soda_comment'] = 'comment_filled';
+    icons['soda_share'] = 'share_filled';
+    icons['soda_more'] = 'more_vert';
+    final json = pixelDarkPalette.toJson()..['icons'] = icons;
+    final parsed = ThemePalette.fromJson(json, base: pixelDarkPalette);
+    expect(parsed, isNotNull);
+    final tokens = buildTokens(parsed!);
+    expect(tokens.icons.sodaFavorite.svgBytes, isNull);
+    expect(tokens.icons.sodaFavorite.data, Icons.favorite);
+    expect(tokens.icons.sodaComment.svgBytes, isNull);
+    expect(tokens.icons.sodaComment.data, Icons.comment);
+    expect(tokens.icons.sodaShare.svgBytes, isNull);
+    expect(tokens.icons.sodaShare.data, Icons.share);
+    expect(tokens.icons.sodaMore.svgBytes, isNull);
+    expect(tokens.icons.sodaMore.data, Icons.more_vert);
+  });
 }

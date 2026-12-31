@@ -392,6 +392,7 @@ class MusicPlayerActionButton extends StatelessWidget {
     this.showLabel = true,
     this.iconSize,
     this.size,
+    this.iconAlignment = Alignment.center,
   });
 
   final ThemeIcon icon;
@@ -406,6 +407,9 @@ class MusicPlayerActionButton extends StatelessWidget {
 
   /// 无文案模式下的方形触控区边长。
   final double? size;
+
+  /// 无文案模式下图标在触控区内的对齐方式（左 / 右对齐便于与封面边框对齐）。
+  final AlignmentGeometry iconAlignment;
 
   @override
   Widget build(BuildContext context) {
@@ -433,7 +437,8 @@ class MusicPlayerActionButton extends StatelessWidget {
         : SizedBox(
             width: size ?? glyph + t.metrics.xs * 2,
             height: size ?? glyph + t.metrics.xs * 2,
-            child: Center(
+            child: Align(
+              alignment: iconAlignment,
               child: PixelIcon(icon, size: glyph, color: shown),
             ),
           );

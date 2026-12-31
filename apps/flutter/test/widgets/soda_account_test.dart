@@ -531,7 +531,7 @@ void main() {
           .element(find.byKey(const ValueKey('soda-action-favorite')))
           .tokens
           .icons
-          .favoriteFilled
+          .sodaFavorite
           .data,
     );
 
@@ -611,7 +611,7 @@ void main() {
           .element(find.byKey(const ValueKey('soda-action-favorite')))
           .tokens
           .icons
-          .favorite
+          .sodaFavorite
           .data,
     );
     await tester.tap(find.byKey(const ValueKey('soda-action-favorite')));
@@ -622,7 +622,7 @@ void main() {
           .element(find.byKey(const ValueKey('soda-action-favorite')))
           .tokens
           .icons
-          .favoriteFilled
+          .sodaFavorite
           .data,
     );
     expect(
@@ -642,7 +642,7 @@ void main() {
           .element(find.byKey(const ValueKey('soda-action-favorite')))
           .tokens
           .icons
-          .favorite
+          .sodaFavorite
           .data,
     );
     expect(

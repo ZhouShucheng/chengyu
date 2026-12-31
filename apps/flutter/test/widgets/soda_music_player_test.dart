@@ -653,13 +653,22 @@ void main() {
     PixelIcon iconOf(Finder button) => tester.widget<PixelIcon>(
       find.descendant(of: button, matching: find.byType(PixelIcon)),
     );
-    expect(iconOf(favorite).icon.data, tokens.icons.favorite.data);
-    expect(iconOf(comment).icon.data, tokens.icons.commentFilled.data);
-    expect(iconOf(share).icon.data, tokens.icons.shareFilled.data);
-    expect(iconOf(more).icon.data, tokens.icons.more.data);
+    expect(iconOf(favorite).icon.data, tokens.icons.sodaFavorite.data);
+    expect(iconOf(comment).icon.data, tokens.icons.sodaComment.data);
+    expect(iconOf(share).icon.data, tokens.icons.sodaShare.data);
+    expect(iconOf(more).icon.data, tokens.icons.sodaMore.data);
     for (final finder in [favorite, comment, share, more]) {
       expect(iconOf(finder).size, tokens.soda.actionIconSize);
     }
+    Finder iconFinderOf(Finder button) =>
+        find.descendant(of: button, matching: find.byType(PixelIcon));
+    final cover = tester.getRect(find.byKey(const ValueKey('soda-cover')));
+    final favoriteIconRect = tester.getRect(iconFinderOf(favorite));
+    final moreIconRect = tester.getRect(iconFinderOf(more));
+    expect(favoriteIconRect.left, closeTo(cover.left, 0.01));
+    expect(moreIconRect.right, closeTo(cover.right, 0.01));
+    expect(moreIconRect.width, favoriteIconRect.width);
+    expect(moreIconRect.height, favoriteIconRect.height);
     expect(iconOf(favorite).color, tokens.soda.foreground);
     expect(iconOf(comment).color, tokens.soda.foreground);
     expect(iconOf(share).color, tokens.soda.foreground);
@@ -693,20 +702,20 @@ void main() {
       find.descendant(of: favoriteBtn, matching: find.byType(PixelIcon)),
     );
     final tokens = tester.element(favoriteBtn).tokens;
-    expect(favoriteIcon().icon.data, tokens.icons.favorite.data);
+    expect(favoriteIcon().icon.data, tokens.icons.sodaFavorite.data);
     expect(favoriteIcon().color, tokens.soda.foreground);
     await tester.tap(favoriteBtn);
     await tester.pumpAndSettle();
     expect(session.taste.isFavorite(key), isTrue);
     expect(find.text('已喜欢'), findsNothing);
-    expect(favoriteIcon().icon.data, tokens.icons.favoriteFilled.data);
+    expect(favoriteIcon().icon.data, tokens.icons.sodaFavorite.data);
     expect(favoriteIcon().color, tokens.soda.played);
     expect(favoriteIcon().size, tokens.soda.actionIconSize);
     await tester.tap(favoriteBtn);
     await tester.pumpAndSettle();
     expect(session.taste.isFavorite(key), isFalse);
     expect(find.text('喜欢'), findsNothing);
-    expect(favoriteIcon().icon.data, tokens.icons.favorite.data);
+    expect(favoriteIcon().icon.data, tokens.icons.sodaFavorite.data);
     expect(favoriteIcon().color, tokens.soda.foreground);
 
     // 加歌单：新建歌单并加入；重复加入提示已在歌单中。

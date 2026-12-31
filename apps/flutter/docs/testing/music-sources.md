@@ -20,7 +20,7 @@
   `authorize` → `QQLogin` → 资料全链路、过期 / 取消与缺少会话参数 / 无效凭据；`test/widgets/qq_account_test.dart` 覆盖音乐首页第四个 tab 未登录空态、登录后收藏 / 歌单 / 歌单详情与收藏 / 加歌单控制器；
   `test/widgets/qq_recommendation_test.dart` 覆盖 QQ 推荐流播放 / 歌词 / 收藏 / 加歌单与未登录免费播放 / 试听 / 无可用地址提示；`test/widgets/qq_settings_test.dart` 覆盖推荐源面板 QQ 账号入口、在线推荐设置页 QQ 账号区块与平台登录管理 QQ 音乐卡；
   `test/golden/pages_golden_test.dart` 新增 `qq_account_tab.png` 并更新 `platform_login_all.png` 等 golden。
-- `test/media/music_theme_test.dart` 校验经典音乐播放器与音乐首页 token、仿汽水播放器 `ThemeTokens.soda` 独立派生配色（与经典模式分开）按日间 / 夜间主题派生背景渐变与配色（含实心播放键前景 / 光晕、强调色浅底 `accentSoft`、高对比进度条 `progressTrack/Played/Thumb` 默认值与 `sodaProgress*` 覆盖、底部播放圆键 `sodaTabPlaySize/Stroke/IconSize` 默认值与覆盖、进度条触控高度 `sodaProgressTouchHeight` 与操作行 `sodaAction*` 默认值和覆盖）、视频保持固定深色、主题包 `music*` /
+- `test/media/music_theme_test.dart` 校验经典音乐播放器与音乐首页 token、仿汽水播放器 `ThemeTokens.soda` 独立派生配色（与经典模式分开）按日间 / 夜间主题派生背景渐变与配色（含实心播放键前景 / 光晕、强调色浅底 `accentSoft`、高对比进度条 `progressTrack/Played/Thumb` 默认值与 `sodaProgress*` 覆盖、底部播放圆键 `sodaTabPlaySize/Stroke/IconSize` 默认值与覆盖、进度条触控高度 `sodaProgressTouchHeight` 与操作行 `sodaAction*` 默认值和覆盖、操作行内置矢量图标可被主题包 `icons` 覆盖）、视频保持固定深色、主题包 `music*` /
   `soda*` 额外键覆盖与旧主题包缺省回退；`test/media/music_player_mode_test.dart` 校验听歌模式默认经典、切换后写入 `music-player-mode.json` 并可重新读取、损坏文件回落经典、toggle 双向切换与通知、模式名称解析（仿汽水音乐）；
   `test/media/music_cover_tint_test.dart` 校验封面主色提取缓存与量化、失败回落、封面面积平均氛围色（不被高饱和主色带偏并压成低饱和中等偏深底色）、封面网格亮度拟合出的暗→亮方向（右下暗 / 左上亮、反向、左右方向与纯色回落默认纵向）、`coverBackdropColors` 起止 `Alignment`
   与收窄后的明度差、`coverTintedTheme` 保留原主题排版并把日 / 夜间统一重算为浅色文字深色氛围色板与文字对比度；`test/media/music_session_test.dart` 覆盖四档播放模式循环、倍速格式化与 0.1 步进吸附、临时倍速只改当前曲 / 切歌回落全局 / 提升为全局并落盘；

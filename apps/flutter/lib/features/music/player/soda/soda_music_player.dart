@@ -910,7 +910,11 @@ class _SodaTrackPage extends StatelessWidget {
           SizedBox(height: t.metrics.xs),
           Expanded(
             child: Center(
-              child: AspectRatio(aspectRatio: 1, child: _buildCover(context)),
+              child: AspectRatio(
+                key: const ValueKey('soda-cover'),
+                aspectRatio: 1,
+                child: _buildCover(context),
+              ),
             ),
           ),
           SizedBox(height: t.metrics.md),
@@ -1069,11 +1073,10 @@ class _SodaTrackPage extends StatelessWidget {
                                     false);
                       return MusicPlayerActionButton(
                         key: const ValueKey('soda-action-favorite'),
-                        icon: favorite
-                            ? t.icons.favoriteFilled
-                            : t.icons.favorite,
+                        icon: t.icons.sodaFavorite,
                         label: favorite ? '已喜欢' : '喜欢',
                         showLabel: false,
+                        iconAlignment: Alignment.centerLeft,
                         size: t.soda.actionButtonSize,
                         iconSize: t.soda.actionIconSize,
                         placeholder:
@@ -1172,9 +1175,10 @@ class _SodaTrackPage extends StatelessWidget {
                   SizedBox(width: t.soda.actionGap),
                   MusicPlayerActionButton(
                     key: const ValueKey('soda-action-comment'),
-                    icon: t.icons.commentFilled,
+                    icon: t.icons.sodaComment,
                     label: '评论',
                     showLabel: false,
+                    iconAlignment: Alignment.centerLeft,
                     size: t.soda.actionButtonSize,
                     iconSize: t.soda.actionIconSize,
                     placeholder: true,
@@ -1184,9 +1188,10 @@ class _SodaTrackPage extends StatelessWidget {
                   SizedBox(width: t.soda.actionGap),
                   MusicPlayerActionButton(
                     key: const ValueKey('soda-action-share'),
-                    icon: t.icons.shareFilled,
+                    icon: t.icons.sodaShare,
                     label: '分享',
                     showLabel: false,
+                    iconAlignment: Alignment.centerLeft,
                     size: t.soda.actionButtonSize,
                     iconSize: t.soda.actionIconSize,
                     placeholder: true,
@@ -1197,9 +1202,10 @@ class _SodaTrackPage extends StatelessWidget {
               ),
               MusicPlayerActionButton(
                 key: const ValueKey('soda-more'),
-                icon: t.icons.more,
+                icon: t.icons.sodaMore,
                 label: '更多',
                 showLabel: false,
+                iconAlignment: Alignment.centerRight,
                 size: t.soda.actionButtonSize,
                 iconSize: t.soda.actionIconSize,
                 color: palette.muted,

@@ -173,4 +173,5 @@
 | [ADR-0156](decisions/10-ui-theme-motion.md)       | 普通底部标签栏改为透明融入页面背景                                                          | 现行                        |
 | [ADR-0157](decisions/30-music-player.md)          | 仿汽水音乐底部播放圆键与进度条对标汽水音乐                                                  | 现行                        |
 | [ADR-0158](decisions/30-music-player.md)          | 仿汽水音乐操作行去文字、左三右一与高对比实心图标                                            | 现行                        |
+| [ADR-0159](decisions/30-music-player.md)          | 仿汽水操作行改为内置实心圆角矢量图标并与封面边框对齐                                        | 现行                        |
 | [ADR-0148](decisions/00-foundation.md)            | 拆分 ADR、音乐推荐与主题包文档                                                              | 现行                        |

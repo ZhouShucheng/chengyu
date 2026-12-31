@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -177,6 +178,9 @@ const Map<String, IconData> themeIconCatalog = {
   'expand_less': Icons.expand_less,
   'favorite': Icons.favorite,
   'favorite_border': Icons.favorite_border,
+  'favorite_rounded': Icons.favorite_rounded,
+  'comment_rounded': Icons.chat_bubble_rounded,
+  'forward_rounded': Icons.forward_rounded,
   'file_copy': Icons.file_copy,
   'folder': Icons.folder,
   'grid_view': Icons.grid_view,
@@ -215,6 +219,49 @@ const Map<String, IconData> themeIconCatalog = {
 
 /// 当前主题的图标表。默认字形就是现在 UI 使用的 Material 图标；
 /// 主题通过 `icons` 映射或 `icons/<name>.png` 资源替换。
+/// 设计系统内置的仿汽水操作行矢量图标（实心圆角风格）。
+///
+/// 路径按视觉边界紧贴视口：左侧三个图标紧贴左边界，`soda_more` 紧贴右边界，
+/// 让操作行在左 / 右对齐时与封面边框像素对齐。主题包可用 `icons` 名称映射
+/// 或 SVG / 位图资源覆盖这些名字。
+final Map<String, Uint8List> _builtinSvgIcons = {
+  'soda_favorite': _builtinSvg(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    '<path fill="#FFFFFF" d="M16 30.5C15.3 30.5 14.7 30.2 14.3 29.8'
+    'C7.9 24.3 0.5 17.8 0.5 10.5C0.5 5.6 4.3 1.8 9 1.8'
+    'C12 1.8 14.7 3.4 16 5.8C17.3 3.4 20 1.8 23 1.8'
+    'C27.7 1.8 31.5 5.6 31.5 10.5C31.5 17.8 24.1 24.3 17.7 29.8'
+    'C17.3 30.2 16.7 30.5 16 30.5Z"/></svg>',
+  ),
+  'soda_comment': _builtinSvg(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    '<path fill="#FFFFFF" fill-rule="evenodd" d="M8.5 3.5H23.5'
+    'C28.2 3.5 32 7.3 32 12V16.5C32 21.2 28.2 25 23.5 25H15.8L8.3 29.6'
+    'C7.2 30.2 5.8 29.5 5.8 28.2V24.6C2.4 23.2 0 19.8 0 15.8V12'
+    'C0 7.3 3.8 3.5 8.5 3.5Z'
+    'M9.2 14.5A2.3 2.3 0 1 0 13.8 14.5A2.3 2.3 0 1 0 9.2 14.5Z'
+    'M15.6 14.5A2.3 2.3 0 1 0 20.2 14.5A2.3 2.3 0 1 0 15.6 14.5Z'
+    'M22 14.5A2.3 2.3 0 1 0 26.6 14.5A2.3 2.3 0 1 0 22 14.5Z"/></svg>',
+  ),
+  'soda_share': _builtinSvg(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    '<path fill="none" stroke="#FFFFFF" stroke-width="4.6" '
+    'stroke-linecap="round" stroke-linejoin="round" '
+    'd="M2.3 24.2C2.3 16.8 7.8 10.8 15.5 10.8H26.5"/>'
+    '<path fill="none" stroke="#FFFFFF" stroke-width="4.6" '
+    'stroke-linecap="round" stroke-linejoin="round" '
+    'd="M20 4.5L27 11L20 17.5"/></svg>',
+  ),
+  'soda_more': _builtinSvg(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    '<circle fill="#FFFFFF" cx="28.6" cy="5.5" r="3.4"/>'
+    '<circle fill="#FFFFFF" cx="28.6" cy="16" r="3.4"/>'
+    '<circle fill="#FFFFFF" cx="28.6" cy="26.5" r="3.4"/></svg>',
+  ),
+};
+
+Uint8List _builtinSvg(String source) => Uint8List.fromList(utf8.encode(source));
+
 class AppIcons {
   const AppIcons._(this._overrides, this._bytes, this._svgBytes, this._tint);
 
@@ -245,12 +292,20 @@ class AppIcons {
     return AppIcons._(overrides, bytes, svgBytes, tint);
   }
 
-  ThemeIcon _icon(String name, IconData fallback) => ThemeIcon(
-    _overrides[name] ?? fallback,
-    bytes: _bytes[name],
-    svgBytes: _svgBytes[name],
-    tint: _tint[name] ?? _tint['*'] ?? true,
-  );
+  ThemeIcon _icon(String name, IconData fallback) {
+    final override = _overrides[name];
+    final themeBytes = _bytes[name];
+    final themeSvg = _svgBytes[name];
+    final builtin = override == null && themeBytes == null && themeSvg == null
+        ? _builtinSvgIcons[name]
+        : null;
+    return ThemeIcon(
+      override ?? fallback,
+      bytes: themeBytes,
+      svgBytes: themeSvg ?? builtin,
+      tint: _tint[name] ?? _tint['*'] ?? true,
+    );
+  }
 
   ThemeIcon get add => _icon('add', Icons.add);
 
@@ -280,6 +335,12 @@ class AppIcons {
   ThemeIcon get close => _icon('close', Icons.close);
   ThemeIcon get comment => _icon('comment_outlined', Icons.comment_outlined);
   ThemeIcon get commentFilled => _icon('comment_filled', Icons.comment);
+
+  /// 仿汽水操作行专用实心圆角矢量图标（可被主题包替换）。
+  ThemeIcon get sodaFavorite => _icon('soda_favorite', Icons.favorite_rounded);
+  ThemeIcon get sodaComment => _icon('soda_comment', Icons.chat_bubble_rounded);
+  ThemeIcon get sodaShare => _icon('soda_share', Icons.forward_rounded);
+  ThemeIcon get sodaMore => _icon('soda_more', Icons.more_vert);
   ThemeIcon get contentPaste => _icon('content_paste', Icons.content_paste);
   ThemeIcon get cut => _icon('cut', Icons.content_cut);
   ThemeIcon get createFolder =>
