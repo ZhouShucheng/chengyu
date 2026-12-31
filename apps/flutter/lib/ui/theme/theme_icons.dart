@@ -221,8 +221,9 @@ const Map<String, IconData> themeIconCatalog = {
 /// 主题通过 `icons` 映射或 `icons/<name>.png` 资源替换。
 /// 设计系统内置的仿汽水操作行矢量图标（实心圆角风格）。
 ///
-/// 路径按视觉边界紧贴视口：左侧三个图标紧贴左边界，`soda_more` 紧贴右边界，
-/// 让操作行在左 / 右对齐时与封面边框像素对齐。主题包可用 `icons` 名称映射
+/// 左侧三个图标路径按视觉边界紧贴视口左边界，`soda_more` 三个点在图标框内
+/// 水平居中：操作行按图标框左 / 右对齐封面边框，`soda_more` 的点因此与
+/// 封面右边框保留约半个图标框的视觉留白。主题包可用 `icons` 名称映射
 /// 或 SVG / 位图资源覆盖这些名字。
 final Map<String, Uint8List> _builtinSvgIcons = {
   'soda_favorite': _builtinSvg(
@@ -254,9 +255,9 @@ final Map<String, Uint8List> _builtinSvgIcons = {
   ),
   'soda_more': _builtinSvg(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-    '<circle fill="#FFFFFF" cx="28.6" cy="5.5" r="3.4"/>'
-    '<circle fill="#FFFFFF" cx="28.6" cy="16" r="3.4"/>'
-    '<circle fill="#FFFFFF" cx="28.6" cy="26.5" r="3.4"/></svg>',
+    '<circle fill="#FFFFFF" cx="16" cy="5.5" r="3.4"/>'
+    '<circle fill="#FFFFFF" cx="16" cy="16" r="3.4"/>'
+    '<circle fill="#FFFFFF" cx="16" cy="26.5" r="3.4"/></svg>',
   ),
 };
 

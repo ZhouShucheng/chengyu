@@ -623,9 +623,9 @@ key 断言固定顶栏仍可点击。
 
 **决定**：
 
-- 新增设计系统内置矢量图标（SVG 数据内嵌 `theme_icons.dart`，沿用 `ThemeIcon` / `PixelIcon` 着色，不新增依赖）：`sodaFavorite` 实心圆角心形、`sodaComment` 圆角实心气泡内镂空三点、`sodaShare` 粗圆角弯箭头、`sodaMore` 三个大圆点；路径按视觉边界紧贴视口（左侧紧贴左边界、更多紧贴右边界）。
+- 新增设计系统内置矢量图标（SVG 数据内嵌 `theme_icons.dart`，沿用 `ThemeIcon` / `PixelIcon` 着色，不新增依赖）：`sodaFavorite` 实心圆角心形、`sodaComment` 圆角实心气泡内镂空三点、`sodaShare` 粗圆角弯箭头、`sodaMore` 三个大圆点；左侧图标路径按视觉边界紧贴视口左边界，更多三点在图标框内水平居中。
 - 主题覆盖优先级：主题包为 `soda_favorite` / `soda_comment` / `soda_share` / `soda_more` 提供 `icons` 名称映射或 SVG / 位图时优先使用主题图标，否则使用内置矢量；新增可映射目录项 `favorite_rounded` / `comment_rounded` / `forward_rounded`（`more_vert` 已有）。
-- `MusicPlayerActionButton` 支持 `iconAlignment`：仿汽水左侧三个图标在 48dp 触控区内左对齐、更多在触控区内右对齐；收藏始终实心心形，未收藏 `palette.foreground`、已收藏 `palette.played`，不再切换描边 / 实心；四个图标统一使用 `actionIconSize = 32dp`，更多三点高度与心形视觉一致。
+- `MusicPlayerActionButton` 支持 `iconAlignment`：仿汽水左侧三个图标在 48dp 触控区内左对齐、更多图标框在触控区内右对齐（三点居中，与封面右边框保留约半个图标框留白）；收藏始终实心心形，未收藏 `palette.foreground`、已收藏 `palette.played`，不再切换描边 / 实心；四个图标统一使用 `actionIconSize = 32dp`，更多三点高度与心形视觉一致。
 - 补充主题图标覆盖与布局 / 对齐测试，更新仿汽水 golden 与文档。
 
-**后果**：操作行图标风格统一为汽水 / 抖音同款实心圆角矢量，清晰度与视觉重量一致；收藏左边缘与封面左边框、更多右边缘与封面右边框像素对齐；颜色、尺寸、图标仍完全受主题与封面取色控制。
+**后果**：操作行图标风格统一为汽水 / 抖音同款实心圆角矢量，清晰度与视觉重量一致；收藏图标框左边缘与封面左边框对齐、更多图标框右边缘与封面右边框对齐（三点居中于图标框，视觉上不贴边）；颜色、尺寸、图标仍完全受主题与封面取色控制。

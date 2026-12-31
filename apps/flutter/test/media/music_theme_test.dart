@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/ui/ui.dart';
@@ -384,6 +386,9 @@ void main() {
     expect(defaults.icons.sodaComment.svgBytes, isNotNull);
     expect(defaults.icons.sodaShare.svgBytes, isNotNull);
     expect(defaults.icons.sodaMore.svgBytes, isNotNull);
+    final moreSvg = utf8.decode(defaults.icons.sodaMore.svgBytes!);
+    expect(moreSvg, contains('cx="16"'));
+    expect(moreSvg, isNot(contains('cx="28.6"')));
 
     final icons = Map<String, dynamic>.from(
       (pixelDarkPalette.toJson()['icons'] as Map?) ?? const {},
