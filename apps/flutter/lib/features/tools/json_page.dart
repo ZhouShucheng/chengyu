@@ -232,18 +232,11 @@ class _JsonPageState extends State<JsonPage> {
           ),
           if (_error != null || _status != null) ...[
             SizedBox(height: t.metrics.md),
-            MotionReplay(
-              playOnMount: true,
-              trigger: _error == null
-                  ? MotionTriggerKind.actionSuccess
-                  : MotionTriggerKind.actionFail,
-              signal: _error ?? _status,
-              child: PixelMessageCard(
-                kind: _error == null
-                    ? PixelMessageKind.success
-                    : PixelMessageKind.danger,
-                message: _error ?? _status!,
-              ),
+            PixelMessageCard(
+              kind: _error == null
+                  ? PixelMessageKind.success
+                  : PixelMessageKind.danger,
+              message: _error ?? _status!,
             ),
           ],
           SizedBox(height: t.metrics.lg),

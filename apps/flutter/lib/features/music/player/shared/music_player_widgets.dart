@@ -347,7 +347,7 @@ class MusicPlayerIconButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: PixelPressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
@@ -430,7 +430,7 @@ class MusicPlayerActionButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: PixelPressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: body,
@@ -469,7 +469,7 @@ class MusicPlayerTransportButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: PixelPressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
@@ -511,7 +511,7 @@ class MusicPlayerPlayButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: PixelPressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
@@ -569,7 +569,7 @@ class MusicPlayerCircleButton extends StatelessWidget {
     final button = Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: PixelPressable(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: Container(
@@ -615,7 +615,7 @@ class MusicPlayerPillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return GestureDetector(
+    return PixelPressable(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
@@ -668,7 +668,7 @@ class MusicPlayerOptionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return GestureDetector(
+    return PixelPressable(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(

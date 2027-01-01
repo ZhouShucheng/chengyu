@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../primitives/pixel_icon.dart';
+import '../primitives/pixel_pressable.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 
@@ -99,11 +100,7 @@ class PixelListRow extends StatelessWidget {
     }
     return Opacity(
       opacity: enabled ? 1 : t.metrics.disabledOpacity,
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: row,
-      ),
+      child: PixelPressable(onTap: onTap, child: row),
     );
   }
 }
@@ -165,11 +162,7 @@ class PixelNavRow extends StatelessWidget {
     if (onTap == null) return content;
     return Semantics(
       button: true,
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: content,
-      ),
+      child: PixelPressable(onTap: onTap, child: content),
     );
   }
 }
@@ -236,11 +229,7 @@ class PixelInfoRow extends StatelessWidget {
     if (onTap == null) return content;
     return Semantics(
       button: true,
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: content,
-      ),
+      child: PixelPressable(onTap: onTap, child: content),
     );
   }
 }

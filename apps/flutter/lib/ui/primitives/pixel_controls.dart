@@ -10,6 +10,7 @@ import '../motion/runtime/motion_press.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 import 'pixel_panel.dart';
+import 'pixel_pressable.dart';
 
 /// 分段控件：带图标的选项，选中项底色更亮。
 class PixelSegmented extends StatelessWidget {
@@ -162,9 +163,8 @@ class PixelActionButton extends StatelessWidget {
         : t.colors.disabled;
     return Opacity(
       opacity: enabled ? 1 : t.metrics.disabledOpacity,
-      child: GestureDetector(
+      child: PixelPressable(
         onTap: enabled ? onTap : null,
-        behavior: HitTestBehavior.opaque,
         child: Container(
           height: t.metrics.actionButtonHeight,
           clipBehavior: t.metrics.borderRadius == null
@@ -325,9 +325,8 @@ class PixelSelect extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return GestureDetector(
+    return PixelPressable(
       onTap: onTap,
-      behavior: HitTestBehavior.opaque,
       child: PixelWell(
         accent: accent,
         padding: EdgeInsets.symmetric(
@@ -709,55 +708,59 @@ class PixelChoiceChip extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
-      child: GestureDetector(
+      child: PixelPressable(
         onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          height: t.metrics.buttonHeight,
-          padding: EdgeInsets.symmetric(horizontal: t.metrics.sm),
-          decoration: BoxDecoration(
-            color: selected ? t.colors.shade : t.colors.panel,
-            borderRadius: t.metrics.chipRadius,
-            border: Border.all(
-              color: selected ? t.colors.accent : t.colors.frame,
-              width: t.metrics.border,
+        child: MotionReplay(
+          trigger: MotionTriggerKind.selectionChange,
+          signal: selected,
+          target: const MotionTarget(roleId: MotionAnchorIds.selectionRole),
+          child: Container(
+            height: t.metrics.buttonHeight,
+            padding: EdgeInsets.symmetric(horizontal: t.metrics.sm),
+            decoration: BoxDecoration(
+              color: selected ? t.colors.shade : t.colors.panel,
+              borderRadius: t.metrics.chipRadius,
+              border: Border.all(
+                color: selected ? t.colors.accent : t.colors.frame,
+                width: t.metrics.border,
+              ),
             ),
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final text = Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: t.type.body.copyWith(
-                  color: selected ? t.colors.text : t.colors.label,
-                ),
-              );
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PixelIcon(
-                    icon,
-                    size: t.metrics.iconSmall,
-                    color: selected ? t.colors.text : t.colors.icon,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final text = Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.type.body.copyWith(
+                    color: selected ? t.colors.text : t.colors.label,
                   ),
-                  SizedBox(width: t.metrics.iconGap),
-                  // 宽度被父级限住时才参与收窄；无限宽（靠内容撑开）时保持原样。
-                  if (constraints.hasBoundedWidth)
-                    Flexible(child: text)
-                  else
-                    text,
-                  if (trailing != null) ...[
-                    SizedBox(width: t.metrics.iconGap),
+                );
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     PixelIcon(
-                      trailing!,
+                      icon,
                       size: t.metrics.iconSmall,
                       color: selected ? t.colors.text : t.colors.icon,
                     ),
+                    SizedBox(width: t.metrics.iconGap),
+                    // 宽度被父级限住时才参与收窄；无限宽（靠内容撑开）时保持原样。
+                    if (constraints.hasBoundedWidth)
+                      Flexible(child: text)
+                    else
+                      text,
+                    if (trailing != null) ...[
+                      SizedBox(width: t.metrics.iconGap),
+                      PixelIcon(
+                        trailing!,
+                        size: t.metrics.iconSmall,
+                        color: selected ? t.colors.text : t.colors.icon,
+                      ),
+                    ],
                   ],
-                ],
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),

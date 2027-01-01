@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../primitives/pixel_controls.dart';
 import '../primitives/pixel_icon.dart';
 import '../primitives/pixel_panel.dart';
+import '../primitives/pixel_pressable.dart';
 import '../theme/theme_icons.dart';
 
 /// 对话框动作。`value` 为 null 表示「取消 / 关闭」。
@@ -343,12 +344,49 @@ class PixelSheetTab<T> {
   final List<PixelSheetAction<T>> actions;
 }
 
+/// 通用底部面板：承载任意内容，统一走 `surface.open/close` + `surface: sheet`。
+///
+/// 页面不要直接调用 `showModalBottomSheet`；否则视频、设置等自定义面板会
+/// 绕过用户配置的底部面板动画。
+Future<T?> showPixelSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  String? barrierLabel,
+}) {
+  return _pushPixelSheetRoute<T>(
+    context,
+    barrierLabel: barrierLabel ?? '关闭',
+    pageBuilder: (sheetContext) {
+      final tokens = sheetContext.tokens;
+      return Align(
+        alignment: Alignment.bottomCenter,
+        child: SizedBox(
+          width: double.infinity,
+          child: Material(
+            color: tokens.colors.panel,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: tokens.metrics.panelRadius ?? BorderRadius.zero,
+            ),
+            child: builder(sheetContext),
+          ),
+        ),
+      );
+    },
+  );
+}
+
 /// 统一样式的底部动作表；页面不要手写 `showModalBottomSheet + 列表`。
 Future<T?> showPixelActionSheet<T>({
   required BuildContext context,
   required List<PixelSheetAction<T>> actions,
   String? title,
-}) => _showPixelSheet<T>(context: context, title: title, actions: actions);
+}) => _pushPixelSheetRoute<T>(
+  context,
+  barrierLabel: title ?? '关闭',
+  pageBuilder: (sheetContext) =>
+      _PixelSheetBody<T>(title: title, actions: actions),
+);
 
 /// 带 tab 分组的底部动作表：默认选中第一组，切换 tab 不关闭面板；
 /// 点击动作行直接返回对应 `value`。
@@ -356,13 +394,16 @@ Future<T?> showPixelTabbedActionSheet<T>({
   required BuildContext context,
   required List<PixelSheetTab<T>> tabs,
   String? title,
-}) => _showPixelSheet<T>(context: context, title: title, tabs: tabs);
+}) => _pushPixelSheetRoute<T>(
+  context,
+  barrierLabel: title ?? '关闭',
+  pageBuilder: (sheetContext) => _PixelSheetBody<T>(title: title, tabs: tabs),
+);
 
-Future<T?> _showPixelSheet<T>({
-  required BuildContext context,
-  String? title,
-  List<PixelSheetAction<T>>? actions,
-  List<PixelSheetTab<T>>? tabs,
+Future<T?> _pushPixelSheetRoute<T>(
+  BuildContext context, {
+  required String barrierLabel,
+  required WidgetBuilder pageBuilder,
 }) {
   final base = context.tokens;
   const surfaceMatch = <String, String>{'surface': 'sheet'};
@@ -379,12 +420,11 @@ Future<T?> _showPixelSheet<T>({
   return Navigator.of(context, rootNavigator: true).push<T>(
     _PixelSheetRoute<T>(
       barrierDismissible: true,
-      barrierLabel: title ?? '关闭',
+      barrierLabel: barrierLabel,
       barrierColor: base.colors.overlay,
       transitionDuration: openDuration,
       reverseDuration: closeDuration,
-      pageBuilder: (sheetContext, _, _) =>
-          _PixelSheetBody<T>(title: title, actions: actions, tabs: tabs),
+      pageBuilder: (sheetContext, _, _) => pageBuilder(sheetContext),
       transitionBuilder: (sheetContext, animation, _, child) {
         return buildMotionTransition(
           sheetContext,
@@ -516,9 +556,8 @@ class _PixelSheetBodyState<T> extends State<_PixelSheetBody<T>> {
 
   Widget _actionRow(ThemeTokens t, PixelSheetAction<T> action) {
     final trailing = action.trailing?.trim() ?? '';
-    return GestureDetector(
+    return PixelPressable(
       key: ValueKey('sheet-action-${action.value}'),
-      behavior: HitTestBehavior.opaque,
       onTap: () => _pick(action),
       child: Padding(
         padding: EdgeInsets.symmetric(
@@ -618,8 +657,7 @@ Future<T?> showPixelChoiceDialog<T>({
           final option = options[index];
           return Opacity(
             opacity: option.enabled ? 1 : t.metrics.disabledOpacity,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: PixelPressable(
               onTap: option.enabled
                   ? () => Navigator.of(dialogContext).pop(option.value)
                   : null,

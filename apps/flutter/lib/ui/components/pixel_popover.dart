@@ -4,6 +4,7 @@ import '../motion/model/motion_trigger.dart';
 import '../motion/runtime/motion_transition.dart';
 import '../primitives/pixel_icon.dart';
 import '../primitives/pixel_panel.dart';
+import '../primitives/pixel_pressable.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 
@@ -99,8 +100,7 @@ Future<T?> showPixelPopoverMenu<T>({
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final action in actions)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                PixelPressable(
                   onTap: () => Navigator.of(popoverContext).pop(action.value),
                   child: Padding(
                     padding: EdgeInsets.symmetric(

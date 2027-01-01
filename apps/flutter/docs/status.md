@@ -39,7 +39,7 @@
 
 ## 主题 / UI / 动画
 
-- 4 套内置主题 + 日 / 夜间绑定 + 可配置日间 / 夜间主题 + 自定义预设与主题色预设；`.tooltheme` 导入导出、主题包受控资源；统一交互动画模型 Trigger → Target/Scope → Program → Binding → Driver / Renderer（20 个固定触发器、5 级作用域优先级与 replace / add 叠层）；App 内置动画目录与每个全局事件的语义白名单，用户在全局事件与「位置与控件」中只从所属事件白名单选择一个成品，预设为完整选择表（主题默认 / 轻简 / 灵动 / 一预设一文件）；主题 `motionProfile` 保留高级程序 / 绑定写法（可直接绑定目录成品或自定义程序）；全局点击默认烟花、推荐源点击默认飘雪并消费该次指针；动画预览按当前主题与动画目录试播，不再提供程序编辑与多效果组合界面。
+- 4 套内置主题 + 日 / 夜间绑定 + 可配置日间 / 夜间主题 + 自定义预设与主题色预设；`.tooltheme` 导入导出、主题包受控资源；统一交互动画模型 Trigger → Target/Scope → Program → Binding → Driver / Renderer（20 个固定触发器、5 级作用域优先级与 replace / add 叠层）；App 内置动画目录与每个全局事件的语义白名单，用户在全局事件与「位置与控件」中只从所属事件白名单选择一个成品，预设为完整选择表（主题默认 / 轻简 / 灵动 / 一预设一文件）；主题 `motionProfile` 保留高级程序 / 绑定写法（可直接绑定目录成品或自定义程序）；全局点击默认烟花、推荐源点击默认飘雪并消费该次指针；动画预览按当前主题与动画目录试播，不再提供程序编辑与多效果组合界面；交互语义由共享入口统一触发（`showPixelSheet` / `MotionSurfaceTransition` / `PixelPressable` / `PixelImageReveal` / `PixelMessageCard` 等），`features/` 不允许绕过原生浮层 / 路由 API，`motion_integration_test` 静态护栏与 AI 规范已同步。
 - 设计系统组件、令牌化、插槽、五级文字、界面文案规范与主题化静态护栏；更多细节见 `theming.md`、`theme-pack.md`、`theme-format.md`、`theme-rules.md`、`motion.md`。
 
 ## 书签 / 工具 / 账号 / 系统

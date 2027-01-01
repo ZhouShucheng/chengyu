@@ -81,6 +81,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
   final OverlayPortalController _modal = OverlayPortalController();
   MusicPlayerPanelKind? _panel;
   bool _lyricsOpen = false;
+  bool _overlayVisible = false;
   LocalHistoryEntry? _modalHistory;
   bool _disposing = false;
   String? _localNotice;
@@ -92,6 +93,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
   void dispose() {
     _disposing = true;
     _lyricsOpen = false;
+    _overlayVisible = false;
     _removeModalHistory();
     _localNoticeTimer?.cancel();
     _fallbackMode?.dispose();
@@ -182,13 +184,14 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
     BuildContext context,
   ) => widget.youtubeLibrary ?? YoutubeAccountLibraryScope.maybeOf(context);
 
-  bool get _overlayOpen => _panel != null || _lyricsOpen;
+  bool get _overlayOpen => _overlayVisible;
 
   void _openPanel(MusicPlayerPanelKind panel) {
-    final wasOpen = _overlayOpen;
+    final wasOpen = _overlayVisible;
     setState(() {
       _panel = panel;
       _lyricsOpen = false;
+      _overlayVisible = true;
     });
     if (!wasOpen) {
       if (!_modal.isShowing) _modal.show();
@@ -205,16 +208,20 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
       }
       return;
     }
-    if (!_disposing && mounted) setState(() => _panel = null);
-    if (_modal.isShowing) _modal.hide();
+    if (!_overlayVisible) {
+      _removeModalHistory();
+      return;
+    }
+    if (!_disposing && mounted) setState(() => _overlayVisible = false);
     _removeModalHistory();
   }
 
   void _openLyrics() {
-    final wasOpen = _overlayOpen;
+    final wasOpen = _overlayVisible;
     setState(() {
       _panel = null;
       _lyricsOpen = true;
+      _overlayVisible = true;
     });
     if (!wasOpen) {
       if (!_modal.isShowing) _modal.show();
@@ -223,13 +230,23 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
   }
 
   void _closeLyrics() {
-    if (!_lyricsOpen) {
+    if (!_lyricsOpen || !_overlayVisible) {
       _removeModalHistory();
       return;
     }
-    if (!_disposing && mounted) setState(() => _lyricsOpen = false);
-    if (_modal.isShowing) _modal.hide();
+    if (!_disposing && mounted) setState(() => _overlayVisible = false);
     _removeModalHistory();
+  }
+
+  void _onOverlayExited() {
+    if (!mounted || _overlayVisible) return;
+    if (_panel != null || _lyricsOpen) {
+      setState(() {
+        _panel = null;
+        _lyricsOpen = false;
+      });
+    }
+    if (_modal.isShowing) _modal.hide();
   }
 
   void _closeActiveOverlay() {
@@ -606,33 +623,48 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
               controller: _modal,
               child: const SizedBox.shrink(),
               overlayChildBuilder: (context) {
+                final Widget? overlay;
                 if (_lyricsOpen) {
                   if (!soda || track == null) {
-                    return const SizedBox.shrink();
+                    overlay = null;
+                  } else {
+                    final lyricsState = widget.recommendations?.lyricsFor(
+                      track,
+                    );
+                    overlay = SodaLyricsOverlay(
+                      key: const ValueKey('soda-lyrics-overlay'),
+                      session: session,
+                      track: track,
+                      palette: palette,
+                      lyrics: lyricsState?.lyrics,
+                      onClose: _closeLyrics,
+                    );
                   }
-                  final lyricsState = widget.recommendations?.lyricsFor(track);
-                  return SodaLyricsOverlay(
-                    key: const ValueKey('soda-lyrics-overlay'),
-                    session: session,
-                    track: track,
-                    palette: palette,
-                    lyrics: lyricsState?.lyrics,
-                    onClose: _closeLyrics,
-                  );
-                }
-                final panel = _panel;
-                if (panel == null) return const SizedBox.shrink();
-                return MusicPlayerPanelSheet(
-                  panel: panel,
-                  session: session,
-                  palette: panelPalette,
-                  soda: soda,
-                  onClose: _closePanel,
-                  onSwitchPanel: _openPanel,
-                  onAddToPlaylist: _handleSodaAddToPlaylist,
-                  onOpenSourcePicker: widget.recommendations == null
+                } else {
+                  final panel = _panel;
+                  overlay = panel == null
                       ? null
-                      : () => unawaited(_openSourcePickerFromPanel()),
+                      : MusicPlayerPanelSheet(
+                          panel: panel,
+                          session: session,
+                          palette: panelPalette,
+                          soda: soda,
+                          onClose: _closePanel,
+                          onSwitchPanel: _openPanel,
+                          onAddToPlaylist: _handleSodaAddToPlaylist,
+                          onOpenSourcePicker: widget.recommendations == null
+                              ? null
+                              : () => unawaited(_openSourcePickerFromPanel()),
+                        );
+                }
+                if (overlay == null) return const SizedBox.shrink();
+                return MotionSurfaceTransition(
+                  open: _overlayVisible,
+                  enterTrigger: MotionTriggerKind.surfaceOpen,
+                  exitTrigger: MotionTriggerKind.surfaceClose,
+                  match: const <String, String>{'surface': 'sheet'},
+                  onExited: _onOverlayExited,
+                  child: overlay,
                 );
               },
             ),

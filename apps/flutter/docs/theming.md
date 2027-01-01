@@ -290,8 +290,13 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   目录与白名单 / 程序 / 方案 / 绑定 / 选择表转换）、`effects/`（效果渲染与参数规格）、
   `recipe/`（`ResolvedMotion` 层解析与内置预设）、`preset/`（选择表快照）、`runtime/`
   （`MotionScope` / `MotionReplay` / `PixelMotionExit` / `MotionLoop` / `MotionPress` /
-  `MotionProgress` / `MotionAutoDismiss` / `buildMotionReorderLift` /
-  `buildMotionTransition` / `MotionTapFeedback` / `MotionScreenTapLayer`）。
+  `MotionProgress` / `MotionAutoDismiss` / `MotionSurfaceTransition` /
+  `buildMotionReorderLift` / `buildMotionTransition` / `MotionTapFeedback` /
+  `MotionScreenTapLayer`）。公共入口在 `ui/primitives` 与 `ui/components`：
+  `PixelPressable`（`press`）、`PixelChoiceChip` / `PixelSegmented` / `PixelCheckbox` /
+  `PixelColorOption` / `PixelTopTabs`（`selection.change`）、`PixelImageReveal` /
+  `PixelImage`（`asset.reveal`）、`PixelProgressBar`（`progress.change`）、
+  `PixelMessageCard`（结果反馈）、`showPixelSheet`（任意自定义底部面板）。
 - 解析优先级：**关闭 / 减少动画**（最高，时长归零、粒子与循环停止）＞ 作用域绑定
   （`instance > anchor > role > surface > global`，同作用域精确 `match` 优先；
   预设选择表替换下层或目标 `inherit` 跟随默认；主题高级绑定可用 `replace` / `add`；
@@ -383,19 +388,29 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 
 ## 7. 新增页面 / 组件时的检查清单
 
-0. 先读 [`theme-rules.md`](theme-rules.md)，按其中的决策树选 token
+0. 先读 [`theme-rules.md`](theme-rules.md) 与 [`motion.md`](motion.md) 的「事件接入契约」：
+   列出页面的交互点并映射到固定触发器；新交互先找共享入口或扩展共享组件，不要在页面里
+   直接写转场 / 弹层 / 手写动画
 1. 页面用 `PixelPage` / `PixelPageList`，不要自己拼 `Scaffold`
 2. 标题用 `PixelPageHeader`，小节标题用 `PixelSectionTitle`
-3. 卡片用 `PixelPanel`，输入框用 `PixelTextField`，按钮用 `PixelButton`
-4. 列表行用 `PixelListRow`（面板内连续行加 `PixelListTile`）
-5. 对话框 / 底部动作表 / 轻提示分别用 `showPixelDialog` / `showPixelActionSheet` /
-   `showPixelToast`；页面内只展示气泡本身时用 `PixelToast`；操作反馈给 `showPixelToast`
-   传最近操作行的 `anchorKey`，让它出现在操作行附近；贴着控件弹出的小面板用
-   `showPixelPopover`，菜单类用 `showPixelPopoverMenu`，不要另写居中对话框
-6. 功能层统一 `import '../../ui/ui.dart';`，不直接 import 子目录
-7. 需要新视觉结构时先扩展 `ui/primitives` / `ui/components`，再在页面组合
-8. 需要「在固定位置追加功能」时加插槽，不要改页面源码里的固定动作
-9. 跑 `dart format`、`flutter analyze`、`flutter test`、`flutter build web`
+3. 卡片用 `PixelPanel`，输入框用 `PixelTextField`，按钮用 `PixelButton`（可点行 / 图标键 /
+   选择标签 / 列表行用对应共享组件或 `PixelPressable`，自动带 `press`）
+4. 列表行用 `PixelListRow`（面板内连续行加 `PixelListTile`）；内容分支切换用
+   `MotionReplay(content.swap)`，列表删除用 `PixelMotionExit`，新增项用
+   `MotionReplay(item.add)`，结果卡用 `PixelMessageCard`
+5. 对话框 / 底部动作表 / 任意自定义底部面板 / 轻提示分别用 `showPixelDialog` /
+   `showPixelActionSheet` / `showPixelSheet` / `showPixelToast`；页面内只展示气泡本身时用
+   `PixelToast`；操作反馈给 `showPixelToast` 传最近操作行的 `anchorKey`，让它出现在操作行
+   附近；贴着控件弹出的小面板用 `showPixelPopover`，菜单类用 `showPixelPopoverMenu`，
+   不要另写居中对话框或直接调用 `showModalBottomSheet`
+6. 自定义 `OverlayPortal` 浮层用 `MotionSurfaceTransition` 绑定 `surface.open/close`，
+   不要自己写 `TweenAnimationBuilder` 或固定时长转场
+7. 图片展示用 `PixelImage` / `PixelThumb` / `PixelImageReveal`（自动触发 `asset.reveal`）；
+   进度条用 `PixelProgressBar`（自动触发 `progress.change`）
+8. 功能层统一 `import '../../ui/ui.dart';`，不直接 import 子目录
+9. 需要新视觉结构时先扩展 `ui/primitives` / `ui/components` 并接入对应触发器，再在页面组合
+10. 需要「在固定位置追加功能」时加插槽，不要改页面源码里的固定动作
+11. 跑 `dart format`、`flutter analyze`、`flutter test`、`flutter build web`
 
 ## 8. 未做 / 边界
 

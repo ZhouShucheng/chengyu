@@ -18,15 +18,8 @@ Future<void> showVideoChaptersSheet({
   required BuildContext context,
   required VideoFeedSession session,
 }) {
-  final t = context.tokens;
-  return showModalBottomSheet<void>(
+  return showPixelSheet<void>(
     context: context,
-    backgroundColor: t.colors.panel,
-    barrierColor: t.colors.overlay,
-    isScrollControlled: true,
-    shape: RoundedRectangleBorder(
-      borderRadius: t.metrics.panelRadius ?? BorderRadius.zero,
-    ),
     builder: (sheetContext) => SafeArea(
       top: false,
       child: ConstrainedBox(
@@ -131,15 +124,8 @@ Future<void> showVideoSubtitleFontSheet({
   required VideoPrefsController prefs,
   AppFiles? files,
 }) {
-  final t = context.tokens;
-  return showModalBottomSheet<void>(
+  return showPixelSheet<void>(
     context: context,
-    backgroundColor: t.colors.panel,
-    barrierColor: t.colors.overlay,
-    isScrollControlled: true,
-    shape: RoundedRectangleBorder(
-      borderRadius: t.metrics.panelRadius ?? BorderRadius.zero,
-    ),
     builder: (_) => _SubtitleFontSheet(prefs: prefs, files: files),
   );
 }
@@ -375,15 +361,8 @@ Future<void> showVideoSettingsBackupSheet({
   required VideoPrefsController prefs,
   AppFiles? files,
 }) {
-  final t = context.tokens;
-  return showModalBottomSheet<void>(
+  return showPixelSheet<void>(
     context: context,
-    backgroundColor: t.colors.panel,
-    barrierColor: t.colors.overlay,
-    isScrollControlled: true,
-    shape: RoundedRectangleBorder(
-      borderRadius: t.metrics.panelRadius ?? BorderRadius.zero,
-    ),
     builder: (_) => _SettingsBackupSheet(prefs: prefs, files: files),
   );
 }
@@ -549,15 +528,8 @@ Future<void> showVideoOnlineSubtitleSearchSheet({
   CredentialVault? vault,
   OnlineSubtitleSearchService? service,
 }) {
-  final t = context.tokens;
-  return showModalBottomSheet<void>(
+  return showPixelSheet<void>(
     context: context,
-    backgroundColor: t.colors.panel,
-    barrierColor: t.colors.overlay,
-    isScrollControlled: true,
-    shape: RoundedRectangleBorder(
-      borderRadius: t.metrics.panelRadius ?? BorderRadius.zero,
-    ),
     builder: (_) => _OnlineSubtitleSheet(
       session: session,
       prefs: prefs,

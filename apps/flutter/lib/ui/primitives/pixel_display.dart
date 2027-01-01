@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../capabilities/music_artwork/music_artwork_image.dart';
 import 'pixel_icon.dart';
+import 'pixel_pressable.dart';
 
 import '../motion/model/motion_target.dart';
 import '../motion/model/motion_trigger.dart';
@@ -50,9 +51,8 @@ class PixelIconButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: PixelPressable(
         onTap: onTap,
-        behavior: HitTestBehavior.opaque,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
@@ -264,15 +264,28 @@ class PixelThumb extends StatelessWidget {
             ),
     );
     if (onTap == null) return thumb;
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: thumb,
-    );
+    return PixelPressable(onTap: onTap, child: thumb);
   }
 }
 
-/// 网络图片：统一 loading 占位、失败图标、解码宽度与无闪烁切换。
+/// 图片首帧出现时按 `asset.reveal` 播放一次；加载占位保持静态。
+class PixelImageReveal extends StatelessWidget {
+  const PixelImageReveal({super.key, required this.child, this.signal});
+
+  final Widget child;
+  final Object? signal;
+
+  @override
+  Widget build(BuildContext context) {
+    return MotionReplay(
+      trigger: MotionTriggerKind.imageReveal,
+      playOnMount: true,
+      signal: signal,
+      target: const MotionTarget(roleId: MotionAnchorIds.imageRole),
+      child: child,
+    );
+  }
+}
 
 /// 网络图片：统一 loading 占位、失败图标、解码宽度与无闪烁切换。
 class PixelImage extends StatelessWidget {
@@ -309,13 +322,7 @@ class PixelImage extends StatelessWidget {
       gaplessPlayback: true,
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (frame == null) return child;
-        return MotionReplay(
-          trigger: MotionTriggerKind.imageReveal,
-          playOnMount: true,
-          signal: url,
-          target: const MotionTarget(roleId: MotionAnchorIds.imageRole),
-          child: child,
-        );
+        return PixelImageReveal(signal: url, child: child);
       },
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;

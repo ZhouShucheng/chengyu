@@ -202,6 +202,17 @@ flutter build web
 - [ ] 背景动效只读 `t.backgroundMotion`；关闭系统动画时保持静态
 - [ ] 动效时长 / 曲线来自 `t.motion`，页面过渡用 `pixelRoute`；删除项用 `PixelMotionExit`，
       不自己写 `AnimatedContainer` 以外的过渡代码；减少动画经 `MotionScope` 自动归零
+- [ ] 已按 [`motion.md`](motion.md)「事件接入契约」逐项列出页面交互并映射到固定触发器；没有只在个别页面接入、别的页面漏接
+- [ ] 路由 / 弹窗 / 底部面板 / 浮层 / 轻提示分别走 `pixelRoute` / `showPixelDialog` /
+      `showPixelActionSheet` / `showPixelSheet` / `showPixelPopover` / `showPixelToast`；
+      没有直接调用 `showDialog` / `showModalBottomSheet` / `showMenu` / `MaterialPageRoute` /
+      `PageRouteBuilder` / `SnackBar`
+- [ ] 可点控件使用 `PixelButton` / `PixelPressable` / 共享列表行等（触发 `press`），
+      选项控件使用共享控件（触发 `selection.change`），图片用 `PixelImage` / `PixelImageReveal`
+      （触发 `asset.reveal`），结果反馈用 `PixelMessageCard` / `MotionReplay`（触发
+      `action.success` / `action.fail`），自定义 `OverlayPortal` 浮层用 `MotionSurfaceTransition`
+- [ ] 新增交互若没有合适事件，先在 `motion.md` 与 `motion_trigger.dart` 评估新增并补共享入口、
+      白名单、测试与文档，不在页面里手写一段独立动画
 - [ ] 文档的 token 表与实际字段一致
 
 ## 7. 相关文档

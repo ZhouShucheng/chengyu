@@ -43,6 +43,7 @@ lib/ui/motion/
   runtime/motion_auto_dismiss.dart    轻提示进入 / 退出自动退场
   runtime/motion_screen_tap.dart      全局点击层与 MotionTapScope 指针协调
   runtime/motion_tap_feedback.dart    局部点击反馈（消费指针 / 粒子覆盖层）
+  runtime/motion_surface.dart         自定义浮层宿主的 enter / exit 转场
 ```
 
 页面与组件只通过 `ui/ui.dart` 使用动效模型与运行时；主题与预设不能注入代码或新效果。
@@ -398,7 +399,93 @@ lib/ui/motion/
   `motionProfile` 格式，不再包含旧 `motionEffects` 字段；主题内 `theme.*` 程序是作者
   自定义程序，不进入用户成品白名单。
 
-## 9. 测试与护栏
+## 9. 事件接入契约与覆盖保障
+
+用户选择某个事件的动画后，**App 内所有发生该语义的交互都必须走同一入口**；不能只在
+一两个演示页接入。保障分三层：共享组件默认触发、页面标准入口、静态护栏与文档清单。
+
+### 原则
+
+1. **语义全局**：事件代表一种交互语义（例如“底部面板打开”、`surface.open` + `sheet`）。
+   所有页面、播放器、设置页只要发生该语义，都必须由对应共享入口触发；不是只给某一个
+   页面或某一个控件单独播放。
+2. **共享组件负责动画**：页面组合 `lib/ui/` 的组件 / `showPixel*` 入口，动画自动跟随当前
+   主题与预设；页面不自己写交互转场、弹层、手写淡入淡出或 `TweenAnimationBuilder`。
+3. **页面级语义要用标准包装**：内容替换 / 列表增删 / 结果反馈等无法由单一原子组件判断的
+   语义，使用 `MotionReplay`、`PixelMotionExit`、`PixelMessageCard` 等标准包装；确实缺少
+   通用结构时先在 `lib/ui/` 扩展组件并接入触发器，再在页面使用。
+4. **不绕过 Flutter 原始入口**：`features/` 与 `app/` 禁止直接调用 `showDialog` /
+   `showModalBottomSheet` / `showBottomSheet` / `showMenu` / `showGeneralDialog` /
+   `showCupertinoModalPopup` / `showCupertinoDialog` / `MaterialPageRoute` /
+   `PageRouteBuilder` / `SnackBar`；`test/widgets/motion_integration_test.dart` 会扫描并失败。
+5. **没有对应事件时先判断归属**：新增交互先看是否已有事件可表达；若确实需要新事件，
+   同步更新 `motion_trigger.dart` 词表、目录与事件白名单、共享触发组件、测试与本文件，
+   不能只在页面里写一段独立动画。
+6. **减少动画仍然最高**：所有共享入口统一经 `MotionScope` 归零 / 停循环 / 关粒子；
+   自定义浮层用 `MotionSurfaceTransition`，不要自己用 `t.motion.fast` 写替代转场。
+
+### 事件接入矩阵
+
+| 事件（全局条目 / 目标） | 标准触发入口 | 禁止绕过 / 说明 |
+| --- | --- | --- |
+| `route.enter` / `route.exit` | `pixelRoute`；首页卡片锚点与单卡实例由 `HomeHub` 的 `MotionReplay(routeEnter)` 驱动 | 页面路由不要写 `MaterialPageRoute` / `PageRouteBuilder`；卡片目标继承 `route.enter` 白名单 |
+| `tab.switch` | `AppShell` 根层 `MotionReplay(tab.switch)` 包住底部 tab 内容 | 页面不再重复包 tab 切换 |
+| `theme.change` | `AppShell` 根层 `MotionReplay(theme.change)` 监听主题 id | 主题切换由根层统一处理 |
+| `content.swap` | `MotionReplay(content.swap)` 包住空态 / 加载 / 内容分支；`PixelMessageCard(info)` 自动触发 | 分支变化用状态作为 signal，页面不要自己 `AnimatedSwitcher` |
+| `surface.open.dialog` / `surface.close.dialog` | `showPixelDialog`、`showPixelChoiceDialog`、`showPixelTextInputDialog`、`showPixelImagePreview` | 禁止 `showDialog`；对话框内部按钮用 `PixelButton` |
+| `surface.open.sheet` / `surface.close.sheet` | `showPixelActionSheet`、`showPixelTabbedActionSheet`、`showPixelSheet`（任意自定义底部面板）；音乐面板 / 歌词覆盖层用 `MotionSurfaceTransition`（`match: sheet`） | 禁止 `showModalBottomSheet` / `showBottomSheet`；视频工具 / 设置等自定义面板全部走 `showPixelSheet` |
+| `surface.open.popover` / `surface.close.popover` | `showPixelPopover`、`showPixelPopoverMenu`、`showPixelColorPopover`；播放器内自定义气泡用 `MotionSurfaceTransition`（`match: popover`） | 贴着控件弹出的小面板统一用锚定浮层，不写居中对话框 |
+| `surface.open.drawer` / `surface.close.drawer` | `AppShell` 的 `PixelDrawer` + `drawerToggle` / `drawerToggle.close` 目标 | 打开前读取 `drawerOpenMotion`，结束按 `drawerCloseMotion` 反向 |
+| `surface.open.toast` / `surface.close.toast` | `showPixelToast`（`MotionAutoDismiss` 驱动进入 / 停留 / 退场）；`PixelToast` 只画静态气泡 | 禁止 `SnackBar`；同一时间只保留一条 |
+| `tap` | 根层 `MotionScreenTapLayer` 自动监听未消费的短点击；推荐源点击用 `MotionTapFeedback(target: anchor:recommendSource)` 播放并消费指针 | 普通页面不需要手动包点击；本地作用域绑定消费该次指针，不叠加全局烟花 |
+| `press` | `PixelButton`、`PixelPressable`、`PixelIconButton`、`PixelActionButton`、`PixelSelect`、`PixelChoiceChip`、`PixelListRow` / `PixelNavRow` / `PixelInfoRow`、`PixelTabBar`、动作表 / 浮层菜单行；自定义可点结构用 `MotionPress` 或 `PixelPressable` | 新增可点控件必须接入 `press`，不要把 `GestureDetector` 裸写在页面里 |
+| `press` 目标 `parse.submit` / `any.button` | `PixelButton(motionId: 'parse.submit')` 与 `PixelPressable` 默认 `role: button` | 具名按钮通过 `motionId` 命中专属位置 |
+| `reorder.lift` | 书签拖拽排序使用 `buildMotionReorderLift` 装饰代理 | 拖拽代理由 `ReorderableListView` 回调触发 |
+| `reorder.settle` | 书签落位用 `MotionReplay(reorder.settle)` | 拖拽结束后的落位反馈统一包装 |
+| `item.add` | 书签新增项用 `MotionReplay(item.add)` | 列表新增项统一用该触发器；不要只给某一页加 |
+| `item.remove` | 删除退场用 `PixelMotionExit`（书签、任务、解析历史等）；`role.listItem.remove` 是列表项通用目标 | 删除动画结束后再回调页面移除，避免先删后无退场 |
+| `action.success` / `action.fail` | 成功 / 失败 / 信息结果卡用 `PixelMessageCard`（自动映射 `actionSuccess` / `actionFail` / `contentSwap`）；表单失败提示用 `MotionReplay(actionFail, playOnMount: true)` | 操作成功 / 失败的内联结果必须经过对应触发器；Toast 只负责轻提示，不替代结果反馈 |
+| `asset.reveal` | `PixelImage`、`PixelThumb`、`PixelImageReveal`（图片首帧挂载时播放一次）；视频缩略图 / 音乐封面 / 媒体查看器 / 主题预览共用 | 新增图片展示组件必须包 `PixelImageReveal`，加载占位保持静态 |
+| `progress.change` | `PixelProgressBar`、`MotionProgress` | 任务 / 下载等确定进度条统一走 `PixelProgressBar`；播放器拖动进度是直接操作物理反馈，不套进度事件 |
+| `selection.change` | `PixelSegmented`、`PixelCheckbox`、`PixelColorOption`、`PixelChoiceChip`、`PixelChipTabs`、`PixelTopTabs` | 新选项控件必须复用这些共享控件或自带 `MotionReplay(selection.change)` |
+| `loading.loop`（目标 `parseLoading` 等） | `PixelSkeleton` / `MotionLoop(trigger: loading.loop, target: parsingCard)` | 解析中卡片及其它骨架屏使用统一循环组件，不在页面自己写周期动画 |
+| `ambient` | `PixelPattern` / `PixelAmbientBackdrop` + 主题 `backgroundMotion` 参数 | 环境背景是持续层，不属于点击或页面交互动画 |
+
+### 目标位置
+
+`motionTargetEntries` 中的特殊位置不产生新事件，只继承父事件白名单：
+`homeCardOpen*` 属于 `route.enter`、`drawerToggle*` 属于 `surface.open/close drawer`、
+`parseLoading` 属于 `loading.loop`、`recommendSourceTap` 属于 `tap`、`parse.submit` /
+`any.button` 属于 `press`、`role.listItem.remove` 属于 `item.remove`、
+`role.image.reveal` 属于 `asset.reveal`、`role.selection.change` 属于
+`selection.change`。共享组件通过 `MotionTarget` / `MotionTapFeedback` / `PixelButton`
+的 `motionId` 自动带上对应目标上下文；页面不要另造一份局部动画。
+
+### 不属于事件动画的微观物理反馈
+
+以下属于直接操作 / 内容本身的可视化，不映射为用户可配置的交互事件，但仍要使用主题
+token 并遵守减少动画：
+
+- 视频 / 音频进度拖动、长按滑动、双指缩放、画面拖动等跟手手势；
+- 音乐唱片持续旋转、歌词自动滚动、视频缓冲进度等播放器内部视觉；
+- `AnimatedSize` / `AnimatedContainer` 这类布局状态过渡（只允许跟随 `t.motion` token，
+  不替代交互事件）。
+
+它们仍受 `MotionScope.reduceMotion` 影响；如果新增的是用户可感知的通用交互（例如新的
+浮层类型、新的全局点击反馈），应优先登记为事件而不是绕开事件系统。
+
+### 新增页面 / 控件时检查清单
+
+- [ ] 列出本页的所有交互点：进入 / 退出、打开或关闭浮层、点击、按压、选择、进度、加载、增删、拖拽、结果反馈、图片出现、背景动效
+- [ ] 每个交互点都能对应到 20 个固定触发器之一；没有对应事件时先评估共享组件或新增事件，不要直接写一段独立动画
+- [ ] 路由 / 弹窗 / 底部面板 / 浮层 / 轻提示全部使用 `pixelRoute` / `showPixel*`，没有禁用 API
+- [ ] 可点控件使用共享组件或 `PixelPressable` / `MotionPress`；选项控件使用共享控件或 `MotionReplay(selection.change)`
+- [ ] 内容切换 / 列表增删 / 结果反馈 / 图片首帧 / 进度变化使用 `MotionReplay` / `PixelMotionExit` / `PixelMessageCard` / `PixelImageReveal` / `PixelProgressBar`
+- [ ] 自定义 `OverlayPortal` 浮层使用 `MotionSurfaceTransition` 绑定 `surface.open/close`
+- [ ] 页面层没有手写交互转场；所有时长 / 曲线 / 参数只来自 `ThemeTokens` 与事件程序
+- [ ] 新增共享组件补 trigger 测试；运行 `dart format`、`flutter analyze`、`flutter test`、`flutter build web`
+
+## 10. 测试与护栏
 
 - 模型与目录：`test/media/motion_architecture_test.dart` 覆盖 20 个触发器词表 / 分类 /
   驱动、全局条目与分类、作用域 key / match 解析、程序 JSON 往返（层数、时长、强度、
@@ -420,6 +507,10 @@ lib/ui/motion/
   `test/widgets/bookmarks_motion_test.dart`、`pixel_pattern_test.dart`、`theme_controller_test.dart`、
   `test/media/theme_ai_prompt_test.dart` 覆盖运行时、背景环境、主题包与 AI 提示词。
 - 静态护栏：`test/widgets/design_system_test.dart` 扫描 `ui/` 与 `features/`，禁止硬编码
-  颜色 / 字号 / 间距 / 动效时长 / `Icons.x`；新效果必须发版在 `effects/` 实现并登记
-  驱动、档位、参数规格、夹取与降级目标；目录成品与白名单在 `built_in_motion_profile.dart`
-  固定声明，用户配置只能引用白名单成品 id。
+  颜色 / 字号 / 间距 / 动效时长 / `Icons.x`；`test/widgets/motion_integration_test.dart`
+  扫描 `features/` 与 `app/`，禁止绕过统一 `showDialog` / `showModalBottomSheet` /
+  `MaterialPageRoute` / `PageRouteBuilder` / `SnackBar` 等入口，并校验事件共享入口、
+  `PixelMessageCard` 结果映射、`PixelChoiceChip` 选择动画、`PixelPressable` 按压动画、
+  `showPixelSheet` 进出场与 `MotionSurfaceTransition` 自定义浮层退场回调。新效果必须发版在
+  `effects/` 实现并登记驱动、档位、参数规格、夹取与降级目标；目录成品与白名单在
+  `built_in_motion_profile.dart` 固定声明，用户配置只能引用白名单成品 id。

@@ -9,15 +9,8 @@ Future<void> showVideoSourceSheet(
   required String selectedId,
   required ValueChanged<String> onSelected,
 }) async {
-  final t = context.tokens;
-  await showModalBottomSheet<void>(
+  await showPixelSheet<void>(
     context: context,
-    backgroundColor: t.colors.panel,
-    barrierColor: t.colors.overlay,
-    isScrollControlled: true,
-    shape: RoundedRectangleBorder(
-      borderRadius: t.metrics.panelRadius ?? BorderRadius.zero,
-    ),
     builder: (sheetContext) {
       final tokens = sheetContext.tokens;
       return SafeArea(

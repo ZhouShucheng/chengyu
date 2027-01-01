@@ -496,6 +496,16 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
   `MotionScreenTapLayer` 挂在 `MaterialApp.builder` 的 `MotionScope` 下监听未消费的
   全局 `tap`（默认烟花），`MotionTapFeedback` / `MotionTapScope` 播放局部作用域 `tap`
   程序并消费该次指针；关闭 / 减少动画优先级最高，详见 `motion.md`
+- **交互语义归属 `lib/ui/`**：屏幕交互的动画由共享组件 / 标准入口统一触发，页面只组合
+  组件：路由 `pixelRoute`、对话框 / 动作表 / 自定义底部面板 / 浮层 / 轻提示
+  `showPixelDialog` / `showPixelActionSheet` / `showPixelSheet` / `showPixelPopover` /
+  `showPixelToast`、按压 `PixelButton` / `PixelPressable` 等、选择 `PixelSegmented` /
+  `PixelChoiceChip` / `PixelCheckbox` 等、图片 `PixelImage` / `PixelImageReveal`、
+  进度 `PixelProgressBar`、结果 `PixelMessageCard`、自定义 `OverlayPortal` 浮层
+  `MotionSurfaceTransition`。`features/` 与 `app/` 不直接调用 Flutter 原始
+  `showDialog` / `showModalBottomSheet` / `showMenu` / `MaterialPageRoute` /
+  `PageRouteBuilder` / `SnackBar`，由 `test/widgets/motion_integration_test.dart` 扫描守卫；
+  新增交互先按 `motion.md` 事件接入契约映射，见 `docs/motion.md`
 - `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`）与受控资源；
   自定义主题在 `<support>/themes/` 按「一个主题一个 `.tooltheme` 文件」保存，导入文件即
   生成/覆盖一个主题；应用状态仍写 `themes.json`（v11，含日间 / 夜间主题绑定与快捷按钮位置，无内嵌 custom 与 overrides）

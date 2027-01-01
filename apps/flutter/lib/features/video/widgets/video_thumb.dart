@@ -71,20 +71,26 @@ class VideoThumb extends StatelessWidget {
                   if (bytes == null || bytes.isEmpty) {
                     return _placeholder(context);
                   }
-                  return Image.memory(
-                    bytes,
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => _placeholder(context),
+                  return PixelImageReveal(
+                    signal: uri,
+                    child: Image.memory(
+                      bytes,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => _placeholder(context),
+                    ),
                   );
                 },
               )
             : networkUrl != null && networkUrl!.trim().isNotEmpty
-            ? Image.network(
-                networkUrl!,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) => _placeholder(context),
+            ? PixelImageReveal(
+                signal: networkUrl,
+                child: Image.network(
+                  networkUrl!,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => _placeholder(context),
+                ),
               )
             : _placeholder(context),
       ),

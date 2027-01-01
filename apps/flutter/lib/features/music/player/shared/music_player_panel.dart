@@ -589,7 +589,7 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
               ),
             ),
           Expanded(
-            child: GestureDetector(
+            child: PixelPressable(
               behavior: HitTestBehavior.opaque,
               onTap: current
                   ? null
@@ -715,7 +715,7 @@ class _CollapsibleSectionState extends State<_CollapsibleSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        GestureDetector(
+        PixelPressable(
           key: widget.headerKey,
           behavior: HitTestBehavior.opaque,
           onTap: () => setState(() => _expanded = !_expanded),
@@ -766,7 +766,7 @@ class _SodaApplyAllRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return GestureDetector(
+    return PixelPressable(
       key: const ValueKey('soda-speed-all'),
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -815,7 +815,7 @@ class _SodaRoundAction extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: PixelPressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Column(
@@ -954,7 +954,7 @@ class _SodaPlaylistCardState extends State<_SodaPlaylistCard> {
                   style: t.type.label.copyWith(color: palette.foreground),
                 ),
               ),
-              GestureDetector(
+              PixelPressable(
                 key: const ValueKey('soda-playlist-mode'),
                 behavior: HitTestBehavior.opaque,
                 onTap: feed ? session.cycleFeedPlayMode : session.cyclePlayMode,
@@ -1014,7 +1014,7 @@ class _SodaPlaylistCardState extends State<_SodaPlaylistCard> {
           ),
           if (canExpand) ...[
             SizedBox(height: t.metrics.xs),
-            GestureDetector(
+            PixelPressable(
               key: const ValueKey('soda-playlist-expand'),
               behavior: HitTestBehavior.opaque,
               onTap: () => setState(() => _expanded = !_expanded),

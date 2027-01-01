@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../primitives/pixel_icon.dart';
+import '../primitives/pixel_pressable.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 
@@ -68,9 +69,8 @@ class PixelTabBar extends StatelessWidget {
                     : Semantics(
                         button: true,
                         selected: i == index,
-                        child: GestureDetector(
+                        child: PixelPressable(
                           onTap: () => onChanged(i),
-                          behavior: HitTestBehavior.opaque,
                           child: Center(
                             child: Row(
                               mainAxisSize: MainAxisSize.min,

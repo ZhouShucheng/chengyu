@@ -155,14 +155,17 @@ class _ThemePickerBodyState extends State<_ThemePickerBody> {
                                               errorBuilder: (_, _, _) =>
                                                   const SizedBox.shrink(),
                                             )
-                                          : Image.memory(
-                                              previewBytes!,
-                                              width: t.metrics.historyThumb,
-                                              height: t.metrics.historyThumb,
-                                              fit: BoxFit.cover,
-                                              gaplessPlayback: true,
-                                              errorBuilder: (_, _, _) =>
-                                                  const SizedBox.shrink(),
+                                          : PixelImageReveal(
+                                              signal: previewBytes,
+                                              child: Image.memory(
+                                                previewBytes!,
+                                                width: t.metrics.historyThumb,
+                                                height: t.metrics.historyThumb,
+                                                fit: BoxFit.cover,
+                                                gaplessPlayback: true,
+                                                errorBuilder: (_, _, _) =>
+                                                    const SizedBox.shrink(),
+                                              ),
                                             ),
                                     ),
                               icon: preview != null

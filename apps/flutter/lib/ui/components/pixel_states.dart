@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion/model/motion_trigger.dart';
+import '../motion/runtime/motion_replay.dart';
 import '../primitives/pixel_icon.dart';
 import '../primitives/pixel_panel.dart';
 import '../slots/app_slots.dart';
@@ -87,41 +89,51 @@ class PixelMessageCard extends StatelessWidget {
       PixelMessageKind.success => t.icons.checkCircle,
       PixelMessageKind.danger => t.icons.error,
     };
-    return PixelPanel(
-      bracket: kind == PixelMessageKind.danger ? t.colors.danger : null,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PixelIcon(icon, size: t.metrics.icon, color: color),
-          SizedBox(width: t.metrics.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (title != null) ...[
-                  Text(title!, style: t.type.heading),
-                  SizedBox(height: t.metrics.xs),
-                ],
-                Text(
-                  message,
-                  style: t.type.body.copyWith(
-                    color: kind == PixelMessageKind.danger
-                        ? t.colors.danger
-                        : t.colors.text,
+    final trigger = switch (kind) {
+      PixelMessageKind.info => MotionTriggerKind.contentSwap,
+      PixelMessageKind.success => MotionTriggerKind.actionSuccess,
+      PixelMessageKind.danger => MotionTriggerKind.actionFail,
+    };
+    return MotionReplay(
+      playOnMount: true,
+      trigger: trigger,
+      signal: '${kind.name}|$message',
+      child: PixelPanel(
+        bracket: kind == PixelMessageKind.danger ? t.colors.danger : null,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PixelIcon(icon, size: t.metrics.icon, color: color),
+            SizedBox(width: t.metrics.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (title != null) ...[
+                    Text(title!, style: t.type.heading),
+                    SizedBox(height: t.metrics.xs),
+                  ],
+                  Text(
+                    message,
+                    style: t.type.body.copyWith(
+                      color: kind == PixelMessageKind.danger
+                          ? t.colors.danger
+                          : t.colors.text,
+                    ),
                   ),
-                ),
-                if (detail != null) ...[
-                  SizedBox(height: t.metrics.xs),
-                  Text(detail!, style: t.type.caption),
+                  if (detail != null) ...[
+                    SizedBox(height: t.metrics.xs),
+                    Text(detail!, style: t.type.caption),
+                  ],
+                  if (action != null) ...[
+                    SizedBox(height: t.metrics.md),
+                    action!,
+                  ],
                 ],
-                if (action != null) ...[
-                  SizedBox(height: t.metrics.md),
-                  action!,
-                ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

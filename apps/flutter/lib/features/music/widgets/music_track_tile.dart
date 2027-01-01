@@ -30,7 +30,7 @@ class MusicTrackTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final m = t.music;
-    return GestureDetector(
+    return PixelPressable(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(

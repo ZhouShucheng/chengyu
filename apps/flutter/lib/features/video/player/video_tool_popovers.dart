@@ -73,52 +73,23 @@ class VideoLightToolAction {
 class VideoToolPopoverHost extends StatelessWidget {
   const VideoToolPopoverHost({
     super.key,
-    required this.anchorKey,
+    required this.anchor,
     required this.groupId,
     required this.onDismiss,
     required this.child,
-    this.animationKey,
   });
 
-  final GlobalKey anchorKey;
+  final Rect anchor;
   final Object groupId;
   final VoidCallback onDismiss;
   final Widget child;
-  final Key? animationKey;
 
   @override
   Widget build(BuildContext context) {
-    final render = anchorKey.currentContext?.findRenderObject();
-    if (render is! RenderBox || !render.attached || !render.hasSize) {
-      return const SizedBox.shrink();
-    }
-    final anchor = render.localToGlobal(Offset.zero) & render.size;
     final t = context.tokens;
     final safe = MediaQuery.paddingOf(context);
     final margin = t.metrics.lg;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final animated = TweenAnimationBuilder<double>(
-      key: animationKey,
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: t.motion.fast,
-      curve: t.motion.standard,
-      builder: (context, value, child) => Opacity(
-        opacity: value.clamp(0.0, 1.0),
-        child: Transform.scale(
-          scale: 0.94 + value * 0.06,
-          alignment: Alignment.center,
-          child: child,
-        ),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: TapRegion(
-          groupId: groupId,
-          onTapOutside: (_) => onDismiss(),
-          child: child,
-        ),
-      ),
-    );
     return CustomSingleChildLayout(
       delegate: _VideoPopoverLayout(
         anchor: anchor,
@@ -131,7 +102,14 @@ class VideoToolPopoverHost extends StatelessWidget {
         bottom: margin > safe.bottom ? margin : safe.bottom,
         keyboard: keyboard,
       ),
-      child: animated,
+      child: Material(
+        type: MaterialType.transparency,
+        child: TapRegion(
+          groupId: groupId,
+          onTapOutside: (_) => onDismiss(),
+          child: child,
+        ),
+      ),
     );
   }
 }

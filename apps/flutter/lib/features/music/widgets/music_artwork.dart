@@ -127,13 +127,16 @@ class _MusicArtworkState extends State<MusicArtwork> {
     if (provider == null) {
       child = placeholder;
     } else {
-      child = Image(
-        image: provider,
-        fit: widget.fit,
-        gaplessPlayback: true,
-        loadingBuilder: (context, child, progress) =>
-            progress == null ? child : placeholder,
-        errorBuilder: (_, _, _) => placeholder,
+      child = PixelImageReveal(
+        signal: provider,
+        child: Image(
+          image: provider,
+          fit: widget.fit,
+          gaplessPlayback: true,
+          loadingBuilder: (context, child, progress) =>
+              progress == null ? child : placeholder,
+          errorBuilder: (_, _, _) => placeholder,
+        ),
       );
     }
     final shape = widget.circle ? BoxShape.circle : BoxShape.rectangle;

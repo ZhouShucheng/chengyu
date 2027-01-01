@@ -49,15 +49,8 @@ Future<void> showVideoMorePanel({
   VoidCallback? onScreenshot,
   VideoHudControl? initialControl,
 }) {
-  final t = context.tokens;
-  return showModalBottomSheet<void>(
+  return showPixelSheet<void>(
     context: context,
-    backgroundColor: t.colors.panel,
-    barrierColor: t.colors.overlay,
-    isScrollControlled: true,
-    shape: RoundedRectangleBorder(
-      borderRadius: t.metrics.panelRadius ?? BorderRadius.zero,
-    ),
     builder: (sheetContext) => _VideoMoreSheet(
       session: session,
       prefs: prefs,
@@ -147,6 +140,8 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
   late String _selectedQualityLabel;
   VideoHudControl? _detailControl;
   VideoHudControl? _popoverControl;
+  bool _popoverVisible = false;
+  Rect? _popoverAnchor;
   final OverlayPortalController _popoverPortal = OverlayPortalController();
   final Object _popoverGroup = Object();
   final Map<VideoHudControl, GlobalKey> _cardAnchors =
@@ -248,17 +243,38 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
 
   void _closePopover() {
     if (_popoverControl == null && !_popoverPortal.isShowing) return;
-    if (mounted) setState(() => _popoverControl = null);
-    if (_popoverPortal.isShowing) _popoverPortal.hide();
+    if (!_popoverVisible) return;
+    if (mounted) setState(() => _popoverVisible = false);
+  }
+
+  Rect? _anchorRectFor(VideoHudControl control) {
+    final anchorKey = _cardAnchors.putIfAbsent(control, GlobalKey.new);
+    final render = anchorKey.currentContext?.findRenderObject();
+    if (render is! RenderBox || !render.attached || !render.hasSize) {
+      return null;
+    }
+    return render.localToGlobal(Offset.zero) & render.size;
   }
 
   void _openPopover(VideoHudControl control) {
-    if (_popoverControl == control) {
+    if (_popoverControl == control && _popoverVisible) {
       _closePopover();
       return;
     }
-    setState(() => _popoverControl = control);
+    final anchor = _anchorRectFor(control);
+    if (anchor == null) return;
+    setState(() {
+      _popoverControl = control;
+      _popoverVisible = true;
+      _popoverAnchor = anchor;
+    });
     if (!_popoverPortal.isShowing) _popoverPortal.show();
+  }
+
+  void _onPopoverExited() {
+    if (!mounted || _popoverVisible) return;
+    if (_popoverControl != null) setState(() => _popoverControl = null);
+    if (_popoverPortal.isShowing) _popoverPortal.hide();
   }
 
   void _openDetail(VideoHudControl control) {
@@ -372,10 +388,10 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
     final maxHeight =
         screenHeight * (detail != null ? expandedFactor : collapsedFactor);
     return PopScope(
-      canPop: detail == null && _popoverControl == null,
+      canPop: detail == null && !_popoverVisible,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_popoverControl != null) {
+        if (_popoverVisible) {
           _closePopover();
         } else if (_detailControl != null) {
           _closeDetail();
@@ -512,7 +528,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
             child: NotificationListener<ScrollNotification>(
               onNotification: (notification) {
                 if (notification is ScrollStartNotification &&
-                    _popoverControl != null) {
+                    _popoverVisible) {
                   _closePopover();
                 }
                 return false;
@@ -617,7 +633,7 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
                   Semantics(
                     button: true,
                     label: '返回',
-                    child: GestureDetector(
+                    child: PixelPressable(
                       key: const ValueKey('video-more-detail-back'),
                       behavior: HitTestBehavior.opaque,
                       onTap: _closeDetail,
@@ -662,43 +678,50 @@ class _VideoMoreSheetState extends State<_VideoMoreSheet> {
 
   Widget _buildPopoverLayer(BuildContext overlayContext) {
     final control = _popoverControl;
-    if (control == null) return const SizedBox.shrink();
-    final anchorKey = _cardAnchors[control];
-    if (anchorKey == null) return const SizedBox.shrink();
+    final anchor = _popoverAnchor;
+    if (control == null || anchor == null) return const SizedBox.shrink();
     final t = overlayContext.tokens;
-    return VideoToolPopoverHost(
-      anchorKey: anchorKey,
-      groupId: _popoverGroup,
-      animationKey: ValueKey('video-tool-popover-${control.name}'),
-      onDismiss: _closePopover,
-      child: PixelPanel(
-        key: const ValueKey('video-more-detail'),
-        padding: EdgeInsets.all(t.metrics.md),
-        child: SingleChildScrollView(
-          child: VideoLightToolBody(
-            control: control,
-            session: widget.session,
-            prefs: widget.prefs,
-            system: widget.system,
-            icon: _controlIcon(t, control),
-            qualityOptions: widget.qualityOptions,
-            onQualitySelected: widget.onQualitySelected,
-            onQualityLabelChanged: (label) {
-              if (mounted) setState(() => _selectedQualityLabel = label);
-            },
-            clearLevel: widget.clearLevel,
-            sleepMinutes: _sleepMinutes,
-            stopAfterEpisode: _stopEpisode,
-            brightness: _brightness,
-            volume: _volume,
-            onBrightnessChanged: (value) {
-              if (mounted) setState(() => _brightness = value);
-            },
-            onVolumeChanged: (value) {
-              if (mounted) setState(() => _volume = value);
-            },
-            files: widget.files,
-            onAction: _handleLightAction,
+    final open = _popoverVisible;
+    return MotionSurfaceTransition(
+      key: ValueKey('video-tool-popover-${control.name}'),
+      open: open,
+      enterTrigger: MotionTriggerKind.surfaceOpen,
+      exitTrigger: MotionTriggerKind.surfaceClose,
+      match: const <String, String>{'surface': 'popover'},
+      onExited: _onPopoverExited,
+      child: VideoToolPopoverHost(
+        anchor: anchor,
+        groupId: _popoverGroup,
+        onDismiss: _closePopover,
+        child: PixelPanel(
+          key: const ValueKey('video-more-detail'),
+          padding: EdgeInsets.all(t.metrics.md),
+          child: SingleChildScrollView(
+            child: VideoLightToolBody(
+              control: control,
+              session: widget.session,
+              prefs: widget.prefs,
+              system: widget.system,
+              icon: _controlIcon(t, control),
+              qualityOptions: widget.qualityOptions,
+              onQualitySelected: widget.onQualitySelected,
+              onQualityLabelChanged: (label) {
+                if (mounted) setState(() => _selectedQualityLabel = label);
+              },
+              clearLevel: widget.clearLevel,
+              sleepMinutes: _sleepMinutes,
+              stopAfterEpisode: _stopEpisode,
+              brightness: _brightness,
+              volume: _volume,
+              onBrightnessChanged: (value) {
+                if (mounted) setState(() => _brightness = value);
+              },
+              onVolumeChanged: (value) {
+                if (mounted) setState(() => _volume = value);
+              },
+              files: widget.files,
+              onAction: _handleLightAction,
+            ),
           ),
         ),
       ),
@@ -1707,7 +1730,7 @@ class _ToolCard extends StatelessWidget {
       button: true,
       selected: active,
       label: data.label,
-      child: GestureDetector(
+      child: PixelPressable(
         key: ValueKey(data.keyId),
         behavior: HitTestBehavior.opaque,
         onTap: data.onTap,
@@ -1935,15 +1958,8 @@ Future<void> showVideoBookmarksSheet({
   required BuildContext context,
   required VideoFeedSession session,
 }) async {
-  final t = context.tokens;
-  await showModalBottomSheet<void>(
+  await showPixelSheet<void>(
     context: context,
-    backgroundColor: t.colors.panel,
-    barrierColor: t.colors.overlay,
-    isScrollControlled: true,
-    shape: RoundedRectangleBorder(
-      borderRadius: t.metrics.panelRadius ?? BorderRadius.zero,
-    ),
     builder: (sheetContext) => _VideoBookmarksSheet(session: session),
   );
 }
@@ -2058,7 +2074,7 @@ class _VideoBookmarkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return GestureDetector(
+    return PixelPressable(
       key: ValueKey('video-bookmark-jump-$index'),
       behavior: HitTestBehavior.opaque,
       onTap: onJump,
@@ -2090,7 +2106,7 @@ class _VideoBookmarkRow extends StatelessWidget {
                 ],
               ),
             ),
-            GestureDetector(
+            PixelPressable(
               key: ValueKey('video-bookmark-rename-$index'),
               behavior: HitTestBehavior.opaque,
               onTap: onRename,
@@ -2106,7 +2122,7 @@ class _VideoBookmarkRow extends StatelessWidget {
                 ),
               ),
             ),
-            GestureDetector(
+            PixelPressable(
               key: ValueKey('video-bookmark-delete-$index'),
               behavior: HitTestBehavior.opaque,
               onTap: onDelete,
@@ -2138,15 +2154,8 @@ Future<void> showVideoEpisodeSheet({
 }) async {
   if (series.episodeCount <= 1) return;
   const pageSize = 60;
-  final t = context.tokens;
-  await showModalBottomSheet<void>(
+  await showPixelSheet<void>(
     context: context,
-    backgroundColor: t.colors.panel,
-    barrierColor: t.colors.overlay,
-    isScrollControlled: true,
-    shape: RoundedRectangleBorder(
-      borderRadius: t.metrics.panelRadius ?? BorderRadius.zero,
-    ),
     builder: (sheetContext) {
       return StatefulBuilder(
         builder: (context, setSheetState) {

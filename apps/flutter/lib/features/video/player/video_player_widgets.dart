@@ -370,7 +370,7 @@ class VideoLockOverlay extends StatelessWidget {
               child: Semantics(
                 button: true,
                 label: '解锁',
-                child: GestureDetector(
+                child: PixelPressable(
                   key: const ValueKey('video-lock-unlock'),
                   behavior: HitTestBehavior.opaque,
                   onTap: onUnlock,
@@ -1070,7 +1070,7 @@ class VideoChromeButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: PixelPressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ConstrainedBox(
@@ -1107,7 +1107,7 @@ class VideoCompactIconButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: PixelPressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
@@ -1140,7 +1140,7 @@ class VideoActionRailButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: PixelPressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ConstrainedBox(
@@ -1228,7 +1228,7 @@ class VideoSourceSwitchButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: '推荐源，当前$sourceName',
-      child: GestureDetector(
+      child: PixelPressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ConstrainedBox(
@@ -1281,7 +1281,7 @@ class VideoFullscreenPill extends StatelessWidget {
     return Semantics(
       button: true,
       label: '全屏观看',
-      child: GestureDetector(
+      child: PixelPressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
@@ -1361,7 +1361,7 @@ class VideoCenterPlayButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: PixelPressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Padding(padding: EdgeInsets.all(t.metrics.sm), child: glyph),

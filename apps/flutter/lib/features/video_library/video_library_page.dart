@@ -484,17 +484,20 @@ class _LocalVideoLibraryPageState extends State<LocalVideoLibraryPage>
                             ),
                           );
                         }
-                        return Image.memory(
-                          bytes,
-                          fit: BoxFit.cover,
-                          gaplessPlayback: true,
-                          errorBuilder: (_, _, _) => ColoredBox(
-                            color: t.colors.sunk,
-                            child: Center(
-                              child: PixelIcon(
-                                t.icons.movie,
-                                size: t.metrics.icon,
-                                color: t.colors.icon,
+                        return PixelImageReveal(
+                          signal: item.uri,
+                          child: Image.memory(
+                            bytes,
+                            fit: BoxFit.cover,
+                            gaplessPlayback: true,
+                            errorBuilder: (_, _, _) => ColoredBox(
+                              color: t.colors.sunk,
+                              child: Center(
+                                child: PixelIcon(
+                                  t.icons.movie,
+                                  size: t.metrics.icon,
+                                  color: t.colors.icon,
+                                ),
                               ),
                             ),
                           ),

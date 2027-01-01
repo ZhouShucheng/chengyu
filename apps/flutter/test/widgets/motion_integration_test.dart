@@ -1,0 +1,309 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:chengyu_app/ui/ui.dart';
+
+void main() {
+  group('交互动画接入护栏', () {
+    Iterable<File> dartFiles(String path) =>
+        Directory(path)
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((file) => file.path.endsWith('.dart'));
+
+    test('功能层与根层禁止绕过统一路由 / 浮层 / 轻提示入口', () {
+      final forbidden = <String, RegExp>{
+        'showDialog': RegExp(r'\bshowDialog\s*\('),
+        'showModalBottomSheet': RegExp(r'\bshowModalBottomSheet\s*\('),
+        'showBottomSheet': RegExp(r'\bshowBottomSheet\s*\('),
+        'showMenu': RegExp(r'\bshowMenu\s*\('),
+        'showGeneralDialog': RegExp(r'\bshowGeneralDialog\s*\('),
+        'showCupertinoModalPopup': RegExp(r'\bshowCupertinoModalPopup\s*\('),
+        'showCupertinoDialog': RegExp(r'\bshowCupertinoDialog\s*\('),
+        'MaterialPageRoute': RegExp(r'\bMaterialPageRoute\s*(?:<[^>]*>)?\s*\('),
+        'PageRouteBuilder': RegExp(r'\bPageRouteBuilder\s*(?:<[^>]*>)?\s*\('),
+        'SnackBar': RegExp(r'\bSnackBar\s*\('),
+      };
+      final offenders = <String>[];
+      for (final file in [
+        ...dartFiles('lib/features'),
+        ...dartFiles('lib/app'),
+      ]) {
+        final source = file.readAsStringSync();
+        for (final entry in forbidden.entries) {
+          if (entry.value.hasMatch(source)) {
+            offenders.add('${file.path}: ${entry.key}');
+          }
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '交互动画必须走统一入口：pixelRoute、showPixelDialog、'
+            'showPixelActionSheet / showPixelSheet、showPixelPopover、'
+            'showPixelToast；新增入口请放在 lib/ui/ 并接入对应事件，见 docs/motion.md',
+      );
+    });
+
+    test('固定事件都有共享组件或运行时触发，不在页面里靠手写动画补', () {
+      String read(String path) => File(path).readAsStringSync();
+      final owners = <String, String>{
+        'route.enter / route.exit': 'lib/ui/components/pixel_route.dart',
+        'surface.open / surface.close': 'lib/ui/components/pixel_dialog.dart',
+        'surface.open / close popover': 'lib/ui/components/pixel_popover.dart',
+        'theme.change / tab.switch': 'lib/app/app_shell.dart',
+        'press': 'lib/ui/primitives/pixel_pressable.dart',
+        'selection.change': 'lib/ui/primitives/pixel_controls.dart',
+        'item.add / item.remove': 'lib/ui/motion/runtime/motion_replay.dart',
+        'action.success / action.fail': 'lib/ui/components/pixel_states.dart',
+        'asset.reveal': 'lib/ui/primitives/pixel_display.dart',
+        'progress.change': 'lib/ui/primitives/pixel_display.dart',
+        'loading.loop': 'lib/ui/primitives/pixel_skeleton.dart',
+        'ambient': 'lib/ui/primitives/pixel_pattern.dart',
+      };
+      for (final entry in owners.entries) {
+        expect(
+          File(entry.value).existsSync(),
+          isTrue,
+          reason: '${entry.key} 的共享入口不存在：${entry.value}',
+        );
+        final source = read(entry.value);
+        expect(
+          source.contains('Motion') || source.contains('motion'),
+          isTrue,
+          reason: '${entry.key} 的共享入口 ${entry.value} 没有接入动效',
+        );
+      }
+    });
+
+    testWidgets('消息卡按成功 / 失败 / 信息类型触发对应结果事件', (tester) async {
+      Future<List<MotionTriggerKind>> triggersFor(PixelMessageKind kind) async {
+        await tester.pumpWidget(
+          MotionScope(
+            reduceMotion: true,
+            child: AppThemeScope(
+              theme: defaultTheme,
+              child: MaterialApp(
+                home: Scaffold(
+                  body: PixelMessageCard(kind: kind, message: '结果'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        return tester
+            .widgetList<MotionReplay>(find.byType(MotionReplay))
+            .map((widget) => widget.trigger)
+            .toList();
+      }
+
+      expect(
+        await triggersFor(PixelMessageKind.success),
+        contains(MotionTriggerKind.actionSuccess),
+      );
+      expect(
+        await triggersFor(PixelMessageKind.danger),
+        contains(MotionTriggerKind.actionFail),
+      );
+      expect(
+        await triggersFor(PixelMessageKind.info),
+        contains(MotionTriggerKind.contentSwap),
+      );
+    });
+
+    testWidgets('选择标签自带 selection.change，按压控件自带 press', (tester) async {
+      await tester.pumpWidget(
+        MotionScope(
+          reduceMotion: true,
+          child: AppThemeScope(
+            theme: defaultTheme,
+            child: MaterialApp(
+              home: Scaffold(
+                body: Column(
+                  children: [
+                    PixelChoiceChip(
+                      icon: defaultTheme.tokens.icons.check,
+                      label: '选项',
+                      selected: true,
+                      onTap: () {},
+                    ),
+                    PixelPressable(onTap: () {}, child: const Text('可点')),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final replayTriggers = tester
+          .widgetList<MotionReplay>(find.byType(MotionReplay))
+          .map((widget) => widget.trigger);
+      expect(replayTriggers, contains(MotionTriggerKind.selectionChange));
+      expect(find.byType(MotionPress), findsWidgets);
+    });
+  });
+
+  testWidgets('自定义底部面板按 surface.open/close sheet 独立时长播放', (tester) async {
+    final baseJson = Map<String, Object?>.from(
+      (defaultTheme as PaletteTheme).palette.toJson(),
+    );
+    baseJson['motionProfile'] = {
+      'programs': [
+        {
+          'id': 'theme.sheetOpen',
+          'name': '面板进入',
+          'duration': 40,
+          'curve': 'linear',
+          'layers': [
+            {'effect': 'slideFade'},
+          ],
+        },
+        {
+          'id': 'theme.sheetClose',
+          'name': '面板退出',
+          'duration': 160,
+          'curve': 'linear',
+          'layers': [
+            {'effect': 'slideFade'},
+          ],
+        },
+      ],
+      'bindings': [
+        {
+          'trigger': 'surface.open',
+          'scope': 'global',
+          'match': {'surface': 'sheet'},
+          'program': 'theme.sheetOpen',
+        },
+        {
+          'trigger': 'surface.close',
+          'scope': 'global',
+          'match': {'surface': 'sheet'},
+          'program': 'theme.sheetClose',
+        },
+      ],
+    };
+    final theme = PaletteTheme(ThemePalette.fromJson(baseJson)!);
+    late BuildContext hostContext;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: theme,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) {
+                  hostContext = context;
+                  return const SizedBox.expand();
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    showPixelSheet<void>(
+      context: hostContext,
+      builder: (_) => const SizedBox(height: 120, child: Text('自定义面板')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(find.text('自定义面板'), findsOneWidget);
+
+    Navigator.of(hostContext).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('自定义面板'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.text('自定义面板'), findsNothing);
+  });
+
+  testWidgets('OverlayPortal 自定义浮层按 enter/exit 事件播完后再通知退场', (tester) async {
+    final baseJson = Map<String, Object?>.from(
+      (defaultTheme as PaletteTheme).palette.toJson(),
+    );
+    baseJson['motionProfile'] = {
+      'programs': [
+        {
+          'id': 'theme.popOpen',
+          'name': '气泡进入',
+          'duration': 30,
+          'curve': 'linear',
+          'layers': [
+            {'effect': 'fade'},
+          ],
+        },
+        {
+          'id': 'theme.popClose',
+          'name': '气泡退出',
+          'duration': 180,
+          'curve': 'linear',
+          'layers': [
+            {'effect': 'fade'},
+          ],
+        },
+      ],
+      'bindings': [
+        {
+          'trigger': 'surface.open',
+          'scope': 'global',
+          'match': {'surface': 'popover'},
+          'program': 'theme.popOpen',
+        },
+        {
+          'trigger': 'surface.close',
+          'scope': 'global',
+          'match': {'surface': 'popover'},
+          'program': 'theme.popClose',
+        },
+      ],
+    };
+    final theme = PaletteTheme(ThemePalette.fromJson(baseJson)!);
+    var open = true;
+    late StateSetter patch;
+    var exited = false;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: theme,
+          child: MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  patch = setState;
+                  return Center(
+                    child: MotionSurfaceTransition(
+                      open: open,
+                      enterTrigger: MotionTriggerKind.surfaceOpen,
+                      exitTrigger: MotionTriggerKind.surfaceClose,
+                      match: const {'surface': 'popover'},
+                      onExited: () => exited = true,
+                      child: const Text('气泡内容'),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(find.text('气泡内容'), findsOneWidget);
+    expect(exited, isFalse);
+
+    patch(() => open = false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(exited, isFalse);
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(exited, isTrue);
+  });
+}

@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../motion/model/motion_target.dart';
+import '../motion/model/motion_trigger.dart';
+import '../motion/runtime/motion_replay.dart';
 import '../theme/app_theme.dart';
 
 /// 顶部模块标题栏：横向可滑动、点击切换，选中项带主题色下划线。
@@ -138,69 +141,26 @@ class _PixelTopTabsState extends State<PixelTopTabs> {
         button: true,
         selected: selected,
         label: widget.labels[index],
-        child: GestureDetector(
-          key: ValueKey('${widget.keyPrefix}-$index'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () => widget.onChanged(index),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: horizontal),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  widget.labels[index],
-                  maxLines: 1,
-                  style: selected ? t.type.heading : t.type.label,
-                ),
-                SizedBox(height: t.metrics.xs),
-                AnimatedContainer(
-                  duration: t.motion.fast,
-                  curve: t.motion.standard,
-                  width: selected ? t.metrics.homeTabIndicatorWidth : 0,
-                  height: t.metrics.homeTabIndicatorHeight,
-                  decoration: BoxDecoration(
-                    color: t.colors.accent,
-                    borderRadius: t.metrics.badgeRadius,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: widget.labels[index],
-      child: GestureDetector(
-        key: ValueKey('${widget.keyPrefix}-$index'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => widget.onChanged(index),
-        child: SizedBox.expand(
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: horizontal),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
+        child: MotionReplay(
+          trigger: MotionTriggerKind.selectionChange,
+          signal: selected,
+          target: const MotionTarget(roleId: MotionAnchorIds.selectionRole),
+          child: GestureDetector(
+            key: ValueKey('${widget.keyPrefix}-$index'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => widget.onChanged(index),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: horizontal),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
                     widget.labels[index],
                     maxLines: 1,
-                    softWrap: false,
-                    style: selected
-                        ? t.type.heading
-                        : t.type.label.copyWith(color: t.colors.muted),
+                    style: selected ? t.type.heading : t.type.label,
                   ),
-                ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: t.metrics.sm,
-                child: Center(
-                  child: AnimatedContainer(
+                  SizedBox(height: t.metrics.xs),
+                  AnimatedContainer(
                     duration: t.motion.fast,
                     curve: t.motion.standard,
                     width: selected ? t.metrics.homeTabIndicatorWidth : 0,
@@ -210,9 +170,62 @@ class _PixelTopTabsState extends State<PixelTopTabs> {
                       borderRadius: t.metrics.badgeRadius,
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
+          ),
+        ),
+      );
+    }
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: widget.labels[index],
+      child: MotionReplay(
+        trigger: MotionTriggerKind.selectionChange,
+        signal: selected,
+        target: const MotionTarget(roleId: MotionAnchorIds.selectionRole),
+        child: GestureDetector(
+          key: ValueKey('${widget.keyPrefix}-$index'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.onChanged(index),
+          child: SizedBox.expand(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: horizontal),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      widget.labels[index],
+                      maxLines: 1,
+                      softWrap: false,
+                      style: selected
+                          ? t.type.heading
+                          : t.type.label.copyWith(color: t.colors.muted),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: t.metrics.sm,
+                  child: Center(
+                    child: AnimatedContainer(
+                      duration: t.motion.fast,
+                      curve: t.motion.standard,
+                      width: selected ? t.metrics.homeTabIndicatorWidth : 0,
+                      height: t.metrics.homeTabIndicatorHeight,
+                      decoration: BoxDecoration(
+                        color: t.colors.accent,
+                        borderRadius: t.metrics.badgeRadius,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

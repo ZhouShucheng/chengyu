@@ -49,15 +49,8 @@ Future<void> showVideoHudEditor(
   BuildContext context,
   VideoPrefsController prefs,
 ) {
-  final t = context.tokens;
-  return showModalBottomSheet<void>(
+  return showPixelSheet<void>(
     context: context,
-    backgroundColor: t.colors.panel,
-    barrierColor: t.colors.overlay,
-    isScrollControlled: true,
-    shape: RoundedRectangleBorder(
-      borderRadius: t.metrics.panelRadius ?? BorderRadius.zero,
-    ),
     builder: (_) => _VideoHudEditorSheet(prefs: prefs),
   );
 }
@@ -338,15 +331,8 @@ Future<void> showVideoGestureSettings(
   BuildContext context,
   VideoPrefsController prefs,
 ) {
-  final t = context.tokens;
-  return showModalBottomSheet<void>(
+  return showPixelSheet<void>(
     context: context,
-    backgroundColor: t.colors.panel,
-    barrierColor: t.colors.overlay,
-    isScrollControlled: true,
-    shape: RoundedRectangleBorder(
-      borderRadius: t.metrics.panelRadius ?? BorderRadius.zero,
-    ),
     builder: (_) => _VideoGestureSettingsSheet(prefs: prefs),
   );
 }

@@ -165,11 +165,14 @@ class _MediaViewerPageState extends State<MediaViewerPage> {
                 minScale: 1,
                 maxScale: 4,
                 child: Center(
-                  child: Image.memory(
-                    bytes,
-                    fit: BoxFit.contain,
-                    cacheWidth: (width * pixelRatio).round(),
-                    gaplessPlayback: true,
+                  child: PixelImageReveal(
+                    signal: item.location,
+                    child: Image.memory(
+                      bytes,
+                      fit: BoxFit.contain,
+                      cacheWidth: (width * pixelRatio).round(),
+                      gaplessPlayback: true,
+                    ),
                   ),
                 ),
               );

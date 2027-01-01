@@ -713,3 +713,27 @@
 - 明确不兼容：旧预设 `profile` 快照与旧已保存动画配置不迁移；内置主题包继续使用高级 `motionProfile` 格式（仍不读取旧 `motionEffects` / `motionClips` 等字段）；`docs/motion.md`、主题 / 测试 / 状态文档与内置预设 JSON、受影响 golden 同步更新。
 
 **后果**：用户在每个事件 / 位置只面对少量语义合适的成品，配置路径从「建程序库 → 拼层调参 → 绑定」降为「选一个成品」；主题作者仍保留完整组合与参数能力，目录成品只对 App 内用户选择生效，避免主题包绕过白名单造成混乱。
+
+
+---
+
+## ADR-0171 交互动画由共享入口统一触发并加静态护栏，禁止页面绕过
+
+**背景**：ADR-0169 / ADR-0170 统一了动画模型与用户选择方式，但事件触发仍分散在页面和组件里：部分视频底部面板直接调用 `showModalBottomSheet`，音乐面板 / 视频工具气泡使用 `OverlayPortal` 加手写动画，`action.success` / `action.fail`、选择与按压等事件只在少数或部分控件接入。用户选了某个事件的成品动画后，很多页面不会生效，且以后新增页面是否接入全靠记忆。
+
+**决定**：
+
+- **共享入口触发，页面只组合组件**：交互动画由 `lib/ui/` 的共享组件 / 标准入口统一触发：
+  - 路由：`pixelRoute`；
+  - 对话框 / 动作表 / 自定义底部面板 / 浮层 / 轻提示：`showPixelDialog`、`showPixelActionSheet`、`showPixelTabbedActionSheet`、新增通用 `showPixelSheet`、`showPixelPopover`、`showPixelPopoverMenu`、`showPixelColorPopover`、`showPixelToast`；
+  - 自定义 `OverlayPortal` 浮层：新增 `MotionSurfaceTransition`，按 `surface.open/close` 与 `match`（sheet / popover）播完退场后通知宿主收起；音乐底部面板 / 歌词覆盖层和视频工具气泡改用它；
+  - 按压：`PixelButton`、新增 `PixelPressable`（供图标键、方键、下拉入口、选择标签、列表行、菜单行、底部标签等复用），统一触发 `press` 与具名 `motionId`；
+  - 选择：`PixelChoiceChip` 自带 `selection.change`（`PixelChipTabs` 去掉重复包装），`PixelTopTabs`、`PixelSegmented`、`PixelCheckbox`、`PixelColorOption` 同步；
+  - 图片首帧：新增 `PixelImageReveal`，`PixelImage`、`PixelThumb`、视频缩略图、音乐封面、媒体查看器、视频库缩略图、主题预览共用 `asset.reveal`；
+  - 结果反馈：`PixelMessageCard` 按 `kind` 自动触发 `action.success` / `action.fail` / `content.swap`，JSON 页移除重复包装；
+  - 既有 `PixelProgressBar`、`PixelSkeleton` / `MotionLoop`、`PixelDrawer`、根层点击与拖拽 / 列表增删 / 时间窗包装保持不变。
+- **禁止绕过**：`features/` 与 `app/` 不直接调用 `showDialog`、`showModalBottomSheet`、`showBottomSheet`、`showMenu`、`showGeneralDialog`、`showCupertinoModalPopup`、`showCupertinoDialog`、`MaterialPageRoute`、`PageRouteBuilder`、`SnackBar`；新增静态护栏 `test/widgets/motion_integration_test.dart` 扫描并失败。已有的 10 处视频 `showModalBottomSheet` 全部迁移到 `showPixelSheet`，视频工具气泡移除手写 `TweenAnimationBuilder`，音乐面板 / 歌词覆盖层通过 `MotionSurfaceTransition` 进入与退场。
+- **文档规范**：`apps/flutter/AGENTS.md` 主题硬约束新增「交互动画接入」条目；`docs/motion.md` 新增「事件接入契约与覆盖保障」章节（原则、事件接入矩阵、目标位置、微观物理边界、新增页面 / 控件检查清单）；`docs/theme-rules.md` 与 `docs/theming.md` 检查清单同步；`docs/architecture.md` / `docs/status.md` / `docs/plan.md` / `docs/testing/core.md` / `docs/README.md` 更新；新增本 ADR。
+- **边界**：视频 / 音频拖动、长按滑动手势、双指缩放、唱片旋转、歌词滚动等属于直接操作或播放器内部视觉，不映射为用户可配置事件，仍遵循主题 token 与减少动画；Toast 负责轻提示（`surface.toast`），不替代内联结果反馈（`action.success/fail`）；新共享入口必须补对应测试并同步本规范。
+
+**后果**：配置的事件效果在同类交互上默认一致生效，新增页面用共享组件即可获得动画；绕过统一入口会在测试阶段失败。代价是页面不能再随手写 `showModalBottomSheet` / 手写浮层动画，必须先把通用结构放进 `ui/`，改动成本集中在共享层。

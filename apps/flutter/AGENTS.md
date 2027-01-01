@@ -49,6 +49,7 @@
 - **插槽**：组件在固定位置留 `AppSlot`，功能模块通过 `AppUiSlots` 追加 widget；插槽只追加、不替换核心结构。
 - 主题包是 JSON + 受控资源，可覆盖 `ThemePalette` 色板、`metrics` / `radii` / `motion` / `icons` 并携带字体 / 背景 / 预览 / 安全 SVG；不执行 CSS / JS / Dart，不能改布局。图标统一走 `ThemeTokens.icons` + `PixelIcon`。
 - 新增或修改任何 UI 样式前先读 [`docs/theme-rules.md`](docs/theme-rules.md)：新视觉值必须进 `ThemeTokens` 且可被主题覆盖，不能覆盖的写进「不可主题化」清单；不允许先写死样式再补主题。
+- **交互动画接入**：新增或修改页面 / 控件前先读 [`docs/motion.md`](docs/motion.md) 的「事件接入契约与覆盖保障」。页面里每一种交互都必须映射到固定触发器之一，并由共享组件 / 标准入口统一触发；同类交互不能只在某一两个页面接入。路由用 `pixelRoute`，弹窗 / 底部面板 / 浮层 / 轻提示用对应 `showPixel*`（自定义底部面板用 `showPixelSheet`），按压用 `PixelButton` / `PixelPressable` 等共享控件，结果反馈用 `PixelMessageCard` / `MotionReplay`，图片首帧用 `PixelImage` / `PixelImageReveal`，删除退场用 `PixelMotionExit`，自定义 `OverlayPortal` 浮层用 `MotionSurfaceTransition`。`features/` 与 `app/` 禁止直接调用 `showDialog` / `showModalBottomSheet` / `showBottomSheet` / `showMenu` / `showGeneralDialog` / `MaterialPageRoute` / `PageRouteBuilder` / `SnackBar` 或手写交互转场；`test/widgets/motion_integration_test.dart` 会静态扫描并失败。找不到对应事件时先评估共享组件或新增事件，并同步词表、白名单、共享触发入口、测试与文档。
 - 系统层同样跟随主题：Material 默认组件走 `buildMaterialTheme`，状态栏 / 导航栏走 `systemUiOverlayStyleFor`，键盘明暗走 `ThemeKind`，通知颜色走 `TaskNotifier.color`。
 - 文案遵循 [`docs/ui-copy.md`](docs/ui-copy.md)：只展示功能 / 用法 / 状态 / 风险，不展示实现原理；新增解释性提示前先询问用户；可用 `PixelHelp` 原位展开「?」，不要用页面中心弹窗。
 - 文字遵循 [`docs/typography.md`](docs/typography.md)：只用 `t.type.*` 五级（`display` / `heading` / `label` / `body` / `caption`，`button` / `micro` 是 L4 / L5 变体）；禁止 `copyWith(fontSize:)`、
