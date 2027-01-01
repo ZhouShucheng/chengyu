@@ -1627,9 +1627,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await expectLater(
+    await _expectMusicGolden(
       find.byType(AppShell),
-      matchesGoldenFile('goldens/music_tab_classic.png'),
+      'goldens/music_tab_classic.png',
     );
   });
 
