@@ -47,6 +47,12 @@ const Set<MotionEffectKind> _ambientEffects = {
   MotionEffectKind.none,
 };
 
+const Set<MotionEffectKind> _screenTapEffects = {
+  MotionEffectKind.fireworks,
+  MotionEffectKind.snow,
+  MotionEffectKind.none,
+};
+
 const Set<MotionEffectKind> _reorderEffects = {
   MotionEffectKind.lift,
   MotionEffectKind.tilt,
@@ -261,6 +267,15 @@ enum MotionEvent {
     driver: MotionDriver.state,
     defaultEffect: MotionEffectKind.press,
     allowedEffects: _pressEffects,
+  ),
+  screenTap(
+    'screenTap',
+    '屏幕点击',
+    wired: true,
+    usesFast: false,
+    driver: MotionDriver.replay,
+    defaultEffect: MotionEffectKind.fireworks,
+    allowedEffects: _screenTapEffects,
   ),
   backgroundAmbient(
     'backgroundAmbient',

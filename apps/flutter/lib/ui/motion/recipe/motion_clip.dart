@@ -6,6 +6,7 @@ import 'motion_recipe.dart';
 /// 整体动画（成品动画）的播放方式 / 适用范围。
 enum MotionClipScope {
   control('control', '按钮按下'),
+  tapFeedback('tapFeedback', '点击反馈'),
   cardOpen('cardOpen', '卡片打开'),
   drawer('drawer', '侧边栏开关'),
   parsingCard('parsingCard', '解析中卡片');
@@ -62,6 +63,13 @@ const Set<MotionEffectKind> _clipEnterEffects = {
   MotionEffectKind.dissolve,
 };
 
+const Set<MotionEffectKind> _clipTapFeedbackEffects = {
+  MotionEffectKind.fireworks,
+  MotionEffectKind.snow,
+  MotionEffectKind.pop,
+  MotionEffectKind.none,
+};
+
 const Set<MotionEffectKind> _clipLoadingEffects = {
   MotionEffectKind.breathe,
   MotionEffectKind.borderPulse,
@@ -72,6 +80,7 @@ const Set<MotionEffectKind> _clipLoadingEffects = {
 /// 各播放方式下主体层（页面 / 面板 / 按钮 / 解析中卡片）允许的效果白名单。
 const Map<MotionClipScope, Set<MotionEffectKind>> motionClipEffects = {
   MotionClipScope.control: _clipControlEffects,
+  MotionClipScope.tapFeedback: _clipTapFeedbackEffects,
   MotionClipScope.cardOpen: _clipEnterEffects,
   MotionClipScope.drawer: _clipEnterEffects,
   MotionClipScope.parsingCard: _clipLoadingEffects,

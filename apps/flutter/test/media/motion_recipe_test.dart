@@ -39,6 +39,18 @@ void main() {
       0.90,
     );
     expect(tokens.motion.recipeFor(MotionEvent.pageEnter).param('dy', 0), 0.10);
+    expect(
+      tokens.motion.recipeFor(MotionEvent.screenTap).effect,
+      MotionEffectKind.fireworks,
+    );
+    expect(
+      tokens.motion.recipeFor(MotionEvent.screenTap).duration,
+      const Duration(milliseconds: 700),
+    );
+    expect(
+      tokens.motion.recipeFor(MotionEvent.screenTap).param('count', 0),
+      12,
+    );
   });
 
   test('主题可以覆盖效果、档位、时长、曲线、步进与白名单参数', () {
@@ -225,11 +237,13 @@ void main() {
     expect(MotionEffectKind.hover.fallback, MotionEffectKind.lift);
     expect(MotionEffectKind.rain.fallback, MotionEffectKind.starfield);
     expect(MotionEffectKind.bubbles.fallback, MotionEffectKind.starfield);
+    expect(MotionEffectKind.fireworks.fallback, MotionEffectKind.none);
+    expect(MotionEffectKind.snow.fallback, MotionEffectKind.none);
     expect(MotionEffectKind.pop.fallback, MotionEffectKind.fade);
   });
 
-  test('事件词表固定 26 项，全部已接入真实交互', () {
-    expect(MotionEvent.values, hasLength(26));
+  test('事件词表固定 27 项，全部已接入真实交互', () {
+    expect(MotionEvent.values, hasLength(27));
     expect(MotionEvent.values.every((event) => event.wired), isTrue);
     expect(MotionEvent.values.map((e) => e.key), [
       'pageEnter',
@@ -253,6 +267,7 @@ void main() {
       'themeSwitch',
       'progressUpdate',
       'buttonPress',
+      'screenTap',
       'backgroundAmbient',
       'reorderLift',
       'selectionToggle',
@@ -298,11 +313,13 @@ void main() {
     );
     expect(MotionEvent.toastShow.allowsNone, isTrue);
     expect(MotionEvent.themeSwitch.allowsNone, isTrue);
+    expect(MotionEvent.screenTap.allowsNone, isTrue);
     expect(MotionEvent.backgroundAmbient.allowsNone, isTrue);
     for (final event in MotionEvent.values) {
       if (event == MotionEvent.tabSwitch ||
           event == MotionEvent.toastShow ||
           event == MotionEvent.themeSwitch ||
+          event == MotionEvent.screenTap ||
           event == MotionEvent.backgroundAmbient) {
         continue;
       }
@@ -331,6 +348,11 @@ void main() {
       MotionEffectKind.lift,
       MotionEffectKind.tilt,
       MotionEffectKind.hover,
+    });
+    expect(MotionEvent.screenTap.allowedEffects, {
+      MotionEffectKind.fireworks,
+      MotionEffectKind.snow,
+      MotionEffectKind.none,
     });
     expect(MotionEvent.backgroundAmbient.allowedEffects, {
       MotionEffectKind.starfield,
@@ -631,6 +653,81 @@ void main() {
     expect(m2.recipeFor(MotionEvent.buttonPress).param('depth', 0), 0.15);
     expect(m2.recipeFor(MotionEvent.reorderLift).param('rise', 0), 0.25);
     expect(m2.recipeFor(MotionEvent.reorderLift).param('scale', 0), 1.15);
+  });
+
+  test('烟花与飘雪：解析、档位参数、夹取、默认时长与回退', () {
+    expect(MotionEffectKind.parse('fireworks'), MotionEffectKind.fireworks);
+    expect(MotionEffectKind.parse('snow'), MotionEffectKind.snow);
+    expect(isMotionParticleEffect(MotionEffectKind.fireworks), isTrue);
+    expect(isMotionParticleEffect(MotionEffectKind.snow), isTrue);
+    expect(isMotionParticleEffect(MotionEffectKind.pop), isFalse);
+    expect(isMotionParticleEffect(MotionEffectKind.starfield), isFalse);
+
+    final palette = ThemePalette.fromJson({
+      'id': 'particles',
+      'name': '粒子',
+      'format': 'chengyu-theme',
+      'motionEffects': {
+        'screenTap': {
+          'effect': 'snow',
+          'tier': 'strong',
+          'params': {'count': 99, 'spread': 9},
+        },
+      },
+    }, base: cleanPalette)!;
+    final motion = buildTokens(palette).motion;
+    final tap = motion.recipeFor(MotionEvent.screenTap);
+    expect(tap.effect, MotionEffectKind.snow);
+    expect(tap.tier, MotionTier.strong);
+    expect(tap.param('count', 0), 32);
+    expect(tap.param('spread', 0), 2);
+    expect(tap.duration, const Duration(milliseconds: 900));
+    final soft = resolveMotionRecipe(
+      MotionEvent.screenTap,
+      {'effect': 'fireworks', 'tier': 'soft'},
+      fast: light.tokens.motion.fast,
+      base: light.tokens.motion.base,
+      standard: light.tokens.motion.standard,
+    );
+    expect(soft.effect, MotionEffectKind.fireworks);
+    expect(soft.param('count', 0), 8);
+    expect(soft.param('spread', 0), 0.85);
+    expect(soft.duration, const Duration(milliseconds: 700));
+
+    final custom = resolveMotionRecipe(
+      MotionEvent.screenTap,
+      {
+        'effect': 'fireworks',
+        'duration': 420,
+        'params': {'count': 1, 'spread': 0.1, 'unknown': 2},
+      },
+      fast: light.tokens.motion.fast,
+      base: light.tokens.motion.base,
+      standard: light.tokens.motion.standard,
+    );
+    expect(custom.duration, const Duration(milliseconds: 420));
+    expect(custom.param('count', 0), 4);
+    expect(custom.param('spread', 0), 0.4);
+    expect(custom.params.containsKey('unknown'), isFalse);
+
+    // screenTap 白名单之外的 pop 被拒绝并回落到默认烟花。
+    final rejected = resolveMotionRecipe(
+      MotionEvent.screenTap,
+      {'effect': 'pop'},
+      fast: light.tokens.motion.fast,
+      base: light.tokens.motion.base,
+      standard: light.tokens.motion.standard,
+    );
+    expect(rejected.effect, MotionEffectKind.fireworks);
+    // 显式关闭仍然允许。
+    final off = resolveMotionRecipe(
+      MotionEvent.screenTap,
+      {'effect': 'none'},
+      fast: light.tokens.motion.fast,
+      base: light.tokens.motion.base,
+      standard: light.tokens.motion.standard,
+    );
+    expect(off.effect, MotionEffectKind.none);
   });
 
   test('第二批效果：档位、参数白名单与越界夹取', () {

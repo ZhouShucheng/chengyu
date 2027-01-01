@@ -34,6 +34,12 @@ String _paramsLabel(MotionRecipe recipe) {
     MotionEffectKind.starfield ||
     MotionEffectKind.rain ||
     MotionEffectKind.bubbles => '',
+    MotionEffectKind.fireworks =>
+      'count ${recipe.param('count', 12).round()} · '
+          'spread ${n('spread', 1)}',
+    MotionEffectKind.snow =>
+      'count ${recipe.param('count', 16).round()} · '
+          'spread ${n('spread', 1.1)}',
     MotionEffectKind.slideFade => 'dx ${n('dx')} · dy ${n('dy', 0.02)}',
     MotionEffectKind.scaleFade => 'scale ${n('scale', 0.98)}',
     MotionEffectKind.split => 'gap ${n('gap', 0.12)} · spin ${n('spin', 0.04)}',
@@ -189,6 +195,7 @@ Widget _clipPreviewCard(ThemeTokens t, MotionClip clip) {
       iconColor: t.colors.accent,
       title: switch (clip.scope) {
         MotionClipScope.control => '示例按钮',
+        MotionClipScope.tapFeedback => '示例文字',
         MotionClipScope.parsingCard => '示例结果卡',
         _ => '示例条目',
       },
@@ -242,6 +249,22 @@ Widget _drawerClipStage(ThemeTokens t, MotionClip clip, double raw) {
   );
 }
 
+Widget _tapFeedbackClipStage(ThemeTokens t, MotionClip clip, double raw) {
+  final label = Container(
+    padding: EdgeInsets.symmetric(
+      horizontal: t.metrics.md,
+      vertical: t.metrics.sm,
+    ),
+    child: Text('本地', style: t.type.heading.copyWith(color: t.colors.accent)),
+  );
+  return PixelPanel(
+    child: SizedBox(
+      height: t.metrics.historyThumb * 2,
+      child: Center(child: buildMotionClipEffect(clip, t.motion, raw, label)),
+    ),
+  );
+}
+
 /// 整体动画成品的预览舞台：控件 / 进入用示例卡片，侧边栏用迷你抽屉场景。
 Widget buildMotionClipPreviewStage(
   ThemeTokens t,
@@ -263,6 +286,9 @@ Widget buildMotionClipPreviewStage(
   Widget stageAt(double raw) {
     if (clip.scope == MotionClipScope.drawer) {
       return _drawerClipStage(t, clip, raw);
+    }
+    if (clip.scope == MotionClipScope.tapFeedback) {
+      return _tapFeedbackClipStage(t, clip, raw);
     }
     final card = _clipPreviewCard(t, clip);
     if (clip.scope == MotionClipScope.cardOpen && clip.cardLayers.isNotEmpty) {

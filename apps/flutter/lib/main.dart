@@ -373,42 +373,44 @@ class _App extends StatelessWidget {
         return MotionScope(
           reduceMotion: reduce,
           preset: motionPresets.activePreset,
-          child: MediaSettingsScope(
-            settings: settings,
-            platformLogin: platformLogin,
-            child: VideoScope(
-              prefs: videoPrefs,
-              collection: videoCollection,
-              bookmarks: videoBookmarks,
-              share: videoShare,
-              files: files,
-              cache: videoCache,
-              child: AnnotatedRegion<SystemUiOverlayStyle>(
-                value: systemUiOverlayStyleFor(active),
-                child: MusicRecommendationScope(
-                  controller: recommendationsSlot,
-                  child: QqAccountLibraryScope(
-                    controller: qqLibrary,
-                    child: NeteaseAccountLibraryScope(
-                      controller: neteaseLibrary,
-                      child: BilibiliAccountLibraryScope(
-                        controller: bilibiliLibrary,
-                        child: YoutubeAccountLibraryScope(
-                          controller: youtubeLibrary,
-                          child: SodaAccountLibraryScope(
-                            controller: sodaLibrary,
-                            child: MusicPlayerModeScope(
-                              controller: musicPlayerMode,
-                              child: MusicOverlayHost(
-                                session: musicSession,
-                                navigatorKey: navigatorKey,
-                                routeTracker: routeTracker,
-                                sodaLibrary: sodaLibrary,
-                                qqLibrary: qqLibrary,
-                                neteaseLibrary: neteaseLibrary,
-                                bilibiliLibrary: bilibiliLibrary,
-                                youtubeLibrary: youtubeLibrary,
-                                child: child ?? const SizedBox.shrink(),
+          child: MotionScreenTapLayer(
+            child: MediaSettingsScope(
+              settings: settings,
+              platformLogin: platformLogin,
+              child: VideoScope(
+                prefs: videoPrefs,
+                collection: videoCollection,
+                bookmarks: videoBookmarks,
+                share: videoShare,
+                files: files,
+                cache: videoCache,
+                child: AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: systemUiOverlayStyleFor(active),
+                  child: MusicRecommendationScope(
+                    controller: recommendationsSlot,
+                    child: QqAccountLibraryScope(
+                      controller: qqLibrary,
+                      child: NeteaseAccountLibraryScope(
+                        controller: neteaseLibrary,
+                        child: BilibiliAccountLibraryScope(
+                          controller: bilibiliLibrary,
+                          child: YoutubeAccountLibraryScope(
+                            controller: youtubeLibrary,
+                            child: SodaAccountLibraryScope(
+                              controller: sodaLibrary,
+                              child: MusicPlayerModeScope(
+                                controller: musicPlayerMode,
+                                child: MusicOverlayHost(
+                                  session: musicSession,
+                                  navigatorKey: navigatorKey,
+                                  routeTracker: routeTracker,
+                                  sodaLibrary: sodaLibrary,
+                                  qqLibrary: qqLibrary,
+                                  neteaseLibrary: neteaseLibrary,
+                                  bilibiliLibrary: bilibiliLibrary,
+                                  youtubeLibrary: youtubeLibrary,
+                                  child: child ?? const SizedBox.shrink(),
+                                ),
                               ),
                             ),
                           ),

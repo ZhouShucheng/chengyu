@@ -6,8 +6,14 @@
 在此基础上还有全局「自定义动画」预设：复制当前主题或已有预设的全部事件动画效果，
 存成与主题无关的预设；每个主题分别记住自己绑定的预设——未绑定时跟随「主题默认」，手动切换
 预设只绑定当前生效主题，切换主题（含默认日间 / 夜间与系统明暗）自动恢复该主题的绑定；
-以及「特殊位置动画」：把首页卡片打开、解析中卡片循环、三横线侧边栏、按钮按下等封装成整体动画，统一在
+以及「特殊位置动画」：把首页卡片打开、解析中卡片循环、三横线侧边栏、按钮按下、推荐源点击等封装成整体动画，统一在
 「应用位置」列表中给每个位置只选择一个成品，也可复制内置成品调参或从白名单效果拼装新成品。
+
+动效分为两层，并遵循统一优先级：
+
+- **事件动画**（`motionEffects` / `MotionEvent`）：描述「发生了什么」的全局语义方向与默认表现，例如所有屏幕点击默认烟花、所有列表删除默认收缩淡出。
+- **特殊位置动画**（`motionClips` + `motionAssignments` / `motionBindings` / `MotionApplicationTarget`）：针对某个具体位置或控件绑定一个完整动画成品，例如「推荐源点击」默认飘雪。它只覆盖绑定位置，不影响同一事件在其他位置的表现。
+- 优先级（从高到低）：**关闭 / 减少动画** ＞ **特殊位置绑定**（当前预设选择 ＞ 主题包选择 ＞ 位置内置默认成品）＞ **事件动画**（当前预设事件配方 ＞ 主题 `motionEffects` ＞ 内置默认配方）。全局屏幕点击烟花 + 推荐源点击飘雪时，点推荐源只显示飘雪，点其他位置才显示烟花。
 
 ## 1. 目录与分层
 
@@ -16,9 +22,9 @@
    只触发事件或调用动效组件，不写控制器、时长与曲线
 ② 动效层（lib/ui/motion/）
    events/    全部事件：驱动类型、默认配方、效果白名单
-   effects/   全部效果：档位、参数白名单与夹取、渲染实现、星点
-   recipe/    配方模型、解析、白名单校验
-   runtime/   驱动组件与通用转场：范围、进度、按压、自动退场、拖拽抬起
+   effects/   全部效果：档位、参数白名单与夹取、渲染实现、星点、一次性粒子
+   recipe/    配方模型、解析、白名单校验、整体动画成品与位置目标
+   runtime/   驱动组件与通用转场：范围、进度、按压、自动退场、拖拽抬起、屏幕点击与点击反馈
 ③ 主题层（.tooltheme 的 motionEffects）
    事件 → 一条配方，导入即生效；白名单外的效果被拒绝
 ```
@@ -31,12 +37,13 @@ lib/ui/motion/
   events/motion_event.dart           MotionEvent 词表 / 事件白名单
   effects/motion_effect_kind.dart    效果词表、档位、参数白名单与夹取
   effects/motion_effect.dart         buildMotionEffect 与全部效果渲染
+  effects/motion_particles.dart      一次性局部粒子：烟花 / 飘雪（Overlay 与全局点击共用）
   effects/motion_starfield.dart      环境背景层：星点 / 雨滴 / 光点
   preset/motion_preset.dart          全局自定义动画预设模型与配方快照
   recipe/built_in_motion_presets.dart 通用内置预设：轻简 / 灵动
-  recipe/built_in_motion_clips.dart  内置整体动画成品（卡片打开 / 侧边栏各两套 + 按钮按下）
-  recipe/motion_clip.dart            整体动画成品模型 / JSON 白名单校验
-  recipe/motion_clip_targets.dart    统一「应用位置」目标注册表（卡片 / 侧边栏 / 按钮）
+  recipe/built_in_motion_clips.dart  内置整体动画成品（卡片打开 / 侧边栏各两套 + 解析中卡片四套 + 按钮按下三套 + 推荐源点击五套）
+  recipe/motion_clip.dart            整体动画成品模型 / JSON 白名单校验（含 tapFeedback 点击反馈）
+  recipe/motion_clip_targets.dart    统一「应用位置」目标注册表（卡片 / 侧边栏 / 解析中卡片 / 推荐源点击 / 按钮）
   recipe/motion_recipe.dart          MotionRecipe / 解析 / 白名单校验
   runtime/motion_scope.dart          减少动画与预览倍速
   runtime/motion_clip_runtime.dart   整体动画解析、层级渲染、控件绑定与时长
@@ -44,6 +51,8 @@ lib/ui/motion/
   runtime/motion_progress.dart       进度型事件驱动（进度条）
   runtime/motion_press.dart          状态型事件驱动（按钮按压）
   runtime/motion_auto_dismiss.dart   自动退场型（轻提示）
+  runtime/motion_screen_tap.dart     全局「屏幕点击」事件层与 `MotionTapScope` 协调器
+  runtime/motion_tap_feedback.dart   特殊位置点击反馈（推荐源点击 / 粒子覆盖层不裁切）
   runtime/motion_reorder.dart        手势型代理装饰（拖拽抬起）
 ```
 
@@ -55,17 +64,17 @@ lib/ui/motion/
 
 事件定义带 `MotionDriver`，决定配方进度如何解释、由哪个运行时组件驱动：
 
-| 驱动             | 含义            | 驱动组件                                                   |
-| ---------------- | --------------- | ---------------------------------------------------------- |
-| `enter` / `exit` | 进入 / 退出过渡 | `buildMotionTransition`、`PixelMotionExit`、`MotionReplay` |
-| `replay`         | 原地重播一次    | `MotionReplay`、`MotionAutoDismiss`                        |
-| `state`          | 按下 / 松开状态 | `MotionPress`                                              |
-| `progress`       | 数值变化驱动    | `MotionProgress`                                           |
-| `ambient`        | 持续环境动效    | `PixelStarfield`                                           |
-| `gesture`        | 跟随手势进度    | `ReorderableListView.proxyDecorator` 适配器                |
-| `loop`           | 循环等待动效    | `MotionLoop`（解析中卡片）                                 |
+| 驱动             | 含义            | 驱动组件                                                                         |
+| ---------------- | --------------- | -------------------------------------------------------------------------------- |
+| `enter` / `exit` | 进入 / 退出过渡 | `buildMotionTransition`、`PixelMotionExit`、`MotionReplay`                       |
+| `replay`         | 原地重播一次    | `MotionReplay`、`MotionAutoDismiss`、`MotionScreenTapLayer`、`MotionTapFeedback` |
+| `state`          | 按下 / 松开状态 | `MotionPress`                                                                    |
+| `progress`       | 数值变化驱动    | `MotionProgress`                                                                 |
+| `ambient`        | 持续环境动效    | `PixelStarfield`                                                                 |
+| `gesture`        | 跟随手势进度    | `ReorderableListView.proxyDecorator` 适配器                                      |
+| `loop`           | 循环等待动效    | `MotionLoop`（解析中卡片）                                                       |
 
-## 3. 事件词表（共 26 个，全部已接入）
+## 3. 事件词表（共 27 个，全部已接入）
 
 事件由 App 定义、固定枚举（`MotionEvent`）；主题只能映射已有事件，不能新增。
 `motionEffects` 里出现未知事件键会被忽略。每个事件带效果白名单，主题写白名单外的
@@ -98,6 +107,7 @@ lib/ui/motion/
 | `themeSwitch`       | 主题切换     | replay   | fade               | base     | 核心 5 种 + `none`                        | 主题 id 变化时重播                                       |
 | `progressUpdate`    | 进度变化     | progress | fill               | fast     | `fill` / `runner` / `blocks`              | `PixelProgressBar` 进度驱动                              |
 | `buttonPress`       | 按钮按压     | state    | press              | fast     | `press` / `squish` / `sink`               | `PixelButton` 按压 / 松开                                |
+| `screenTap`         | 屏幕点击     | replay   | fireworks          | 700/900  | `fireworks` / `snow` / `none`             | 根层 `MotionScreenTapLayer` 任意点击位置                 |
 | `backgroundAmbient` | 背景动效     | ambient  | none               | base     | `starfield` / `rain` / `bubbles` / `none` | `CheckerBackground` 环境背景层                           |
 | `reorderLift`       | 拖拽抬起     | gesture  | lift               | fast     | `lift` / `tilt` / `hover`                 | 书签拖拽排序代理装饰                                     |
 | `selectionToggle`   | 选项切换     | replay   | pop                | fast     | `pop` / `fade` / `scaleFade`              | 复选框、分段选项、颜色选项切换                           |
@@ -125,6 +135,12 @@ lib/ui/motion/
   `catRun` 只需实现进度型效果并加入此事件白名单。
 - `buttonPress` 是状态型：按下播到 1，松开回到 0；`press` 轻微缩小，`squish`
   横向压宽纵向压矮，`sink` 向下位移并轻微缩小。
+- `screenTap` 是全局屏幕点击事件：根层 `MotionScreenTapLayer` 位于 `MaterialApp.builder` 的 `MotionScope`
+  之下并包住整个 Navigator，监听主指针按下 / 抬起并在未超过触摸阈值的短点击位置播放一次当前配方的
+  一次性粒子（默认 `fireworks` 烟花）。拖动、长按超过系统长按阈值（`kLongPressTimeout`）、次要鼠标按键不触发；覆盖所有路由、
+  弹窗与浮层；减少动画时不播放。白名单允许 `fireworks` / `snow` / `none`，默认时长 700ms（烟花）/
+  900ms（飘雪），主题或预设显式写 `duration` 时以配置为准。点击特殊位置（如推荐源点击）时由
+  `MotionTapScope` 标记该指针已消费，根层跳过 `screenTap`，保证特殊位置覆盖事件动画。
 - `backgroundAmbient` 的白名单允许 `starfield` / `rain` / `bubbles` / `none`。旧主题只写
   `backgroundMotion` 时内部视为 `backgroundAmbient: {effect: starfield}`；显式写
   `backgroundAmbient: {effect: none}` 可关闭背景。粒子数量、颜色、速度、漂移等参数
@@ -165,6 +181,8 @@ lib/ui/motion/
 | `starfield`   | 背景星点闪烁 / 漂移                                      | 无（参数读 `backgroundMotion`）                                                        | —                                                 | none      | ambient               |
 | `rain`        | 背景像素雨滴下落                                         | 无（参数读 `backgroundMotion`）                                                        | —                                                 | starfield | ambient               |
 | `bubbles`     | 背景光点上浮                                             | 无（参数读 `backgroundMotion`）                                                        | —                                                 | starfield | ambient               |
+| `fireworks`   | 烟花：一次性局部粒子向外绽放（围绕文字 / 点击点）        | `count`（4..32）/ `spread`（0.4..2.0）                                                 | 8+0.85 / 12+1.0 / 18+1.25                         | none      | replay                |
+| `snow`        | 飘雪：一次性局部粒子缓降（围绕文字 / 点击点）            | `count`（4..32）/ `spread`（0.4..2.0）                                                 | 10+0.9 / 16+1.1 / 24+1.35                         | none      | replay                |
 | `pop`         | 原地回弹一下（首尾保持完整）                             | `scale`（0..0.3）                                                                      | 0.04 / 0.08 / 0.14                                | fade      | replay                |
 | `breathe`     | 呼吸：整体明暗缓慢起伏                                   | `depth`（0.05..0.85，透明度起伏幅度）                                                  | 0.32 / 0.55 / 0.72                                | none      | loop                  |
 | `shimmer`     | 流光扫过：强调色光带横向扫过                             | `width`（0.1..0.8，带宽占卡片宽度比例）                                                | 0.20 / 0.30 / 0.42                                | none      | loop                  |
@@ -172,13 +190,18 @@ lib/ui/motion/
 | `borderPulse` | 边框流光：强调色高亮段沿四边循环绕行，越靠近头部越粗越亮 | `length`（0.05..0.7，高亮占周长比例）/ `thickness`（1.5..6，峰值线宽相对主题边框倍率） | 0.22+2.8 / 0.32+3.8 / 0.44+5.0                    | none      | loop                  |
 | `none`        | 无动画（仅装饰事件）                                     | 无                                                                                     | —                                                 | none      | 全部                  |
 
+- 一次性局部粒子：`fireworks` / `snow` 与背景 `starfield` / `rain` / `bubbles` 不同，不读
+  `backgroundMotion`、不持续铺满屏幕；由 `MotionParticleLayer` / `MotionParticlePainter` 绘制，颜色取当前
+  主题 `colors.accent` / `colors.text`，粒子位置由进度与确定性散列推导，不改变布局、`IgnorePointer`
+  不拦截点击。局部点击反馈通过 `OverlayPortal` 画在页面之上，不会被顶部控件裁切；全局屏幕点击画在根层
+  全屏 `Stack` 中。未显式写时长时 `fireworks` 默认 700ms、`snow` 默认 900ms；减少动画时跳过不绘制。
 - 别名：`slide` → `slideFade`、`scale` → `scaleFade`、`size` → `sizeFade`、
   `tear` → `split`、`progressFill` → `fill`、`stars` → `starfield`、
   `progressRunner` → `runner`、`progressBlocks` → `blocks`、`breathing` → `breathe`、
   `borderGlow` / `borderFlow` → `borderPulse`
 - 循环效果（`breathe` / `shimmer` / `scan` / `borderPulse`）按周期进度渲染：首尾 `0` / `1`
   保持同一形态，由 `MotionLoop` 重复播放，只允许出现在 `parsingCard` 解析中卡片成品里；
-  不加入 26 个事件的效果白名单
+  不加入 27 个事件的效果白名单
 - 每个效果声明 `motionEffectDrivers`（可服务的驱动类型）；事件白名单只能包含匹配
   该事件驱动的效果，并由单元测试强制校验
 - `params` 只接受当前效果白名单里的字段，其余静默忽略；数值越界会被夹到安全范围，
@@ -212,6 +235,7 @@ App 时旧版忽略该段。
   "contentSwap": { "effect": "dissolve", "tier": "soft", "steps": 8 },
   "progressUpdate": { "effect": "fill", "duration": 180 },
   "buttonPress": { "effect": "press", "tier": "strong" },
+  "screenTap": { "effect": "fireworks", "tier": "standard" },
   "backgroundAmbient": { "effect": "starfield" },
   "reorderLift": { "effect": "lift", "tier": "soft" },
   "toastShow": { "effect": "none" }
@@ -223,7 +247,8 @@ App 时旧版忽略该段。
 - `effect`：效果名；未知名字、语义事件的 `none`、不在该事件白名单里的效果都会被拒绝
   并回落到该事件默认效果
 - `tier`（档位）：`soft` / `default`（或 `standard`）/ `strong`；旧主题包里的 `preset` 字段仍可导入，重新导出时只写 `tier`
-- `duration`：毫秒，0–2000；缺省按事件的默认时长（`motion.fast` 或 `motion.base`）
+- `duration`：毫秒，0–2000；缺省按事件的默认时长（`motion.fast` 或 `motion.base`；一次性粒子
+  `fireworks` / `snow` 缺省分别为 700ms / 900ms，不受 `fast` / `base` 截短）
 - `curve`：`motion` 支持的曲线名（`linear` / `easeOutCubic` / `easeOutBack` 等）
 - `steps`：2–24 的整数；按帧量化进度（主题包可选，内置主题不使用）
 - `params`：当前效果的白名单参数，见上一节
@@ -236,10 +261,10 @@ App 时旧版忽略该段。
 「一个应用位置只选一个完整动画」，内部可协同多个元素，不把轨道暴露给用户：
 
 - 统一 `应用位置` 列表（`motionApplicationTargets`）：`首页卡片打开（默认）`、四张
-  `首页卡片 · 解析 / 音乐 / 记账 / 笔记`、`三横线侧边栏`、`解析中卡片`、`解析页 · 解析按钮`、
-  `通用按钮`；操作与卡片选择写入 `assignments`（默认卡片 `homeCardOpen`，单张卡片
-  `homeCardOpen.<id>`，侧边栏 `drawerToggle`，解析中卡片 `parseLoading`），按钮选择写入
-  `bindings`（`parse.submit` / `any.button`）
+  `首页卡片 · 解析 / 音乐 / 记账 / 笔记`、`三横线侧边栏`、`解析中卡片`、`推荐源点击`、
+  `解析页 · 解析按钮`、`通用按钮`；操作与卡片选择写入 `assignments`（默认卡片 `homeCardOpen`，
+  单张卡片 `homeCardOpen.<id>`，侧边栏 `drawerToggle`，解析中卡片 `parseLoading`，推荐源点击
+  `recommendSourceTap`），按钮选择写入 `bindings`（`parse.submit` / `any.button`）
 - 播放方式 / 成品范围 `scope`：
   - `cardOpen` 卡片打开：主体 `layers[]` 管目标页面进入（1–4 层），`cardLayers[]`
     管卡片自身按下动作（1–2 层；旧预设允许为空兼容回落）；内置两套都包含卡片按压 +
@@ -256,6 +281,13 @@ App 时旧版忽略该段。
     `builtin-drawer-stagger`「三线错峰折叠」（滑入 + 缩放淡入 + 错峰折叠）
   - `control` 按钮按下：只允许 `press` / `squish` / `sink`，内置「按压 / 压扁 / 下沉」；
     具名按钮优先绑定，未绑定回落 `any.button`，再回落 `buttonPress` 事件配方
+  - `tapFeedback` 点击反馈（当前用于「推荐源点击」）：只允许 `fireworks` / `snow` / `pop` / `none`，
+    支持多效果叠加（例如飘雪 + 回弹、烟花 + 回弹）；内置五套：`builtin-tap-snow`「飘雪」（默认，
+    900ms）、`builtin-tap-fireworks`「烟花」（700ms）、`builtin-tap-snow-pop`「飘雪回弹」（900ms）、
+    `builtin-tap-fireworks-pop`「烟花回弹」（700ms）、`builtin-tap-none`「无动效」（0ms）；
+    推荐源点击时由 `MotionTapFeedback` 在文字周围播放粒子覆盖层（`OverlayPortal`，不被头部裁切、
+    不拦截点击）并把 `pop` 等变换层叠加到文字上；该位置未显式选择时固定回落内置「飘雪」，
+    **不读取 `screenTap` 事件配方**，因此修改全局屏幕点击不会改变推荐源点击
 - 成品结构：`scope` + 白名单主体 `layers[]`（1–4 层）+ `cardOpen` 的 `cardLayers[]`
   （1–2 层，旧预设允许为空兼容回落）+ `tier`（档位）+ `strength`（0.75 / 1.0 / 1.25
   强度倍率）+ `duration`（0–6000 毫秒）+ `curve` + 可选 `steps`；`drawer` 额外带 `menuMorph`。
@@ -287,7 +319,9 @@ App 时旧版忽略该段。
   - 未显式选择时，卡片打开默认从 `homeCardOpen`、侧边栏从 `drawerOpen` 事件配方回落；
     与内置成品等价时映射为对应内置成品，否则显示为「当前事件配方」并可由新建拼装复制修改；
     解析中卡片未显式选择（或旧预设仍写着已移除的 `parseResult`）时固定回落内置
-    `builtin-loading-breathe`「呼吸」
+    `builtin-loading-breathe`「呼吸」；推荐源点击未显式选择时固定回落内置
+    `builtin-tap-snow`「飘雪」，选「无动效」后点击不播放动画但该次点击仍被特殊位置消费，
+    不会回落播放全局 `screenTap` 事件动画
   - 删除自定义成品会清理 `assignments` / `bindings` 引用，相关位置回落到默认；减少动画时
     整体动画与卡片按下时长归零
 - 主题包可在 `theme.json` 写可选的 `motionClips` / `motionAssignments` / `motionBindings`，
@@ -296,19 +330,51 @@ App 时旧版忽略该段。
 - 侧边栏顶部菜单按钮按所选成品的 `menuMorph` 变化：`foldX` 上 / 下两条旋转收拢、中间线淡出成 X；
   `staggerFold` 上 / 下两条错峰收短、中间线伸长成强调色把手；遮罩与面板按成品曲线正向 / 反向播放
 
+### 事件动画 vs 特殊位置动画：分层与优先级
+
+两类动画分别回答「发生了什么」与「哪个具体位置用什么完整动画」：
+
+| 维度         | 事件动画（`MotionEvent` / `motionEffects`）                                 | 特殊位置动画（`MotionClip` / `MotionApplicationTarget`）                                                          |
+| ------------ | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 作用范围     | 全局同类事件（所有页面 / 控件）                                             | 仅绑定的具体位置 / 控件（如首页卡片、侧边栏、解析中卡片、推荐源点击、按钮按下）                                   |
+| 配置入口     | 自定义动画预设事件列表 / 主题包 `motionEffects` / 动画预览「动画库」        | 自定义动画 →「特殊位置动画」/ 主题包 `motionClips` + `motionAssignments` / `motionBindings`                       |
+| 形态         | 单一效果配方（效果 + 档位 + 参数 + 时长 + 曲线 + 步进）                     | 完整成品：多效果层叠加（含粒子 + 变换 / 循环）、档位、强度、时长、曲线、卡片按下动作或菜单变形                    |
+| 解析逻辑     | `motionRecipeFor`：当前预设事件配方 ＞ 主题 `motionEffects` ＞ 内置默认配方 | `effectiveOperationClip` / `bindingClipFor`：当前预设选择 ＞ 主题包选择 ＞ 位置内置默认（部分位置可回落事件配方） |
+| 未显式选择时 | 回落内置默认配方                                                            | 卡片 / 侧边栏 / 按钮映射事件配方等价内置成品；解析中卡片固定「呼吸」、推荐源点击固定「飘雪」，不读事件配方        |
+
+**唯一优先级顺序（从高到低）**：
+
+1. **关闭 / 减少动画**：`reduceMotion = true`（用户关闭或系统移除动画）时所有事件与特殊位置动画时长归零、粒子不绘制。
+2. **特殊位置绑定**：对绑定位置生效，覆盖同一位置上的事件动画。选择优先级为 **当前预设选择 ＞ 主题包 `motionAssignments` / `motionBindings` ＞ 位置内置默认**。
+3. **事件动画**：未绑定特殊位置的交互使用；选择优先级为 **当前预设事件配方 ＞ 主题 `motionEffects` ＞ 内置默认配方**。
+
+注意区分「同层选择优先级」（预设 ＞ 主题 ＞ 内置默认）与「位置覆盖事件优先级」（特殊位置绑定高于事件动画）。
+特殊位置只覆盖它绑定的位置，不影响同一事件在其他位置的表现。覆盖示例：
+
+| 全局事件 `screenTap` | 特殊位置「推荐源点击」 | 点击推荐源文字                               | 点击其他位置      |
+| -------------------- | ---------------------- | -------------------------------------------- | ----------------- |
+| `fireworks`（默认）  | 未选择（默认飘雪）     | 只播放飘雪，不叠烟花                         | 播放烟花          |
+| `fireworks`          | 烟花回弹               | 烟花 + 回弹                                  | 只播放烟花        |
+| `fireworks`          | 无动效                 | 无动效（该次点击被特殊位置消费，不回落烟花） | 播放烟花          |
+| `snow` / `none`      | 未选择（默认飘雪）     | 仍播放飘雪                                   | 播放飘雪 / 无动效 |
+
+实现上，点击特殊位置时 `MotionTapFeedback` 在指针按下阶段通过 `MotionTapScope` 向根层
+`MotionTapCoordinator` 登记该 pointer 已由特殊位置处理；根层 `MotionScreenTapLayer` 在指针抬起时
+跳过这个 pointer，因此同一次点击不会同时播特殊位置和全局屏幕点击动画。
+
 ## 6. 语义 vs 表现
 
 主题改「怎么演」，不改「演不演」；效果必须匹配事件白名单：
 
-| 可主题化（表现）                                           | 不可主题化（语义）                                                                                     |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| 白名单内效果选择、时长、曲线、步进帧数、方向、距离、透明度 | 页面进入、弹窗 / 浮层 / 动作表开关、列表增删、内容替换、提交结果、进度变化、按钮按压必须有反馈         |
-| 各事件效果白名单内的参数与档位                             | 装饰类（`tabSwitch` / `toastShow` / `themeSwitch` / `backgroundAmbient`）可设 `none`，其余 `none` 被拒 |
-| `extends` 的事件级覆盖                                     | 白名单外的效果（例如进度条写 `split`、按钮写 `shatter`）被拒绝                                         |
-|                                                            | 主题注入任意代码 / 新效果类型（只能发版在 `effects/` 实现）                                            |
+| 可主题化（表现）                                           | 不可主题化（语义）                                                                                                   |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| 白名单内效果选择、时长、曲线、步进帧数、方向、距离、透明度 | 页面进入、弹窗 / 浮层 / 动作表开关、列表增删、内容替换、提交结果、进度变化、按钮按压必须有反馈                       |
+| 各事件效果白名单内的参数与档位、特殊位置成品选择与调参     | 装饰类（`tabSwitch` / `toastShow` / `themeSwitch` / `screenTap` / `backgroundAmbient`）可设 `none`，其余 `none` 被拒 |
+| `extends` 的事件级覆盖                                     | 白名单外的效果（例如进度条写 `split`、按钮写 `shatter`）被拒绝                                                       |
+|                                                            | 主题注入任意代码 / 新效果类型（只能发版在 `effects/` 实现）                                                          |
 
 所有 App 自定义 UI 动画——页面 / 弹窗 / 浮层、列表增删、轻提示、提交反馈、
-按钮按压、进度条、背景星点、拖拽抬起——都走同一套事件与白名单；Flutter 框架
+按钮按压、进度条、背景星点、拖拽抬起、屏幕点击与推荐源点击——都走同一套事件与白名单；Flutter 框架
 自身的滚动物理与拖拽手势位移属于结构，不进入配方词表。要新增一种效果类型必须发版
 在 `lib/ui/motion/effects/` 实现并登记到需要它的事件白名单。
 
@@ -316,7 +382,8 @@ App 时旧版忽略该段。
 
 - 根节点 `main.dart` 用 `MotionScope` 包裹页面：`reduceMotion` 取
   「用户手动设置 > 系统 `MediaQuery.disableAnimations`」，为 true 时所有配方时长
-  压到 0，转场、重播、删除、进度条、按压立即完成，星点保持静态
+  压到 0，转场、重播、删除、进度条、按压立即完成，星点保持静态，屏幕点击与特殊位置
+  粒子不播放
 - 设置 → **UI 动画**（在「外观」标题上方）：
   - `动画开关` 用三段选择 `跟随系统` / `开启` / `关闭`：跟随系统读 Android
     无障碍“移除动画”或动画缩放为 0；开启 = 正常播放动画（`reduceMotion = false`）；
@@ -328,7 +395,7 @@ App 时旧版忽略该段。
   - 顶部（标题、选项、示例、摘要、慢速 0.5×）固定在页面上方，不随列表滚动；
     只有下方事件列表滚动；未开启减少动画时不显示说明文字；示例卡片上下留白一致；
     慢速复选框下方留出间距，列表滚动时内容不会贴边被裁切。减少动画开启时仍显示提示
-  - 顶部两个选项都列出全部 26 个事件；事件行不显示左侧播放图标，动画库行右侧箭头
+  - 顶部两个选项都列出全部 27 个事件；事件行不显示左侧播放图标，动画库行右侧箭头
     收起时向右、展开后向下
   - **当前主题**：每个事件只显示当前生效的那一条配方；点击按实际效果、档位与参数
     播放一次。被当前主题 `motionEffects` 显式覆盖的事件标「主题覆盖」
@@ -337,8 +404,8 @@ App 时旧版忽略该段。
     一行两个等宽按钮）；点效果或切换档位立即试播，再次点事件收起。白名单外的
     效果不出现（例如进度条只有 `fill`，按钮只有 `press`）
   - 方向跟随事件（进入型从无到有、退出型从有到无），时长取事件默认档位
-    （`fast` / `base`），曲线取主题标准曲线，保留事件自带默认参数（如动作表
-    `dy = 1`），不读主题 `motionEffects` 配方
+    （`fast` / `base`；一次性粒子 `fireworks` / `snow` 默认 700 / 900ms），曲线取主题
+    标准曲线，保留事件自带默认参数（如动作表 `dy = 1`），不读主题 `motionEffects` 配方
   - 示例区按驱动类型展示：普通事件用示例卡片，进度事件用进度条轨道，背景事件用
     星点示例
 - 顶部摘要显示 `事件 · 效果 · 档位 · 时长 · [帧数] · 参数`
@@ -352,7 +419,7 @@ App 时旧版忽略该段。
   - 顶部胶囊预设最多两行：放不下时第二行最后变成「更多」，点击打开隐藏预设胶囊列表
     （自动换行，含 `＋ 自定义...`）。当前选中的预设始终保证可见；超出两行的部分收进
     「更多」
-  - 非编辑状态：标题右侧常驻 `＋ 自定义`（复制当前选中预设的全部 26 个事件效果，
+  - 非编辑状态：标题右侧常驻 `＋ 自定义`（复制当前选中预设的全部 27 个事件效果，
     生成未保存草稿并进入编辑）；选中自定义预设时旁边再显示编辑按钮。即使胶囊里的
     `＋ 自定义...` 被收进「更多」，标题入口仍始终可见
   - 切换预设立即对当前生效主题生效，并把该预设绑定到当前生效主题；下方事件列表只读，
@@ -383,7 +450,7 @@ App 时旧版忽略该段。
     不携带本机绑定；运行时由 `MotionScope.preset` 注入，
     `motionRecipeFor(context, event)` 统一解析（预设缺事件时回落主题默认配方）
   - 标题右侧还有「特殊位置动画」入口：打开特殊位置动画页（自定义预设选中时自动进入编辑态）；
-    页内统一为「应用位置」列表（默认卡片打开 / 四张首页卡片 / 侧边栏 / 解析中卡片 / 解析按钮 / 通用按钮），
+    页内统一为「应用位置」列表（默认卡片打开 / 四张首页卡片 / 侧边栏 / 解析中卡片 / 推荐源点击 / 解析按钮 / 通用按钮），
     每行只显示当前选中的一个成品与「选择」按钮；「选择」贴着按钮弹出透明浮层（同层，当前页
     仍完整可见），浮层只列该位置可用的成品；点击选项选中后浮层不关闭，页面顶部预览立即切换
     播放，点击浮层外区域才关闭；行内「新建拼装」默认复制当前位置当前生效成品再调整（未绑定
@@ -393,8 +460,8 @@ App 时旧版忽略该段。
     重播；切换组件动画、效果、卡片动作、菜单变形、档位、强度、曲线或提交时长时自动按当前
     草稿重播，减少动画时不播放动效；卡片按下与页面进入等效果组保持多选组合，至少保留 1 个，
     只选中一个时再次点击不能取消选中
-  - 优先级：关闭动画（`reduceMotion = true`） > 当前主题绑定的动画预设（自定义 / 通用
-    内置） > 当前主题配方；「慢速 0.5×」只影响预览
+  - 优先级：关闭动画（`reduceMotion = true`） > 特殊位置绑定（当前预设 > 主题包 > 位置内置默认）
+    > 事件动画（当前预设事件配方 > 主题 `motionEffects` > 内置默认配方）；「慢速 0.5×」只影响预览
 
 ## 8. 内置主题
 
@@ -416,7 +483,7 @@ App 时旧版忽略该段。
 - `test/media/motion_recipe_test.dart`：默认配方、配方字段解析（含旧 `preset` 兼容导入并导出为 `tier`）、语义事件 `none`
   拒绝、装饰事件 `none` 允许、事件效果白名单与驱动能力匹配、进出 / 反馈白名单收紧、
   白名单外效果回落、全部效果档位与参数夹取、步进量化、`extends` 合并、内置主题
-  保持平滑、降级目标、26 个事件词表全部接入与白名单完整性
+  保持平滑、降级目标、27 个事件词表全部接入与白名单完整性、烟花 / 飘雪档位参数与默认时长
 - `test/widgets/pixel_toast_test.dart`：原子组件默认 token 样式与样式覆盖、锚点下方
   居中、底部空间不足翻到上方、边缘夹取与无锚点回落、自定义动画配方 / 停留时长 /
   减少动画保持可见；`test/media/theme_settings_page_test.dart` 校验删除内置主题的提示
@@ -436,15 +503,16 @@ App 时旧版忽略该段。
   `selected` 迁移到当前生效主题、删除预设 / 删除主题清理绑定、导入 / 覆盖主题回到主题默认
 - `test/widgets/motion_preset_page_test.dart`：主题默认只读、创建草稿与保存、新建 / 编辑草稿取消与退出页面保存确认（继续编辑 / 不保存 / 保存）、未修改直接取消、编辑态事件修改与重命名、编辑中切换与放弃确认、通用内置预设只读与编辑时禁用、删除、
   预设超过两行的「更多」胶囊、重名拦截、全局配方覆盖、关闭动画优先级、背景效果兜底
-- `test/widgets/motion_preview_test.dart`：当前主题列出全部 26 个事件并标出主题
+- `test/widgets/motion_preview_test.dart`：当前主题列出全部 27 个事件并标出主题
   覆盖；顶部标题 / 示例 / 慢速固定只有事件列表滚动；示例卡片上下留白一致、慢速
   复选框下方留出滚动间距；删除事件播放提示文案；动画库删除提示文案、无左侧
   图标、右侧箭头随展开切换、档位在效果上方且三档同行、效果两列排布、切换效果 /
   档位 / 事件并试播、收起；进度条只显示 `fill` / `runner` / `blocks`、按钮只显示
   `press` / `squish` / `sink`、背景只显示 `starfield` / `rain` / `bubbles`、拖拽
-  抬起与新增事件按白名单展示；减少动画时不播放但仍可展开与切换选项
+  抬起与新增事件按白名单展示；屏幕点击只提供烟花 / 飘雪并标出粒子参数与默认时长；减少动画时不播放但仍可展开与切换选项
 - `test/media/motion_clip_test.dart`：内置成品覆盖卡片打开两套 / 解析中卡片四套（呼吸含边框流光 /
-  边框流光 / 流光扫过 / 扫描线）/ 侧边栏两套 / 按钮按下、成品 JSON 往返（含 `cardLayers`、`parsingCard` 白名单与
+  边框流光 / 流光扫过 / 扫描线）/ 侧边栏两套 / 按钮按下三套 / 推荐源点击五套（飘雪 / 烟花 / 飘雪回弹 /
+  烟花回弹 / 无动效）、成品 JSON 往返（含 `cardLayers`、`parsingCard` 与 `tapFeedback` 白名单、
   旧 `resultCard` 拒绝）与旧 `enter` 兼容、白名单校验 / 参数夹取 / 强度缩放、
   主题包 `motionClips` / `motionAssignments` / `motionBindings` 继承与导出、自定义预设
   持久化成品与复制继承、旧预设缺省空配置
@@ -454,12 +522,16 @@ App 时旧版忽略该段。
   浮层与点击外部关闭、连续选项不关闭并即时更新顶部预览、新建拼装复制当前卡片动画调档位 /
   强度 / 时长 / 曲线与卡片动作 / 页面效果、编辑页顶部预览随草稿更新并可重播、效果组合至少
   保留一个且最后一个不能取消、旧卡片成品补齐按压、从白名单拼装按钮动画并绑定解析按钮、
-  删除成品移除引用并回落默认、重名与非法时长校验
+  推荐源点击位置选择内置烟花回弹 / 无动效并保存、从推荐源点击新建拼装叠加飘雪与回弹、删除成品移除引用并回落默认、重名与非法时长校验
 - `test/widgets/motion_clip_runtime_test.dart`：卡片打开成品（含单张卡片覆盖）、解析中卡片默认
   呼吸与切换流光扫过、旧 `parseResult` 选择安全回落默认与侧边栏 / 按钮绑定 / 减少动画时长解析、
-  默认映射到内置弹起缩放与收拢成 X、主题 `motionAssignments` 优先、`MotionPress` 锚点专属与
+  推荐源点击默认飘雪且不随 `screenTap` 变化、可指定烟花或关闭、无效选择回落默认、默认映射到内置弹起缩放与收拢成 X、主题 `motionAssignments` 优先、`MotionPress` 锚点专属与
   `any.button` 回落、首页卡片按卡片成品播放卡片按下 + 目标页进入、侧边栏按所选成品播放
-- Golden：`goldens/motion_clips.png`（特殊位置动画页）、`goldens/motion_clip_editor.png`（拼装编辑页）、`goldens/drawer_stagger.png`（错峰折叠侧边栏）、`goldens/media.png` / `goldens/media_result_skeleton.png`（解析页与轮廓卡）
+- `test/widgets/motion_screen_tap_test.dart`：屏幕点击默认在点击位置播放一次烟花并自动移除、
+  拖动 / 长按不触发、主题可把屏幕点击改成飘雪或关闭、减少动画不播放、点击覆盖新路由与弹层、
+  推荐源点击默认飘雪并消费该次点击不叠加全局烟花、覆盖层不被顶部 ClipRect 裁切、
+  推荐源点击可配置烟花回弹 / 无动效且减少动画不播放
+- Golden：`goldens/motion_clips.png`（特殊位置动画页）、`goldens/motion_clips_tap.png`（特殊位置动画页 · 推荐源点击飘雪回弹）、`goldens/motion_clip_editor.png`（拼装编辑页）、`goldens/drawer_stagger.png`（错峰折叠侧边栏）、`goldens/media.png` / `goldens/media_result_skeleton.png`（解析页与轮廓卡）
 - `test/widgets/settings_page_test.dart`：UI 动画小节位置在「外观」上方、动画开关
   支持跟随系统 / 开启 / 关闭、自定义动画与动画预览同一行并进入子页、动画预览打开与试播事件
 - `test/media/theme_controller_test.dart`：`reduceMotion` 持久化与恢复跟随系统、

@@ -49,7 +49,8 @@
   },
   "motionEffects": {
     "pageEnter": { "tier": "strong", "steps": 8 },
-    "itemRemoved": { "effect": "shatter", "tier": "standard" }
+    "itemRemoved": { "effect": "shatter", "tier": "standard" },
+    "screenTap": { "effect": "fireworks", "tier": "default" }
   },
   "backgroundMotion": {
     "stars": 140,
@@ -88,11 +89,17 @@
   全部四种，`extends` 未写时继承基础主题，写非法形状 / 类型整包拒绝
 - `motion` 的时长单位是毫秒；曲线名见 `motion_recipe.dart` 的 `parseMotionCurve`
 - `motionEffects` 是可选段，按事件配置动画配方（效果、档位 `tier`、时长、曲线、步进、白名单参数；旧 `preset` 字段兼容导入）；
-  `extends` 按事件整条替换；语义事件写 `none` 会被拒绝回落到默认；详见 [`motion.md`](motion.md)
-- `motionClips` 可选段定义主题自带的整体动画拼装（白名单效果、组件动画、卡片按下动作、解析中
-  卡片循环效果、档位、强度、时长、曲线、抽屉菜单变形），非法项逐项忽略；`motionAssignments` /
-  `motionBindings` 选择应用位置与按钮使用哪个成品 id；未写时按事件配方回落（解析中卡片固定回落
-  内置呼吸循环），详见 [`motion.md`](motion.md)
+  `extends` 按事件整条替换；语义事件写 `none` 会被拒绝回落到默认；共 27 个事件，新增
+  `screenTap`（默认 `fireworks`，白名单 `fireworks` / `snow` / `none`，未写 `duration` 时
+  烟花 700ms / 飘雪 900ms）与一次性粒子效果 `fireworks` / `snow`（参数 `count` 4–32、`spread` 0.4–2.0）；
+  `extends` 与原字段兼容不变；详见 [`motion.md`](motion.md)
+- `motionClips` 可选段定义主题自带的整体动画拼装（白名单效果、组件动画 `control` / `tapFeedback` /
+  `cardOpen` / `drawer` / `parsingCard`、卡片按下动作、解析中卡片循环效果、推荐源点击粒子 / 回弹组合、
+  档位、强度、时长、曲线、抽屉菜单变形），非法项逐项忽略；`motionAssignments` /
+  `motionBindings` 选择应用位置与按钮使用哪个成品 id（应用位置包含 `recommendSourceTap` 推荐源点击）；
+  未写时卡片 / 侧边栏 / 按钮按事件配方回落，解析中卡片固定回落内置呼吸循环，推荐源点击固定回落
+  内置飘雪且不读取 `screenTap` 事件配方；特殊位置绑定优先于事件动画、只覆盖绑定位置，
+  完整优先级见 [`motion.md`](motion.md)
 - `backgroundMotion` 只在需要星点动效时写；字段与默认值见第 5 节；旧包只写它仍等价于启用 `backgroundAmbient` 的 `starfield`
 - `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标。新增默认图标名：
   `home` / `notes` / `music` / `ledger` / `drag_indicator`（以及对应目录名

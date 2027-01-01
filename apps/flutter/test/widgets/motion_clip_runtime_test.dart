@@ -219,6 +219,105 @@ void main() {
     expect(stale.scope, MotionClipScope.parsingCard);
   });
 
+  testWidgets('推荐源点击默认飘雪，不随屏幕点击事件变化，可按位置指定烟花 / 无动效', (tester) async {
+    Future<MotionClip> resolveWith(MotionPreset? preset) async {
+      late MotionClip clip;
+      await tester.pumpWidget(
+        MotionScope(
+          preset: preset,
+          reduceMotion: false,
+          child: AppThemeScope(
+            theme: theme,
+            child: MaterialApp(
+              home: Builder(
+                builder: (context) {
+                  clip = effectiveOperationClip(
+                    context,
+                    MotionOperation.recommendSourceTap,
+                  );
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return clip;
+    }
+
+    final plain = await resolveWith(null);
+    expect(plain.id, 'builtin-tap-snow');
+    expect(plain.scope, MotionClipScope.tapFeedback);
+    expect(plain.layers.single.effect, MotionEffectKind.snow);
+    expect(plain.durationMs, 900);
+
+    // 事件配方把屏幕点击改成关闭 / 烟花，推荐源位置仍保持特殊位置默认飘雪。
+    final events = {...snapshotMotionEvents(base)};
+    events['screenTap'] = {
+      'effect': 'none',
+      'tier': 'soft',
+      'duration': 0,
+      'curve': 'easeOutCubic',
+    };
+    final changedEvent = clipPreset();
+    final withChangedEvent = MotionPreset(
+      id: changedEvent.id,
+      name: changedEvent.name,
+      colorIndex: changedEvent.colorIndex,
+      events: events,
+    );
+    final stillSnow = await resolveWith(withChangedEvent);
+    expect(stillSnow.id, 'builtin-tap-snow');
+    expect(stillSnow.layers.single.effect, MotionEffectKind.snow);
+
+    final fireworks = await resolveWith(
+      clipPreset(
+        assignments: const {'recommendSourceTap': 'builtin-tap-fireworks'},
+      ),
+    );
+    expect(fireworks.id, 'builtin-tap-fireworks');
+    expect(fireworks.layers.single.effect, MotionEffectKind.fireworks);
+
+    final none = await resolveWith(
+      clipPreset(assignments: const {'recommendSourceTap': 'builtin-tap-none'}),
+    );
+    expect(none.id, 'builtin-tap-none');
+    expect(none.durationMs, 0);
+    expect(none.layers.single.effect, MotionEffectKind.none);
+
+    // 无效或作用域不匹配的选择安全回落默认飘雪。
+    final stale = await resolveWith(
+      clipPreset(
+        assignments: const {'recommendSourceTap': 'builtin-enter-slide'},
+      ),
+    );
+    expect(stale.id, 'builtin-tap-snow');
+
+    const customTap = MotionClip(
+      id: 'custom-tap',
+      name: '飘雪回弹',
+      scope: MotionClipScope.tapFeedback,
+      durationMs: 640,
+      curveKey: 'easeOutBack',
+      layers: [
+        MotionClipLayer(effect: MotionEffectKind.snow),
+        MotionClipLayer(effect: MotionEffectKind.pop),
+      ],
+    );
+    final custom = await resolveWith(
+      clipPreset(
+        clips: const [customTap],
+        assignments: const {'recommendSourceTap': 'custom-tap'},
+      ),
+    );
+    expect(custom.id, 'custom-tap');
+    expect(custom.layers.map((layer) => layer.effect), [
+      MotionEffectKind.snow,
+      MotionEffectKind.pop,
+    ]);
+  });
+
   testWidgets('主题包声明的动画成品与操作选择优先于默认事件配方', (tester) async {
     final palette = ThemePalette.fromJson({
       ...theme.palette.toJson(),

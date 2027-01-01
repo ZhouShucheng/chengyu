@@ -68,6 +68,45 @@ void main() {
       builtinMotionClipById(MotionOperation.parseLoading.defaultClipId)?.id,
       'builtin-loading-breathe',
     );
+    final tapFeedback = builtinMotionClips
+        .where((clip) => clip.scope == MotionClipScope.tapFeedback)
+        .toList();
+    expect(tapFeedback.map((clip) => clip.id), [
+      'builtin-tap-snow',
+      'builtin-tap-fireworks',
+      'builtin-tap-snow-pop',
+      'builtin-tap-fireworks-pop',
+      'builtin-tap-none',
+    ]);
+    expect(tapFeedback.map((clip) => clip.name), [
+      '飘雪',
+      '烟花',
+      '飘雪回弹',
+      '烟花回弹',
+      '无动效',
+    ]);
+    expect(tapFeedback.map((clip) => clip.scope.label).toSet(), {'点击反馈'});
+    expect(tapFeedback.first.layers.single.effect, MotionEffectKind.snow);
+    expect(tapFeedback[1].layers.single.effect, MotionEffectKind.fireworks);
+    expect(tapFeedback[2].layers.map((layer) => layer.effect), [
+      MotionEffectKind.snow,
+      MotionEffectKind.pop,
+    ]);
+    expect(tapFeedback[3].layers.map((layer) => layer.effect), [
+      MotionEffectKind.fireworks,
+      MotionEffectKind.pop,
+    ]);
+    expect(tapFeedback.last.layers.single.effect, MotionEffectKind.none);
+    expect(tapFeedback.last.durationMs, 0);
+    expect(
+      MotionOperation.recommendSourceTap.defaultClipId,
+      'builtin-tap-snow',
+    );
+    expect(
+      builtinMotionClipById(MotionOperation.recommendSourceTap.defaultClipId)
+          ?.id,
+      'builtin-tap-snow',
+    );
     expect(
       builtinMotionClips
           .where((clip) => clip.scope == MotionClipScope.control)
@@ -275,6 +314,62 @@ void main() {
       isNull,
     );
 
+    final tapClip = MotionClip.fromJson({
+      'id': 'tap',
+      'name': '点击粒子',
+      'scope': 'tapFeedback',
+      'tier': 'strong',
+      'duration': 760,
+      'curve': 'easeOutBack',
+      'strength': 1.25,
+      'layers': [
+        {
+          'effect': 'snow',
+          'params': {'count': 99, 'spread': 9, 'bogus': 1},
+        },
+        {'effect': 'pop'},
+        {'effect': 'fade'},
+        {'effect': 'snow'},
+      ],
+    })!;
+    expect(tapClip.scope, MotionClipScope.tapFeedback);
+    expect(tapClip.scope.isLoop, isFalse);
+    expect(tapClip.layers.map((layer) => layer.effect), [
+      MotionEffectKind.snow,
+      MotionEffectKind.pop,
+    ]);
+    expect(tapClip.toJson()['scope'], 'tapFeedback');
+    expect(tapClip.durationMs, 760);
+    expect(tapClip.curveKey, 'easeOutBack');
+    expect(tapClip.strength, 1.25);
+    expect(
+      MotionClip.fromJson({
+        'id': 'tap-none',
+        'name': '无动效',
+        'scope': 'tapFeedback',
+        'duration': 0,
+        'layers': [
+          {'effect': 'none'},
+        ],
+      })!.layers.single.effect,
+      MotionEffectKind.none,
+    );
+    expect(
+      MotionClip.fromJson({
+        'id': 'tap-bad',
+        'name': '点击用了进入效果',
+        'scope': 'tapFeedback',
+        'layers': [
+          {'effect': 'fade'},
+        ],
+      }),
+      isNull,
+    );
+    expect(
+      MotionClipScope.values.map((scope) => scope.key),
+      contains('tapFeedback'),
+    );
+
     final materialized =
         const MotionClip(
           id: 'm',
@@ -364,6 +459,32 @@ void main() {
     );
     expect(borderRecipe.param('length', 0), closeTo(0.375, 0.0001));
     expect(borderRecipe.param('thickness', 0), closeTo(4.5, 0.0001));
+
+    const tap = MotionClip(
+      id: 'tap',
+      name: '飘雪',
+      scope: MotionClipScope.tapFeedback,
+      layers: [
+        MotionClipLayer(
+          effect: MotionEffectKind.snow,
+          params: {'count': 12, 'spread': 0.8},
+        ),
+      ],
+    );
+    final tapRecipe = motionClipLayerRecipe(
+      tap.copyWith(strength: 1.25),
+      tap.layers.first,
+      base,
+    );
+    expect(tapRecipe.effect, MotionEffectKind.snow);
+    expect(tapRecipe.event, MotionEvent.screenTap);
+    expect(tapRecipe.param('count', 0), 15);
+    expect(tapRecipe.param('spread', 0), closeTo(1.0, 0.0001));
+    expect(motionClipEffectsFor(MotionClipScope.tapFeedback), [
+      MotionEffectKind.fireworks,
+      MotionEffectKind.snow,
+      MotionEffectKind.pop,
+    ]);
   });
 
   test('主题包可声明动画成品、操作选择与控件绑定并导出', () {

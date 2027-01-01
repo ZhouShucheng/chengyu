@@ -55,6 +55,8 @@ double _applyStrength(
       key == 'scale' ? 1 + (value - 1) * strength : value * strength,
     MotionEffectKind.borderPulse =>
       key == 'thickness' ? 1 + (value - 1) * strength : value * strength,
+    MotionEffectKind.fireworks || MotionEffectKind.snow =>
+      key == 'count' ? (value * strength).roundToDouble() : value * strength,
     MotionEffectKind.pop ||
     MotionEffectKind.breathe ||
     MotionEffectKind.shimmer ||
@@ -89,6 +91,7 @@ MotionRecipe motionClipLayerRecipe(
   }
   final fallbackEvent = switch (clip.scope) {
     MotionClipScope.control => MotionEvent.buttonPress,
+    MotionClipScope.tapFeedback => MotionEvent.screenTap,
     MotionClipScope.cardOpen => MotionEvent.homeCardOpen,
     MotionClipScope.drawer => MotionEvent.drawerOpen,
     MotionClipScope.parsingCard => MotionEvent.contentSwap,
@@ -109,6 +112,7 @@ double motionClipProgress(MotionClip clip, AppMotion base, double raw) {
   final recipe = MotionRecipe(
     event: switch (clip.scope) {
       MotionClipScope.control => MotionEvent.buttonPress,
+      MotionClipScope.tapFeedback => MotionEvent.screenTap,
       MotionClipScope.cardOpen => MotionEvent.homeCardOpen,
       MotionClipScope.drawer => MotionEvent.drawerOpen,
       MotionClipScope.parsingCard => MotionEvent.contentSwap,
@@ -287,7 +291,10 @@ MotionClip effectiveOperationClipFromConfig(
   required List<MotionClip> customClips,
   required Map<String, String> assignments,
 }) {
-  if (operation.scope == MotionClipScope.parsingCard) {
+  if (operation.scope == MotionClipScope.parsingCard ||
+      operation.scope == MotionClipScope.tapFeedback) {
+    // 解析中卡片与点击反馈都有独立的内置默认成品；未显式选择时
+    // 不回落通用事件动画，避免被全局事件覆盖（特殊位置优先级高于事件）。
     final clipId = assignments[operation.key] ?? operation.defaultClipId;
     for (final clip in [...customClips, ...base.clips, ...builtinMotionClips]) {
       if (clip.id == clipId && clip.scope == operation.scope) return clip;
@@ -315,7 +322,8 @@ MotionClip effectiveOperationClip(
   List<MotionClip>? customClips,
   Map<String, String>? assignments,
 }) {
-  if (operation.scope == MotionClipScope.parsingCard) {
+  if (operation.scope == MotionClipScope.parsingCard ||
+      operation.scope == MotionClipScope.tapFeedback) {
     final explicit = explicitOperationClip(
       context,
       operation,

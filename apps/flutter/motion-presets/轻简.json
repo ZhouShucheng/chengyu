@@ -178,6 +178,16 @@
         "scale": 0.985
       }
     },
+    "screenTap": {
+      "effect": "snow",
+      "tier": "soft",
+      "duration": 900,
+      "curve": "easeOutCubic",
+      "params": {
+        "count": 10.0,
+        "spread": 0.9
+      }
+    },
     "backgroundAmbient": {
       "effect": "none",
       "tier": "default",

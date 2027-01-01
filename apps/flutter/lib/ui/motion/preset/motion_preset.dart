@@ -147,7 +147,7 @@ Map<String, Object> motionRecipeToRaw(MotionRecipe recipe) => {
   if (recipe.params.isNotEmpty) 'params': <String, double>{...recipe.params},
 };
 
-/// 复制某个预设（或主题默认）全部 26 个事件的动画效果。
+/// 复制某个预设（或主题默认）全部事件的动画效果。
 Map<String, Object> snapshotMotionEvents(
   AppMotion base, {
   MotionPreset? source,

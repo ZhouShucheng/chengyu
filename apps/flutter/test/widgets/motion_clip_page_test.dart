@@ -93,7 +93,7 @@ void main() {
   }
 
   testWidgets('当前主题只读查看统一应用位置与默认打开动画', (tester) async {
-    final store = await pumpPresetPage(tester);
+    final store = await pumpPresetPage(tester, size: const Size(390, 1400));
     await tester.tap(headerAction('特殊位置动画'));
     await tester.pumpAndSettle();
 
@@ -120,6 +120,7 @@ void main() {
     expect(current('homeCardOpen.music'), '打开页面 · 当前：跟随默认（弹起缩放）');
     expect(current('drawerToggle'), '打开 / 关闭 · 当前：三线收拢成 X');
     expect(current('parseLoading'), '解析中 · 当前：呼吸');
+    expect(current('recommendSourceTap'), '点击反馈 · 当前：飘雪');
     expect(current('parse.submit'), '按钮按下 · 当前：跟随默认');
     expect(current('any.button'), '按钮按下 · 当前：跟随默认');
     expect(headerAction('新建拼装'), findsNothing);
@@ -145,6 +146,11 @@ void main() {
     );
     expect(find.textContaining('呼吸 · 解析中卡片'), findsWidgets);
     expect(find.textContaining('循环'), findsWidgets);
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-target-row-recommendSourceTap')),
+    );
+    expect(find.textContaining('飘雪 · 点击反馈'), findsWidgets);
     expect(tester.takeException(), isNull);
     expect(store.presets, isEmpty);
     store.dispose();
@@ -956,6 +962,179 @@ void main() {
     expect(saved.layers.map((layer) => layer.effect), [
       MotionEffectKind.slideFade,
     ]);
+    store.dispose();
+  });
+
+  testWidgets('推荐源点击位置可选内置烟花 / 飘雪 / 回弹组合与无动效并保存', (tester) async {
+    final store = MotionPresetStore(files: _MemoryFiles());
+    await store.init();
+    await store.createCopy(
+      name: '推荐源方案',
+      themeMotion: const DeepseekLightTheme().tokens.motion,
+    );
+    await pumpPresetPage(tester, store: store);
+    await tester.tap(headerAction('特殊位置动画'));
+    await tester.pumpAndSettle();
+
+    String current() => tester
+        .widget<PixelListRow>(
+          find.byKey(const ValueKey('motion-target-row-recommendSourceTap')),
+        )
+        .subtitle!;
+    expect(current(), '点击反馈 · 当前：飘雪');
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-target-select-recommendSourceTap')),
+    );
+    expect(
+      find.byKey(
+        const ValueKey(
+          'motion-target-recommendSourceTap-builtin-tap-fireworks',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('motion-target-recommendSourceTap-builtin-tap-snow'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('motion-target-recommendSourceTap-builtin-tap-snow-pop'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey(
+          'motion-target-recommendSourceTap-builtin-tap-fireworks-pop',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('motion-target-recommendSourceTap-builtin-tap-none'),
+      ),
+      findsOneWidget,
+    );
+
+    await tapVisible(
+      tester,
+      find.byKey(
+        const ValueKey(
+          'motion-target-recommendSourceTap-builtin-tap-fireworks-pop',
+        ),
+      ),
+    );
+    expect(current(), '点击反馈 · 当前：烟花回弹');
+    expect(find.textContaining('烟花回弹 · 点击反馈 · 烟花 + 回弹'), findsWidgets);
+    expect(
+      find.byKey(
+        const ValueKey(
+          'motion-target-recommendSourceTap-builtin-tap-fireworks-pop',
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    await tapVisible(
+      tester,
+      find.byKey(
+        const ValueKey('motion-target-recommendSourceTap-builtin-tap-none'),
+      ),
+    );
+    expect(current(), '点击反馈 · 当前：无动效');
+    expect(find.textContaining('无动效 · 点击反馈 · 无动画'), findsWidgets);
+    await dismissTargetPopover(tester, 'recommendSourceTap');
+
+    await tester.tap(headerAction('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(store.activePreset!.assignments, {
+      'recommendSourceTap': 'builtin-tap-none',
+    });
+    store.dispose();
+  });
+
+  testWidgets('推荐源点击可从特殊位置新建拼装并叠加飘雪与回弹', (tester) async {
+    final store = MotionPresetStore(files: _MemoryFiles());
+    await store.init();
+    await store.createCopy(
+      name: '推荐源拼装',
+      themeMotion: const DeepseekLightTheme().tokens.motion,
+    );
+    await pumpPresetPage(tester, store: store);
+    await tester.tap(headerAction('特殊位置动画'));
+    await tester.pumpAndSettle();
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-target-new-recommendSourceTap')),
+    );
+    expect(find.text('新建拼装'), findsOneWidget);
+    final summary = tester
+        .widget<Text>(find.byKey(const ValueKey('motion-clip-editor-summary')))
+        .data!;
+    expect(summary, contains('点击反馈'));
+    expect(summary, contains('飘雪'));
+    expect(
+      find.byKey(const ValueKey('motion-clip-effect-snow')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('motion-clip-effect-fireworks')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('motion-clip-effect-pop')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('motion-clip-effect-slideFade')),
+      findsNothing,
+    );
+    expect(find.text('点击效果'), findsOneWidget);
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('motion-clip-effect-pop')),
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('motion-clip-editor-summary')),
+          )
+          .data!,
+      contains('飘雪 + 回弹'),
+    );
+    await tapVisible(tester, find.byKey(const ValueKey('motion-clip-save')));
+    expect(
+      tester
+          .widget<PixelListRow>(
+            find.byKey(const ValueKey('motion-target-row-recommendSourceTap')),
+          )
+          .subtitle,
+      '点击反馈 · 当前：自定义动画 1',
+    );
+    expect(find.textContaining('飘雪 + 回弹'), findsWidgets);
+
+    await tester.tap(headerAction('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    final preset = store.activePreset!;
+    expect(preset.assignments['recommendSourceTap'], preset.clips.single.id);
+    expect(preset.clips.single.scope, MotionClipScope.tapFeedback);
+    expect(preset.clips.single.layers.map((layer) => layer.effect), [
+      MotionEffectKind.snow,
+      MotionEffectKind.pop,
+    ]);
+    expect(preset.clips.single.durationMs, 900);
     store.dispose();
   });
 

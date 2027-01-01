@@ -129,7 +129,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 - **`tabBar`**：底部标签栏专属排版（`AppTabBarTokens`）：未选中基准 14sp / w600、选中基准 16sp / w700，随主题字体族与 `fontScale` / `dense` 整体缩放；颜色由普通模式 `colors.text` / `colors.muted` 或沉浸态 `player.*` / `soda.*` 提供；整条底栏透明、直接透出页面背景（`CheckerBackground` 的棋盘格 / 背景图 / 环境动效连续延伸），不铺面板底色、不画顶边与阴影；高度走 `metrics.tabBarHeight`（默认 52），「音乐」小封面走 `metrics.tabBarCoverSize`（默认 22）/ `tabBarCoverGap`（默认 5）与 `radii.tabCover`（默认 5）
 - **`metrics`**：描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度、浮层宽度 / 最大高度、首页顶部栏 / 标签指示条 / 三横线 / 网格间距 / 切角 / 侧边栏宽度、底部标签栏高度 / 小封面尺寸与间距
 - **`patterns`**：页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）
-- **`motion`**：fast / base / slow / toast 时长、standard / emphasized 曲线；`recipes` 为 14 个事件的动画配方（见 [`motion.md`](motion.md)）
+- **`motion`**：fast / base / slow / toast 时长、standard / emphasized 曲线；`recipes` 为 27 个事件的动画配方（见 [`motion.md`](motion.md)）
 - **`backgroundMotion`**：背景星点动效：数量、闪烁、速度、漂移、颜色、光晕；不配置则背景静止
 - **`icons`**：每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG；包含首页 / 笔记 / 音乐 / 记账 / 拖拽 / 播放器图标（随机 / 循环 / 上一首 / 下一首、截图 / 章节 / 播放模式 / A-B / 后台播放 / 字幕样式 / 在线字幕 / HUD 编排 / 手势等）
 - **`player`**：视频播放器专属令牌：舞台背景、顶部 / 底部渐变遮罩（竖屏遮罩高度 `topScrimHeight` / `bottomScrimHeight`）、按钮底色、面板底色、前景 / 次级文字、进度条轨道 / 滑块（视频保留纯白）、拖动区间高亮 `seekRange`（历史兼容 token；视频进度条已播放段与长按目标区间实际使用
@@ -282,19 +282,26 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   `MotionScope`（减少动画 / 预览倍速）、`MotionEffect` 与 `buildMotionEffect`、
   `MotionReplay`、`PixelMotionExit`、`MotionProgress`（进度条）、`MotionPress`
   （按钮按压）、`MotionAutoDismiss`（轻提示）、`buildMotionReorderLift`（拖拽抬起）、
-  `buildMotionTransition`；整体动画成品模型与运行时（`MotionClip`、`buildMotionClipEffect`、
-  `motionClipDurationFor`、`effectiveOperationClip`、`effectiveCardOpenClip`、
-  `cardPressClipFor`、`bindingClipFor`）在 `recipe/motion_clip*.dart`、
+  `buildMotionTransition`、`MotionTapFeedback`（特殊位置点击反馈 / 局部粒子覆盖层）、
+  `MotionScreenTapLayer`（全局屏幕点击事件层）；整体动画成品模型与运行时（`MotionClip`、
+  `buildMotionClipEffect`、`motionClipDurationFor`、`effectiveOperationClip`、
+  `effectiveCardOpenClip`、`cardPressClipFor`、`bindingClipFor`）在 `recipe/motion_clip*.dart`、
   `recipe/built_in_motion_clips.dart` 与 `runtime/motion_clip_runtime.dart`
-- 已接入全部 26 个事件：页面路由（`pixelRoute`）、对话框（`showPixelDialog`）、浮层
+- 事件动画（`motionEffects`）与特殊位置动画（`motionClips` + 绑定）分层：关闭 / 减少动画 ＞
+  特殊位置绑定（当前预设 ＞ 主题包 ＞ 位置内置默认） ＞ 事件动画（当前预设 ＞ 主题
+  `motionEffects` ＞ 内置默认）；特殊位置只覆盖绑定位置。完整规则与覆盖示例见
+  [`motion.md`](motion.md)
+- 已接入全部 27 个事件：页面路由（`pixelRoute`）、对话框（`showPixelDialog`）、浮层
   （`showPixelPopover`）、动作表（`showPixelActionSheet`）、Tab 与主题切换、
   `showPixelToast`、列表增删 / 回收站 / 历史清空、内容替换、JSON 与表单提交反馈、
   进度条填充（`progressUpdate`）、按钮按压（`buttonPress`）、背景环境动效
-  （`backgroundAmbient`：星点 / 雨滴 / 光点）、书签拖拽抬起（`reorderLift`）、
+  （`backgroundAmbient`：星点 / 雨滴 / 光点）、屏幕点击（`screenTap`：一次性局部粒子烟花 /
+  飘雪 / 无动效，根层监听任意未消费的短点击）、书签拖拽抬起（`reorderLift`）、
   选项切换（`selectionToggle`）、图片出现（`imageReveal`）、拖拽落下（`reorderSettle`）、
   首页卡片打开模块（`homeCardOpen`）、侧边栏打开 / 关闭（`drawerOpen` / `drawerClose`）
   以及特殊位置动画（统一「应用位置」列表：默认卡片打开与四张首页卡片单卡覆盖、
-  三横线侧边栏、解析按钮与通用按钮；卡片打开拼装同时包含卡片按下动作与页面进入）
+  三横线侧边栏、解析中卡片、推荐源点击、解析按钮与通用按钮；卡片打开拼装同时包含卡片按下动作与页面进入；
+  推荐源点击默认飘雪并覆盖全局屏幕点击烟花）
 - `MotionScope.reduceMotion` 为 true（用户设置或系统关闭动画）时所有配方时长归零
 - 主题只能改节奏与已有效果，不能让组件依赖布局动画；不能执行 Ticker / 自定义绘制代码
 - 不引入 Lottie / WebGL 等额外运行时；需要时先按依赖策略报批

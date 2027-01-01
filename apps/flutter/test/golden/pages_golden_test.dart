@@ -3104,6 +3104,47 @@ void main() {
     );
   });
 
+  testWidgets('特殊位置动画页（推荐源点击）', (tester) async {
+    final motion = defaultTheme.tokens.motion;
+    final preset = MotionPreset(
+      id: 'golden-tap',
+      name: '推荐源点击示例',
+      colorIndex: 1,
+      events: snapshotMotionEvents(motion),
+      assignments: const {'recommendSourceTap': 'builtin-tap-snow-pop'},
+    );
+    await renderPage(
+      tester,
+      MotionClipPage(
+        initialConfig: MotionClipConfig(assignments: preset.assignments),
+        sourcePreset: preset,
+        editable: true,
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('motion-target-row-recommendSourceTap')),
+      220,
+      scrollable: find.byType(Scrollable).last,
+      maxScrolls: 80,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('motion-target-select-recommendSourceTap')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('motion-target-row-recommendSourceTap')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('飘雪回弹 · 点击反馈'), findsOneWidget);
+    await expectLater(
+      find.byType(MotionClipPage),
+      matchesGoldenFile('goldens/motion_clips_tap.png'),
+    );
+  });
+
   testWidgets('拼装编辑页', (tester) async {
     await renderPage(
       tester,

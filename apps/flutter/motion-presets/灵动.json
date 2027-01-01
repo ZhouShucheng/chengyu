@@ -197,6 +197,16 @@
         "stretch": 0.12
       }
     },
+    "screenTap": {
+      "effect": "fireworks",
+      "tier": "strong",
+      "duration": 700,
+      "curve": "easeOutCubic",
+      "params": {
+        "count": 18.0,
+        "spread": 1.25
+      }
+    },
     "backgroundAmbient": {
       "effect": "none",
       "tier": "default",

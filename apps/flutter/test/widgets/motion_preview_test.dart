@@ -56,6 +56,7 @@ void main() {
     expect(find.textContaining('itemRemoved · 粉碎 · 强硬'), findsOneWidget);
     expect(find.textContaining('progressUpdate · 进度填充 · 标准'), findsOneWidget);
     expect(find.textContaining('buttonPress · 按压 · 标准'), findsOneWidget);
+    expect(find.textContaining('screenTap · 烟花 · 标准'), findsOneWidget);
     expect(find.textContaining('backgroundAmbient · 无动画 · 标准'), findsOneWidget);
     expect(find.textContaining('reorderLift · 抬起 · 标准'), findsOneWidget);
     expect(find.textContaining('selectionToggle · 回弹 · 标准'), findsOneWidget);
@@ -352,6 +353,41 @@ void main() {
     expect(find.byKey(const ValueKey('motion-effect-split')), findsNothing);
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('屏幕点击事件在动画库只提供烟花与飘雪，并标出粒子参数与默认时长', (tester) async {
+    await pumpPreview(tester);
+    await tester.tap(find.text('动画库'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('motion-library-screenTap')));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('motion-effect-fireworks')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('motion-effect-snow')), findsOneWidget);
+    expect(find.byKey(const ValueKey('motion-effect-pop')), findsNothing);
+    expect(find.byKey(const ValueKey('motion-effect-none')), findsNothing);
+    expect(
+      find.textContaining('screenTap · fireworks · default'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('700 ms'), findsOneWidget);
+    expect(find.textContaining('count 12 · spread 1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('motion-effect-snow')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(MotionParticleLayer), findsWidgets);
+    expect(find.textContaining('screenTap · snow · default'), findsOneWidget);
+    expect(find.textContaining('900 ms'), findsOneWidget);
+    expect(find.textContaining('count 16 · spread 1.1'), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('减少动画时预览不播放但仍可展开和切换选项', (tester) async {

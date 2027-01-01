@@ -14,6 +14,7 @@ import '../runtime/motion_clip_runtime.dart';
 import '../runtime/motion_scope.dart';
 import 'border_perimeter.dart';
 import 'motion_effect_kind.dart';
+import 'motion_particles.dart';
 
 /// 按已缓动 / 已步进的进度 [t] 渲染一个效果。
 ///
@@ -137,6 +138,18 @@ Widget buildMotionEffect(MotionRecipe recipe, double t, Widget child) {
         recipe: recipe,
         progress: progress,
         child: child,
+      );
+    case MotionEffectKind.fireworks:
+    case MotionEffectKind.snow:
+      return Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          child,
+          Positioned.fill(
+            child: MotionParticleLayer(recipe: recipe, progress: progress),
+          ),
+        ],
       );
     case MotionEffectKind.starfield:
     case MotionEffectKind.rain:

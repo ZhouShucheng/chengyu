@@ -100,7 +100,7 @@ MotionRecipe resolveMotionRecipe(
 }) {
   var effect = event.defaultEffect;
   var tier = MotionTier.standard;
-  var duration = event.usesFast ? fast : base;
+  int? rawDurationMs;
   var curve = standard;
   int? steps;
   final overrides = <String, double>{...event.defaultParams};
@@ -127,7 +127,7 @@ MotionRecipe resolveMotionRecipe(
     }
     final rawDuration = raw['duration'];
     if (rawDuration is num && rawDuration.isFinite) {
-      duration = Duration(milliseconds: rawDuration.round().clamp(0, 2000));
+      rawDurationMs = rawDuration.round().clamp(0, 2000);
     }
     final rawCurve = raw['curve'];
     if (rawCurve is String) {
@@ -153,6 +153,15 @@ MotionRecipe resolveMotionRecipe(
     steps = null;
     overrides.clear();
   }
+
+  // 烟花 / 飘雪是一次性粒子反馈，默认给更完整的观感时长；
+  // 其余效果仍跟随事件默认档位时长。
+  final defaultDurationMs = switch (effect) {
+    MotionEffectKind.fireworks => 700,
+    MotionEffectKind.snow => 900,
+    _ => (event.usesFast ? fast : base).inMilliseconds,
+  };
+  final duration = Duration(milliseconds: rawDurationMs ?? defaultDurationMs);
 
   final params = <String, double>{
     ...motionTierParams(effect, tier),

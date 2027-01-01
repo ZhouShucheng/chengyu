@@ -26,6 +26,8 @@ enum MotionEffectKind {
   hover('hover', '上浮'),
   rain('rain', '雨滴'),
   bubbles('bubbles', '光点'),
+  fireworks('fireworks', '烟花'),
+  snow('snow', '飘雪'),
   pop('pop', '回弹'),
   breathe('breathe', '呼吸'),
   shimmer('shimmer', '流光扫过'),
@@ -60,6 +62,8 @@ enum MotionEffectKind {
     MotionEffectKind.hover => MotionEffectKind.lift,
     MotionEffectKind.rain => MotionEffectKind.starfield,
     MotionEffectKind.bubbles => MotionEffectKind.starfield,
+    MotionEffectKind.fireworks => MotionEffectKind.none,
+    MotionEffectKind.snow => MotionEffectKind.none,
     MotionEffectKind.pop => MotionEffectKind.fade,
     MotionEffectKind.breathe => MotionEffectKind.none,
     MotionEffectKind.shimmer => MotionEffectKind.none,
@@ -89,6 +93,8 @@ enum MotionEffectKind {
     'hover' => MotionEffectKind.hover,
     'rain' => MotionEffectKind.rain,
     'bubbles' => MotionEffectKind.bubbles,
+    'fireworks' => MotionEffectKind.fireworks,
+    'snow' => MotionEffectKind.snow,
     'pop' => MotionEffectKind.pop,
     'breathe' || 'breathing' => MotionEffectKind.breathe,
     'shimmer' => MotionEffectKind.shimmer,
@@ -159,6 +165,8 @@ const Map<MotionEffectKind, Set<MotionDriver>> motionEffectDrivers = {
   MotionEffectKind.hover: {MotionDriver.gesture},
   MotionEffectKind.rain: {MotionDriver.ambient},
   MotionEffectKind.bubbles: {MotionDriver.ambient},
+  MotionEffectKind.fireworks: {MotionDriver.replay},
+  MotionEffectKind.snow: {MotionDriver.replay},
   MotionEffectKind.pop: {MotionDriver.replay},
   MotionEffectKind.breathe: {MotionDriver.loop},
   MotionEffectKind.shimmer: {MotionDriver.loop},
@@ -208,6 +216,8 @@ const Map<MotionEffectKind, Set<String>> motionEffectParams = {
   MotionEffectKind.hover: {'rise', 'scale'},
   MotionEffectKind.rain: <String>{},
   MotionEffectKind.bubbles: <String>{},
+  MotionEffectKind.fireworks: {'count', 'spread'},
+  MotionEffectKind.snow: {'count', 'spread'},
   MotionEffectKind.pop: {'scale'},
   MotionEffectKind.breathe: {'depth'},
   MotionEffectKind.shimmer: {'width'},
@@ -353,6 +363,30 @@ Map<String, double> motionTierParams(MotionEffectKind effect, MotionTier tier) {
         MotionTier.strong => 1.06,
       },
     },
+    MotionEffectKind.fireworks => {
+      'count': switch (tier) {
+        MotionTier.soft => 8,
+        MotionTier.standard => 12,
+        MotionTier.strong => 18,
+      },
+      'spread': switch (tier) {
+        MotionTier.soft => 0.85,
+        MotionTier.standard => 1.0,
+        MotionTier.strong => 1.25,
+      },
+    },
+    MotionEffectKind.snow => {
+      'count': switch (tier) {
+        MotionTier.soft => 10,
+        MotionTier.standard => 16,
+        MotionTier.strong => 24,
+      },
+      'spread': switch (tier) {
+        MotionTier.soft => 0.9,
+        MotionTier.standard => 1.1,
+        MotionTier.strong => 1.35,
+      },
+    },
     MotionEffectKind.pop => {
       'scale': switch (tier) {
         MotionTier.soft => 0.04,
@@ -449,6 +483,10 @@ void clampMotionParams(MotionEffectKind effect, Map<String, double> params) {
     case MotionEffectKind.hover:
       clamp('rise', 0, 0.25);
       clamp('scale', 1.0, 1.15);
+    case MotionEffectKind.fireworks:
+    case MotionEffectKind.snow:
+      params['count'] = clamp('count', 4, 32).roundToDouble();
+      clamp('spread', 0.4, 2.0);
     case MotionEffectKind.pop:
       clamp('scale', 0, 0.3);
     case MotionEffectKind.breathe:
@@ -470,3 +508,7 @@ void clampMotionParams(MotionEffectKind effect, Map<String, double> params) {
       break;
   }
 }
+
+/// 粒子类效果（烟花 / 飘雪）：渲染在文字或点击位置周围，不改变组件布局。
+bool isMotionParticleEffect(MotionEffectKind effect) =>
+    effect == MotionEffectKind.fireworks || effect == MotionEffectKind.snow;

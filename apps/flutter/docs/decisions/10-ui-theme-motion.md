@@ -571,7 +571,7 @@
 - 解析页列表顶部内边距从 `pagePadding.top` 收到 `sm`，左右 / 底部不变
 - 新增 `PixelSkeleton` / `PixelSkeletonBlock` 设计系统原子组件：占位块使用 `sunk` 底色与 `frame` 细描边；`PixelSkeleton` 不内置固定动画，通过 `MotionLoop` 按操作位置持续循环播放循环成品，用户 / 系统减少动画时直接显示静态占位
 - 效果词表新增循环效果 `breathe`「呼吸」（`depth`）、`shimmer`「流光扫过」（`width`）、`scan`「扫描线」（`thickness`）、`borderPulse`「边框流光」（`length` / `thickness`）与驱动类型 `loop`；首尾周期一致，由 `MotionLoop` 重复播放；
-  只允许用于解析中卡片成品，不进入 26 个事件配方的白名单
+  只允许用于解析中卡片成品，不进入事件配方的白名单（当前共 27 个事件）
 - 呼吸默认强度提高（标准 `depth = 0.55`，整张轮廓卡参与明暗呼吸）；`borderPulse` 沿卡片边框绘制强调色高亮段，越靠近头部越粗越亮，并沿圆角矩形周长匀速循环绕行；起点 / 角点 / 跨接缝按真实弧长连续采样，消除圆角毛刺和断段
 - `MotionClipScope` 新增 `parsingCard`「解析中卡片」，`MotionOperation` 新增 `parseLoading`「解析中卡片」（应用位置写入 `assignments.parseLoading`）；内置四套循环成品：`builtin-loading-breathe`「呼吸」（默认，呼吸 + 边框流光，
   2200ms）、`builtin-loading-border`「边框流光」（2600ms）、`builtin-loading-shimmer`「流光扫过」（2200ms）、`builtin-loading-scan`「扫描线」（1300ms），可在自定义预设的特殊位置动画里选择，也支持主题 / 预设自建拼装组合多种循环效果
@@ -653,3 +653,22 @@
 - 补充透明底栏断言、更新普通页 golden 并同步文档。
 
 **后果**：普通页底栏与页面背景完全连续，层次由选中加粗文字与颜色区分；迷你播放条仍是独立面板停在底栏上方。视频 / 仿汽水底栏观感不变。
+
+---
+
+## ADR-0168 屏幕点击事件、一次性粒子效果与推荐源点击特殊位置
+
+**背景**：动画体系此前只有针对控件 / 路由的 26 个事件，缺少「屏幕任意点击」的全局反馈；特殊位置动画也缺少「点击某个具体位置时播放局部粒子」的能力。同时推荐源文字按钮在 ADR-0167 中使用整行 `AnimatedContainer` + `MotionPress` 按压底色，导致点击热区撑满整行、点头部空白也触发，按下整行闪烁。
+
+**决定**：
+
+- 新增事件 `screenTap`「屏幕点击」（replay，默认 `fireworks`，白名单 `fireworks` / `snow` / `none`），事件词表共 27 个；新增一次性局部粒子效果 `fireworks`「烟花」与 `snow`「飘雪」（`count` 4–32、`spread` 0.4–2.0，档位给默认值并夹取，降级目标 `none`）；未写 `duration` 时烟花默认 700ms、飘雪默认 900ms。
+- 粒子由 `MotionParticleLayer` / `MotionParticlePainter` 确定性绘制，颜色取当前主题 `colors.accent` / `colors.text`，只覆盖局部不改变布局、`IgnorePointer` 不拦截点击；局部点击反馈通过 `OverlayPortal` 绘制在页面之上，不被顶部控件裁切；全局屏幕点击绘制在根层全屏 `Stack`，不参与命中测试。开启减少动画时不播放。
+- 全局屏幕点击层 `MotionScreenTapLayer` 挂在 `main.dart` 的 `MaterialApp.builder` 中、`MotionScope` 之下并包住整个 Navigator：监听主指针按下 / 抬起，位移超过触摸阈值、长按超过系统长按阈值（`kLongPressTimeout`） 或次要鼠标键不触发，短点击在点击坐标播放一次当前 `screenTap` 配方（覆盖所有路由 / 弹层）。
+- 特殊位置新增 `MotionClipScope.tapFeedback`「点击反馈」与 `MotionOperation.recommendSourceTap` / 应用位置 `recommendSourceTap`「推荐源点击」（写入 `assignments`）：白名单 `fireworks` / `snow` / `pop` / `none`，内置 `builtin-tap-snow`「飘雪」（默认，900ms）、`builtin-tap-fireworks`「烟花」（700ms）、`builtin-tap-snow-pop`「飘雪回弹」、`builtin-tap-fireworks-pop`「烟花回弹」、`builtin-tap-none`「无动效」；支持多效果叠加、档位、强度、时长、曲线，可在特殊位置页选择、调整与新建拼装，也支持主题包 `motionClips` / `motionAssignments`。该位置未显式选择时固定回落内置飘雪，不读取 `screenTap` 事件配方。
+- 明确事件动画与特殊位置动画的分层和优先级（写入 `motion.md` 等规范）：关闭 / 减少动画 ＞ 特殊位置绑定（当前预设 ＞ 主题包 ＞ 位置内置默认）＞ 事件动画（当前预设事件配方 ＞ 主题 `motionEffects` ＞ 内置默认）；特殊位置只覆盖绑定位置，不改变同一事件在其他位置的表现。全局烟花 + 推荐源飘雪时，点击推荐源只显示飘雪，其他位置仍烟花；推荐源设为无动效时该次点击也不回落烟花。
+- `MotionTapFeedback` 负责点击反馈播放并在指针按下阶段通过 `MotionTapScope` 向根层 `MotionTapCoordinator` 登记该 pointer 已由特殊位置处理，根层在指针抬起时跳过该 pointer，避免同一次点击同时触发特殊位置与全局屏幕点击。
+- `MusicPlayerSourceButton` 改为 shrink-wrap 文字 + 极小内边距（横向 `metrics.xs` / 纵向 `metrics.sm`），去掉整行 `AnimatedContainer`、按压底色、`MotionPress` 与按压闪烁；保留居中对齐、`palette.played` 交互色与轻触觉。点击触发「推荐源点击」特殊位置动画并立即打开来源选择面板；移除 ADR-0167 的按压态与整行触控部分。
+- 更新内置预设 JSON（轻简 `screenTap` 飘雪柔和、灵动 `screenTap` 烟花强硬）、相关单元 / Widget 测试、`soda_recommendation_test.dart` 热区与默认飘雪 / 全局烟花覆盖断言、特殊位置页与预览测试、受影响 golden 与全部相关规范文档；无新增依赖。
+
+**后果**：任意屏幕点击有可配置的一次性烟花反馈，推荐源点击只显示自身飘雪且热区精确、无整行闪烁；主题 / 预设可分别调整全局事件动画和具体位置成品，二者层叠关系明确且可预测。

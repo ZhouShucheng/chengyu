@@ -516,6 +516,7 @@ class _MotionClipEditorPageState extends State<MotionClipEditorPage>
                       SizedBox(height: t.metrics.md),
                       _label(t, switch (_scope) {
                         MotionClipScope.control => '效果组合',
+                        MotionClipScope.tapFeedback => '点击效果',
                         MotionClipScope.cardOpen => '页面进入效果',
                         MotionClipScope.drawer => '面板效果',
                         MotionClipScope.parsingCard => '循环效果',

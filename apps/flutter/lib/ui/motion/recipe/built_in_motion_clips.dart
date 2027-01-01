@@ -95,6 +95,47 @@ const List<MotionClip> builtinMotionClips = [
     scope: MotionClipScope.control,
     layers: [MotionClipLayer(effect: MotionEffectKind.sink)],
   ),
+  MotionClip(
+    id: 'builtin-tap-snow',
+    name: '飘雪',
+    scope: MotionClipScope.tapFeedback,
+    durationMs: 900,
+    layers: [MotionClipLayer(effect: MotionEffectKind.snow)],
+  ),
+  MotionClip(
+    id: 'builtin-tap-fireworks',
+    name: '烟花',
+    scope: MotionClipScope.tapFeedback,
+    durationMs: 700,
+    layers: [MotionClipLayer(effect: MotionEffectKind.fireworks)],
+  ),
+  MotionClip(
+    id: 'builtin-tap-snow-pop',
+    name: '飘雪回弹',
+    scope: MotionClipScope.tapFeedback,
+    durationMs: 900,
+    layers: [
+      MotionClipLayer(effect: MotionEffectKind.snow),
+      MotionClipLayer(effect: MotionEffectKind.pop),
+    ],
+  ),
+  MotionClip(
+    id: 'builtin-tap-fireworks-pop',
+    name: '烟花回弹',
+    scope: MotionClipScope.tapFeedback,
+    durationMs: 700,
+    layers: [
+      MotionClipLayer(effect: MotionEffectKind.fireworks),
+      MotionClipLayer(effect: MotionEffectKind.pop),
+    ],
+  ),
+  MotionClip(
+    id: 'builtin-tap-none',
+    name: '无动效',
+    scope: MotionClipScope.tapFeedback,
+    durationMs: 0,
+    layers: [MotionClipLayer(effect: MotionEffectKind.none)],
+  ),
 ];
 
 MotionClip? builtinMotionClipById(String id) {

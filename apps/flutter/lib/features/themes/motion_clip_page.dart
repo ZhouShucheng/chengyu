@@ -191,11 +191,15 @@ class _MotionClipPageState extends State<MotionClipPage>
           customClips: _config.clips,
           bindings: _effectiveBindings,
         );
+      case MotionClipScope.tapFeedback:
       case MotionClipScope.parsingCard:
         return effectiveOperationClipFromConfig(
           _base,
           widget.sourcePreset,
-          MotionOperation.parseLoading,
+          target.fallbackOperation ??
+              (target.scope == MotionClipScope.tapFeedback
+                  ? MotionOperation.recommendSourceTap
+                  : MotionOperation.parseLoading),
           customClips: _config.clips,
           assignments: _effectiveAssignments,
         );
@@ -390,6 +394,7 @@ class _MotionClipPageState extends State<MotionClipPage>
     final effects = motionClipEffectsFor(scope);
     final defaultEffect = switch (scope) {
       MotionClipScope.control => MotionEffectKind.press,
+      MotionClipScope.tapFeedback => MotionEffectKind.snow,
       MotionClipScope.cardOpen => MotionEffectKind.scaleFade,
       MotionClipScope.drawer => MotionEffectKind.slideFade,
       MotionClipScope.parsingCard => MotionEffectKind.breathe,
@@ -414,8 +419,11 @@ class _MotionClipPageState extends State<MotionClipPage>
           ? const [MotionClipLayer(effect: MotionEffectKind.press)]
           : const [],
       menuMorph: scope == MotionClipScope.drawer ? MotionMenuMorph.foldX : null,
-      durationMs: (scope == MotionClipScope.control ? base.fast : base.base)
-          .inMilliseconds,
+      durationMs: switch (scope) {
+        MotionClipScope.control => base.fast.inMilliseconds,
+        MotionClipScope.tapFeedback => 900,
+        _ => base.base.inMilliseconds,
+      },
       curveKey: motionCurveKey(base.standard),
       tier: MotionTier.standard,
       strength: 1,

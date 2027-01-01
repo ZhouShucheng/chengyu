@@ -56,6 +56,9 @@ Future<void> _pumpStage(
   required MusicRecommendationController controller,
   VoidCallback? onOpenRecommendationSettings,
   bool active = true,
+  bool reduceMotion = true,
+  MotionPreset? preset,
+  bool screenTap = false,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -64,13 +67,19 @@ Future<void> _pumpStage(
   addTearDown(mode.dispose);
   await tester.pumpWidget(
     MotionScope(
-      reduceMotion: true,
+      reduceMotion: reduceMotion,
+      preset: preset,
       child: AppThemeScope(
         theme: defaultTheme,
         child: AppUiScope(
           slots: AppUiSlots.empty,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
+            builder: screenTap
+                ? (context, child) => MotionScreenTapLayer(
+                    child: child ?? const SizedBox.shrink(),
+                  )
+                : null,
             home: Scaffold(
               body: MusicPlayerStage(
                 session: session,
@@ -511,42 +520,66 @@ void main() {
     );
     expect(sourceName.style?.color, accent);
     final sourceButton = find.byKey(const ValueKey('soda-source-switch'));
+    final nameFinder = find.byKey(const ValueKey('soda-source-name'));
     expect(
       find.descendant(of: sourceButton, matching: find.byType(PixelIcon)),
       findsNothing,
     );
     expect(find.byKey(const ValueKey('soda-source-arrow')), findsNothing);
+    // 热区只包住文字本身 + 极小触摸余量，不再占满整行。
+    final tokens = defaultTheme.tokens;
+    final buttonRect = tester.getRect(sourceButton);
+    final textRect = tester.getRect(nameFinder);
+    expect(
+      buttonRect.width,
+      closeTo(textRect.width + tokens.metrics.xs * 2, 0.5),
+    );
+    expect(
+      buttonRect.height,
+      closeTo(textRect.height + tokens.metrics.sm * 2, 0.5),
+    );
+    expect(buttonRect.width, lessThan(180));
 
-    // 按下时进入按压态，取消后恢复。
+    // 点头部空白处不触发面板。
+    await tester.tapAt(
+      Offset(buttonRect.left - tokens.metrics.xl, buttonRect.center.dy),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('本地（当前）'), findsNothing);
+    await tester.tapAt(
+      Offset(buttonRect.right + tokens.metrics.xl, buttonRect.center.dy),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('本地（当前）'), findsNothing);
+
+    // 按下不出现旧按压态 / 整行底色闪烁，颜色始终为交互色。
+    expect(
+      find.descendant(of: sourceButton, matching: find.byType(MotionPress)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: sourceButton,
+        matching: find.byType(AnimatedContainer),
+      ),
+      findsNothing,
+    );
     final gesture = await tester.startGesture(tester.getCenter(sourceButton));
     await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.widget<Text>(nameFinder).style?.color, accent);
     expect(
-      tester
-          .widget<MotionPress>(
-            find.descendant(
-              of: sourceButton,
-              matching: find.byType(MotionPress),
-            ),
-          )
-          .pressed,
-      isTrue,
+      find.descendant(of: sourceButton, matching: find.byType(MotionPress)),
+      findsNothing,
     );
     await gesture.cancel();
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<MotionPress>(
-            find.descendant(
-              of: sourceButton,
-              matching: find.byType(MotionPress),
-            ),
-          )
-          .pressed,
-      isFalse,
-    );
+    expect(find.text('本地（当前）'), findsNothing);
 
-    // 点击顶部来源胶囊弹出选择面板，切到汽水后立即持久化并加载热歌。
-    await tester.tap(find.byKey(const ValueKey('soda-source-switch')));
+    // 点击顶部来源文字立即弹出选择面板；减少动画时不播放动效。
+    await tester.tap(nameFinder);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(MotionParticleLayer), findsNothing);
+    expect(find.byKey(const ValueKey('motion-screen-tap-0')), findsNothing);
     await tester.pumpAndSettle();
     expect(find.text('本地（当前）'), findsOneWidget);
     expect(find.text('汽水音乐'), findsOneWidget);
@@ -565,6 +598,93 @@ void main() {
     await reloaded.init();
     expect(reloaded.settings.musicFeedSource, 'soda');
     reloaded.dispose();
+  });
+
+  testWidgets('点击推荐源文字播放默认飘雪且不触发全局烟花，其他位置点击播放烟花', (tester) async {
+    final store = MediaSettingsStore(
+      sink: MemoryMediaSettingsSink(),
+      vault: MemoryCredentialVault(),
+    );
+    await store.init();
+    addTearDown(store.dispose);
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final controller = MusicRecommendationController(
+      session: session,
+      settings: store,
+      sourceFactory: fakeSourceFactory(
+        FakeMusicFeedTransport((_) => fakeFeedJson({}, status: 500)),
+      ),
+      localSource: LocalMusicFeedSource(
+        loadLocal: () async => const [
+          MusicFeedLocalItem(
+            id: 'local-a',
+            title: '本地曲',
+            location: DownloadLocation.file('/local/a.mp3'),
+            source: '本地音乐',
+            filePath: '/local/a.mp3',
+          ),
+        ],
+        loadDownloaded: () async => const [],
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await _pumpStage(
+      tester,
+      session: session,
+      controller: controller,
+      reduceMotion: false,
+      screenTap: true,
+    );
+    final nameFinder = find.byKey(const ValueKey('soda-source-name'));
+    expect(nameFinder, findsOneWidget);
+    final sourceRect = tester.getRect(nameFinder);
+
+    await tester.tap(nameFinder);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    // 推荐源文字只播放特殊位置默认的飘雪，不叠加全局屏幕点击烟花。
+    expect(find.byKey(const ValueKey('motion-screen-tap-0')), findsNothing);
+    final sourceLayers = tester
+        .widgetList<MotionParticleLayer>(find.byType(MotionParticleLayer))
+        .toList();
+    expect(sourceLayers, hasLength(1));
+    expect(sourceLayers.single.recipe.effect, MotionEffectKind.snow);
+    await tester.pumpAndSettle();
+    expect(find.text('本地（当前）'), findsOneWidget);
+
+    // 关掉选择面板后点击头部空白区域：触发全局屏幕点击烟花。
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.text('本地（当前）'), findsNothing);
+
+    final otherTap = Offset(sourceRect.left - 40, sourceRect.center.dy);
+    await tester.tapAt(otherTap);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final bursts = find.byWidgetPredicate(
+      (widget) =>
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith(
+            'motion-screen-tap-effect-',
+          ),
+    );
+    expect(bursts, findsOneWidget);
+    final screenLayers = tester
+        .widgetList<MotionParticleLayer>(find.byType(MotionParticleLayer))
+        .toList();
+    expect(
+      screenLayers.where(
+        (layer) => layer.recipe.effect == MotionEffectKind.snow,
+      ),
+      isEmpty,
+    );
+    final firework = screenLayers.single;
+    expect(firework.recipe.effect, MotionEffectKind.fireworks);
+    expect(firework.origin, otherTap);
+    await tester.pumpAndSettle();
+    expect(find.byType(MotionParticleLayer, skipOffstage: false), findsNothing);
   });
 
   testWidgets('本地推荐为空时保留空态与本地 / 已下载入口，不显示在线推荐按钮和错误', (tester) async {

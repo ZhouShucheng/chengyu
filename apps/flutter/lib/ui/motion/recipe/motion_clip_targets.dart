@@ -23,6 +23,13 @@ enum MotionOperation {
     MotionClipScope.parsingCard,
     MotionEvent.contentSwap,
     'builtin-loading-breathe',
+  ),
+  recommendSourceTap(
+    'recommendSourceTap',
+    '推荐源点击',
+    MotionClipScope.tapFeedback,
+    MotionEvent.screenTap,
+    'builtin-tap-snow',
   );
 
   const MotionOperation(
@@ -156,6 +163,14 @@ final List<MotionApplicationTarget> motionApplicationTargets =
         scope: MotionClipScope.parsingCard,
         storage: MotionTargetStorage.assignments,
         fallbackOperation: MotionOperation.parseLoading,
+      ),
+      const MotionApplicationTarget(
+        key: 'recommendSourceTap',
+        label: '推荐源点击',
+        roleLabel: '点击反馈',
+        scope: MotionClipScope.tapFeedback,
+        storage: MotionTargetStorage.assignments,
+        fallbackOperation: MotionOperation.recommendSourceTap,
       ),
       const MotionApplicationTarget(
         key: 'parse.submit',
