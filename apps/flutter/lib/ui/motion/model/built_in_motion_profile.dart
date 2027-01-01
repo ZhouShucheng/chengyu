@@ -2,6 +2,7 @@ import '../effects/motion_effect_kind.dart';
 import 'motion_binding.dart';
 import 'motion_profile.dart';
 import 'motion_program.dart';
+import 'motion_spring.dart';
 import 'motion_target.dart';
 import 'motion_trigger.dart';
 
@@ -49,6 +50,12 @@ final List<MotionProgram> _builtinPrograms = [
   _program('builtin.scale', '缩放淡入淡出', [
     _layer(MotionEffectKind.scaleFade),
   ], spring: 'standardFastSpatial'),
+  _program('builtin.enter.sharedAxis', '横向推进', [
+    _layer(MotionEffectKind.slideFade, const {'dx': 0.08, 'dy': 0}),
+  ], spring: 'standardDefaultSpatial'),
+  _program('builtin.exit.sharedAxis', '横向退回', [
+    _layer(MotionEffectKind.slideFade, const {'dx': 0.08, 'dy': 0}),
+  ], spring: 'standardDefaultSpatial'),
   _program('builtin.enter.slideUp', '上滑淡入', [
     _layer(MotionEffectKind.slideFade, const {'dx': 0, 'dy': 0.1}),
   ], spring: 'standardDefaultSpatial'),
@@ -155,12 +162,14 @@ final Map<String, MotionProgram> builtinMotionPrograms = Map.unmodifiable({
 /// 目标位置的白名单直接继承所属事件；列表顺序即选择器展示顺序。
 const Map<String, List<String>> motionGlobalWhitelists = {
   'route.enter': [
+    'builtin.enter.sharedAxis',
     'builtin.enter.slideUp',
     'builtin.scale',
     'builtin.fade',
     builtinNoneProgramId,
   ],
   'route.exit': [
+    'builtin.exit.sharedAxis',
     'builtin.exit.slideDown',
     'builtin.scale',
     'builtin.fade',
@@ -295,8 +304,8 @@ const Map<String, List<String>> motionGlobalWhitelists = {
 
 /// 每个全局条目的默认成品；必须落在对应白名单内。
 const Map<String, String> motionGlobalDefaultSelections = {
-  'route.enter': 'builtin.enter.slideUp',
-  'route.exit': 'builtin.exit.slideDown',
+  'route.enter': 'builtin.enter.sharedAxis',
+  'route.exit': 'builtin.exit.sharedAxis',
   'tab.switch': 'builtin.fade',
   'surface.open.dialog': 'builtin.scale',
   'surface.close.dialog': 'builtin.scale',
@@ -554,6 +563,11 @@ MotionProfile motionProfilePatchFromTemplates(
     if (rawCurve is String && rawCurve.trim().isNotEmpty) {
       curveKey = rawCurve.trim();
     }
+    String? springKey;
+    final rawSpring = raw['spring'];
+    if (rawSpring is String && motionSpringFor(rawSpring) != null) {
+      springKey = rawSpring.trim();
+    }
     int? steps;
     final rawSteps = raw['steps'];
     if (rawSteps is num && rawSteps.isFinite) steps = rawSteps.round();
@@ -564,6 +578,7 @@ MotionProfile motionProfilePatchFromTemplates(
       tier: tier,
       durationMs: durationMs,
       curveKey: curveKey,
+      springKey: springKey,
       steps: steps,
       layers: [MotionLayer(effect: effect, params: Map.unmodifiable(params))],
     );

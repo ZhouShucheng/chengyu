@@ -38,8 +38,18 @@ final deepseekLightPalette = ThemePalette(
 
 /// 浅色主题内置动画：清透、轻量，页面用纯淡入，删除用细格溶解，拖拽上浮。
 const Map<String, Map<String, Object?>> _motionOverrides = {
-  'route.enter': {'effect': 'fade', 'tier': 'soft', 'duration': 180},
-  'route.exit': {'effect': 'fade', 'tier': 'soft', 'duration': 150},
+  'route.enter': {
+    'effect': 'slideFade',
+    'tier': 'soft',
+    'params': {'dx': 0.06, 'dy': 0},
+    'spring': 'standardFastSpatial',
+  },
+  'route.exit': {
+    'effect': 'slideFade',
+    'tier': 'soft',
+    'params': {'dx': 0.06, 'dy': 0},
+    'spring': 'standardFastSpatial',
+  },
   'surface.open.dialog': {'effect': 'scaleFade', 'tier': 'soft'},
   'surface.close.dialog': {'effect': 'scaleFade', 'tier': 'soft'},
   'surface.open.popover': {'effect': 'scaleFade', 'tier': 'soft'},

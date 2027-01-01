@@ -53,9 +53,9 @@
         "id": "theme.route.enter",
         "name": "页面进入",
         "tier": "strong",
-        "steps": 8,
+        "spring": "standardDefaultSpatial",
         "layers": [
-          { "effect": "slideFade", "params": { "dy": 0.22 } }
+          { "effect": "slideFade", "params": { "dx": 0.1, "dy": 0 } }
         ]
       },
       {

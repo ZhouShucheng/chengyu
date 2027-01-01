@@ -32,8 +32,18 @@ final pixelDarkPalette = ThemePalette(
 
 /// 像素（深）主题内置动画：街机感，进度小人跑、按压压扁、删除撕开、拖拽倾斜。
 const Map<String, Map<String, Object?>> _motionOverrides = {
-  'route.enter': {'effect': 'slideFade', 'tier': 'strong'},
-  'route.exit': {'effect': 'slideFade', 'tier': 'strong'},
+  'route.enter': {
+    'effect': 'slideFade',
+    'tier': 'strong',
+    'params': {'dx': 0.1, 'dy': 0},
+    'spring': 'standardDefaultSpatial',
+  },
+  'route.exit': {
+    'effect': 'slideFade',
+    'tier': 'strong',
+    'params': {'dx': 0.1, 'dy': 0},
+    'spring': 'standardDefaultSpatial',
+  },
   'surface.open.dialog': {'effect': 'scaleFade', 'tier': 'default'},
   'surface.close.dialog': {'effect': 'scaleFade', 'tier': 'default'},
   'item.add': {'effect': 'sizeFade'},

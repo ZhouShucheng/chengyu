@@ -35,8 +35,8 @@ const Map<String, String> _briefOverrides = {
 };
 
 const Map<String, String> _livelyOverrides = {
-  'route.enter': 'builtin.enter.slideUp',
-  'route.exit': 'builtin.exit.slideDown',
+  'route.enter': 'builtin.enter.sharedAxis',
+  'route.exit': 'builtin.exit.sharedAxis',
   'tab.switch': 'builtin.fade',
   'surface.open.dialog': 'builtin.scale',
   'surface.close.dialog': 'builtin.scale',

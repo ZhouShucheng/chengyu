@@ -21,30 +21,80 @@ Duration motionTransitionDuration(
 }
 
 /// 页面 / 弹窗 / 浮层共用的方案转场：正向播进入触发器，反向播退出触发器。
+///
+/// 传了 [secondaryAnimation]（页面路由）且进入程序是横向共享轴时，被新页面
+/// 覆盖的旧页面按同一弹簧反向错位并淡出，返回时复位；减少动画时不做位移。
+/// 竖向位移、缩放、淡入淡出等程序保持原行为，旧页面不动。
 Widget buildMotionTransition(
   BuildContext context, {
   required MotionTriggerKind enterTrigger,
   required MotionTriggerKind exitTrigger,
   required Animation<double> animation,
   required Widget child,
+  Animation<double>? secondaryAnimation,
   MotionTarget? target,
   Map<String, String> match = const <String, String>{},
 }) {
-  final trigger = animation.status == AnimationStatus.reverse
-      ? exitTrigger
-      : enterTrigger;
-  final motion = resolveOrDefaultMotion(
+  final enterMotion = resolveOrDefaultMotion(
     context,
-    trigger,
+    enterTrigger,
     target: target,
     match: match,
   );
-  if (motion.isNone) return child;
+  final exitMotion = resolveOrDefaultMotion(
+    context,
+    exitTrigger,
+    target: target,
+    match: match,
+  );
+  final reduceMotion = readMotionSettings(context).reduceMotion;
+  final sharedDx = reduceMotion || secondaryAnimation == null
+      ? null
+      : enterMotion.sharedAxisDx;
+  if (enterMotion.isNone && exitMotion.isNone && sharedDx == null) return child;
+
+  Widget buildFrame(Widget current) {
+    final leaving = animation.status == AnimationStatus.reverse;
+    final motion = leaving ? exitMotion : enterMotion;
+    var result = current;
+    if (!motion.isNone) {
+      if (motion.spring == null) {
+        result = motion.build(animation.value, result);
+      } else if (leaving) {
+        result = motion.buildSpring(
+          motion.springProgressReverse(animation.value),
+          result,
+        );
+      } else {
+        result = motion.buildSpringEased(animation.value, result);
+      }
+    }
+    if (sharedDx != null) {
+      final raw = secondaryAnimation!.value;
+      if (raw > 0) {
+        final eased = enterMotion.spring == null
+            ? enterMotion.ease(raw)
+            : secondaryAnimation.status == AnimationStatus.reverse
+            ? enterMotion.springProgressReverse(raw)
+            : enterMotion.springProgress(raw);
+        result = Opacity(
+          opacity: (1 - eased).clamp(0.0, 1.0),
+          child: FractionalTranslation(
+            translation: Offset(-sharedDx * eased, 0),
+            child: result,
+          ),
+        );
+      }
+    }
+    return result;
+  }
+
+  final listenable = secondaryAnimation == null
+      ? animation
+      : Listenable.merge(<Listenable>[animation, secondaryAnimation]);
   return AnimatedBuilder(
-    animation: animation,
+    animation: listenable,
     child: child,
-    builder: (context, current) => motion.spring == null
-        ? motion.build(animation.value, current!)
-        : motion.buildSpringEased(animation.value, current!),
+    builder: (context, current) => buildFrame(current!),
   );
 }

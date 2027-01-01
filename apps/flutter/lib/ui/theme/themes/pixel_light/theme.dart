@@ -32,8 +32,18 @@ final pixelLightPalette = ThemePalette(
 
 /// 像素（浅）主题内置动画：纸艺复古，分段填充、按压下沉、拖拽上浮、删除溶解。
 const Map<String, Map<String, Object?>> _motionOverrides = {
-  'route.enter': {'effect': 'scaleFade', 'tier': 'default'},
-  'route.exit': {'effect': 'scaleFade', 'tier': 'default'},
+  'route.enter': {
+    'effect': 'slideFade',
+    'tier': 'default',
+    'params': {'dx': 0.08, 'dy': 0},
+    'spring': 'standardDefaultSpatial',
+  },
+  'route.exit': {
+    'effect': 'slideFade',
+    'tier': 'default',
+    'params': {'dx': 0.08, 'dy': 0},
+    'spring': 'standardDefaultSpatial',
+  },
   'surface.open.dialog': {'effect': 'scaleFade', 'tier': 'default'},
   'surface.close.dialog': {'effect': 'scaleFade', 'tier': 'default'},
   'item.add': {'effect': 'sizeFade'},

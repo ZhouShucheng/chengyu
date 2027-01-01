@@ -340,4 +340,312 @@ void main() {
     await tester.pump(const Duration(milliseconds: 110));
     expect(exited, isTrue);
   });
+
+  testWidgets('pixelRoute 过渡时长跟随主题弹簧名义落位时长', (tester) async {
+    late BuildContext hostContext;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) {
+                hostContext = context;
+                return const SizedBox.expand();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    final route = pixelRoute<void>(hostContext, (_) => const SizedBox());
+    expect(
+      motionTransitionDuration(hostContext, MotionTriggerKind.routeEnter),
+      motionSpringDuration('standardDefaultSpatial'),
+    );
+    final transition = route as TransitionRoute<void>;
+    expect(
+      transition.transitionDuration,
+      motionSpringDuration('standardDefaultSpatial'),
+    );
+    expect(
+      transition.reverseTransitionDuration,
+      motionSpringDuration('standardDefaultSpatial'),
+    );
+  });
+
+  testWidgets('共享轴路由：新页横向进入，被覆盖旧页反向错位淡出并在返回时复位', (tester) async {
+    late BuildContext homeContext;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) {
+                  homeContext = context;
+                  return const Center(child: Text('根页面'));
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Navigator.of(homeContext).push(
+      pixelRoute<void>(
+        homeContext,
+        (_) => const Scaffold(body: Center(child: Text('第一页'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('第一页'), findsOneWidget);
+
+    final firstContext = tester.element(find.text('第一页'));
+    Navigator.of(firstContext).push(
+      pixelRoute<void>(
+        firstContext,
+        (_) => const Scaffold(body: Center(child: Text('第二页'))),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+
+    // 新页从右侧滑入：位移为正。
+    final incoming = tester.widgetList<FractionalTranslation>(
+      find.ancestor(
+        of: find.text('第二页'),
+        matching: find.byType(FractionalTranslation),
+      ),
+    );
+    expect(incoming.any((item) => item.translation.dx > 0.0005), isTrue);
+
+    // 被覆盖的第一页向左错位并淡出。
+    final covered = tester.widgetList<FractionalTranslation>(
+      find.ancestor(
+        of: find.text('第一页'),
+        matching: find.byType(FractionalTranslation),
+      ),
+    );
+    expect(covered.any((item) => item.translation.dx < -0.0005), isTrue);
+    final coveredOpacity = tester.widgetList<Opacity>(
+      find.ancestor(of: find.text('第一页'), matching: find.byType(Opacity)),
+    );
+    expect(coveredOpacity.any((item) => item.opacity < 0.99), isTrue);
+
+    await tester.pumpAndSettle();
+    expect(find.text('第二页'), findsOneWidget);
+
+    // 返回：第二页向右退出，第一页从左侧回到原位。
+    Navigator.of(firstContext).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    final outgoing = tester.widgetList<FractionalTranslation>(
+      find.ancestor(
+        of: find.text('第二页'),
+        matching: find.byType(FractionalTranslation),
+      ),
+    );
+    expect(outgoing.any((item) => item.translation.dx > 0.0005), isTrue);
+    final returning = tester.widgetList<FractionalTranslation>(
+      find.ancestor(
+        of: find.text('第一页'),
+        matching: find.byType(FractionalTranslation),
+      ),
+    );
+    expect(returning.any((item) => item.translation.dx < -0.0005), isTrue);
+
+    await tester.pumpAndSettle();
+    expect(find.text('第二页'), findsNothing);
+    expect(find.text('第一页'), findsOneWidget);
+    final settled = tester.widgetList<FractionalTranslation>(
+      find.ancestor(
+        of: find.text('第一页'),
+        matching: find.byType(FractionalTranslation),
+      ),
+    );
+    expect(settled.every((item) => item.translation.dx.abs() < 0.0005), isTrue);
+  });
+
+  testWidgets('减少动画时共享轴页面直接切换，不位移旧页', (tester) async {
+    late BuildContext homeContext;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) {
+                  homeContext = context;
+                  return const Center(child: Text('根页面'));
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Navigator.of(homeContext).push(
+      pixelRoute<void>(
+        homeContext,
+        (_) => const Scaffold(body: Center(child: Text('第一页'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final firstContext = tester.element(find.text('第一页'));
+    Navigator.of(firstContext).push(
+      pixelRoute<void>(
+        firstContext,
+        (_) => const Scaffold(body: Center(child: Text('第二页'))),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('第二页'), findsOneWidget);
+    final covered = tester.widgetList<FractionalTranslation>(
+      find.ancestor(
+        of: find.text('第一页'),
+        matching: find.byType(FractionalTranslation),
+      ),
+    );
+    expect(covered.every((item) => item.translation.dx.abs() < 0.0005), isTrue);
+    final opacities = tester.widgetList<Opacity>(
+      find.ancestor(of: find.text('第一页'), matching: find.byType(Opacity)),
+    );
+    expect(opacities.every((item) => item.opacity > 0.99), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('第二页'), findsOneWidget);
+  });
+
+  testWidgets('根页面经 pageTransitionsTheme 参与共享轴覆盖与返回复位', (tester) async {
+    late BuildContext hostContext;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            theme: buildMaterialTheme(defaultTheme)
+                .copyWith(pageTransitionsTheme: pixelPageTransitionsTheme()),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) {
+                  hostContext = context;
+                  return const Center(child: Text('根页面'));
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Navigator.of(hostContext).push(
+      pixelRoute<void>(
+        hostContext,
+        (_) => const Scaffold(body: Center(child: Text('子页面'))),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    final covered = tester.widgetList<FractionalTranslation>(
+      find.ancestor(
+        of: find.text('根页面'),
+        matching: find.byType(FractionalTranslation),
+      ),
+    );
+    expect(covered.any((item) => item.translation.dx < -0.0005), isTrue);
+
+    await tester.pumpAndSettle();
+    expect(find.text('子页面'), findsOneWidget);
+    Navigator.of(hostContext).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('子页面'), findsNothing);
+    final settled = tester.widgetList<FractionalTranslation>(
+      find.ancestor(
+        of: find.text('根页面'),
+        matching: find.byType(FractionalTranslation),
+      ),
+    );
+    expect(settled.every((item) => item.translation.dx.abs() < 0.0005), isTrue);
+  });
+
+  testWidgets('主题把 route.enter 改为淡入时旧页面不参与共享轴', (tester) async {
+    final baseJson = Map<String, Object?>.from(
+      (defaultTheme as PaletteTheme).palette.toJson(),
+    );
+    baseJson['motionProfile'] = {
+      'programs': [
+        {
+          'id': 'theme.fadeIn',
+          'name': '淡入',
+          'duration': 80,
+          'curve': 'linear',
+          'layers': [
+            {'effect': 'fade'},
+          ],
+        },
+      ],
+      'bindings': [
+        {
+          'trigger': 'route.enter',
+          'scope': 'global',
+          'program': 'theme.fadeIn',
+        },
+        {'trigger': 'route.exit', 'scope': 'global', 'program': 'theme.fadeIn'},
+      ],
+    };
+    final theme = PaletteTheme(ThemePalette.fromJson(baseJson)!);
+    late BuildContext homeContext;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: theme,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) {
+                  homeContext = context;
+                  return const Center(child: Text('根页面'));
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Navigator.of(homeContext).push(
+      pixelRoute<void>(
+        homeContext,
+        (_) => const Scaffold(body: Center(child: Text('第一页'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final firstContext = tester.element(find.text('第一页'));
+    Navigator.of(firstContext).push(
+      pixelRoute<void>(
+        firstContext,
+        (_) => const Scaffold(body: Center(child: Text('第二页'))),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final coveredTranslations = tester.widgetList<FractionalTranslation>(
+      find.ancestor(
+        of: find.text('第一页'),
+        matching: find.byType(FractionalTranslation),
+      ),
+    );
+    expect(coveredTranslations, isEmpty);
+    final coveredOpacities = tester.widgetList<Opacity>(
+      find.ancestor(of: find.text('第一页'), matching: find.byType(Opacity)),
+    );
+    expect(coveredOpacities.every((item) => item.opacity > 0.99), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('第二页'), findsOneWidget);
+  });
 }

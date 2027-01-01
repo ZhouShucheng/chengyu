@@ -364,7 +364,8 @@ class _App extends StatelessWidget {
       navigatorKey: navigatorKey,
       navigatorObservers: [routeTracker],
       // Material 自带组件（文本选择 / 滚动条 / 键盘 / SnackBar）跟随主题明暗。
-      theme: buildMaterialTheme(active),
+      theme: buildMaterialTheme(active)
+          .copyWith(pageTransitionsTheme: pixelPageTransitionsTheme()),
       // 状态栏 / 导航栏图标明暗跟随主题；「减少动画」默认跟随系统，手动设置优先。
       builder: (context, child) {
         final systemReduce =

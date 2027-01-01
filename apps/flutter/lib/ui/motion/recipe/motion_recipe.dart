@@ -142,6 +142,14 @@ class ResolvedMotion {
     return MotionSpringCurve(spring, duration: baseDuration).transform(raw);
   }
 
+  /// 反向播放（退出 / 收起）时的弹簧进度：从终点以自然速度落回起点，
+  /// 避免正向曲线的缓尾拖慢退场。
+  double springProgressReverse(double raw) {
+    final spring = this.spring;
+    if (spring == null) return ease(raw);
+    return 1 - springProgress(1 - raw);
+  }
+
   /// 按弹簧进度渲染；位移 / 缩放允许 overshoot，透明度与尺寸由效果层夹取。
   Widget buildSpring(double raw, Widget child) {
     if (spring == null) return build(raw, child);
@@ -152,6 +160,21 @@ class ResolvedMotion {
   Widget buildSpringEased(double raw, Widget child) {
     if (spring == null) return build(raw, child);
     return _buildProgress(springProgress(raw), child, allowOvershoot: true);
+  }
+
+  /// 横向共享轴（Shared Axis X）的位移量：进入 / 退出使用覆盖完整窗口的
+  /// 水平 `slideFade`（`dx≠0`、`dy=0`）时返回 dx。路由转场据此让被覆盖
+  /// 的旧页面反向错位淡出；竖向位移、缩放、淡入淡出等程序返回 null。
+  double? get sharedAxisDx {
+    for (final layer in layers) {
+      final recipe = layer.recipe;
+      if (recipe.effect != MotionEffectKind.slideFade) continue;
+      if (layer.start > 0.001 || layer.end < 0.999) continue;
+      final dx = recipe.param('dx', 0);
+      final dy = recipe.param('dy', 0.02);
+      if (dx.abs() > 0.0001 && dy.abs() <= 0.0001) return dx;
+    }
+    return null;
   }
 
   Widget _buildProgress(

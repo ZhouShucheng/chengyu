@@ -115,10 +115,12 @@ class PixelDrawer extends StatelessWidget {
               : openMotion;
           final progress = motion.spring == null
               ? motion.ease(animation.value)
+              : animation.status == AnimationStatus.reverse
+              ? motion.springProgressReverse(animation.value)
               : motion.springProgress(animation.value);
           final animatedChild = motion.spring == null
               ? motion.build(animation.value, child!)
-              : motion.buildSpringEased(animation.value, child!);
+              : motion.buildSpring(progress, child!);
           return Stack(
             fit: StackFit.expand,
             children: [

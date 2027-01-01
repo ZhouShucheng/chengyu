@@ -60,8 +60,8 @@ lib/ui/motion/
 
 | 触发器 key        | 标签       | 类别     | 驱动     | 说明 / 默认模板                                                 |
 | ----------------- | ---------- | -------- | -------- | --------------------------------------------------------------- |
-| `route.enter`     | 页面进入   | 导航容器 | enter    | 页面路由正向；默认「上滑淡入」                                   |
-| `route.exit`      | 页面退出   | 导航容器 | exit     | 页面路由反向；默认「下滑淡出」                                   |
+| `route.enter`     | 页面进入   | 导航容器 | enter    | 页面路由正向；默认「横向推进」（Shared Axis X）                  |
+| `route.exit`      | 页面退出   | 导航容器 | exit     | 页面路由反向；默认「横向退回」                                   |
 | `tab.switch`      | Tab 切换   | 导航容器 | replay   | `AppShell` 底部 tab；默认「淡入淡出」                            |
 | `surface.open`    | 浮层打开   | 导航容器 | enter    | `match: { surface: ... }` 区分弹窗 / 浮层 / 动作表 / 侧边栏 / 轻提示 |
 | `surface.close`   | 浮层关闭   | 导航容器 | exit     | 与打开配对，独立白名单与选择                                       |
@@ -175,7 +175,9 @@ Expressive 弹簧 token，不需要新增依赖：
   `MotionReplay` 与 `PixelDrawer` 使用 `SpringSimulation` 驱动；`baseDuration` 由
   `SpringSimulation.isDone` 计算出名义落位时长，用于 Navigator 路由的过渡时长。
 - 路由转场通过 `MotionSpringCurve` 把同一段自然弹簧映射到 Flutter 自己推进的路由
-  进度；页面 / 弹窗 / 浮层的进入与退出都读取同一事件。
+  进度；页面 / 弹窗 / 浮层的进入与退出都读取同一事件。退出 / 收起方向用
+  `springProgressReverse` 从终点以自然速度落回起点，不把正向弹簧的缓尾倒放成
+  「先停一下再猛退」。
 - 弹簧只允许空间属性 overshoot（位移、缩放、倾斜）；透明度、尺寸、裁剪和粒子
   进度仍夹在 0..1，避免 `Opacity` / `SizeTransition` 断言或闪烁。
 - 首次打开、反向关闭、误触松开都从当前值 + 当前速度继续，不重置到起点。
@@ -183,6 +185,30 @@ Expressive 弹簧 token，不需要新增依赖：
 - 内置目录中的按压、面板、抽屉、轻提示、页面进入 / 退出与缩放入场已使用
   M3 spring；主题高级 `motionProfile` 的 `programs` 可以写同一组 `spring` 名。
   用户预设仍然是选择表，不需要也不暴露 stiffness / damping。
+
+### 页面转场（Shared Axis）
+
+`pixelRoute` 与根页面统一按主题 `route.enter` / `route.exit` 程序转场：
+
+- 当进入 / 退出程序是覆盖完整窗口的**水平** `slideFade`（`dx≠0`、`dy=0`，例如内置
+  `builtin.enter.sharedAxis` / `builtin.exit.sharedAxis`，dx 默认 0.08）时，路由按
+  共享轴横向推进：
+  - 新页从右侧 `dx` 处带弹簧滑入并淡入；
+  - 被覆盖的旧页用 `secondaryAnimation` 向左 `-dx` 错位并淡出，返回时从左侧回到原位；
+  - 返回时顶部页面按 `route.exit` 向右退出，`springProgressReverse` 让退出立即起步。
+- 竖向 `slideFade`（`dx=0`）、缩放、淡入淡出等程序保持原行为：只播当前页，被覆盖页
+  不动；主题把 `route.enter` 改成这些成品即可退出共享轴。
+- `PixelPageTransitionsBuilder` / `pixelPageTransitionsTheme()` 让 `MaterialApp.home`
+  这类根页面也接收 `secondaryAnimation`；`main.dart` 把它挂到 `ThemeData.pageTransitionsTheme`
+  （所有平台），因此从底部 tab 页推入二级页时根页面也会跟随错位淡出。
+- 四套内置主题的 `route.enter` / `route.exit` 覆盖均为横向共享轴 + spring，仅距离与
+  弹簧档位不同（浅色 0.06 / `standardFastSpatial`；深色与像素浅 0.08 / `standardDefaultSpatial`；
+  像素深 0.10 / `standardDefaultSpatial`）。主题模板 `motionProfilePatchFromTemplates`
+  同样支持 `params` 与 `spring` 字段。
+- 减少动画时不产生 secondary 位移，路由时长按 `MotionScope` 归零；非共享轴程序不会
+  给旧页加额外包裹层。
+- `ResolvedMotion.sharedAxisDx` 是唯一的共享轴判定（只看覆盖完整窗口的水平
+  `slideFade` 层），不要在页面里自行判断或手写横向转场。
 
 ### 底部面板拖拽
 
@@ -204,7 +230,8 @@ Expressive 弹簧 token，不需要新增依赖：
 - `MotionProfile` 包含 `programs`（id → 程序）与 `bindings`（binding key → 绑定）。
 - `MotionProgram` 是可复用程序：`id` / `name` / 1–6 个 `MotionLayer`（效果模板、
   白名单参数覆盖 `params`、归一化 `start` / `end` 窗口）、`tier`（档位）、
-  `durationMs`（0–6000）、`curveKey`、`steps`（2–24）、`strength`（0.5–1.5）、
+  `durationMs`（0–6000）、`curveKey`、`springKey`（M3 弹簧名，写了以后优先于
+  `durationMs` / `curveKey`）、`steps`（2–24）、`strength`（1.0 = 原样，0.5–1.5）、
   `menuMorph`（侧边栏菜单形态）。它是作者侧格式，不出现在用户配置界面。
 - `MotionBinding`：`trigger` + `scope` + 可选 `match` + `programId` + `mode`。`mode`
   默认 `replace`（替换下层命中），`add` 把下层在前、本层在后合成一个 `ResolvedMotion`。
@@ -292,8 +319,8 @@ Expressive 弹簧 token，不需要新增依赖：
 
 | 事件 key（白名单） | 可选成品（名称 / id，顺序即展示顺序） |
 | --- | --- |
-| `route.enter` | 上滑淡入 `builtin.enter.slideUp` / 缩放淡入淡出 `builtin.scale` / 淡入淡出 `builtin.fade` / 无动效 `builtin.none` |
-| `route.exit` | 下滑淡出 `builtin.exit.slideDown` / 缩放淡入淡出 / 淡入淡出 / 无动效 |
+| `route.enter` | 横向推进 `builtin.enter.sharedAxis` / 上滑淡入 `builtin.enter.slideUp` / 缩放淡入淡出 `builtin.scale` / 淡入淡出 `builtin.fade` / 无动效 `builtin.none` |
+| `route.exit` | 横向退回 `builtin.exit.sharedAxis` / 下滑淡出 `builtin.exit.slideDown` / 缩放淡入淡出 / 淡入淡出 / 无动效 |
 | `tab.switch` | 淡入淡出 / 缩放淡入淡出 / 无动效 |
 | `surface.open\|close.dialog` / `.popover` | 缩放淡入淡出 / 淡入淡出 / 无动效 |
 | `surface.open\|close.sheet` | 从底部滑动 `builtin.sheet.slide` / 淡入淡出 / 无动效 |
@@ -314,7 +341,7 @@ Expressive 弹簧 token，不需要新增依赖：
 | `loading.loop`（目标专属） | 呼吸 `builtin.loading.breathe` / 边框流光 / 流光扫过 / 扫描线 / 无动效 |
 | `ambient` | 星点 / 雨滴 / 光点 / 无动效 |
 
-- 全局默认：页面进入「上滑淡入」/ 退出「下滑淡出」；Tab / 内容 / 主题「淡入淡出」；
+- 全局默认：页面进入「横向推进」/ 退出「横向退回」（共享轴 + M3 弹簧）；Tab / 内容 / 主题「淡入淡出」；
   弹窗与浮层「缩放淡入淡出」、动作表「从底部滑动」、侧边栏「左侧滑入滑出」、轻提示
   「轻微上滑」（打开 / 关闭各自可选）；全局点击「烟花」；推荐源点击「飘雪」并消费该次
   指针；解析中卡片「呼吸」；其余见上表默认（`motionGlobalDefaultSelections` /
@@ -468,7 +495,7 @@ Expressive 弹簧 token，不需要新增依赖：
 
 | 事件（全局条目 / 目标） | 标准触发入口 | 禁止绕过 / 说明 |
 | --- | --- | --- |
-| `route.enter` / `route.exit` | `pixelRoute`；首页卡片锚点与单卡实例由 `HomeHub` 的 `MotionReplay(routeEnter)` 驱动 | 页面路由不要写 `MaterialPageRoute` / `PageRouteBuilder`；卡片目标继承 `route.enter` 白名单 |
+| `route.enter` / `route.exit` | `pixelRoute`（带 `secondaryAnimation` 共享轴）；根页面经 `pixelPageTransitionsTheme()`；首页卡片锚点与单卡实例由 `HomeHub` 的 `MotionReplay(routeEnter)` 驱动 | 页面路由不要写 `MaterialPageRoute` / `PageRouteBuilder`；横向共享轴由程序 `dx` 判定，旧页联动不要手写；卡片目标继承 `route.enter` 白名单 |
 | `tab.switch` | `AppShell` 根层 `MotionReplay(tab.switch)` 包住底部 tab 内容 | 页面不再重复包 tab 切换 |
 | `theme.change` | `AppShell` 根层 `MotionReplay(theme.change)` 监听主题 id | 主题切换由根层统一处理 |
 | `content.swap` | `MotionReplay(content.swap)` 包住空态 / 加载 / 内容分支；`PixelMessageCard(info)` 自动触发 | 分支变化用状态作为 signal，页面不要自己 `AnimatedSwitcher` |
@@ -551,7 +578,8 @@ token 并遵守减少动画：
   扫描 `features/` 与 `app/`，禁止绕过统一 `showDialog` / `showModalBottomSheet` /
   `MaterialPageRoute` / `PageRouteBuilder` / `SnackBar` 等入口，并校验事件共享入口、
   `PixelMessageCard` 结果映射、`PixelChoiceChip` 选择动画、`PixelPressable` 按压动画、
-  `showPixelSheet` 进出场、M3 spring token / `spring` JSON 往返、`PixelSheetDragSurface`
+  `showPixelSheet` 进出场、M3 spring token / `spring` JSON 往返、`pixelRoute` 弹簧名义
+  时长、共享轴新页进入 / 旧页反向错位 / 返回复位 / 减少动画不位移、`PixelSheetDragSurface`
   顶部下拉关闭与 `MotionSurfaceTransition` 自定义浮层退场回调。新效果必须发版在
   `effects/` 实现并登记驱动、档位、参数规格、夹取与降级目标；目录成品与白名单在
   `built_in_motion_profile.dart` 固定声明，用户配置只能引用白名单成品 id。

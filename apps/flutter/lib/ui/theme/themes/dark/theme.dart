@@ -38,8 +38,18 @@ final deepseekDarkPalette = ThemePalette(
 
 /// 深色主题内置动画：沉静、流光，进度分段点亮、删除细格溶解、按压下沉。
 const Map<String, Map<String, Object?>> _motionOverrides = {
-  'route.enter': {'effect': 'slideFade', 'tier': 'default'},
-  'route.exit': {'effect': 'slideFade', 'tier': 'default'},
+  'route.enter': {
+    'effect': 'slideFade',
+    'tier': 'default',
+    'params': {'dx': 0.08, 'dy': 0},
+    'spring': 'standardDefaultSpatial',
+  },
+  'route.exit': {
+    'effect': 'slideFade',
+    'tier': 'default',
+    'params': {'dx': 0.08, 'dy': 0},
+    'spring': 'standardDefaultSpatial',
+  },
   'surface.open.dialog': {'effect': 'scaleFade', 'tier': 'default'},
   'surface.close.dialog': {'effect': 'scaleFade', 'tier': 'default'},
   'surface.open.popover': {'effect': 'scaleFade', 'tier': 'default'},

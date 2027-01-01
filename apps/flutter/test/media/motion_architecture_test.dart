@@ -71,6 +71,14 @@ void main() {
       builtinMotionProfile.programs['builtin.sheet.slide']!.springKey,
       'standardDefaultSpatial',
     );
+    expect(
+      builtinMotionProfile.programs['builtin.enter.sharedAxis']!.springKey,
+      'standardDefaultSpatial',
+    );
+    expect(
+      builtinMotionProfile.programs['builtin.exit.sharedAxis']!.springKey,
+      'standardDefaultSpatial',
+    );
     final restored = MotionProgram.fromJson({
       'id': 'spring',
       'name': '弹簧',
@@ -100,6 +108,56 @@ void main() {
     );
     expect(resolved.spring, Springs.expressiveDefaultSpatial);
     expect(resolved.springProgress(0.5), greaterThan(0.8));
+
+    ResolvedMotion resolveBuiltin(String id, MotionTriggerKind trigger) =>
+        resolvedMotionFrom(
+          program: builtinMotionProfile.programs[id]!,
+          trigger: trigger,
+          fast: const Duration(milliseconds: 90),
+          base: const Duration(milliseconds: 150),
+          standard: Curves.easeOutCubic,
+        );
+    final sharedAxis = resolveBuiltin(
+      'builtin.enter.sharedAxis',
+      MotionTriggerKind.routeEnter,
+    );
+    expect(sharedAxis.sharedAxisDx, closeTo(0.08, 1e-9));
+    expect(
+      resolveBuiltin(
+        'builtin.enter.slideUp',
+        MotionTriggerKind.routeEnter,
+      ).sharedAxisDx,
+      isNull,
+    );
+    expect(
+      resolveBuiltin('builtin.fade', MotionTriggerKind.routeEnter).sharedAxisDx,
+      isNull,
+    );
+    expect(
+      resolveBuiltin(
+        'builtin.scale',
+        MotionTriggerKind.routeEnter,
+      ).sharedAxisDx,
+      isNull,
+    );
+    final patched = motionProfilePatchFromTemplates({
+      'route.enter': {
+        'effect': 'slideFade',
+        'params': {'dx': 0.07, 'dy': 0},
+        'spring': 'standardFastSpatial',
+      },
+    });
+    final patchedMotion = patched.resolve(MotionTriggerKind.routeEnter)!;
+    expect(patchedMotion.program.springKey, 'standardFastSpatial');
+    final patchedResolved = resolvedMotionFrom(
+      program: patchedMotion.program,
+      trigger: MotionTriggerKind.routeEnter,
+      fast: const Duration(milliseconds: 90),
+      base: const Duration(milliseconds: 150),
+      standard: Curves.easeOutCubic,
+    );
+    expect(patchedResolved.spring, Springs.standardFastSpatial);
+    expect(patchedResolved.sharedAxisDx, closeTo(0.07, 1e-9));
   });
 
   test('模板按驱动能力过滤；press / tap / loading 各有限定', () {
@@ -807,10 +865,11 @@ void main() {
     final theme = DeepseekLightTheme();
     final base = theme.tokens.motion;
     final effective = effectiveMotionProfile(base);
-    // 浅色主题（高级 motionProfile）覆盖了 route.enter -> fade，特殊位置仍来自内置。
+    // 浅色主题（高级 motionProfile）覆盖了 route.enter：横向共享轴 + 弹簧，特殊位置仍来自内置。
     final enter = effective.resolve(MotionTriggerKind.routeEnter)!;
-    expect(enter.program.layers.first.effect, MotionEffectKind.fade);
-    expect(enter.program.durationMs, 180);
+    expect(enter.program.layers.first.effect, MotionEffectKind.slideFade);
+    expect(enter.program.springKey, 'standardFastSpatial');
+    expect(enter.program.spring, Springs.standardFastSpatial);
     final loading = effective.resolve(
       MotionTriggerKind.loadingLoop,
       target: const MotionTarget(anchorId: MotionAnchorIds.parsingCard),
@@ -818,7 +877,7 @@ void main() {
     expect(loading.program.id, 'builtin.loading.breathe');
     // 主题自定义程序不在目录里，保存为预设选择表时回落到内置默认成品。
     final snapshotSelections = motionSelectionsFromProfile(effective);
-    expect(snapshotSelections['route.enter'], 'builtin.enter.slideUp');
+    expect(snapshotSelections['route.enter'], 'builtin.enter.sharedAxis');
     expect(snapshotSelections['parseLoading'], 'builtin.loading.breathe');
     expect(snapshotSelections['recommendSourceTap'], 'builtin.tap.snow');
 
@@ -884,7 +943,7 @@ void main() {
     );
     expect(
       lively.profile.resolve(MotionTriggerKind.routeEnter)!.program.id,
-      'builtin.enter.slideUp',
+      'builtin.enter.sharedAxis',
     );
     expect(
       lively.profile.resolve(MotionTriggerKind.tap)!.program.id,
@@ -1009,22 +1068,27 @@ void main() {
       'theme.press',
     );
 
-    final effects = <String>{
-      for (final theme in [
-        DeepseekLightTheme(),
-        DeepseekDarkTheme(),
-        PixelDarkTheme(),
-        PixelLightTheme(),
-      ])
-        effectiveMotionProfile(theme.tokens.motion)
-            .resolve(MotionTriggerKind.routeEnter)!
-            .program
-            .layers
-            .first
-            .effect
-            .key,
-    };
-    expect(effects.length, greaterThan(1));
+    final routeDx = <double>{};
+    final routeSprings = <String?>{};
+    for (final theme in [
+      DeepseekLightTheme(),
+      DeepseekDarkTheme(),
+      PixelDarkTheme(),
+      PixelLightTheme(),
+    ]) {
+      final base = theme.tokens.motion;
+      final resolved = resolveMotionFromProfile(
+        profile: effectiveMotionProfile(base),
+        base: base,
+        trigger: MotionTriggerKind.routeEnter,
+      )!;
+      expect(resolved.sharedAxisDx, isNotNull, reason: theme.id);
+      expect(resolved.spring, isNotNull, reason: theme.id);
+      routeDx.add(resolved.sharedAxisDx!);
+      routeSprings.add(resolved.program.springKey);
+    }
+    expect(routeDx.length, greaterThan(1));
+    expect(routeSprings.length, greaterThan(1));
     final pixel = effectiveMotionProfile(PixelDarkTheme().tokens.motion);
     expect(
       pixel.resolve(MotionTriggerKind.itemRemove)!.program.layers.first.effect,
