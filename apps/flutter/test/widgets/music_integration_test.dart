@@ -1501,11 +1501,31 @@ void main() {
     );
     expect(searchButton.icon.data, defaultTheme.tokens.icons.musicSearch.data);
     expect(searchButton.icon.svgBytes, isNotNull);
-    // 推荐页内的听歌模式切换按钮已移除，推荐源只显示当前来源胶囊。
+    // 推荐页内的听歌模式切换按钮已移除；推荐源只显示当前来源文字，
+    // 交互色、无箭头，且文字中心与上方「推荐」严格同线。
     expect(find.byKey(const ValueKey('soda-mode-toggle')), findsNothing);
     expect(find.byKey(const ValueKey('music-mode-toggle')), findsNothing);
-    expect(find.byKey(const ValueKey('soda-source-switch')), findsOneWidget);
+    final sourceSwitch = find.byKey(const ValueKey('soda-source-switch'));
+    final sourceName = find.byKey(const ValueKey('soda-source-name'));
+    expect(sourceSwitch, findsOneWidget);
+    expect(sourceName, findsOneWidget);
     expect(find.text('推荐源'), findsNothing);
+    expect(find.byKey(const ValueKey('soda-source-arrow')), findsNothing);
+    expect(
+      find.descendant(of: sourceSwitch, matching: find.byType(PixelIcon)),
+      findsNothing,
+    );
+    expect(
+      tester.widget<Text>(sourceName).style?.color,
+      defaultTheme.tokens.music.played,
+    );
+    expect(
+      tester.getCenter(sourceName).dx,
+      moreOrLessEquals(
+        tester.getCenter(find.byKey(const ValueKey('music-top-tab-2'))).dx,
+        epsilon: 1,
+      ),
+    );
 
     // 左侧菜单按钮打开侧边栏；点遮罩关闭。
     expect(tester.widget<PixelDrawer>(find.byType(PixelDrawer)).open, isFalse);

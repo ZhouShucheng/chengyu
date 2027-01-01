@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../ui/ui.dart';
@@ -285,9 +288,10 @@ class MusicPlayerProgressBar extends StatelessWidget {
   }
 }
 
-/// 统一音乐页「推荐」tab 顶部正中的推荐源按钮：只显示当前来源文字和
-/// 右侧小箭头，无胶囊底与描边，轻量提示可点击切换。
-class MusicPlayerSourceButton extends StatelessWidget {
+/// 统一音乐页「推荐」tab 顶部正中的推荐源按钮：只显示当前来源文字，
+/// 无箭头、胶囊底与描边；文字使用交互色并保持水平居中，按下时给按压态
+/// 与轻触觉反馈，提示可点击切换。
+class MusicPlayerSourceButton extends StatefulWidget {
   const MusicPlayerSourceButton({
     super.key,
     required this.sourceName,
@@ -300,42 +304,62 @@ class MusicPlayerSourceButton extends StatelessWidget {
   final MusicPlayerPalette palette;
 
   @override
+  State<MusicPlayerSourceButton> createState() =>
+      _MusicPlayerSourceButtonState();
+}
+
+class _MusicPlayerSourceButtonState extends State<MusicPlayerSourceButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  void _handleTap() {
+    unawaited(HapticFeedback.selectionClick());
+    widget.onTap();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Semantics(
-      button: true,
-      label: '推荐源，当前$sourceName，点按切换',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          height: t.metrics.buttonHeight,
-          child: Center(
-            widthFactor: 1,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    sourceName,
-                    key: const ValueKey('soda-source-name'),
-                    style: t.type.label.copyWith(color: palette.foreground),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                SizedBox(width: t.metrics.xs),
-                PixelIcon(
-                  t.icons.expandMore,
-                  key: const ValueKey('soda-source-arrow'),
-                  size: t.metrics.iconSmall,
-                  color: palette.muted,
-                ),
-              ],
+    final palette = widget.palette;
+    final button = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      onTap: _handleTap,
+      child: SizedBox(
+        height: t.metrics.buttonHeight + t.metrics.xs * 2,
+        child: Center(
+          widthFactor: 1,
+          child: AnimatedContainer(
+            duration: t.motion.fast,
+            curve: t.motion.standard,
+            height: t.metrics.buttonHeight,
+            padding: EdgeInsets.symmetric(horizontal: t.metrics.lg),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: _pressed ? palette.accentSoft : Colors.transparent,
+              borderRadius: t.metrics.chipRadius,
+            ),
+            child: Text(
+              widget.sourceName,
+              key: const ValueKey('soda-source-name'),
+              style: t.type.label.copyWith(color: palette.played),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ),
       ),
+    );
+    return Semantics(
+      button: true,
+      label: '推荐源，当前${widget.sourceName}，点按切换',
+      child: MotionPress(pressed: _pressed, child: button),
     );
   }
 }

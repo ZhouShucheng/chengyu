@@ -735,3 +735,18 @@ key 断言固定顶栏仍可点击。
 - 更新音乐集成测试（图标 token 与尺寸）、`music_theme_test.dart`（`musicSearch` 内置 SVG 存在）与 5 张音乐页 golden，人工检查搜索图标圆圈 / 斜柄比例与顶栏对齐；同步主题包 / 主题文档。无新增依赖。
 
 **后果**：音乐页顶栏搜索图标与三横线视觉体量匹配，圆圈更大、斜柄更短，同时保留主题包覆盖能力。
+
+---
+
+## ADR-0167 推荐源改为居中交互色文字按钮
+
+**背景**：推荐页顶部的来源控件带上右侧箭头后，居中按「文字 + 间距 + 箭头」整行计算，使「本地」文字中心偏离上方居中的「推荐」；用户希望两行文字中心对齐，并希望去掉箭头同时仍能看出可点击。
+
+**决定**：
+
+- `MusicPlayerSourceButton` 去掉 `expandMore` 箭头与横向 `Row`，只渲染居中的当前来源文字，使「本地」文字中心与上方「推荐」严格同线；共享组件同时用于内嵌推荐 tab 与全屏仿汽水顶部来源（如启用）。
+- 文字颜色由 `palette.foreground` 改为播放器交互色 `palette.played`（缺省跟随主题强调色 / 封面取色强调色，可由主题包 `musicPlayed` / `sodaPlayed` 覆盖），保留无胶囊、无描边、无下划线。
+- 改为 `StatefulWidget`：按下时切换 `MotionPress` 按压态 + `palette.accentSoft` 圆角底（松开或取消恢复），点击触发 `HapticFeedback.selectionClick()`；触控区高度为 `metrics.buttonHeight + metrics.xs * 2`（头部高度 52dp）、水平 `metrics.lg` 内边距，保留 `Semantics` 标签「推荐源，当前…，点按切换」。
+- 更新 `soda_recommendation_test.dart`（无箭头 / 无图标、交互色、按压态切换）与 `music_integration_test.dart`（来源文字与「推荐」中心同线、交互色、无箭头）；重出受影响音乐 golden 并人工查看；更新架构、播放器、能力、状态、兼容性、计划与测试文档。无新增依赖与视觉令牌。
+
+**后果**：推荐源文字与「推荐」严格居中，控件更轻量；通过主题交互色 + 按压态 + 触觉反馈保留可点击提示。

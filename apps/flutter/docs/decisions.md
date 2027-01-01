@@ -181,4 +181,5 @@
 | [ADR-0164](decisions/30-music-player.md)          | 音乐页顶行对齐与推荐源按钮去胶囊化                                                          | 现行                        |
 | [ADR-0165](decisions/30-music-player.md)          | 音乐页顶栏搜索图标放大到与三横线视觉等大                                                    | 现行                        |
 | [ADR-0166](decisions/30-music-player.md)          | 音乐页顶栏搜索改用内置大圆短柄矢量图标                                                      | 现行                        |
+| [ADR-0167](decisions/30-music-player.md)          | 推荐源改为居中交互色文字按钮                                                                | 现行                        |
 | [ADR-0148](decisions/00-foundation.md)            | 拆分 ADR、音乐推荐与主题包文档                                                              | 现行                        |

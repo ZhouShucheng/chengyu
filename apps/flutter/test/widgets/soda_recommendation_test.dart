@@ -144,7 +144,7 @@ void main() {
     expect(find.byKey(const ValueKey('soda-recommend')), findsNothing);
     expect(find.byKey(const ValueKey('soda-source-switch')), findsOneWidget);
     expect(find.text('推荐源'), findsNothing);
-    expect(find.byKey(const ValueKey('soda-source-arrow')), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-source-arrow')), findsNothing);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('soda-source-name'))).data,
       '自定义授权音源',
@@ -504,20 +504,46 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('soda-source-name'))).data,
       '本地',
     );
-    // 只显示当前来源文字 + 胶囊边框 / 下拉箭头，文字颜色跟随前景色。
-    final foreground = defaultTheme.tokens.soda.foreground;
+    // 只显示当前来源文字（交互色），无箭头、常驻胶囊边框。
+    final accent = defaultTheme.tokens.soda.played;
     final sourceName = tester.widget<Text>(
       find.byKey(const ValueKey('soda-source-name')),
     );
-    expect(sourceName.style?.color, foreground);
+    expect(sourceName.style?.color, accent);
+    final sourceButton = find.byKey(const ValueKey('soda-source-switch'));
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('soda-source-switch')),
-        matching: find.byType(Container),
-      ),
+      find.descendant(of: sourceButton, matching: find.byType(PixelIcon)),
       findsNothing,
     );
-    expect(find.byKey(const ValueKey('soda-source-arrow')), findsOneWidget);
+    expect(find.byKey(const ValueKey('soda-source-arrow')), findsNothing);
+
+    // 按下时进入按压态，取消后恢复。
+    final gesture = await tester.startGesture(tester.getCenter(sourceButton));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      tester
+          .widget<MotionPress>(
+            find.descendant(
+              of: sourceButton,
+              matching: find.byType(MotionPress),
+            ),
+          )
+          .pressed,
+      isTrue,
+    );
+    await gesture.cancel();
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<MotionPress>(
+            find.descendant(
+              of: sourceButton,
+              matching: find.byType(MotionPress),
+            ),
+          )
+          .pressed,
+      isFalse,
+    );
 
     // 点击顶部来源胶囊弹出选择面板，切到汽水后立即持久化并加载热歌。
     await tester.tap(find.byKey(const ValueKey('soda-source-switch')));
