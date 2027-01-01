@@ -3,7 +3,7 @@ import '../events/motion_driver.dart';
 /// 效果词表：主题能选、能调参数，不能注入新代码。
 ///
 /// 效果实现、档位与参数夹取集中在 `lib/ui/motion/effects/`；
-/// 事件允许使用哪些效果由 `events/motion_event.dart` 的白名单决定。
+/// 触发器可用的模板由驱动能力决定；动画程序由用户 / 主题自由组合。
 enum MotionEffectKind {
   none('none', '无动画'),
   fade('fade', '淡入淡出'),
@@ -116,6 +116,7 @@ const Map<MotionEffectKind, Set<MotionDriver>> motionEffectDrivers = {
     MotionDriver.progress,
     MotionDriver.ambient,
     MotionDriver.gesture,
+    MotionDriver.loop,
   },
   MotionEffectKind.fade: {
     MotionDriver.enter,
@@ -223,6 +224,154 @@ const Map<MotionEffectKind, Set<String>> motionEffectParams = {
   MotionEffectKind.shimmer: {'width'},
   MotionEffectKind.scan: {'thickness'},
   MotionEffectKind.borderPulse: {'length', 'thickness'},
+};
+
+/// 参数编辑规格：中文标签、安全范围、步进与是否整数。
+class MotionParamSpec {
+  const MotionParamSpec({
+    required this.label,
+    required this.min,
+    required this.max,
+    required this.step,
+    this.integer = false,
+  });
+
+  final String label;
+  final double min;
+  final double max;
+  final double step;
+  final bool integer;
+
+  double clampValue(double value) {
+    final clamped = value.clamp(min, max).toDouble();
+    return integer ? clamped.roundToDouble() : clamped;
+  }
+}
+
+/// 各效果模板可调参数的顺序化规格（与 [motionEffectParams] 白名单一致）。
+const Map<MotionEffectKind, Map<String, MotionParamSpec>> motionParamSpecs = {
+  MotionEffectKind.slideFade: {
+    'dx': MotionParamSpec(label: '横向偏移', min: -2, max: 2, step: 0.05),
+    'dy': MotionParamSpec(label: '纵向偏移', min: -2, max: 2, step: 0.05),
+  },
+  MotionEffectKind.scaleFade: {
+    'scale': MotionParamSpec(label: '起始缩放', min: 0.5, max: 1, step: 0.02),
+  },
+  MotionEffectKind.split: {
+    'angle': MotionParamSpec(label: '角度', min: -180, max: 180, step: 5),
+    'gap': MotionParamSpec(label: '间隙', min: 0, max: 1.5, step: 0.05),
+    'spin': MotionParamSpec(label: '旋转', min: 0, max: 1, step: 0.05),
+  },
+  MotionEffectKind.shatter: {
+    'cols': MotionParamSpec(
+      label: '列数',
+      min: 2,
+      max: 8,
+      step: 1,
+      integer: true,
+    ),
+    'rows': MotionParamSpec(
+      label: '行数',
+      min: 2,
+      max: 6,
+      step: 1,
+      integer: true,
+    ),
+    'spread': MotionParamSpec(label: '扩散', min: 0, max: 4, step: 0.1),
+    'spin': MotionParamSpec(label: '旋转', min: 0, max: 3, step: 0.1),
+  },
+  MotionEffectKind.dissolve: {
+    'cols': MotionParamSpec(
+      label: '列数',
+      min: 2,
+      max: 16,
+      step: 1,
+      integer: true,
+    ),
+    'rows': MotionParamSpec(
+      label: '行数',
+      min: 2,
+      max: 12,
+      step: 1,
+      integer: true,
+    ),
+  },
+  MotionEffectKind.shake: {
+    'amplitude': MotionParamSpec(label: '幅度', min: 0, max: 0.2, step: 0.005),
+  },
+  MotionEffectKind.press: {
+    'scale': MotionParamSpec(label: '按下缩放', min: 0.85, max: 1, step: 0.01),
+  },
+  MotionEffectKind.lift: {
+    'scale': MotionParamSpec(label: '抬起缩放', min: 1, max: 1.25, step: 0.01),
+  },
+  MotionEffectKind.runner: {
+    'bounce': MotionParamSpec(label: '弹跳', min: 0, max: 1, step: 0.05),
+  },
+  MotionEffectKind.blocks: {
+    'cols': MotionParamSpec(
+      label: '列数',
+      min: 4,
+      max: 24,
+      step: 1,
+      integer: true,
+    ),
+  },
+  MotionEffectKind.squish: {
+    'stretch': MotionParamSpec(label: '拉伸', min: 0, max: 0.25, step: 0.01),
+  },
+  MotionEffectKind.sink: {
+    'depth': MotionParamSpec(label: '下沉深度', min: 0, max: 0.15, step: 0.005),
+  },
+  MotionEffectKind.tilt: {
+    'angle': MotionParamSpec(label: '角度', min: 0, max: 15, step: 1),
+    'scale': MotionParamSpec(label: '缩放', min: 1, max: 1.15, step: 0.01),
+  },
+  MotionEffectKind.hover: {
+    'rise': MotionParamSpec(label: '上浮', min: 0, max: 0.25, step: 0.01),
+    'scale': MotionParamSpec(label: '缩放', min: 1, max: 1.15, step: 0.01),
+  },
+  MotionEffectKind.fireworks: {
+    'count': MotionParamSpec(
+      label: '粒子数量',
+      min: 4,
+      max: 32,
+      step: 1,
+      integer: true,
+    ),
+    'spread': MotionParamSpec(label: '扩散', min: 0.4, max: 2, step: 0.05),
+  },
+  MotionEffectKind.snow: {
+    'count': MotionParamSpec(
+      label: '粒子数量',
+      min: 4,
+      max: 32,
+      step: 1,
+      integer: true,
+    ),
+    'spread': MotionParamSpec(label: '扩散', min: 0.4, max: 2, step: 0.05),
+  },
+  MotionEffectKind.pop: {
+    'scale': MotionParamSpec(label: '回弹幅度', min: 0, max: 0.3, step: 0.01),
+  },
+  MotionEffectKind.breathe: {
+    'depth': MotionParamSpec(label: '呼吸深度', min: 0.05, max: 0.85, step: 0.05),
+  },
+  MotionEffectKind.shimmer: {
+    'width': MotionParamSpec(label: '光带宽度', min: 0.1, max: 0.8, step: 0.02),
+  },
+  MotionEffectKind.scan: {
+    'thickness': MotionParamSpec(
+      label: '扫描线粗细',
+      min: 0.02,
+      max: 0.25,
+      step: 0.01,
+    ),
+  },
+  MotionEffectKind.borderPulse: {
+    'length': MotionParamSpec(label: '流光线长', min: 0.05, max: 0.7, step: 0.02),
+    'thickness': MotionParamSpec(label: '边框粗细', min: 1.5, max: 6, step: 0.5),
+  },
 };
 
 /// 档位对应的默认参数；`params` 只覆盖白名单里的字段。
@@ -512,3 +661,9 @@ void clampMotionParams(MotionEffectKind effect, Map<String, double> params) {
 /// 粒子类效果（烟花 / 飘雪）：渲染在文字或点击位置周围，不改变组件布局。
 bool isMotionParticleEffect(MotionEffectKind effect) =>
     effect == MotionEffectKind.fireworks || effect == MotionEffectKind.snow;
+
+/// 环境背景效果（星点 / 雨滴 / 光点）：由 PixelAmbientBackdrop 绘制。
+bool isMotionAmbientEffect(MotionEffectKind effect) =>
+    effect == MotionEffectKind.starfield ||
+    effect == MotionEffectKind.rain ||
+    effect == MotionEffectKind.bubbles;

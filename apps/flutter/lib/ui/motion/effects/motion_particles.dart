@@ -9,7 +9,7 @@ import 'motion_effect_kind.dart';
 /// 一次性粒子效果层：烟花 / 飘雪。
 ///
 /// 只读 [recipe] 的事件效果与参数，颜色跟随当前主题 token；由
-/// [buildMotionEffect]、特殊位置点击反馈与全屏点击反馈共用。
+/// [buildMotionEffect]、本地点击反馈与全局屏幕点击反馈共用。
 class MotionParticleLayer extends StatelessWidget {
   const MotionParticleLayer({
     super.key,

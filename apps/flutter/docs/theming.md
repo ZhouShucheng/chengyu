@@ -207,8 +207,9 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 负责定位、动画与自动消失：传入 `anchorKey` 或 `anchorContext` 时在操作行正下方居中显示，
 空间不足翻到上方，始终夹在安全区；没有锚点或锚点失效时按 `placement` 回落到屏幕底部
 居中（默认）或屏幕中间（`PixelToastPlacement.center`，优先于锚点）。
-`PixelToastAnimation` 可用 `recipe` 覆盖 `toastShow` 配方、用 `holdDuration` 覆盖停留
-时长，仍受 `MotionScope` 减少动画与预览倍速限制；同一时间只保留一条提示。
+`PixelToastAnimation` 可用 `trigger` / `closeTrigger` / `match` 覆盖出现与退场使用的
+触发器（默认 `surface.open` / `surface.close` + `{surface: toast}`）、用 `holdDuration`
+覆盖停留时长，仍受 `MotionScope` 减少动画与预览倍速限制；同一时间只保留一条提示。
 
 强调色出现的位置由组件语义变体表达：`PixelButton(primary: true)`、
 `PixelCheckbox(checked: true)`、`PixelSegmented` 选中项、`PixelPanel(tone: ...)`、
@@ -269,51 +270,55 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 
 ## 5. 动效 token
 
-- 时长与曲线在 `ThemeTokens.motion`：`fast` / `base` / `slow`、`standard` /
-  `emphasized`、`toast`
-- 主题包用 `motion` 覆盖：`fast` / `base` / `slow` / `toast` 是毫秒数，
-  `standard` / `emphasized` 是曲线名（`linear` / `easeOutCubic` / `easeOutBack` 等）
-- 事件动画配方在 `ThemeTokens.motion.recipes`（`MotionEvent` → `MotionRecipe`）：
-  效果、档位（`tier`）、时长、曲线、步进帧数与白名单参数；事件词表、驱动类型、效果白名单与
-  格式见 [`motion.md`](motion.md)。主题包用 `motionEffects` 覆盖，主题不能注入
-  新效果代码，也不能把语义事件设为 `none` 或写事件白名单外的效果
-- 所有 App 自定义动画的事件定义、效果实现、配方解析与运行时集中在
-  `lib/ui/motion/`：`events/`、`effects/`、`recipe/`、`runtime/`；
-  `MotionScope`（减少动画 / 预览倍速）、`MotionEffect` 与 `buildMotionEffect`、
-  `MotionReplay`、`PixelMotionExit`、`MotionProgress`（进度条）、`MotionPress`
-  （按钮按压）、`MotionAutoDismiss`（轻提示）、`buildMotionReorderLift`（拖拽抬起）、
-  `buildMotionTransition`、`MotionTapFeedback`（特殊位置点击反馈 / 局部粒子覆盖层）、
-  `MotionScreenTapLayer`（全局屏幕点击事件层）；整体动画成品模型与运行时（`MotionClip`、
-  `buildMotionClipEffect`、`motionClipDurationFor`、`effectiveOperationClip`、
-  `effectiveCardOpenClip`、`cardPressClipFor`、`bindingClipFor`）在 `recipe/motion_clip*.dart`、
-  `recipe/built_in_motion_clips.dart` 与 `runtime/motion_clip_runtime.dart`
-- 事件动画（`motionEffects`）与特殊位置动画（`motionClips` + 绑定）分层：关闭 / 减少动画 ＞
-  特殊位置绑定（当前预设 ＞ 主题包 ＞ 位置内置默认） ＞ 事件动画（当前预设 ＞ 主题
-  `motionEffects` ＞ 内置默认）；特殊位置只覆盖绑定位置。完整规则与覆盖示例见
-  [`motion.md`](motion.md)
-- 已接入全部 27 个事件：页面路由（`pixelRoute`）、对话框（`showPixelDialog`）、浮层
-  （`showPixelPopover`）、动作表（`showPixelActionSheet`）、Tab 与主题切换、
-  `showPixelToast`、列表增删 / 回收站 / 历史清空、内容替换、JSON 与表单提交反馈、
-  进度条填充（`progressUpdate`）、按钮按压（`buttonPress`）、背景环境动效
-  （`backgroundAmbient`：星点 / 雨滴 / 光点）、屏幕点击（`screenTap`：一次性局部粒子烟花 /
-  飘雪 / 无动效，根层监听任意未消费的短点击）、书签拖拽抬起（`reorderLift`）、
-  选项切换（`selectionToggle`）、图片出现（`imageReveal`）、拖拽落下（`reorderSettle`）、
-  首页卡片打开模块（`homeCardOpen`）、侧边栏打开 / 关闭（`drawerOpen` / `drawerClose`）
-  以及特殊位置动画（统一「应用位置」列表：默认卡片打开与四张首页卡片单卡覆盖、
-  三横线侧边栏、解析中卡片、推荐源点击、解析按钮与通用按钮；卡片打开拼装同时包含卡片按下动作与页面进入；
-  推荐源点击默认飘雪并覆盖全局屏幕点击烟花）
-- `MotionScope.reduceMotion` 为 true（用户设置或系统关闭动画）时所有配方时长归零
-- 主题只能改节奏与已有效果，不能让组件依赖布局动画；不能执行 Ticker / 自定义绘制代码
-- 不引入 Lottie / WebGL 等额外运行时；需要时先按依赖策略报批
+- 基础节奏与曲线在 `ThemeTokens.motion`：`fast` / `base` / `slow`、`standard` /
+  `emphasized`、`toast`。主题包用 `motion` 覆盖：`fast` / `base` / `slow` / `toast`
+  是毫秒数，`standard` / `emphasized` 是曲线名（`linear` / `easeOutCubic` /
+  `easeOutBack` 等）。
+- 动画方案在 `ThemeTokens.motion.profile`（`ThemePalette.motionProfile`，完整模型为
+  `MotionProfile { programs, bindings }`），主题包写同结构补丁；程序 = 多效果层 +
+  档位 / 强度 / 时长 / 曲线 / 步进 + 层时间窗口，绑定 = 固定触发器 + 作用域
+  （`instance` / `anchor` / `role` / `surface` / `global`）+ 可选 `match` + 程序 id +
+  `mode: replace | add`。完整格式、20 个触发器、效果 / 参数白名单与解析优先级见
+  [`motion.md`](motion.md)。
+- 所有 App 自定义动画的模型、解析与运行时集中在 `lib/ui/motion/`：`model/`（触发器 /
+  作用域 / 程序 / 方案 / 绑定 / 内置方案）、`effects/`（效果渲染与参数规格）、
+  `recipe/`（`ResolvedMotion` 层解析）、`runtime/`（`MotionScope` / `MotionReplay` /
+  `PixelMotionExit` / `MotionLoop` / `MotionPress` / `MotionProgress` /
+  `MotionAutoDismiss` / `buildMotionReorderLift` / `buildMotionTransition` /
+  `MotionTapFeedback` / `MotionScreenTapLayer`）。
+- 解析优先级：**关闭 / 减少动画**（最高，时长归零、粒子与循环停止）＞ 作用域绑定
+  （`instance > anchor > role > surface > global`，同作用域精确 `match` 优先；
+  `replace` 覆盖下层，`add` 下层在前叠层；`none` 静音）＞ 预设完整快照 ＞ 主题
+  `motionProfile` 补丁 ＞ 内置默认方案。旧 `motionEffects` / `motionClips` 不再读取。
+- 已接入全部 20 个触发器：页面路由（`pixelRoute`）、对话框 / 浮层 / 动作表 / 侧边栏 /
+  轻提示（`surface.open` / `surface.close` + `surface` match）、Tab 与主题切换、
+  内容替换、全局点击（`tap`：根层 `MotionScreenTapLayer` 在短点击位置播放一次粒子）与
+  推荐源点击（`tap` + `anchor:recommendSource`，默认飘雪并消费该次指针）、按压
+  （`press`：状态驱动）、列表增删、提交成功 / 失败、图片出现、进度条
+  （`progress.change`）、选项切换、解析中卡片等待循环（`loading.loop` +
+  `anchor:parsingCard`）、背景环境动效（`ambient` + `backgroundMotion` 参数）与书签
+  拖拽抬起 / 落位。
+- 组件与页面不写死 `Duration`、曲线或效果代码；主题 / 预设只能在固定触发器与白名单
+  模板 / 参数内组合，不能注入新效果或执行 Ticker / 绘制代码；不引入 Lottie / WebGL
+  等额外运行时。
 
 ### 背景星点动效
 
-主题可以在 `theme.json` 里配置 `backgroundMotion`，在背景图 / 棋盘格之上叠加一层
-会闪烁、缓慢上漂的星点，由 `backgroundAmbient` 事件的 `starfield` / `rain` / `bubbles` 效果启用；也可在
-`motionEffects.backgroundAmbient` 显式写 `none` 关闭背景动效。它由 `lib/ui/motion/effects/`
-里的 `PixelStarfield` / `PixelRain` / `PixelBubbles` 绘制，不执行 SVG / GIF 动画：
+主题可以在 `theme.json` 里配置 `backgroundMotion` 参数，并在 `motionProfile` 里把
+`ambient` 绑定到一个包含 `starfield` / `rain` / `bubbles` 的程序，才会在背景图 /
+棋盘格之上叠加环境动效层。仅写 `backgroundMotion` 不启用任何动画；旧的
+`backgroundAmbient` 字段不再读取。环境层由 `lib/ui/motion/effects/` 里的
+`PixelStarfield` / `PixelRain` / `PixelBubbles` 绘制，不执行 SVG / GIF 动画：
 
 ```json
+"motionProfile": {
+  "programs": [
+    { "id": "theme.ambient", "name": "星点", "layers": [{ "effect": "starfield" }] }
+  ],
+  "bindings": [
+    { "trigger": "ambient", "scope": "global", "program": "theme.ambient" }
+  ]
+},
 "backgroundMotion": {
   "stars": 140,
   "twinkle": 0.65,
@@ -336,7 +341,8 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
 | `colors`              | 星点颜色列表，`#RRGGBB` / `#AARRGGBB` | `#FFFFFF`     |
 | `glow`                | 光晕强度，0 关闭，1 最亮              | `0.35`        |
 
-- 不配置 `backgroundMotion` 或 `stars` 小于 1 时，背景完全静止
+- `backgroundMotion` 缺省时若 `ambient` 绑定了环境效果，运行时使用 `fallbackBackdropMotion`
+  兜底参数；`ambient` 绑定为 `none` 或未绑定时背景保持静态
 - 开启减少动画（`MotionScope`）或系统「关闭动画」时保留静态星点，不启动 `AnimationController`
 - 星点位置由主题 id 生成的稳定种子决定；同一主题重启后位置不跳
 - 星点层在 `RepaintBoundary` 内，只重绘自己，不影响页面内容

@@ -33,7 +33,7 @@ void main() {
     Future<void> pumpList(double height) async {
       await tester.pumpWidget(
         AppThemeScope(
-          theme: const DeepseekLightTheme(),
+          theme: DeepseekLightTheme(),
           child: MaterialApp(
             home: Scaffold(
               body: PixelPageList(

@@ -88,8 +88,8 @@ class _ParseHistoryPageState extends State<ParseHistoryPage> {
               ),
               SizedBox(height: t.metrics.lg + 2),
               MotionReplay(
-                event: MotionEvent.contentSwap,
-                trigger: display.isEmpty,
+                trigger: MotionTriggerKind.contentSwap,
+                signal: display.isEmpty,
                 child: display.isEmpty
                     ? PixelEmptyState(
                         icon: t.icons.history,
@@ -146,7 +146,6 @@ class _ParseHistoryPageState extends State<ParseHistoryPage> {
     if (ghostId == null) return row;
     return PixelMotionExit(
       key: ValueKey('parse-history-exit-$ghostId'),
-      event: MotionEvent.itemRemoved,
       onDone: () => _onGhostDone(ghostId),
       child: row,
     );

@@ -4,13 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../effects/motion_effect_kind.dart';
 import '../effects/motion_particles.dart';
-import '../events/motion_event.dart';
+import '../model/motion_target.dart';
+import '../model/motion_trigger.dart';
 import '../recipe/motion_recipe.dart';
 import 'motion_scope.dart';
 
-/// 协调「特殊位置点击」与「屏幕点击」：特殊位置在 pointerDown 时标记
-/// 该指针已被消费，根层在 pointerUp 时跳过屏幕点击事件，实现特殊位置
-/// 优先于全局事件。
+/// 协调本地作用域点击与全局屏幕点击：局部绑定在 pointerDown 时标记
+/// 该指针已被本地绑定消费，根层跳过全局 tap，避免同一次点击重复播放。
 class MotionTapCoordinator {
   final Set<int> _handledPointers = <int>{};
 
@@ -50,20 +50,18 @@ class _ScreenTapBurst {
   const _ScreenTapBurst({
     required this.id,
     required this.position,
-    required this.recipe,
+    required this.motion,
     required this.duration,
   });
 
   final int id;
   final Offset position;
-  final MotionRecipe recipe;
+  final ResolvedMotion motion;
   final Duration duration;
 }
 
-/// 全局「屏幕点击」事件层：监听根页面 pointer，未命中特殊位置时在点击
-/// 位置播放当前主题 / 自动画预设配置的 `screenTap` 配方（默认烟花）。
-///
-/// 粒子在页面内容之上绘制且不参与命中测试；滚动 / 拖动 / 长按不触发。
+/// 全局「点击」触发器层：监听根页面主指针，未命中本地绑定时在点击位置
+/// 播放当前 `tap` 全局绑定的程序（默认烟花）。
 class MotionScreenTapLayer extends StatefulWidget {
   const MotionScreenTapLayer({super.key, required this.child});
 
@@ -78,20 +76,18 @@ class _MotionScreenTapLayerState extends State<MotionScreenTapLayer> {
   final Map<int, _TapTrack> _tracks = <int, _TapTrack>{};
   final List<_ScreenTapBurst> _bursts = <_ScreenTapBurst>[];
   int _nextId = 0;
-  MotionRecipe? _screenTapRecipe;
-  Duration _screenTapDuration = Duration.zero;
+  ResolvedMotion? _motion;
+  Duration _duration = Duration.zero;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final settings = readMotionSettings(context);
-    final recipe = motionRecipeFor(context, MotionEvent.screenTap);
-    _screenTapRecipe = recipe;
-    _screenTapDuration = scaleMotionDuration(
-      recipe.duration,
-      reduceMotion: settings.reduceMotion,
-      rate: settings.rate,
+    _motion = resolveOrDefaultMotion(
+      context,
+      MotionTriggerKind.tap,
+      target: const MotionTarget.screen(),
     );
+    _duration = resolvedMotionDuration(context, _motion);
   }
 
   void _onPointerDown(PointerDownEvent event) {
@@ -126,14 +122,20 @@ class _MotionScreenTapLayerState extends State<MotionScreenTapLayer> {
   }
 
   void _trigger(Offset position) {
-    final recipe = _screenTapRecipe;
-    final duration = _screenTapDuration;
-    if (recipe == null || duration == Duration.zero) return;
-    if (!isMotionParticleEffect(recipe.effect)) return;
+    final motion = _motion;
+    final duration = _duration;
+    if (motion == null ||
+        motion.isNone ||
+        duration == Duration.zero ||
+        !motion.layers.any(
+          (layer) => isMotionParticleEffect(layer.recipe.effect),
+        )) {
+      return;
+    }
     final burst = _ScreenTapBurst(
       id: _nextId++,
       position: position,
-      recipe: recipe,
+      motion: motion,
       duration: duration,
     );
     setState(() {
@@ -222,14 +224,29 @@ class _ScreenTapEffectState extends State<_ScreenTapEffect>
 
   @override
   Widget build(BuildContext context) {
-    final recipe = widget.burst.recipe;
+    final motion = widget.burst.motion;
     return AnimatedBuilder(
       animation: _controller,
-      builder: (context, _) => MotionParticleLayer(
-        recipe: recipe,
-        progress: recipe.progress(_controller.value),
-        origin: widget.burst.position,
-      ),
+      builder: (context, _) {
+        final raw = _controller.value;
+        final layers = motion.layers
+            .where((layer) => isMotionParticleEffect(layer.recipe.effect))
+            .toList(growable: false);
+        return Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            for (final layer in layers)
+              Positioned.fill(
+                child: MotionParticleLayer(
+                  recipe: layer.recipe,
+                  progress: motion.layerProgress(layer, raw),
+                  origin: widget.burst.position,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

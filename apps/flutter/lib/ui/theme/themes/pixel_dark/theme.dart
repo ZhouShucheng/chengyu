@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_theme.dart';
+import '../../../motion/model/built_in_motion_profile.dart';
 import '../palette_theme.dart';
 
 /// 像素（深）：黑底、8px 棋盘格、2px 描边、硬投影、点阵字。
-const pixelDarkPalette = ThemePalette(
+final pixelDarkPalette = ThemePalette(
   id: 'pixel',
   name: '像素（深）',
   kind: ThemeKind.night,
@@ -26,27 +27,27 @@ const pixelDarkPalette = ThemePalette(
   field: Color(0xFF20202E),
   fieldDot: Color(0xFF272738),
   focus: Color(0xFF38E8FF),
-  motionEffects: pixelDarkMotionEffects,
+  motionProfile: motionProfilePatchFromTemplates(_motionOverrides),
 );
 
 /// 像素（深）主题内置动画：街机感，进度小人跑、按压压扁、删除撕开、拖拽倾斜。
-const Map<String, Object> pixelDarkMotionEffects = {
-  'pageEnter': {'effect': 'slideFade', 'tier': 'strong'},
-  'pageExit': {'effect': 'slideFade', 'tier': 'strong'},
-  'dialogOpen': {'effect': 'scaleFade', 'tier': 'default'},
-  'dialogClose': {'effect': 'scaleFade', 'tier': 'default'},
-  'itemAdded': {'effect': 'sizeFade'},
-  'itemRemoved': {'effect': 'split', 'tier': 'strong'},
-  'contentSwap': {'effect': 'fade'},
-  'selectionToggle': {'effect': 'pop', 'tier': 'strong'},
-  'imageReveal': {'effect': 'dissolve', 'tier': 'default'},
-  'reorderLift': {'effect': 'tilt', 'tier': 'strong'},
-  'reorderSettle': {'effect': 'pop', 'tier': 'strong'},
-  'progressUpdate': {'effect': 'runner', 'tier': 'strong'},
-  'buttonPress': {'effect': 'squish', 'tier': 'strong'},
-  'backgroundAmbient': {'effect': 'none'},
+const Map<String, Map<String, Object?>> _motionOverrides = {
+  'route.enter': {'effect': 'slideFade', 'tier': 'strong'},
+  'route.exit': {'effect': 'slideFade', 'tier': 'strong'},
+  'surface.open.dialog': {'effect': 'scaleFade', 'tier': 'default'},
+  'surface.close.dialog': {'effect': 'scaleFade', 'tier': 'default'},
+  'item.add': {'effect': 'sizeFade'},
+  'item.remove': {'effect': 'split', 'tier': 'strong'},
+  'content.swap': {'effect': 'fade'},
+  'selection.change': {'effect': 'pop', 'tier': 'strong'},
+  'asset.reveal': {'effect': 'dissolve', 'tier': 'default'},
+  'reorder.lift': {'effect': 'tilt', 'tier': 'strong'},
+  'reorder.settle': {'effect': 'pop', 'tier': 'strong'},
+  'progress.change': {'effect': 'runner', 'tier': 'strong'},
+  'press': {'effect': 'squish', 'tier': 'strong'},
+  'ambient': {'effect': 'none'},
 };
 
 class PixelDarkTheme extends PaletteTheme {
-  const PixelDarkTheme() : super(pixelDarkPalette);
+  PixelDarkTheme() : super(pixelDarkPalette);
 }

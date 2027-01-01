@@ -1,0 +1,789 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:chengyu_app/ui/ui.dart';
+
+void main() {
+  test('触发器词表固定 20 项，分类、驱动与解析稳定', () {
+    expect(MotionTriggerKind.values, hasLength(20));
+    final keys = MotionTriggerKind.values.map((item) => item.key).toSet();
+    expect(keys, hasLength(20));
+    for (final trigger in MotionTriggerKind.values) {
+      expect(MotionTriggerKind.parse(trigger.key), trigger);
+      expect(trigger.label, isNotEmpty);
+      expect(trigger.driver, isNotNull);
+    }
+    expect(MotionTriggerKind.parse('pageEnter'), isNull);
+    expect(MotionTriggerKind.surfaceOpen.key, 'surface.open');
+    expect(MotionTriggerKind.tap.driver, MotionDriver.replay);
+    expect(MotionTriggerKind.press.driver, MotionDriver.state);
+    expect(MotionTriggerKind.progressChange.driver, MotionDriver.progress);
+    expect(MotionTriggerKind.loadingLoop.driver, MotionDriver.loop);
+    expect(MotionTriggerKind.ambient.driver, MotionDriver.ambient);
+    expect(MotionTriggerKind.routeEnter.isExit, isFalse);
+    expect(MotionTriggerKind.routeExit.isExit, isTrue);
+    expect(
+      MotionTriggerKind.surfaceOpen.usesFastFor({'surface': 'dialog'}),
+      isTrue,
+    );
+    expect(
+      MotionTriggerKind.surfaceOpen.usesFastFor({'surface': 'sheet'}),
+      isFalse,
+    );
+    expect(
+      MotionTriggerKind.surfaceOpen.usesFastFor({'surface': 'drawer'}),
+      isFalse,
+    );
+  });
+
+  test('全局触发器条目覆盖各分类，键唯一且不包含局部等待循环', () {
+    final entries = motionGlobalTriggerEntries;
+    expect(
+      entries.map((entry) => entry.key).toSet(),
+      hasLength(entries.length),
+    );
+    expect(
+      entries.any((entry) => entry.trigger == MotionTriggerKind.loadingLoop),
+      isFalse,
+    );
+    expect(
+      entries
+          .where((entry) => entry.trigger == MotionTriggerKind.surfaceOpen)
+          .map((entry) => entry.match['surface']),
+      containsAll(['dialog', 'popover', 'sheet', 'drawer', 'toast']),
+    );
+    expect(
+      entries.map((entry) => entry.trigger.category).toSet(),
+      containsAll(MotionTriggerCategory.values),
+    );
+  });
+
+  test('模板按驱动能力过滤；press / tap / loading 各有限定', () {
+    expect(
+      motionTemplateAllowedForTrigger(
+        MotionEffectKind.press,
+        MotionTriggerKind.press,
+      ),
+      isTrue,
+    );
+    expect(
+      motionTemplateAllowedForTrigger(
+        MotionEffectKind.press,
+        MotionTriggerKind.tap,
+      ),
+      isFalse,
+    );
+    expect(
+      motionTemplateAllowedForTrigger(
+        MotionEffectKind.fireworks,
+        MotionTriggerKind.tap,
+      ),
+      isTrue,
+    );
+    expect(
+      motionTemplateAllowedForTrigger(
+        MotionEffectKind.fill,
+        MotionTriggerKind.progressChange,
+      ),
+      isTrue,
+    );
+    expect(
+      motionTemplateAllowedForTrigger(
+        MotionEffectKind.breathe,
+        MotionTriggerKind.loadingLoop,
+      ),
+      isTrue,
+    );
+    expect(
+      motionTemplateAllowedForTrigger(
+        MotionEffectKind.rain,
+        MotionTriggerKind.ambient,
+      ),
+      isTrue,
+    );
+    expect(
+      motionTemplateAllowedForTrigger(
+        MotionEffectKind.rain,
+        MotionTriggerKind.tap,
+      ),
+      isFalse,
+    );
+    expect(
+      motionTemplatesForTrigger(MotionTriggerKind.press),
+      containsAll([
+        MotionEffectKind.press,
+        MotionEffectKind.squish,
+        MotionEffectKind.sink,
+        MotionEffectKind.none,
+      ]),
+    );
+  });
+
+  test('作用域解析与匹配键', () {
+    expect(const MotionTargetScope.global().key, 'global');
+    expect(
+      const MotionTargetScope(MotionScopeLevel.anchor, 'recommendSource').key,
+      'anchor:recommendSource',
+    );
+    expect(
+      MotionTargetScope.parse('anchor:recommendSource'),
+      const MotionTargetScope(MotionScopeLevel.anchor, 'recommendSource'),
+    );
+    expect(MotionTargetScope.parse('global'), const MotionTargetScope.global());
+    expect(MotionTargetScope.parse('nope'), isNull);
+    expect(
+      bindingKey(
+        trigger: MotionTriggerKind.surfaceOpen,
+        scope: const MotionTargetScope.global(),
+        match: {'b': '2', 'a': '1'},
+      ),
+      bindingKey(
+        trigger: MotionTriggerKind.surfaceOpen,
+        scope: const MotionTargetScope.global(),
+        match: {'a': '1', 'b': '2'},
+      ),
+    );
+  });
+
+  test('程序 JSON 往返、层数上限、字段夹取与默认值', () {
+    const program = MotionProgram(
+      id: 'custom-1',
+      name: '组合',
+      tier: MotionTier.strong,
+      durationMs: 320,
+      curveKey: 'easeOutBack',
+      steps: 8,
+      strength: 1.25,
+      menuMorph: MotionMenuMorph.staggerFold,
+      layers: [
+        MotionLayer(
+          effect: MotionEffectKind.scaleFade,
+          params: {'scale': 0.85},
+        ),
+        MotionLayer(
+          effect: MotionEffectKind.slideFade,
+          params: {'dy': 0.16},
+          start: 0.2,
+          end: 0.9,
+        ),
+      ],
+    );
+    final restored = MotionProgram.fromJson(
+      jsonDecode(jsonEncode(program.toJson())),
+    )!;
+    expect(restored.id, program.id);
+    expect(restored.name, program.name);
+    expect(restored.tier, MotionTier.strong);
+    expect(restored.durationMs, 320);
+    expect(restored.curveKey, 'easeOutBack');
+    expect(restored.steps, 8);
+    expect(restored.strength, 1.25);
+    expect(restored.menuMorph, MotionMenuMorph.staggerFold);
+    expect(restored.layers, hasLength(2));
+    expect(restored.layers.last.start, 0.2);
+    expect(restored.layers.last.end, 0.9);
+    expect(restored.layers.last.params['dy'], 0.16);
+
+    final dirty = MotionProgram.fromJson({
+      'id': 'dirty',
+      'name': '夹取',
+      'tier': 'strong',
+      'duration': 99999,
+      'curve': 'unknown',
+      'steps': 99,
+      'strength': 9,
+      'layers': [
+        {
+          'effect': 'fireworks',
+          'params': {'count': 999, 'spread': -1, 'bogus': 3},
+        },
+        for (var i = 0; i < 8; i += 1) {'effect': 'fade'},
+      ],
+    })!;
+    expect(dirty.durationMs, maxMotionProgramDurationMs);
+    expect(dirty.curveKey, isNull);
+    expect(dirty.steps, isNull);
+    expect(dirty.strength, 1.5);
+    expect(dirty.layers, hasLength(maxMotionProgramLayers));
+
+    final resolved = resolvedMotionFrom(
+      program: dirty,
+      trigger: MotionTriggerKind.tap,
+      fast: const Duration(milliseconds: 90),
+      base: const Duration(milliseconds: 150),
+      standard: Curves.easeOutCubic,
+    );
+    final first = resolved.layers.first.recipe;
+    expect(first.param('count', 0), 32);
+    expect(first.param('spread', 0), closeTo(0.6, 1e-9));
+    expect(first.params.containsKey('bogus'), isFalse);
+
+    final empty = MotionProgram.fromJson({
+      'id': 'none',
+      'name': '无',
+      'layers': <Object>[],
+    })!;
+    expect(empty.isNone, isTrue);
+    expect(
+      MotionProgram.fromJson({'id': '', 'name': 'x', 'layers': []}),
+      isNull,
+    );
+    expect(
+      MotionProgram.fromJson({
+        'id': 'bad',
+        'name': 'x',
+        'layers': [
+          {'effect': 'unknown'},
+        ],
+      }),
+      isNull,
+    );
+  });
+
+  test('程序解析：档位、参数覆盖、强度、曲线步进与层时间窗口', () {
+    const program = MotionProgram(
+      id: 'p',
+      name: 'p',
+      tier: MotionTier.strong,
+      strength: 0.75,
+      steps: 4,
+      curveKey: 'linear',
+      layers: [
+        MotionLayer(effect: MotionEffectKind.fireworks),
+        MotionLayer(
+          effect: MotionEffectKind.slideFade,
+          params: {'dx': 0.5, 'dy': 0.2},
+          start: 0.5,
+          end: 1.0,
+        ),
+      ],
+    );
+    final motion = resolvedMotionFrom(
+      program: program,
+      trigger: MotionTriggerKind.tap,
+      fast: const Duration(milliseconds: 90),
+      base: const Duration(milliseconds: 150),
+      standard: Curves.easeOutCubic,
+    );
+    expect(motion.baseDuration, const Duration(milliseconds: 90));
+    expect(motion.program.strength, 0.75);
+    expect(motion.layers.first.recipe.param('count', 0), 14); // (18*0.75).round
+    expect(motion.layers.first.recipe.param('spread', 0), 1.25 * 0.75);
+    expect(motion.layers.last.recipe.param('dx', 0), 0.5 * 0.75);
+    expect(motion.layers.last.recipe.param('dy', 0), 0.2 * 0.75);
+    expect(motion.layerProgress(motion.layers.last, 0.2), 0);
+    expect(motion.layerProgress(motion.layers.last, 0.5), 0);
+    expect(motion.layerProgress(motion.layers.last, 0.75), 0.5);
+    expect(motion.layerProgress(motion.layers.last, 1.0), 1);
+    // linear + 4 帧步进：0.6 -> 0.5
+    expect(motion.ease(0.6), closeTo(0.5, 1e-9));
+  });
+
+  test('内置方案完整：所有全局触发器与特殊目标都有默认绑定', () {
+    final profile = builtinMotionProfile;
+    for (final binding in profile.bindings.values) {
+      expect(
+        profile.programs.containsKey(binding.programId),
+        isTrue,
+        reason: binding.key,
+      );
+    }
+    for (final entry in motionGlobalTriggerEntries) {
+      final resolution = profile.resolve(entry.trigger, match: entry.match);
+      expect(resolution, isNotNull, reason: entry.key);
+      if (entry.trigger != MotionTriggerKind.ambient) {
+        expect(resolution!.program.isNone, isFalse, reason: entry.key);
+      }
+    }
+    for (final entry in motionTargetEntries) {
+      final resolution = profile.resolve(
+        entry.trigger,
+        target: entry.target,
+        match: entry.match,
+      );
+      expect(resolution, isNotNull, reason: entry.key);
+    }
+    final recommend = profile.resolve(
+      MotionTriggerKind.tap,
+      target: const MotionTarget(anchorId: MotionAnchorIds.recommendSource),
+    )!;
+    expect(recommend.program.id, 'builtin.tap.snow');
+    expect(recommend.scope.level, MotionScopeLevel.anchor);
+
+    final homeCard = profile.resolve(
+      MotionTriggerKind.routeEnter,
+      target: const MotionTarget(
+        instanceId: 'homeCard.parse',
+        anchorId: MotionAnchorIds.homeCard,
+      ),
+    )!;
+    expect(homeCard.program.id, 'builtin.card.open.pop');
+    expect(homeCard.scope.level, MotionScopeLevel.anchor);
+
+    final drawerOpen = profile.resolve(
+      MotionTriggerKind.surfaceOpen,
+      target: const MotionTarget(
+        anchorId: MotionAnchorIds.drawer,
+        surfaceId: 'drawer',
+      ),
+      match: {'surface': 'drawer'},
+    )!;
+    expect(drawerOpen.program.id, 'builtin.drawer.open');
+    final dialogOpen = profile.resolve(
+      MotionTriggerKind.surfaceOpen,
+      match: {'surface': 'dialog'},
+    )!;
+    expect(dialogOpen.program.id, 'builtin.dialog.open');
+  });
+
+  test('作用域优先级：instance > anchor > role > global，同层精确 match 优先', () {
+    const globalProgram = MotionProgram(
+      id: 'g',
+      name: 'global',
+      layers: [MotionLayer(effect: MotionEffectKind.fade)],
+    );
+    const roleProgram = MotionProgram(
+      id: 'r',
+      name: 'role',
+      layers: [MotionLayer(effect: MotionEffectKind.pop)],
+    );
+    const anchorProgram = MotionProgram(
+      id: 'a',
+      name: 'anchor',
+      layers: [MotionLayer(effect: MotionEffectKind.snow)],
+    );
+    const instanceProgram = MotionProgram(
+      id: 'i',
+      name: 'instance',
+      layers: [MotionLayer(effect: MotionEffectKind.scaleFade)],
+    );
+    final profile = MotionProfile(
+      programs: const {
+        'g': globalProgram,
+        'r': roleProgram,
+        'a': anchorProgram,
+        'i': instanceProgram,
+      },
+      bindings: Map.unmodifiable({
+        for (final binding in const [
+          MotionBinding(
+            trigger: MotionTriggerKind.press,
+            scope: MotionTargetScope.global(),
+            programId: 'g',
+          ),
+          MotionBinding(
+            trigger: MotionTriggerKind.press,
+            scope: MotionTargetScope(MotionScopeLevel.role, 'button'),
+            programId: 'r',
+          ),
+          MotionBinding(
+            trigger: MotionTriggerKind.press,
+            scope: MotionTargetScope(MotionScopeLevel.anchor, 'parse.submit'),
+            programId: 'a',
+          ),
+          MotionBinding(
+            trigger: MotionTriggerKind.press,
+            scope: MotionTargetScope(
+              MotionScopeLevel.instance,
+              'homeCard.parse',
+            ),
+            programId: 'i',
+          ),
+        ])
+          binding.key: binding,
+      }),
+    );
+    expect(
+      profile
+          .resolve(
+            MotionTriggerKind.press,
+            target: const MotionTarget(roleId: 'button'),
+          )!
+          .program
+          .id,
+      'r',
+    );
+    expect(
+      profile
+          .resolve(
+            MotionTriggerKind.press,
+            target: const MotionTarget(
+              anchorId: 'parse.submit',
+              roleId: 'button',
+            ),
+          )!
+          .program
+          .id,
+      'a',
+    );
+    expect(
+      profile
+          .resolve(
+            MotionTriggerKind.press,
+            target: const MotionTarget(
+              instanceId: 'homeCard.parse',
+              anchorId: 'parse.submit',
+              roleId: 'button',
+            ),
+          )!
+          .program
+          .id,
+      'i',
+    );
+    expect(
+      profile
+          .resolve(
+            MotionTriggerKind.press,
+            target: const MotionTarget(roleId: 'other'),
+          )!
+          .program
+          .id,
+      'g',
+    );
+
+    // 同一作用域精确 surface match 覆盖通配。
+    const dialogProgram = MotionProgram(
+      id: 'dialog',
+      name: 'dialog',
+      layers: [MotionLayer(effect: MotionEffectKind.scaleFade)],
+    );
+    final surfaceProfile = MotionProfile(
+      programs: const {'g': globalProgram, 'dialog': dialogProgram},
+      bindings: Map.unmodifiable({
+        for (final binding in const [
+          MotionBinding(
+            trigger: MotionTriggerKind.surfaceOpen,
+            scope: MotionTargetScope.global(),
+            programId: 'g',
+          ),
+          MotionBinding(
+            trigger: MotionTriggerKind.surfaceOpen,
+            scope: MotionTargetScope.global(),
+            match: {'surface': 'dialog'},
+            programId: 'dialog',
+          ),
+        ])
+          binding.key: binding,
+      }),
+    );
+    expect(
+      surfaceProfile
+          .resolve(MotionTriggerKind.surfaceOpen, match: {'surface': 'dialog'})!
+          .program
+          .id,
+      'dialog',
+    );
+    expect(
+      surfaceProfile
+          .resolve(MotionTriggerKind.surfaceOpen, match: {'surface': 'sheet'})!
+          .program
+          .id,
+      'g',
+    );
+  });
+
+  test('绑定模式：replace 覆盖，add 下层在前叠层，none 可静音', () {
+    const globalProgram = MotionProgram(
+      id: 'global',
+      name: '全局烟花',
+      layers: [MotionLayer(effect: MotionEffectKind.fireworks)],
+    );
+    const localProgram = MotionProgram(
+      id: 'local',
+      name: '本地飘雪回弹',
+      layers: [
+        MotionLayer(effect: MotionEffectKind.snow),
+        MotionLayer(effect: MotionEffectKind.pop),
+      ],
+    );
+    const none = MotionProgram(id: 'none', name: '无', layers: []);
+    const scope = MotionTargetScope(
+      MotionScopeLevel.anchor,
+      MotionAnchorIds.recommendSource,
+    );
+    const target = MotionTarget(anchorId: MotionAnchorIds.recommendSource);
+    final replaceProfile = MotionProfile(
+      programs: const {'global': globalProgram, 'local': localProgram},
+      bindings: Map.unmodifiable({
+        for (final binding in const [
+          MotionBinding(
+            trigger: MotionTriggerKind.tap,
+            scope: MotionTargetScope.global(),
+            programId: 'global',
+          ),
+          MotionBinding(
+            trigger: MotionTriggerKind.tap,
+            scope: scope,
+            programId: 'local',
+          ),
+        ])
+          binding.key: binding,
+      }),
+    );
+    final replace = replaceProfile.resolve(
+      MotionTriggerKind.tap,
+      target: target,
+    )!;
+    expect(replace.program.layers.map((l) => l.effect), [
+      MotionEffectKind.snow,
+      MotionEffectKind.pop,
+    ]);
+
+    final addProfile = MotionProfile(
+      programs: const {'global': globalProgram, 'local': localProgram},
+      bindings: Map.unmodifiable({
+        for (final binding in const [
+          MotionBinding(
+            trigger: MotionTriggerKind.tap,
+            scope: MotionTargetScope.global(),
+            programId: 'global',
+          ),
+          MotionBinding(
+            trigger: MotionTriggerKind.tap,
+            scope: scope,
+            programId: 'local',
+            mode: MotionBindingMode.add,
+          ),
+        ])
+          binding.key: binding,
+      }),
+    );
+    final add = addProfile.resolve(MotionTriggerKind.tap, target: target)!;
+    expect(add.program.layers.map((l) => l.effect), [
+      MotionEffectKind.fireworks,
+      MotionEffectKind.snow,
+      MotionEffectKind.pop,
+    ]);
+    expect(add.chain, hasLength(2));
+
+    final noneProfile = MotionProfile(
+      programs: const {'global': globalProgram, 'none': none},
+      bindings: Map.unmodifiable({
+        for (final binding in const [
+          MotionBinding(
+            trigger: MotionTriggerKind.tap,
+            scope: MotionTargetScope.global(),
+            programId: 'global',
+          ),
+          MotionBinding(
+            trigger: MotionTriggerKind.tap,
+            scope: scope,
+            programId: 'none',
+          ),
+        ])
+          binding.key: binding,
+      }),
+    );
+    expect(
+      noneProfile
+          .resolve(MotionTriggerKind.tap, target: target)!
+          .program
+          .isNone,
+      isTrue,
+    );
+  });
+
+  test('方案合并、预设 JSON 往返与快照', () {
+    final theme = DeepseekLightTheme();
+    final base = theme.tokens.motion;
+    final snapshot = snapshotMotionProfile(base);
+    // 浅色主题覆盖了 route.enter -> fade，特殊位置加载循环仍来自内置。
+    final enter = snapshot.resolve(MotionTriggerKind.routeEnter)!;
+    expect(enter.program.layers.first.effect, MotionEffectKind.fade);
+    expect(enter.program.durationMs, 180);
+    final loading = snapshot.resolve(
+      MotionTriggerKind.loadingLoop,
+      target: const MotionTarget(anchorId: MotionAnchorIds.parsingCard),
+    )!;
+    expect(loading.program.id, 'builtin.loading.breathe');
+
+    final preset = MotionPreset(
+      id: 'p1',
+      name: '预设',
+      colorIndex: 2,
+      profile: snapshot,
+    );
+    final restored = MotionPreset.fromJson(
+      jsonDecode(jsonEncode(preset.toJson())),
+    )!;
+    expect(restored.id, 'p1');
+    expect(restored.name, '预设');
+    expect(restored.colorIndex, 2);
+    expect(restored.profile == snapshot, isTrue);
+    expect(
+      restored.profile
+          .resolve(MotionTriggerKind.routeEnter)!
+          .program
+          .layers
+          .first
+          .effect,
+      MotionEffectKind.fade,
+    );
+    expect(MotionPreset.fromJson({'id': 'x', 'name': 'x'}), isNull);
+  });
+
+  test('内置通用预设：轻简更轻，灵动使用烟花点击', () {
+    expect(builtInMotionPresets, hasLength(2));
+    final brief = builtInMotionPresets.firstWhere((p) => p.name == '轻简');
+    final lively = builtInMotionPresets.firstWhere((p) => p.name == '灵动');
+    final briefMotion = resolvedMotionFrom(
+      program: brief.profile.resolve(MotionTriggerKind.routeEnter)!.program,
+      trigger: MotionTriggerKind.routeEnter,
+      fast: const Duration(milliseconds: 90),
+      base: const Duration(milliseconds: 150),
+      standard: Curves.easeOutCubic,
+    );
+    expect(briefMotion.baseDuration, const Duration(milliseconds: 150));
+    expect(briefMotion.program.tier, MotionTier.soft);
+    final briefTap = resolvedMotionFrom(
+      program: brief.profile.resolve(MotionTriggerKind.tap)!.program,
+      trigger: MotionTriggerKind.tap,
+      fast: const Duration(milliseconds: 90),
+      base: const Duration(milliseconds: 150),
+      standard: Curves.easeOutCubic,
+    );
+    expect(briefTap.layers.first.recipe.effect, MotionEffectKind.snow);
+    final livelyTap = resolvedMotionFrom(
+      program: lively.profile.resolve(MotionTriggerKind.tap)!.program,
+      trigger: MotionTriggerKind.tap,
+      fast: const Duration(milliseconds: 150),
+      base: const Duration(milliseconds: 230),
+      standard: Curves.easeOutCubic,
+    );
+    expect(livelyTap.layers.first.recipe.effect, MotionEffectKind.fireworks);
+    expect(livelyTap.program.tier, MotionTier.strong);
+    // 特殊位置保留默认效果，且内置预设的所有程序都带明确时长（不依赖当前主题）。
+    final briefSource = brief.profile.resolve(
+      MotionTriggerKind.tap,
+      target: const MotionTarget(anchorId: MotionAnchorIds.recommendSource),
+    )!;
+    expect(briefSource.program.layers.first.effect, MotionEffectKind.snow);
+    expect(briefSource.program.durationMs, 900);
+    for (final binding in brief.profile.bindings.values) {
+      final program = brief.profile.programs[binding.programId];
+      expect(program, isNotNull, reason: binding.key);
+      expect(program!.durationMs, isNotNull, reason: binding.key);
+    }
+    final drawer = brief.profile.resolve(
+      MotionTriggerKind.surfaceOpen,
+      target: const MotionTarget(
+        anchorId: MotionAnchorIds.drawer,
+        surfaceId: 'drawer',
+      ),
+      match: {'surface': 'drawer'},
+    )!;
+    expect(drawer.program.durationMs, 150);
+  });
+
+  test('主题 motionProfile 解析、extends 合并与导出，四个内置主题有差异', () {
+    final clean = ThemePalette.fromJson({
+      ...DeepseekLightTheme().palette.toJson(),
+      'motionProfile': <String, Object>{},
+    })!;
+    expect(clean.motionProfile.isEmpty, isTrue);
+
+    final custom = ThemePalette.fromJson({
+      'id': 'custom-motion',
+      'name': '自定义动效',
+      'format': 'chengyu-theme',
+      'motionProfile': {
+        'programs': [
+          {
+            'id': 'theme.tap',
+            'name': '自定义点击',
+            'tier': 'strong',
+            'duration': 420,
+            'layers': [
+              {
+                'effect': 'snow',
+                'params': {'count': 99, 'unknown': 3},
+              },
+            ],
+          },
+        ],
+        'bindings': [
+          {'trigger': 'tap', 'scope': 'global', 'program': 'theme.tap'},
+        ],
+      },
+    }, base: clean)!;
+    final tokens = buildTokens(custom);
+    final effective = effectiveMotionProfile(tokens.motion);
+    final tap = effective.resolve(MotionTriggerKind.tap)!;
+    expect(tap.program.id, 'theme.tap');
+    expect(tap.program.durationMs, 420);
+    expect(tap.program.tier, MotionTier.strong);
+    final resolved = resolvedMotionFrom(
+      program: tap.program,
+      trigger: MotionTriggerKind.tap,
+      fast: const Duration(milliseconds: 90),
+      base: const Duration(milliseconds: 150),
+      standard: Curves.easeOutCubic,
+    );
+    expect(resolved.layers.first.recipe.param('count', 0), 32);
+    expect(resolved.layers.first.recipe.params.containsKey('unknown'), isFalse);
+    final exported = custom.toJson();
+    expect(exported['motionProfile'], isA<Map>());
+
+    final child = ThemePalette.fromJson({
+      'id': 'child-motion',
+      'name': '子主题',
+      'format': 'chengyu-theme',
+      'extends': 'custom-motion',
+      'motionProfile': {
+        'programs': [
+          {
+            'id': 'theme.press',
+            'name': '子主题按压',
+            'layers': [
+              {'effect': 'sink'},
+            ],
+          },
+        ],
+        'bindings': [
+          {'trigger': 'press', 'scope': 'global', 'program': 'theme.press'},
+        ],
+      },
+    }, base: custom)!;
+    final childEffective = effectiveMotionProfile(buildTokens(child).motion);
+    expect(
+      childEffective.resolve(MotionTriggerKind.tap)!.program.id,
+      'theme.tap',
+    );
+    expect(
+      childEffective.resolve(MotionTriggerKind.press)!.program.id,
+      'theme.press',
+    );
+
+    final effects = <String>{
+      for (final theme in [
+        DeepseekLightTheme(),
+        DeepseekDarkTheme(),
+        PixelDarkTheme(),
+        PixelLightTheme(),
+      ])
+        effectiveMotionProfile(theme.tokens.motion)
+            .resolve(MotionTriggerKind.routeEnter)!
+            .program
+            .layers
+            .first
+            .effect
+            .key,
+    };
+    expect(effects.length, greaterThan(1));
+    final pixel = effectiveMotionProfile(PixelDarkTheme().tokens.motion);
+    expect(
+      pixel.resolve(MotionTriggerKind.itemRemove)!.program.layers.first.effect,
+      MotionEffectKind.split,
+    );
+    expect(
+      pixel
+          .resolve(MotionTriggerKind.progressChange)!
+          .program
+          .layers
+          .first
+          .effect,
+      MotionEffectKind.runner,
+    );
+  });
+}

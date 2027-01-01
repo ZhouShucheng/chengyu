@@ -319,7 +319,7 @@ class MotionPresetStore extends ChangeNotifier {
     await _persistState();
   }
 
-  /// 生成一份未保存的草稿：复制当前选中预设的全部事件动画效果。
+  /// 生成一份未保存的草稿：复制当前生效方案的完整动画程序与绑定。
   ///
   /// 草稿不写入文件、不改变全局选中预设；保存时再调用 [savePreset]。
   MotionPreset newDraft({
@@ -327,15 +327,11 @@ class MotionPresetStore extends ChangeNotifier {
     required AppMotion themeMotion,
   }) {
     final source = activePreset;
-    final clips = snapshotMotionClipConfig(themeMotion, source: source);
     return MotionPreset(
       id: _nextId(),
       name: name.trim(),
       colorIndex: _nextColorIndex(),
-      events: snapshotMotionEvents(themeMotion, source: source),
-      clips: clips.clips,
-      assignments: clips.assignments,
-      bindings: clips.bindings,
+      profile: snapshotMotionProfile(themeMotion, source: source),
     );
   }
 
@@ -360,7 +356,7 @@ class MotionPresetStore extends ChangeNotifier {
     return true;
   }
 
-  /// 复制当前选中预设的全部事件动画效果，新增一个自定义预设并选中。
+  /// 复制当前生效方案，新增一个自定义预设并选中。
   Future<MotionPreset?> createCopy({
     required String name,
     required AppMotion themeMotion,
@@ -404,43 +400,6 @@ class MotionPresetStore extends ChangeNotifier {
     _bindings.removeWhere((_, presetId) => presetId == id);
     if (!_disposed) notifyListeners();
     await _persistState();
-  }
-
-  /// 修改某个预设里单个事件的档位或效果，返回更新后的配方。
-  Future<MotionRecipe?> updateEvent({
-    required String id,
-    required MotionEvent event,
-    required MotionEffectKind effect,
-    required MotionTier tier,
-    required AppMotion themeMotion,
-  }) async {
-    if (isBuiltInPreset(id)) return null;
-    if (effect == MotionEffectKind.none) {
-      if (!event.allowsNone) return null;
-    } else if (!event.allowedEffects.contains(effect)) {
-      return null;
-    }
-    final index = _presets.indexWhere((preset) => preset.id == id);
-    if (index < 0) return null;
-    final preset = _presets[index];
-    final current = preset.recipeFor(event, themeMotion);
-    final raw = editedMotionEventRaw(
-      event,
-      current: current,
-      effect: effect,
-      tier: tier,
-    );
-    final next = preset.copyWith(
-      events: Map.unmodifiable({...preset.events, event.key: raw}),
-    );
-    try {
-      await _writePresetFile(next);
-    } catch (_) {
-      return null;
-    }
-    _presets[index] = next;
-    if (!_disposed) notifyListeners();
-    return next.recipeFor(event, themeMotion);
   }
 
   String _nextId() {

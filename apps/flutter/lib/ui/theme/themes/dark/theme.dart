@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_theme.dart';
+import '../../../motion/model/built_in_motion_profile.dart';
 import '../palette_theme.dart';
 
 /// 深色：仿 DeepSeek Android App 的夜间配色（近黑底、蓝色强调、扁平圆角）。
-const deepseekDarkPalette = ThemePalette(
+final deepseekDarkPalette = ThemePalette(
   id: 'dark',
   name: '深色',
   kind: ThemeKind.night,
@@ -32,28 +33,28 @@ const deepseekDarkPalette = ThemePalette(
   field: Color(0xFF202226),
   fieldDot: Color(0xFF202226),
   focus: Color(0xFF5B7BFF),
-  motionEffects: deepseekDarkMotionEffects,
+  motionProfile: motionProfilePatchFromTemplates(_motionOverrides),
 );
 
 /// 深色主题内置动画：沉静、流光，进度分段点亮、删除细格溶解、按压下沉。
-const Map<String, Object> deepseekDarkMotionEffects = {
-  'pageEnter': {'effect': 'slideFade', 'tier': 'default'},
-  'pageExit': {'effect': 'slideFade', 'tier': 'default'},
-  'dialogOpen': {'effect': 'scaleFade', 'tier': 'default'},
-  'dialogClose': {'effect': 'scaleFade', 'tier': 'default'},
-  'popoverOpen': {'effect': 'scaleFade', 'tier': 'default'},
-  'popoverClose': {'effect': 'scaleFade', 'tier': 'default'},
-  'itemRemoved': {'effect': 'dissolve', 'tier': 'strong'},
-  'contentSwap': {'effect': 'scaleFade', 'tier': 'soft'},
-  'selectionToggle': {'effect': 'pop', 'tier': 'default'},
-  'imageReveal': {'effect': 'scaleFade', 'tier': 'default'},
-  'reorderLift': {'effect': 'lift', 'tier': 'default'},
-  'reorderSettle': {'effect': 'pop', 'tier': 'default'},
-  'progressUpdate': {'effect': 'blocks', 'tier': 'default'},
-  'buttonPress': {'effect': 'sink', 'tier': 'default'},
-  'backgroundAmbient': {'effect': 'none'},
+const Map<String, Map<String, Object?>> _motionOverrides = {
+  'route.enter': {'effect': 'slideFade', 'tier': 'default'},
+  'route.exit': {'effect': 'slideFade', 'tier': 'default'},
+  'surface.open.dialog': {'effect': 'scaleFade', 'tier': 'default'},
+  'surface.close.dialog': {'effect': 'scaleFade', 'tier': 'default'},
+  'surface.open.popover': {'effect': 'scaleFade', 'tier': 'default'},
+  'surface.close.popover': {'effect': 'scaleFade', 'tier': 'default'},
+  'item.remove': {'effect': 'dissolve', 'tier': 'strong'},
+  'content.swap': {'effect': 'scaleFade', 'tier': 'soft'},
+  'selection.change': {'effect': 'pop', 'tier': 'default'},
+  'asset.reveal': {'effect': 'scaleFade', 'tier': 'default'},
+  'reorder.lift': {'effect': 'lift', 'tier': 'default'},
+  'reorder.settle': {'effect': 'pop', 'tier': 'default'},
+  'progress.change': {'effect': 'blocks', 'tier': 'default'},
+  'press': {'effect': 'sink', 'tier': 'default'},
+  'ambient': {'effect': 'none'},
 };
 
 class DeepseekDarkTheme extends PaletteTheme {
-  const DeepseekDarkTheme() : super(deepseekDarkPalette);
+  DeepseekDarkTheme() : super(deepseekDarkPalette);
 }

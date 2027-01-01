@@ -1,37 +1,27 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/app_theme.dart';
-import '../effects/motion_effect.dart';
-import '../effects/motion_effect_kind.dart';
-import '../events/motion_event.dart';
-import '../recipe/motion_clip.dart';
+import '../model/motion_target.dart';
+import '../model/motion_trigger.dart';
 import '../recipe/motion_recipe.dart';
-import 'motion_clip_runtime.dart';
 import 'motion_scope.dart';
 
-/// 状态型事件（按钮按压）的驱动组件：按下列表播到 1，松开回到 0。
-///
-/// 效果、时长、曲线与参数都来自主题对 `buttonPress` 的配方；减少动画时
-/// 直接切到按下 / 松开状态，不播放过渡帧。
+/// 状态型驱动组件：按 [trigger]（默认 press）把状态从 0 播放到 1，
+/// 松开回到 0。目标默认是所有按钮（role:button），具名按钮可传 anchor。
 class MotionPress extends StatefulWidget {
   const MotionPress({
     super.key,
     required this.pressed,
     required this.child,
-    this.event = MotionEvent.buttonPress,
-    this.motionId,
-    this.motionClip,
+    this.trigger = MotionTriggerKind.press,
+    this.target = const MotionTarget(roleId: MotionAnchorIds.buttonRole),
+    this.match = const <String, String>{},
   });
 
   final bool pressed;
   final Widget child;
-  final MotionEvent event;
-
-  /// 具名控件锚点；设置了专属按压动画时只覆盖该控件。
-  final String? motionId;
-
-  /// 直接指定的按钮按下动画（例如首页卡片打开成品里的卡片动作部分）。
-  final MotionClip? motionClip;
+  final MotionTriggerKind trigger;
+  final MotionTarget? target;
+  final Map<String, String> match;
 
   @override
   State<MotionPress> createState() => _MotionPressState();
@@ -40,8 +30,7 @@ class MotionPress extends StatefulWidget {
 class _MotionPressState extends State<MotionPress>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  MotionRecipe? _recipe;
-  MotionClip? _clip;
+  ResolvedMotion? _motion;
   bool _initialized = false;
 
   @override
@@ -50,22 +39,15 @@ class _MotionPressState extends State<MotionPress>
     _controller = AnimationController(vsync: this, duration: Duration.zero);
   }
 
-  void _resolveClip() {
-    final direct = widget.motionClip;
-    if (direct != null) {
-      _clip = direct;
-      return;
-    }
-    _clip = widget.motionId == null && widget.event != MotionEvent.buttonPress
-        ? null
-        : bindingClipFor(context, widget.motionId);
-  }
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _resolveClip();
-    _recipe = motionRecipeFor(context, widget.event);
+    _motion = resolveOrDefaultMotion(
+      context,
+      widget.trigger,
+      target: widget.target,
+      match: widget.match,
+    );
     if (!_initialized) {
       _initialized = true;
       _sync(animate: false);
@@ -75,32 +57,29 @@ class _MotionPressState extends State<MotionPress>
   @override
   void didUpdateWidget(covariant MotionPress oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final clipChanged = oldWidget.motionClip?.id != widget.motionClip?.id;
-    _resolveClip();
-    _recipe = motionRecipeFor(context, widget.event);
+    _motion = resolveOrDefaultMotion(
+      context,
+      widget.trigger,
+      target: widget.target,
+      match: widget.match,
+    );
     if (oldWidget.pressed != widget.pressed ||
-        oldWidget.event != widget.event ||
-        oldWidget.motionId != widget.motionId ||
-        clipChanged) {
+        oldWidget.trigger != widget.trigger ||
+        oldWidget.target?.anchorId != widget.target?.anchorId ||
+        oldWidget.target?.instanceId != widget.target?.instanceId ||
+        oldWidget.target?.roleId != widget.target?.roleId ||
+        oldWidget.target?.surfaceId != widget.target?.surfaceId) {
       _sync(animate: true);
     }
   }
 
   void _sync({required bool animate}) {
-    final recipe = _recipe ?? motionRecipeFor(context, widget.event);
-    final clip = _clip;
+    final motion = _motion;
     final target = widget.pressed ? 1.0 : 0.0;
-    final settings = readMotionSettings(context);
-    final baseDuration = clip == null
-        ? recipe.duration
-        : motionClipBaseDuration(clip, context.tokens.motion);
-    final duration = scaleMotionDuration(
-      baseDuration,
-      reduceMotion: settings.reduceMotion,
-      rate: settings.rate,
-    );
+    final duration = resolvedMotionDuration(context, motion);
     if (!animate ||
-        (clip == null && recipe.effect == MotionEffectKind.none) ||
+        motion == null ||
+        motion.isNone ||
         duration == Duration.zero) {
       _controller
         ..stop()
@@ -120,28 +99,12 @@ class _MotionPressState extends State<MotionPress>
 
   @override
   Widget build(BuildContext context) {
-    final clip = _clip;
-    if (clip != null) {
-      return AnimatedBuilder(
-        animation: _controller,
-        child: widget.child,
-        builder: (context, child) => buildMotionClipEffect(
-          clip,
-          context.tokens.motion,
-          _controller.value,
-          child!,
-        ),
-      );
-    }
-    final recipe = _recipe;
-    if (recipe == null || recipe.effect == MotionEffectKind.none) {
-      return widget.child;
-    }
+    final motion = _motion;
+    if (motion == null || motion.isNone) return widget.child;
     return AnimatedBuilder(
       animation: _controller,
       child: widget.child,
-      builder: (context, child) =>
-          buildMotionEffect(recipe, recipe.progress(_controller.value), child!),
+      builder: (context, child) => motion.build(_controller.value, child!),
     );
   }
 }

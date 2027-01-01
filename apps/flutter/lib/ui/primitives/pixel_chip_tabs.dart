@@ -1,8 +1,9 @@
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../motion/effects/motion_effect.dart';
-import '../motion/events/motion_event.dart';
+import '../motion/runtime/motion_replay.dart';
+import '../motion/model/motion_target.dart';
+import '../motion/model/motion_trigger.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 import 'pixel_controls.dart';
@@ -134,8 +135,11 @@ class _PixelChipTabsState extends State<PixelChipTabs> {
                   right: index == widget.options.length - 1 ? 0 : t.metrics.xs,
                 ),
                 child: MotionReplay(
-                  event: MotionEvent.selectionToggle,
-                  trigger: index == widget.selected,
+                  trigger: MotionTriggerKind.selectionChange,
+                  signal: index == widget.selected,
+                  target: const MotionTarget(
+                    roleId: MotionAnchorIds.selectionRole,
+                  ),
                   child: PixelChoiceChip(
                     key: _itemKey(index),
                     icon: widget.options[index].icon,

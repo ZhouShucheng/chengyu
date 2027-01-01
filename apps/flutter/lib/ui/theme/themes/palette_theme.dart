@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/home/home_tile.dart';
 import '../../motion/effects/motion_effect_kind.dart';
-import '../../motion/events/motion_event.dart';
-import '../../motion/recipe/motion_clip.dart';
-import '../../motion/recipe/motion_recipe.dart';
+import '../../motion/events/motion_driver.dart';
+import '../../motion/model/motion_curve.dart';
+import '../../motion/model/built_in_motion_profile.dart';
+import '../../motion/model/motion_profile.dart';
+import '../../motion/model/motion_trigger.dart';
 import '../color_overrides.dart';
 import '../app_theme.dart';
 import '../theme_color_role.dart';
@@ -54,10 +56,7 @@ class ThemePalette {
     this.radii = const {},
     this.metrics = const {},
     this.motion = const {},
-    this.motionEffects = const {},
-    this.motionClips = const [],
-    this.motionAssignments = const {},
-    this.motionBindings = const {},
+    this.motionProfile = const MotionProfile(),
     this.backgroundMotion = const {},
     this.icons = const {},
     this.iconTint = const {},
@@ -122,19 +121,8 @@ class ThemePalette {
   /// 动效：`fast` / `base` / `slow` / `toast`（毫秒）与曲线名。
   final Map<String, Object> motion;
 
-  /// 事件动画配方：事件名 → `{effect, tier, duration, curve, steps, params}`。
-  /// 旧主题包里的 `preset` 在导入时迁移为 `tier`。
-  /// 未写的事件继承基础主题或默认配方；语义事件不能设为 `none`。
-  final Map<String, Object> motionEffects;
-
-  /// 主题自带的整体动画成品（可选）。
-  final List<MotionClip> motionClips;
-
-  /// 操作 → 整体动画成品 id（可选）。
-  final Map<String, String> motionAssignments;
-
-  /// 控件锚点 / `any.button` → 控件整体动画成品 id（可选）。
-  final Map<String, String> motionBindings;
+  /// 主题自带的动画方案补丁：程序与绑定（`motionProfile`）。
+  final MotionProfile motionProfile;
 
   /// 图标覆盖：默认 Material 图标名 → 目录中的另一个 Material 图标名。
   final Map<String, String> icons;
@@ -171,11 +159,7 @@ class ThemePalette {
     if (radii.isNotEmpty) 'radii': radii,
     if (metrics.isNotEmpty) 'metrics': metrics,
     if (motion.isNotEmpty) 'motion': motion,
-    if (motionEffects.isNotEmpty) 'motionEffects': motionEffects,
-    if (motionClips.isNotEmpty)
-      'motionClips': [for (final clip in motionClips) clip.toJson()],
-    if (motionAssignments.isNotEmpty) 'motionAssignments': motionAssignments,
-    if (motionBindings.isNotEmpty) 'motionBindings': motionBindings,
+    if (motionProfile.isNotEmpty) 'motionProfile': motionProfile.toJson(),
     if (backgroundMotion.isNotEmpty) 'backgroundMotion': backgroundMotion,
     if (icons.isNotEmpty) 'icons': icons,
     if (iconTint.isNotEmpty) 'iconTint': iconTint,
@@ -266,10 +250,7 @@ class ThemePalette {
       radii: radii,
       metrics: metrics,
       motion: motion,
-      motionEffects: motionEffects,
-      motionClips: motionClips,
-      motionAssignments: motionAssignments,
-      motionBindings: motionBindings,
+      motionProfile: motionProfile,
       backgroundMotion: backgroundMotion,
       icons: icons,
       iconTint: iconTint,
@@ -470,67 +451,9 @@ class ThemePalette {
         });
       }
 
-      // 动画配方按事件逐个覆盖：子主题写了的事件替换，没写的继承基础主题。
-      final motionEffects = <String, Object>{...?base?.motionEffects};
-      if (raw['motionEffects'] is Map) {
-        (raw['motionEffects'] as Map).forEach((key, value) {
-          final name = '$key'.trim();
-          if (name.isEmpty || value is! Map) return;
-          final entry = <String, Object>{};
-          value.forEach((entryKey, entryValue) {
-            final field = '$entryKey'.trim();
-            if (entryValue is num && entryValue.isFinite) {
-              entry[field] = entryValue;
-            } else if (entryValue is String && entryValue.trim().isNotEmpty) {
-              entry[field] = entryValue.trim();
-            } else if (field == 'params' && entryValue is Map) {
-              final params = <String, double>{};
-              entryValue.forEach((paramKey, paramValue) {
-                if (paramValue is num && paramValue.isFinite) {
-                  params['$paramKey'] = paramValue.toDouble();
-                }
-              });
-              entry['params'] = params;
-            }
-          });
-          // 兼容旧主题包：preset 字段迁移为 tier，导出时只写 tier。
-          if (entry.containsKey('preset')) {
-            final legacy = entry.remove('preset');
-            if (legacy != null) entry.putIfAbsent('tier', () => legacy);
-          }
-          motionEffects[name] = entry;
-        });
-      }
-
-      final motionClips = <MotionClip>[...?base?.motionClips];
-      if (raw['motionClips'] is List) {
-        for (final item in raw['motionClips'] as List) {
-          final clip = MotionClip.fromJson(item);
-          if (clip == null) continue;
-          final index = motionClips.indexWhere((old) => old.id == clip.id);
-          if (index >= 0) {
-            motionClips[index] = clip;
-          } else {
-            motionClips.add(clip);
-          }
-        }
-      }
-      final motionAssignments = <String, String>{...?base?.motionAssignments};
-      if (raw['motionAssignments'] is Map) {
-        (raw['motionAssignments'] as Map).forEach((key, value) {
-          final name = '$key'.trim();
-          if (name.isEmpty || value is! String || value.trim().isEmpty) return;
-          motionAssignments[name] = value.trim();
-        });
-      }
-      final motionBindings = <String, String>{...?base?.motionBindings};
-      if (raw['motionBindings'] is Map) {
-        (raw['motionBindings'] as Map).forEach((key, value) {
-          final name = '$key'.trim();
-          if (name.isEmpty || value is! String || value.trim().isEmpty) return;
-          motionBindings[name] = value.trim();
-        });
-      }
+      // 主题动画方案补丁：与基础主题合并，子主题同名程序 / 绑定覆盖父主题。
+      final motionProfile = (base?.motionProfile ?? const MotionProfile())
+          .merge(MotionProfile.fromJson(raw['motionProfile']));
 
       final icons = <String, String>{...?base?.icons};
       if (raw['icons'] is Map) {
@@ -611,10 +534,7 @@ class ThemePalette {
         radii: radii,
         metrics: metrics,
         motion: motion,
-        motionEffects: motionEffects,
-        motionClips: motionClips,
-        motionAssignments: motionAssignments,
-        motionBindings: motionBindings,
+        motionProfile: motionProfile,
         backgroundMotion: backgroundMotion,
         icons: icons,
         iconTint: iconTint,
@@ -820,41 +740,12 @@ ThemeTokens buildTokens(
   final fastDuration = duration('fast', 120);
   final baseDuration = duration('base', 200);
   final standardCurve = curve('standard', Curves.easeOutCubic);
-  Object? eventRaw(MotionEvent event) {
-    if (event == MotionEvent.backgroundAmbient) {
-      final explicit = palette.motionEffects[event.key];
-      if (explicit != null) {
-        // 旧主题包只改了 backgroundMotion，新包只在 backgroundAmbient 里调
-        // 档位 / 步进而没有写 effect 时，仍视为启用星点。
-        if (explicit is Map &&
-            !explicit.containsKey('effect') &&
-            palette.backgroundMotion.isNotEmpty) {
-          return <String, Object>{
-            ...explicit.cast<String, Object>(),
-            'effect': 'starfield',
-          };
-        }
-        return explicit;
-      }
-      // 兼容旧主题包：只写了 backgroundMotion 时等价于启用星点事件。
-      if (palette.backgroundMotion.isNotEmpty) {
-        return const <String, Object>{'effect': 'starfield'};
-      }
-      return null;
-    }
-    return palette.motionEffects[event.key];
-  }
-
-  final recipes = <MotionEvent, MotionRecipe>{
-    for (final event in MotionEvent.values)
-      event: resolveMotionRecipe(
-        event,
-        eventRaw(event),
-        fast: fastDuration,
-        base: baseDuration,
-        standard: standardCurve,
-      ),
-  };
+  final effectiveProfile = builtinMotionProfile.merge(palette.motionProfile);
+  final ambientResolution = effectiveProfile.resolve(MotionTriggerKind.ambient);
+  final ambientEffects =
+      ambientResolution?.program.layers.map((layer) => layer.effect) ??
+      const <MotionEffectKind>[];
+  final ambientEnabled = ambientEffects.any(_isAmbientEffect);
 
   return ThemeTokens(
     colors: AppColors(
@@ -993,10 +884,7 @@ ThemeTokens buildTokens(
         cell: palette.cell,
       ),
     ),
-    backgroundMotion: _backdropMotion(
-      palette,
-      enabled: _isAmbientEffect(recipes[MotionEvent.backgroundAmbient]?.effect),
-    ),
+    backgroundMotion: _backdropMotion(palette, enabled: ambientEnabled),
     motion: AppMotion(
       fast: fastDuration,
       base: baseDuration,
@@ -1004,10 +892,7 @@ ThemeTokens buildTokens(
       standard: standardCurve,
       emphasized: curve('emphasized', Curves.easeOutBack),
       toast: duration('toast', 3000),
-      recipes: Map.unmodifiable(recipes),
-      clips: List.unmodifiable(palette.motionClips),
-      assignments: Map.unmodifiable(palette.motionAssignments),
-      bindings: Map.unmodifiable(palette.motionBindings),
+      profile: palette.motionProfile,
     ),
     icons: AppIcons.resolve(
       palette.icons,

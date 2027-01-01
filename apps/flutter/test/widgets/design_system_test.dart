@@ -462,7 +462,7 @@ void main() {
     });
 
     testWidgets('分段控件端头圆角贴合外框', (tester) async {
-      const theme = DeepseekLightTheme();
+      final theme = DeepseekLightTheme();
       final t = theme.tokens;
       final outer = t.metrics.borderRadius!.topLeft.x - t.metrics.border;
       final inner = t.metrics.segmentRadius!.topRight.x;

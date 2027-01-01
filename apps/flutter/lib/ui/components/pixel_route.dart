@@ -1,32 +1,28 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../motion/events/motion_event.dart';
-import '../motion/runtime/motion_scope.dart';
+import '../motion/model/motion_trigger.dart';
 import '../motion/runtime/motion_transition.dart';
 
 /// 统一页面过渡：效果、时长与曲线来自当前主题的 `pageEnter` / `pageExit` 配方。
 /// 页面不写死动画参数；进入与退出可以分别由主题定义。
 Route<T> pixelRoute<T>(BuildContext context, WidgetBuilder builder) {
-  final enter = motionRecipeFor(context, MotionEvent.pageEnter);
-  final exit = motionRecipeFor(context, MotionEvent.pageExit);
-  final settings = readMotionSettings(context);
+  final enterDuration = motionTransitionDuration(
+    context,
+    MotionTriggerKind.routeEnter,
+  );
+  final exitDuration = motionTransitionDuration(
+    context,
+    MotionTriggerKind.routeExit,
+  );
   return PageRouteBuilder<T>(
-    transitionDuration: scaleMotionDuration(
-      enter.duration,
-      reduceMotion: settings.reduceMotion,
-      rate: settings.rate,
-    ),
-    reverseTransitionDuration: scaleMotionDuration(
-      exit.duration,
-      reduceMotion: settings.reduceMotion,
-      rate: settings.rate,
-    ),
+    transitionDuration: enterDuration,
+    reverseTransitionDuration: exitDuration,
     pageBuilder: (routeContext, _, _) => builder(routeContext),
     transitionsBuilder: (routeContext, animation, _, child) {
       return buildMotionTransition(
         routeContext,
-        enterEvent: MotionEvent.pageEnter,
-        exitEvent: MotionEvent.pageExit,
+        enterTrigger: MotionTriggerKind.routeEnter,
+        exitTrigger: MotionTriggerKind.routeExit,
         animation: animation,
         child: child,
       );

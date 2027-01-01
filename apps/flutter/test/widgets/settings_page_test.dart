@@ -500,7 +500,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MotionPresetPage), findsOneWidget);
     expect(find.text('主题默认'), findsOneWidget);
-    expect(find.text('自定义...'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('motion-preset-chip-builtin-brief')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('motion-preset-chip-builtin-lively')),
+      findsOneWidget,
+    );
 
     e.account.dispose();
     e.settings.dispose();
@@ -515,11 +522,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MotionPreviewPage), findsOneWidget);
     expect(find.text('示例条目'), findsOneWidget);
-    expect(find.textContaining('pageEnter · slideFade'), findsOneWidget);
+    expect(find.textContaining('route.enter · 淡入位移'), findsWidgets);
 
     await tester.tap(find.text('弹窗打开'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('dialogOpen · scaleFade'), findsOneWidget);
+    expect(find.textContaining('surface.open.dialog · 淡入缩放'), findsWidgets);
 
     e.account.dispose();
     e.settings.dispose();

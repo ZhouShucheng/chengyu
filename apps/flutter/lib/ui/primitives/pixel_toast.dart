@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../motion/events/motion_event.dart';
-import '../motion/recipe/motion_recipe.dart';
+import '../motion/model/motion_target.dart';
+import '../motion/model/motion_trigger.dart';
 import '../motion/runtime/motion_auto_dismiss.dart';
 import '../theme/app_theme.dart';
 
@@ -36,17 +36,19 @@ class PixelToastStyle {
 
 /// 轻提示的出现 / 退出动画配置。
 ///
-/// 默认读取主题与当前自定义动画预设的 `toastShow` 配方；[recipe] 可覆盖
-/// 配方，[holdDuration] 可覆盖停留时长。
+/// 默认读取 `surface.open` + `match: {surface: toast}` 的程序；
+/// [trigger] / [match] 可指定其他动画，[holdDuration] 可覆盖停留时长。
 class PixelToastAnimation {
   const PixelToastAnimation({
-    this.event = MotionEvent.toastShow,
-    this.recipe,
+    this.trigger = MotionTriggerKind.surfaceOpen,
+    this.closeTrigger = MotionTriggerKind.surfaceClose,
+    this.match = const <String, String>{'surface': 'toast'},
     this.holdDuration,
   });
 
-  final MotionEvent event;
-  final MotionRecipe? recipe;
+  final MotionTriggerKind trigger;
+  final MotionTriggerKind closeTrigger;
+  final Map<String, String> match;
   final Duration? holdDuration;
 }
 
@@ -266,8 +268,10 @@ class _PixelToastLayer extends StatelessWidget {
             gap: t.metrics.sm,
           ),
           child: MotionAutoDismiss(
-            event: animation.event,
-            recipe: animation.recipe,
+            trigger: animation.trigger,
+            closeTrigger: animation.closeTrigger,
+            target: const MotionTarget(surfaceId: 'toast'),
+            match: animation.match,
             holdDuration: animation.holdDuration,
             onDismiss: onDismiss,
             child: PixelToast(message: message, style: style),

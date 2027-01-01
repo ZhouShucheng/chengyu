@@ -9,11 +9,8 @@ import 'motion_preview_shared.dart';
 enum _PreviewMode { theme, library }
 
 /// 动画预览：
-///
-/// - 顶部（标题、选项、示例、摘要、慢速）固定不随列表滚动；
-/// - 当前主题：列出全部事件，按当前主题解析出的实际配方播放；
-/// - 动画库：同样列出全部事件，点击事件展开该事件白名单内的档位与效果，
-///   逐个试播；白名单外的效果不出现。
+/// - 当前主题：列出全部全局触发器，按当前主题 / 预设解析出的实际程序播放；
+/// - 动画库：点击触发器展开该驱动可用的模板、档位并逐个试播。
 class MotionPreviewPage extends StatefulWidget {
   const MotionPreviewPage({super.key});
 
@@ -25,8 +22,8 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   _PreviewMode _mode = _PreviewMode.theme;
-  MotionEvent _themeEvent = MotionEvent.pageEnter;
-  MotionEvent? _libraryEvent;
+  MotionTriggerEntry _themeEntry = motionGlobalTriggerEntries.first;
+  MotionTriggerEntry? _libraryEntry;
   MotionEffectKind _libraryEffect = MotionEffectKind.fade;
   MotionTier _libraryTier = MotionTier.standard;
   bool _slow = false;
@@ -46,33 +43,37 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
     super.dispose();
   }
 
-  MotionRecipe _libraryRecipe(
-    BuildContext context,
-    MotionEvent event,
+  ResolvedMotion _libraryMotion(
+    ThemeTokens t,
+    MotionTriggerEntry entry,
     MotionEffectKind effect,
     MotionTier tier,
   ) {
-    final t = context.tokens;
-    return resolveMotionRecipe(
-      event,
-      {'effect': effect.key, 'tier': tier.key},
-      fast: t.motion.fast,
-      base: t.motion.base,
-      standard: t.motion.standard,
+    final program = MotionProgram(
+      id: 'preview.library',
+      name: effect.label,
+      tier: tier,
+      layers: [MotionLayer(effect: effect)],
+    );
+    return previewResolvedMotion(
+      t,
+      program,
+      trigger: entry.trigger,
+      match: entry.match,
     );
   }
 
-  void _playRecipe(MotionRecipe recipe) {
+  void _playMotion(ResolvedMotion motion) {
     final t = context.tokens;
     final settings = readMotionSettings(context);
-    final rate = _slow ? 0.5 : 1.0;
+    final rate = _slow ? 0.5 : settings.rate;
     final duration = scaleMotionDuration(
-      recipe.duration,
+      motion.baseDuration,
       reduceMotion: settings.reduceMotion,
       rate: rate,
     );
     _resetTimer?.cancel();
-    if (recipe.effect == MotionEffectKind.none || duration == Duration.zero) {
+    if (motion.isNone || duration == Duration.zero) {
       _controller
         ..stop()
         ..value = 0;
@@ -86,8 +87,6 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
       ..value = 0;
     _controller.forward().whenComplete(() {
       if (!mounted || !_active) return;
-      // 播完停留片刻后回到完整示例卡片：退出型效果以及把撕开 / 溶解类效果
-      // 配到进入型事件时，末帧不是完整卡片，需要复位才能继续试播。
       _resetTimer = Timer(t.motion.slow, () {
         if (!mounted) return;
         setState(() => _active = false);
@@ -108,65 +107,84 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
     });
   }
 
-  void _playThemeEvent(MotionEvent event) {
-    setState(() => _themeEvent = event);
-    _playRecipe(context.tokens.motion.recipeFor(event));
+  void _playThemeEntry(MotionTriggerEntry entry) {
+    setState(() => _themeEntry = entry);
+    final motion = resolveOrDefaultMotion(
+      context,
+      entry.trigger,
+      match: entry.match,
+    );
+    _playMotion(motion);
   }
 
-  void _toggleLibraryEvent(MotionEvent event) {
-    if (_libraryEvent == event) {
+  void _toggleLibraryEntry(MotionTriggerEntry entry) {
+    if (_libraryEntry?.key == entry.key) {
       _resetTimer?.cancel();
       _controller
         ..stop()
         ..value = 0;
       setState(() {
-        _libraryEvent = null;
+        _libraryEntry = null;
         _active = false;
       });
       return;
     }
-    final current = context.tokens.motion.recipeFor(event);
-    final allowed = motionLibraryEffectsFor(event);
-    final effect = allowed.contains(current.effect)
-        ? current.effect
-        : allowed.isEmpty
-        ? current.effect
+    final allowed = motionLibraryEffectsForTrigger(entry.trigger);
+    final motion = resolveOrDefaultMotion(
+      context,
+      entry.trigger,
+      match: entry.match,
+    );
+    final currentEffect = motion.layers.isEmpty
+        ? allowed.first
+        : motion.layers.first.recipe.effect;
+    final effect = allowed.contains(currentEffect)
+        ? currentEffect
         : allowed.first;
-    final tier = current.tier;
-    final recipe = _libraryRecipe(context, event, effect, tier);
+    final tier = motion.program.tier;
     setState(() {
-      _libraryEvent = event;
+      _libraryEntry = entry;
       _libraryEffect = effect;
       _libraryTier = tier;
     });
-    _playRecipe(recipe);
+    _playMotion(_libraryMotion(context.tokens, entry, effect, tier));
   }
 
   void _selectLibraryEffect(MotionEffectKind effect) {
-    final event = _libraryEvent;
-    if (event == null) return;
+    final entry = _libraryEntry;
+    if (entry == null) return;
     setState(() => _libraryEffect = effect);
-    _playRecipe(_libraryRecipe(context, event, effect, _libraryTier));
+    _playMotion(_libraryMotion(context.tokens, entry, effect, _libraryTier));
   }
 
   void _selectLibraryTier(MotionTier tier) {
-    final event = _libraryEvent;
-    if (event == null) return;
+    final entry = _libraryEntry;
+    if (entry == null) return;
     setState(() => _libraryTier = tier);
-    _playRecipe(_libraryRecipe(context, event, _libraryEffect, tier));
+    _playMotion(_libraryMotion(context.tokens, entry, _libraryEffect, tier));
   }
 
-  bool _isThemeOverridden(BuildContext context, MotionEvent event) {
+  bool _isThemeOverridden(MotionTriggerEntry entry) {
     final theme = AppThemeScope.of(context);
-    return theme is PaletteTheme &&
-        theme.palette.motionEffects.containsKey(event.key);
+    if (theme is! PaletteTheme) return false;
+    return theme.palette.motionProfile.resolve(
+          entry.trigger,
+          match: entry.match,
+        ) !=
+        null;
   }
 
-  MotionRecipe? _currentRecipe(ThemeTokens t) {
-    if (_mode == _PreviewMode.theme) return t.motion.recipeFor(_themeEvent);
-    final event = _libraryEvent;
-    if (event == null) return null;
-    return _libraryRecipe(context, event, _libraryEffect, _libraryTier);
+  ResolvedMotion? _currentMotion(ThemeTokens t) {
+    if (_mode == _PreviewMode.theme) {
+      return resolveOrDefaultMotion(
+        context,
+        _themeEntry.trigger,
+        match: _themeEntry.match,
+      );
+    }
+    final entry = _libraryEntry;
+    if (entry == null) return null;
+    return _libraryMotion(t, entry, _libraryEffect, _libraryTier);
   }
 
   Widget _tierButtons(ThemeTokens t) {
@@ -226,15 +244,67 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
     return Column(children: rows);
   }
 
+  Widget _themeRow(ThemeTokens t, MotionTriggerEntry entry) {
+    final motion = resolveOrDefaultMotion(
+      context,
+      entry.trigger,
+      match: entry.match,
+    );
+    final overridden = _isThemeOverridden(entry);
+    return PixelListRow(
+      key: ValueKey('motion-theme-${entry.key}'),
+      title: entry.label,
+      subtitle:
+          '${entry.key} · ${motionProgramLayerSummary(motion)} · '
+          '${motion.program.tier.label}'
+          '${motion.steps != null ? ' · ${motion.steps} 帧' : ''}',
+      trailing: overridden ? PixelChip(label: '主题覆盖') : null,
+      onTap: () => _playThemeEntry(entry),
+    );
+  }
+
+  Widget _libraryRow(ThemeTokens t, MotionTriggerEntry entry) {
+    final expanded = _libraryEntry?.key == entry.key;
+    final effects = motionLibraryEffectsForTrigger(entry.trigger);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PixelListRow(
+          key: ValueKey('motion-library-${entry.key}'),
+          title: entry.label,
+          subtitle: '${entry.key} · ${entry.trigger.driver.label}',
+          trailing: PixelIcon(
+            expanded ? t.icons.expandMore : t.icons.chevronRight,
+            size: t.metrics.icon,
+            color: expanded ? t.colors.accent : t.colors.icon,
+          ),
+          onTap: () => _toggleLibraryEntry(entry),
+        ),
+        if (expanded) ...[
+          SizedBox(height: t.metrics.sm),
+          Text('档位', style: t.type.label),
+          SizedBox(height: t.metrics.xs),
+          _tierButtons(t),
+          SizedBox(height: t.metrics.sm),
+          Text('动画模板', style: t.type.label),
+          SizedBox(height: t.metrics.xs),
+          _effectButtons(t, effects),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final recipe = _currentRecipe(t);
+    final motion = _currentMotion(t);
     final reduced = MotionScope.maybeOf(context)?.reduceMotion ?? false;
-    final summary = recipe == null ? null : motionRecipeSummary(recipe);
+    final summary = motion == null
+        ? null
+        : '${_mode == _PreviewMode.theme ? _themeEntry.key : _libraryEntry!.key} · ${motionProgramSummary(motion)}';
     final stage = buildMotionPreviewStage(
       t,
-      recipe,
+      motion,
       animation: _controller,
       active: _active,
     );
@@ -288,18 +358,21 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
                     children: [
                       for (
                         var index = 0;
-                        index < MotionEvent.values.length;
+                        index < motionGlobalTriggerEntries.length;
                         index += 1
                       )
                         PixelListTile(
-                          last: index == MotionEvent.values.length - 1,
+                          last: index == motionGlobalTriggerEntries.length - 1,
                           padding: EdgeInsets.symmetric(
                             horizontal: t.metrics.md,
                             vertical: t.metrics.md - 2,
                           ),
                           child: _mode == _PreviewMode.theme
-                              ? _themeRow(t, MotionEvent.values[index])
-                              : _libraryRow(t, MotionEvent.values[index]),
+                              ? _themeRow(t, motionGlobalTriggerEntries[index])
+                              : _libraryRow(
+                                  t,
+                                  motionGlobalTriggerEntries[index],
+                                ),
                         ),
                     ],
                   ),
@@ -309,51 +382,6 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
           ),
         ],
       ),
-    );
-  }
-
-  Widget _themeRow(ThemeTokens t, MotionEvent event) {
-    final recipe = t.motion.recipeFor(event);
-    final overridden = _isThemeOverridden(context, event);
-    return PixelListRow(
-      key: ValueKey('motion-theme-${event.key}'),
-      title: event.label,
-      subtitle:
-          '${event.key} · ${recipe.effect.label} · ${recipe.tier.label}'
-          '${recipe.steps != null ? ' · ${recipe.steps} 帧' : ''}',
-      trailing: overridden ? PixelChip(label: '主题覆盖') : null,
-      onTap: () => _playThemeEvent(event),
-    );
-  }
-
-  Widget _libraryRow(ThemeTokens t, MotionEvent event) {
-    final expanded = _libraryEvent == event;
-    final effects = motionLibraryEffectsFor(event);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PixelListRow(
-          key: ValueKey('motion-library-${event.key}'),
-          title: event.label,
-          subtitle: '${event.key} · ${event.driver.label}',
-          trailing: PixelIcon(
-            expanded ? t.icons.expandMore : t.icons.chevronRight,
-            size: t.metrics.icon,
-            color: expanded ? t.colors.accent : t.colors.icon,
-          ),
-          onTap: () => _toggleLibraryEvent(event),
-        ),
-        if (expanded) ...[
-          SizedBox(height: t.metrics.sm),
-          Text('档位', style: t.type.label),
-          SizedBox(height: t.metrics.xs),
-          _tierButtons(t),
-          SizedBox(height: t.metrics.sm),
-          Text('动画效果', style: t.type.label),
-          SizedBox(height: t.metrics.xs),
-          _effectButtons(t, effects),
-        ],
-      ],
     );
   }
 }

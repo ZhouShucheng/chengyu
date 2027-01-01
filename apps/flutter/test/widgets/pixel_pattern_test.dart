@@ -35,6 +35,20 @@ const _colors = {
 };
 
 void main() {
+  Map<String, Object> ambientProfile(String effect) => {
+    'programs': [
+      {
+        'id': 'theme.ambient',
+        'name': '背景',
+        'layers': [
+          {'effect': effect},
+        ],
+      },
+    ],
+    'bindings': [
+      {'trigger': 'ambient', 'scope': 'global', 'program': 'theme.ambient'},
+    ],
+  };
   testWidgets('SVG 背景用 SvgPicture 铺满页面', (tester) async {
     final palette = ThemePalette.fromJson({
       'id': 'svg-background',
@@ -69,6 +83,7 @@ void main() {
       'id': 'starfield',
       'name': '星空',
       'colors': _colors,
+      'motionProfile': ambientProfile('starfield'),
       'backgroundMotion': {
         'stars': 24,
         'twinkle': 0.6,
@@ -105,6 +120,7 @@ void main() {
       'id': 'starfield-ticking',
       'name': '动态星空',
       'colors': _colors,
+      'motionProfile': ambientProfile('starfield'),
       'backgroundMotion': {
         'stars': 24,
         'colors': ['#FFFFFF'],
@@ -135,6 +151,7 @@ void main() {
       'id': 'starfield-still',
       'name': '静态星空',
       'colors': _colors,
+      'motionProfile': ambientProfile('starfield'),
       'backgroundMotion': {
         'stars': 24,
         'colors': ['#FFFFFF'],

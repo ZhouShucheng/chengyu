@@ -126,10 +126,10 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - **尺寸覆盖**：`metrics`：标量字段用数字，`pagePadding` / `wellPadding` 用四元数组；`homeHeaderHeight` / `menuWidth` / `homeGridGap` / `homeTileCut` / `drawerWidth` 等可覆盖
 - **首页形状**：`homeShapes`：可用磁贴形状数组，取值 `rounded` / `cut` / `pill` / `circle`；缺省为全部四种，非法值拒包
 - **动效**：`motion`：`fast` / `base` / `slow` / `toast` + 曲线名
-- **动效配方**：`motionEffects`：事件名 → `effect` / `tier` / `duration` / `curve` / `steps` / `params`（旧 `preset` 兼容导入；27 个事件，含 `screenTap` 屏幕点击默认 `fireworks`，白名单含 `fireworks` / `snow` / `none`）
-- **整体动画**：`motionClips`（可选成品数组，字段同 `MotionClip.toJson`，作用域含 `tapFeedback` 点击反馈）/ `motionAssignments`（应用位置 / 卡片 → 成品 id，含 `recommendSourceTap` 推荐源点击）/ `motionBindings`（按钮锚点 / `any.button` → 成品 id）
-- **动画分层**：事件动画管全局语义，特殊位置动画绑定优先并只覆盖绑定位置；优先级为关闭 / 减少动画 ＞ 特殊位置绑定（当前预设 ＞ 主题包 ＞ 位置内置默认）＞ 事件动画（当前预设 ＞ 主题 `motionEffects` ＞ 内置默认），详见 [`motion.md`](motion.md)
-- **背景动效**：`backgroundMotion`：星点数量 / 闪烁 / 速度 / 漂移 / 颜色 / 光晕
+- **动画方案**：`motionProfile`：`{ programs, bindings }`；程序由最多 6 个效果层（模板 + 白名单参数 + `start` / `end` 时间窗口）与档位 / 强度 / 时长 / 曲线 / 步进组成；绑定 = 固定触发器 + 作用域（`global` / `role` / `anchor` / `instance` / `surface`）+ 可选 `match` + 程序 id + `mode: replace | add`
+- **动画解析**：作用域优先级 `instance > anchor > role > surface > global`，同作用域精确 `match` 优先；`add` 把本层叠在下层之上；全局 / 减少动画优先级最高（`MotionScope.reduceMotion` 归零），缺失绑定回落内置默认；详见 [`motion.md`](motion.md)
+- **旧格式**：`motionEffects` / `motionClips` / `motionAssignments` / `motionBindings` 不再解析，不兼容旧主题包 / 旧预设
+- **背景动效**：`backgroundMotion`：星点数量 / 闪烁 / 速度 / 漂移 / 颜色 / 光晕（参数）；启用需在 `motionProfile` 把 `ambient` 绑定到 `starfield` / `rain` / `bubbles` 程序
 - **图标**：`icons`：默认图标名 → `themeIconCatalog` 中的 Material 图标名
 - **元数据**：`author` / `license` / `source`
 - **继承**：`extends`：基础主题 id；缺失字段全部继承
@@ -172,7 +172,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 
 1. 新建 `ThemePalette` 常量（或写 `theme.json`），至少填 18 个基础颜色并标注
    `mode`（日间 / 夜间）；只想改几项时用 `extends` 继承内置主题
-2. 按需覆盖 `metrics` / `radii` / `motion` / `motionEffects` / `motionClips` / `icons`；需要资源时在 zip 里放
+2. 按需覆盖 `metrics` / `radii` / `motion` / `motionProfile` / `icons`；需要资源时在 zip 里放
    `font` / `background` / `preview` / `icons/`
 3. 切到该主题，检查四个 tab、页面过渡、对话框、底部动作表、空状态、图标与通知颜色；
    到设置 → UI 动画 →「动画预览」试播事件配方，并确认「减少动画」生效

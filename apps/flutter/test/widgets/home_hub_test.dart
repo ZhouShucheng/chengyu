@@ -98,7 +98,11 @@ void main() {
     expect(currentPage(tester), 1);
     final revealEvents = tester
         .widgetList<MotionReplay>(find.byType(MotionReplay))
-        .where((widget) => widget.event == MotionEvent.homeCardOpen);
+        .where(
+          (widget) =>
+              widget.trigger == MotionTriggerKind.routeEnter &&
+              widget.target?.anchorId == MotionAnchorIds.homeCard,
+        );
     expect(revealEvents, isNotEmpty);
 
     await tester.tap(find.byKey(const ValueKey('top-tab-2')));
@@ -134,8 +138,9 @@ void main() {
           )
           .first,
     );
-    expect(reveal.event, MotionEvent.homeCardOpen);
-    expect(reveal.trigger, isNot(-1));
+    expect(reveal.trigger, MotionTriggerKind.routeEnter);
+    expect(reveal.target?.anchorId, MotionAnchorIds.homeCard);
+    expect(reveal.signal, isNot(-1));
 
     await tester.tap(find.byKey(const ValueKey('top-tab-1')));
     await tester.pumpAndSettle();

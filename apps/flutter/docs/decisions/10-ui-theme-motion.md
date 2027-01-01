@@ -672,3 +672,23 @@
 - 更新内置预设 JSON（轻简 `screenTap` 飘雪柔和、灵动 `screenTap` 烟花强硬）、相关单元 / Widget 测试、`soda_recommendation_test.dart` 热区与默认飘雪 / 全局烟花覆盖断言、特殊位置页与预览测试、受影响 golden 与全部相关规范文档；无新增依赖。
 
 **后果**：任意屏幕点击有可配置的一次性烟花反馈，推荐源点击只显示自身飘雪且热区精确、无整行闪烁；主题 / 预设可分别调整全局事件动画和具体位置成品，二者层叠关系明确且可预测。
+
+---
+
+## ADR-0169 统一交互动画模型（Trigger → Target/Scope → Program → Binding → Driver → Renderer）
+
+**背景**：ADR-0032 ~ 0035 把动画拆成「事件动画（单条配方）」与「特殊位置动画（整体成品）」两套概念，ADR-0168 又在其上补了屏幕点击特殊位置。两套模型各自解析、各自页面、各自优先级，导致同一位置无法自由组合效果、无法按作用域统一覆盖，也不便于用户自定义多效果层程序与绑定关系。
+
+**决定**：
+
+- 废弃双轨概念，统一为 Trigger → Target/Scope → Program → Binding → Driver → Renderer：
+  - 固定 20 个 `MotionTriggerKind`（导航 / 指针 / 手势 / 数据 / 控件 / 环境）与 8 种 `MotionDriver`，由 App 定义语义与默认模板；全局与局部都只引用同一套触发器。
+  - `MotionTargetScope` 五级优先级 `instance > anchor > role > surface > global`；`match`（如 `surface: dialog/popover/sheet/drawer/toast`）在同一作用域精确优先于通配；`MotionBinding.mode` 支持 `replace`（默认）与 `add`（下层在前叠层）；全局 / 减少动画优先级最高。
+  - `MotionProgram` 支持最多 6 个 `MotionLayer` 组合，每层有白名单参数与归一化 `start/end` 时间窗口；程序支持档位、强度、时长、曲线、步进与侧边栏菜单形态；`ResolvedMotion` 统一解析层配方与进度。
+  - `MotionProfile { programs, bindings }` 为唯一方案格式；主题写 `motionProfile` 补丁（`extends` 按程序 / 绑定合并），预设保存完整快照；`backgroundMotion` 仅作为环境程序参数。
+- 内置方案 `builtinMotionProfile` 覆盖全部全局触发器与标准目标：首页卡片、四张单卡实例、三横线侧边栏、解析中卡片、推荐源点击、解析按钮、通用按钮与控件角色；推荐源点击默认飘雪并消费指针，全局点击默认烟花；内置预设「轻简」「灵动」提供完整快照。
+- 界面重构：`MotionPresetPage` 管理全局触发器与预设；`MotionTargetsPage` 管理位置 / 角色目标与自定义程序库（覆盖 / 叠加 / 恢复默认 / 新建成品）；`MotionProgramEditorPage` 支持多效果层、参数步进、层时间窗口、重排、档位、强度、时长、曲线、步进与菜单形态；`MotionPreviewPage` 更新为当前主题 / 动画库试播。
+- 明确不兼容：旧主题包 `motionEffects` / `motionClips` / `motionAssignments` / `motionBindings`、旧预设 JSON（无 `profile`）与旧已保存动画配置不再解析或迁移；仓库内置主题包与 `motion-presets/*.json` 已改写为新格式。
+- 运行时补齐 `surface.close` 与 `surface.open` 独立程序（轻提示等），点击层按局部绑定消费指针、`add` 模式在本地叠加全局程序；更新测试、golden 与文档。
+
+**后果**：全局与具体位置共用一套触发器 / 作用域 / 程序 / 绑定，组合能力与解析逻辑统一且可预测；用户可完整自定义多效果层程序与作用域绑定；旧动画配置需重写，不保留兼容层。

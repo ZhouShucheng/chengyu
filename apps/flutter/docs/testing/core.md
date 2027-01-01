@@ -53,7 +53,7 @@
   日间 / 夜间主题默认浅色 / 深色、修改后按跟随系统与固定日 / 夜模式和明暗解析、无效绑定回落、删除绑定主题清理、旧状态缺省默认；
   自定义主题按一个主题一个 `.tooltheme` 文件落盘与导入恢复、旧 v7 内嵌 custom 自动迁移、主题格式标识统一写为 `chengyu-theme`、
   仓库 `themes/` 下内置主题包文件可独立导入；
-  `extends` 局部覆盖、`metrics` / `radii` / `motion` / `motionEffects` / `backgroundMotion` / `icons` / `iconTint` 覆盖、
+  `extends` 局部覆盖、`metrics` / `radii` / `motion` / `motionProfile` / `backgroundMotion` / `icons` / `iconTint` 覆盖、
   主题包资源（图标 / 背景 / 预览，位图与 SVG）导入、导出与重启恢复；
   主题色预设：三套组合内置（暖霞 / 青岚 / 暮紫）的强调色与动态字体色解析与对比度、按主题绑定与切换恢复、自定义预设（含七级分级色）文件保存 / 重启恢复 / 删除清理 / 名称校验、导出主题包保持作者原色、损坏文件与失效绑定回落；
   `themes.json` v11 去掉 `overrides`，旧版 `overrides` / v5 `text` / v4 `accents` 启动时迁移为自定义预设并绑定；v10 增加 `quickButtonX` / `quickButtonY`，v9 增加 `dayTheme` / `nightTheme`，v8 去掉内嵌 custom，v7
@@ -73,21 +73,11 @@
 
 ## 动画与动画预设
 
-- UI 动画：`test/media/motion_recipe_test.dart` 校验 27 个事件默认配方与白名单完整性、四个内置主题各自的主题动画效果、事件白名单与驱动能力匹配、进出 / 反馈白名单收紧、白名单外效果回落、配方字段解析（含旧 `preset` 兼容并导出为 `tier`）、语义事件 `none` 拒绝、装饰事件 `none` 允许、
-  全部效果档位与参数夹取、烟花 / 飘雪档位参数与默认时长（700 / 900ms）、动画库/主题 `screenTap` 白名单、动作表 `dy=1` 默认参数、step 量化、`extends` 按事件合并、内置主题保持平滑与降级目标；`test/widgets/motion_screen_tap_test.dart` 校验全局屏幕点击默认在点击位置播放一次烟花并自动移除、拖动 / 长按不触发、主题可改为飘雪或关闭、减少动画不播放、点击覆盖新路由与弹层、特殊位置推荐源点击默认飘雪并消费该次点击不叠加全局烟花、粒子覆盖层不被顶部 ClipRect 裁切、特殊位置可配置烟花回弹 / 无动效；`test/widgets/motion_runtime_test.dart` 校验 `pixelRoute` 读取进出配方与时长、减少动画归零、`PixelMotionExit` 退场与立即完成、
-  `MotionReplay` 重播、动作表读取 `sheetOpen` / `sheetClose` 配方、全部效果渲染、撕开 / 粉碎方向、轻提示进入与自动消失、进度条按 `progressUpdate` 配方过渡与减少动画跳转、按钮按压 `buttonPress` 配方、勾选 `selectionToggle` 回弹、环境背景雨滴 / 光点、倍速换算；
-  `test/widgets/motion_preview_test.dart` 校验预览页「当前主题 / 动画库」两个选项、顶部固定只有列表滚动、示例卡片上下留白一致、慢速复选框下方留出滚动间距、删除提示文案、事件行无左图标且箭头随展开切换、档位在效果上方且三档同行、效果一行两个、主题覆盖标记、动画库按事件白名单展开效果与档位试播、进度条不能选撕开、屏幕点击事件只展示烟花 / 飘雪及粒子参数与默认时长、
-  减少动画降级；`test/widgets/bookmarks_motion_test.dart` 校验书签加入 `itemAdded` 入场、删除 `itemRemoved` 退场与回收站永久删除退场、拖拽落下 `reorderSettle` 包装
-
-- 全局自定义动画：`test/media/motion_preset_controller_test.dart` 校验复制当前主题全部事件、白名单编辑、草稿不落盘与保存、复制已有预设、重命名 / 删除 / 重启恢复、一预设一文件与 v1 迁移、两个通用内置预设不可编辑与持久化、名称唯一性与旧同名迁移（含「主题默认」保留名）、缺省事件回落与损坏文件回退，
-  以及按主题分别绑定 / 切换主题恢复 / 选回「主题默认」解除绑定、v2 `selected` 升级绑定当前生效主题、删除预设与主题清理绑定、导入 / 覆盖主题回到「主题默认」；`test/widgets/motion_preset_page_test.dart` 校验「主题默认」只读、自定义按钮 / `+` / 「更多」入口的「新建动画预设」弹窗、
-  创建草稿与保存 / 取消、新建 / 编辑草稿取消与退出页面保存确认（继续编辑 / 不保存 / 保存、未修改直接取消）、编辑态事件修改与重命名、编辑中切换与放弃确认、通用内置预设只读与编辑时禁用、删除、超过两行的「更多」胶囊、重名拦截、全局配方覆盖、关闭动画优先级与背景兜底
-
-- 特殊位置动画与拼装：`test/media/motion_clip_test.dart` 校验内置卡片打开两套 / 解析中卡片四套循环成品（呼吸含边框流光）/ 侧边栏两套 / 按钮按下三套 / 推荐源点击五套（飘雪 / 烟花 / 飘雪回弹 / 烟花回弹 / 无动效）、解析中卡片无卡片动作且仅接受循环效果、拒绝旧 `resultCard`、成品 JSON 往返（含 `cardLayers`）与旧 `enter` 兼容、白名单 / 参数
-  / 强度（含 `tapFeedback` 作用域与 `none`）、主题包 `motionClips` / `motionAssignments` / `motionBindings`、预设持久化与复制继承、旧预设兼容；`test/widgets/motion_clip_page_test.dart` 校验统一「应用位置」只读与贴按钮选择浮层（连续选项不关闭、顶部预览即时更新、点外部关闭）、默认卡片 /
-  单卡覆盖 / 侧边栏 / 解析中卡片 / 推荐源点击 / 按钮选择持久化、解析中卡片四套内置循环动画选择与保存、推荐源点击可选内置烟花 / 飘雪 / 回弹组合与无动效并保存、从推荐源点击新建拼装叠加飘雪与回弹、从解析中卡片新建拼装并组合循环效果、编辑页顶部预览随草稿更新并可重播、新建拼装复制当前动画调整卡片动作与页面效果、效果组合至少保留一个且只选一个时不能取消、旧卡片成品补齐按压、从白名单拼装按钮动画并绑定、重名校验与删除回落；
-  `test/widgets/motion_clip_runtime_test.dart` 校验卡片 / 侧边栏 / 解析中卡片 / 推荐源点击 / 按钮解析、单卡覆盖、解析中卡片默认呼吸（含边框流光）与切换流光扫过、推荐源点击默认飘雪且不随 `screenTap` 事件变化并可指定烟花 / 无动效、旧 `parseResult` 选择安全回落、主题覆盖、`MotionPress` 锚点与 `any.button` 回落、卡片按下 +
-  目标页进入与侧边栏整体播放；Golden 覆盖特殊位置动画页、拼装编辑页与错峰折叠侧边栏
+- 统一模型与内置方案：`test/media/motion_architecture_test.dart` 校验固定 20 个触发器词表 / 分类 / 驱动、全局触发器条目与全部分类、模板驱动白名单过滤、作用域 key / match 解析、程序 JSON 往返（层数 / 时长 / 强度 / 曲线 / 步进 / 参数夹取 / 空程序）、作用域优先级 `instance > anchor > role > surface > global`、同作用域精确 match 优先、`replace` / `add` 叠层（下层在前）与 `none` 静音、全部内置全局绑定与目标绑定完整性、内置预设完整快照与显式时长、主题 `motionProfile` 解析 / extends 合并 / 导出与四套内置主题差异；
+  `test/media/theme_ai_prompt_test.dart` 校验 AI 提示词包含固定触发器、模板与参数白名单、`motionProfile` 格式与风格自检；`test/media/theme_controller_test.dart` 校验主题包 `motionProfile`、`backgroundMotion` 环境参数与旧 `motionEffects` 不再解析
+- 自定义界面：`test/widgets/motion_program_editor_test.dart` 覆盖程序编辑页参数步进、效果层增删 / 重排、层时间窗口滑条、步进切换、保存返回值与时长校验；`test/widgets/motion_targets_page_test.dart` 覆盖位置选择浮层、覆盖 / 叠加模式切换、恢复默认清除绑定与回调方案；`test/widgets/motion_preset_page_test.dart` 覆盖全局触发器选择器「新建成品」、编辑器往返、自动绑定与保存预设；`test/widgets/settings_page_test.dart` 校验 UI 动画小节位置、动画开关跟随系统 / 开启 / 关闭、自定义动画与动画预览入口、预览试播与摘要；Golden 覆盖自定义动画页、位置与控件页（含推荐源点击）、程序编辑页与错峰折叠侧边栏
+- 运行时与反馈：`test/widgets/pixel_toast_test.dart` 与 `test/widgets/motion_toast_close_test.dart` 校验轻提示样式覆盖、定位夹取与锚点翻转、`surface.open` / `surface.close` 独立程序与时长、减少动画保持静态；`test/widgets/soda_recommendation_test.dart` 校验推荐源锚点 `tap` 默认飘雪并消费该次指针不叠加全局烟花、其他位置短点击播放根层全局烟花；`test/widgets/bookmarks_motion_test.dart` 校验书签 `item.add` 入场、`item.remove` 退场、回收站永久删除退场与 `reorder.settle` 包装；`test/widgets/media_page_test.dart` 校验解析中卡片 `loading.loop` + `anchor:parsingCard` 程序选择与减少动画静态；`test/widgets/pixel_pattern_test.dart` 校验 `ambient` + `backgroundMotion` 星点层与减少动画静态
+- 预设存储：`test/widgets/motion_preset_page_test.dart` 与 `MotionPresetStore` 相关测试覆盖一预设一文件、完整 `MotionProfile` 快照、主题绑定 / 切换恢复 / 删除清理、内置预设只读、名称校验与损坏 / 旧格式文件跳过
 
 ## 书签、JSON 与系统返回
 

@@ -19,7 +19,7 @@ void main() {
 
     await tester.pumpWidget(
       AppThemeScope(
-        theme: const DeepseekLightTheme(),
+        theme: DeepseekLightTheme(),
         child: MaterialApp(
           home: Scaffold(
             body: BookmarksPage(store: store, files: _MemoryFiles()),
@@ -35,13 +35,14 @@ void main() {
     expect(find.text('新书签'), findsOneWidget);
     Finder itemAddedReplay() => find.byWidgetPredicate(
       (widget) =>
-          widget is MotionReplay && widget.event == MotionEvent.itemAdded,
+          widget is MotionReplay && widget.trigger == MotionTriggerKind.itemAdd,
     );
     expect(itemAddedReplay(), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) =>
-            widget is MotionReplay && widget.event == MotionEvent.reorderSettle,
+            widget is MotionReplay &&
+            widget.trigger == MotionTriggerKind.reorderSettle,
       ),
       findsOneWidget,
     );
@@ -73,7 +74,7 @@ void main() {
     // 回收站永久删除同样走 itemRemoved 退场动画。
     await tester.pumpWidget(
       AppThemeScope(
-        theme: const DeepseekLightTheme(),
+        theme: DeepseekLightTheme(),
         child: MaterialApp(home: BookmarkTrashPage(store: store)),
       ),
     );

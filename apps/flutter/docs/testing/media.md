@@ -73,7 +73,7 @@
     vault / ffmpeg 通道与 `chengyu/network_proxy` 系统代理决定；`test/golden/pages_golden_test.dart` 覆盖媒体查看器、音乐播放器（经典 + 仿汽水）/ 迷你播放条 / 统一音乐页的像素深 / 浅色 / 夜间变体与仿汽水空态 / 仿汽水 tab 普通播放器迷你条、本地音乐、
     已下载音乐列表、视频播放器竖屏 / 横屏 / 字幕浮层（大字号底块）/ 滤镜面板、本地视频库、首页新模块与下载任务页 golden；`test/media/app_files_download_test.dart` 覆盖直写真实路径、同名文件实际文件名、MediaStore content URI、文件夹去重名与逐文件 URI
   - Android JVM 单测 `android/app/src/test/kotlin/com/chengyu/app/media3/Media3TuningTest.kt` 覆盖解码器偏好解析、滤镜范围夹紧与身份判定（含 hue / gamma / sharpen）、视频显示 / 滤镜输出尺寸与旋转换算（不重复交换 `VideoSize`、滤镜态不叠加旋转）与均衡器频段映射 / 增益换算；`ChapterParserTest.kt` 用固定合成字节覆盖 MP4 `chpl` + `mvhd` 时长、MKV EBML `Chapters` 标题与起止、空 / 损坏 / 不支持输入返回空；`PathPolicyTest.kt` 继续覆盖路径策略与 MIME
-- 解析页：`test/widgets/media_page_test.dart` 校验列表顶部内边距收窄到 `sm`、解析中显示通用轮廓卡并按特殊位置动画持续循环（整卡呼吸幅度更明显且跨周期持续、边框流光画家持续重绘、可选择流光扫过 / 扫描线并持续移动）、减少动画时保持静态、解析成功替换为正式结果卡并停止循环且无结果卡入场动画、解析失败移除轮廓；
+- 解析页：`test/widgets/media_page_test.dart` 校验列表顶部内边距收窄到 `sm`、解析中显示通用轮廓卡并按 `anchor:parsingCard` 的 `loading.loop` 程序持续循环（整卡呼吸幅度更明显且跨周期持续、边框流光画家持续重绘、可选择流光扫过 / 扫描线并持续移动）、减少动画时保持静态、解析成功替换为正式结果卡并停止循环且无结果卡入场动画、解析失败移除轮廓；
   golden 覆盖 `media.png` 与 `media_result_skeleton.png`；`test/media/border_perimeter_test.dart` 校验圆角矩形周长、四角坐标、等高亮采样在直边 / 圆角 / 循环接缝处的连续性与均匀步长
   - 视频 tab：`test/widgets/video_home_page_test.dart` 校验首页搜索 / 最近播放 / 四磁贴 / 解析空态 / 搜索过滤；`test/widgets/video_feed_player_test.dart` 与 `test/widgets/video_series_player_test.dart`
     覆盖推荐流与默认竖屏整剧播放器；`test/widgets/home_hub_test.dart` 覆盖首页书签胶囊磁贴打开书签页；`test/widgets/app_system_back_test.dart` 覆盖视频画面止于底部栏上沿（底部栏独立显示）、推荐流打开视频首页二级页（暂停 / 返回或「开始刷剧」/ 返回键恢复播放并保留控制器，旧

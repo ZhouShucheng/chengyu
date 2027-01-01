@@ -10,10 +10,10 @@ export 'pixel_dark/theme.dart';
 export 'pixel_light/theme.dart';
 
 /// 默认主题（兜底）；正常启动按日夜模式解析。
-const AppTheme defaultTheme = PixelDarkTheme();
+final AppTheme defaultTheme = PixelDarkTheme();
 
 /// 内置主题：浅色 / 深色为默认日夜主题，像素深 / 浅保留为可选。
-const List<AppTheme> builtInThemes = [
+final List<AppTheme> builtInThemes = [
   DeepseekLightTheme(),
   DeepseekDarkTheme(),
   PixelDarkTheme(),

@@ -143,10 +143,14 @@ class _HomeHubState extends State<HomeHub> {
                 _KeepAlive(
                   key: ValueKey('module-${visible[index].id}'),
                   child: MotionReplay(
-                    event: MotionEvent.homeCardOpen,
-                    clipOperation: MotionOperation.homeCardOpen,
-                    cardOpenTileId: _pageTileIds[index],
-                    trigger: _pageTriggers[index],
+                    trigger: MotionTriggerKind.routeEnter,
+                    target: _pageTileIds[index] == null
+                        ? const MotionTarget(anchorId: MotionAnchorIds.homeCard)
+                        : MotionTarget(
+                            instanceId: 'homeCard.${_pageTileIds[index]}',
+                            anchorId: MotionAnchorIds.homeCard,
+                          ),
+                    signal: _pageTriggers[index],
                     playOnMount: _pageTriggers[index] != -1,
                     child: visible[index].builder(context, scope),
                   ),

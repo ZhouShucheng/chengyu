@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../motion/recipe/motion_clip.dart';
+import '../motion/model/motion_program.dart';
 import '../theme/app_theme.dart';
 
 /// 三横线菜单按钮：三条横线自上而下递减到一半，颜色与模块标题一致。

@@ -234,10 +234,10 @@ class _JsonPageState extends State<JsonPage> {
             SizedBox(height: t.metrics.md),
             MotionReplay(
               playOnMount: true,
-              event: _error == null
-                  ? MotionEvent.submitSuccess
-                  : MotionEvent.submitFail,
-              trigger: _error ?? _status,
+              trigger: _error == null
+                  ? MotionTriggerKind.actionSuccess
+                  : MotionTriggerKind.actionFail,
+              signal: _error ?? _status,
               child: PixelMessageCard(
                 kind: _error == null
                     ? PixelMessageKind.success

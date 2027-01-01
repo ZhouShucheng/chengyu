@@ -146,8 +146,8 @@ class _AccountFieldFormState extends State<_AccountFieldForm> {
             SizedBox(height: t.metrics.sm),
             MotionReplay(
               playOnMount: true,
-              event: MotionEvent.submitFail,
-              trigger: _error,
+              trigger: MotionTriggerKind.actionFail,
+              signal: _error,
               child: Text(
                 _error!,
                 style: t.type.caption.copyWith(color: t.colors.danger),
@@ -253,8 +253,8 @@ class _AccountDeleteFormState extends State<_AccountDeleteForm> {
             SizedBox(height: t.metrics.sm),
             MotionReplay(
               playOnMount: true,
-              event: MotionEvent.submitFail,
-              trigger: _error,
+              trigger: MotionTriggerKind.actionFail,
+              signal: _error,
               child: Text(
                 _error!,
                 style: t.type.caption.copyWith(color: t.colors.danger),
@@ -379,8 +379,8 @@ class _AccountPasswordFormState extends State<_AccountPasswordForm> {
             SizedBox(height: t.metrics.sm),
             MotionReplay(
               playOnMount: true,
-              event: MotionEvent.submitFail,
-              trigger: _error,
+              trigger: MotionTriggerKind.actionFail,
+              signal: _error,
               child: Text(
                 _error!,
                 style: t.type.caption.copyWith(color: t.colors.danger),

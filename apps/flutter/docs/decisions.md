@@ -57,10 +57,10 @@
 | [ADR-0027](decisions/10-ui-theme-motion.md)       | 动画预设一预设一文件、通用内置预设与主题内置动画                                            | 现行                        |
 | [ADR-0030](decisions/10-ui-theme-motion.md)       | 首页模块容器与可编辑磁贴                                                                    | 现行                        |
 | [ADR-0031](decisions/10-ui-theme-motion.md)       | 首页卡片与三横线侧边栏动画                                                                  | 现行                        |
-| [ADR-0032](decisions/10-ui-theme-motion.md)       | 整体动画成品与自定义拼装                                                                    | 现行                        |
-| [ADR-0033](decisions/10-ui-theme-motion.md)       | 统一「应用位置」与卡片打开整体动画                                                          | 现行                        |
-| [ADR-0034](decisions/10-ui-theme-motion.md)       | 合并新建拼装、必选多选组合与就近选择浮层                                                    | 现行                        |
-| [ADR-0035](decisions/10-ui-theme-motion.md)       | 「特殊位置动画」与「新建拼装」命名统一                                                      | 现行                        |
+| [ADR-0032](decisions/10-ui-theme-motion.md)       | 整体动画成品与自定义拼装（历史概念，已并入统一动画模型）                                  | 已被 ADR-0169 取代          |
+| [ADR-0033](decisions/10-ui-theme-motion.md)       | 统一「应用位置」与卡片打开整体动画（历史概念）                                            | 已被 ADR-0169 取代          |
+| [ADR-0034](decisions/10-ui-theme-motion.md)       | 合并新建拼装、必选多选组合与就近选择浮层（历史概念）                                      | 已被 ADR-0169 取代          |
+| [ADR-0035](decisions/10-ui-theme-motion.md)       | 「特殊位置动画」与「新建拼装」命名统一（历史概念）                                        | 已被 ADR-0169 取代          |
 | [ADR-0036](decisions/10-ui-theme-motion.md)       | 动画预设按主题独立绑定                                                                      | 现行                        |
 | [ADR-0037](decisions/10-ui-theme-motion.md)       | 可配置日间 / 夜间主题与删除确认                                                             | 现行                        |
 | [ADR-0038](decisions/10-ui-theme-motion.md)       | 轻提示原子组件与就近锚点提示                                                                | 现行                        |
@@ -182,5 +182,6 @@
 | [ADR-0165](decisions/30-music-player.md)          | 音乐页顶栏搜索图标放大到与三横线视觉等大                                                    | 现行                        |
 | [ADR-0166](decisions/30-music-player.md)          | 音乐页顶栏搜索改用内置大圆短柄矢量图标                                                      | 现行                        |
 | [ADR-0167](decisions/30-music-player.md)          | 推荐源改为居中交互色文字按钮                                                                | 部分被 ADR-0168 取代        |
-| [ADR-0168](decisions/10-ui-theme-motion.md)       | 屏幕点击事件、一次性粒子效果与推荐源点击特殊位置（事件 vs 特殊位置分层）                    | 现行                        |
+| [ADR-0168](decisions/10-ui-theme-motion.md)       | 屏幕点击事件、一次性粒子效果与推荐源点击特殊位置（事件 vs 特殊位置分层）                    | 已被 ADR-0169 取代          |
 | [ADR-0148](decisions/00-foundation.md)            | 拆分 ADR、音乐推荐与主题包文档                                                              | 现行                        |
+| [ADR-0169](decisions/10-ui-theme-motion.md)       | 统一交互动画模型：Trigger → Target/Scope → Program → Binding → Driver → Renderer       | 现行                        |

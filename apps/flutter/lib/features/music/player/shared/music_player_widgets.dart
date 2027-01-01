@@ -287,7 +287,7 @@ class MusicPlayerProgressBar extends StatelessWidget {
 
 /// 统一音乐页「推荐」tab 顶部正中的推荐源按钮：只显示当前来源文字，
 /// 无箭头、胶囊底与描边；点击热区只包住文字本身（左右极小余量），
-/// 点击时播放「推荐源点击」特殊位置动画（默认飘雪），不触发全局屏幕点击。
+/// 点击时播放推荐源锚点的 `tap` 绑定（默认飘雪），不触发全局屏幕点击。
 class MusicPlayerSourceButton extends StatelessWidget {
   const MusicPlayerSourceButton({
     super.key,
@@ -307,7 +307,7 @@ class MusicPlayerSourceButton extends StatelessWidget {
       button: true,
       label: '推荐源，当前$sourceName，点按切换',
       child: MotionTapFeedback(
-        operation: MotionOperation.recommendSourceTap,
+        target: const MotionTarget(anchorId: MotionAnchorIds.recommendSource),
         onTap: onTap,
         child: Padding(
           padding: EdgeInsets.symmetric(

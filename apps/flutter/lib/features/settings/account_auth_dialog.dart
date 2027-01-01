@@ -133,10 +133,10 @@ class _AccountAuthFormState extends State<_AccountAuthForm> {
                 SizedBox(height: t.metrics.sm),
                 MotionReplay(
                   playOnMount: true,
-                  event: account.conflict == null
-                      ? MotionEvent.submitFail
-                      : MotionEvent.contentSwap,
-                  trigger: message,
+                  trigger: account.conflict == null
+                      ? MotionTriggerKind.actionFail
+                      : MotionTriggerKind.contentSwap,
+                  signal: message,
                   child: Text(
                     message,
                     style: t.type.caption.copyWith(

@@ -5,7 +5,7 @@ import 'package:chengyu_app/ui/theme/themes/palette_theme.dart';
 import 'package:chengyu_app/ui/theme/themes/registry.dart';
 
 void main() {
-  const palettes = [
+  final palettes = [
     deepseekLightPalette,
     deepseekDarkPalette,
     pixelDarkPalette,

@@ -383,22 +383,23 @@ class BookmarksPageState extends State<BookmarksPage> {
       current = MotionReplay(
         key: ValueKey('enter-$id'),
         playOnMount: true,
-        event: MotionEvent.itemAdded,
-        trigger: id,
+        trigger: MotionTriggerKind.itemAdd,
+        signal: id,
+        target: const MotionTarget(roleId: MotionAnchorIds.listItemRole),
         onCompleted: () => _onEnterDone(id),
         child: current,
       );
     }
     current = MotionReplay(
       key: ValueKey('settle-$id'),
-      event: MotionEvent.reorderSettle,
-      trigger: _settleTicks[id] ?? 0,
+      trigger: MotionTriggerKind.reorderSettle,
+      signal: _settleTicks[id] ?? 0,
+      target: const MotionTarget(roleId: MotionAnchorIds.listItemRole),
       child: current,
     );
     if (leaving) {
       current = PixelMotionExit(
         key: ValueKey('exit-$id'),
-        event: MotionEvent.itemRemoved,
         onDone: () => _onExitDone(id),
         child: current,
       );
@@ -726,8 +727,8 @@ class BookmarksPageState extends State<BookmarksPage> {
         ),
         Expanded(
           child: MotionReplay(
-            event: MotionEvent.contentSwap,
-            trigger:
+            trigger: MotionTriggerKind.contentSwap,
+            signal:
                 '$_folderId|${_query.trim()}|$_managing|${widget.store.sortMode.name}',
             child: _content(t),
           ),
@@ -1174,8 +1175,8 @@ class _BookmarkTrashPageState extends State<BookmarkTrashPage> {
               ),
               SizedBox(height: t.metrics.lg),
               MotionReplay(
-                event: MotionEvent.contentSwap,
-                trigger: display.isEmpty,
+                trigger: MotionTriggerKind.contentSwap,
+                signal: display.isEmpty,
                 child: display.isEmpty
                     ? PixelEmptyState(
                         icon: context.tokens.icons.deleteSweep,
@@ -1239,7 +1240,6 @@ class _BookmarkTrashPageState extends State<BookmarkTrashPage> {
         ? row
         : PixelMotionExit(
             key: ValueKey('trash-exit-$ghostId'),
-            event: MotionEvent.itemRemoved,
             onDone: () => _onGhostDone(ghostId),
             child: row,
           );

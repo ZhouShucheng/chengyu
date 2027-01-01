@@ -6,7 +6,7 @@ import 'package:chengyu_app/ui/ui.dart';
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    final pixel = FontLoader(const PixelDarkTheme().tokens.type.family)
+    final pixel = FontLoader(PixelDarkTheme().tokens.type.family)
       ..addFont(
         rootBundle.load('assets/fonts/fusion-pixel-12px-proportional-sc.ttf'),
       );
@@ -20,7 +20,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    const theme = PixelDarkTheme();
+    final theme = PixelDarkTheme();
     await tester.pumpWidget(
       MotionScope(
         reduceMotion: true,

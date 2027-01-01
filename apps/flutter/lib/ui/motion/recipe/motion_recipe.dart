@@ -1,181 +1,274 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../effects/motion_effect.dart';
 import '../effects/motion_effect_kind.dart';
-import '../events/motion_event.dart';
+import '../model/motion_binding.dart';
+import '../model/motion_curve.dart';
+import '../model/motion_program.dart';
+import '../model/motion_trigger.dart';
 
-/// 一条解析完成的动画配方：事件 → 效果 + 参数 + 时长 + 曲线 + 步进帧数。
+export '../model/motion_curve.dart';
+
+/// 单个效果层的渲染配方：模板 + 已解析参数。
 class MotionRecipe {
   const MotionRecipe({
-    required this.event,
     required this.effect,
     required this.tier,
+    required this.params,
     required this.duration,
     required this.curve,
     this.steps,
-    this.params = const <String, double>{},
   });
 
-  final MotionEvent event;
   final MotionEffectKind effect;
   final MotionTier tier;
   final Duration duration;
   final Curve curve;
-
-  /// 离散帧步进：非空时把进度量化到 N 帧（像素主题用）。
   final int? steps;
-
   final Map<String, double> params;
 
   double param(String key, double fallback) => params[key] ?? fallback;
+}
 
-  /// 把 0..1 的原始进度映射成最终视觉进度：先过曲线，再按帧步进量化。
-  double progress(double raw) {
+/// 已解析的单个层：时间窗口 + 渲染配方。
+class ResolvedMotionLayer {
+  const ResolvedMotionLayer({
+    required this.recipe,
+    required this.start,
+    required this.end,
+  });
+
+  final MotionRecipe recipe;
+  final double start;
+  final double end;
+}
+
+double applyStrength(
+  MotionEffectKind effect,
+  String key,
+  double value,
+  double strength,
+) {
+  if (strength == 1) return value;
+  return switch (effect) {
+    MotionEffectKind.slideFade => value * strength,
+    MotionEffectKind.scaleFade ||
+    MotionEffectKind.press ||
+    MotionEffectKind.lift =>
+      key == 'scale' ? 1 + (value - 1) * strength : value,
+    MotionEffectKind.squish => value * strength,
+    MotionEffectKind.sink => value * strength,
+    MotionEffectKind.hover || MotionEffectKind.tilt =>
+      key == 'scale' ? 1 + (value - 1) * strength : value * strength,
+    MotionEffectKind.borderPulse =>
+      key == 'thickness' ? 1 + (value - 1) * strength : value * strength,
+    MotionEffectKind.fireworks || MotionEffectKind.snow =>
+      key == 'count' ? (value * strength).roundToDouble() : value * strength,
+    MotionEffectKind.pop ||
+    MotionEffectKind.breathe ||
+    MotionEffectKind.shimmer ||
+    MotionEffectKind.scan => value * strength,
+    _ => value,
+  };
+}
+
+Duration motionProgramBaseDuration(
+  MotionProgram program, {
+  required MotionTriggerKind trigger,
+  Map<String, String> match = const {},
+  required Duration fast,
+  required Duration base,
+}) {
+  if (program.durationMs != null) {
+    return Duration(milliseconds: program.durationMs!);
+  }
+  return trigger.usesFastFor(match) ? fast : base;
+}
+
+/// 已解析的完整动画程序：包含层配方、时长、曲线、步进与合成逻辑。
+class ResolvedMotion {
+  const ResolvedMotion({
+    required this.program,
+    required this.layers,
+    required this.baseDuration,
+    required this.curve,
+    required this.trigger,
+    this.binding,
+    this.steps,
+  });
+
+  final MotionProgram program;
+  final List<ResolvedMotionLayer> layers;
+  final Duration baseDuration;
+  final Curve curve;
+  final MotionTriggerKind trigger;
+  final MotionBinding? binding;
+  final int? steps;
+
+  bool get isNone =>
+      program.isNone ||
+      layers.isEmpty ||
+      layers.every((layer) => layer.recipe.effect == MotionEffectKind.none);
+
+  /// 程序的缓动 + 步进进度（0..1），供进度型驱动插值使用。
+  double ease(double raw) => _curveSteps(raw.clamp(0.0, 1.0));
+
+  double _curveSteps(double raw) {
     final t = curve.transform(raw.clamp(0.0, 1.0));
     final frames = steps;
     if (frames == null) return t;
     return (t * frames).floor() / frames;
   }
+
+  /// 某一层在原始程序进度下的最终进度（窗口 + 曲线 + 步进）。
+  double layerProgress(ResolvedMotionLayer layer, double raw) {
+    final clamped = raw.clamp(0.0, 1.0);
+    final span = layer.end - layer.start;
+    final local = span <= 0
+        ? clamped
+        : ((clamped - layer.start) / span).clamp(0.0, 1.0);
+    return _curveSteps(local);
+  }
+
+  /// 按原始进度渲染全部层；每层先落到自己的时间窗口再过曲线 / 步进。
+  Widget build(double raw, Widget child) {
+    if (isNone) return child;
+    var result = child;
+    for (final layer in layers) {
+      if (layer.recipe.effect == MotionEffectKind.none) continue;
+      result = buildMotionEffect(
+        layer.recipe,
+        layerProgress(layer, raw),
+        result,
+      );
+    }
+    return result;
+  }
+
+  /// 用已经过缓动 / 插值的最终进度渲染（进度型驱动使用）。
+  Widget buildEased(double progress, Widget child) {
+    if (isNone) return child;
+    var result = child;
+    final clamped = progress.clamp(0.0, 1.0);
+    for (final layer in layers) {
+      if (layer.recipe.effect == MotionEffectKind.none) continue;
+      final span = layer.end - layer.start;
+      final local = span <= 0
+          ? clamped
+          : ((clamped - layer.start) / span).clamp(0.0, 1.0);
+      result = buildMotionEffect(layer.recipe, local, result);
+    }
+    return result;
+  }
 }
 
-/// 主题 `motion` 可用的曲线名。
-Curve? parseMotionCurve(String name) => switch (name.trim()) {
-  'linear' => Curves.linear,
-  'ease' => Curves.ease,
-  'easeIn' => Curves.easeIn,
-  'easeOut' => Curves.easeOut,
-  'easeInOut' => Curves.easeInOut,
-  'easeInCubic' => Curves.easeInCubic,
-  'easeOutCubic' => Curves.easeOutCubic,
-  'easeInOutCubic' => Curves.easeInOutCubic,
-  'easeOutBack' => Curves.easeOutBack,
-  'easeOutQuint' => Curves.easeOutQuint,
-  'fastOutSlowIn' => Curves.fastOutSlowIn,
-  _ => null,
-};
-
-/// 反向映射曲线名，用于把当前配方快照保存为自定义动画预设。
-String motionCurveKey(Curve curve) {
-  if (curve == Curves.linear) return 'linear';
-  if (curve == Curves.ease) return 'ease';
-  if (curve == Curves.easeIn) return 'easeIn';
-  if (curve == Curves.easeOut) return 'easeOut';
-  if (curve == Curves.easeInOut) return 'easeInOut';
-  if (curve == Curves.easeInCubic) return 'easeInCubic';
-  if (curve == Curves.easeOutCubic) return 'easeOutCubic';
-  if (curve == Curves.easeInOutCubic) return 'easeInOutCubic';
-  if (curve == Curves.easeOutBack) return 'easeOutBack';
-  if (curve == Curves.easeOutQuint) return 'easeOutQuint';
-  if (curve == Curves.fastOutSlowIn) return 'fastOutSlowIn';
-  return 'easeOutCubic';
-}
-
-/// 默认配方（主题没写 `motionEffects` 或某事件缺失时使用）。
-MotionRecipe defaultMotionRecipe(
-  MotionEvent event, {
+/// 把（可能叠加的）程序解析成可直接渲染的 [ResolvedMotion]。
+ResolvedMotion resolvedMotionFrom({
+  required MotionProgram program,
   required Duration fast,
   required Duration base,
   required Curve standard,
-}) => resolveMotionRecipe(
-  event,
-  null,
-  fast: fast,
-  base: base,
-  standard: standard,
-);
-
-/// 解析单个事件的配方。
-///
-/// 规则：
-/// - 未知效果 / 白名单外的效果 / 非法时长 / 非法帧数被忽略，回落到默认值；
-/// - 语义事件写 `"effect": "none"` 直接拒绝，装饰事件允许；
-/// - `params` 只接受当前效果白名单里的字段，越界值被夹到安全范围；
-/// - 写入 `effect` 后，参数基数按该效果的档位档位重新计算；
-/// - 事件自带的 `defaultParams` 优先于档位，主题 `params` 再覆盖它。
-MotionRecipe resolveMotionRecipe(
-  MotionEvent event,
-  Object? raw, {
-  required Duration fast,
-  required Duration base,
-  required Curve standard,
+  required MotionTriggerKind trigger,
+  Map<String, String> match = const <String, String>{},
+  MotionBinding? binding,
 }) {
-  var effect = event.defaultEffect;
-  var tier = MotionTier.standard;
-  int? rawDurationMs;
-  var curve = standard;
-  int? steps;
-  final overrides = <String, double>{...event.defaultParams};
-
-  if (raw is Map) {
-    final rawEffect = raw['effect'];
-    if (rawEffect is String) {
-      final text = rawEffect.trim();
-      if (text == 'none') {
-        if (event.allowsNone) effect = MotionEffectKind.none;
-      } else {
-        final parsed = MotionEffectKind.parse(text);
-        if (parsed != null &&
-            parsed != MotionEffectKind.none &&
-            event.allowedEffects.contains(parsed)) {
-          effect = parsed;
-        }
-      }
-    }
-    // 新字段名是 tier（档位）；旧主题包里的 preset 仍可导入。
-    final rawTier = raw['tier'] ?? raw['preset'];
-    if (rawTier is String) {
-      tier = MotionTier.parse(rawTier) ?? tier;
-    }
-    final rawDuration = raw['duration'];
-    if (rawDuration is num && rawDuration.isFinite) {
-      rawDurationMs = rawDuration.round().clamp(0, 2000);
-    }
-    final rawCurve = raw['curve'];
-    if (rawCurve is String) {
-      curve = parseMotionCurve(rawCurve) ?? curve;
-    }
-    final rawSteps = raw['steps'];
-    if (rawSteps is num && rawSteps.isFinite) {
-      final value = rawSteps.round();
-      if (value >= 2 && value <= 24) steps = value;
-    }
-    final rawParams = raw['params'];
-    if (rawParams is Map) {
-      final allowed = motionEffectParams[effect] ?? const <String>{};
-      rawParams.forEach((key, value) {
-        if (value is num && value.isFinite && allowed.contains('$key')) {
-          overrides['$key'] = value.toDouble();
-        }
-      });
-    }
-  }
-
-  if (effect == MotionEffectKind.none) {
-    steps = null;
-    overrides.clear();
-  }
-
-  // 烟花 / 飘雪是一次性粒子反馈，默认给更完整的观感时长；
-  // 其余效果仍跟随事件默认档位时长。
-  final defaultDurationMs = switch (effect) {
-    MotionEffectKind.fireworks => 700,
-    MotionEffectKind.snow => 900,
-    _ => (event.usesFast ? fast : base).inMilliseconds,
-  };
-  final duration = Duration(milliseconds: rawDurationMs ?? defaultDurationMs);
-
-  final params = <String, double>{
-    ...motionTierParams(effect, tier),
-    ...overrides,
-  };
-  clampMotionParams(effect, params);
-
-  return MotionRecipe(
-    event: event,
-    effect: effect,
-    tier: tier,
-    duration: duration,
-    curve: curve,
-    steps: steps,
-    params: Map.unmodifiable(params),
+  final duration = motionProgramBaseDuration(
+    program,
+    trigger: trigger,
+    match: match,
+    fast: fast,
+    base: base,
   );
+  final curve = program.effectiveCurve(standard);
+  final layers = <ResolvedMotionLayer>[];
+  for (final layer in program.layers) {
+    if (layer.effect == MotionEffectKind.none) {
+      layers.add(
+        ResolvedMotionLayer(
+          recipe: MotionRecipe(
+            effect: MotionEffectKind.none,
+            tier: program.tier,
+            params: const <String, double>{},
+            duration: duration,
+            curve: curve,
+            steps: program.steps,
+          ),
+          start: layer.start,
+          end: layer.end,
+        ),
+      );
+      continue;
+    }
+    final params = <String, double>{
+      ...motionTierParams(layer.effect, program.tier),
+      ...layer.params,
+    };
+    clampMotionParams(layer.effect, params);
+    if (program.strength != 1) {
+      final keys = params.keys.toList(growable: false);
+      for (final key in keys) {
+        params[key] = applyStrength(
+          layer.effect,
+          key,
+          params[key]!,
+          program.strength,
+        );
+      }
+      clampMotionParams(layer.effect, params);
+    }
+    layers.add(
+      ResolvedMotionLayer(
+        recipe: MotionRecipe(
+          effect: layer.effect,
+          tier: program.tier,
+          params: Map.unmodifiable(params),
+          duration: duration,
+          curve: curve,
+          steps: program.steps,
+        ),
+        start: layer.start,
+        end: layer.end,
+      ),
+    );
+  }
+  return ResolvedMotion(
+    program: program,
+    layers: List.unmodifiable(layers),
+    baseDuration: duration,
+    curve: curve,
+    trigger: trigger,
+    binding: binding,
+    steps: program.steps,
+  );
+}
+
+String motionProgramLayerSummary(ResolvedMotion motion) {
+  if (motion.isNone) return '无动效';
+  return motion.layers.map((layer) => layer.recipe.effect.label).join(' + ');
+}
+
+String motionProgramSummary(ResolvedMotion motion, {String? name}) {
+  final durationMs = motion.baseDuration.inMilliseconds;
+  final parts = <String>[
+    if (name != null && name.trim().isNotEmpty) name.trim(),
+    motionProgramLayerSummary(motion),
+    motion.program.tier.label,
+    _strengthText(motion.program.strength),
+    '$durationMs ms',
+    motionCurveKey(motion.curve),
+    if (motion.steps != null) '${motion.steps} 帧',
+  ];
+  return parts.join(' · ');
+}
+
+String _strengthText(double value) {
+  if (value == value.roundToDouble()) return '${value.round()}×';
+  return '${value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '')}×';
+}
+
+/// 程序示例 / 解析后的简短短语（用于列表副标题）。
+String motionProgramShortLabel(ResolvedMotion? motion) {
+  if (motion == null) return '未绑定';
+  if (motion.isNone) return '无动效';
+  return '${motionProgramLayerSummary(motion)} · ${motion.baseDuration.inMilliseconds} ms';
 }

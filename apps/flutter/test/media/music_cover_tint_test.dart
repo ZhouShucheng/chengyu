@@ -203,8 +203,8 @@ void main() {
   });
 
   test('封面取色主题保留排版参数，统一派生低饱和深底浅字色板', () {
-    const light = DeepseekLightTheme();
-    const dark = DeepseekDarkTheme();
+    final light = DeepseekLightTheme();
+    final dark = DeepseekDarkTheme();
     const green = Color(0xFF22AA55);
     const purple = Color(0xFFAA44CC);
     final tintedLight = coverTintedTheme(light, green);

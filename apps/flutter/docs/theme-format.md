@@ -47,10 +47,37 @@
     "standard": "easeOutCubic",
     "emphasized": "easeOutBack"
   },
-  "motionEffects": {
-    "pageEnter": { "tier": "strong", "steps": 8 },
-    "itemRemoved": { "effect": "shatter", "tier": "standard" },
-    "screenTap": { "effect": "fireworks", "tier": "default" }
+  "motionProfile": {
+    "programs": [
+      {
+        "id": "theme.route.enter",
+        "name": "页面进入",
+        "tier": "strong",
+        "steps": 8,
+        "layers": [
+          { "effect": "slideFade", "params": { "dy": 0.22 } }
+        ]
+      },
+      {
+        "id": "theme.ambient",
+        "name": "星点",
+        "layers": [
+          { "effect": "starfield" }
+        ]
+      }
+    ],
+    "bindings": [
+      {
+        "trigger": "route.enter",
+        "scope": "global",
+        "program": "theme.route.enter"
+      },
+      {
+        "trigger": "ambient",
+        "scope": "global",
+        "program": "theme.ambient"
+      }
+    ]
   },
   "backgroundMotion": {
     "stars": 140,
@@ -88,19 +115,18 @@
 - `homeShapes` 可选数组，只接受 `rounded` / `cut` / `pill` / `circle`；缺失时用默认
   全部四种，`extends` 未写时继承基础主题，写非法形状 / 类型整包拒绝
 - `motion` 的时长单位是毫秒；曲线名见 `motion_recipe.dart` 的 `parseMotionCurve`
-- `motionEffects` 是可选段，按事件配置动画配方（效果、档位 `tier`、时长、曲线、步进、白名单参数；旧 `preset` 字段兼容导入）；
-  `extends` 按事件整条替换；语义事件写 `none` 会被拒绝回落到默认；共 27 个事件，新增
-  `screenTap`（默认 `fireworks`，白名单 `fireworks` / `snow` / `none`，未写 `duration` 时
-  烟花 700ms / 飘雪 900ms）与一次性粒子效果 `fireworks` / `snow`（参数 `count` 4–32、`spread` 0.4–2.0）；
-  `extends` 与原字段兼容不变；详见 [`motion.md`](motion.md)
-- `motionClips` 可选段定义主题自带的整体动画拼装（白名单效果、组件动画 `control` / `tapFeedback` /
-  `cardOpen` / `drawer` / `parsingCard`、卡片按下动作、解析中卡片循环效果、推荐源点击粒子 / 回弹组合、
-  档位、强度、时长、曲线、抽屉菜单变形），非法项逐项忽略；`motionAssignments` /
-  `motionBindings` 选择应用位置与按钮使用哪个成品 id（应用位置包含 `recommendSourceTap` 推荐源点击）；
-  未写时卡片 / 侧边栏 / 按钮按事件配方回落，解析中卡片固定回落内置呼吸循环，推荐源点击固定回落
-  内置飘雪且不读取 `screenTap` 事件配方；特殊位置绑定优先于事件动画、只覆盖绑定位置，
-  完整优先级见 [`motion.md`](motion.md)
-- `backgroundMotion` 只在需要星点动效时写；字段与默认值见第 5 节；旧包只写它仍等价于启用 `backgroundAmbient` 的 `starfield`
+- `motionProfile` 可选段：`{ programs: [...], bindings: [...] }`，为主题提供动画程序库与绑定补丁；
+  `extends` 时在基础主题 `motionProfile` 上合并同名程序 / 同 key 绑定。触发器固定 20 个（key 如
+  `route.enter` / `surface.open` + `match: {surface: dialog}` / `tap` / `press` / `progress.change` /
+  `loading.loop` / `ambient` 等），作用域为 `global` / `role:...` / `anchor:...` / `instance:...` /
+  `surface:...`，绑定模式 `replace`（默认）或 `add`（下层在前叠层）。程序最多 6 个效果层，每层支持
+  效果模板、白名单参数、归一化 `start` / `end` 时间窗口；程序支持 `tier`、`strength`、`duration`、
+  `curve`、`steps`、`menuMorph`。非法程序 / 绑定逐项忽略；详见 [`motion.md`](motion.md)
+- `motionEffects` / `motionClips` / `motionAssignments` / `motionBindings` 为旧格式，不再解析，也不
+  迁移旧主题包与旧预设；旧包需要改写为 `motionProfile`
+- `backgroundMotion` 只提供环境背景参数（星点 / 雨滴 / 光点共用）；需要背景动效时在
+  `motionProfile` 里把 `ambient` 绑定到包含 `starfield` / `rain` / `bubbles` 的程序，只写
+  `backgroundMotion` 不会隐式启用背景动画
 - `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标。新增默认图标名：
   `home` / `notes` / `music` / `ledger` / `drag_indicator`（以及对应目录名
   `home_outlined` / `notes` / `music_note` / `receipt_long` / `edit_note` 等）；
@@ -140,9 +166,10 @@
 - 主题设置页「新建主题」弹窗提供「问 AI」按钮：点击复制提示词并关闭弹窗，提示
   「已复制主题提示词，发给 AI 生成后再粘贴回来」；AI 输出的 JSON 可直接粘贴回新建弹窗
 - 提示词由 `lib/features/themes/theme_ai_prompt.dart` 的 `buildThemeAiPrompt()` 生成；
-  事件与效果白名单从 `MotionEvent` / `motionEffectParams` 读取，动画词表调整后自动同步
+  触发器清单取自 `motionGlobalTriggerEntries`，模板 / 驱动 / 参数白名单取自
+  `MotionEffectKind` / `motionEffectParams`，词表调整后自动同步
 - 提示词要求 AI 先给 2–4 行搭配思路，再输出一个 json 代码块；`family`、`fontScale`、
-  `flat`、圆角、颜色、`motionEffects`、`backgroundMotion` 必须按风格成套选择，并带输出前
+  `flat`、圆角、颜色、`motionProfile`、`backgroundMotion` 必须按风格成套选择，并带输出前
   自检（例如玻璃 / 现代风格禁止 `FusionPixel`、棋盘格、`runner` 与 `steps`）
 - 纯 JSON 提示词不能生成外部字体 / 背景图 / 预览图 / 图标文件，玻璃感通过半透明
   `#AARRGGBB` 颜色、圆角和细描边模拟，不代表真实模糊；这些资源仍需 `.tooltheme` 主题包

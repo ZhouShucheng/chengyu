@@ -3,9 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../capabilities/music_artwork/music_artwork_image.dart';
 import 'pixel_icon.dart';
 
-import '../motion/effects/motion_effect.dart';
-import '../motion/events/motion_event.dart';
+import '../motion/model/motion_target.dart';
+import '../motion/model/motion_trigger.dart';
 import '../motion/runtime/motion_progress.dart';
+import '../motion/runtime/motion_replay.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 
@@ -210,11 +211,8 @@ class PixelProgressBar extends StatelessWidget {
     return PixelProgressTrack(
       child: MotionProgress(
         value: value.clamp(0.0, 1.0),
-        builder: (context, progress, recipe) => buildMotionEffect(
-          recipe,
-          progress,
-          ColoredBox(color: t.colors.accent),
-        ),
+        builder: (context, progress, motion) =>
+            motion.buildEased(progress, ColoredBox(color: t.colors.accent)),
       ),
     );
   }
@@ -312,9 +310,10 @@ class PixelImage extends StatelessWidget {
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (frame == null) return child;
         return MotionReplay(
-          event: MotionEvent.imageReveal,
+          trigger: MotionTriggerKind.imageReveal,
           playOnMount: true,
-          trigger: url,
+          signal: url,
+          target: const MotionTarget(roleId: MotionAnchorIds.imageRole),
           child: child,
         );
       },

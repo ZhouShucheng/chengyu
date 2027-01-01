@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../motion/effects/motion_effect_kind.dart';
 import '../motion/effects/motion_starfield.dart';
-import '../motion/events/motion_event.dart';
+import '../motion/model/motion_trigger.dart';
 import '../motion/runtime/motion_scope.dart';
 import '../theme/app_theme.dart';
 
@@ -46,15 +46,17 @@ class CheckerBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final base = _buildBase(context);
-    final effect = motionRecipeFor(
-      context,
-      MotionEvent.backgroundAmbient,
-    ).effect;
-    if (effect == MotionEffectKind.none ||
-        !(motionEffectDrivers[effect]?.contains(MotionDriver.ambient) ??
-            false)) {
-      return base;
+    final resolved = resolveOrDefaultMotion(context, MotionTriggerKind.ambient);
+    MotionEffectKind? effect;
+    if (!resolved.isNone) {
+      for (final layer in resolved.layers) {
+        if (isMotionAmbientEffect(layer.recipe.effect)) {
+          effect = layer.recipe.effect;
+          break;
+        }
+      }
     }
+    if (effect == null) return base;
     final motion = t.backgroundMotion ?? fallbackBackdropMotion(t);
     return Stack(
       fit: StackFit.expand,

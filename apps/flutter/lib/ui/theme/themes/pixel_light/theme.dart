@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_theme.dart';
+import '../../../motion/model/built_in_motion_profile.dart';
 import '../palette_theme.dart';
 
 /// 像素（浅）：保留原有的像素风格日间主题。
-const pixelLightPalette = ThemePalette(
+final pixelLightPalette = ThemePalette(
   id: 'pixel-light',
   name: '像素（浅）',
   kind: ThemeKind.day,
@@ -26,27 +27,27 @@ const pixelLightPalette = ThemePalette(
   field: Color(0xFFF7F3E8),
   fieldDot: Color(0xFFE9E3D3),
   focus: Color(0xFF0E7490),
-  motionEffects: pixelLightMotionEffects,
+  motionProfile: motionProfilePatchFromTemplates(_motionOverrides),
 );
 
 /// 像素（浅）主题内置动画：纸艺复古，分段填充、按压下沉、拖拽上浮、删除溶解。
-const Map<String, Object> pixelLightMotionEffects = {
-  'pageEnter': {'effect': 'scaleFade', 'tier': 'default'},
-  'pageExit': {'effect': 'scaleFade', 'tier': 'default'},
-  'dialogOpen': {'effect': 'scaleFade', 'tier': 'default'},
-  'dialogClose': {'effect': 'scaleFade', 'tier': 'default'},
-  'itemAdded': {'effect': 'sizeFade'},
-  'itemRemoved': {'effect': 'dissolve', 'tier': 'default'},
-  'contentSwap': {'effect': 'fade'},
-  'selectionToggle': {'effect': 'pop', 'tier': 'soft'},
-  'imageReveal': {'effect': 'dissolve', 'tier': 'default'},
-  'reorderLift': {'effect': 'hover', 'tier': 'default'},
-  'reorderSettle': {'effect': 'pop', 'tier': 'soft'},
-  'progressUpdate': {'effect': 'blocks', 'tier': 'default'},
-  'buttonPress': {'effect': 'sink', 'tier': 'default'},
-  'backgroundAmbient': {'effect': 'none'},
+const Map<String, Map<String, Object?>> _motionOverrides = {
+  'route.enter': {'effect': 'scaleFade', 'tier': 'default'},
+  'route.exit': {'effect': 'scaleFade', 'tier': 'default'},
+  'surface.open.dialog': {'effect': 'scaleFade', 'tier': 'default'},
+  'surface.close.dialog': {'effect': 'scaleFade', 'tier': 'default'},
+  'item.add': {'effect': 'sizeFade'},
+  'item.remove': {'effect': 'dissolve', 'tier': 'default'},
+  'content.swap': {'effect': 'fade'},
+  'selection.change': {'effect': 'pop', 'tier': 'soft'},
+  'asset.reveal': {'effect': 'dissolve', 'tier': 'default'},
+  'reorder.lift': {'effect': 'hover', 'tier': 'default'},
+  'reorder.settle': {'effect': 'pop', 'tier': 'soft'},
+  'progress.change': {'effect': 'blocks', 'tier': 'default'},
+  'press': {'effect': 'sink', 'tier': 'default'},
+  'ambient': {'effect': 'none'},
 };
 
 class PixelLightTheme extends PaletteTheme {
-  const PixelLightTheme() : super(pixelLightPalette);
+  PixelLightTheme() : super(pixelLightPalette);
 }

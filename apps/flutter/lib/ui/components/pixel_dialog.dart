@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../motion/events/motion_event.dart';
-import '../motion/runtime/motion_scope.dart';
+import '../motion/model/motion_trigger.dart';
 import '../motion/runtime/motion_transition.dart';
 import '../theme/app_theme.dart';
 import '../primitives/pixel_controls.dart';
@@ -46,15 +45,24 @@ Future<T?> showPixelDialog<T>({
   List<PixelDialogAction<T>> actions = const [],
 }) {
   final t = context.tokens;
-  final open = motionRecipeFor(context, MotionEvent.dialogOpen);
-  final close = motionRecipeFor(context, MotionEvent.dialogClose);
+  const surfaceMatch = <String, String>{'surface': 'dialog'};
+  final openDuration = motionTransitionDuration(
+    context,
+    MotionTriggerKind.surfaceOpen,
+    match: surfaceMatch,
+  );
+  final closeDuration = motionTransitionDuration(
+    context,
+    MotionTriggerKind.surfaceClose,
+    match: surfaceMatch,
+  );
   return Navigator.of(context, rootNavigator: true).push<T>(
     _PixelDialogRoute<T>(
       barrierDismissible: true,
       barrierLabel: title,
       barrierColor: t.colors.overlay,
-      transitionDuration: motionDurationFor(context, open),
-      reverseDuration: motionDurationFor(context, close),
+      transitionDuration: openDuration,
+      reverseDuration: closeDuration,
       pageBuilder: (dialogContext, _, _) {
         final tokens = dialogContext.tokens;
         return Dialog(
@@ -89,8 +97,9 @@ Future<T?> showPixelDialog<T>({
       transitionBuilder: (dialogContext, animation, _, child) {
         return buildMotionTransition(
           dialogContext,
-          enterEvent: MotionEvent.dialogOpen,
-          exitEvent: MotionEvent.dialogClose,
+          enterTrigger: MotionTriggerKind.surfaceOpen,
+          exitTrigger: MotionTriggerKind.surfaceClose,
+          match: surfaceMatch,
           animation: animation,
           child: child,
         );
@@ -356,22 +365,32 @@ Future<T?> _showPixelSheet<T>({
   List<PixelSheetTab<T>>? tabs,
 }) {
   final base = context.tokens;
-  final open = motionRecipeFor(context, MotionEvent.sheetOpen);
-  final close = motionRecipeFor(context, MotionEvent.sheetClose);
+  const surfaceMatch = <String, String>{'surface': 'sheet'};
+  final openDuration = motionTransitionDuration(
+    context,
+    MotionTriggerKind.surfaceOpen,
+    match: surfaceMatch,
+  );
+  final closeDuration = motionTransitionDuration(
+    context,
+    MotionTriggerKind.surfaceClose,
+    match: surfaceMatch,
+  );
   return Navigator.of(context, rootNavigator: true).push<T>(
     _PixelSheetRoute<T>(
       barrierDismissible: true,
       barrierLabel: title ?? '关闭',
       barrierColor: base.colors.overlay,
-      transitionDuration: motionDurationFor(context, open),
-      reverseDuration: motionDurationFor(context, close),
+      transitionDuration: openDuration,
+      reverseDuration: closeDuration,
       pageBuilder: (sheetContext, _, _) =>
           _PixelSheetBody<T>(title: title, actions: actions, tabs: tabs),
       transitionBuilder: (sheetContext, animation, _, child) {
         return buildMotionTransition(
           sheetContext,
-          enterEvent: MotionEvent.sheetOpen,
-          exitEvent: MotionEvent.sheetClose,
+          enterTrigger: MotionTriggerKind.surfaceOpen,
+          exitTrigger: MotionTriggerKind.surfaceClose,
+          match: surfaceMatch,
           animation: animation,
           child: child,
         );

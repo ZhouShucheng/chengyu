@@ -200,8 +200,8 @@ class _MediaClipFormState extends State<_MediaClipForm> {
           SizedBox(height: t.metrics.md),
           MotionReplay(
             playOnMount: true,
-            event: MotionEvent.submitFail,
-            trigger: error,
+            trigger: MotionTriggerKind.actionFail,
+            signal: error,
             child: Text(
               summary,
               style: clip == null

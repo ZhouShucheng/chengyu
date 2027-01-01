@@ -29,8 +29,8 @@ import 'package:chengyu_app/features/video/session/video_progress_store.dart';
 import 'package:chengyu_app/features/video/session/video_stores.dart';
 import 'package:chengyu_app/features/video_library/video_library_page.dart';
 import 'package:chengyu_app/features/themes/motion_preset_controller.dart';
-import 'package:chengyu_app/features/themes/motion_clip_editor_page.dart';
-import 'package:chengyu_app/features/themes/motion_clip_page.dart';
+import 'package:chengyu_app/features/themes/motion_program_editor_page.dart';
+import 'package:chengyu_app/features/themes/motion_targets_page.dart';
 import 'package:chengyu_app/features/themes/motion_preset_page.dart';
 import 'package:chengyu_app/ui/ui.dart';
 import 'package:chengyu_app/core/media/cancel.dart';
@@ -147,7 +147,7 @@ void main() {
     final font = rootBundle.load(
       'assets/fonts/fusion-pixel-12px-proportional-sc.ttf',
     );
-    final pixel = FontLoader(const PixelDarkTheme().tokens.type.family)
+    final pixel = FontLoader(PixelDarkTheme().tokens.type.family)
       ..addFont(font);
     final sans = FontLoader('sans-serif')..addFont(font);
     final icons = FontLoader('MaterialIcons')
@@ -159,18 +159,19 @@ void main() {
     WidgetTester tester,
     Widget page, {
     Size size = const Size(390, 844),
-    AppTheme theme = defaultTheme,
+    AppTheme? theme,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final tokens = theme.tokens;
+    final actualTheme = theme ?? defaultTheme;
+    final tokens = actualTheme.tokens;
     await tester.pumpWidget(
       MotionScope(
         reduceMotion: true,
         child: AppThemeScope(
-          theme: theme,
+          theme: actualTheme,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: ThemeData(
@@ -306,12 +307,33 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final tokens = defaultTheme.tokens;
+    const drawerTarget = MotionTargetScope(
+      MotionScopeLevel.anchor,
+      MotionAnchorIds.drawer,
+    );
+    const drawerMatch = {'surface': 'drawer'};
+    final profile = snapshotMotionProfile(tokens.motion)
+        .withBinding(
+          const MotionBinding(
+            trigger: MotionTriggerKind.surfaceOpen,
+            scope: drawerTarget,
+            match: drawerMatch,
+            programId: 'builtin.drawer.open.stagger',
+          ),
+        )
+        .withBinding(
+          const MotionBinding(
+            trigger: MotionTriggerKind.surfaceClose,
+            scope: drawerTarget,
+            match: drawerMatch,
+            programId: 'builtin.drawer.open.stagger',
+          ),
+        );
     final preset = MotionPreset(
       id: 'golden-drawer-stagger',
       name: '错峰',
       colorIndex: 1,
-      events: snapshotMotionEvents(tokens.motion),
-      assignments: const {'drawerToggle': 'builtin-drawer-stagger'},
+      profile: profile,
     );
     await tester.pumpWidget(
       MotionScope(
@@ -763,7 +785,7 @@ void main() {
     await renderPage(
       tester,
       MusicPlayerPage(session: session),
-      theme: const DeepseekLightTheme(),
+      theme: DeepseekLightTheme(),
     );
     await _expectMusicGolden(
       find.byType(MusicPlayerPage),
@@ -776,7 +798,7 @@ void main() {
     await renderPage(
       tester,
       MusicPlayerPage(session: session),
-      theme: const DeepseekDarkTheme(),
+      theme: DeepseekDarkTheme(),
     );
     await _expectMusicGolden(
       find.byType(MusicPlayerPage),
@@ -813,7 +835,7 @@ void main() {
     await renderPage(
       tester,
       MusicPlayerPage(session: session, modeController: mode),
-      theme: const DeepseekLightTheme(),
+      theme: DeepseekLightTheme(),
     );
     await tester.pumpAndSettle();
     await expectLater(
@@ -828,7 +850,7 @@ void main() {
     await renderPage(
       tester,
       MusicPlayerPage(session: session, modeController: mode),
-      theme: const DeepseekDarkTheme(),
+      theme: DeepseekDarkTheme(),
     );
     await tester.pumpAndSettle();
     await expectLater(
@@ -1463,7 +1485,7 @@ void main() {
     await renderPage(
       tester,
       MusicPlayerPage(session: session, modeController: mode),
-      theme: const DeepseekLightTheme(),
+      theme: DeepseekLightTheme(),
     );
     await tester.pumpAndSettle();
     await expectLater(
@@ -1814,10 +1836,7 @@ void main() {
     return session;
   }
 
-  Future<void> renderMiniGolden(
-    WidgetTester tester, {
-    AppTheme theme = defaultTheme,
-  }) async {
+  Future<void> renderMiniGolden(WidgetTester tester, {AppTheme? theme}) async {
     final session = await miniGoldenSession();
     await renderPage(
       tester,
@@ -1825,7 +1844,12 @@ void main() {
         child: Column(
           children: [
             Expanded(
-              child: Center(child: Text('示例页面', style: theme.tokens.type.body)),
+              child: Center(
+                child: Text(
+                  '示例页面',
+                  style: (theme ?? defaultTheme).tokens.type.body,
+                ),
+              ),
             ),
             MusicMiniPlayer(session: session, onOpen: () {}),
           ],
@@ -1844,7 +1868,7 @@ void main() {
   });
 
   testWidgets('迷你播放条（浅色）', (tester) async {
-    await renderMiniGolden(tester, theme: const DeepseekLightTheme());
+    await renderMiniGolden(tester, theme: DeepseekLightTheme());
     await expectLater(
       find.byType(PixelPage),
       matchesGoldenFile('goldens/music_mini_player_light.png'),
@@ -1852,7 +1876,7 @@ void main() {
   });
 
   testWidgets('迷你播放条（夜间）', (tester) async {
-    await renderMiniGolden(tester, theme: const DeepseekDarkTheme());
+    await renderMiniGolden(tester, theme: DeepseekDarkTheme());
     await expectLater(
       find.byType(PixelPage),
       matchesGoldenFile('goldens/music_mini_player_dark.png'),
@@ -2107,7 +2131,7 @@ void main() {
           library: fixture.library,
         ),
       ),
-      theme: const DeepseekLightTheme(),
+      theme: DeepseekLightTheme(),
     );
     await tester.pumpAndSettle();
     await expectLater(
@@ -2127,7 +2151,7 @@ void main() {
           library: fixture.library,
         ),
       ),
-      theme: const DeepseekDarkTheme(),
+      theme: DeepseekDarkTheme(),
     );
     await tester.pumpAndSettle();
     await expectLater(
@@ -3060,66 +3084,76 @@ void main() {
     store.dispose();
   });
 
-  testWidgets('特殊位置动画页', (tester) async {
+  testWidgets('位置与控件页', (tester) async {
     final motion = defaultTheme.tokens.motion;
-    final preset = MotionPreset(
-      id: 'golden-clips',
-      name: '成品示例',
-      colorIndex: 1,
-      events: snapshotMotionEvents(motion),
-      assignments: const {
-        'homeCardOpen': 'builtin-enter-slide',
-        'drawerToggle': 'builtin-drawer-stagger',
-      },
-      bindings: const {'parse.submit': 'custom-clip-1'},
-      clips: const [
-        MotionClip(
-          id: 'custom-clip-1',
-          name: '三重按压',
-          scope: MotionClipScope.control,
-          durationMs: 220,
-          curveKey: 'easeOutCubic',
-          layers: [
-            MotionClipLayer(effect: MotionEffectKind.press),
-            MotionClipLayer(effect: MotionEffectKind.squish),
-          ],
-        ),
+    const custom = MotionProgram(
+      id: 'custom-clip-1',
+      name: '三重按压',
+      durationMs: 220,
+      curveKey: 'easeOutCubic',
+      layers: [
+        MotionLayer(effect: MotionEffectKind.press),
+        MotionLayer(effect: MotionEffectKind.squish),
       ],
     );
+    final profile = snapshotMotionProfile(motion)
+        .withProgram(custom)
+        .withBinding(
+          const MotionBinding(
+            trigger: MotionTriggerKind.routeEnter,
+            scope: MotionTargetScope(
+              MotionScopeLevel.anchor,
+              MotionAnchorIds.homeCard,
+            ),
+            programId: 'builtin.card.open.slide',
+          ),
+        )
+        .withBinding(
+          const MotionBinding(
+            trigger: MotionTriggerKind.surfaceOpen,
+            scope: MotionTargetScope(
+              MotionScopeLevel.anchor,
+              MotionAnchorIds.drawer,
+            ),
+            match: {'surface': 'drawer'},
+            programId: 'builtin.drawer.open.stagger',
+          ),
+        )
+        .withBinding(
+          const MotionBinding(
+            trigger: MotionTriggerKind.press,
+            scope: MotionTargetScope(
+              MotionScopeLevel.anchor,
+              MotionAnchorIds.parseSubmit,
+            ),
+            programId: 'custom-clip-1',
+          ),
+        );
     await renderPage(
       tester,
-      MotionClipPage(
-        initialConfig: MotionClipConfig(
-          clips: preset.clips,
-          assignments: preset.assignments,
-          bindings: preset.bindings,
-        ),
-        sourcePreset: preset,
-        editable: true,
-      ),
+      MotionTargetsPage(initialProfile: profile, editable: true),
     );
     await expectLater(
-      find.byType(MotionClipPage),
+      find.byType(MotionTargetsPage),
       matchesGoldenFile('goldens/motion_clips.png'),
     );
   });
 
-  testWidgets('特殊位置动画页（推荐源点击）', (tester) async {
+  testWidgets('位置与控件页（推荐源点击）', (tester) async {
     final motion = defaultTheme.tokens.motion;
-    final preset = MotionPreset(
-      id: 'golden-tap',
-      name: '推荐源点击示例',
-      colorIndex: 1,
-      events: snapshotMotionEvents(motion),
-      assignments: const {'recommendSourceTap': 'builtin-tap-snow-pop'},
+    final profile = snapshotMotionProfile(motion).withBinding(
+      const MotionBinding(
+        trigger: MotionTriggerKind.tap,
+        scope: MotionTargetScope(
+          MotionScopeLevel.anchor,
+          MotionAnchorIds.recommendSource,
+        ),
+        programId: 'builtin.tap.snow.pop',
+      ),
     );
     await renderPage(
       tester,
-      MotionClipPage(
-        initialConfig: MotionClipConfig(assignments: preset.assignments),
-        sourcePreset: preset,
-        editable: true,
-      ),
+      MotionTargetsPage(initialProfile: profile, editable: true),
     );
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('motion-target-row-recommendSourceTap')),
@@ -3129,48 +3163,45 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey('motion-target-select-recommendSourceTap')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(4, 4));
-    await tester.pumpAndSettle();
-    await tester.tap(
       find.byKey(const ValueKey('motion-target-row-recommendSourceTap')),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('飘雪回弹 · 点击反馈'), findsOneWidget);
+    expect(find.textContaining('飘雪回弹'), findsWidgets);
     await expectLater(
-      find.byType(MotionClipPage),
+      find.byType(MotionTargetsPage),
       matchesGoldenFile('goldens/motion_clips_tap.png'),
     );
   });
 
-  testWidgets('拼装编辑页', (tester) async {
+  testWidgets('动画编辑器页', (tester) async {
     await renderPage(
       tester,
-      const MotionClipEditorPage(
-        initial: MotionClip(
+      const MotionProgramEditorPage(
+        initial: MotionProgram(
           id: 'custom-clip-1',
           name: '卡片打开示例',
-          scope: MotionClipScope.cardOpen,
           durationMs: 240,
           curveKey: 'easeOutBack',
           tier: MotionTier.strong,
           strength: 1.25,
-          cardLayers: [
-            MotionClipLayer(effect: MotionEffectKind.press),
-            MotionClipLayer(effect: MotionEffectKind.squish),
-          ],
           layers: [
-            MotionClipLayer(effect: MotionEffectKind.scaleFade),
-            MotionClipLayer(effect: MotionEffectKind.slideFade),
+            MotionLayer(effect: MotionEffectKind.scaleFade),
+            MotionLayer(effect: MotionEffectKind.slideFade),
           ],
         ),
-        title: '新建拼装',
+        title: '编辑动画',
+        trigger: MotionTriggerKind.routeEnter,
+        allowedEffects: [
+          MotionEffectKind.fade,
+          MotionEffectKind.slideFade,
+          MotionEffectKind.scaleFade,
+          MotionEffectKind.sizeFade,
+          MotionEffectKind.dissolve,
+        ],
       ),
     );
     await expectLater(
-      find.byType(MotionClipEditorPage),
+      find.byType(MotionProgramEditorPage),
       matchesGoldenFile('goldens/motion_clip_editor.png'),
     );
   });

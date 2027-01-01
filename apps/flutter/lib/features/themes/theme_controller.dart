@@ -1130,7 +1130,7 @@ class ThemeController extends ChangeNotifier {
     radii: palette.radii,
     metrics: palette.metrics,
     motion: palette.motion,
-    motionEffects: palette.motionEffects,
+    motionProfile: palette.motionProfile,
     backgroundMotion: palette.backgroundMotion,
     icons: palette.icons,
     iconTint: palette.iconTint,

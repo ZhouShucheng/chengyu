@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'pixel_icon.dart';
 
-import '../motion/effects/motion_effect.dart';
-import '../motion/events/motion_event.dart';
+import '../motion/runtime/motion_replay.dart';
+import '../motion/model/motion_target.dart';
+import '../motion/model/motion_trigger.dart';
 import '../motion/runtime/motion_press.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
@@ -93,8 +94,11 @@ class PixelSegmented extends StatelessWidget {
                         )
                       : null,
                   child: MotionReplay(
-                    event: MotionEvent.selectionToggle,
-                    trigger: index == selected,
+                    trigger: MotionTriggerKind.selectionChange,
+                    signal: index == selected,
+                    target: const MotionTarget(
+                      roleId: MotionAnchorIds.selectionRole,
+                    ),
                     child: Center(
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
@@ -228,8 +232,9 @@ class PixelCheckbox extends StatelessWidget {
         mainAxisSize: expandLabel ? MainAxisSize.max : MainAxisSize.min,
         children: [
           MotionReplay(
-            event: MotionEvent.selectionToggle,
-            trigger: (checked: checked, partial: partial),
+            trigger: MotionTriggerKind.selectionChange,
+            signal: (checked: checked, partial: partial),
+            target: const MotionTarget(roleId: MotionAnchorIds.selectionRole),
             child: Container(
               width: t.metrics.icon,
               height: t.metrics.icon,
@@ -557,7 +562,10 @@ class _PixelButtonState extends State<PixelButton> {
     );
     final pressedButton = MotionPress(
       pressed: _pressed,
-      motionId: widget.motionId,
+      target: MotionTarget(
+        roleId: MotionAnchorIds.buttonRole,
+        anchorId: widget.motionId,
+      ),
       child: button,
     );
     final target = widget.expanded

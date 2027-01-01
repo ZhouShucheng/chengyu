@@ -8,7 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chengyu_app/capabilities/files/app_files.dart';
 import 'package:chengyu_app/ui/motion/effects/motion_effect_kind.dart';
-import 'package:chengyu_app/ui/motion/events/motion_event.dart';
+import 'package:chengyu_app/ui/motion/model/motion_trigger.dart';
+import 'package:chengyu_app/ui/motion/runtime/motion_scope.dart';
 import 'package:chengyu_app/ui/theme/color_overrides.dart';
 import 'package:chengyu_app/ui/theme/theme_color_role.dart';
 import 'package:chengyu_app/ui/theme/themes/palette_theme.dart';
@@ -276,7 +277,7 @@ void main() {
       expect(json['name'], theme.name);
       expect(json['format'], 'chengyu-theme');
       expect(json['colors'], isA<Map>());
-      expect((json['motionEffects'] as Map).isNotEmpty, isTrue);
+      expect((json['motionProfile'] as Map).isNotEmpty, isTrue);
     }
     final svgFile = File('themes/SVG 测试.tooltheme');
     expect(svgFile.existsSync(), isTrue);
@@ -287,9 +288,13 @@ void main() {
             as List<int>,
       ),
     ) as Map;
+    final motionProfile = svgJson['motionProfile'] as Map;
     expect(
-      (svgJson['motionEffects'] as Map)['backgroundAmbient'] as Map,
-      containsPair('effect', 'starfield'),
+      (motionProfile['bindings'] as List).cast<Map>().any(
+        (binding) =>
+            binding['trigger'] == 'ambient' && binding['scope'] == 'global',
+      ),
+      isTrue,
     );
   });
 
@@ -306,10 +311,10 @@ void main() {
     expect(theme.resources.backgroundBytes!.length, greaterThan(50000));
     expect(theme.tokens.patterns.page.image, isNotNull);
     expect(theme.resources.previewBytes, isNotNull);
-    expect(
-      theme.tokens.motion.recipeFor(MotionEvent.backgroundAmbient).effect,
-      MotionEffectKind.starfield,
-    );
+    // 主题包里的旧 motionEffects 不再兼容，新格式必须写 motionProfile。
+    final ambient = effectiveMotionProfile(theme.tokens.motion)
+        .resolve(MotionTriggerKind.ambient)!;
+    expect(ambient.program.layers.first.effect, MotionEffectKind.starfield);
     controller.dispose();
   });
 
@@ -479,8 +484,23 @@ void main() {
         'id': 'starfield',
         'name': '星空',
         'extends': 'dark',
-        'motionEffects': {
-          'backgroundAmbient': {'effect': 'starfield'},
+        'motionProfile': {
+          'programs': [
+            {
+              'id': 'theme.ambient.starfield',
+              'name': '星点',
+              'layers': [
+                {'effect': 'starfield'},
+              ],
+            },
+          ],
+          'bindings': [
+            {
+              'trigger': 'ambient',
+              'scope': 'global',
+              'program': 'theme.ambient.starfield',
+            },
+          ],
         },
         'backgroundMotion': {
           'stars': 80,

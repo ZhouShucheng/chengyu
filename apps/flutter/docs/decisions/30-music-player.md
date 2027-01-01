@@ -507,7 +507,7 @@
 
 **决定**：
 
-- 新增 `lib/ui/primitives/pixel_chip_tabs.dart` 的 `PixelChipTabs`：横向 `SingleChildScrollView` + 独立 `PixelChoiceChip`，每项按内容宽度展开；选中切换回放 `MotionEvent.selectionToggle`，主题动画照旧生效。
+- 新增 `lib/ui/primitives/pixel_chip_tabs.dart` 的 `PixelChipTabs`：横向 `SingleChildScrollView` + 独立 `PixelChoiceChip`，每项按内容宽度展开；选中切换回放 `MotionTriggerKind.selectionChange`，主题动画照旧生效。
 - **只保证选中项完整可见**：恢复上次 tab（`music-playlists-tab.json` / `music-charts-tab.json`）或程序化切换时，用 `RenderAbstractViewport.getOffsetToReveal` 算出最小滚动量并 `jumpTo`；用户点按引发的切换不滚动（点得到就说明够用）。
 - **布局**：tab 条移出标题 / 搜索行的横向内边距，自身铺满宽度，左右留白改由内容内边距（`contentPadding` = `pagePadding` 左右）提供，因此滚动中下一项会露在屏幕边缘提示可继续滑；左端仍内缩，避开 Android 边缘返回手势。
 - `PixelSegmented` 保持原样：它是 18 处 2~4 个短选项的「一眼看全」分段控件，改成可滚动反而破坏这些页面。

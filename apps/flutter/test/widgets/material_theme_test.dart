@@ -11,9 +11,9 @@ double _contrast(Color a, Color b) {
 }
 
 void main() {
-  const light = DeepseekLightTheme();
-  const dark = DeepseekDarkTheme();
-  const pixelDark = PixelDarkTheme();
+  final light = DeepseekLightTheme();
+  final dark = DeepseekDarkTheme();
+  final pixelDark = PixelDarkTheme();
 
   group('Material 主题映射', () {
     test('浅色主题得到 Brightness.light 与浅色 ColorScheme', () {

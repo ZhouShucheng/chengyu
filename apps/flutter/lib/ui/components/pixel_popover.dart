@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../motion/events/motion_event.dart';
-import '../motion/runtime/motion_scope.dart';
+import '../motion/model/motion_trigger.dart';
 import '../motion/runtime/motion_transition.dart';
 import '../primitives/pixel_icon.dart';
 import '../primitives/pixel_panel.dart';
@@ -23,15 +22,24 @@ Future<T?> showPixelPopover<T>({
     return Future<T?>.value(null);
   }
   final anchor = render.localToGlobal(Offset.zero) & render.size;
-  final open = motionRecipeFor(context, MotionEvent.popoverOpen);
-  final close = motionRecipeFor(context, MotionEvent.popoverClose);
+  const surfaceMatch = <String, String>{'surface': 'popover'};
+  final openDuration = motionTransitionDuration(
+    context,
+    MotionTriggerKind.surfaceOpen,
+    match: surfaceMatch,
+  );
+  final closeDuration = motionTransitionDuration(
+    context,
+    MotionTriggerKind.surfaceClose,
+    match: surfaceMatch,
+  );
   return Navigator.of(context, rootNavigator: true).push<T>(
     _PixelPopoverRoute<T>(
       barrierDismissible: true,
       barrierLabel: barrierLabel ?? '关闭浮层',
       barrierColor: Colors.transparent,
-      transitionDuration: motionDurationFor(context, open),
-      reverseDuration: motionDurationFor(context, close),
+      transitionDuration: openDuration,
+      reverseDuration: closeDuration,
       pageBuilder: (routeContext, _, _) => _PopoverHost(
         anchor: anchor,
         maxWidth: routeContext.tokens.metrics.popoverWidth,
@@ -43,8 +51,9 @@ Future<T?> showPixelPopover<T>({
       transitionBuilder: (routeContext, animation, _, child) {
         return buildMotionTransition(
           routeContext,
-          enterEvent: MotionEvent.popoverOpen,
-          exitEvent: MotionEvent.popoverClose,
+          enterTrigger: MotionTriggerKind.surfaceOpen,
+          exitTrigger: MotionTriggerKind.surfaceClose,
+          match: surfaceMatch,
           animation: animation,
           child: child,
         );

@@ -114,14 +114,23 @@ void main() {
     return store;
   }
 
-  MotionPreset loadingPreset(String clipId) {
+  MotionPreset loadingPreset(String programId) {
     final base = defaultTheme.tokens.motion;
+    final profile = snapshotMotionProfile(base).withBinding(
+      MotionBinding(
+        trigger: MotionTriggerKind.loadingLoop,
+        scope: const MotionTargetScope(
+          MotionScopeLevel.anchor,
+          MotionAnchorIds.parsingCard,
+        ),
+        programId: programId,
+      ),
+    );
     return MotionPreset(
-      id: 'parse-loading-$clipId',
+      id: 'parse-loading-$programId',
       name: '解析中卡片测试',
       colorIndex: 1,
-      events: snapshotMotionEvents(base),
-      assignments: {'parseLoading': clipId},
+      profile: profile,
     );
   }
 
@@ -186,7 +195,8 @@ void main() {
     final loop = find.byWidgetPredicate(
       (widget) =>
           widget is MotionLoop &&
-          widget.operation == MotionOperation.parseLoading,
+          widget.trigger == MotionTriggerKind.loadingLoop &&
+          widget.target.anchorId == MotionAnchorIds.parsingCard,
     );
     expect(loop, findsOneWidget);
     final pulse = find.descendant(of: loop, matching: find.byType(Opacity));
@@ -218,12 +228,6 @@ void main() {
     expect(find.byType(MediaResultSkeleton), findsNothing);
     expect(find.byType(MediaResultCard), findsOneWidget);
     expect(find.byKey(const ValueKey('motion-border-pulse')), findsNothing);
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is MotionReplay && widget.clipOperation != null,
-      ),
-      findsNothing,
-    );
     expect(find.byType(MotionLoop), findsNothing);
     await tester.pumpWidget(const SizedBox());
     settings.dispose();
@@ -379,7 +383,7 @@ void main() {
       tester,
       settings: settings,
       engine: engine,
-      preset: loadingPreset('builtin-loading-shimmer'),
+      preset: loadingPreset('builtin.loading.shimmer'),
     );
 
     await startParse(tester);
@@ -402,7 +406,7 @@ void main() {
       tester,
       settings: settings,
       engine: engine,
-      preset: loadingPreset('builtin-loading-scan'),
+      preset: loadingPreset('builtin.loading.scan'),
     );
 
     await startParse(tester);
@@ -425,7 +429,7 @@ void main() {
       tester,
       settings: settings,
       engine: engine,
-      preset: loadingPreset('builtin-loading-scan'),
+      preset: loadingPreset('builtin.loading.scan'),
       reduceMotion: true,
     );
 

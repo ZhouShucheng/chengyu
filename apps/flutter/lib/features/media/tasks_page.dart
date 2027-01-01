@@ -133,8 +133,8 @@ class _TasksPageState extends State<TasksPage> {
               ),
               SizedBox(height: t.metrics.lg + 2),
               MotionReplay(
-                event: MotionEvent.contentSwap,
-                trigger: live.isEmpty && entries.isEmpty,
+                trigger: MotionTriggerKind.contentSwap,
+                signal: live.isEmpty && entries.isEmpty,
                 child: live.isEmpty && entries.isEmpty
                     ? PixelEmptyState(
                         icon: t.icons.downloading,
@@ -227,7 +227,6 @@ class _TasksPageState extends State<TasksPage> {
     if (ghostId == null) return card;
     return PixelMotionExit(
       key: ValueKey('tasks-history-exit-$ghostId'),
-      event: MotionEvent.itemRemoved,
       onDone: () => _onGhostDone(ghostId),
       child: card,
     );

@@ -832,8 +832,18 @@ class _AppShellState extends State<AppShell>
   void _setDrawerOpen(bool value) {
     if (_drawerOpen == value) return;
     if (value) _resetExitConfirmation();
-    final clip = effectiveOperationClip(context, MotionOperation.drawerToggle);
-    final duration = motionClipDurationFor(context, clip);
+    const drawerTarget = MotionTarget(
+      anchorId: MotionAnchorIds.drawer,
+      surfaceId: 'drawer',
+    );
+    const drawerMatch = <String, String>{'surface': 'drawer'};
+    final motion = resolveOrDefaultMotion(
+      context,
+      value ? MotionTriggerKind.surfaceOpen : MotionTriggerKind.surfaceClose,
+      target: drawerTarget,
+      match: drawerMatch,
+    );
+    final duration = resolvedMotionDuration(context, motion);
     setState(() => _drawerOpen = value);
     _drawerController.duration = duration;
     if (duration == Duration.zero) {
@@ -1039,8 +1049,8 @@ class _AppShellState extends State<AppShell>
                 }
                 final themeId = AppThemeScope.of(context).id;
                 return MotionReplay(
-                  event: MotionEvent.themeSwitch,
-                  trigger: themeId,
+                  trigger: MotionTriggerKind.themeChange,
+                  signal: themeId,
                   child: _shell(context, t, routeCurrent: routeCurrent),
                 );
               },
@@ -1060,9 +1070,22 @@ class _AppShellState extends State<AppShell>
     final videoTab = _onVideoFeedTab;
     final immersive = videoTab;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final drawerClip = effectiveOperationClip(
+    const drawerTarget = MotionTarget(
+      anchorId: MotionAnchorIds.drawer,
+      surfaceId: 'drawer',
+    );
+    const drawerMatch = <String, String>{'surface': 'drawer'};
+    final drawerOpenMotion = resolveOrDefaultMotion(
       context,
-      MotionOperation.drawerToggle,
+      MotionTriggerKind.surfaceOpen,
+      target: drawerTarget,
+      match: drawerMatch,
+    );
+    final drawerCloseMotion = resolveOrDefaultMotion(
+      context,
+      MotionTriggerKind.surfaceClose,
+      target: drawerTarget,
+      match: drawerMatch,
     );
     final menuTop = math.max(
       0.0,
@@ -1074,22 +1097,24 @@ class _AppShellState extends State<AppShell>
     );
     Widget buildMenuButton(Key key) => AnimatedBuilder(
       animation: _drawerController,
-      builder: (context, _) => PixelMenuButton(
-        key: key,
-        label: _drawerOpen ? '关闭菜单' : '打开菜单',
-        morph: drawerClip.menuMorph ?? MotionMenuMorph.foldX,
-        progress: motionClipProgress(
-          drawerClip,
-          t.motion,
-          _drawerController.value,
-        ),
-        onTap: _drawerOpen ? _closeDrawer : _openDrawer,
-      ),
+      builder: (context, _) {
+        final motion =
+            !_drawerOpen && _drawerController.status == AnimationStatus.reverse
+            ? drawerCloseMotion
+            : drawerOpenMotion;
+        return PixelMenuButton(
+          key: key,
+          label: _drawerOpen ? '关闭菜单' : '打开菜单',
+          morph: motion.program.menuMorph ?? MotionMenuMorph.foldX,
+          progress: motion.ease(_drawerController.value),
+          onTap: _drawerOpen ? _closeDrawer : _openDrawer,
+        );
+      },
     );
     final interceptSystemBack = _systemNavigation.supportsDoubleBackToHome;
     final tabsStack = MotionReplay(
-      event: MotionEvent.tabSwitch,
-      trigger: _index,
+      trigger: MotionTriggerKind.tabSwitch,
+      signal: _index,
       child: IndexedStack(
         index: _index,
         children: [
@@ -1283,7 +1308,8 @@ class _AppShellState extends State<AppShell>
               PixelDrawer(
                 open: _drawerOpen,
                 animation: _drawerController,
-                clip: drawerClip,
+                openMotion: drawerOpenMotion,
+                closeMotion: drawerCloseMotion,
                 onClose: _closeDrawer,
                 builtIn: [_DrawerModeSection(controller: _musicPlayerMode)],
               ),

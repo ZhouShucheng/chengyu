@@ -3,37 +3,40 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../theme/app_theme.dart';
 import '../effects/motion_effect.dart';
 import '../effects/motion_effect_kind.dart';
 import '../effects/motion_particles.dart';
-import '../recipe/motion_clip.dart';
-import '../recipe/motion_clip_targets.dart';
-import 'motion_clip_runtime.dart';
+import '../model/motion_target.dart';
+import '../model/motion_trigger.dart';
+import '../recipe/motion_recipe.dart';
 import 'motion_screen_tap.dart';
-import '../../theme/app_theme.dart';
+import 'motion_scope.dart';
 
-/// 特殊位置点击反馈：读取指定位置（如「推荐源点击」）的特殊位置成品，
-/// 默认回落该位置的内置成品，不读取通用事件动画。
+/// 局部点击反馈：按当前方案解析该位置作用域的 `tap` 绑定。
 ///
-/// 点击时立即调用 [onTap]；若成品不是「无动效」，在文字周围用不裁切、
-/// 不拦截点击的覆盖层播放粒子（烟花 / 飘雪），并把非粒子效果（回弹等）
-/// 叠加到子组件上。同时向根层登记该指针已被特殊位置消费，避免再触发
-/// 全局 `screenTap` 动画。
+/// - 本地作用域（instance / anchor / role）有绑定时消费该次指针，不触发全局
+///   屏幕点击；`mode: add` 已由解析器把全局程序叠在下面一起播放。
+/// - 只有全局绑定时不消费指针，交给根层 [MotionScreenTapLayer] 在点击坐标播放。
 class MotionTapFeedback extends StatefulWidget {
   const MotionTapFeedback({
     super.key,
-    required this.operation,
     required this.child,
+    this.target = const MotionTarget(anchorId: MotionAnchorIds.recommendSource),
     this.onTap,
     this.haptic = true,
     this.behavior = HitTestBehavior.opaque,
+    this.trigger = MotionTriggerKind.tap,
+    this.match = const <String, String>{},
   });
 
-  final MotionOperation operation;
+  final MotionTarget target;
   final Widget child;
   final VoidCallback? onTap;
   final bool haptic;
   final HitTestBehavior behavior;
+  final MotionTriggerKind trigger;
+  final Map<String, String> match;
 
   @override
   State<MotionTapFeedback> createState() => _MotionTapFeedbackState();
@@ -46,8 +49,19 @@ class _MotionTapFeedbackState extends State<MotionTapFeedback>
     duration: Duration.zero,
   );
   final OverlayPortalController _portal = OverlayPortalController();
-  MotionClip? _playingClip;
+  ResolvedMotion? _playing;
   int _sequence = 0;
+
+  bool get _hasLocalBinding {
+    final motion = resolveOrDefaultMotion(
+      context,
+      widget.trigger,
+      target: widget.target,
+      match: widget.match,
+    );
+    final binding = motion.binding;
+    return binding != null && binding.scope.level.rank > 0;
+  }
 
   @override
   void dispose() {
@@ -56,53 +70,69 @@ class _MotionTapFeedbackState extends State<MotionTapFeedback>
   }
 
   void _handleTap() {
-    final clip = effectiveOperationClip(context, widget.operation);
-    final duration = motionClipDurationFor(context, clip);
-    final hasLayers =
-        duration > Duration.zero &&
-        clip.layers.any((layer) => layer.effect != MotionEffectKind.none);
-    final hasParticles =
-        hasLayers &&
-        clip.layers.any((layer) => isMotionParticleEffect(layer.effect));
+    final motion = resolveOrDefaultMotion(
+      context,
+      widget.trigger,
+      target: widget.target,
+      match: widget.match,
+    );
     if (widget.haptic) {
       unawaited(HapticFeedback.selectionClick());
     }
     widget.onTap?.call();
-    if (!hasLayers) {
+    // 只有全局绑定时不本地播放，交给根层 screenTap 在真实点击坐标播放。
+    if (!_hasLocalBinding) {
+      return;
+    }
+    final duration = resolvedMotionDuration(context, motion);
+    final hasParticle =
+        !motion.isNone &&
+        duration > Duration.zero &&
+        motion.layers.any(
+          (layer) => isMotionParticleEffect(layer.recipe.effect),
+        );
+    final hasTransform =
+        !motion.isNone &&
+        duration > Duration.zero &&
+        motion.layers.any(
+          (layer) =>
+              layer.recipe.effect != MotionEffectKind.none &&
+              !isMotionParticleEffect(layer.recipe.effect),
+        );
+    if (!hasParticle && !hasTransform) {
       _controller.stop();
       if (_portal.isShowing) _portal.hide();
-      if (_playingClip != null) setState(() => _playingClip = null);
+      if (_playing != null) setState(() => _playing = null);
       return;
     }
     final sequence = ++_sequence;
-    setState(() => _playingClip = clip);
+    setState(() => _playing = motion);
     _controller
       ..stop()
       ..duration = duration
       ..value = 0;
-    if (hasParticles) {
+    if (hasParticle) {
       _portal.show();
     } else if (_portal.isShowing) {
       _portal.hide();
     }
     _controller.forward().whenComplete(() {
       if (!mounted || sequence != _sequence) return;
-      setState(() => _playingClip = null);
+      setState(() => _playing = null);
       if (_portal.isShowing) _portal.hide();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
-    final clip = _playingClip;
+    final motion = _playing;
     Widget content = widget.child;
-    if (clip != null) {
-      final transformLayers = clip.layers
+    if (motion != null) {
+      final transformLayers = motion.layers
           .where(
             (layer) =>
-                layer.effect != MotionEffectKind.none &&
-                !isMotionParticleEffect(layer.effect),
+                layer.recipe.effect != MotionEffectKind.none &&
+                !isMotionParticleEffect(layer.recipe.effect),
           )
           .toList(growable: false);
       if (transformLayers.isNotEmpty) {
@@ -112,10 +142,9 @@ class _MotionTapFeedbackState extends State<MotionTapFeedback>
           builder: (context, child) {
             var result = child!;
             for (final layer in transformLayers) {
-              final recipe = motionClipLayerRecipe(clip, layer, t.motion);
               result = buildMotionEffect(
-                recipe,
-                recipe.progress(_controller.value),
+                layer.recipe,
+                motion.layerProgress(layer, _controller.value),
                 result,
               );
             }
@@ -127,10 +156,10 @@ class _MotionTapFeedbackState extends State<MotionTapFeedback>
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _portal,
       overlayChildBuilder: (overlayContext, info) {
-        final activeClip = _playingClip;
-        if (activeClip == null) return const SizedBox.shrink();
-        final layers = activeClip.layers
-            .where((layer) => isMotionParticleEffect(layer.effect))
+        final active = _playing;
+        if (active == null) return const SizedBox.shrink();
+        final layers = active.layers
+            .where((layer) => isMotionParticleEffect(layer.recipe.effect))
             .toList(growable: false);
         if (layers.isEmpty) return const SizedBox.shrink();
         final tokens = overlayContext.tokens;
@@ -147,39 +176,32 @@ class _MotionTapFeedbackState extends State<MotionTapFeedback>
           child: IgnorePointer(
             child: AnimatedBuilder(
               animation: _controller,
-              builder: (context, _) {
-                final raw = _controller.value;
-                return Stack(
-                  fit: StackFit.expand,
-                  clipBehavior: Clip.none,
-                  children: [
-                    for (final layer in layers)
-                      Positioned.fill(
-                        child: Builder(
-                          builder: (context) {
-                            final recipe = motionClipLayerRecipe(
-                              activeClip,
-                              layer,
-                              tokens.motion,
-                            );
-                            return MotionParticleLayer(
-                              recipe: recipe,
-                              progress: recipe.progress(raw),
-                              origin: Offset(box / 2, box / 2),
-                            );
-                          },
+              builder: (context, _) => Stack(
+                fit: StackFit.expand,
+                clipBehavior: Clip.none,
+                children: [
+                  for (final layer in layers)
+                    Positioned.fill(
+                      child: MotionParticleLayer(
+                        recipe: layer.recipe,
+                        progress: active.layerProgress(
+                          layer,
+                          _controller.value,
                         ),
+                        origin: Offset(box / 2, box / 2),
                       ),
-                  ],
-                );
-              },
+                    ),
+                ],
+              ),
             ),
           ),
         );
       },
       child: Listener(
         onPointerDown: (event) {
-          MotionTapScope.read(context)?.markHandled(event.pointer);
+          if (_hasLocalBinding) {
+            MotionTapScope.read(context)?.markHandled(event.pointer);
+          }
         },
         child: GestureDetector(
           behavior: widget.behavior,

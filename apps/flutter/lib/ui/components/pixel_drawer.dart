@@ -2,30 +2,28 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../motion/recipe/motion_clip.dart';
-import '../motion/runtime/motion_clip_runtime.dart';
+import '../motion/recipe/motion_recipe.dart';
 import '../primitives/pixel_pattern.dart';
 import '../slots/app_slots.dart';
 import '../theme/app_theme.dart';
 
-/// 首页左侧滑出侧边栏：遮罩 + 滑入面板，打开 / 关闭按整体动画成品
-/// 的层次效果与曲线正向 / 反向播放。
-///
-/// 菜单按钮由 AppShell 叠在侧边栏之上，按同一成品动画的形态参数变化；
-/// 内容通过 `AppSlot.drawer*` 注入。
+/// 首页左侧滑出侧边栏：遮罩 + 滑入面板，打开 / 关闭各自读取
+/// `surface.open/close` 在「三横线侧边栏」目标上的程序。
 class PixelDrawer extends StatelessWidget {
   const PixelDrawer({
     super.key,
     required this.open,
     required this.animation,
-    required this.clip,
+    required this.openMotion,
+    required this.closeMotion,
     required this.onClose,
     this.builtIn = const <Widget>[],
   });
 
   final bool open;
   final Animation<double> animation;
-  final MotionClip clip;
+  final ResolvedMotion openMotion;
+  final ResolvedMotion closeMotion;
   final VoidCallback onClose;
 
   /// 抽屉的内置内容（排在插件插槽之前）；插件仍通过插槽追加。
@@ -112,8 +110,11 @@ class PixelDrawer extends StatelessWidget {
         animation: animation,
         child: content,
         builder: (context, child) {
-          final base = context.tokens.motion;
-          final progress = motionClipProgress(clip, base, animation.value);
+          final motion = !open && animation.status == AnimationStatus.reverse
+              ? closeMotion
+              : openMotion;
+          final progress = motion.ease(animation.value);
+          final animatedChild = motion.build(animation.value, child!);
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -128,15 +129,7 @@ class PixelDrawer extends StatelessWidget {
                   ),
                 ),
               ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: buildMotionClipEffect(
-                  clip,
-                  base,
-                  animation.value,
-                  child!,
-                ),
-              ),
+              Align(alignment: Alignment.centerLeft, child: animatedChild),
             ],
           );
         },

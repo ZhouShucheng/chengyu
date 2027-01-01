@@ -1,99 +1,49 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
 
-/// 某个事件在动画库里可用的效果（白名单内，不含 none）。
-List<MotionEffectKind> motionLibraryEffectsFor(MotionEvent event) {
+/// 某个触发器可用的效果模板（不含 none）。
+List<MotionEffectKind> motionLibraryEffectsForTrigger(
+  MotionTriggerKind trigger,
+) {
   return MotionEffectKind.values
       .where(
         (effect) =>
             effect != MotionEffectKind.none &&
-            event.allowedEffects.contains(effect),
+            motionTemplateAllowedForTrigger(effect, trigger),
       )
       .toList(growable: false);
 }
 
-String _formatNumber(double value) {
-  if (value == value.roundToDouble()) return '${value.round()}';
-  return value
-      .toStringAsFixed(2)
-      .replaceFirst(RegExp(r'0+$'), '')
-      .replaceFirst(RegExp(r'\.$'), '');
-}
+/// 用当前主题节奏把单个程序解析成可渲染方案。
+ResolvedMotion previewResolvedMotion(
+  ThemeTokens t,
+  MotionProgram program, {
+  required MotionTriggerKind trigger,
+  Map<String, String> match = const <String, String>{},
+}) => resolvedMotionFrom(
+  program: program,
+  trigger: trigger,
+  match: match,
+  fast: t.motion.fast,
+  base: t.motion.base,
+  standard: t.motion.standard,
+);
 
-String _paramsLabel(MotionRecipe recipe) {
-  String n(String key, [double fallback = 0]) =>
-      _formatNumber(recipe.param(key, fallback));
-  return switch (recipe.effect) {
-    MotionEffectKind.none ||
-    MotionEffectKind.fade ||
-    MotionEffectKind.sizeFade ||
-    MotionEffectKind.fill ||
-    MotionEffectKind.starfield ||
-    MotionEffectKind.rain ||
-    MotionEffectKind.bubbles => '',
-    MotionEffectKind.fireworks =>
-      'count ${recipe.param('count', 12).round()} · '
-          'spread ${n('spread', 1)}',
-    MotionEffectKind.snow =>
-      'count ${recipe.param('count', 16).round()} · '
-          'spread ${n('spread', 1.1)}',
-    MotionEffectKind.slideFade => 'dx ${n('dx')} · dy ${n('dy', 0.02)}',
-    MotionEffectKind.scaleFade => 'scale ${n('scale', 0.98)}',
-    MotionEffectKind.split => 'gap ${n('gap', 0.12)} · spin ${n('spin', 0.04)}',
-    MotionEffectKind.shatter =>
-      '${recipe.param('cols', 5).round()}×${recipe.param('rows', 3).round()}'
-          ' · spread ${n('spread', 1)}',
-    MotionEffectKind.dissolve =>
-      '${recipe.param('cols', 8).round()}×${recipe.param('rows', 6).round()}',
-    MotionEffectKind.shake => 'amplitude ${n('amplitude', 0.035)}',
-    MotionEffectKind.press => 'scale ${n('scale', 0.97)}',
-    MotionEffectKind.lift => 'scale ${n('scale', 1.04)}',
-    MotionEffectKind.runner => 'bounce ${n('bounce', 0.7)}',
-    MotionEffectKind.blocks => 'cols ${recipe.param('cols', 12).round()}',
-    MotionEffectKind.squish => 'stretch ${n('stretch', 0.12)}',
-    MotionEffectKind.sink => 'depth ${n('depth', 0.05)}',
-    MotionEffectKind.tilt =>
-      'angle ${n('angle', 4)} · scale ${n('scale', 1.04)}',
-    MotionEffectKind.hover =>
-      'rise ${n('rise', 0.05)} · scale ${n('scale', 1.04)}',
-    MotionEffectKind.pop => 'scale ${n('scale', 0.08)}',
-    MotionEffectKind.breathe => 'depth ${n('depth', 0.55)}',
-    MotionEffectKind.shimmer => 'width ${n('width', 0.3)}',
-    MotionEffectKind.scan => 'thickness ${n('thickness', 0.06)}',
-    MotionEffectKind.borderPulse =>
-      'length ${n('length', 0.32)} · thickness ${n('thickness', 3.8)}',
-  };
-}
-
-String motionRecipeSummary(MotionRecipe recipe) {
-  final params = _paramsLabel(recipe);
-  return [
-    recipe.event.key,
-    recipe.effect.key,
-    recipe.tier.key,
-    '${recipe.duration.inMilliseconds} ms',
-    if (recipe.steps != null) '${recipe.steps} 帧',
-    if (params.isNotEmpty) params,
-  ].join(' · ');
-}
-
-Widget _genericStage(ThemeTokens t, MotionRecipe recipe) {
+Widget _genericStage(ThemeTokens t, ResolvedMotion motion) {
   return PixelPanel(
     child: PixelListRow(
       icon: t.icons.animation,
       iconColor: t.colors.accent,
       title: '示例条目',
       subtitle:
-          '${recipe.event.label} · ${recipe.effect.label} · '
-          '${recipe.tier.label}',
+          '${motion.trigger.label} · ${motionProgramLayerSummary(motion)} · '
+          '${motion.program.tier.label}',
     ),
   );
 }
 
-Widget _progressStage(ThemeTokens t, MotionRecipe recipe, double progress) {
+Widget _progressStage(ThemeTokens t, ResolvedMotion motion, double raw) {
   return PixelPanel(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -101,23 +51,22 @@ Widget _progressStage(ThemeTokens t, MotionRecipe recipe, double progress) {
         Text('示例条目', style: t.type.body),
         SizedBox(height: t.metrics.sm),
         PixelProgressTrack(
-          child: buildMotionEffect(
-            recipe,
-            progress,
-            ColoredBox(color: t.colors.accent),
-          ),
+          child: motion.build(raw, ColoredBox(color: t.colors.accent)),
         ),
       ],
     ),
   );
 }
 
-Widget _ambientStage(ThemeTokens t, MotionRecipe recipe) {
-  final enabled =
-      recipe.effect != MotionEffectKind.none &&
-      (motionEffectDrivers[recipe.effect]?.contains(MotionDriver.ambient) ??
-          false);
-  final motion = t.backgroundMotion ?? fallbackBackdropMotion(t);
+Widget _ambientStage(ThemeTokens t, ResolvedMotion motion) {
+  MotionEffectKind? effect;
+  for (final layer in motion.layers) {
+    if (isMotionAmbientEffect(layer.recipe.effect)) {
+      effect = layer.recipe.effect;
+      break;
+    }
+  }
+  final backdrop = t.backgroundMotion ?? fallbackBackdropMotion(t);
   return PixelPanel(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -127,18 +76,17 @@ Widget _ambientStage(ThemeTokens t, MotionRecipe recipe) {
           iconColor: t.colors.accent,
           title: '示例条目',
           subtitle:
-              '${recipe.event.label} · ${recipe.effect.label} · '
-              '${recipe.tier.label}',
+              '${motion.trigger.label} · ${motionProgramLayerSummary(motion)}',
         ),
-        if (enabled) ...[
+        if (effect != null) ...[
           SizedBox(height: t.metrics.sm),
           SizedBox(
             height: t.metrics.historyThumb,
             child: ClipRect(
               child: PixelAmbientBackdrop(
-                key: ValueKey<int>(motion.seed),
-                effect: recipe.effect,
-                motion: motion,
+                key: ValueKey<int>(backdrop.seed),
+                effect: effect,
+                motion: backdrop,
               ),
             ),
           ),
@@ -148,65 +96,8 @@ Widget _ambientStage(ThemeTokens t, MotionRecipe recipe) {
   );
 }
 
-/// 预览页与自定义动画页共用的示例舞台。
-Widget buildMotionPreviewStage(
-  ThemeTokens t,
-  MotionRecipe? recipe, {
-  required Animation<double> animation,
-  required bool active,
-  String emptySubtitle = '点击下方事件选择动画效果',
-}) {
-  if (recipe == null) {
-    return PixelPanel(
-      child: PixelListRow(
-        icon: t.icons.animation,
-        iconColor: t.colors.accent,
-        title: '示例条目',
-        subtitle: emptySubtitle,
-      ),
-    );
-  }
-  if (recipe.event.driver == MotionDriver.progress) {
-    if (!active) return _progressStage(t, recipe, recipe.progress(0.55));
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, _) =>
-          _progressStage(t, recipe, recipe.progress(animation.value)),
-    );
-  }
-  final stage = recipe.event.driver == MotionDriver.ambient
-      ? _ambientStage(t, recipe)
-      : _genericStage(t, recipe);
-  if (!active || recipe.effect == MotionEffectKind.none) return stage;
-  return AnimatedBuilder(
-    animation: animation,
-    child: stage,
-    builder: (context, child) {
-      final raw = recipe.event.isExit ? 1 - animation.value : animation.value;
-      return buildMotionEffect(recipe, recipe.progress(raw), child!);
-    },
-  );
-}
-
-Widget _clipPreviewCard(ThemeTokens t, MotionClip clip) {
-  return PixelPanel(
-    child: PixelListRow(
-      icon: t.icons.animation,
-      iconColor: t.colors.accent,
-      title: switch (clip.scope) {
-        MotionClipScope.control => '示例按钮',
-        MotionClipScope.tapFeedback => '示例文字',
-        MotionClipScope.parsingCard => '示例结果卡',
-        _ => '示例条目',
-      },
-      subtitle: motionClipSummary(clip, t.motion),
-    ),
-  );
-}
-
-Widget _drawerClipStage(ThemeTokens t, MotionClip clip, double raw) {
-  final base = t.motion;
-  final progress = motionClipProgress(clip, base, raw);
+Widget _drawerStage(ThemeTokens t, ResolvedMotion motion, double raw) {
+  final progress = motion.ease(raw);
   final panel = Container(
     width: t.metrics.drawerWidth * 0.72,
     height: double.infinity,
@@ -232,7 +123,7 @@ Widget _drawerClipStage(ThemeTokens t, MotionClip clip, double raw) {
           ),
           Align(
             alignment: Alignment.centerLeft,
-            child: buildMotionClipEffect(clip, base, raw, panel),
+            child: motion.build(raw, panel),
           ),
           Positioned(
             left: t.metrics.md,
@@ -240,7 +131,7 @@ Widget _drawerClipStage(ThemeTokens t, MotionClip clip, double raw) {
             child: PixelMenuButton(
               label: '菜单示例',
               progress: progress,
-              morph: clip.menuMorph ?? MotionMenuMorph.foldX,
+              morph: motion.program.menuMorph ?? MotionMenuMorph.foldX,
             ),
           ),
         ],
@@ -249,7 +140,7 @@ Widget _drawerClipStage(ThemeTokens t, MotionClip clip, double raw) {
   );
 }
 
-Widget _tapFeedbackClipStage(ThemeTokens t, MotionClip clip, double raw) {
+Widget _tapStage(ThemeTokens t, ResolvedMotion motion, double raw) {
   final label = Container(
     padding: EdgeInsets.symmetric(
       horizontal: t.metrics.md,
@@ -260,20 +151,23 @@ Widget _tapFeedbackClipStage(ThemeTokens t, MotionClip clip, double raw) {
   return PixelPanel(
     child: SizedBox(
       height: t.metrics.historyThumb * 2,
-      child: Center(child: buildMotionClipEffect(clip, t.motion, raw, label)),
+      child: Center(child: motion.build(raw, label)),
     ),
   );
 }
 
-/// 整体动画成品的预览舞台：控件 / 进入用示例卡片，侧边栏用迷你抽屉场景。
-Widget buildMotionClipPreviewStage(
+/// 预览页、预设页、目标页与编辑器共用的示例舞台。
+///
+/// 根据触发器和目标自动选择普通卡片 / 进度条 / 环境背景 / 抽屉 / 点击文字舞台。
+Widget buildMotionPreviewStage(
   ThemeTokens t,
-  MotionClip? clip, {
+  ResolvedMotion? motion, {
   required Animation<double> animation,
   required bool active,
-  String emptySubtitle = '选择一个拼装动画',
+  String emptySubtitle = '点击下方触发器选择动画',
+  MotionTargetEntry? targetEntry,
 }) {
-  if (clip == null) {
+  if (motion == null) {
     return PixelPanel(
       child: PixelListRow(
         icon: t.icons.animation,
@@ -283,33 +177,54 @@ Widget buildMotionClipPreviewStage(
       ),
     );
   }
+  final trigger = motion.trigger;
+  if (trigger.driver == MotionDriver.progress) {
+    final raw = !active ? 0.55 : animation.value;
+    if (!active) return _progressStage(t, motion, raw);
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) => _progressStage(t, motion, animation.value),
+    );
+  }
+  if (trigger.driver == MotionDriver.ambient) {
+    return _ambientStage(t, motion);
+  }
+  final isDrawer =
+      targetEntry?.scope.level == MotionScopeLevel.anchor &&
+      targetEntry?.scope.id == MotionAnchorIds.drawer;
+  if (isDrawer) {
+    if (!active || motion.isNone) {
+      return _drawerStage(t, motion, active ? 0.0 : 1.0);
+    }
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) => _drawerStage(t, motion, animation.value),
+    );
+  }
+  if (trigger == MotionTriggerKind.tap) {
+    if (!active || motion.isNone) return _tapStage(t, motion, 0.0);
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) => _tapStage(t, motion, animation.value),
+    );
+  }
   Widget stageAt(double raw) {
-    if (clip.scope == MotionClipScope.drawer) {
-      return _drawerClipStage(t, clip, raw);
+    if (trigger.driver == MotionDriver.loop) {
+      return motion.build(raw, _genericStage(t, motion));
     }
-    if (clip.scope == MotionClipScope.tapFeedback) {
-      return _tapFeedbackClipStage(t, clip, raw);
-    }
-    final card = _clipPreviewCard(t, clip);
-    if (clip.scope == MotionClipScope.cardOpen && clip.cardLayers.isNotEmpty) {
-      final pressed = buildMotionClipLayersEffect(
-        clip,
-        clip.cardLayers,
-        t.motion,
-        math.sin(raw * math.pi),
-        card,
-      );
-      return buildMotionClipEffect(clip, t.motion, raw, pressed);
-    }
-    return buildMotionClipEffect(clip, t.motion, raw, card);
+    return motion.build(raw, _genericStage(t, motion));
   }
 
-  if (!active) {
-    if (clip.scope.isLoop) return _clipPreviewCard(t, clip);
-    return stageAt(clip.scope == MotionClipScope.cardOpen ? 1.0 : 0.0);
+  if (!active || motion.isNone) {
+    if (trigger.driver == MotionDriver.loop) return _genericStage(t, motion);
+    // 空闲 / 减少动画时保持完整可见的静态示例；播放时再从起点演到终点。
+    return stageAt(1.0);
   }
   return AnimatedBuilder(
     animation: animation,
-    builder: (context, _) => stageAt(animation.value),
+    builder: (context, _) {
+      final raw = trigger.isExit ? 1 - animation.value : animation.value;
+      return stageAt(raw);
+    },
   );
 }

@@ -2,253 +2,1102 @@
   "id": "builtin-lively",
   "name": "灵动",
   "color": 2,
-  "events": {
-    "pageEnter": {
-      "effect": "slideFade",
-      "tier": "strong",
-      "duration": 230,
-      "curve": "easeOutCubic",
-      "params": {
-        "dx": 0.0,
-        "dy": 0.22
+  "profile": {
+    "programs": [
+      {
+        "id": "builtin.none",
+        "name": "无动效",
+        "tier": "default",
+        "duration": 0,
+        "layers": []
+      },
+      {
+        "id": "builtin.page.enter",
+        "name": "页面进入",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "slideFade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.page.exit",
+        "name": "页面退出",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "slideFade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.tab.switch",
+        "name": "Tab 切换",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "fade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.dialog.open",
+        "name": "弹窗打开",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.dialog.close",
+        "name": "弹窗关闭",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.popover.open",
+        "name": "浮层打开",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.popover.close",
+        "name": "浮层关闭",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.sheet.open",
+        "name": "动作表打开",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "slideFade",
+            "params": {
+              "dx": 0.0,
+              "dy": 1.0
+            }
+          }
+        ]
+      },
+      {
+        "id": "builtin.sheet.close",
+        "name": "动作表关闭",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "slideFade",
+            "params": {
+              "dx": 0.0,
+              "dy": 1.0
+            }
+          }
+        ]
+      },
+      {
+        "id": "builtin.drawer.open",
+        "name": "侧边栏打开",
+        "tier": "default",
+        "menuMorph": "foldX",
+        "layers": [
+          {
+            "effect": "slideFade",
+            "params": {
+              "dx": -1.0,
+              "dy": 0.0
+            }
+          }
+        ]
+      },
+      {
+        "id": "builtin.drawer.close",
+        "name": "侧边栏关闭",
+        "tier": "default",
+        "menuMorph": "foldX",
+        "layers": [
+          {
+            "effect": "slideFade",
+            "params": {
+              "dx": -1.0,
+              "dy": 0.0
+            }
+          }
+        ]
+      },
+      {
+        "id": "builtin.drawer.open.stagger",
+        "name": "侧边栏错峰",
+        "tier": "default",
+        "menuMorph": "staggerFold",
+        "layers": [
+          {
+            "effect": "slideFade",
+            "params": {
+              "dx": -1.0,
+              "dy": 0.0
+            }
+          },
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.toast.open",
+        "name": "轻提示出现",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "slideFade",
+            "params": {
+              "dx": 0.0,
+              "dy": 0.06
+            }
+          }
+        ]
+      },
+      {
+        "id": "builtin.content.swap",
+        "name": "内容替换",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "fade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.theme.change",
+        "name": "主题切换",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "fade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.tap.fireworks",
+        "name": "烟花",
+        "tier": "default",
+        "duration": 700,
+        "layers": [
+          {
+            "effect": "fireworks"
+          }
+        ]
+      },
+      {
+        "id": "builtin.tap.snow",
+        "name": "飘雪",
+        "tier": "default",
+        "duration": 900,
+        "layers": [
+          {
+            "effect": "snow"
+          }
+        ]
+      },
+      {
+        "id": "builtin.tap.snow.pop",
+        "name": "飘雪回弹",
+        "tier": "default",
+        "duration": 900,
+        "layers": [
+          {
+            "effect": "snow"
+          },
+          {
+            "effect": "pop"
+          }
+        ]
+      },
+      {
+        "id": "builtin.tap.fireworks.pop",
+        "name": "烟花回弹",
+        "tier": "default",
+        "duration": 700,
+        "layers": [
+          {
+            "effect": "fireworks"
+          },
+          {
+            "effect": "pop"
+          }
+        ]
+      },
+      {
+        "id": "builtin.press",
+        "name": "按压",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "press"
+          }
+        ]
+      },
+      {
+        "id": "builtin.press.squish",
+        "name": "压扁",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "squish"
+          }
+        ]
+      },
+      {
+        "id": "builtin.press.sink",
+        "name": "下沉",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "sink"
+          }
+        ]
+      },
+      {
+        "id": "builtin.reorder.lift",
+        "name": "抬起",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "lift"
+          }
+        ]
+      },
+      {
+        "id": "builtin.reorder.settle",
+        "name": "落位回弹",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "pop"
+          }
+        ]
+      },
+      {
+        "id": "builtin.item.add",
+        "name": "列表项加入",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "sizeFade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.item.remove",
+        "name": "列表项删除",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "sizeFade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.action.success",
+        "name": "提交成功",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "fade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.action.fail",
+        "name": "提交失败",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "shake"
+          }
+        ]
+      },
+      {
+        "id": "builtin.asset.reveal",
+        "name": "图片出现",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "fade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.progress.fill",
+        "name": "进度填充",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "fill"
+          }
+        ]
+      },
+      {
+        "id": "builtin.progress.runner",
+        "name": "小人跑",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "runner"
+          }
+        ]
+      },
+      {
+        "id": "builtin.progress.blocks",
+        "name": "分段填充",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "blocks"
+          }
+        ]
+      },
+      {
+        "id": "builtin.selection.pop",
+        "name": "选项回弹",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "pop"
+          }
+        ]
+      },
+      {
+        "id": "builtin.card.open.pop",
+        "name": "弹起缩放",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.card.open.slide",
+        "name": "上滑淡入",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "slideFade"
+          }
+        ]
+      },
+      {
+        "id": "builtin.loading.breathe",
+        "name": "呼吸",
+        "tier": "default",
+        "duration": 2200,
+        "curve": "linear",
+        "layers": [
+          {
+            "effect": "breathe"
+          },
+          {
+            "effect": "borderPulse"
+          }
+        ]
+      },
+      {
+        "id": "builtin.loading.border",
+        "name": "边框流光",
+        "tier": "default",
+        "duration": 2600,
+        "curve": "linear",
+        "layers": [
+          {
+            "effect": "borderPulse"
+          }
+        ]
+      },
+      {
+        "id": "builtin.loading.shimmer",
+        "name": "流光扫过",
+        "tier": "default",
+        "duration": 2200,
+        "curve": "linear",
+        "layers": [
+          {
+            "effect": "shimmer"
+          }
+        ]
+      },
+      {
+        "id": "builtin.loading.scan",
+        "name": "扫描线",
+        "tier": "default",
+        "duration": 1300,
+        "curve": "linear",
+        "layers": [
+          {
+            "effect": "scan"
+          }
+        ]
+      },
+      {
+        "id": "builtin.ambient.none",
+        "name": "无背景动效",
+        "tier": "default",
+        "duration": 0,
+        "layers": []
+      },
+      {
+        "id": "builtin.ambient.starfield",
+        "name": "星点",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "starfield"
+          }
+        ]
+      },
+      {
+        "id": "builtin.ambient.rain",
+        "name": "雨滴",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "rain"
+          }
+        ]
+      },
+      {
+        "id": "builtin.ambient.bubbles",
+        "name": "光点",
+        "tier": "default",
+        "layers": [
+          {
+            "effect": "bubbles"
+          }
+        ]
+      },
+      {
+        "id": "preset.route.enter.global",
+        "name": "页面进入",
+        "tier": "strong",
+        "duration": 230,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "slideFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.route.exit.global",
+        "name": "页面退出",
+        "tier": "strong",
+        "duration": 230,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "slideFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.tab.switch.global",
+        "name": "Tab 切换",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "fade"
+          }
+        ]
+      },
+      {
+        "id": "preset.surface.open.global.surface.dialog",
+        "name": "浮层打开",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.surface.close.global.surface.dialog",
+        "name": "浮层关闭",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.surface.open.global.surface.popover",
+        "name": "浮层打开",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.surface.close.global.surface.popover",
+        "name": "浮层关闭",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.surface.open.global.surface.sheet",
+        "name": "浮层打开",
+        "tier": "default",
+        "duration": 230,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "slideFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.surface.close.global.surface.sheet",
+        "name": "浮层关闭",
+        "tier": "default",
+        "duration": 230,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "slideFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.surface.open.global.surface.drawer",
+        "name": "侧边栏打开",
+        "tier": "default",
+        "duration": 230,
+        "curve": "easeOutCubic",
+        "menuMorph": "foldX",
+        "layers": [
+          {
+            "effect": "slideFade",
+            "params": {
+              "dx": -1.0,
+              "dy": 0.0
+            }
+          }
+        ]
+      },
+      {
+        "id": "preset.surface.close.global.surface.drawer",
+        "name": "侧边栏关闭",
+        "tier": "default",
+        "duration": 230,
+        "curve": "easeOutCubic",
+        "menuMorph": "foldX",
+        "layers": [
+          {
+            "effect": "slideFade",
+            "params": {
+              "dx": -1.0,
+              "dy": 0.0
+            }
+          }
+        ]
+      },
+      {
+        "id": "preset.surface.open.global.surface.toast",
+        "name": "浮层打开",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "slideFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.surface.close.global.surface.toast",
+        "name": "轻提示出现",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "slideFade",
+            "params": {
+              "dx": 0.0,
+              "dy": 0.06
+            }
+          }
+        ]
+      },
+      {
+        "id": "preset.content.swap.global",
+        "name": "内容替换",
+        "tier": "soft",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.theme.change.global",
+        "name": "主题切换",
+        "tier": "soft",
+        "duration": 230,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.tap.global",
+        "name": "点击",
+        "tier": "strong",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "fireworks"
+          }
+        ]
+      },
+      {
+        "id": "preset.press.global",
+        "name": "按压",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "squish"
+          }
+        ]
+      },
+      {
+        "id": "preset.reorder.lift.global",
+        "name": "拖拽抬起",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "tilt"
+          }
+        ]
+      },
+      {
+        "id": "preset.reorder.settle.global",
+        "name": "拖拽落位",
+        "tier": "strong",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "pop"
+          }
+        ]
+      },
+      {
+        "id": "preset.item.add.global",
+        "name": "列表项加入",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.item.remove.global",
+        "name": "列表项删除",
+        "tier": "strong",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "dissolve"
+          }
+        ]
+      },
+      {
+        "id": "preset.action.success.global",
+        "name": "提交成功",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.action.fail.global",
+        "name": "提交失败",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "shake"
+          }
+        ]
+      },
+      {
+        "id": "preset.asset.reveal.global",
+        "name": "图片出现",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.progress.change.global",
+        "name": "进度变化",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "blocks"
+          }
+        ]
+      },
+      {
+        "id": "preset.selection.change.global",
+        "name": "选项切换",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "pop"
+          }
+        ]
+      },
+      {
+        "id": "preset.ambient.global",
+        "name": "背景动效",
+        "tier": "default",
+        "duration": 150,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "none"
+          }
+        ]
+      },
+      {
+        "id": "preset.route.enter.anchor.homeCard",
+        "name": "弹起缩放",
+        "tier": "default",
+        "duration": 230,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "scaleFade"
+          }
+        ]
+      },
+      {
+        "id": "preset.surface.open.anchor.drawer.surface.drawer",
+        "name": "侧边栏打开",
+        "tier": "default",
+        "duration": 230,
+        "curve": "easeOutCubic",
+        "menuMorph": "foldX",
+        "layers": [
+          {
+            "effect": "slideFade",
+            "params": {
+              "dx": -1.0,
+              "dy": 0.0
+            }
+          }
+        ]
+      },
+      {
+        "id": "preset.surface.close.anchor.drawer.surface.drawer",
+        "name": "侧边栏关闭",
+        "tier": "default",
+        "duration": 230,
+        "curve": "easeOutCubic",
+        "menuMorph": "foldX",
+        "layers": [
+          {
+            "effect": "slideFade",
+            "params": {
+              "dx": -1.0,
+              "dy": 0.0
+            }
+          }
+        ]
+      },
+      {
+        "id": "preset.loading.loop.anchor.parsingCard",
+        "name": "呼吸",
+        "tier": "default",
+        "duration": 2200,
+        "curve": "linear",
+        "layers": [
+          {
+            "effect": "breathe"
+          },
+          {
+            "effect": "borderPulse"
+          }
+        ]
+      },
+      {
+        "id": "preset.tap.anchor.recommendSource",
+        "name": "飘雪",
+        "tier": "default",
+        "duration": 900,
+        "curve": "easeOutCubic",
+        "layers": [
+          {
+            "effect": "snow"
+          }
+        ]
       }
-    },
-    "pageExit": {
-      "effect": "slideFade",
-      "tier": "strong",
-      "duration": 230,
-      "curve": "easeOutCubic",
-      "params": {
-        "dx": 0.0,
-        "dy": 0.22
+    ],
+    "bindings": [
+      {
+        "trigger": "route.enter",
+        "scope": "global",
+        "program": "preset.route.enter.global"
+      },
+      {
+        "trigger": "route.exit",
+        "scope": "global",
+        "program": "preset.route.exit.global"
+      },
+      {
+        "trigger": "tab.switch",
+        "scope": "global",
+        "program": "preset.tab.switch.global"
+      },
+      {
+        "trigger": "surface.open",
+        "scope": "global",
+        "match": {
+          "surface": "dialog"
+        },
+        "program": "preset.surface.open.global.surface.dialog"
+      },
+      {
+        "trigger": "surface.close",
+        "scope": "global",
+        "match": {
+          "surface": "dialog"
+        },
+        "program": "preset.surface.close.global.surface.dialog"
+      },
+      {
+        "trigger": "surface.open",
+        "scope": "global",
+        "match": {
+          "surface": "popover"
+        },
+        "program": "preset.surface.open.global.surface.popover"
+      },
+      {
+        "trigger": "surface.close",
+        "scope": "global",
+        "match": {
+          "surface": "popover"
+        },
+        "program": "preset.surface.close.global.surface.popover"
+      },
+      {
+        "trigger": "surface.open",
+        "scope": "global",
+        "match": {
+          "surface": "sheet"
+        },
+        "program": "preset.surface.open.global.surface.sheet"
+      },
+      {
+        "trigger": "surface.close",
+        "scope": "global",
+        "match": {
+          "surface": "sheet"
+        },
+        "program": "preset.surface.close.global.surface.sheet"
+      },
+      {
+        "trigger": "surface.open",
+        "scope": "global",
+        "match": {
+          "surface": "drawer"
+        },
+        "program": "preset.surface.open.global.surface.drawer"
+      },
+      {
+        "trigger": "surface.close",
+        "scope": "global",
+        "match": {
+          "surface": "drawer"
+        },
+        "program": "preset.surface.close.global.surface.drawer"
+      },
+      {
+        "trigger": "surface.open",
+        "scope": "global",
+        "match": {
+          "surface": "toast"
+        },
+        "program": "preset.surface.open.global.surface.toast"
+      },
+      {
+        "trigger": "surface.close",
+        "scope": "global",
+        "match": {
+          "surface": "toast"
+        },
+        "program": "preset.surface.close.global.surface.toast"
+      },
+      {
+        "trigger": "content.swap",
+        "scope": "global",
+        "program": "preset.content.swap.global"
+      },
+      {
+        "trigger": "theme.change",
+        "scope": "global",
+        "program": "preset.theme.change.global"
+      },
+      {
+        "trigger": "tap",
+        "scope": "global",
+        "program": "preset.tap.global"
+      },
+      {
+        "trigger": "press",
+        "scope": "global",
+        "program": "preset.press.global"
+      },
+      {
+        "trigger": "reorder.lift",
+        "scope": "global",
+        "program": "preset.reorder.lift.global"
+      },
+      {
+        "trigger": "reorder.settle",
+        "scope": "global",
+        "program": "preset.reorder.settle.global"
+      },
+      {
+        "trigger": "item.add",
+        "scope": "global",
+        "program": "preset.item.add.global"
+      },
+      {
+        "trigger": "item.remove",
+        "scope": "global",
+        "program": "preset.item.remove.global"
+      },
+      {
+        "trigger": "action.success",
+        "scope": "global",
+        "program": "preset.action.success.global"
+      },
+      {
+        "trigger": "action.fail",
+        "scope": "global",
+        "program": "preset.action.fail.global"
+      },
+      {
+        "trigger": "asset.reveal",
+        "scope": "global",
+        "program": "preset.asset.reveal.global"
+      },
+      {
+        "trigger": "progress.change",
+        "scope": "global",
+        "program": "preset.progress.change.global"
+      },
+      {
+        "trigger": "selection.change",
+        "scope": "global",
+        "program": "preset.selection.change.global"
+      },
+      {
+        "trigger": "ambient",
+        "scope": "global",
+        "program": "preset.ambient.global"
+      },
+      {
+        "trigger": "route.enter",
+        "scope": "anchor:homeCard",
+        "program": "preset.route.enter.anchor.homeCard"
+      },
+      {
+        "trigger": "surface.open",
+        "scope": "anchor:drawer",
+        "match": {
+          "surface": "drawer"
+        },
+        "program": "preset.surface.open.anchor.drawer.surface.drawer"
+      },
+      {
+        "trigger": "surface.close",
+        "scope": "anchor:drawer",
+        "match": {
+          "surface": "drawer"
+        },
+        "program": "preset.surface.close.anchor.drawer.surface.drawer"
+      },
+      {
+        "trigger": "loading.loop",
+        "scope": "anchor:parsingCard",
+        "program": "preset.loading.loop.anchor.parsingCard"
+      },
+      {
+        "trigger": "tap",
+        "scope": "anchor:recommendSource",
+        "program": "preset.tap.anchor.recommendSource"
       }
-    },
-    "tabSwitch": {
-      "effect": "fade",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic"
-    },
-    "dialogOpen": {
-      "effect": "scaleFade",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "scale": 0.9
-      }
-    },
-    "dialogClose": {
-      "effect": "scaleFade",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "scale": 0.9
-      }
-    },
-    "popoverOpen": {
-      "effect": "scaleFade",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "scale": 0.9
-      }
-    },
-    "popoverClose": {
-      "effect": "scaleFade",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "scale": 0.9
-      }
-    },
-    "sheetOpen": {
-      "effect": "slideFade",
-      "tier": "default",
-      "duration": 230,
-      "curve": "easeOutCubic",
-      "params": {
-        "dx": 0.0,
-        "dy": 1.0
-      }
-    },
-    "sheetClose": {
-      "effect": "slideFade",
-      "tier": "default",
-      "duration": 230,
-      "curve": "easeOutCubic",
-      "params": {
-        "dx": 0.0,
-        "dy": 1.0
-      }
-    },
-    "drawerOpen": {
-      "effect": "slideFade",
-      "tier": "default",
-      "duration": 230,
-      "curve": "easeOutCubic",
-      "params": {
-        "dx": -1.0,
-        "dy": 0.0
-      }
-    },
-    "drawerClose": {
-      "effect": "slideFade",
-      "tier": "default",
-      "duration": 230,
-      "curve": "easeOutCubic",
-      "params": {
-        "dx": -1.0,
-        "dy": 0.0
-      }
-    },
-    "toastShow": {
-      "effect": "slideFade",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "dx": 0.0,
-        "dy": 0.1
-      }
-    },
-    "itemAdded": {
-      "effect": "scaleFade",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "scale": 0.9
-      }
-    },
-    "itemRemoved": {
-      "effect": "dissolve",
-      "tier": "strong",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "cols": 12.0,
-        "rows": 8.0
-      }
-    },
-    "contentSwap": {
-      "effect": "scaleFade",
-      "tier": "soft",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "scale": 0.96
-      }
-    },
-    "homeCardOpen": {
-      "effect": "scaleFade",
-      "tier": "default",
-      "duration": 230,
-      "curve": "easeOutCubic",
-      "params": {
-        "scale": 0.9
-      }
-    },
-    "submitSuccess": {
-      "effect": "scaleFade",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "scale": 0.9
-      }
-    },
-    "submitFail": {
-      "effect": "shake",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "amplitude": 0.035
-      }
-    },
-    "themeSwitch": {
-      "effect": "scaleFade",
-      "tier": "soft",
-      "duration": 230,
-      "curve": "easeOutCubic",
-      "params": {
-        "scale": 0.96
-      }
-    },
-    "progressUpdate": {
-      "effect": "blocks",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "cols": 12.0
-      }
-    },
-    "buttonPress": {
-      "effect": "squish",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "stretch": 0.12
-      }
-    },
-    "screenTap": {
-      "effect": "fireworks",
-      "tier": "strong",
-      "duration": 700,
-      "curve": "easeOutCubic",
-      "params": {
-        "count": 18.0,
-        "spread": 1.25
-      }
-    },
-    "backgroundAmbient": {
-      "effect": "none",
-      "tier": "default",
-      "duration": 230,
-      "curve": "easeOutCubic"
-    },
-    "reorderLift": {
-      "effect": "tilt",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "angle": 4.0,
-        "scale": 1.04
-      }
-    },
-    "selectionToggle": {
-      "effect": "pop",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "scale": 0.08
-      }
-    },
-    "imageReveal": {
-      "effect": "scaleFade",
-      "tier": "default",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "scale": 0.9
-      }
-    },
-    "reorderSettle": {
-      "effect": "pop",
-      "tier": "strong",
-      "duration": 150,
-      "curve": "easeOutCubic",
-      "params": {
-        "scale": 0.14
-      }
-    }
+    ]
   }
 }

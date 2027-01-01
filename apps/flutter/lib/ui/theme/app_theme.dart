@@ -3,9 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/home/home_tile.dart';
-import '../motion/events/motion_event.dart';
-import '../motion/recipe/motion_clip.dart';
-import '../motion/recipe/motion_recipe.dart';
+import '../motion/model/motion_profile.dart';
 import 'theme_icons.dart';
 
 /// 主题是日间还是夜间。`.tooltheme` 的 `mode` 字段只接受「日间」「夜间」。
@@ -1032,10 +1030,7 @@ class AppMotion {
     required this.standard,
     required this.emphasized,
     required this.toast,
-    this.recipes = const <MotionEvent, MotionRecipe>{},
-    this.clips = const <MotionClip>[],
-    this.assignments = const <String, String>{},
-    this.bindings = const <String, String>{},
+    this.profile = const MotionProfile(),
   });
 
   final Duration fast;
@@ -1047,22 +1042,8 @@ class AppMotion {
   /// 轻提示停留时长。
   final Duration toast;
 
-  /// 事件 → 配方表；缺失的事件用默认配方。
-  final Map<MotionEvent, MotionRecipe> recipes;
-
-  /// 主题自带的整体动画成品（自定义预设里的成品由预设单独保存）。
-  final List<MotionClip> clips;
-
-  /// 操作名 → 整体动画成品 id；未写时由对应事件配方回落合成。
-  final Map<String, String> assignments;
-
-  /// 控件锚点 id / `any.button` → 控件整体动画成品 id。
-  final Map<String, String> bindings;
-
-  /// 取某个事件的配方；主题没写时返回默认配方。
-  MotionRecipe recipeFor(MotionEvent event) =>
-      recipes[event] ??
-      defaultMotionRecipe(event, fast: fast, base: base, standard: standard);
+  /// 主题自带的动画方案补丁（程序与绑定）；为空时使用内置方案。
+  final MotionProfile profile;
 }
 
 class AppPatterns {

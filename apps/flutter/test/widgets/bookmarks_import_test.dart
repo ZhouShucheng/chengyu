@@ -38,7 +38,7 @@ void main() {
       MotionScope(
         reduceMotion: true,
         child: AppThemeScope(
-          theme: const DeepseekLightTheme(),
+          theme: DeepseekLightTheme(),
           child: MaterialApp(
             home: Scaffold(
               body: BookmarksPage(store: store, files: files),

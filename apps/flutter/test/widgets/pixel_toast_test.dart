@@ -8,6 +8,7 @@ void main() {
     Size size = const Size(400, 800),
     Widget? body,
     bool reduceMotion = false,
+    MotionPreset? preset,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -16,6 +17,7 @@ void main() {
     await tester.pumpWidget(
       MotionScope(
         reduceMotion: reduceMotion,
+        preset: preset,
         child: AppThemeScope(
           theme: defaultTheme,
           child: MaterialApp(
@@ -260,18 +262,36 @@ void main() {
   });
 
   testWidgets('自定义动画配方与停留时长生效，减少动画时保持可见', (tester) async {
-    final host = await pumpHost(tester);
+    final base = defaultTheme.tokens.motion;
+    final profile = snapshotMotionProfile(base)
+        .withProgram(
+          const MotionProgram(
+            id: 'custom-toast',
+            name: '淡入',
+            layers: [MotionLayer(effect: MotionEffectKind.fade)],
+            durationMs: 100,
+            curveKey: 'linear',
+          ),
+        )
+        .withBinding(
+          const MotionBinding(
+            trigger: MotionTriggerKind.surfaceOpen,
+            scope: MotionTargetScope.global(),
+            match: {'surface': 'toast'},
+            programId: 'custom-toast',
+          ),
+        );
+    final preset = MotionPreset(
+      id: 'toast-test',
+      name: '测试',
+      colorIndex: 1,
+      profile: profile,
+    );
+    final host = await pumpHost(tester, preset: preset);
     showPixelToast(
       host,
       '自定义动效',
       animation: const PixelToastAnimation(
-        recipe: MotionRecipe(
-          event: MotionEvent.toastShow,
-          effect: MotionEffectKind.fade,
-          tier: MotionTier.standard,
-          duration: Duration(milliseconds: 100),
-          curve: Curves.linear,
-        ),
         holdDuration: Duration(milliseconds: 200),
       ),
     );

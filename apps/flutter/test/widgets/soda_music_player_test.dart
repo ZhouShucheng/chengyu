@@ -52,7 +52,7 @@ Future<void> _pump(
   WidgetTester tester,
   MusicPlayerPage page, {
   bool reduceMotion = true,
-  AppTheme theme = defaultTheme,
+  AppTheme? theme,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -61,7 +61,7 @@ Future<void> _pump(
     MotionScope(
       reduceMotion: reduceMotion,
       child: AppThemeScope(
-        theme: theme,
+        theme: theme ?? defaultTheme,
         child: AppUiScope(
           slots: AppUiSlots.empty,
           child: MaterialApp(debugShowCheckedModeBanner: false, home: page),
@@ -195,7 +195,7 @@ void main() {
       _track('第一首', '/a.m4a', cover: 'https://example.com/a.jpg'),
     ], startIndex: 0);
     final mode = _mode(MusicPlayerMode.soda);
-    const day = DeepseekLightTheme();
+    final day = DeepseekLightTheme();
     await _pump(
       tester,
       MusicPlayerPage(session: session, modeController: mode),
@@ -599,7 +599,7 @@ void main() {
       _track('第一首', '/a.m4a', cover: 'https://example.com/a.jpg'),
     ], startIndex: 0);
     final mode = _mode(MusicPlayerMode.soda);
-    const theme = DeepseekLightTheme();
+    final theme = DeepseekLightTheme();
     await _pump(
       tester,
       MusicPlayerPage(session: session, modeController: mode),

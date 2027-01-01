@@ -3,17 +3,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
-import 'motion_clip_page.dart';
 import 'motion_preset_controller.dart';
 import 'motion_preview_shared.dart';
+import 'motion_program_editor_page.dart';
+import 'motion_targets_page.dart';
 import 'preset_save_prompt.dart';
 
-/// 自定义动画：多套全局动画预设 + 动画库式事件编辑。
-///
-/// - 第一项「主题默认」只读，动态跟随当前主题动效；
-/// - 非编辑状态切换预设立即全局生效，事件列表只读；
-/// - 编辑按钮进入草稿编辑：动画库式改档位 / 效果，保存后才落盘，取消 / 退出先确认保存；
-/// - 预设胶囊最多两行，超出时最后一项变成「更多」。
+/// 自定义动画：多套全局动画方案预设 + 全局触发器绑定编辑。
 class MotionPresetPage extends StatefulWidget {
   const MotionPresetPage({super.key, required this.store});
 
@@ -27,10 +23,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     with SingleTickerProviderStateMixin {
   final GlobalKey _editActionsKey = GlobalKey();
   late final AnimationController _controller;
-  MotionEvent _previewEvent = MotionEvent.pageEnter;
-  MotionEvent? _libraryEvent;
-  MotionEffectKind _libraryEffect = MotionEffectKind.fade;
-  MotionTier _libraryTier = MotionTier.standard;
+  MotionTriggerEntry _previewEntry = motionGlobalTriggerEntries.first;
   MotionPreset? _draft;
   bool _editing = false;
   bool _draftDirty = false;
@@ -39,6 +32,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   bool _slow = false;
   bool _active = false;
   Timer? _resetTimer;
+  final Map<String, GlobalKey> _selectAnchors = {};
 
   @override
   void initState() {
@@ -66,17 +60,32 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       ..value = 0;
   }
 
-  void _playRecipe(MotionRecipe recipe) {
+  MotionProfile _profileFor(ThemeTokens t) {
+    if (_editing && _draft != null) return _draft!.profile;
+    return effectiveMotionProfile(t.motion, preset: widget.store.activePreset);
+  }
+
+  ResolvedMotion? _resolveEntry(ThemeTokens t, MotionTriggerEntry entry) {
+    return resolveMotionFromProfile(
+      profile: _profileFor(t),
+      base: t.motion,
+      trigger: entry.trigger,
+      match: entry.match,
+    );
+  }
+
+  void _playMotion(ResolvedMotion? motion) {
+    if (motion == null) return;
     final t = context.tokens;
     final settings = readMotionSettings(context);
-    final rate = _slow ? 0.5 : 1.0;
+    final rate = _slow ? 0.5 : settings.rate;
     final duration = scaleMotionDuration(
-      recipe.duration,
+      motion.baseDuration,
       reduceMotion: settings.reduceMotion,
       rate: rate,
     );
     _resetTimer?.cancel();
-    if (recipe.effect == MotionEffectKind.none || duration == Duration.zero) {
+    if (motion.isNone || duration == Duration.zero) {
       _controller
         ..stop()
         ..value = 0;
@@ -96,23 +105,6 @@ class _MotionPresetPageState extends State<MotionPresetPage>
         _controller.value = 0;
       });
     });
-  }
-
-  MotionPreset? get _editingPreset =>
-      _editing ? _draft : widget.store.activePreset;
-
-  MotionRecipe _recipeFor(
-    ThemeTokens t,
-    MotionPreset? preset,
-    MotionEvent event,
-  ) => preset == null
-      ? t.motion.recipeFor(event)
-      : preset.recipeFor(event, t.motion);
-
-  MotionRecipe? _currentRecipe(ThemeTokens t) {
-    final preset = _editingPreset;
-    final event = _editing ? (_libraryEvent ?? _previewEvent) : _previewEvent;
-    return _recipeFor(t, preset, event);
   }
 
   bool get _hasUnsavedDraft => _editing && _draft != null && _draftDirty;
@@ -147,7 +139,6 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       _draft = target;
       _draftDirty = false;
       _active = false;
-      _libraryEvent = null;
     });
     await widget.store.select(target.id);
   }
@@ -163,51 +154,31 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     }
     if (widget.store.selectedId == id) return;
     _resetPreview();
-    setState(() {
-      _active = false;
-      _libraryEvent = null;
-    });
+    setState(() => _active = false);
     await widget.store.select(id);
   }
 
-  Future<void> _openMotionClips() async {
-    if (!_editing) {
-      final selected = widget.store.selectedCustomPreset;
-      if (selected != null) {
-        _startEditing();
-      }
+  Future<void> _openTargets() async {
+    if (!_editing && widget.store.selectedCustomPreset != null) {
+      _startEditing();
     }
     final editing = _editing && _draft != null;
     final base = context.tokens.motion;
-    final sourcePreset = editing ? _draft : widget.store.activePreset;
-    final initial = editing
-        ? MotionClipConfig(
-            clips: _draft!.clips,
-            assignments: _draft!.assignments,
-            bindings: _draft!.bindings,
-          )
-        : MotionClipConfig(
-            clips: sourcePreset?.clips ?? base.clips,
-            assignments: sourcePreset?.assignments ?? base.assignments,
-            bindings: sourcePreset?.bindings ?? base.bindings,
-          );
+    final profile = editing
+        ? _draft!.profile
+        : effectiveMotionProfile(base, preset: widget.store.activePreset);
     _resetPreview();
     setState(() => _active = false);
     await Navigator.of(context).push<void>(
       pixelRoute<void>(
         context,
-        (_) => MotionClipPage(
-          initialConfig: initial,
-          sourcePreset: sourcePreset,
+        (_) => MotionTargetsPage(
+          initialProfile: profile,
           editable: editing,
           onChanged: (next) {
             if (!mounted || !editing || _draft == null) return;
             setState(() {
-              _draft = _draft!.copyWith(
-                clips: next.clips,
-                assignments: next.assignments,
-                bindings: next.bindings,
-              );
+              _draft = _draft!.copyWith(profile: next);
               _draftDirty = true;
             });
           },
@@ -220,7 +191,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     final name = await showPixelTextInputDialog(
       context: context,
       title: '新建动画预设',
-      subtitle: '复制当前预设的全部事件动画效果',
+      subtitle: '复制当前方案的动画程序与绑定',
       label: '名称',
       hint: '输入预设名称',
       initial: widget.store.nextDefaultName(),
@@ -238,10 +209,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       _draft = draft;
       _draftDirty = true;
       _active = false;
-      _libraryEvent = null;
-      _previewEvent = MotionEvent.pageEnter;
-      _libraryEffect = MotionEffectKind.fade;
-      _libraryTier = MotionTier.standard;
+      _previewEntry = motionGlobalTriggerEntries.first;
     });
   }
 
@@ -254,7 +222,6 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       _draft = preset;
       _draftDirty = false;
       _active = false;
-      _libraryEvent = null;
     });
   }
 
@@ -265,7 +232,6 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       _draft = null;
       _draftDirty = false;
       _active = false;
-      _libraryEvent = null;
     });
   }
 
@@ -327,7 +293,6 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       _draft = null;
       _draftDirty = false;
       _active = false;
-      _libraryEvent = null;
     });
     return true;
   }
@@ -373,486 +338,282 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       _draft = null;
       _draftDirty = false;
       _active = false;
-      _libraryEvent = null;
     });
   }
 
-  void _playPreviewEvent(MotionPreset? preset, MotionEvent event) {
-    final t = context.tokens;
-    setState(() => _previewEvent = event);
-    _playRecipe(_recipeFor(t, preset, event));
+  GlobalKey _selectAnchorFor(String key) =>
+      _selectAnchors.putIfAbsent(key, GlobalKey.new);
+
+  List<MotionProgram> _programsFor(MotionTriggerEntry entry) {
+    final profile = _profileFor(context.tokens);
+    final programs = profile.programs.values
+        .where(
+          (program) =>
+              motionProgramCompatibleWithTrigger(program, entry.trigger),
+        )
+        .toList();
+    programs.sort((a, b) {
+      final builtinA = isBuiltinMotionProgram(a.id) ? 0 : 1;
+      final builtinB = isBuiltinMotionProgram(b.id) ? 0 : 1;
+      if (builtinA != builtinB) return builtinA - builtinB;
+      return a.name.compareTo(b.name);
+    });
+    return programs;
   }
 
-  void _toggleLibraryEvent(MotionEvent event) {
-    final draft = _draft;
-    if (!_editing || draft == null) return;
-    if (_libraryEvent == event) {
-      _resetPreview();
-      setState(() {
-        _libraryEvent = null;
-        _active = false;
-      });
-      return;
+  String? _currentProgramId(MotionTriggerEntry entry) {
+    final profile = _profileFor(context.tokens);
+    final binding =
+        profile.bindings[bindingKey(
+          trigger: entry.trigger,
+          scope: const MotionTargetScope.global(),
+          match: entry.match,
+        )] ??
+        profile.bindings[bindingKey(
+          trigger: entry.trigger,
+          scope: const MotionTargetScope.global(),
+        )];
+    return binding?.programId;
+  }
+
+  String _nextProgramId(MotionProfile profile) {
+    var index = 1;
+    while (profile.programs.containsKey('custom-$index') ||
+        builtinMotionProfile.programs.containsKey('custom-$index')) {
+      index += 1;
     }
-    final current = draft.recipeFor(event, context.tokens.motion);
-    setState(() {
-      _libraryEvent = event;
-      _previewEvent = event;
-      _libraryEffect = current.effect;
-      _libraryTier = current.tier;
-    });
-    _playRecipe(current);
+    return 'custom-$index';
   }
 
-  void _updateDraftEvent({
-    required MotionEvent event,
-    required MotionEffectKind effect,
-    required MotionTier tier,
+  String _nextProgramName(MotionProfile profile) {
+    final used = <String>{
+      for (final program in profile.programs.values)
+        program.name.trim().toLowerCase(),
+      for (final program in builtinMotionProfile.programs.values)
+        program.name.trim().toLowerCase(),
+    };
+    var index = 1;
+    while (used.contains('自定义动画 $index')) {
+      index += 1;
+    }
+    return '自定义动画 $index';
+  }
+
+  String? _programNameError(
+    MotionProfile profile,
+    String name, {
+    String? exceptId,
   }) {
+    final normalized = name.trim().toLowerCase();
+    if (normalized.isEmpty) return '名称不能为空';
+    for (final program in builtinMotionProfile.programs.values) {
+      if (program.name.trim().toLowerCase() == normalized) {
+        return '「${program.name}」是内置动画名称';
+      }
+    }
+    for (final program in profile.programs.values) {
+      if (program.id == exceptId) continue;
+      if (program.name.trim().toLowerCase() == normalized) return '已有同名动画';
+    }
+    return null;
+  }
+
+  Future<void> _createProgramForEntry(MotionTriggerEntry entry) async {
     final draft = _draft;
     if (!_editing || draft == null) return;
-    if (effect == MotionEffectKind.none) {
-      if (!event.allowsNone) return;
-    } else if (!event.allowedEffects.contains(effect)) {
-      return;
+    final tokens = context.tokens;
+    final resolved =
+        resolveMotionFromProfile(
+          profile: draft.profile,
+          base: tokens.motion,
+          trigger: entry.trigger,
+          match: entry.match,
+        ) ??
+        resolveMotionFromProfile(
+          profile: builtinMotionProfile,
+          base: tokens.motion,
+          trigger: entry.trigger,
+          match: entry.match,
+        );
+    final current = resolved?.program;
+    final allowed = motionTemplatesForTrigger(entry.trigger).toList()
+      ..remove(MotionEffectKind.none);
+    for (final layer in current?.layers ?? const <MotionLayer>[]) {
+      if (layer.effect != MotionEffectKind.none &&
+          !allowed.contains(layer.effect)) {
+        allowed.add(layer.effect);
+      }
     }
-    final base = context.tokens.motion;
-    final current = draft.recipeFor(event, base);
-    final raw = editedMotionEventRaw(
-      event,
-      current: current,
-      effect: effect,
-      tier: tier,
+    final fallbackDuration = entry.trigger.usesFastFor(entry.match)
+        ? tokens.motion.fast.inMilliseconds
+        : tokens.motion.base.inMilliseconds;
+    final initial = MotionProgram(
+      id: _nextProgramId(draft.profile),
+      name: _nextProgramName(draft.profile),
+      layers: current?.layers ?? const <MotionLayer>[],
+      tier: current?.tier ?? MotionTier.standard,
+      durationMs: resolved?.baseDuration.inMilliseconds ?? fallbackDuration,
+      curveKey:
+          current?.curveKey ??
+          (resolved != null ? motionCurveKey(resolved.curve) : 'easeOutCubic'),
+      steps: current?.steps,
+      strength: current?.strength ?? 1,
+    );
+    final result = await Navigator.of(context).push<MotionProgram>(
+      pixelRoute<MotionProgram>(
+        context,
+        (_) => MotionProgramEditorPage(
+          initial: initial,
+          title: '新建成品',
+          allowedEffects: allowed,
+          trigger: entry.trigger,
+          match: entry.match,
+          fallbackDurationMs: fallbackDuration,
+          nameValidator: (name) =>
+              _programNameError(draft.profile, name, exceptId: initial.id),
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    final binding = MotionBinding(
+      trigger: entry.trigger,
+      scope: const MotionTargetScope.global(),
+      match: entry.match,
+      programId: result.id,
     );
     final next = draft.copyWith(
-      events: Map.unmodifiable({...draft.events, event.key: raw}),
+      profile: draft.profile.withProgram(result).withBinding(binding),
     );
-    final recipe = next.recipeFor(event, base);
     setState(() {
       _draft = next;
       _draftDirty = true;
     });
-    _playRecipe(recipe);
+    _playMotion(
+      resolveMotionFromProfile(
+        profile: next.profile,
+        base: context.tokens.motion,
+        trigger: entry.trigger,
+        match: entry.match,
+      ),
+    );
   }
 
-  void _selectLibraryEffect(MotionEffectKind effect) {
-    final event = _libraryEvent;
-    if (event == null) return;
-    setState(() => _libraryEffect = effect);
-    _updateDraftEvent(event: event, effect: effect, tier: _libraryTier);
+  void _setEntryProgram(MotionTriggerEntry entry, String programId) {
+    final draft = _draft;
+    if (!_editing || draft == null) return;
+    final binding = MotionBinding(
+      trigger: entry.trigger,
+      scope: const MotionTargetScope.global(),
+      match: entry.match,
+      programId: programId,
+    );
+    final next = draft.copyWith(profile: draft.profile.withBinding(binding));
+    setState(() {
+      _draft = next;
+      _draftDirty = true;
+    });
+    _playMotion(
+      resolveMotionFromProfile(
+        profile: next.profile,
+        base: context.tokens.motion,
+        trigger: entry.trigger,
+        match: entry.match,
+      ),
+    );
   }
 
-  void _selectLibraryTier(MotionTier tier) {
-    final event = _libraryEvent;
-    if (event == null) return;
-    setState(() => _libraryTier = tier);
-    _updateDraftEvent(event: event, effect: _libraryEffect, tier: tier);
+  Future<void> _pickProgram(MotionTriggerEntry entry) async {
+    if (!_editing) return;
+    final create = await showPixelPopover<bool>(
+      context: context,
+      anchorKey: _selectAnchorFor(entry.key),
+      barrierLabel: entry.label,
+      builder: (popoverContext) => _GlobalProgramPicker(
+        entry: entry,
+        programs: _programsFor(entry),
+        initialProgramId: _currentProgramId(entry),
+        onSelected: (programId) => _setEntryProgram(entry, programId),
+        onCreate: () => Navigator.of(popoverContext).pop(true),
+      ),
+    );
+    if (!mounted || create != true) return;
+    await _createProgramForEntry(entry);
   }
 
-  Color _presetColor(ThemeTokens t, int colorIndex) {
-    if (colorIndex <= 0) return t.colors.accent;
-    final base = HSLColor.fromColor(t.colors.accent);
-    final hue = (base.hue + colorIndex * 73.0) % 360.0;
-    final saturation = base.saturation.clamp(0.35, 0.80).toDouble();
-    final lightness = base.lightness.clamp(0.38, 0.62).toDouble();
-    return HSLColor.fromAHSL(1, hue, saturation, lightness).toColor();
+  void _playEntry(MotionTriggerEntry entry) {
+    setState(() => _previewEntry = entry);
+    _playMotion(_resolveEntry(context.tokens, entry));
   }
 
-  Widget _chip({
-    required ThemeTokens t,
-    required Key key,
-    required String label,
-    required bool selected,
-    required VoidCallback? onTap,
-    Color? dotColor,
-    bool showCheck = true,
-    ThemeIcon? leadingIcon,
-  }) {
-    final radius = t.metrics.radius > 0
-        ? t.metrics.borderRadiusScaled(2)
-        : BorderRadius.zero;
-    final chip = Container(
+  Widget _entryRow(ThemeTokens t, MotionTriggerEntry entry, bool last) {
+    final profile = _profileFor(t);
+    final resolved = resolveMotionFromProfile(
+      profile: profile,
+      base: t.motion,
+      trigger: entry.trigger,
+      match: entry.match,
+    );
+    final overridden =
+        !_editing &&
+        (() {
+          final theme = AppThemeScope.of(context);
+          return theme is PaletteTheme &&
+              theme.palette.motionProfile.resolve(
+                    entry.trigger,
+                    match: entry.match,
+                  ) !=
+                  null;
+        })();
+    final summary = resolved == null
+        ? '未绑定'
+        : '${motionProgramLayerSummary(resolved)} · ${resolved.program.name}';
+    return PixelListTile(
+      last: last,
       padding: EdgeInsets.symmetric(
         horizontal: t.metrics.md,
-        vertical: t.metrics.sm,
+        vertical: t.metrics.md - 2,
       ),
-      decoration: BoxDecoration(
-        color: selected ? t.colors.shade : t.colors.panel,
-        borderRadius: radius,
-        border: Border.all(
-          color: selected ? t.colors.accent : t.colors.frame,
-          width: selected ? t.metrics.border : t.metrics.border / 2,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (leadingIcon != null)
-            PixelIcon(
-              leadingIcon,
-              size: t.metrics.iconSmall,
-              color: t.colors.icon,
-            )
-          else
-            Container(
-              width: t.metrics.iconSmall,
-              height: t.metrics.iconSmall,
-              decoration: BoxDecoration(
-                color: dotColor ?? t.colors.frame,
-                shape: BoxShape.circle,
-              ),
-            ),
-          SizedBox(width: t.metrics.sm),
-          Text(
-            label,
-            style: t.type.body.copyWith(
-              color: selected ? t.colors.text : t.colors.label,
-            ),
-          ),
-          if (selected && showCheck) ...[
-            SizedBox(width: t.metrics.xs),
-            PixelIcon(
-              t.icons.check,
-              size: t.metrics.iconSmall,
-              color: t.colors.accent,
-            ),
-          ],
-        ],
+      child: PixelListRow(
+        key: ValueKey('motion-preset-row-${entry.key}'),
+        title: entry.label,
+        subtitle: '${entry.key} · $summary',
+        trailing: _editing
+            ? KeyedSubtree(
+                key: _selectAnchorFor(entry.key),
+                child: PixelButton(
+                  key: ValueKey('motion-preset-select-${entry.key}'),
+                  label: '选择',
+                  onTap: () => _pickProgram(entry),
+                ),
+              )
+            : overridden
+            ? PixelChip(label: '主题覆盖')
+            : null,
+        onTap: () => _playEntry(entry),
       ),
     );
-    if (onTap == null) {
-      return Opacity(
-        opacity: t.metrics.disabledOpacity,
-        child: GestureDetector(
-          key: key,
-          behavior: HitTestBehavior.opaque,
-          child: chip,
-        ),
-      );
-    }
-    return GestureDetector(
-      key: key,
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: chip,
-    );
-  }
-
-  List<MotionPreset> _visibleCustomPresets(MotionPreset? selected) {
-    final all = [...widget.store.presets];
-    final draft = _editing ? _draft : null;
-    if (draft != null) {
-      final index = all.indexWhere((preset) => preset.id == draft.id);
-      if (index >= 0) {
-        all[index] = draft;
-      } else {
-        all.insert(0, draft);
-      }
-    }
-    if (selected == null) return all;
-    final selectedIndex = all.indexWhere((preset) => preset.id == selected.id);
-    if (selectedIndex <= 0) return all;
-    final picked = all.removeAt(selectedIndex);
-    return [picked, ...all];
-  }
-
-  double _chipWidth(
-    ThemeTokens t,
-    _PresetItem item,
-    String? selectedId,
-    TextScaler textScaler,
-  ) {
-    final painter = TextPainter(
-      text: TextSpan(text: item.label, style: t.type.body),
-      textDirection: TextDirection.ltr,
-      textScaler: textScaler,
-      maxLines: 1,
-    )..layout();
-    final check = item.id != null && item.id == selectedId;
-    return t.metrics.md * 2 +
-        t.metrics.iconSmall +
-        t.metrics.sm +
-        painter.width +
-        t.metrics.border * 2 +
-        (check ? t.metrics.xs + t.metrics.iconSmall : 0);
-  }
-
-  bool _fitsTwoRows(
-    ThemeTokens t,
-    List<_PresetItem> items,
-    String? selectedId,
-    double maxWidth,
-    TextScaler textScaler,
-  ) {
-    var row = 1;
-    var x = 0.0;
-    for (final item in items) {
-      final width = _chipWidth(t, item, selectedId, textScaler);
-      if (x > 0 && x + t.metrics.sm + width > maxWidth) {
-        row += 1;
-        x = width;
-      } else {
-        x += (x > 0 ? t.metrics.sm : 0) + width;
-      }
-      if (row > 2) return false;
-    }
-    return true;
   }
 
   Widget _presetChips(ThemeTokens t) {
-    final selectedCustom = _editing
-        ? _draft
-        : widget.store.selectedCustomPreset;
-    final selectedId = _editing ? _draft?.id : widget.store.selectedId;
-    final presets = _visibleCustomPresets(selectedCustom);
-    final items = <_PresetItem>[
-      const _PresetItem(
-        id: MotionPresetStore.themePresetId,
-        label: '主题默认',
-        colorIndex: 0,
-      ),
+    final items = <(String, String, bool)>[
+      (MotionPresetStore.themePresetId, '主题默认', false),
       for (final preset in widget.store.builtInPresets)
-        _PresetItem(
-          id: preset.id,
-          label: preset.name,
-          colorIndex: preset.colorIndex,
-        ),
-      for (final preset in presets)
-        _PresetItem(
-          id: preset.id,
-          label: preset.name,
-          colorIndex: preset.colorIndex,
-        ),
-      const _PresetItem(
-        id: null,
-        label: '自定义...',
-        colorIndex: 0,
-        isCreate: true,
-      ),
+        (preset.id, preset.name, false),
+      for (final preset in widget.store.presets)
+        (preset.id, preset.name, false),
     ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // 留一点余量，避免字体缩放 / 字体回退造成的 1–2 像素误差把「更多」
-        // 挤到第三行。
-        final width = constraints.maxWidth - t.metrics.sm;
-        final textScaler = MediaQuery.textScalerOf(context);
-        var visible = items;
-        var hidden = <_PresetItem>[];
-        if (!_fitsTwoRows(t, items, selectedId, width, textScaler)) {
-          final more = const _PresetItem(
-            id: null,
-            label: '更多',
-            colorIndex: 0,
-            isMore: true,
-          );
-          var prefix = items.length - 1;
-          while (prefix > 1 &&
-              !_fitsTwoRows(
-                t,
-                [...items.take(prefix), more],
-                selectedId,
-                width,
-                textScaler,
-              )) {
-            prefix -= 1;
-          }
-          visible = [...items.take(prefix), more];
-          hidden = items.sublist(prefix);
-        }
-        return Wrap(
-          spacing: t.metrics.sm,
-          runSpacing: t.metrics.sm,
-          children: [
-            for (final item in visible)
-              if (item.isMore)
-                _chip(
-                  t: t,
-                  key: const ValueKey('motion-preset-more'),
-                  label: '更多',
-                  selected: false,
-                  showCheck: false,
-                  leadingIcon: t.icons.moreHorizontal,
-                  onTap: () => _showMore(hidden),
-                )
-              else if (item.isCreate)
-                _chip(
-                  t: t,
-                  key: const ValueKey('motion-preset-create'),
-                  label: '自定义...',
-                  selected: false,
-                  showCheck: false,
-                  leadingIcon: t.icons.add,
-                  onTap: _createPreset,
-                )
-              else
-                _chip(
-                  t: t,
-                  key: ValueKey('motion-preset-${item.id}'),
-                  label: item.label,
-                  dotColor: _presetColor(t, item.colorIndex),
-                  selected: item.id == selectedId,
-                  onTap:
-                      _editing &&
-                          (item.id == MotionPresetStore.themePresetId ||
-                              widget.store.isBuiltInPreset(item.id!))
-                      ? null
-                      : () => _selectPreset(item.id!),
-                ),
-          ],
-        );
-      },
-    );
-  }
-
-  Future<void> _showMore(List<_PresetItem> hidden) async {
-    final t = context.tokens;
-    final createHidden = hidden.any((item) => item.isCreate);
-    final presets = hidden
-        .where((item) => !item.isCreate && !item.isMore)
-        .toList(growable: false);
-    final selectedId = _editing ? _draft?.id : widget.store.selectedId;
-    final picked = await showPixelDialog<String>(
-      context: context,
-      title: '更多动画预设',
-      body: (dialogContext) => SingleChildScrollView(
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Wrap(
-            spacing: t.metrics.sm,
-            runSpacing: t.metrics.sm,
-            children: [
-              for (final item in presets)
-                _chip(
-                  t: t,
-                  key: ValueKey('motion-more-preset-${item.id}'),
-                  label: item.label,
-                  dotColor: _presetColor(t, item.colorIndex),
-                  selected: item.id == selectedId,
-                  onTap: _editing && widget.store.isBuiltInPreset(item.id!)
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(item.id),
-                ),
-              if (createHidden)
-                _chip(
-                  t: t,
-                  key: const ValueKey('motion-more-create'),
-                  label: '自定义...',
-                  selected: false,
-                  showCheck: false,
-                  leadingIcon: t.icons.add,
-                  onTap: () => Navigator.of(dialogContext).pop('__create__'),
-                ),
-            ],
-          ),
-        ),
-      ),
-      actions: const [PixelDialogAction<String>(label: '取消')],
-    );
-    if (!mounted || picked == null) return;
-    if (picked == '__create__') {
-      await _createPreset();
-    } else {
-      await _selectPreset(picked);
-    }
-  }
-
-  Widget _tierButtons(ThemeTokens t) {
-    final tiers = MotionTier.values;
-    return Row(
+    return Wrap(
+      spacing: t.metrics.xs,
+      runSpacing: t.metrics.xs,
       children: [
-        for (var index = 0; index < tiers.length; index += 1) ...[
-          if (index > 0) SizedBox(width: t.metrics.xs),
-          Expanded(
-            child: PixelButton(
-              key: ValueKey('motion-tier-${tiers[index].key}'),
-              label: tiers[index].label,
-              primary: tiers[index] == _libraryTier,
-              expanded: true,
-              onTap: () => _selectLibraryTier(tiers[index]),
-            ),
+        for (final item in items)
+          PixelButton(
+            key: ValueKey('motion-preset-chip-${item.$1}'),
+            label: item.$2,
+            primary: widget.store.selectedId == item.$1,
+            compact: true,
+            onTap: () => _selectPreset(item.$1),
           ),
-        ],
-      ],
-    );
-  }
-
-  Widget _effectButtons(ThemeTokens t, List<MotionEffectKind> effects) {
-    final rows = <Widget>[];
-    for (var index = 0; index < effects.length; index += 2) {
-      final left = effects[index];
-      final right = index + 1 < effects.length ? effects[index + 1] : null;
-      if (rows.isNotEmpty) rows.add(SizedBox(height: t.metrics.xs));
-      rows.add(
-        Row(
-          children: [
-            Expanded(
-              child: PixelButton(
-                key: ValueKey('motion-effect-${left.key}'),
-                label: left.label,
-                primary: left == _libraryEffect,
-                expanded: true,
-                onTap: () => _selectLibraryEffect(left),
-              ),
-            ),
-            SizedBox(width: t.metrics.xs),
-            Expanded(
-              child: right == null
-                  ? const SizedBox.shrink()
-                  : PixelButton(
-                      key: ValueKey('motion-effect-${right.key}'),
-                      label: right.label,
-                      primary: right == _libraryEffect,
-                      expanded: true,
-                      onTap: () => _selectLibraryEffect(right),
-                    ),
-            ),
-          ],
-        ),
-      );
-    }
-    return Column(children: rows);
-  }
-
-  Widget _readOnlyRow(ThemeTokens t, MotionEvent event) {
-    final preset = widget.store.activePreset;
-    final recipe = _recipeFor(t, preset, event);
-    return PixelListRow(
-      key: ValueKey('motion-preset-row-${event.key}'),
-      title: event.label,
-      subtitle:
-          '${event.key} · ${recipe.effect.label} · ${recipe.tier.label}'
-          '${recipe.steps != null ? ' · ${recipe.steps} 帧' : ''}',
-      onTap: () => _playPreviewEvent(preset, event),
-    );
-  }
-
-  Widget _libraryRow(ThemeTokens t, MotionEvent event) {
-    final expanded = _libraryEvent == event;
-    final effects = motionLibraryEffectsFor(event);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PixelListRow(
-          key: ValueKey('motion-preset-row-${event.key}'),
-          title: event.label,
-          subtitle: '${event.key} · ${event.driver.label}',
-          trailing: PixelIcon(
-            expanded ? t.icons.expandMore : t.icons.chevronRight,
-            size: t.metrics.icon,
-            color: expanded ? t.colors.accent : t.colors.icon,
-          ),
-          onTap: () => _toggleLibraryEvent(event),
-        ),
-        if (expanded) ...[
-          SizedBox(height: t.metrics.sm),
-          Text('档位', style: t.type.label),
-          SizedBox(height: t.metrics.xs),
-          _tierButtons(t),
-          SizedBox(height: t.metrics.sm),
-          Text('动画效果', style: t.type.label),
-          SizedBox(height: t.metrics.xs),
-          _effectButtons(t, effects),
-        ],
       ],
     );
   }
@@ -862,19 +623,37 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       key: _editActionsKey,
       children: [
         Expanded(
-          child: PixelButton(label: '重命名', onTap: _renamePreset),
+          child: PixelButton(
+            key: const ValueKey('motion-preset-rename'),
+            label: '重命名',
+            onTap: _renamePreset,
+          ),
         ),
         SizedBox(width: t.metrics.xs),
         Expanded(
-          child: PixelButton(label: '删除', danger: true, onTap: _deletePreset),
+          child: PixelButton(
+            key: const ValueKey('motion-preset-delete'),
+            label: '删除',
+            danger: true,
+            onTap: _deletePreset,
+          ),
         ),
         SizedBox(width: t.metrics.xs),
         Expanded(
-          child: PixelButton(label: '保存', primary: true, onTap: _saveEditing),
+          child: PixelButton(
+            key: const ValueKey('motion-preset-save'),
+            label: '保存',
+            primary: true,
+            onTap: _saveEditing,
+          ),
         ),
         SizedBox(width: t.metrics.xs),
         Expanded(
-          child: PixelButton(label: '取消', onTap: _cancelEditing),
+          child: PixelButton(
+            key: const ValueKey('motion-preset-cancel'),
+            label: '取消',
+            onTap: _cancelEditing,
+          ),
         ),
       ],
     );
@@ -884,9 +663,11 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   Widget build(BuildContext context) {
     final t = context.tokens;
     final selectedPreset = widget.store.selectedCustomPreset;
-    final recipe = _currentRecipe(t);
+    final motion = _resolveEntry(t, _previewEntry);
     final reduced = MotionScope.maybeOf(context)?.reduceMotion ?? false;
-    final summary = recipe == null ? null : motionRecipeSummary(recipe);
+    final summary = motion == null
+        ? null
+        : '${_previewEntry.key} · ${motionProgramSummary(motion)}';
     final subtitle = reduced ? '已开启减少动画，预览不播放动效。' : null;
     return PopScope<Object?>(
       canPop: false,
@@ -909,8 +690,8 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                     actions: [
                       PixelHeaderAction(
                         icon: t.icons.extension,
-                        label: '特殊位置动画',
-                        onTap: _openMotionClips,
+                        label: '位置与控件',
+                        onTap: _openTargets,
                       ),
                       if (!_editing)
                         PixelHeaderAction(
@@ -935,7 +716,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                   SizedBox(height: t.metrics.lg),
                   buildMotionPreviewStage(
                     t,
-                    recipe,
+                    motion,
                     animation: _controller,
                     active: _active,
                   ),
@@ -958,28 +739,37 @@ class _MotionPresetPageState extends State<MotionPresetPage>
               child: PixelPageList(
                 padding: t.metrics.pagePadding.copyWith(top: t.metrics.sm),
                 children: [
-                  PixelPanel(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        for (
-                          var index = 0;
-                          index < MotionEvent.values.length;
-                          index += 1
-                        )
-                          PixelListTile(
-                            last: index == MotionEvent.values.length - 1,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: t.metrics.md,
-                              vertical: t.metrics.md - 2,
-                            ),
-                            child: _editing
-                                ? _libraryRow(t, MotionEvent.values[index])
-                                : _readOnlyRow(t, MotionEvent.values[index]),
-                          ),
-                      ],
-                    ),
-                  ),
+                  for (final category in MotionTriggerCategory.values) ...[
+                    if (motionGlobalTriggerEntries
+                        .where((entry) => entry.trigger.category == category)
+                        .isNotEmpty) ...[
+                      Text(category.label, style: t.type.label),
+                      SizedBox(height: t.metrics.xs),
+                      PixelPanel(
+                        padding: EdgeInsets.zero,
+                        child: Builder(
+                          builder: (context) {
+                            final entries = motionGlobalTriggerEntries
+                                .where(
+                                  (entry) => entry.trigger.category == category,
+                                )
+                                .toList(growable: false);
+                            return Column(
+                              children: [
+                                for (var i = 0; i < entries.length; i += 1)
+                                  _entryRow(
+                                    t,
+                                    entries[i],
+                                    i == entries.length - 1,
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                      SizedBox(height: t.metrics.lg),
+                    ],
+                  ],
                 ],
               ),
             ),
@@ -990,18 +780,77 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   }
 }
 
-class _PresetItem {
-  const _PresetItem({
-    required this.id,
-    required this.label,
-    required this.colorIndex,
-    this.isCreate = false,
-    this.isMore = false,
+class _GlobalProgramPicker extends StatefulWidget {
+  const _GlobalProgramPicker({
+    required this.entry,
+    required this.programs,
+    required this.initialProgramId,
+    required this.onSelected,
+    required this.onCreate,
   });
 
-  final String? id;
-  final String label;
-  final int colorIndex;
-  final bool isCreate;
-  final bool isMore;
+  final MotionTriggerEntry entry;
+  final List<MotionProgram> programs;
+  final String? initialProgramId;
+  final ValueChanged<String> onSelected;
+  final VoidCallback onCreate;
+
+  @override
+  State<_GlobalProgramPicker> createState() => _GlobalProgramPickerState();
+}
+
+class _GlobalProgramPickerState extends State<_GlobalProgramPicker> {
+  late String? _selectedId;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedId = widget.initialProgramId;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final entry = widget.entry;
+    return PixelPanel(
+      key: ValueKey('motion-global-popover-${entry.key}'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(entry.label, style: t.type.label),
+          SizedBox(height: t.metrics.xs),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final program in widget.programs) ...[
+                    SizedBox(height: t.metrics.xs),
+                    PixelButton(
+                      key: ValueKey('motion-global-${entry.key}-${program.id}'),
+                      label: program.name,
+                      primary: _selectedId == program.id,
+                      expanded: true,
+                      onTap: () {
+                        setState(() => _selectedId = program.id);
+                        widget.onSelected(program.id);
+                      },
+                    ),
+                  ],
+                  SizedBox(height: t.metrics.sm),
+                  PixelButton(
+                    key: ValueKey('motion-global-new-${entry.key}'),
+                    label: '新建成品',
+                    expanded: true,
+                    onTap: widget.onCreate,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
