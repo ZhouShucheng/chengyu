@@ -36,7 +36,7 @@
 | [`theme-pack.md`](theme-pack.md)                                     | 内置主题与切换、主题色预设、色板与图标、`.tooltheme` 导入导出与新增主题检查   |
 | [`theme-format.md`](theme-format.md)                                 | `.tooltheme` zip / `theme.json` 格式与主题 AI 提示词                          |
 | [`theme-rules.md`](theme-rules.md)                                   | 新增 / 修改 UI 样式前必读的主题化强制规则                                     |
-| [`motion.md`](motion.md)                                             | 动画目录 / 事件白名单 / 选择表、事件接入契约、M3 弹簧与面板拖拽、主题高级程序、效果词表与测试   |
+| [`motion.md`](motion.md)                                             | 动画目录 / 事件白名单 / 选择表、事件接入契约、M3 弹簧与面板拖拽、共享轴转场与共享封面、主题高级程序、效果词表与测试   |
 | [`typography.md`](typography.md)                                     | 文字层级、五级字号与对比度                                                    |
 | [`ui-copy.md`](ui-copy.md)                                           | 界面文案、提示、帮助与副标题规范                                              |
 | [`compatibility.md`](compatibility.md)                               | Phase 0 兼容性结论、已验证项与已知环境约束                                    |

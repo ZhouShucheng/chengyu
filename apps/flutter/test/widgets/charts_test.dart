@@ -5,6 +5,7 @@ import 'package:chengyu_app/features/music/session/music_charts_controller.dart'
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
+import 'package:chengyu_app/features/music/widgets/music_hero_tags.dart';
 import 'package:chengyu_app/ui/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -353,5 +354,58 @@ void main() {
     expect(find.text('榜单'), findsNothing);
     expect(find.byKey(const ValueKey('music-charts-tabs')), findsOneWidget);
     expect(find.text('汽水榜1'), findsOneWidget);
+  });
+
+  testWidgets('榜单封面与详情页共享 Hero tag', (tester) async {
+    final session = _session();
+    final controller = MusicRecommendedChartsController(
+      tabStore: MemoryMusicChartsTabStore('soda'),
+      chartsFetcher: (sourceId) async => const MusicFeedChartPage(
+        items: [
+          MusicFeedChart(
+            id: 'soda-1',
+            title: '带封面的榜单',
+            coverUrl: 'https://example.com/chart.png',
+          ),
+        ],
+      ),
+      tracksFetcher: (sourceId, chartId, {offset = 0, limit = 100}) async =>
+          const MusicFeedChartTrackPage(items: []),
+    );
+    addTearDown(controller.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: ChartsPage(session: session, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tag = musicChartCoverTag('soda', 'soda-1');
+    final sourceHeroes = tester.widgetList<Hero>(find.byType(Hero));
+    expect(sourceHeroes, hasLength(1));
+    expect(sourceHeroes.single.tag, tag);
+
+    await tester.tap(find.byKey(const ValueKey('music-chart-card-soda-1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.widgetList<Hero>(find.byType(Hero)).map((hero) => hero.tag),
+      everyElement(tag),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('music-chart-refresh')), findsOneWidget);
   });
 }

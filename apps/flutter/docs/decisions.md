@@ -188,3 +188,4 @@
 | [ADR-0170](decisions/10-ui-theme-motion.md)       | 交互动画收成目录成品 + 事件白名单，用户只选成品；主题保留高级写法                    | 现行                        |
 | [ADR-0171](decisions/10-ui-theme-motion.md)       | 交互动画由共享入口统一触发并加静态护栏，禁止页面绕过；规范写入 AGENTS / motion / 检查清单 | 现行                        |
 | [ADR-0172](decisions/10-ui-theme-motion.md)       | 交互动画手感升级：M3 Expressive spring + 可拖拽底部面板；记录后续页面 / 选择器 / 列表路线 | 现行                        |
+| [ADR-0173](decisions/10-ui-theme-motion.md)       | 页面转场 Shared Axis 与封面共享元素 Hero：横向推进、旧页错位淡出、歌单 / 榜单封面飞行 | 现行                        |

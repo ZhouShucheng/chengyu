@@ -7,6 +7,7 @@ import '../../../ui/ui.dart';
 import '../session/music_playlists_controller.dart';
 import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
+import '../widgets/music_hero_tags.dart';
 import 'recommended_playlist_page.dart';
 
 /// 音乐首页「推荐歌单」：固定顶部标题 / 搜索行 / 平台 tab，下方独立滚动展示
@@ -375,6 +376,7 @@ class _RecommendedPlaylistsPageState extends State<RecommendedPlaylistsPage> {
                 return _PlaylistCard(
                   key: ValueKey('music-playlist-card-${playlist.id}'),
                   playlist: playlist,
+                  heroTag: musicPlaylistCoverTag(platform.id, playlist.id),
                   onTap: () => _openPlaylist(playlist, platform.id),
                 );
               },
@@ -425,9 +427,15 @@ class _RecommendedPlaylistsPageState extends State<RecommendedPlaylistsPage> {
 }
 
 class _PlaylistCard extends StatelessWidget {
-  const _PlaylistCard({super.key, required this.playlist, required this.onTap});
+  const _PlaylistCard({
+    super.key,
+    required this.playlist,
+    required this.heroTag,
+    required this.onTap,
+  });
 
   final MusicFeedPlaylist playlist;
+  final Object heroTag;
   final VoidCallback onTap;
 
   @override
@@ -456,7 +464,8 @@ class _PlaylistCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (url.isNotEmpty)
-                  PixelThumb(
+                  PixelSharedThumb(
+                    tag: heroTag,
                     url: url,
                     size: side,
                     headers: playlist.coverHeaders,

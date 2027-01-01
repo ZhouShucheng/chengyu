@@ -207,7 +207,8 @@ flutter build web
 - [ ] 路由 / 弹窗 / 底部面板 / 浮层 / 轻提示分别走 `pixelRoute` / `showPixelDialog` /
       `showPixelActionSheet` / `showPixelSheet` / `showPixelPopover` / `showPixelToast`；
       没有直接调用 `showDialog` / `showModalBottomSheet` / `showMenu` / `MaterialPageRoute` /
-      `PageRouteBuilder` / `SnackBar`
+      `PageRouteBuilder` / `SnackBar`；列表与详情的共享封面用 `PixelSharedThumb`（同一 tag），
+      不在页面裸写 `Hero`
 - [ ] 可点控件使用 `PixelButton` / `PixelPressable` / 共享列表行等（触发 `press`），
       选项控件使用共享控件（触发 `selection.change`），图片用 `PixelImage` / `PixelImageReveal`
       （触发 `asset.reveal`），结果反馈用 `PixelMessageCard` / `MotionReplay`（触发

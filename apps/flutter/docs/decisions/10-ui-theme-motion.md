@@ -786,3 +786,56 @@
 **后果**：高频按压和面板操作有物理回弹与手势连续性，减少动画与旧程序保持兼容；
 所有弹簧参数集中在 M3 token，不在页面写死。代价是路由 / 面板过渡时长由弹簧落位计算，
 新增测试需要覆盖中途反向、速度和减少动画分支。
+
+
+---
+
+## ADR-0173 页面转场 Shared Axis 与封面共享元素 Hero
+
+**背景**：ADR-0172 已把按压、浮层、抽屉与路由接上 M3 弹簧，但所有页面仍统一使用垂直
+`slideFade`（dx=0、dy=0.1），页面之间没有前后方向感；旧页面被新页面覆盖时保持静止，
+没有空间连续性；列表封面点进详情也没有共享元素。
+
+**决定**：
+
+- **Shared Axis 横向转场**
+  - 新增内置成品 `builtin.enter.sharedAxis`（横向推进）/ `builtin.exit.sharedAxis`
+    （横向退回）：覆盖完整窗口的水平 `slideFade`（dx=0.08、dy=0）+ `standardDefaultSpatial`
+    弹簧；设为 `route.enter` / `route.exit` 默认选择，并保留旧 `slideUp` / `slideDown`
+    供旧预设兼容与主题改选。
+  - `ResolvedMotion.sharedAxisDx` 是唯一判定：只有覆盖完整窗口且 `dx≠0`、`dy=0` 的
+    `slideFade` 层触发共享轴；竖向、缩放、淡入淡出等程序保持原行为，主题可自行退出。
+  - `buildMotionTransition` 增加 `secondaryAnimation`：新页从右带弹簧滑入并淡入，旧页
+    向左错位 `-dx` 并淡出，返回时复位；减少动画时不产生 secondary 位移。
+  - `pixelRoute` 改为 `PageRoute<T> with MaterialRouteTransitionMixin<T>`，使下层
+    `pixelRoute` 与 `MaterialApp.home` 都能收到 `secondaryAnimation`；根页面通过
+    `pixelPageTransitionsTheme()` 挂到 `ThemeData.pageTransitionsTheme`（`main.dart`）。
+  - 新增 `springProgressReverse(raw) = 1 - springProgress(1 - raw)`，退出 / 收起方向
+    （路由、弹窗 / 浮层、抽屉与三横线进度）从终点自然落回起点，避免正向弹簧曲线的
+    缓尾拖到退场前半段；四套内置主题的 route 程序同步改为横向共享轴 + 不同距离 / 弹簧。
+  - 主题模板 `motionProfilePatchFromTemplates` 支持 `params` 与 `spring` 字段。
+
+- **共享元素 Hero（`PixelSharedThumb`）**
+  - 新增 `lib/ui/components/pixel_shared_thumb.dart`：同 tag 的列表封面与详情封面用
+    `Hero` 飞行；飞行样式取 `ThemeTokens`（底色 / 圆角 / 描边），图片沿用同一 URL /
+    headers / cacheWidth；减少动画或无封面时退化为普通 `PixelThumb`；`features/` 与
+    `app/` 禁止裸写 `Hero(`，由 `motion_integration_test` 扫描。
+  - 先覆盖两对音乐封面：推荐歌单卡片 → 歌单详情头部、榜单卡片 → 榜单详情头部
+    （tag 由 `music_hero_tags.dart` 统一生成，包含平台 sourceId 与条目 id）。
+  - 不做全页 Container Transform：它会碰到 `PixelPage` 棋盘背景 / `CheckerBackground`
+    与首页 PageView 模块切换，收益集中在第一帧而风险高；不做全屏播放器封面 Hero：
+    迷你播放条在 Navigator 之上的根级浮层，不在路由子树内，且经典唱机封面位于旋转唱片中。
+
+**后续路线（保持顺序）**：
+
+1. ~~核心手感升级~~（ADR-0172 完成）。
+2. ~~页面转场与共享元素~~（本轮完成：Shared Axis 横向转场 + 歌单 / 榜单封面 Hero）。
+3. **下一步**：选择器与导航细节——`PixelSegmented` / `PixelTopTabs` / `PixelChoiceChip` /
+   底部导航的滑动指示器、列表错峰进入、删除让位与重排连续性。
+4. **可选**：Rive / Lottie 英雄动画概念验证，只用于空状态 / 引导 / 庆祝；先评估素材、
+   native 体积与导出授权。
+
+**后果**：所有 `pixelRoute` 页面默认获得前后方向与旧页联动，推入二级页时根页面也一起
+错位淡出；减少动画与主题改选仍完全可控；没有新增依赖。`pixelRoute` 的路由类型从
+`PageRouteBuilder` 改为 `MaterialRouteTransitionMixin` 路由，路由时长仍取主题弹簧名义
+落位时长；共享封面以列表/详情封面 URL 非空为前提，网络封面失败时两端都显示占位图标。

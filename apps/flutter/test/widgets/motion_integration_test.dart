@@ -24,6 +24,7 @@ void main() {
         'MaterialPageRoute': RegExp(r'\bMaterialPageRoute\s*(?:<[^>]*>)?\s*\('),
         'PageRouteBuilder': RegExp(r'\bPageRouteBuilder\s*(?:<[^>]*>)?\s*\('),
         'SnackBar': RegExp(r'\bSnackBar\s*\('),
+        'Hero': RegExp(r'\bHero\s*\('),
       };
       final offenders = <String>[];
       for (final file in [
@@ -43,7 +44,8 @@ void main() {
         reason:
             '交互动画必须走统一入口：pixelRoute、showPixelDialog、'
             'showPixelActionSheet / showPixelSheet、showPixelPopover、'
-            'showPixelToast；新增入口请放在 lib/ui/ 并接入对应事件，见 docs/motion.md',
+            'showPixelToast；共享元素封面用 PixelSharedThumb；'
+            '新增入口请放在 lib/ui/ 并接入对应事件，见 docs/motion.md',
       );
     });
 
@@ -647,5 +649,91 @@ void main() {
     expect(coveredOpacities.every((item) => item.opacity > 0.99), isTrue);
     await tester.pumpAndSettle();
     expect(find.text('第二页'), findsOneWidget);
+  });
+
+  testWidgets('共享缩略图使用 Hero，减少动画或无封面时退化', (tester) async {
+    Future<void> pumpThumb({required bool reduceMotion, String? url}) async {
+      await tester.pumpWidget(
+        MotionScope(
+          reduceMotion: reduceMotion,
+          child: AppThemeScope(
+            theme: defaultTheme,
+            child: MaterialApp(
+              home: Scaffold(
+                body: PixelSharedThumb(
+                  tag: 'cover',
+                  url: url,
+                  size: 80,
+                  placeholder: defaultTheme.tokens.icons.playlist,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await pumpThumb(reduceMotion: false, url: 'https://example.com/cover.png');
+    final hero = tester.widget<Hero>(find.byType(Hero));
+    expect(hero.tag, 'cover');
+
+    await pumpThumb(reduceMotion: false, url: '');
+    expect(find.byType(Hero), findsNothing);
+
+    await pumpThumb(reduceMotion: true, url: 'https://example.com/cover.png');
+    expect(find.byType(Hero), findsNothing);
+  });
+
+  testWidgets('PixelSharedThumb 同 tag 跨路由飞行不报错', (tester) async {
+    late BuildContext hostContext;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: Builder(
+                  builder: (context) {
+                    hostContext = context;
+                    return const PixelSharedThumb(
+                      tag: 'cover',
+                      url: 'https://example.com/cover.png',
+                      size: 80,
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Navigator.of(hostContext).push(
+      pixelRoute<void>(
+        hostContext,
+        (_) => const Scaffold(
+          body: Center(
+            child: PixelSharedThumb(
+              tag: 'cover',
+              url: 'https://example.com/cover.png',
+              size: 160,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.widgetList<Hero>(find.byType(Hero)).map((hero) => hero.tag),
+      everyElement('cover'),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 }

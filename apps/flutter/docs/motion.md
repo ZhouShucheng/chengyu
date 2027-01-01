@@ -46,6 +46,7 @@ lib/ui/motion/
   runtime/motion_tap_feedback.dart    局部点击反馈（消费指针 / 粒子覆盖层）
   runtime/motion_surface.dart         自定义浮层宿主的 enter / exit 转场
   components/pixel_dialog.dart        统一浮层入口与 `PixelSheetDragSurface` 底部面板拖拽层
+  components/pixel_shared_thumb.dart  共享元素封面（`PixelSharedThumb`，Hero 飞行）
 ```
 
 页面与组件只通过 `ui/ui.dart` 使用动效模型与运行时；主题与预设不能注入代码或新效果。
@@ -209,6 +210,25 @@ Expressive 弹簧 token，不需要新增依赖：
   给旧页加额外包裹层。
 - `ResolvedMotion.sharedAxisDx` 是唯一的共享轴判定（只看覆盖完整窗口的水平
   `slideFade` 层），不要在页面里自行判断或手写横向转场。
+
+### 共享元素（Hero）
+
+同一张封面在列表卡片与详情页之间复用（“封面飞入”）时统一用 `PixelSharedThumb`
+（`lib/ui/components/pixel_shared_thumb.dart`），页面不裸写 `Hero`：
+
+- 两端传入同一个 `tag`（`features/music/widgets/music_hero_tags.dart` 提供
+  `musicPlaylistCoverTag(sourceId, id)` / `musicChartCoverTag(sourceId, id)`）；
+  对端没有同 tag 的 Hero 时 Flutter 自动跳过飞行，同屏重复 tag 会报错，列表项 id
+  必须唯一。
+- 飞行样式全部取当前 `ThemeTokens`（底色 / 圆角 / 描边），图片沿用同一 URL、headers
+  与解码宽度；对端尺寸变化时由 `PixelImage` 填满飞行矩形。
+- `MotionScope.reduceMotion` 为 true 或没有封面 URL 时退化为普通 `PixelThumb`，
+  不参与飞行；飞行时长跟随路由转场时长，所以减少动画下路由零时长即瞬间切换。
+- 共享元素不是可配置事件：它跟随 `route.enter` / `route.exit` 转场一起播放，不新增
+  触发器或白名单，也不进入用户动画预设。
+- 当前覆盖：推荐歌单卡片 → 歌单详情头部封面、榜单卡片 → 榜单详情头部封面。
+  迷你播放条位于 Navigator 之上的根级浮层（不在路由子树内），歌曲行点按只启动播放
+  不推入路由，经典唱机封面处于旋转唱片内，因此全屏播放器暂不做 Hero 共享元素。
 
 ### 底部面板拖拽
 
@@ -580,6 +600,8 @@ token 并遵守减少动画：
   `PixelMessageCard` 结果映射、`PixelChoiceChip` 选择动画、`PixelPressable` 按压动画、
   `showPixelSheet` 进出场、M3 spring token / `spring` JSON 往返、`pixelRoute` 弹簧名义
   时长、共享轴新页进入 / 旧页反向错位 / 返回复位 / 减少动画不位移、`PixelSheetDragSurface`
-  顶部下拉关闭与 `MotionSurfaceTransition` 自定义浮层退场回调。新效果必须发版在
+  顶部下拉关闭、`PixelSharedThumb` Hero 飞行 / 减少动画与空封面退化、推荐歌单 / 榜单
+  封面 tag 一致与 `features/` / `app/` 禁止裸写 `Hero` 的静态扫描，以及
+  `MotionSurfaceTransition` 自定义浮层退场回调。新效果必须发版在
   `effects/` 实现并登记驱动、档位、参数规格、夹取与降级目标；目录成品与白名单在
   `built_in_motion_profile.dart` 固定声明，用户配置只能引用白名单成品 id。

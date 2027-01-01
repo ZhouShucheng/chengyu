@@ -9,6 +9,7 @@ import '../player/music_navigation.dart';
 import '../session/music_playlists_controller.dart';
 import '../session/music_session.dart';
 import '../session/music_track.dart';
+import '../widgets/music_hero_tags.dart';
 import '../widgets/music_track_tile.dart';
 
 enum _PlaylistStatus { idle, loading, ready, error }
@@ -171,7 +172,11 @@ class _RecommendedPlaylistPageState extends State<RecommendedPlaylistPage> {
               ),
             ),
             SizedBox(height: t.metrics.sm),
-            _PlaylistHeader(playlist: _playlist, countLabel: countLabel),
+            _PlaylistHeader(
+              playlist: _playlist,
+              heroTag: musicPlaylistCoverTag(widget.sourceId, _playlist.id),
+              countLabel: countLabel,
+            ),
             SizedBox(height: t.metrics.md),
             if (_status == _PlaylistStatus.loading && _tracks.isEmpty)
               Padding(
@@ -245,9 +250,14 @@ class _RecommendedPlaylistPageState extends State<RecommendedPlaylistPage> {
 }
 
 class _PlaylistHeader extends StatelessWidget {
-  const _PlaylistHeader({required this.playlist, this.countLabel});
+  const _PlaylistHeader({
+    required this.playlist,
+    required this.heroTag,
+    this.countLabel,
+  });
 
   final MusicFeedPlaylist playlist;
+  final Object heroTag;
   final String? countLabel;
 
   @override
@@ -260,7 +270,8 @@ class _PlaylistHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (url.isNotEmpty)
-          PixelThumb(
+          PixelSharedThumb(
+            tag: heroTag,
             url: url,
             size: t.metrics.historyThumb * 2,
             headers: playlist.coverHeaders,

@@ -7,6 +7,7 @@ import '../../../ui/ui.dart';
 import '../session/music_charts_controller.dart';
 import '../session/music_recommendation_controller.dart';
 import '../session/music_session.dart';
+import '../widgets/music_hero_tags.dart';
 import 'chart_detail_page.dart';
 
 /// 音乐首页「榜单」：固定顶部标题 / 平台 tab，下方独立滚动展示当前平台公开
@@ -242,6 +243,7 @@ class _ChartsPageState extends State<ChartsPage> {
                 return _ChartCard(
                   key: ValueKey('music-chart-card-${chart.id}'),
                   chart: chart,
+                  heroTag: musicChartCoverTag(platform.id, chart.id),
                   onTap: () => _openChart(chart, platform.id),
                 );
               },
@@ -271,9 +273,15 @@ class _ChartsPageState extends State<ChartsPage> {
 }
 
 class _ChartCard extends StatelessWidget {
-  const _ChartCard({super.key, required this.chart, required this.onTap});
+  const _ChartCard({
+    super.key,
+    required this.chart,
+    required this.heroTag,
+    required this.onTap,
+  });
 
   final MusicFeedChart chart;
+  final Object heroTag;
   final VoidCallback onTap;
 
   @override
@@ -304,7 +312,8 @@ class _ChartCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (url.isNotEmpty)
-                  PixelThumb(
+                  PixelSharedThumb(
+                    tag: heroTag,
                     url: url,
                     size: side,
                     headers: chart.coverHeaders,

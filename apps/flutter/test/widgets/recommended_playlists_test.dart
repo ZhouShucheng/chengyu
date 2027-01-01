@@ -5,6 +5,7 @@ import 'package:chengyu_app/features/music/session/music_playlists_controller.da
 import 'package:chengyu_app/features/music/session/music_progress_store.dart';
 import 'package:chengyu_app/features/music/session/music_session.dart';
 import 'package:chengyu_app/features/music/session/music_session_store.dart';
+import 'package:chengyu_app/features/music/widgets/music_hero_tags.dart';
 import 'package:chengyu_app/ui/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -558,5 +559,70 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('汽水歌单一'), findsOneWidget);
+  });
+
+  testWidgets('推荐歌单封面与详情页共享 Hero tag，返回复位', (tester) async {
+    final session = _session();
+    final controller = _controller(
+      pages: {
+        'soda': [
+          const MusicFeedPlaylist(
+            id: 's1',
+            title: '带封面的歌单',
+            coverUrl: 'https://example.com/cover.png',
+            trackCount: 3,
+          ),
+        ],
+      },
+    );
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: RecommendedPlaylistsPage(
+                session: session,
+                controller: controller,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tag = musicPlaylistCoverTag('soda', 's1');
+    final sourceHeroes = tester.widgetList<Hero>(find.byType(Hero));
+    expect(sourceHeroes, hasLength(1));
+    expect(sourceHeroes.single.tag, tag);
+
+    await tester.tap(find.byKey(const ValueKey('music-playlist-card-s1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.widgetList<Hero>(find.byType(Hero)).map((hero) => hero.tag),
+      everyElement(tag),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('music-playlist-play-all')),
+      findsOneWidget,
+    );
+
+    Navigator.of(
+      tester.element(find.byKey(const ValueKey('music-playlist-play-all'))),
+    ).pop();
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('music-playlist-card-s1')),
+      findsOneWidget,
+    );
   });
 }

@@ -9,6 +9,7 @@ import '../player/music_navigation.dart';
 import '../session/music_charts_controller.dart';
 import '../session/music_session.dart';
 import '../session/music_track.dart';
+import '../widgets/music_hero_tags.dart';
 import '../widgets/music_track_tile.dart';
 
 enum _ChartStatus { idle, loading, ready, error }
@@ -167,7 +168,11 @@ class _ChartDetailPageState extends State<ChartDetailPage> {
               ),
             ),
             SizedBox(height: t.metrics.sm),
-            _ChartHeader(chart: _chart, countLabel: countLabel),
+            _ChartHeader(
+              chart: _chart,
+              heroTag: musicChartCoverTag(widget.sourceId, _chart.id),
+              countLabel: countLabel,
+            ),
             SizedBox(height: t.metrics.md),
             if (_status == _ChartStatus.loading && _tracks.isEmpty)
               Padding(
@@ -259,9 +264,14 @@ class _ChartDetailPageState extends State<ChartDetailPage> {
 }
 
 class _ChartHeader extends StatelessWidget {
-  const _ChartHeader({required this.chart, this.countLabel});
+  const _ChartHeader({
+    required this.chart,
+    required this.heroTag,
+    this.countLabel,
+  });
 
   final MusicFeedChart chart;
+  final Object heroTag;
   final String? countLabel;
 
   @override
@@ -274,7 +284,8 @@ class _ChartHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (url.isNotEmpty)
-          PixelThumb(
+          PixelSharedThumb(
+            tag: heroTag,
             url: url,
             size: t.metrics.historyThumb * 2,
             headers: chart.coverHeaders,

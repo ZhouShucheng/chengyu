@@ -20,6 +20,7 @@ export 'components/pixel_popover.dart';
 export 'components/pixel_navigation.dart';
 export 'components/pixel_page.dart';
 export 'components/pixel_route.dart';
+export 'components/pixel_shared_thumb.dart';
 export 'components/pixel_states.dart';
 export 'components/pixel_tile_card.dart';
 export 'components/pixel_top_tabs.dart';
