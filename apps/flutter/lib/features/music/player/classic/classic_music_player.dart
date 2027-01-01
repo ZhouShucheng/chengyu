@@ -24,10 +24,12 @@ class ClassicMusicPlayerBody extends StatefulWidget {
     required this.onOpenMore,
     required this.onShowPlaceholder,
     required this.onToggleMode,
+    this.embedded = false,
   });
 
   final MusicPlaybackSession session;
   final MusicPlayerPalette palette;
+  final bool embedded;
   final VoidCallback onCollapse;
   final VoidCallback onOpenQueue;
   final VoidCallback onOpenMore;
@@ -100,7 +102,10 @@ class _ClassicMusicPlayerBodyState extends State<ClassicMusicPlayerBody> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildTopBar(context, track),
+            if (widget.embedded)
+              SizedBox(height: t.metrics.buttonHeight + t.metrics.xs * 2)
+            else
+              _buildTopBar(context, track),
             Expanded(child: _buildCoverArea(context, track)),
             _buildTrackInfo(context, track),
             SizedBox(height: t.metrics.md),

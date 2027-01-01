@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
@@ -10,6 +12,8 @@ class PixelTopTabs extends StatefulWidget {
     required this.selected,
     required this.onChanged,
     this.keyPrefix = 'top-tab',
+    this.centered = false,
+    this.dense = false,
   });
 
   final List<String> labels;
@@ -18,6 +22,12 @@ class PixelTopTabs extends StatefulWidget {
 
   /// 每个 tab 的 ValueKey 前缀：`<keyPrefix>-<index>`。
   final String keyPrefix;
+
+  /// true 时在可用宽度内居中；内容超出宽度时保持横向滚动。
+  final bool centered;
+
+  /// true 时收窄 tab 左右内边距，给两侧动作按钮留出更多空间。
+  final bool dense;
 
   @override
   State<PixelTopTabs> createState() => _PixelTopTabsState();
@@ -73,16 +83,48 @@ class _PixelTopTabsState extends State<PixelTopTabs> {
     final t = context.tokens;
     return SizedBox(
       height: t.metrics.homeHeaderHeight,
-      child: SingleChildScrollView(
-        controller: _controller,
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var index = 0; index < widget.labels.length; index += 1)
-              KeyedSubtree(key: _keys[index], child: _tab(context, index)),
-          ],
-        ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (!widget.centered) {
+            return SingleChildScrollView(
+              controller: _controller,
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var index = 0; index < widget.labels.length; index += 1)
+                    KeyedSubtree(
+                      key: _keys[index],
+                      child: _tab(context, index),
+                    ),
+                ],
+              ),
+            );
+          }
+          final count = widget.labels.length;
+          final minTabWidth = t.metrics.buttonHeight + t.metrics.lg;
+          final tabWidth = math.max(constraints.maxWidth / count, minTabWidth);
+          return SingleChildScrollView(
+            controller: _controller,
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: tabWidth * count,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var index = 0; index < widget.labels.length; index += 1)
+                    SizedBox(
+                      width: tabWidth,
+                      child: KeyedSubtree(
+                        key: _keys[index],
+                        child: _tab(context, index),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

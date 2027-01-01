@@ -40,7 +40,6 @@ class MusicPlayerStage extends StatefulWidget {
     this.youtubeLibrary,
     this.embedded = false,
     this.active = true,
-    this.forceSoda = false,
     required this.onCollapse,
     this.onOpenSearch,
     this.onOpenLibrary,
@@ -64,8 +63,6 @@ class MusicPlayerStage extends StatefulWidget {
   /// 嵌在音乐 tab 时是否真正可见（当前选中音乐 tab 且没有二级页面遮挡）。
   final bool active;
 
-  /// true 时无论当前听歌模式都按仿汽水皮肤渲染（推荐 tab 使用）。
-  final bool forceSoda;
   final VoidCallback onCollapse;
   final VoidCallback? onOpenSearch;
   final VoidCallback? onOpenLibrary;
@@ -89,6 +86,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
   String? _localNotice;
   Timer? _localNoticeTimer;
   MusicPlayerModeController? _fallbackMode;
+  bool _autoStartRequested = false;
 
   @override
   void dispose() {
@@ -99,6 +97,65 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
     _fallbackMode?.dispose();
     super.dispose();
   }
+
+  @override
+  void didUpdateWidget(covariant MusicPlayerStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session != widget.session ||
+        oldWidget.recommendations != widget.recommendations ||
+        (widget.active && !oldWidget.active)) {
+      _autoStartRequested = false;
+    }
+  }
+
+  void _scheduleRecommendAutoStart() {
+    if (!widget.embedded || widget.recommendations == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAutoStart());
+  }
+
+  void _maybeAutoStart() {
+    if (!mounted || !widget.embedded || !widget.active) return;
+    final rec = widget.recommendations;
+    if (rec == null || !rec.ready) return;
+    if (!rec.configured) {
+      // 自定义源未配置完整时不自动加载；补全配置后也不在后台突然启动，
+      // 等用户点按「为你推荐」或重新进入音乐 tab。
+      _autoStartRequested = true;
+      return;
+    }
+    // 已经是当前来源的推荐流时保留当前窗口与暂停位置。
+    if (session.isFeedQueue && rec.active) {
+      _autoStartRequested = true;
+      return;
+    }
+    // 推荐流会话只承载推荐队列；旧的普通队列 / 会话快照队列丢弃并重新生成。
+    if (session.hasTrack && !session.restoredFromSnapshot) {
+      _autoStartRequested = true;
+      return;
+    }
+    if (_autoStartRequested) return;
+    if (rec.loading) {
+      _autoStartRequested = true;
+      return;
+    }
+    _autoStartRequested = true;
+    unawaited(_startRecommendationFeed(rec));
+  }
+
+  Future<void> _startRecommendationFeed(
+    MusicRecommendationController rec,
+  ) async {
+    // 清空旧快照 / 非推荐队列，再重新生成 9 首推荐流（普通播放器有歌时由控制器
+    // 只加载暂停态，不抢播放）。
+    if (session.hasTrack && !session.isFeedQueue) {
+      await session.close();
+      if (!mounted) return;
+    }
+    await rec.startFresh();
+  }
+
+  double _embeddedHeaderHeight(ThemeTokens t) =>
+      t.metrics.buttonHeight + t.metrics.xs * 2;
 
   MusicPlayerModeController _resolveMode(BuildContext context) {
     final resolved =
@@ -273,6 +330,138 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
     action();
   };
 
+  Widget _buildRecommendEmpty(
+    BuildContext context,
+    MusicPlayerPalette palette,
+  ) {
+    final t = context.tokens;
+    final rec = widget.recommendations;
+    final onOpenLocal = widget.onOpenLocal == null
+        ? null
+        : _closePanelThen(widget.onOpenLocal!);
+    final onOpenDownloaded = widget.onOpenDownloaded == null
+        ? null
+        : _closePanelThen(widget.onOpenDownloaded!);
+    final onOpenRecommendationSettings =
+        widget.onOpenRecommendationSettings == null
+        ? null
+        : _closePanelThen(widget.onOpenRecommendationSettings!);
+    return SafeArea(
+      bottom: !widget.embedded,
+      child: Padding(
+        padding: EdgeInsets.only(top: _embeddedHeaderHeight(t)),
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: t.metrics.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: t.metrics.coverThumb * 1.4,
+                  height: t.metrics.coverThumb * 1.4,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: t.metrics.panelRadius,
+                    border: Border.all(
+                      color: palette.outline,
+                      width: t.metrics.border / 2,
+                    ),
+                  ),
+                  child: PixelIcon(
+                    t.icons.music,
+                    size: t.metrics.icon * 2,
+                    color: palette.muted,
+                  ),
+                ),
+                SizedBox(height: t.metrics.lg),
+                Text(
+                  '还没有可播放的歌曲',
+                  key: const ValueKey('soda-empty-title'),
+                  style: t.type.heading.copyWith(color: palette.foreground),
+                ),
+                SizedBox(height: t.metrics.xs),
+                Text(
+                  '从本地音乐或已下载音乐里选一首开始播放',
+                  style: t.type.caption.copyWith(color: palette.muted),
+                  textAlign: TextAlign.center,
+                ),
+                if (rec != null) ...[
+                  if (rec.loading) ...[
+                    SizedBox(height: t.metrics.sm),
+                    Text(
+                      '正在加载推荐歌曲…',
+                      key: const ValueKey('soda-recommend-loading'),
+                      style: t.type.caption.copyWith(color: palette.played),
+                      textAlign: TextAlign.center,
+                    ),
+                  ] else if (rec.error != null &&
+                      rec.status == MusicRecommendationStatus.error) ...[
+                    SizedBox(height: t.metrics.sm),
+                    Text(
+                      rec.error!,
+                      key: const ValueKey('soda-recommend-error'),
+                      style: t.type.caption.copyWith(color: palette.error),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ],
+                if (onOpenLocal != null ||
+                    onOpenDownloaded != null ||
+                    rec != null ||
+                    onOpenRecommendationSettings != null) ...[
+                  SizedBox(height: t.metrics.lg),
+                  Wrap(
+                    spacing: t.metrics.sm,
+                    runSpacing: t.metrics.sm,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      if (rec != null && rec.configured && !rec.isLocalSource)
+                        MusicPlayerPillButton(
+                          key: const ValueKey('soda-empty-recommend'),
+                          label: '为你推荐',
+                          icon: t.icons.flame,
+                          palette: palette,
+                          onTap: () =>
+                              unawaited(rec.startFresh(autoPlay: true)),
+                        )
+                      else if (rec != null &&
+                          !rec.configured &&
+                          onOpenRecommendationSettings != null)
+                        MusicPlayerPillButton(
+                          key: const ValueKey('soda-empty-configure-recommend'),
+                          label: '配置推荐音源',
+                          icon: t.icons.flame,
+                          palette: palette,
+                          onTap: onOpenRecommendationSettings,
+                        ),
+                      if (onOpenLocal != null)
+                        MusicPlayerPillButton(
+                          key: const ValueKey('soda-empty-local'),
+                          label: '本地音乐',
+                          icon: t.icons.folder,
+                          palette: palette,
+                          onTap: onOpenLocal,
+                        ),
+                      if (onOpenDownloaded != null)
+                        MusicPlayerPillButton(
+                          key: const ValueKey('soda-empty-downloaded'),
+                          label: '已下载音乐',
+                          icon: t.icons.download,
+                          palette: palette,
+                          onTap: onOpenDownloaded,
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -284,7 +473,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
         if (widget.recommendations != null) widget.recommendations!,
       ]),
       builder: (context, _) {
-        final soda = widget.forceSoda || modeController.isSoda;
+        final soda = modeController.isSoda;
         final palette = musicPlayerPaletteFor(t, soda: soda);
         final baseTheme = MusicBaseThemeScope.maybeOf(context);
         final panelPalette = MusicPlayerPalette.fromMusic(
@@ -331,7 +520,12 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
           });
         }
         final notice = _localNotice ?? session.notice;
-        final body = soda
+        final showRecommendSource =
+            widget.embedded && widget.recommendations != null;
+        _scheduleRecommendAutoStart();
+        final body = !soda && showRecommendSource && track == null
+            ? _buildRecommendEmpty(context, palette)
+            : soda
             ? SodaMusicPlayerBody(
                 session: session,
                 palette: palette,
@@ -370,6 +564,7 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
             : ClassicMusicPlayerBody(
                 session: session,
                 palette: palette,
+                embedded: widget.embedded,
                 onCollapse: _closePanelThen(widget.onCollapse),
                 onOpenQueue: () => _openPanel(MusicPlayerPanelKind.queue),
                 onOpenMore: () => _openPanel(MusicPlayerPanelKind.more),
@@ -383,6 +578,27 @@ class _MusicPlayerStageState extends State<MusicPlayerStage> {
           children: [
             if (!soda) MusicPlayerBackdrop(palette: palette),
             body,
+            if (showRecommendSource)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: SafeArea(
+                  bottom: false,
+                  child: SizedBox(
+                    height: _embeddedHeaderHeight(t),
+                    child: Center(
+                      child: MusicPlayerSourceButton(
+                        key: const ValueKey('soda-source-switch'),
+                        sourceName:
+                            widget.recommendations!.currentSourceInfo.name,
+                        palette: palette,
+                        onTap: () => unawaited(_openSourcePickerFromPanel()),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (!soda && track != null && notice != null)
               MusicPlayerNoticeOverlay(notice: notice, palette: palette),
             // 面板宿主放在 Overlay：盖住 AppShell 的底部 tab 栏，同时沿用舞台的局部主题。

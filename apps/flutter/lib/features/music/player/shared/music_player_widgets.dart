@@ -285,17 +285,17 @@ class MusicPlayerProgressBar extends StatelessWidget {
   }
 }
 
-/// 仿汽水音乐 tab 顶部正中的推荐源文字按钮：上行「推荐源」，下行当前来源。
+/// 统一音乐页「推荐」tab 顶部正中的推荐源按钮：只显示当前来源，点按切换。
+///
+/// 胶囊底 + 细描边 + 下拉箭头说明文字可以点击；不再显示「推荐源」标题。
 class MusicPlayerSourceButton extends StatelessWidget {
   const MusicPlayerSourceButton({
     super.key,
-    required this.title,
     required this.sourceName,
     required this.onTap,
     required this.palette,
   });
 
-  final String title;
   final String sourceName;
   final VoidCallback onTap;
   final MusicPlayerPalette palette;
@@ -305,35 +305,48 @@ class MusicPlayerSourceButton extends StatelessWidget {
     final t = context.tokens;
     return Semantics(
       button: true,
-      label: '$title，当前$sourceName',
+      label: '推荐源，当前$sourceName，点按切换',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: t.metrics.buttonHeight),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: t.metrics.sm,
-              vertical: t.metrics.xs / 2,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  title,
-                  style: t.type.label.copyWith(color: palette.foreground),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+        child: SizedBox(
+          height: t.metrics.buttonHeight,
+          child: Center(
+            widthFactor: 1,
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: t.metrics.sm,
+                vertical: t.metrics.xs / 2,
+              ),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: t.metrics.chipRadius,
+                border: Border.all(
+                  color: palette.outline,
+                  width: t.metrics.border / 2,
                 ),
-                Text(
-                  sourceName,
-                  key: const ValueKey('soda-source-name'),
-                  style: t.type.caption.copyWith(color: palette.foreground),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      sourceName,
+                      key: const ValueKey('soda-source-name'),
+                      style: t.type.label.copyWith(color: palette.foreground),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  SizedBox(width: t.metrics.xs),
+                  PixelIcon(
+                    t.icons.expandMore,
+                    key: const ValueKey('soda-source-arrow'),
+                    size: t.metrics.iconSmall,
+                    color: palette.muted,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

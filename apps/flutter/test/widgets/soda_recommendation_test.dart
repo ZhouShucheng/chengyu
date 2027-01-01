@@ -143,7 +143,8 @@ void main() {
     expect(find.byKey(const ValueKey('soda-source-tag')), findsNothing);
     expect(find.byKey(const ValueKey('soda-recommend')), findsNothing);
     expect(find.byKey(const ValueKey('soda-source-switch')), findsOneWidget);
-    expect(find.text('推荐源'), findsOneWidget);
+    expect(find.text('推荐源'), findsNothing);
+    expect(find.byKey(const ValueKey('soda-source-arrow')), findsOneWidget);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('soda-source-name'))).data,
       '自定义授权音源',
@@ -415,7 +416,7 @@ void main() {
     expect(find.textContaining('点按重试'), findsNothing);
   });
 
-  testWidgets('默认推荐源为本地：顶部居中显示推荐源 / 本地，自动加载合并队列，可切换并记住汽水', (tester) async {
+  testWidgets('默认推荐源为本地：顶部居中只显示可点击的当前来源胶囊，自动加载合并队列，可切换并记住汽水', (tester) async {
     final store = MediaSettingsStore(
       sink: MemoryMediaSettingsSink(),
       vault: MemoryCredentialVault(),
@@ -498,26 +499,29 @@ void main() {
     );
     expect(find.byKey(const ValueKey('soda-recommend')), findsNothing);
     expect(find.byKey(const ValueKey('soda-source-switch')), findsOneWidget);
-    expect(find.text('推荐源'), findsOneWidget);
+    expect(find.text('推荐源'), findsNothing);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('soda-source-name'))).data,
       '本地',
     );
-    // 「推荐源」两行文字与旁边按钮同色，不使用强调色 / 次要文字色。
+    // 只显示当前来源文字 + 胶囊边框 / 下拉箭头，文字颜色跟随前景色。
     final foreground = defaultTheme.tokens.soda.foreground;
-    final sourceTitle = tester.widget<Text>(
-      find.descendant(
-        of: find.byKey(const ValueKey('soda-source-switch')),
-        matching: find.text('推荐源'),
-      ),
-    );
     final sourceName = tester.widget<Text>(
       find.byKey(const ValueKey('soda-source-name')),
     );
-    expect(sourceTitle.style?.color, foreground);
     expect(sourceName.style?.color, foreground);
+    final chip = tester.widget<Container>(
+      find.descendant(
+        of: find.byKey(const ValueKey('soda-source-switch')),
+        matching: find.byType(Container),
+      ),
+    );
+    final decoration = chip.decoration! as BoxDecoration;
+    expect(decoration.borderRadius, defaultTheme.tokens.metrics.chipRadius);
+    expect(decoration.border, isNotNull);
+    expect(find.byKey(const ValueKey('soda-source-arrow')), findsOneWidget);
 
-    // 点击顶部「推荐源」弹出选择面板，切到汽水后立即持久化并加载热歌。
+    // 点击顶部来源胶囊弹出选择面板，切到汽水后立即持久化并加载热歌。
     await tester.tap(find.byKey(const ValueKey('soda-source-switch')));
     await tester.pumpAndSettle();
     expect(find.text('本地（当前）'), findsOneWidget);

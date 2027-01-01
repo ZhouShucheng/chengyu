@@ -1556,6 +1556,83 @@ void main() {
     );
   });
 
+  testWidgets('音乐 tab（经典模式推荐页）', (tester) async {
+    MusicCoverColorCache.resetForTest();
+    MusicArtworkCache.resetForTest();
+    addTearDown(MusicCoverColorCache.resetForTest);
+    addTearDown(MusicArtworkCache.resetForTest);
+    MusicCoverColorCache.profileLoaderOverride = (_) async => null;
+    MusicArtworkCache.loaderOverride = (_) async => null;
+    final engine = FakeMusicPlaybackEngine(
+      duration: const Duration(minutes: 3),
+    );
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final feedSession = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      audioFocus: const NoopAudioFocusService(),
+      snapshotEnabled: false,
+    );
+    await feedSession.playFeedQueue([
+      const MusicTrack(
+        title: '示例音频',
+        location: DownloadLocation.file('/tmp/示例音频.m4a'),
+        artist: '示例作者',
+        source: '抖音',
+        fileName: '示例音频_音频.m4a',
+        duration: Duration(minutes: 3),
+      ),
+    ], startIndex: 0);
+    addTearDown(feedSession.dispose);
+    final mode = MusicPlayerModeController(
+      store: MemoryMusicPlayerModeStore(MusicPlayerMode.classic),
+      initial: MusicPlayerMode.classic,
+    );
+    addTearDown(mode.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tokens = defaultTheme.tokens;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+              useMaterial3: true,
+              fontFamily: tokens.type.family,
+              scaffoldBackgroundColor: tokens.colors.page,
+              splashFactory: NoSplash.splashFactory,
+            ),
+            home: AppShell(
+              initialIndex: 2,
+              files: FakeIosFiles(),
+              videoLibrary: const _GoldenVideoLibrary(),
+              videoProgressStore: MemoryVideoProgressStore(),
+              musicSession: session,
+              musicFeedSession: feedSession,
+              musicPlayerMode: mode,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/music_tab_classic.png'),
+    );
+  });
+
   testWidgets('仿汽水音乐 tab（普通播放器迷你条在 tab 栏上方）', (tester) async {
     MusicCoverColorCache.resetForTest();
     MusicArtworkCache.resetForTest();

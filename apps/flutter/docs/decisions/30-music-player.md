@@ -677,3 +677,19 @@ key 断言固定顶栏仍可点击。
 - **清理与测试**：删除旧 `MusicHomePage`、仿汽水顶栏「音乐库」按钮与 `_MusicLibraryRoutePage`；视频 tab 不动；无新增依赖与视觉令牌。新增 `music_mine_tab_test.dart` 替代 `music_home_page_test.dart`，补齐内嵌模式与统一音乐页集成测试，更新受影响 golden 并新增 `music_tab_mine.png`。
 
 **后果**：两种听歌模式共用同一音乐入口与顶部导航，歌单 / 榜单 / 本地音乐 / 账号库在一层内直达；推荐流与普通播放器的切换不再中断播放或强制弹全屏；旧音乐首页与二级音乐库路由移除，后续音乐入口统一扩展顶部 tab 或「我的」卡片。
+
+---
+
+## ADR-0163 音乐 tab 顶行菜单 / 搜索与推荐居中，推荐页按听歌模式渲染并恢复经典播放器
+
+**背景**：上一轮统一音乐页把「推荐」放在顶部 tab 行首位，并把搜索与听歌模式切换放在推荐页内的播放器顶栏；用户希望顶行左侧是三横线菜单、右侧是搜索，中间五 tab「歌单 / 榜单 / 推荐 / 我的 / 音乐库」且「推荐」位于正中；推荐页内的「推荐源」标题文字与模式切换按钮移除，只保留可点击的当前来源。同时 `MusicTabPage` 给推荐 tab 传了 `forceSoda: true`，导致切到经典模式后推荐页仍显示仿汽水竖滑播放器，经典唱机播放器在音乐 tab 里消失。
+
+**决定**：
+
+- **顶行布局**：`MusicTabPage` 顶部一行改为 `Row`：左侧由 `AppShell` 注入与首页共用抽屉动画的三横线 `PixelMenuButton`（打开现有侧边栏），中间 `PixelTopTabs`（新增 `centered` / `dense`：五 tab 等宽居中、收窄左右内边距，窄屏仍可横向滚动），右侧 `PixelIconButton` 搜索（打开现有音乐搜索页）；五 tab 顺序改为「歌单 / 榜单 / 推荐 / 我的 / 音乐库」，「推荐」为索引 2 且默认选中，`AppShell` 的 `_musicTopTab`、迷你条条件、系统返回与再次点击底栏「音乐」统一改用 `MusicTabPage.recommendTabIndex` 回到推荐；该顶行在五个顶部 tab 下常驻。
+- **推荐页顶部**：删除推荐页内的搜索、听歌模式切换与「推荐源」标题；`MusicPlayerStage` 在嵌入推荐 tab 时统一渲染居中来源胶囊（`MusicPlayerSourceButton` 改为仅显示来源名 + `chipRadius` 胶囊底 + 细描边 + 下拉箭头，Semantics 说明点按切换），点击仍打开原推荐源选择面板；听歌模式通过左侧侧边栏切换。
+- **修复经典模式**：删除 `MusicPlayerStage.forceSoda`；`MusicTabPage` 监听 `MusicPlayerModeController`，仅仿汽水模式启用 `MusicCoverTheme`（经典模式使用外层主题）；推荐 tab 按当前模式渲染 `ClassicMusicPlayerBody` 或 `SodaMusicPlayerBody`，两者共享同一个推荐流 `feedSession`，切换模式继续播放、保留曲目与进度。内嵌推荐 tab 时两个主体都隐藏各自顶栏并预留统一头部高度，经典主体不再显示无用的收起按钮；经典模式无歌时复用推荐空态兜底（本地音乐切到音乐库 tab、已下载音乐打开二级页）。
+- **自动加载提权**：把推荐流 `_maybeAutoStart` / 首次生成 9 首逻辑从 `SodaMusicPlayerBody` 提到 `MusicPlayerStage`，并按覆盖替换策略只改变 `forceSoda` 与内嵌顶栏；经典 / 仿汽水两种推荐页首次进入都会按保存来源自动生成推荐流，普通播放器有歌时仍只加载暂停态。
+- **测试与文档**：音乐集成测试补齐顶行菜单 / 搜索与居中几何、推荐居中、经典模式默认自动加载与经典唱机显示、通过侧边栏切换模式不暂停、来源胶囊无「推荐源」标题且带边框 / 箭头；`soda_recommendation_test.dart` 同步；新增 `music_tab_classic.png` 并更新 `soda_music_tab*.png` / `soda_recommend*.png` / `music_tab_mine.png` 等 golden；更新架构、音乐播放器、能力、状态与测试文档。无新增依赖与视觉令牌。
+
+**后果**：音乐 tab 顶行在五个分区里保持统一菜单与搜索入口，推荐 tab 在经典模式下恢复经典唱机播放器，仿汽水模式保留竖滑与封面取色；推荐源仍是唯一留在推荐页内的顶部控制，且胶囊样式明确提示可点击。

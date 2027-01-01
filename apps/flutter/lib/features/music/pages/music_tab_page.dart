@@ -23,7 +23,7 @@ import '../session/soda_account_library_controller.dart';
 import '../session/youtube_account_library_controller.dart';
 import '../widgets/music_cover_theme.dart';
 
-/// 统一音乐 tab：顶部「推荐 / 歌单 / 榜单 / 我的 / 音乐库」五个 tab，
+/// 统一音乐 tab：顶部一行「菜单 / 歌单·榜单·推荐·我的·音乐库 / 搜索」，
 /// 不再分推荐页与主页两级；两种听歌模式共用，顶部 tab 固定置顶。
 class MusicTabPage extends StatefulWidget {
   const MusicTabPage({
@@ -35,9 +35,10 @@ class MusicTabPage extends StatefulWidget {
     required this.modeController,
     this.recommendations,
     this.active = true,
-    this.selectedTab = 0,
+    this.selectedTab = 2,
     this.onTabChanged,
     this.onOpenSearch,
+    this.menuButton,
     this.onOpenRecommendationSettings,
     this.playback,
     this.playerSystem,
@@ -51,7 +52,8 @@ class MusicTabPage extends StatefulWidget {
     this.youtubeLibrary,
   });
 
-  static const tabs = ['推荐', '歌单', '榜单', '我的', '音乐库'];
+  static const tabs = ['歌单', '榜单', '推荐', '我的', '音乐库'];
+  static const recommendTabIndex = 2;
 
   final MediaTaskStore tasks;
 
@@ -71,6 +73,9 @@ class MusicTabPage extends StatefulWidget {
   final int selectedTab;
   final ValueChanged<int>? onTabChanged;
   final VoidCallback? onOpenSearch;
+
+  /// 由 AppShell 注入的三横线菜单按钮（带动画，打开侧边栏抽屉）。
+  final Widget? menuButton;
   final VoidCallback? onOpenRecommendationSettings;
   final PlaybackEngine? playback;
   final PlayerSystem? playerSystem;
@@ -128,44 +133,49 @@ class _MusicTabPageState extends State<MusicTabPage> {
   }
 
   Widget _buildRecommendTab() {
-    return MusicCoverTheme(
-      session: widget.feedSession,
-      enabled: true,
-      applySystemOverlay: false,
-      child: MusicPlayerStage(
-        session: widget.feedSession,
-        modeController: widget.modeController,
-        forceSoda: true,
-        embedded: true,
-        active: widget.active && _tab == 0,
-        onCollapse: () {},
-        onOpenSearch: widget.onOpenSearch,
-        onOpenLocal: () => _select(4),
-        onOpenDownloaded: _openDownloadedMusic,
-        recommendations: widget.recommendations,
-        sodaLibrary: widget.sodaLibrary,
-        qqLibrary: widget.qqLibrary,
-        neteaseLibrary: widget.neteaseLibrary,
-        bilibiliLibrary: widget.bilibiliLibrary,
-        youtubeLibrary: widget.youtubeLibrary,
-        onOpenRecommendationSettings: widget.onOpenRecommendationSettings,
-      ),
+    return ListenableBuilder(
+      listenable: widget.modeController,
+      builder: (context, _) {
+        final soda = widget.modeController.isSoda;
+        return MusicCoverTheme(
+          session: widget.feedSession,
+          enabled: soda,
+          applySystemOverlay: false,
+          child: MusicPlayerStage(
+            session: widget.feedSession,
+            modeController: widget.modeController,
+            embedded: true,
+            active: widget.active && _tab == MusicTabPage.recommendTabIndex,
+            onCollapse: () {},
+            onOpenSearch: widget.onOpenSearch,
+            onOpenLocal: () => _select(4),
+            onOpenDownloaded: _openDownloadedMusic,
+            recommendations: widget.recommendations,
+            sodaLibrary: widget.sodaLibrary,
+            qqLibrary: widget.qqLibrary,
+            neteaseLibrary: widget.neteaseLibrary,
+            bilibiliLibrary: widget.bilibiliLibrary,
+            youtubeLibrary: widget.youtubeLibrary,
+            onOpenRecommendationSettings: widget.onOpenRecommendationSettings,
+          ),
+        );
+      },
     );
   }
 
   Widget _tabContent(int index) {
     return switch (index) {
-      0 => _buildRecommendTab(),
-      1 => RecommendedPlaylistsPage(
+      0 => RecommendedPlaylistsPage(
         session: widget.session,
         recommendations: widget.recommendations,
         embedded: true,
       ),
-      2 => ChartsPage(
+      1 => ChartsPage(
         session: widget.session,
         recommendations: widget.recommendations,
         embedded: true,
       ),
+      2 => _buildRecommendTab(),
       3 => MusicMineTab(
         tasks: widget.tasks,
         session: widget.session,
@@ -196,12 +206,37 @@ class _MusicTabPageState extends State<MusicTabPage> {
       children: [
         Padding(
           padding: EdgeInsets.symmetric(horizontal: t.metrics.sm),
-          child: PixelTopTabs(
-            key: const ValueKey('music-top-tabs'),
-            labels: MusicTabPage.tabs,
-            selected: _tab,
-            onChanged: _select,
-            keyPrefix: 'music-top-tab',
+          child: Row(
+            children: [
+              SizedBox(
+                width: t.metrics.buttonHeight,
+                height: t.metrics.buttonHeight,
+                child: widget.menuButton,
+              ),
+              Expanded(
+                child: PixelTopTabs(
+                  key: const ValueKey('music-top-tabs'),
+                  labels: MusicTabPage.tabs,
+                  selected: _tab,
+                  onChanged: _select,
+                  keyPrefix: 'music-top-tab',
+                  centered: true,
+                  dense: true,
+                ),
+              ),
+              if (widget.onOpenSearch != null)
+                PixelIconButton(
+                  key: const ValueKey('music-top-search'),
+                  icon: t.icons.search,
+                  label: '搜索',
+                  onTap: widget.onOpenSearch,
+                )
+              else
+                SizedBox(
+                  width: t.metrics.buttonHeight,
+                  height: t.metrics.buttonHeight,
+                ),
+            ],
           ),
         ),
         Expanded(

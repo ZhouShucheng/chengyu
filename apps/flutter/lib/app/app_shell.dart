@@ -195,7 +195,7 @@ class _AppShellState extends State<AppShell>
   late final bool _ownsMusicPlayerMode;
   late final ValueNotifier<bool> _hasMusicTrack;
   late final ValueNotifier<_MiniBar> _miniBar;
-  int _musicTopTab = 0;
+  int _musicTopTab = MusicTabPage.recommendTabIndex;
   bool _feedWasPlaying = false;
   late final MediaSettingsStore _settings;
   late final bool _ownsSettings;
@@ -515,7 +515,7 @@ class _AppShellState extends State<AppShell>
     if (_musicSession.hasTrack) return _MiniBar.normal;
     if (_showMusic &&
         _index == _musicTab &&
-        _musicTopTab != 0 &&
+        _musicTopTab != MusicTabPage.recommendTabIndex &&
         _feedSession.hasTrack) {
       return _MiniBar.feed;
     }
@@ -727,7 +727,7 @@ class _AppShellState extends State<AppShell>
     _syncMiniBar();
   }
 
-  Widget _buildMusicTab({required bool active}) {
+  Widget _buildMusicTab({required bool active, Widget? menuButton}) {
     return MusicTabPage(
       tasks: _mediaTasks,
       session: _musicSession,
@@ -739,6 +739,7 @@ class _AppShellState extends State<AppShell>
       selectedTab: _musicTopTab,
       onTabChanged: _selectMusicTopTab,
       onOpenSearch: _openMusicSearch,
+      menuButton: menuButton,
       onOpenRecommendationSettings: _openMusicRecommendationSettings,
       playback: _playback,
       playerSystem: _playerSystem,
@@ -857,8 +858,10 @@ class _AppShellState extends State<AppShell>
         ..value = 0;
     }
     // 再次点击已选中的底部「音乐」：从其它顶部 tab 回到「推荐」。
-    if (value == _index && value == _musicTab && _musicTopTab != 0) {
-      _selectMusicTopTab(0);
+    if (value == _index &&
+        value == _musicTab &&
+        _musicTopTab != MusicTabPage.recommendTabIndex) {
+      _selectMusicTopTab(MusicTabPage.recommendTabIndex);
       return;
     }
     final leavingVideo = _index == 1 && value != 1;
@@ -979,9 +982,9 @@ class _AppShellState extends State<AppShell>
       _closeDrawer();
       return;
     }
-    if (_index == _musicTab && _musicTopTab != 0) {
+    if (_index == _musicTab && _musicTopTab != MusicTabPage.recommendTabIndex) {
       _resetExitConfirmation();
-      _selectMusicTopTab(0);
+      _selectMusicTopTab(MusicTabPage.recommendTabIndex);
       return;
     }
     if (_playback.supported && _index == 1 && _videoFeedLandscape) {
@@ -1069,6 +1072,20 @@ class _AppShellState extends State<AppShell>
               t.metrics.homeTabIndicatorHeight) /
           2,
     );
+    Widget buildMenuButton(Key key) => AnimatedBuilder(
+      animation: _drawerController,
+      builder: (context, _) => PixelMenuButton(
+        key: key,
+        label: _drawerOpen ? '关闭菜单' : '打开菜单',
+        morph: drawerClip.menuMorph ?? MotionMenuMorph.foldX,
+        progress: motionClipProgress(
+          drawerClip,
+          t.motion,
+          _drawerController.value,
+        ),
+        onTap: _drawerOpen ? _closeDrawer : _openDrawer,
+      ),
+    );
     final interceptSystemBack = _systemNavigation.supportsDoubleBackToHome;
     final tabsStack = MotionReplay(
       event: MotionEvent.tabSwitch,
@@ -1088,7 +1105,10 @@ class _AppShellState extends State<AppShell>
               active: _index == _videoTab,
             ),
           if (_showMusic)
-            _buildMusicTab(active: routeCurrent && _index == _musicTab),
+            _buildMusicTab(
+              active: routeCurrent && _index == _musicTab,
+              menuButton: buildMenuButton(const ValueKey('music-open-menu')),
+            ),
           ToolsPage(bookmarks: _bookmarks, files: _files),
           SettingsPage(
             settings: _settings,
@@ -1240,7 +1260,9 @@ class _AppShellState extends State<AppShell>
                         else if (mini == _MiniBar.feed)
                           MusicMiniPlayer(
                             session: _feedSession,
-                            onOpen: () => _selectMusicTopTab(0),
+                            onOpen: () => _selectMusicTopTab(
+                              MusicTabPage.recommendTabIndex,
+                            ),
                           ),
                         PixelTabBar(
                           items: tabs,
@@ -1276,21 +1298,7 @@ class _AppShellState extends State<AppShell>
                           left: t.metrics.sm,
                           top: menuTop,
                         ),
-                        child: AnimatedBuilder(
-                          animation: _drawerController,
-                          builder: (context, _) => PixelMenuButton(
-                            key: const ValueKey('open-menu'),
-                            label: _drawerOpen ? '关闭菜单' : '打开菜单',
-                            morph:
-                                drawerClip.menuMorph ?? MotionMenuMorph.foldX,
-                            progress: motionClipProgress(
-                              drawerClip,
-                              t.motion,
-                              _drawerController.value,
-                            ),
-                            onTap: _drawerOpen ? _closeDrawer : _openDrawer,
-                          ),
-                        ),
+                        child: buildMenuButton(const ValueKey('open-menu')),
                       ),
                     ),
                   ),

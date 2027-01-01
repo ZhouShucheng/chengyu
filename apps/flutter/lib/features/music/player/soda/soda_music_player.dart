@@ -95,7 +95,6 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
   double _overscroll = 0;
   bool _wrapping = false;
   double? _dragFraction;
-  bool _autoStartRequested = false;
 
   int _clampPage(int index, int length) {
     if (length <= 0) return 0;
@@ -109,48 +108,6 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
     _lastPage = _clampPage(session.index, _knownLength);
     _controller = PageController(initialPage: _lastPage);
     session.addListener(_onSessionChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAutoStart());
-  }
-
-  void _maybeAutoStart() {
-    if (!mounted || !widget.embedded || !widget.active) return;
-    final rec = widget.recommendations;
-    if (rec == null || !rec.ready) return;
-    if (!rec.configured) {
-      // 自定义源未配置完整时不自动加载；补全配置后也不在后台突然启动，
-      // 等用户点按「为你推荐」或重新进入音乐 tab。
-      _autoStartRequested = true;
-      return;
-    }
-    // 已经是当前来源的推荐流时保留当前窗口与暂停位置。
-    if (session.isFeedQueue && rec.active) {
-      _autoStartRequested = true;
-      return;
-    }
-    // 推荐流会话只承载推荐队列；旧的普通队列 / 会话快照队列丢弃并重新生成。
-    if (session.hasTrack && !session.restoredFromSnapshot) {
-      _autoStartRequested = true;
-      return;
-    }
-    if (_autoStartRequested) return;
-    if (rec.loading) {
-      _autoStartRequested = true;
-      return;
-    }
-    _autoStartRequested = true;
-    unawaited(_startRecommendationFeed(rec));
-  }
-
-  Future<void> _startRecommendationFeed(
-    MusicRecommendationController rec,
-  ) async {
-    // 清空旧快照 / 非推荐队列，再重新生成 9 首推荐流（普通播放器有歌时由控制器
-    // 只加载暂停态，不抢播放）。
-    if (session.hasTrack && !session.isFeedQueue) {
-      await session.close();
-      if (!mounted) return;
-    }
-    await rec.startFresh();
   }
 
   @override
@@ -163,12 +120,7 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
       _lastPage = _clampPage(session.index, _knownLength);
       _controller.dispose();
       _controller = PageController(initialPage: _lastPage);
-      _autoStartRequested = false;
     }
-    if (widget.active && !oldWidget.active) {
-      _autoStartRequested = false;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAutoStart());
   }
 
   @override
@@ -356,7 +308,10 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildTopBar(context),
+                  if (widget.embedded)
+                    SizedBox(height: _chromeTopHeight(t))
+                  else
+                    _buildTopBar(context),
                   Expanded(child: _buildEmpty(context)),
                 ],
               ),
@@ -461,12 +416,13 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
             ),
           ),
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          child: SafeArea(bottom: false, child: _buildTopBar(context)),
-        ),
+        if (!widget.embedded)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: SafeArea(bottom: false, child: _buildTopBar(context)),
+          ),
         if (!widget.embedded)
           Positioned(
             left: 0,
@@ -568,7 +524,6 @@ class _SodaMusicPlayerBodyState extends State<SodaMusicPlayerBody> {
           if (showSource)
             MusicPlayerSourceButton(
               key: const ValueKey('soda-source-switch'),
-              title: '推荐源',
               sourceName: rec.currentSourceInfo.name,
               palette: palette,
               onTap:
