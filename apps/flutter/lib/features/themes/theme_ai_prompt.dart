@@ -25,6 +25,7 @@ String buildThemeAiPrompt() {
   final templateLines = [
     for (final effect in MotionEffectKind.values) effect.key,
   ].join(' / ');
+  final springNames = motionSprings.keys.join(' / ');
 
   return '''你是「成屿」App 的主题设计师。请根据我描述的主题风格，生成一份可直接粘贴到 App「新建主题」弹窗的完整主题 JSON。
 
@@ -80,7 +81,8 @@ D. 其他风格（赛博、自然、暗黑、二次元等）：
 - 可选 motionProfile：{ "programs": [...], "bindings": [...] }，用于覆盖全局触发器或特殊位置的动画。
   - 简单做法：binding 的 program 直接填写下面「内置动画目录」里的成品 id（例如 builtin.tap.snow），不需要在 programs 里定义。App 内用户只能从该目录按事件白名单选择。
   - 高级做法：在 programs 里定义自定义程序（可组合多层），binding 引用 theme.xxx。
-  - program：{"id":"theme.xxx","name":"名称","tier":"soft|default|strong","duration":200,"curve":"easeOutCubic","strength":1,"layers":[{"effect":"模板名","params":{...},"start":0,"end":1}]}
+  - program：{"id":"theme.xxx","name":"名称","tier":"soft|default|strong","spring":"standardFastSpatial","strength":1,"layers":[{"effect":"模板名","params":{...},"start":0,"end":1}]}
+  - program 的 spring 可选值：$springNames；写了 spring 时运行时优先用弹簧，仍可保留 duration / curve 作为回退。
   - binding：{"trigger":"触发器 key","scope":"global","match":{"surface":"dialog"},"program":"theme.xxx","mode":"replace"}；scope 可用 global / role:button / anchor:recommendSource / instance:homeCard.parse / anchor:parsingCard；mode 可用 replace 或 add。
 - 可用效果模板：$templateLines。
 - 内置动画目录 / 可用触发器（每行冒号后为该事件白名单内的成品「名称 id」，binding 可直接引用）：

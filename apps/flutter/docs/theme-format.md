@@ -124,7 +124,10 @@
   `loading.loop` / `ambient` 等），作用域为 `global` / `role:...` / `anchor:...` / `instance:...` /
   `surface:...`，绑定模式 `replace`（默认）或 `add`（下层在前叠层）。程序最多 6 个效果层，每层支持
   效果模板、白名单参数、归一化 `start` / `end` 时间窗口；程序支持 `tier`、`strength`、`duration`、
-  `curve`、`steps`、`menuMorph`。非法程序 / 绑定逐项忽略；详见 [`motion.md`](motion.md)
+  `curve`、`spring`、`steps`、`menuMorph`。`spring` 可直接引用 Material 3 Expressive
+  弹簧名（`standardFastSpatial` / `standardDefaultSpatial` / `expressiveFastSpatial` 等，
+  完整名单见 `motion_spring.dart`）；写了 spring 时运行时优先用弹簧，旧程序继续使用
+  duration / curve。非法程序 / 绑定逐项忽略；详见 [`motion.md`](motion.md)
 - `motionEffects` / `motionClips` / `motionAssignments` / `motionBindings` 为旧格式，不再解析，也不
   迁移旧主题包与旧预设；旧包需要改写为 `motionProfile`
 - `backgroundMotion` 只提供环境背景参数（星点 / 雨滴 / 光点共用）；需要背景动效时在

@@ -16,6 +16,8 @@ import 'motion_particles.dart';
 /// 所有效果共用这一个实现，主题只能选效果与调参数。
 Widget buildMotionEffect(MotionRecipe recipe, double t, Widget child) {
   final progress = t.clamp(0.0, 1.0);
+  // 弹簧只允许空间属性 overshoot；透明度 / 尺寸仍使用夹取后的 progress。
+  final motionProgress = t < 0 ? progress : t;
   switch (recipe.effect) {
     case MotionEffectKind.none:
       return child;
@@ -27,7 +29,10 @@ Widget buildMotionEffect(MotionRecipe recipe, double t, Widget child) {
       return Opacity(
         opacity: progress,
         child: FractionalTranslation(
-          translation: Offset(dx * (1 - progress), dy * (1 - progress)),
+          translation: Offset(
+            dx * (1 - motionProgress),
+            dy * (1 - motionProgress),
+          ),
           child: child,
         ),
       );
@@ -36,7 +41,7 @@ Widget buildMotionEffect(MotionRecipe recipe, double t, Widget child) {
       return Opacity(
         opacity: progress,
         child: Transform.scale(
-          scale: start + (1 - start) * progress,
+          scale: start + (1 - start) * motionProgress,
           child: child,
         ),
       );
@@ -74,10 +79,16 @@ Widget buildMotionEffect(MotionRecipe recipe, double t, Widget child) {
       );
     case MotionEffectKind.press:
       final scale = recipe.param('scale', 0.97);
-      return Transform.scale(scale: 1 - (1 - scale) * progress, child: child);
+      return Transform.scale(
+        scale: 1 - (1 - scale) * motionProgress,
+        child: child,
+      );
     case MotionEffectKind.lift:
       final scale = recipe.param('scale', 1.04);
-      return Transform.scale(scale: 1 + (scale - 1) * progress, child: child);
+      return Transform.scale(
+        scale: 1 + (scale - 1) * motionProgress,
+        child: child,
+      );
     case MotionEffectKind.runner:
       return _ProgressRunnerEffect(
         recipe: recipe,
@@ -89,29 +100,35 @@ Widget buildMotionEffect(MotionRecipe recipe, double t, Widget child) {
     case MotionEffectKind.squish:
       final stretch = recipe.param('stretch', 0.12);
       return Transform.scale(
-        scaleX: 1 + stretch * progress,
-        scaleY: 1 - stretch * 0.8 * progress,
+        scaleX: 1 + stretch * motionProgress,
+        scaleY: 1 - stretch * 0.8 * motionProgress,
         child: child,
       );
     case MotionEffectKind.sink:
       final depth = recipe.param('depth', 0.05);
       return FractionalTranslation(
-        translation: Offset(0, depth * progress),
-        child: Transform.scale(scale: 1 - depth * 0.6 * progress, child: child),
+        translation: Offset(0, depth * motionProgress),
+        child: Transform.scale(
+          scale: 1 - depth * 0.6 * motionProgress,
+          child: child,
+        ),
       );
     case MotionEffectKind.tilt:
       final angle = recipe.param('angle', 4) * math.pi / 180;
       final scale = recipe.param('scale', 1.04);
       return Transform.scale(
-        scale: 1 + (scale - 1) * progress,
-        child: Transform.rotate(angle: angle * progress, child: child),
+        scale: 1 + (scale - 1) * motionProgress,
+        child: Transform.rotate(angle: angle * motionProgress, child: child),
       );
     case MotionEffectKind.hover:
       final rise = recipe.param('rise', 0.05);
       final scale = recipe.param('scale', 1.04);
       return FractionalTranslation(
-        translation: Offset(0, -rise * progress),
-        child: Transform.scale(scale: 1 + (scale - 1) * progress, child: child),
+        translation: Offset(0, -rise * motionProgress),
+        child: Transform.scale(
+          scale: 1 + (scale - 1) * motionProgress,
+          child: child,
+        ),
       );
     case MotionEffectKind.pop:
       final scale = recipe.param('scale', 0.08);

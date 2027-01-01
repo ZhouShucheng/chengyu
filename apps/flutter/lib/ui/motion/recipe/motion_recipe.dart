@@ -5,6 +5,7 @@ import '../effects/motion_effect_kind.dart';
 import '../model/motion_binding.dart';
 import '../model/motion_curve.dart';
 import '../model/motion_program.dart';
+import '../model/motion_spring.dart';
 import '../model/motion_trigger.dart';
 
 export '../model/motion_curve.dart';
@@ -95,6 +96,7 @@ class ResolvedMotion {
     required this.trigger,
     this.binding,
     this.steps,
+    this.spring,
   });
 
   final MotionProgram program;
@@ -104,6 +106,9 @@ class ResolvedMotion {
   final MotionTriggerKind trigger;
   final MotionBinding? binding;
   final int? steps;
+
+  /// 非空时运行时优先使用弹簧；[baseDuration] 是弹簧名义落位时长。
+  final SpringDescription? spring;
 
   bool get isNone =>
       program.isNone ||
@@ -128,6 +133,46 @@ class ResolvedMotion {
         ? clamped
         : ((clamped - layer.start) / span).clamp(0.0, 1.0);
     return _curveSteps(local);
+  }
+
+  /// 弹簧路线进度（Navigator 等由 Flutter 自己推进时间的场景）。
+  double springProgress(double raw) {
+    final spring = this.spring;
+    if (spring == null) return ease(raw);
+    return MotionSpringCurve(spring, duration: baseDuration).transform(raw);
+  }
+
+  /// 按弹簧进度渲染；位移 / 缩放允许 overshoot，透明度与尺寸由效果层夹取。
+  Widget buildSpring(double raw, Widget child) {
+    if (spring == null) return build(raw, child);
+    return _buildProgress(raw, child, allowOvershoot: true);
+  }
+
+  /// 把正常路线进度映射成弹簧曲线后渲染，供路由 transitionBuilder 使用。
+  Widget buildSpringEased(double raw, Widget child) {
+    if (spring == null) return build(raw, child);
+    return _buildProgress(springProgress(raw), child, allowOvershoot: true);
+  }
+
+  Widget _buildProgress(
+    double raw,
+    Widget child, {
+    required bool allowOvershoot,
+  }) {
+    if (isNone) return child;
+    var result = child;
+    final clamped = allowOvershoot
+        ? (raw < 0 ? 0.0 : raw)
+        : raw.clamp(0.0, 1.0);
+    for (final layer in layers) {
+      if (layer.recipe.effect == MotionEffectKind.none) continue;
+      final span = layer.end - layer.start;
+      final local = span <= 0
+          ? clamped
+          : ((clamped - layer.start) / span).clamp(0.0, double.infinity);
+      result = buildMotionEffect(layer.recipe, local, result);
+    }
+    return result;
   }
 
   /// 按原始进度渲染全部层；每层先落到自己的时间窗口再过曲线 / 步进。
@@ -172,13 +217,17 @@ ResolvedMotion resolvedMotionFrom({
   Map<String, String> match = const <String, String>{},
   MotionBinding? binding,
 }) {
-  final duration = motionProgramBaseDuration(
-    program,
-    trigger: trigger,
-    match: match,
-    fast: fast,
-    base: base,
-  );
+  final springKey = program.springKey;
+  final spring = motionSpringFor(springKey);
+  final duration = springKey == null
+      ? motionProgramBaseDuration(
+          program,
+          trigger: trigger,
+          match: match,
+          fast: fast,
+          base: base,
+        )
+      : motionSpringDuration(springKey);
   final curve = program.effectiveCurve(standard);
   final layers = <ResolvedMotionLayer>[];
   for (final layer in program.layers) {
@@ -239,6 +288,7 @@ ResolvedMotion resolvedMotionFrom({
     trigger: trigger,
     binding: binding,
     steps: program.steps,
+    spring: spring,
   );
 }
 

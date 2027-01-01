@@ -97,81 +97,86 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: SafeArea(
-              top: false,
-              child: Container(
-                key: ValueKey(sheetKey),
-                constraints: BoxConstraints(
-                  maxHeight:
-                      MediaQuery.sizeOf(context).height * maxHeightFactor,
-                ),
-                decoration: BoxDecoration(
-                  color: palette.sheet,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(t.metrics.radiusPanel),
+            child: PixelSheetDragSurface(
+              onDismiss: widget.onClose,
+              child: SafeArea(
+                top: false,
+                child: Container(
+                  key: ValueKey(sheetKey),
+                  constraints: BoxConstraints(
+                    maxHeight:
+                        MediaQuery.sizeOf(context).height * maxHeightFactor,
                   ),
-                  border: Border(
-                    top: BorderSide(
-                      color: palette.outline,
-                      width: t.metrics.border / 2,
+                  decoration: BoxDecoration(
+                    color: palette.sheet,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(t.metrics.radiusPanel),
                     ),
-                  ),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(height: t.metrics.sm),
-                    Container(
-                      width: t.metrics.buttonHeight,
-                      height: t.metrics.xs / 2,
-                      decoration: BoxDecoration(
-                        color: palette.track,
-                        borderRadius: t.metrics.chipRadius,
+                    border: Border(
+                      top: BorderSide(
+                        color: palette.outline,
+                        width: t.metrics.border / 2,
                       ),
                     ),
-                    if (showHeader)
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          t.metrics.lg,
-                          t.metrics.sm,
-                          t.metrics.sm,
-                          t.metrics.xs,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(height: t.metrics.sm),
+                      Container(
+                        width: t.metrics.buttonHeight,
+                        height: t.metrics.xs / 2,
+                        decoration: BoxDecoration(
+                          color: palette.track,
+                          borderRadius: t.metrics.chipRadius,
                         ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                title,
-                                style: t.type.label.copyWith(
-                                  color: palette.foreground,
+                      ),
+                      if (showHeader)
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            t.metrics.lg,
+                            t.metrics.sm,
+                            t.metrics.sm,
+                            t.metrics.xs,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  title,
+                                  style: t.type.label.copyWith(
+                                    color: palette.foreground,
+                                  ),
                                 ),
                               ),
-                            ),
-                            MusicPlayerCircleButton(
-                              key: const ValueKey('music-panel-close'),
-                              icon: t.icons.close,
-                              label: '关闭面板',
-                              small: true,
-                              palette: palette,
-                              onTap: widget.onClose,
-                            ),
-                          ],
+                              MusicPlayerCircleButton(
+                                key: const ValueKey('music-panel-close'),
+                                icon: t.icons.close,
+                                label: '关闭面板',
+                                small: true,
+                                palette: palette,
+                                onTap: widget.onClose,
+                              ),
+                            ],
+                          ),
                         ),
+                      Flexible(
+                        child: switch (widget.panel) {
+                          MusicPlayerPanelKind.queue => _buildClassicQueue(
+                            context,
+                          ),
+                          MusicPlayerPanelKind.more =>
+                            widget.soda
+                                ? _buildSodaMore(context)
+                                : _buildClassicMore(context),
+                          MusicPlayerPanelKind.speed => _buildSodaSpeed(
+                            context,
+                          ),
+                          MusicPlayerPanelKind.info => _buildSodaInfo(context),
+                        },
                       ),
-                    Flexible(
-                      child: switch (widget.panel) {
-                        MusicPlayerPanelKind.queue => _buildClassicQueue(
-                          context,
-                        ),
-                        MusicPlayerPanelKind.more =>
-                          widget.soda
-                              ? _buildSodaMore(context)
-                              : _buildClassicMore(context),
-                        MusicPlayerPanelKind.speed => _buildSodaSpeed(context),
-                        MusicPlayerPanelKind.info => _buildSodaInfo(context),
-                      },
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

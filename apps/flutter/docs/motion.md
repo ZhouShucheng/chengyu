@@ -27,6 +27,7 @@ lib/ui/motion/
   model/motion_profile.dart           MotionProfile（程序库 + 绑定表）、作用域解析与叠加
   model/motion_binding.dart           MotionBinding、replace / add
   model/motion_curve.dart             曲线名与 Curve 双向映射
+  model/motion_spring.dart            M3 弹簧 token、落位时长与路由弹簧曲线
   effects/motion_effect_kind.dart     效果词表、驱动能力、档位、参数白名单与规格、夹取
   effects/motion_effect.dart          buildMotionEffect 与全部效果渲染
   effects/motion_particles.dart       一次性局部粒子：烟花 / 飘雪
@@ -44,6 +45,7 @@ lib/ui/motion/
   runtime/motion_screen_tap.dart      全局点击层与 MotionTapScope 指针协调
   runtime/motion_tap_feedback.dart    局部点击反馈（消费指针 / 粒子覆盖层）
   runtime/motion_surface.dart         自定义浮层宿主的 enter / exit 转场
+  components/pixel_dialog.dart        统一浮层入口与 `PixelSheetDragSurface` 底部面板拖拽层
 ```
 
 页面与组件只通过 `ui/ui.dart` 使用动效模型与运行时；主题与预设不能注入代码或新效果。
@@ -156,6 +158,44 @@ lib/ui/motion/
   把选择表转换为运行时 `MotionProfile`（目录程序 + 各全局条目绑定 + 目标显式绑定）。
 - 预设不再携带程序库；缺少 `selections` 的旧预设 JSON 直接被拒绝。内置「轻简」「灵动」
   也是选择表，仓库 `apps/flutter/motion-presets/轻简.json`、`灵动.json` 与代码一致。
+
+### Spring 运动（M3 Expressive）
+
+`MotionProgram` 可选 `springKey`，直接引用 `material_ui` 自带的 Material 3
+Expressive 弹簧 token，不需要新增依赖：
+
+- spatial：`standardFastSpatial` / `standardDefaultSpatial` / `standardSlowSpatial`、
+  `expressiveFastSpatial` / `expressiveDefaultSpatial` / `expressiveSlowSpatial`
+- effects：`standardFastEffects` / `standardDefaultEffects` / `standardSlowEffects`、
+  `expressiveFastEffects` / `expressiveDefaultEffects` / `expressiveSlowEffects`
+
+规则：
+
+- 写了 `spring` 时，`MotionPress`、`MotionSurfaceTransition`、`MotionAutoDismiss`、
+  `MotionReplay` 与 `PixelDrawer` 使用 `SpringSimulation` 驱动；`baseDuration` 由
+  `SpringSimulation.isDone` 计算出名义落位时长，用于 Navigator 路由的过渡时长。
+- 路由转场通过 `MotionSpringCurve` 把同一段自然弹簧映射到 Flutter 自己推进的路由
+  进度；页面 / 弹窗 / 浮层的进入与退出都读取同一事件。
+- 弹簧只允许空间属性 overshoot（位移、缩放、倾斜）；透明度、尺寸、裁剪和粒子
+  进度仍夹在 0..1，避免 `Opacity` / `SizeTransition` 断言或闪烁。
+- 首次打开、反向关闭、误触松开都从当前值 + 当前速度继续，不重置到起点。
+- 减少动画（`MotionScope.reduceMotion`）下所有 spring 直接落到终态；不残留 ticker。
+- 内置目录中的按压、面板、抽屉、轻提示、页面进入 / 退出与缩放入场已使用
+  M3 spring；主题高级 `motionProfile` 的 `programs` 可以写同一组 `spring` 名。
+  用户预设仍然是选择表，不需要也不暴露 stiffness / damping。
+
+### 底部面板拖拽
+
+`showPixelSheet`、动作表 / 分组动作表以及音乐播放器底部面板共用一个
+`PixelSheetDragSurface`：
+
+- 从面板顶部向下拖动时直接跟手，位移向下累加；
+- 松手后按位移（屏幕高度 16%）或向下速度（700 px/s）决定关闭；
+- 打开状态使用 `standardDefaultSpatial` 弹簧回弹，关闭状态先落到屏幕底部再关闭路由；
+- 拖动过程不重播 `surface.open` 程序；关闭仍走 `surface.close.sheet` 事件；
+- 减少动画时拖动不播放弹簧，松手关闭或立即复位；
+- 滚动区内部拖动暂不抢占面板拖拽，避免列表滚动与关闭手势冲突（后续版本再补
+  滚动协调 / snap points）。
 
 ### 主题高级方案：MotionProfile
 
@@ -433,12 +473,12 @@ lib/ui/motion/
 | `theme.change` | `AppShell` 根层 `MotionReplay(theme.change)` 监听主题 id | 主题切换由根层统一处理 |
 | `content.swap` | `MotionReplay(content.swap)` 包住空态 / 加载 / 内容分支；`PixelMessageCard(info)` 自动触发 | 分支变化用状态作为 signal，页面不要自己 `AnimatedSwitcher` |
 | `surface.open.dialog` / `surface.close.dialog` | `showPixelDialog`、`showPixelChoiceDialog`、`showPixelTextInputDialog`、`showPixelImagePreview` | 禁止 `showDialog`；对话框内部按钮用 `PixelButton` |
-| `surface.open.sheet` / `surface.close.sheet` | `showPixelActionSheet`、`showPixelTabbedActionSheet`、`showPixelSheet`（任意自定义底部面板）；音乐面板 / 歌词覆盖层用 `MotionSurfaceTransition`（`match: sheet`） | 禁止 `showModalBottomSheet` / `showBottomSheet`；视频工具 / 设置等自定义面板全部走 `showPixelSheet` |
+| `surface.open.sheet` / `surface.close.sheet` | `showPixelActionSheet`、`showPixelTabbedActionSheet`、`showPixelSheet`（任意自定义底部面板，内置顶部下拉与弹簧落位）；音乐面板 / 歌词覆盖层用 `MotionSurfaceTransition`（`match: sheet`） | 禁止 `showModalBottomSheet` / `showBottomSheet`；视频工具 / 设置等自定义面板全部走 `showPixelSheet` |
 | `surface.open.popover` / `surface.close.popover` | `showPixelPopover`、`showPixelPopoverMenu`、`showPixelColorPopover`；播放器内自定义气泡用 `MotionSurfaceTransition`（`match: popover`） | 贴着控件弹出的小面板统一用锚定浮层，不写居中对话框 |
 | `surface.open.drawer` / `surface.close.drawer` | `AppShell` 的 `PixelDrawer` + `drawerToggle` / `drawerToggle.close` 目标 | 打开前读取 `drawerOpenMotion`，结束按 `drawerCloseMotion` 反向 |
 | `surface.open.toast` / `surface.close.toast` | `showPixelToast`（`MotionAutoDismiss` 驱动进入 / 停留 / 退场）；`PixelToast` 只画静态气泡 | 禁止 `SnackBar`；同一时间只保留一条 |
 | `tap` | 根层 `MotionScreenTapLayer` 自动监听未消费的短点击；推荐源点击用 `MotionTapFeedback(target: anchor:recommendSource)` 播放并消费指针 | 普通页面不需要手动包点击；本地作用域绑定消费该次指针，不叠加全局烟花 |
-| `press` | `PixelButton`、`PixelPressable`、`PixelIconButton`、`PixelActionButton`、`PixelSelect`、`PixelChoiceChip`、`PixelListRow` / `PixelNavRow` / `PixelInfoRow`、`PixelTabBar`、动作表 / 浮层菜单行；自定义可点结构用 `MotionPress` 或 `PixelPressable` | 新增可点控件必须接入 `press`，不要把 `GestureDetector` 裸写在页面里 |
+| `press` | `PixelButton`、`PixelPressable`、`PixelIconButton`、`PixelActionButton`、`PixelSelect`、`PixelChoiceChip`、`PixelListRow` / `PixelNavRow` / `PixelInfoRow`、`PixelTabBar`、动作表 / 浮层菜单行；内置按压程序使用 M3 弹簧，自定义可点结构用 `MotionPress` 或 `PixelPressable` | 新增可点控件必须接入 `press`；弹簧只引用 M3 token，不在页面写 stiffness / damping |
 | `press` 目标 `parse.submit` / `any.button` | `PixelButton(motionId: 'parse.submit')` 与 `PixelPressable` 默认 `role: button` | 具名按钮通过 `motionId` 命中专属位置 |
 | `reorder.lift` | 书签拖拽排序使用 `buildMotionReorderLift` 装饰代理 | 拖拽代理由 `ReorderableListView` 回调触发 |
 | `reorder.settle` | 书签落位用 `MotionReplay(reorder.settle)` | 拖拽结束后的落位反馈统一包装 |
@@ -511,6 +551,7 @@ token 并遵守减少动画：
   扫描 `features/` 与 `app/`，禁止绕过统一 `showDialog` / `showModalBottomSheet` /
   `MaterialPageRoute` / `PageRouteBuilder` / `SnackBar` 等入口，并校验事件共享入口、
   `PixelMessageCard` 结果映射、`PixelChoiceChip` 选择动画、`PixelPressable` 按压动画、
-  `showPixelSheet` 进出场与 `MotionSurfaceTransition` 自定义浮层退场回调。新效果必须发版在
+  `showPixelSheet` 进出场、M3 spring token / `spring` JSON 往返、`PixelSheetDragSurface`
+  顶部下拉关闭与 `MotionSurfaceTransition` 自定义浮层退场回调。新效果必须发版在
   `effects/` 实现并登记驱动、档位、参数规格、夹取与降级目标；目录成品与白名单在
   `built_in_motion_profile.dart` 固定声明，用户配置只能引用白名单成品 id。

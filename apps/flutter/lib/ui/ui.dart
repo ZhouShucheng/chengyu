@@ -33,6 +33,7 @@ export 'motion/model/motion_binding.dart';
 export 'motion/model/motion_curve.dart';
 export 'motion/model/motion_program.dart';
 export 'motion/model/motion_profile.dart';
+export 'motion/model/motion_spring.dart';
 export 'motion/model/motion_target.dart';
 export 'motion/model/motion_trigger.dart';
 export 'motion/preset/motion_preset.dart';

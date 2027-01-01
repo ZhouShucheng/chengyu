@@ -126,7 +126,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - **尺寸覆盖**：`metrics`：标量字段用数字，`pagePadding` / `wellPadding` 用四元数组；`homeHeaderHeight` / `menuWidth` / `homeGridGap` / `homeTileCut` / `drawerWidth` 等可覆盖
 - **首页形状**：`homeShapes`：可用磁贴形状数组，取值 `rounded` / `cut` / `pill` / `circle`；缺省为全部四种，非法值拒包
 - **动效**：`motion`：`fast` / `base` / `slow` / `toast` + 曲线名
-- **动画方案**：主题 `motionProfile` 保留高级写法 `{ programs, bindings }`（binding 可直接引用内置动画目录成品 id，如 `builtin.tap.snow`，或引用主题自定义 `theme.*` 程序）；程序由最多 6 个效果层（模板 + 白名单参数 + `start` / `end` 时间窗口）与档位 / 强度 / 时长 / 曲线 / 步进组成；绑定 = 固定触发器 + 作用域（`global` / `role` / `anchor` / `instance` / `surface`）+ 可选 `match` + 程序 id + `mode: replace | add`
+- **动画方案**：主题 `motionProfile` 保留高级写法 `{ programs, bindings }`（binding 可直接引用内置动画目录成品 id，如 `builtin.tap.snow`，或引用主题自定义 `theme.*` 程序）；程序由最多 6 个效果层（模板 + 白名单参数 + `start` / `end` 时间窗口）与档位 / 强度 / 时长 / 曲线 / 弹簧 / 步进组成；`spring` 引用 M3 Expressive 弹簧 token，绑定 = 固定触发器 + 作用域（`global` / `role` / `anchor` / `instance` / `surface`）+ 可选 `match` + 程序 id + `mode: replace | add`
 - **用户侧选择**：App 内置动画目录与每个事件的语义白名单；用户在「自定义动画」与「位置与控件」中只能选所属事件白名单内的成品，预设保存 `selections` 选择表（不兼容旧 `profile` 预设）；详见 [`motion.md`](motion.md)
 - **动画解析**：作用域优先级 `instance > anchor > role > surface > global`，同作用域精确 `match` 优先；主题 `add` 把本层叠在下层之上；预设激活时完整替换主题动效；全局 / 减少动画优先级最高（`MotionScope.reduceMotion` 归零），缺失绑定回落内置默认
 - **旧格式**：`motionEffects` / `motionClips` / `motionAssignments` / `motionBindings` 不再解析，不兼容旧主题包 / 旧预设

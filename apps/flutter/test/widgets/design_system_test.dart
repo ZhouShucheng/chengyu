@@ -74,9 +74,13 @@ void main() {
     test('组件没有写死动效时长', () {
       final offenders = <String>[];
       for (final file in [
-        // recipe/ 只把主题 JSON 的毫秒数转成 Duration，不是写死的动效时长。
-        ...dartFiles('lib/ui/motion')
-            .where((file) => !file.path.contains('/recipe/')),
+        // recipe/ 只把主题 JSON 的毫秒数转成 Duration；motion_spring 的
+        // 时长来自 SpringSimulation 的落位计算，不是写死的视觉节奏。
+        ...dartFiles('lib/ui/motion').where(
+          (file) =>
+              !file.path.contains('/recipe/') &&
+              !file.path.endsWith('/motion_spring.dart'),
+        ),
         ...dartFiles('lib/ui/primitives'),
         ...dartFiles('lib/ui/components'),
       ]) {

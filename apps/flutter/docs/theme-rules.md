@@ -200,8 +200,9 @@ flutter build web
 - [ ] 新增强调色位置时，用组件语义变体表达；没有在页面里直接写 `colors.accent`，也没有维护“页面位置 → 颜色”的表
 - [ ] 取色这类小面板用 `showPixelPopover` 贴在触发控件旁，不写居中对话框、不遮挡当前页
 - [ ] 背景动效只读 `t.backgroundMotion`；关闭系统动画时保持静态
-- [ ] 动效时长 / 曲线来自 `t.motion`，页面过渡用 `pixelRoute`；删除项用 `PixelMotionExit`，
-      不自己写 `AnimatedContainer` 以外的过渡代码；减少动画经 `MotionScope` 自动归零
+- [ ] 动效时长 / 曲线来自 `t.motion`，页面过渡用 `pixelRoute`；需要弹簧时只引用
+      `motion_spring.dart` 的 M3 token（`program.spring`），不在页面写 stiffness / damping；
+      删除项用 `PixelMotionExit`，不自己写交互转场；减少动画经 `MotionScope` 自动归零
 - [ ] 已按 [`motion.md`](motion.md)「事件接入契约」逐项列出页面交互并映射到固定触发器；没有只在个别页面接入、别的页面漏接
 - [ ] 路由 / 弹窗 / 底部面板 / 浮层 / 轻提示分别走 `pixelRoute` / `showPixelDialog` /
       `showPixelActionSheet` / `showPixelSheet` / `showPixelPopover` / `showPixelToast`；

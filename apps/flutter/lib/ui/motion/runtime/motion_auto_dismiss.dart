@@ -1,3 +1,5 @@
+import 'package:flutter/physics.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -47,7 +49,12 @@ class _MotionAutoDismissState extends State<MotionAutoDismiss>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: Duration.zero);
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration.zero,
+      lowerBound: -0.25,
+      upperBound: 1.25,
+    );
   }
 
   @override
@@ -73,9 +80,13 @@ class _MotionAutoDismissState extends State<MotionAutoDismiss>
     final duration = resolvedMotionDuration(context, motion);
     final canAnimate = !motion.isNone && duration != Duration.zero;
     if (canAnimate) {
-      _controller
-        ..duration = duration
-        ..forward();
+      _controller.duration = duration;
+      final spring = motion.spring;
+      if (spring != null) {
+        _controller.animateWith(SpringSimulation(spring, 0, 1, 0));
+      } else {
+        _controller.forward();
+      }
     } else {
       _controller.value = 1;
     }
@@ -103,10 +114,14 @@ class _MotionAutoDismissState extends State<MotionAutoDismiss>
     _controller
       ..stop()
       ..duration = closeDuration
-      ..value = 0
-      ..forward().whenComplete(() {
-        if (mounted) widget.onDismiss();
-      });
+      ..value = 0;
+    final spring = closeMotion.spring;
+    final future = spring != null
+        ? _controller.animateWith(SpringSimulation(spring, 0, 1, 0))
+        : _controller.forward();
+    future.whenComplete(() {
+      if (mounted) widget.onDismiss();
+    });
   }
 
   @override
@@ -127,7 +142,9 @@ class _MotionAutoDismissState extends State<MotionAutoDismiss>
         final raw = _closingAnimated
             ? 1 - _controller.value
             : _controller.value;
-        return motion.build(raw, child!);
+        return motion.spring == null
+            ? motion.build(raw, child!)
+            : motion.buildSpring(raw, child!);
       },
     );
   }

@@ -1106,7 +1106,9 @@ class _AppShellState extends State<AppShell>
           key: key,
           label: _drawerOpen ? '关闭菜单' : '打开菜单',
           morph: motion.program.menuMorph ?? MotionMenuMorph.foldX,
-          progress: motion.ease(_drawerController.value),
+          progress: motion.spring == null
+              ? motion.ease(_drawerController.value)
+              : motion.springProgress(_drawerController.value),
           onTap: _drawerOpen ? _closeDrawer : _openDrawer,
         );
       },

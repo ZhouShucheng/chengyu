@@ -737,3 +737,52 @@
 - **边界**：视频 / 音频拖动、长按滑动手势、双指缩放、唱片旋转、歌词滚动等属于直接操作或播放器内部视觉，不映射为用户可配置事件，仍遵循主题 token 与减少动画；Toast 负责轻提示（`surface.toast`），不替代内联结果反馈（`action.success/fail`）；新共享入口必须补对应测试并同步本规范。
 
 **后果**：配置的事件效果在同类交互上默认一致生效，新增页面用共享组件即可获得动画；绕过统一入口会在测试阶段失败。代价是页面不能再随手写 `showModalBottomSheet` / 手写浮层动画，必须先把通用结构放进 `ui/`，改动成本集中在共享层。
+
+
+---
+
+## ADR-0172 交互动画手感升级：M3 Expressive spring + 可拖拽底部面板
+
+**背景**：ADR-0169 ~ 0171 已经统一动画模型、用户选择和共享入口，但运行时仍主要使用固定
+`duration + Curve`：按压、面板、抽屉、轻提示都是曲线插值，没有弹簧的惯性、可打断和
+速度接管；底部面板只能点击打开 / 关闭，不能跟手下拉。用户反馈动画“效果不咋样”，主要
+是运动质感与手势连续性不足，而不是成品数量不够。
+
+**决定**：
+
+- 使用 `material_ui` 已自带的 Material 3 Expressive `Springs` token，不新增依赖：
+  `MotionProgram` 增加可选 `springKey`，并支持 `standard*Spatial` / `expressive*Spatial`
+  等官方弹簧名；旧程序的 `duration + curve` 继续有效。
+- 运行时按场景使用弹簧：
+  - `MotionPress` / `PixelPressable`：按压和松开用 `SpringSimulation`，从当前值和当前速度继续；
+  - `MotionSurfaceTransition` / 音乐面板 / 视频工具气泡：进入 / 退场用弹簧，可中途反向；
+  - `MotionAutoDismiss` / `MotionReplay` / `PixelDrawer`：开启 / 关闭或重播按弹簧推进；
+  - 路由（`pixelRoute`、对话框、浮层、`showPixelSheet`）使用 `MotionSpringCurve` 把同一段
+    M3 弹簧映射到 Flutter 路由进度；名义时长由 `SpringSimulation.isDone` 计算。
+- 弹簧只允许位移、缩放、倾斜等空间属性 overshoot；透明度、尺寸与裁剪仍夹在 0..1，
+  避免 Flutter `Opacity` / `SizeTransition` 断言。
+- 新增 `PixelSheetDragSurface`：底部面板顶部可向下拖动，跟手累加；松手按屏幕高度 16%
+  或向下速度 700 px/s 决定关闭；关闭前用弹簧落到屏幕底部；减少动画时直接关闭 / 复位。
+  `showPixelSheet`、动作表 / 分组动作表、音乐播放器底部面板共用该拖拽层；暂不做
+  滚动协调与 snap points。
+- 内置目录的 `builtin.press*`、`builtin.sheet.slide`、`builtin.drawer.*`、
+  `builtin.toast.slide`、`builtin.scale`、`builtin.enter.slideUp` /
+  `builtin.exit.slideDown` 改用 M3 spring；用户预设仍是选择表，不暴露弹簧参数。
+- 文档与测试同步：`motion_spring.dart` token 与 JSON 往返、弹簧按压 / 面板 / 拖拽测试；
+  `docs/motion.md`、`theme-format.md`、`theme-pack.md`、`theme-rules.md`、
+  `testing/core.md`、`architecture.md`、`status.md`、`plan.md` 与 AI 提示词更新。
+
+**后续路线（明确记录，避免以后丢失）**：
+
+1. **已完成（本轮）**：核心手感升级——M3 spring 按压、面板 / 抽屉 / 轻提示 / 路由
+   弹簧，可拖拽底部面板。
+2. **下一步**：页面空间关系——Shared Axis / Container Transform（优先首页卡片到模块页、
+   设置二级页）；评估官方 `animations` 包，按依赖体积规则确认。
+3. **再下一步**：选择器 / 导航 / 列表细节——Segmented / TopTabs / ChoiceChip / 底部导航
+   的弹簧液态指示器、列表错峰进入、删除让位与重排连续性。
+4. **可选英雄动画**：Rive / Lottie 概念验证，只用于空状态、引导页、庆祝等少量场景；
+   需先确认素材、native 体积与导出授权。
+
+**后果**：高频按压和面板操作有物理回弹与手势连续性，减少动画与旧程序保持兼容；
+所有弹簧参数集中在 M3 token，不在页面写死。代价是路由 / 面板过渡时长由弹簧落位计算，
+新增测试需要覆盖中途反向、速度和减少动画分支。

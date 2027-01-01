@@ -1,3 +1,4 @@
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../model/motion_target.dart';
@@ -47,10 +48,15 @@ class _MotionSurfaceTransitionState extends State<MotionSurfaceTransition>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: Duration.zero)
-      ..addStatusListener((status) {
-        if (status == AnimationStatus.dismissed) _notifyExited();
-      });
+    _controller =
+        AnimationController(
+          vsync: this,
+          duration: Duration.zero,
+          lowerBound: -0.25,
+          upperBound: 1.25,
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.dismissed) _notifyExited();
+        });
   }
 
   @override
@@ -107,6 +113,13 @@ class _MotionSurfaceTransitionState extends State<MotionSurfaceTransition>
       }
       _controller.duration = duration;
       if (!animate) _controller.value = 0;
+      final spring = motion.spring;
+      if (spring != null) {
+        _controller.animateWith(
+          SpringSimulation(spring, _controller.value, 1, _controller.velocity),
+        );
+        return;
+      }
       _controller.forward();
       return;
     }
@@ -119,6 +132,17 @@ class _MotionSurfaceTransitionState extends State<MotionSurfaceTransition>
     }
     _controller.duration = duration;
     if (!animate) _controller.value = 1;
+    final spring = motion.spring;
+    if (spring != null) {
+      final simulation = SpringSimulation(
+        spring,
+        _controller.value,
+        0,
+        _controller.velocity,
+      );
+      _controller.animateBackWith(simulation);
+      return;
+    }
     _controller.reverse();
   }
 
@@ -152,7 +176,9 @@ class _MotionSurfaceTransitionState extends State<MotionSurfaceTransition>
     return AnimatedBuilder(
       animation: _controller,
       child: widget.child,
-      builder: (context, child) => motion.build(_controller.value, child!),
+      builder: (context, child) => motion.spring == null
+          ? motion.build(_controller.value, child!)
+          : motion.buildSpring(_controller.value, child!),
     );
   }
 }

@@ -224,6 +224,40 @@ void main() {
     expect(find.text('自定义面板'), findsNothing);
   });
 
+  testWidgets('底部面板顶部下拉超过阈值后弹簧关闭', (tester) async {
+    late BuildContext hostContext;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) {
+                  hostContext = context;
+                  return const SizedBox.expand();
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    showPixelSheet<void>(
+      context: hostContext,
+      builder: (_) =>
+          const SizedBox(height: 220, child: Center(child: Text('可拖拽面板'))),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('可拖拽面板'), findsOneWidget);
+    final handle = find.byKey(const ValueKey('pixel-sheet-drag-handle'));
+    expect(handle, findsOneWidget);
+    await tester.drag(handle, const Offset(0, 260));
+    await tester.pumpAndSettle();
+    expect(find.text('可拖拽面板'), findsNothing);
+  });
+
   testWidgets('OverlayPortal 自定义浮层按 enter/exit 事件播完后再通知退场', (tester) async {
     final baseJson = Map<String, Object?>.from(
       (defaultTheme as PaletteTheme).palette.toJson(),

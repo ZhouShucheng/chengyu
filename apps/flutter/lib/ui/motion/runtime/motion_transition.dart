@@ -43,6 +43,8 @@ Widget buildMotionTransition(
   return AnimatedBuilder(
     animation: animation,
     child: child,
-    builder: (context, current) => motion.build(animation.value, current!),
+    builder: (context, current) => motion.spring == null
+        ? motion.build(animation.value, current!)
+        : motion.buildSpringEased(animation.value, current!),
   );
 }

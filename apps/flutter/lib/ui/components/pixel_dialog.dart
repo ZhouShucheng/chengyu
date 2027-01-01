@@ -1,6 +1,8 @@
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../motion/model/motion_trigger.dart';
+import '../motion/runtime/motion_scope.dart';
 import '../motion/runtime/motion_transition.dart';
 import '../theme/app_theme.dart';
 import '../primitives/pixel_controls.dart';
@@ -368,7 +370,10 @@ Future<T?> showPixelSheet<T>({
             shape: RoundedRectangleBorder(
               borderRadius: tokens.metrics.panelRadius ?? BorderRadius.zero,
             ),
-            child: builder(sheetContext),
+            child: PixelSheetDragSurface(
+              onDismiss: () => Navigator.of(sheetContext).pop(),
+              child: builder(sheetContext),
+            ),
           ),
         ),
       );
@@ -439,6 +444,112 @@ Future<T?> _pushPixelSheetRoute<T>(
   );
 }
 
+/// 底部面板的统一拖拽层：从顶部向下拖时跟手，松手后按位移 / 速度
+/// 决定关闭或弹簧回弹。拖拽直接改位移，不重播整段 open 程序。
+class PixelSheetDragSurface extends StatefulWidget {
+  const PixelSheetDragSurface({
+    super.key,
+    required this.child,
+    required this.onDismiss,
+  });
+
+  final Widget child;
+  final VoidCallback onDismiss;
+
+  @override
+  State<PixelSheetDragSurface> createState() => _PixelSheetDragSurfaceState();
+}
+
+class _PixelSheetDragSurfaceState extends State<PixelSheetDragSurface>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _offset;
+  bool _dismissed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _offset = AnimationController.unbounded(vsync: this);
+  }
+
+  void _dismiss() {
+    if (_dismissed) return;
+    _dismissed = true;
+    widget.onDismiss();
+  }
+
+  void _start(DragStartDetails details) {
+    _offset.stop();
+  }
+
+  void _update(DragUpdateDetails details) {
+    _offset.value = (_offset.value + details.delta.dy).clamp(
+      0.0,
+      double.infinity,
+    );
+  }
+
+  void _end(DragEndDetails details) {
+    final height = MediaQuery.sizeOf(context).height;
+    final velocity = details.primaryVelocity ?? 0;
+    final close = _offset.value > height * 0.16 || velocity > 700;
+    final reduceMotion = MotionScope.maybeOf(context)?.reduceMotion ?? false;
+    if (reduceMotion) {
+      if (close) {
+        _dismiss();
+      } else {
+        _offset.value = 0;
+      }
+      return;
+    }
+    final target = close ? height : 0.0;
+    final spring = close
+        ? Springs.standardDefaultSpatial
+        : Springs.standardFastSpatial;
+    _offset
+        .animateWith(SpringSimulation(spring, _offset.value, target, velocity))
+        .whenComplete(() {
+          if (!mounted) return;
+          if (close) _dismiss();
+        });
+  }
+
+  @override
+  void dispose() {
+    _offset.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Stack(
+      children: [
+        AnimatedBuilder(
+          animation: _offset,
+          child: widget.child,
+          builder: (context, child) => Transform.translate(
+            offset: Offset(0, _offset.value),
+            child: child,
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: t.metrics.buttonHeight * 0.6,
+          child: GestureDetector(
+            key: const ValueKey('pixel-sheet-drag-handle'),
+            behavior: HitTestBehavior.translucent,
+            onVerticalDragStart: _start,
+            onVerticalDragUpdate: _update,
+            onVerticalDragEnd: _end,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _PixelSheetBody<T> extends StatefulWidget {
   const _PixelSheetBody({this.title, this.actions, this.tabs});
 
@@ -473,47 +584,50 @@ class _PixelSheetBodyState<T> extends State<_PixelSheetBody<T>> {
         current?.actions ?? widget.actions ?? <PixelSheetAction<T>>[];
     return Align(
       alignment: Alignment.bottomCenter,
-      child: Material(
-        color: t.colors.panel,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: t.metrics.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.title != null)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      t.metrics.lg,
-                      t.metrics.xs,
-                      t.metrics.lg,
-                      t.metrics.sm,
+      child: PixelSheetDragSurface(
+        onDismiss: () => Navigator.of(context).pop(),
+        child: Material(
+          color: t.colors.panel,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: t.metrics.md),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.title != null)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        t.metrics.lg,
+                        t.metrics.xs,
+                        t.metrics.lg,
+                        t.metrics.sm,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(widget.title!, style: t.type.label),
+                      ),
                     ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(widget.title!, style: t.type.label),
+                  if (tabs != null && tabs.length > 1)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        t.metrics.lg,
+                        0,
+                        t.metrics.lg,
+                        t.metrics.sm,
+                      ),
+                      child: PixelSegmented(
+                        options: [
+                          for (final tab in tabs)
+                            (icon: tab.icon, label: tab.label),
+                        ],
+                        selected: _index,
+                        onChanged: _select,
+                      ),
                     ),
-                  ),
-                if (tabs != null && tabs.length > 1)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      t.metrics.lg,
-                      0,
-                      t.metrics.lg,
-                      t.metrics.sm,
-                    ),
-                    child: PixelSegmented(
-                      options: [
-                        for (final tab in tabs)
-                          (icon: tab.icon, label: tab.label),
-                      ],
-                      selected: _index,
-                      onChanged: _select,
-                    ),
-                  ),
-                ..._actionsArea(context, t, tabs, actions),
-              ],
+                  ..._actionsArea(context, t, tabs, actions),
+                ],
+              ),
             ),
           ),
         ),

@@ -187,3 +187,4 @@
 | [ADR-0169](decisions/10-ui-theme-motion.md)       | 统一交互动画模型：Trigger → Target/Scope → Program → Binding → Driver → Renderer       | 部分被 ADR-0170 取代        |
 | [ADR-0170](decisions/10-ui-theme-motion.md)       | 交互动画收成目录成品 + 事件白名单，用户只选成品；主题保留高级写法                    | 现行                        |
 | [ADR-0171](decisions/10-ui-theme-motion.md)       | 交互动画由共享入口统一触发并加静态护栏，禁止页面绕过；规范写入 AGENTS / motion / 检查清单 | 现行                        |
+| [ADR-0172](decisions/10-ui-theme-motion.md)       | 交互动画手感升级：M3 Expressive spring + 可拖拽底部面板；记录后续页面 / 选择器 / 列表路线 | 现行                        |

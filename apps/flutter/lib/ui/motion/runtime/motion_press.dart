@@ -1,3 +1,4 @@
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../model/motion_target.dart';
@@ -36,7 +37,12 @@ class _MotionPressState extends State<MotionPress>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: Duration.zero);
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration.zero,
+      lowerBound: -0.25,
+      upperBound: 1.25,
+    );
   }
 
   @override
@@ -86,6 +92,21 @@ class _MotionPressState extends State<MotionPress>
         ..value = target;
       return;
     }
+    final spring = motion.spring;
+    if (spring != null) {
+      final simulation = SpringSimulation(
+        spring,
+        _controller.value,
+        target,
+        _controller.velocity,
+      );
+      if (target >= _controller.value) {
+        _controller.animateWith(simulation);
+      } else {
+        _controller.animateBackWith(simulation);
+      }
+      return;
+    }
     _controller
       ..duration = duration
       ..animateTo(target);
@@ -104,7 +125,9 @@ class _MotionPressState extends State<MotionPress>
     return AnimatedBuilder(
       animation: _controller,
       child: widget.child,
-      builder: (context, child) => motion.build(_controller.value, child!),
+      builder: (context, child) => motion.spring == null
+          ? motion.build(_controller.value, child!)
+          : motion.buildSpring(_controller.value, child!),
     );
   }
 }

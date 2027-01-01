@@ -1,3 +1,5 @@
+import 'package:flutter/physics.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -50,7 +52,12 @@ class _MotionReplayState extends State<MotionReplay>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: Duration.zero);
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration.zero,
+      lowerBound: -0.25,
+      upperBound: 1.25,
+    );
   }
 
   @override
@@ -108,7 +115,11 @@ class _MotionReplayState extends State<MotionReplay>
       ..stop()
       ..duration = duration
       ..value = 0;
-    _controller.forward().whenComplete(() {
+    final spring = motion.spring;
+    final future = spring != null
+        ? _controller.animateWith(SpringSimulation(spring, 0, 1, 0))
+        : _controller.forward();
+    future.whenComplete(() {
       if (!mounted) return;
       if (widget.trigger.isExit) {
         _resetTimer = Timer(tokens.motion.slow, () {
@@ -147,7 +158,9 @@ class _MotionReplayState extends State<MotionReplay>
         final raw = widget.trigger.isExit
             ? 1 - _controller.value
             : _controller.value;
-        return motion.build(raw, child!);
+        return motion.spring == null
+            ? motion.build(raw, child!)
+            : motion.buildSpring(raw, child!);
       },
     );
   }

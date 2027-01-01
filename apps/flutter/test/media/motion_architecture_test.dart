@@ -59,6 +59,49 @@ void main() {
     );
   });
 
+  test('Material 3 弹簧 token、内置手感成品与 JSON 往返', () {
+    expect(motionSpringFor('standardFastSpatial'), Springs.standardFastSpatial);
+    expect(motionSpringFor('expressiveSlowSpatial'), isNotNull);
+    expect(motionSpringFor('not-a-spring'), isNull);
+    expect(
+      builtinMotionProfile.programs['builtin.press']!.springKey,
+      'standardFastSpatial',
+    );
+    expect(
+      builtinMotionProfile.programs['builtin.sheet.slide']!.springKey,
+      'standardDefaultSpatial',
+    );
+    final restored = MotionProgram.fromJson({
+      'id': 'spring',
+      'name': '弹簧',
+      'spring': 'expressiveDefaultSpatial',
+      'layers': [
+        {'effect': 'scaleFade'},
+      ],
+    })!;
+    expect(restored.springKey, 'expressiveDefaultSpatial');
+    expect(restored.spring, Springs.expressiveDefaultSpatial);
+    expect(restored.toJson()['spring'], 'expressiveDefaultSpatial');
+    final invalid = MotionProgram.fromJson({
+      'id': 'bad-spring',
+      'name': '无弹簧',
+      'spring': 'nope',
+      'layers': [
+        {'effect': 'fade'},
+      ],
+    })!;
+    expect(invalid.springKey, isNull);
+    final resolved = resolvedMotionFrom(
+      program: restored,
+      trigger: MotionTriggerKind.press,
+      fast: const Duration(milliseconds: 90),
+      base: const Duration(milliseconds: 150),
+      standard: Curves.easeOutCubic,
+    );
+    expect(resolved.spring, Springs.expressiveDefaultSpatial);
+    expect(resolved.springProgress(0.5), greaterThan(0.8));
+  });
+
   test('模板按驱动能力过滤；press / tap / loading 各有限定', () {
     expect(
       motionTemplateAllowedForTrigger(

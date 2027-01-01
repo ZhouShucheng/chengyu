@@ -17,6 +17,7 @@ MotionProgram _program(
   MotionTier tier = MotionTier.standard,
   int? durationMs,
   String? curveKey,
+  String? spring,
   int? steps,
   double strength = 1,
   MotionMenuMorph? menuMorph,
@@ -27,6 +28,7 @@ MotionProgram _program(
   tier: tier,
   durationMs: durationMs,
   curveKey: curveKey,
+  springKey: spring,
   steps: steps,
   strength: strength,
   menuMorph: menuMorph,
@@ -44,13 +46,15 @@ MotionLayer _layer(
 final List<MotionProgram> _builtinPrograms = [
   _program(builtinNoneProgramId, '无动效', const <MotionLayer>[], durationMs: 0),
   _program('builtin.fade', '淡入淡出', [_layer(MotionEffectKind.fade)]),
-  _program('builtin.scale', '缩放淡入淡出', [_layer(MotionEffectKind.scaleFade)]),
+  _program('builtin.scale', '缩放淡入淡出', [
+    _layer(MotionEffectKind.scaleFade),
+  ], spring: 'standardFastSpatial'),
   _program('builtin.enter.slideUp', '上滑淡入', [
     _layer(MotionEffectKind.slideFade, const {'dx': 0, 'dy': 0.1}),
-  ]),
+  ], spring: 'standardDefaultSpatial'),
   _program('builtin.exit.slideDown', '下滑淡出', [
     _layer(MotionEffectKind.slideFade, const {'dx': 0, 'dy': 0.1}),
-  ]),
+  ], spring: 'standardDefaultSpatial'),
   _program('builtin.sizeFade', '展开收起', [_layer(MotionEffectKind.sizeFade)]),
   _program('builtin.dissolve', '溶解', [_layer(MotionEffectKind.dissolve)]),
   _program('builtin.split', '撕开', [_layer(MotionEffectKind.split)]),
@@ -59,26 +63,44 @@ final List<MotionProgram> _builtinPrograms = [
   _program('builtin.pop', '回弹', [_layer(MotionEffectKind.pop)]),
   _program('builtin.sheet.slide', '从底部滑动', [
     _layer(MotionEffectKind.slideFade, const {'dx': 0, 'dy': 1}),
-  ]),
-  _program('builtin.drawer.slide', '左侧滑入滑出', [
-    _layer(MotionEffectKind.slideFade, const {'dx': -1, 'dy': 0}),
-  ], menuMorph: MotionMenuMorph.foldX),
-  _program('builtin.drawer.stagger', '错峰侧滑', [
-    _layer(MotionEffectKind.slideFade, const {'dx': -1, 'dy': 0}),
-    _layer(MotionEffectKind.scaleFade),
-  ], menuMorph: MotionMenuMorph.staggerFold),
+  ], spring: 'standardDefaultSpatial'),
+  _program(
+    'builtin.drawer.slide',
+    '左侧滑入滑出',
+    [
+      _layer(MotionEffectKind.slideFade, const {'dx': -1, 'dy': 0}),
+    ],
+    spring: 'standardDefaultSpatial',
+    menuMorph: MotionMenuMorph.foldX,
+  ),
+  _program(
+    'builtin.drawer.stagger',
+    '错峰侧滑',
+    [
+      _layer(MotionEffectKind.slideFade, const {'dx': -1, 'dy': 0}),
+      _layer(MotionEffectKind.scaleFade),
+    ],
+    spring: 'standardDefaultSpatial',
+    menuMorph: MotionMenuMorph.staggerFold,
+  ),
   _program('builtin.toast.slide', '轻微上滑', [
     _layer(MotionEffectKind.slideFade, const {'dx': 0, 'dy': 0.06}),
-  ]),
+  ], spring: 'standardFastSpatial'),
   _program('builtin.tap.fireworks', '烟花', [
     _layer(MotionEffectKind.fireworks),
   ], durationMs: 700),
   _program('builtin.tap.snow', '飘雪', [
     _layer(MotionEffectKind.snow),
   ], durationMs: 900),
-  _program('builtin.press', '按下缩小', [_layer(MotionEffectKind.press)]),
-  _program('builtin.press.squish', '压扁', [_layer(MotionEffectKind.squish)]),
-  _program('builtin.press.sink', '下沉', [_layer(MotionEffectKind.sink)]),
+  _program('builtin.press', '按下缩小', [
+    _layer(MotionEffectKind.press),
+  ], spring: 'standardFastSpatial'),
+  _program('builtin.press.squish', '压扁', [
+    _layer(MotionEffectKind.squish),
+  ], spring: 'standardFastSpatial'),
+  _program('builtin.press.sink', '下沉', [
+    _layer(MotionEffectKind.sink),
+  ], spring: 'standardFastSpatial'),
   _program('builtin.reorder.lift', '抬起放大', [_layer(MotionEffectKind.lift)]),
   _program('builtin.reorder.tilt', '倾斜抬起', [_layer(MotionEffectKind.tilt)]),
   _program('builtin.reorder.hover', '上浮放大', [_layer(MotionEffectKind.hover)]),

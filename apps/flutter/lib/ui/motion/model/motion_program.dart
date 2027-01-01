@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../effects/motion_effect_kind.dart';
 import 'motion_curve.dart';
+import 'motion_spring.dart';
 import 'motion_trigger.dart';
 
 /// 侧边栏菜单按钮顶部三横线的形态变化。
@@ -114,6 +115,7 @@ class MotionProgram {
     this.tier = MotionTier.standard,
     this.durationMs,
     this.curveKey,
+    this.springKey,
     this.steps,
     this.strength = 1,
     this.menuMorph,
@@ -127,6 +129,12 @@ class MotionProgram {
   /// 毫秒；为空时按触发器节奏回落主题 fast / base。
   final int? durationMs;
   final String? curveKey;
+
+  /// Material 3 Expressive 弹簧 token 名；非空时运行时优先使用弹簧。
+  final String? springKey;
+
+  /// 解析后的弹簧；非法 / 未配置时为 null。
+  SpringDescription? get spring => motionSpringFor(springKey);
 
   /// 离散帧步进（像素主题用）；为空表示平滑。
   final int? steps;
@@ -153,11 +161,13 @@ class MotionProgram {
     MotionTier? tier,
     int? durationMs,
     String? curveKey,
+    String? springKey,
     int? steps,
     double? strength,
     MotionMenuMorph? menuMorph,
     bool clearDuration = false,
     bool clearCurve = false,
+    bool clearSpring = false,
     bool clearSteps = false,
     bool clearMenuMorph = false,
   }) => MotionProgram(
@@ -167,6 +177,7 @@ class MotionProgram {
     tier: tier ?? this.tier,
     durationMs: clearDuration ? null : (durationMs ?? this.durationMs),
     curveKey: clearCurve ? null : (curveKey ?? this.curveKey),
+    springKey: clearSpring ? null : (springKey ?? this.springKey),
     steps: clearSteps ? null : (steps ?? this.steps),
     strength: strength ?? this.strength,
     menuMorph: clearMenuMorph ? null : (menuMorph ?? this.menuMorph),
@@ -178,6 +189,7 @@ class MotionProgram {
     'tier': tier.key,
     if (durationMs != null) 'duration': durationMs,
     if (curveKey != null) 'curve': curveKey,
+    if (springKey != null) 'spring': springKey,
     if (steps != null) 'steps': steps,
     if (strength != 1) 'strength': strength,
     if (menuMorph != null) 'menuMorph': menuMorph!.key,
@@ -215,6 +227,11 @@ class MotionProgram {
     if (rawCurve is String && parseMotionCurve(rawCurve) != null) {
       curveKey = rawCurve.trim();
     }
+    String? springKey;
+    final rawSpring = raw['spring'];
+    if (rawSpring is String && motionSpringFor(rawSpring) != null) {
+      springKey = rawSpring.trim();
+    }
     int? steps;
     final rawSteps = raw['steps'];
     if (rawSteps is num && rawSteps.isFinite) {
@@ -236,6 +253,7 @@ class MotionProgram {
       tier: tier,
       durationMs: durationMs,
       curveKey: curveKey,
+      springKey: springKey,
       steps: steps,
       strength: strength,
       menuMorph: menuMorph,
