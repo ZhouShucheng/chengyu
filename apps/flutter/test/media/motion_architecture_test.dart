@@ -318,7 +318,7 @@ void main() {
         anchorId: MotionAnchorIds.homeCard,
       ),
     )!;
-    expect(homeCard.program.id, 'builtin.card.open.pop');
+    expect(homeCard.program.id, 'builtin.scale');
     expect(homeCard.scope.level, MotionScopeLevel.anchor);
 
     final drawerOpen = profile.resolve(
@@ -329,12 +329,188 @@ void main() {
       ),
       match: {'surface': 'drawer'},
     )!;
-    expect(drawerOpen.program.id, 'builtin.drawer.open');
+    expect(drawerOpen.program.id, 'builtin.drawer.slide');
     final dialogOpen = profile.resolve(
       MotionTriggerKind.surfaceOpen,
       match: {'surface': 'dialog'},
     )!;
-    expect(dialogOpen.program.id, 'builtin.dialog.open');
+    expect(dialogOpen.program.id, 'builtin.scale');
+  });
+
+  test('动画目录与事件白名单完整，默认值都在白名单内且语义匹配', () {
+    final entryKeys = {
+      for (final entry in motionGlobalTriggerEntries) entry.key,
+    };
+    expect(motionGlobalWhitelists.keys.toSet(), {...entryKeys, 'loading.loop'});
+    for (final program in builtinMotionPrograms.values) {
+      expect(program.id, isNotEmpty);
+      expect(program.name, isNotEmpty);
+    }
+    for (final entry in motionGlobalTriggerEntries) {
+      final whitelist = motionWhitelistForGlobalEntry(entry);
+      expect(whitelist, isNotEmpty, reason: entry.key);
+      expect(whitelist.toSet(), hasLength(whitelist.length), reason: entry.key);
+      expect(whitelist, contains(builtinNoneProgramId), reason: entry.key);
+      for (final id in whitelist) {
+        final program = motionCatalogProgram(id);
+        expect(program, isNotNull, reason: '${entry.key}: $id');
+        expect(
+          motionProgramCompatibleWithTrigger(program!, entry.trigger),
+          isTrue,
+          reason: '${entry.key}: $id',
+        );
+      }
+      expect(
+        whitelist,
+        contains(motionGlobalDefaultSelections[entry.key]),
+        reason: entry.key,
+      );
+    }
+    for (final entry in motionTargetEntries) {
+      final whitelist = motionWhitelistForTarget(entry);
+      expect(whitelist, isNotEmpty, reason: entry.key);
+      final fallback = motionTargetDefaultSelections[entry.key];
+      if (!entry.canInherit) {
+        expect(fallback, isNotNull, reason: entry.key);
+      }
+      if (fallback != null && fallback != motionInheritSelection) {
+        expect(whitelist, contains(fallback), reason: entry.key);
+      }
+    }
+    final defaults = defaultMotionSelections();
+    expect(defaults.keys, containsAll(entryKeys));
+    expect(defaults.keys, containsAll(motionTargetEntries.map((e) => e.key)));
+    for (final entry in motionGlobalTriggerEntries) {
+      expect(
+        motionProgramAllowedForEvent(entry.key, defaults[entry.key]!),
+        isTrue,
+      );
+      expect(
+        motionSelectionsFromProfile(motionProfileFromSelections(defaults)),
+        defaults,
+      );
+    }
+    // 语义白名单排除明显不合适的效果组合。
+    expect(
+      motionWhitelistForGlobalEntry(
+        motionGlobalTriggerEntries.firstWhere((e) => e.key == 'item.add'),
+      ),
+      isNot(contains('builtin.shatter')),
+    );
+    expect(
+      motionWhitelistForEvent('tab.switch'),
+      isNot(contains('builtin.fireworks')),
+    );
+    expect(motionWhitelistForEvent('action.fail'), [
+      'builtin.shake',
+      builtinNoneProgramId,
+    ]);
+    expect(
+      motionWhitelistForEvent('progress.change').every(
+        (id) =>
+            id == builtinNoneProgramId || id.startsWith('builtin.progress.'),
+      ),
+      isTrue,
+    );
+    expect(
+      motionWhitelistForEvent('loading.loop').every(
+        (id) => id == builtinNoneProgramId || id.startsWith('builtin.loading.'),
+      ),
+      isTrue,
+    );
+  });
+
+  test('选择表解析：全局选择、目标覆盖、跟随默认与非法值回落', () {
+    final selections = Map<String, String>.from(defaultMotionSelections());
+    selections['route.enter'] = 'builtin.scale';
+    selections['tap'] = 'builtin.tap.snow';
+    selections['recommendSourceTap'] = motionInheritSelection;
+    selections['homeCardOpen.parse'] = 'builtin.fade';
+    selections['any.button'] = 'builtin.press.sink';
+    final profile = motionProfileFromSelections(selections);
+    expect(
+      profile.resolve(MotionTriggerKind.tap)!.program.id,
+      'builtin.tap.snow',
+    );
+    expect(
+      profile
+          .resolve(
+            MotionTriggerKind.tap,
+            target: const MotionTarget(
+              anchorId: MotionAnchorIds.recommendSource,
+            ),
+          )!
+          .program
+          .id,
+      'builtin.tap.snow',
+    );
+    expect(
+      profile
+          .resolve(
+            MotionTriggerKind.routeEnter,
+            target: const MotionTarget(
+              instanceId: 'homeCard.parse',
+              anchorId: MotionAnchorIds.homeCard,
+            ),
+          )!
+          .program
+          .id,
+      'builtin.fade',
+    );
+    expect(
+      profile
+          .resolve(
+            MotionTriggerKind.routeEnter,
+            target: const MotionTarget(
+              instanceId: 'homeCard.music',
+              anchorId: MotionAnchorIds.homeCard,
+            ),
+          )!
+          .program
+          .id,
+      'builtin.scale',
+    );
+    expect(
+      profile
+          .resolve(
+            MotionTriggerKind.press,
+            target: const MotionTarget(roleId: MotionAnchorIds.buttonRole),
+          )!
+          .program
+          .id,
+      'builtin.press.sink',
+    );
+    expect(
+      profile
+          .resolve(
+            MotionTriggerKind.press,
+            target: const MotionTarget(
+              anchorId: MotionAnchorIds.parseSubmit,
+              roleId: MotionAnchorIds.buttonRole,
+            ),
+          )!
+          .program
+          .id,
+      'builtin.press.sink',
+    );
+
+    final invalid = motionProfileFromSelections({'tap': 'builtin.fill'});
+    expect(
+      invalid.resolve(MotionTriggerKind.tap)!.program.id,
+      'builtin.tap.fireworks',
+    );
+    final sanitized = sanitizeMotionSelections({
+      'tap': 'builtin.tap.snow',
+      'route.enter': 'builtin.tap.snow',
+      'any.button': motionInheritSelection,
+      'parseLoading': motionInheritSelection,
+      'unknown': 'builtin.fade',
+    });
+    expect(sanitized['tap'], 'builtin.tap.snow');
+    expect(sanitized.containsKey('route.enter'), isFalse);
+    expect(sanitized['any.button'], motionInheritSelection);
+    expect(sanitized.containsKey('parseLoading'), isFalse);
+    expect(sanitized.containsKey('unknown'), isFalse);
   });
 
   test('作用域优先级：instance > anchor > role > global，同层精确 match 优先', () {
@@ -584,25 +760,33 @@ void main() {
     );
   });
 
-  test('方案合并、预设 JSON 往返与快照', () {
+  test('主题默认方案与选择表快照 JSON 往返', () {
     final theme = DeepseekLightTheme();
     final base = theme.tokens.motion;
-    final snapshot = snapshotMotionProfile(base);
-    // 浅色主题覆盖了 route.enter -> fade，特殊位置加载循环仍来自内置。
-    final enter = snapshot.resolve(MotionTriggerKind.routeEnter)!;
+    final effective = effectiveMotionProfile(base);
+    // 浅色主题（高级 motionProfile）覆盖了 route.enter -> fade，特殊位置仍来自内置。
+    final enter = effective.resolve(MotionTriggerKind.routeEnter)!;
     expect(enter.program.layers.first.effect, MotionEffectKind.fade);
     expect(enter.program.durationMs, 180);
-    final loading = snapshot.resolve(
+    final loading = effective.resolve(
       MotionTriggerKind.loadingLoop,
       target: const MotionTarget(anchorId: MotionAnchorIds.parsingCard),
     )!;
     expect(loading.program.id, 'builtin.loading.breathe');
+    // 主题自定义程序不在目录里，保存为预设选择表时回落到内置默认成品。
+    final snapshotSelections = motionSelectionsFromProfile(effective);
+    expect(snapshotSelections['route.enter'], 'builtin.enter.slideUp');
+    expect(snapshotSelections['parseLoading'], 'builtin.loading.breathe');
+    expect(snapshotSelections['recommendSourceTap'], 'builtin.tap.snow');
 
+    final selections = Map<String, String>.from(snapshotSelections)
+      ..['route.enter'] = 'builtin.fade'
+      ..['recommendSourceTap'] = 'builtin.tap.fireworks';
     final preset = MotionPreset(
       id: 'p1',
       name: '预设',
       colorIndex: 2,
-      profile: snapshot,
+      selections: selections,
     );
     final restored = MotionPreset.fromJson(
       jsonDecode(jsonEncode(preset.toJson())),
@@ -610,7 +794,7 @@ void main() {
     expect(restored.id, 'p1');
     expect(restored.name, '预设');
     expect(restored.colorIndex, 2);
-    expect(restored.profile == snapshot, isTrue);
+    expect(restored.selections, selections);
     expect(
       restored.profile
           .resolve(MotionTriggerKind.routeEnter)!
@@ -620,51 +804,78 @@ void main() {
           .effect,
       MotionEffectKind.fade,
     );
+    expect(
+      restored.profile.resolve(MotionTriggerKind.tap)!.program.id,
+      'builtin.tap.fireworks',
+    );
     expect(MotionPreset.fromJson({'id': 'x', 'name': 'x'}), isNull);
+    expect(
+      MotionPreset.fromJson({
+        'id': 'old',
+        'name': '旧',
+        'profile': {'programs': [], 'bindings': []},
+      }),
+      isNull,
+    );
   });
 
   test('内置通用预设：轻简更轻，灵动使用烟花点击', () {
     expect(builtInMotionPresets, hasLength(2));
     final brief = builtInMotionPresets.firstWhere((p) => p.name == '轻简');
     final lively = builtInMotionPresets.firstWhere((p) => p.name == '灵动');
-    final briefMotion = resolvedMotionFrom(
-      program: brief.profile.resolve(MotionTriggerKind.routeEnter)!.program,
-      trigger: MotionTriggerKind.routeEnter,
-      fast: const Duration(milliseconds: 90),
-      base: const Duration(milliseconds: 150),
-      standard: Curves.easeOutCubic,
+    final baseSelections = defaultMotionSelections();
+    for (final preset in [brief, lively]) {
+      expect(preset.selections.keys, containsAll(baseSelections.keys));
+      for (final entry in preset.selections.entries) {
+        if (entry.value == motionInheritSelection) continue;
+        expect(builtinMotionPrograms.containsKey(entry.value), isTrue);
+      }
+    }
+    expect(
+      brief.profile.resolve(MotionTriggerKind.routeEnter)!.program.id,
+      'builtin.fade',
     );
-    expect(briefMotion.baseDuration, const Duration(milliseconds: 150));
-    expect(briefMotion.program.tier, MotionTier.soft);
-    final briefTap = resolvedMotionFrom(
-      program: brief.profile.resolve(MotionTriggerKind.tap)!.program,
-      trigger: MotionTriggerKind.tap,
-      fast: const Duration(milliseconds: 90),
-      base: const Duration(milliseconds: 150),
-      standard: Curves.easeOutCubic,
+    expect(
+      brief.profile.resolve(MotionTriggerKind.tap)!.program.id,
+      'builtin.tap.snow',
     );
-    expect(briefTap.layers.first.recipe.effect, MotionEffectKind.snow);
-    final livelyTap = resolvedMotionFrom(
-      program: lively.profile.resolve(MotionTriggerKind.tap)!.program,
-      trigger: MotionTriggerKind.tap,
-      fast: const Duration(milliseconds: 150),
-      base: const Duration(milliseconds: 230),
-      standard: Curves.easeOutCubic,
+    expect(
+      lively.profile.resolve(MotionTriggerKind.routeEnter)!.program.id,
+      'builtin.enter.slideUp',
     );
-    expect(livelyTap.layers.first.recipe.effect, MotionEffectKind.fireworks);
-    expect(livelyTap.program.tier, MotionTier.strong);
-    // 特殊位置保留默认效果，且内置预设的所有程序都带明确时长（不依赖当前主题）。
+    expect(
+      lively.profile.resolve(MotionTriggerKind.tap)!.program.id,
+      'builtin.tap.fireworks',
+    );
+    expect(
+      lively.profile.resolve(MotionTriggerKind.itemRemove)!.program.id,
+      'builtin.dissolve',
+    );
+    expect(
+      lively.profile
+          .resolve(
+            MotionTriggerKind.surfaceOpen,
+            target: const MotionTarget(
+              anchorId: MotionAnchorIds.drawer,
+              surfaceId: 'drawer',
+            ),
+            match: {'surface': 'drawer'},
+          )!
+          .program
+          .id,
+      'builtin.drawer.stagger',
+    );
+    expect(
+      lively.profile.resolve(MotionTriggerKind.progressChange)!.program.id,
+      'builtin.progress.blocks',
+    );
+    // 特殊位置保留默认成品（推荐源点击默认飘雪）。
     final briefSource = brief.profile.resolve(
       MotionTriggerKind.tap,
       target: const MotionTarget(anchorId: MotionAnchorIds.recommendSource),
     )!;
-    expect(briefSource.program.layers.first.effect, MotionEffectKind.snow);
+    expect(briefSource.program.id, 'builtin.tap.snow');
     expect(briefSource.program.durationMs, 900);
-    for (final binding in brief.profile.bindings.values) {
-      final program = brief.profile.programs[binding.programId];
-      expect(program, isNotNull, reason: binding.key);
-      expect(program!.durationMs, isNotNull, reason: binding.key);
-    }
     final drawer = brief.profile.resolve(
       MotionTriggerKind.surfaceOpen,
       target: const MotionTarget(
@@ -673,7 +884,7 @@ void main() {
       ),
       match: {'surface': 'drawer'},
     )!;
-    expect(drawer.program.durationMs, 150);
+    expect(drawer.program.id, 'builtin.drawer.slide');
   });
 
   test('主题 motionProfile 解析、extends 合并与导出，四个内置主题有差异', () {

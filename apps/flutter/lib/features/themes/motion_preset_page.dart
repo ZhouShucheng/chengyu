@@ -5,11 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../ui/ui.dart';
 import 'motion_preset_controller.dart';
 import 'motion_preview_shared.dart';
-import 'motion_program_editor_page.dart';
 import 'motion_targets_page.dart';
 import 'preset_save_prompt.dart';
 
-/// 自定义动画：多套全局动画方案预设 + 全局触发器绑定编辑。
+/// 自定义动画：多套全局动画方案预设 + 全局触发器选择表编辑。
 class MotionPresetPage extends StatefulWidget {
   const MotionPresetPage({super.key, required this.store});
 
@@ -61,7 +60,9 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   }
 
   MotionProfile _profileFor(ThemeTokens t) {
-    if (_editing && _draft != null) return _draft!.profile;
+    if (_editing && _draft != null) {
+      return motionProfileFromSelections(_draft!.selections);
+    }
     return effectiveMotionProfile(t.motion, preset: widget.store.activePreset);
   }
 
@@ -165,20 +166,24 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     final editing = _editing && _draft != null;
     final base = context.tokens.motion;
     final profile = editing
-        ? _draft!.profile
+        ? motionProfileFromSelections(_draft!.selections)
         : effectiveMotionProfile(base, preset: widget.store.activePreset);
+    final selections = editing
+        ? _draft!.selections
+        : motionSelectionsFromProfile(profile);
     _resetPreview();
     setState(() => _active = false);
     await Navigator.of(context).push<void>(
       pixelRoute<void>(
         context,
         (_) => MotionTargetsPage(
-          initialProfile: profile,
+          selections: selections,
+          profile: editing ? null : profile,
           editable: editing,
           onChanged: (next) {
             if (!mounted || !editing || _draft == null) return;
             setState(() {
-              _draft = _draft!.copyWith(profile: next);
+              _draft = _draft!.copyWith(selections: next);
               _draftDirty = true;
             });
           },
@@ -191,7 +196,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     final name = await showPixelTextInputDialog(
       context: context,
       title: '新建动画预设',
-      subtitle: '复制当前方案的动画程序与绑定',
+      subtitle: '复制当前事件与位置的动画选择',
       label: '名称',
       hint: '输入预设名称',
       initial: widget.store.nextDefaultName(),
@@ -344,22 +349,10 @@ class _MotionPresetPageState extends State<MotionPresetPage>
   GlobalKey _selectAnchorFor(String key) =>
       _selectAnchors.putIfAbsent(key, GlobalKey.new);
 
-  List<MotionProgram> _programsFor(MotionTriggerEntry entry) {
-    final profile = _profileFor(context.tokens);
-    final programs = profile.programs.values
-        .where(
-          (program) =>
-              motionProgramCompatibleWithTrigger(program, entry.trigger),
-        )
-        .toList();
-    programs.sort((a, b) {
-      final builtinA = isBuiltinMotionProgram(a.id) ? 0 : 1;
-      final builtinB = isBuiltinMotionProgram(b.id) ? 0 : 1;
-      if (builtinA != builtinB) return builtinA - builtinB;
-      return a.name.compareTo(b.name);
-    });
-    return programs;
-  }
+  List<MotionProgram> _programsFor(MotionTriggerEntry entry) => [
+    for (final id in motionWhitelistForGlobalEntry(entry))
+      if (motionCatalogProgram(id) != null) motionCatalogProgram(id)!,
+  ];
 
   String? _currentProgramId(MotionTriggerEntry entry) {
     final profile = _profileFor(context.tokens);
@@ -376,145 +369,19 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     return binding?.programId;
   }
 
-  String _nextProgramId(MotionProfile profile) {
-    var index = 1;
-    while (profile.programs.containsKey('custom-$index') ||
-        builtinMotionProfile.programs.containsKey('custom-$index')) {
-      index += 1;
-    }
-    return 'custom-$index';
-  }
-
-  String _nextProgramName(MotionProfile profile) {
-    final used = <String>{
-      for (final program in profile.programs.values)
-        program.name.trim().toLowerCase(),
-      for (final program in builtinMotionProfile.programs.values)
-        program.name.trim().toLowerCase(),
-    };
-    var index = 1;
-    while (used.contains('自定义动画 $index')) {
-      index += 1;
-    }
-    return '自定义动画 $index';
-  }
-
-  String? _programNameError(
-    MotionProfile profile,
-    String name, {
-    String? exceptId,
-  }) {
-    final normalized = name.trim().toLowerCase();
-    if (normalized.isEmpty) return '名称不能为空';
-    for (final program in builtinMotionProfile.programs.values) {
-      if (program.name.trim().toLowerCase() == normalized) {
-        return '「${program.name}」是内置动画名称';
-      }
-    }
-    for (final program in profile.programs.values) {
-      if (program.id == exceptId) continue;
-      if (program.name.trim().toLowerCase() == normalized) return '已有同名动画';
-    }
-    return null;
-  }
-
-  Future<void> _createProgramForEntry(MotionTriggerEntry entry) async {
-    final draft = _draft;
-    if (!_editing || draft == null) return;
-    final tokens = context.tokens;
-    final resolved =
-        resolveMotionFromProfile(
-          profile: draft.profile,
-          base: tokens.motion,
-          trigger: entry.trigger,
-          match: entry.match,
-        ) ??
-        resolveMotionFromProfile(
-          profile: builtinMotionProfile,
-          base: tokens.motion,
-          trigger: entry.trigger,
-          match: entry.match,
-        );
-    final current = resolved?.program;
-    final allowed = motionTemplatesForTrigger(entry.trigger).toList()
-      ..remove(MotionEffectKind.none);
-    for (final layer in current?.layers ?? const <MotionLayer>[]) {
-      if (layer.effect != MotionEffectKind.none &&
-          !allowed.contains(layer.effect)) {
-        allowed.add(layer.effect);
-      }
-    }
-    final fallbackDuration = entry.trigger.usesFastFor(entry.match)
-        ? tokens.motion.fast.inMilliseconds
-        : tokens.motion.base.inMilliseconds;
-    final initial = MotionProgram(
-      id: _nextProgramId(draft.profile),
-      name: _nextProgramName(draft.profile),
-      layers: current?.layers ?? const <MotionLayer>[],
-      tier: current?.tier ?? MotionTier.standard,
-      durationMs: resolved?.baseDuration.inMilliseconds ?? fallbackDuration,
-      curveKey:
-          current?.curveKey ??
-          (resolved != null ? motionCurveKey(resolved.curve) : 'easeOutCubic'),
-      steps: current?.steps,
-      strength: current?.strength ?? 1,
-    );
-    final result = await Navigator.of(context).push<MotionProgram>(
-      pixelRoute<MotionProgram>(
-        context,
-        (_) => MotionProgramEditorPage(
-          initial: initial,
-          title: '新建成品',
-          allowedEffects: allowed,
-          trigger: entry.trigger,
-          match: entry.match,
-          fallbackDurationMs: fallbackDuration,
-          nameValidator: (name) =>
-              _programNameError(draft.profile, name, exceptId: initial.id),
-        ),
-      ),
-    );
-    if (!mounted || result == null) return;
-    final binding = MotionBinding(
-      trigger: entry.trigger,
-      scope: const MotionTargetScope.global(),
-      match: entry.match,
-      programId: result.id,
-    );
-    final next = draft.copyWith(
-      profile: draft.profile.withProgram(result).withBinding(binding),
-    );
-    setState(() {
-      _draft = next;
-      _draftDirty = true;
-    });
-    _playMotion(
-      resolveMotionFromProfile(
-        profile: next.profile,
-        base: context.tokens.motion,
-        trigger: entry.trigger,
-        match: entry.match,
-      ),
-    );
-  }
-
   void _setEntryProgram(MotionTriggerEntry entry, String programId) {
     final draft = _draft;
     if (!_editing || draft == null) return;
-    final binding = MotionBinding(
-      trigger: entry.trigger,
-      scope: const MotionTargetScope.global(),
-      match: entry.match,
-      programId: programId,
-    );
-    final next = draft.copyWith(profile: draft.profile.withBinding(binding));
+    final nextSelections = Map<String, String>.from(draft.selections)
+      ..[entry.key] = programId;
+    final next = draft.copyWith(selections: nextSelections);
     setState(() {
       _draft = next;
       _draftDirty = true;
     });
     _playMotion(
       resolveMotionFromProfile(
-        profile: next.profile,
+        profile: motionProfileFromSelections(nextSelections),
         base: context.tokens.motion,
         trigger: entry.trigger,
         match: entry.match,
@@ -524,20 +391,17 @@ class _MotionPresetPageState extends State<MotionPresetPage>
 
   Future<void> _pickProgram(MotionTriggerEntry entry) async {
     if (!_editing) return;
-    final create = await showPixelPopover<bool>(
+    await showPixelPopover<void>(
       context: context,
       anchorKey: _selectAnchorFor(entry.key),
       barrierLabel: entry.label,
-      builder: (popoverContext) => _GlobalProgramPicker(
+      builder: (_) => _GlobalProgramPicker(
         entry: entry,
         programs: _programsFor(entry),
         initialProgramId: _currentProgramId(entry),
         onSelected: (programId) => _setEntryProgram(entry, programId),
-        onCreate: () => Navigator.of(popoverContext).pop(true),
       ),
     );
-    if (!mounted || create != true) return;
-    await _createProgramForEntry(entry);
   }
 
   void _playEntry(MotionTriggerEntry entry) {
@@ -564,9 +428,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
                   ) !=
                   null;
         })();
-    final summary = resolved == null
-        ? '未绑定'
-        : '${motionProgramLayerSummary(resolved)} · ${resolved.program.name}';
+    final summary = resolved == null ? '未绑定' : resolved.program.name;
     return PixelListTile(
       last: last,
       padding: EdgeInsets.symmetric(
@@ -667,7 +529,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
     final reduced = MotionScope.maybeOf(context)?.reduceMotion ?? false;
     final summary = motion == null
         ? null
-        : '${_previewEntry.key} · ${motionProgramSummary(motion)}';
+        : '${_previewEntry.key} · ${motion.program.name}';
     final subtitle = reduced ? '已开启减少动画，预览不播放动效。' : null;
     return PopScope<Object?>(
       canPop: false,
@@ -786,14 +648,12 @@ class _GlobalProgramPicker extends StatefulWidget {
     required this.programs,
     required this.initialProgramId,
     required this.onSelected,
-    required this.onCreate,
   });
 
   final MotionTriggerEntry entry;
   final List<MotionProgram> programs;
   final String? initialProgramId;
   final ValueChanged<String> onSelected;
-  final VoidCallback onCreate;
 
   @override
   State<_GlobalProgramPicker> createState() => _GlobalProgramPickerState();
@@ -838,13 +698,6 @@ class _GlobalProgramPickerState extends State<_GlobalProgramPicker> {
                       },
                     ),
                   ],
-                  SizedBox(height: t.metrics.sm),
-                  PixelButton(
-                    key: ValueKey('motion-global-new-${entry.key}'),
-                    label: '新建成品',
-                    expanded: true,
-                    onTap: widget.onCreate,
-                  ),
                 ],
               ),
             ),

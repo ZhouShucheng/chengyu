@@ -115,22 +115,13 @@ void main() {
   }
 
   MotionPreset loadingPreset(String programId) {
-    final base = defaultTheme.tokens.motion;
-    final profile = snapshotMotionProfile(base).withBinding(
-      MotionBinding(
-        trigger: MotionTriggerKind.loadingLoop,
-        scope: const MotionTargetScope(
-          MotionScopeLevel.anchor,
-          MotionAnchorIds.parsingCard,
-        ),
-        programId: programId,
-      ),
-    );
+    final selections = Map<String, String>.from(defaultMotionSelections())
+      ..['parseLoading'] = programId;
     return MotionPreset(
       id: 'parse-loading-$programId',
       name: '解析中卡片测试',
       colorIndex: 1,
-      profile: profile,
+      selections: selections,
     );
   }
 

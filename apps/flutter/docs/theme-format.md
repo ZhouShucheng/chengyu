@@ -115,9 +115,12 @@
 - `homeShapes` 可选数组，只接受 `rounded` / `cut` / `pill` / `circle`；缺失时用默认
   全部四种，`extends` 未写时继承基础主题，写非法形状 / 类型整包拒绝
 - `motion` 的时长单位是毫秒；曲线名见 `motion_recipe.dart` 的 `parseMotionCurve`
-- `motionProfile` 可选段：`{ programs: [...], bindings: [...] }`，为主题提供动画程序库与绑定补丁；
-  `extends` 时在基础主题 `motionProfile` 上合并同名程序 / 同 key 绑定。触发器固定 20 个（key 如
-  `route.enter` / `surface.open` + `match: {surface: dialog}` / `tap` / `press` / `progress.change` /
+- `motionProfile` 可选段：`{ programs: [...], bindings: [...] }`，为主题提供动画程序库与绑定补丁（主题作者高级写法）；
+  `extends` 时在基础主题 `motionProfile` 上合并同名程序 / 同 key 绑定。binding 的 `program` 可以直接引用
+  App 内置动画目录成品 id（如 `builtin.tap.fireworks`、`builtin.tap.snow`、`builtin.sheet.slide`），
+  也可以引用主题在 `programs` 中定义的 `theme.*` 程序。App 内用户预设不写程序，只能从每个事件的
+  目录白名单选择成品；白名单不约束主题高级绑定。触发器固定 20 个（全局条目 27 个，含 5 种浮层类型；
+  key 如 `route.enter` / `surface.open` + `match: {surface: dialog}` / `tap` / `press` / `progress.change` /
   `loading.loop` / `ambient` 等），作用域为 `global` / `role:...` / `anchor:...` / `instance:...` /
   `surface:...`，绑定模式 `replace`（默认）或 `add`（下层在前叠层）。程序最多 6 个效果层，每层支持
   效果模板、白名单参数、归一化 `start` / `end` 时间窗口；程序支持 `tier`、`strength`、`duration`、
@@ -125,7 +128,8 @@
 - `motionEffects` / `motionClips` / `motionAssignments` / `motionBindings` 为旧格式，不再解析，也不
   迁移旧主题包与旧预设；旧包需要改写为 `motionProfile`
 - `backgroundMotion` 只提供环境背景参数（星点 / 雨滴 / 光点共用）；需要背景动效时在
-  `motionProfile` 里把 `ambient` 绑定到包含 `starfield` / `rain` / `bubbles` 的程序，只写
+  `motionProfile` 里把 `ambient` 绑定到包含 `starfield` / `rain` / `bubbles` 的程序（可直接绑定
+  `builtin.ambient.starfield` / `rain` / `bubbles`，也可写主题程序），只写
   `backgroundMotion` 不会隐式启用背景动画
 - `icons` 的名字来自 `themeIconCatalog`；未知名字回退默认图标。新增默认图标名：
   `home` / `notes` / `music` / `ledger` / `drag_indicator`（以及对应目录名
@@ -166,8 +170,9 @@
 - 主题设置页「新建主题」弹窗提供「问 AI」按钮：点击复制提示词并关闭弹窗，提示
   「已复制主题提示词，发给 AI 生成后再粘贴回来」；AI 输出的 JSON 可直接粘贴回新建弹窗
 - 提示词由 `lib/features/themes/theme_ai_prompt.dart` 的 `buildThemeAiPrompt()` 生成；
-  触发器清单取自 `motionGlobalTriggerEntries`，模板 / 驱动 / 参数白名单取自
-  `MotionEffectKind` / `motionEffectParams`，词表调整后自动同步
+  触发器清单取自 `motionGlobalTriggerEntries`，每个事件附带动画目录白名单（成品名称与 id，
+  binding 可直接引用）以及模板 / 驱动 / 参数白名单（取自 `motionGlobalWhitelists` /
+  `motionCatalogProgram` / `MotionEffectKind` / `motionEffectParams`），词表调整后自动同步
 - 提示词要求 AI 先给 2–4 行搭配思路，再输出一个 json 代码块；`family`、`fontScale`、
   `flat`、圆角、颜色、`motionProfile`、`backgroundMotion` 必须按风格成套选择，并带输出前
   自检（例如玻璃 / 现代风格禁止 `FusionPixel`、棋盘格、`runner` 与 `steps`）

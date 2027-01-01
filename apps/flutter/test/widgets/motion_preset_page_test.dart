@@ -2,13 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/features/themes/motion_preset_controller.dart';
 import 'package:chengyu_app/features/themes/motion_preset_page.dart';
-import 'package:chengyu_app/features/themes/motion_program_editor_page.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 import '../support/fake_ios_files.dart';
 
 void main() {
-  testWidgets('全局触发器选择器可新建自定义程序并保存到预设', (tester) async {
+  testWidgets('全局触发器选择器只列白名单成品并保存到预设选择表', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -45,35 +44,46 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(select);
     await tester.pumpAndSettle();
-    final create = find.byKey(const ValueKey('motion-global-new-route.enter'));
-    await tester.ensureVisible(create);
-    await tester.pumpAndSettle();
-    await tester.tap(create);
-    await tester.pumpAndSettle();
-    expect(find.byType(MotionProgramEditorPage), findsOneWidget);
-
-    await tester.enterText(
-      find.byKey(const ValueKey('motion-program-editor-name')),
-      '我的进入动画',
+    expect(
+      find.byKey(const ValueKey('motion-global-popover-route.enter')),
+      findsOneWidget,
     );
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('motion-program-save')));
-    await tester.pumpAndSettle();
-    expect(find.byType(MotionPresetPage), findsOneWidget);
-    expect(find.textContaining('我的进入动画'), findsWidgets);
+    // 只展示 route.enter 白名单里的成品，不能选其他事件的烟花，也不能再新建程序。
+    expect(
+      find.byKey(
+        const ValueKey('motion-global-route.enter-builtin.enter.slideUp'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('motion-global-route.enter-builtin.fade')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('motion-global-route.enter-builtin.tap.fireworks'),
+      ),
+      findsNothing,
+    );
+    expect(find.text('新建成品'), findsNothing);
 
+    final fade = find.byKey(
+      const ValueKey('motion-global-route.enter-builtin.fade'),
+    );
+    await tester.ensureVisible(fade);
+    await tester.pumpAndSettle();
+    await tester.tap(fade);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('淡入淡出'), findsWidgets);
+
+    // 关闭浮层后保存预设。
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('motion-preset-save')));
     await tester.pumpAndSettle();
     final saved = store.presets.single;
-    final binding =
-        saved.profile.bindings[bindingKey(
-          trigger: MotionTriggerKind.routeEnter,
-          scope: const MotionTargetScope.global(),
-        )];
-    expect(binding, isNotNull);
-    final program = saved.profile.programs[binding!.programId]!;
-    expect(program.name, '我的进入动画');
-    expect(program.id, startsWith('custom-'));
-    expect(program.durationMs, isNotNull);
+    expect(saved.selections['route.enter'], 'builtin.fade');
+    expect(saved.selections['recommendSourceTap'], 'builtin.tap.snow');
+    expect(saved.selections['parseLoading'], 'builtin.loading.breathe');
   });
 }

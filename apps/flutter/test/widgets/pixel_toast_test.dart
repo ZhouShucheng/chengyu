@@ -262,30 +262,13 @@ void main() {
   });
 
   testWidgets('自定义动画配方与停留时长生效，减少动画时保持可见', (tester) async {
-    final base = defaultTheme.tokens.motion;
-    final profile = snapshotMotionProfile(base)
-        .withProgram(
-          const MotionProgram(
-            id: 'custom-toast',
-            name: '淡入',
-            layers: [MotionLayer(effect: MotionEffectKind.fade)],
-            durationMs: 100,
-            curveKey: 'linear',
-          ),
-        )
-        .withBinding(
-          const MotionBinding(
-            trigger: MotionTriggerKind.surfaceOpen,
-            scope: MotionTargetScope.global(),
-            match: {'surface': 'toast'},
-            programId: 'custom-toast',
-          ),
-        );
+    final selections = Map<String, String>.from(defaultMotionSelections())
+      ..['surface.open.toast'] = 'builtin.fade';
     final preset = MotionPreset(
       id: 'toast-test',
       name: '测试',
       colorIndex: 1,
-      profile: profile,
+      selections: selections,
     );
     final host = await pumpHost(tester, preset: preset);
     showPixelToast(

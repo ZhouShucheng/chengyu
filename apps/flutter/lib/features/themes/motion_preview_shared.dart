@@ -2,19 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../ui/ui.dart';
 
-/// 某个触发器可用的效果模板（不含 none）。
-List<MotionEffectKind> motionLibraryEffectsForTrigger(
-  MotionTriggerKind trigger,
-) {
-  return MotionEffectKind.values
-      .where(
-        (effect) =>
-            effect != MotionEffectKind.none &&
-            motionTemplateAllowedForTrigger(effect, trigger),
-      )
-      .toList(growable: false);
-}
-
 /// 用当前主题节奏把单个程序解析成可渲染方案。
 ResolvedMotion previewResolvedMotion(
   ThemeTokens t,

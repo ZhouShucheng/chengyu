@@ -319,7 +319,7 @@ class MotionPresetStore extends ChangeNotifier {
     await _persistState();
   }
 
-  /// 生成一份未保存的草稿：复制当前生效方案的完整动画程序与绑定。
+  /// 生成一份未保存的草稿：保存「事件 / 位置 → 目录成品」选择表快照。
   ///
   /// 草稿不写入文件、不改变全局选中预设；保存时再调用 [savePreset]。
   MotionPreset newDraft({
@@ -327,11 +327,14 @@ class MotionPresetStore extends ChangeNotifier {
     required AppMotion themeMotion,
   }) {
     final source = activePreset;
+    final selections = source != null
+        ? source.selections
+        : motionSelectionsFromProfile(effectiveMotionProfile(themeMotion));
     return MotionPreset(
       id: _nextId(),
       name: name.trim(),
       colorIndex: _nextColorIndex(),
-      profile: snapshotMotionProfile(themeMotion, source: source),
+      selections: selections,
     );
   }
 

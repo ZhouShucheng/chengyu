@@ -416,7 +416,7 @@ UI 只根据 `action` 渲染动作按钮，不解析文案。
   themes.json              # 模式 / 显式主题 / 日间夜间主题绑定 / 快捷按钮开关与位置（v11；旧版主题色覆盖启动时迁移成自定义预设）
   themes/<id>.tooltheme    # 自定义主题包：一个主题一个文件（含资源）
   motion-presets.json      # 动画预设状态（v3：theme id → 预设 id 的 bindings，未绑定跟随「主题默认」）
-  motion-presets/<id>.json # 自定义动画预设：一个预设一个文件
+  motion-presets/<id>.json # 自定义动画预设：一个预设一个文件（选择表快照）
   theme-color-presets.json # 主题色预设状态（v1：theme id → 预设 id 的 bindings，未绑定跟随「主题默认」）
   theme-color-presets/<id>.json # 自定义主题色预设：一个预设一个文件
   json-draft.json          # JSON 工具草稿
@@ -482,15 +482,20 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
   可覆盖；内置 4 套（浅色 / 深色 / 像素深 / 像素浅）；主题默认取自主题包本身且只读，
   管理暖霞 / 青岚 / 暮紫三套组合内置 / 自定义主题色预设与每主题绑定
 - `MotionPresetStore`：内置「主题默认」与两个通用预设「轻简」「灵动」，自定义预设
-  按一个预设一个文件存 `<support>/motion-presets/<id>.json`（完整 `MotionProfile` 快照），
-  状态文件 v3 只存按主题的 bindings；统一模型为 Trigger → Target/Scope → Program →
-  Binding → Driver → Renderer（`lib/ui/motion/model/`）；`MotionScope` 注入当前预设与
-  减少动画，`effectiveMotionProfile` 在预设快照或 `builtinMotionProfile.merge(theme.motionProfile)`
-  上按 `instance > anchor > role > surface > global` 解析绑定（同作用域精确 match 优先，
-  `replace` 覆盖 / `add` 下层在前叠层，`none` 静音），缺失回落内置默认；`MotionScreenTapLayer`
-  挂在 `MaterialApp.builder` 的 `MotionScope` 下监听未消费的全局 `tap`（默认烟花），
-  `MotionTapFeedback` / `MotionTapScope` 播放局部作用域 `tap` 程序并消费该次指针；
-  关闭 / 减少动画优先级最高，主题 `motionProfile` 为补丁，详见 `motion.md`
+  按一个预设一个文件存 `<support>/motion-presets/<id>.json`（事件 / 位置 → 目录成品
+  选择表快照），状态文件 v3 只存按主题的 bindings；统一模型为 Trigger → Target/Scope →
+  Program → Binding → Driver → Renderer（`lib/ui/motion/model/`）；App 内置动画目录
+  `builtinMotionPrograms` 与每个全局事件的语义白名单 `motionGlobalWhitelists`，特殊
+  位置继承所属事件白名单，用户只能选择白名单成品；`MotionPreset` 保存选择表，经
+  `motionProfileFromSelections` 生成目录程序 + 绑定；主题 `motionProfile` 保留高级
+  `{ programs, bindings }` 写法（可直接引用目录成品 id 或自定义程序），只在「主题默认」
+  生效；`MotionScope` 注入当前预设与减少动画，`effectiveMotionProfile` 在预设选择表
+  方案或 `builtinMotionProfile.merge(theme.motionProfile)` 上按
+  `instance > anchor > role > surface > global` 解析绑定（同作用域精确 match 优先，
+  `replace` 覆盖 / 主题可用 `add` 下层在前叠层，`none` 静音），缺失回落内置默认；
+  `MotionScreenTapLayer` 挂在 `MaterialApp.builder` 的 `MotionScope` 下监听未消费的
+  全局 `tap`（默认烟花），`MotionTapFeedback` / `MotionTapScope` 播放局部作用域 `tap`
+  程序并消费该次指针；关闭 / 减少动画优先级最高，详见 `motion.md`
 - `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`）与受控资源；
   自定义主题在 `<support>/themes/` 按「一个主题一个 `.tooltheme` 文件」保存，导入文件即
   生成/覆盖一个主题；应用状态仍写 `themes.json`（v11，含日间 / 夜间主题绑定与快捷按钮位置，无内嵌 custom 与 overrides）

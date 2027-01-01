@@ -4,55 +4,52 @@ import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
   testWidgets('轻提示退场按 surface.close 程序与独立时长播放', (tester) async {
-    final base = defaultTheme.tokens.motion;
-    final profile = snapshotMotionProfile(base)
-        .withProgram(
-          const MotionProgram(
-            id: 'custom-open',
-            name: '出现',
-            durationMs: 40,
-            curveKey: 'linear',
-            layers: [MotionLayer(effect: MotionEffectKind.fade)],
-          ),
-        )
-        .withProgram(
-          const MotionProgram(
-            id: 'custom-close',
-            name: '退场',
-            durationMs: 160,
-            curveKey: 'linear',
-            layers: [MotionLayer(effect: MotionEffectKind.slideFade)],
-          ),
-        )
-        .withBinding(
-          const MotionBinding(
-            trigger: MotionTriggerKind.surfaceOpen,
-            scope: MotionTargetScope.global(),
-            match: {'surface': 'toast'},
-            programId: 'custom-open',
-          ),
-        )
-        .withBinding(
-          const MotionBinding(
-            trigger: MotionTriggerKind.surfaceClose,
-            scope: MotionTargetScope.global(),
-            match: {'surface': 'toast'},
-            programId: 'custom-close',
-          ),
-        );
-    final preset = MotionPreset(
-      id: 'toast-close-test',
-      name: '退场测试',
-      colorIndex: 1,
-      profile: profile,
+    final baseJson = Map<String, Object?>.from(
+      (defaultTheme as PaletteTheme).palette.toJson(),
     );
+    baseJson['motionProfile'] = {
+      'programs': [
+        {
+          'id': 'theme.open',
+          'name': '出现',
+          'duration': 40,
+          'curve': 'linear',
+          'layers': [
+            {'effect': 'fade'},
+          ],
+        },
+        {
+          'id': 'theme.close',
+          'name': '退场',
+          'duration': 160,
+          'curve': 'linear',
+          'layers': [
+            {'effect': 'slideFade'},
+          ],
+        },
+      ],
+      'bindings': [
+        {
+          'trigger': 'surface.open',
+          'scope': 'global',
+          'match': {'surface': 'toast'},
+          'program': 'theme.open',
+        },
+        {
+          'trigger': 'surface.close',
+          'scope': 'global',
+          'match': {'surface': 'toast'},
+          'program': 'theme.close',
+        },
+      ],
+    };
+    final theme = PaletteTheme(ThemePalette.fromJson(baseJson)!);
     late BuildContext hostContext;
     await tester.pumpWidget(
       MotionScope(
         reduceMotion: false,
-        preset: preset,
         child: AppThemeScope(
-          theme: defaultTheme,
+          theme: theme,
           child: MaterialApp(
             home: Scaffold(
               body: Builder(

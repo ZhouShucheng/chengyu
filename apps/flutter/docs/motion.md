@@ -1,33 +1,39 @@
 # UI 动画
 
-动效采用统一的 **Trigger → Target / Scope → Program → Driver → Renderer** 模型：
-由 App 固定定义「何时触发」与「触发在哪个作用域」，用户与主题用可复用的
-**动画程序（Program）** 组合多个效果层并绑定到触发器与作用域，运行时由驱动
-把进度喂给效果渲染器。旧的「事件动画 + 特殊位置动画」双轨、`motionEffects` /
-`motionClips` 等旧格式与已保存配置不再兼容。
+动效运行时采用统一的 **Trigger → Target / Scope → Program → Binding → Driver → Renderer** 模型，
+并分为两层：
 
-所有模型、效果实现、解析与运行时都在 `lib/ui/motion/`；页面只触发触发器或使用
-统一组件，不写控制器、时长与曲线；主题与预设不能注入代码或新效果。
+- **用户配置层**：App 自带一份**动画目录**（写完的成品），每个全局事件有自己的**白名单**，
+  特殊位置继承所属事件的白名单；用户在全局事件或特殊位置上只能从白名单里选一个成品，
+  预设就是一张「事件 / 位置 → 成品」选择表。用户界面不提供新建程序、拼装多效果层、
+  调曲线 / 档位 / 强度 / 步进 / 参数。
+- **主题作者层**：主题 `motionProfile` 保留高级写法 `{ programs, bindings }`，可以按
+  目录成品 id 直接绑定，也可以自定义多层程序；白名单只约束 App 内用户的选择。
+  用户名下的自定义预设只能使用目录成品。
+
+旧的「事件动画 + 特殊位置动画」双轨、`motionEffects` / `motionClips` 等旧格式、
+旧预设（无 `selections`）与旧已保存动画配置不再兼容；不保留迁移或兼容层。所有模型、
+效果、解析与运行时都在 `lib/ui/motion/`，页面只触发触发器或使用统一组件。
 
 ## 1. 目录与核心组件
 
 ```text
 lib/ui/motion/
   events/motion_driver.dart           MotionDriver 驱动类型
-  model/motion_trigger.dart           20 个固定触发器、分类、全局触发器条目、模板过滤
+  model/motion_trigger.dart           20 个固定触发器、分类、全局条目、模板过滤
   model/motion_target.dart            作用域层级、目标上下文、具名锚点与「位置与控件」目标表
-  model/motion_program.dart           MotionProgram / MotionLayer、JSON 白名单校验
+  model/built_in_motion_profile.dart  动画目录、事件白名单、默认选择表、选择表 ↔ 方案转换
+  model/motion_program.dart           MotionProgram / MotionLayer、JSON 白名单校验（作者格式）
   model/motion_profile.dart           MotionProfile（程序库 + 绑定表）、作用域解析与叠加
   model/motion_binding.dart           MotionBinding、replace / add
   model/motion_curve.dart             曲线名与 Curve 双向映射
-  model/built_in_motion_profile.dart  内置程序与绑定、主题模板补丁辅助
   effects/motion_effect_kind.dart     效果词表、驱动能力、档位、参数白名单与规格、夹取
   effects/motion_effect.dart          buildMotionEffect 与全部效果渲染
   effects/motion_particles.dart       一次性局部粒子：烟花 / 飘雪
   effects/motion_starfield.dart       环境背景层：星点 / 雨滴 / 光点
   recipe/motion_recipe.dart           ResolvedMotion / MotionRecipe 解析与层时间窗口
-  recipe/built_in_motion_presets.dart 两个通用内置预设：轻简 / 灵动
-  preset/motion_preset.dart           MotionPreset 完整快照与 JSON
+  recipe/built_in_motion_presets.dart 两个通用内置预设：轻简 / 灵动（选择表）
+  preset/motion_preset.dart           MotionPreset 选择表快照与 JSON
   runtime/motion_scope.dart           减少动画、预览倍速、当前预设与方案解析
   runtime/motion_transition.dart      页面 / 弹窗 / 浮层 / 动作表转场
   runtime/motion_replay.dart          MotionReplay / PixelMotionExit / MotionLoop
@@ -39,104 +45,143 @@ lib/ui/motion/
   runtime/motion_tap_feedback.dart    局部点击反馈（消费指针 / 粒子覆盖层）
 ```
 
-主题层只需提供 `motionProfile { programs, bindings }`；自定义预设保存完整
-`MotionProfile` 快照。页面与组件只通过 `ui/ui.dart` 使用动效模型与运行时。
+页面与组件只通过 `ui/ui.dart` 使用动效模型与运行时；主题与预设不能注入代码或新效果。
 
 ## 2. 模型
 
 ### Trigger（触发器）
 
-`MotionTriggerKind` 固定 20 项，按 `MotionTriggerCategory` 分为导航与容器 /
-指针与输入 / 手势与滑动 / 数据与内容 / 控件状态 / 持续与环境。触发器语义、
-默认效果、默认时长节奏与可用模板由 App 定义；主题 / 预设只能按 key 引用，不能新增。
+`MotionTriggerKind` 固定 20 项，按 `MotionTriggerCategory` 分为导航与容器 / 指针与输入 /
+手势与滑动 / 数据与内容 / 控件状态 / 持续与环境。触发器语义、默认效果、默认节奏与
+可用模板由 App 定义；用户、主题与预设只能按 key 引用，不能新增。
 
-| 触发器 key            | 标签         | 类别     | 驱动     | 说明 / 默认模板                                               |
-| --------------------- | ------------ | -------- | -------- | ------------------------------------------------------------- |
-| `route.enter`         | 页面进入     | 导航容器 | enter    | 页面路由正向；默认 `slideFade`                                |
-| `route.exit`          | 页面退出     | 导航容器 | exit     | 页面路由反向；默认 `slideFade`                                |
-| `tab.switch`          | Tab 切换     | 导航容器 | replay   | `AppShell` 底部 tab；默认 `fade`                              |
-| `surface.open`        | 浮层打开     | 导航容器 | enter    | 用 `match: { surface: ... }` 区分 dialog/popover/sheet/drawer/toast |
-| `surface.close`       | 浮层关闭     | 导航容器 | exit     | 与打开配对，独立程序与时长                                    |
-| `content.swap`        | 内容替换     | 导航容器 | replay   | 空状态 / 内容切换；默认 `fade`                                |
-| `theme.change`        | 主题切换     | 导航容器 | replay   | 主题 id 变化；默认 `fade`                                     |
-| `tap`                 | 点击         | 指针输入 | replay   | 全局屏幕点击默认 `fireworks`；局部锚点可覆盖                   |
-| `press`               | 按压         | 指针输入 | state    | 按下到 1、松开回 0；默认 `press`                              |
-| `reorder.lift`        | 拖拽抬起     | 手势滑动 | gesture  | 拖拽代理装饰；默认 `lift`                                     |
-| `reorder.settle`      | 拖拽落位     | 手势滑动 | replay   | 松手落位；默认 `pop`                                          |
-| `item.add`            | 列表项加入   | 数据内容 | replay   | 新增条目；默认 `sizeFade`                                     |
-| `item.remove`         | 列表项删除   | 数据内容 | exit     | 删除退场；默认 `sizeFade`                                     |
-| `action.success`      | 提交成功     | 数据内容 | replay   | 默认 `fade`                                                   |
-| `action.fail`         | 提交失败     | 数据内容 | replay   | 默认 `shake`                                                  |
-| `asset.reveal`        | 图片出现     | 数据内容 | replay   | 图片首帧；默认 `fade`                                         |
-| `progress.change`     | 进度变化     | 数据内容 | progress | 进度条数值变化；默认 `fill`                                   |
-| `selection.change`    | 选项切换     | 控件状态 | replay   | 复选 / 分段 / 颜色 / 标签切换；默认 `pop`                    |
-| `loading.loop`        | 等待循环     | 持续环境 | loop     | 解析中卡片循环；默认 `breathe`                                |
-| `ambient`             | 背景动效     | 持续环境 | ambient  | 默认无；可绑定 `starfield` / `rain` / `bubbles`               |
+| 触发器 key        | 标签       | 类别     | 驱动     | 说明 / 默认模板                                                 |
+| ----------------- | ---------- | -------- | -------- | --------------------------------------------------------------- |
+| `route.enter`     | 页面进入   | 导航容器 | enter    | 页面路由正向；默认「上滑淡入」                                   |
+| `route.exit`      | 页面退出   | 导航容器 | exit     | 页面路由反向；默认「下滑淡出」                                   |
+| `tab.switch`      | Tab 切换   | 导航容器 | replay   | `AppShell` 底部 tab；默认「淡入淡出」                            |
+| `surface.open`    | 浮层打开   | 导航容器 | enter    | `match: { surface: ... }` 区分弹窗 / 浮层 / 动作表 / 侧边栏 / 轻提示 |
+| `surface.close`   | 浮层关闭   | 导航容器 | exit     | 与打开配对，独立白名单与选择                                       |
+| `content.swap`    | 内容替换   | 导航容器 | replay   | 空状态 / 内容切换；默认「淡入淡出」                              |
+| `theme.change`    | 主题切换   | 导航容器 | replay   | 主题 id 变化；默认「淡入淡出」                                   |
+| `tap`             | 点击       | 指针输入 | replay   | 全局默认「烟花」；推荐源锚点默认「飘雪」                          |
+| `press`           | 按压       | 指针输入 | state    | 按下到 1、松开回 0；默认「按下缩小」                             |
+| `reorder.lift`    | 拖拽抬起   | 手势滑动 | gesture  | 拖拽代理装饰；默认「抬起放大」                                   |
+| `reorder.settle`  | 拖拽落位   | 手势滑动 | replay   | 松手落位；默认「落位回弹」                                       |
+| `item.add`        | 列表项加入 | 数据内容 | replay   | 新增条目；默认「展开收起」                                       |
+| `item.remove`     | 列表项删除 | 数据内容 | exit     | 删除退场；默认「展开收起」                                       |
+| `action.success`  | 提交成功   | 数据内容 | replay   | 默认「淡入淡出」                                                 |
+| `action.fail`     | 提交失败   | 数据内容 | replay   | 默认「抖动」                                                     |
+| `asset.reveal`    | 图片出现   | 数据内容 | replay   | 图片首帧；默认「淡入淡出」                                       |
+| `progress.change` | 进度变化   | 数据内容 | progress | 进度条数值变化；默认「进度填充」                                 |
+| `selection.change`| 选项切换   | 控件状态 | replay   | 复选 / 分段 / 颜色 / 标签切换；默认「回弹」                      |
+| `loading.loop`    | 等待循环   | 持续环境 | loop     | 解析中卡片循环；默认「呼吸」                                     |
+| `ambient`         | 背景动效   | 持续环境 | ambient  | 默认「无动效」，可绑定星点 / 雨滴 / 光点                          |
 
 - 没有显式时长时，`route.enter` / `route.exit` / `theme.change` 与 `surface.open` /
   `surface.close` 中的动作表和侧边栏使用主题 `base`，其余触发器使用主题 `fast`。
-- `motionGlobalTriggerEntries` 是「自定义动画」页的全局条目：页面进出 / Tab /
-  5 种浮层的打开与关闭（`surface.*` + `match.surface`）/ 内容 / 主题 / 点击 / 按压 /
-  拖拽 / 列表 / 提交 / 图片 / 进度 / 选项 / 背景。`loading.loop` 只作为
-  `anchor:parsingCard` 目标存在，不出现在全局条目里。
+- `motionGlobalTriggerEntries` 是「自定义动画」页的全局条目：20 个触发器拆分出
+  5 种浮层的打开与关闭（`surface.*` + `match.surface`），共 27 项；`loading.loop`
+  只作为 `anchor:parsingCard` 目标存在，不出现在全局条目里。
 
 ### Target / Scope（作用位置）
 
 `MotionTarget` 携带 `instanceId` / `anchorId` / `roleId` / `surfaceId`，按以下顺序
 生成作用域候选（越靠前越具体）：
 
-| 作用域 key 示例               | 层级     | 优先级 | 说明                                         |
-| ----------------------------- | -------- | ------ | -------------------------------------------- |
-| `instance:homeCard.parse`     | instance | 4      | 单个实例                                     |
+| 作用域 key 示例               | 层级     | 优先级 | 说明                                                         |
+| ----------------------------- | -------- | ------ | ------------------------------------------------------------ |
+| `instance:homeCard.parse`     | instance | 4      | 单个实例                                                     |
 | `anchor:recommendSource`      | anchor   | 3      | 具名位置（首页卡片 / 侧边栏 / 推荐源 / 解析中卡片 / 解析按钮） |
-| `role:button`                 | role     | 2      | 控件类型（button / listItem / image / selection） |
-| `surface:dialog`              | surface  | 1      | 由 `match.surface` 自动加入                   |
-| `global`                      | global   | 0      | 全局默认                                     |
+| `role:button`                 | role     | 2      | 控件类型（button / listItem / image / selection）              |
+| `surface:dialog`              | surface  | 1      | 由 `match.surface` 自动加入                                  |
+| `global`                      | global   | 0      | 全局默认                                                     |
 
 - 解析顺序：`instance > anchor > role > surface > global`；同一作用域下精确
   `match`（如 `{surface: dialog}`）优先于空 `match` 通配。
 - `MotionTargetScope` 可序列化为 `global` / `role:button` / `anchor:recommendSource` /
   `instance:homeCard.parse` 等 key；`MotionAnchorIds` 定义具名目标 id。
 - 「位置与控件」统一目标表 `motionTargetEntries`：`homeCardOpen`（首页卡片默认）、
-  `homeCardOpen.<parse|music|ledger|notes>`（单卡实例，可继承锚点）、
-  `drawerToggle` / `drawerToggle.close`（三横线侧边栏）、`parseLoading`（解析中卡片）、
+  `homeCardOpen.<parse|music|ledger|notes>`（单卡实例）、`drawerToggle` /
+  `drawerToggle.close`（三横线侧边栏）、`parseLoading`（解析中卡片）、
   `recommendSourceTap`（推荐源点击）、`parse.submit`（解析按钮）、`any.button`（通用按钮）、
   `role.listItem.remove` / `role.image.reveal` / `role.selection.change`（控件角色）。
+- 目标所属事件 key 由 `motionEventKey(trigger, match)` 得出（浮层带类型，如
+  `surface.open.drawer`），目标白名单直接继承该事件白名单；`canInherit` 为 true 的
+  目标默认「跟随默认」（无显式绑定，回落到更宽作用域 / 全局）。
 
-### Program（动画程序）
+### 动画目录与白名单
 
-`MotionProgram` 是可复用成品：
+- **目录成品**在 `builtinMotionPrograms` / `motionCatalogProgram(id)` 中，是 App 固定
+  提供的写完的动画，例如「淡入淡出」`builtin.fade`、「上滑淡入」`builtin.enter.slideUp`、
+  「烟花」`builtin.tap.fireworks`、「飘雪」`builtin.tap.snow`、「呼吸」
+  `builtin.loading.breathe`、「无动效」`builtin.none`。成品内部仍可用效果层、参数、
+  时长、曲线、步进与菜单形态组合（例如「呼吸」= 呼吸 + 边框流光），但这些只属于作者侧。
+- **事件白名单** `motionGlobalWhitelists`：每个全局条目 key（以及仅目标的
+  `loading.loop`）对应一组有序的成品 id；列表顺序即选择器展示顺序，且都包含
+  `builtin.none`。默认选择表 `motionGlobalDefaultSelections` 的每个默认值都必须落在
+  白名单里。
+- **语义白名单**按事件挑选合适效果，不按驱动机械放行：例如 `tap` 只有烟花 / 飘雪 /
+  无，`item.remove` 才有溶解 / 撕开 / 粉碎，`action.fail` 只有抖动 / 无，进度与等待
+  循环只开放各自的效果，`ambient` 只开放星点 / 雨滴 / 光点 / 无。
+- **目标继承**：`motionWhitelistForTarget(entry)` 等于父事件白名单；
+  `motionTargetDefaultSelections` 记录位置的内置默认（首页卡片「缩放淡入淡出」、
+  侧边栏「左侧滑入滑出」、解析中卡片「呼吸」、推荐源点击「飘雪」），其余可继承目标
+  默认 `inherit`（回落到全局 / 更宽作用域）。
 
-- `id` / `name`：唯一标识与名称（内置程序 id 以 `builtin.` 开头，用户新建以 `custom-` 开头）。
-- `layers[]`：1–6 个 `MotionLayer`；每层包含效果模板 `effect`、白名单参数覆盖 `params`、
-  归一化时间窗口 `start` / `end`（默认 0..1，`start < end`）。空 layers 或全部 `none`
-  表示无动效。
-- `tier`：`soft` 柔和 / `default` 标准 / `strong` 强硬，决定档位默认参数。
-- `strength`：0.5–1.5 强度倍率（编辑页提供 0.75 / 1.0 / 1.25）。
-- `durationMs`：0–6000 毫秒；为空时按触发器节奏回落主题 `fast` / `base`。
-- `curveKey`：曲线名；为空时使用主题 `standard` 曲线。
-- `steps`：2–24 帧步进；为空表示平滑。
-- `menuMorph`：侧边栏菜单按钮形态（`foldX` / `staggerFold`）。
+### 选择表与预设
 
-### Binding 与 Profile
+`MotionPreset` 保存完整的选择表快照：
 
-`MotionBinding`：`trigger` + `scope` + 可选 `match` + `programId` + `mode`。
-`mode` 默认 `replace`（替换下层命中），`add` 表示在上层叠加，解析时把下层程序在前、
-本层程序在后合成一个 `ResolvedMotion`（链顺序全局 → … → 局部）。
+```json
+{
+  "id": "builtin-brief",
+  "name": "轻简",
+  "color": 1,
+  "selections": {
+    "route.enter": "builtin.fade",
+    "tap": "builtin.tap.snow",
+    "recommendSourceTap": "builtin.tap.snow",
+    "parseLoading": "builtin.loading.breathe",
+    "any.button": "inherit"
+  }
+}
+```
 
-`MotionProfile` 包含 `programs`（id → 程序）与 `bindings`（binding key → 绑定）：
+- key 是全局条目 key 或目标条目 key；value 是目录成品 id，目标可用哨兵 `inherit`
+  表示跟随默认（仅 `canInherit` 目标允许）。
+- `defaultMotionSelections()` 给出覆盖全部全局条目与目标的完整默认表；
+  `sanitizeMotionSelections()` 过滤未知 key / 非白名单成品；`motionProfileFromSelections()`
+  把选择表转换为运行时 `MotionProfile`（目录程序 + 各全局条目绑定 + 目标显式绑定）。
+- 预设不再携带程序库；缺少 `selections` 的旧预设 JSON 直接被拒绝。内置「轻简」「灵动」
+  也是选择表，仓库 `apps/flutter/motion-presets/轻简.json`、`灵动.json` 与代码一致。
 
-- key 格式 `trigger|scope|match...`；`match` 键排序后拼接。
-- `merge(overlay)` 按同名程序 / 同 key 绑定覆盖；预设保存的是完整快照。
-- JSON：`{ "programs": [program...], "bindings": [binding...] }`；程序层参数只接受
-  当前效果白名单字段并夹取，未知字段忽略。
+### 主题高级方案：MotionProfile
+
+主题 `motionProfile` 仍使用完整作者格式，用于覆盖全局触发器或特殊位置：
+
+- `MotionProfile` 包含 `programs`（id → 程序）与 `bindings`（binding key → 绑定）。
+- `MotionProgram` 是可复用程序：`id` / `name` / 1–6 个 `MotionLayer`（效果模板、
+  白名单参数覆盖 `params`、归一化 `start` / `end` 窗口）、`tier`（档位）、
+  `durationMs`（0–6000）、`curveKey`、`steps`（2–24）、`strength`（0.5–1.5）、
+  `menuMorph`（侧边栏菜单形态）。它是作者侧格式，不出现在用户配置界面。
+- `MotionBinding`：`trigger` + `scope` + 可选 `match` + `programId` + `mode`。`mode`
+  默认 `replace`（替换下层命中），`add` 把下层在前、本层在后合成一个 `ResolvedMotion`。
+- `MotionProfile.merge(overlay)` 按同名程序 / 同 key 绑定覆盖；主题 `extends` 在基础
+  主题 `motionProfile` 上合并。
+- binding 的 `program` 可以直接引用目录成品 id（如 `builtin.tap.snow`），也可以引用
+  主题自己定义的 `theme.xxx` 程序；引用目录 id 时不需要重复写程序定义。
+- 主题自定义程序/绑定不受用户白名单限制；它们只在「主题默认」下生效。用户切换到某个
+  自定义预设时，预设的目录选择表完整替换主题动效（不叠加主题 `motionProfile`）。
+  新建自定义预设时，`motionSelectionsFromProfile()` 会保留主题直接绑定且在白名单内的
+  目录成品选择；主题自定义程序对应的条目回落到内置默认选择。
 
 ### Driver 与渲染
 
-`resolvedMotionFrom(program, trigger, match, fast, base, standard)` 解析出
+`resolvedMotionFrom(program, trigger, match, fast, base, standard, binding)` 把程序解析成
 `ResolvedMotion`：每层合并档位默认参数 + 覆盖参数 + 夹取 + 强度，按层窗口与曲线 /
 步进给出 `layerProgress`；`build(raw, child)` 顺序包裹所有非 none 层，
-`buildEased(progress, child)` 用于进度驱动。层窗口内 `raw` 映射到局部 0..1。
+`buildEased(progress, child)` 用于进度驱动。
 
 八个驱动由运行时组件提供进度：
 
@@ -153,9 +198,9 @@ lib/ui/motion/
 ## 3. 效果与参数
 
 所有效果共用 `buildMotionEffect(MotionRecipe, progress, child)`；统一方向 `0` = 消失 /
-初始，`1` = 完整 / 静止。`none` 可用于所有驱动的静音程序；每个效果声明
-`motionEffectDrivers`，编辑器只展示当前触发器驱动可用的模板。参数规格在
-`motionParamSpecs`，解析时再由 `clampMotionParams` 夹到安全范围。
+初始，`1` = 完整 / 静止。`none` 可用于所有驱动的静音；每个效果声明 `motionEffectDrivers`，
+`motionTemplateAllowedForTrigger` 供引擎与主题校验驱动兼容性；参数规格在
+`motionParamSpecs`，解析时由 `clampMotionParams` 夹到安全范围。
 
 | 效果 key      | 可用驱动           | 白名单参数（范围） | 说明 |
 | ------------- | ------------------ | ------------------ | ---- |
@@ -188,8 +233,8 @@ lib/ui/motion/
 | `scan`        | loop               | `thickness`（0.02..0.25） | 扫描线 |
 | `borderPulse` | loop               | `length`（0.05..0.7）/ `thickness`（1.5..6） | 边框流光 |
 
-- 档位默认参数由 `motionTierParams` 给出（如 `slideFade` dy 柔和 0.04 / 标准 0.10 /
-  强硬 0.22）；`params` 覆盖后统一夹取；强度只缩放对应参数（位移、缩放差、粒子数量等）。
+- 档位默认参数由 `motionTierParams` 给出；`params` 覆盖后统一夹取；强度只缩放对应
+  参数（位移、缩放差、粒子数量等）。
 - 别名解析：`slide`→`slideFade`、`scale`→`scaleFade`、`size`→`sizeFade`、
   `tear`→`split`、`progressFill`→`fill`、`stars`→`starfield`、`progressRunner`→`runner`、
   `progressBlocks`→`blocks`、`breathing`→`breathe`、`borderGlow`/`borderFlow`→`borderPulse`。
@@ -197,48 +242,67 @@ lib/ui/motion/
   `IgnorePointer` 不拦截点击；局部反馈通过 `OverlayPortal` 绘制不被顶部裁剪，全局点击画在
   根层全屏 `Stack`（全局 `tap` 只渲染粒子层，其余变换层在局部作用域的 `MotionTapFeedback`
   中作用于控件）。开启减少动画时不绘制。
-- 环境效果由 `PixelAmbientBackdrop` 绘制，参数来自主题 `backgroundMotion`（数量 / 闪烁 /
-  速度 / 漂移 / 颜色 / 光晕）；主题未配置时使用兜底参数。
+- 环境效果由 `PixelAmbientBackdrop` 绘制，参数来自主题 `backgroundMotion`。
 - 每个效果有 `fallback` 降级目标；`shatter` 抓图失败或未完成时退回淡出。
 
-## 4. 内置默认方案
+## 4. 内置动画目录与默认方案
 
-`builtinMotionProfile` 包含内置程序库与绑定表，覆盖全部全局触发器与标准目标：
+目录成品（`builtinMotionPrograms`）与各事件白名单（`motionGlobalWhitelists`）：
 
-- 全局默认：页面进出 `slideFade`、Tab 切换 / 内容替换 / 主题切换 `fade`；
-  弹窗 / 浮层 `scaleFade`、动作表 `slideFade(dy=1)`、侧边栏 `slideFade(dx=-1)`、
-  轻提示 `slideFade(dy=0.06)`（打开 / 关闭独立）；
-  点击 `fireworks`（700ms）、按压 `press`、拖拽 `lift` / `pop`、列表增删 `sizeFade`、
-  提交成功 `fade` / 失败 `shake`、图片 `fade`、进度 `fill`、选项 `pop`、背景 `none`。
-- 特殊目标：
-  - 首页卡片打开 `anchor:homeCard` → `builtin.card.open.pop`；四张单卡实例继承锚点。
-  - 侧边栏打开 / 关闭 `anchor:drawer` + `match: {surface: drawer}` →
-    `builtin.drawer.open` / `builtin.drawer.close`（`menuMorph: foldX`）。
-  - 解析中卡片 `anchor:parsingCard` + `loading.loop` → `builtin.loading.breathe`
-    （`breathe` + `borderPulse`，2200ms linear）；另有 `border` / `shimmer` / `scan` 可用。
-  - 推荐源点击 `anchor:recommendSource` + `tap` → `builtin.tap.snow`（900ms），由
-    `MotionTapFeedback` 消费该指针，不触发根层全局烟花；设为 `none` 时点击也不回落全局。
-  - 解析按钮 `anchor:parse.submit` / 通用按钮 `role:button` 默认通过更宽作用域回落。
-- 内置通用预设：轻简（柔和、点击飘雪、150ms base）、灵动（强硬、点击烟花、230ms base）；
-  两者的绑定程序都带明确时长并保存在完整快照里。
+| 事件 key（白名单） | 可选成品（名称 / id，顺序即展示顺序） |
+| --- | --- |
+| `route.enter` | 上滑淡入 `builtin.enter.slideUp` / 缩放淡入淡出 `builtin.scale` / 淡入淡出 `builtin.fade` / 无动效 `builtin.none` |
+| `route.exit` | 下滑淡出 `builtin.exit.slideDown` / 缩放淡入淡出 / 淡入淡出 / 无动效 |
+| `tab.switch` | 淡入淡出 / 缩放淡入淡出 / 无动效 |
+| `surface.open\|close.dialog` / `.popover` | 缩放淡入淡出 / 淡入淡出 / 无动效 |
+| `surface.open\|close.sheet` | 从底部滑动 `builtin.sheet.slide` / 淡入淡出 / 无动效 |
+| `surface.open\|close.drawer` | 左侧滑入滑出 `builtin.drawer.slide` / 错峰侧滑 `builtin.drawer.stagger` / 无动效 |
+| `surface.open\|close.toast` | 轻微上滑 `builtin.toast.slide` / 淡入淡出 / 无动效 |
+| `content.swap` / `theme.change` | 淡入淡出 / 缩放淡入淡出 / 无动效 |
+| `tap` | 烟花 `builtin.tap.fireworks` / 飘雪 `builtin.tap.snow` / 无动效 |
+| `press` | 按下缩小 `builtin.press` / 压扁 `builtin.press.squish` / 下沉 `builtin.press.sink` / 无动效 |
+| `reorder.lift` | 抬起放大 `builtin.reorder.lift` / 倾斜抬起 `builtin.reorder.tilt` / 上浮放大 `builtin.reorder.hover` / 无动效 |
+| `reorder.settle` | 落位回弹 `builtin.reorder.settle` / 淡入淡出 / 缩放淡入淡出 / 无动效 |
+| `item.add` | 展开收起 `builtin.sizeFade` / 上滑淡入 / 缩放淡入淡出 / 淡入淡出 / 无动效 |
+| `item.remove` | 展开收起 / 溶解 `builtin.dissolve` / 淡入淡出 / 撕开 `builtin.split` / 粉碎 `builtin.shatter` / 无动效 |
+| `action.success` | 淡入淡出 / 缩放淡入淡出 / 回弹 `builtin.pop` / 无动效 |
+| `action.fail` | 抖动 `builtin.shake` / 无动效 |
+| `asset.reveal` | 淡入淡出 / 缩放淡入淡出 / 溶解 / 无动效 |
+| `progress.change` | 进度填充 `builtin.progress.fill` / 分段填充 `builtin.progress.blocks` / 小人跑 `builtin.progress.runner` / 无动效 |
+| `selection.change` | 回弹 / 缩放淡入淡出 / 淡入淡出 / 无动效 |
+| `loading.loop`（目标专属） | 呼吸 `builtin.loading.breathe` / 边框流光 / 流光扫过 / 扫描线 / 无动效 |
+| `ambient` | 星点 / 雨滴 / 光点 / 无动效 |
+
+- 全局默认：页面进入「上滑淡入」/ 退出「下滑淡出」；Tab / 内容 / 主题「淡入淡出」；
+  弹窗与浮层「缩放淡入淡出」、动作表「从底部滑动」、侧边栏「左侧滑入滑出」、轻提示
+  「轻微上滑」（打开 / 关闭各自可选）；全局点击「烟花」；推荐源点击「飘雪」并消费该次
+  指针；解析中卡片「呼吸」；其余见上表默认（`motionGlobalDefaultSelections` /
+  `motionTargetDefaultSelections`）。「无动效」可静音任意事件或被选定的位置。
+- 特殊目标：首页卡片锚点默认「缩放淡入淡出」，四张单卡实例默认继承锚点；侧边栏目标
+  默认「左侧滑入滑出」；解析中卡片默认「呼吸」；推荐源点击默认「飘雪」；解析按钮 /
+  通用按钮 / 列表项删除 / 图片出现 / 选项切换默认跟随全局（`inherit`）。
+- 内置通用预设：**轻简**（页面纯淡入、点击飘雪、菜单项淡入 / 选择淡入等更克制选择）、
+  **灵动**（点击烟花、列表删除溶解、进度分段填充、按压压扁、拖拽倾斜、侧边栏错峰等）。
+  两者都是完整选择表，保存在仓库 `motion-presets/`。
 
 ## 5. 解析、优先级与减少动画
 
 1. **减少动画**最高：`MotionScope.reduceMotion` 为 true（用户「关闭」或系统
-   `MediaQuery.disableAnimations`）时所有时长归零、循环停止、粒子不绘制；
-   主题 / 预设无法绕过。
-2. **当前方案**：`MotionScope.preset` 非空时直接使用预设的完整 `MotionProfile`；
-   否则 `builtinMotionProfile.merge(theme.motionProfile)`（主题补丁覆盖内置）。
+   `MediaQuery.disableAnimations`）时所有时长归零、循环停止、粒子不绘制；主题 / 预设
+   无法绕过。
+2. **当前方案**：`MotionScope.preset` 非空时使用该预设选择表生成的 `MotionProfile`
+   （不合并主题动效）；否则使用 `builtinMotionProfile.merge(theme.motionProfile)`，
+   主题高级方案覆盖内置默认。
 3. **作用域解析** `profile.resolve(trigger, target, match)`：
-   `instance > anchor > role > surface > global`，同作用域精确 `match` 优先；
-   命中 `add` 时把本层叠在下层之上（下层层表在前）；`replace` 直接替换下层；
-   `none` 程序可静音该触发器；找不到绑定时 `resolveOrDefaultMotion` 回落内置默认。
-4. 运行时把程序按触发器默认节奏换算时长，再乘预览倍速（仅预览页）或归零；
-   页面 / 弹窗 / 浮层 / 抽屉 / 轻提示各自使用对应进入或退出触发器。
+   `instance > anchor > role > surface > global`，同作用域精确 `match` 优先；主题
+   绑定可用 `add` 在下层之上叠层；用户选择表只能替换（`replace`）或跟随默认
+   （目标无显式绑定，回落到更宽作用域 / 全局）；找不到绑定时回落内置默认。
+4. 运行时把程序按触发器默认节奏换算时长，再乘预览倍速（仅预览页）或归零；页面 / 弹窗 /
+   浮层 / 抽屉 / 轻提示各自使用对应进入或退出触发器。
 
-## 6. `motionProfile` 主题与预设格式
+## 6. 主题与预设格式
 
-`theme.json` 顶层可选的 `motionProfile` 是主题补丁：
+`theme.json` 顶层可选的 `motionProfile` 是主题高级补丁（完整作者格式）：
 
 ```json
 "motionProfile": {
@@ -267,23 +331,27 @@ lib/ui/motion/
       "trigger": "surface.open",
       "scope": "global",
       "match": { "surface": "sheet" },
-      "program": "theme.sheet",
+      "program": "builtin.sheet.slide",
       "mode": "replace"
     }
   ]
 }
 ```
 
+- binding 可以直接引用目录成品 id（上例 `builtin.sheet.slide`），也可以引用主题在
+  `programs` 中定义的程序；`match`、`scope`、`mode: replace | add` 仍由主题高级写法使用。
 - 主题包 `extends` 时在基础主题的 `motionProfile` 上合并：同名程序 / 同 key 绑定覆盖。
 - `backgroundMotion` 只提供环境背景参数（`stars` / `twinkle` / `speed` / `drift` /
   `minSize` / `maxSize` / `colors` / `glow`）；要让背景动起来，必须在 `motionProfile`
-  里把 `ambient` 绑定到包含 `starfield` / `rain` / `bubbles` 的程序；只看
-  `backgroundMotion` 不再隐式启用星点（旧主题的 `motionEffects` 也不再读取）。
-- 自定义预设 `MotionPreset`：`{ id, name, color, profile }`，`profile` 是完整
-  `MotionProfile` 快照（程序库 + 绑定表）。内置「轻简」「灵动」由代码生成完整快照；
-  仓库 `apps/flutter/motion-presets/轻简.json`、`灵动.json` 与代码一致。
-- 旧预设缺少 `profile` 会被拒绝；旧主题 `motionEffects` / `motionClips` /
-  `motionAssignments` / `motionBindings` 字段不再解析；旧的保存配置不会自动迁移。
+  里把 `ambient` 绑定到包含 `starfield` / `rain` / `bubbles` 的程序（可直接绑定目录
+  id 如 `builtin.ambient.starfield` 或自定义程序）；只看 `backgroundMotion` 不再隐式
+  启用星点（旧主题的 `motionEffects` 也不再读取）。
+- 用户自定义预设 `MotionPreset`：`{ id, name, color, selections }`，`selections` 是完整
+  选择表；仓库内置预设与代码一致。旧预设缺少 `selections` 会被拒绝；旧主题
+  `motionEffects` / `motionClips` / `motionAssignments` / `motionBindings` 字段不再解析；
+  旧的保存配置不会自动迁移。
+- AI 提示词（`theme_ai_prompt.dart`）同时列出目录成品 id / 名称与完整作者格式，方便
+  AI 直接绑定目录成品或写自定义程序。
 
 ## 7. 自定义动画界面
 
@@ -295,13 +363,13 @@ lib/ui/motion/
 - **自定义动画**页：
   - 顶部胶囊：固定只读「主题默认」、两个只读通用内置预设「轻简」「灵动」、所有
     自定义预设；胶囊自动换行。选中自定义预设可编辑；切换预设只绑定当前生效主题并持久化。
-  - 非编辑状态：下方按类别列出全部全局触发器，每行显示当前程序摘要，点击试播；
+  - 非编辑状态：按分类列出全部全局触发器，每行显示当前成品名，标题为事件名，点击试播；
     被当前主题 `motionProfile` 显式覆盖的标「主题覆盖」。标题右侧是「位置与控件」、
     新建预设 `+`、选中自定义预设时的编辑按钮。
   - 编辑状态：显示 `重命名 / 删除 / 保存 / 取消`；全局触发器行出现「选择」按钮，
-    点击贴着按钮弹出浮层，列出与该触发器兼容的程序 + 「新建成品」（复制当前程序并
-    打开编辑器、保存后立即绑定）；浮层不阻断页面，选中后顶部预览立即更新。离开 /
-    取消时若有未保存修改弹「保存预设？」确认。同名 / 保留名校验在对话框和保存时执行。
+    点击贴着按钮弹出浮层，**只列该事件白名单内的目录成品**（含「无动效」），选择后
+    顶部预览立即更新并写入草稿选择表；没有「新建成品」、程序编辑或多效果组合入口。
+    离开 / 取消时若有未保存修改弹「保存预设？」确认。同名 / 保留名校验在对话框和保存时执行。
   - 预设与主题解绑、**一个预设一个文件**：`<support>/motion-presets/<id>.json`；
     状态文件 `<support>/motion-presets.json`（v3）保存按主题的 `bindings`
     （主题 id → 预设 id），没有条目的主题默认「主题默认」。导入 / 新建 / 覆盖主题会清除
@@ -309,66 +377,49 @@ lib/ui/motion/
     运行时通过 `MotionScope.preset` 注入。
 - **位置与控件**页（`MotionTargetsPage`）：
   - 顶部固定预览舞台（按当前目标展示示例卡片 / 抽屉 / 点击文字 / 进度条 / 背景）。
-  - 「目标位置」列表：每行显示目标名称、层级、当前程序与「选择」；浮层只列兼容程序，
-    带当前状态（跟随默认 / 当前（叠加））；局部作用域可切换绑定方式「覆盖 / 叠加」，
-    可「恢复默认」或「跟随默认」清除本位置绑定回落更宽作用域 / 内置默认；行内
-    「新建成品」复制当前生效程序并绑定该位置。
-  - 「我的动画」：只读列出 / 编辑 / 复制 / 删除自定义程序；删除程序会清理引用它的绑定，
-    相关位置回落到默认；主题默认 / 非编辑自定义预设只读。
-- **动画程序编辑页**（`MotionProgramEditorPage`）：
-  - 顶部固定预览舞台与摘要，右上角「预览」重播；减少动画时不播放但保留静态示例。
-  - 名称、效果层多选（至少保留 1 个、最多 6 层）、分层设置（每层可上移 / 下移、
-    逐项调整白名单参数、用滑条设置开始 / 结束时间窗口）、档位、强度（0.75 / 1.0 / 1.25）、
-    步进（平滑或 2–24 帧）、时长（0–6000ms 校验）、曲线；侧边栏目标额外提供菜单形态。
-  - 修改效果 / 档位 / 强度 / 参数 / 步进 / 曲线 / 菜单形态时按草稿自动试播；
-    切换层顺序或拖动窗口后松手重播；保存返回程序对象。
+  - 「目标位置」列表：每行显示目标名称、层级、当前状态（`当前：成品名` 或
+    `当前：跟随默认（成品名）`）与「选择」；浮层只列该目标所属事件白名单内的成品，
+    可继承目标额外提供「跟随默认」（写入 `inherit`），选择后立即更新并预览。
+  - 不再有「我的动画」程序库、新建成品 / 编辑 / 复制 / 删除或覆盖 / 叠加切换。
 - **动画预览**页：
-  - 顶部「当前主题 / 动画库」两个选项；当前主题列出全部全局触发器并显示实际程序摘要与
-    「主题覆盖」标记，点击按当前方案播放一次。动画库展开单个触发器可试播该驱动白名单内
-    的全部模板与三档位；「慢速 0.5×」只影响预览。示例舞台按驱动展示普通卡片、进度条、
-    抽屉、点击文字、背景层；减少动画时显示提示不播放。
+  - 顶部「当前主题 / 动画目录」两个选项；当前主题列出全部全局触发器并显示生效成品名与
+    「主题覆盖」标记，点击按当前方案播放一次。动画目录展开单个触发器可试播该事件白名单
+    内的全部成品；示例舞台按驱动展示普通卡片、进度条、抽屉、点击文字、背景层；减少动画
+    时显示提示不播放。
 
 ## 8. 内置主题
 
-- 浅色（清透）：页面 / 退出 `fade`、弹窗 `scaleFade` 柔和、删除 `dissolve` 柔和、
-  拖拽 `hover` / `pop`、进度 `fill`、按压 `press`、背景 `none`。
-- 深色（沉静流光）：页面 `slideFade`、弹窗 / 浮层 `scaleFade`、删除 `dissolve` 强硬、
-  内容 `scaleFade`、拖拽 `lift` / `pop`、进度 `blocks`、按压 `sink`、背景 `none`。
-- 像素（深）（街机）：页面 `slideFade` 强硬、删除 `split`、进度 `runner`、按压 `squish`、
-  拖拽 `tilt`、选项 `pop`、图片 `dissolve`、背景 `none`。
-- 像素（浅）（纸艺）：页面 `scaleFade`、删除 `dissolve`、进度 `blocks`、按压 `sink`、
-  拖拽 `hover`、选项 `pop`、背景 `none`。
-- `SVG 测试` 主题包：在深色主题上覆盖页面 / 弹窗 `scaleFade` 强硬、删除 `dissolve`、
-  进度 `runner`、按压 `squish`、拖拽 `tilt`、选项 `pop`，并把 `ambient` 绑定到
-  `starfield`（配合 `backgroundMotion` 星光参数与极光背景）。
-- 仓库 `themes/` 下 4 个内置 `.tooltheme` 与 `SVG 测试.tooltheme` 均写入新
-  `motionProfile` 格式；不再包含旧 `motionEffects` 字段。
+- 浅色（清透）：主题高级 `motionProfile` 覆盖页面 / 浮层 / 删除 / 进度 / 按压 / 拖拽等；
+  点按、拖拽等未覆盖项回落到目录默认。
+- 深色（沉静流光）、像素（深）（街机）、像素（浅）（纸艺）同样通过高级 `motionProfile`
+  覆盖各自事件效果（例如像素深删除撕开、进度小人跑、按压压扁）；用户预设「轻简 / 灵动」
+  可选择目录里的对应成品，不改写主题高级程序。
+- 仓库 `themes/` 下 4 个内置 `.tooltheme` 与 `SVG 测试.tooltheme` 继续使用高级
+  `motionProfile` 格式，不再包含旧 `motionEffects` 字段；主题内 `theme.*` 程序是作者
+  自定义程序，不进入用户成品白名单。
 
 ## 9. 测试与护栏
 
-- 模型单测：`test/media/motion_architecture_test.dart` 覆盖 20 个触发器词表 / 分类 /
-  驱动、全局条目与全部内置绑定完整性、模板驱动过滤、作用域 key 与 match 解析、程序 JSON
-  往返（层数、时长、强度、步进、曲线、参数夹取）、作用域优先级、replace / add 叠层、none
-  静音、预设 JSON 与快照、内置预设节奏与显式时长、主题 `motionProfile` 解析 / extends 合并 /
-  导出与四套内置主题差异。
-- 编辑与绑定界面：`test/widgets/motion_program_editor_test.dart` 覆盖参数步进、层增删 /
-  重排、层时间窗口、步进切换、保存结果与时长校验；`test/widgets/motion_targets_page_test.dart`
-  覆盖位置选择、覆盖 / 叠加模式切换、恢复默认与绑定更新；`test/widgets/motion_preset_page_test.dart`
-  覆盖全局触发器选择器新建自定义程序、自动绑定、试播摘要与保存预设。
-- 运行时与反馈：
-  - `test/widgets/pixel_toast_test.dart`、`test/widgets/motion_toast_close_test.dart`：
-    轻提示出现 / 退场分别使用 `surface.open` / `surface.close` 程序与独立时长、减少动画保持静态。
-  - `test/widgets/soda_recommendation_test.dart`：推荐源点击默认飘雪消费指针不叠加全局烟花，
-    其他位置点击播放根层全局烟花；`test/widgets/media_page_test.dart` 覆盖解析中卡片循环
-    动画选择 / 减少动画静态；`test/widgets/bookmarks_motion_test.dart` 覆盖列表加入 / 删除 /
-    拖拽落位；`test/widgets/pixel_pattern_test.dart` 覆盖 `ambient` + `backgroundMotion`
-    星点层与减少动画静态；`test/widgets/theme_controller_test.dart` 覆盖主题包
-    `motionProfile`、背景环境参数与主题包导入；`test/media/theme_ai_prompt_test.dart`
-    校验 AI 提示词包含触发器清单、模板与参数白名单、`motionProfile` 格式。
-- Golden：`goldens/custom_motion.png`（自定义动画页）、`goldens/motion_clips.png` /
-  `goldens/motion_clips_tap.png`（位置与控件页）、`goldens/motion_clip_editor.png`
-  （程序编辑页）、`goldens/drawer_stagger.png`、`goldens/pixel_toast*.png` 等；Golden 统一
-  在 `MotionScope(reduceMotion: true)` 下拍静态帧，动画正确性由单测与预览页人工检查。
+- 模型与目录：`test/media/motion_architecture_test.dart` 覆盖 20 个触发器词表 / 分类 /
+  驱动、全局条目与分类、作用域 key / match 解析、程序 JSON 往返（层数、时长、强度、
+  步进、曲线、参数夹取）、目录与事件白名单完整性（默认值在白名单内、效果驱动兼容、
+  语义排除项）、选择表解析 / 目标覆盖 / 跟随默认 / 非法值回落 / sanitize、作用域
+  优先级、`replace` / `add` 叠层与 `none` 静音、主题默认方案与选择表 JSON（旧 `profile`
+  预设拒绝）、内置预设选择表差异、主题高级 `motionProfile` 解析 / extends 合并 / 导出
+  与四套内置主题差异。
+- 界面：`test/widgets/motion_preset_page_test.dart` 覆盖全局选择器只列白名单成品、无
+  「新建成品」、自动绑定与保存选择表；`test/widgets/motion_targets_page_test.dart` 覆盖
+  位置选择白名单、跟随默认 `inherit`、无程序库 / 叠加模式；`test/widgets/settings_page_test.dart`
+  校验 UI 动画小节位置、动画开关、入口、预览试播与摘要。Golden：`goldens/custom_motion.png`、
+  `goldens/motion_clips.png`、`goldens/motion_clips_tap.png`、`goldens/drawer_stagger.png`、
+  `goldens/pixel_toast*.png` 等；Golden 统一在 `MotionScope(reduceMotion: true)` 下拍静态帧。
+- 运行时与主题：`test/widgets/pixel_toast_test.dart` / `motion_toast_close_test.dart` 覆盖
+  轻提示选择表与主题高级 `surface.open` / `surface.close` 独立程序、减少动画静态；
+  `test/widgets/soda_recommendation_test.dart` 覆盖推荐源 `tap` 默认飘雪并消费指针、其他
+  位置全局烟花；`test/widgets/media_page_test.dart` 覆盖解析中卡片 `parseLoading` 选择表；
+  `test/widgets/bookmarks_motion_test.dart`、`pixel_pattern_test.dart`、`theme_controller_test.dart`、
+  `test/media/theme_ai_prompt_test.dart` 覆盖运行时、背景环境、主题包与 AI 提示词。
 - 静态护栏：`test/widgets/design_system_test.dart` 扫描 `ui/` 与 `features/`，禁止硬编码
-  颜色 / 字号 / 间距 / 动效时长 / `Icons.x`；新增效果必须发版在 `effects/` 实现并登记驱动、
-  档位、参数规格、夹取与降级目标；主题 / 预设只能引用白名单模板与参数。
+  颜色 / 字号 / 间距 / 动效时长 / `Icons.x`；新效果必须发版在 `effects/` 实现并登记
+  驱动、档位、参数规格、夹取与降级目标；目录成品与白名单在 `built_in_motion_profile.dart`
+  固定声明，用户配置只能引用白名单成品 id。

@@ -7,6 +7,9 @@ import 'motion_trigger.dart';
 
 const String builtinNoneProgramId = 'builtin.none';
 
+/// 选择表里表示「跟随更宽作用域 / 全局」的哨兵值。
+const String motionInheritSelection = 'inherit';
+
 MotionProgram _program(
   String id,
   String name,
@@ -34,93 +37,56 @@ MotionLayer _layer(
   Map<String, double> params = const <String, double>{},
 ]) => MotionLayer(effect: effect, params: Map.unmodifiable(params));
 
-MotionBinding _binding(
-  MotionTriggerKind trigger,
-  MotionTargetScope scope,
-  String programId, {
-  Map<String, String> match = const <String, String>{},
-  MotionBindingMode mode = MotionBindingMode.replace,
-}) => MotionBinding(
-  trigger: trigger,
-  scope: scope,
-  programId: programId,
-  match: match,
-  mode: mode,
-);
-
-const MotionTargetScope _global = MotionTargetScope.global();
-
+/// App 内置动画目录：用户只能从这些成品中按事件白名单选择。
+///
+/// 成品内部仍可组合多个效果层并携带参数 / 档位 / 时长 / 曲线 / 步进；
+/// 这些属于作者侧定义，不出现在用户界面的可调项里。
 final List<MotionProgram> _builtinPrograms = [
   _program(builtinNoneProgramId, '无动效', const <MotionLayer>[], durationMs: 0),
-  _program('builtin.page.enter', '页面进入', [_layer(MotionEffectKind.slideFade)]),
-  _program('builtin.page.exit', '页面退出', [_layer(MotionEffectKind.slideFade)]),
-  _program('builtin.tab.switch', 'Tab 切换', [_layer(MotionEffectKind.fade)]),
-  _program('builtin.dialog.open', '弹窗打开', [_layer(MotionEffectKind.scaleFade)]),
-  _program('builtin.dialog.close', '弹窗关闭', [
-    _layer(MotionEffectKind.scaleFade),
+  _program('builtin.fade', '淡入淡出', [_layer(MotionEffectKind.fade)]),
+  _program('builtin.scale', '缩放淡入淡出', [_layer(MotionEffectKind.scaleFade)]),
+  _program('builtin.enter.slideUp', '上滑淡入', [
+    _layer(MotionEffectKind.slideFade, const {'dx': 0, 'dy': 0.1}),
   ]),
-  _program('builtin.popover.open', '浮层打开', [
-    _layer(MotionEffectKind.scaleFade),
+  _program('builtin.exit.slideDown', '下滑淡出', [
+    _layer(MotionEffectKind.slideFade, const {'dx': 0, 'dy': 0.1}),
   ]),
-  _program('builtin.popover.close', '浮层关闭', [
-    _layer(MotionEffectKind.scaleFade),
-  ]),
-  _program('builtin.sheet.open', '动作表打开', [
+  _program('builtin.sizeFade', '展开收起', [_layer(MotionEffectKind.sizeFade)]),
+  _program('builtin.dissolve', '溶解', [_layer(MotionEffectKind.dissolve)]),
+  _program('builtin.split', '撕开', [_layer(MotionEffectKind.split)]),
+  _program('builtin.shatter', '粉碎', [_layer(MotionEffectKind.shatter)]),
+  _program('builtin.shake', '抖动', [_layer(MotionEffectKind.shake)]),
+  _program('builtin.pop', '回弹', [_layer(MotionEffectKind.pop)]),
+  _program('builtin.sheet.slide', '从底部滑动', [
     _layer(MotionEffectKind.slideFade, const {'dx': 0, 'dy': 1}),
   ]),
-  _program('builtin.sheet.close', '动作表关闭', [
-    _layer(MotionEffectKind.slideFade, const {'dx': 0, 'dy': 1}),
-  ]),
-  _program('builtin.drawer.open', '侧边栏打开', [
+  _program('builtin.drawer.slide', '左侧滑入滑出', [
     _layer(MotionEffectKind.slideFade, const {'dx': -1, 'dy': 0}),
   ], menuMorph: MotionMenuMorph.foldX),
-  _program('builtin.drawer.close', '侧边栏关闭', [
-    _layer(MotionEffectKind.slideFade, const {'dx': -1, 'dy': 0}),
-  ], menuMorph: MotionMenuMorph.foldX),
-  _program('builtin.drawer.open.stagger', '侧边栏错峰', [
+  _program('builtin.drawer.stagger', '错峰侧滑', [
     _layer(MotionEffectKind.slideFade, const {'dx': -1, 'dy': 0}),
     _layer(MotionEffectKind.scaleFade),
   ], menuMorph: MotionMenuMorph.staggerFold),
-  _program('builtin.toast.open', '轻提示出现', [
+  _program('builtin.toast.slide', '轻微上滑', [
     _layer(MotionEffectKind.slideFade, const {'dx': 0, 'dy': 0.06}),
   ]),
-  _program('builtin.content.swap', '内容替换', [_layer(MotionEffectKind.fade)]),
-  _program('builtin.theme.change', '主题切换', [_layer(MotionEffectKind.fade)]),
   _program('builtin.tap.fireworks', '烟花', [
     _layer(MotionEffectKind.fireworks),
   ], durationMs: 700),
   _program('builtin.tap.snow', '飘雪', [
     _layer(MotionEffectKind.snow),
   ], durationMs: 900),
-  _program('builtin.tap.snow.pop', '飘雪回弹', [
-    _layer(MotionEffectKind.snow),
-    _layer(MotionEffectKind.pop),
-  ], durationMs: 900),
-  _program('builtin.tap.fireworks.pop', '烟花回弹', [
-    _layer(MotionEffectKind.fireworks),
-    _layer(MotionEffectKind.pop),
-  ], durationMs: 700),
-  _program('builtin.press', '按压', [_layer(MotionEffectKind.press)]),
+  _program('builtin.press', '按下缩小', [_layer(MotionEffectKind.press)]),
   _program('builtin.press.squish', '压扁', [_layer(MotionEffectKind.squish)]),
   _program('builtin.press.sink', '下沉', [_layer(MotionEffectKind.sink)]),
-  _program('builtin.reorder.lift', '抬起', [_layer(MotionEffectKind.lift)]),
+  _program('builtin.reorder.lift', '抬起放大', [_layer(MotionEffectKind.lift)]),
+  _program('builtin.reorder.tilt', '倾斜抬起', [_layer(MotionEffectKind.tilt)]),
+  _program('builtin.reorder.hover', '上浮放大', [_layer(MotionEffectKind.hover)]),
   _program('builtin.reorder.settle', '落位回弹', [_layer(MotionEffectKind.pop)]),
-  _program('builtin.item.add', '列表项加入', [_layer(MotionEffectKind.sizeFade)]),
-  _program('builtin.item.remove', '列表项删除', [_layer(MotionEffectKind.sizeFade)]),
-  _program('builtin.action.success', '提交成功', [_layer(MotionEffectKind.fade)]),
-  _program('builtin.action.fail', '提交失败', [_layer(MotionEffectKind.shake)]),
-  _program('builtin.asset.reveal', '图片出现', [_layer(MotionEffectKind.fade)]),
   _program('builtin.progress.fill', '进度填充', [_layer(MotionEffectKind.fill)]),
   _program('builtin.progress.runner', '小人跑', [_layer(MotionEffectKind.runner)]),
   _program('builtin.progress.blocks', '分段填充', [
     _layer(MotionEffectKind.blocks),
-  ]),
-  _program('builtin.selection.pop', '选项回弹', [_layer(MotionEffectKind.pop)]),
-  _program('builtin.card.open.pop', '弹起缩放', [
-    _layer(MotionEffectKind.scaleFade),
-  ]),
-  _program('builtin.card.open.slide', '上滑淡入', [
-    _layer(MotionEffectKind.slideFade),
   ]),
   _program(
     'builtin.loading.breathe',
@@ -150,12 +116,6 @@ final List<MotionProgram> _builtinPrograms = [
     durationMs: 1300,
     curveKey: 'linear',
   ),
-  _program(
-    'builtin.ambient.none',
-    '无背景动效',
-    const <MotionLayer>[],
-    durationMs: 0,
-  ),
   _program('builtin.ambient.starfield', '星点', [
     _layer(MotionEffectKind.starfield),
   ]),
@@ -163,131 +123,359 @@ final List<MotionProgram> _builtinPrograms = [
   _program('builtin.ambient.bubbles', '光点', [_layer(MotionEffectKind.bubbles)]),
 ];
 
-final List<MotionBinding> _builtinBindings = [
-  _binding(MotionTriggerKind.routeEnter, _global, 'builtin.page.enter'),
-  _binding(MotionTriggerKind.routeExit, _global, 'builtin.page.exit'),
-  _binding(MotionTriggerKind.tabSwitch, _global, 'builtin.tab.switch'),
-  _binding(
-    MotionTriggerKind.surfaceOpen,
-    _global,
-    'builtin.dialog.open',
-    match: {'surface': 'dialog'},
-  ),
-  _binding(
-    MotionTriggerKind.surfaceClose,
-    _global,
-    'builtin.dialog.close',
-    match: {'surface': 'dialog'},
-  ),
-  _binding(
-    MotionTriggerKind.surfaceOpen,
-    _global,
-    'builtin.popover.open',
-    match: {'surface': 'popover'},
-  ),
-  _binding(
-    MotionTriggerKind.surfaceClose,
-    _global,
-    'builtin.popover.close',
-    match: {'surface': 'popover'},
-  ),
-  _binding(
-    MotionTriggerKind.surfaceOpen,
-    _global,
-    'builtin.sheet.open',
-    match: {'surface': 'sheet'},
-  ),
-  _binding(
-    MotionTriggerKind.surfaceClose,
-    _global,
-    'builtin.sheet.close',
-    match: {'surface': 'sheet'},
-  ),
-  _binding(
-    MotionTriggerKind.surfaceOpen,
-    _global,
-    'builtin.drawer.open',
-    match: {'surface': 'drawer'},
-  ),
-  _binding(
-    MotionTriggerKind.surfaceClose,
-    _global,
-    'builtin.drawer.close',
-    match: {'surface': 'drawer'},
-  ),
-  _binding(
-    MotionTriggerKind.surfaceOpen,
-    _global,
-    'builtin.toast.open',
-    match: {'surface': 'toast'},
-  ),
-  _binding(
-    MotionTriggerKind.surfaceClose,
-    _global,
-    'builtin.toast.open',
-    match: {'surface': 'toast'},
-  ),
-  _binding(MotionTriggerKind.contentSwap, _global, 'builtin.content.swap'),
-  _binding(MotionTriggerKind.themeChange, _global, 'builtin.theme.change'),
-  _binding(MotionTriggerKind.tap, _global, 'builtin.tap.fireworks'),
-  _binding(MotionTriggerKind.press, _global, 'builtin.press'),
-  _binding(MotionTriggerKind.reorderLift, _global, 'builtin.reorder.lift'),
-  _binding(MotionTriggerKind.reorderSettle, _global, 'builtin.reorder.settle'),
-  _binding(MotionTriggerKind.itemAdd, _global, 'builtin.item.add'),
-  _binding(MotionTriggerKind.itemRemove, _global, 'builtin.item.remove'),
-  _binding(MotionTriggerKind.actionSuccess, _global, 'builtin.action.success'),
-  _binding(MotionTriggerKind.actionFail, _global, 'builtin.action.fail'),
-  _binding(MotionTriggerKind.imageReveal, _global, 'builtin.asset.reveal'),
-  _binding(MotionTriggerKind.progressChange, _global, 'builtin.progress.fill'),
-  _binding(MotionTriggerKind.selectionChange, _global, 'builtin.selection.pop'),
-  _binding(MotionTriggerKind.ambient, _global, 'builtin.ambient.none'),
-  _binding(
-    MotionTriggerKind.routeEnter,
-    const MotionTargetScope(MotionScopeLevel.anchor, MotionAnchorIds.homeCard),
-    'builtin.card.open.pop',
-  ),
-  _binding(
-    MotionTriggerKind.surfaceOpen,
-    const MotionTargetScope(MotionScopeLevel.anchor, MotionAnchorIds.drawer),
-    'builtin.drawer.open',
-    match: {'surface': 'drawer'},
-  ),
-  _binding(
-    MotionTriggerKind.surfaceClose,
-    const MotionTargetScope(MotionScopeLevel.anchor, MotionAnchorIds.drawer),
-    'builtin.drawer.close',
-    match: {'surface': 'drawer'},
-  ),
-  _binding(
-    MotionTriggerKind.loadingLoop,
-    const MotionTargetScope(
-      MotionScopeLevel.anchor,
-      MotionAnchorIds.parsingCard,
-    ),
-    'builtin.loading.breathe',
-  ),
-  _binding(
-    MotionTriggerKind.tap,
-    const MotionTargetScope(
-      MotionScopeLevel.anchor,
-      MotionAnchorIds.recommendSource,
-    ),
-    'builtin.tap.snow',
-  ),
-];
+/// 目录成品 id → 程序。
+final Map<String, MotionProgram> builtinMotionPrograms = Map.unmodifiable({
+  for (final program in _builtinPrograms) program.id: program,
+});
 
-/// 内置默认方案：覆盖所有全局触发器与标准特殊位置。
-final MotionProfile builtinMotionProfile = MotionProfile(
-  programs: Map.unmodifiable({
-    for (final program in _builtinPrograms) program.id: program,
-  }),
-  bindings: Map.unmodifiable({
-    for (final binding in _builtinBindings) binding.key: binding,
-  }),
+/// 每个事件（全局条目 key，含浮层类型与目标专属的 `loading.loop`）允许的成品。
+///
+/// 目标位置的白名单直接继承所属事件；列表顺序即选择器展示顺序。
+const Map<String, List<String>> motionGlobalWhitelists = {
+  'route.enter': [
+    'builtin.enter.slideUp',
+    'builtin.scale',
+    'builtin.fade',
+    builtinNoneProgramId,
+  ],
+  'route.exit': [
+    'builtin.exit.slideDown',
+    'builtin.scale',
+    'builtin.fade',
+    builtinNoneProgramId,
+  ],
+  'tab.switch': ['builtin.fade', 'builtin.scale', builtinNoneProgramId],
+  'surface.open.dialog': [
+    'builtin.scale',
+    'builtin.fade',
+    builtinNoneProgramId,
+  ],
+  'surface.close.dialog': [
+    'builtin.scale',
+    'builtin.fade',
+    builtinNoneProgramId,
+  ],
+  'surface.open.popover': [
+    'builtin.scale',
+    'builtin.fade',
+    builtinNoneProgramId,
+  ],
+  'surface.close.popover': [
+    'builtin.scale',
+    'builtin.fade',
+    builtinNoneProgramId,
+  ],
+  'surface.open.sheet': [
+    'builtin.sheet.slide',
+    'builtin.fade',
+    builtinNoneProgramId,
+  ],
+  'surface.close.sheet': [
+    'builtin.sheet.slide',
+    'builtin.fade',
+    builtinNoneProgramId,
+  ],
+  'surface.open.drawer': [
+    'builtin.drawer.slide',
+    'builtin.drawer.stagger',
+    builtinNoneProgramId,
+  ],
+  'surface.close.drawer': [
+    'builtin.drawer.slide',
+    'builtin.drawer.stagger',
+    builtinNoneProgramId,
+  ],
+  'surface.open.toast': [
+    'builtin.toast.slide',
+    'builtin.fade',
+    builtinNoneProgramId,
+  ],
+  'surface.close.toast': [
+    'builtin.toast.slide',
+    'builtin.fade',
+    builtinNoneProgramId,
+  ],
+  'content.swap': ['builtin.fade', 'builtin.scale', builtinNoneProgramId],
+  'theme.change': ['builtin.fade', 'builtin.scale', builtinNoneProgramId],
+  'tap': ['builtin.tap.fireworks', 'builtin.tap.snow', builtinNoneProgramId],
+  'press': [
+    'builtin.press',
+    'builtin.press.squish',
+    'builtin.press.sink',
+    builtinNoneProgramId,
+  ],
+  'reorder.lift': [
+    'builtin.reorder.lift',
+    'builtin.reorder.tilt',
+    'builtin.reorder.hover',
+    builtinNoneProgramId,
+  ],
+  'reorder.settle': [
+    'builtin.reorder.settle',
+    'builtin.fade',
+    'builtin.scale',
+    builtinNoneProgramId,
+  ],
+  'item.add': [
+    'builtin.sizeFade',
+    'builtin.enter.slideUp',
+    'builtin.scale',
+    'builtin.fade',
+    builtinNoneProgramId,
+  ],
+  'item.remove': [
+    'builtin.sizeFade',
+    'builtin.dissolve',
+    'builtin.fade',
+    'builtin.split',
+    'builtin.shatter',
+    builtinNoneProgramId,
+  ],
+  'action.success': [
+    'builtin.fade',
+    'builtin.scale',
+    'builtin.pop',
+    builtinNoneProgramId,
+  ],
+  'action.fail': ['builtin.shake', builtinNoneProgramId],
+  'asset.reveal': [
+    'builtin.fade',
+    'builtin.scale',
+    'builtin.dissolve',
+    builtinNoneProgramId,
+  ],
+  'progress.change': [
+    'builtin.progress.fill',
+    'builtin.progress.blocks',
+    'builtin.progress.runner',
+    builtinNoneProgramId,
+  ],
+  'selection.change': [
+    'builtin.pop',
+    'builtin.scale',
+    'builtin.fade',
+    builtinNoneProgramId,
+  ],
+  'loading.loop': [
+    'builtin.loading.breathe',
+    'builtin.loading.border',
+    'builtin.loading.shimmer',
+    'builtin.loading.scan',
+    builtinNoneProgramId,
+  ],
+  'ambient': [
+    'builtin.ambient.starfield',
+    'builtin.ambient.rain',
+    'builtin.ambient.bubbles',
+    builtinNoneProgramId,
+  ],
+};
+
+/// 每个全局条目的默认成品；必须落在对应白名单内。
+const Map<String, String> motionGlobalDefaultSelections = {
+  'route.enter': 'builtin.enter.slideUp',
+  'route.exit': 'builtin.exit.slideDown',
+  'tab.switch': 'builtin.fade',
+  'surface.open.dialog': 'builtin.scale',
+  'surface.close.dialog': 'builtin.scale',
+  'surface.open.popover': 'builtin.scale',
+  'surface.close.popover': 'builtin.scale',
+  'surface.open.sheet': 'builtin.sheet.slide',
+  'surface.close.sheet': 'builtin.sheet.slide',
+  'surface.open.drawer': 'builtin.drawer.slide',
+  'surface.close.drawer': 'builtin.drawer.slide',
+  'surface.open.toast': 'builtin.toast.slide',
+  'surface.close.toast': 'builtin.toast.slide',
+  'content.swap': 'builtin.fade',
+  'theme.change': 'builtin.fade',
+  'tap': 'builtin.tap.fireworks',
+  'press': 'builtin.press',
+  'reorder.lift': 'builtin.reorder.lift',
+  'reorder.settle': 'builtin.reorder.settle',
+  'item.add': 'builtin.sizeFade',
+  'item.remove': 'builtin.sizeFade',
+  'action.success': 'builtin.fade',
+  'action.fail': 'builtin.shake',
+  'asset.reveal': 'builtin.fade',
+  'progress.change': 'builtin.progress.fill',
+  'selection.change': 'builtin.pop',
+  'ambient': builtinNoneProgramId,
+  'loading.loop': 'builtin.loading.breathe',
+};
+
+/// 特殊位置的默认成品；未列出的可继承位置默认跟随更宽作用域。
+const Map<String, String> motionTargetDefaultSelections = {
+  'homeCardOpen': 'builtin.scale',
+  'drawerToggle': 'builtin.drawer.slide',
+  'drawerToggle.close': 'builtin.drawer.slide',
+  'parseLoading': 'builtin.loading.breathe',
+  'recommendSourceTap': 'builtin.tap.snow',
+};
+
+/// 全局条目 / 目标共用的事件 key（浮层带类型，例如 surface.open.drawer）。
+String motionEventKey(MotionTriggerKind trigger, Map<String, String> match) {
+  final surface = match['surface'];
+  if (surface != null &&
+      surface.isNotEmpty &&
+      (trigger == MotionTriggerKind.surfaceOpen ||
+          trigger == MotionTriggerKind.surfaceClose)) {
+    return '${trigger.key}.$surface';
+  }
+  return trigger.key;
+}
+
+List<String> motionWhitelistForEvent(String eventKey) =>
+    motionGlobalWhitelists[eventKey] ?? const <String>[];
+
+List<String> motionWhitelistForGlobalEntry(MotionTriggerEntry entry) =>
+    motionWhitelistForEvent(entry.key);
+
+List<String> motionWhitelistForTarget(MotionTargetEntry entry) =>
+    motionWhitelistForEvent(motionEventKey(entry.trigger, entry.match));
+
+bool motionProgramAllowedForEvent(String eventKey, String programId) =>
+    motionWhitelistForEvent(eventKey).contains(programId);
+
+bool motionProgramAllowedForTarget(MotionTargetEntry entry, String programId) =>
+    motionWhitelistForTarget(entry).contains(programId);
+
+MotionProgram? motionCatalogProgram(String id) => builtinMotionPrograms[id];
+
+/// 内置默认选择表：所有全局事件 + 所有特殊位置的完整快照。
+Map<String, String> defaultMotionSelections() => Map.unmodifiable({
+  for (final entry in motionGlobalTriggerEntries)
+    entry.key: motionGlobalDefaultSelections[entry.key]!,
+  for (final entry in motionTargetEntries)
+    entry.key:
+        motionTargetDefaultSelections[entry.key] ?? motionInheritSelection,
+});
+
+/// 过滤掉未知 key / 成品以及非白名单值，保证选择表可安全应用。
+Map<String, String> sanitizeMotionSelections(Map<dynamic, dynamic> raw) {
+  final globalKeys = {
+    for (final entry in motionGlobalTriggerEntries) entry.key,
+  };
+  final targets = {for (final entry in motionTargetEntries) entry.key: entry};
+  final result = <String, String>{};
+  raw.forEach((key, value) {
+    if (key is! String || value is! String) return;
+    final name = key.trim();
+    final id = value.trim();
+    if (globalKeys.contains(name)) {
+      if (id == motionInheritSelection) return;
+      if (motionProgramAllowedForEvent(name, id)) result[name] = id;
+      return;
+    }
+    final target = targets[name];
+    if (target == null) return;
+    if (id == motionInheritSelection) {
+      if (target.canInherit) result[name] = id;
+      return;
+    }
+    if (motionProgramAllowedForTarget(target, id)) result[name] = id;
+  });
+  return Map.unmodifiable(result);
+}
+
+/// 由选择表生成运行时方案：目录程序 + 每个事件的全局绑定 + 目标显式绑定。
+MotionProfile motionProfileFromSelections(Map<String, String> selections) {
+  final bindings = <String, MotionBinding>{};
+  for (final entry in motionGlobalTriggerEntries) {
+    var programId = selections[entry.key];
+    if (programId == null ||
+        programId == motionInheritSelection ||
+        !motionProgramAllowedForEvent(entry.key, programId)) {
+      programId = motionGlobalDefaultSelections[entry.key]!;
+    }
+    final binding = MotionBinding(
+      trigger: entry.trigger,
+      scope: const MotionTargetScope.global(),
+      match: entry.match,
+      programId: programId,
+    );
+    bindings[binding.key] = binding;
+  }
+  for (final entry in motionTargetEntries) {
+    var programId = selections[entry.key];
+    if (programId == motionInheritSelection) continue;
+    programId ??= motionTargetDefaultSelections[entry.key];
+    if (programId == null || programId == motionInheritSelection) continue;
+    if (!motionProgramAllowedForTarget(entry, programId)) {
+      final fallback = motionTargetDefaultSelections[entry.key];
+      if (fallback == null ||
+          fallback == motionInheritSelection ||
+          !motionProgramAllowedForTarget(entry, fallback)) {
+        continue;
+      }
+      programId = fallback;
+    }
+    final binding = MotionBinding(
+      trigger: entry.trigger,
+      scope: entry.scope,
+      match: entry.match,
+      programId: programId,
+    );
+    bindings[binding.key] = binding;
+  }
+  return MotionProfile(
+    programs: builtinMotionPrograms,
+    bindings: Map.unmodifiable(bindings),
+  );
+}
+
+MotionBinding? _directBindingFor(
+  MotionProfile profile,
+  MotionTargetEntry entry,
+) {
+  final key = bindingKey(
+    trigger: entry.trigger,
+    scope: entry.scope,
+    match: entry.match,
+  );
+  return profile.bindings[key] ??
+      profile.bindings[bindingKey(trigger: entry.trigger, scope: entry.scope)];
+}
+
+/// 从任意完整方案（含主题高级程序）提取可保存为选择表的成品选择。
+///
+/// 主题自定义程序不在目录里，对应条目回落到内置默认；主题直接绑定目录成品
+/// 的选择会被保留。
+Map<String, String> motionSelectionsFromProfile(MotionProfile profile) {
+  final result = <String, String>{};
+  for (final entry in motionGlobalTriggerEntries) {
+    final resolution = profile.resolve(entry.trigger, match: entry.match);
+    final programId = resolution?.binding.programId;
+    if (programId != null &&
+        builtinMotionPrograms.containsKey(programId) &&
+        motionProgramAllowedForEvent(entry.key, programId)) {
+      result[entry.key] = programId;
+    } else {
+      result[entry.key] = motionGlobalDefaultSelections[entry.key]!;
+    }
+  }
+  for (final entry in motionTargetEntries) {
+    final direct = _directBindingFor(profile, entry);
+    final programId = direct?.programId;
+    if (programId != null &&
+        builtinMotionPrograms.containsKey(programId) &&
+        motionProgramAllowedForTarget(entry, programId)) {
+      result[entry.key] = programId;
+    } else if (entry.canInherit) {
+      result[entry.key] = motionInheritSelection;
+    } else {
+      result[entry.key] =
+          motionTargetDefaultSelections[entry.key] ?? motionInheritSelection;
+    }
+  }
+  return Map.unmodifiable(result);
+}
+
+/// 内置默认方案：目录程序 + 默认选择表绑定。
+final MotionProfile builtinMotionProfile = motionProfileFromSelections(
+  defaultMotionSelections(),
 );
 
-bool isBuiltinMotionProgram(String id) =>
-    builtinMotionProfile.programs.containsKey(id);
+bool isBuiltinMotionProgram(String id) => builtinMotionPrograms.containsKey(id);
 
 /// 主题简写：把 `route.enter` / `surface.open.dialog` 之类的键解析成
 /// 绑定需要的 (trigger, match)，供内置主题与预设差异表使用。
@@ -302,9 +490,6 @@ bool isBuiltinMotionProgram(String id) =>
   }
   final trigger = MotionTriggerKind.parse(text);
   if (trigger == null) return null;
-  if (trigger == MotionTriggerKind.loadingLoop) {
-    return (trigger, const <String, String>{});
-  }
   return (trigger, const <String, String>{});
 }
 
@@ -340,7 +525,7 @@ MotionProfile motionProfilePatchFromTemplates(
     int? durationMs;
     final rawDuration = raw['duration'];
     if (rawDuration is num && rawDuration.isFinite) {
-      durationMs = rawDuration.round().clamp(0, 6000);
+      durationMs = rawDuration.round().clamp(0, maxMotionProgramDurationMs);
     }
     String? curveKey;
     final rawCurve = raw['curve'];
@@ -353,7 +538,7 @@ MotionProfile motionProfilePatchFromTemplates(
     final id = 'theme.${entry.key}';
     programs[id] = MotionProgram(
       id: id,
-      name: trigger.label,
+      name: effect.label,
       tier: tier,
       durationMs: durationMs,
       curveKey: curveKey,
@@ -362,7 +547,7 @@ MotionProfile motionProfilePatchFromTemplates(
     );
     final binding = MotionBinding(
       trigger: trigger,
-      scope: _global,
+      scope: const MotionTargetScope.global(),
       programId: id,
       match: match,
     );

@@ -29,7 +29,6 @@ import 'package:chengyu_app/features/video/session/video_progress_store.dart';
 import 'package:chengyu_app/features/video/session/video_stores.dart';
 import 'package:chengyu_app/features/video_library/video_library_page.dart';
 import 'package:chengyu_app/features/themes/motion_preset_controller.dart';
-import 'package:chengyu_app/features/themes/motion_program_editor_page.dart';
 import 'package:chengyu_app/features/themes/motion_targets_page.dart';
 import 'package:chengyu_app/features/themes/motion_preset_page.dart';
 import 'package:chengyu_app/ui/ui.dart';
@@ -307,33 +306,14 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final tokens = defaultTheme.tokens;
-    const drawerTarget = MotionTargetScope(
-      MotionScopeLevel.anchor,
-      MotionAnchorIds.drawer,
-    );
-    const drawerMatch = {'surface': 'drawer'};
-    final profile = snapshotMotionProfile(tokens.motion)
-        .withBinding(
-          const MotionBinding(
-            trigger: MotionTriggerKind.surfaceOpen,
-            scope: drawerTarget,
-            match: drawerMatch,
-            programId: 'builtin.drawer.open.stagger',
-          ),
-        )
-        .withBinding(
-          const MotionBinding(
-            trigger: MotionTriggerKind.surfaceClose,
-            scope: drawerTarget,
-            match: drawerMatch,
-            programId: 'builtin.drawer.open.stagger',
-          ),
-        );
+    final selections = Map<String, String>.from(defaultMotionSelections())
+      ..['drawerToggle'] = 'builtin.drawer.stagger'
+      ..['drawerToggle.close'] = 'builtin.drawer.stagger';
     final preset = MotionPreset(
       id: 'golden-drawer-stagger',
       name: '错峰',
       colorIndex: 1,
-      profile: profile,
+      selections: selections,
     );
     await tester.pumpWidget(
       MotionScope(
@@ -3085,53 +3065,14 @@ void main() {
   });
 
   testWidgets('位置与控件页', (tester) async {
-    final motion = defaultTheme.tokens.motion;
-    const custom = MotionProgram(
-      id: 'custom-clip-1',
-      name: '三重按压',
-      durationMs: 220,
-      curveKey: 'easeOutCubic',
-      layers: [
-        MotionLayer(effect: MotionEffectKind.press),
-        MotionLayer(effect: MotionEffectKind.squish),
-      ],
-    );
-    final profile = snapshotMotionProfile(motion)
-        .withProgram(custom)
-        .withBinding(
-          const MotionBinding(
-            trigger: MotionTriggerKind.routeEnter,
-            scope: MotionTargetScope(
-              MotionScopeLevel.anchor,
-              MotionAnchorIds.homeCard,
-            ),
-            programId: 'builtin.card.open.slide',
-          ),
-        )
-        .withBinding(
-          const MotionBinding(
-            trigger: MotionTriggerKind.surfaceOpen,
-            scope: MotionTargetScope(
-              MotionScopeLevel.anchor,
-              MotionAnchorIds.drawer,
-            ),
-            match: {'surface': 'drawer'},
-            programId: 'builtin.drawer.open.stagger',
-          ),
-        )
-        .withBinding(
-          const MotionBinding(
-            trigger: MotionTriggerKind.press,
-            scope: MotionTargetScope(
-              MotionScopeLevel.anchor,
-              MotionAnchorIds.parseSubmit,
-            ),
-            programId: 'custom-clip-1',
-          ),
-        );
+    final selections = Map<String, String>.from(defaultMotionSelections())
+      ..['homeCardOpen'] = 'builtin.enter.slideUp'
+      ..['drawerToggle'] = 'builtin.drawer.stagger'
+      ..['drawerToggle.close'] = 'builtin.drawer.stagger'
+      ..['parse.submit'] = 'builtin.press.sink';
     await renderPage(
       tester,
-      MotionTargetsPage(initialProfile: profile, editable: true),
+      MotionTargetsPage(selections: selections, editable: true),
     );
     await expectLater(
       find.byType(MotionTargetsPage),
@@ -3140,20 +3081,11 @@ void main() {
   });
 
   testWidgets('位置与控件页（推荐源点击）', (tester) async {
-    final motion = defaultTheme.tokens.motion;
-    final profile = snapshotMotionProfile(motion).withBinding(
-      const MotionBinding(
-        trigger: MotionTriggerKind.tap,
-        scope: MotionTargetScope(
-          MotionScopeLevel.anchor,
-          MotionAnchorIds.recommendSource,
-        ),
-        programId: 'builtin.tap.snow.pop',
-      ),
-    );
+    final selections = Map<String, String>.from(defaultMotionSelections())
+      ..['recommendSourceTap'] = 'builtin.tap.fireworks';
     await renderPage(
       tester,
-      MotionTargetsPage(initialProfile: profile, editable: true),
+      MotionTargetsPage(selections: selections, editable: true),
     );
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('motion-target-row-recommendSourceTap')),
@@ -3166,43 +3098,10 @@ void main() {
       find.byKey(const ValueKey('motion-target-row-recommendSourceTap')),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('飘雪回弹'), findsWidgets);
+    expect(find.textContaining('烟花'), findsWidgets);
     await expectLater(
       find.byType(MotionTargetsPage),
       matchesGoldenFile('goldens/motion_clips_tap.png'),
-    );
-  });
-
-  testWidgets('动画编辑器页', (tester) async {
-    await renderPage(
-      tester,
-      const MotionProgramEditorPage(
-        initial: MotionProgram(
-          id: 'custom-clip-1',
-          name: '卡片打开示例',
-          durationMs: 240,
-          curveKey: 'easeOutBack',
-          tier: MotionTier.strong,
-          strength: 1.25,
-          layers: [
-            MotionLayer(effect: MotionEffectKind.scaleFade),
-            MotionLayer(effect: MotionEffectKind.slideFade),
-          ],
-        ),
-        title: '编辑动画',
-        trigger: MotionTriggerKind.routeEnter,
-        allowedEffects: [
-          MotionEffectKind.fade,
-          MotionEffectKind.slideFade,
-          MotionEffectKind.scaleFade,
-          MotionEffectKind.sizeFade,
-          MotionEffectKind.dissolve,
-        ],
-      ),
-    );
-    await expectLater(
-      find.byType(MotionProgramEditorPage),
-      matchesGoldenFile('goldens/motion_clip_editor.png'),
     );
   });
 

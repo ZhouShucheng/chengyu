@@ -129,7 +129,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 - **`tabBar`**：底部标签栏专属排版（`AppTabBarTokens`）：未选中基准 14sp / w600、选中基准 16sp / w700，随主题字体族与 `fontScale` / `dense` 整体缩放；颜色由普通模式 `colors.text` / `colors.muted` 或沉浸态 `player.*` / `soda.*` 提供；整条底栏透明、直接透出页面背景（`CheckerBackground` 的棋盘格 / 背景图 / 环境动效连续延伸），不铺面板底色、不画顶边与阴影；高度走 `metrics.tabBarHeight`（默认 52），「音乐」小封面走 `metrics.tabBarCoverSize`（默认 22）/ `tabBarCoverGap`（默认 5）与 `radii.tabCover`（默认 5）
 - **`metrics`**：描边、硬投影、间距阶梯、控件尺寸、内边距、分类圆角、禁用透明度、浮层宽度 / 最大高度、首页顶部栏 / 标签指示条 / 三横线 / 网格间距 / 切角 / 侧边栏宽度、底部标签栏高度 / 小封面尺寸与间距
 - **`patterns`**：页面 / 面板 / 凹陷 / 输入框的底纹；页面可带主题包背景图（位图或 SVG）
-- **`motion`**：fast / base / slow / toast 时长、standard / emphasized 曲线；`recipes` 为 27 个事件的动画配方（见 [`motion.md`](motion.md)）
+- **`motion`**：fast / base / slow / toast 时长、standard / emphasized 曲线与 `profile`（主题高级 `motionProfile` 补丁；用户侧使用动画目录 + 事件白名单 + 选择表，见 [`motion.md`](motion.md)）
 - **`backgroundMotion`**：背景星点动效：数量、闪烁、速度、漂移、颜色、光晕；不配置则背景静止
 - **`icons`**：每个 UI 图标对应的 `ThemeIcon`：Material 字形或主题包位图 / SVG；包含首页 / 笔记 / 音乐 / 记账 / 拖拽 / 播放器图标（随机 / 循环 / 上一首 / 下一首、截图 / 章节 / 播放模式 / A-B / 后台播放 / 字幕样式 / 在线字幕 / HUD 编排 / 手势等）
 - **`player`**：视频播放器专属令牌：舞台背景、顶部 / 底部渐变遮罩（竖屏遮罩高度 `topScrimHeight` / `bottomScrimHeight`）、按钮底色、面板底色、前景 / 次级文字、进度条轨道 / 滑块（视频保留纯白）、拖动区间高亮 `seekRange`（历史兼容 token；视频进度条已播放段与长按目标区间实际使用
@@ -274,22 +274,30 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   `emphasized`、`toast`。主题包用 `motion` 覆盖：`fast` / `base` / `slow` / `toast`
   是毫秒数，`standard` / `emphasized` 是曲线名（`linear` / `easeOutCubic` /
   `easeOutBack` 等）。
-- 动画方案在 `ThemeTokens.motion.profile`（`ThemePalette.motionProfile`，完整模型为
-  `MotionProfile { programs, bindings }`），主题包写同结构补丁；程序 = 多效果层 +
-  档位 / 强度 / 时长 / 曲线 / 步进 + 层时间窗口，绑定 = 固定触发器 + 作用域
-  （`instance` / `anchor` / `role` / `surface` / `global`）+ 可选 `match` + 程序 id +
-  `mode: replace | add`。完整格式、20 个触发器、效果 / 参数白名单与解析优先级见
+- **用户配置层**：App 内置动画目录 `builtinMotionPrograms`（写完的成品）+ 每个全局
+  事件的语义白名单 `motionGlobalWhitelists`。用户只能在全局事件或特殊位置上从所属
+  事件白名单里选一个成品；预设（`MotionPreset`）保存 `{ id, name, color, selections }`
+  选择表，经 `motionProfileFromSelections` 转成运行时方案。用户界面不提供程序编辑、
+  多效果层组合或曲线 / 档位 / 强度 / 步进 / 参数调节；内置「轻简」「灵动」也是选择表。
+- **主题作者层**：`ThemeTokens.motion.profile`（`ThemePalette.motionProfile`）保留
+  高级 `MotionProfile { programs, bindings }`：程序 = 多效果层 + 档位 / 强度 / 时长 /
+  曲线 / 步进 + 层时间窗口，绑定 = 固定触发器 + 作用域（`instance` / `anchor` / `role`
+  / `surface` / `global`）+ 可选 `match` + 程序 id + `mode: replace | add`；binding
+  可引用目录成品 id 或主题自定义 `theme.*` 程序。白名单只约束 App 内用户预设；主题
+  自定义程序只在「主题默认」生效。完整格式、事件白名单、效果 / 参数白名单与解析优先级见
   [`motion.md`](motion.md)。
-- 所有 App 自定义动画的模型、解析与运行时集中在 `lib/ui/motion/`：`model/`（触发器 /
-  作用域 / 程序 / 方案 / 绑定 / 内置方案）、`effects/`（效果渲染与参数规格）、
-  `recipe/`（`ResolvedMotion` 层解析）、`runtime/`（`MotionScope` / `MotionReplay` /
-  `PixelMotionExit` / `MotionLoop` / `MotionPress` / `MotionProgress` /
-  `MotionAutoDismiss` / `buildMotionReorderLift` / `buildMotionTransition` /
-  `MotionTapFeedback` / `MotionScreenTapLayer`）。
+- 所有动效模型、目录、解析与运行时集中在 `lib/ui/motion/`：`model/`（触发器 / 作用域 /
+  目录与白名单 / 程序 / 方案 / 绑定 / 选择表转换）、`effects/`（效果渲染与参数规格）、
+  `recipe/`（`ResolvedMotion` 层解析与内置预设）、`preset/`（选择表快照）、`runtime/`
+  （`MotionScope` / `MotionReplay` / `PixelMotionExit` / `MotionLoop` / `MotionPress` /
+  `MotionProgress` / `MotionAutoDismiss` / `buildMotionReorderLift` /
+  `buildMotionTransition` / `MotionTapFeedback` / `MotionScreenTapLayer`）。
 - 解析优先级：**关闭 / 减少动画**（最高，时长归零、粒子与循环停止）＞ 作用域绑定
   （`instance > anchor > role > surface > global`，同作用域精确 `match` 优先；
-  `replace` 覆盖下层，`add` 下层在前叠层；`none` 静音）＞ 预设完整快照 ＞ 主题
-  `motionProfile` 补丁 ＞ 内置默认方案。旧 `motionEffects` / `motionClips` 不再读取。
+  预设选择表替换下层或目标 `inherit` 跟随默认；主题高级绑定可用 `replace` / `add`；
+  `none` 静音）＞ 预设选择表（激活预设时完整替换主题动效）＞ 主题 `motionProfile`
+  高级补丁 ＞ 内置默认目录方案。旧 `motionEffects` / `motionClips` 不再读取，旧预设
+  （无 `selections`）被拒绝。
 - 已接入全部 20 个触发器：页面路由（`pixelRoute`）、对话框 / 浮层 / 动作表 / 侧边栏 /
   轻提示（`surface.open` / `surface.close` + `surface` match）、Tab 与主题切换、
   内容替换、全局点击（`tap`：根层 `MotionScreenTapLayer` 在短点击位置播放一次粒子）与
@@ -298,15 +306,21 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   （`progress.change`）、选项切换、解析中卡片等待循环（`loading.loop` +
   `anchor:parsingCard`）、背景环境动效（`ambient` + `backgroundMotion` 参数）与书签
   拖拽抬起 / 落位。
-- 组件与页面不写死 `Duration`、曲线或效果代码；主题 / 预设只能在固定触发器与白名单
-  模板 / 参数内组合，不能注入新效果或执行 Ticker / 绘制代码；不引入 Lottie / WebGL
-  等额外运行时。
+  `popoverMaxHeight` / `colorLabelWidth` 与首页相关尺寸（`homeHeaderHeight` /
+  `homeTabIndicatorWidth` / `homeTabIndicatorHeight` / `menuWidth` / `menuLineHeight` /
+  `menuLineGap` / `homeGridGap` / `homeTileCut` / `drawerWidth`）也在这里覆盖
+- `radii` 支持 `panel` / `button` / `field` / `dialog` / `thumb` / `chip` /
+  `segment` / `badge` / `homeTile`，未写的分类回落到 `radius`
+- `homeShapes` 可选数组，只接受 `rounded` / `cut` / `pill` / `circle`；缺失时用默认
+  全部四种，`extends` 未写时继承基础主题，写非法形状 / 类型整包拒绝
+- `motion` 的时长单位是毫秒；曲线名见 `motion_recipe.dart` 的 `parseMotionCurve`
 
 ### 背景星点动效
 
 主题可以在 `theme.json` 里配置 `backgroundMotion` 参数，并在 `motionProfile` 里把
-`ambient` 绑定到一个包含 `starfield` / `rain` / `bubbles` 的程序，才会在背景图 /
-棋盘格之上叠加环境动效层。仅写 `backgroundMotion` 不启用任何动画；旧的
+`ambient` 绑定到一个包含 `starfield` / `rain` / `bubbles` 的程序（可直接绑定目录成品
+`builtin.ambient.starfield` / `builtin.ambient.rain` / `builtin.ambient.bubbles`，也可写
+主题自定义程序），才会在背景图 / 棋盘格之上叠加环境动效层。仅写 `backgroundMotion` 不启用任何动画；旧的
 `backgroundAmbient` 字段不再读取。环境层由 `lib/ui/motion/effects/` 里的
 `PixelStarfield` / `PixelRain` / `PixelBubbles` 绘制，不执行 SVG / GIF 动画：
 

@@ -126,8 +126,9 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 - **尺寸覆盖**：`metrics`：标量字段用数字，`pagePadding` / `wellPadding` 用四元数组；`homeHeaderHeight` / `menuWidth` / `homeGridGap` / `homeTileCut` / `drawerWidth` 等可覆盖
 - **首页形状**：`homeShapes`：可用磁贴形状数组，取值 `rounded` / `cut` / `pill` / `circle`；缺省为全部四种，非法值拒包
 - **动效**：`motion`：`fast` / `base` / `slow` / `toast` + 曲线名
-- **动画方案**：`motionProfile`：`{ programs, bindings }`；程序由最多 6 个效果层（模板 + 白名单参数 + `start` / `end` 时间窗口）与档位 / 强度 / 时长 / 曲线 / 步进组成；绑定 = 固定触发器 + 作用域（`global` / `role` / `anchor` / `instance` / `surface`）+ 可选 `match` + 程序 id + `mode: replace | add`
-- **动画解析**：作用域优先级 `instance > anchor > role > surface > global`，同作用域精确 `match` 优先；`add` 把本层叠在下层之上；全局 / 减少动画优先级最高（`MotionScope.reduceMotion` 归零），缺失绑定回落内置默认；详见 [`motion.md`](motion.md)
+- **动画方案**：主题 `motionProfile` 保留高级写法 `{ programs, bindings }`（binding 可直接引用内置动画目录成品 id，如 `builtin.tap.snow`，或引用主题自定义 `theme.*` 程序）；程序由最多 6 个效果层（模板 + 白名单参数 + `start` / `end` 时间窗口）与档位 / 强度 / 时长 / 曲线 / 步进组成；绑定 = 固定触发器 + 作用域（`global` / `role` / `anchor` / `instance` / `surface`）+ 可选 `match` + 程序 id + `mode: replace | add`
+- **用户侧选择**：App 内置动画目录与每个事件的语义白名单；用户在「自定义动画」与「位置与控件」中只能选所属事件白名单内的成品，预设保存 `selections` 选择表（不兼容旧 `profile` 预设）；详见 [`motion.md`](motion.md)
+- **动画解析**：作用域优先级 `instance > anchor > role > surface > global`，同作用域精确 `match` 优先；主题 `add` 把本层叠在下层之上；预设激活时完整替换主题动效；全局 / 减少动画优先级最高（`MotionScope.reduceMotion` 归零），缺失绑定回落内置默认
 - **旧格式**：`motionEffects` / `motionClips` / `motionAssignments` / `motionBindings` 不再解析，不兼容旧主题包 / 旧预设
 - **背景动效**：`backgroundMotion`：星点数量 / 闪烁 / 速度 / 漂移 / 颜色 / 光晕（参数）；启用需在 `motionProfile` 把 `ambient` 绑定到 `starfield` / `rain` / `bubbles` 程序
 - **图标**：`icons`：默认图标名 → `themeIconCatalog` 中的 Material 图标名
@@ -175,7 +176,7 @@ UI 入口在设置 → 外观与主题设置页；主题作者入口是 `theme.j
 2. 按需覆盖 `metrics` / `radii` / `motion` / `motionProfile` / `icons`；需要资源时在 zip 里放
    `font` / `background` / `preview` / `icons/`
 3. 切到该主题，检查四个 tab、页面过渡、对话框、底部动作表、空状态、图标与通知颜色；
-   到设置 → UI 动画 →「动画预览」试播事件配方，并确认「减少动画」生效
+   到设置 → UI 动画 →「动画预览」试播当前主题与动画目录成品，并确认「减少动画」生效
 4. 资源主题检查：字体是否生效、背景图是否铺满、预览图是否出现在切换弹窗、
    图标（位图 / SVG）是否按预期着色
 5. 运行 `flutter test test/widgets/design_system_test.dart`，确认没有写死样式或图标

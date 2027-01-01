@@ -184,4 +184,5 @@
 | [ADR-0167](decisions/30-music-player.md)          | 推荐源改为居中交互色文字按钮                                                                | 部分被 ADR-0168 取代        |
 | [ADR-0168](decisions/10-ui-theme-motion.md)       | 屏幕点击事件、一次性粒子效果与推荐源点击特殊位置（事件 vs 特殊位置分层）                    | 已被 ADR-0169 取代          |
 | [ADR-0148](decisions/00-foundation.md)            | 拆分 ADR、音乐推荐与主题包文档                                                              | 现行                        |
-| [ADR-0169](decisions/10-ui-theme-motion.md)       | 统一交互动画模型：Trigger → Target/Scope → Program → Binding → Driver → Renderer       | 现行                        |
+| [ADR-0169](decisions/10-ui-theme-motion.md)       | 统一交互动画模型：Trigger → Target/Scope → Program → Binding → Driver → Renderer       | 部分被 ADR-0170 取代        |
+| [ADR-0170](decisions/10-ui-theme-motion.md)       | 交互动画收成目录成品 + 事件白名单，用户只选成品；主题保留高级写法                    | 现行                        |

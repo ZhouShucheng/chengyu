@@ -4,13 +4,12 @@ import 'package:chengyu_app/features/themes/motion_targets_page.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
-  testWidgets('位置卡可切换叠加模式并选择动画程序；恢复默认清除绑定', (tester) async {
+  testWidgets('位置卡只从所属事件白名单选成品，支持跟随默认且无程序库', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final motion = defaultTheme.tokens.motion;
-    final profile = snapshotMotionProfile(motion);
-    final changes = <MotionProfile>[];
+    final selections = defaultMotionSelections();
+    final changes = <Map<String, String>>[];
     await tester.pumpWidget(
       MotionScope(
         reduceMotion: true,
@@ -18,7 +17,7 @@ void main() {
           theme: defaultTheme,
           child: MaterialApp(
             home: MotionTargetsPage(
-              initialProfile: profile,
+              selections: selections,
               editable: true,
               onChanged: changes.add,
             ),
@@ -27,8 +26,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    const key = 'route.enter|anchor:homeCard|';
-    expect(profile.bindings[key]?.mode, MotionBindingMode.replace);
+    expect(find.text('我的动画'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('motion-target-homeCardOpen-builtin.scale')),
+      findsNothing,
+    );
 
     await tester.tap(
       find.byKey(const ValueKey('motion-target-select-homeCardOpen')),
@@ -38,30 +40,50 @@ void main() {
       find.byKey(const ValueKey('motion-target-popover-homeCardOpen')),
       findsOneWidget,
     );
-
-    await tester.tap(
+    expect(
       find.byKey(const ValueKey('motion-target-mode-add-homeCardOpen')),
+      findsNothing,
     );
-    await tester.pumpAndSettle();
-    expect(changes.last.bindings[key]?.mode, MotionBindingMode.add);
-    expect(changes.last.bindings[key]?.programId, 'builtin.card.open.pop');
-
-    final slideOption = find.byKey(
-      const ValueKey('motion-target-homeCardOpen-builtin.card.open.slide'),
+    // homeCardOpen 属于 route.enter，只能看到 route.enter 白名单成品。
+    expect(
+      find.byKey(const ValueKey('motion-target-homeCardOpen-builtin.fade')),
+      findsOneWidget,
     );
-    await tester.ensureVisible(slideOption);
-    await tester.pumpAndSettle();
-    await tester.tap(slideOption);
-    await tester.pumpAndSettle();
-    expect(changes.last.bindings[key]?.mode, MotionBindingMode.add);
-    expect(changes.last.bindings[key]?.programId, 'builtin.card.open.slide');
+    expect(
+      find.byKey(
+        const ValueKey('motion-target-homeCardOpen-builtin.tap.fireworks'),
+      ),
+      findsNothing,
+    );
 
-    // 恢复默认：删除本位置绑定，运行时回落到内置默认。
-    final reset = find.byKey(const ValueKey('motion-target-none-homeCardOpen'));
-    await tester.ensureVisible(reset);
+    final fade = find.byKey(
+      const ValueKey('motion-target-homeCardOpen-builtin.fade'),
+    );
+    await tester.ensureVisible(fade);
     await tester.pumpAndSettle();
-    await tester.tap(reset);
+    await tester.tap(fade);
     await tester.pumpAndSettle();
-    expect(changes.last.bindings.containsKey(key), isFalse);
+    expect(changes.last['homeCardOpen'], 'builtin.fade');
+    expect(find.textContaining('淡入淡出'), findsWidgets);
+
+    // 关闭浮层，切到可继承的单卡实例并恢复跟随默认。
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    final instanceSelect = find.byKey(
+      const ValueKey('motion-target-select-homeCardOpen.parse'),
+    );
+    await tester.ensureVisible(instanceSelect);
+    await tester.pumpAndSettle();
+    await tester.tap(instanceSelect);
+    await tester.pumpAndSettle();
+    final follow = find.byKey(
+      const ValueKey('motion-target-none-homeCardOpen.parse'),
+    );
+    expect(follow, findsOneWidget);
+    await tester.ensureVisible(follow);
+    await tester.pumpAndSettle();
+    await tester.tap(follow);
+    await tester.pumpAndSettle();
+    expect(changes.last['homeCardOpen.parse'], motionInheritSelection);
   });
 }

@@ -7,8 +7,13 @@ import '../../ui/ui.dart';
 String buildThemeAiPrompt() {
   final triggerLines = StringBuffer();
   for (final entry in motionGlobalTriggerEntries) {
+    final catalog = [
+      for (final id in motionWhitelistForGlobalEntry(entry))
+        if (motionCatalogProgram(id) != null)
+          '${motionCatalogProgram(id)!.name} $id',
+    ].join(' / ');
     triggerLines.writeln(
-      '- ${entry.key}（${entry.label}，驱动 ${entry.trigger.driver.label}）',
+      '- ${entry.key}（${entry.label}，驱动 ${entry.trigger.driver.label}）：$catalog',
     );
   }
   final paramLines = <String>[];
@@ -73,10 +78,12 @@ D. 其他风格（赛博、自然、暗黑、二次元等）：
 【动画 motion】
 - 可选 motion：fast、base、slow、toast 为毫秒，建议 fast 90–160、base 180–280、slow 300–420、toast 2500–3500；standard、emphasized 可选曲线名：linear、ease、easeIn、easeOut、easeInOut、easeInCubic、easeOutCubic、easeInOutCubic、easeOutBack、easeOutQuint、fastOutSlowIn。
 - 可选 motionProfile：{ "programs": [...], "bindings": [...] }，用于覆盖全局触发器或特殊位置的动画。
+  - 简单做法：binding 的 program 直接填写下面「内置动画目录」里的成品 id（例如 builtin.tap.snow），不需要在 programs 里定义。App 内用户只能从该目录按事件白名单选择。
+  - 高级做法：在 programs 里定义自定义程序（可组合多层），binding 引用 theme.xxx。
   - program：{"id":"theme.xxx","name":"名称","tier":"soft|default|strong","duration":200,"curve":"easeOutCubic","strength":1,"layers":[{"effect":"模板名","params":{...},"start":0,"end":1}]}
   - binding：{"trigger":"触发器 key","scope":"global","match":{"surface":"dialog"},"program":"theme.xxx","mode":"replace"}；scope 可用 global / role:button / anchor:recommendSource / instance:homeCard.parse / anchor:parsingCard；mode 可用 replace 或 add。
 - 可用效果模板：$templateLines。
-- 可用触发器：
+- 内置动画目录 / 可用触发器（每行冒号后为该事件白名单内的成品「名称 id」，binding 可直接引用）：
 $triggerLines- 只有装饰 / 点击 / 背景等允许使用 none 模板表达“无动效”。
 - params 白名单（不确定就省略，避免越界）：${paramLines.join('；')}。
 - 动效要与风格统一，不要所有触发器都写 strong；玻璃/现代主题所有程序都不写 steps。
