@@ -232,7 +232,7 @@ class _MusicTabPageState extends State<MusicTabPage> {
                   transparent: true,
                   accent: false,
                   color: t.type.heading.color ?? t.colors.text,
-                  iconSize: t.metrics.icon + t.metrics.xs,
+                  iconSize: t.metrics.buttonHeight - t.metrics.xs,
                   onTap: widget.onOpenSearch,
                 )
               else

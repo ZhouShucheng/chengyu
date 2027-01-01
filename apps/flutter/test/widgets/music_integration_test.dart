@@ -1494,6 +1494,10 @@ void main() {
     final searchButton = tester.widget<PixelIconButton>(search);
     expect(searchButton.transparent, isTrue);
     expect(searchButton.accent, isFalse);
+    expect(
+      searchButton.iconSize,
+      defaultTheme.tokens.metrics.buttonHeight - defaultTheme.tokens.metrics.xs,
+    );
     // 推荐页内的听歌模式切换按钮已移除，推荐源只显示当前来源胶囊。
     expect(find.byKey(const ValueKey('soda-mode-toggle')), findsNothing);
     expect(find.byKey(const ValueKey('music-mode-toggle')), findsNothing);
