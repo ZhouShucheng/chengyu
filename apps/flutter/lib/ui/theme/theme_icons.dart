@@ -149,6 +149,7 @@ const Map<String, IconData> themeIconCatalog = {
   'schedule': Icons.schedule,
   'sd_outlined': Icons.sd_outlined,
   'search': Icons.search,
+  'music_search': Icons.search,
   'sort_by_alpha': Icons.sort_by_alpha,
   'tune': Icons.tune,
 
@@ -258,6 +259,14 @@ final Map<String, Uint8List> _builtinSvgIcons = {
     '<circle fill="#FFFFFF" cx="16" cy="5.5" r="3.4"/>'
     '<circle fill="#FFFFFF" cx="16" cy="16" r="3.4"/>'
     '<circle fill="#FFFFFF" cx="16" cy="26.5" r="3.4"/></svg>',
+  ),
+  // 音乐页顶栏搜索：圆圈更大、斜柄更短，整体可见宽度与三横线接近。
+  'music_search': _builtinSvg(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+    '<circle cx="10.2" cy="10.2" r="7.2" fill="none" stroke="#FFFFFF" '
+    'stroke-width="2.2"/>'
+    '<path d="M15.5 15.5L21 21" fill="none" stroke="#FFFFFF" '
+    'stroke-width="2.2" stroke-linecap="round"/></svg>',
   ),
 };
 
@@ -463,6 +472,9 @@ class AppIcons {
       _icon('screen_rotation', Icons.screen_rotation);
   ThemeIcon get sd => _icon('sd_outlined', Icons.sd_outlined);
   ThemeIcon get search => _icon('search', Icons.search);
+
+  /// 音乐页顶栏专用搜索图标：大圆圈 + 短斜柄（可被主题包覆盖）。
+  ThemeIcon get musicSearch => _icon('music_search', Icons.search);
   ThemeIcon get settings => _icon('settings', Icons.settings);
   ThemeIcon get share => _icon('share', Icons.share_outlined);
   ThemeIcon get shareFilled => _icon('share_filled', Icons.share);

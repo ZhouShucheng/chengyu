@@ -410,6 +410,7 @@ void main() {
   test('仿汽水操作行内置实心圆角矢量图标可被主题包覆盖', () {
     final defaults = buildTokens(pixelDarkPalette);
     expect(defaults.icons.sodaFavorite.svgBytes, isNotNull);
+    expect(defaults.icons.musicSearch.svgBytes, isNotNull);
     expect(defaults.icons.sodaComment.svgBytes, isNotNull);
     expect(defaults.icons.sodaShare.svgBytes, isNotNull);
     expect(defaults.icons.sodaMore.svgBytes, isNotNull);

@@ -721,3 +721,17 @@ key 断言固定顶栏仍可点击。
 - 更新音乐集成测试中的图标尺寸断言并重出 `music_tab_*.png` / `soda_music_tab*.png` golden，人工检查对齐与比例；无新增依赖与视觉令牌。
 
 **后果**：顶栏左右图标视觉体量接近抖音参考，搜索不再显小。
+
+---
+
+## ADR-0166 音乐页顶栏搜索改用内置大圆短柄矢量图标
+
+**背景**：Material `search` 字形圆圈偏小、斜柄偏长，即使用 32 图标框放大后仍与抖音参考的「圆圈大、柄短」比例有差别，且斜柄占据较多宽度。
+
+**决定**：
+
+- 在 `theme_icons.dart` 增加内置 SVG 图标 `music_search`（24×24 视口：圆心 `(10.2,10.2)` 半径 `7.2`、45° 短斜柄到 `(21,21)`、2.2 圆头描边），新增 `ThemeTokens.icons.musicSearch` 与 `themeIconCatalog` 的 `'music_search'` 映射；主题包可用 `icons` 名称或 `icons/music_search.svg` / 位图覆盖（内置矢量仅作默认回退）。
+- 音乐页顶栏搜索改用 `t.icons.musicSearch`，`iconSize` 调整为 `metrics.buttonHeight - metrics.sm * 2`（24），无底框同色、36 触控区与中心线对齐保持不变；可见字形约 20 宽，与左侧三横线宽度 20 匹配，高度略高于三横线，接近抖音参考比例。
+- 更新音乐集成测试（图标 token 与尺寸）、`music_theme_test.dart`（`musicSearch` 内置 SVG 存在）与 5 张音乐页 golden，人工检查搜索图标圆圈 / 斜柄比例与顶栏对齐；同步主题包 / 主题文档。无新增依赖。
+
+**后果**：音乐页顶栏搜索图标与三横线视觉体量匹配，圆圈更大、斜柄更短，同时保留主题包覆盖能力。

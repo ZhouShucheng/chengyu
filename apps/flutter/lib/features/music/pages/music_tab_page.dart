@@ -227,12 +227,12 @@ class _MusicTabPageState extends State<MusicTabPage> {
               if (widget.onOpenSearch != null)
                 PixelIconButton(
                   key: const ValueKey('music-top-search'),
-                  icon: t.icons.search,
+                  icon: t.icons.musicSearch,
                   label: '搜索',
                   transparent: true,
                   accent: false,
                   color: t.type.heading.color ?? t.colors.text,
-                  iconSize: t.metrics.buttonHeight - t.metrics.xs,
+                  iconSize: t.metrics.buttonHeight - t.metrics.sm * 2,
                   onTap: widget.onOpenSearch,
                 )
               else
