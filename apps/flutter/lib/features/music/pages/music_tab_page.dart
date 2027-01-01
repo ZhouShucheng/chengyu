@@ -229,6 +229,10 @@ class _MusicTabPageState extends State<MusicTabPage> {
                   key: const ValueKey('music-top-search'),
                   icon: t.icons.search,
                   label: '搜索',
+                  transparent: true,
+                  accent: false,
+                  color: t.type.heading.color ?? t.colors.text,
+                  iconSize: t.metrics.icon + t.metrics.xs,
                   onTap: widget.onOpenSearch,
                 )
               else

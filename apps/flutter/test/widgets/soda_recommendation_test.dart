@@ -510,15 +510,13 @@ void main() {
       find.byKey(const ValueKey('soda-source-name')),
     );
     expect(sourceName.style?.color, foreground);
-    final chip = tester.widget<Container>(
+    expect(
       find.descendant(
         of: find.byKey(const ValueKey('soda-source-switch')),
         matching: find.byType(Container),
       ),
+      findsNothing,
     );
-    final decoration = chip.decoration! as BoxDecoration;
-    expect(decoration.borderRadius, defaultTheme.tokens.metrics.chipRadius);
-    expect(decoration.border, isNotNull);
     expect(find.byKey(const ValueKey('soda-source-arrow')), findsOneWidget);
 
     // 点击顶部来源胶囊弹出选择面板，切到汽水后立即持久化并加载热歌。

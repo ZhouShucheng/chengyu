@@ -1475,6 +1475,25 @@ void main() {
       tester.getCenter(find.byKey(const ValueKey('music-top-tab-2'))).dx,
       moreOrLessEquals(tabsRect.center.dx, epsilon: 1),
     );
+    // 五个标题完整显示（推荐 / 音乐库不被裁字），文字、菜单、搜索中心同高。
+    expect(find.text('推荐'), findsOneWidget);
+    expect(find.text('音乐库'), findsOneWidget);
+    final menuCenter = tester.getCenter(menu);
+    final searchCenter = tester.getCenter(search);
+    final recommendCenter = tester.getCenter(find.text('推荐'));
+    final libraryCenter = tester.getCenter(find.text('音乐库'));
+    expect(menuCenter.dy, moreOrLessEquals(searchCenter.dy, epsilon: 0.5));
+    expect(menuCenter.dy, moreOrLessEquals(recommendCenter.dy, epsilon: 1));
+    expect(menuCenter.dy, moreOrLessEquals(libraryCenter.dy, epsilon: 1));
+    expect(tester.getRect(find.text('推荐')).left, greaterThan(0));
+    expect(
+      tester.getRect(find.text('音乐库')).right,
+      lessThanOrEqualTo(tabsRect.right),
+    );
+    // 搜索是纯图标按钮，无底框。
+    final searchButton = tester.widget<PixelIconButton>(search);
+    expect(searchButton.transparent, isTrue);
+    expect(searchButton.accent, isFalse);
     // 推荐页内的听歌模式切换按钮已移除，推荐源只显示当前来源胶囊。
     expect(find.byKey(const ValueKey('soda-mode-toggle')), findsNothing);
     expect(find.byKey(const ValueKey('music-mode-toggle')), findsNothing);

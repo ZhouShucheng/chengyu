@@ -132,6 +132,43 @@ class _PixelTopTabsState extends State<PixelTopTabs> {
   Widget _tab(BuildContext context, int index) {
     final t = context.tokens;
     final selected = index == widget.selected;
+    final horizontal = widget.dense ? t.metrics.xs : t.metrics.md;
+    if (!widget.centered) {
+      return Semantics(
+        button: true,
+        selected: selected,
+        label: widget.labels[index],
+        child: GestureDetector(
+          key: ValueKey('${widget.keyPrefix}-$index'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.onChanged(index),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: horizontal),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  widget.labels[index],
+                  maxLines: 1,
+                  style: selected ? t.type.heading : t.type.label,
+                ),
+                SizedBox(height: t.metrics.xs),
+                AnimatedContainer(
+                  duration: t.motion.fast,
+                  curve: t.motion.standard,
+                  width: selected ? t.metrics.homeTabIndicatorWidth : 0,
+                  height: t.metrics.homeTabIndicatorHeight,
+                  decoration: BoxDecoration(
+                    color: t.colors.accent,
+                    borderRadius: t.metrics.badgeRadius,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Semantics(
       button: true,
       selected: selected,
@@ -140,25 +177,39 @@ class _PixelTopTabsState extends State<PixelTopTabs> {
         key: ValueKey('${widget.keyPrefix}-$index'),
         behavior: HitTestBehavior.opaque,
         onTap: () => widget.onChanged(index),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: t.metrics.md),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+        child: SizedBox.expand(
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              Text(
-                widget.labels[index],
-                maxLines: 1,
-                style: selected ? t.type.heading : t.type.label,
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: horizontal),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    widget.labels[index],
+                    maxLines: 1,
+                    softWrap: false,
+                    style: selected
+                        ? t.type.heading
+                        : t.type.label.copyWith(color: t.colors.muted),
+                  ),
+                ),
               ),
-              SizedBox(height: t.metrics.xs),
-              AnimatedContainer(
-                duration: t.motion.fast,
-                curve: t.motion.standard,
-                width: selected ? t.metrics.homeTabIndicatorWidth : 0,
-                height: t.metrics.homeTabIndicatorHeight,
-                decoration: BoxDecoration(
-                  color: t.colors.accent,
-                  borderRadius: t.metrics.badgeRadius,
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: t.metrics.sm,
+                child: Center(
+                  child: AnimatedContainer(
+                    duration: t.motion.fast,
+                    curve: t.motion.standard,
+                    width: selected ? t.metrics.homeTabIndicatorWidth : 0,
+                    height: t.metrics.homeTabIndicatorHeight,
+                    decoration: BoxDecoration(
+                      color: t.colors.accent,
+                      borderRadius: t.metrics.badgeRadius,
+                    ),
+                  ),
                 ),
               ),
             ],

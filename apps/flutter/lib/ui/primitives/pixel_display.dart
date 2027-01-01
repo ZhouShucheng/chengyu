@@ -20,6 +20,8 @@ class PixelIconButton extends StatelessWidget {
     this.accent = true,
     this.flat = false,
     this.transparent = false,
+    this.color,
+    this.iconSize,
   });
 
   final ThemeIcon icon;
@@ -33,6 +35,12 @@ class PixelIconButton extends StatelessWidget {
 
   /// 透明底：不画底色与描边，但保留标准图标尺寸，让页面底纹透出。
   final bool transparent;
+
+  /// 覆盖图标颜色；缺省仍按 [accent] 取强调色或普通图标色。
+  final Color? color;
+
+  /// 覆盖图标尺寸；缺省按 [flat] 取列表小图标或标准图标尺寸。
+  final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -63,8 +71,10 @@ class PixelIconButton extends StatelessWidget {
                     ),
               child: PixelIcon(
                 icon,
-                size: flat ? t.metrics.iconSmall + 2 : t.metrics.icon,
-                color: accent ? t.colors.accent : t.colors.icon,
+                size:
+                    iconSize ??
+                    (flat ? t.metrics.iconSmall + 2 : t.metrics.icon),
+                color: color ?? (accent ? t.colors.accent : t.colors.icon),
               ),
             ),
             if (badge > 0)

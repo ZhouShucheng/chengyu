@@ -178,4 +178,5 @@
 | [ADR-0161](decisions/30-music-player.md)          | 移除两种模式更多面板的关闭播放并将仿汽水顶部操作改为两行                                    | 现行                        |
 | [ADR-0162](decisions/30-music-player.md)          | 统一音乐页顶部五 tab、我的与音乐库内嵌、推荐迷你条与模式切换不暂停                          | 部分被 ADR-0163 取代        |
 | [ADR-0163](decisions/30-music-player.md)          | 音乐 tab 顶行菜单 / 搜索、推荐居中与推荐页恢复经典播放器                                    | 现行                        |
+| [ADR-0164](decisions/30-music-player.md)          | 音乐页顶行对齐与推荐源按钮去胶囊化                                                          | 现行                        |
 | [ADR-0148](decisions/00-foundation.md)            | 拆分 ADR、音乐推荐与主题包文档                                                              | 现行                        |
