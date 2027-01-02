@@ -954,9 +954,15 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
           style: t.type.caption.copyWith(color: t.music.muted),
         ),
       );
-      return index == 0
+      // 测量锚点留在动画子树内部，拿到完整行高而不是收缩中的外层高度。
+      final measured = index == 0
           ? KeyedSubtree(key: _firstHeaderKey, child: header)
           : header;
+      return PixelListReveal(
+        key: _revealKey(row),
+        index: index,
+        child: measured,
+      );
     }
     final Widget content = switch (row.kind) {
       _RowKind.track => _trackTile(row.item!, row.itemIndex),
@@ -964,10 +970,26 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
       _RowKind.albums => _albumRow(row.albums),
       _RowKind.header => const SizedBox.shrink(),
     };
-    return index == firstTile
+    final measured = index == firstTile
         ? KeyedSubtree(key: _firstTileKey, child: content)
         : content;
+    return PixelListReveal(key: _revealKey(row), index: index, child: measured);
   }
+
+  Key _revealKey(_LocalRow row) => switch (row.kind) {
+    _RowKind.header => ValueKey(
+      'local-music-reveal-${_view.name}-h-${row.label}',
+    ),
+    _RowKind.track => ValueKey(
+      'local-music-reveal-${_view.name}-t-${row.item!.id}',
+    ),
+    _RowKind.group => ValueKey(
+      'local-music-reveal-${_view.name}-g-${row.group!.bucket}-${row.group!.name}-${row.group!.subtitle}',
+    ),
+    _RowKind.albums => ValueKey(
+      'local-music-reveal-${_view.name}-a-${row.albums.map((album) => '${album.bucket}-${album.name}-${album.subtitle}').join('|')}',
+    ),
+  };
 
   Widget _trackTile(LocalMusicItem item, int itemIndex) {
     final track = localMusicTrack(item);

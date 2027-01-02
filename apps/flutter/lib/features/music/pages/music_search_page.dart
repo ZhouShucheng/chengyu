@@ -193,14 +193,21 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                           final highlighted =
                               widget.session.currentTrack?.progressKey ==
                               result.track.progressKey;
-                          return MusicTrackTile(
-                            key: ValueKey('music-search-row-$index'),
-                            track: result.track,
-                            subtitle: result.subtitle,
-                            highlighted: highlighted,
-                            onTap: () => unawaited(_play(results, index)),
-                            onMore: () => unawaited(_showActions(result.track)),
-                            moreKey: ValueKey('music-search-more-$index'),
+                          return PixelListReveal(
+                            key: ValueKey(
+                              'music-search-reveal-${result.track.progressKey}',
+                            ),
+                            index: index,
+                            child: MusicTrackTile(
+                              key: ValueKey('music-search-row-$index'),
+                              track: result.track,
+                              subtitle: result.subtitle,
+                              highlighted: highlighted,
+                              onTap: () => unawaited(_play(results, index)),
+                              onMore: () =>
+                                  unawaited(_showActions(result.track)),
+                              moreKey: ValueKey('music-search-more-$index'),
+                            ),
                           );
                         },
                       ),

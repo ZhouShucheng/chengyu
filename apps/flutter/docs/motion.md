@@ -257,8 +257,10 @@ Expressive 弹簧 token，不需要新增依赖：
   改选都会生效；不新增触发器或白名单。
 - 减少动画、无方案或零时长时直接显示，不创建 ticker；页面不要自己写延迟定时器或
   `AnimatedList`。
-- 当前接入：书签（普通 / 搜索 / 管理）、下载历史、推荐歌单详情、榜单详情与本地歌单
-  详情；其它列表按同一组件逐步接入。
+- 当前接入：书签（普通 / 搜索 / 管理）、任务 / 下载历史、推荐歌单与榜单详情、本地
+  歌单详情、推荐歌单 / 榜单卡片网格、音乐搜索结果、本地音乐（歌曲 / 艺术家 / 专辑）。
+  本地音乐把首行测高锚点放在 `PixelListReveal` 子树内部，拿到完整行高，错峰收缩不会
+  把右侧字母索引的滚动偏移测小；其它列表按同一组件逐步接入。
 - 删除项继续用 `PixelMotionExit`：当 `item.remove` 方案本身不改变高度（淡出 / 溶解 /
   撕开 / 粉碎等）时，组件额外收拢高度，避免退场结束后列表整段跳动；`sizeFade` 保持
   原样。列表项的外边距放在动画项内部，让收拢包含间距。
@@ -560,8 +562,8 @@ Expressive 弹簧 token，不需要新增依赖：
 | `tap` | 根层 `MotionScreenTapLayer` 自动监听未消费的短点击；推荐源点击用 `MotionTapFeedback(target: anchor:recommendSource)` 播放并消费指针 | 普通页面不需要手动包点击；本地作用域绑定消费该次指针，不叠加全局烟花 |
 | `press` | `PixelButton`、`PixelPressable`、`PixelIconButton`、`PixelActionButton`、`PixelSelect`、`PixelChoiceChip`、`PixelListRow` / `PixelNavRow` / `PixelInfoRow`、`PixelTabBar`、动作表 / 浮层菜单行；内置按压程序使用 M3 弹簧，自定义可点结构用 `MotionPress` 或 `PixelPressable` | 新增可点控件必须接入 `press`；弹簧只引用 M3 token，不在页面写 stiffness / damping |
 | `press` 目标 `parse.submit` / `any.button` | `PixelButton(motionId: 'parse.submit')` 与 `PixelPressable` 默认 `role: button` | 具名按钮通过 `motionId` 命中专属位置 |
-| `reorder.lift` | 书签拖拽排序使用 `buildMotionReorderLift` 装饰代理 | 拖拽代理由 `ReorderableListView` 回调触发 |
-| `reorder.settle` | 书签落位用 `MotionReplay(reorder.settle)` | 拖拽结束后的落位反馈统一包装 |
+| `reorder.lift` | 书签拖拽排序、音乐队列（经典播放队列 / 仿汽水播放列表）使用 `buildMotionReorderLift` 装饰代理 | 拖拽代理由 `ReorderableListView` 回调触发 |
+| `reorder.settle` | 书签与音乐队列落位用 `MotionReplay(reorder.settle)`（队列按 `queueEntryKeyAt` 记录落位计数，`reorderUpcoming` 返回是否移动） | 拖拽结束后的落位反馈统一包装 |
 | `item.add` | 首屏列表用 `PixelListReveal`（按索引错峰、前 8 项）；单条新增仍用 `MotionReplay(item.add)` | 列表新增 / 入场统一用该触发器；不要只给某一页加或自己写延迟 |
 | `item.remove` | 删除退场用 `PixelMotionExit`（书签、任务、解析历史等）；`role.listItem.remove` 是列表项通用目标 | 删除动画结束后再回调页面移除；非 `sizeFade` 方案由组件额外收拢空位，不要在页面里补尺寸动画 |
 | `action.success` / `action.fail` | 成功 / 失败 / 信息结果卡用 `PixelMessageCard`（自动映射 `actionSuccess` / `actionFail` / `contentSwap`）；表单失败提示用 `MotionReplay(actionFail, playOnMount: true)` | 操作成功 / 失败的内联结果必须经过对应触发器；Toast 只负责轻提示，不替代结果反馈 |
@@ -639,6 +641,8 @@ token 并遵守减少动画：
   封面 tag 一致与两端 provider / `cacheWidth` 相同及详情元数据不换封面、`features/` / `app/`
   禁止裸写 `Hero` 的静态扫描，以及 `MotionSurfaceTransition` 自定义浮层退场回调；音乐迷你条
   退场立即露出与底栏高度 / 安全区稳定性见 `mini_music_player_test.dart` /
-  `music_integration_test.dart`。新效果必须发版在
+  `music_integration_test.dart`；推荐歌单 / 榜单卡片网格、音乐搜索、本地音乐的首屏错峰与
+  本地音乐索引测高见各自页面测试，音乐队列拖拽抬起 / 落位见 `music_player_page_test.dart` /
+  `soda_music_player_test.dart`。新效果必须发版在
   `effects/` 实现并登记驱动、档位、参数规格、夹取与降级目标；目录成品与白名单在
   `built_in_motion_profile.dart` 固定声明，用户配置只能引用白名单成品 id。

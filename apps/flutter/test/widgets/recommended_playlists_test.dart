@@ -74,13 +74,17 @@ MusicRecommendedPlaylistsController _controller({
   return controller;
 }
 
-Future<void> _pump(WidgetTester tester, RecommendedPlaylistsPage page) async {
+Future<void> _pump(
+  WidgetTester tester,
+  RecommendedPlaylistsPage page, {
+  bool reduceMotion = true,
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MotionScope(
-      reduceMotion: true,
+      reduceMotion: reduceMotion,
       child: AppThemeScope(
         theme: defaultTheme,
         child: AppUiScope(
@@ -559,6 +563,38 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('汽水歌单一'), findsOneWidget);
+  });
+
+  testWidgets('推荐歌单卡片首屏按索引错峰，前 8 项外直接显示', (tester) async {
+    final session = _session();
+    final controller = _controller(
+      pages: {
+        'soda': [for (var i = 1; i <= 10; i += 1) _playlist('s$i', '歌单$i')],
+      },
+    );
+    await _pump(
+      tester,
+      RecommendedPlaylistsPage(session: session, controller: controller),
+      reduceMotion: false,
+    );
+
+    final reveals = find.byType(PixelListReveal);
+    expect(reveals, findsNWidgets(10));
+    expect(tester.widget<PixelListReveal>(reveals.at(0)).index, 0);
+    expect(tester.widget<PixelListReveal>(reveals.at(7)).index, 7);
+    expect(tester.widget<PixelListReveal>(reveals.at(8)).index, 8);
+    expect(
+      find.descendant(of: reveals.at(0), matching: find.byType(SizeTransition)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: reveals.at(7), matching: find.byType(SizeTransition)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: reveals.at(8), matching: find.byType(SizeTransition)),
+      findsNothing,
+    );
   });
 
   testWidgets('推荐歌单封面与详情页共享 Hero tag，返回复位', (tester) async {

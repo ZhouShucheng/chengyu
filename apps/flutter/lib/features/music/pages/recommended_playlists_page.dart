@@ -373,11 +373,17 @@ class _RecommendedPlaylistsPageState extends State<RecommendedPlaylistsPage> {
               ),
               itemBuilder: (context, position) {
                 final playlist = items[position];
-                return _PlaylistCard(
-                  key: ValueKey('music-playlist-card-${playlist.id}'),
-                  playlist: playlist,
-                  heroTag: musicPlaylistCoverTag(platform.id, playlist.id),
-                  onTap: () => _openPlaylist(playlist, platform.id),
+                return PixelListReveal(
+                  key: ValueKey(
+                    'music-playlists-reveal-${platform.id}-${playlist.id}',
+                  ),
+                  index: position,
+                  child: _PlaylistCard(
+                    key: ValueKey('music-playlist-card-${playlist.id}'),
+                    playlist: playlist,
+                    heroTag: musicPlaylistCoverTag(platform.id, playlist.id),
+                    onTap: () => _openPlaylist(playlist, platform.id),
+                  ),
                 );
               },
             );

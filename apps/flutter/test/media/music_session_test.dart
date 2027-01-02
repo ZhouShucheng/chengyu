@@ -257,9 +257,9 @@ void main() {
     expect(session.queue.first, a);
     session.removeAt(2);
     expect(session.queue.map((track) => track.title), ['A', 'D', 'C']);
-    session.reorderUpcoming(2, 1);
+    expect(session.reorderUpcoming(2, 1), isTrue);
     expect(session.queue.map((track) => track.title), ['A', 'C', 'D']);
-    session.reorderUpcoming(0, 2);
+    expect(session.reorderUpcoming(0, 2), isFalse);
     expect(session.queue.map((track) => track.title), ['A', 'C', 'D']);
     await session.playNext(e);
     expect(session.queue.map((track) => track.title), ['A', 'E', 'C', 'D']);

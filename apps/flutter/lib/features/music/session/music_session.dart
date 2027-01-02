@@ -590,13 +590,17 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// 调整待播曲目顺序；[newIndex] 是移除旧项后要插入的最终位置。
-  void reorderUpcoming(int oldIndex, int newIndex) {
-    if (_disposed || oldIndex <= _index || oldIndex >= _queue.length) return;
+  ///
+  /// 返回是否真的发生了移动，供调用方决定是否播放落位反馈。
+  bool reorderUpcoming(int oldIndex, int newIndex) {
+    if (_disposed || oldIndex <= _index || oldIndex >= _queue.length) {
+      return false;
+    }
     var target = newIndex;
     final maxIndex = _queue.length - 1;
     if (target <= _index) target = _index + 1;
     if (target > maxIndex) target = maxIndex;
-    if (target == oldIndex) return;
+    if (target == oldIndex) return false;
     final track = _queue.removeAt(oldIndex);
     final id = oldIndex < _queueIds.length
         ? _queueIds.removeAt(oldIndex)
@@ -605,6 +609,7 @@ class MusicPlaybackSession extends ChangeNotifier with WidgetsBindingObserver {
     _queueIds.insert(target.clamp(0, _queueIds.length), id);
     _persistNow();
     notifyListeners();
+    return true;
   }
 
   // ---- 播放控制 ----

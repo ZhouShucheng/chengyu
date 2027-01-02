@@ -240,11 +240,17 @@ class _ChartsPageState extends State<ChartsPage> {
               ),
               itemBuilder: (context, position) {
                 final chart = items[position];
-                return _ChartCard(
-                  key: ValueKey('music-chart-card-${chart.id}'),
-                  chart: chart,
-                  heroTag: musicChartCoverTag(platform.id, chart.id),
-                  onTap: () => _openChart(chart, platform.id),
+                return PixelListReveal(
+                  key: ValueKey(
+                    'music-charts-reveal-${platform.id}-${chart.id}',
+                  ),
+                  index: position,
+                  child: _ChartCard(
+                    key: ValueKey('music-chart-card-${chart.id}'),
+                    chart: chart,
+                    heroTag: musicChartCoverTag(platform.id, chart.id),
+                    onTap: () => _openChart(chart, platform.id),
+                  ),
                 );
               },
             );

@@ -484,6 +484,52 @@ void main() {
     expect(find.byKey(const ValueKey('soda-info-sheet')), findsNothing);
   });
 
+  testWidgets('仿汽水更多播放列表拖拽排序接入统一落位反馈', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([
+      _track('第一首', '/a.m4a'),
+      _track('第二首', '/b.m4a'),
+      _track('第三首', '/c.m4a'),
+      _track('第四首', '/d.m4a'),
+    ], startIndex: 0);
+    final mode = _mode(MusicPlayerMode.soda);
+    await _pump(
+      tester,
+      MusicPlayerPage(session: session, modeController: mode),
+    );
+    await _openMore(tester);
+
+    final list = find.byType(ReorderableListView);
+    expect(list, findsOneWidget);
+    expect(tester.widget<ReorderableListView>(list).proxyDecorator, isNotNull);
+    final before = tester.widget<MotionReplay>(
+      find.byKey(const ValueKey('music-queue-file:/c.m4a')),
+    );
+    expect(before.trigger, MotionTriggerKind.reorderSettle);
+    expect(before.signal, 0);
+
+    final handle = find.byType(ReorderableDragStartListener).at(1);
+    final gesture = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, -120));
+    await tester.pump(const Duration(milliseconds: 250));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(session.queue.map((track) => track.title), [
+      '第一首',
+      '第三首',
+      '第二首',
+      '第四首',
+    ]);
+    final moved = tester.widget<MotionReplay>(
+      find.byKey(const ValueKey('music-queue-file:/c.m4a')),
+    );
+    expect(moved.trigger, MotionTriggerKind.reorderSettle);
+    expect(moved.signal, 1);
+  });
+
   testWidgets('仿汽水错误态重试与进度拖动', (tester) async {
     final engine = FakeMusicPlaybackEngine()..failLocations.add('/a.m4a');
     final session = _session(engine);

@@ -59,14 +59,15 @@ Future<void> _frames(WidgetTester tester) async {
 Future<void> _pump(
   WidgetTester tester,
   MusicLibraryController controller,
-  MusicPlaybackSession session,
-) async {
+  MusicPlaybackSession session, {
+  bool reduceMotion = true,
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MotionScope(
-      reduceMotion: true,
+      reduceMotion: reduceMotion,
       child: AppThemeScope(
         theme: defaultTheme,
         child: AppUiScope(
@@ -239,6 +240,50 @@ void main() {
     await tester.tap(find.text('按时长'));
     await _frames(tester);
     expect(bar, findsNothing);
+  });
+
+  testWidgets('首屏列表接入错峰动画时，字母索引仍按完整行高跳转', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final items = <LocalMusicItem>[
+      for (var i = 0; i < 26; i += 1)
+        _item('l$i', '${String.fromCharCode(65 + i)} 曲目$i', artist: '歌手$i'),
+      _item('digit', '2002年的第一场雪', artist: '刀郎'),
+      _item('cn-a', '安静', artist: '周杰伦'),
+      _item('cn-d', '稻香', artist: '周杰伦'),
+      _item('cn-q', '七里香', artist: '周杰伦'),
+      _item('cn-y', '夜曲', artist: '周杰伦'),
+    ];
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+      allItems: items,
+    );
+    final controller = MusicLibraryController(
+      library: library,
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(controller.dispose);
+
+    await _pump(tester, controller, session, reduceMotion: false);
+    await tester.pumpAndSettle();
+    expect(find.text('共 31 首音频'), findsOneWidget);
+    expect(find.byType(PixelListReveal), findsWidgets);
+    expect(
+      find.descendant(
+        of: find.byType(PixelListReveal).first,
+        matching: find.byType(SizeTransition),
+      ),
+      findsOneWidget,
+    );
+
+    final bar = find.byKey(const ValueKey('local-music-index'));
+    final letter = find.descendant(of: bar, matching: find.text('M'));
+    final gesture = await tester.startGesture(tester.getCenter(letter));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('M 曲目12').hitTestable(), findsOneWidget);
+    expect(find.text('A 曲目0').hitTestable(), findsNothing);
   });
 
   testWidgets('艺术家视图：按艺术家分组、索引条跳转、点开进入曲目列表', (tester) async {

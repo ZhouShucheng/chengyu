@@ -57,6 +57,9 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
 
   MusicPlayerPalette get palette => widget.palette;
 
+  /// 拖拽落位后每个队列条目的落位次数：变化时触发 reorderSettle。
+  final Map<String, int> _settleTicks = {};
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -194,6 +197,7 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.45,
       child: ReorderableListView.builder(
+        proxyDecorator: buildMotionReorderLift(context),
         padding: EdgeInsets.fromLTRB(
           t.metrics.sm,
           0,
@@ -203,9 +207,9 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
         buildDefaultDragHandles: false,
         itemCount: queue.length,
         onReorderItem: (oldIndex, newIndex) =>
-            session.reorderUpcoming(baseIndex + oldIndex, baseIndex + newIndex),
+            _reorderUpcoming(baseIndex + oldIndex, baseIndex + newIndex),
         itemBuilder: (context, index) =>
-            _queueRow(context, baseIndex + index, queue[index]),
+            _queueItem(context, baseIndex + index, queue[index]),
       ),
     );
   }
@@ -336,8 +340,9 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
             session: session,
             palette: palette,
             onClose: widget.onClose,
+            onReorder: _reorderUpcoming,
             rowBuilder: (context, actualIndex, localIndex, track) =>
-                _queueRow(context, actualIndex, track, dragIndex: localIndex),
+                _queueItem(context, actualIndex, track, dragIndex: localIndex),
           ),
         ],
       ),
@@ -555,6 +560,31 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
     );
   }
 
+  void _reorderUpcoming(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= session.queue.length) return;
+    final movedKey = session.queueEntryKeyAt(oldIndex);
+    if (!session.reorderUpcoming(oldIndex, newIndex) || !mounted) return;
+    setState(() {
+      _settleTicks[movedKey] = (_settleTicks[movedKey] ?? 0) + 1;
+    });
+  }
+
+  Widget _queueItem(
+    BuildContext context,
+    int index,
+    MusicTrack track, {
+    int? dragIndex,
+  }) {
+    final entryKey = session.queueEntryKeyAt(index);
+    return MotionReplay(
+      key: ValueKey('music-queue-$entryKey'),
+      trigger: MotionTriggerKind.reorderSettle,
+      signal: _settleTicks[entryKey] ?? 0,
+      target: const MotionTarget(roleId: MotionAnchorIds.listItemRole),
+      child: _queueRow(context, index, track, dragIndex: dragIndex),
+    );
+  }
+
   Widget _queueRow(
     BuildContext context,
     int index,
@@ -564,13 +594,11 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
     final t = context.tokens;
     final current = index == session.index;
     final upcoming = index > session.index;
-    final entryKey = session.queueEntryKeyAt(index);
     final feedRow = session.isFeedQueue;
     final displayNumber = session.isFeedQueue
         ? index - session.activeQueueStart + 1
         : index + 1;
     return Container(
-      key: ValueKey('music-queue-$entryKey'),
       decoration: BoxDecoration(
         color: current ? palette.surfaceAlt : Colors.transparent,
         borderRadius: t.metrics.buttonRadius,
@@ -893,12 +921,14 @@ class _SodaPlaylistCard extends StatefulWidget {
     required this.session,
     required this.palette,
     required this.onClose,
+    required this.onReorder,
     required this.rowBuilder,
   });
 
   final MusicPlaybackSession session;
   final MusicPlayerPalette palette;
   final VoidCallback onClose;
+  final void Function(int oldIndex, int newIndex) onReorder;
   final Widget Function(BuildContext, int, int, MusicTrack) rowBuilder;
 
   @override
@@ -996,12 +1026,13 @@ class _SodaPlaylistCardState extends State<_SodaPlaylistCard> {
           ),
           SizedBox(height: t.metrics.xs),
           ReorderableListView.builder(
+            proxyDecorator: buildMotionReorderLift(context),
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: false,
             itemCount: count,
             onReorderItem: (oldIndex, newIndex) {
-              session.reorderUpcoming(
+              widget.onReorder(
                 baseIndex + start + oldIndex,
                 baseIndex + start + newIndex,
               );

@@ -192,6 +192,99 @@ void main() {
     expect(find.text('输入歌名、作者或来源'), findsOneWidget);
   });
 
+  testWidgets('搜索结果按索引错峰入场，前 8 项外直接显示', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final engine = FakeMusicPlaybackEngine();
+    final session = MusicPlaybackSession(
+      engine: engine,
+      progressStore: MemoryMusicProgressStore(),
+      sessionStore: MemoryMusicSessionStore(),
+      recentStore: MemoryMusicRecentStore(),
+      audioFocus: const NoopAudioFocusService(),
+    );
+    addTearDown(session.dispose);
+    final tasks = MediaTaskStore(
+      runner: _NoopRunner(),
+      history: _NullHistory(),
+    );
+    addTearDown(tasks.dispose);
+    final library = FakeMusicLibrary(
+      permission: MusicLibraryPermission.granted,
+      allItems: [
+        for (var i = 0; i < 9; i += 1)
+          LocalMusicItem(
+            id: 's$i',
+            uri: 'content://media/external/audio/media/s$i',
+            title: '歌曲$i',
+            artist: '歌手',
+            folder: 'Music',
+            filePath: '/storage/emulated/0/Music/s$i.mp3',
+          ),
+      ],
+    );
+    final controller = MusicLibraryController(
+      library: library,
+      store: MemoryMusicLibraryStore(),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: MusicSearchPage(
+                tasks: tasks,
+                session: session,
+                library: controller,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _frames(tester);
+    await tester.enterText(find.byType(TextField), '歌曲');
+    await tester.pump();
+    await tester.pump();
+
+    final reveals = find.byType(PixelListReveal, skipOffstage: false);
+    expect(reveals, findsNWidgets(9));
+    final firstReveal = find.byWidgetPredicate(
+      (widget) => widget is PixelListReveal && widget.index == 0,
+      skipOffstage: false,
+    );
+    final ninthReveal = find.byWidgetPredicate(
+      (widget) => widget is PixelListReveal && widget.index == 8,
+      skipOffstage: false,
+    );
+    expect(firstReveal, findsOneWidget);
+    expect(ninthReveal, findsOneWidget);
+    expect(
+      find.descendant(
+        of: firstReveal,
+        matching: find.byType(SizeTransition, skipOffstage: false),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: ninthReveal,
+        matching: find.byType(SizeTransition, skipOffstage: false),
+      ),
+      findsNothing,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('歌曲0'), findsOneWidget);
+    expect(find.text('歌曲8'), findsOneWidget);
+  });
+
   testWidgets('本地音乐未授权时搜索只查已下载音频且不弹权限申请', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

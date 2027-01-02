@@ -41,13 +41,17 @@ MusicPlaybackSession _session() {
   return session;
 }
 
-Future<void> _pump(WidgetTester tester, ChartsPage page) async {
+Future<void> _pump(
+  WidgetTester tester,
+  ChartsPage page, {
+  bool reduceMotion = true,
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MotionScope(
-      reduceMotion: true,
+      reduceMotion: reduceMotion,
       child: AppThemeScope(
         theme: defaultTheme,
         child: AppUiScope(
@@ -354,6 +358,53 @@ void main() {
     expect(find.text('榜单'), findsNothing);
     expect(find.byKey(const ValueKey('music-charts-tabs')), findsOneWidget);
     expect(find.text('汽水榜1'), findsOneWidget);
+  });
+
+  testWidgets('榜单卡片首屏按索引错峰，查看更多追加的项直接显示', (tester) async {
+    final session = _session();
+    final controller = MusicRecommendedChartsController(
+      tabStore: MemoryMusicChartsTabStore('soda'),
+      chartsFetcher: (sourceId) async => MusicFeedChartPage(
+        items: [for (var i = 1; i <= 10; i += 1) _chart('soda-$i', '榜单$i')],
+      ),
+      tracksFetcher: (sourceId, chartId, {offset = 0, limit = 100}) async =>
+          const MusicFeedChartTrackPage(items: []),
+    );
+    addTearDown(controller.dispose);
+    await _pump(
+      tester,
+      ChartsPage(session: session, controller: controller),
+      reduceMotion: false,
+    );
+
+    var reveals = find.byType(PixelListReveal);
+    expect(reveals, findsNWidgets(8));
+    expect(
+      find.descendant(of: reveals.at(0), matching: find.byType(SizeTransition)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: reveals.at(7), matching: find.byType(SizeTransition)),
+      findsOneWidget,
+    );
+
+    final content = find.byKey(const ValueKey('music-charts-content'));
+    await tester.drag(content, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    final loadMore = find.byKey(const ValueKey('music-charts-load-more'));
+    expect(loadMore, findsOneWidget);
+    await tester.tap(loadMore);
+    await tester.pumpAndSettle();
+    reveals = find.byType(PixelListReveal);
+    expect(reveals, findsNWidgets(10));
+    expect(
+      find.descendant(of: reveals.at(8), matching: find.byType(SizeTransition)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: reveals.at(9), matching: find.byType(SizeTransition)),
+      findsNothing,
+    );
   });
 
   testWidgets('榜单封面与详情页共享 Hero tag', (tester) async {
