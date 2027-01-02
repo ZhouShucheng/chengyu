@@ -218,20 +218,27 @@ class _RecommendedPlaylistPageState extends State<RecommendedPlaylistPage> {
                 onTap: () => _playFrom(0),
               ),
               SizedBox(height: t.metrics.sm),
-              for (var index = 0; index < _tracks.length; index += 1) ...[
-                if (index > 0) SizedBox(height: t.metrics.xs),
-                MusicTrackTile(
+              for (var index = 0; index < _tracks.length; index += 1)
+                PixelListReveal(
                   key: ValueKey('music-playlist-track-$index'),
-                  track: _tracks[index],
-                  subtitle: _tracks[index].artistAlbumLine,
-                  highlighted:
-                      widget.session.currentTrack?.progressKey ==
-                      _tracks[index].progressKey,
-                  onTap: () => _playFrom(index),
-                  onMore: () => unawaited(_showTrackActions(_tracks[index])),
-                  moreKey: ValueKey('music-playlist-more-$index'),
+                  index: index,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      bottom: index == _tracks.length - 1 ? 0 : t.metrics.xs,
+                    ),
+                    child: MusicTrackTile(
+                      track: _tracks[index],
+                      subtitle: _tracks[index].artistAlbumLine,
+                      highlighted:
+                          widget.session.currentTrack?.progressKey ==
+                          _tracks[index].progressKey,
+                      onTap: () => _playFrom(index),
+                      onMore: () =>
+                          unawaited(_showTrackActions(_tracks[index])),
+                      moreKey: ValueKey('music-playlist-more-$index'),
+                    ),
+                  ),
                 ),
-              ],
               if (_hasMore) ...[
                 SizedBox(height: t.metrics.sm),
                 PixelButton(

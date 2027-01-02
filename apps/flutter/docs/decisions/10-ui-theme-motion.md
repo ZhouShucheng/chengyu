@@ -839,3 +839,37 @@
 错位淡出；减少动画与主题改选仍完全可控；没有新增依赖。`pixelRoute` 的路由类型从
 `PageRouteBuilder` 改为 `MaterialRouteTransitionMixin` 路由，路由时长仍取主题弹簧名义
 落位时长；共享封面以列表/详情封面 URL 非空为前提，网络封面失败时两端都显示占位图标。
+
+
+---
+
+## ADR-0174 选择器滑动指示器与列表错峰 / 删除连续性
+
+**背景**：ADR-0173 已完成页面方向感与封面共享元素，但控件内部仍是“即时换色”：
+`PixelTopTabs` 的每 tab 下划线各自从 0 长大，`PixelSegmented` 的选中底色直接跳到新格；
+列表首屏一次性出现，删除项在淡出 / 溶解等方案下要先等动画结束再跳掉整段空位。
+
+**决定**：
+
+- **滑动指示器**：`PixelTopTabs` 与 `PixelSegmented` 改为一条共享指示器。
+  - 位置取 tab / 格子的实际布局矩形（`GlobalKey` + `RenderBox` 测量），不要在页面里
+    按固定宽度计算；`PixelSegmented` 静止时用格子矩形插值，保证像素对齐。
+  - 切换用 M3 `Springs.standardFastSpatial`，支持中途改目标；减少动画直接落位。
+  - 顶部 tab 保留“选中项占指示器宽度、未选中项收起”的占位，静止外观与旧版一致；
+    分段控件端头圆角贴合外框。`selection.change` 仍负责内容反馈，指示器不新增触发器，
+    也不进入用户预设。
+- **列表首屏错峰**：新增 `PixelListReveal`。
+  - 按索引延迟播放 `item.add` 程序，延迟步长取 `t.motion.fast / 4`，只作用于前 8 项；
+    后续追加 / 滚动加载 / 更靠后的项直接显示。
+  - 减少动画、无方案或零时长时直接显示，不创建 ticker；页面不再自己写延迟定时器。
+  - 首批接入书签（普通 / 搜索 / 管理）、下载历史、推荐歌单详情、榜单详情与本地歌单
+    详情；列表项间距移入动画项内部，让入场 / 退场都包含间距。
+- **删除连续性**：`PixelMotionExit` 在 `item.remove` 方案没有 `sizeFade` 层时额外包一层
+  高度收拢（淡出 / 溶解 / 撕开 / 粉碎等），`sizeFade` 保持原样；避免退场结束后列表跳动。
+
+**不做的部分**：底部 tab 仍是纯文字无指示器（现有设计），不改；Rive / Lottie 继续只做
+可选英雄动画评估。全页 Container Transform 与全屏播放器共享元素仍按 ADR-0173 暂缓。
+
+**后果**：指示器和列表入场都来自共享组件与主题 token，页面不再各自实现；`PixelListReveal`
+需要按列表逐步接入，未接入的列表保持原有一次性出现；新增 `test/widgets/sliding_indicator_test.dart`
+与 `test/widgets/list_reveal_test.dart` 覆盖滑动、错峰、减少动画与空位收拢。

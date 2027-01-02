@@ -509,7 +509,8 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
   与 `PixelSheetDragSurface`；页面路由 `pixelRoute` 与根页面经 `pageTransitionsTheme`
   使用 Shared Axis 横向推进 / 退回（旧页 `secondaryAnimation` 反向错位淡出），横向共享轴
   由 `ResolvedMotion.sharedAxisDx` 判定；列表封面与详情页封面用 `PixelSharedThumb`（同一
-  tag 的 Hero 飞行，减少动画 / 空封面退化为普通缩略图），不新增依赖，见 `docs/motion.md`
+  tag 的 Hero 飞行，减少动画 / 空封面退化为普通缩略图）；首屏列表用 `PixelListReveal`
+  按 `item.add` 错峰、删除用 `PixelMotionExit` 收拢空位，不新增依赖，见 `docs/motion.md`
 - `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`）与受控资源；
   自定义主题在 `<support>/themes/` 按「一个主题一个 `.tooltheme` 文件」保存，导入文件即
   生成/覆盖一个主题；应用状态仍写 `themes.json`（v11，含日间 / 夜间主题绑定与快捷按钮位置，无内嵌 custom 与 overrides）

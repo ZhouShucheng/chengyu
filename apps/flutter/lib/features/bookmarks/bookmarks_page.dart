@@ -777,10 +777,17 @@ class BookmarksPageState extends State<BookmarksPage> {
             },
             trailing: _menuButton(node),
           );
-          return Padding(
+          return PixelListReveal(
             key: ValueKey(node.id),
-            padding: EdgeInsets.only(bottom: t.metrics.sm),
-            child: _withAnimations(node.id, item.leaving, row),
+            index: index,
+            child: _withAnimations(
+              node.id,
+              item.leaving,
+              Padding(
+                padding: EdgeInsets.only(bottom: t.metrics.sm),
+                child: row,
+              ),
+            ),
           );
         },
       );
@@ -822,10 +829,17 @@ class BookmarksPageState extends State<BookmarksPage> {
                 : (node as BookmarkLink).url,
             onTap: () => _toggleSelected(node.id),
           );
-          return Padding(
+          return PixelListReveal(
             key: ValueKey(node.id),
-            padding: EdgeInsets.only(bottom: t.metrics.sm),
-            child: _withAnimations(node.id, entry.leaving, row),
+            index: index,
+            child: _withAnimations(
+              node.id,
+              entry.leaving,
+              Padding(
+                padding: EdgeInsets.only(bottom: t.metrics.sm),
+                child: row,
+              ),
+            ),
           );
         },
       );
@@ -871,10 +885,17 @@ class BookmarksPageState extends State<BookmarksPage> {
           },
           trailing: _menuButton(node),
         );
-        return Padding(
+        return PixelListReveal(
           key: ValueKey(node.id),
-          padding: EdgeInsets.only(bottom: t.metrics.sm),
-          child: _withAnimations(node.id, entry.leaving, row),
+          index: index,
+          child: _withAnimations(
+            node.id,
+            entry.leaving,
+            Padding(
+              padding: EdgeInsets.only(bottom: t.metrics.sm),
+              child: row,
+            ),
+          ),
         );
       },
     );

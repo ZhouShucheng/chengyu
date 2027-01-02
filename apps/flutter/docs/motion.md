@@ -235,6 +235,22 @@ Expressive 弹簧 token，不需要新增依赖：
   迷你播放条位于 Navigator 之上的根级浮层（不在路由子树内），歌曲行点按只启动播放
   不推入路由，经典唱机封面处于旋转唱片内，因此全屏播放器暂不做 Hero 共享元素。
 
+### 列表入场与删除连续性
+
+首屏列表统一用 `PixelListReveal`（`lib/ui/components/pixel_list_reveal.dart`）：
+
+- 每项按索引延迟播放 `item.add` 程序，延迟步长取主题 `t.motion.fast / 4`，只作用于
+  前 8 项；滚动加载、后续追加与更靠后的项直接显示，避免长列表越晚越慢。
+- 时长、曲线与效果仍来自 `item.add` 方案（默认「展开收起」），主题高级程序或用户预设
+  改选都会生效；不新增触发器或白名单。
+- 减少动画、无方案或零时长时直接显示，不创建 ticker；页面不要自己写延迟定时器或
+  `AnimatedList`。
+- 当前接入：书签（普通 / 搜索 / 管理）、下载历史、推荐歌单详情、榜单详情与本地歌单
+  详情；其它列表按同一组件逐步接入。
+- 删除项继续用 `PixelMotionExit`：当 `item.remove` 方案本身不改变高度（淡出 / 溶解 /
+  撕开 / 粉碎等）时，组件额外收拢高度，避免退场结束后列表整段跳动；`sizeFade` 保持
+  原样。列表项的外边距放在动画项内部，让收拢包含间距。
+
 ### 底部面板拖拽
 
 `showPixelSheet`、动作表 / 分组动作表以及音乐播放器底部面板共用一个
@@ -534,8 +550,8 @@ Expressive 弹簧 token，不需要新增依赖：
 | `press` 目标 `parse.submit` / `any.button` | `PixelButton(motionId: 'parse.submit')` 与 `PixelPressable` 默认 `role: button` | 具名按钮通过 `motionId` 命中专属位置 |
 | `reorder.lift` | 书签拖拽排序使用 `buildMotionReorderLift` 装饰代理 | 拖拽代理由 `ReorderableListView` 回调触发 |
 | `reorder.settle` | 书签落位用 `MotionReplay(reorder.settle)` | 拖拽结束后的落位反馈统一包装 |
-| `item.add` | 书签新增项用 `MotionReplay(item.add)` | 列表新增项统一用该触发器；不要只给某一页加 |
-| `item.remove` | 删除退场用 `PixelMotionExit`（书签、任务、解析历史等）；`role.listItem.remove` 是列表项通用目标 | 删除动画结束后再回调页面移除，避免先删后无退场 |
+| `item.add` | 首屏列表用 `PixelListReveal`（按索引错峰、前 8 项）；单条新增仍用 `MotionReplay(item.add)` | 列表新增 / 入场统一用该触发器；不要只给某一页加或自己写延迟 |
+| `item.remove` | 删除退场用 `PixelMotionExit`（书签、任务、解析历史等）；`role.listItem.remove` 是列表项通用目标 | 删除动画结束后再回调页面移除；非 `sizeFade` 方案由组件额外收拢空位，不要在页面里补尺寸动画 |
 | `action.success` / `action.fail` | 成功 / 失败 / 信息结果卡用 `PixelMessageCard`（自动映射 `actionSuccess` / `actionFail` / `contentSwap`）；表单失败提示用 `MotionReplay(actionFail, playOnMount: true)` | 操作成功 / 失败的内联结果必须经过对应触发器；Toast 只负责轻提示，不替代结果反馈 |
 | `asset.reveal` | `PixelImage`、`PixelThumb`、`PixelImageReveal`（图片首帧挂载时播放一次）；视频缩略图 / 音乐封面 / 媒体查看器 / 主题预览共用 | 新增图片展示组件必须包 `PixelImageReveal`，加载占位保持静态 |
 | `progress.change` | `PixelProgressBar`、`MotionProgress` | 任务 / 下载等确定进度条统一走 `PixelProgressBar`；播放器拖动进度是直接操作物理反馈，不套进度事件 |
@@ -605,7 +621,8 @@ token 并遵守减少动画：
   `PixelMessageCard` 结果映射、`PixelChoiceChip` 选择动画、`PixelPressable` 按压动画、
   `showPixelSheet` 进出场、M3 spring token / `spring` JSON 往返、`pixelRoute` 弹簧名义
   时长、共享轴新页进入 / 旧页反向错位 / 返回复位 / 减少动画不位移、顶部 tab 下划线 /
-  分段控件选中块滑动与减少动画落位、`PixelSheetDragSurface` 顶部下拉关闭、
+  分段控件选中块滑动与减少动画落位、`PixelListReveal` 首屏错峰 / 减少动画、
+  `PixelMotionExit` 非尺寸方案收拢空位、`PixelSheetDragSurface` 顶部下拉关闭、
   `PixelSharedThumb` Hero 飞行 / 减少动画与空封面退化、推荐歌单 / 榜单
   封面 tag 一致与 `features/` / `app/` 禁止裸写 `Hero` 的静态扫描，以及
   `MotionSurfaceTransition` 自定义浮层退场回调。新效果必须发版在

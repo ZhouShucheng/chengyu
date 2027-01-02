@@ -103,30 +103,36 @@ class MusicPlaylistPage extends StatelessWidget {
               else ...[
                 Text('共 ${tracks.length} 首歌曲', style: t.type.caption),
                 SizedBox(height: t.metrics.sm),
-                for (var index = 0; index < tracks.length; index += 1) ...[
-                  if (index > 0) SizedBox(height: t.metrics.xs),
-                  MusicTrackTile(
+                for (var index = 0; index < tracks.length; index += 1)
+                  PixelListReveal(
                     key: ValueKey(
                       'music-playlist-track-${tracks[index].progressKey}',
                     ),
-                    track: tracks[index],
-                    subtitle: tracks[index].secondaryLine,
-                    highlighted:
-                        session.currentTrack?.progressKey ==
-                        tracks[index].progressKey,
-                    onTap: () => unawaited(
-                      playMusicQueue(
-                        context,
-                        session,
-                        tracks,
-                        startIndex: index,
+                    index: index,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        bottom: index == tracks.length - 1 ? 0 : t.metrics.xs,
+                      ),
+                      child: MusicTrackTile(
+                        track: tracks[index],
+                        subtitle: tracks[index].secondaryLine,
+                        highlighted:
+                            session.currentTrack?.progressKey ==
+                            tracks[index].progressKey,
+                        onTap: () => unawaited(
+                          playMusicQueue(
+                            context,
+                            session,
+                            tracks,
+                            startIndex: index,
+                          ),
+                        ),
+                        onMore: () =>
+                            unawaited(_showActions(context, tracks[index])),
+                        moreKey: ValueKey('music-playlist-more-$index'),
                       ),
                     ),
-                    onMore: () =>
-                        unawaited(_showActions(context, tracks[index])),
-                    moreKey: ValueKey('music-playlist-more-$index'),
                   ),
-                ],
               ],
               SizedBox(height: t.metrics.xl),
             ],

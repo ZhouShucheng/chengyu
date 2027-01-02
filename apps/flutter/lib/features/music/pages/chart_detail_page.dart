@@ -214,38 +214,46 @@ class _ChartDetailPageState extends State<ChartDetailPage> {
                 onTap: () => _playFrom(0),
               ),
               SizedBox(height: t.metrics.sm),
-              for (var index = 0; index < _tracks.length; index += 1) ...[
-                if (index > 0) SizedBox(height: t.metrics.xs),
-                Row(
-                  children: [
-                    SizedBox(
-                      width: t.metrics.lg,
-                      child: Text(
-                        '${index + 1}',
-                        key: ValueKey('music-chart-rank-$index'),
-                        textAlign: TextAlign.center,
-                        style: t.type.label.copyWith(
-                          color: index < 3 ? t.colors.accent : t.music.muted,
+              for (var index = 0; index < _tracks.length; index += 1)
+                PixelListReveal(
+                  key: ValueKey('music-chart-track-$index'),
+                  index: index,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      bottom: index == _tracks.length - 1 ? 0 : t.metrics.xs,
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: t.metrics.lg,
+                          child: Text(
+                            '${index + 1}',
+                            key: ValueKey('music-chart-rank-$index'),
+                            textAlign: TextAlign.center,
+                            style: t.type.label.copyWith(
+                              color: index < 3
+                                  ? t.colors.accent
+                                  : t.music.muted,
+                            ),
+                          ),
                         ),
-                      ),
+                        Expanded(
+                          child: MusicTrackTile(
+                            track: _tracks[index],
+                            subtitle: _tracks[index].artistAlbumLine,
+                            highlighted:
+                                widget.session.currentTrack?.progressKey ==
+                                _tracks[index].progressKey,
+                            onTap: () => _playFrom(index),
+                            onMore: () =>
+                                unawaited(_showTrackActions(_tracks[index])),
+                            moreKey: ValueKey('music-chart-more-$index'),
+                          ),
+                        ),
+                      ],
                     ),
-                    Expanded(
-                      child: MusicTrackTile(
-                        key: ValueKey('music-chart-track-$index'),
-                        track: _tracks[index],
-                        subtitle: _tracks[index].artistAlbumLine,
-                        highlighted:
-                            widget.session.currentTrack?.progressKey ==
-                            _tracks[index].progressKey,
-                        onTap: () => _playFrom(index),
-                        onMore: () =>
-                            unawaited(_showTrackActions(_tracks[index])),
-                        moreKey: ValueKey('music-chart-more-$index'),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ],
               if (_hasMore) ...[
                 SizedBox(height: t.metrics.sm),
                 PixelButton(

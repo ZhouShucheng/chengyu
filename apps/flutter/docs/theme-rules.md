@@ -202,7 +202,8 @@ flutter build web
 - [ ] 背景动效只读 `t.backgroundMotion`；关闭系统动画时保持静态
 - [ ] 动效时长 / 曲线来自 `t.motion`，页面过渡用 `pixelRoute`；需要弹簧时只引用
       `motion_spring.dart` 的 M3 token（`program.spring`），不在页面写 stiffness / damping；
-      删除项用 `PixelMotionExit`，不自己写交互转场；减少动画经 `MotionScope` 自动归零
+      删除项用 `PixelMotionExit`，不自己写交互转场；首屏列表用 `PixelListReveal`
+      错峰入场，不在页面里写延迟定时器；减少动画经 `MotionScope` 自动归零
 - [ ] 已按 [`motion.md`](motion.md)「事件接入契约」逐项列出页面交互并映射到固定触发器；没有只在个别页面接入、别的页面漏接
 - [ ] 路由 / 弹窗 / 底部面板 / 浮层 / 轻提示分别走 `pixelRoute` / `showPixelDialog` /
       `showPixelActionSheet` / `showPixelSheet` / `showPixelPopover` / `showPixelToast`；

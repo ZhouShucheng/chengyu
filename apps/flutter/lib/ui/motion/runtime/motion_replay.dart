@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../theme/app_theme.dart';
 
 import '../model/motion_target.dart';
+import '../effects/motion_effect_kind.dart';
 import '../model/motion_trigger.dart';
 import '../recipe/motion_recipe.dart';
 import 'motion_scope.dart';
@@ -191,6 +192,7 @@ class _PixelMotionExitState extends State<PixelMotionExit>
   ResolvedMotion? _motion;
   bool _started = false;
   bool _instant = false;
+  bool _collapseGap = false;
 
   @override
   void initState() {
@@ -209,6 +211,9 @@ class _PixelMotionExitState extends State<PixelMotionExit>
       target: widget.target,
     );
     _motion = motion;
+    _collapseGap = !motion.layers.any(
+      (layer) => layer.recipe.effect == MotionEffectKind.sizeFade,
+    );
     final duration = resolvedMotionDuration(context, motion);
     if (motion.isNone || duration == Duration.zero) {
       _instant = true;
@@ -242,7 +247,20 @@ class _PixelMotionExitState extends State<PixelMotionExit>
     return AnimatedBuilder(
       animation: _controller,
       child: widget.child,
-      builder: (context, child) => motion.build(1 - _controller.value, child!),
+      builder: (context, child) {
+        final progress = 1 - _controller.value;
+        final animated = motion.build(progress, child!);
+        if (!_collapseGap) return animated;
+        // fade / dissolve / split 等不改变高度的退场也收拢空位，
+        // 避免动画结束后列表整段跳一下。
+        return ClipRect(
+          child: SizeTransition(
+            sizeFactor: AlwaysStoppedAnimation<double>(motion.ease(progress)),
+            alignment: Alignment.topCenter,
+            child: animated,
+          ),
+        );
+      },
     );
   }
 }

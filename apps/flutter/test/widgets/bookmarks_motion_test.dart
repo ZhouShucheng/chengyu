@@ -32,10 +32,10 @@ void main() {
 
     store.addBookmark('root', '新书签', 'https://example.com');
     await tester.pump();
-    expect(find.text('新书签'), findsOneWidget);
     Finder itemAddedReplay() => find.byWidgetPredicate(
       (widget) =>
           widget is MotionReplay && widget.trigger == MotionTriggerKind.itemAdd,
+      skipOffstage: false,
     );
     expect(itemAddedReplay(), findsOneWidget);
     expect(
@@ -43,6 +43,7 @@ void main() {
         (widget) =>
             widget is MotionReplay &&
             widget.trigger == MotionTriggerKind.reorderSettle,
+        skipOffstage: false,
       ),
       findsOneWidget,
     );
@@ -62,8 +63,8 @@ void main() {
     await tester.tap(find.widgetWithText(PixelButton, '删除'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
-    expect(find.byType(PixelMotionExit), findsOneWidget);
-    expect(find.text('新书签'), findsOneWidget);
+    expect(find.byType(PixelMotionExit, skipOffstage: false), findsOneWidget);
+    expect(find.text('新书签', skipOffstage: false), findsOneWidget);
     expect(store.trash, hasLength(1));
 
     await tester.pumpAndSettle();
@@ -83,7 +84,7 @@ void main() {
     await tester.tap(find.widgetWithText(PixelButton, '删除'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
-    expect(find.byType(PixelMotionExit), findsOneWidget);
+    expect(find.byType(PixelMotionExit, skipOffstage: false), findsOneWidget);
     await tester.pumpAndSettle();
     expect(store.trash, isEmpty);
     expect(find.text('新书签'), findsNothing);

@@ -16,6 +16,7 @@ export 'components/pixel_drawer.dart';
 export 'components/pixel_image_preview.dart';
 export 'components/pixel_color_picker.dart';
 export 'components/pixel_list.dart';
+export 'components/pixel_list_reveal.dart';
 export 'components/pixel_popover.dart';
 export 'components/pixel_navigation.dart';
 export 'components/pixel_page.dart';

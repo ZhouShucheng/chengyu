@@ -177,11 +177,18 @@ class _TasksPageState extends State<TasksPage> {
                               var index = 0;
                               index < entries.length;
                               index += 1
-                            ) ...[
-                              _entryRow(context, entries[index]),
-                              if (index != entries.length - 1)
-                                SizedBox(height: t.metrics.md + 2),
-                            ],
+                            )
+                              PixelListReveal(
+                                index: index,
+                                child: Padding(
+                                  padding: EdgeInsets.only(
+                                    bottom: index == entries.length - 1
+                                        ? 0
+                                        : t.metrics.md + 2,
+                                  ),
+                                  child: _entryRow(context, entries[index]),
+                                ),
+                              ),
                             if (store.hasMoreHistory) ...[
                               SizedBox(height: t.metrics.md),
                               Align(
