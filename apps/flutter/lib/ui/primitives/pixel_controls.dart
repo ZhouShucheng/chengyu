@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'pixel_icon.dart';
 
 import '../motion/runtime/motion_replay.dart';
+import '../motion/runtime/motion_scope.dart';
 import '../motion/model/motion_target.dart';
 import '../motion/model/motion_trigger.dart';
 import '../motion/runtime/motion_press.dart';
@@ -12,8 +15,8 @@ import '../theme/theme_icons.dart';
 import 'pixel_panel.dart';
 import 'pixel_pressable.dart';
 
-/// 分段控件：带图标的选项，选中项底色更亮。
-class PixelSegmented extends StatelessWidget {
+/// 分段控件：带图标的选项，选中项底色与强调色描边落在一条滑动选中块上。
+class PixelSegmented extends StatefulWidget {
   const PixelSegmented({
     super.key,
     required this.options,
@@ -28,6 +31,128 @@ class PixelSegmented extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   @override
+  State<PixelSegmented> createState() => _PixelSegmentedState();
+}
+
+class _PixelSegmentedState extends State<PixelSegmented>
+    with SingleTickerProviderStateMixin {
+  /// 选中块所在的连续下标位置，弹簧驱动，可中途改目标。
+  late final AnimationController _position;
+
+  final GlobalKey _hostKey = GlobalKey();
+  List<GlobalKey> _cellKeys = [];
+  List<Rect>? _cellRects;
+  double? _lastWidth;
+  bool _measureScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _position = AnimationController.unbounded(
+      vsync: this,
+      value: widget.selected < 0 ? 0 : widget.selected.toDouble(),
+    );
+    _resetCellKeys();
+    _scheduleMeasure();
+  }
+
+  @override
+  void didUpdateWidget(PixelSegmented oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.options.length != oldWidget.options.length) {
+      _resetCellKeys();
+      _cellRects = null;
+      _lastWidth = null;
+      _position
+        ..stop()
+        ..value = widget.selected < 0 ? 0 : widget.selected.toDouble();
+      _scheduleMeasure();
+    } else if (!listEquals(oldWidget.options, widget.options)) {
+      _scheduleMeasure();
+    }
+    if (widget.selected != oldWidget.selected) _moveToSelected();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 主题 token / 文字缩放变化后格子尺寸会变，重新测量。
+    _scheduleMeasure();
+  }
+
+  @override
+  void dispose() {
+    _position.dispose();
+    super.dispose();
+  }
+
+  void _resetCellKeys() {
+    _cellKeys = List<GlobalKey>.generate(
+      widget.options.length,
+      (_) => GlobalKey(),
+    );
+  }
+
+  void _scheduleMeasure() {
+    if (_measureScheduled) return;
+    _measureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureScheduled = false;
+      _measureCells();
+    });
+  }
+
+  void _measureCells() {
+    if (!mounted) return;
+    final host = _hostKey.currentContext?.findRenderObject();
+    if (host is! RenderBox || !host.hasSize) return;
+    final rects = <Rect>[];
+    for (final key in _cellKeys) {
+      final box = key.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) return;
+      final offset = box.localToGlobal(Offset.zero, ancestor: host);
+      rects.add(offset & box.size);
+    }
+    if (_sameRects(rects, _cellRects)) return;
+    setState(() => _cellRects = rects);
+  }
+
+  bool _sameRects(List<Rect> a, List<Rect>? b) {
+    if (b == null || a.length != b.length) return false;
+    for (var index = 0; index < a.length; index += 1) {
+      if ((a[index].left - b[index].left).abs() > 0.01 ||
+          (a[index].top - b[index].top).abs() > 0.01 ||
+          (a[index].width - b[index].width).abs() > 0.01 ||
+          (a[index].height - b[index].height).abs() > 0.01) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _moveToSelected() {
+    final target = widget.selected;
+    if (target < 0) {
+      _position.stop();
+      return;
+    }
+    if (readMotionSettings(context).reduceMotion) {
+      _position
+        ..stop()
+        ..value = target.toDouble();
+      return;
+    }
+    _position.animateWith(
+      SpringSimulation(
+        Springs.standardFastSpatial,
+        _position.value,
+        target.toDouble(),
+        _position.velocity,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final outerRadius = t.metrics.borderRadius ?? BorderRadius.zero;
@@ -36,101 +161,155 @@ class PixelSegmented extends StatelessWidget {
     final outerCorner = Radius.circular(
       (outerRadius.topLeft.x - t.metrics.border).clamp(0.0, double.infinity),
     );
-    BorderRadius cellRadius(int index) {
-      if (options.length == 1) return BorderRadius.all(outerCorner);
-      if (index == 0) {
-        return BorderRadius.only(
-          topLeft: outerCorner,
-          bottomLeft: outerCorner,
-          topRight: innerRadius.topRight,
-          bottomRight: innerRadius.bottomRight,
-        );
-      }
-      if (index == options.length - 1) {
-        return BorderRadius.only(
-          topRight: outerCorner,
-          bottomRight: outerCorner,
-          topLeft: innerRadius.topLeft,
-          bottomLeft: innerRadius.bottomLeft,
-        );
-      }
-      return innerRadius;
-    }
-
+    final count = widget.options.length;
     return Container(
       clipBehavior: t.metrics.borderRadius == null ? Clip.none : Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: t.metrics.borderRadius,
         border: Border.all(color: t.colors.frame, width: t.metrics.border),
       ),
-      child: Row(
-        children: [
-          for (var index = 0; index < options.length; index += 1) ...[
-            if (index > 0)
-              Container(
-                width: t.metrics.border,
-                height: t.metrics.buttonHeight,
-                color: t.colors.frame,
-              ),
-            Expanded(
-              child: GestureDetector(
-                onTap: () => onChanged(index),
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  key: ValueKey('segment-$index'),
-                  height: t.metrics.buttonHeight,
-                  decoration: BoxDecoration(
-                    color: index == selected
-                        ? t.colors.shade
-                        : Colors.transparent,
-                    borderRadius: cellRadius(index),
-                  ),
-                  foregroundDecoration: index == selected
-                      ? BoxDecoration(
-                          borderRadius: cellRadius(index),
-                          border: Border.all(
-                            color: t.colors.accent,
-                            width: t.metrics.border,
-                          ),
-                        )
-                      : null,
-                  child: MotionReplay(
-                    trigger: MotionTriggerKind.selectionChange,
-                    signal: index == selected,
-                    target: const MotionTarget(
-                      roleId: MotionAnchorIds.selectionRole,
-                    ),
-                    child: Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            PixelIcon(
-                              options[index].icon,
-                              size: t.metrics.iconSmall,
-                              color: index == selected
-                                  ? t.colors.text
-                                  : t.colors.icon,
+      child: count == 0
+          ? const SizedBox.shrink()
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                if (_lastWidth != constraints.maxWidth) {
+                  _lastWidth = constraints.maxWidth;
+                  _scheduleMeasure();
+                }
+                return Stack(
+                  key: _hostKey,
+                  children: [
+                    if (widget.selected >= 0 && _cellRects != null)
+                      AnimatedBuilder(
+                        animation: _position,
+                        builder: (context, _) {
+                          final position = _displayPosition(count);
+                          final rect = _plateRect(position);
+                          return Positioned(
+                            left: rect.left,
+                            top: rect.top,
+                            width: rect.width,
+                            height: rect.height,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                key: const ValueKey('segment-plate'),
+                                decoration: BoxDecoration(
+                                  color: t.colors.shade,
+                                  borderRadius: _plateRadius(
+                                    position,
+                                    count,
+                                    outerCorner,
+                                    innerRadius,
+                                  ),
+                                  border: Border.all(
+                                    color: t.colors.accent,
+                                    width: t.metrics.border,
+                                  ),
+                                ),
+                              ),
                             ),
-                            SizedBox(width: t.metrics.iconGap),
-                            Text(
-                              options[index].label,
-                              style: index == selected
-                                  ? t.type.body.copyWith(color: t.colors.text)
-                                  : t.type.body.copyWith(color: t.colors.label),
-                            ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
+                    Row(
+                      children: [
+                        for (var index = 0; index < count; index += 1) ...[
+                          if (index > 0)
+                            SizedBox(
+                              width: t.metrics.border,
+                              height: t.metrics.buttonHeight,
+                              child: ColoredBox(color: t.colors.frame),
+                            ),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => widget.onChanged(index),
+                              behavior: HitTestBehavior.opaque,
+                              child: KeyedSubtree(
+                                key: index < _cellKeys.length
+                                    ? _cellKeys[index]
+                                    : null,
+                                child: SizedBox(
+                                  key: ValueKey('segment-$index'),
+                                  height: t.metrics.buttonHeight,
+                                  child: MotionReplay(
+                                    trigger: MotionTriggerKind.selectionChange,
+                                    signal: index == widget.selected,
+                                    target: const MotionTarget(
+                                      roleId: MotionAnchorIds.selectionRole,
+                                    ),
+                                    child: Center(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            PixelIcon(
+                                              widget.options[index].icon,
+                                              size: t.metrics.iconSmall,
+                                              color: index == widget.selected
+                                                  ? t.colors.text
+                                                  : t.colors.icon,
+                                            ),
+                                            SizedBox(width: t.metrics.iconGap),
+                                            Text(
+                                              widget.options[index].label,
+                                              style: index == widget.selected
+                                                  ? t.type.body.copyWith(
+                                                      color: t.colors.text,
+                                                    )
+                                                  : t.type.body.copyWith(
+                                                      color: t.colors.label,
+                                                    ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ),
-                ),
-              ),
+                  ],
+                );
+              },
             ),
-          ],
-        ],
-      ),
+    );
+  }
+
+  /// 弹簧接近目标时吸附到整数下标，静止时与格子像素完全对齐。
+  double _displayPosition(int count) {
+    final raw = _position.value.clamp(0.0, (count - 1).toDouble()).toDouble();
+    final nearest = raw.roundToDouble();
+    return (raw - nearest).abs() < 0.01 ? nearest : raw;
+  }
+
+  /// 用相邻两格的实际布局矩形插值，静止时与格子像素对齐。
+  Rect _plateRect(double position) {
+    final rects = _cellRects!;
+    final lower = position.floor().clamp(0, rects.length - 1);
+    final upper = position.ceil().clamp(0, rects.length - 1);
+    final local = position - lower;
+    return Rect.lerp(rects[lower], rects[upper], local)!;
+  }
+
+  /// 选中块靠近两端时贴合外框圆角，其余位置用内圈圆角。
+  BorderRadius _plateRadius(
+    double position,
+    int count,
+    Radius outer,
+    BorderRadius inner,
+  ) {
+    final atStart = position <= 0.001;
+    final atEnd = position >= count - 1 - 0.001;
+    return BorderRadius.only(
+      topLeft: atStart ? outer : inner.topLeft,
+      bottomLeft: atStart ? outer : inner.bottomLeft,
+      topRight: atEnd ? outer : inner.topRight,
+      bottomRight: atEnd ? outer : inner.bottomRight,
     );
   }
 }

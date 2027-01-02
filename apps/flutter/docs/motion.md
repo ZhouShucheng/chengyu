@@ -186,6 +186,11 @@ Expressive 弹簧 token，不需要新增依赖：
 - 内置目录中的按压、面板、抽屉、轻提示、页面进入 / 退出与缩放入场已使用
   M3 spring；主题高级 `motionProfile` 的 `programs` 可以写同一组 `spring` 名。
   用户预设仍然是选择表，不需要也不暴露 stiffness / damping。
+- **选择器指示器**：`PixelTopTabs` 的下划线、`PixelSegmented` 的选中块（底色 +
+  强调色描边）由共享控件内部的一条滑动指示器驱动，切换时用
+  `standardFastSpatial` 弹簧从中途继续；位置取 tab / 格子的实际布局矩形，
+  端头圆角贴合外框。减少动画直接落位。它是控件结构反馈，不新增触发器，
+  也不进入用户动画预设；`selection.change` 仍负责内容本身的反馈。
 
 ### 页面转场（Shared Axis）
 
@@ -534,7 +539,7 @@ Expressive 弹簧 token，不需要新增依赖：
 | `action.success` / `action.fail` | 成功 / 失败 / 信息结果卡用 `PixelMessageCard`（自动映射 `actionSuccess` / `actionFail` / `contentSwap`）；表单失败提示用 `MotionReplay(actionFail, playOnMount: true)` | 操作成功 / 失败的内联结果必须经过对应触发器；Toast 只负责轻提示，不替代结果反馈 |
 | `asset.reveal` | `PixelImage`、`PixelThumb`、`PixelImageReveal`（图片首帧挂载时播放一次）；视频缩略图 / 音乐封面 / 媒体查看器 / 主题预览共用 | 新增图片展示组件必须包 `PixelImageReveal`，加载占位保持静态 |
 | `progress.change` | `PixelProgressBar`、`MotionProgress` | 任务 / 下载等确定进度条统一走 `PixelProgressBar`；播放器拖动进度是直接操作物理反馈，不套进度事件 |
-| `selection.change` | `PixelSegmented`、`PixelCheckbox`、`PixelColorOption`、`PixelChoiceChip`、`PixelChipTabs`、`PixelTopTabs` | 新选项控件必须复用这些共享控件或自带 `MotionReplay(selection.change)` |
+| `selection.change` | `PixelSegmented`、`PixelCheckbox`、`PixelColorOption`、`PixelChoiceChip`、`PixelChipTabs`、`PixelTopTabs`；`PixelTopTabs` / `PixelSegmented` 的滑动指示器由共享控件内部驱动 | 新选项控件必须复用这些共享控件或自带 `MotionReplay(selection.change)`；不要在页面里另写选中块位移 |
 | `loading.loop`（目标 `parseLoading` 等） | `PixelSkeleton` / `MotionLoop(trigger: loading.loop, target: parsingCard)` | 解析中卡片及其它骨架屏使用统一循环组件，不在页面自己写周期动画 |
 | `ambient` | `PixelPattern` / `PixelAmbientBackdrop` + 主题 `backgroundMotion` 参数 | 环境背景是持续层，不属于点击或页面交互动画 |
 
@@ -599,8 +604,9 @@ token 并遵守减少动画：
   `MaterialPageRoute` / `PageRouteBuilder` / `SnackBar` 等入口，并校验事件共享入口、
   `PixelMessageCard` 结果映射、`PixelChoiceChip` 选择动画、`PixelPressable` 按压动画、
   `showPixelSheet` 进出场、M3 spring token / `spring` JSON 往返、`pixelRoute` 弹簧名义
-  时长、共享轴新页进入 / 旧页反向错位 / 返回复位 / 减少动画不位移、`PixelSheetDragSurface`
-  顶部下拉关闭、`PixelSharedThumb` Hero 飞行 / 减少动画与空封面退化、推荐歌单 / 榜单
+  时长、共享轴新页进入 / 旧页反向错位 / 返回复位 / 减少动画不位移、顶部 tab 下划线 /
+  分段控件选中块滑动与减少动画落位、`PixelSheetDragSurface` 顶部下拉关闭、
+  `PixelSharedThumb` Hero 飞行 / 减少动画与空封面退化、推荐歌单 / 榜单
   封面 tag 一致与 `features/` / `app/` 禁止裸写 `Hero` 的静态扫描，以及
   `MotionSurfaceTransition` 自定义浮层退场回调。新效果必须发版在
   `effects/` 实现并登记驱动、档位、参数规格、夹取与降级目标；目录成品与白名单在

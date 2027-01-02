@@ -437,18 +437,22 @@ void main() {
           onChanged: (_) {},
         ),
       );
+      await tester.pumpAndSettle();
 
-      final selected = tester.widget<Container>(
-        find.byKey(const ValueKey('segment-1')),
+      final plate = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('segment-plate')),
       );
-      final decoration = selected.foregroundDecoration! as BoxDecoration;
+      final decoration = plate.decoration as BoxDecoration;
       final border = decoration.border! as Border;
       expect(border.top.color, defaultTheme.tokens.colors.accent);
-
-      final unselected = tester.widget<Container>(
-        find.byKey(const ValueKey('segment-0')),
+      final plateRect = tester.getRect(
+        find.byKey(const ValueKey('segment-plate')),
       );
-      expect(unselected.foregroundDecoration, isNull);
+      final selectedRect = tester.getRect(
+        find.byKey(const ValueKey('segment-1')),
+      );
+      expect(plateRect.center.dx, closeTo(selectedRect.center.dx, 0.5));
+      expect(plateRect.width, closeTo(selectedRect.width, 0.5));
     });
 
     testWidgets('主面板小节标题可以用强调色图标', (tester) async {
@@ -486,28 +490,24 @@ void main() {
       );
 
       await render(0);
-      final first = tester.widget<Container>(
-        find.byKey(const ValueKey('segment-0')),
+      await tester.pumpAndSettle();
+      final first = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('segment-plate')),
       );
-      final firstBg = first.decoration! as BoxDecoration;
-      final firstFg = first.foregroundDecoration! as BoxDecoration;
-      final firstBgRadius = firstBg.borderRadius! as BorderRadius;
-      final firstFgRadius = firstFg.borderRadius! as BorderRadius;
-      expect(firstBgRadius.topLeft.x, closeTo(outer, 0.001));
-      expect(firstBgRadius.topRight.x, closeTo(inner, 0.001));
-      expect(firstFgRadius.topLeft.x, closeTo(outer, 0.001));
+      final firstRadius =
+          (first.decoration as BoxDecoration).borderRadius! as BorderRadius;
+      expect(firstRadius.topLeft.x, closeTo(outer, 0.001));
+      expect(firstRadius.topRight.x, closeTo(inner, 0.001));
 
       await render(2);
-      final last = tester.widget<Container>(
-        find.byKey(const ValueKey('segment-2')),
+      await tester.pumpAndSettle();
+      final last = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('segment-plate')),
       );
-      final lastBg = last.decoration! as BoxDecoration;
-      final lastFg = last.foregroundDecoration! as BoxDecoration;
-      final lastBgRadius = lastBg.borderRadius! as BorderRadius;
-      final lastFgRadius = lastFg.borderRadius! as BorderRadius;
-      expect(lastBgRadius.topRight.x, closeTo(outer, 0.001));
-      expect(lastBgRadius.topLeft.x, closeTo(inner, 0.001));
-      expect(lastFgRadius.topRight.x, closeTo(outer, 0.001));
+      final lastRadius =
+          (last.decoration as BoxDecoration).borderRadius! as BorderRadius;
+      expect(lastRadius.topRight.x, closeTo(outer, 0.001));
+      expect(lastRadius.topLeft.x, closeTo(inner, 0.001));
     });
 
     testWidgets('自定义主题下拉框激活时用强调色', (tester) async {
