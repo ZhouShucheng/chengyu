@@ -317,8 +317,7 @@ class _ChartCard extends StatelessWidget {
                     url: url,
                     size: side,
                     headers: chart.coverHeaders,
-                    cacheWidth: (side * MediaQuery.devicePixelRatioOf(context))
-                        .round(),
+                    cacheWidth: musicHeroCoverCacheWidth(context),
                     placeholder: t.icons.trophy,
                     broken: t.icons.trophy,
                   )

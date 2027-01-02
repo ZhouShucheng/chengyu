@@ -469,8 +469,7 @@ class _PlaylistCard extends StatelessWidget {
                     url: url,
                     size: side,
                     headers: playlist.coverHeaders,
-                    cacheWidth: (side * MediaQuery.devicePixelRatioOf(context))
-                        .round(),
+                    cacheWidth: musicHeroCoverCacheWidth(context),
                     placeholder: t.icons.playlist,
                     broken: t.icons.playlist,
                   )

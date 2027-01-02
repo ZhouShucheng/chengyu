@@ -12,6 +12,7 @@ import 'package:chengyu_app/features/music/session/music_track.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 import '../support/fake_music_playback.dart';
+import '../support/video_fakes.dart';
 
 MusicTrack _track(
   String name,
@@ -68,6 +69,23 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('全屏播放页只锁竖屏，不切换沉浸式系统栏，退出恢复朝向', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([_track('第一首', '/a.m4a')], startIndex: 0);
+    final system = FakePlayerSystem();
+    await _pump(tester, MusicPlayerPage(session: session, system: system));
+    expect(system.calls, contains('portrait'));
+    expect(system.calls, isNot(contains('immersive')));
+    expect(system.calls, isNot(contains('edge')));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(system.calls, contains('restore'));
+    expect(system.calls, isNot(contains('immersive')));
+    expect(system.calls, isNot(contains('edge')));
+  });
+
   testWidgets('全屏播放页展示曲目信息与控制，支持暂停播放、进度拖动与上下首', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _session(engine);

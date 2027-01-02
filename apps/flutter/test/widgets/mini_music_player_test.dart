@@ -138,8 +138,9 @@ void main() {
                     child: PixelButton(
                       label: '进入二级页',
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => Builder(
+                        pixelRoute<void>(
+                          context,
+                          (_) => Builder(
                             builder: (pageContext) => Scaffold(
                               body: Center(
                                 child: Column(
@@ -204,6 +205,76 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('示例弹窗'), findsOneWidget);
     expect(find.byKey(const ValueKey('music-mini-player')), findsNothing);
+  });
+
+  testWidgets('退出全屏播放页时底层二级页的迷你条随路由立刻露出', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    await session.playQueue([_track('第一首', '/a.m4a')], startIndex: 0);
+    // 暂停避免黑胶唱片持续旋转导致 pumpAndSettle 不结束；只验证路由退出时序。
+    await session.togglePlay();
+    final navigatorKey = GlobalKey<NavigatorState>();
+    final tracker = AppRouteTracker();
+    addTearDown(tracker.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              navigatorKey: navigatorKey,
+              navigatorObservers: [tracker],
+              builder: (context, child) => MusicOverlayHost(
+                session: session,
+                navigatorKey: navigatorKey,
+                routeTracker: tracker,
+                child: child ?? const SizedBox.shrink(),
+              ),
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: Center(
+                    child: PixelButton(
+                      label: '进入二级页',
+                      onTap: () => Navigator.of(context).push(
+                        pixelRoute<void>(
+                          context,
+                          (_) =>
+                              const Scaffold(body: Center(child: Text('二级页'))),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('进入二级页'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('music-mini-player')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsOneWidget);
+
+    // 退场动画尚未结束时，底层二级页的迷你条已随路由露出，不再等全屏页销毁。
+    await tester.tap(find.byKey(const ValueKey('music-collapse')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.byType(MusicPlayerPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsNothing);
+    expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
   });
 
   testWidgets('AppShell 在底部导航上方常驻迷你播放条，可打开公共播放器', (tester) async {

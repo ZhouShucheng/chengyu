@@ -44,6 +44,7 @@ Future<void> openMusicPlayer(
         youtubeLibrary: youtube,
         recommendations: rec,
       ),
+      useRouteChrome: false,
     ),
   );
 }
@@ -86,6 +87,7 @@ Future<void> openMusicPlayerFromNavigator(
         youtubeLibrary: youtube,
         recommendations: rec,
       ),
+      useRouteChrome: false,
     ),
   );
 }

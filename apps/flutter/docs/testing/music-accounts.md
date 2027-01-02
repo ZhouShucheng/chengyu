@@ -14,7 +14,7 @@
   `PixelImage` 用 `headers.set` 发送自定义 UA 并成功加载图片。榜单：`test/media/music_feed/charts_source_test.dart` 用固定样本覆盖汽水 4 个内置官方榜目录 / 封面 / 描述与 chart 详情名次顺序 / offset 翻页、QQ 榜单目录过滤 MV / 有声 /
   核心巅峰榜置顶 / 封面升级 HTTPS 与 `GetDetail` 分页 / `totalNum`、网易云 `/api/toplist` 全量解析 / 核心四榜置顶与 playlist detail 曲目顺序；`test/media/music_charts_controller_test.dart` 覆盖读取上次 tab、每次展示 / 追加 8
   个不重复请求、切 tab 独立保留与保存、加载失败重试 / 空目录、无 fetcher 不支持提示与详情参数转发；`test/widgets/charts_test.dart` 覆盖固定顶栏不随内容滚动、2 列卡片副标题、查看更多追加 / 没有更多 / 汽水 4 个到底、每 tab 保留展开进度、详情页名次与前 3 强调色、播放全部 / 从某首播放
-  / 下一首播放 / 加载更多名次连续、榜单页与详情页错误重试；`test/golden/pages_golden_test.dart` 新增 `charts.png` 与 `chart_detail.png` golden。B 站：`test/media/music_feed/bilibili_source_test.dart` 用
+  / 下一首播放 / 加载更多名次连续、榜单页与详情页错误重试；榜单 / 推荐歌单封面 Hero 测试同时断言同 tag、两端 `cacheWidth` / provider 相同、详情返回不同封面元数据不覆盖列表传入封面；`test/golden/pages_golden_test.dart` 新增 `charts.png` 与 `chart_detail.png` golden。B 站：`test/media/music_feed/bilibili_source_test.dart` 用
   `test/fixtures/music_feed/bilibili/` 固定样本覆盖匿名推荐池音乐区排行榜 + 最新 + 相关推荐 2:1:1 去重与匿名指纹、轮换种子 / 池起点、登录后首页推荐筛选音乐区（带账号 Cookie）与失败回退匿名池、DASH 最高音轨 / FLAC 优先 / 渐进 MP4 回退 / 请求头与 deadline 过期、
   登录请求失败回退匿名流与无权限错误、推荐歌单合集发现 / 详情分页 / 搜索不支持、榜单 12 项目录与总榜 / 子分区榜切片与时长解析；`test/media/bilibili_login_test.dart` 覆盖扫码生成 / 等待 / 已扫码 / 确认解析 Cookie 与资料 / 过期 / 取消、粘贴 Cookie 必须含
   `SESSDATA` 与 `bili_jct` 与 nav 校验、资料刷新与 `platform_login:bilibili` 保存退出；`test/media/bilibili_account_library_test.dart` 覆盖默认收藏夹排序、收藏夹曲目 20 条分页、收藏乐观更新与失败回滚、加歌单 / 重复加 / 移出、新建收藏夹、

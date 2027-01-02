@@ -563,18 +563,33 @@ void main() {
 
   testWidgets('推荐歌单封面与详情页共享 Hero tag，返回复位', (tester) async {
     final session = _session();
-    final controller = _controller(
-      pages: {
-        'soda': [
-          const MusicFeedPlaylist(
-            id: 's1',
-            title: '带封面的歌单',
-            coverUrl: 'https://example.com/cover.png',
-            trackCount: 3,
+    final controller = MusicRecommendedPlaylistsController(
+      tabStore: MemoryMusicPlaylistsTabStore('soda'),
+      playlistFetcher: (sourceId, {offset = 0, limit = 20}) async =>
+          const MusicFeedPlaylistPage(
+            items: [
+              MusicFeedPlaylist(
+                id: 's1',
+                title: '带封面的歌单',
+                coverUrl: 'https://example.com/cover.png',
+                trackCount: 3,
+              ),
+            ],
+            nextOffset: 1,
           ),
-        ],
-      },
+      tracksFetcher:
+          (sourceId, playlistId, {offset = 0, limit = 100, cursor}) async =>
+              const MusicFeedPlaylistTrackPage(
+                items: [MusicFeedItem(id: 's1-1', title: '第一首', artist: '歌手')],
+                playlist: MusicFeedPlaylist(
+                  id: 's1',
+                  title: '带封面的歌单',
+                  coverUrl: 'https://example.com/other-cover.png',
+                  trackCount: 3,
+                ),
+              ),
     );
+    addTearDown(controller.dispose);
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -601,6 +616,21 @@ void main() {
     final sourceHeroes = tester.widgetList<Hero>(find.byType(Hero));
     expect(sourceHeroes, hasLength(1));
     expect(sourceHeroes.single.tag, tag);
+    final sourceThumb = tester.widget<PixelSharedThumb>(
+      find.byType(PixelSharedThumb),
+    );
+    final sourceProvider = tester
+        .widget<Image>(
+          find.descendant(
+            of: find.byType(PixelSharedThumb),
+            matching: find.byType(Image),
+          ),
+        )
+        .image;
+    expect(
+      sourceThumb.cacheWidth,
+      musicHeroCoverCacheWidth(tester.element(find.byType(PixelSharedThumb))),
+    );
 
     await tester.tap(find.byKey(const ValueKey('music-playlist-card-s1')));
     await tester.pump();
@@ -614,6 +644,24 @@ void main() {
     expect(
       find.byKey(const ValueKey('music-playlist-play-all')),
       findsOneWidget,
+    );
+    // 详情加载返回的元数据带不同封面时也不得替换飞行用的原封面，且两端
+    // 解码宽度 / ImageProvider 完全相同，Hero shuttle 直接命中已加载缓存。
+    final detailThumb = tester.widget<PixelSharedThumb>(
+      find.byType(PixelSharedThumb),
+    );
+    expect(detailThumb.url, sourceThumb.url);
+    expect(detailThumb.cacheWidth, sourceThumb.cacheWidth);
+    expect(
+      tester
+          .widget<Image>(
+            find.descendant(
+              of: find.byType(PixelSharedThumb),
+              matching: find.byType(Image),
+            ),
+          )
+          .image,
+      sourceProvider,
     );
 
     Navigator.of(

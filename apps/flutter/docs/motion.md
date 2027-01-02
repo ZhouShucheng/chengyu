@@ -216,6 +216,9 @@ Expressive 弹簧 token，不需要新增依赖：
   给旧页加额外包裹层。
 - `ResolvedMotion.sharedAxisDx` 是唯一的共享轴判定（只看覆盖完整窗口的水平
   `slideFade` 层），不要在页面里自行判断或手写横向转场。
+- `pixelRoute` 默认通过 `PixelRouteChromeScope` 把路由内容交给应用提供的外壳（音乐
+  迷你条）；全屏媒体舞台路由（`MusicPlayerPage`、整剧视频播放器）传
+  `useRouteChrome: false` 跳过，底层路由的迷你条在退场时随路由自然露出。
 
 ### 共享元素（Hero）
 
@@ -227,7 +230,11 @@ Expressive 弹簧 token，不需要新增依赖：
   对端没有同 tag 的 Hero 时 Flutter 自动跳过飞行，同屏重复 tag 会报错，列表项 id
   必须唯一。
 - 飞行样式全部取当前 `ThemeTokens`（底色 / 圆角 / 描边），图片沿用同一 URL、headers
-  与解码宽度；对端尺寸变化时由 `PixelImage` 填满飞行矩形。
+  与解码宽度；推荐歌单 / 榜单统一用 `musicHeroCoverCacheWidth(context)`
+  （`historyThumb * 4 * dpr`）作为列表卡片、详情头部与 shuttle 的 `cacheWidth`，两端
+  产生相同 `ImageProvider` key 直接命中已加载缓存，避免 Hero 飞行重新下载解码显示
+  占位造成闪烁 / 消失；详情加载元数据保留已有 `coverUrl`，只在原为空时补全。对端
+  尺寸变化时由 `PixelImage` 填满飞行矩形。
 - 共享封面关闭图片 `asset.reveal` 入场（两端 `PixelThumb` 与飞行 shuttle 都使用静态
   图片）：Hero 飞行会移除并重挂两端封面，关闭后不会在起飞 / 落地或返回时重播淡入
   造成闪烁；普通列表图片仍保留首帧入场。
@@ -236,8 +243,9 @@ Expressive 弹簧 token，不需要新增依赖：
 - 共享元素不是可配置事件：它跟随 `route.enter` / `route.exit` 转场一起播放，不新增
   触发器或白名单，也不进入用户动画预设。
 - 当前覆盖：推荐歌单卡片 → 歌单详情头部封面、榜单卡片 → 榜单详情头部封面。
-  迷你播放条位于 Navigator 之上的根级浮层（不在路由子树内），歌曲行点按只启动播放
-  不推入路由，经典唱机封面处于旋转唱片内，因此全屏播放器暂不做 Hero 共享元素。
+  迷你播放条由根路由 `AppShell` 与二级页 `MusicRouteChrome` 各自渲染在路由内容内，
+  全屏舞台路由不渲染；歌曲行点按只启动播放不推入路由，经典唱机封面处于旋转唱片内、
+  仿汽水封面位于竖滑 PageView，因此全屏播放器暂不做 Hero 共享元素。
 
 ### 列表入场与删除连续性
 
@@ -628,7 +636,9 @@ token 并遵守减少动画：
   顶部 tab 下划线 / 分段控件选中块滑动与减少动画落位、`PixelListReveal` 首屏错峰 /
   减少动画、`PixelMotionExit` 非尺寸方案收拢空位、`PixelSheetDragSurface` 顶部下拉关闭、
   `PixelSharedThumb` Hero 飞行 / 静态图片不重播入场 / 减少动画与空封面退化、推荐歌单 / 榜单
-  封面 tag 一致与 `features/` / `app/` 禁止裸写 `Hero` 的静态扫描，以及
-  `MotionSurfaceTransition` 自定义浮层退场回调。新效果必须发版在
+  封面 tag 一致与两端 provider / `cacheWidth` 相同及详情元数据不换封面、`features/` / `app/`
+  禁止裸写 `Hero` 的静态扫描，以及 `MotionSurfaceTransition` 自定义浮层退场回调；音乐迷你条
+  退场立即露出与底栏高度 / 安全区稳定性见 `mini_music_player_test.dart` /
+  `music_integration_test.dart`。新效果必须发版在
   `effects/` 实现并登记驱动、档位、参数规格、夹取与降级目标；目录成品与白名单在
   `built_in_motion_profile.dart` 固定声明，用户配置只能引用白名单成品 id。

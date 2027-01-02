@@ -30,61 +30,11 @@ class PixelPage extends StatelessWidget {
   }
 }
 
-/// 全屏舞台占位控制器：根级浮层（如迷你播放器）在舞台打开时隐藏。
-class MediaStageController extends ChangeNotifier {
-  int _active = 0;
-  bool _notifyScheduled = false;
-  bool _disposed = false;
-
-  bool get active => _active > 0;
-
-  void _notifySoon() {
-    if (_notifyScheduled || _disposed) return;
-    _notifyScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _notifyScheduled = false;
-      if (!_disposed) notifyListeners();
-    });
-  }
-
-  void register() {
-    _active += 1;
-    _notifySoon();
-  }
-
-  void unregister() {
-    if (_active <= 0) return;
-    _active -= 1;
-    _notifySoon();
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    super.dispose();
-  }
-}
-
-/// 向页面提供 [MediaStageController]；未挂载时全屏舞台照常工作。
-class MediaStageScope extends InheritedWidget {
-  const MediaStageScope({
-    super.key,
-    required this.controller,
-    required super.child,
-  });
-
-  final MediaStageController controller;
-
-  static MediaStageController? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<MediaStageScope>()?.controller;
-
-  @override
-  bool updateShouldNotify(MediaStageScope oldWidget) =>
-      controller != oldWidget.controller;
-}
-
 /// 沉浸式播放器舞台：纯色背景、不套普通页面棋盘格与标题栏。
-class PixelMediaStage extends StatefulWidget {
+///
+/// 使用本舞台的路由必须以 `useRouteChrome: false` 打开 `pixelRoute`，避免路由内
+/// 迷你条盖在舞台上；底层路由自己的迷你条仍会随退场自然露出。
+class PixelMediaStage extends StatelessWidget {
   const PixelMediaStage({super.key, required this.child, this.background});
 
   final Widget child;
@@ -93,36 +43,12 @@ class PixelMediaStage extends StatefulWidget {
   final Color? background;
 
   @override
-  State<PixelMediaStage> createState() => _PixelMediaStageState();
-}
-
-class _PixelMediaStageState extends State<PixelMediaStage> {
-  MediaStageController? _controller;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final next = MediaStageScope.maybeOf(context);
-    if (identical(next, _controller)) return;
-    _controller?.unregister();
-    _controller = next;
-    _controller?.register();
-  }
-
-  @override
-  void dispose() {
-    _controller?.unregister();
-    _controller = null;
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Scaffold(
-      backgroundColor: widget.background ?? t.player.background,
+      backgroundColor: background ?? t.player.background,
       resizeToAvoidBottomInset: false,
-      body: widget.child,
+      body: child,
     );
   }
 }

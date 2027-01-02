@@ -900,3 +900,21 @@ shuttle 与重挂时各重播一次淡入。
 保持完整直到被新页覆盖，返回时直接露出并滑回原位。更新 `motion_integration_test`
 （旧页不透明断言、共享封面与 shuttle 均为静态图片）与 `pixel_image_test`（`reveal`
 开关），`PixelSharedThumb` 不再承担图片入场动画。
+
+---
+
+## ADR-0176 共享封面缓存统一、路由内迷你条与全屏音乐页保持系统栏
+
+**背景**：真机（默认浅色主题、主题默认动画）复测仍有三处问题：
+
+- 歌单 / 榜单详情进出时封面偶发闪烁或在飞行中消失：列表卡片与详情头部的 `cacheWidth` 不同（卡片按 `side`、详情按 `historyThumb * 2`），Hero shuttle 的 `ResizeImageKey` 不一致会重新下载解码并短暂显示占位；详情 `_load` 还会用接口返回的 `meta.coverUrl` 覆盖列表传入的封面 URL，可能在飞行期间换图。
+- 歌单 / 榜单详情点迷你条进入全屏播放页，退出后迷你条要等全屏页退场结束、`PixelMediaStage` 销毁并经 post-frame 通知后才出现。
+- 从首页 / 工具 / 设置 tab 进出全屏音乐页后底部栏变高卡顿：全屏页切 `immersiveSticky` / `edgeToEdge` 改变全局 `MediaQuery.padding.bottom`，`AppShell` 底部预留与 `PixelTabBar` 底部安全区随系统栏隐藏 / 恢复跳动。
+
+**决定**：
+
+- **共享封面统一缓存 key**：`musicHeroCoverCacheWidth(context)`（`historyThumb * 4 * dpr`）作为推荐歌单 / 榜单列表卡片、详情头部与 Hero shuttle 的统一 `cacheWidth`；两端同一 URL / headers / 解码宽度产生相同 `ImageProvider`，飞行直接命中已加载缓存。详情元数据刷新保留已有 `coverUrl`，只在原为空时补全。
+- **迷你条进入路由内容**：`pixelRoute` 增加 `PixelRouteChromeScope` / `PixelRouteChromeBuilder` 与 `useRouteChrome`（默认 `true`）；`MusicOverlayHost` 提供 `MusicOverlayScope` 并在路由内容里渲染 `MusicRouteChrome`（浮动迷你条 + 底部安全留白 + 顶层路由为弹窗 / 底部动作表时隐藏）。根路由继续由 `AppShell` 渲染自己的迷你条；全屏舞台路由（`MusicPlayerPage`、整剧视频播放器）传 `useRouteChrome: false` 跳过。底层详情页的迷你条随路由退场自然露出，不盖在退场全屏页上，也不依赖舞台销毁；删除不再使用的 `MediaStageController` / `MediaStageScope`。
+- **全屏音乐页保持 edge-to-edge**：`MusicPlayerPage` 只通过 `PlayerSystem.lockPortrait` / `restoreOrientation` 锁竖屏与退出恢复朝向，不再切换 `immersiveSticky` / `edgeToEdge`，底部安全区全程稳定，底栏高度不再跳变；视频播放器的沉浸式策略不变。
+
+**后果**：封面 Hero 进出详情稳定复用缓存且不会被元数据换图打断；二级页迷你条即时出现且路由结构清晰；进出全屏音乐页不再改变底部安全区与底栏高度。测试补充两端 `cacheWidth` / provider 一致与封面 URL 保留、退场动画中底层迷你条立即可见、底栏高度 / 安全区稳定、音乐全屏页只锁竖屏不切沉浸式；更新 motion / 音乐播放器 / 架构 / 测试文档。

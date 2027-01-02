@@ -370,7 +370,14 @@ void main() {
         ],
       ),
       tracksFetcher: (sourceId, chartId, {offset = 0, limit = 100}) async =>
-          const MusicFeedChartTrackPage(items: []),
+          const MusicFeedChartTrackPage(
+            items: [],
+            chart: MusicFeedChart(
+              id: 'soda-1',
+              title: '带封面的榜单',
+              coverUrl: 'https://example.com/other-chart.png',
+            ),
+          ),
     );
     addTearDown(controller.dispose);
     tester.view.physicalSize = const Size(390, 844);
@@ -396,6 +403,17 @@ void main() {
     final sourceHeroes = tester.widgetList<Hero>(find.byType(Hero));
     expect(sourceHeroes, hasLength(1));
     expect(sourceHeroes.single.tag, tag);
+    final sourceThumb = tester.widget<PixelSharedThumb>(
+      find.byType(PixelSharedThumb),
+    );
+    final sourceProvider = tester
+        .widget<Image>(
+          find.descendant(
+            of: find.byType(PixelSharedThumb),
+            matching: find.byType(Image),
+          ),
+        )
+        .image;
 
     await tester.tap(find.byKey(const ValueKey('music-chart-card-soda-1')));
     await tester.pump();
@@ -407,5 +425,21 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('music-chart-refresh')), findsOneWidget);
+    final detailThumb = tester.widget<PixelSharedThumb>(
+      find.byType(PixelSharedThumb),
+    );
+    expect(detailThumb.url, sourceThumb.url);
+    expect(detailThumb.cacheWidth, sourceThumb.cacheWidth);
+    expect(
+      tester
+          .widget<Image>(
+            find.descendant(
+              of: find.byType(PixelSharedThumb),
+              matching: find.byType(Image),
+            ),
+          )
+          .image,
+      sourceProvider,
+    );
   });
 }

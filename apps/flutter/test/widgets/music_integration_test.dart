@@ -289,6 +289,45 @@ void main() {
     expect(feedSession.currentTrack?.title, '推荐曲');
   });
 
+  testWidgets('从根 tab 进出全屏播放页后底部栏高度与安全区保持不变', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _newSession(engine);
+    await session.playQueue([
+      const MusicTrack(
+        title: '第一首',
+        location: DownloadLocation.file('/a.m4a'),
+        artist: '作者甲',
+        source: '抖音',
+      ),
+    ], startIndex: 0);
+    final tasks = _newTasks();
+    await _pumpShell(
+      tester,
+      engine: engine,
+      tasks: tasks,
+      session: session,
+      padding: const FakeViewPadding(top: 24, bottom: 24),
+    );
+    final tabBar = find.byType(PixelTabBar);
+    final before = tester.getRect(tabBar);
+    expect(
+      before.height,
+      greaterThan(defaultTheme.tokens.metrics.tabBarHeight),
+    );
+    expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('music-mini-player')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('music-collapse')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsNothing);
+    expect(tester.getRect(tabBar), before);
+    final tabContext = tester.element(tabBar);
+    expect(MediaQuery.paddingOf(tabContext).bottom, 24);
+  });
+
   testWidgets('推荐流播放中普通会话开始加载时不会被推荐流通知清空', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _newSession(engine);

@@ -77,9 +77,11 @@ class _RecommendedPlaylistPageState extends State<RecommendedPlaylistPage> {
         _nextCursor = page.nextCursor;
         final meta = page.playlist;
         if (meta != null) {
+          final hasCover = (_playlist.coverUrl ?? '').trim().isNotEmpty;
           _playlist = _playlist.copyWith(
             title: meta.title,
-            coverUrl: meta.coverUrl,
+            // 保留列表传入的封面，避免 Hero 期间或进入后换图重载。
+            coverUrl: hasCover ? _playlist.coverUrl : meta.coverUrl,
             trackCount: meta.trackCount,
             owner: meta.owner,
             description: meta.description,
@@ -282,11 +284,7 @@ class _PlaylistHeader extends StatelessWidget {
             url: url,
             size: t.metrics.historyThumb * 2,
             headers: playlist.coverHeaders,
-            cacheWidth:
-                (t.metrics.historyThumb *
-                        2 *
-                        MediaQuery.devicePixelRatioOf(context))
-                    .round(),
+            cacheWidth: musicHeroCoverCacheWidth(context),
             placeholder: t.icons.playlist,
             broken: t.icons.playlist,
           )

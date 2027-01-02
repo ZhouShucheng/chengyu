@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../capabilities/player_system/player_system.dart';
 import '../../../ui/ui.dart';
 import '../session/music_player_mode.dart';
 import '../session/music_recommendation_controller.dart';
@@ -31,6 +31,7 @@ class MusicPlayerPage extends StatefulWidget {
     this.bilibiliLibrary,
     this.youtubeLibrary,
     this.recommendations,
+    this.system,
   });
 
   final MusicPlaybackSession session;
@@ -42,49 +43,28 @@ class MusicPlayerPage extends StatefulWidget {
   final YoutubeAccountLibraryController? youtubeLibrary;
   final MusicRecommendationController? recommendations;
 
+  /// 朝向能力；为空时使用默认平台实现。
+  final PlayerSystem? system;
+
   @override
   State<MusicPlayerPage> createState() => _MusicPlayerPageState();
 }
 
 class _MusicPlayerPageState extends State<MusicPlayerPage> {
+  late final PlayerSystem _system = widget.system ?? createPlayerSystem();
+
   @override
   void initState() {
     super.initState();
-    unawaited(_enterStage());
+    // 只锁竖屏；保持应用统一的 edge-to-edge 系统栏，不切换 immersiveSticky：
+    // 切换系统栏会改变全局 MediaQuery 底部安全区，退出时导致底栏高度跳动。
+    unawaited(_system.lockPortrait());
   }
 
   @override
   void dispose() {
-    unawaited(_restoreSystem());
+    unawaited(_system.restoreOrientation());
     super.dispose();
-  }
-
-  Future<void> _enterStage() async {
-    try {
-      await SystemChrome.setPreferredOrientations(const [
-        DeviceOrientation.portraitUp,
-      ]);
-    } catch (_) {
-      // 桌面 / 测试环境不支持方向锁定
-    }
-    try {
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    } catch (_) {
-      // 不支持沉浸式时保持系统栏
-    }
-  }
-
-  Future<void> _restoreSystem() async {
-    try {
-      await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[]);
-    } catch (_) {
-      // 忽略
-    }
-    try {
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    } catch (_) {
-      // 忽略
-    }
   }
 
   @override

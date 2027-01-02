@@ -111,8 +111,8 @@ export 'merge_stub.dart'
   QQ / 网易云 / B 站 / YouTube 五个源各自实现；`MusicRecommendationController` 用独立实例提供 `fetchCharts` / `fetchChartTracks`；`session/music_charts_controller.dart` 管理五个平台 tab 的全量目录加载、每次展示 / 追加 8
   个、错误重试与会话内缓存，上次 tab 存 `music-charts-tab.json`；`pages/charts_page.dart` 固定顶栏（标题 / 平台 tab）+ 2 列封面网格，`chart_detail_page.dart` 显示名次序号（前 3 强调）、播放全部 / 单曲播放 / 下一首播放与加载更多，曲目播放复用普通播放器在线解析
   / 试听 / 最近播放 / 在线缓存规则。契约见 `docs/music/README.md`、`docs/music/recommendation.md` 与 `packages/contract/schema/music-recommendation.schema.json`。
-- `player/music_player_page.dart` / `player/music_player_stage.dart` / `player/classic/` / `player/soda/`：竖屏锁定的全屏播放页（`openMusicPlayer` 路由与底部「音乐」tab 共用同一套舞台；`playMusicQueue`
-  在仿汽水模式下播放普通队列后自动打开全屏播放页），`PixelMediaStage` 传当前模式背景兜底色；舞台按听歌模式渲染经典唱机主体或仿汽水竖滑主体，统一管理队列 / 更多底部面板与轻提示浮层。经典模式视觉全部走 `ThemeTokens.music`（`AppMusicPlayerTokens`，按当前主题日间 / 夜间派生，`music*`
+- `player/music_player_page.dart` / `player/music_player_stage.dart` / `player/classic/` / `player/soda/`：竖屏锁定、保持应用统一 edge-to-edge 系统栏（不切沉浸式，经 `PlayerSystem` 只锁竖屏与退出恢复朝向）的全屏播放页（`openMusicPlayer` 路由与底部「音乐」tab 共用同一套舞台；`playMusicQueue`
+  在仿汽水模式下播放普通队列后自动打开全屏播放页），路由以 `useRouteChrome: false` 跳过迷你条外壳，`PixelMediaStage` 传当前模式背景兜底色；舞台按听歌模式渲染经典唱机主体或仿汽水竖滑主体，统一管理队列 / 更多底部面板与轻提示浮层。经典模式视觉全部走 `ThemeTokens.music`（`AppMusicPlayerTokens`，按当前主题日间 / 夜间派生，`music*`
   额外键可被主题包覆盖，不读取封面动态取色）。布局参考 QQ 音乐：柔和主题渐变背景；顶栏收起 / 正在播放与来源；中心唱机卡片内是黑胶唱片与固定唱臂，唱片中心嵌封面 / 主题占位，播放时缓慢旋转、暂停停住、减少动画时静止；下方 `heading` 曲名、作者与来源 / 时长信息行；操作行是六个等宽无底框图标入口（收藏 / 已下载 / 评论 / 高音质 /
   音效 / 更多），前五项暂无真实功能，常态 muted 占位、点击显示「暂未支持」轻提示，只有「更多」打开面板；其下是带发光滑块的进度条与左右时间；传输行贴底，从左到右是四态播放模式单按钮（顺序 → 列表循环 → 单曲循环 → 随机，会话层映射为 `shuffle` + `repeatMode`）、上一首、大号实心强调色播放暂停键（错误态为描边重试键）、
   下一首、队列；音乐页使用 rounded 图标变体（`playRounded` / `pauseRounded` / `skipPreviousRounded` / `skipNextRounded` / `repeatRounded` / `repeatOneRounded` / `shuffleRounded` /
@@ -135,8 +135,7 @@ export 'merge_stub.dart'
     加歌单 / 播放模式 / 少推荐会先关闭更多面板再执行，播放速度 / 曲目信息在同一面板宿主内切到对应弹窗，占位按钮提示后关闭；推荐源 / 加歌单等弹出动作面板也跟随外层主题；tab 内打开面板时加局部历史记录，系统返回先关面板，全屏页沿用 `PopScope`。feed 使用仿汽水滑动窗口队列，竖向 PageView：向上滑 = 下一首（沿用会话
     `skipNext` 四态语义，当前曲从当前播放列表移走，单曲循环仍切下一首）、向下滑 = 上一首（历史曲目重新放回当前播放列表第一位，数量无上限），顺序模式到边界回弹，列表循环 / 单曲循环 / 随机到边界回绕；无歌时显示空态（「本地音乐」切到顶部「音乐库」tab，「已下载音乐」打开二级页；本地来源不显示在线「为你推荐」，
     在线来源配置完整时加「为你推荐」并在加载中 / 鉴权失败等状态显示提示；默认本地来源在无歌时自动加载合并队列，自定义源未配置完整时显示「配置推荐音源」）。取消整页下滑收起，改用顶栏收起 + 系统返回；「音乐」tab 内不锁方向、路由内仍锁竖屏。
-- `widgets/mini_music_player.dart` / `widgets/music_overlay_host.dart`：根路由迷你条绑定当前活跃会话——普通播放器有歌时始终显示普通会话，点按进入它的全屏播放页；音乐 tab 内停在非「推荐」顶部 tab 且推荐流有歌（普通播放器为空）时显示推荐流迷你条，点按切回「推荐」tab；其它底部 tab 不显示推荐流迷你条（由底栏音乐缩略图均衡器提示，普通播放器仍显示迷你条）；二级页面 `MusicOverlayHost` 只为普通播放器提供底部浮层；迷你播放条是跟随主题浅 / 深色的圆角卡片，显示封面、标题、提示 / 作者、播放暂停、下一首与底部细进度条，高度随主题字号与控件尺寸自适应；在全屏舞台（`MediaStageScope` 控制）与弹窗 / 底部动作表时隐藏；更多面板不提供关闭播放，不会通过 UI 清空会话或移除迷你条。根级浮层（迷你播放条、`PixelToast`）不在 `Scaffold` / `Material` 内，必须自带 `Material(type: MaterialType.transparency)`，否则其中的 `Text` 会继承 `MaterialApp` 的根调试文本样式（黄色双下划线）。
-- `widgets/mini_music_player.dart` / `widgets/music_overlay_host.dart`：根路由迷你条绑定当前活跃会话——普通播放器有歌时始终显示普通会话，点按进入它的全屏播放页；音乐 tab 内停在非「推荐」顶部 tab 且推荐流有歌（普通播放器为空）时显示推荐流迷你条，点按切回「推荐」tab；其它底部 tab 不显示推荐流迷你条（由底栏音乐缩略图均衡器提示，普通播放器仍显示迷你条）；二级页面 `MusicOverlayHost` 只为普通播放器提供底部浮层；迷你播放条是跟随主题浅 / 深色的圆角卡片，显示封面、标题、提示 / 作者、播放暂停、下一首与底部细进度条，高度随主题字号与控件尺寸自适应；在全屏舞台（`MediaStageScope` 控制）与弹窗 / 底部动作表时隐藏；更多面板不提供关闭播放，不会通过 UI 清空会话或移除迷你条。根级浮层（迷你播放条、`PixelToast`）不在 `Scaffold` / `Material` 内，必须自带 `Material(type: MaterialType.transparency)`，否则其中的 `Text` 会继承 `MaterialApp` 的根调试文本样式（黄色双下划线）。
+- `widgets/mini_music_player.dart` / `widgets/music_overlay_host.dart` / `widgets/music_route_chrome.dart`：根路由迷你条绑定当前活跃会话——普通播放器有歌时始终显示普通会话，点按进入它的全屏播放页；音乐 tab 内停在非「推荐」顶部 tab 且推荐流有歌（普通播放器为空）时显示推荐流迷你条，点按切回「推荐」tab；其它底部 tab 不显示推荐流迷你条（由底栏音乐缩略图均衡器提示，普通播放器仍显示迷你条）；二级页由 `MusicOverlayHost` 通过 `PixelRouteChromeScope` 给每个 `pixelRoute` 内容套 `MusicRouteChrome`（迷你条位于路由内部、底部预留 padding、顶层路由为弹窗 / 底部动作表时隐藏；全屏播放页 / 整剧页用 `useRouteChrome: false` 跳过），退出全屏页时底层页迷你条随路由退场立即露出；迷你播放条是跟随主题浅 / 深色的圆角卡片，显示封面、标题、提示 / 作者、播放暂停、下一首与底部细进度条，高度随主题字号与控件尺寸自适应；更多面板不提供关闭播放，不会通过 UI 清空会话或移除迷你条。根级浮层（迷你播放条、`PixelToast`）不在 `Scaffold` / `Material` 内，必须自带 `Material(type: MaterialType.transparency)`，否则其中的 `Text` 会继承 `MaterialApp` 的根调试文本样式（黄色双下划线）。
 - `pages/music_tab_page.dart` / `pages/music_mine_tab.dart`：底部「音乐」tab 统一为 `MusicTabPage`（经典与仿汽水共用），顶部一行固定为「左侧三横线菜单按钮（打开侧边栏抽屉）+ 居中等宽 `PixelTopTabs` 五 tab（歌单 / 榜单 / 推荐 / 我的 / 音乐库，文字在行高内居中 + 下划线独立定位、`FittedBox` 防裁字、未选中次级色）+ 右侧无底框同色搜索图标（与菜单图标等大且中心同高）」，「推荐」位于正中且默认选中，本次 app 运行内记住最后选中项，各 tab 首次进入才构建并经 `IndexedStack` 保留状态；系统返回与再次点击底栏「音乐」从其它顶部 tab 切回「推荐」。顶部行左侧按钮由 AppShell 注入并与首页共用同一抽屉动画，点击打开侧边栏抽屉；右侧为音乐搜索按钮（五 tab 页面均常驻）；「推荐」tab 内嵌 `MusicPlayerStage(embedded: true)` 并按当前听歌模式渲染：经典模式显示经典唱机播放器（外层主题，不套封面取色），仿汽水模式显示竖滑推荐流（`MusicCoverTheme` 仅在仿汽水模式启用）；推荐流自动加载逻辑提到 `MusicPlayerStage`，两种模式首次进入推荐 tab 都会按保存来源生成 9 首并显示当前来源文字（交互色、无箭头、与「推荐」中线对齐、紧凑热区无按压闪烁、点击播放推荐源锚点 `tap` 默认飘雪并消费该次全局屏幕点击），无歌兜底页两种模式共用（本地音乐切到音乐库 tab、已下载音乐打开二级页）；「歌单」「榜单」内嵌 `RecommendedPlaylistsPage(embedded: true)` / `ChartsPage(embedded: true)`，去掉原标题与返回键，保留平台 tab、歌单搜索与换一批，点具体歌单 / 榜单仍 push 详情页；「音乐库」内嵌 `LocalMusicPage(embedded: true)`（去掉原标题与返回键，保留视图 / 搜索 / 排序 / 刷新 / 文件夹管理）；「我的」`MusicMineTab` 顶部四行卡片入口（最近播放 / 在线缓存 / 已下载音乐 / 下载管理，点进现有二级页），下方平台歌单标签（收藏 / 汽水音乐 / QQ 音乐 / 网易云音乐 / B 站 / YouTube，始终显示全部，未登录保留登录引导）；「收藏」先显示本机自建歌单（支持时带 `+` 新建）再显示收藏歌曲，平台标签复用现有账号 tab 与新建歌单逻辑。搜索页仍由 `music_search_page.dart` 提供（音乐页顶部行右侧入口）；首页磁贴通过 `HomeHub.onOpenExternalModule` 切到底部「音乐」tab；不支持本地播放时隐藏音乐 tab 与磁贴。原仿汽水顶栏「音乐库」按钮与二级 `_MusicLibraryRoutePage` 已移除。
 - `pages/local_music_page.dart` / `session/music_library_controller.dart`：本地音乐页支持来源切换「全部音乐 / 指定文件夹」、搜索、排序（名称 / 作者 / 时长 / 最近修改）、刷新、文件夹管理、「播放全部」与当前曲目高亮。`capabilities/music_library/`
   在 Android 通过 `chengyu/music_library` 通道读取 MediaStore 全部音频（**不过滤**，`READ_MEDIA_AUDIO` / 10–12 `READ_EXTERNAL_STORAGE`）或 SAF 目录树递归扫描常见音频格式（可取任意目录，持久只读授权，移除只释放授权），并按需读取内嵌封面；
@@ -170,7 +169,7 @@ export 'merge_stub.dart'
 对已缓存但缺少封面的条目自动后台补抓（启动 / 打开缓存页 / 播放时触发，写入 `$基础名.cover.<ext>` 并更新索引），封面下载使用请求级 `maxBodyBytes`（10 MB，JSON 仍为 2 MB），曲目未带请求头时按音源描述的公开静态 `coverHeaders` 回退（不落库）；`MusicRecommendationScope`
 由 `MaterialApp.builder` 注入全屏播放页与根级迷你播放条，仿汽水全屏页从在线缓存 / 最近播放 / 歌单 / 账号库等列表进入时同样能显示缓存歌词与全屏歌词面板；控制器同时监听普通播放器会话，普通会话在线曲目按自身 `sourceId` 独立取歌词，不依赖推荐流当前音源。
 
-Android Kotlin 侧新增 `MusicLibraryChannel`（`chengyu/music_library`：权限 / MediaStore 全量音频 / SAF 文件夹扫描 / 文件夹选择与释放 / 内嵌封面）；音频焦点由 `audio_session` 插件承担，方向锁定 / 沉浸式与视频一致走 `SystemChrome`。
+Android Kotlin 侧新增 `MusicLibraryChannel`（`chengyu/music_library`：权限 / MediaStore 全量音频 / SAF 文件夹扫描 / 文件夹选择与释放 / 内嵌封面）；音频焦点由 `audio_session` 插件承担，方向锁定 / 沉浸式统一经 `PlayerSystem` 调用 `SystemChrome`（音乐全屏页只锁竖屏并保持 edge-to-edge，视频播放器按需切沉浸式）。
 
 Android 原生层按职责拆分，`MainActivity` 只保留生命周期、FlutterEngine、通道注册与 Activity / 权限回调转发：
 
@@ -509,8 +508,9 @@ Android 用 AndroidKeyStore 包装 AES-GCM，iOS 计划 Keychain；明文不落�
   与 `PixelSheetDragSurface`；页面路由 `pixelRoute` 与根页面经 `pageTransitionsTheme`
   使用 Shared Axis 横向推进 / 退回（旧页 `secondaryAnimation` 反向错位且保持不透明），横向共享轴
   由 `ResolvedMotion.sharedAxisDx` 判定；列表封面与详情页封面用 `PixelSharedThumb`（同一
-  tag 的 Hero 飞行，关闭图片 `asset.reveal` 避免飞行重挂闪烁，减少动画 / 空封面退化为
-  普通缩略图）；首屏列表用 `PixelListReveal`
+  tag 的 Hero 飞行，关闭图片 `asset.reveal` 避免飞行重挂闪烁，统一两端 `cacheWidth` /
+  provider 并保留已有封面 URL，减少动画 / 空封面退化为普通缩略图）；二级页迷你条由
+  `PixelRouteChromeScope` 外壳渲染在路由内，全屏舞台路由跳过；首屏列表用 `PixelListReveal`
   按 `item.add` 错峰、删除用 `PixelMotionExit` 收拢空位，不新增依赖，见 `docs/motion.md`
 - `.tooltheme` 是 zip，只允许 `theme.json`（即 `ThemePalette.toJson()`）与受控资源；
   自定义主题在 `<support>/themes/` 按「一个主题一个 `.tooltheme` 文件」保存，导入文件即

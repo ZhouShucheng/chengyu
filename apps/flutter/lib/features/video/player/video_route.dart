@@ -111,6 +111,7 @@ Future<void> openVideoSeriesPlayer(
           files: scope?.files,
         ),
       ),
+      useRouteChrome: false,
     ),
   );
   session.dispose();
@@ -143,6 +144,7 @@ Future<void> openVideoSeriesFromFeed(
           files: scope?.files,
         ),
       ),
+      useRouteChrome: false,
     ),
   );
 }

@@ -73,8 +73,10 @@ class _ChartDetailPageState extends State<ChartDetailPage> {
         _nextOffset = page.nextOffset;
         final meta = page.chart;
         if (meta != null) {
+          final hasCover = (_chart.coverUrl ?? '').trim().isNotEmpty;
           _chart = _chart.copyWith(
-            coverUrl: meta.coverUrl,
+            // 保留列表传入的封面，避免 Hero 期间或进入后换图重载。
+            coverUrl: hasCover ? _chart.coverUrl : meta.coverUrl,
             trackCount: meta.trackCount,
             playCount: meta.playCount,
             updateFrequency: meta.updateFrequency,
@@ -297,11 +299,7 @@ class _ChartHeader extends StatelessWidget {
             url: url,
             size: t.metrics.historyThumb * 2,
             headers: chart.coverHeaders,
-            cacheWidth:
-                (t.metrics.historyThumb *
-                        2 *
-                        MediaQuery.devicePixelRatioOf(context))
-                    .round(),
+            cacheWidth: musicHeroCoverCacheWidth(context),
             placeholder: t.icons.trophy,
             broken: t.icons.trophy,
           )
