@@ -132,4 +132,92 @@ void main() {
     await tester.pumpAndSettle();
     expect(done, isTrue);
   });
+
+  testWidgets('ListView 滑出回收后再滑回顶部时不重播高度展开动画', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    tester.view.physicalSize = const Size(400, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _host(
+        reduceMotion: false,
+        child: ListView.builder(
+          controller: controller,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+          itemCount: 40,
+          itemBuilder: (_, index) => PixelListReveal(
+            key: ValueKey('scroll-row-$index'),
+            index: index,
+            child: SizedBox(height: 60, child: Text('行 $index')),
+          ),
+        ),
+      ),
+    );
+    // 首屏第 0 项按错峰从 0 高度开始展开，随后落到满高。
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+      tester.getSize(find.byKey(const ValueKey('scroll-row-0'))).height,
+      greaterThan(0),
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('scroll-row-0'))).height,
+      lessThan(60),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byKey(const ValueKey('scroll-row-0'))).height,
+      closeTo(60, 0.5),
+    );
+
+    // 向下滚动，使前 8 项完全离开视口并被回收销毁。
+    controller.jumpTo(900);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('scroll-row-0')), findsNothing);
+    expect(find.byKey(const ValueKey('scroll-row-2')), findsNothing);
+
+    // 滑回顶部：重新挂载的前 8 项必须直接满高显示，不再从 0 撑开顶动列表。
+    controller.jumpTo(0);
+    await tester.pump();
+    expect(
+      tester.getSize(find.byKey(const ValueKey('scroll-row-0'))).height,
+      closeTo(60, 0.5),
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('scroll-row-2'))).height,
+      closeTo(60, 0.5),
+    );
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('ListView 带初始滚动偏移挂载时前 8 项直接满高显示', (tester) async {
+    final controller = ScrollController(initialScrollOffset: 60);
+    addTearDown(controller.dispose);
+    tester.view.physicalSize = const Size(400, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _host(
+        reduceMotion: false,
+        child: ListView.builder(
+          controller: controller,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+          itemCount: 30,
+          itemBuilder: (_, index) => PixelListReveal(
+            key: ValueKey('offset-row-$index'),
+            index: index,
+            child: SizedBox(height: 60, child: Text('偏移行 $index')),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      tester.getSize(find.byKey(const ValueKey('offset-row-1'))).height,
+      closeTo(60, 0.5),
+    );
+    expect(tester.binding.transientCallbackCount, 0);
+  });
 }
