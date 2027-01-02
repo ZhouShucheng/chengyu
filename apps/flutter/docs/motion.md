@@ -213,6 +213,7 @@ Expressive 弹簧 token，不需要新增依赖：
   - 新页从右侧 `dx` 处带弹簧滑入并淡入；
   - 被覆盖的旧页用 `secondaryAnimation` 向左 `-dx` 错位并保持不透明，返回时从左侧
     回到原位；透明度只由顶部页面承担，避免两层全屏淡入淡出叠加时透出窗口底色造成闪烁；
+    底层页左移时外层补一层 `t.colors.page` 不透明底色，避免右侧露出的缝隙透出窗口黑底形成灰色竖条阴影；
   - 返回时顶部页面按 `route.exit` 向右退出，`springProgressReverse` 让退出立即起步。
 - 竖向 `slideFade`（`dx=0`）、缩放、淡入淡出等程序保持原行为：只播当前页，被覆盖页
   不动；主题把 `route.enter` 改成这些成品即可退出共享轴。
@@ -228,8 +229,10 @@ Expressive 弹簧 token，不需要新增依赖：
 - `ResolvedMotion.sharedAxisDx` 是唯一的共享轴判定（只看覆盖完整窗口的水平
   `slideFade` 层），不要在页面里自行判断或手写横向转场。
 - `pixelRoute` 默认通过 `PixelRouteChromeScope` 把路由内容交给应用提供的外壳（音乐
-  迷你条）；全屏媒体舞台路由（`MusicPlayerPage`、整剧视频播放器）传
-  `useRouteChrome: false` 跳过，底层路由的迷你条在退场时随路由自然露出。
+  迷你条）；`MusicRouteChrome` 始终保留 `MediaQuery` 包裹且底部留白只跟随 `hasTrack`，
+  避免起播或弹起 / 关闭动作表时改变树形导致二级页重建、重拉列表或重播入场动画；全屏媒体
+  舞台路由（`MusicPlayerPage`、整剧视频播放器）传 `useRouteChrome: false` 跳过，底层路由
+  的迷你条在退场时随路由自然露出。
 
 ### 共享元素（Hero）
 

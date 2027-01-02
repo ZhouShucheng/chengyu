@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../theme/app_theme.dart';
 import '../model/motion_target.dart';
 import '../model/motion_trigger.dart';
 import 'motion_scope.dart';
@@ -58,6 +59,8 @@ Widget buildMotionTransition(
     return child;
   }
 
+  final pageColor = sharedDx == null ? null : context.tokens.colors.page;
+
   Widget buildFrame(Widget current) {
     final leaving = animation.status == AnimationStatus.reverse;
     final motion = leaving ? exitMotion : enterMotion;
@@ -82,9 +85,13 @@ Widget buildMotionTransition(
             : secondaryAnimation.status == AnimationStatus.reverse
             ? enterMotion.springProgressReverse(raw)
             : enterMotion.springProgress(raw);
-        result = FractionalTranslation(
-          translation: Offset(-sharedDx * eased, 0),
-          child: result,
+        // 底层页左移会在右侧露出透明缝隙；补一层不透明主题底色，避免透出窗口黑底形成灰条阴影。
+        result = ColoredBox(
+          color: pageColor!,
+          child: FractionalTranslation(
+            translation: Offset(-sharedDx * eased, 0),
+            child: result,
+          ),
         );
       }
     }

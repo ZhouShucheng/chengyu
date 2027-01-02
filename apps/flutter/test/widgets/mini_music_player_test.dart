@@ -277,6 +277,92 @@ void main() {
     expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
   });
 
+  testWidgets('二级页起播或打开动作表时 MusicRouteChrome 不重建页面状态', (tester) async {
+    final engine = FakeMusicPlaybackEngine();
+    final session = _session(engine);
+    final navigatorKey = GlobalKey<NavigatorState>();
+    final tracker = AppRouteTracker();
+    addTearDown(tracker.dispose);
+    var mountCount = 0;
+    double? lastBottomPadding;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              navigatorKey: navigatorKey,
+              navigatorObservers: [tracker],
+              builder: (context, child) => MusicOverlayHost(
+                session: session,
+                navigatorKey: navigatorKey,
+                routeTracker: tracker,
+                child: child ?? const SizedBox.shrink(),
+              ),
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: Center(
+                    child: PixelButton(
+                      label: '进入歌单',
+                      onTap: () => Navigator.of(context).push(
+                        pixelRoute<void>(
+                          context,
+                          (_) => _MountProbePage(
+                            onMount: () => mountCount += 1,
+                            onBottomPadding: (value) =>
+                                lastBottomPadding = value,
+                            onPlay: () => session.playQueue([
+                              _track('第一首', '/a.m4a'),
+                            ], startIndex: 0),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('进入歌单'));
+    await tester.pumpAndSettle();
+    expect(mountCount, 1);
+    expect(lastBottomPadding, 0);
+
+    // 首次起播（hasTrack false -> true）：页面 State 保持存活，底部安全留白生效。
+    await tester.tap(find.text('起播'));
+    await tester.pumpAndSettle();
+    expect(mountCount, 1);
+    expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
+    final playingPadding = lastBottomPadding;
+    expect(playingPadding, greaterThan(0));
+
+    // 打开动作表（isModal false -> true）与关闭（true -> false）：页面 State 仍不重建，留白不跳动。
+    await tester.tap(find.text('更多'));
+    await tester.pumpAndSettle();
+    expect(find.text('下一首播放'), findsOneWidget);
+    expect(find.byKey(const ValueKey('music-mini-player')), findsNothing);
+    expect(mountCount, 1);
+    expect(lastBottomPadding, playingPadding);
+
+    await tester.tap(find.text('下一首播放'));
+    await tester.pumpAndSettle();
+    expect(find.text('下一首播放'), findsNothing);
+    expect(find.byKey(const ValueKey('music-mini-player')), findsOneWidget);
+    expect(mountCount, 1);
+    expect(lastBottomPadding, playingPadding);
+  });
+
   testWidgets('AppShell 在底部导航上方常驻迷你播放条，可打开公共播放器', (tester) async {
     final engine = FakeMusicPlaybackEngine();
     final session = _session(engine);
@@ -342,4 +428,58 @@ class _NullHistory implements MediaHistorySink {
 
   @override
   Future<void> clear() async {}
+}
+
+class _MountProbePage extends StatefulWidget {
+  const _MountProbePage({
+    required this.onMount,
+    required this.onBottomPadding,
+    required this.onPlay,
+  });
+
+  final VoidCallback onMount;
+  final ValueChanged<double> onBottomPadding;
+  final Future<void> Function() onPlay;
+
+  @override
+  State<_MountProbePage> createState() => _MountProbePageState();
+}
+
+class _MountProbePageState extends State<_MountProbePage> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMount();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    widget.onBottomPadding(MediaQuery.paddingOf(context).bottom);
+    return PixelPage(
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PixelButton(label: '起播', onTap: () => widget.onPlay()),
+            SizedBox(height: t.metrics.sm),
+            PixelButton(
+              label: '更多',
+              onTap: () => showPixelActionSheet<String>(
+                context: context,
+                title: '测试歌曲',
+                actions: [
+                  PixelSheetAction(
+                    icon: t.icons.playlist,
+                    label: '下一首播放',
+                    value: 'next',
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -463,6 +463,15 @@ void main() {
       ),
     );
     expect(covered.any((item) => item.translation.dx < -0.0005), isTrue);
+    final coveredBacking = tester.widgetList<ColoredBox>(
+      find.ancestor(of: find.text('第一页'), matching: find.byType(ColoredBox)),
+    );
+    expect(
+      coveredBacking.any(
+        (item) => item.color == defaultTheme.tokens.colors.page,
+      ),
+      isTrue,
+    );
     final coveredOpacity = tester.widgetList<Opacity>(
       find.ancestor(of: find.text('第一页'), matching: find.byType(Opacity)),
     );

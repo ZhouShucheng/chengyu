@@ -72,25 +72,27 @@ class MusicRouteChrome extends StatelessWidget {
         scope.session,
         scope.routeTracker.topRoute,
       ]),
-      builder: (context, _) {
+      child: child,
+      builder: (context, routeChild) {
         final t = context.tokens;
         final top = scope.routeTracker.topRoute.value;
         final isModal = top != null && top is! PageRoute;
-        final show = scope.session.hasTrack && !isModal;
+        final hasTrack = scope.session.hasTrack;
+        final show = hasTrack && !isModal;
         final media = MediaQuery.of(context);
         final miniHeight = MusicMiniPlayer.heightFor(t);
-        Widget content = child;
-        if (show) {
-          final reserve = miniHeight + t.metrics.xs;
-          content = MediaQuery(
-            data: media.copyWith(
-              padding: media.padding.copyWith(
-                bottom: media.padding.bottom + reserve,
-              ),
-            ),
-            child: content,
-          );
-        }
+        final reserve = hasTrack ? miniHeight + t.metrics.xs : 0.0;
+        // 始终保留 MediaQuery 包裹，避免 hasTrack 或弹窗显隐切换树形导致二级页重建、重新请求与重播入场动画。
+        final content = MediaQuery(
+          data: reserve == 0
+              ? media
+              : media.copyWith(
+                  padding: media.padding.copyWith(
+                    bottom: media.padding.bottom + reserve,
+                  ),
+                ),
+          child: routeChild!,
+        );
         return Stack(
           fit: StackFit.expand,
           children: [
