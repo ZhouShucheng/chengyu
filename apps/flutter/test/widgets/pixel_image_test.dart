@@ -15,6 +15,7 @@ Future<void> _pumpPixelImage(
   WidgetTester tester, {
   required String url,
   required Map<String, String> headers,
+  bool reveal = true,
 }) async {
   await tester.pumpWidget(
     MotionScope(
@@ -27,7 +28,12 @@ Future<void> _pumpPixelImage(
             debugShowCheckedModeBanner: false,
             home: Scaffold(
               body: Center(
-                child: PixelImage(url: url, headers: headers, cacheWidth: 32),
+                child: PixelImage(
+                  url: url,
+                  headers: headers,
+                  cacheWidth: 32,
+                  reveal: reveal,
+                ),
               ),
             ),
           ),
@@ -65,12 +71,54 @@ void main() {
           url: url,
           headers: const {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0)'},
         );
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-        await tester.pump();
+        for (var i = 0; i < 40; i += 1) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+          final loaded = tester
+              .widgetList<RawImage>(find.byType(RawImage))
+              .any((raw) => raw.image != null);
+          if (loaded) break;
+        }
       });
     }, _RealHttpOverrides());
 
+    final raw = tester.widget<RawImage>(find.byType(RawImage));
     expect(seenAgents, ['Mozilla/5.0 (Windows NT 10.0)']);
-    expect(find.byType(RawImage), findsOneWidget);
+    expect(raw.image, isNotNull);
+    expect(find.byType(PixelImageReveal), findsOneWidget);
+  });
+
+  testWidgets('PixelImage reveal: false 加载完成后不挂图片入场动画', (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      request.response.headers.contentType = ContentType('image', 'png');
+      request.response.add(base64Decode(_pngBase64));
+      await request.response.close();
+    });
+    final url = 'http://127.0.0.1:${server.port}/cover.png';
+
+    await HttpOverrides.runWithHttpOverrides(() async {
+      await tester.runAsync(() async {
+        await _pumpPixelImage(
+          tester,
+          url: url,
+          headers: const {'User-Agent': 'Mozilla/5.0'},
+          reveal: false,
+        );
+        for (var i = 0; i < 40; i += 1) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+          final loaded = tester
+              .widgetList<RawImage>(find.byType(RawImage))
+              .any((raw) => raw.image != null);
+          if (loaded) break;
+        }
+      });
+    }, _RealHttpOverrides());
+
+    final raw = tester.widget<RawImage>(find.byType(RawImage));
+    expect(raw.image, isNotNull);
+    expect(find.byType(PixelImageReveal), findsNothing);
   });
 }

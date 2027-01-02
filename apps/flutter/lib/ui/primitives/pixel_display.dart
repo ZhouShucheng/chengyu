@@ -231,6 +231,7 @@ class PixelThumb extends StatelessWidget {
     this.placeholder,
     this.broken,
     this.onTap,
+    this.reveal = true,
   });
 
   final String? url;
@@ -240,6 +241,9 @@ class PixelThumb extends StatelessWidget {
   final ThemeIcon? placeholder;
   final ThemeIcon? broken;
   final VoidCallback? onTap;
+
+  /// 首帧出现时是否播放 `asset.reveal`；共享元素封面需要关闭，避免飞行结束后重播闪烁。
+  final bool reveal;
 
   @override
   Widget build(BuildContext context) {
@@ -261,6 +265,7 @@ class PixelThumb extends StatelessWidget {
               headers: headers,
               cacheWidth: cacheWidth,
               brokenIcon: broken,
+              reveal: reveal,
             ),
     );
     if (onTap == null) return thumb;
@@ -297,6 +302,7 @@ class PixelImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.placeholderIcon,
     this.brokenIcon,
+    this.reveal = true,
   });
 
   final String url;
@@ -305,6 +311,9 @@ class PixelImage extends StatelessWidget {
   final BoxFit fit;
   final ThemeIcon? placeholderIcon;
   final ThemeIcon? brokenIcon;
+
+  /// 首帧出现时是否播放 `asset.reveal`；共享元素封面飞行期间与重挂时关闭。
+  final bool reveal;
 
   @override
   Widget build(BuildContext context) {
@@ -322,6 +331,7 @@ class PixelImage extends StatelessWidget {
       gaplessPlayback: true,
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (frame == null) return child;
+        if (!reveal) return child;
         return PixelImageReveal(signal: url, child: child);
       },
       loadingBuilder: (context, child, progress) {

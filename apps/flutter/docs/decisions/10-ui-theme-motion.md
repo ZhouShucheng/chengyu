@@ -873,3 +873,30 @@
 **后果**：指示器和列表入场都来自共享组件与主题 token，页面不再各自实现；`PixelListReveal`
 需要按列表逐步接入，未接入的列表保持原有一次性出现；新增 `test/widgets/sliding_indicator_test.dart`
 与 `test/widgets/list_reveal_test.dart` 覆盖滑动、错峰、减少动画与空位收拢。
+
+
+---
+
+## ADR-0175 共享轴去双层淡出与共享封面关闭图片入场
+
+**背景**：真机浅色主题（主题默认动画）实测发现两类闪烁：
+
+- 设置子页、下载任务 / 解析历史、JSON、书签等所有 `pixelRoute` 二级页进出时整屏闪一下；
+- 歌单 / 榜单进入详情与返回列表时，封面图片闪一下。
+
+原因是共享轴转场让旧页与新页同时做透明度动画，两层全屏半透明叠加时总不透明度不足 1，
+透出窗口底色；Hero 飞行会移除并重新挂载两端封面，`PixelImage` 的 `asset.reveal` 在飞行
+shuttle 与重挂时各重播一次淡入。
+
+**决定**：
+
+- 共享轴下 `secondaryAnimation` 只让旧页反向错位，不再叠加透明度；旧页保持不透明，
+  透明度只由顶部进入 / 退出页面承担，保证任意时刻合成结果不透明。
+- `PixelImage` / `PixelThumb` 增加 `reveal` 参数（默认 `true`）；`PixelSharedThumb` 的
+  两端封面与 Hero `flightShuttleBuilder` 都使用 `reveal: false` 的静态图片，保留
+  `gaplessPlayback`、缓存、headers 与占位 / 失败图标；普通列表图片仍保留首帧入场。
+
+**后果**：页面转场不再透出底色，封面 Hero 起飞 / 落地与返回不再重播淡入；旧页视觉上
+保持完整直到被新页覆盖，返回时直接露出并滑回原位。更新 `motion_integration_test`
+（旧页不透明断言、共享封面与 shuttle 均为静态图片）与 `pixel_image_test`（`reveal`
+开关），`PixelSharedThumb` 不再承担图片入场动画。

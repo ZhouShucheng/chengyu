@@ -377,7 +377,7 @@ void main() {
     );
   });
 
-  testWidgets('共享轴路由：新页横向进入，被覆盖旧页反向错位淡出并在返回时复位', (tester) async {
+  testWidgets('共享轴路由：新页横向进入，被覆盖旧页反向错位且保持不透明并在返回时复位', (tester) async {
     late BuildContext homeContext;
     await tester.pumpWidget(
       MotionScope(
@@ -425,7 +425,8 @@ void main() {
     );
     expect(incoming.any((item) => item.translation.dx > 0.0005), isTrue);
 
-    // 被覆盖的第一页向左错位并淡出。
+    // 被覆盖的第一页向左错位但保持不透明，避免双层淡入淡出叠加造成闪烁；
+    // 透明度只由顶部新页承担。
     final covered = tester.widgetList<FractionalTranslation>(
       find.ancestor(
         of: find.text('第一页'),
@@ -436,7 +437,11 @@ void main() {
     final coveredOpacity = tester.widgetList<Opacity>(
       find.ancestor(of: find.text('第一页'), matching: find.byType(Opacity)),
     );
-    expect(coveredOpacity.any((item) => item.opacity < 0.99), isTrue);
+    expect(coveredOpacity.every((item) => item.opacity > 0.99), isTrue);
+    final incomingOpacity = tester.widgetList<Opacity>(
+      find.ancestor(of: find.text('第二页'), matching: find.byType(Opacity)),
+    );
+    expect(incomingOpacity.any((item) => item.opacity < 0.99), isTrue);
 
     await tester.pumpAndSettle();
     expect(find.text('第二页'), findsOneWidget);
@@ -459,6 +464,14 @@ void main() {
       ),
     );
     expect(returning.any((item) => item.translation.dx < -0.0005), isTrue);
+    final returningOpacity = tester.widgetList<Opacity>(
+      find.ancestor(of: find.text('第一页'), matching: find.byType(Opacity)),
+    );
+    expect(returningOpacity.every((item) => item.opacity > 0.99), isTrue);
+    final outgoingOpacity = tester.widgetList<Opacity>(
+      find.ancestor(of: find.text('第二页'), matching: find.byType(Opacity)),
+    );
+    expect(outgoingOpacity.any((item) => item.opacity < 0.99), isTrue);
 
     await tester.pumpAndSettle();
     expect(find.text('第二页'), findsNothing);
@@ -677,6 +690,8 @@ void main() {
     await pumpThumb(reduceMotion: false, url: 'https://example.com/cover.png');
     final hero = tester.widget<Hero>(find.byType(Hero));
     expect(hero.tag, 'cover');
+    // 共享封面不重播图片入场，避免 Hero 飞行结束重挂定时闪烁。
+    expect(tester.widget<PixelThumb>(find.byType(PixelThumb)).reveal, isFalse);
 
     await pumpThumb(reduceMotion: false, url: '');
     expect(find.byType(Hero), findsNothing);
@@ -733,7 +748,22 @@ void main() {
       tester.widgetList<Hero>(find.byType(Hero)).map((hero) => hero.tag),
       everyElement('cover'),
     );
+    // 飞行中的 shuttle 与两端封面都使用静态图片，不触发 asset.reveal。
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is PixelImage && widget.reveal,
+        skipOffstage: false,
+      ),
+      findsNothing,
+    );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is PixelImage && widget.reveal,
+        skipOffstage: false,
+      ),
+      findsNothing,
+    );
   });
 }

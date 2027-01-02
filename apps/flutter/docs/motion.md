@@ -200,13 +200,14 @@ Expressive 弹簧 token，不需要新增依赖：
   `builtin.enter.sharedAxis` / `builtin.exit.sharedAxis`，dx 默认 0.08）时，路由按
   共享轴横向推进：
   - 新页从右侧 `dx` 处带弹簧滑入并淡入；
-  - 被覆盖的旧页用 `secondaryAnimation` 向左 `-dx` 错位并淡出，返回时从左侧回到原位；
+  - 被覆盖的旧页用 `secondaryAnimation` 向左 `-dx` 错位并保持不透明，返回时从左侧
+    回到原位；透明度只由顶部页面承担，避免两层全屏淡入淡出叠加时透出窗口底色造成闪烁；
   - 返回时顶部页面按 `route.exit` 向右退出，`springProgressReverse` 让退出立即起步。
 - 竖向 `slideFade`（`dx=0`）、缩放、淡入淡出等程序保持原行为：只播当前页，被覆盖页
   不动；主题把 `route.enter` 改成这些成品即可退出共享轴。
 - `PixelPageTransitionsBuilder` / `pixelPageTransitionsTheme()` 让 `MaterialApp.home`
   这类根页面也接收 `secondaryAnimation`；`main.dart` 把它挂到 `ThemeData.pageTransitionsTheme`
-  （所有平台），因此从底部 tab 页推入二级页时根页面也会跟随错位淡出。
+  （所有平台），因此从底部 tab 页推入二级页时根页面也会跟随错位（保持不透明）。
 - 四套内置主题的 `route.enter` / `route.exit` 覆盖均为横向共享轴 + spring，仅距离与
   弹簧档位不同（浅色 0.06 / `standardFastSpatial`；深色与像素浅 0.08 / `standardDefaultSpatial`；
   像素深 0.10 / `standardDefaultSpatial`）。主题模板 `motionProfilePatchFromTemplates`
@@ -227,6 +228,9 @@ Expressive 弹簧 token，不需要新增依赖：
   必须唯一。
 - 飞行样式全部取当前 `ThemeTokens`（底色 / 圆角 / 描边），图片沿用同一 URL、headers
   与解码宽度；对端尺寸变化时由 `PixelImage` 填满飞行矩形。
+- 共享封面关闭图片 `asset.reveal` 入场（两端 `PixelThumb` 与飞行 shuttle 都使用静态
+  图片）：Hero 飞行会移除并重挂两端封面，关闭后不会在起飞 / 落地或返回时重播淡入
+  造成闪烁；普通列表图片仍保留首帧入场。
 - `MotionScope.reduceMotion` 为 true 或没有封面 URL 时退化为普通 `PixelThumb`，
   不参与飞行；飞行时长跟随路由转场时长，所以减少动画下路由零时长即瞬间切换。
 - 共享元素不是可配置事件：它跟随 `route.enter` / `route.exit` 转场一起播放，不新增
@@ -620,10 +624,10 @@ token 并遵守减少动画：
   `MaterialPageRoute` / `PageRouteBuilder` / `SnackBar` 等入口，并校验事件共享入口、
   `PixelMessageCard` 结果映射、`PixelChoiceChip` 选择动画、`PixelPressable` 按压动画、
   `showPixelSheet` 进出场、M3 spring token / `spring` JSON 往返、`pixelRoute` 弹簧名义
-  时长、共享轴新页进入 / 旧页反向错位 / 返回复位 / 减少动画不位移、顶部 tab 下划线 /
-  分段控件选中块滑动与减少动画落位、`PixelListReveal` 首屏错峰 / 减少动画、
-  `PixelMotionExit` 非尺寸方案收拢空位、`PixelSheetDragSurface` 顶部下拉关闭、
-  `PixelSharedThumb` Hero 飞行 / 减少动画与空封面退化、推荐歌单 / 榜单
+  时长、共享轴新页进入 / 旧页反向错位且保持不透明 / 返回复位 / 减少动画不位移、
+  顶部 tab 下划线 / 分段控件选中块滑动与减少动画落位、`PixelListReveal` 首屏错峰 /
+  减少动画、`PixelMotionExit` 非尺寸方案收拢空位、`PixelSheetDragSurface` 顶部下拉关闭、
+  `PixelSharedThumb` Hero 飞行 / 静态图片不重播入场 / 减少动画与空封面退化、推荐歌单 / 榜单
   封面 tag 一致与 `features/` / `app/` 禁止裸写 `Hero` 的静态扫描，以及
   `MotionSurfaceTransition` 自定义浮层退场回调。新效果必须发版在
   `effects/` 实现并登记驱动、档位、参数规格、夹取与降级目标；目录成品与白名单在

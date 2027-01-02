@@ -10,6 +10,8 @@ import '../theme/theme_icons.dart';
 ///
 /// - 飞行样式全部取当前 [ThemeTokens]（底色 / 圆角 / 描边），图片沿用同一 URL、
 ///   headers 与解码宽度；
+/// - Hero 飞行会移除并重新挂载两端封面，这里关闭图片 `asset.reveal` 入场，
+///   飞行 shuttle 也使用静态图片，避免起飞 / 落地时封面淡入闪烁；
 /// - 减少动画（[MotionScope.reduceMotion]）或没有封面时退化为普通 [PixelThumb]，
 ///   不参与 Hero 飞行；
 /// - [tag] 必须在同一路由内唯一；对端没有同 tag 的 Hero 时 Flutter 会自动跳过飞行。
@@ -43,6 +45,7 @@ class PixelSharedThumb extends StatelessWidget {
       cacheWidth: cacheWidth,
       placeholder: placeholder,
       broken: broken,
+      reveal: false,
     );
     final reduceMotion = MotionScope.maybeOf(context)?.reduceMotion ?? false;
     if (reduceMotion || image.isEmpty) return thumb;
@@ -83,6 +86,7 @@ class PixelSharedThumb extends StatelessWidget {
                   cacheWidth: cacheWidth,
                   placeholderIcon: placeholder,
                   brokenIcon: broken,
+                  reveal: false,
                 ),
         ),
       ),

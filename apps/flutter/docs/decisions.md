@@ -190,3 +190,4 @@
 | [ADR-0172](decisions/10-ui-theme-motion.md)       | 交互动画手感升级：M3 Expressive spring + 可拖拽底部面板；记录后续页面 / 选择器 / 列表路线 | 现行                        |
 | [ADR-0173](decisions/10-ui-theme-motion.md)       | 页面转场 Shared Axis 与封面共享元素 Hero：横向推进、旧页错位淡出、歌单 / 榜单封面飞行 | 现行                        |
 | [ADR-0174](decisions/10-ui-theme-motion.md)       | 选择器滑动指示器、列表首屏错峰入场与删除退场空位收拢 | 现行                        |
+| [ADR-0175](decisions/10-ui-theme-motion.md)       | 共享轴去双层淡出与共享封面关闭图片入场，修复页面与封面闪烁 | 现行                        |

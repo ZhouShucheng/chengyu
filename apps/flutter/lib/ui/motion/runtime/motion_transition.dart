@@ -23,7 +23,8 @@ Duration motionTransitionDuration(
 /// 页面 / 弹窗 / 浮层共用的方案转场：正向播进入触发器，反向播退出触发器。
 ///
 /// 传了 [secondaryAnimation]（页面路由）且进入程序是横向共享轴时，被新页面
-/// 覆盖的旧页面按同一弹簧反向错位并淡出，返回时复位；减少动画时不做位移。
+/// 覆盖的旧页面按同一弹簧反向错位、保持不透明，返回时复位；减少动画时不做位移。
+/// 旧页不再同步淡出，避免双层透明度叠加时透出窗口底色造成闪烁。
 /// 竖向位移、缩放、淡入淡出等程序保持原行为，旧页面不动。
 Widget buildMotionTransition(
   BuildContext context, {
@@ -77,12 +78,9 @@ Widget buildMotionTransition(
             : secondaryAnimation.status == AnimationStatus.reverse
             ? enterMotion.springProgressReverse(raw)
             : enterMotion.springProgress(raw);
-        result = Opacity(
-          opacity: (1 - eased).clamp(0.0, 1.0),
-          child: FractionalTranslation(
-            translation: Offset(-sharedDx * eased, 0),
-            child: result,
-          ),
+        result = FractionalTranslation(
+          translation: Offset(-sharedDx * eased, 0),
+          child: result,
         );
       }
     }
