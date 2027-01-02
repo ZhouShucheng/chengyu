@@ -2,41 +2,56 @@ import 'package:material_ui/material_ui.dart';
 
 import '../motion/model/motion_trigger.dart';
 import '../motion/runtime/motion_replay.dart';
+import 'pixel_hero_motion.dart';
 import '../primitives/pixel_icon.dart';
 import '../primitives/pixel_panel.dart';
 import '../slots/app_slots.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 
-/// 空状态：图标 + 文案 + 可选动作 / 插件插槽。
+/// 空状态：图标 / 可选英雄动画 + 文案 + 可选动作 / 插件插槽。
 class PixelEmptyState extends StatelessWidget {
   const PixelEmptyState({
     super.key,
     required this.message,
     this.icon,
+    this.heroAsset,
     this.action,
     this.slot,
   });
 
   final String message;
   final ThemeIcon? icon;
+
+  /// 可选本地英雄动画素材；传入时替代图标并只播放一次。
+  final String? heroAsset;
   final Widget? action;
   final AppSlot? slot;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final resolvedIcon = icon ?? t.icons.inbox;
     return Center(
       child: Padding(
         padding: EdgeInsets.all(t.metrics.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            PixelIcon(
-              icon ?? t.icons.inbox,
-              size: t.metrics.icon + 8,
-              color: t.colors.icon,
-            ),
+            if (heroAsset != null)
+              PixelHeroMotion(
+                key: const ValueKey('pixel-empty-hero'),
+                asset: heroAsset!,
+                size: t.metrics.historyThumb * 2,
+                fallbackIcon: resolvedIcon,
+                loop: false,
+              )
+            else
+              PixelIcon(
+                resolvedIcon,
+                size: t.metrics.icon + 8,
+                color: t.colors.icon,
+              ),
             SizedBox(height: t.metrics.md),
             Text(message, style: t.type.caption, textAlign: TextAlign.center),
             if (action != null) ...[SizedBox(height: t.metrics.md), action!],

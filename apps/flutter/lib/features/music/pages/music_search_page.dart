@@ -182,7 +182,11 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                         message: '输入歌名、作者或来源',
                       )
                     : results.isEmpty
-                    ? PixelEmptyState(icon: t.icons.search, message: '没有找到相关音乐')
+                    ? PixelEmptyState(
+                        icon: t.icons.search,
+                        heroAsset: PixelHeroAssets.record,
+                        message: '没有找到相关音乐',
+                      )
                     : ListView.builder(
                         padding: t.metrics.pagePadding.copyWith(
                           top: t.metrics.xs,

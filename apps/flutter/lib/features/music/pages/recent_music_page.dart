@@ -71,6 +71,7 @@ class RecentMusicPage extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: t.metrics.xl),
                   child: PixelEmptyState(
                     icon: t.icons.history,
+                    heroAsset: PixelHeroAssets.record,
                     message: '还没有播放记录。',
                   ),
                 )

@@ -113,6 +113,34 @@ void main() {
     expect(pixel, accent);
   });
 
+  testWidgets('空状态传入 heroAsset 使用英雄动画，不传保留图标', (tester) async {
+    await _pump(
+      tester,
+      const PixelEmptyState(
+        message: '还没有内容。',
+        heroAsset: PixelHeroAssets.record,
+      ),
+      reduceMotion: true,
+    );
+    final hero = tester.widget<PixelHeroMotion>(
+      find.byKey(const ValueKey('pixel-empty-hero')),
+    );
+    expect(hero.asset, PixelHeroAssets.record);
+    expect(hero.loop, isFalse);
+    expect(hero.size, defaultTheme.tokens.metrics.historyThumb * 2);
+    expect(hero.semanticLabel, isNull);
+    expect(find.text('还没有内容。'), findsOneWidget);
+
+    await _pump(
+      tester,
+      const PixelEmptyState(message: '还没有内容。'),
+      reduceMotion: true,
+    );
+    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsNothing);
+    expect(find.byType(PixelHeroMotion), findsNothing);
+    expect(find.byType(PixelIcon), findsOneWidget);
+  });
+
   testWidgets('减少动画时只显示静态首帧且不创建 ticker', (tester) async {
     await _pump(
       tester,

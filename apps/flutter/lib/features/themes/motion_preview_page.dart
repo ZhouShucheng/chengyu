@@ -354,7 +354,7 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
                       Center(
                         child: PixelHeroMotion(
                           key: ValueKey('motion-hero-demo-$_heroReplay'),
-                          asset: 'assets/motion/hero_record.json',
+                          asset: PixelHeroAssets.record,
                           size: t.metrics.historyThumb * 2,
                           fallbackIcon: t.icons.animation,
                           semanticLabel: '唱片与声波动画',

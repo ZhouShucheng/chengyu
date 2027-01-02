@@ -8,6 +8,14 @@ import '../primitives/pixel_icon.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 
+/// 内置英雄动画素材路径。
+class PixelHeroAssets {
+  const PixelHeroAssets._();
+
+  /// 唱片、声波与星点：音乐空状态与动画预览演示共用。
+  static const record = 'assets/motion/hero_record.json';
+}
+
 /// 内置英雄动画（Lottie JSON）的共享播放器。
 ///
 /// 页面与组件不直接使用 Lottie 控件；由本组件统一处理：

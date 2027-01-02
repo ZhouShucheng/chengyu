@@ -205,6 +205,7 @@ class _ChartDetailPageState extends State<ChartDetailPage> {
                 child: PixelEmptyState(
                   key: const ValueKey('music-chart-empty'),
                   icon: t.icons.trophy,
+                  heroAsset: PixelHeroAssets.record,
                   message: '这个榜单暂时没有歌曲。',
                 ),
               )

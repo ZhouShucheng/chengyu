@@ -283,9 +283,14 @@ Expressive 弹簧 token，不需要新增依赖：
 `PixelHeroMotion`（`lib/ui/components/pixel_hero_motion.dart`）封装打包在 App 内的
 Lottie 动画素材，页面与组件不直接使用 Lottie：
 
-- 当前只接入「设置 → 动画预览」的演示卡，播放一次，可点「重播」重新开始；业务空态 /
-  庆祝场景暂未铺开。素材 `assets/motion/hero_record.json`（约 9 KB，自绘）只从本地
-  资源加载，不联网，也不开放主题包动画字段。
+- 当前接入「设置 → 动画预览」的演示卡（播放一次，可点「重播」）和音乐空状态：
+  `PixelEmptyState(heroAsset: PixelHeroAssets.record)` 覆盖音乐搜索无结果、本地音乐
+  歌曲 / 艺术家 / 专辑空结果、最近播放 / 已下载音乐 / 在线缓存为空、本机歌单为空、
+  收藏为空、推荐歌单详情与榜单详情为空；空状态只播放一次，停在末帧。
+- 只给真实内容为空使用；加载中、加载失败、无权限、平台不支持、未登录、搜索初始提示、
+  文件夹未添加、资源已删除等状态继续保留原有图标与操作。素材
+  `assets/motion/hero_record.json`（约 9 KB，自绘）只从本地资源加载，不联网，也不开放
+  主题包动画字段。
 - 主题色由 `ValueDelegate` 映射到当前 `ThemeTokens`：`rippleA` / `rippleB` 的
   `Ring / Stroke`、`record` 的 `Accent / Groove / Hole / Notch`、`sparkA` / `sparkB` /
   `sparkC` 的 `Star / Fill` 分别跟随 `accent` / `accentDark` / `panel` / `text` /

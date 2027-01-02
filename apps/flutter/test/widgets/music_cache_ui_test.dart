@@ -298,6 +298,7 @@ void main() {
     );
     await _frames(tester);
     expect(find.text('还没有缓存歌曲。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsOneWidget);
     expect(env.controller.entries, isEmpty);
 
     // 重新缓存后清空全部。

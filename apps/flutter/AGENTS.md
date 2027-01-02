@@ -105,7 +105,7 @@ docs/              # 状态、架构、能力、视频 / 音乐、测试、主�
 - `material_ui`：Material 官方包；`crypto`：md5 / sha256；`archive`：`.tooltheme` zip 与二维码 PNG；`qr`：网易云扫码二维码；`path_provider`：应用目录；`flutter_svg`：主题包 SVG。
 - `sqflite`：本地 SQLite（系统 SQLite）；`video_player`：本地 / 历史视频回放（Media3 / ExoPlayer、AVPlayer）；`just_audio`：公共播放器音频（与 `video_player` 共用 Media3）；`audio_session`：音频焦点 / 打断 / 拔出耳机（`just_audio` 已传递携带）。
 - `web`：浏览器能力层 `package:web` / `dart:js_interop`（不进入 APK）；`pinyin`：本地音乐拼音排序与搜索（纯 Dart，零传递依赖）。
-- `lottie`：本地英雄动画概念验证（纯 Dart、MIT；只经 `PixelHeroMotion` 封装，Web gzip 增量约 67 KB；版本固定 3.3.0 以兼容当前 `archive ^3.6.1`）。
+- `lottie`：本地英雄动画（动画预览与音乐空状态；纯 Dart、MIT；只经 `PixelHeroMotion` / `PixelEmptyState(heroAsset:)` 封装，Web gzip 增量约 67 KB；版本固定 3.3.0 以兼容当前 `archive ^3.6.1`）。
 - `openhongguo`：红果短剧匿名浏览 / 搜索 / 分集 / 内容密钥（Android / iOS 原生 Go core，Web 不启用；经依赖审批接入，arm64 压缩增量约 3.1 MB）。
 - `sqflite_common_ffi` 只在 `dev_dependencies` 用于宿主机 SQLite 单测，不进入 APK。不在上表的包按需引入，先按依赖策略确认。
 

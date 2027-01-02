@@ -76,6 +76,7 @@ class _DownloadedMusicPageState extends State<DownloadedMusicPage> {
                   padding: EdgeInsets.symmetric(vertical: t.metrics.xl),
                   child: PixelEmptyState(
                     icon: t.icons.music,
+                    heroAsset: PixelHeroAssets.record,
                     message: '还没有下载音频。',
                   ),
                 )

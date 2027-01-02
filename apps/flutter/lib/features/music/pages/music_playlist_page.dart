@@ -97,6 +97,7 @@ class MusicPlaylistPage extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: t.metrics.xl),
                   child: PixelEmptyState(
                     icon: t.icons.playlist,
+                    heroAsset: PixelHeroAssets.record,
                     message: '歌单里还没有歌曲。',
                   ),
                 )
