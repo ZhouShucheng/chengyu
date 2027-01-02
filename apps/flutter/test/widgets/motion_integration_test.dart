@@ -49,6 +49,26 @@ void main() {
       );
     });
 
+    test('英雄动画只经 PixelHeroMotion 封装使用 Lottie', () {
+      final offenders = <String>[];
+      for (final file in dartFiles('lib')) {
+        if (file.path.endsWith('ui/components/pixel_hero_motion.dart')) {
+          continue;
+        }
+        final source = file.readAsStringSync();
+        if (source.contains('package:lottie/')) {
+          offenders.add('${file.path}: package:lottie');
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            'Lottie 只能在 PixelHeroMotion 内使用，页面与组件统一通过共享封装'
+            '接入主题色、减少动画与失败回退，见 docs/motion.md',
+      );
+    });
+
     test('固定事件都有共享组件或运行时触发，不在页面里靠手写动画补', () {
       String read(String path) => File(path).readAsStringSync();
       final owners = <String, String>{

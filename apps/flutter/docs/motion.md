@@ -278,6 +278,30 @@ Expressive 弹簧 token，不需要新增依赖：
 - 滚动区内部拖动暂不抢占面板拖拽，避免列表滚动与关闭手势冲突（后续版本再补
   滚动协调 / snap points）。
 
+### 英雄动画（Lottie 概念验证）
+
+`PixelHeroMotion`（`lib/ui/components/pixel_hero_motion.dart`）封装打包在 App 内的
+Lottie 动画素材，页面与组件不直接使用 Lottie：
+
+- 当前只接入「设置 → 动画预览」的演示卡，播放一次，可点「重播」重新开始；业务空态 /
+  庆祝场景暂未铺开。素材 `assets/motion/hero_record.json`（约 9 KB，自绘）只从本地
+  资源加载，不联网，也不开放主题包动画字段。
+- 主题色由 `ValueDelegate` 映射到当前 `ThemeTokens`：`rippleA` / `rippleB` 的
+  `Ring / Stroke`、`record` 的 `Accent / Groove / Hole / Notch`、`sparkA` / `sparkB` /
+  `sparkC` 的 `Star / Fill` 分别跟随 `accent` / `accentDark` / `panel` / `text` /
+  `muted`；新增素材沿用这套图层路径和组件映射。
+- `MotionScope.reduceMotion` 为 true 时只绘制静态首帧（`RawLottie` progress 0），不创建
+  动画 controller / ticker；播放速率跟随 `MotionScope.rate`；素材加载失败回退
+  `fallbackIcon`；占位时不拦截点击，只有传 `semanticLabel` 才向读屏暴露。
+- 依赖 `lottie ^3.3.0`（纯 Dart、MIT；pub 最新 3.8.x 依赖 `archive ^4`，当前仓库仍固定
+  `archive ^3.6.1`，本轮不升级 archive）。实测 Web `main.dart.js` gzip 增加约 67 KB
+  （1,334,755 → 1,402,196 字节），素材另 8.8 KB，小于 2 MB 直接引入阈值。
+- **Rive 评估（本轮未接入）**：当前官方 `rive 0.15.0` 依赖 `rive_native`，构建期会
+  下载预编译原生库，测试与各平台构建都需额外准备；运行时 MIT，但 `.riv` 导出需要
+  Rive 账号，免费导出带启动画面，去水印需付费。导出授权、启动画面与原生体积均未满足
+  先决条件，因此不改 `pubspec.yaml`；后续如有授权明确的 `.riv` 素材且接受上述约束，
+  再单独申请接入对比。
+
 ### 主题高级方案：MotionProfile
 
 主题 `motionProfile` 仍使用完整作者格式，用于覆盖全局触发器或特殊位置：
@@ -637,6 +661,8 @@ token 并遵守减少动画：
   时长、共享轴新页进入 / 旧页反向错位且保持不透明 / 返回复位 / 减少动画不位移、
   顶部 tab 下划线 / 分段控件选中块滑动与减少动画落位、`PixelListReveal` 首屏错峰 /
   减少动画、`PixelMotionExit` 非尺寸方案收拢空位、`PixelSheetDragSurface` 顶部下拉关闭、
+  `package:lottie` 只出现在 `PixelHeroMotion`（英雄动画播放 / 主题色 / 减少动画静态首帧 /
+  素材失败回退见 `pixel_hero_motion_test.dart`）、
   `PixelSharedThumb` Hero 飞行 / 静态图片不重播入场 / 减少动画与空封面退化、推荐歌单 / 榜单
   封面 tag 一致与两端 provider / `cacheWidth` 相同及详情元数据不换封面、`features/` / `app/`
   禁止裸写 `Hero` 的静态扫描，以及 `MotionSurfaceTransition` 自定义浮层退场回调；音乐迷你条

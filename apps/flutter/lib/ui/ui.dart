@@ -13,6 +13,7 @@ library;
 
 export 'components/pixel_dialog.dart';
 export 'components/pixel_drawer.dart';
+export 'components/pixel_hero_motion.dart';
 export 'components/pixel_image_preview.dart';
 export 'components/pixel_color_picker.dart';
 export 'components/pixel_list.dart';

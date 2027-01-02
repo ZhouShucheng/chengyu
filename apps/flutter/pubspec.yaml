@@ -45,6 +45,7 @@ dependencies:
   audio_session: ^0.2.4
   qr: ^4.0.1
   pinyin: ^3.3.0
+  lottie: ^3.3.0
   openhongguo: ^0.4.2
 
 dev_dependencies:
@@ -73,6 +74,9 @@ flutter:
     - family: FusionPixel
       fonts:
         - asset: assets/fonts/fusion-pixel-12px-proportional-sc.ttf
+
+  assets:
+    - assets/motion/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

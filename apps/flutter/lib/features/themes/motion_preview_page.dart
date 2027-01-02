@@ -27,6 +27,7 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
   String? _catalogProgramId;
   bool _slow = false;
   bool _active = false;
+  int _heroReplay = 0;
   Timer? _resetTimer;
 
   @override
@@ -316,6 +317,54 @@ class _MotionPreviewPageState extends State<MotionPreviewPage>
             child: PixelPageList(
               padding: t.metrics.pagePadding.copyWith(top: t.metrics.sm),
               children: [
+                PixelPanel(
+                  key: const ValueKey('motion-hero-card'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('英雄动画示例', style: t.type.label),
+                                SizedBox(height: t.metrics.xs),
+                                Text(
+                                  reduced
+                                      ? '静态首帧（已开启减少动画）'
+                                      : '本地 Lottie 素材 · 跟随主题色',
+                                  style: t.type.caption,
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: t.metrics.sm),
+                          PixelButton(
+                            key: const ValueKey('motion-hero-replay'),
+                            label: '重播',
+                            compact: true,
+                            onTap: reduced
+                                ? null
+                                : () => setState(() => _heroReplay += 1),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: t.metrics.md),
+                      Center(
+                        child: PixelHeroMotion(
+                          key: ValueKey('motion-hero-demo-$_heroReplay'),
+                          asset: 'assets/motion/hero_record.json',
+                          size: t.metrics.historyThumb * 2,
+                          fallbackIcon: t.icons.animation,
+                          semanticLabel: '唱片与声波动画',
+                          loop: false,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: t.metrics.md),
                 PixelPanel(
                   padding: EdgeInsets.zero,
                   child: Column(
