@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../capabilities/playback/playback.dart';
@@ -99,21 +101,27 @@ Future<void> openVideoSeriesPlayer(
     if (ownsBookmarks) bookmarks.dispose();
     return;
   }
-  await Navigator.of(context).push(
-    pixelRoute<void>(
-      context,
-      (_) => PixelMediaStage(
-        child: VideoSeriesPlayer(
-          session: session,
-          prefs: prefs,
-          system: system,
-          share: shareService,
-          files: scope?.files,
-        ),
+  final route = pixelRoute<void>(
+    context,
+    (_) => PixelMediaStage(
+      child: VideoSeriesPlayer(
+        session: session,
+        prefs: prefs,
+        system: system,
+        share: shareService,
+        files: scope?.files,
       ),
-      useRouteChrome: false,
     ),
+    useRouteChrome: false,
   );
+  await Navigator.of(context).push(route);
+  // 退场动画开始时立刻暂停声音，但保留解码器纹理直到退场动画结束再释放，
+  // 避免第一帧就销毁 Texture 造成整屏变黑与主线程释放卡顿。
+  final pauseFuture = session.pause().catchError((Object _) {});
+  if (route is TransitionRoute<void>) {
+    await route.completed;
+  }
+  await pauseFuture;
   session.dispose();
   if (ownsPrefs) prefs.dispose();
   if (ownsCollection) collection.dispose();

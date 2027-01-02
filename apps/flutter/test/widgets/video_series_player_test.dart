@@ -1,6 +1,7 @@
 import 'package:chengyu_app/capabilities/video_feed/video_feed.dart';
 
 import 'package:chengyu_app/features/video/player/video_player_widgets.dart';
+import 'package:chengyu_app/features/video/player/video_route.dart';
 import 'package:chengyu_app/features/video/player/video_series_player.dart';
 import 'package:chengyu_app/features/video/session/video_feed_session.dart';
 import 'package:chengyu_app/features/video/session/video_models.dart';
@@ -1169,5 +1170,127 @@ void main() {
       find.byKey(const ValueKey('video-more-sheet')),
     );
     expect(detailSize.height, lessThanOrEqualTo(390 * 0.85 + 0.5));
+  });
+
+  testWidgets('openVideoSeriesPlayer 进入完成后才切沉浸式，退场完成后才释放视频纹理', (tester) async {
+    final engine = FakeVideoEngine();
+    final system = FakePlayerSystem();
+    final progress = MemoryVideoProgressStore();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    late BuildContext hostContext;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) {
+                    hostContext = context;
+                    return const Center(child: Text('列表页'));
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final routeFuture = openVideoSeriesPlayer(
+      hostContext,
+      series: [fakeSeries('测试剧', index: 0)],
+      engine: engine,
+      progressStore: progress,
+      system: system,
+    );
+    // 等 session.playQueue 完成并推入路由，进入动画停在半途。
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.byType(VideoSeriesPlayer), findsOneWidget);
+    expect(engine.controllers, hasLength(1));
+    final controller = engine.controllers.single;
+    expect(controller.playing, isTrue);
+    expect(controller.closed, isFalse);
+    // 进入过渡尚在播放时，不提前切沉浸式 / 锁竖屏，避免状态栏突然消失导致跳帧。
+    expect(system.calls.contains('immersive'), isFalse);
+    expect(system.calls.contains('portrait'), isFalse);
+
+    await tester.pumpAndSettle();
+    expect(system.calls, containsAllInOrder(['portrait', 'immersive']));
+
+    // 触发返回：退场进行中立刻暂停声音，但保留视频纹理直到退场动画结束。
+    await tester.tap(find.byKey(const ValueKey('video-series-back')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(controller.playing, isFalse);
+    expect(controller.closed, isFalse);
+
+    await tester.pumpAndSettle();
+    await routeFuture;
+    expect(controller.closed, isTrue);
+    expect(find.byType(VideoSeriesPlayer), findsNothing);
+    expect(system.calls.last, isNot('immersive'));
+  });
+
+  testWidgets('进入动画未完成即退出时不补发沉浸式调用', (tester) async {
+    final engine = FakeVideoEngine();
+    final system = FakePlayerSystem();
+    final progress = MemoryVideoProgressStore();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    late BuildContext hostContext;
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: false,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: AppUiScope(
+            slots: AppUiSlots.empty,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) {
+                    hostContext = context;
+                    return const Center(child: Text('列表页'));
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final routeFuture = openVideoSeriesPlayer(
+      hostContext,
+      series: [fakeSeries('测试剧', index: 0)],
+      engine: engine,
+      progressStore: progress,
+      system: system,
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(system.calls.contains('immersive'), isFalse);
+
+    Navigator.of(hostContext).pop();
+    await tester.pumpAndSettle();
+    await routeFuture;
+    expect(system.calls.contains('immersive'), isFalse);
+    expect(engine.controllers.single.closed, isTrue);
   });
 }

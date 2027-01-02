@@ -661,9 +661,11 @@ class VideoFeedSession extends ChangeNotifier {
     _playIntent = false;
     _cancelPrefetch();
     await _controller?.pause();
+    if (_disposed) return;
     unawaited(_syncBackgroundPlayback());
     _syncStreamState();
     await _persistProgress();
+    if (_disposed) return;
     notifyListeners();
   }
 

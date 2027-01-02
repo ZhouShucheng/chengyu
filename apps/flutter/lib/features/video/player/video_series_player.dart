@@ -107,8 +107,6 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     _wasPlaying = session.playing;
     // 预热画中画能力：播放器打开时就探测一次，「更多」面板首帧即可显示入口。
     unawaited(_system.supportsPictureInPicture());
-    unawaited(_system.lockPortrait());
-    unawaited(_system.setImmersive(true));
     if (widget.prefs.sleepTimerMinutes > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -128,10 +126,13 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
   }
 
   bool _fontChecked = false;
+  bool _enterSystemApplied = false;
+  Animation<double>? _enterAnimation;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _scheduleSystemOnEnter();
     if (_fontChecked) return;
     _fontChecked = true;
     final files = widget.files ?? VideoScope.maybeOf(context)?.files;
@@ -139,6 +140,42 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
     if (files != null && family.trim().isNotEmpty) {
       unawaited(VideoFontLibrary(files).ensureFamilyLoaded(family));
     }
+  }
+
+  void _scheduleSystemOnEnter() {
+    if (_enterSystemApplied) return;
+    final route = ModalRoute.of(context);
+    final animation = route?.animation;
+    // `_ModalScope` 刚挂上时若路由过渡尚未开始（offstage == true 或未完成），
+    // `ModalRoute.animation` 可能是 `kAlwaysCompleteAnimation`，需等动画真正开始且落到 completed 再切沉浸式。
+    if (route == null ||
+        animation == null ||
+        (!route.offstage && animation.status == AnimationStatus.completed)) {
+      _applySystemOnEnter();
+      return;
+    }
+    if (_enterAnimation == animation) return;
+    _enterAnimation?.removeStatusListener(_onEnterRouteStatus);
+    _enterAnimation = animation..addStatusListener(_onEnterRouteStatus);
+  }
+
+  void _onEnterRouteStatus(AnimationStatus status) {
+    final route = mounted ? ModalRoute.of(context) : null;
+    if (status != AnimationStatus.completed || (route?.offstage ?? false)) {
+      return;
+    }
+    _enterAnimation?.removeStatusListener(_onEnterRouteStatus);
+    _enterAnimation = null;
+    if (!mounted) return;
+    _applySystemOnEnter();
+  }
+
+  void _applySystemOnEnter() {
+    if (_enterSystemApplied) return;
+    _enterSystemApplied = true;
+    // 等页面进入过渡完成后再锁竖屏与切沉浸式，避免转场半途隐藏系统栏导致窗口重排跳帧。
+    unawaited(_system.lockPortrait());
+    unawaited(_system.setImmersive(true));
   }
 
   void _onPipChanged(bool active) {
@@ -191,6 +228,8 @@ class _VideoSeriesPlayerState extends State<VideoSeriesPlayer>
 
   @override
   void dispose() {
+    _enterAnimation?.removeStatusListener(_onEnterRouteStatus);
+    _enterAnimation = null;
     session.removeListener(_onSessionChanged);
     widget.prefs.removeListener(_onPrefsChanged);
     unawaited(_pipSubscription?.cancel());
