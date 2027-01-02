@@ -120,20 +120,29 @@ class _OnlineCachePageState extends State<OnlineCachePage> {
                   style: t.type.caption,
                 ),
                 SizedBox(height: t.metrics.sm),
-                for (var index = 0; index < entries.length; index += 1) ...[
-                  if (index > 0) SizedBox(height: t.metrics.xs),
-                  MusicTrackTile(
-                    key: ValueKey('online-cache-row-$index'),
-                    track: tracks[index],
-                    subtitle: _subtitle(entries[index], tracks[index]),
-                    highlighted:
-                        widget.session.currentTrack?.progressKey ==
-                        tracks[index].progressKey,
-                    onTap: () => unawaited(_play(tracks, index)),
-                    onMore: () => unawaited(_showActions(entries[index])),
-                    moreKey: ValueKey('online-cache-more-$index'),
+                for (var index = 0; index < entries.length; index += 1)
+                  PixelListReveal(
+                    key: ValueKey(
+                      'online-cache-reveal-${tracks[index].progressKey}-$index',
+                    ),
+                    index: index,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: index > 0 ? t.metrics.xs : 0,
+                      ),
+                      child: MusicTrackTile(
+                        key: ValueKey('online-cache-row-$index'),
+                        track: tracks[index],
+                        subtitle: _subtitle(entries[index], tracks[index]),
+                        highlighted:
+                            widget.session.currentTrack?.progressKey ==
+                            tracks[index].progressKey,
+                        onTap: () => unawaited(_play(tracks, index)),
+                        onMore: () => unawaited(_showActions(entries[index])),
+                        moreKey: ValueKey('online-cache-more-$index'),
+                      ),
+                    ),
                   ),
-                ],
                 SizedBox(height: t.metrics.xl),
               ],
             ],

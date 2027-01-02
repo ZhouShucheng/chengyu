@@ -354,6 +354,8 @@ Future<T?> showPixelSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   String? barrierLabel,
+  List<double>? snapPoints,
+  int? initialSnapIndex,
 }) {
   return _pushPixelSheetRoute<T>(
     context,
@@ -372,6 +374,8 @@ Future<T?> showPixelSheet<T>({
             ),
             child: PixelSheetDragSurface(
               onDismiss: () => Navigator.of(sheetContext).pop(),
+              snapPoints: snapPoints,
+              initialSnapIndex: initialSnapIndex,
               child: builder(sheetContext),
             ),
           ),
@@ -444,17 +448,27 @@ Future<T?> _pushPixelSheetRoute<T>(
   );
 }
 
-/// 底部面板的统一拖拽层：从顶部向下拖时跟手，松手后按位移 / 速度
-/// 决定关闭或弹簧回弹。拖拽直接改位移，不重播整段 open 程序。
+/// 底部面板的统一拖拽层：顶部手柄可直接拖动，内容竖向滚动到顶后继续下拉
+/// 也会联动平移面板；松手后按位移 / 速度吸附到 [snapPoints] 或关闭。
+/// 拖拽直接改位移，不重播整段 open 程序。
 class PixelSheetDragSurface extends StatefulWidget {
   const PixelSheetDragSurface({
     super.key,
     required this.child,
     required this.onDismiss,
+    this.snapPoints,
+    this.initialSnapIndex,
   });
 
   final Widget child;
   final VoidCallback onDismiss;
+
+  /// 可选的多档停靠高度比例（占屏幕高度，升序如 `[0.55, 0.84]`）。
+  /// 为空或少于 2 档时保持单档位（只支持回弹或关闭）。
+  final List<double>? snapPoints;
+
+  /// 传入 [snapPoints] 时的初始档位索引（0 为最低档）；默认最高档。
+  final int? initialSnapIndex;
 
   @override
   State<PixelSheetDragSurface> createState() => _PixelSheetDragSurfaceState();
@@ -462,13 +476,103 @@ class PixelSheetDragSurface extends StatefulWidget {
 
 class _PixelSheetDragSurfaceState extends State<PixelSheetDragSurface>
     with SingleTickerProviderStateMixin {
+  final GlobalKey _contentKey = GlobalKey();
   late final AnimationController _offset;
   bool _dismissed = false;
+  bool _initialized = false;
+  bool _scrollDragActive = false;
+  int? _activeScrollDepth;
+  bool _draggedFromScroll = false;
 
   @override
   void initState() {
     super.initState();
     _offset = AnimationController.unbounded(vsync: this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    _offset.value = _initialOffset(MediaQuery.sizeOf(context).height);
+  }
+
+  @override
+  void didUpdateWidget(covariant PixelSheetDragSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_sameSnaps(oldWidget.snapPoints, widget.snapPoints) ||
+        oldWidget.initialSnapIndex != widget.initialSnapIndex) {
+      _offset.stop();
+      _resetScrollDrag();
+      _offset.value = _initialOffset(MediaQuery.sizeOf(context).height);
+    }
+  }
+
+  bool _sameSnaps(List<double>? a, List<double>? b) {
+    if (identical(a, b)) return true;
+    if (a == null || b == null || a.length != b.length) return false;
+    for (var i = 0; i < a.length; i += 1) {
+      if ((a[i] - b[i]).abs() > 1e-6) return false;
+    }
+    return true;
+  }
+
+  List<double> _normalizedSnaps() {
+    final raw = widget.snapPoints;
+    if (raw == null || raw.length < 2) return const <double>[];
+    final values = <double>[];
+    for (final point in raw) {
+      if (!point.isFinite) continue;
+      final clamped = point.clamp(0.1, 1.0);
+      if (values.every((existing) => (existing - clamped).abs() > 1e-4)) {
+        values.add(clamped);
+      }
+    }
+    values.sort();
+    return values.length < 2 ? const <double>[] : values;
+  }
+
+  double _effectiveMaxHeight(double viewport, List<double> snaps) {
+    final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize && box.size.height > 0) {
+      return box.size.height;
+    }
+    return snaps.isEmpty ? viewport : viewport * snaps.last;
+  }
+
+  /// 按升序返回允许的停靠位移（0.0 = 最高档 / 全开，越大越靠近底部）。
+  List<double> _restOffsets(double viewport) {
+    final snaps = _normalizedSnaps();
+    if (snaps.isEmpty) return const <double>[];
+    final maxHeight = _effectiveMaxHeight(viewport, snaps);
+    final offsets = <double>[];
+    for (var i = snaps.length - 1; i >= 0; i -= 1) {
+      final visibleHeight = viewport * snaps[i];
+      final offset = (maxHeight - visibleHeight).clamp(0.0, maxHeight);
+      if (offsets.every((existing) => (existing - offset).abs() > 1.0)) {
+        offsets.add(offset);
+      }
+    }
+    offsets.sort();
+    return offsets.length < 2 ? const <double>[] : offsets;
+  }
+
+  double _initialOffset(double viewport) {
+    final snaps = _normalizedSnaps();
+    if (snaps.isEmpty) return 0.0;
+    final index = (widget.initialSnapIndex ?? (snaps.length - 1)).clamp(
+      0,
+      snaps.length - 1,
+    );
+    final maxHeight = viewport * snaps.last;
+    return (maxHeight - viewport * snaps[index]).clamp(0.0, maxHeight);
+  }
+
+  void _resetScrollDrag() {
+    _scrollDragActive = false;
+    _activeScrollDepth = null;
+    _draggedFromScroll = false;
   }
 
   void _dismiss() {
@@ -478,6 +582,7 @@ class _PixelSheetDragSurfaceState extends State<PixelSheetDragSurface>
   }
 
   void _start(DragStartDetails details) {
+    _resetScrollDrag();
     _offset.stop();
   }
 
@@ -489,28 +594,109 @@ class _PixelSheetDragSurfaceState extends State<PixelSheetDragSurface>
   }
 
   void _end(DragEndDetails details) {
-    final height = MediaQuery.sizeOf(context).height;
-    final velocity = details.primaryVelocity ?? 0;
-    final close = _offset.value > height * 0.16 || velocity > 700;
+    _settle(details.primaryVelocity ?? 0);
+  }
+
+  void _settle(double velocity) {
+    final viewport = MediaQuery.sizeOf(context).height;
+    final current = _offset.value;
+    final snaps = _restOffsets(viewport);
     final reduceMotion = MotionScope.maybeOf(context)?.reduceMotion ?? false;
+    final dismissThreshold =
+        (snaps.isEmpty ? 0.0 : snaps.last) + viewport * 0.16;
+
+    bool shouldDismiss;
+    double target;
+    if (snaps.isEmpty) {
+      shouldDismiss = current > viewport * 0.16 || velocity > 700;
+      target = shouldDismiss ? viewport : 0.0;
+    } else if (velocity > 700) {
+      shouldDismiss = true;
+      target = viewport;
+    } else if (velocity < -700) {
+      shouldDismiss = false;
+      target = snaps.first;
+    } else if (current > dismissThreshold) {
+      shouldDismiss = true;
+      target = viewport;
+    } else {
+      shouldDismiss = false;
+      target = snaps.first;
+      var bestDist = (current - target).abs();
+      for (final offset in snaps.skip(1)) {
+        final dist = (current - offset).abs();
+        if (dist < bestDist) {
+          bestDist = dist;
+          target = offset;
+        }
+      }
+    }
+
     if (reduceMotion) {
-      if (close) {
+      if (shouldDismiss) {
         _dismiss();
       } else {
-        _offset.value = 0;
+        _offset.value = target;
       }
       return;
     }
-    final target = close ? height : 0.0;
-    final spring = close
+    final spring = shouldDismiss
         ? Springs.standardDefaultSpatial
         : Springs.standardFastSpatial;
     _offset
-        .animateWith(SpringSimulation(spring, _offset.value, target, velocity))
+        .animateWith(SpringSimulation(spring, current, target, velocity))
         .whenComplete(() {
           if (!mounted) return;
-          if (close) _dismiss();
+          if (shouldDismiss) _dismiss();
         });
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification is ScrollStartNotification) {
+      // 只协调用户手势拖动；自动滚动 / ReorderableListView 边缘滚不接管面板。
+      if (notification.dragDetails != null) {
+        _scrollDragActive = true;
+        _activeScrollDepth = notification.depth;
+        _draggedFromScroll = false;
+        _offset.stop();
+      }
+      return false;
+    }
+    if (!_scrollDragActive || notification.depth != _activeScrollDepth) {
+      return false;
+    }
+    if (notification is OverscrollNotification) {
+      if (notification.dragDetails != null && notification.overscroll < 0) {
+        _draggedFromScroll = true;
+        _offset.value = (_offset.value - notification.overscroll).clamp(
+          0.0,
+          double.infinity,
+        );
+      }
+      return false;
+    }
+    if (notification is ScrollUpdateNotification) {
+      final delta = notification.scrollDelta ?? 0;
+      if (notification.dragDetails == null || delta == 0) return false;
+      if (notification.metrics.pixels < 0 && delta < 0) {
+        _draggedFromScroll = true;
+        _offset.value = (_offset.value - delta).clamp(0.0, double.infinity);
+      } else if (_draggedFromScroll && _offset.value > 0 && delta > 0) {
+        _offset.value = (_offset.value - delta).clamp(0.0, double.infinity);
+      }
+      return false;
+    }
+    if (notification is ScrollEndNotification) {
+      final wasDragged = _draggedFromScroll;
+      final velocity = notification.dragDetails?.primaryVelocity ?? 0;
+      _resetScrollDrag();
+      if (wasDragged && _offset.value > 0) {
+        _settle(velocity);
+      }
+      return false;
+    }
+    return false;
   }
 
   @override
@@ -522,30 +708,33 @@ class _PixelSheetDragSurfaceState extends State<PixelSheetDragSurface>
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Stack(
-      children: [
-        AnimatedBuilder(
-          animation: _offset,
-          child: widget.child,
-          builder: (context, child) => Transform.translate(
-            offset: Offset(0, _offset.value),
-            child: child,
-          ),
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScrollNotification,
+      child: AnimatedBuilder(
+        animation: _offset,
+        builder: (context, child) => Transform.translate(
+          offset: Offset(0, _offset.value < 0 ? 0 : _offset.value),
+          child: child,
         ),
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: t.metrics.buttonHeight * 0.6,
-          child: GestureDetector(
-            key: const ValueKey('pixel-sheet-drag-handle'),
-            behavior: HitTestBehavior.translucent,
-            onVerticalDragStart: _start,
-            onVerticalDragUpdate: _update,
-            onVerticalDragEnd: _end,
-          ),
+        child: Stack(
+          children: [
+            KeyedSubtree(key: _contentKey, child: widget.child),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: t.metrics.buttonHeight * 0.6,
+              child: GestureDetector(
+                key: const ValueKey('pixel-sheet-drag-handle'),
+                behavior: HitTestBehavior.translucent,
+                onVerticalDragStart: _start,
+                onVerticalDragUpdate: _update,
+                onVerticalDragEnd: _end,
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

@@ -193,3 +193,4 @@
 | [ADR-0175](decisions/10-ui-theme-motion.md)       | 共享轴去双层淡出与共享封面关闭图片入场，修复页面与封面闪烁 | 现行                        |
 | [ADR-0176](decisions/10-ui-theme-motion.md)       | 共享封面缓存统一、路由内迷你条与全屏音乐页保持系统栏 | 现行                        |
 | [ADR-0177](decisions/10-ui-theme-motion.md)       | 空状态视觉动效归入统一事件与目录成品：`empty.reveal` / `emptyMusic` / `MotionVisualKind` | 现行                        |
+| [ADR-0178](decisions/10-ui-theme-motion.md)       | 底部面板滚动协调与可选 `snapPoints`，补齐高频列表首屏错峰 | 现行                        |

@@ -83,10 +83,19 @@ class _DownloadedMusicPageState extends State<DownloadedMusicPage> {
               else ...[
                 Text('共 ${tracks.length} 首音频', style: t.type.caption),
                 SizedBox(height: t.metrics.sm),
-                for (var index = 0; index < tracks.length; index += 1) ...[
-                  if (index > 0) SizedBox(height: t.metrics.sm),
-                  _buildRow(context, tracks, index, tracks[index]),
-                ],
+                for (var index = 0; index < tracks.length; index += 1)
+                  PixelListReveal(
+                    key: ValueKey(
+                      'downloaded-music-reveal-${tracks[index].progressKey}-$index',
+                    ),
+                    index: index,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: index > 0 ? t.metrics.sm : 0,
+                      ),
+                      child: _buildRow(context, tracks, index, tracks[index]),
+                    ),
+                  ),
                 SizedBox(height: t.metrics.xl),
               ],
             ],

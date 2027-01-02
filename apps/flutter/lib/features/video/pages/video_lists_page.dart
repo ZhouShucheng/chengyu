@@ -102,25 +102,32 @@ class VideoCollectionPage extends StatelessWidget {
                   message: _emptyMessage,
                 )
               else
-                for (final entry in entries)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: context.tokens.metrics.sm),
-                    child: _CollectionRow(
-                      entry: entry,
-                      library: library,
-                      favorite: _favorites,
-                      onTap: () =>
-                          _play(context, entries, entries.indexOf(entry)),
-                      onAction: () async {
-                        if (_favorites) {
-                          await collection.toggleFavorite(entry.toSeries());
-                          if (context.mounted) {
-                            showPixelToast(context, '已取消收藏');
+                for (var index = 0; index < entries.length; index += 1)
+                  PixelListReveal(
+                    key: ValueKey('video-list-reveal-${entries[index].id}'),
+                    index: index,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        bottom: context.tokens.metrics.sm,
+                      ),
+                      child: _CollectionRow(
+                        entry: entries[index],
+                        library: library,
+                        favorite: _favorites,
+                        onTap: () => _play(context, entries, index),
+                        onAction: () async {
+                          if (_favorites) {
+                            await collection.toggleFavorite(
+                              entries[index].toSeries(),
+                            );
+                            if (context.mounted) {
+                              showPixelToast(context, '已取消收藏');
+                            }
+                          } else {
+                            await collection.removeRecent(entries[index].id);
                           }
-                        } else {
-                          await collection.removeRecent(entry.id);
-                        }
-                      },
+                        },
+                      ),
                     ),
                   ),
             ],

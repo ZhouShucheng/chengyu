@@ -99,20 +99,27 @@ class LocalMusicGroupPage extends StatelessWidget {
                   final track = tracks[index];
                   final highlighted =
                       session.currentTrack?.progressKey == track.progressKey;
-                  return Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: t.metrics.pagePadding.left * 0.5,
+                  return PixelListReveal(
+                    key: ValueKey(
+                      'local-music-group-reveal-${track.progressKey}-$index',
                     ),
-                    child: MusicTrackTile(
-                      key: ValueKey(
-                        'local-music-group-track-${track.title}-$index',
+                    index: index,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: t.metrics.pagePadding.left * 0.5,
                       ),
-                      track: track,
-                      subtitle: localMusicSubtitle(group.items[index]),
-                      highlighted: highlighted,
-                      onTap: () => unawaited(_play(context, index)),
-                      onMore: () => unawaited(_showItemActions(context, index)),
-                      moreKey: ValueKey('local-music-group-more-$index'),
+                      child: MusicTrackTile(
+                        key: ValueKey(
+                          'local-music-group-track-${track.title}-$index',
+                        ),
+                        track: track,
+                        subtitle: localMusicSubtitle(group.items[index]),
+                        highlighted: highlighted,
+                        onTap: () => unawaited(_play(context, index)),
+                        onMore: () =>
+                            unawaited(_showItemActions(context, index)),
+                        moreKey: ValueKey('local-music-group-more-$index'),
+                      ),
                     ),
                   );
                 },

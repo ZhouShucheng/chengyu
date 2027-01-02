@@ -86,6 +86,11 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
       MusicPlayerPanelKind.info => 0.72,
       MusicPlayerPanelKind.queue => 0.72,
     };
+    final snapPoints = switch (widget.panel) {
+      MusicPlayerPanelKind.more => sodaMore ? const [0.55, 0.84] : null,
+      MusicPlayerPanelKind.queue => const [0.48, 0.72],
+      _ => null,
+    };
     return SizedBox.expand(
       child: Stack(
         children: [
@@ -102,6 +107,7 @@ class _MusicPlayerPanelSheetState extends State<MusicPlayerPanelSheet> {
             bottom: 0,
             child: PixelSheetDragSurface(
               onDismiss: widget.onClose,
+              snapPoints: snapPoints,
               child: SafeArea(
                 top: false,
                 child: Container(

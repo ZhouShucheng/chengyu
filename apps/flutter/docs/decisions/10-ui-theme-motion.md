@@ -961,3 +961,35 @@ shuttle 与重挂时各重播一次淡入。
 权限 / 登录等非内容空态保持原图标。仓库内置预设（轻简 / 灵动）与 `motion-presets/`
 JSON 同步完整选择表；测试新增受控视觉 JSON 往返、主题导出、全局 / 位置切换、通用
 入场与预览试播，golden 更新位置与控件页音乐空状态行。
+
+---
+
+## ADR-0178 底部面板滚动协调、可选多档位与高频列表错峰补齐
+
+**背景**：`PixelSheetDragSurface` 之前只响应顶部拖拽手柄，长面板内部竖向滚动到顶后无法
+继续下拉关闭；也没有半开 / 全开停靠档位。同时，顶部手柄此前放在 `Transform.translate`
+外层，引入位移停靠后手柄会停在原位，不随可见面板顶边移动。此外，若干高频音乐与视频
+二级列表尚未接入 `PixelListReveal`。
+
+**决定**：
+
+- **手柄跟随面板**：将 `pixel-sheet-drag-handle` 与内容 `Stack` 一起放入
+  `Transform.translate` 内，保证任意停靠高度下都能直接从可见顶边继续拖动；渲染位移下限
+  钳到 `>= 0`，避免弹簧过冲让底边离开屏幕下沿。
+- **竖向滚动协调**：`PixelSheetDragSurface` 通过 `NotificationListener<ScrollNotification>`
+  只监听用户手势发起（`dragDetails != null`）的竖向滚动，忽略横向滚动与
+  `ReorderableListView` 长按重排 / 自动边缘滚。Android `ClampingScrollPhysics` 消费
+  `OverscrollNotification`（`overscroll < 0`），iOS `BouncingScrollPhysics` 消费负向越界
+  `ScrollUpdateNotification`，拉起时优先推回停靠点；`ScrollEndNotification` 统一落位判定。
+- **可选 `snapPoints`**：`PixelSheetDragSurface` 与 `showPixelSheet` 增加可选升序
+  `snapPoints` 与 `initialSnapIndex`（默认最高档），按实际渲染高度计算停靠位移，内容矮于
+  目标档位时自动折叠为单档位；面板切换移除 `snapPoints` 时复位位移。不传时保持原有单档位
+  行为。首批只在音乐「播放队列」（`[0.48, 0.72]`）与仿汽水「更多」（`[0.55, 0.84]`）开启
+  双档位，默认全开；减少动画下直接落位或关闭、不残留 ticker。
+- **高频列表错峰补齐**：在最近播放、已下载音乐、在线缓存、本地音乐分组详情以及视频收藏 /
+  最近、视频搜索结果、视频缓存 7 个页面接入 `PixelListReveal`（外边距移入动画项内）；
+  短固定入口卡片（如音乐「我的」四行入口）保持静态不加错峰。
+
+**后果**：长面板内部滑到顶即可流畅联动下拉或吸附半开 / 全开，短动作表与重排手势不受影响，
+新增 `test/widgets/pixel_sheet_drag_test.dart` 覆盖全部手势与边界分支；高频列表入场体验
+更统一且减少动画下直接显示。全页 Container Transform 与全屏播放器共享元素仍保持暂缓。

@@ -192,15 +192,19 @@ class _VideoCachePageState extends State<VideoCachePage> {
                   message: '还没有视频缓存。观看过的在线视频会自动缓存在这里。',
                 )
               else
-                for (final entry in entries)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: t.metrics.sm),
-                    child: _CacheRow(
-                      entry: entry,
-                      subtitle: _subtitle(entry),
-                      library: widget.library,
-                      onTap: () => unawaited(_play(entry)),
-                      onDelete: () => unawaited(_remove(entry)),
+                for (var index = 0; index < entries.length; index += 1)
+                  PixelListReveal(
+                    key: ValueKey('video-cache-reveal-${entries[index].key}'),
+                    index: index,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: t.metrics.sm),
+                      child: _CacheRow(
+                        entry: entries[index],
+                        subtitle: _subtitle(entries[index]),
+                        library: widget.library,
+                        onTap: () => unawaited(_play(entries[index])),
+                        onDelete: () => unawaited(_remove(entries[index])),
+                      ),
                     ),
                   ),
             ],

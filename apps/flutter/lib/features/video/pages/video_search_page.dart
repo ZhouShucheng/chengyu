@@ -198,61 +198,71 @@ class _VideoSearchPageState extends State<VideoSearchPage> {
             )
           else
             for (var index = 0; index < _results.length; index++)
-              Padding(
-                padding: EdgeInsets.only(bottom: t.metrics.sm),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _play(index),
-                  child: PixelPanel(
-                    padding: EdgeInsets.all(t.metrics.sm),
-                    child: Row(
-                      children: [
-                        VideoThumb(
-                          library: widget.library,
-                          title: _results[index].title,
-                          uri: _results[index].location?.isContentUri ?? false
-                              ? _results[index].location!.value
-                              : null,
-                          networkUrl: _results[index].coverUrl,
-                          size: t.metrics.historyThumb,
-                        ),
-                        SizedBox(width: t.metrics.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _results[index].title,
-                                style: t.type.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              SizedBox(height: t.metrics.xs),
-                              Text(
-                                [
-                                  _results[index].sourceLabel,
-                                  if ((_results[index].folder ?? '').isNotEmpty)
-                                    _results[index].folder!,
-                                  if (_results[index].episodeCount > 1)
-                                    '共 ${_results[index].episodeCount} 集',
-                                  if (_results[index].duration > Duration.zero)
-                                    formatVideoClock(_results[index].duration),
-                                ].join(' · '),
-                                style: t.type.caption.copyWith(
-                                  color: t.colors.label,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
+              PixelListReveal(
+                key: ValueKey(
+                  'video-search-reveal-${_results[index].id}-$index',
+                ),
+                index: index,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: t.metrics.sm),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _play(index),
+                    child: PixelPanel(
+                      padding: EdgeInsets.all(t.metrics.sm),
+                      child: Row(
+                        children: [
+                          VideoThumb(
+                            library: widget.library,
+                            title: _results[index].title,
+                            uri: _results[index].location?.isContentUri ?? false
+                                ? _results[index].location!.value
+                                : null,
+                            networkUrl: _results[index].coverUrl,
+                            size: t.metrics.historyThumb,
                           ),
-                        ),
-                        PixelIcon(
-                          t.icons.play,
-                          size: t.metrics.icon,
-                          color: t.colors.icon,
-                        ),
-                      ],
+                          SizedBox(width: t.metrics.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _results[index].title,
+                                  style: t.type.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                SizedBox(height: t.metrics.xs),
+                                Text(
+                                  [
+                                    _results[index].sourceLabel,
+                                    if ((_results[index].folder ?? '')
+                                        .isNotEmpty)
+                                      _results[index].folder!,
+                                    if (_results[index].episodeCount > 1)
+                                      '共 ${_results[index].episodeCount} 集',
+                                    if (_results[index].duration >
+                                        Duration.zero)
+                                      formatVideoClock(
+                                        _results[index].duration,
+                                      ),
+                                  ].join(' · '),
+                                  style: t.type.caption.copyWith(
+                                    color: t.colors.label,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          PixelIcon(
+                            t.icons.play,
+                            size: t.metrics.icon,
+                            color: t.colors.icon,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -76,28 +76,37 @@ class RecentMusicPage extends StatelessWidget {
                   ),
                 )
               else
-                for (var index = 0; index < tracks.length; index += 1) ...[
-                  if (index > 0) SizedBox(height: t.metrics.xs),
-                  MusicTrackTile(
-                    key: ValueKey('recent-music-row-$index'),
-                    track: tracks[index],
-                    subtitle: tracks[index].secondaryLine,
-                    highlighted:
-                        session.currentTrack?.progressKey ==
-                        tracks[index].progressKey,
-                    onTap: () => unawaited(
-                      playMusicQueue(
-                        context,
-                        session,
-                        tracks,
-                        startIndex: index,
+                for (var index = 0; index < tracks.length; index += 1)
+                  PixelListReveal(
+                    key: ValueKey(
+                      'recent-music-reveal-${tracks[index].progressKey}-$index',
+                    ),
+                    index: index,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: index > 0 ? t.metrics.xs : 0,
+                      ),
+                      child: MusicTrackTile(
+                        key: ValueKey('recent-music-row-$index'),
+                        track: tracks[index],
+                        subtitle: tracks[index].secondaryLine,
+                        highlighted:
+                            session.currentTrack?.progressKey ==
+                            tracks[index].progressKey,
+                        onTap: () => unawaited(
+                          playMusicQueue(
+                            context,
+                            session,
+                            tracks,
+                            startIndex: index,
+                          ),
+                        ),
+                        onMore: () =>
+                            unawaited(_showActions(context, tracks[index])),
+                        moreKey: ValueKey('recent-music-more-$index'),
                       ),
                     ),
-                    onMore: () =>
-                        unawaited(_showActions(context, tracks[index])),
-                    moreKey: ValueKey('recent-music-more-$index'),
                   ),
-                ],
               SizedBox(height: t.metrics.xl),
             ],
           );
