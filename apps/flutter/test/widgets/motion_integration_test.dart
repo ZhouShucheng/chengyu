@@ -445,17 +445,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 70));
 
-    // 新页从右侧滑入：位移为正。
+    // 新页从右侧整宽不透明平推滑入：位移为正且保持不透明。
     final incoming = tester.widgetList<FractionalTranslation>(
       find.ancestor(
         of: find.text('第二页'),
         matching: find.byType(FractionalTranslation),
       ),
     );
-    expect(incoming.any((item) => item.translation.dx > 0.0005), isTrue);
+    expect(incoming.any((item) => item.translation.dx > 0.1), isTrue);
 
-    // 被覆盖的第一页向左错位但保持不透明，避免双层淡入淡出叠加造成闪烁；
-    // 透明度只由顶部新页承担。
+    // 被覆盖的第一页向左错位，新旧两页都保持不透明，避免透明叠影与闪烁。
     final covered = tester.widgetList<FractionalTranslation>(
       find.ancestor(
         of: find.text('第一页'),
@@ -479,12 +478,12 @@ void main() {
     final incomingOpacity = tester.widgetList<Opacity>(
       find.ancestor(of: find.text('第二页'), matching: find.byType(Opacity)),
     );
-    expect(incomingOpacity.any((item) => item.opacity < 0.99), isTrue);
+    expect(incomingOpacity.every((item) => item.opacity > 0.99), isTrue);
 
     await tester.pumpAndSettle();
     expect(find.text('第二页'), findsOneWidget);
 
-    // 返回：第二页向右退出，第一页从左侧回到原位。
+    // 返回：第二页向右不透明平推退出，第一页从左侧回到原位。
     Navigator.of(firstContext).pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 70));
@@ -494,7 +493,7 @@ void main() {
         matching: find.byType(FractionalTranslation),
       ),
     );
-    expect(outgoing.any((item) => item.translation.dx > 0.0005), isTrue);
+    expect(outgoing.any((item) => item.translation.dx > 0.1), isTrue);
     final returning = tester.widgetList<FractionalTranslation>(
       find.ancestor(
         of: find.text('第一页'),
@@ -509,7 +508,7 @@ void main() {
     final outgoingOpacity = tester.widgetList<Opacity>(
       find.ancestor(of: find.text('第二页'), matching: find.byType(Opacity)),
     );
-    expect(outgoingOpacity.any((item) => item.opacity < 0.99), isTrue);
+    expect(outgoingOpacity.every((item) => item.opacity > 0.99), isTrue);
 
     await tester.pumpAndSettle();
     expect(find.text('第二页'), findsNothing);

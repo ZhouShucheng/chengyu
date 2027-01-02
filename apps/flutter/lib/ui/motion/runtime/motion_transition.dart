@@ -23,9 +23,9 @@ Duration motionTransitionDuration(
 
 /// 页面 / 弹窗 / 浮层共用的方案转场：正向播进入触发器，反向播退出触发器。
 ///
-/// 传了 [secondaryAnimation]（页面路由）且进入程序是横向共享轴时，被新页面
-/// 覆盖的旧页面按同一弹簧反向错位、保持不透明，返回时复位；减少动画时不做位移。
-/// 旧页不再同步淡出，避免双层透明度叠加时透出窗口底色造成闪烁。
+/// 传了 [secondaryAnimation]（页面路由）且进入 / 退出程序是横向共享轴时，顶层页面
+/// 按整屏宽度不透明平推滑入 / 滑出（不带透明度叠影），被覆盖的旧页面按同一弹簧
+/// 反向轻移并保持不透明，返回时复位；减少动画时不做位移。
 /// 竖向位移、缩放、淡入淡出等程序保持原行为，旧页面不动。
 Widget buildMotionTransition(
   BuildContext context, {
@@ -64,8 +64,28 @@ Widget buildMotionTransition(
   Widget buildFrame(Widget current) {
     final leaving = animation.status == AnimationStatus.reverse;
     final motion = leaving ? exitMotion : enterMotion;
+    final activeDx = reduceMotion || secondaryAnimation == null
+        ? null
+        : motion.sharedAxisDx;
     var result = current;
-    if (motion.hasLayerMotion) {
+    if (activeDx != null) {
+      final raw = animation.value;
+      if (raw < 1) {
+        final rawProgress = motion.spring == null
+            ? motion.ease(raw)
+            : leaving
+            ? motion.springProgressReverse(raw)
+            : motion.springProgress(raw);
+        // 顶层路由改为不透明整宽平推，避免半透明滑动导致新旧页面文字叠影；
+        // 钳制到 0..1 防止弹簧轻微过冲露出右侧缝隙。
+        final progress = rawProgress.clamp(0.0, 1.0);
+        final dir = activeDx >= 0 ? 1.0 : -1.0;
+        result = FractionalTranslation(
+          translation: Offset(dir * (1 - progress), 0),
+          child: result,
+        );
+      }
+    } else if (motion.hasLayerMotion) {
       if (motion.spring == null) {
         result = motion.build(animation.value, result);
       } else if (leaving) {

@@ -209,12 +209,14 @@ Expressive 弹簧 token，不需要新增依赖：
 
 - 当进入 / 退出程序是覆盖完整窗口的**水平** `slideFade`（`dx≠0`、`dy=0`，例如内置
   `builtin.enter.sharedAxis` / `builtin.exit.sharedAxis`，dx 默认 0.08）时，路由按
-  共享轴横向推进：
-  - 新页从右侧 `dx` 处带弹簧滑入并淡入；
+  共享轴横向不透明平推：
+  - 新页从右侧屏幕外（100% 宽度）带弹簧不透明平推滑入，不叠透明度，避免新旧页面文字叠影；
+    位移钳在 `0..1` 避免弹簧轻微过冲露出右侧缝隙；
   - 被覆盖的旧页用 `secondaryAnimation` 向左 `-dx` 错位并保持不透明，返回时从左侧
-    回到原位；透明度只由顶部页面承担，避免两层全屏淡入淡出叠加时透出窗口底色造成闪烁；
-    底层页左移时外层补一层 `t.colors.page` 不透明底色，避免右侧露出的缝隙透出窗口黑底形成灰色竖条阴影；
-  - 返回时顶部页面按 `route.exit` 向右退出，`springProgressReverse` 让退出立即起步。
+    回到原位；底层页左移时外层补一层 `t.colors.page` 不透明底色，避免右侧露出的缝隙
+    透出窗口黑底形成灰色竖条阴影；
+  - 返回时顶部页面按 `route.exit` 向右整宽不透明平推退出，`springProgressReverse` 让
+    退出立即起步。
 - 竖向 `slideFade`（`dx=0`）、缩放、淡入淡出等程序保持原行为：只播当前页，被覆盖页
   不动；主题把 `route.enter` 改成这些成品即可退出共享轴。
 - `PixelPageTransitionsBuilder` / `pixelPageTransitionsTheme()` 让 `MaterialApp.home`
