@@ -132,6 +132,7 @@ class MotionProfile {
               ? program.name
               : '${lower.program.name} + ${program.name}',
           layers: [...lower.program.layers, ...program.layers],
+          visual: program.visual ?? lower.program.visual,
         );
         return MotionProgramResolution(
           program: merged,
@@ -234,6 +235,7 @@ class MotionProfile {
           otherProgram.steps != entry.value.steps ||
           otherProgram.strength != entry.value.strength ||
           otherProgram.menuMorph != entry.value.menuMorph ||
+          otherProgram.visual != entry.value.visual ||
           otherProgram.layers.length != entry.value.layers.length) {
         return false;
       }

@@ -3,40 +3,34 @@ import 'dart:async';
 import 'package:lottie/lottie.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../motion/model/motion_visual.dart';
 import '../motion/runtime/motion_scope.dart';
 import '../primitives/pixel_icon.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
 
-/// 内置英雄动画素材路径。
-class PixelHeroAssets {
-  const PixelHeroAssets._();
-
-  /// 唱片、声波与星点：音乐空状态与动画预览演示共用。
-  static const record = 'assets/motion/hero_record.json';
-}
-
-/// 内置英雄动画（Lottie JSON）的共享播放器。
+/// 内置视觉动效（Lottie JSON）的共享播放器。
 ///
-/// 页面与组件不直接使用 Lottie 控件；由本组件统一处理：
-/// - 只读取打包在 App 内的本地素材，不发起网络请求；
+/// 只渲染 [MotionVisualKind] 白名单里的本地素材，页面与组件不直接使用 Lottie，
+/// 也不接收任意文件路径。由本组件统一处理：
+/// - 本地资源加载，不发起网络请求；
 /// - 把素材里的语义图层映射到当前主题色（`accent` / `accentDark` / `text` /
 ///   `muted` / `panel`）；
 /// - `MotionScope.reduceMotion` 时只绘制静态首帧，不启动 ticker；
 /// - 素材缺失或解析失败时回退到 [fallbackIcon]；
 /// - 不拦截点击，离开可视区域后由 `TickerMode` 自动暂停。
-class PixelHeroMotion extends StatefulWidget {
-  const PixelHeroMotion({
+class PixelMotionVisual extends StatefulWidget {
+  const PixelMotionVisual({
     super.key,
-    required this.asset,
+    required this.visual,
     required this.size,
     this.fallbackIcon,
     this.semanticLabel,
-    this.loop = true,
+    this.loop = false,
   });
 
-  /// 随 App 打包的 `.json` 动画素材路径。
-  final String asset;
+  /// 内置视觉动效素材；只能来自 [MotionVisualKind]。
+  final MotionVisualKind visual;
 
   /// 动画显示边长（正方形），取自当前主题 metrics。
   final double size;
@@ -47,18 +41,18 @@ class PixelHeroMotion extends StatefulWidget {
   /// 无障碍语义文案；为空时对读屏隐藏装饰动画。
   final String? semanticLabel;
 
-  /// 是否循环播放；关闭时播放一次后停在末帧。
+  /// 是否循环播放；为空时默认播放一次后停在末帧。
   final bool loop;
 
   @override
-  State<PixelHeroMotion> createState() => _PixelHeroMotionState();
+  State<PixelMotionVisual> createState() => _PixelMotionVisualState();
 }
 
-class _PixelHeroMotionState extends State<PixelHeroMotion>
+class _PixelMotionVisualState extends State<PixelMotionVisual>
     with TickerProviderStateMixin {
   LottieComposition? _composition;
   AnimationController? _controller;
-  String? _requestedAsset;
+  MotionVisualKind? _requestedVisual;
   bool _failed = false;
   bool _reduceMotion = false;
   double _rate = 1;
@@ -68,21 +62,21 @@ class _PixelHeroMotionState extends State<PixelHeroMotion>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _readMotionSettings();
-    if (!_started || _requestedAsset != widget.asset) {
+    if (!_started || _requestedVisual != widget.visual) {
       _started = true;
-      unawaited(_load(widget.asset));
+      unawaited(_load(widget.visual));
     }
     _syncPlayback();
   }
 
   @override
-  void didUpdateWidget(covariant PixelHeroMotion oldWidget) {
+  void didUpdateWidget(covariant PixelMotionVisual oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.asset != widget.asset) {
+    if (oldWidget.visual != widget.visual) {
       _stopPlayback();
       _composition = null;
       _failed = false;
-      unawaited(_load(widget.asset));
+      unawaited(_load(widget.visual));
     } else if (oldWidget.loop != widget.loop) {
       _syncPlayback();
     }
@@ -95,17 +89,21 @@ class _PixelHeroMotionState extends State<PixelHeroMotion>
     _rate = rate <= 0 ? 1 : rate;
   }
 
-  Future<void> _load(String asset) async {
-    _requestedAsset = asset;
+  Future<void> _load(MotionVisualKind visual) async {
+    _requestedVisual = visual;
     try {
-      final composition = await AssetLottie(asset).load(context: context);
-      if (!mounted || _requestedAsset != asset) return;
+      final bundle = DefaultAssetBundle.of(context);
+      final composition = await AssetLottie(
+        visual.asset,
+        bundle: bundle,
+      ).load();
+      if (!mounted || _requestedVisual != visual) return;
       _composition = composition;
       _failed = false;
       setState(() {});
       _syncPlayback();
     } catch (_) {
-      if (!mounted || _requestedAsset != asset) return;
+      if (!mounted || _requestedVisual != visual) return;
       _stopPlayback();
       _composition = null;
       _failed = true;

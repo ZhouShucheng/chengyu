@@ -100,6 +100,8 @@ class MotionAnchorIds {
   static const homeCard = 'homeCard';
   static const drawer = 'drawer';
   static const parsingCard = 'parsingCard';
+  static const musicEmpty = 'musicEmpty';
+  static const musicEmptyTarget = MotionTarget(anchorId: musicEmpty);
   static const recommendSource = 'recommendSource';
   static const parseSubmit = 'parse.submit';
 
@@ -201,6 +203,18 @@ final List<MotionTargetEntry> motionTargetEntries = List.unmodifiable([
       MotionAnchorIds.parsingCard,
     ),
     target: MotionTarget(anchorId: MotionAnchorIds.parsingCard),
+  ),
+  const MotionTargetEntry(
+    key: 'emptyMusic',
+    label: '音乐空状态',
+    roleLabel: '空状态出现',
+    trigger: MotionTriggerKind.emptyReveal,
+    scope: MotionTargetScope(
+      MotionScopeLevel.anchor,
+      MotionAnchorIds.musicEmpty,
+    ),
+    target: MotionTarget(anchorId: MotionAnchorIds.musicEmpty),
+    canInherit: true,
   ),
   const MotionTargetEntry(
     key: 'recommendSourceTap',

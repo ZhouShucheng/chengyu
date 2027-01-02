@@ -110,7 +110,7 @@ class _OnlineCachePageState extends State<OnlineCachePage> {
                   padding: EdgeInsets.symmetric(vertical: t.metrics.xl),
                   child: PixelEmptyState(
                     icon: t.icons.download,
-                    heroAsset: PixelHeroAssets.record,
+                    motionTarget: MotionAnchorIds.musicEmptyTarget,
                     message: '还没有缓存歌曲。',
                   ),
                 )

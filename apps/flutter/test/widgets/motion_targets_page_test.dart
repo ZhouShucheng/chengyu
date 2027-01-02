@@ -86,4 +86,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(changes.last['homeCardOpen.parse'], motionInheritSelection);
   });
+
+  testWidgets('位置与控件可预览并覆盖音乐空状态选择', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final selections = defaultMotionSelections();
+    final changes = <Map<String, String>>[];
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(
+            home: MotionTargetsPage(
+              selections: selections,
+              editable: true,
+              onChanged: changes.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('motion-target-row-emptyMusic'));
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    expect(find.text('音乐空状态'), findsOneWidget);
+    expect(find.textContaining('当前：唱片声波'), findsOneWidget);
+    await tester.tap(row);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('空状态预览'), findsOneWidget);
+    expect(find.byType(PixelMotionVisual), findsOneWidget);
+
+    final select = find.byKey(
+      const ValueKey('motion-target-select-emptyMusic'),
+    );
+    await tester.ensureVisible(select);
+    await tester.pumpAndSettle();
+    await tester.tap(select);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('motion-target-none-emptyMusic')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('motion-target-emptyMusic-builtin.empty.musicRecord'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('motion-target-emptyMusic-builtin.fade')),
+      findsOneWidget,
+    );
+    final none = find.byKey(
+      const ValueKey('motion-target-emptyMusic-builtin.none'),
+    );
+    await tester.ensureVisible(none);
+    await tester.pumpAndSettle();
+    await tester.tap(none);
+    await tester.pumpAndSettle();
+    expect(changes.last['emptyMusic'], builtinNoneProgramId);
+  });
 }

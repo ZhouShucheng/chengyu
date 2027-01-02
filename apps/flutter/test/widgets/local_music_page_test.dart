@@ -124,7 +124,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '不存在的歌');
     await _frames(tester);
     expect(find.text('没有找到相关音乐。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsOneWidget);
     await tester.enterText(find.byType(TextField), '');
     await _frames(tester);
 
@@ -479,7 +479,7 @@ void main() {
     expect(controller.albumFolder, 'tree://music');
     expect(controller.artistFolder, isNull);
     expect(find.text('这个文件夹里没有找到专辑信息。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsOneWidget);
   });
 
   testWidgets('权限被拒绝时显示去授权与打开设置，授权后加载列表', (tester) async {
@@ -499,7 +499,7 @@ void main() {
     await _pump(tester, controller, session);
     expect(library.permissionRequests, 1);
     expect(find.text('允许访问本机音乐'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsNothing);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsNothing);
     expect(find.byKey(const ValueKey('local-music-grant')), findsOneWidget);
     expect(find.byKey(const ValueKey('local-music-settings')), findsOneWidget);
 
@@ -537,7 +537,7 @@ void main() {
     expect(library.permissionRequests, 0);
     expect(library.allScans, 0);
     expect(find.text('还没有添加扫描文件夹。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsNothing);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsNothing);
 
     // 空态按钮添加文件夹后扫描。
     await tester.tap(
@@ -612,7 +612,7 @@ void main() {
     addTearDown(controller.dispose);
     await _pump(tester, controller, session);
     expect(find.text('当前平台暂不支持本地音乐扫描。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsNothing);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsNothing);
   });
   testWidgets('本地音乐内嵌模式去掉标题与返回键，保留视图 / 搜索 / 刷新与管理动作', (tester) async {
     final engine = FakeMusicPlaybackEngine();

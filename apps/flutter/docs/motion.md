@@ -20,10 +20,11 @@
 ```text
 lib/ui/motion/
   events/motion_driver.dart           MotionDriver 驱动类型
-  model/motion_trigger.dart           20 个固定触发器、分类、全局条目、模板过滤
+  model/motion_trigger.dart           21 个固定触发器、分类、全局条目、模板过滤
   model/motion_target.dart            作用域层级、目标上下文、具名锚点与「位置与控件」目标表
+  model/motion_visual.dart            内置视觉动效清单（受控 id → 本地素材路径）
   model/built_in_motion_profile.dart  动画目录、事件白名单、默认选择表、选择表 ↔ 方案转换
-  model/motion_program.dart           MotionProgram / MotionLayer、JSON 白名单校验（作者格式）
+  model/motion_program.dart           MotionProgram / MotionLayer、受控 visual 字段、JSON 白名单校验（作者格式）
   model/motion_profile.dart           MotionProfile（程序库 + 绑定表）、作用域解析与叠加
   model/motion_binding.dart           MotionBinding、replace / add
   model/motion_curve.dart             曲线名与 Curve 双向映射
@@ -46,6 +47,7 @@ lib/ui/motion/
   runtime/motion_tap_feedback.dart    局部点击反馈（消费指针 / 粒子覆盖层）
   runtime/motion_surface.dart         自定义浮层宿主的 enter / exit 转场
   components/pixel_dialog.dart        统一浮层入口与 `PixelSheetDragSurface` 底部面板拖拽层
+  components/pixel_motion_visual.dart 内置视觉动效播放器（`PixelMotionVisual`，只读取受控素材）
   components/pixel_shared_thumb.dart  共享元素封面（`PixelSharedThumb`，Hero 飞行）
 ```
 
@@ -55,7 +57,7 @@ lib/ui/motion/
 
 ### Trigger（触发器）
 
-`MotionTriggerKind` 固定 20 项，按 `MotionTriggerCategory` 分为导航与容器 / 指针与输入 /
+`MotionTriggerKind` 固定 21 项，按 `MotionTriggerCategory` 分为导航与容器 / 指针与输入 /
 手势与滑动 / 数据与内容 / 控件状态 / 持续与环境。触发器语义、默认效果、默认节奏与
 可用模板由 App 定义；用户、主题与预设只能按 key 引用，不能新增。
 
@@ -77,6 +79,7 @@ lib/ui/motion/
 | `action.success`  | 提交成功   | 数据内容 | replay   | 默认「淡入淡出」                                                 |
 | `action.fail`     | 提交失败   | 数据内容 | replay   | 默认「抖动」                                                     |
 | `asset.reveal`    | 图片出现   | 数据内容 | replay   | 图片首帧；默认「淡入淡出」                                       |
+| `empty.reveal`    | 空状态出现 | 数据内容 | replay   | 空状态展示；全局默认「无动效」，音乐空状态默认「唱片声波」         |
 | `progress.change` | 进度变化   | 数据内容 | progress | 进度条数值变化；默认「进度填充」                                 |
 | `selection.change`| 选项切换   | 控件状态 | replay   | 复选 / 分段 / 颜色 / 标签切换；默认「回弹」                      |
 | `loading.loop`    | 等待循环   | 持续环境 | loop     | 解析中卡片循环；默认「呼吸」                                     |
@@ -84,8 +87,8 @@ lib/ui/motion/
 
 - 没有显式时长时，`route.enter` / `route.exit` / `theme.change` 与 `surface.open` /
   `surface.close` 中的动作表和侧边栏使用主题 `base`，其余触发器使用主题 `fast`。
-- `motionGlobalTriggerEntries` 是「自定义动画」页的全局条目：20 个触发器拆分出
-  5 种浮层的打开与关闭（`surface.*` + `match.surface`），共 27 项；`loading.loop`
+- `motionGlobalTriggerEntries` 是「自定义动画」页的全局条目：21 个触发器拆分出
+  5 种浮层的打开与关闭（`surface.*` + `match.surface`），共 28 项；`loading.loop`
   只作为 `anchor:parsingCard` 目标存在，不出现在全局条目里。
 
 ### Target / Scope（作用位置）
@@ -96,7 +99,7 @@ lib/ui/motion/
 | 作用域 key 示例               | 层级     | 优先级 | 说明                                                         |
 | ----------------------------- | -------- | ------ | ------------------------------------------------------------ |
 | `instance:homeCard.parse`     | instance | 4      | 单个实例                                                     |
-| `anchor:recommendSource`      | anchor   | 3      | 具名位置（首页卡片 / 侧边栏 / 推荐源 / 解析中卡片 / 解析按钮） |
+| `anchor:recommendSource`      | anchor   | 3      | 具名位置（首页卡片 / 侧边栏 / 解析中卡片 / 音乐空状态 / 推荐源 / 解析按钮） |
 | `role:button`                 | role     | 2      | 控件类型（button / listItem / image / selection）              |
 | `surface:dialog`              | surface  | 1      | 由 `match.surface` 自动加入                                  |
 | `global`                      | global   | 0      | 全局默认                                                     |
@@ -107,9 +110,10 @@ lib/ui/motion/
   `instance:homeCard.parse` 等 key；`MotionAnchorIds` 定义具名目标 id。
 - 「位置与控件」统一目标表 `motionTargetEntries`：`homeCardOpen`（首页卡片默认）、
   `homeCardOpen.<parse|music|ledger|notes>`（单卡实例）、`drawerToggle` /
-  `drawerToggle.close`（三横线侧边栏）、`parseLoading`（解析中卡片）、
-  `recommendSourceTap`（推荐源点击）、`parse.submit`（解析按钮）、`any.button`（通用按钮）、
-  `role.listItem.remove` / `role.image.reveal` / `role.selection.change`（控件角色）。
+  `drawerToggle.close`（三横线侧边栏）、`parseLoading`（解析中卡片）、`emptyMusic`
+  （音乐空状态）、`recommendSourceTap`（推荐源点击）、`parse.submit`（解析按钮）、
+  `any.button`（通用按钮）、`role.listItem.remove` / `role.image.reveal` /
+  `role.selection.change`（控件角色）。
 - 目标所属事件 key 由 `motionEventKey(trigger, match)` 得出（浮层带类型，如
   `surface.open.drawer`），目标白名单直接继承该事件白名单；`canInherit` 为 true 的
   目标默认「跟随默认」（无显式绑定，回落到更宽作用域 / 全局）。
@@ -119,19 +123,26 @@ lib/ui/motion/
 - **目录成品**在 `builtinMotionPrograms` / `motionCatalogProgram(id)` 中，是 App 固定
   提供的写完的动画，例如「淡入淡出」`builtin.fade`、「上滑淡入」`builtin.enter.slideUp`、
   「烟花」`builtin.tap.fireworks`、「飘雪」`builtin.tap.snow`、「呼吸」
-  `builtin.loading.breathe`、「无动效」`builtin.none`。成品内部仍可用效果层、参数、
-  时长、曲线、步进与菜单形态组合（例如「呼吸」= 呼吸 + 边框流光），但这些只属于作者侧。
+  `builtin.loading.breathe`、「唱片声波」`builtin.empty.musicRecord`（空状态视觉成品）、
+  「无动效」`builtin.none`。成品内部仍可用效果层、参数、时长、曲线、步进与菜单形态组合
+  （例如「呼吸」= 呼吸 + 边框流光），但这些只属于作者侧。
+- **受控视觉素材** `MotionVisualKind`（`model/motion_visual.dart`）是内置视觉动效白名单，
+  每个枚举值只包含受控 key / 名称 / 本地资源路径（目前只有 `musicRecord`「唱片声波」→
+  `assets/motion/empty_music_record.json`）。`MotionProgram.visual` 只序列化枚举 key
+  （如 `"visual":"musicRecord"`），JSON 解析遇到非法值或任意文件路径会忽略为 null，不能
+  加载外部素材；`motionProgramCompatibleWithTrigger` 只允许视觉成品用于 `empty.reveal`。
 - **事件白名单** `motionGlobalWhitelists`：每个全局条目 key（以及仅目标的
   `loading.loop`）对应一组有序的成品 id；列表顺序即选择器展示顺序，且都包含
   `builtin.none`。默认选择表 `motionGlobalDefaultSelections` 的每个默认值都必须落在
   白名单里。
 - **语义白名单**按事件挑选合适效果，不按驱动机械放行：例如 `tap` 只有烟花 / 飘雪 /
-  无，`item.remove` 才有溶解 / 撕开 / 粉碎，`action.fail` 只有抖动 / 无，进度与等待
-  循环只开放各自的效果，`ambient` 只开放星点 / 雨滴 / 光点 / 无。
+  无，`item.remove` 才有溶解 / 撕开 / 粉碎，`action.fail` 只有抖动 / 无，`empty.reveal`
+  开放唱片声波 / 淡入淡出 / 缩放淡入淡出 / 上滑淡入 / 无动效，进度与等待循环只开放各自
+  的效果，`ambient` 只开放星点 / 雨滴 / 光点 / 无。
 - **目标继承**：`motionWhitelistForTarget(entry)` 等于父事件白名单；
   `motionTargetDefaultSelections` 记录位置的内置默认（首页卡片「缩放淡入淡出」、
-  侧边栏「左侧滑入滑出」、解析中卡片「呼吸」、推荐源点击「飘雪」），其余可继承目标
-  默认 `inherit`（回落到全局 / 更宽作用域）。
+  侧边栏「左侧滑入滑出」、解析中卡片「呼吸」、音乐空状态「唱片声波」、推荐源点击
+  「飘雪」），其余可继承目标默认 `inherit`（回落到全局 / 更宽作用域）。
 
 ### 选择表与预设
 
@@ -278,34 +289,59 @@ Expressive 弹簧 token，不需要新增依赖：
 - 滚动区内部拖动暂不抢占面板拖拽，避免列表滚动与关闭手势冲突（后续版本再补
   滚动协调 / snap points）。
 
-### 英雄动画（Lottie 概念验证）
+### 空状态出现与视觉成品
 
-`PixelHeroMotion`（`lib/ui/components/pixel_hero_motion.dart`）封装打包在 App 内的
-Lottie 动画素材，页面与组件不直接使用 Lottie：
+空状态动效按正式事件归类，页面不再传素材路径：
 
-- 当前接入「设置 → 动画预览」的演示卡（播放一次，可点「重播」）和音乐空状态：
-  `PixelEmptyState(heroAsset: PixelHeroAssets.record)` 覆盖音乐搜索无结果、本地音乐
-  歌曲 / 艺术家 / 专辑空结果、最近播放 / 已下载音乐 / 在线缓存为空、本机歌单为空、
-  收藏为空、推荐歌单详情与榜单详情为空；空状态只播放一次，停在末帧。
-- 只给真实内容为空使用；加载中、加载失败、无权限、平台不支持、未登录、搜索初始提示、
-  文件夹未添加、资源已删除等状态继续保留原有图标与操作。素材
-  `assets/motion/hero_record.json`（约 9 KB，自绘）只从本地资源加载，不联网，也不开放
-  主题包动画字段。
-- 主题色由 `ValueDelegate` 映射到当前 `ThemeTokens`：`rippleA` / `rippleB` 的
-  `Ring / Stroke`、`record` 的 `Accent / Groove / Hole / Notch`、`sparkA` / `sparkB` /
-  `sparkC` 的 `Star / Fill` 分别跟随 `accent` / `accentDark` / `panel` / `text` /
-  `muted`；新增素材沿用这套图层路径和组件映射。
-- `MotionScope.reduceMotion` 为 true 时只绘制静态首帧（`RawLottie` progress 0），不创建
-  动画 controller / ticker；播放速率跟随 `MotionScope.rate`；素材加载失败回退
-  `fallbackIcon`；占位时不拦截点击，只有传 `semanticLabel` 才向读屏暴露。
-- 依赖 `lottie ^3.3.0`（纯 Dart、MIT；pub 最新 3.8.x 依赖 `archive ^4`，当前仓库仍固定
-  `archive ^3.6.1`，本轮不升级 archive）。实测 Web `main.dart.js` gzip 增加约 67 KB
-  （1,334,755 → 1,402,196 字节），素材另 8.8 KB，小于 2 MB 直接引入阈值。
-- **Rive 评估（本轮未接入）**：当前官方 `rive 0.15.0` 依赖 `rive_native`，构建期会
-  下载预编译原生库，测试与各平台构建都需额外准备；运行时 MIT，但 `.riv` 导出需要
-  Rive 账号，免费导出带启动画面，去水印需付费。导出授权、启动画面与原生体积均未满足
-  先决条件，因此不改 `pubspec.yaml`；后续如有授权明确的 `.riv` 素材且接受上述约束，
-  再单独申请接入对比。
+- 全局事件 `empty.reveal`「空状态出现」（数据与内容 / replay）白名单：`builtin.empty.musicRecord`
+  「唱片声波」、`builtin.fade`「淡入淡出」、`builtin.scale`「缩放淡入淡出」、
+  `builtin.enter.slideUp`「上滑淡入」、`builtin.none`「无动效」；全局默认 `builtin.none`，
+  普通空状态保持静态图标。
+- 特殊位置 `emptyMusic`「音乐空状态」挂在 `anchor:musicEmpty`（`MotionAnchorIds.musicEmpty` /
+  `musicEmptyTarget`），归属 `empty.reveal`，默认 `builtin.empty.musicRecord`，`canInherit: true`；
+  用户可在「位置与控件」改为跟随全局、白名单内其他成品或无动效。全局改成唱片声波时，
+  未单独覆盖的空状态也会跟随；音乐空状态默认保留唱片声波。
+- 目录成品 `builtin.empty.musicRecord` 是没有效果层、仅携带 `visual: MotionVisualKind.musicRecord`
+  的视觉成品，时长 3000 ms。素材 `assets/motion/empty_music_record.json`（约 9 KB，自绘）
+  只从本地资源加载，不联网，也不开放主题包资源字段。
+- `PixelEmptyState` 解析 `empty.reveal` + 可选 `motionTarget`，不再由页面传入素材路径：
+  音乐页面统一传入 `MotionAnchorIds.musicEmptyTarget`，普通空状态不传目标；解析到视觉
+  成品时渲染 `PixelMotionVisual`（一次播放后停在末帧），解析到通用 `fade` / `scale` /
+  `slideUp` 时由 `MotionReplay(empty.reveal)` 播放整块入场，`none` 只显示静态图标。
+  视觉程序没有效果层（`hasLayerMotion == false`）时不会为 `MotionReplay` / 预览控制器创建
+  多余 controller / ticker；`isNone` 仍把视觉程序视为有效动效。
+- 当前覆盖：音乐搜索无结果、本地音乐歌曲 / 艺术家 / 专辑空结果、最近播放 / 已下载音乐 /
+  在线缓存为空、本机歌单为空、收藏为空、推荐歌单详情与榜单详情为空；加载中、加载失败、
+  无权限、平台不支持、未登录、搜索初始提示、文件夹未添加、歌单已删除等状态保持普通图标
+  或提示，不传音乐空状态目标。动画预览移除独立演示卡，统一在「动画目录 → 空状态出现」与
+  「位置与控件 → 音乐空状态」试播。
+- `PixelMotionVisual`（`lib/ui/components/pixel_motion_visual.dart`）封装打包在 App 内的
+  Lottie 动画素材，页面与业务组件不直接使用 Lottie：
+  - 只渲染 `MotionVisualKind` 白名单里的本地素材，不接收任意文件路径；播放速率跟随
+    `MotionScope.rate`。
+  - 主题色由 `ValueDelegate` 映射到当前 `ThemeTokens`：`rippleA` / `rippleB` 的
+    `Ring / Stroke`、`record` 的 `Accent / Groove / Hole / Notch`、`sparkA` / `sparkB` /
+    `sparkC` 的 `Star / Fill` 分别跟随 `accent` / `accentDark` / `panel` / `text` /
+    `muted`；新增素材沿用这套图层路径和组件映射。
+  - `MotionScope.reduceMotion` 为 true 时只绘制静态首帧（`RawLottie` progress 0），不创建
+    动画 controller / ticker；素材加载失败回退 `fallbackIcon`；占位时不拦截点击，只有传
+    `semanticLabel` 才向读屏暴露。
+  - 依赖 `lottie ^3.3.0`（纯 Dart、MIT；pub 最新 3.8.x 依赖 `archive ^4`，当前仓库仍固定
+    `archive ^3.6.1`，本轮不升级 archive）。实测 Web `main.dart.js` gzip 增加约 67 KB
+    （1,334,755 → 1,402,196 字节），素材另 8.8 KB，小于 2 MB 直接引入阈值。
+- **后续新增空状态视觉动画**（只动共享目录，不改业务页面）：
+  1. 将离线自绘 Lottie JSON 放入 `assets/motion/`（`pubspec.yaml` 已登记该目录）；
+  2. 在 `MotionVisualKind` 添加枚举 key / 名称 / 本地素材路径；
+  3. 在 `built_in_motion_profile.dart` 增加带 `visual` 的目录成品，并加入 `empty.reveal`
+     白名单（需要时设为全局或某一特殊位置默认）；
+  4. 若用于新的专属位置，在 `motion_target.dart` 增加目标条目并让共享组件传入该目标；
+  5. 新素材若有新图层名，在 `PixelMotionVisual` 统一映射主题色。
+  完成后新成品自动出现在自定义动画、位置与控件、动画预览、预设保存、AI 提示词与主题高级
+  `motionProfile` 绑定（目录 id 或受控 `visual` key），无需逐页接入。
+- **Rive 评估（仍未接入）**：当前官方 `rive 0.15.0` 依赖 `rive_native`，构建期会下载预编译
+  原生库，测试与各平台构建都需额外准备；运行时 MIT，但 `.riv` 导出需要 Rive 账号，免费导出
+  带启动画面，去水印需付费。导出授权、启动画面与原生体积均未满足先决条件，因此不改
+  `pubspec.yaml`；后续如有授权明确的 `.riv` 素材且接受上述约束，再单独申请接入对比。
 
 ### 主题高级方案：MotionProfile
 
@@ -316,7 +352,8 @@ Lottie 动画素材，页面与组件不直接使用 Lottie：
   白名单参数覆盖 `params`、归一化 `start` / `end` 窗口）、`tier`（档位）、
   `durationMs`（0–6000）、`curveKey`、`springKey`（M3 弹簧名，写了以后优先于
   `durationMs` / `curveKey`）、`steps`（2–24）、`strength`（1.0 = 原样，0.5–1.5）、
-  `menuMorph`（侧边栏菜单形态）。它是作者侧格式，不出现在用户配置界面。
+  `menuMorph`（侧边栏菜单形态）、`visual`（受控视觉素材 id，仅空状态视觉成品使用，只接受
+  `MotionVisualKind` 枚举 key，不接受文件路径）。它是作者侧格式，不出现在用户配置界面。
 - `MotionBinding`：`trigger` + `scope` + 可选 `match` + `programId` + `mode`。`mode`
   默认 `replace`（替换下层命中），`add` 把下层在前、本层在后合成一个 `ResolvedMotion`。
 - `MotionProfile.merge(overlay)` 按同名程序 / 同 key 绑定覆盖；主题 `extends` 在基础
@@ -420,6 +457,7 @@ Lottie 动画素材，页面与组件不直接使用 Lottie：
 | `action.success` | 淡入淡出 / 缩放淡入淡出 / 回弹 `builtin.pop` / 无动效 |
 | `action.fail` | 抖动 `builtin.shake` / 无动效 |
 | `asset.reveal` | 淡入淡出 / 缩放淡入淡出 / 溶解 / 无动效 |
+| `empty.reveal` | 唱片声波 `builtin.empty.musicRecord`（视觉成品）/ 淡入淡出 / 缩放淡入淡出 / 上滑淡入 / 无动效 |
 | `progress.change` | 进度填充 `builtin.progress.fill` / 分段填充 `builtin.progress.blocks` / 小人跑 `builtin.progress.runner` / 无动效 |
 | `selection.change` | 回弹 / 缩放淡入淡出 / 淡入淡出 / 无动效 |
 | `loading.loop`（目标专属） | 呼吸 `builtin.loading.breathe` / 边框流光 / 流光扫过 / 扫描线 / 无动效 |
@@ -428,14 +466,17 @@ Lottie 动画素材，页面与组件不直接使用 Lottie：
 - 全局默认：页面进入「横向推进」/ 退出「横向退回」（共享轴 + M3 弹簧）；Tab / 内容 / 主题「淡入淡出」；
   弹窗与浮层「缩放淡入淡出」、动作表「从底部滑动」、侧边栏「左侧滑入滑出」、轻提示
   「轻微上滑」（打开 / 关闭各自可选）；全局点击「烟花」；推荐源点击「飘雪」并消费该次
-  指针；解析中卡片「呼吸」；其余见上表默认（`motionGlobalDefaultSelections` /
-  `motionTargetDefaultSelections`）。「无动效」可静音任意事件或被选定的位置。
+  指针；解析中卡片「呼吸」；全局「空状态出现」默认「无动效」，音乐空状态默认「唱片声波」；
+  其余见上表默认（`motionGlobalDefaultSelections` / `motionTargetDefaultSelections`）。
+  「无动效」可静音任意事件或被选定的位置。
 - 特殊目标：首页卡片锚点默认「缩放淡入淡出」，四张单卡实例默认继承锚点；侧边栏目标
-  默认「左侧滑入滑出」；解析中卡片默认「呼吸」；推荐源点击默认「飘雪」；解析按钮 /
-  通用按钮 / 列表项删除 / 图片出现 / 选项切换默认跟随全局（`inherit`）。
-- 内置通用预设：**轻简**（页面纯淡入、点击飘雪、菜单项淡入 / 选择淡入等更克制选择）、
-  **灵动**（点击烟花、列表删除溶解、进度分段填充、按压压扁、拖拽倾斜、侧边栏错峰等）。
-  两者都是完整选择表，保存在仓库 `motion-presets/`。
+  默认「左侧滑入滑出」；解析中卡片默认「呼吸」；音乐空状态默认「唱片声波」并允许修改为
+  跟随默认 / 其他白名单成品 / 无动效；推荐源点击默认「飘雪」；解析按钮 / 通用按钮 /
+  列表项删除 / 图片出现 / 选项切换默认跟随全局（`inherit`）。
+- 内置通用预设：**轻简**（页面纯淡入、点击飘雪、菜单项淡入 / 选择淡入等更克制选择，
+  全局空状态无动效、音乐空状态保留唱片声波）、**灵动**（点击烟花、列表删除溶解、进度分段
+  填充、按压压扁、拖拽倾斜、侧边栏错峰、空状态缩放入场；音乐空状态保留唱片声波）。两者
+  都是完整选择表，保存在仓库 `motion-presets/`。
 
 ## 5. 解析、优先级与减少动画
 
@@ -536,8 +577,10 @@ Lottie 动画素材，页面与组件不直接使用 Lottie：
 - **动画预览**页：
   - 顶部「当前主题 / 动画目录」两个选项；当前主题列出全部全局触发器并显示生效成品名与
     「主题覆盖」标记，点击按当前方案播放一次。动画目录展开单个触发器可试播该事件白名单
-    内的全部成品；示例舞台按驱动展示普通卡片、进度条、抽屉、点击文字、背景层；减少动画
-    时显示提示不播放。
+    内的全部成品；示例舞台按驱动展示普通卡片、进度条、抽屉、点击文字、背景层与空状态
+    视觉预览；减少动画时显示提示不播放。
+  - 不再有独立演示卡；空状态动画在「动画目录 → 空状态出现」选择「唱片声波」等成品即可
+    试播，「位置与控件 → 音乐空状态」直接预览该特殊位置的实际选择。
 
 ## 8. 内置主题
 
@@ -628,29 +671,33 @@ token 并遵守减少动画：
 ### 新增页面 / 控件时检查清单
 
 - [ ] 列出本页的所有交互点：进入 / 退出、打开或关闭浮层、点击、按压、选择、进度、加载、增删、拖拽、结果反馈、图片出现、背景动效
-- [ ] 每个交互点都能对应到 20 个固定触发器之一；没有对应事件时先评估共享组件或新增事件，不要直接写一段独立动画
+- [ ] 每个交互点都能对应到 21 个固定触发器之一；没有对应事件时先评估共享组件或新增事件，不要直接写一段独立动画
 - [ ] 路由 / 弹窗 / 底部面板 / 浮层 / 轻提示全部使用 `pixelRoute` / `showPixel*`，没有禁用 API
 - [ ] 可点控件使用共享组件或 `PixelPressable` / `MotionPress`；选项控件使用共享控件或 `MotionReplay(selection.change)`
-- [ ] 内容切换 / 列表增删 / 结果反馈 / 图片首帧 / 进度变化使用 `MotionReplay` / `PixelMotionExit` / `PixelMessageCard` / `PixelImageReveal` / `PixelProgressBar`
+- [ ] 内容切换 / 列表增删 / 结果反馈 / 图片首帧 / 进度变化使用 `MotionReplay` / `PixelMotionExit` / `PixelMessageCard` / `PixelImageReveal` / `PixelProgressBar`；空状态出现用 `PixelEmptyState`，专属位置传 `MotionTarget`，不在页面写素材路径或视觉枚举
 - [ ] 自定义 `OverlayPortal` 浮层使用 `MotionSurfaceTransition` 绑定 `surface.open/close`
 - [ ] 页面层没有手写交互转场；所有时长 / 曲线 / 参数只来自 `ThemeTokens` 与事件程序
 - [ ] 新增共享组件补 trigger 测试；运行 `dart format`、`flutter analyze`、`flutter test`、`flutter build web`
 
 ## 10. 测试与护栏
 
-- 模型与目录：`test/media/motion_architecture_test.dart` 覆盖 20 个触发器词表 / 分类 /
+- 模型与目录：`test/media/motion_architecture_test.dart` 覆盖 21 个触发器词表 / 分类 /
   驱动、全局条目与分类、作用域 key / match 解析、程序 JSON 往返（层数、时长、强度、
-  步进、曲线、参数夹取）、目录与事件白名单完整性（默认值在白名单内、效果驱动兼容、
-  语义排除项）、选择表解析 / 目标覆盖 / 跟随默认 / 非法值回落 / sanitize、作用域
-  优先级、`replace` / `add` 叠层与 `none` 静音、主题默认方案与选择表 JSON（旧 `profile`
-  预设拒绝）、内置预设选择表差异、主题高级 `motionProfile` 解析 / extends 合并 / 导出
+  步进、曲线、参数夹取、受控 `visual` 与非法路径忽略）、目录与事件白名单完整性（默认值
+  在白名单内、效果驱动兼容、视觉成品仅用于 `empty.reveal`、语义排除项）、选择表解析 /
+  目标覆盖 / 跟随默认 / 非法值回落 / sanitize、作用域优先级、`replace` / `add` 叠层与
+  `none` 静音、主题默认方案与选择表 JSON（旧 `profile` 预设拒绝）、内置预设选择表差异与
+  仓库 JSON 一致、主题高级 `motionProfile` 解析 / extends 合并 / 导出（含视觉字段往返）
   与四套内置主题差异。
 - 界面：`test/widgets/motion_preset_page_test.dart` 覆盖全局选择器只列白名单成品、无
   「新建成品」、自动绑定与保存选择表；`test/widgets/motion_targets_page_test.dart` 覆盖
   位置选择白名单、跟随默认 `inherit`、无程序库 / 叠加模式；`test/widgets/settings_page_test.dart`
-  校验 UI 动画小节位置、动画开关、入口、预览试播与摘要。Golden：`goldens/custom_motion.png`、
-  `goldens/motion_clips.png`、`goldens/motion_clips_tap.png`、`goldens/drawer_stagger.png`、
-  `goldens/pixel_toast*.png` 等；Golden 统一在 `MotionScope(reduceMotion: true)` 下拍静态帧。
+  校验 UI 动画小节位置、动画开关、入口、预览试播与摘要；`test/widgets/pixel_motion_visual_test.dart`
+  覆盖内置视觉播放推进 / 主题色实际绘制、空状态全局与特殊位置选择、通用淡入走
+  `MotionReplay`、减少动画静态首帧且无 ticker、素材失败回退、语义标签与动画目录试播。
+  Golden：`goldens/custom_motion.png`、`goldens/motion_clips.png`、`goldens/motion_clips_tap.png`、
+  `goldens/drawer_stagger.png`、`goldens/pixel_toast*.png` 等；Golden 统一在
+  `MotionScope(reduceMotion: true)` 下拍静态帧。
 - 运行时与主题：`test/widgets/pixel_toast_test.dart` / `motion_toast_close_test.dart` 覆盖
   轻提示选择表与主题高级 `surface.open` / `surface.close` 独立程序、减少动画静态；
   `test/widgets/soda_recommendation_test.dart` 覆盖推荐源 `tap` 默认飘雪并消费指针、其他
@@ -666,8 +713,9 @@ token 并遵守减少动画：
   时长、共享轴新页进入 / 旧页反向错位且保持不透明 / 返回复位 / 减少动画不位移、
   顶部 tab 下划线 / 分段控件选中块滑动与减少动画落位、`PixelListReveal` 首屏错峰 /
   减少动画、`PixelMotionExit` 非尺寸方案收拢空位、`PixelSheetDragSurface` 顶部下拉关闭、
-  `package:lottie` 只出现在 `PixelHeroMotion`（英雄动画播放 / 主题色 / 减少动画静态首帧 /
-  素材失败回退见 `pixel_hero_motion_test.dart`）、
+  `package:lottie` 只出现在 `PixelMotionVisual`，`assets/motion/` 路径只出现在
+  `MotionVisualKind` 清单（视觉播放 / 主题色 / 减少动画静态首帧 / 素材失败回退见
+  `pixel_motion_visual_test.dart`）、
   `PixelSharedThumb` Hero 飞行 / 静态图片不重播入场 / 减少动画与空封面退化、推荐歌单 / 榜单
   封面 tag 一致与两端 provider / `cacheWidth` 相同及详情元数据不换封面、`features/` / `app/`
   禁止裸写 `Hero` 的静态扫描，以及 `MotionSurfaceTransition` 自定义浮层退场回调；音乐迷你条

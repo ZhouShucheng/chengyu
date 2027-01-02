@@ -774,7 +774,9 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
       final query = _query.trim();
       return PixelEmptyState(
         icon: t.icons.music,
-        heroAsset: controller.error == null ? PixelHeroAssets.record : null,
+        motionTarget: controller.error == null
+            ? MotionAnchorIds.musicEmptyTarget
+            : null,
         message: controller.error != null
             ? controller.error!
             : query.isNotEmpty
@@ -824,7 +826,9 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
       final query = _query.trim();
       return PixelEmptyState(
         icon: t.icons.person,
-        heroAsset: controller.error == null ? PixelHeroAssets.record : null,
+        motionTarget: controller.error == null
+            ? MotionAnchorIds.musicEmptyTarget
+            : null,
         message: controller.error != null
             ? controller.error!
             : query.isNotEmpty
@@ -858,7 +862,9 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
       final query = _query.trim();
       return PixelEmptyState(
         icon: t.icons.album,
-        heroAsset: controller.error == null ? PixelHeroAssets.record : null,
+        motionTarget: controller.error == null
+            ? MotionAnchorIds.musicEmptyTarget
+            : null,
         message: controller.error != null
             ? controller.error!
             : query.isNotEmpty

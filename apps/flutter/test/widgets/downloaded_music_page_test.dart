@@ -184,7 +184,7 @@ void main() {
     store.entries.add(_entry(title: '只有视频', playables: const []));
     await _pump(tester, tasks: store, session: session);
     expect(find.text('还没有下载音频。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsOneWidget);
   });
 }
 

@@ -83,6 +83,73 @@ Widget _ambientStage(ThemeTokens t, ResolvedMotion motion) {
   );
 }
 
+Widget _emptySample(ThemeTokens t, ResolvedMotion motion, double raw) {
+  final sample = Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      PixelIcon(t.icons.inbox, size: t.metrics.icon + 8, color: t.colors.icon),
+      SizedBox(height: t.metrics.md),
+      Text('还没有内容', style: t.type.caption),
+    ],
+  );
+  if (!motion.hasLayerMotion) return sample;
+  return motion.build(raw, sample);
+}
+
+Widget _emptyStage(
+  ThemeTokens t,
+  ResolvedMotion motion, {
+  required Animation<double> animation,
+  required bool active,
+}) {
+  final visual = motion.program.visual;
+  Widget body;
+  if (visual != null) {
+    Widget visualBody = Center(
+      child: PixelMotionVisual(
+        visual: visual,
+        size: t.metrics.historyThumb * 2,
+        fallbackIcon: t.icons.inbox,
+        loop: true,
+      ),
+    );
+    if (motion.hasLayerMotion && active) {
+      body = AnimatedBuilder(
+        animation: animation,
+        child: visualBody,
+        builder: (context, child) => motion.build(animation.value, child!),
+      );
+    } else if (motion.hasLayerMotion) {
+      body = motion.build(1, visualBody);
+    } else {
+      body = visualBody;
+    }
+  } else if (motion.hasLayerMotion && active) {
+    body = AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) => _emptySample(t, motion, animation.value),
+    );
+  } else {
+    body = _emptySample(t, motion, 1);
+  }
+  return PixelPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PixelListRow(
+          icon: t.icons.animation,
+          iconColor: t.colors.accent,
+          title: '空状态预览',
+          subtitle:
+              '${motion.trigger.label} · ${motionProgramLayerSummary(motion)}',
+        ),
+        SizedBox(height: t.metrics.sm),
+        body,
+      ],
+    ),
+  );
+}
+
 Widget _drawerStage(ThemeTokens t, ResolvedMotion motion, double raw) {
   final progress = motion.ease(raw);
   final panel = Container(
@@ -165,6 +232,9 @@ Widget buildMotionPreviewStage(
     );
   }
   final trigger = motion.trigger;
+  if (trigger == MotionTriggerKind.emptyReveal) {
+    return _emptyStage(t, motion, animation: animation, active: active);
+  }
   if (trigger.driver == MotionDriver.progress) {
     final raw = !active ? 0.55 : animation.value;
     if (!active) return _progressStage(t, motion, raw);

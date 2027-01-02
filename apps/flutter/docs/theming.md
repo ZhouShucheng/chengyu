@@ -188,7 +188,7 @@ PixelProgressBar(value: 0.4);    // 高度用 t.metrics.progressHeight
 | `PixelChoiceChip`                                                        | 可选中的小标签（查看器成品切换、本地音乐来源下拉等；选中时强调色描边，可选 `trailing` 尾部图标，父级限宽时长文案省略）              |
 | `PixelProgressBar`                                                       | 下载进度条                                                                                                                          |
 | `PixelSlider`                                                            | 可拖动进度条（视频 / 音频拖动定位，范围内 0–1）                                                                                     |
-| `PixelEmptyState`                                                        | 空状态（图标 + 文案 + 动作 + 插槽）                                                                                                 |
+| `PixelEmptyState`                                                        | 空状态（按「空状态出现」事件解析图标 / 视觉成品 / 通用入场 + 文案 + 动作 + 插槽，可传专属 `MotionTarget`）                              |
 | `PixelMessageCard`                                                       | 信息 / 成功 / 失败提示卡                                                                                                            |
 | `showPixelDialog` / `showPixelTextInputDialog` / `showPixelChoiceDialog` | 对话框、文字输入对话框与统一单选列表弹窗（`PixelChoiceOption`）                                                                     |
 | `showPixelImagePreview`                                                  | 图片 / 封面放大预览弹窗（可缩放，可带下载按钮）                                                                                     |
@@ -303,11 +303,13 @@ context.uiSlots.build(context, AppSlot.pageHeaderActions);
   `none` 静音）＞ 预设选择表（激活预设时完整替换主题动效）＞ 主题 `motionProfile`
   高级补丁 ＞ 内置默认目录方案。旧 `motionEffects` / `motionClips` 不再读取，旧预设
   （无 `selections`）被拒绝。
-- 已接入全部 20 个触发器：页面路由（`pixelRoute`）、对话框 / 浮层 / 动作表 / 侧边栏 /
+- 已接入全部 21 个触发器：页面路由（`pixelRoute`）、对话框 / 浮层 / 动作表 / 侧边栏 /
   轻提示（`surface.open` / `surface.close` + `surface` match）、Tab 与主题切换、
   内容替换、全局点击（`tap`：根层 `MotionScreenTapLayer` 在短点击位置播放一次粒子）与
   推荐源点击（`tap` + `anchor:recommendSource`，默认飘雪并消费该次指针）、按压
-  （`press`：状态驱动）、列表增删、提交成功 / 失败、图片出现、进度条
+  （`press`：状态驱动）、列表增删、提交成功 / 失败、图片出现、空状态出现（`empty.reveal`：
+  `PixelEmptyState` 解析事件 + 可选目标，音乐空状态默认「唱片声波」视觉成品，通用入场走
+  `MotionReplay`）、进度条
   （`progress.change`）、选项切换、解析中卡片等待循环（`loading.loop` +
   `anchor:parsingCard`）、背景环境动效（`ambient` + `backgroundMotion` 参数）与书签
   拖拽抬起 / 落位。

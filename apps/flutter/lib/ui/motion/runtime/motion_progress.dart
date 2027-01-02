@@ -101,7 +101,7 @@ class _MotionProgressState extends State<MotionProgress>
     _from = current;
     _to = target;
     final duration = resolvedMotionDuration(context, motion);
-    if (motion.isNone || duration == Duration.zero) {
+    if (!motion.hasLayerMotion || duration == Duration.zero) {
       _controller
         ..stop()
         ..value = 1;

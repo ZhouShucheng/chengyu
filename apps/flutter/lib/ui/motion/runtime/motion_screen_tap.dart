@@ -125,7 +125,7 @@ class _MotionScreenTapLayerState extends State<MotionScreenTapLayer> {
     final motion = _motion;
     final duration = _duration;
     if (motion == null ||
-        motion.isNone ||
+        !motion.hasLayerMotion ||
         duration == Duration.zero ||
         !motion.layers.any(
           (layer) => isMotionParticleEffect(layer.recipe.effect),

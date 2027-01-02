@@ -506,7 +506,7 @@ class _MusicMineTabState extends State<MusicMineTab> {
                 PixelEmptyState(
                   key: const ValueKey('music-favorites-empty'),
                   icon: t.icons.favorite,
-                  heroAsset: PixelHeroAssets.record,
+                  motionTarget: MotionAnchorIds.musicEmptyTarget,
                   message: '还没有收藏歌曲。',
                 )
               else ...[

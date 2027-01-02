@@ -48,7 +48,7 @@ class CheckerBackground extends StatelessWidget {
     final base = _buildBase(context);
     final resolved = resolveOrDefaultMotion(context, MotionTriggerKind.ambient);
     MotionEffectKind? effect;
-    if (!resolved.isNone) {
+    if (resolved.hasLayerMotion) {
       for (final layer in resolved.layers) {
         if (isMotionAmbientEffect(layer.recipe.effect)) {
           effect = layer.recipe.effect;

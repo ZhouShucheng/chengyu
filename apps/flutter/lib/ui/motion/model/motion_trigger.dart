@@ -98,6 +98,12 @@ enum MotionTriggerKind {
     MotionTriggerCategory.data,
     MotionDriver.replay,
   ),
+  emptyReveal(
+    'empty.reveal',
+    '空状态出现',
+    MotionTriggerCategory.data,
+    MotionDriver.replay,
+  ),
   progressChange(
     'progress.change',
     '进度变化',
@@ -305,6 +311,11 @@ final List<MotionTriggerEntry> motionGlobalTriggerEntries = List.unmodifiable([
     key: 'asset.reveal',
     label: '图片出现',
     trigger: MotionTriggerKind.imageReveal,
+  ),
+  const MotionTriggerEntry(
+    key: 'empty.reveal',
+    label: '空状态出现',
+    trigger: MotionTriggerKind.emptyReveal,
   ),
   const MotionTriggerEntry(
     key: 'progress.change',

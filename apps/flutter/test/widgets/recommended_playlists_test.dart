@@ -175,7 +175,7 @@ void main() {
     expect(find.byKey(const ValueKey('music-playlists-error')), findsOneWidget);
     expect(find.text('汽水音乐暂时不可用'), findsOneWidget);
     expect(find.byKey(const ValueKey('music-playlists-retry')), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsNothing);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsNothing);
   });
 
   testWidgets('推荐歌单页：固定顶栏不随内容滚动，底部查看更多追加并显示没有更多', (tester) async {
@@ -711,7 +711,7 @@ void main() {
     );
   });
 
-  testWidgets('推荐歌单详情为空时显示英雄动画空态', (tester) async {
+  testWidgets('推荐歌单详情为空时显示音乐空状态唱片声波', (tester) async {
     final session = _session();
     final controller = MusicRecommendedPlaylistsController(
       tabStore: MemoryMusicPlaylistsTabStore('soda'),
@@ -736,6 +736,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('music-playlist-card-s1')));
     await tester.pumpAndSettle();
     expect(find.text('这个歌单暂时没有歌曲。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsOneWidget);
+    final empty = tester.widget<PixelEmptyState>(find.byType(PixelEmptyState));
+    expect(empty.motionTarget?.anchorId, MotionAnchorIds.musicEmpty);
   });
 }

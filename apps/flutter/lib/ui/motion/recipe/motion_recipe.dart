@@ -7,6 +7,7 @@ import '../model/motion_curve.dart';
 import '../model/motion_program.dart';
 import '../model/motion_spring.dart';
 import '../model/motion_trigger.dart';
+import '../model/motion_visual.dart';
 
 export '../model/motion_curve.dart';
 
@@ -110,10 +111,15 @@ class ResolvedMotion {
   /// 非空时运行时优先使用弹簧；[baseDuration] 是弹簧名义落位时长。
   final SpringDescription? spring;
 
-  bool get isNone =>
-      program.isNone ||
-      layers.isEmpty ||
-      layers.every((layer) => layer.recipe.effect == MotionEffectKind.none);
+  /// 程序携带的内置视觉素材；空状态场景据此渲染对应动效。
+  MotionVisualKind? get visual => program.visual;
+
+  /// 是否有需要用 controller / ticker 驱动的效果层；视觉素材由自身组件播放。
+  bool get hasLayerMotion =>
+      layers.any((layer) => layer.recipe.effect != MotionEffectKind.none);
+
+  /// 视觉成品也是有效动效，不能因为 layers 为空就当成「无动效」。
+  bool get isNone => program.isNone;
 
   /// 程序的缓动 + 步进进度（0..1），供进度型驱动插值使用。
   double ease(double raw) => _curveSteps(raw.clamp(0.0, 1.0));
@@ -316,8 +322,13 @@ ResolvedMotion resolvedMotionFrom({
 }
 
 String motionProgramLayerSummary(ResolvedMotion motion) {
-  if (motion.isNone) return '无动效';
-  return motion.layers.map((layer) => layer.recipe.effect.label).join(' + ');
+  final visual = motion.program.visual;
+  final layers = motion.layers
+      .where((layer) => layer.recipe.effect != MotionEffectKind.none)
+      .map((layer) => layer.recipe.effect.label)
+      .join(' + ');
+  if (visual == null) return layers.isEmpty ? '无动效' : layers;
+  return layers.isEmpty ? visual.label : '${visual.label} + $layers';
 }
 
 String motionProgramSummary(ResolvedMotion motion, {String? name}) {
@@ -342,6 +353,8 @@ String _strengthText(double value) {
 /// 程序示例 / 解析后的简短短语（用于列表副标题）。
 String motionProgramShortLabel(ResolvedMotion? motion) {
   if (motion == null) return '未绑定';
-  if (motion.isNone) return '无动效';
+  if (!motion.hasLayerMotion) {
+    return motion.program.visual?.label ?? '无动效';
+  }
   return '${motionProgramLayerSummary(motion)} · ${motion.baseDuration.inMilliseconds} ms';
 }

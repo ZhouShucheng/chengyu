@@ -190,7 +190,7 @@ void main() {
     expect(find.byKey(const ValueKey('music-tile-local')), findsNothing);
     expect(find.byKey(const ValueKey('music-home-menu')), findsNothing);
     expect(find.text('还没有收藏歌曲。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsOneWidget);
 
     // 切到汽水平台标签：顶部四行入口保持可见，新建歌单按钮隐藏。
     await tester.tap(find.byKey(const ValueKey('music-tab-soda')));
@@ -258,7 +258,7 @@ void main() {
     await _frames(tester);
     expect(session.recentTracks, isEmpty);
     expect(find.text('还没有播放记录。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsOneWidget);
     await tester.tap(
       find.byWidgetPredicate(
         (widget) => widget is PixelIconButton && widget.label == '返回',
@@ -342,7 +342,7 @@ void main() {
     await tester.tap(find.text('从歌单移除'));
     await tester.pumpAndSettle();
     expect(find.text('歌单里还没有歌曲。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('music-playlist-delete')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除').last);

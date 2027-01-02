@@ -209,7 +209,7 @@ class _RecommendedPlaylistPageState extends State<RecommendedPlaylistPage> {
                 child: PixelEmptyState(
                   key: const ValueKey('music-playlist-empty'),
                   icon: t.icons.playlist,
-                  heroAsset: PixelHeroAssets.record,
+                  motionTarget: MotionAnchorIds.musicEmptyTarget,
                   message: '这个歌单暂时没有歌曲。',
                 ),
               )

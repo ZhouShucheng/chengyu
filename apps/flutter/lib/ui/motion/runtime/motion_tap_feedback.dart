@@ -86,13 +86,13 @@ class _MotionTapFeedbackState extends State<MotionTapFeedback>
     }
     final duration = resolvedMotionDuration(context, motion);
     final hasParticle =
-        !motion.isNone &&
+        motion.hasLayerMotion &&
         duration > Duration.zero &&
         motion.layers.any(
           (layer) => isMotionParticleEffect(layer.recipe.effect),
         );
     final hasTransform =
-        !motion.isNone &&
+        motion.hasLayerMotion &&
         duration > Duration.zero &&
         motion.layers.any(
           (layer) =>

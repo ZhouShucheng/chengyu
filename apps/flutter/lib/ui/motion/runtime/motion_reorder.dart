@@ -14,7 +14,7 @@ buildMotionReorderLift(BuildContext context) {
   );
   final settings = readMotionSettings(context);
   return (child, index, animation) {
-    if (motion.isNone || settings.reduceMotion) return child;
+    if (!motion.hasLayerMotion || settings.reduceMotion) return child;
     return AnimatedBuilder(
       animation: animation,
       child: child,

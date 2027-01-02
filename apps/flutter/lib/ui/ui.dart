@@ -13,7 +13,7 @@ library;
 
 export 'components/pixel_dialog.dart';
 export 'components/pixel_drawer.dart';
-export 'components/pixel_hero_motion.dart';
+export 'components/pixel_motion_visual.dart';
 export 'components/pixel_image_preview.dart';
 export 'components/pixel_color_picker.dart';
 export 'components/pixel_list.dart';
@@ -39,6 +39,7 @@ export 'motion/model/motion_profile.dart';
 export 'motion/model/motion_spring.dart';
 export 'motion/model/motion_target.dart';
 export 'motion/model/motion_trigger.dart';
+export 'motion/model/motion_visual.dart';
 export 'motion/preset/motion_preset.dart';
 export 'motion/recipe/built_in_motion_presets.dart';
 export 'motion/recipe/motion_recipe.dart';

@@ -184,7 +184,7 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
                     : results.isEmpty
                     ? PixelEmptyState(
                         icon: t.icons.search,
-                        heroAsset: PixelHeroAssets.record,
+                        motionTarget: MotionAnchorIds.musicEmptyTarget,
                         message: '没有找到相关音乐',
                       )
                     : ListView.builder(

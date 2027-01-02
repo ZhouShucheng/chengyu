@@ -95,7 +95,7 @@ class _MotionReplayState extends State<MotionReplay>
     final duration = resolvedMotionDuration(context, motion);
     _resetTimer?.cancel();
     _motion = motion;
-    if (motion.isNone || duration == Duration.zero) {
+    if (!motion.hasLayerMotion || duration == Duration.zero) {
       _controller
         ..stop()
         ..value = 0;
@@ -151,7 +151,9 @@ class _MotionReplayState extends State<MotionReplay>
   @override
   Widget build(BuildContext context) {
     final motion = _motion;
-    if (!_active || motion == null || motion.isNone) return widget.child;
+    if (!_active || motion == null || !motion.hasLayerMotion) {
+      return widget.child;
+    }
     return AnimatedBuilder(
       animation: _controller,
       child: widget.child,
@@ -215,7 +217,7 @@ class _PixelMotionExitState extends State<PixelMotionExit>
       (layer) => layer.recipe.effect == MotionEffectKind.sizeFade,
     );
     final duration = resolvedMotionDuration(context, motion);
-    if (motion.isNone || duration == Duration.zero) {
+    if (!motion.hasLayerMotion || duration == Duration.zero) {
       _instant = true;
       _finishAfterFrame();
       return;
@@ -243,7 +245,9 @@ class _PixelMotionExitState extends State<PixelMotionExit>
   @override
   Widget build(BuildContext context) {
     final motion = _motion;
-    if (_instant || motion == null || motion.isNone) return widget.child;
+    if (_instant || motion == null || !motion.hasLayerMotion) {
+      return widget.child;
+    }
     return AnimatedBuilder(
       animation: _controller,
       child: widget.child,
@@ -307,7 +311,7 @@ class _MotionLoopState extends State<MotionLoop>
     );
     _motion = motion;
     final duration = resolvedMotionDuration(context, motion);
-    if (duration == Duration.zero || motion.isNone) {
+    if (duration == Duration.zero || !motion.hasLayerMotion) {
       _controller
         ..stop()
         ..value = 0;
@@ -333,7 +337,9 @@ class _MotionLoopState extends State<MotionLoop>
   @override
   Widget build(BuildContext context) {
     final motion = _motion;
-    if (motion == null || motion.isNone || _duration == Duration.zero) {
+    if (motion == null ||
+        !motion.hasLayerMotion ||
+        _duration == Duration.zero) {
       return widget.child;
     }
     return AnimatedBuilder(

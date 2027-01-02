@@ -52,7 +52,7 @@ class _PixelListRevealState extends State<PixelListReveal>
       target: const MotionTarget(roleId: MotionAnchorIds.listItemRole),
     );
     final duration = resolvedMotionDuration(context, motion);
-    if (motion.isNone || duration == Duration.zero) return;
+    if (!motion.hasLayerMotion || duration == Duration.zero) return;
     final step = context.tokens.motion.fast ~/ 4;
     _motion = motion;
     _delay = step * widget.index;

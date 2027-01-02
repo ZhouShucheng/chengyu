@@ -49,23 +49,31 @@ void main() {
       );
     });
 
-    test('英雄动画只经 PixelHeroMotion 封装使用 Lottie', () {
-      final offenders = <String>[];
+    test('视觉动效只经 PixelMotionVisual 与内置素材清单使用', () {
+      final lottieOffenders = <String>[];
+      final assetOffenders = <String>[];
       for (final file in dartFiles('lib')) {
-        if (file.path.endsWith('ui/components/pixel_hero_motion.dart')) {
-          continue;
-        }
         final source = file.readAsStringSync();
-        if (source.contains('package:lottie/')) {
-          offenders.add('${file.path}: package:lottie');
+        if (!file.path.endsWith('ui/components/pixel_motion_visual.dart') &&
+            source.contains('package:lottie/')) {
+          lottieOffenders.add('${file.path}: package:lottie');
+        }
+        if (!file.path.endsWith('ui/motion/model/motion_visual.dart') &&
+            source.contains('assets/motion/')) {
+          assetOffenders.add('${file.path}: assets/motion/');
         }
       }
       expect(
-        offenders,
+        lottieOffenders,
         isEmpty,
         reason:
-            'Lottie 只能在 PixelHeroMotion 内使用，页面与组件统一通过共享封装'
+            'Lottie 只能在 PixelMotionVisual 内使用，页面与组件统一通过事件成品'
             '接入主题色、减少动画与失败回退，见 docs/motion.md',
+      );
+      expect(
+        assetOffenders,
+        isEmpty,
+        reason: '内置动效素材路径只能集中在 MotionVisualKind 清单里',
       );
     });
 
@@ -81,6 +89,7 @@ void main() {
         'item.add / item.remove': 'lib/ui/motion/runtime/motion_replay.dart',
         'action.success / action.fail': 'lib/ui/components/pixel_states.dart',
         'asset.reveal': 'lib/ui/primitives/pixel_display.dart',
+        'empty.reveal': 'lib/ui/components/pixel_states.dart',
         'progress.change': 'lib/ui/primitives/pixel_display.dart',
         'loading.loop': 'lib/ui/primitives/pixel_skeleton.dart',
         'ambient': 'lib/ui/primitives/pixel_pattern.dart',

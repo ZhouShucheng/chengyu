@@ -5,6 +5,7 @@ import 'motion_program.dart';
 import 'motion_spring.dart';
 import 'motion_target.dart';
 import 'motion_trigger.dart';
+import 'motion_visual.dart';
 
 const String builtinNoneProgramId = 'builtin.none';
 
@@ -22,6 +23,7 @@ MotionProgram _program(
   int? steps,
   double strength = 1,
   MotionMenuMorph? menuMorph,
+  MotionVisualKind? visual,
 }) => MotionProgram(
   id: id,
   name: name,
@@ -33,6 +35,7 @@ MotionProgram _program(
   steps: steps,
   strength: strength,
   menuMorph: menuMorph,
+  visual: visual,
 );
 
 MotionLayer _layer(
@@ -144,6 +147,13 @@ final List<MotionProgram> _builtinPrograms = [
     [_layer(MotionEffectKind.scan)],
     durationMs: 1300,
     curveKey: 'linear',
+  ),
+  _program(
+    'builtin.empty.musicRecord',
+    '唱片声波',
+    const <MotionLayer>[],
+    durationMs: 3000,
+    visual: MotionVisualKind.musicRecord,
   ),
   _program('builtin.ambient.starfield', '星点', [
     _layer(MotionEffectKind.starfield),
@@ -275,6 +285,13 @@ const Map<String, List<String>> motionGlobalWhitelists = {
     'builtin.dissolve',
     builtinNoneProgramId,
   ],
+  'empty.reveal': [
+    'builtin.empty.musicRecord',
+    'builtin.fade',
+    'builtin.scale',
+    'builtin.enter.slideUp',
+    builtinNoneProgramId,
+  ],
   'progress.change': [
     'builtin.progress.fill',
     'builtin.progress.blocks',
@@ -328,6 +345,7 @@ const Map<String, String> motionGlobalDefaultSelections = {
   'action.success': 'builtin.fade',
   'action.fail': 'builtin.shake',
   'asset.reveal': 'builtin.fade',
+  'empty.reveal': builtinNoneProgramId,
   'progress.change': 'builtin.progress.fill',
   'selection.change': 'builtin.pop',
   'ambient': builtinNoneProgramId,
@@ -340,6 +358,7 @@ const Map<String, String> motionTargetDefaultSelections = {
   'drawerToggle': 'builtin.drawer.slide',
   'drawerToggle.close': 'builtin.drawer.slide',
   'parseLoading': 'builtin.loading.breathe',
+  'emptyMusic': 'builtin.empty.musicRecord',
   'recommendSourceTap': 'builtin.tap.snow',
 };
 

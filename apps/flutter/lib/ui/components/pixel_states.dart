@@ -1,21 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion/model/motion_target.dart';
 import '../motion/model/motion_trigger.dart';
 import '../motion/runtime/motion_replay.dart';
-import 'pixel_hero_motion.dart';
+import '../motion/runtime/motion_scope.dart';
 import '../primitives/pixel_icon.dart';
 import '../primitives/pixel_panel.dart';
 import '../slots/app_slots.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_icons.dart';
+import 'pixel_motion_visual.dart';
 
-/// 空状态：图标 / 可选英雄动画 + 文案 + 可选动作 / 插件插槽。
+/// 空状态：按「空状态出现」事件解析当前动效 / 视觉成品，再显示图标或内置视觉动画。
+///
+/// 音乐空状态等特殊位置通过 [motionTarget] 传入具名目标，可覆盖或跟随全局事件；
+/// 未传目标时直接跟随全局「空状态出现」。
 class PixelEmptyState extends StatelessWidget {
   const PixelEmptyState({
     super.key,
     required this.message,
     this.icon,
-    this.heroAsset,
+    this.motionTarget,
     this.action,
     this.slot,
   });
@@ -23,8 +28,8 @@ class PixelEmptyState extends StatelessWidget {
   final String message;
   final ThemeIcon? icon;
 
-  /// 可选本地英雄动画素材；传入时替代图标并只播放一次。
-  final String? heroAsset;
+  /// 所属特殊位置（例如 `MotionAnchorIds.musicEmpty`）；为空时跟随全局事件。
+  final MotionTarget? motionTarget;
   final Widget? action;
   final AppSlot? slot;
 
@@ -32,16 +37,22 @@ class PixelEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final resolvedIcon = icon ?? t.icons.inbox;
-    return Center(
+    final motion = resolveOrDefaultMotion(
+      context,
+      MotionTriggerKind.emptyReveal,
+      target: motionTarget,
+    );
+    final visual = motion.program.visual;
+    final content = Center(
       child: Padding(
         padding: EdgeInsets.all(t.metrics.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (heroAsset != null)
-              PixelHeroMotion(
-                key: const ValueKey('pixel-empty-hero'),
-                asset: heroAsset!,
+            if (visual != null)
+              PixelMotionVisual(
+                key: const ValueKey('pixel-empty-visual'),
+                visual: visual,
                 size: t.metrics.historyThumb * 2,
                 fallbackIcon: resolvedIcon,
                 loop: false,
@@ -62,6 +73,13 @@ class PixelEmptyState extends StatelessWidget {
           ],
         ),
       ),
+    );
+    return MotionReplay(
+      trigger: MotionTriggerKind.emptyReveal,
+      target: motionTarget,
+      playOnMount: true,
+      signal: '${motion.program.id}|$message',
+      child: content,
     );
   }
 }

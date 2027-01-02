@@ -86,4 +86,67 @@ void main() {
     expect(saved.selections['recommendSourceTap'], 'builtin.tap.snow');
     expect(saved.selections['parseLoading'], 'builtin.loading.breathe');
   });
+
+  testWidgets('空状态出现可在自定义动画中看到并切换视觉成品', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final files = FakeIosFiles();
+    final store = MotionPresetStore(files: files);
+    await store.init();
+    await store.createCopy(
+      name: '空状态方案',
+      themeMotion: defaultTheme.tokens.motion,
+    );
+    addTearDown(store.dispose);
+    await tester.pumpWidget(
+      MotionScope(
+        reduceMotion: true,
+        child: AppThemeScope(
+          theme: defaultTheme,
+          child: MaterialApp(home: MotionPresetPage(store: store)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is PixelIconButton && widget.label == '编辑',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final row = find.byKey(const ValueKey('motion-preset-row-empty.reveal'));
+    await tester.scrollUntilVisible(
+      row,
+      220,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('空状态出现'), findsOneWidget);
+    final select = find.byKey(
+      const ValueKey('motion-preset-select-empty.reveal'),
+    );
+    await tester.ensureVisible(select);
+    await tester.pumpAndSettle();
+    await tester.tap(select);
+    await tester.pumpAndSettle();
+    expect(find.text('唱片声波'), findsOneWidget);
+    final musicRecord = find.byKey(
+      const ValueKey('motion-global-empty.reveal-builtin.empty.musicRecord'),
+    );
+    await tester.ensureVisible(musicRecord);
+    await tester.pumpAndSettle();
+    await tester.tap(musicRecord);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('唱片声波'), findsWidgets);
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('motion-preset-save')));
+    await tester.pumpAndSettle();
+    expect(
+      store.presets.single.selections['empty.reveal'],
+      'builtin.empty.musicRecord',
+    );
+  });
 }

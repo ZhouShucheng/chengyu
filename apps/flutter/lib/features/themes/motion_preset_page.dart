@@ -86,7 +86,7 @@ class _MotionPresetPageState extends State<MotionPresetPage>
       rate: rate,
     );
     _resetTimer?.cancel();
-    if (motion.isNone || duration == Duration.zero) {
+    if (!motion.hasLayerMotion || duration == Duration.zero) {
       _controller
         ..stop()
         ..value = 0;

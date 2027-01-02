@@ -85,7 +85,7 @@ class _MotionPressState extends State<MotionPress>
     final duration = resolvedMotionDuration(context, motion);
     if (!animate ||
         motion == null ||
-        motion.isNone ||
+        !motion.hasLayerMotion ||
         duration == Duration.zero) {
       _controller
         ..stop()
@@ -121,7 +121,7 @@ class _MotionPressState extends State<MotionPress>
   @override
   Widget build(BuildContext context) {
     final motion = _motion;
-    if (motion == null || motion.isNone) return widget.child;
+    if (motion == null || !motion.hasLayerMotion) return widget.child;
     return AnimatedBuilder(
       animation: _controller,
       child: widget.child,

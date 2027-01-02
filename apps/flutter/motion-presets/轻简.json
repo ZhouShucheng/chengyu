@@ -11,6 +11,8 @@
     "content.swap": "builtin.fade",
     "drawerToggle": "builtin.drawer.slide",
     "drawerToggle.close": "builtin.drawer.slide",
+    "empty.reveal": "builtin.none",
+    "emptyMusic": "builtin.empty.musicRecord",
     "homeCardOpen": "builtin.scale",
     "homeCardOpen.ledger": "inherit",
     "homeCardOpen.music": "inherit",

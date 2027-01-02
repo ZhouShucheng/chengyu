@@ -102,7 +102,7 @@ class _MotionSurfaceTransitionState extends State<MotionSurfaceTransition>
     final motion = widget.open ? _enterMotion : _exitMotion;
     final duration = resolvedMotionDuration(context, motion);
     final canAnimate =
-        motion != null && !motion.isNone && duration != Duration.zero;
+        motion != null && motion.hasLayerMotion && duration != Duration.zero;
     if (widget.open) {
       _exitedNotified = false;
       if (!canAnimate) {
@@ -165,7 +165,7 @@ class _MotionSurfaceTransitionState extends State<MotionSurfaceTransition>
   @override
   Widget build(BuildContext context) {
     final motion = widget.open ? _enterMotion : _exitMotion;
-    if (motion == null || motion.isNone) {
+    if (motion == null || !motion.hasLayerMotion) {
       return widget.open ? widget.child : const SizedBox.shrink();
     }
     if (!widget.open &&

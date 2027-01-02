@@ -298,7 +298,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('music-charts-error')), findsOneWidget);
     expect(find.text('榜单暂时不可用'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsNothing);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsNothing);
     failCharts = false;
     await tester.tap(find.byKey(const ValueKey('music-charts-retry')));
     await tester.pumpAndSettle();
@@ -308,7 +308,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('music-chart-error')), findsOneWidget);
     expect(find.text('榜单歌曲暂时不可用'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsNothing);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsNothing);
     failTracks = false;
     await tester.tap(find.byKey(const ValueKey('music-chart-retry')));
     await tester.pumpAndSettle();
@@ -496,7 +496,7 @@ void main() {
     );
   });
 
-  testWidgets('榜单详情为空时显示英雄动画空态', (tester) async {
+  testWidgets('榜单详情为空时显示音乐空状态唱片声波', (tester) async {
     final session = _session();
     final controller = MusicRecommendedChartsController(
       tabStore: MemoryMusicChartsTabStore('soda'),
@@ -510,6 +510,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('music-chart-card-soda-1')));
     await tester.pumpAndSettle();
     expect(find.text('这个榜单暂时没有歌曲。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsOneWidget);
+    final empty = tester.widget<PixelEmptyState>(find.byType(PixelEmptyState));
+    expect(empty.motionTarget?.anchorId, MotionAnchorIds.musicEmpty);
   });
 }

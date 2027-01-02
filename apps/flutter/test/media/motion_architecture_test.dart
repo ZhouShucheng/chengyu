@@ -1,14 +1,15 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:chengyu_app/ui/ui.dart';
 
 void main() {
-  test('触发器词表固定 20 项，分类、驱动与解析稳定', () {
-    expect(MotionTriggerKind.values, hasLength(20));
+  test('触发器词表固定 21 项，分类、驱动与解析稳定', () {
+    expect(MotionTriggerKind.values, hasLength(21));
     final keys = MotionTriggerKind.values.map((item) => item.key).toSet();
-    expect(keys, hasLength(20));
+    expect(keys, hasLength(21));
     for (final trigger in MotionTriggerKind.values) {
       expect(MotionTriggerKind.parse(trigger.key), trigger);
       expect(trigger.label, isNotEmpty);
@@ -17,6 +18,9 @@ void main() {
     expect(MotionTriggerKind.parse('pageEnter'), isNull);
     expect(MotionTriggerKind.surfaceOpen.key, 'surface.open');
     expect(MotionTriggerKind.tap.driver, MotionDriver.replay);
+    expect(MotionTriggerKind.emptyReveal.key, 'empty.reveal');
+    expect(MotionTriggerKind.emptyReveal.label, '空状态出现');
+    expect(MotionTriggerKind.emptyReveal.driver, MotionDriver.replay);
     expect(MotionTriggerKind.press.driver, MotionDriver.state);
     expect(MotionTriggerKind.progressChange.driver, MotionDriver.progress);
     expect(MotionTriggerKind.loadingLoop.driver, MotionDriver.loop);
@@ -342,6 +346,145 @@ void main() {
     );
   });
 
+  test('视觉成品 JSON 往返、白名单校验与触发器限制', () {
+    final restored = MotionProgram.fromJson({
+      'id': 'builtin.empty.musicRecord',
+      'name': '唱片声波',
+      'duration': 3000,
+      'visual': 'musicRecord',
+      'layers': <Object>[],
+    })!;
+    expect(restored.visual, MotionVisualKind.musicRecord);
+    expect(restored.durationMs, 3000);
+    expect(restored.toJson()['visual'], 'musicRecord');
+    expect(
+      MotionProgram.fromJson({
+        'id': 'bad-visual',
+        'name': '非法素材',
+        'visual': 'assets/evil.json',
+        'layers': <Object>[],
+      })!.visual,
+      isNull,
+    );
+    expect(
+      motionProgramCompatibleWithTrigger(
+        restored,
+        MotionTriggerKind.emptyReveal,
+      ),
+      isTrue,
+    );
+    expect(
+      motionProgramCompatibleWithTrigger(restored, MotionTriggerKind.tap),
+      isFalse,
+    );
+    final catalog = builtinMotionPrograms['builtin.empty.musicRecord']!;
+    expect(catalog.name, '唱片声波');
+    expect(catalog.visual, MotionVisualKind.musicRecord);
+    expect(catalog.isNone, isFalse);
+    expect(catalog.hasLayerMotion, isFalse);
+    expect(
+      MotionVisualKind.parse('assets/motion/empty_music_record.json'),
+      isNull,
+    );
+    expect(
+      MotionVisualKind.musicRecord.asset,
+      'assets/motion/empty_music_record.json',
+    );
+    expect(
+      MotionProgram.fromJson({
+        'id': 'none-visual',
+        'name': '无视觉',
+        'layers': <Object>[],
+      })!.toJson().containsKey('visual'),
+      isFalse,
+    );
+    expect(
+      MotionProgram.fromJson({
+        'id': 'bad-visual-type',
+        'name': '错误类型',
+        'visual': 42,
+        'layers': <Object>[],
+      })!.visual,
+      isNull,
+    );
+    final resolved = resolvedMotionFrom(
+      program: catalog,
+      trigger: MotionTriggerKind.emptyReveal,
+      fast: const Duration(milliseconds: 90),
+      base: const Duration(milliseconds: 150),
+      standard: Curves.easeOutCubic,
+    );
+    expect(resolved.isNone, isFalse);
+    expect(resolved.hasLayerMotion, isFalse);
+    expect(motionProgramLayerSummary(resolved), '唱片声波');
+    expect(motionProgramShortLabel(resolved), '唱片声波');
+  });
+
+  test('主题高级 motionProfile 支持受控视觉字段并随导出往返', () {
+    final clean = ThemePalette.fromJson({
+      ...DeepseekLightTheme().palette.toJson(),
+      'motionProfile': <String, Object>{},
+    })!;
+    final custom = ThemePalette.fromJson({
+      'id': 'visual-motion',
+      'name': '空状态主题',
+      'format': 'chengyu-theme',
+      'motionProfile': {
+        'programs': [
+          {
+            'id': 'theme.music.empty',
+            'name': '唱片声波',
+            'duration': 3000,
+            'visual': 'musicRecord',
+            'layers': <Object>[],
+          },
+          {
+            'id': 'theme.evil',
+            'name': '非法路径',
+            'visual': 'assets/motion/evil.json',
+            'layers': [
+              {'effect': 'fade'},
+            ],
+          },
+        ],
+        'bindings': [
+          {
+            'trigger': 'empty.reveal',
+            'scope': 'anchor:musicEmpty',
+            'program': 'theme.music.empty',
+          },
+          {
+            'trigger': 'empty.reveal',
+            'scope': 'global',
+            'program': 'theme.evil',
+          },
+        ],
+      },
+    }, base: clean)!;
+    expect(
+      custom.motionProfile.programs['theme.music.empty']!.visual,
+      MotionVisualKind.musicRecord,
+    );
+    expect(custom.motionProfile.programs['theme.evil']!.visual, isNull);
+    final exported = custom.toJson()['motionProfile'] as Map;
+    final programs = exported['programs'] as List;
+    expect(programs.first['visual'], 'musicRecord');
+    expect((programs.last as Map).containsKey('visual'), isFalse);
+    final restored = ThemePalette.fromJson(custom.toJson(), base: clean)!;
+    expect(restored.motionProfile, custom.motionProfile);
+    final effective = effectiveMotionProfile(buildTokens(restored).motion);
+    final music = effective.resolve(
+      MotionTriggerKind.emptyReveal,
+      target: MotionAnchorIds.musicEmptyTarget,
+    )!;
+    expect(music.program.visual, MotionVisualKind.musicRecord);
+    expect(music.program.isNone, isFalse);
+    expect(
+      effective.resolve(MotionTriggerKind.emptyReveal)!.program.visual,
+      isNull,
+    );
+  });
+
   test('程序解析：档位、参数覆盖、强度、曲线步进与层时间窗口', () {
     const program = MotionProgram(
       id: 'p',
@@ -393,7 +536,8 @@ void main() {
     for (final entry in motionGlobalTriggerEntries) {
       final resolution = profile.resolve(entry.trigger, match: entry.match);
       expect(resolution, isNotNull, reason: entry.key);
-      if (entry.trigger != MotionTriggerKind.ambient) {
+      if (entry.trigger != MotionTriggerKind.ambient &&
+          entry.trigger != MotionTriggerKind.emptyReveal) {
         expect(resolution!.program.isNone, isFalse, reason: entry.key);
       }
     }
@@ -411,6 +555,16 @@ void main() {
     )!;
     expect(recommend.program.id, 'builtin.tap.snow');
     expect(recommend.scope.level, MotionScopeLevel.anchor);
+
+    final musicEmpty = profile.resolve(
+      MotionTriggerKind.emptyReveal,
+      target: MotionAnchorIds.musicEmptyTarget,
+    )!;
+    expect(musicEmpty.program.id, 'builtin.empty.musicRecord');
+    expect(musicEmpty.program.visual, MotionVisualKind.musicRecord);
+    expect(musicEmpty.scope.level, MotionScopeLevel.anchor);
+    final globalEmpty = profile.resolve(MotionTriggerKind.emptyReveal)!;
+    expect(globalEmpty.program.id, builtinNoneProgramId);
 
     final homeCard = profile.resolve(
       MotionTriggerKind.routeEnter,
@@ -506,6 +660,19 @@ void main() {
       'builtin.shake',
       builtinNoneProgramId,
     ]);
+    expect(motionWhitelistForEvent('empty.reveal'), [
+      'builtin.empty.musicRecord',
+      'builtin.fade',
+      'builtin.scale',
+      'builtin.enter.slideUp',
+      builtinNoneProgramId,
+    ]);
+    expect(motionGlobalDefaultSelections['empty.reveal'], builtinNoneProgramId);
+    expect(
+      motionTargetDefaultSelections['emptyMusic'],
+      'builtin.empty.musicRecord',
+    );
+    expect(motionTargetEntryByKey('emptyMusic')!.canInherit, isTrue);
     expect(
       motionWhitelistForEvent('progress.change').every(
         (id) =>
@@ -603,15 +770,24 @@ void main() {
     final sanitized = sanitizeMotionSelections({
       'tap': 'builtin.tap.snow',
       'route.enter': 'builtin.tap.snow',
+      'empty.reveal': 'builtin.empty.musicRecord',
+      'emptyMusic': motionInheritSelection,
       'any.button': motionInheritSelection,
       'parseLoading': motionInheritSelection,
       'unknown': 'builtin.fade',
     });
     expect(sanitized['tap'], 'builtin.tap.snow');
     expect(sanitized.containsKey('route.enter'), isFalse);
+    expect(sanitized['empty.reveal'], 'builtin.empty.musicRecord');
+    expect(sanitized['emptyMusic'], motionInheritSelection);
     expect(sanitized['any.button'], motionInheritSelection);
     expect(sanitized.containsKey('parseLoading'), isFalse);
     expect(sanitized.containsKey('unknown'), isFalse);
+    final badEmpty = sanitizeMotionSelections({
+      'empty.reveal': 'builtin.tap.fireworks',
+      'emptyMusic': 'builtin.unknown',
+    });
+    expect(badEmpty, isEmpty);
   });
 
   test('作用域优先级：instance > anchor > role > global，同层精确 match 优先', () {
@@ -859,6 +1035,46 @@ void main() {
           .isNone,
       isTrue,
     );
+
+    const visualProgram = MotionProgram(
+      id: 'visual',
+      name: '唱片声波',
+      layers: [],
+      visual: MotionVisualKind.musicRecord,
+    );
+    final visualAdd = MotionProfile(
+      programs: const {
+        'visual': visualProgram,
+        'upper': MotionProgram(
+          id: 'upper',
+          name: '上层淡入',
+          layers: [MotionLayer(effect: MotionEffectKind.fade)],
+        ),
+      },
+      bindings: Map.unmodifiable({
+        for (final binding in const [
+          MotionBinding(
+            trigger: MotionTriggerKind.emptyReveal,
+            scope: MotionTargetScope.global(),
+            programId: 'visual',
+          ),
+          MotionBinding(
+            trigger: MotionTriggerKind.emptyReveal,
+            scope: MotionTargetScope(MotionScopeLevel.anchor, 'musicEmpty'),
+            programId: 'upper',
+            mode: MotionBindingMode.add,
+          ),
+        ])
+          binding.key: binding,
+      }),
+    );
+    final merged = visualAdd.resolve(
+      MotionTriggerKind.emptyReveal,
+      target: MotionAnchorIds.musicEmptyTarget,
+    )!;
+    expect(merged.program.visual, MotionVisualKind.musicRecord);
+    expect(merged.program.hasLayerMotion, isTrue);
+    expect(merged.program.isNone, isFalse);
   });
 
   test('主题默认方案与选择表快照 JSON 往返', () {
@@ -970,6 +1186,34 @@ void main() {
     expect(
       lively.profile.resolve(MotionTriggerKind.progressChange)!.program.id,
       'builtin.progress.blocks',
+    );
+    expect(
+      brief.profile.resolve(MotionTriggerKind.emptyReveal)!.program.id,
+      builtinNoneProgramId,
+    );
+    expect(
+      lively.profile.resolve(MotionTriggerKind.emptyReveal)!.program.id,
+      'builtin.scale',
+    );
+    expect(
+      brief.profile
+          .resolve(
+            MotionTriggerKind.emptyReveal,
+            target: MotionAnchorIds.musicEmptyTarget,
+          )!
+          .program
+          .id,
+      'builtin.empty.musicRecord',
+    );
+    expect(
+      lively.profile
+          .resolve(
+            MotionTriggerKind.emptyReveal,
+            target: MotionAnchorIds.musicEmptyTarget,
+          )!
+          .program
+          .id,
+      'builtin.empty.musicRecord',
     );
     // 特殊位置保留默认成品（推荐源点击默认飘雪）。
     final briefSource = brief.profile.resolve(
@@ -1103,5 +1347,17 @@ void main() {
           .effect,
       MotionEffectKind.runner,
     );
+  });
+
+  test('仓库内置预设文件与代码选择表一致', () {
+    for (final preset in builtInMotionPresets) {
+      final file = File('motion-presets/${preset.name}.json');
+      expect(file.existsSync(), isTrue, reason: file.path);
+      expect(
+        jsonDecode(file.readAsStringSync()),
+        preset.toJson(),
+        reason: file.path,
+      );
+    }
   });
 }

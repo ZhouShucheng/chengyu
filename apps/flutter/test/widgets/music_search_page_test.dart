@@ -185,13 +185,13 @@ void main() {
     await tester.enterText(find.byType(TextField), '不存在的歌');
     await _frames(tester);
     expect(find.text('没有找到相关音乐'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsOneWidget);
 
-    // 清空输入：初始提示保持图标，不显示英雄动画。
+    // 清空输入：初始提示保持图标，不显示空状态视觉成品。
     await tester.tap(find.byKey(const ValueKey('music-search-clear')));
     await _frames(tester);
     expect(find.text('输入歌名、作者或来源'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsNothing);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsNothing);
   });
 
   testWidgets('搜索结果按索引错峰入场，前 8 项外直接显示', (tester) async {
@@ -347,6 +347,6 @@ void main() {
     await tester.enterText(find.byType(TextField), '本地');
     await _frames(tester);
     expect(find.text('没有找到相关音乐'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pixel-empty-hero')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pixel-empty-visual')), findsOneWidget);
   });
 }

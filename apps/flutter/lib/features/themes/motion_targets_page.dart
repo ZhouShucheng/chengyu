@@ -120,7 +120,7 @@ class _MotionTargetsPageState extends State<MotionTargetsPage>
   void _playMotion(ResolvedMotion motion, MotionTargetEntry entry) {
     _resetTimer?.cancel();
     final duration = resolvedMotionDuration(context, motion);
-    if (motion.isNone || duration == Duration.zero) {
+    if (!motion.hasLayerMotion || duration == Duration.zero) {
       _controller
         ..stop()
         ..value = 0;

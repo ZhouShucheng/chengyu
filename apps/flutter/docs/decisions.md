@@ -192,3 +192,4 @@
 | [ADR-0174](decisions/10-ui-theme-motion.md)       | 选择器滑动指示器、列表首屏错峰入场与删除退场空位收拢 | 现行                        |
 | [ADR-0175](decisions/10-ui-theme-motion.md)       | 共享轴去双层淡出与共享封面关闭图片入场，修复页面与封面闪烁 | 现行                        |
 | [ADR-0176](decisions/10-ui-theme-motion.md)       | 共享封面缓存统一、路由内迷你条与全屏音乐页保持系统栏 | 现行                        |
+| [ADR-0177](decisions/10-ui-theme-motion.md)       | 空状态视觉动效归入统一事件与目录成品：`empty.reveal` / `emptyMusic` / `MotionVisualKind` | 现行                        |

@@ -682,7 +682,7 @@
 **决定**：
 
 - 废弃双轨概念，统一为 Trigger → Target/Scope → Program → Binding → Driver → Renderer：
-  - 固定 20 个 `MotionTriggerKind`（导航 / 指针 / 手势 / 数据 / 控件 / 环境）与 8 种 `MotionDriver`，由 App 定义语义与默认模板；全局与局部都只引用同一套触发器。
+  - 固定 21 个 `MotionTriggerKind`（导航 / 指针 / 手势 / 数据 / 控件 / 环境，空状态出现在 ADR-0177 追加）与 8 种 `MotionDriver`，由 App 定义语义与默认模板；全局与局部都只引用同一套触发器。
   - `MotionTargetScope` 五级优先级 `instance > anchor > role > surface > global`；`match`（如 `surface: dialog/popover/sheet/drawer/toast`）在同一作用域精确优先于通配；`MotionBinding.mode` 支持 `replace`（默认）与 `add`（下层在前叠层）；全局 / 减少动画优先级最高。
   - `MotionProgram` 支持最多 6 个 `MotionLayer` 组合，每层有白名单参数与归一化 `start/end` 时间窗口；程序支持档位、强度、时长、曲线、步进与侧边栏菜单形态；`ResolvedMotion` 统一解析层配方与进度。
   - `MotionProfile { programs, bindings }` 为唯一方案格式；主题写 `motionProfile` 补丁（`extends` 按程序 / 绑定合并），预设保存完整快照；`backgroundMotion` 仅作为环境程序参数。
@@ -780,7 +780,7 @@
    设置二级页）；评估官方 `animations` 包，按依赖体积规则确认。
 3. **再下一步**：选择器 / 导航 / 列表细节——Segmented / TopTabs / ChoiceChip / 底部导航
    的弹簧液态指示器、列表错峰进入、删除让位与重排连续性。
-4. **可选英雄动画**：Rive / Lottie 概念验证，只用于空状态、引导页、庆祝等少量场景；
+4. **可选视觉动效**：Rive / Lottie 概念验证，先用于空状态等少量场景；
    需先确认素材、native 体积与导出授权。
 
 **后果**：高频按压和面板操作有物理回弹与手势连续性，减少动画与旧程序保持兼容；
@@ -832,7 +832,7 @@
 2. ~~页面转场与共享元素~~（本轮完成：Shared Axis 横向转场 + 歌单 / 榜单封面 Hero）。
 3. **下一步**：选择器与导航细节——`PixelSegmented` / `PixelTopTabs` / `PixelChoiceChip` /
    底部导航的滑动指示器、列表错峰进入、删除让位与重排连续性。
-4. **可选**：Rive / Lottie 英雄动画概念验证，只用于空状态 / 引导 / 庆祝；先评估素材、
+4. **可选**：Rive / Lottie 视觉动效概念验证，先用于空状态 / 引导 / 庆祝；先评估素材、
    native 体积与导出授权。
 
 **后果**：所有 `pixelRoute` 页面默认获得前后方向与旧页联动，推入二级页时根页面也一起
@@ -868,7 +868,7 @@
   高度收拢（淡出 / 溶解 / 撕开 / 粉碎等），`sizeFade` 保持原样；避免退场结束后列表跳动。
 
 **不做的部分**：底部 tab 仍是纯文字无指示器（现有设计），不改；Rive / Lottie 继续只做
-可选英雄动画评估。全页 Container Transform 与全屏播放器共享元素仍按 ADR-0173 暂缓。
+可选视觉动效评估。全页 Container Transform 与全屏播放器共享元素仍按 ADR-0173 暂缓。
 
 **后果**：指示器和列表入场都来自共享组件与主题 token，页面不再各自实现；`PixelListReveal`
 需要按列表逐步接入，未接入的列表保持原有一次性出现；新增 `test/widgets/sliding_indicator_test.dart`
@@ -918,3 +918,46 @@ shuttle 与重挂时各重播一次淡入。
 - **全屏音乐页保持 edge-to-edge**：`MusicPlayerPage` 只通过 `PlayerSystem.lockPortrait` / `restoreOrientation` 锁竖屏与退出恢复朝向，不再切换 `immersiveSticky` / `edgeToEdge`，底部安全区全程稳定，底栏高度不再跳变；视频播放器的沉浸式策略不变。
 
 **后果**：封面 Hero 进出详情稳定复用缓存且不会被元数据换图打断；二级页迷你条即时出现且路由结构清晰；进出全屏音乐页不再改变底部安全区与底栏高度。测试补充两端 `cacheWidth` / provider 一致与封面 URL 保留、退场动画中底层迷你条立即可见、底栏高度 / 安全区稳定、音乐全屏页只锁竖屏不切沉浸式；更新 motion / 音乐播放器 / 架构 / 测试文档。
+
+---
+
+## ADR-0177 空状态视觉动效归入统一事件与目录成品
+
+**背景**：上一轮先把音乐空状态的 Lottie 唱片做成独立演示卡与页面传入素材路径：
+动画预览单列演示卡，`PixelEmptyState` 接收素材路径，音乐页面硬编码素材常量，
+绕过了统一模型里「全局事件 / 特殊位置 / 目录成品 / 事件白名单」的分层。结果是
+自定义动画看不到「空状态出现」、位置与控件无法单独覆盖音乐空状态，后续新增
+空状态视觉动画仍要逐页改业务页面，也容易让主题或用户误以为素材可任意注入。
+
+**决定**：
+
+- **事件归类**：新增全局触发器 `empty.reveal`「空状态出现」（数据与内容 / replay），
+  在 `motionGlobalTriggerEntries` 中成为第 28 个全局条目；全局默认 `builtin.none`，
+  普通空状态保持静态图标。
+- **特殊位置**：新增目标 `emptyMusic`「音乐空状态」（`MotionAnchorIds.musicEmpty` /
+  `musicEmptyTarget`，`anchor:musicEmpty`），归属 `empty.reveal`，默认目录成品
+  `builtin.empty.musicRecord`「唱片声波」，`canInherit: true`；可在位置与控件页改为
+  跟随全局、其他白名单成品或无动效。
+- **受控视觉成品**：新增 `MotionVisualKind`（`model/motion_visual.dart`），只保存内置
+  视觉素材 key / 名称 / 本地路径（当前 `musicRecord` → `assets/motion/empty_music_record.json`）；
+  `MotionProgram` 增加可选 `visual` 字段，JSON 只写枚举 key，非法值与任意文件路径忽略为
+  null；`motionProgramCompatibleWithTrigger` 只允许视觉成品用于 `empty.reveal`。目录成品
+  `builtin.empty.musicRecord` 只含 `visual`、不依赖效果层，`isNone` 为 false 但
+  `hasLayerMotion` 为 false，避免为其额外创建图层 controller / ticker。
+- **共享接入**：`PixelEmptyState` 改为解析 `empty.reveal` + 可选 `motionTarget`，移除原
+  素材路径参数；音乐空状态页面统一传 `MotionAnchorIds.musicEmptyTarget`，普通空状态不传
+  目标。视觉成品由 `PixelMotionVisual`（原独立素材封装更名）渲染，通用淡入 / 缩放 /
+  上滑成品由 `MotionReplay(empty.reveal)` 播放；动画预览删除独立演示卡，在「动画目录 →
+  空状态出现」和「位置与控件 → 音乐空状态」中按白名单试播。素材、组件与测试文件
+  更名去掉旧称呼，文档统一使用「空状态出现 / 唱片声波 / 音乐空状态」。
+- **自动扩展**：新增空状态视觉动画只需放入 `assets/motion/`、登记 `MotionVisualKind`
+  枚举、添加带 `visual` 的目录成品并加入 `empty.reveal` 白名单（专属位置再加目标条目）；
+  自动出现在自定义动画、位置与控件、动画预览、预设保存、AI 提示词与主题高级
+  `motionProfile` 绑定；主题只能用目录 id 或受控枚举 key，不能注入文件路径。
+
+**后果**：空状态动画与其余交互动画走同一事件 / 目标 / 目录 / 白名单链路，音乐空状态
+可由用户单独配置，普通空状态默认不受影响；全局改成唱片声波时未覆盖的空状态会跟随。
+减少动画仍只显示视觉静态首帧且不创建 ticker，素材失败回退占位图标，加载 / 错误 /
+权限 / 登录等非内容空态保持原图标。仓库内置预设（轻简 / 灵动）与 `motion-presets/`
+JSON 同步完整选择表；测试新增受控视觉 JSON 往返、主题导出、全局 / 位置切换、通用
+入场与预览试播，golden 更新位置与控件页音乐空状态行。

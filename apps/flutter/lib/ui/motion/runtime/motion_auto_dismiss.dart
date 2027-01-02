@@ -78,7 +78,7 @@ class _MotionAutoDismissState extends State<MotionAutoDismiss>
     _motion = motion;
     _closeMotion = closeMotion;
     final duration = resolvedMotionDuration(context, motion);
-    final canAnimate = !motion.isNone && duration != Duration.zero;
+    final canAnimate = motion.hasLayerMotion && duration != Duration.zero;
     if (canAnimate) {
       _controller.duration = duration;
       final spring = motion.spring;
@@ -101,7 +101,7 @@ class _MotionAutoDismissState extends State<MotionAutoDismiss>
     final closeDuration = resolvedMotionDuration(context, closeMotion);
     final canAnimate =
         closeMotion != null &&
-        !closeMotion.isNone &&
+        closeMotion.hasLayerMotion &&
         closeDuration != Duration.zero;
     if (!canAnimate) {
       widget.onDismiss();
@@ -134,7 +134,7 @@ class _MotionAutoDismissState extends State<MotionAutoDismiss>
   @override
   Widget build(BuildContext context) {
     final motion = _motion;
-    if (motion == null || motion.isNone) return widget.child;
+    if (motion == null || !motion.hasLayerMotion) return widget.child;
     return AnimatedBuilder(
       animation: _controller,
       child: widget.child,

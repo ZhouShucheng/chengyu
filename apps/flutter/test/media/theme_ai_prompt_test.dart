@@ -49,6 +49,14 @@ void main() {
       );
       expect(line, isNotEmpty, reason: entry.key);
     }
+    final emptyLine = lines.firstWhere(
+      (item) => item.startsWith('- empty.reveal（'),
+    );
+    expect(emptyLine, contains('空状态出现'));
+    expect(emptyLine, contains('唱片声波 builtin.empty.musicRecord'));
+    for (final visual in MotionVisualKind.values) {
+      expect(prompt, contains('${visual.label} ${visual.key}'));
+    }
     for (final effect in MotionEffectKind.values) {
       expect(prompt, contains(effect.key));
     }

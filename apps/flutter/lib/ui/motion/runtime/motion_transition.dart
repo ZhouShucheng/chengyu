@@ -52,13 +52,17 @@ Widget buildMotionTransition(
   final sharedDx = reduceMotion || secondaryAnimation == null
       ? null
       : enterMotion.sharedAxisDx;
-  if (enterMotion.isNone && exitMotion.isNone && sharedDx == null) return child;
+  if (!enterMotion.hasLayerMotion &&
+      !exitMotion.hasLayerMotion &&
+      sharedDx == null) {
+    return child;
+  }
 
   Widget buildFrame(Widget current) {
     final leaving = animation.status == AnimationStatus.reverse;
     final motion = leaving ? exitMotion : enterMotion;
     var result = current;
-    if (!motion.isNone) {
+    if (motion.hasLayerMotion) {
       if (motion.spring == null) {
         result = motion.build(animation.value, result);
       } else if (leaving) {

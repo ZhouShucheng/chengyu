@@ -4,6 +4,7 @@ import '../effects/motion_effect_kind.dart';
 import 'motion_curve.dart';
 import 'motion_spring.dart';
 import 'motion_trigger.dart';
+import 'motion_visual.dart';
 
 /// 侧边栏菜单按钮顶部三横线的形态变化。
 enum MotionMenuMorph {
@@ -119,6 +120,7 @@ class MotionProgram {
     this.steps,
     this.strength = 1,
     this.menuMorph,
+    this.visual,
   });
 
   final String id;
@@ -145,9 +147,15 @@ class MotionProgram {
   /// 侧边栏成品的菜单形态；仅侧边栏程序使用。
   final MotionMenuMorph? menuMorph;
 
-  bool get isNone =>
-      layers.isEmpty ||
-      layers.every((layer) => layer.effect == MotionEffectKind.none);
+  /// 空状态视觉成品引用的内置素材；只影响视觉呈现，不引入外部资源。
+  final MotionVisualKind? visual;
+
+  /// 是否有需要按效果层播放的动效；仅视觉素材或纯 none 层时为 false。
+  bool get hasLayerMotion =>
+      layers.any((layer) => layer.effect != MotionEffectKind.none);
+
+  /// 视觉成品也是有效动效，不能因为 layers 为空就当成「无动效」。
+  bool get isNone => visual == null && !hasLayerMotion;
 
   String get effectiveCurveKey => curveKey ?? 'easeOutCubic';
 
@@ -165,11 +173,13 @@ class MotionProgram {
     int? steps,
     double? strength,
     MotionMenuMorph? menuMorph,
+    MotionVisualKind? visual,
     bool clearDuration = false,
     bool clearCurve = false,
     bool clearSpring = false,
     bool clearSteps = false,
     bool clearMenuMorph = false,
+    bool clearVisual = false,
   }) => MotionProgram(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -181,6 +191,7 @@ class MotionProgram {
     steps: clearSteps ? null : (steps ?? this.steps),
     strength: strength ?? this.strength,
     menuMorph: clearMenuMorph ? null : (menuMorph ?? this.menuMorph),
+    visual: clearVisual ? null : (visual ?? this.visual),
   );
 
   Map<String, dynamic> toJson() => {
@@ -193,6 +204,7 @@ class MotionProgram {
     if (steps != null) 'steps': steps,
     if (strength != 1) 'strength': strength,
     if (menuMorph != null) 'menuMorph': menuMorph!.key,
+    if (visual != null) 'visual': visual!.key,
     'layers': [for (final layer in layers) layer.toJson()],
   };
 
@@ -246,6 +258,9 @@ class MotionProgram {
     MotionMenuMorph? menuMorph;
     final rawMorph = raw['menuMorph'];
     if (rawMorph is String) menuMorph = MotionMenuMorph.parse(rawMorph);
+    MotionVisualKind? visual;
+    final rawVisual = raw['visual'];
+    if (rawVisual is String) visual = MotionVisualKind.parse(rawVisual);
     return MotionProgram(
       id: id,
       name: name,
@@ -257,6 +272,7 @@ class MotionProgram {
       steps: steps,
       strength: strength,
       menuMorph: menuMorph,
+      visual: visual,
     );
   }
 }
@@ -266,7 +282,10 @@ bool motionProgramCompatibleWithTrigger(
   MotionProgram program,
   MotionTriggerKind trigger,
 ) {
-  if (program.isNone) return true;
+  if (program.visual != null && trigger != MotionTriggerKind.emptyReveal) {
+    return false;
+  }
+  if (!program.hasLayerMotion) return true;
   return program.layers.every(
     (layer) =>
         layer.effect == MotionEffectKind.none ||
